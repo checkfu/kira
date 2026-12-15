@@ -31,7 +31,7 @@ export const styles = stylex.create({
 		borderBlockEndStyle: "solid",
 		borderBlockEndColor: color.line,
 	},
-	heading: { margin: 0, fontSize: font.sm, fontWeight: 500, color: color.fg },
+	heading: { margin: 0, fontSize: font.base, fontWeight: 500, color: color.fg },
 	// a section's heading with its add button at the end, as the Pages heading has
 	headed: { display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 28 },
 	// a field beside a captioned select lines up with the select, not with its caption
@@ -46,7 +46,7 @@ export const styles = stylex.create({
 		flexDirection: "column",
 		gap: 4,
 		minWidth: 0,
-		fontSize: font.sm,
+		fontSize: font.base,
 		color: color.muted,
 	},
 	wide: { gridColumn: "1 / -1" },
@@ -57,21 +57,21 @@ export const styles = stylex.create({
 	sidesHead: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 },
 	actions: { display: "flex", flexWrap: "wrap", gap: 4 },
 	scrub: { cursor: "ew-resize", userSelect: "none", touchAction: "none", alignSelf: "flex-start" },
-	none: { margin: 0, padding: 12, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
+	none: { margin: 0, padding: 12, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
 	control: {
 		width: "100%",
 		minWidth: 0,
 		boxSizing: "border-box",
-		fontSize: font.sm,
+		fontSize: font.base,
 		fontVariantNumeric: "tabular-nums",
 	},
 	// an axis's sizing: its letter at the start, the segments filling the rest of the row
 	sizingRow: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 },
-	sizingCaption: { width: 12, flexShrink: 0, fontSize: font.sm, color: color.muted },
+	sizingCaption: { width: 12, flexShrink: 0, fontSize: font.base, color: color.muted },
 	// a caption dragged to scrub, on its value's line inside the frame
 	inFrame: { alignSelf: "center" },
 	// a field's frame: its caption, its value and its unit in one line at the panel's one size
-	frame: { fontSize: font.sm },
+	frame: { fontSize: font.base },
 	// the button that opens the folded limits: at the start, as quiet as a caption
 	more: { color: color.muted, paddingInline: 4 },
 	tinted: { display: "flex", alignItems: "center", gap: 6 },
@@ -160,7 +160,7 @@ export const styles = stylex.create({
 		overflow: "hidden",
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
-		fontSize: font.sm,
+		fontSize: font.base,
 		color: color.fg,
 	},
 })

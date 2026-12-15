@@ -8,7 +8,7 @@ export const side = stylex.create({
 	heading: {
 		margin: 0,
 		paddingInline: 8,
-		fontSize: font.sm,
+		fontSize: font.base,
 		fontWeight: 500,
 		color: color.muted,
 	},
@@ -28,7 +28,7 @@ export const side = stylex.create({
 		gap: 8,
 		minHeight: 28,
 		paddingInline: 8,
-		fontSize: font.sm,
+		fontSize: font.base,
 		color: color.muted,
 	},
 	/** the row's two lines, each whole however narrow the side */

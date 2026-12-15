@@ -17,7 +17,7 @@ import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
 	column: { padding: 24 },
-	settled: { margin: 0, fontSize: font.sm, color: color.muted },
+	settled: { margin: 0, fontSize: font.base, color: color.muted },
 })
 
 const InboxApprovalMessage = UiSchema.TaggedEnum({

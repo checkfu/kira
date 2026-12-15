@@ -130,7 +130,7 @@ const styles = stylex.create({
 	},
 	place: {
 		marginInlineEnd: 6,
-		fontSize: font.sm,
+		fontSize: font.base,
 		fontVariantNumeric: "tabular-nums",
 		whiteSpace: "nowrap",
 		color: color.fg,

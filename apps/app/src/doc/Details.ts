@@ -33,7 +33,7 @@ const styles = stylex.create({
 		minHeight: density.field,
 		margin: 0,
 		paddingInline: 8,
-		fontSize: font.sm,
+		fontSize: font.base,
 	},
 	detailLabel: { flexShrink: 0, width: 64, color: color.muted },
 	detailValue: {

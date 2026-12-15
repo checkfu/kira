@@ -378,7 +378,7 @@ const styles = stylex.create({
 		paddingInline: 18,
 	},
 	dialog: { alignSelf: "start", marginBlockStart: "14vh" },
-	error: { margin: 0, fontSize: font.sm, color: color.danger },
+	error: { margin: 0, fontSize: font.base, color: color.danger },
 	footer: {
 		display: "flex",
 		flexWrap: "wrap",

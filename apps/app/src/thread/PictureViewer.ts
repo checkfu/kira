@@ -49,7 +49,7 @@ const styles = stylex.create({
 		borderRadius: 6,
 	},
 	bar: { display: "flex", alignItems: "center", gap: space.sm },
-	count: { color: color.muted, fontSize: font.sm, fontVariantNumeric: "tabular-nums" },
+	count: { color: color.muted, fontSize: font.base, fontVariantNumeric: "tabular-nums" },
 	end: { marginInlineStart: "auto" },
 })
 
