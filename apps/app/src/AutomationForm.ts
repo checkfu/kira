@@ -4,7 +4,7 @@ import type { ColumnWords } from "@kira/board/RowEvents"
 import { pickInChat } from "./AutomationChatPick.ts"
 import { pickTable } from "./AutomationRowPick.ts"
 import { conditionWith, newCondition, waitsFor } from "./AutomationConditionForm.ts"
-import { subjectWords } from "@kira/board/FieldWords"
+import { startedWords, subjectWords } from "@kira/board/FieldWords"
 import { isWaiting, pickApp, pickEvent, whenOf } from "./AutomationEventPick.ts"
 import { FormWaited, formWaited, WAITED_WRONG, waitedMinutes } from "./AutomationWaited.ts"
 import { EVENT_BESIDES, EventOn } from "@kira/board/AutomationEvents"
@@ -30,7 +30,7 @@ import {
 import { paceOf, paceWritten } from "./AutomationPaceFields.ts"
 import { notifyOf, tellsOf } from "./AutomationTells.ts"
 import { isDayField } from "@kira/board/AutomationDates"
-import { columnsIn } from "@kira/board/Questions"
+import { columnsIn, RECORD_VIEWS } from "@kira/board/Questions"
 import {
 	BLANK_DATE,
 	DATE_SIDES,
@@ -1804,7 +1804,27 @@ const recordFields = (on: EventOn) =>
 		...(EVENT_BESIDES[on] ?? []),
 		...[...(EVENT_FIELDS.get(on) ?? [])].filter((field) => field !== "id"),
 		"link",
-	].map((field) => ({ text: `{{trigger.body.${field}}}`, words: `Its ${field}` }))
+	].map((field) => ({
+		text: `{{trigger.body.${field}}}`,
+		words: `Its ${startedWords(on, field)}`,
+	}))
+
+/** The type of record a draft's run is given, when it is given one: whose fields its steps take. */
+export const recordOf = (trigger: FormTrigger): EventOn | undefined => {
+	switch (trigger.kind) {
+		case "event":
+		case "date":
+			return trigger.on
+		case "queue":
+			return RECORD_VIEWS[trigger.queue.view]
+		case "manual":
+			return trigger.runOn ?? undefined
+		case "webhook":
+		case "email":
+		case "schedule":
+			return undefined
+	}
+}
 
 /** The events that say which SLA an issue is held to, in words. */
 const SLA_EVENTS: ReadonlySet<string> = new Set(["sla_soon", "sla_breached"])
@@ -1843,7 +1863,10 @@ export const startedFields = (
 						]
 					: columnsIn(trigger.queue.view).map(([column]) => column)),
 				"link",
-			].map((field) => ({ text: `{{trigger.body.${field}}}`, words: `Its ${field}` }))
+			].map((field) => ({
+				text: `{{trigger.body.${field}}}`,
+				words: `Its ${startedWords(recordOf(trigger), field)}`,
+			}))
 		case "webhook":
 			return [{ text: WHAT_STARTED_IT, words: "What the webhook was sent" }]
 		case "email":

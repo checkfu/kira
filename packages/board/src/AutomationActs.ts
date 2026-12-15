@@ -41,6 +41,9 @@ export const actOf = (command: string): Command | undefined =>
 /** Whether a value is a schema that reads any input to any output, as a command's field does. */
 const isCodec = (shape: unknown): shape is Schema.Codec<unknown, unknown> => Schema.isSchema(shape)
 
+/** Where a message may go: a step that posts one names one of these. */
+const MESSAGE_HOMES = ["channel", "issue", "project", "doc"]
+
 const TEMPLATE = /\{\{[^}]*\}\}/u
 
 /** Whether a value is, or holds, a string with a template in it. */
@@ -80,6 +83,9 @@ export const actProblem = (command: string, input: unknown): string | null => {
 	const missing = fields.filter((field) => !field.optional && !given.includes(field.name))
 	if (missing.length > 0) {
 		return `${command} needs ${missing.map((field) => field.name).join(", ")}.`
+	}
+	if (named === "MessagePost" && !MESSAGE_HOMES.some((home) => given.includes(home))) {
+		return "Say where it is posted: a channel, an issue, a project or a doc."
 	}
 	const shapes = "fields" in schema ? Object.entries<Schema.Top>(schema.fields) : []
 	for (const [key, value] of held) {

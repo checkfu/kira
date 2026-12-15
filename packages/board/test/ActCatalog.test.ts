@@ -7,6 +7,7 @@ import {
 	CATALOG_APPS,
 	catalogAction,
 } from "../src/ActCatalog.ts"
+import { actOf, actProblem } from "../src/AutomationActs.ts"
 import { Acts } from "../src/DoorSchemas.ts"
 
 // The catalog is how a step that does something in Kira reads: every action is a command the door
@@ -18,7 +19,18 @@ describe("the automation catalog", () => {
 		assert.strictEqual(new Set(commands).size, commands.length)
 		for (const command of commands) {
 			assert.isTrue(command in Acts, `${command} is not a door command`)
+			// SEEN: "Give a bot a task" was offered, and refused at every save
+			assert.isDefined(actOf(command), `${command} is not one a step may take`)
 		}
+	})
+
+	it("asks where a message is posted before it is turned on", () => {
+		assert.strictEqual(
+			actProblem("MessagePost", { body: "Hello" }),
+			"Say where it is posted: a channel, an issue, a project or a doc.",
+		)
+		assert.isNull(actProblem("MessagePost", { channel: "general", body: "Hello" }))
+		assert.isNull(actProblem("MessagePost", { issue: "{{trigger.body.key}}", body: "Hello" }))
 	})
 
 	it("gives every app an action and every action an app and words", () => {

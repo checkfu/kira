@@ -25,6 +25,7 @@ import {
 	nameWords,
 	OFTEN,
 	oftenOf,
+	recordOf,
 	startedFields,
 	stepFieldsBefore,
 	stepsBefore,
@@ -740,7 +741,7 @@ const stepText = <M>(
 	const id = `step-${step.id}-${field}`
 	// what it fills in when it runs, read in words under it: the field keeps the {{…}} as written
 	const reads = pathsIn(text).map((path) =>
-		pathWords(path, (named) => drafted(options_.form, named)),
+		pathWords(path, (named) => drafted(options_.form, named), recordOf(options_.form.trigger)),
 	)
 	const described = reads.length === 0 ? undefined : `${id}-reads`
 	return h.div.attrs(sx(kit.label)).children(

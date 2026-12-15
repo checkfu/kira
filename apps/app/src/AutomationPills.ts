@@ -1,3 +1,5 @@
+import type { EventOn } from "@kira/board/AutomationEvents"
+import { startedWords } from "@kira/board/FieldWords"
 // The {{…}} in a step's text, drawn as chips while it is edited. The text a step keeps is the same
 // {{…}} as ever; a chip is one stop for the arrow keys and Backspace, and copy and paste give the raw
 // text. Only a token Kira knows is a chip: any other stays text. This is the pure part: where the text
@@ -124,11 +126,18 @@ const OUTPUT = /^\{\{nodes\.([^.{}\s]+)\.output((?:\.[^.{}\s]+)*)\}\}$/u
 export const tokenWords = (
 	token: string,
 	named: (step: string) => string | undefined,
+	/** the type of record that starts the run, whose fields are said by name */
+	on?: EventOn,
 ): string | undefined => {
 	const body = BODY.exec(token)
 	if (body !== null) {
 		const path = (body.at(1) ?? "").split(".").slice(1)
-		return path.length === 0 ? "What started it" : path.join(" › ")
+		const [field] = path
+		return field === undefined
+			? "What started it"
+			: path.length === 1
+				? startedWords(on, field)
+				: path.join(" › ")
 	}
 	const output = OUTPUT.exec(token)
 	if (output !== null) {
