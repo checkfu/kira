@@ -756,7 +756,11 @@ export const makeBoard = (
 	const botSuggestions = makeBotSuggestions(sql, {
 		hosted,
 		tasks,
-		issues,
+		// a person's go-ahead delegates as any person's delegation does: it starts the bot's session
+		issues: {
+			get: issues.get,
+			edit: (id, field, was, to, actor, key) => editIssue(id, field, was, to, actor, key),
+		},
 		undo,
 		beat: () => records.beat(),
 	})

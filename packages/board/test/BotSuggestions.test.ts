@@ -160,6 +160,20 @@ describe("a task a bot suggests", () => {
 })
 
 describe("an issue a bot offers to take", () => {
+	it("starts the bot's session on it at its person's press, as their delegation does", () => {
+		const { board, offer, cards, answer } = world()
+		board.projects.create({ id: "p1", title: "Web" }, person(ADA, 5), "p1")
+		board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(ADA, 5), "p1r")
+		board.issues.edit("i1", "project", null, "p1", person(ADA, 6), "i1p")
+		offer("o1")
+		const [card] = cards()
+		assert.lengthOf(board.code.list(ADA, { issue: "i1" }, { take: 10 }).entries, 0)
+		answer(card?.id, "add")
+		const [session] = board.code.list(ADA, { issue: "i1" }, { take: 10 }).entries
+		assert.strictEqual(session?.issue, "i1")
+		assert.strictEqual(session?.owner, ADA)
+	})
+
 	it("is given to it at its person's press, as them, and Undo puts it back", () => {
 		const { board, offer, cards, answer } = world()
 		offer("o1")
