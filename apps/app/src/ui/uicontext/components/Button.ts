@@ -243,6 +243,9 @@ const labelStyles = stylex.create({
 		display: "inline-grid",
 		gridTemplateColumns: "minmax(0, max-content)",
 		minInlineSize: 0,
+		// what is around it counts its whole width. SEEN at 390: a page's header took the button for
+		// narrower than it was, and the menu beside it lay over the page's name
+		inlineSize: "max-content",
 	},
 	label: {
 		gridRow: "1",

@@ -13,11 +13,24 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 // The recipes a new automation can start from, by app: a line of choices for each, then what the
 // one picked does and the blanks it leaves to the person.
 
+const PHONE = "@media (max-width: 639px)"
+
 const styles = stylex.create({
 	gallery: { display: "flex", flexDirection: "column", gap: space.md },
 	group: { display: "flex", flexDirection: "column", gap: space.xs },
 	groupName: { margin: 0, fontSize: font.meta, color: color.muted },
-	choices: { display: "flex", flexWrap: "wrap", gap: space.sm },
+	// on a phone each app's are one line that scrolls sideways to the screen's edge: one to a line,
+	// the form below them began a screen and a half down
+	choices: {
+		display: "flex",
+		flexWrap: { default: "wrap", [PHONE]: "nowrap" },
+		gap: space.sm,
+		overflowX: { default: "visible", [PHONE]: "auto" },
+		scrollbarWidth: "none",
+		marginInline: { default: 0, [PHONE]: `calc(-1 * ${space.xl})` },
+		paddingInline: { default: 0, [PHONE]: space.xl },
+		scrollPaddingInline: space.xl,
+	},
 	says: { margin: 0, fontSize: font.sm, color: color.muted },
 	blanks: {
 		display: "grid",
