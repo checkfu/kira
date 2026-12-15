@@ -404,6 +404,13 @@ export default {
 					new Request("https://kira.internal/api/seed", { method: "POST" }),
 				)
 			}
+			// The workspace's database goes back to a moment its deployer named in the bucket, if a
+			// request is there. The call carries nothing, and says nothing of who asks.
+			if (url.pathname === "/rewind" && request.method === "POST") {
+				return await env.KIRA.fetch(
+					new Request("https://kira.internal/api/rewind", { method: "POST" }),
+				)
+			}
 			// The workspace leaves a backup of itself in its own bucket, which only its deployer
 			// reads. The call carries nothing and is told nothing but that it was kept.
 			if (url.pathname === "/dump" && request.method === "POST") {
