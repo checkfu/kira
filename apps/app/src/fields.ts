@@ -153,7 +153,12 @@ export const dueField: Property = {
 export const today = () => dayFromIso(todayIso()) ?? 0
 
 export const toItem =
-	(prefix: string, on = today(), now = Date.now()) =>
+	(
+		prefix: string,
+		on = today(),
+		/** the shared time (`nowOf(h)`), for what an SLA leaves; null, as before its first reading, says none */
+		now: number | null = null,
+	) =>
 	(issue: Issue): Item => ({
 		id: issue.id,
 		title: issue.title,
@@ -170,7 +175,7 @@ export const toItem =
 			// counted in the words the issue's own page uses: a percent alone ("0%") says not of what
 			subIssues: issue.subIssues === 0 ? null : `${issue.subIssuesDone} of ${issue.subIssues} done`,
 			due: dayToIso(issue.due),
-			sla: (issue.slaBy ?? null) === null ? null : slaLeft(issue.slaBy ?? 0, now),
+			sla: (issue.slaBy ?? null) === null || now === null ? null : slaLeft(issue.slaBy ?? 0, now),
 		},
 		cells: {
 			// a row shows two dates side by side: each says on hover which one it is
@@ -182,7 +187,7 @@ export const toItem =
 							...(dueStanding(issue, on) === "overdue" ? { tone: "danger" as const } : {}),
 						},
 					}),
-			...((issue.slaBy ?? null) === null
+			...((issue.slaBy ?? null) === null || now === null
 				? {}
 				: {
 						sla: {
