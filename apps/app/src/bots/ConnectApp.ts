@@ -2,17 +2,17 @@ import {
 	addressOf,
 	canConnect,
 	CatalogDetail,
-	CatalogList,
 	HOW_WORDS,
 	isHttpsAddress,
 	whyNot,
 } from "@kira/board/Catalog"
 import type { CatalogRow } from "@kira/board/Catalog"
+import { CatalogApi } from "@kira/wire/CatalogApi"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Query, UiSchema } from "effect/ui"
+import { Command, Query, UiHttpApi, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import {
 	Asked,
@@ -24,6 +24,7 @@ import {
 	isBusy,
 	withoutFailure,
 } from "../Asked.ts"
+import { CatalogClient } from "../CatalogClient.ts"
 import { call } from "../CodeRun.ts"
 import { Bots, failureText, GetMe, StartConnection } from "../Kira.ts"
 import { BeginSignIn } from "./ConnectionSignIn.ts"
@@ -45,31 +46,21 @@ import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 // words are data, shown as text.
 
 /** A page of the list, for a search. */
-export class CatalogOf extends Query.Service<CatalogOf>()("kira/CatalogOf", {
+export class CatalogOf extends UiHttpApi.QueryService<CatalogOf>()("kira/CatalogOf", {
+	api: CatalogApi,
+	client: CatalogClient,
+	group: "catalog",
+	endpoint: "list",
 	args: { query: Schema.String, page: Schema.NullOr(Schema.String) },
-	success: CatalogList,
-	error: Schema.String,
+	request: ({ query, page }) => ({
+		query: {
+			...(query === "" ? {} : { query }),
+			...(page === null ? {} : { page }),
+		},
+	}),
 	// the server keeps it an hour; a page looked at again a minute later is not asked for again
 	staleTime: "1 minute",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ query, page }) =>
-					call(
-						http,
-						HttpClientRequest.get("/api/catalog").pipe(
-							HttpClientRequest.setUrlParams({
-								...(query === "" ? {} : { query }),
-								...(page === null ? {} : { page }),
-							}),
-						),
-						CatalogList,
-					),
-		),
-	)
-}
+}) {}
 
 /** One app, with what the form to connect it needs. */
 export class CatalogEntryOf extends Query.Service<CatalogEntryOf>()("kira/CatalogEntryOf", {
