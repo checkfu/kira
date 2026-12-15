@@ -476,6 +476,23 @@ describe("a table's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("adds the column on Cmd+Enter from its type, where Enter alone sends nothing", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const columns = () => board.tables.get("t1")?.fields.length
+			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
+			yield* page.type(HtmlLocator.label("Column name"), "Points")
+			yield* page.focus(HtmlLocator.label("Type"))
+			yield* page.press("Enter")
+			yield* TestHost.settle
+			assert.strictEqual(columns(), 2)
+			yield* page.press("Enter", { meta: true })
+			yield* TestHost.settle
+			assert.strictEqual(columns(), 3)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("renames a field in a form with a name and nothing else, and shuts it on Cancel", async () => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {

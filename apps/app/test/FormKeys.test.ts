@@ -23,6 +23,10 @@ const ANSWERED = new Map<string, string>([
 		"Search.ts",
 		"the handler around the field answers Cmd/Ctrl+Enter with the form's submit (a scene holds it)",
 	],
+	[
+		"table/ColumnForm.ts",
+		"the type's handler answers Cmd/Ctrl+Enter with the form's submit (a scene holds it)",
+	],
 	["TablePage.ts", "the keydown is on the table's name, on the page: outside both dialogs"],
 ])
 
