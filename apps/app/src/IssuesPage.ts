@@ -812,6 +812,53 @@ const IssuesPageShown = Html.component({
 				...(h.props.project === null ? [] : (["project"] as const)),
 			],
 		}
+		// Filter and Display: round buttons at the end of the row. A project's page puts them on its
+		// tabs' row, so it has one row; any other list has its own under the title
+		const toolbarEnd = h.div
+			.attrs(sx(listToolbar.end, model.narrow && listToolbar.endNarrow))
+			.onMount(
+				ReadDisplay().pipe(Mount.map((read) => IssuesPageMessage.ReadDisplay({ kept: read }))),
+			)
+			.children(
+				FilterBar(h, {
+					...filterData,
+					menu: model.filterMenu,
+					messages: {
+						opened: IssuesPageMessage.OpenedFilter(),
+						closed: IssuesPageMessage.ClosedFilter(),
+						typed: (query) => IssuesPageMessage.TypedFilter({ query }),
+						picked: (value) => IssuesPageMessage.PickedFilter({ value }),
+						removed: (field) => IssuesPageMessage.RemovedFilter({ field }),
+					},
+				}),
+				// narrow, the saved views' menu is its icon alone, here
+				h.props.list !== "triage" && model.narrow && inProject === null && savedViews(),
+				// Display: the layout first, then grouping (a board's columns are its groups), the
+				// order and the properties each row shows
+				h.props.list !== "triage" &&
+					DisplayPanel(h, {
+						key: "display",
+						props: {
+							layout: h.props.layout,
+							grouping: model.grouping,
+							ordering: model.ordering,
+							groups: !onBoard(h.props.list, h.props.layout),
+							properties: ISSUE_PROPERTIES,
+							hidden: model.hidden,
+						},
+						onEmit: only({
+							ChoseDisplay: ({ choice, value }) =>
+								choice === "layout"
+									? IssuesPageMessage.ChoseLayout({
+											layout: value === "board" ? "board" : "list",
+										})
+									: choice === "grouping"
+										? IssuesPageMessage.ChoseGrouping({ value })
+										: IssuesPageMessage.ChoseOrdering({ value }),
+							ToggledProperty: ({ key }) => IssuesPageMessage.ToggledProperty({ key }),
+						}),
+					}),
+			)
 		const empty = emptyOf(h.props.list, inProject, model.chosen)
 		return Page(
 			h,
@@ -874,16 +921,12 @@ const IssuesPageShown = Html.component({
 				],
 			},
 			inProject !== null &&
-				ProjectTabs(h, inProject, "issues", totalOf(h.queries.counts) ?? issues.length),
+				ProjectTabs(h, inProject, "issues", totalOf(h.queries.counts) ?? issues.length, toolbarEnd),
 			// one row under the title: the views at the start; the filter and the layout at the end. On a
 			// narrow frame the tabs alone at the start, then Filter and Display as icons: Display holds
 			// the saved views and the layout, so nothing takes a row of its own
-			h.div
-				.attrs(sx(listToolbar.bar, model.narrow && listToolbar.barNarrow))
-				.onMount(
-					ReadDisplay().pipe(Mount.map((read) => IssuesPageMessage.ReadDisplay({ kept: read }))),
-				)
-				.children(
+			inProject === null &&
+				h.div.attrs(sx(listToolbar.bar, model.narrow && listToolbar.barNarrow)).children(
 					h.props.list === "triage" && h.p.attrs(sx(styles.says)).children(TRIAGE_SAYS),
 					h.props.list !== "triage" &&
 						h.div.attrs(sx(listToolbar.start, model.narrow && listToolbar.startNarrow)).children(
@@ -912,46 +955,7 @@ const IssuesPageShown = Html.component({
 									}),
 							!model.narrow && savedViews(),
 						),
-					h.div.attrs(sx(listToolbar.end, model.narrow && listToolbar.endNarrow)).children(
-						FilterBar(h, {
-							...filterData,
-							menu: model.filterMenu,
-							messages: {
-								opened: IssuesPageMessage.OpenedFilter(),
-								closed: IssuesPageMessage.ClosedFilter(),
-								typed: (query) => IssuesPageMessage.TypedFilter({ query }),
-								picked: (value) => IssuesPageMessage.PickedFilter({ value }),
-								removed: (field) => IssuesPageMessage.RemovedFilter({ field }),
-							},
-						}),
-						// narrow, the saved views' menu is its icon alone, here
-						h.props.list !== "triage" && model.narrow && savedViews(),
-						// Display: the layout first, then grouping (a board's columns are its groups), the
-						// order and the properties each row shows
-						h.props.list !== "triage" &&
-							DisplayPanel(h, {
-								key: "display",
-								props: {
-									layout: h.props.layout,
-									grouping: model.grouping,
-									ordering: model.ordering,
-									groups: !onBoard(h.props.list, h.props.layout),
-									properties: ISSUE_PROPERTIES,
-									hidden: model.hidden,
-								},
-								onEmit: only({
-									ChoseDisplay: ({ choice, value }) =>
-										choice === "layout"
-											? IssuesPageMessage.ChoseLayout({
-													layout: value === "board" ? "board" : "list",
-												})
-											: choice === "grouping"
-												? IssuesPageMessage.ChoseGrouping({ value })
-												: IssuesPageMessage.ChoseOrdering({ value }),
-									ToggledProperty: ({ key }) => IssuesPageMessage.ToggledProperty({ key }),
-								}),
-							}),
-					),
+					toolbarEnd,
 				),
 			// what is chosen, in a row of its own under the toolbar
 			FilterChips(h, {

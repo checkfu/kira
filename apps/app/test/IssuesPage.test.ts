@@ -51,6 +51,36 @@ const AllIssues = Html.component({
 		}),
 })
 
+/** A project's issues, as its page draws them. */
+const ProjectIssues = Html.component({
+	name: "ProjectIssues",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								h.div.children(
+									LiveIssues(h, { key: "live" }),
+									IssuesPage(h, {
+										key: "page",
+										props: { project: "p1", list: "all", layout: "list" },
+									}),
+								),
+						}),
+				}),
+		}),
+})
+
 /** The issues as a board: a column per status. */
 const IssuesBoard = Html.component({
 	name: "IssuesBoard",
@@ -513,6 +543,28 @@ describe("the issue list's Display panel", () => {
 			yield* page.click(created)
 			yield* page.expect(created).toHaveAttribute("aria-pressed", "true")
 			yield* page.expect(changed).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("a project's issue list", () => {
+	it("has one row: its tabs at the start, Filter and Display at the end, and no views row", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "p1")
+			board.issues.file({ id: "a", title: "Filed first", project: "p1" }, person(BEA, 2), "k1")
+		})
+		const inTabs = (name: string) =>
+			Locator.inside(
+				HtmlLocator.role("navigation", { name: "Project" }),
+				HtmlLocator.role("button", { name }),
+			)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ProjectIssues, {})
+			yield* page.expect(inTabs("Filter")).toExist()
+			yield* page.expect(inTabs("Display")).toExist()
+			// the issue views and the saved views are not rows of its own: they are filters
+			yield* page.expect(HtmlLocator.role("radiogroup", { name: "Views" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Views" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
