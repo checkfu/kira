@@ -1019,6 +1019,15 @@ describe("A session on a machine, on the session page", () => {
 					path: null,
 				},
 			],
+			[
+				{ _tag: "Cleared", branch: "kira/s", saved: true },
+				true,
+				{
+					words:
+						"Archived: its work is saved on Studio, and its worktree was removed. Restore the session to bring all of it back, on branch kira/s.",
+					path: null,
+				},
+			],
 		] as const
 		for (const [place, over, said] of rows) {
 			assert.deepStrictEqual(placeSaid(place, "Studio", over), said)

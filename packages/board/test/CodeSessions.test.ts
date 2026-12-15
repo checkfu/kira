@@ -924,6 +924,38 @@ describe("code sessions", () => {
 			assert.deepStrictEqual(said, [])
 		})
 
+		it("names to a machine the archived sessions whose worktrees it still has, once they are over", () => {
+			const { code, machines } = withMachines()
+			const place = { _tag: "Worktree", path: "/w/m1", branch: "kira/m1", base: "0123456789abcdef" } as const
+			code.start(ON_MINI, ada(), "k1")
+			code.start({ ...ON_MINI, id: "m2", title: "In a folder" }, ada(), "k2")
+			code.placed("m1", "t7", ada(), "k3")
+			code.housed("m1", place, ada())
+			code.housed("m2", { _tag: "Folder", path: "/w" }, ada())
+			assert.deepStrictEqual(code.archivedOn(MINI.id), [])
+			code.edit("m1", "archived", false, true, ada(), "k4")
+			code.edit("m2", "archived", false, true, ada(), "k5")
+			// its terminal still goes
+			assert.deepStrictEqual(code.archivedOn(MINI.id), [])
+			code.told("m1", "ended", ada(), 9)
+			assert.deepStrictEqual(code.archivedOn(MINI.id), ["m1"])
+			assert.deepStrictEqual(code.archivedOn(LAPTOP.id), [])
+			assert.deepStrictEqual(code.onMachine(MINI.id), [])
+			const away = { _tag: "Cleared", branch: "kira/m1", saved: true } as const
+			code.housed("m1", away, ada())
+			assert.deepStrictEqual(code.get("m1")?.place, away)
+			assert.deepStrictEqual(code.archivedOn(MINI.id), [])
+			// restored, it is among the machine's again, and the machine says where it is
+			code.edit("m1", "archived", true, false, ada(), "k7")
+			assert.deepStrictEqual(
+				code.onMachine(MINI.id).map(({ id }) => id),
+				["m1"],
+			)
+			code.housed("m1", place, ada())
+			assert.deepStrictEqual(code.get("m1")?.place, place)
+			assert.deepStrictEqual(code.archivedOn(MINI.id), [])
+		})
+
 		it("tells a machine its live sessions, and the server every live session", () => {
 			const { code, machines } = withMachines()
 			code.start(ON_MINI, ada(), "k1")
