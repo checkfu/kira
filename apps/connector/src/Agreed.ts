@@ -8,18 +8,34 @@ import { dirname, join } from "node:path"
 import { FoldersError } from "./Folders.ts"
 import { keptPath } from "./SignIn.ts"
 
-// What this machine's owner agreed may make a project's worktrees ready here: for each project, a
-// hash of the last text they said yes to, and of the last script for putting them away. Kept on this machine, beside the folders, so Kira can't
-// say that something was agreed to. Written by `kira-connector setup` alone (Allowing.ts). Another
-// text has another hash, and is asked about again.
+// What this machine's owner agreed may run or be copied here for a project: for each project, a hash of
+// the last text of each kind they said yes to. Kept on this machine, beside
+// the folders, so Kira can't say that something was agreed to. Written by `kira-connector setup` alone
+// (Allowing.ts). Another text has another hash, and is asked about again.
+
+/** A text of a project that acts on this machine: each is allowed for itself. */
+export type ProjectText =
+	| { readonly _tag: "Setup"; readonly plan: SetupPlan }
+	| { readonly _tag: "Run" | "Archive"; readonly script: string }
 
 const Agreed = Schema.Record(Schema.String, Schema.String)
 
 export const agreedPath = () => join(dirname(keptPath()), "setups.json")
 
-export const hashOf = (project: string, plan: SetupPlan): string =>
+/** What each kind's yes is kept under. A setup's is its project alone, as when it was the only one. */
+const KINDS = { Run: "run", Archive: "archive" } as const
+const keyOf = (project: string, text: ProjectText): string =>
+	text._tag === "Setup" ? project : `${KINDS[text._tag]}:${project}`
+
+const hashOf = (project: string, text: ProjectText): string =>
 	createHash("sha256")
-		.update(JSON.stringify([project, plan.script, plan.copy]))
+		.update(
+			JSON.stringify(
+				text._tag === "Setup"
+					? [project, text.plan.script, text.plan.copy]
+					: [KINDS[text._tag], project, text.script],
+			),
+		)
 		.digest("hex")
 
 /** What is kept. A file that can't be read agrees to nothing. */
@@ -32,25 +48,11 @@ const readAgreed = Effect.gen(function* () {
 	)
 })
 
-export const isAgreed = (project: string, plan: SetupPlan) =>
-	Effect.map(readAgreed, (agreed) => agreed[project] === hashOf(project, plan))
-
-/** The name an archive script's yes is kept under: a yes to a text as a setup is none to it here. */
-const archiveKey = (project: string) => `archive:${project}`
-const archiveHashOf = (project: string, script: string): string =>
-	createHash("sha256")
-		.update(JSON.stringify(["archive", project, script]))
-		.digest("hex")
-
-export const isArchiveAgreed = (project: string, script: string) =>
-	Effect.map(readAgreed, (agreed) => agreed[archiveKey(project)] === archiveHashOf(project, script))
+export const isAgreed = (project: string, text: ProjectText) =>
+	Effect.map(readAgreed, (agreed) => agreed[keyOf(project, text)] === hashOf(project, text))
 
 /** Keeps a yes, in place of the one before it. */
-export const keepAgreed = (project: string, plan: SetupPlan) => keep(project, hashOf(project, plan))
-export const keepArchiveAgreed = (project: string, script: string) =>
-	keep(archiveKey(project), archiveHashOf(project, script))
-
-const keep = (key: string, hash: string) =>
+export const keepAgreed = (project: string, text: ProjectText) =>
 	Effect.gen(function* () {
 		const files = yield* FileSystem.FileSystem
 		const agreed = yield* readAgreed
@@ -58,7 +60,12 @@ const keep = (key: string, hash: string) =>
 		yield* files.makeDirectory(dirname(to), { recursive: true })
 		yield* files.writeFileString(
 			to,
-			`${JSON.stringify({ ...agreed, [key]: hash }, null, "\t")}\n`,
+			`${JSON.stringify({ ...agreed, [keyOf(project, text)]: hashOf(project, text) }, null, "\t")}\n`,
 			{ mode: 0o600 },
 		)
 	}).pipe(Effect.mapError(() => new FoldersError({ message: `Could not write ${agreedPath()}` })))
+
+export const isArchiveAgreed = (project: string, script: string) =>
+	isAgreed(project, { _tag: "Archive", script })
+export const keepArchiveAgreed = (project: string, script: string) =>
+	keepAgreed(project, { _tag: "Archive", script })

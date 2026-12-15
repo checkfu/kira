@@ -53,6 +53,7 @@ const NOT_CONNECTED: MachineHand = {
 	arrange: () => Effect.succeed({ _tag: "Offline" }),
 	turns: () => Effect.succeed({ _tag: "Offline" }),
 	poke: () => Effect.void,
+	runs: () => Effect.succeed(false),
 }
 
 const memory = (): Sql => {
@@ -541,7 +542,18 @@ describe("a connector built before the calls were declared", () => {
 			// what the machine is told of its sessions is what it always was: nothing new to read
 			assert.deepStrictEqual(
 				Object.keys(JSON.parse((yield* send("GET", "/machine/sessions")).text).sessions[0]),
-				["id", "title", "harness", "terminal", "state", "prompt", "project", "ending", "terminals"],
+				[
+					"id",
+					"title",
+					"harness",
+					"terminal",
+					"state",
+					"prompt",
+					"project",
+					"ending",
+					"terminals",
+					"run",
+				],
 			)
 			// what is no place is not taken
 			assert.strictEqual(
@@ -587,6 +599,7 @@ describe("a connector built before the calls were declared", () => {
 						"ending",
 						"terminals",
 						"setup",
+						"run",
 					],
 				)
 				// what a file holds is no part of it, and is not taken
@@ -649,6 +662,7 @@ describe("a connector built before the calls were declared", () => {
 						"ending",
 						"terminals",
 						"setup",
+						"run",
 					],
 				)
 				// more than is kept of one is not taken, nor nothing, and what was kept stays
@@ -1086,6 +1100,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 					}),
 				online: () => Effect.sync(() => line.up),
 				outdated: () => Effect.sync(() => line.outdated),
+				runs: () => Effect.sync(() => line.up && !line.outdated),
 				poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
 			},
 			(work) => void behind.push(work),
@@ -1568,6 +1583,80 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			yield* told({ ...said, state: "ended" })
 			assert.deepStrictEqual(board.codeTerminals.of("s1"), [])
 		}),
+	)
+
+	it.effect(
+		"runs its project's run script at its owner's press alone, and stops it at another",
+		() =>
+			Effect.gen(function* () {
+				const { board, gate, heard, line, placed } = working()
+				placed()
+				board.projects.create({ id: "p1", title: "Kiosk" }, person(ADA, 6), "r0")
+				board.projects.edit("p1", "run_script", null, "bun dev", person(ADA, 6), "r1")
+				board.code.edit("s1", "project", null, "p1", person(ADA, 6), "r2")
+				const request = (path: string, method: string, as: string, body?: Said) =>
+					HttpServerRequest.fromWeb(
+						new Request(`http://kira${path}`, {
+							method,
+							headers: {
+								[ACTOR_HEADER]: as,
+								[MACHINE_HEADER]: MINI,
+								"content-type": "application/json",
+							},
+							...(body === undefined ? {} : { body: JSON.stringify(body) }),
+						}),
+					)
+				const asks = (method: string, as: string, body?: Said, run = "") => {
+					const path = `/api/code/sessions/s1/run${run}`
+					return Option.getOrThrow(gate.act(path, method)).pipe(
+						Effect.provideService(
+							HttpServerRequest.HttpServerRequest,
+							request(path, method, as, body),
+						),
+						Effect.map(({ status }) => status),
+					)
+				}
+				const told = (body: Said) =>
+					gate.calls.pipe(
+						Effect.flatMap((calls) =>
+							calls.pipe(
+								Effect.provideService(
+									HttpServerRequest.HttpServerRequest,
+									request("/machine/run", "POST", ADA, body),
+								),
+							),
+						),
+						Effect.map(({ status }) => status),
+						Effect.scoped,
+					)
+				assert.strictEqual(yield* asks("POST", BEN, { id: "r1" }), 403)
+				// a connector that knows of no runs is asked for none
+				line.outdated = true
+				assert.strictEqual(yield* asks("POST", ADA, { id: "r1" }), 409)
+				line.outdated = false
+				assert.deepStrictEqual(heard, [])
+				assert.strictEqual(yield* asks("POST", ADA, { id: "r1" }), 204)
+				assert.deepStrictEqual(heard, [`poke ${MINI}`])
+				const state = { _tag: "Going", terminal: "t2", port: 20_000, address: null }
+				const said = { session: "s1", id: "r1", state }
+				// no address but this computer's own is taken, and none with anything after its port
+				for (const address of ["https://evil.example", "http://localhost:1/?token=x"]) {
+					assert.strictEqual(yield* told({ ...said, state: { ...state, address } }), 400)
+				}
+				assert.strictEqual(yield* told({ ...said, session: "none" }), 403)
+				assert.strictEqual(yield* told(said), 200)
+				assert.deepStrictEqual(gate.reach("s1", BEN, 9, "r1"), {
+					ok: true,
+					machine: MINI,
+					terminal: "t2",
+					steer: false,
+				})
+				assert.strictEqual(yield* asks("GET", BEN), 200)
+				assert.strictEqual(yield* asks("DELETE", BEN, undefined, "/r1"), 403)
+				assert.isFalse(board.codeScriptRuns.wanted("s1")?.stopping)
+				assert.strictEqual(yield* asks("DELETE", ADA, undefined, "/r1"), 204)
+				assert.isTrue(board.codeScriptRuns.wanted("s1")?.stopping)
+			}).pipe(Effect.provide(SecureRandom.layerWebCrypto)),
 	)
 
 	it.effect(

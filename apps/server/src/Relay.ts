@@ -4,6 +4,7 @@ import {
 	KEEPS_TURNS,
 	LANDS,
 	LANDS_PULL,
+	RUNS,
 	MAX_KEYS,
 	packView,
 	readFromMachine,
@@ -301,6 +302,8 @@ export const makeRelay = (lines: Lines) => {
 			const machine = lines.machine()
 			return machine !== undefined && !checksProgram(machine)
 		},
+		/** Whether its line is up and its connector knows of runs. */
+		runs: (): boolean => lines.machine()?.can.includes(RUNS) === true,
 		/** The board has something new for the machine. */
 		poke: () => {
 			const machine = lines.machine()

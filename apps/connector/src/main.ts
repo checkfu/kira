@@ -17,7 +17,7 @@ import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
 import * as Terminal from "effect/Terminal"
 import { resolve } from "node:path"
-import { isAgreed, isArchiveAgreed, keepAgreed, keepArchiveAgreed } from "./Agreed.ts"
+import { isAgreed, isArchiveAgreed, keepAgreed } from "./Agreed.ts"
 import { allowing } from "./Allowing.ts"
 import { makeArchiveScripts } from "./ArchiveScripts.ts"
 import { makeArranging } from "./Arranging.ts"
@@ -51,7 +51,8 @@ import type { Kept } from "./SignIn.ts"
  * `folder` keeps a folder on this machine for one project: sessions filed
  * under it start there, and nowhere else if that folder is ever gone.
  * `setup` shows what a project would run and copy here before a session's agent
- * starts, and what it would run when one is archived, and asks whether it may. Nothing of it runs until it was allowed this way.
+ * starts, what it runs when you press Run, and what it would run when one is archived, and asks
+ * whether it may. Nothing of it runs until it was allowed this way.
  * Where that folder is a git repository, each session works in a worktree and
  * on a branch of its own (see Places.ts); otherwise in the folder itself.
  * `--claude-model <model>` and `--codex-model <model>` start that tool on that
@@ -118,7 +119,7 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 				places,
 				landing: makeLanding(places),
 				agreed: {
-					is: (project, plan) => Effect.provideContext(isAgreed(project, plan), files),
+					is: (project, text) => Effect.provideContext(isAgreed(project, text), files),
 				},
 				scripts,
 				typed,
@@ -194,8 +195,6 @@ const cli = runCli<CliError.UserError, BunServices.BunServices | HttpClient>({
 			is: isAgreed,
 			keep: keepAgreed,
 			archiving: yield* kira.archiving ?? Effect.succeed([]),
-			isArchive: isArchiveAgreed,
-			keepArchive: keepArchiveAgreed,
 			say: (line) => Console.log(line),
 			ask: asking(yield* Terminal.Terminal),
 		})

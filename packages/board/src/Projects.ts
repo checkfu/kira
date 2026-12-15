@@ -97,6 +97,9 @@ const CloudFieldText = Schema.String.check(
 )
 
 /** What a project does when a review asks for changes or checks fail; null is to ask its session's owner. */
+/** A project whose app is run once at a time on a machine. */
+export const RunAlone = Schema.Literals(["yes"])
+
 export const ReviewTells = Schema.Literals(["agent"])
 
 const BOT_NAME = String.raw`[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?`
@@ -148,6 +151,10 @@ export const ProjectFields = {
 	/** what makes a new worktree of its repository ready on a person's machine: see SetupWords.ts */
 	setup_script: Schema.NullOr(SetupScript),
 	copy_files: Schema.NullOr(CopyFiles),
+	/** what starts its app where a session works on a person's machine: see RunWords.ts */
+	run_script: Schema.NullOr(SetupScript),
+	/** "yes": one run of it at a time on each machine. None: as many as there are sessions */
+	run_alone: Schema.NullOr(RunAlone),
 	merge_method: Schema.NullOr(MergeMethod),
 	/** the branch its new sessions start from: none is the repository's default branch */
 	base_branch: Schema.NullOr(BaseBranch),
@@ -176,6 +183,8 @@ export const ProjectField = Schema.Literals([
 	"review_bots",
 	"setup_script",
 	"copy_files",
+	"run_script",
+	"run_alone",
 	"merge_method",
 	"base_branch",
 	"archive_script",
@@ -206,6 +215,8 @@ export const Project = Schema.Struct({
 	/** absent from a server from before they could be set: none */
 	setup_script: Schema.optional(Schema.NullOr(Schema.String)),
 	copy_files: Schema.optional(Schema.NullOr(Schema.String)),
+	run_script: Schema.optional(Schema.NullOr(Schema.String)),
+	run_alone: Schema.optional(Schema.NullOr(RunAlone)),
 	/** absent from a server from before it was a setting: squash */
 	merge_method: Schema.optional(Schema.NullOr(MergeMethod)),
 	/** absent from a server from before it could be set: the repository's default branch */
@@ -233,6 +244,7 @@ export const ProjectListed = Schema.Struct({
 			archive_script: ______,
 			delete_branch: _______,
 			review_looks: ________,
+			run_script: _________,
 			...fields
 		}) => fields,
 	).fields,
@@ -337,7 +349,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, cloud, review_tells, review_bots, setup_script, copy_files, merge_method, base_branch, archive_script, delete_branch, review_looks, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, cloud, review_tells, review_bots, setup_script, copy_files, run_script, run_alone, merge_method, base_branch, archive_script, delete_branch, review_looks, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined

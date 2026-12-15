@@ -19,11 +19,12 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// What makes a new worktree of a project's repository ready on a person's machine, on the project's
-// page: a script, and the files to copy in. Each is a field of the project, so a change of one is a
-// line of its history and is undone like any. With neither it is one small button.
+// What a project runs on a person's machine, on the project's page: what makes a new worktree of its
+// repository ready and puts it away, and what starts its app there. Each is a field
+// of the project, so a change of one is a line of its history and is undone like any. Where nothing is
+// set it is a small button.
 
-const Field = Schema.Literals(["setup_script", "copy_files", "archive_script"])
+const Field = Schema.Literals(["setup_script", "copy_files", "archive_script", "run_script"])
 type Field = typeof Field.Type
 
 const FIELDS = {
@@ -44,6 +45,12 @@ const FIELDS = {
 		about:
 			"Shell commands, run in a session's worktree when the session is archived, before its work is saved and the worktree is removed. It has two minutes.",
 	},
+	run_script: {
+		label: "Run script",
+		hint: "bun dev --port $KIRA_PORT",
+		about:
+			"Shell commands that start the app from where a session works. Each session gets ten free ports, the first as KIRA_PORT. Use it, and several sessions can run at once.",
+	},
 } as const satisfies Readonly<
 	Record<Field, { readonly label: string; readonly hint: string; readonly about: string }>
 >
@@ -60,12 +67,16 @@ const ProjectSetupMessage = UiSchema.TaggedEnum({
 	ClickedRemove: { field: Field },
 	ToggledBranch: { on: Schema.Boolean },
 	ClickedCancel: {},
+	ToggledAlone: { on: Schema.Boolean },
 	Typed: { text: Schema.String },
 	Submitted: {},
 	Saved: { reason: Schema.NullOr(Schema.String) },
+	SavedChoice: { reason: Schema.NullOr(Schema.String) },
 })
 
 const styles = stylex.create({
+	root: { display: "flex", flexDirection: "column", gap: 10, minWidth: 0 },
+	adds: { display: "flex", flexWrap: "wrap", gap: 8 },
 	box: {
 		display: "flex",
 		flexDirection: "column",
@@ -139,9 +150,20 @@ export const ProjectSetup = Html.component({
 						field: "delete_branch",
 						was: project?.delete_branch === true,
 						to: on,
-					}).pipe(settledAs((reason) => ProjectSetupMessage.Saved({ reason }))),
+					}).pipe(settledAs((reason) => ProjectSetupMessage.SavedChoice({ reason }))),
 				),
 			ClickedCancel: () => $.evolve({ writing: NOTHING, error: null }),
+			// what is being written beside it stays
+			ToggledAlone: ({ on }) =>
+				$.evolve({ error: null }).run(
+					EditProject.make({
+						id: $.props.project,
+						field: "run_alone",
+						was: project?.run_alone ?? null,
+						to: on ? "yes" : null,
+					}).pipe(settledAs((reason) => ProjectSetupMessage.SavedChoice({ reason }))),
+				),
+			SavedChoice: ({ reason }) => $.evolve({ error: reason }),
 			Typed: ({ text }) =>
 				writing._tag === "Nothing" ? $.model : $.evolve({ writing: { ...writing, text } }),
 			Submitted: () => {
@@ -172,21 +194,19 @@ export const ProjectSetup = Html.component({
 		const held = (field: Field) => detail.project[field] ?? null
 		const wrong =
 			model.error === null ? null : InlineNotice(h, { tone: "danger", text: model.error })
-		if (
-			writing._tag === "Nothing" &&
-			held("setup_script") === null &&
-			held("copy_files") === null &&
-			held("archive_script") === null &&
-			detail.project.delete_branch !== true
-		) {
-			return h.div.children(
-				!archived &&
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.on("click", ProjectSetupMessage.ClickedEdit({ field: "setup_script" }))
-						.children("Set up worktrees"),
-				wrong,
+		const isShown = (...fields: ReadonlyArray<Field>) =>
+			fields.some(
+				(field) => held(field) !== null || (writing._tag === "Writing" && writing.field === field),
 			)
-		}
+		const isSetUp =
+			isShown("setup_script", "copy_files", "archive_script") ||
+			detail.project.delete_branch === true
+		const isRun = isShown("run_script")
+		const adds = (field: Field, words: string) =>
+			Button(h, { size: "sm", emphasis: "ghost" })
+				.key(`add:${field}`)
+				.on("click", ProjectSetupMessage.ClickedEdit({ field }))
+				.children(words)
 		const row = (field: Field) => {
 			const { label, hint, about } = FIELDS[field]
 			const stored = held(field)
@@ -243,23 +263,59 @@ export const ProjectSetup = Html.component({
 							.children(stored),
 				)
 		}
-		return h.section.attrs({ "aria-labelledby": "setup-heading", ...sx(styles.box) }).children(
-			h.h2.attrs({ id: "setup-heading", ...sx(styles.title) }).children("Worktrees"),
-			h.p
-				.attrs(sx(styles.note))
-				.children(
-					"For coding sessions on a person's own machine. Its owner reads a script and the files to copy, and says yes there before any of it is used, and again when it changes.",
-				),
-			row("setup_script"),
-			row("copy_files"),
-			row("archive_script"),
-			Checkbox(h, {
-				key: "delete-branch",
-				checked: detail.project.delete_branch === true,
-				disabled: archived,
-				label: "Delete a session's branch when it is archived, if all of it is on the remote",
-				onToggle: (on) => ProjectSetupMessage.ToggledBranch({ on }),
-			}),
+		return h.div.attrs(sx(styles.root)).children(
+			isSetUp &&
+				h.section
+					.key("setup")
+					.attrs({ "aria-labelledby": "setup-heading", ...sx(styles.box) })
+					.children(
+						h.h2.attrs({ id: "setup-heading", ...sx(styles.title) }).children("Worktrees"),
+						h.p
+							.attrs(sx(styles.note))
+							.children(
+								"For coding sessions on a person's own machine. Its owner reads a script and the files to copy, and says yes there before any of it is used, and again when it changes.",
+							),
+						row("setup_script"),
+						row("copy_files"),
+						row("archive_script"),
+						Checkbox(h, {
+							key: "delete-branch",
+							checked: detail.project.delete_branch === true,
+							disabled: archived,
+							label: "Delete a session's branch when it is archived, if all of it is on the remote",
+							onToggle: (on) => ProjectSetupMessage.ToggledBranch({ on }),
+						}),
+					),
+			isRun &&
+				h.section
+					.key("run")
+					.attrs({ "aria-labelledby": "run-heading", ...sx(styles.box) })
+					.children(
+						h.h2.attrs({ id: "run-heading", ...sx(styles.title) }).children("Run the app"),
+						h.p
+							.attrs(sx(styles.note))
+							.children(
+								"For the Run button of coding sessions on a person's own machine. Its owner reads the script and says yes there first, and again when it changes.",
+							),
+						row("run_script"),
+						held("run_script") !== null &&
+							Checkbox(h, {
+								key: "alone",
+								label: "Only one run at a time",
+								checked: detail.project.run_alone === "yes",
+								disabled: archived,
+								onToggle: (on) => ProjectSetupMessage.ToggledAlone({ on }),
+							}),
+					),
+			!archived &&
+				(!isSetUp || !isRun) &&
+				h.div
+					.key("adds")
+					.attrs(sx(styles.adds))
+					.children(
+						!isSetUp && adds("setup_script", "Set up worktrees"),
+						!isRun && adds("run_script", "Add a run script"),
+					),
 			wrong,
 		)
 	},

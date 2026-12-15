@@ -1,4 +1,5 @@
 import type { Board } from "@kira/board/Board"
+import { NewRun } from "@kira/board/CodeScriptRuns"
 import { NewSessionTerminal } from "@kira/board/CodeTerminals"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
@@ -78,6 +79,7 @@ import { makeSessionTurns } from "./SessionTurnRoutes.ts"
  *   POST /machine/housed     { session, place }: where on the machine it works
  *   POST /machine/worked     { session, work }: the files its work changed there, and line counts
  *   POST /machine/extra      { session, id, terminal, state }: a terminal of it besides its agent's
+ *   POST /machine/run        { session, id, state }: how its run of its project's run script stands
  *   POST /machine/shown      { session, text }: the end of what its terminal showed, as text
  *
  * A machine is connected in Kira the first time its sign-in is used: the
@@ -107,6 +109,10 @@ import { makeSessionTurns } from "./SessionTurnRoutes.ts"
  *   POST /api/code/sessions/:id/terminals       { id, tool } opens another terminal where it works:
  *                                           the owner's shell (tool null), or another agent
  *   DELETE /api/code/sessions/:id/terminals/:terminal   closes that one
+ *   GET /api/code/sessions/:id/run          { script, run, yours }: its project's run script, and how
+ *                                           the session's run of it stands
+ *   POST /api/code/sessions/:id/run         { id } runs it where the session works, its owner's alone
+ *   DELETE /api/code/sessions/:id/run/:run  stops that run
  *   POST /api/code/sessions/:id/push        its machine pushes its branch and opens its pull request →
  *                                           { url, left }: where it is, and how many changed files
  *                                           were not committed, so are only on that machine
@@ -209,6 +215,8 @@ export interface MachineHand {
 	readonly online: (machine: string) => Effect.Effect<boolean>
 	/** Whether its line is up and its connector is too old to be handed words. */
 	readonly outdated: (machine: string) => Effect.Effect<boolean>
+	/** Whether its line is up and its connector can run a project's run script. */
+	readonly runs: (machine: string) => Effect.Effect<boolean>
 	/** Pushes a session's branch and opens its pull request, whose description says it fixes that issue. */
 	readonly push: (
 		machine: string,
@@ -249,6 +257,7 @@ const WAITING_ROUTE =
 const SETUP_UNREAD =
 	"Setup is allowed on the machine itself. Load this page again to see how, or to start without it."
 const SETUP_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/setup$/u
+const RUN_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/run(?:\/([0-9a-z_]{1,64}))?$/u
 const LAND_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(push|push-to-pull|merge)$/u
 const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|interrupt|end)$/u
 const SayRequest = Schema.Struct({
@@ -494,6 +503,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		say: () => Effect.succeed({ _tag: "Offline" }),
 		online: () => Effect.succeed(false),
 		outdated: () => Effect.succeed(false),
+		runs: () => Effect.succeed(false),
 		push: () => Effect.succeed({ _tag: "Offline" }),
 		pushTo: () => Effect.succeed({ _tag: "Offline" }),
 		merge: () => Effect.succeed({ _tag: "Offline" }),
@@ -609,6 +619,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 										terminals: board.codeTerminals
 											.of(session.id)
 											.map(({ title: _, ...terminal }) => terminal),
+										run: board.codeScriptRuns.wanted(session.id),
 										...(terminalIn(session.life) === null
 											? { setup: board.codeSetup.wanted(session.id) }
 											: {}),
@@ -684,6 +695,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					asked(() => {
 						own(session, machine)
 						board.codeTerminals.told(id, session, terminal, state, at)
+						return {}
+					}),
+				),
+			run: ({ payload: { session, id, state } }) =>
+				Effect.flatMap(CallingMachine, ({ machine }) =>
+					asked(() => {
+						own(session, machine)
+						board.codeScriptRuns.told(session, id, state)
 						return {}
 					}),
 				),
@@ -913,6 +932,53 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				headers: { "cache-control": "private, no-store" },
 			})
 		})
+
+	/** Its project's run script, and how the session's run of it stands. */
+	const runShown = (id: string) =>
+		Effect.gen(function* () {
+			const { actor } = yield* asking
+			const shown = yield* askBoard(() => board.codeScriptRuns.shown(id, actor()))
+			return HttpServerResponse.jsonUnsafe(shown, {
+				headers: { "cache-control": "private, no-store" },
+			})
+		})
+
+	/** Its owner runs the project's run script in a session on their machine. */
+	const runStarted = (id: string) =>
+		Effect.gen(function* () {
+			const { request, actor } = yield* asking
+			const wanted = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(NewRun)),
+				() => new Answered({ status: 400, message: "Say which run to start" }),
+			)
+			const on = board.code.get(id)?.machine ?? null
+			const can = on !== null && (yield* hand.runs(on))
+			const at = yield* Clock.currentTimeMillis
+			const machine = yield* askBoard(() =>
+				board.codeScriptRuns.start(id, wanted.id, actor(), at, can),
+			)
+			yield* hand.poke(machine)
+			return HttpServerResponse.empty({ status: 204 })
+		})
+
+	/** Its owner stops a run, now or when its machine is back. */
+	const runStopped = (id: string, run: string) =>
+		Effect.gen(function* () {
+			const { actor } = yield* asking
+			const at = yield* Clock.currentTimeMillis
+			const machine = yield* askBoard(() => board.codeScriptRuns.stop(id, run, actor(), at))
+			yield* hand.poke(machine)
+			return HttpServerResponse.empty({ status: 204 })
+		})
+	const runAsked = (id: string, run: string | undefined, method: string) => {
+		if (run !== undefined) {
+			return method === "DELETE" ? runStopped(id, run) : undefined
+		}
+		if (method === "GET") {
+			return runShown(id)
+		}
+		return method === "POST" ? runStarted(id) : undefined
+	}
 
 	/** The machine's owner goes without the setup, or says what to do after it failed. */
 	const setupAnswered = (id: string) =>
@@ -1285,6 +1351,13 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					(found) => answering({ method, path }, found, "Kira couldn't do that."),
 				)
 			}
+			const [, runOf, run] = RUN_ROUTE.exec(path) ?? []
+			if (runOf !== undefined) {
+				return Option.map(
+					Option.fromUndefinedOr(isOnMachine(runOf) ? runAsked(runOf, run, method) : undefined),
+					(found) => answering(`${method} ${path}`, found, "Kira couldn't do that."),
+				)
+			}
 			const turn = turns(path, method)
 			if (turn !== undefined) {
 				return Option.map(
@@ -1384,7 +1457,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				const actor = board.bots.admit(email, null, "screen", at)
 				return terminal === null
 					? board.code.terminalOf(session, actor)
-					: board.codeTerminals.reach(terminal, session, actor)
+					: (board.codeScriptRuns.reach(session, terminal, actor) ??
+							board.codeTerminals.reach(terminal, session, actor))
 			}),
 		/** Whether this is still the machine its sign-in was for. Marks it seen. */
 		admit: (machine: string, owner: string, name: string, at: number): boolean => {

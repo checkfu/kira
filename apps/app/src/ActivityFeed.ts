@@ -83,6 +83,12 @@ const wordsOf = (line: ActivityLine, record: Described, actors: ReadonlyArray<Ac
 			return ["changed the saved prompts"]
 		case "setup_script":
 			return [line.now === null ? "removed the setup script" : "changed the setup script"]
+		case "run_script":
+			return [line.now === null ? "removed the run script" : "changed the run script"]
+		case "run_alone":
+			return [
+				line.now === null ? "let it run more than once at a time" : "had it run one at a time",
+			]
 		case "copy_files":
 			return ["changed the files to copy"]
 		case "base_branch":

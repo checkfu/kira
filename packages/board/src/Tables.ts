@@ -2489,4 +2489,18 @@ CREATE TABLE host_hook (
 	missed_at INTEGER
 );
 `,
+	// a project's run script (RunWords.ts), and whether it has one run at a time on a machine ('yes');
+	// and the run of it each session has, if any: what its owner wants, and what the machine last said
+	// of it as JSON. One row a session at most
+	`
+ALTER TABLE projects ADD COLUMN run_script TEXT;
+ALTER TABLE projects ADD COLUMN run_alone TEXT;
+CREATE TABLE code_script_runs (
+	session TEXT PRIMARY KEY,
+	id TEXT NOT NULL UNIQUE,
+	state TEXT NOT NULL,
+	stop_asked_at INTEGER,
+	created_at INTEGER NOT NULL
+) STRICT;
+`,
 ]
