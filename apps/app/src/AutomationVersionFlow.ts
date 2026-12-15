@@ -52,6 +52,8 @@ export const VersionFlow = <M>(
 		readonly version: Pick<AutomationVersion, "definition" | "problems">
 		/** what starts it, in words */
 		readonly starts: string
+		/** another automation's title, for a step that runs one */
+		readonly titled: (automation: string) => string | undefined
 		/** the face of the bot a step runs as */
 		readonly face: (bot: string) => View.Content<M>
 		/** its name, where a press does something; plain words otherwise */
@@ -108,7 +110,7 @@ export const VersionFlow = <M>(
 							h.p
 								.attrs(sx(flow.sentence))
 								.children(
-									stepSentenceParts(definition, step).map((part, index) =>
+									stepSentenceParts(definition, step, options.titled).map((part, index) =>
 										part.filled
 											? h.span.key(String(index)).attrs(sx(flow.filled)).children(part.words)
 											: h.span.key(String(index)).children(part.words),

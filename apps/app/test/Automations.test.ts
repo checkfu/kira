@@ -2683,6 +2683,7 @@ describe("an automation's page", () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.create({ id: "a2", title: "Weekly report" }, person(BEA, 3), "a2")
 			made.automations.saveDraft(
 				"a1",
 				0,
@@ -2698,7 +2699,7 @@ describe("an automation's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page
-				.expect(Locator.text("Runs automation a2; its result isn't passed on yet"))
+				.expect(Locator.text("Runs Weekly report; its result isn't passed on yet"))
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

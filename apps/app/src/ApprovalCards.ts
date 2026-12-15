@@ -159,7 +159,7 @@ export const saidOf = (approval: HeldCommand): Said => {
 		case "CodeSay":
 			return told(facts(["Session", fields.get("Session")]))
 		case "automation_step":
-			return told(facts(["Step", fields.get("step")]))
+			return told(facts(["Automation", head[0]], ["Step", fields.get("step")]))
 	}
 }
 

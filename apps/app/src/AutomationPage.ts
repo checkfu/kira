@@ -2268,6 +2268,10 @@ export const AutomationPage = Html.component({
 														starts: capitalized(
 															triggerWords(latest.definition.trigger, nameBy, columnsBy),
 														),
+														titled: (id) =>
+															AsyncResult.getOrElse(h.queries.automations, () => []).find(
+																(each) => each.id === id,
+															)?.title,
 														face: (id) =>
 															BotFace(h, {
 																bot: hosted.find((bot) => bot.id === id) ?? { id, emoji: "" },

@@ -1,11 +1,13 @@
 import type { AutomationRun } from "@kira/board/Automations"
 import { PageLoading } from "./PageLoading.ts"
+import { stepAskPrefix } from "@kira/board/Approvals"
 import { SECRET_SHOWN } from "@kira/board/WebHeaders"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { ApprovalCards } from "./ApprovalCards.ts"
 import { AskedSaid, BUSY, IDLE, isBusy, withoutFailure } from "./Asked.ts"
 import { causeWords, money, runRing, wouldWords } from "./AutomationPage.ts"
 import { stepCalled } from "./AutomationSteps.ts"
@@ -13,6 +15,7 @@ import { ENDED, madeFrom, numberOf } from "./AutomationWords.ts"
 import { ago } from "./Dates.ts"
 import {
 	actorsOf,
+	ApprovalsOf,
 	AutomationOf,
 	AutomationRunOf,
 	BotNames,
@@ -157,6 +160,7 @@ export const AutomationRunPage = Html.component({
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
+		approvals: { query: ApprovalsOf, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ asked: IDLE, changing: SHUT }),
@@ -292,6 +296,13 @@ export const AutomationRunPage = Html.component({
 		const definition = version?.definition
 		const failed =
 			run.endedHow === "failed" && run.why !== null ? runFailed(run.why, definition?.steps) : null
+		// the yes it waits for, which only the person it runs for is shown and may give
+		const asks =
+			run.state === "ended"
+				? undefined
+				: AsyncResult.getOrElse(h.queries.approvals, () => []).find(
+						(each) => each.state === "asked" && each.id.startsWith(stepAskPrefix(run.id)),
+					)
 		const from = madeFrom(run.triggerKey)
 		const lasted = took(run)
 		const facts: ReadonlyArray<Fact> = [
@@ -371,6 +382,9 @@ export const AutomationRunPage = Html.component({
 					model.asked._tag === "Said" &&
 						run.state !== "ended" &&
 						InlineNotice(h, { tone: "info", text: model.asked.text }),
+					// answered here, where the run is read, as in the Inbox
+					asks !== undefined &&
+						ApprovalCards(h, { key: `asks:${asks.id}`, props: { whenNone: null, only: asks.id } }),
 					h.section.attrs({ "aria-labelledby": "run-started", ...sx(styles.section) }).children(
 						h.div.attrs(sx(styles.heading)).children(
 							h.h2
