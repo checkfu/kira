@@ -247,6 +247,19 @@ describe("an edit of a canvas undone", () => {
 		assert.strictEqual(undone.leftAlone, 0)
 	})
 
+	it("puts two frames back that the edit turned inside out: the one that held the other, now inside it", () => {
+		// a is in c; the edit takes a out to the page and c into a. Putting a back into c first would
+		// make a loop, so c goes out to the page before a goes back into it
+		const was = after(start, LEFT, "w", [{ _tag: "Move", layer: 0, home: 2, place: "k" }])
+		const now = after(was, LEFT, "n", [
+			{ _tag: "Move", layer: 0, home: "page", place: "b" },
+			{ _tag: "Move", layer: 2, home: 0, place: "b" },
+		])
+		const undone = undoneOver(was, now, now, "u", loadsNothing)
+		assert.deepStrictEqual(seen(undone.canvas), seen(was))
+		assert.strictEqual(undone.leftAlone, 0)
+	})
+
 	it.prop(
 		"after an edit of other parts, leaves the canvas with that one alone",
 		{ before: changes(6), beside: changes(6), edit: Edit, since: changes(4) },
