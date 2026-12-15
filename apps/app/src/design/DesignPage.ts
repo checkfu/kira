@@ -57,7 +57,7 @@ import {
 import { LayerTold } from "@kira/board/Designs"
 import type { CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Subscription } from "effect/ui"
-import { codeOf, CODE_COPIED, copyOf, copyRows } from "./CopyAs.ts"
+import { codeOf, CODE_COPIED } from "./CopyAs.ts"
 import type { Code } from "./CopyAs.ts"
 import { ExportRef, ExportSection } from "./ExportSection.ts"
 import {
@@ -191,13 +191,7 @@ import { SAID_LIMIT } from "@kira/board/LiveLine"
 import type { Gesture } from "./Layers.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
-import {
-	ToolButton,
-	ToolIsland,
-	toolSeparator,
-} from "../ui/uicontext/components/whiteboard/Toolbar.ts"
 import { Icon } from "../ui/uicontext/components/whiteboard/icons.ts"
-import type { IconName } from "../ui/uicontext/components/whiteboard/icons.ts"
 import { chrome } from "../ui/uicontext/components/whiteboard/chrome.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
@@ -213,11 +207,11 @@ import { ThreadPanel } from "../ThreadPanel.ts"
 import { familyOf, fontKindOf, fontsOf } from "./Fonts.ts"
 import { Inspector, shared } from "./Inspector.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
-import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { CLOSE_REACH, drawingOf, framedDrawingOf, penShown } from "./Pen.ts"
 import { aligned, HELD_BY_FRAME, heldByFrame, spread } from "./Align.ts"
 import type { Alignment, Spread } from "./Align.ts"
+import { ToolStrip } from "./ToolStrip.ts"
 import { refitted, standing, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
 import { pictured, readFills, writeFills } from "./Fills.ts"
@@ -611,6 +605,8 @@ const DesignPageMade = Html.component({
 				key,
 				message: DesignPageMessage.PressedTool({ kind }),
 			})),
+			// the other letter people know a frame by
+			{ key: "a", message: DesignPageMessage.PressedTool({ kind: "frame" }) },
 			{ key: "p", message: DesignPageMessage.ToggledPen() },
 			{ key: "i", message: DesignPageMessage.PressedEyedropper() },
 			{ key: "v", message: DesignPageMessage.PickedSelect() },
@@ -3379,49 +3375,14 @@ const DesignPageMade = Html.component({
 				? []
 				: [{ layer: layer.id, comment: said[0].id, count: said.length, label: labelOf(layer) }]
 		})
-		const add = (kind: typeof Kind.Type, label: string, icon: IconName, letter: string) =>
-			ToolButton(h, {
-				key: kind,
-				label,
-				icon,
-				keys: [letter],
-				keysInName: false,
-				on: armedOf(model.mode) === kind,
-				message: DesignPageMessage.ClickedAdd({ kind }),
-			})
-		// the tools float over the canvas, at the bottom in the middle, as on every canvas here: the
-		// pointer and the pen are kept in hand; the rest each add their layer at once, with its letter
-		const tools =
+		// the tools, beside the canvas: the one in hand is the mode's
+		const strip =
 			!locked &&
 			page !== undefined &&
-			ToolIsland(h, { style: styles.tools }, [
-				ToolButton(h, {
-					key: "select",
-					label: "Select",
-					icon: "select",
-					keys: ["v"],
-					keysInName: false,
-					on: pen === null && armedOf(model.mode) === null,
-					message: DesignPageMessage.PickedSelect(),
-				}),
-				ToolButton(h, {
-					key: "pen",
-					label: "Pen",
-					icon: "pen",
-					keys: ["p"],
-					keysInName: false,
-					on: pen !== null,
-					message: DesignPageMessage.ToggledPen(),
-				}),
-				toolSeparator(h, "adds"),
-				add("frame", "Add frame", "frame", "f"),
-				add("text", "Add text", "text", "t"),
-				add("box", "Add rectangle", "rect", "r"),
-				add("ellipse", "Add ellipse", "ellipse", "o"),
-				// SEEN: the bar drew these two only with a layer picked, so every tool slid sideways
-				// under the pointer when one was. Each tool keeps its place; a picture goes in the frame
-				// picked, or on empty canvas in a frame of its own
-				h.label
+			ToolStrip(h, {
+				inHand: pen === null ? (armedOf(model.mode) ?? "move") : "pen",
+				// a picture goes in the frame picked, or on empty canvas in a frame of its own
+				picture: h.label
 					.key("image")
 					.attrs({
 						title: "Add a picture — ⇧⌘K",
@@ -3446,68 +3407,12 @@ const DesignPageMade = Html.component({
 							),
 						Icon(h, "image"),
 					),
-				// what is done to the selected layer: copied, put forward or back, saved as a picture
-				toolSeparator(h, "layer"),
-				Menu(h, {
-					key: "layer-actions",
-					props: {
-						label: "Layer actions",
-						disabled: selected === undefined,
-						iconOnly: true,
-						emphasis: "ghost",
-						size: "sm",
-						align: "end",
-						entries: [
-							...(locked
-								? []
-								: [
-										{
-											_tag: "Item" as const,
-											value: "duplicate",
-											label: "Duplicate",
-											shortcut: "mod+d",
-										},
-										{
-											_tag: "Item" as const,
-											value: "forward",
-											label: "Bring forward",
-											shortcut: "]",
-										},
-										{
-											_tag: "Item" as const,
-											value: "back",
-											label: "Send back",
-											shortcut: "[",
-										},
-										{ _tag: "Separator" as const },
-									]),
-							...copyRows(selected?.kind, model.box !== null),
-							...SAVES.map(({ value, label }) => ({
-								_tag: "Item" as const,
-								value,
-								label,
-								disabled: model.box === null,
-							})),
-						],
-					},
-					onEmit: only({
-						RequestedPick: ({ value }) => {
-							const copy = copyOf(value)
-							return copy === "png"
-								? DesignPageMessage.ClickedCopyPng()
-								: copy !== undefined
-									? DesignPageMessage.ClickedCopyCode({ as: copy })
-									: value === "duplicate"
-										? DesignPageMessage.ClickedDuplicate()
-										: value === "forward" || value === "back"
-											? DesignPageMessage.ClickedOrder({
-													direction: value === "forward" ? 1 : -1,
-												})
-											: exportOf(value)
-						},
-					}),
-				}),
-			])
+				to: {
+					move: () => DesignPageMessage.PickedSelect(),
+					pen: () => DesignPageMessage.ToggledPen(),
+					shape: (kind) => DesignPageMessage.ClickedAdd({ kind }),
+				},
+			})
 
 		return Page(
 			h,
@@ -3732,6 +3637,7 @@ const DesignPageMade = Html.component({
 														: undefined,
 										},
 									}),
+									strip,
 									area(h.div.attrs({ tabindex: "-1" }), "layer-canvas", styles.around).children(
 										Stage(
 											h,
@@ -3886,7 +3792,6 @@ const DesignPageMade = Html.component({
 																	.children("Add a frame"),
 															),
 												),
-											tools,
 											// the canvas kit's zoom: fit, the selection and 100% are in its level's menu
 											h.div.attrs(sx(styles.zoom)).children(
 												ZoomControl(h, {

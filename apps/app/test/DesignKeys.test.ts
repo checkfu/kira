@@ -153,7 +153,7 @@ describe("a design's keys", () => {
 		assert.strictEqual(actionOf(press("0", "Digit0")), "opacity")
 		// shift+1 is fitting, not an opacity
 		assert.strictEqual(actionOf(press("!", "Digit1", { shift: true })), "fitAll")
-		assert.isUndefined(actionOf(press("a", "KeyA")))
+		assert.strictEqual(actionOf(press("a", "KeyA")), "addFrame")
 	})
 
 	it("nudges with the arrows, with or without shift", () => {
