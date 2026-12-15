@@ -112,8 +112,8 @@ describe("a run's steps with what their version wrote", () => {
 		assert.deepStrictEqual(seen([{ step: "left" }]), [
 			["both", null, false, null],
 			["left", "both", true, null],
-			["right", "both", false, null],
 			["left_too", "both", false, null],
+			["right", "both", false, null],
 			["each", null, false, null],
 			["tell", "each", false, null],
 			["done", null, false, null],
@@ -295,5 +295,52 @@ describe("a trace from the version before", () => {
 			steps: [],
 			started: null,
 		})
+	})
+
+	it("shows a decision as one step, with its answer and all it took", () => {
+		const definition: Definition = {
+			trigger: { kind: "manual" },
+			start: "urgent",
+			steps: {
+				urgent: { kind: "decide", question: "Is it urgent?", paths: { Yes: "page", No: null } },
+				page: { kind: "agent", prompt: "Page: {{nodes.urgent.output.answer}}", next: null },
+			},
+			bot: "bot_1",
+			budget: 100,
+		}
+		const asked = { tookMs: 400, tokens: 10, micros: 5 }
+		const none = [
+			ranStep({ step: "urgent__judge", output: { text: "Perhaps" }, went: "done", ...asked }),
+			ranStep({ step: "urgent", output: { answer: "" }, went: "out" }),
+			ranStep({ step: "urgent__way", went: "case_1" }),
+		]
+		const rows = withWritten(definition, [
+			...none,
+			ranStep({ step: "urgent__judge", output: { text: "Yes" }, went: "done", ...asked }),
+			ranStep({ step: "urgent", output: { answer: "Yes" }, went: "out" }),
+			ranStep({ step: "urgent__way", went: "case_2" }),
+			ranStep({ step: "page", output: { text: "ok" } }),
+		])
+		assert.deepStrictEqual(
+			rows.map(({ step, kind, output, filled }) => [step, kind, output, filled]),
+			[
+				["urgent", "decide", "Yes", null],
+				["page", "agent", { text: "ok" }, "Page: Yes"],
+			],
+		)
+		const { tookMs, tokens, micros, went } = rows[0] ?? ranStep({ step: "" })
+		assert.deepStrictEqual([tookMs, tokens, micros, went], [800, 20, 10, "Yes"])
+		const failed = withWritten(definition, [
+			...none,
+			ranStep({ step: "urgent__judge", output: { text: "Maybe" }, ...asked }),
+			ranStep({ step: "urgent", failed: "Neither." }),
+		])
+		assert.deepStrictEqual(
+			failed.map(({ step, output, failed, reached }) => [step, output, failed, reached]),
+			[
+				["urgent", null, "Neither.", true],
+				["page", null, null, false],
+			],
+		)
 	})
 })

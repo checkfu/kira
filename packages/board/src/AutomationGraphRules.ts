@@ -19,7 +19,6 @@ export const SCRIPT_MOST = 16_384
 export const GRAPH_MOST = 100_000
 const PATHS_MOST = 16
 const COMPARISONS_MOST = 8
-const ANSWERS_MOST = 32
 
 /** The headers the agent service writes itself: a secret goes in by its name instead. */
 const ITS_OWN_HEADERS: ReadonlySet<string> = new Set([
@@ -101,10 +100,7 @@ const readsOf = (
 		const [root, step = "", field = ""] = path
 		const known =
 			(pointer || !path.some((part) => part === "" || /[{}]/u.test(part))) &&
-			(root === "trigger" ||
-				(root === "nodes" &&
-					(field === "output" ||
-						(path.length === 3 && (field === "answer" || field === "probability")))))
+			(root === "trigger" || (root === "nodes" && field === "output"))
 		if (!known) {
 			return { bad: text.slice(open, close + 2) }
 		}
@@ -122,7 +118,6 @@ const ownProblems = (node: Node): ReadonlyArray<string> => {
 	const headers = Object.keys(recordOf(action["headers"])).map((name) => name.toLowerCase())
 	const own = headers.find((name) => ITS_OWN_HEADERS.has(name))
 	const comparisons = comparisonsOf(node)
-	const question = recordOf(node["question"])
 	const script = action["script"]
 	return [
 		...(filledOf(node).some((text) => text.length > TEXT_MOST)
@@ -153,10 +148,6 @@ const ownProblems = (node: Node): ReadonlyArray<string> => {
 					(typeof to !== "string" || to.trim() === "" || !Number.isFinite(Number(to))),
 			)
 			? ["It asks whether a value is more or less than something that is no number."]
-			: []),
-		...(node["type"] === "decide" && question["ask"] === "" ? ["It asks nothing."] : []),
-		...(Object.keys(recordOf(question["options"])).length > ANSWERS_MOST
-			? [`A decision has at most ${ANSWERS_MOST} answers.`]
 			: []),
 	]
 }

@@ -1373,6 +1373,40 @@ describe("an agent changed on the host", () => {
 			}),
 	)
 
+	it.effect("makes one agent for each model's decisions, with every tool turned off", () =>
+		Effect.gen(function* () {
+			const made: Array<string> = []
+			const answers = new Map<string, ReadonlyArray<object>>([
+				["/v1/models", [{ id: "kimi-k3", provider: "moon" }]],
+				["/v1/provider_credentials", [key("k1")]],
+			])
+			const host = slow((path, request) =>
+				Effect.sync(() => {
+					if (request.method === "POST") {
+						made.push(
+							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "",
+						)
+						return Response.json({ id: "agent_1" })
+					}
+					return path === "/v1/agents/agent_1"
+						? Response.json({ version: 4 })
+						: Response.json({ data: answers.get(path) ?? [], next_page: null })
+				}),
+			)
+			const checkfu = yield* client(host)
+			const first = yield* checkfu.decider("kimi-k3")
+			const again = yield* checkfu.decider(null)
+			assert.deepStrictEqual([first, again], [{ agent: "agent_1", version: 4 }, first])
+			assert.strictEqual(made.length, 1)
+			assert.include(
+				made[0],
+				'"tools":[{"type":"agent_toolset","default_config":{"enabled":false}}]',
+			)
+			assert.notInclude(made[0], "mcp_servers")
+			assert.include(made[0], '"provider_credential_id":"k1"')
+		}),
+	)
+
 	it.effect("is a coding agent still used when the host would not take its new key", () =>
 		Effect.gen(function* () {
 			const { host } = holding({
