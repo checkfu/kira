@@ -82,6 +82,14 @@ export const styles = stylex.create({
 		borderColor: color.line,
 		backgroundColor: color.panel,
 	},
+	// a line of what to do on an empty page: quiet, and as wide as a sentence is read
+	emptyHint: {
+		margin: 0,
+		maxWidth: 380,
+		textAlign: "center",
+		lineHeight: 1.5,
+		textWrap: "balance",
+	},
 	empty: {
 		position: "absolute",
 		inset: 0,

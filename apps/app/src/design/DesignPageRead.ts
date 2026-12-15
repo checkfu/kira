@@ -48,6 +48,9 @@ export const holderFor = (
 }
 
 /** What a person is told when what they paste is not a frame and no frame is there to take it. */
+/** What an empty page says of what comes from elsewhere: HTML and pictures paste, pictures drop. */
+export const EMPTY_PASTE = "Paste HTML or a picture, or drop a picture here."
+
 /** What a phone says over a design with something on it: it is for looking at there. */
 export const PHONE_LOOKS =
 	"A phone shows a design, presents it and comments on it. Change it on a wider screen."

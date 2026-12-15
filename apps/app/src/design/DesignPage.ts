@@ -14,6 +14,7 @@ import {
 	holderFor,
 	NO_FRAME,
 	PHONE_LOOKS,
+	EMPTY_PASTE,
 	pageTakes,
 	homeFor,
 	AROUND,
@@ -263,6 +264,7 @@ import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { Icon } from "../ui/uicontext/components/whiteboard/icons.ts"
 import { chrome } from "../ui/uicontext/components/whiteboard/chrome.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
+import { Kbd } from "../ui/uicontext/components/Kbd.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { Camera, fitBounds, stepZoom, zoomAt } from "../ui/uicontext/components/canvas/Camera.ts"
 import { ZoomControl } from "../ui/uicontext/components/canvas/Zoom.ts"
@@ -5531,6 +5533,27 @@ const DesignPageMade = Html.component({
 													tops.length === 0 &&
 													h.div.attrs(sx(styles.empty)).children(
 														h.p.children("Nothing on this page yet."),
+														// SEEN as a newcomer: the whiteboard's empty page says which keys draw and that a
+														// picture pastes or drops; this one said only "Add a frame". A phone has no keys, and
+														// changes nothing
+														!locked &&
+															h.p
+																.attrs(sx(styles.wideOnly, styles.emptyHint))
+																.children(
+																	"Press ",
+																	Kbd(h, "F", { size: "sm" }),
+																	" and drag out a frame, then ",
+																	Kbd(h, "R", { size: "sm" }),
+																	" for a box, ",
+																	Kbd(h, "O", { size: "sm" }),
+																	" for an ellipse, ",
+																	Kbd(h, "T", { size: "sm" }),
+																	" for words.",
+																),
+														!locked &&
+															h.p
+																.attrs(sx(styles.wideOnly, styles.emptyHint))
+																.children(EMPTY_PASTE),
 														// a phone looks, presents and comments: what it would add has nowhere to be styled
 														!locked &&
 															h.p
