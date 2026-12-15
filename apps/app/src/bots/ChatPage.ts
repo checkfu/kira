@@ -10,8 +10,10 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import type { Made } from "@kira/board/ChatMade"
 import { chatLifeOf, chatLifeSeen, chatWord } from "@kira/board/HostedBots"
 import { footerState, isWorking, turnsOf, withAnswers } from "../CodeRun.ts"
+import { BotChatMadeOf } from "../kira/ChatMade.ts"
 import { ApprovalsPastOf } from "../kira/Notices.ts"
 import type { Turn } from "../CodeRun.ts"
 import {
@@ -51,6 +53,7 @@ import { TurnFooter } from "../ui/uicontext/components/TurnFooter.ts"
 import { color, corner, density, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { spoken } from "./CallWords.ts"
+import { askedOf, doorAnswers, madeBy, MadeCards } from "./Made.ts"
 import { BotChatFiles, botFileHref, ChatFeed, SendToBot, sizeWord } from "./Chat.ts"
 import { handOf, HandoffCard, LiveFrame } from "../BrowserPane.ts"
 
@@ -154,6 +157,8 @@ const styles = stylex.create({
 		whiteSpace: "pre-wrap",
 		overflowWrap: "anywhere",
 	},
+	// a group of calls, and under it the cards of what they made
+	calls: { display: "flex", flexDirection: "column", gap: space.xs, minWidth: 0 },
 	text: { fontSize: font.base, lineHeight: 1.6, color: color.fg, minWidth: 0 },
 	dock: {
 		maxInlineSize: 760,
@@ -352,6 +357,14 @@ export const BotChatPage = Html.component({
 		shared: { query: HostedBotsShared, args: () => ({}) },
 		// what became of what it held for a yes: a held call waits only while its approval does
 		approvals: { query: ApprovalsPastOf, args: () => ({ take: 50 }) },
+		// what its calls made or changed in Kira, as the door answered them: its cards
+		made: {
+			query: BotChatMadeOf,
+			args: ({ props, model }) => {
+				const asked = askedOf(doorAnswers(model.events))
+				return asked === undefined ? undefined : { id: props.id, asked }
+			},
+		},
 		// what the bot left for its person, read again after each turn that ended
 		files: {
 			query: BotChatFiles,
@@ -560,6 +573,11 @@ export const BotChatPage = Html.component({
 			const hand = handOf(handoffOf(model.events), model.holding)
 			// each call by the tool it called: its words are said from that name
 			const tools = new Map(model.events.map((event) => [event.id, event.tool]))
+			// the cards under a group of calls: what those calls made
+			const answers = doorAnswers(model.events)
+			const inKira = Option.getOrElse(AsyncResult.value(h.queries.made), () => [])
+			const madeOf = (calls: ReadonlyArray<{ readonly id: string }>) =>
+				madeBy(inKira, answers, calls)
 			// one state at a time: what the board holds, with the feed's word on whether it is at work
 			const life = chatLifeSeen(
 				chatLifeOf(chat),
@@ -691,6 +709,7 @@ export const BotChatPage = Html.component({
 										prefixShown(h.queries.me),
 										tools,
 										bot,
+										madeOf,
 									),
 								),
 								model.lost !== null && h.p.attrs(sx(styles.error)).children(model.lost),
@@ -820,7 +839,14 @@ const written = <M>(h: Html.H<M>, body: string, prefix: string) => {
 	return Prose(h, body, { views: { Text: (_h, node) => linked(node.value) }, plain: linked })
 }
 
-/** `tools`: the name of the tool each call called, by the call's id, as its event says it. */
+/** The cards of what a group of calls made, or nothing where they made nothing. */
+const madeCards = <M>(h: Html.H<M>, key: string, made: ReadonlyArray<Made>) =>
+	made.length === 0 ? null : MadeCards(h, { key, props: { made } })
+
+/**
+ * `tools`: the name of the tool each call called, by the call's id, as its event says it.
+ * `madeOf`: what a group of calls made or changed in Kira.
+ */
 const turnView = <M>(
 	h: Html.H<M>,
 	chat: string,
@@ -829,6 +855,7 @@ const turnView = <M>(
 	prefix: string,
 	tools: ReadonlyMap<string, string | null>,
 	bot: Faced | undefined,
+	madeOf: (calls: ReadonlyArray<{ readonly id: string }>) => ReadonlyArray<Made>,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
@@ -855,14 +882,20 @@ const turnView = <M>(
 							.key(item.id)
 							.attrs(sx(styles.text))
 							.children(written(h, item.body, prefix))
-					: ToolCallGroup(h, {
-							key: `${turn.id}:${item.id}`,
-							props: {
-								id: `${chat}:${turn.id}:${item.id}`,
-								calls: item.calls.map((call) => spoken(call, tools.get(call.id) ?? null)),
-								agentId: `bot-calls:${chat}:${turn.id}:${item.id}`,
-							},
-						}),
+					: h.div
+							.key(item.id)
+							.attrs(sx(styles.calls))
+							.children(
+								ToolCallGroup(h, {
+									key: `${turn.id}:${item.id}`,
+									props: {
+										id: `${chat}:${turn.id}:${item.id}`,
+										calls: item.calls.map((call) => spoken(call, tools.get(call.id) ?? null)),
+										agentId: `bot-calls:${chat}:${turn.id}:${item.id}`,
+									},
+								}),
+								madeCards(h, `made:${turn.id}:${item.id}`, madeOf(item.calls)),
+							),
 			),
 			(turn.state !== "running" || last) &&
 				TurnFooter(h, {

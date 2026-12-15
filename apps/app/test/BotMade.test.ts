@@ -3,12 +3,14 @@ import { actorOf } from "@kira/board/Bots"
 import { makeDoor } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/DoorSchemas"
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
+import { Made } from "@kira/board/ChatMade"
 import { Locator, TestHost } from "effect/ui/testing"
 import { Html } from "effect/ui/html"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { assert, describe, it } from "vitest"
 import { askedOf, CARDS_SHOWN, cardOf, doorAnswers, MadeCards, madeBy } from "../src/bots/Made.ts"
+import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // What a bot makes or changes in Kira shows as a card under the calls that did it. The answers
@@ -82,6 +84,31 @@ const cards = (made: ReturnType<ReturnType<typeof chatting>["madeOf"]>) =>
 		const { key, title, detail } = cardOf(each, KNOWN)
 		return [key, title, detail]
 	})
+
+const readMade = Schema.decodeUnknownOption(Schema.Array(Schema.toType(Made)))
+
+/** Each set of cards a view draws, by their records' titles. */
+const cardsDrawn = (view: unknown) => {
+	const found: Array<ReadonlyArray<string | null>> = []
+	const seen = new Set<unknown>()
+	const walk = (node: unknown): void => {
+		if (node === null || typeof node !== "object" || seen.has(node)) {
+			return
+		}
+		seen.add(node)
+		if ("props" in node && node.props !== null && typeof node.props === "object") {
+			if ("made" in node.props) {
+				const made = Option.getOrElse(readMade(node.props.made), () => [])
+				found.push(made.map((each) => cardOf(each, KNOWN).title))
+			}
+		}
+		for (const value of Object.values(node)) {
+			walk(value)
+		}
+	}
+	walk(view)
+	return found
+}
 
 describe("what a bot makes in Kira, in its chat", () => {
 	it("is a card of each kind, with the record's own state", () => {
@@ -176,5 +203,40 @@ describe("what a bot makes in Kira, in its chat", () => {
 			yield* page.click(Locator.text("Show 3 more"))
 			yield* page.expect(HtmlLocator.role("link")).toHaveCount(CARDS_SHOWN + 3)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("stands in the conversation, under the group of calls that made it and nowhere else", () => {
+		const { board, act, events } = chatting()
+		board.hosted.attach(CHAT, "run_1", 5)
+		const feed = `bot-chat-feed:${JSON.stringify(CHAT)}`
+		events.push(event(1, "user.message", { text: "File the bug" }))
+		act("IssueFile", { title: "Fix the login" })
+		events.push(event(events.length + 1, "agent.message", { text: "Filed. Now its plan." }))
+		const read = event(events.length + 1, "agent.mcp_tool_use", { tool: "get", text: "KIR-1" })
+		events.push(read, event(read.seq + 1, "agent.mcp_tool_result", { toolId: read.id }))
+		const asked = askedOf(doorAnswers(events))
+		assert(asked !== undefined)
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
+						.loaded("bots", board.hosted.of(BEA))
+						.loaded("shared", [])
+						.loaded("approvals", [])
+						.loaded("files", [])
+						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+					for (const each of events) {
+						s.subscription(feed, { _tag: "GotEvent", event: each } as const)
+						if (each.type === "agent.mcp_tool_result" && each.text !== "") {
+							// the act's answer is in: the board is asked what it made, and has yet to say
+							s.keepPending("made")
+						}
+					}
+					assert.deepStrictEqual(cardsDrawn(s.view), [], "none until the board has said")
+					s.loaded("made", board.chatMade(CHAT, asked, person(BEA, 900)))
+					assert.deepStrictEqual(cardsDrawn(s.view), [["Fix the login"]])
+				}),
+			),
+		)
 	})
 })
