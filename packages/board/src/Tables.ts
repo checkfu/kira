@@ -2438,5 +2438,40 @@ CREATE TABLE bot_handoffs (
 	at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX bot_handoffs_day ON bot_handoffs (from_bot, at);
+	// group conversations (BotGroups.ts): two to six of a person's own bots, each talking in a chat of
+	// its own (code_sessions.grp names the group that chat belongs to, so it is kept out of the bot's
+	// own list). The turns are what the person said and to whom, and what a bot suggested, in order.
+	`
+CREATE TABLE bot_groups (
+	id TEXT PRIMARY KEY,
+	person TEXT NOT NULL,
+	title TEXT NOT NULL,
+	lead TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX bot_groups_person ON bot_groups (person, archived, updated_at);
+CREATE TABLE bot_group_members (
+	grp TEXT NOT NULL,
+	bot TEXT NOT NULL,
+	position INTEGER NOT NULL,
+	chat TEXT,
+	PRIMARY KEY (grp, bot)
+) STRICT;
+CREATE INDEX bot_group_members_chat ON bot_group_members (chat) WHERE chat IS NOT NULL;
+CREATE TABLE bot_group_turns (
+	grp TEXT NOT NULL,
+	seq INTEGER NOT NULL,
+	kind TEXT NOT NULL,
+	bot TEXT NOT NULL,
+	from_bot TEXT,
+	text TEXT NOT NULL,
+	state TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (grp, seq)
+) STRICT;
+ALTER TABLE code_sessions ADD COLUMN grp TEXT;
+CREATE INDEX code_sessions_group ON code_sessions (grp) WHERE grp IS NOT NULL;
 `,
 ]
