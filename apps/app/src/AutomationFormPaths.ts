@@ -1,3 +1,5 @@
+import { stepsInOrder } from "@kira/board/AutomationOrder"
+import type { Step } from "@kira/board/Automations"
 import type { Form, FormBranch, FormStep, Within } from "./AutomationForm.ts"
 import { outOf, wayOf } from "./AutomationTree.ts"
 
@@ -80,6 +82,61 @@ export const stepsRunBefore = (
 	return owner === undefined
 		? mine
 		: [...stepsRunBefore(form, owner.within, owner.index + 1), ...mine]
+}
+
+/** Where a step goes, and nothing else of it: enough to be put in order, filled in or not. */
+const shapeOf = (step: FormStep, held: ReadonlyArray<FormBranch>, next: string | null): Step => {
+	const entries = held.map((branch) => branch.steps[0]?.id ?? (branch.rejoins ? next : null))
+	const going = entries.flatMap((entry) => entry ?? [])
+	const [first] = entries
+	switch (step.kind) {
+		case "end":
+			return { kind: "end" }
+		case "loop":
+			return typeof first === "string"
+				? { kind: "loop", items: "", max: 1, each: first, next }
+				: { kind: "wait", seconds: 1, next }
+		case "parallel":
+			return { kind: "parallel", branches: going, next }
+		case "filter":
+			return { kind: "if", rules: [{ when: "", next }], otherwise: first ?? null, filter: true }
+		case "if":
+		case "decide":
+		case "approve":
+			return { kind: "if", rules: entries.map((to) => ({ when: "", next: to })), otherwise: null }
+		default:
+			return {
+				kind: "code",
+				script: "",
+				tools: [],
+				next,
+				...(first === undefined ? {} : { failed: first }),
+			}
+	}
+}
+
+/**
+ * Each step's number, the one its page, a problem and a run give it (`stepsInOrder`): no two steps
+ * have the same, whatever paths they are on, and it doesn't wait for the draft to be filled in.
+ */
+export const stepNumbers = (form: Form): ReadonlyMap<string, number> => {
+	const shapes = (
+		list: ReadonlyArray<FormStep>,
+		after: string | null,
+	): ReadonlyArray<[string, Step]> =>
+		list.flatMap((step, at) => {
+			const next = list[at + 1]?.id ?? after
+			const held = branchesHeld(form, step.id)
+			return [
+				[step.id, shapeOf(step, held, next)] satisfies [string, Step],
+				...held.flatMap((branch) => shapes(branch.steps, branch.rejoins ? next : null)),
+			]
+		})
+	const order = stepsInOrder({
+		start: form.steps[0]?.id ?? "",
+		steps: Object.fromEntries(shapes(form.steps, null)),
+	})
+	return new Map(order.map(({ name }, at) => [name, at + 1]))
 }
 
 const outs = (form: Form) =>

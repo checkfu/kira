@@ -55,7 +55,7 @@ import { APP_ICONS } from "./AutomationCatalog.ts"
 import { stepEntries, stepPicked } from "./AutomationStepPick.ts"
 import { AutomationPick, heldProblem } from "./AutomationPick.ts"
 import type { Pickable } from "./AutomationPick.ts"
-import { branchesHeld, locate, stepsIn, stepsRunBefore } from "./AutomationFormPaths.ts"
+import { branchesHeld, locate, stepNumbers, stepsIn } from "./AutomationFormPaths.ts"
 import { chatPicked, chatPickedBy } from "./AutomationChatPick.ts"
 import { ConditionsPart } from "./AutomationConditions.ts"
 import { columnChoices, columnsIn, tablePicked, tablePickedBy } from "./AutomationRowPick.ts"
@@ -632,6 +632,10 @@ const listWords = (within: Within | undefined) =>
 const placed = (within: Within | undefined, at: number) =>
 	`${within?.owner ?? "path"}-${within?.branch ?? 0}-${at}`
 
+/** A step's number, the same on its card, in its settings and wherever it is named. */
+const numberOf = (form: Form, step: FormStep | undefined) =>
+	step === undefined ? 0 : (stepNumbers(form).get(step.id) ?? 0)
+
 /** A draft's step as words read it: by where it is on the path, and whether its bot writes. */
 const drafted = (form: Form, id: string): NamedStep | undefined => {
 	const found = locate(form, id)
@@ -639,7 +643,7 @@ const drafted = (form: Form, id: string): NamedStep | undefined => {
 	return found === undefined || step === undefined
 		? undefined
 		: {
-				called: `step ${stepsRunBefore(form, found.within, found.index).length + 1}, ${nameWords(id)}`,
+				called: `step ${numberOf(form, step)}, ${nameWords(id)}`,
 				writes: step.kind === "agent",
 			}
 }
@@ -1246,7 +1250,7 @@ const link = <M>(
 				props: {
 					label: last
 						? `Add a step at the end${listWords(within)}`
-						: `Add a step before step ${stepsRunBefore(options_.form, within, at).length + 1}${listWords(within)}`,
+						: `Add a step before step ${numberOf(options_.form, stepsIn(options_.form, within)[at])}${listWords(within)}`,
 					title: last ? "Add a step at the end" : "Add a step here",
 					iconOnly: true,
 					icon: "+",
@@ -1332,7 +1336,7 @@ const stepCard = <M>(
 ) => {
 	const name = nameWords(step.id)
 	const said = spokenOf(stepSummary(step, options_.automations), saidBy(options_.form))
-	const number = stepsRunBefore(options_.form, within, at).length + 1
+	const number = numberOf(options_.form, step)
 	return h.li
 		.key(`step-${step.id}`)
 		.attrs({
@@ -1394,7 +1398,7 @@ const stepPanel = <M>(
 	const steps = stepsIn(options_.form, within)
 	const name = nameWords(step.id)
 	const users = usersOf(options_.form, step.id)
-	const number = stepsRunBefore(options_.form, within, at).length + 1
+	const number = numberOf(options_.form, step)
 	return h.div.attrs(sx(styles.panel)).children(
 		h.div.attrs(sx(styles.panelTools)).children(
 			Select(h, { size: "sm", style: styles.panelKind })
@@ -1514,8 +1518,7 @@ const joinMark = <M>(h: Html.H<M>, step: FormStep, place: number, within?: Withi
 const pathPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M, QueueNeeds> => {
 	const found = options_.open === null ? undefined : locate(options_.form, options_.open)
 	const open = found === undefined ? undefined : stepsIn(options_.form, found.within)[found.index]
-	const number =
-		found === undefined ? 0 : stepsRunBefore(options_.form, found.within, found.index).length + 1
+	const number = numberOf(options_.form, open)
 	return h.div.children(
 		options_.fieldsFromRun !== undefined &&
 			Button(h, { size: "sm", emphasis: "ghost" })

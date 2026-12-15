@@ -2474,6 +2474,47 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// SEEN: "Step 2" over two cards and "Step 3" over three, and "{{trigger.index}} {{trigger.item}}"
+	it("gives each step its own number once paths split, and says a loop's item in words", async () => {
+		const filing = (title: string, next: string | null) =>
+			({ kind: "act", command: "IssueFile", input: { title }, next }) as const
+		const { layer } = world((board) =>
+			made(
+				board,
+				{
+					...inKira,
+					start: "each",
+					steps: {
+						each: {
+							kind: "loop",
+							items: "{{trigger.body.names}}",
+							max: 5,
+							each: "post",
+							next: "both",
+						},
+						post: filing("{{trigger.index}} {{trigger.item.name}}", null),
+						both: { kind: "parallel", branches: ["left", "right"], next: "last" },
+						left: filing("Left", null),
+						right: filing("Right", null),
+						last: filing("Last", null),
+					},
+				},
+				false,
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
+			for (const name of ["1, Each", "2, Post", "3, Both", "4, Left", "5, Right", "6, Last"]) {
+				yield* page.expect(HtmlLocator.role("listitem", { name: `Step ${name}` })).toExist()
+			}
+			yield* page
+				.expect(Locator.text("Its place in the list The item › name", { exact: false }))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says at which step the builder can't write a draft, and moves between it and text", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
