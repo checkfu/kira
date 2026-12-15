@@ -753,6 +753,41 @@ describe("the issue list's row under the pointer", () => {
 			assert.strictEqual(at._tag, "Issue")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+	// SEEN by the tester, 12 of 12: x over a hovered row selects it, and Escape did not clear it,
+	// because Escape was heard only when a row had keyboard focus
+	it("takes Escape from anywhere on the page: the selection is cleared", async () => {
+		const { layer } = filed()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("First one")).toExist()
+			yield* page.fire(pointAt("First one"), "pointerenter", { pointerType: "mouse" })
+			yield* page.press("x", { code: "KeyX" })
+			yield* TestHost.settle
+			yield* page.expect(pointAt("First one")).toHaveAttribute("aria-selected", "true")
+			yield* page.press("Escape", { code: "Escape" })
+			yield* TestHost.settle
+			yield* page.expect(pointAt("First one")).toHaveAttribute("aria-selected", "false")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("leaves Escape to a dialog: the selection stays", async () => {
+		const { layer } = filed()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("First one")).toExist()
+			yield* page.fire(pointAt("First one"), "pointerenter", { pointerType: "mouse" })
+			yield* page.press("x", { code: "KeyX" })
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "New issue" }))
+			yield* TestHost.settle
+			yield* page.press("Escape", { code: "Escape" })
+			// the dialog holds the page: the list never hears it
+			yield* page.expectIgnored()
+			yield* TestHost.settle
+			yield* page.expect(pointAt("First one")).toHaveAttribute("aria-selected", "true")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// SEEN in review: with New issue focused and the mouse resting on a row, Enter opened the row
 	// and the button was never pressed
 	it("leaves Enter and its keys to a focused button outside the list", async () => {
