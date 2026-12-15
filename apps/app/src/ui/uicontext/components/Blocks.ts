@@ -1031,7 +1031,10 @@ export const deleteAtEnd = (blocks: ReadonlyArray<Block>, id: string): Edit => {
 	}
 }
 
-/** Tab and Shift+Tab: nests the blocks under the one above (one level deeper at most) or steps out. */
+/**
+ * Tab and Shift+Tab: nests the blocks under the one above (one level deeper at most) or steps out.
+ * What is nested goes with its block, so under one that can't step out any further it stays.
+ */
 export const indentBlocks = (
 	blocks: ReadonlyArray<Block>,
 	ids: ReadonlyArray<string>,
@@ -1039,8 +1042,12 @@ export const indentBlocks = (
 ) => {
 	const chosen = new Set(ids)
 	let previousIndent = -1
+	let stays = false
 	return blocks.map((block): Block => {
-		if (!chosen.has(block.id)) {
+		if (indentOf(block) === 0) {
+			stays = delta === -1 && chosen.has(block.id)
+		}
+		if (!chosen.has(block.id) || stays) {
 			previousIndent = indentOf(block)
 			return block
 		}
@@ -1053,6 +1060,93 @@ export const indentBlocks = (
 		const { indent: _, ...rest } = block
 		return indent === 0 ? rest : { ...block, indent }
 	})
+}
+
+/** Other names people write after a fence, and the language each is. */
+const LANGUAGE_NAMES: ReadonlyMap<string, string> = new Map([
+	["javascript", "js"],
+	["jsx", "js"],
+	["typescript", "ts"],
+	["tsx", "ts"],
+	["py", "python"],
+	["sh", "bash"],
+	["shell", "bash"],
+	["zsh", "bash"],
+	["yml", "yaml"],
+	["rb", "ruby"],
+	["rs", "rust"],
+	["md", "markdown"],
+	["golang", "go"],
+])
+
+/**
+ * Enter after a fence and a language's name ("```js"): the name is what the code is written in, and
+ * not its first line. Null for anything else on that line, which is code.
+ */
+export const fenceLanguage = (
+	blocks: ReadonlyArray<Block>,
+	range: Range,
+	languages: ReadonlyArray<readonly [string, string]>,
+): Edit | null => {
+	const block = blocks.find((b) => b.id === range.focus.block)
+	if (block?.type !== "code" || !isCollapsed(range)) {
+		return null
+	}
+	const text = offsetText(block.content)
+	const said = text.toLowerCase()
+	const name = LANGUAGE_NAMES.get(said) ?? said
+	const known = name !== "" && languages.some(([value]) => value === name)
+	return !known || range.focus.offset !== text.length
+		? null
+		: {
+				blocks: blocks.map((b) => (b.id === block.id ? { ...b, content: [], language: name } : b)),
+				caret: { block: block.id, offset: 0 },
+			}
+}
+
+const CODE_INDENT = "  "
+
+/** Tab and Shift+Tab in code: each line the range touches goes two spaces in or out, the range kept on its letters. */
+export const indentCode = (
+	blocks: ReadonlyArray<Block>,
+	id: string,
+	range: Range,
+	delta: 1 | -1,
+): { readonly blocks: ReadonlyArray<Block>; readonly range: Range } => {
+	const block = blocks.find((b) => b.id === id)
+	if (block === undefined) {
+		return { blocks, range }
+	}
+	const text = offsetText(block.content)
+	const { from, to } = ordered(blocks, range)
+	let at = 0
+	const lines = text.split("\n").map((line) => {
+		const starts = at
+		at += line.length + 1
+		const touched =
+			starts + line.length >= from.offset && (starts < to.offset || starts <= from.offset)
+		const cut = delta === 1 || !touched ? 0 : (/^ {1,2}|^\t/u.exec(line)?.[0].length ?? 0)
+		const added = touched && delta === 1 && line !== "" ? CODE_INDENT : ""
+		return { starts, cut, added, line: added + line.slice(cut) }
+	})
+	/** Where a place in the code is once its lines have moved. */
+	const moved = (offset: number) =>
+		lines.reduce(
+			(now, line) =>
+				line.starts > offset || (line.starts === offset && line.added !== "")
+					? now
+					: now + line.added.length - Math.min(line.cut, offset - line.starts),
+			offset,
+		)
+	return {
+		blocks: blocks.map((b) =>
+			b.id === id ? withContent(b, [{ text: lines.map((line) => line.line).join("\n") }]) : b,
+		),
+		range: {
+			anchor: { block: id, offset: moved(range.anchor.offset) },
+			focus: { block: id, offset: moved(range.focus.offset) },
+		},
+	}
 }
 
 /** The ids of the blocks a range touches. */
@@ -1819,8 +1913,6 @@ const prefixes: ReadonlyArray<readonly [string, ReadonlyArray<BlockType>, Partia
 	["-", ["bulleted"]],
 	["*", ["bulleted"]],
 	["+", ["bulleted"]],
-	["1.", ["numbered"]],
-	["1)", ["numbered"]],
 	["[]", ["todo"], { checked: false }],
 	["[ ]", ["todo"], { checked: false }],
 	["[x]", ["todo"], { checked: true }],
@@ -1830,6 +1922,18 @@ const prefixes: ReadonlyArray<readonly [string, ReadonlyArray<BlockType>, Partia
 	['"', ["quote"]],
 	["!", ["callout"]],
 ]
+
+/** What a number typed at the start of the line at `index` makes: an item that says where the list begins, unless it would count so anyway. */
+const numberedFrom = (
+	blocks: ReadonlyArray<Block>,
+	index: number,
+	number: number,
+): (typeof prefixes)[number] => {
+	const counted = numbering(
+		blocks.map((block, at): Block => (at === index ? { ...block, type: "numbered" } : block)),
+	).get(blocks[index]?.id ?? "")
+	return ["", ["numbered"], counted === number ? {} : { start: number }]
+}
 
 /**
  * After a space is typed: a Markdown prefix at the start of a paragraph turns it into that block
@@ -1880,17 +1984,23 @@ export const blockShortcut = (
 		return null
 	}
 	const marker = before.slice(0, -1)
-	const match = prefixes.find(([p]) => p === marker)
+	// a list may begin at any number: `3. ` goes on from a list further up
+	const begins = /^(\d{1,3})[.)]$/u.exec(marker)?.[1]
+	const match =
+		begins === undefined
+			? prefixes.find(([p]) => p === marker)
+			: numberedFrom(blocks, index, Number(begins))
 	const type = match?.[1].find(may)
 	if (match === undefined || type === undefined) {
 		return null
 	}
 	const extra = match[2]
-	// only text turns into a block; a list item can become a different list or a heading
-	if (block.type !== "paragraph" && !(isListLike(block.type) && type !== block.type)) {
+	// text turns into a block, and a list item or a heading into another kind of one
+	const turns = isListLike(block.type) || isHeadingType(block.type)
+	if (block.type !== "paragraph" && !(turns && type !== block.type)) {
 		return null
 	}
-	const { checked: _c, collapsed: _t, toggle: _f, ...rest } = block
+	const { checked: _c, collapsed: _t, toggle: _f, start: _s, ...rest } = block
 	const next: Block = { ...rest, ...extra, type, content: slice(block.content, caret.offset) }
 	return { blocks: replaceAt(blocks, index, 1, next), caret: { block: block.id, offset: 0 } }
 }
@@ -2005,8 +2115,8 @@ export const inlineShortcut = (
 		if (single && before[open - 1] === marker) {
 			continue
 		}
-		// snake_case stays as typed
-		if (marker === "_" && /\w/u.test(before[open - 1] ?? "")) {
+		// snake_case and 2*3*4 stay as typed
+		if (single && /\w/u.test(before[open - 1] ?? "")) {
 			continue
 		}
 		const marked = slice(block.content, open + marker.length, close).map((i) => ({
