@@ -46,6 +46,7 @@ import type { Writing } from "./NewIssue.ts"
 import type { Label } from "./Kira.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import type { AppRoute } from "./routes.ts"
+import { onNewIssueAsked } from "./NewIssueAsked.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
 // C, pressed anywhere outside a text field, starts a new issue over the page that is open, as the
@@ -128,6 +129,8 @@ export const NewIssueKey = Html.component({
 	subscriptions: () => [
 		pageKeys([{ key: "c", message: NewIssueKeyMessage.Pressed() }]),
 		onOpenFiled((key) => NewIssueKeyMessage.OpenedFiled({ key })),
+		// Search's New issue: as C
+		onNewIssueAsked(NewIssueKeyMessage.Pressed()),
 	],
 	update: ($, message) => {
 		const writes = (change: (d: Writing) => Writing) =>

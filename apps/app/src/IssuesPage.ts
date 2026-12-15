@@ -111,6 +111,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { ISSUE_LIST_KEYS } from "./issue/Keys.ts"
+import { onNewIssueAsked } from "./NewIssueAsked.ts"
 import { onNarrow } from "./Narrow.ts"
 
 export const IssuesPageMessage = UiSchema.TaggedEnum({
@@ -430,6 +431,8 @@ const IssuesPageShown = Html.component({
 					]),
 					// Open on a filed issue's notice, heard where this list files them, as C is
 					onOpenFiled((key) => IssuesPageMessage.OpenedFiled({ key })),
+					// Search's New issue: as C
+					onNewIssueAsked(IssuesPageMessage.ChangedComposer({ open: true })),
 				]
 			: []),
 		// the row just filed is tinted, then let go: the list fades it back
