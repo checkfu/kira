@@ -221,13 +221,19 @@ const Vault = Schema.Struct({
 	id: Schema.String,
 	display_name: Schema.optional(Schema.String),
 	archived_at: Schema.optional(Schema.NullOr(Schema.String)),
+	/** what Kira said of a vault it made: whose it is */
+	metadata: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
 })
 
 /** A credential kept on the host, as it lists one: where it applies, never its secret. */
 const VaultCredential = Schema.Struct({
 	id: Schema.String,
+	display_name: Schema.optional(Schema.NullOr(Schema.String)),
 	auth: Schema.Struct({
 		type: Schema.String,
+		/** a variable's own: the name set on the machine, and the hosts its token may be sent to */
+		name: Schema.optional(Schema.String),
+		allowed_hosts: Schema.optional(Schema.Array(Schema.String)),
 		/** an app's own sign-in names its server */
 		mcp_server_url: Schema.optional(Schema.String),
 		scope: Schema.optional(
@@ -1139,7 +1145,7 @@ export const makeCheckfu = (
 		 * repository, or one nobody saved a credential for. Read at each start,
 		 * so one saved or replaced since is the one used; nothing of it is kept here.
 		 */
-		const accessTo = (repo: string) =>
+		const accessTo = (repo: string, project?: string) =>
 			Effect.gen(function* () {
 				for (const vault of yield* all("/v1/vaults", Vault)) {
 					if (vault.archived_at) {
@@ -1152,7 +1158,11 @@ export const makeCheckfu = (
 						(each) =>
 							!each.archived_at &&
 							each.auth.scope?.match === "prefix" &&
-							covers(each.auth.scope.targets, repo),
+							covers(each.auth.scope.targets, repo) &&
+							// one a project's form made is that project's alone: a session of another does not
+							// get it. One from before the form, with no project named, is found as it was
+							(each.metadata?.["kira_project"] === undefined ||
+								each.metadata["kira_project"] === project),
 					)
 					if (credential !== undefined) {
 						return { vault: vault.id, credential: credential.id }
@@ -1160,6 +1170,101 @@ export const makeCheckfu = (
 				}
 				return undefined
 			})
+
+		/**
+		 * A project's own vault, where its repository's access and its secrets are kept: found by what
+		 * Kira said of it when it was made, or made now. No other project's session is given it.
+		 */
+		const findProjectVault = (project: string) =>
+			Effect.map(
+				all("/v1/vaults", Vault),
+				(vaults) =>
+					vaults.find((each) => !each.archived_at && each.metadata?.["kira_project"] === project)
+						?.id,
+			)
+		const projectVault = (project: string) =>
+			Effect.gen(function* () {
+				const found = yield* findProjectVault(project)
+				if (found !== undefined) {
+					return found
+				}
+				const made = yield* json(
+					Created,
+					HttpClientRequest.post("/v1/vaults").pipe(
+						HttpClientRequest.setHeader("idempotency-key", `kira-project-vault-${project}`),
+						HttpClientRequest.bodyJsonUnsafe({
+							display_name: `Kira project: ${project}`.slice(0, 200),
+							metadata: { kira: "project_vault", kira_project: project },
+						}),
+					),
+				)
+				return made.id
+			})
+
+		/**
+		 * Puts the token for a project's repository in its vault, scoped to that repository's address
+		 * (the shape `accessTo` finds), with what Kira says of it: whose project, which repository, who
+		 * set it (a name, never an address). The value is in this one request and nowhere else.
+		 */
+		const addRepoAccess = (
+			vault: string,
+			access: { readonly repo: string; readonly project: string; readonly by: string },
+			value: Redacted.Redacted,
+		) =>
+			json(
+				Created,
+				HttpClientRequest.post(`/v1/vaults/${vault}/credentials`).pipe(
+					HttpClientRequest.bodyJsonUnsafe({
+						display_name: `Access to ${access.repo}`.slice(0, 200),
+						metadata: {
+							kira_key: "repository",
+							kira_project: access.project,
+							kira_set_by: access.by.slice(0, 100),
+						},
+						auth: {
+							type: "static_secret",
+							scope: { match: "prefix", targets: [access.repo] },
+							send: { type: "header", name: "Authorization", value: "Bearer {token}" },
+							token: Redacted.value(value),
+						},
+					}),
+				),
+			).pipe(Effect.map(({ id }) => id))
+
+		/**
+		 * Puts a secret for a project's sessions in its vault: a variable on the machine that holds a
+		 * placeholder, whose token the host adds, outside the machine, to https requests to the hosts
+		 * named and no others. The value is in this one request and nowhere else.
+		 */
+		const addProjectSecret = (
+			vault: string,
+			secret: {
+				readonly name: string
+				readonly hosts: ReadonlyArray<string>
+				readonly project: string
+				readonly by: string
+			},
+			value: Redacted.Redacted,
+		) =>
+			json(
+				Created,
+				HttpClientRequest.post(`/v1/vaults/${vault}/credentials`).pipe(
+					HttpClientRequest.bodyJsonUnsafe({
+						display_name: secret.name,
+						metadata: {
+							kira_key: "project_secret",
+							kira_project: secret.project,
+							kira_set_by: secret.by.slice(0, 100),
+						},
+						auth: {
+							type: "environment_variable",
+							name: secret.name,
+							allowed_hosts: secret.hosts,
+							token: Redacted.value(value),
+						},
+					}),
+				),
+			).pipe(Effect.map(({ id }) => id))
 
 		/**
 		 * Starts a session with its first message. `attempt` is the idempotency key: the same attempt sent
@@ -1173,6 +1278,8 @@ export const makeCheckfu = (
 			readonly text: string
 			/** The repository it works on, cloned into its workspace; none for an empty one. */
 			readonly repo?: string | undefined
+			/** the project it belongs to: access its form made for another project is not used */
+			readonly project?: string | undefined
 			/** The host's environment it runs in; none for Kira's own. */
 			readonly environment?: string | undefined
 			/** The host's vaults whose secrets it gets. */
@@ -1185,7 +1292,8 @@ export const makeCheckfu = (
 			Effect.gen(function* () {
 				const agent = yield* agentFor(options.model, options.asks)
 				const environment_id = options.environment ?? (yield* environmentId)
-				const access = options.repo === undefined ? undefined : yield* accessTo(options.repo)
+				const access =
+					options.repo === undefined ? undefined : yield* accessTo(options.repo, options.project)
 				const vaultIds = [
 					...new Set([...(options.vaults ?? []), ...(access === undefined ? [] : [access.vault])]),
 				]
@@ -2224,6 +2332,10 @@ export const makeCheckfu = (
 			latest,
 			answerPlans,
 			cloudEnvironment,
+			findProjectVault,
+			projectVault,
+			addRepoAccess,
+			addProjectSecret,
 			capRead,
 			carryOn,
 			used,

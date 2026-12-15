@@ -1,0 +1,109 @@
+import { Schema } from "effect"
+import { SecretValue } from "./SecretRefs.ts"
+
+// A project's secrets, and its repository's access, as a person gives them: the one time Kira sees a
+// value. Each goes straight to the agent service's vault; Kira keeps none of it, only what the
+// service's credential says of it (a name, who set it, when). These are the limits the service
+// itself holds, so what the form accepts the service takes.
+
+export { SecretValue }
+
+/** The variable names the machine sets itself, which a secret may not take. */
+const RESERVED = new Set([
+	"PATH",
+	"HOME",
+	"USER",
+	"SHELL",
+	"PWD",
+	"IFS",
+	"NODE_EXTRA_CA_CERTS",
+	"SSL_CERT_FILE",
+	"SSL_CERT_DIR",
+	"REQUESTS_CA_BUNDLE",
+	"CURL_CA_BUNDLE",
+	"HTTP_PROXY",
+	"HTTPS_PROXY",
+	"NO_PROXY",
+	"ALL_PROXY",
+	"BASH_ENV",
+	"ENV",
+])
+const RESERVED_PREFIXES = ["LD_", "GIT_", "BASH_FUNC_"]
+
+/** The environment variable a session's machine holds a placeholder for a secret in. */
+export const ProjectSecretName = Schema.String.check(
+	Schema.isMaxLength(64),
+	Schema.isPattern(/^[A-Z_][A-Z0-9_]*$/u),
+	Schema.makeFilter(
+		(name: string) =>
+			(!RESERVED.has(name) && !RESERVED_PREFIXES.some((prefix) => name.startsWith(prefix))) ||
+			`${name} is set by the machine itself: choose another name`,
+	),
+)
+
+/** A host a secret may be sent to: its exact name, over https, on any path. No wildcard, scheme or path. */
+export const SecretHost = Schema.String.check(
+	Schema.isMinLength(1),
+	Schema.isMaxLength(253),
+	Schema.isPattern(/^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/u),
+)
+
+/** The most hosts one secret may be sent to. */
+export const SECRET_HOSTS_MOST = 10
+
+/** The hosts a secret may be sent to: at least one, so a secret is never sent anywhere, and none twice. */
+export const SecretHosts = Schema.Array(SecretHost).check(
+	Schema.isMinLength(1),
+	Schema.isMaxLength(SECRET_HOSTS_MOST),
+	Schema.makeFilter(
+		(hosts: ReadonlyArray<string>) =>
+			new Set(hosts.map((host) => host.toLowerCase())).size === hosts.length ||
+			"Each host may appear only once.",
+	),
+)
+
+/** What a person gives for a secret. */
+export const GivenSecret = Schema.Struct({
+	value: SecretValue,
+	hosts: SecretHosts,
+})
+export type GivenSecret = typeof GivenSecret.Type
+
+/** What a person gives for a repository's access: only the token. */
+export const GivenRepoAccess = Schema.Struct({ value: SecretValue })
+
+/** A secret as a page shows it: never its value. */
+export const ProjectSecretShown = Schema.Struct({
+	name: Schema.String,
+	hosts: Schema.Array(Schema.String),
+	by: Schema.NullOr(Schema.String),
+	at: Schema.NullOr(Schema.String),
+})
+export type ProjectSecretShown = typeof ProjectSecretShown.Type
+
+/**
+ * A repository's access as a page shows it: none; for the repository it has now, by whom and when;
+ * or for another, the one the project had before its address was changed (so it is not used, and
+ * the page asks again).
+ */
+export const RepoAccessShown = Schema.Union([
+	Schema.TaggedStruct("None", {}),
+	Schema.TaggedStruct("Set", {
+		repo: Schema.String,
+		by: Schema.NullOr(Schema.String),
+		at: Schema.NullOr(Schema.String),
+	}),
+	Schema.TaggedStruct("ForAnother", {
+		was: Schema.String,
+		by: Schema.NullOr(Schema.String),
+		at: Schema.NullOr(Schema.String),
+	}),
+])
+export type RepoAccessShown = typeof RepoAccessShown.Type
+
+/** What a token to push needs, said where a person makes one: the smallest rights, by what the agent will do. */
+export const REPO_ACCESS_HELP = {
+	where: "https://github.com/settings/personal-access-tokens/new",
+	read: "To let the agent read the repository: a fine-grained token for this repository alone, with Contents: Read-only.",
+	push: "To let it also push branches and open pull requests: the same token with Contents: Read and write, and Pull requests: Read and write.",
+} as const

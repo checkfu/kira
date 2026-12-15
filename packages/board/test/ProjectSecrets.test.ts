@@ -1,0 +1,40 @@
+import { Schema } from "effect"
+import { assert, describe, it } from "vitest"
+import { GivenSecret, ProjectSecretName, SecretHosts } from "../src/ProjectSecrets.ts"
+
+// What a person may give for a project's secret: a variable's name, a value, and the exact hosts it
+// is sent to; none without a host.
+
+describe("a project's secret", () => {
+	it("is named as a variable is, and not one the machine sets itself", () => {
+		const named = Schema.is(ProjectSecretName)
+		assert.isTrue(named("NPM_TOKEN"))
+		assert.isTrue(named("_X1"))
+		assert.isFalse(named("npm_token"))
+		assert.isFalse(named("1TOKEN"))
+		assert.isFalse(named("PATH"))
+		assert.isFalse(named("GIT_ASKPASS"))
+		assert.isFalse(named("LD_PRELOAD"))
+		assert.isFalse(named("A".repeat(65)))
+	})
+
+	it("may be sent to exact hosts, at least one and none twice", () => {
+		const hosts = Schema.is(SecretHosts)
+		assert.isTrue(hosts(["registry.npmjs.org"]))
+		assert.isTrue(hosts(["api.example.com", "files.example.com"]))
+		assert.isFalse(hosts([]))
+		assert.isFalse(hosts(["*.example.com"]))
+		assert.isFalse(hosts(["https://api.example.com"]))
+		assert.isFalse(hosts(["api.example.com/v1"]))
+		assert.isFalse(hosts(["api.example.com", "API.example.com"]))
+		assert.isFalse(hosts(Array.from({ length: 11 }, (_, n) => `h${n}.example.com`)))
+	})
+
+	it("is a value the service takes and hosts, and a secret without a host is not one", () => {
+		const given = Schema.is(GivenSecret)
+		assert.isTrue(given({ value: "tok-12345678", hosts: ["api.example.com"] }))
+		assert.isFalse(given({ value: "short", hosts: ["api.example.com"] }))
+		assert.isFalse(given({ value: "has space 1234", hosts: ["api.example.com"] }))
+		assert.isFalse(given({ value: "tok-12345678", hosts: [] }))
+	})
+})
