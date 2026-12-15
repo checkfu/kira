@@ -810,6 +810,8 @@ const onFilesOver = (event: DragEvent) => {
 export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 	Stream.callback<StageMessage>((queue) => {
 		const offer = (message: StageMessage) => Queue.offerUnsafe(queue, message)
+		// words typed for a text before it opens: from the click that puts it down, or opens it
+		const ahead = keepAhead(node, (key) => offer(StageMessage.HeldKey({ key })))
 		/** Whether a press goes straight to the deepest layer: with ⌘, or always for who wants that. */
 		// On a Mac, Ctrl with a press is a right click
 		const mac = isMac()
@@ -852,6 +854,10 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 			const text = under?.closest('[data-plane] [data-kind="text"]')
 			const id = text?.getAttribute("data-layer")
 			if (id !== null && id !== undefined) {
+				// an archived design opens none, and one that is open has its keys already
+				if (!node.hasAttribute("data-archived") && text?.hasAttribute("contenteditable") !== true) {
+					ahead.asked()
+				}
 				offer(StageMessage.OpenedText({ layer: id, at: { x: event.clientX, y: event.clientY } }))
 			}
 			const drawing = under?.closest('[data-plane] [data-kind="vector"]:not([data-locked])')
@@ -1076,8 +1082,6 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				}
 				// Held space, the hand or the middle button carries the view instead of a layer.
 				const held = heldKeys(node)
-				// words typed for a text before it opens: from the click that puts it down
-				const ahead = keepAhead(node, (key) => offer(StageMessage.HeldKey({ key })))
 				/** where the comment tool was pressed, until the press is over */
 				let commented: { x: number; y: number; layer: string | null } | null = null
 				let panning: { x: number; y: number } | null = null
@@ -2385,6 +2389,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly guided?: string | null
 		/** the layout guides are hidden: no frame offers them to what is carried */
 		readonly guidesHidden?: boolean
+		/** the design is archived: it is looked at, and no text of it opens */
+		readonly archived?: boolean
 		/** the text whose words are being typed in place */
 		readonly typing: string | null
 		/** where that text was double-clicked, on the screen: its caret goes there */
@@ -2550,6 +2556,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			.attrs({
 				"data-armed": options.armed ?? undefined,
 				"data-writing": options.typing === null ? undefined : "",
+				"data-archived": options.archived === true ? "" : undefined,
 				"data-deep": options.deep === true ? "" : undefined,
 				"data-commenting": options.commenting === true ? "" : undefined,
 				"data-panning": options.panning === true ? "" : undefined,

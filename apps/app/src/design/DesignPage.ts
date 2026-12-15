@@ -5233,6 +5233,7 @@ const DesignPageMade = Html.component({
 													commenting: model.mode._tag === "Commenting",
 													background: page?.background,
 													typing,
+													archived: locked,
 													shows:
 														model.mode._tag === "Typing" && model.mode.shows !== undefined
 															? { content: model.mode.shows, runs: model.mode.showsRuns }
