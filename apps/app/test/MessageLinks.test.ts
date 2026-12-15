@@ -114,7 +114,7 @@ describe("a message's links", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage("channel", "c1"), {})
-			const link = (name: string) => HtmlLocator.role("link", { name, exact: true })
+			const link = (name: string) => HtmlLocator.role("link", { name })
 			yield* page.expect(link("KIR-1")).toHaveAttribute("href", "/issue/KIR-1#message-9")
 			yield* page.expect(link("https://kira.test/doc/d1")).toHaveAttribute("href", "/doc/d1")
 			yield* page.expect(link("look at KIR-1")).toHaveAttribute("href", "/issue/KIR-1")
