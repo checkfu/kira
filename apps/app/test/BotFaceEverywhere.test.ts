@@ -91,6 +91,7 @@ describe("a bot's face", () => {
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
+						.loaded("approvals", [])
 						.loaded("files", [])
 						.loaded("me", ME)
 						.subscription(FEED, got(event(1, "user.message", { text: "What is stuck?" })))

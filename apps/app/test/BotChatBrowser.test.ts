@@ -61,6 +61,7 @@ const page = () => {
 			.loaded("chat", chat)
 			.loaded("bots", bots)
 			.loaded("shared", [])
+			.loaded("approvals", [])
 			.loaded("files", [])
 			.loaded("me", ME),
 	)
@@ -75,6 +76,7 @@ describe("the files a chat's bot made", () => {
 					s.loaded("chat", chat)
 						.loaded("bots", bots)
 						.loaded("shared", [])
+						.loaded("approvals", [])
 						.loaded("files", [{ id: "file_1", name: "report.csv", size: 2048 }])
 						.loaded("me", ME)
 						.expect(HtmlLocator.role("link", { name: "Download report.csv, 2 KB" }))

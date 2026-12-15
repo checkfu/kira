@@ -1,5 +1,6 @@
 import { Effect } from "effect"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import type { Approval } from "@kira/board/Approvals"
@@ -197,7 +198,7 @@ describe("a held call, as its approval stands", () => {
 	it("is one ask, counted once", () => {
 		assert.strictEqual(
 			toolCallSummary(answered([approval("asked")])),
-			"Searched once, called 2 tools, 1 waits for approval",
+			"Searched once, called 1 tool, 1 waits for approval",
 		)
 	})
 
@@ -209,14 +210,15 @@ describe("a held call, as its approval stands", () => {
 	it("says Denied once its person said no", () => {
 		const calls = answered([approval("denied")])
 		assert.strictEqual(calls.find((call) => call.id === "c_start")?.status, "refused")
-		assert.strictEqual(toolCallSummary(calls), "Searched once, called 2 tools")
+		assert.strictEqual(toolCallSummary(calls), "Searched once, called 1 tool, denied 1 tool call")
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(ToolCallGroup, { id: "turn", calls }), (s) => {
 					s.click(HtmlLocator.role("button", { expanded: false }))
-						.expect(HtmlLocator.text("Denied"))
+						.emitted({ _tag: "Toggled", open: true })
+						.expect(Locator.text("Denied"))
 						.toExist()
-						.expect(HtmlLocator.text("Waits for approval"))
+						.expect(Locator.text("Waits for approval"))
 						.toBeAbsent()
 				}),
 			),
