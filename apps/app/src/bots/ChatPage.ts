@@ -1,5 +1,5 @@
 import { CARRIED_ON_WORDS, isCarryOn } from "@kira/board/CarryOn"
-import { CodeEvent } from "@kira/board/CodeFeed"
+import { browserUsed, CodeEvent, handoffOf } from "@kira/board/CodeFeed"
 import { keptAs } from "../Drafts.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
@@ -50,7 +50,8 @@ import { TurnFooter } from "../ui/uicontext/components/TurnFooter.ts"
 import { color, corner, density, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { spoken } from "./CallWords.ts"
-import { BotChatFiles, botFileHref, ChatFeed, SendToBot, sizeWord, WatchBrowser } from "./Chat.ts"
+import { BotChatFiles, botFileHref, ChatFeed, SendToBot, sizeWord } from "./Chat.ts"
+import { handOf, HandoffCard, LiveFrame } from "../BrowserPane.ts"
 
 // A chat with one of a person's bots: what they said, and what the bot said and did in Kira,
 // live, with a composer under it. Its run is on the agents' host, started by the server.
@@ -67,10 +68,12 @@ const styles = stylex.create({
 		height: "100%",
 		minHeight: 0,
 	},
+	// the browser and the bot's request to take it over, as one row over the conversation
 	browser: {
-		width: "100%",
-		height: "min(60vh, 560px)",
-		borderWidth: 0,
+		display: "flex",
+		flexDirection: "column",
+		gap: space.md,
+		padding: space.md,
 		borderBlockEndWidth: 1,
 		borderBlockEndStyle: "solid",
 		borderBlockEndColor: color.line,
@@ -255,7 +258,10 @@ const ChatMessage = UiSchema.TaggedEnum({
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	ClickedWatch: {},
 	ClickedHideBrowser: {},
-	GotLive: { url: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
+	/** its person took the browser over, answering the bot's request for it */
+	TookBrowser: { ask: Schema.String },
+	/** they gave it back, or said they could not: the bot has its answer */
+	GaveBrowserBack: {},
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
 	ClickedArchive: {},
@@ -286,30 +292,9 @@ export const CONVERSATION_NOTE =
 const ARCHIVE_MEANS =
 	"It leaves your lists. A link to it still opens it, and it can be restored there. What the bot did in Kira stays, and can still be put back from history."
 
-/**
- * The browser the bot drives, above the chat: hidden, its link asked for, or shown by a link
- * that lets whoever holds it use that browser. One of the three, and a link only when shown.
- */
-const Browser = Schema.Union([
-	Schema.TaggedStruct("Hidden", {}),
-	Schema.TaggedStruct("Asking", {}),
-	Schema.TaggedStruct("Shown", { url: Schema.String }),
-])
-type Browser = typeof Browser.Type
-
-const HIDDEN: Browser = { _tag: "Hidden" }
-
-/** What the header's button for the browser says: it is disabled while the link is asked for. */
-const browserButton = (browser: Browser): string => {
-	switch (browser._tag) {
-		case "Hidden":
-			return "Watch the browser"
-		case "Asking":
-			return "Opening…"
-		case "Shown":
-			return "Hide the browser"
-	}
-}
+/** What the header's button for the browser says. */
+const browserButton = (watching: boolean): string =>
+	watching ? "Hide the browser" : "Watch the browser"
 
 const sent = Command.match({
 	onSuccess: () => ChatMessage.Sent({ error: null }),
@@ -345,7 +330,13 @@ export const BotChatPage = Html.component({
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
 		),
-		browser: Browser,
+		/** its live view is shown above the conversation: asked for afresh each time it is shown */
+		watching: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/**
+		 * The ask of the bot's request to take its browser over that its person took, until they
+		 * answered it: with what the feed says the bot asked, it is who has the browser.
+		 */
+		holding: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the title as typed in the header, until it is left: null while nobody types */
 		title: Schema.NullOr(Schema.String),
 		archiving: Archiving,
@@ -384,7 +375,8 @@ export const BotChatPage = Html.component({
 			latest: "",
 			sentAfter: null,
 			held: [],
-			browser: HIDDEN,
+			watching: false,
+			holding: null,
 			title: null,
 			archiving: { _tag: "Idle" },
 		}),
@@ -483,22 +475,11 @@ export const BotChatPage = Html.component({
 						),
 					),
 				Settled: ({ reason }) => $.evolve({ error: reason }),
-				ClickedWatch: () =>
-					$.model.browser._tag === "Asking"
-						? $.model
-						: $.evolve({ browser: { _tag: "Asking" }, error: null }).run(
-								WatchBrowser.make({ id: $.props.id }).pipe(
-									Command.match({
-										onSuccess: ({ url }) => ChatMessage.GotLive({ url, error: null }),
-										onFailure: (error: string) => ChatMessage.GotLive({ url: null, error }),
-									}),
-								),
-							),
-				ClickedHideBrowser: () => $.evolve({ browser: HIDDEN }),
-				GotLive: ({ url, error }) =>
-					url === null
-						? $.evolve({ browser: HIDDEN, error })
-						: $.evolve({ browser: { _tag: "Shown", url } }),
+				ClickedWatch: () => $.evolve({ watching: true }),
+				ClickedHideBrowser: () => $.evolve({ watching: false }),
+				// taking it over shows it, and the person has it until they answer
+				TookBrowser: ({ ask }) => $.evolve({ watching: true, holding: ask }),
+				GaveBrowserBack: () => $.evolve({ holding: null }),
 				TypedTitle: ({ title }) => $.evolve({ title }),
 				ChangedTitle: ({ title }) => {
 					const to = title.trim()
@@ -573,7 +554,9 @@ export const BotChatPage = Html.component({
 				Option.getOrElse(AsyncResult.value(h.queries.approvals), () => []),
 			)
 			// once the bot has opened its browser, its person can watch it, and take over
-			const browsed = model.events.some((event) => event.tool === "browser")
+			const browsed = browserUsed(model.events)
+			// who has it: the bot, or its person asked to take over, or taken over
+			const hand = handOf(handoffOf(model.events), model.holding)
 			// each call by the tool it called: its words are said from that name
 			const tools = new Map(model.events.map((event) => [event.id, event.tool]))
 			// one state at a time: what the board holds, with the feed's word on whether it is at work
@@ -626,16 +609,14 @@ export const BotChatPage = Html.component({
 							FrameIcon(h, chat.archived === true ? "archive" : "pulse", 12),
 							chat.archived === true ? "Archived" : state,
 						),
-					(browsed || model.browser._tag !== "Hidden") &&
+					(browsed || model.watching) &&
 						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ disabled: model.browser._tag === "Asking" ? "" : undefined })
+							.attrs({ "aria-pressed": model.watching ? "true" : "false" })
 							.on(
 								"click",
-								model.browser._tag === "Shown"
-									? ChatMessage.ClickedHideBrowser()
-									: ChatMessage.ClickedWatch(),
+								model.watching ? ChatMessage.ClickedHideBrowser() : ChatMessage.ClickedWatch(),
 							)
-							.children(browserButton(model.browser)),
+							.children(browserButton(model.watching)),
 					chat.main === true &&
 						ButtonLink(h, hostedBotHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
 							"Earlier conversations",
@@ -653,14 +634,23 @@ export const BotChatPage = Html.component({
 								.children(chat.main === true ? "Reset conversation" : "Archive"),
 				),
 				chat.main === true && h.p.attrs(sx(styles.note)).children(CONVERSATION_NOTE),
-				model.browser._tag === "Shown" &&
-					h.iframe.attrs({
-						src: model.browser.url,
-						title: `The browser ${name} drives`,
-						allow: "clipboard-read; clipboard-write",
-						referrerpolicy: "no-referrer",
-						...sx(styles.browser),
-					}),
+				(model.watching || hand._tag !== "Agent") &&
+					h.div.attrs(sx(styles.browser)).children(
+						hand._tag !== "Agent" &&
+							HandoffCard(h, {
+								key: `handoff:${h.props.id}`,
+								props: { kind: "bot", id: h.props.id, who: name, hand },
+								onEmit: (event) =>
+									event._tag === "Took"
+										? ChatMessage.TookBrowser({ ask: event.ask })
+										: ChatMessage.GaveBrowserBack(),
+							}),
+						model.watching &&
+							LiveFrame(h, {
+								key: `live:${h.props.id}`,
+								props: { kind: "bot", id: h.props.id, title: `The browser ${name} drives` },
+							}),
+					),
 				h.div.attrs(sx(styles.viewport)).children(
 					ConversationViewport(h, {
 						key: h.props.id,

@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { HANDOFF_TOOL } from "@kira/board/CodeFeed"
 import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -170,7 +171,10 @@ export const HostAsks = Html.component({
 		}),
 	view: (h, model) => {
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.asks))
-		const asks: ReadonlyArray<CodeAsk> = read?.asks ?? []
+		// the agent's request for its person to take its browser over has a card of its own, beside the browser
+		const asks: ReadonlyArray<CodeAsk> = (read?.asks ?? []).filter(
+			(ask) => ask.tool !== HANDOFF_TOOL,
+		)
 		// An answer that was refused once what it answered is no longer asked (its turn moved on, or
 		// someone answered first): its card is gone, and why it was refused is still said.
 		const late =
