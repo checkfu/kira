@@ -53,10 +53,15 @@ interface Where {
 	readonly binds: ReadonlyArray<string | number>
 }
 
-/** A run going that waits for this person's yes, on `automation_runs AS runs`. */
+/**
+ * A run going that waits for this person's yes, on `automation_runs AS runs`. A run's questions are
+ * all named after it (stepAskPrefix), those of its at-once branches too, which no column of the run
+ * holds: so they are found by name, a range of the key ("`" is what follows "_").
+ */
 export const waitsForYesOf = (person: string): Where => ({
 	sql: `runs.state != 'ended' AND EXISTS (SELECT 1 FROM approvals
-		WHERE approvals.id = runs.approval AND approvals.state = 'asked' AND approvals."for" = ?)`,
+		WHERE approvals.id > 'approval_' || runs.id || '_' AND approvals.id < 'approval_' || runs.id || '\`'
+			AND approvals.state = 'asked' AND approvals."for" = ?)`,
 	binds: [person],
 })
 
