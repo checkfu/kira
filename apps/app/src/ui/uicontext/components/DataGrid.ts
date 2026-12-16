@@ -50,7 +50,7 @@ import { collectionTouch, tableLead } from "./collection.stylex.ts"
 import { gridEdge, gridVars } from "./grid.stylex.ts"
 import { touchArea } from "./touch.stylex.ts"
 import { RestoreCollectionFocus } from "./CollectionFocus.ts"
-import { filterItems, listOf } from "./domain/RecordQuery.ts"
+import { filterItems, isList, listOf } from "./domain/RecordQuery.ts"
 import { searchMatches } from "./Menu.core.ts"
 import { halfTyped } from "./domain/DateInput.ts"
 import { Peek } from "./Peek.ts"
@@ -757,7 +757,7 @@ const copiedText = (property: Property, value: Value, locale: string | undefined
 			return typeof value === "string" ? onOneLine(label(value)) : ""
 		case "multiSelect":
 		case "relation":
-			return Array.isArray(value) ? value.map((v) => onOneLine(label(v))).join(", ") : ""
+			return isList(value) ? value.map((v) => onOneLine(label(v))).join(", ") : ""
 		case "attachment":
 			return Array.isArray(value) ? value.join(" ") : ""
 		case "checkbox":
@@ -3167,7 +3167,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 										return []
 									}
 									const current = shownValue(model, props, item, field)
-									const list = Array.isArray(current) ? current : []
+									const list = isList(current) ? current : []
 									const next =
 										checked === false
 											? list.filter((v) => v !== value)

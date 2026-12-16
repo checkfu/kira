@@ -1,4 +1,5 @@
 import type { Item, Value } from "./Record.ts"
+import { isList } from "./RecordQuery.ts"
 
 // Sub-items: a record under another record, as a task's steps sit under the task. A relation field
 // names each record's parent (the view's `subItems`); a record with none is at the top. Record views
@@ -14,7 +15,7 @@ export const parentOf = (
 	key: string,
 ): string | null => {
 	const value = item.values[key]
-	const id = Array.isArray(value) ? value[0] : value
+	const id = isList(value) ? value[0] : value
 	return typeof id === "string" && id !== "" ? id : null
 }
 

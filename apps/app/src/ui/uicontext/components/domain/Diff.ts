@@ -349,7 +349,9 @@ export const changeCount = (
 			counted.delete(oldest)
 		}
 	}
-	const byBefore = counted.get(after) ?? new Map()
+	const byBefore =
+		counted.get(after) ??
+		new Map<string, { readonly additions: number; readonly deletions: number }>()
 	byBefore.set(before, result)
 	counted.set(after, byBefore)
 	countedSize += 1

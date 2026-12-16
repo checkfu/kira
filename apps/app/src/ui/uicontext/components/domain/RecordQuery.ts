@@ -433,7 +433,7 @@ export const pickForAll = (
 ): ReadonlyArray<{ readonly item: string; readonly value: Value }> => {
 	const listOf = (item: Item) => {
 		const current = item.values[property.key]
-		return Array.isArray(current) ? current : []
+		return isList(current) ? current : []
 	}
 	if (picksMany(property)) {
 		if (value === null) {
@@ -908,7 +908,7 @@ const holds = (property: Property, condition: Condition, value: Value): boolean 
 	}
 	switch (valueKind(property)) {
 		case "attachment": {
-			const names = (Array.isArray(value) ? value : []).map((url) => fileName(url).toLowerCase())
+			const names = (isList(value) ? value : []).map((url) => fileName(url).toLowerCase())
 			const needle = String(wanted ?? "").toLowerCase()
 			const found = names.some((name) => name.includes(needle))
 			return op === "notContains" ? !found : found
