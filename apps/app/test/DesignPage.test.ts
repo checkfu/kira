@@ -1263,6 +1263,25 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("shows what a layer is turned and shown at when nothing stores it: 0° and 100%", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page
+				.expect(HtmlLocator.label("Rotation", { exact: true }))
+				.toHaveAttribute("placeholder", "0°")
+			yield* page
+				.expect(HtmlLocator.label("Opacity", { exact: true }))
+				.toHaveAttribute("placeholder", "100%")
+			// one stored is shown as itself, not over by them
+			yield* page.change(HtmlLocator.label("Opacity", { exact: true }), "50%")
+			yield* page
+				.expect(HtmlLocator.label("Opacity", { exact: true }))
+				.toHaveAttribute("value", "50%")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// every field, once, with what a designer types into it: the CSS kept is what they meant
 	it("keeps what a designer types into each field as the CSS they meant", async () => {
 		const { board, layer } = seeded()
