@@ -1132,6 +1132,36 @@ export const Acts = {
 		does: "Bring an archived issue back.",
 		input: Schema.Struct({ issue: Key }),
 	},
+	IssueSetProject: {
+		does: "Put an issue in a project, by the project's name, or take it out with null.",
+		input: Schema.Struct({
+			issue: Key,
+			project: Schema.NullOr(ProjectName),
+			was: Schema.optional(Schema.NullOr(ProjectName)),
+		}),
+	},
+	IssueSetParent: {
+		does: "Make an issue a sub-issue of another, by key, or a top issue again with null. A top issue again keeps the project it showed.",
+		input: Schema.Struct({ issue: Key, parent: Schema.NullOr(Key) }),
+	},
+	IssueLink: {
+		does: 'Link an issue to another: kind "blocks" (this issue must be done first), "blocked_by" (the other must), or "relates" (a loose pointer, also to a project). Give the other issue\'s key as to, or a project\'s name as project for relates. Neither issue changes; two issues can\'t block each other. Undone by IssueUnlink.',
+		input: Schema.Struct({
+			issue: Key,
+			kind: LinkWord,
+			to: Schema.optional(Key),
+			project: Schema.optional(ProjectName),
+		}),
+	},
+	IssueUnlink: {
+		does: "Take a link off, named as IssueLink names it.",
+		input: Schema.Struct({
+			issue: Key,
+			kind: LinkWord,
+			to: Schema.optional(Key),
+			project: Schema.optional(ProjectName),
+		}),
+	},
 	MessagePost: {
 		does: "Say something in an issue's or project's thread, in a channel, or as a comment on a doc: give the issue's key, the project's name, the channel's name or the doc's id. replyTo answers a message there, by its id; replies go one level deep. On a doc, quote names the words of the doc the comment is about, copied exactly from its text. On a design, layer names the layer the comment is about, by its data-layer id.",
 		input: Schema.Struct({
@@ -1158,28 +1188,6 @@ export const Acts = {
 			was: Schema.optional(Schema.String),
 		}),
 	},
-	IssueSetParent: {
-		does: "Make an issue a sub-issue of another, by key, or a top issue again with null. A top issue again keeps the project it showed.",
-		input: Schema.Struct({ issue: Key, parent: Schema.NullOr(Key) }),
-	},
-	IssueLink: {
-		does: 'Link an issue to another: kind "blocks" (this issue must be done first), "blocked_by" (the other must), or "relates" (a loose pointer, also to a project). Give the other issue\'s key as to, or a project\'s name as project for relates. Neither issue changes; two issues can\'t block each other. Undone by IssueUnlink.',
-		input: Schema.Struct({
-			issue: Key,
-			kind: LinkWord,
-			to: Schema.optional(Key),
-			project: Schema.optional(ProjectName),
-		}),
-	},
-	IssueUnlink: {
-		does: "Take a link off, named as IssueLink names it.",
-		input: Schema.Struct({
-			issue: Key,
-			kind: LinkWord,
-			to: Schema.optional(Key),
-			project: Schema.optional(ProjectName),
-		}),
-	},
 	IssueMarkDuplicate: {
 		does: "Mark an issue a duplicate of another, by key. Its status shows as duplicate until it is unmarked, which brings its status back.",
 		input: Schema.Struct({ issue: Key, of: Key }),
@@ -1187,14 +1195,6 @@ export const Acts = {
 	IssueUnmarkDuplicate: {
 		does: "Unmark a duplicate: it gets back the status it had.",
 		input: Schema.Struct({ issue: Key }),
-	},
-	IssueSetProject: {
-		does: "Put an issue in a project, by the project's name, or take it out with null.",
-		input: Schema.Struct({
-			issue: Key,
-			project: Schema.NullOr(ProjectName),
-			was: Schema.optional(Schema.NullOr(ProjectName)),
-		}),
 	},
 	ProjectCreate: {
 		does: "Start a project. Its lead is a person; dates are days such as 2027-03-31. Answers with the project.",
@@ -1255,10 +1255,6 @@ export const Acts = {
 	ProjectRestore: {
 		does: "Bring an archived project back.",
 		input: Schema.Struct({ project: ProjectName }),
-	},
-	Undo: {
-		does: "Put back one change, by the number its activity line shows: the field goes back to what it was, and the undo is itself a change that can be undone. Refused if the field has changed since, or if what it would put back is no longer allowed (a duplicate with no original). Undoing a filed issue or a created project archives it.",
-		input: Schema.Struct({ change: Schema.Int }),
 	},
 	LinkAttach: {
 		does: "Show a thing from another app on an issue (by key) or a project (by name): its web address and a title. One address is attached to a record once.",
@@ -1472,6 +1468,10 @@ export const Acts = {
 			page: Schema.optional(Schema.String.annotate({ description: "A page's name" })),
 		}),
 	},
+	DesignRemove: {
+		does: "Take a layer off a design, with the layers in it. Undone by Undo.",
+		input: Schema.Struct({ design: DocId, layer: Schema.String }),
+	},
 	DesignMove: {
 		does: "Move a layer of a design, with the layers in it: before another layer (`before`, its data-layer id: beside it, in what holds it), or at the end of a frame (`into`), or at the end of a page (`page`, by name: only a frame sits straight on a page). Name one. Undone by Undo.",
 		input: Schema.Struct({
@@ -1532,10 +1532,6 @@ export const Acts = {
 			),
 		}),
 	},
-	DesignDone: {
-		does: "Say you are done drawing on a design for now. While you work, people who have it open see you on the frame you are in; this clears it at once, as half a minute without a change does. It changes nothing in the design.",
-		input: Schema.Struct({ design: DocId }),
-	},
 	DesignSetFont: {
 		does: "Give a design a font to draw with, from a WOFF2, WOFF, TTF or OTF file at an https address: it is read once and kept with the design, so everyone sees it. Layers then use it as font-family. Use a font you may share. Leave from out to take the font off. Undone by Undo.",
 		input: Schema.Struct({
@@ -1547,6 +1543,10 @@ export const Acts = {
 				Schema.String.annotate({ description: "The font file's https address" }),
 			),
 		}),
+	},
+	DesignDone: {
+		does: "Say you are done drawing on a design for now. While you work, people who have it open see you on the frame you are in; this clears it at once, as half a minute without a change does. It changes nothing in the design.",
+		input: Schema.Struct({ design: DocId }),
 	},
 	DesignSetTextStyle: {
 		does: "Set a text style of a design: named type its texts share, such as heading with Inter, 32px, 700, 1.2 and -0.01em. A text uses it with DesignChange's textStyle, and every text using it changes with it. A new style needs all five values; an existing one changes what is given. Give none to delete it: its texts keep their type. get with doc lists them in the page's style rules. Undone by Undo.",
@@ -1561,10 +1561,6 @@ export const Acts = {
 			lineHeight: Schema.optional(Schema.String),
 			letterSpacing: Schema.optional(Schema.String),
 		}),
-	},
-	DesignRemove: {
-		does: "Take a layer off a design, with the layers in it. Undone by Undo.",
-		input: Schema.Struct({ design: DocId, layer: Schema.String }),
 	},
 	WhiteboardCreate: {
 		does: "Start a whiteboard: a board people draw on freehand, with shapes, sticky notes and arrows. Put it in a project (by name), on an issue (by key) or under a doc (by id): one of the three at most. Draw on it with WhiteboardDraw.",
@@ -1628,6 +1624,14 @@ export const Acts = {
 			),
 		}),
 	},
+	Undo: {
+		does: "Put back one change, by the number its activity line shows: the field goes back to what it was, and the undo is itself a change that can be undone. Refused if the field has changed since, or if what it would put back is no longer allowed (a duplicate with no original). Undoing a filed issue or a created project archives it.",
+		input: Schema.Struct({ change: Schema.Int }),
+	},
+	UndoSession: {
+		does: "Put back everything this agent changed today that still stands, the newest first. Each change is put back on its own; one whose field has changed since is left. More than 20 changes wait for a person's yes.",
+		input: Schema.Struct({}),
+	},
 	CodeStart: {
 		does: `Start a coding session for the person you act for, on Kira's host: an agent there with a copy of the project's repository, asked your prompt first, on the workspace's model keys. What you ask is sent to the host, and with a project its description and issue titles. It waits for that person's yes in Kira (Approvals) unless they turned on "may start coding sessions without asking" for you; when it waits, tell them to look there, and don't send it again. get with code reads how the session stands, and CodeSay says more to it. It is refused in words where the workspace has no host. With a machine's coding tool as the harness it runs on a machine of that person's own instead: their tool, in a terminal there, asked your prompt first; only their machines, and you cannot type in the terminal or read it afterwards. At most ${CODE_STARTS} a day run without a yes.`,
 		input: Schema.Struct({
@@ -1673,70 +1677,48 @@ export const Acts = {
 			text: CodePrompt.annotate({ description: "What to say to its agent" }),
 		}),
 	},
-	ErrorLinkIssue: {
-		does: "Say that an issue is the one filed for an error group, so that Kira watches the fix: once a pull request that says it fixes the issue is merged and a deploy has run long enough without the error, Kira resolves the group itself, and a spike posts on the issue. Use it right after you file an issue for an error group (get error reads the group). A group keeps one open issue: refused if it has one.",
+	AutomationCreate: {
+		does: "Make an automation: a trigger and steps that run on Checkfu. It starts off, with no draft: save one with AutomationSaveDraft. Put it in a project by name, or leave it at the top. Answers with its id.",
 		input: Schema.Struct({
-			error: Schema.String.annotate({ description: "The error group's id" }),
-			issue: Key.annotate({ description: "The issue's key, such as KIR-12" }),
+			title: Title,
+			description: Schema.optional(Schema.String),
+			project: Schema.optional(ProjectName),
 		}),
 	},
-	Remember: {
-		does: `Keep a note for the person you act for, to read at the start of your next conversation: what they like, what they told you, how a job is done. whoami lists your notes (notes) and gives memory.md whole (memory); Recall reads another. A note is private to you and them: nobody else reads it, not their other bots, and not a teammate you talk to for a shared bot, for whom you keep and read none. The same path again replaces the note's text; at most ${NOTES_MOST.toLocaleString("en")} notes, ${NOTE_TEXT_MOST.toLocaleString("en")} characters each. Refused, and nothing kept, on a day you read words from outside the team: say so, don't tell them it was kept. Your person can read, correct and undo each note.`,
+	AutomationSaveDraft: {
+		does: 'Save a new draft of an automation: its whole definition (trigger, start, steps, budget in cents, errorLimit, and bot, which may be left out: see its field). `was` is the newest version you read (get with automation gives it; 0 before the first): if a newer one was saved since, this is refused. Nothing live changes: only a person turns a version on. Answers with the version made and any problems that keep it from being turned on. Each step sees nothing of the steps before it unless you pass it on: write {{nodes.<step id>.output}} in a later step\'s prompt or input for what that step gave back (an agent step\'s words: Kira keeps it as {{nodes.<step id>.output.text}}), and {{trigger.body.<field>}} for what the trigger sent. A run that spends more than its budget is stopped, so 0 stops every run that uses a model: give each agent step about 25 cents. To do something in Kira (post a message, file or change an issue), use an agent step and say it in its prompt: its bot acts in Kira when it is a bot that lives in Kira (whoami\'s bots says which are). To do something in Kira without a model, use an act step: {kind:"act", command, input, next, failed?}, where command is one of the commands here (not Undo, UndoSession, AutomationCreate, AutomationSaveDraft, WatchAdd, TaskAdd, AutomationTurnOff or AutomationArchive) and input is that command\'s own input, in which any text may hold {{trigger.body.<field>}} or {{nodes.<step id>.output.<field>}}; it acts as the automation\'s bot for its person, and what it changes can be undone as a bot\'s can. A web or act step may carry `retries`: {times: 1 or 2, backoffSeconds: 1 to 30}, tried again that many times before its failed path is taken (the same request, the same change key). A tool step, {kind:"tool", connection, tool, input, next, failed?}, calls one tool of a connection of the bot this automation runs as: the connection must be working and the tool one a person confirmed on it, and input is an object of the tool\'s arguments (text may hold {{…}}). It runs with the credential the agent service holds for that connection\'s server, and answers to the tool\'s own policy. An if rule is {when, next, test?}: `when` is its words, and `test` is its comparison, {all:[...]} or {any:[...]} of {value:"{{trigger.body.amount}}", op, to}, op being one of is, isNot, contains, gt, gte, lt, lte or isNotEmpty (which takes no `to`); an if step with `filter:true`, one rule with a test and `otherwise` null, only lets a run go on when its test holds: any other run ends as done, filtered out. A format step {kind:"transform", template, next} makes text, or JSON when its template is JSON, from what the run holds, and a {{path}} in it may be followed by formatters: {{trigger.body.title | trim | truncate:60}} (upper, lower, trim, truncate:N, shift:+3d with m, h, d, w or mo, date:day or time or iso, number:N, pick:a.b, default:x, map:a=b,c=d); its answer is {{nodes.<step id>.output}}. A step done for each of several things (for each of red, green, blue, post a message) is one loop step, not one step for each thing: {kind:"loop", items, max, each, next}, where `each` is the id of one web, act or agent step (or a code step with no tools) that runs once for every item, `max` is 1 to 50, and `items` is one value with nothing written around it, as {{trigger.body.colors}} or {{nodes.<step id>.output}}. A fixed list is made first by a format step whose template is JSON, as ["red","green","blue"], and items then names its output. In the `each` step {{trigger.item}} is the item and {{trigger.index}} its place from 0; the `each` step is run only by the loop, so nothing else leads to it, and the loop\'s own next is what comes after the last item. An at-once step {kind:"parallel", branches:[2 to 8 step ids], next} starts each branch as a chain of its own, which may not reach a step another path reaches, and goes on to next when all are over. A web step may carry `headers` ({"Content-Type": "application/json"}, at most 20); never write a key, token or password in one: a saved automation is read by everyone here, so that is refused. A secret its person has added in Kira is named instead, as {{secrets.NAME}}, in the one header and for the address it was made for; a problem says when it is not. An event trigger\'s `on` is one of issue, project, doc, design, whiteboard, table, row, channel, message, file, code_session, pull_request, error, deploy or bot; doc hears designs and whiteboards too, unless a condition says {field:"kind", is:"doc"}. A design or a whiteboard is drawn on when its field canvas changes, and a doc\'s text is edited when its field body does. It says which change starts it with `when`: {kind:"created"} for a new record, {kind:"changed", field?} for a later change (to that field, or to any), or {kind:"any"}; or, for what happens to one and is no change of a field, {kind:"happens", event}: a code_session is asked (it waits on its person), rested, ended or failed, and a pull_request is opened, merged, closed, check_failed or check_passed, with the check\'s name as the field check. An issue is sla_soon (three quarters of the time its SLA gives has gone) or sla_breached (it is late), its body saying what the SLA asks as sla. A bot is mentioned, asked_approval, approval_answered (the field answer is used, denied or failed), approval_waiting (an ask nobody has answered for `after` minutes, 60 when left out and at most 1439: {kind:"happens", event:"approval_waiting", after:120}; its body says what is asked as asked, and who may answer as may_answer), task_finished, task_failed, paused or disconnected, with the fields id and name for which bot. A message has home_type (channel, issue, project, doc or row), home (that one\'s id), reply (true in a thread), mentioned (true when it names anybody) and mentions (a list of people by email and bots by id); {kind:"created"} with {field:"mentioned", is:true} also starts for an edit that names somebody no earlier words did, with only them in mentions, so "a message in #support that contains refund" is {kind:"created"} with {field:"home_type", is:"channel"}, {field:"home", is:"<channel id>"} and {field:"body", contains:"refund"}; its body gives channel (its name), issue_key, thread (the message a reply goes under) and thread_text. Nothing said in a direct conversation starts one. A row\'s cells are fields too, each cells.<column id>, with {field:"table_id", is:"<table id>"} always beside them: "in table Leads, when Stage becomes Won" is on row, {kind:"changed", field:"cells.<Stage\'s id>"}, with the table and {field:"cells.<Stage\'s id>", is:"Won"}; a date cell is a number like 20261231. Its body gives table (its name) and cells by column name, as {{trigger.body.cells.Stage}}, and {{trigger.body.was.cells.Stage}} for what it was (a column whose name has a dot or a brace is there by its id). The body of a code_session and a pull_request gives issue_key, the key of the issue it is for; always say it, since leaving it out means every change. Its `conditions` are checked on the record after the change: {field, is: value}, or for a list such as an issue\'s labels {field, has: name} or {field, hasNot: name}. More: {field, isNot}, {field, contains}, {field, notContains}, {field, startsWith} (text), {field, gt|gte|lt|lte: number}, {field, isEmpty: true}, {field, isNotEmpty: true}, {field, in: [values]}; the field `was.<field>` is what it was before the change (for example {field:"was.status", is:"in_progress"}), and `by` / `by_kind` (person, agent or system) say who made it. An issue filed with labels (the New issue dialog, or IssueFile with labels) has them in the change that files it, so when {kind:"created"} with {field:"labels", has:"<label name>"} starts for one filed with that label; for a label put on later, use when {kind:"changed", field:"labels"}: it starts once, when the label is put on. A manual trigger may say the record it is run on: {kind:"manual", on:"issue"|"project"|"doc"|"design"|"whiteboard"|"table"|"row"|"channel"} is run from that record\'s menu (or AutomationRun with record), and its run is given the record as {{trigger.body.<field>}}. A date trigger starts by a date a record holds: {kind:"date", on:"issue"|"project"|"doc"|"row", field, offset, timezone?, project?, conditions?}, where field is due (issue), start or target (project), or created_at or updated_at (any), and offset is minutes from it, negative for before (a day counts from its midnight in timezone, UTC when left out: three days before at nine in the morning is -3780). Conditions are checked when the moment comes; for an issue not updated for 14 days use field updated_at with offset 20160. Say what it can\'t match rather than guessing.',
 		input: Schema.Struct({
-			path: NotePath.annotate({
-				description: 'Where it goes, such as "people/ada.md" or "how-we-deploy.md"',
-			}),
-			text: Schema.String.annotate({
-				description: "The note, in markdown: its first line says what it is",
-			}),
-		}),
-	},
-	SkillSave: {
-		does: "Write down how a job is done, as a skill any of the team's bots can be given: when your person asks you to, or agrees that a way of working you worked out together is worth keeping. It is a draft: no bot is given it, you neither, until a person reads and saves it under Bots, Skills; tell them it waits there. Say in source where its words came from when they are not your person's and yours: a page's address, a file's name. Never put a secret or what someone told you in confidence in one: the whole team reads it. What is only for you and your person is a note (Remember).",
-		input: Schema.Struct({
-			name: SkillName.annotate({ description: "Small letters, digits and hyphens: weekly-report" }),
-			when: SkillWhen.annotate({
-				description: "One line saying when to use it: all a bot sees until it reads the skill",
-			}),
-			text: SkillText.annotate({ description: "The instructions, in markdown" }),
-			source: Schema.optional(
-				SkillSource.annotate({ description: "Where its words came from, when from elsewhere" }),
-			),
-		}),
-	},
-	Forget: {
-		does: "Drop one of your notes (from whoami). Your person sees that you did, and can undo it.",
-		input: Schema.Struct({
-			path: Schema.String.annotate({ description: "The note's path, from whoami" }),
-		}),
-	},
-	Recall: {
-		does: "Read one of your notes whole (its path is in whoami's notes).",
-		input: Schema.Struct({
-			path: Schema.String.annotate({ description: "The note's path, from whoami" }),
-		}),
-	},
-	Propose: {
-		does: "Only in a teammate's conversation with a bot that is shared: propose a note for the bot's own memory, from what they told you. It waits for the teammate's yes first, who reads the whole text and is told who will read it; then for the bot's person, who reads it and where it came from, and adds it or not. It is never kept without both. Never propose what the teammate told you in confidence. In your own person's conversation, keep a note with Remember.",
-		input: Schema.Struct({
-			path: NotePath.annotate({ description: 'Where it would go, such as "how-we-review.md"' }),
-			text: Schema.String.annotate({
-				description: "The note, in markdown: its first line says what it is",
-			}),
-		}),
-	},
-	Handoff: {
-		does: "Only for a bot that lives in Kira: hand work to another of the bots of the person you act for, which does it in a chat of its own. When it stops you are told in your chat what came of it, and tell them. `bot` is its name or id (whoami's bots lists them). Words from outside, or a bot of theirs they don't trust, make it wait for their yes. At most three bots deep, and ten hand-offs a day. In a group conversation (the words you were first sent there name its id), give `group`: that is only a suggestion, and nothing is sent to the other bot until your person says yes in the group, trusted or not; the other bot must be one of the group's.",
-		input: Schema.Struct({
-			bot: Schema.String.annotate({ description: "The other bot's name, or its id from whoami" }),
-			what: Schema.String.annotate({
-				description: "The work, written to it: what to do and what to tell back",
-			}),
-			group: Schema.optional(
-				Schema.String.annotate({
-					description: "In a group conversation: its id, from the first words you were sent in it",
+			automation: Schema.String.annotate({ description: "The automation's id" }),
+			was: Schema.Int,
+			definition: DoorDefinition,
+			name: Schema.optional(
+				Schema.Struct({ was: Schema.String, to: Title }).annotate({
+					description:
+						"Only when you are asked for one: a short name for it, 2 to 5 words, in `to`, and in `was` the title you were given. It is renamed only while its title is still that one: a name a person gave it stands.",
 				}),
 			),
+		}),
+	},
+	AutomationTurnOff: {
+		does: "Turn an automation off: nothing new runs. Turning one on is a person's alone, on its page.",
+		input: Schema.Struct({
+			automation: Schema.String.annotate({ description: "The automation's id" }),
+		}),
+	},
+	AutomationArchive: {
+		does: "Put an automation away: it is turned off in the same step, and nothing of it runs again. Its versions and runs stay. A person brings it back on its page.",
+		input: Schema.Struct({
+			automation: Schema.String.annotate({ description: "The automation's id" }),
+		}),
+	},
+	AutomationRun: {
+		does: "Run an automation that is on, now, by hand. The run is for your person. Sent again with the same key, it starts nothing new. Answers with the run's id, or why none started.",
+		input: Schema.Struct({
+			automation: Schema.String.annotate({ description: "The automation's id" }),
+			record: Schema.optional(Schema.String).annotate({
+				description:
+					'The id of the record it runs on, only for one whose trigger is {kind:"manual", on}: its run is given that record as trigger.body.',
+			}),
 		}),
 	},
 	TaskSuggest: {
@@ -1882,161 +1864,82 @@ export const Acts = {
 			}),
 		}),
 	},
-	AutomationCreate: {
-		does: "Make an automation: a trigger and steps that run on Checkfu. It starts off, with no draft: save one with AutomationSaveDraft. Put it in a project by name, or leave it at the top. Answers with its id.",
+	Handoff: {
+		does: "Only for a bot that lives in Kira: hand work to another of the bots of the person you act for, which does it in a chat of its own. When it stops you are told in your chat what came of it, and tell them. `bot` is its name or id (whoami's bots lists them). Words from outside, or a bot of theirs they don't trust, make it wait for their yes. At most three bots deep, and ten hand-offs a day. In a group conversation (the words you were first sent there name its id), give `group`: that is only a suggestion, and nothing is sent to the other bot until your person says yes in the group, trusted or not; the other bot must be one of the group's.",
 		input: Schema.Struct({
-			title: Title,
-			description: Schema.optional(Schema.String),
-			project: Schema.optional(ProjectName),
-		}),
-	},
-	AutomationSaveDraft: {
-		does: 'Save a new draft of an automation: its whole definition (trigger, start, steps, budget in cents, errorLimit, and bot, which may be left out: see its field). `was` is the newest version you read (get with automation gives it; 0 before the first): if a newer one was saved since, this is refused. Nothing live changes: only a person turns a version on. Answers with the version made and any problems that keep it from being turned on. Each step sees nothing of the steps before it unless you pass it on: write {{nodes.<step id>.output}} in a later step\'s prompt or input for what that step gave back (an agent step\'s words: Kira keeps it as {{nodes.<step id>.output.text}}), and {{trigger.body.<field>}} for what the trigger sent. A run that spends more than its budget is stopped, so 0 stops every run that uses a model: give each agent step about 25 cents. To do something in Kira (post a message, file or change an issue), use an agent step and say it in its prompt: its bot acts in Kira when it is a bot that lives in Kira (whoami\'s bots says which are). To do something in Kira without a model, use an act step: {kind:"act", command, input, next, failed?}, where command is one of the commands here (not Undo, UndoSession, AutomationCreate, AutomationSaveDraft, WatchAdd, TaskAdd, AutomationTurnOff or AutomationArchive) and input is that command\'s own input, in which any text may hold {{trigger.body.<field>}} or {{nodes.<step id>.output.<field>}}; it acts as the automation\'s bot for its person, and what it changes can be undone as a bot\'s can. A web or act step may carry `retries`: {times: 1 or 2, backoffSeconds: 1 to 30}, tried again that many times before its failed path is taken (the same request, the same change key). A tool step, {kind:"tool", connection, tool, input, next, failed?}, calls one tool of a connection of the bot this automation runs as: the connection must be working and the tool one a person confirmed on it, and input is an object of the tool\'s arguments (text may hold {{…}}). It runs with the credential the agent service holds for that connection\'s server, and answers to the tool\'s own policy. An if rule is {when, next, test?}: `when` is its words, and `test` is its comparison, {all:[...]} or {any:[...]} of {value:"{{trigger.body.amount}}", op, to}, op being one of is, isNot, contains, gt, gte, lt, lte or isNotEmpty (which takes no `to`); an if step with `filter:true`, one rule with a test and `otherwise` null, only lets a run go on when its test holds: any other run ends as done, filtered out. A format step {kind:"transform", template, next} makes text, or JSON when its template is JSON, from what the run holds, and a {{path}} in it may be followed by formatters: {{trigger.body.title | trim | truncate:60}} (upper, lower, trim, truncate:N, shift:+3d with m, h, d, w or mo, date:day or time or iso, number:N, pick:a.b, default:x, map:a=b,c=d); its answer is {{nodes.<step id>.output}}. A step done for each of several things (for each of red, green, blue, post a message) is one loop step, not one step for each thing: {kind:"loop", items, max, each, next}, where `each` is the id of one web, act or agent step (or a code step with no tools) that runs once for every item, `max` is 1 to 50, and `items` is one value with nothing written around it, as {{trigger.body.colors}} or {{nodes.<step id>.output}}. A fixed list is made first by a format step whose template is JSON, as ["red","green","blue"], and items then names its output. In the `each` step {{trigger.item}} is the item and {{trigger.index}} its place from 0; the `each` step is run only by the loop, so nothing else leads to it, and the loop\'s own next is what comes after the last item. An at-once step {kind:"parallel", branches:[2 to 8 step ids], next} starts each branch as a chain of its own, which may not reach a step another path reaches, and goes on to next when all are over. A web step may carry `headers` ({"Content-Type": "application/json"}, at most 20); never write a key, token or password in one: a saved automation is read by everyone here, so that is refused. A secret its person has added in Kira is named instead, as {{secrets.NAME}}, in the one header and for the address it was made for; a problem says when it is not. An event trigger\'s `on` is one of issue, project, doc, design, whiteboard, table, row, channel, message, file, code_session, pull_request, error, deploy or bot; doc hears designs and whiteboards too, unless a condition says {field:"kind", is:"doc"}. A design or a whiteboard is drawn on when its field canvas changes, and a doc\'s text is edited when its field body does. It says which change starts it with `when`: {kind:"created"} for a new record, {kind:"changed", field?} for a later change (to that field, or to any), or {kind:"any"}; or, for what happens to one and is no change of a field, {kind:"happens", event}: a code_session is asked (it waits on its person), rested, ended or failed, and a pull_request is opened, merged, closed, check_failed or check_passed, with the check\'s name as the field check. An issue is sla_soon (three quarters of the time its SLA gives has gone) or sla_breached (it is late), its body saying what the SLA asks as sla. A bot is mentioned, asked_approval, approval_answered (the field answer is used, denied or failed), approval_waiting (an ask nobody has answered for `after` minutes, 60 when left out and at most 1439: {kind:"happens", event:"approval_waiting", after:120}; its body says what is asked as asked, and who may answer as may_answer), task_finished, task_failed, paused or disconnected, with the fields id and name for which bot. A message has home_type (channel, issue, project, doc or row), home (that one\'s id), reply (true in a thread), mentioned (true when it names anybody) and mentions (a list of people by email and bots by id); {kind:"created"} with {field:"mentioned", is:true} also starts for an edit that names somebody no earlier words did, with only them in mentions, so "a message in #support that contains refund" is {kind:"created"} with {field:"home_type", is:"channel"}, {field:"home", is:"<channel id>"} and {field:"body", contains:"refund"}; its body gives channel (its name), issue_key, thread (the message a reply goes under) and thread_text. Nothing said in a direct conversation starts one. A row\'s cells are fields too, each cells.<column id>, with {field:"table_id", is:"<table id>"} always beside them: "in table Leads, when Stage becomes Won" is on row, {kind:"changed", field:"cells.<Stage\'s id>"}, with the table and {field:"cells.<Stage\'s id>", is:"Won"}; a date cell is a number like 20261231. Its body gives table (its name) and cells by column name, as {{trigger.body.cells.Stage}}, and {{trigger.body.was.cells.Stage}} for what it was (a column whose name has a dot or a brace is there by its id). The body of a code_session and a pull_request gives issue_key, the key of the issue it is for; always say it, since leaving it out means every change. Its `conditions` are checked on the record after the change: {field, is: value}, or for a list such as an issue\'s labels {field, has: name} or {field, hasNot: name}. More: {field, isNot}, {field, contains}, {field, notContains}, {field, startsWith} (text), {field, gt|gte|lt|lte: number}, {field, isEmpty: true}, {field, isNotEmpty: true}, {field, in: [values]}; the field `was.<field>` is what it was before the change (for example {field:"was.status", is:"in_progress"}), and `by` / `by_kind` (person, agent or system) say who made it. An issue filed with labels (the New issue dialog, or IssueFile with labels) has them in the change that files it, so when {kind:"created"} with {field:"labels", has:"<label name>"} starts for one filed with that label; for a label put on later, use when {kind:"changed", field:"labels"}: it starts once, when the label is put on. A manual trigger may say the record it is run on: {kind:"manual", on:"issue"|"project"|"doc"|"design"|"whiteboard"|"table"|"row"|"channel"} is run from that record\'s menu (or AutomationRun with record), and its run is given the record as {{trigger.body.<field>}}. A date trigger starts by a date a record holds: {kind:"date", on:"issue"|"project"|"doc"|"row", field, offset, timezone?, project?, conditions?}, where field is due (issue), start or target (project), or created_at or updated_at (any), and offset is minutes from it, negative for before (a day counts from its midnight in timezone, UTC when left out: three days before at nine in the morning is -3780). Conditions are checked when the moment comes; for an issue not updated for 14 days use field updated_at with offset 20160. Say what it can\'t match rather than guessing.',
-		input: Schema.Struct({
-			automation: Schema.String.annotate({ description: "The automation's id" }),
-			was: Schema.Int,
-			definition: DoorDefinition,
-			name: Schema.optional(
-				Schema.Struct({ was: Schema.String, to: Title }).annotate({
-					description:
-						"Only when you are asked for one: a short name for it, 2 to 5 words, in `to`, and in `was` the title you were given. It is renamed only while its title is still that one: a name a person gave it stands.",
+			bot: Schema.String.annotate({ description: "The other bot's name, or its id from whoami" }),
+			what: Schema.String.annotate({
+				description: "The work, written to it: what to do and what to tell back",
+			}),
+			group: Schema.optional(
+				Schema.String.annotate({
+					description: "In a group conversation: its id, from the first words you were sent in it",
 				}),
 			),
 		}),
 	},
-	AutomationTurnOff: {
-		does: "Turn an automation off: nothing new runs. Turning one on is a person's alone, on its page.",
+	Remember: {
+		does: `Keep a note for the person you act for, to read at the start of your next conversation: what they like, what they told you, how a job is done. whoami lists your notes (notes) and gives memory.md whole (memory); Recall reads another. A note is private to you and them: nobody else reads it, not their other bots, and not a teammate you talk to for a shared bot, for whom you keep and read none. The same path again replaces the note's text; at most ${NOTES_MOST.toLocaleString("en")} notes, ${NOTE_TEXT_MOST.toLocaleString("en")} characters each. Refused, and nothing kept, on a day you read words from outside the team: say so, don't tell them it was kept. Your person can read, correct and undo each note.`,
 		input: Schema.Struct({
-			automation: Schema.String.annotate({ description: "The automation's id" }),
-		}),
-	},
-	AutomationArchive: {
-		does: "Put an automation away: it is turned off in the same step, and nothing of it runs again. Its versions and runs stay. A person brings it back on its page.",
-		input: Schema.Struct({
-			automation: Schema.String.annotate({ description: "The automation's id" }),
-		}),
-	},
-	AutomationRun: {
-		does: "Run an automation that is on, now, by hand. The run is for your person. Sent again with the same key, it starts nothing new. Answers with the run's id, or why none started.",
-		input: Schema.Struct({
-			automation: Schema.String.annotate({ description: "The automation's id" }),
-			record: Schema.optional(Schema.String).annotate({
-				description:
-					'The id of the record it runs on, only for one whose trigger is {kind:"manual", on}: its run is given that record as trigger.body.',
+			path: NotePath.annotate({
+				description: 'Where it goes, such as "people/ada.md" or "how-we-deploy.md"',
+			}),
+			text: Schema.String.annotate({
+				description: "The note, in markdown: its first line says what it is",
 			}),
 		}),
 	},
-	UndoSession: {
-		does: "Put back everything this agent changed today that still stands, the newest first. Each change is put back on its own; one whose field has changed since is left. More than 20 changes wait for a person's yes.",
-		input: Schema.Struct({}),
+	SkillSave: {
+		does: "Write down how a job is done, as a skill any of the team's bots can be given: when your person asks you to, or agrees that a way of working you worked out together is worth keeping. It is a draft: no bot is given it, you neither, until a person reads and saves it under Bots, Skills; tell them it waits there. Say in source where its words came from when they are not your person's and yours: a page's address, a file's name. Never put a secret or what someone told you in confidence in one: the whole team reads it. What is only for you and your person is a note (Remember).",
+		input: Schema.Struct({
+			name: SkillName.annotate({ description: "Small letters, digits and hyphens: weekly-report" }),
+			when: SkillWhen.annotate({
+				description: "One line saying when to use it: all a bot sees until it reads the skill",
+			}),
+			text: SkillText.annotate({ description: "The instructions, in markdown" }),
+			source: Schema.optional(
+				SkillSource.annotate({ description: "Where its words came from, when from elsewhere" }),
+			),
+		}),
+	},
+	Forget: {
+		does: "Drop one of your notes (from whoami). Your person sees that you did, and can undo it.",
+		input: Schema.Struct({
+			path: Schema.String.annotate({ description: "The note's path, from whoami" }),
+		}),
+	},
+	Recall: {
+		does: "Read one of your notes whole (its path is in whoami's notes).",
+		input: Schema.Struct({
+			path: Schema.String.annotate({ description: "The note's path, from whoami" }),
+		}),
+	},
+	Propose: {
+		does: "Only in a teammate's conversation with a bot that is shared: propose a note for the bot's own memory, from what they told you. It waits for the teammate's yes first, who reads the whole text and is told who will read it; then for the bot's person, who reads it and where it came from, and adds it or not. It is never kept without both. Never propose what the teammate told you in confidence. In your own person's conversation, keep a note with Remember.",
+		input: Schema.Struct({
+			path: NotePath.annotate({ description: 'Where it would go, such as "how-we-review.md"' }),
+			text: Schema.String.annotate({
+				description: "The note, in markdown: its first line says what it is",
+			}),
+		}),
+	},
+	ErrorLinkIssue: {
+		does: "Say that an issue is the one filed for an error group, so that Kira watches the fix: once a pull request that says it fixes the issue is merged and a deploy has run long enough without the error, Kira resolves the group itself, and a spike posts on the issue. Use it right after you file an issue for an error group (get error reads the group). A group keeps one open issue: refused if it has one.",
+		input: Schema.Struct({
+			error: Schema.String.annotate({ description: "The error group's id" }),
+			issue: Key.annotate({ description: "The issue's key, such as KIR-12" }),
+		}),
 	},
 } as const
 export type Command = keyof typeof Acts
-export const COMMANDS = [
-	"IssueFile",
-	"IssueRename",
-	"IssueDescribe",
-	"IssueSetStatus",
-	"IssueSetPriority",
-	"IssueSetDue",
-	"IssueSetEstimate",
-	"IssueSetMilestone",
-	"MilestoneCreate",
-	"MilestoneEdit",
-	"MilestoneRemove",
-	"IssueMove",
-	"IssueAssign",
-	"IssueDelegate",
-	"IssueSetLabels",
-	"LabelCreate",
-	"IssueArchive",
-	"IssueRestore",
-	"IssueSetProject",
-	"IssueSetParent",
-	"IssueLink",
-	"IssueUnlink",
-	"MessagePost",
-	"MessageEdit",
-	"IssueMarkDuplicate",
-	"IssueUnmarkDuplicate",
-	"ProjectCreate",
-	"ProjectRename",
-	"ProjectDescribe",
-	"ProjectSetStatus",
-	"ProjectSetPriority",
-	"ProjectSetLead",
-	"ProjectSetStart",
-	"ProjectSetTarget",
-	"ProjectArchive",
-	"ProjectRestore",
-	"LinkAttach",
-	"LinkDetach",
-	"DocCreate",
-	"DocWrite",
-	"DocEditBlocks",
-	"DocSuggest",
-	"SuggestionReject",
-	"SuggestionWithdraw",
-	"DocRename",
-	"DocMove",
-	"DocSetProject",
-	"DocArchive",
-	"DocRestore",
-	"TableCreate",
-	"TableAddColumn",
-	"TableArchive",
-	"TableRestore",
-	"RowAdd",
-	"RowSet",
-	"RowArchive",
-	"RowRestore",
-	"DesignCreate",
-	"DesignDraw",
-	"DesignChange",
-	"DesignDuplicate",
-	"DesignRemove",
-	"DesignMove",
-	"DesignAddPage",
-	"DesignRenamePage",
-	"DesignSetPageBackground",
-	"DesignMovePage",
-	"DesignRemovePage",
-	"DesignSetToken",
-	"DesignSetFont",
-	"DesignDone",
-	"DesignSetTextStyle",
-	"WhiteboardCreate",
-	"WhiteboardDraw",
-	"WhiteboardPlace",
-	"WhiteboardEdit",
-	"WhiteboardRemove",
-	"WhiteboardMove",
-	"Undo",
-	"UndoSession",
-	"CodeStart",
-	"CodeSay",
-	"AutomationCreate",
-	"AutomationSaveDraft",
-	"AutomationTurnOff",
-	"AutomationArchive",
-	"AutomationRun",
-	"TaskSuggest",
-	"WorkOffer",
-	"TaskAdd",
-	"TaskChange",
-	"TaskRemove",
-	"WatchAdd",
-	"WatchRemove",
-	"InstructionsSet",
-	"SecretAsk",
-	"Handoff",
-	"Remember",
-	"SkillSave",
-	"Forget",
-	"Recall",
-	"Propose",
-	"ErrorLinkIssue",
-] as const satisfies ReadonlyArray<Command>
+/**
+ * Every command, in the order a person or an agent reads them: the order of `Acts` above, so a
+ * command added there is a command everywhere (the door's description, the schema, the rows each
+ * member of the tests must answer for).
+ */
+export const COMMANDS: ReadonlyArray<Command> = Object.keys(Acts).filter(
+	(name): name is Command => name in Acts,
+)
 
 /** A link's kind as the door names it, from the end that reads it. */
 export const linkWordOf = (link: LinkShown): LinkWord =>
