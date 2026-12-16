@@ -1,5 +1,4 @@
 import type { Session } from "@kira/board/Sessions"
-import type { Faced } from "./Face.ts"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option } from "effect"
@@ -7,8 +6,6 @@ import { AsyncResult } from "effect/reactivity"
 import { modelChoices, modelLabel } from "../Code.ts"
 import { HOST_UNREACHED } from "../CodeStart.ts"
 import { CODE_STARTS } from "@kira/board/CodeStarts"
-import type { Actor } from "../Issue.ts"
-import { nameOf } from "../Kira.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { FormField, Select } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -185,12 +182,6 @@ export const CHOICE_HINTS = {
 /** A moment, as the page names it: "Dec 11, 9:00 AM". */
 export const sinceText = fullMoment
 
-/** "Claude for Ada": the bot's app, and the person it acted for. */
-export const sessionName = (
-	session: Pick<Session, "client" | "for">,
-	actors: ReadonlyArray<Actor>,
-) => `${session.client ?? "A bot"} for ${nameOf(actors, session.for)}`
-
 /**
  * How many changes, said: "86 changes: 84 kept, 2 undone", or "86 changes, all kept". Undone is
  * every one that no longer stands: put back, or itself an undo.
@@ -214,13 +205,6 @@ export const countsOf = (session: Pick<Session, "changes" | "standing">) => {
  * reading), and how its changes are recorded (its session, "<bot> for <you>").
  */
 export const AS_YOU_MEANS =
-	"It can do what you can in Kira, as far as its switches allow, except what only a person does: invite or remove people, change bots, delete for good, or undo. Each change it makes is recorded as made by it for you, and listed under Sessions, where you can undo it."
+	"It can do what you can in Kira, as far as its switches allow, except what only a person does: invite or remove people, change bots, delete for good, or undo. Each change it makes is recorded as made by it for you, and can be undone."
 
 export const changes = (n: number) => plural(n, "change")
-
-/**
- * A bot by its id, with what its face is drawn from: one of the reader's own or shared bots, with
- * the face its person chose; any other bot has the face fixed by its id.
- */
-export const facedBot = (id: string, known: ReadonlyArray<Faced>): Faced =>
-	known.find((each) => each.id === id) ?? { id, emoji: "" }
