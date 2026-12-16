@@ -439,6 +439,7 @@ export const InboxNotices = Html.component({
 	init: () => ({ last: { _tag: "None" as const }, wants: {} }),
 	subscriptions: ($) => {
 		const chats = Option.getOrUndefined(AsyncResult.value($.queries.chats))
+		const groups = Option.getOrUndefined(AsyncResult.value($.queries.groups))?.groups ?? []
 		const bots = [$.queries.hosted, $.queries.hostedShared].flatMap((read) =>
 			Option.getOrElse(AsyncResult.value(read), () => []),
 		)
@@ -452,7 +453,7 @@ export const InboxNotices = Html.component({
 			chats !== undefined &&
 				Subscription.make(
 					"bot-asks",
-					waitingOn(bots, chats).map(({ chat }) => `${chat.id}:${chat.updatedAt}`),
+					waitingOn(bots, chats, groups).map(({ chat, at }) => `${chat}:${at}`),
 					(waiting: ReadonlyArray<string>) =>
 						Stream.make(
 							InboxNoticesMessage.Asking({
@@ -541,7 +542,11 @@ export const InboxNotices = Html.component({
 		)
 		const botChats = Option.getOrUndefined(AsyncResult.value(h.queries.chats))
 		const askRows = botAskRows(
-			waitingOn(bots, botChats ?? []),
+			waitingOn(
+				bots,
+				botChats ?? [],
+				Option.getOrUndefined(AsyncResult.value(h.queries.groups))?.groups ?? [],
+			),
 			model.wants,
 			Option.getOrElse(AsyncResult.value(h.queries.connections), () => []),
 		)

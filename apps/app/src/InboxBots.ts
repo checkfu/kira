@@ -3,10 +3,13 @@ import type { Connection } from "@kira/board/Connections"
 import type { HeldCall } from "@kira/wire/BotApi"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import type { GroupListed } from "@kira/board/BotGroups"
 import { askWords } from "./bots/Asks.ts"
+import { GroupsOf } from "./bots/GroupCalls.ts"
+import { speakerOf } from "./bots/GroupRounds.ts"
 import { BotChatsMine, HostedBots, HostedBotsShared } from "./kira/HostedBots.ts"
 import { waitingChats } from "./bots/NeedYou.ts"
-import { botChatHref } from "./routes.ts"
+import { botChatHref, botGroupHref } from "./routes.ts"
 import type { InboxItem } from "./ui/uicontext/components/Inbox.core.ts"
 
 // A bot's conversation held on a call for its person's yes, as one row of the inbox: what it wants
@@ -20,6 +23,7 @@ import type { InboxItem } from "./ui/uicontext/components/Inbox.core.ts"
  * the chats with them, read only for someone who has a bot to wait on them.
  */
 export const BOT_WAITS = {
+	groups: { query: GroupsOf, args: () => ({}) },
 	hosted: { query: HostedBots, args: () => ({}) },
 	hostedShared: { query: HostedBotsShared, args: () => ({}) },
 	chats: {
@@ -40,11 +44,70 @@ export const BOT_WAITS = {
 	},
 }
 
-/** How many conversations wait on their person, of the bots read: none until both are. */
+/** A conversation that waits on its person: a chat with a bot, or a bot's place in a group. */
+export interface Waiting {
+	readonly chat: string
+	readonly bot: string
+	readonly name: string
+	readonly at: number
+	readonly href: string
+	/** the group it is in, by its title; null for a chat of its own */
+	readonly group: string | null
+}
+
+/**
+ * The conversations of these bots that wait on their person, each with its bot's name: its own chats,
+ * and the bot of a group that is answering and waits. A member's chat is the group's, never a row of
+ * its own, so one yes is one row.
+ */
+export const waitingOn = (
+	bots: ReadonlyArray<Pick<HostedBot, "id" | "name">>,
+	chats: ReadonlyArray<BotChat>,
+	groups: ReadonlyArray<GroupListed> = [],
+): ReadonlyArray<Waiting> => {
+	const grouped = new Set(
+		groups.flatMap(({ members }) => members.flatMap(({ chat }) => chat ?? [])),
+	)
+	return [
+		...waitingChats(bots, chats).flatMap(({ chat, name }) => {
+			const found = chats.find((each) => each.id === chat)
+			return found === undefined || grouped.has(found.id)
+				? []
+				: [
+						{
+							chat: found.id,
+							bot: found.bot,
+							name,
+							at: found.updatedAt,
+							href: botChatHref(found.id),
+							group: null,
+						},
+					]
+		}),
+		...groups.flatMap((group) => {
+			const speaking = speakerOf(group)
+			return speaking === undefined || speaking.standing !== "waiting" || speaking.chat === null
+				? []
+				: [
+						{
+							chat: speaking.chat,
+							bot: speaking.bot,
+							name: speaking.name,
+							at: group.updatedAt,
+							href: botGroupHref(group.id),
+							group: group.title,
+						},
+					]
+		}),
+	]
+}
+
+/** How many conversations wait on their person, of the bots read: none until the chats are. */
 export const askingCount = (
 	bots: ReadonlyArray<Pick<HostedBot, "id" | "name">>,
 	chats: ReadonlyArray<BotChat> | undefined,
-) => (chats === undefined ? 0 : waitingOn(bots, chats).length)
+	groups: ReadonlyArray<GroupListed> = [],
+) => (chats === undefined ? 0 : waitingOn(bots, chats, groups).length)
 
 /** The row of a conversation that waits: no notice has such an id, which is a number. */
 const BOT_ASK_ROW = "bot-ask:"
@@ -65,31 +128,24 @@ export const wantsOf = (
 /** What is asked first of each conversation that waits, by the conversation; none where it is not read yet. */
 export type Wants = Readonly<Record<string, HeldCall | null>>
 
-/** The conversations of these bots that wait on their person, each with its bot's name. */
-export const waitingOn = (
-	bots: ReadonlyArray<Pick<HostedBot, "id" | "name">>,
-	chats: ReadonlyArray<BotChat>,
-) =>
-	waitingChats(bots, chats).flatMap(({ chat, name }) => {
-		const found = chats.find((each) => each.id === chat)
-		return found === undefined ? [] : [{ chat: found, name }]
-	})
-
 /** The rows: the oldest wait first, as what waits for a yes is listed. */
 export const botAskRows = (
-	waiting: ReadonlyArray<{ readonly chat: BotChat; readonly name: string }>,
+	waiting: ReadonlyArray<Waiting>,
 	wants: Wants,
 	connections: ReadonlyArray<Pick<Connection, "id" | "server">>,
 ): ReadonlyArray<InboxItem> =>
 	waiting
-		.toSorted((one, other) => one.chat.updatedAt - other.chat.updatedAt)
-		.map(({ chat, name }) => ({
-			id: botAskRow(chat.id),
-			title: wantsOf(name, wants[chat.id], connections),
-			summary: "Waiting for your answer in its conversation",
-			actor: { id: chat.bot, name, kind: "agent" as const },
-			href: botChatHref(chat.id),
-			at: new Date(chat.updatedAt).toISOString(),
+		.toSorted((one, other) => one.at - other.at)
+		.map(({ chat, bot, name, at, href, group }) => ({
+			id: botAskRow(chat),
+			title: wantsOf(name, wants[chat], connections),
+			summary:
+				group === null
+					? "Waiting for your answer in its conversation"
+					: `Waiting for your answer in the group ${group}`,
+			actor: { id: bot, name, kind: "agent" as const },
+			href,
+			at: new Date(at).toISOString(),
 			read: false,
 			fixed: true,
 			needsYou: true,

@@ -203,4 +203,30 @@ describe("the inbox and what a bot waits on", () => {
 			yield* count.expect(Locator.text("1")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("is one row for a group holding a yes, naming the bot, opening the group's page", async () => {
+		const { board, layer } = seeded({}, {})
+		const SAM = `agent_${"d".repeat(32)}`
+		const GROUP = `group_${"4".repeat(32)}`
+		board.hosted.make({ id: SAM, name: "Sam", emoji: "🦉", instructions: "" }, person(BEA, 3), null)
+		board.hosted.made(SAM, { agent: "host-sam", vault: "v", keyDigest: "d2" }, 4)
+		board.botGroups.create(
+			{ id: GROUP, title: "Check bot three", bots: [CHECK, SAM], lead: CHECK },
+			person(BEA, 5),
+			"made",
+		)
+		const sent = board.botGroups.say(GROUP, "Look at the docs", person(BEA, 20), CHECK)
+		if (sent._tag === "Waits") {
+			throw new Error("the group is busy")
+		}
+		board.hosted.attach(sent.chat, `run_${sent.chat}`, 21)
+		board.hosted.stood(sent.chat, "waiting", 22)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, { shows: "all" })
+			const row = HtmlLocator.role("link", { name: /^Check helper needs you/u })
+			yield* page.expect(row).toHaveCount(1)
+			yield* page.expect(row).toHaveAttribute("href", `/bots/groups/${GROUP}`)
+			yield* page.expect(Locator.text("Nothing needs you")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
