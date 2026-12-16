@@ -99,8 +99,8 @@ const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	LookDrawn: {},
 	/** the address now names this shape on the board already open */
 	Linked: { shape: Schema.String },
-	/** the address of a shape was asked for, and whether it was copied */
-	AskedShapeLink: { shape: Schema.String },
+	/** the address of the shapes picked, or of the board with none, was asked for */
+	AskedLink: { shapes: Schema.Array(Schema.String) },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	/** a step on the canvas, as the changes that make it on the board */
 	Changed: { changes: Schema.Array(Schema.Json) },
@@ -314,12 +314,18 @@ const WhiteboardPageShown = Html.component({
 				})
 			},
 			Linked: ({ shape }) => $.evolve({ shown: { shape, asked: ($.model.shown?.asked ?? 0) + 1 } }),
-			AskedShapeLink: ({ shape }) =>
+			AskedLink: ({ shapes }) =>
 				$.set($.model).run(
 					CopyText.make({
-						text: whiteboardHref($.props.id, shape),
+						text: whiteboardHref($.props.id, shapes),
 						here: true,
-						title: linkCopied("the shape"),
+						title: linkCopied(
+							shapes.length === 0
+								? "this whiteboard"
+								: shapes.length === 1
+									? "the shape"
+									: "the selection",
+						),
 					}),
 				),
 			CopySettled: ({ title, copied }) =>
@@ -608,8 +614,8 @@ const WhiteboardPageShown = Html.component({
 								? WhiteboardPageMessage.Changed({ changes: event.changes })
 								: event._tag === "Selected"
 									? WhiteboardPageMessage.Selected({ ids: event.ids })
-									: event._tag === "AskedShapeLink"
-										? WhiteboardPageMessage.AskedShapeLink({ shape: event.shape })
+									: event._tag === "AskedLink"
+										? WhiteboardPageMessage.AskedLink({ shapes: event.shapes })
 										: event._tag === "OpenedPin"
 											? WhiteboardPageMessage.OpenedComment({ id: event.id, show: true })
 											: event._tag === "Refused"

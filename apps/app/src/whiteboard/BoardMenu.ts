@@ -217,8 +217,8 @@ const onShapes = ({ shapes, selection, locked, look }: OnMenu): ReadonlyArray<Pa
 			sends: BoardMessage.OpenedLink(),
 		},
 		{
-			label: "Copy link to shape",
-			off: ids.length !== 1,
+			label: ids.length === 1 ? "Copy link to shape" : "Copy link to selection",
+			shortcut: "mod+l",
 			sends: BoardMessage.ClickedCopyLink(),
 		},
 		commanded("Duplicate", "duplicate", locked),
