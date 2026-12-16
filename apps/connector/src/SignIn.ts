@@ -1,13 +1,13 @@
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
+import * as FileSystem from "effect/FileSystem"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as SynchronizedRef from "effect/SynchronizedRef"
 import { createHash, randomBytes } from "node:crypto"
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { homedir, hostname } from "node:os"
 import { paths } from "./Paths.ts"
@@ -58,25 +58,19 @@ export const keptPath = () =>
 	join(process.env["KIRA_CONFIG_DIR"] ?? join(homedir(), ".config", "kira"), "machine.json")
 
 export const readKept = Effect.gen(function* () {
-	const stored = yield* Effect.option(
-		Effect.tryPromise({
-			try: () => readFile(keptPath(), "utf8"),
-			catch: () => failed("No sign-in is kept"),
-		}),
-	)
+	const files = yield* FileSystem.FileSystem
+	const stored = yield* Effect.option(files.readFileString(keptPath()))
 	return Option.flatMap(stored, Schema.decodeOption(KeptFile))
 })
 
 export const writeKept = (kept: Kept) =>
-	Effect.tryPromise({
-		try: async () => {
-			const path = keptPath()
-			await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-			await writeFile(path, `${JSON.stringify(kept, null, "\t")}\n`, { mode: 0o600 })
-			await chmod(path, 0o600)
-		},
-		catch: () => failed(`Could not write ${keptPath()}`),
-	})
+	Effect.gen(function* () {
+		const files = yield* FileSystem.FileSystem
+		const path = keptPath()
+		yield* files.makeDirectory(dirname(path), { recursive: true, mode: 0o700 })
+		yield* files.writeFileString(path, `${JSON.stringify(kept, null, "\t")}\n`, { mode: 0o600 })
+		yield* files.chmod(path, 0o600)
+	}).pipe(Effect.mapError(() => failed(`Could not write ${keptPath()}`)))
 
 const Metadata = Schema.Struct({
 	authorization_endpoint: Schema.String,
@@ -344,15 +338,25 @@ export interface SignedIn {
  * the token that one gets. A renewal goes on though its caller is stopped, as the door may have
  * given out the new tokens already.
  */
-export const signedInAs = (kept: Kept, now: Effect.Effect<number>): Effect.Effect<SignedIn> =>
-	Effect.map(SynchronizedRef.make(kept), (ref) => ({
-		door: kept.door,
-		current: SynchronizedRef.updateAndGetEffect(ref, (held) => fresh(held, now)).pipe(
-			Effect.timeoutOrElse({
-				duration: RENEWAL_WAIT,
-				orElse: () => Effect.fail(failed("Kira took too long to renew the sign-in.")),
-			}),
-			Effect.forkDetach,
-			Effect.flatMap(Fiber.join),
-		),
-	}))
+export const signedInAs = (
+	kept: Kept,
+	now: Effect.Effect<number>,
+): Effect.Effect<SignedIn, never, FileSystem.FileSystem> =>
+	Effect.gen(function* () {
+		// what a renewal writes with is taken here, so what `current` asks for is only the client
+		const files = yield* Effect.context<FileSystem.FileSystem>()
+		const ref = yield* SynchronizedRef.make(kept)
+		return {
+			door: kept.door,
+			current: SynchronizedRef.updateAndGetEffect(ref, (held) =>
+				Effect.provideContext(fresh(held, now), files),
+			).pipe(
+				Effect.timeoutOrElse({
+					duration: RENEWAL_WAIT,
+					orElse: () => Effect.fail(failed("Kira took too long to renew the sign-in.")),
+				}),
+				Effect.forkDetach,
+				Effect.flatMap(Fiber.join),
+			),
+		}
+	})
