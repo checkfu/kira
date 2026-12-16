@@ -1,6 +1,6 @@
 import { Option } from "effect"
 import { assert, describe, it } from "vitest"
-import { stepToast } from "../src/design/DesignPage.ts"
+import { stepToast } from "../src/design/DesignPageParts.ts"
 import {
 	afterStep,
 	cleared,
