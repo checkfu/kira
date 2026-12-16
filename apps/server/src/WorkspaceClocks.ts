@@ -10,7 +10,6 @@ import { makeCodeDeadlines } from "./CodeDeadlines.ts"
 import { makeCodeStandings } from "./CodeStandings.ts"
 import { makeGroupClock } from "./GroupClock.ts"
 import { makeLimitClock } from "./LimitClock.ts"
-import { makePullClock } from "./PullClock.ts"
 import { makeScheduler } from "./Scheduler.ts"
 import { Board, Host, Pulse } from "./Services.ts"
 import type { Clock as Timed } from "./Scheduler.ts"
@@ -63,7 +62,6 @@ export const makeWorkspaceClocks = (given: WorkspaceClocksGiven) =>
 			...(yield* makeBotClocks(given.settle)),
 			...(yield* makeCodeDeadlines(given.settle)),
 			...(yield* makeCodeStandings(given.settle)),
-			...(yield* makePullClock(given.settle)),
 			...(yield* makeBotBudgetClock(given.settle)),
 			...(yield* makeLimitClock(given.settle)),
 			...(yield* makeGroupClock(given.settle)),
