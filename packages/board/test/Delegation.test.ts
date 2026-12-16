@@ -1,7 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { branchOf, HOSTED_SLOTS } from "../src/CodeSessions.ts"
-import { TOLD_WORDS } from "../src/CodeTold.ts"
 import { makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import { person } from "../src/Values.ts"
@@ -134,71 +133,70 @@ describe("delegating an issue to a bot that lives in Kira", () => {
 })
 
 describe("a delegated session that ends", () => {
-	it("without a pull request that fixes the issue: the bot no longer has it, its assignee is told, and it can be put back", () => {
+	it("without a pull request that fixes the issue: the bot no longer has it, and no inbox row says so", () => {
 		const made = board()
 		delegate(made, MAX, 10)
 		const [session] = sessionsOn(made)
 		runs(made, session?.id ?? "", 20)
 		assert.strictEqual(made.issues.get("i1")?.delegate, null)
-		// one notice on the issue for Ben, its latest words these
-		const told = made.notices.inbox(BEN).entries.filter((each) => each.subject === "i1")
+		// Ben, who has the issue, hears nothing of the ending: his row is his assignment alone
 		assert.deepStrictEqual(
-			told.map((each) => each.excerpt),
-			["Its session ended without a pull request that fixes it, so Max no longer has it."],
+			made.notices
+				.inbox(BEN)
+				.entries.filter((each) => each.subject === "i1")
+				.map((each) => [each.reasons, each.count, each.excerpt]),
+			[[["assigned"], 1, null]],
 		)
 		// said over again by the host, nothing more is told
 		made.code.finished(session?.id ?? "", 30, "finished")
-		assert.strictEqual(
-			made.notices.inbox(BEN).entries.filter((each) => each.subject === "i1").length,
-			1,
+		assert.deepStrictEqual(
+			made.notices
+				.inbox(BEN)
+				.entries.filter((each) => each.subject === "i1")
+				.map((each) => [each.reasons, each.count]),
+			[[["assigned"], 1]],
 		)
-		// the clear is a line of history of its own
 		const [clear] = made
 			.history("issue", "i1")
 			.filter((line) => line.field === "delegate" && line.now === null)
 		assert.deepStrictEqual([clear?.was, clear?.kind], [MAX, "system"])
 	})
 
-	it("tells each person once: its owner by the session, the issue's assignee on the issue", () => {
+	it("tells nobody in the inbox when it ends: not its owner, not the issue's assignee", () => {
 		const made = board()
 		delegate(made, MAX, 10)
 		const [session] = sessionsOn(made)
 		runs(made, session?.id ?? "", 20)
-		// Ada started it by delegating: the session tells her it finished
+		// Ada started it by delegating; the session's finish is no inbox row of hers
+		assert.deepStrictEqual(made.notices.inbox(ADA).entries, [])
+		// Ben has the issue: his row there is his assignment, and nothing of the ending
 		assert.deepStrictEqual(
-			made.notices.inbox(ADA).entries.map((each) => [each.subjectType, each.subject, each.excerpt]),
-			[["code_session", session?.id ?? "", TOLD_WORDS.finished]],
-		)
-		// Ben has the issue: he is told there, and not by a session that is not his
-		assert.deepStrictEqual(
-			made.notices.inbox(BEN).entries.map((each) => [each.subjectType, each.subject]),
-			[["issue", "i1"]],
+			made.notices.inbox(BEN).entries.map((each) => [each.subjectType, each.subject, each.reasons]),
+			[["issue", "i1", ["assigned"]]],
 		)
 	})
 
-	it("says no more that its bot let it go once a bot has it again, or it is another person's", () => {
+	it("lists nothing that its bot let it go, whoever has it after", () => {
+		const rowOf = (made: ReturnType<typeof board>) =>
+			made.notices.inbox(BEN).entries.map((each) => [each.reasons, each.excerpt])
 		const letGo = () => {
 			const made = board()
 			delegate(made, MAX, 10)
 			const [session] = sessionsOn(made)
 			runs(made, session?.id ?? "", 20)
-			assert.deepStrictEqual(reasons(made), ["unassigned"])
+			assert.deepStrictEqual(rowOf(made), [[["assigned"], null]])
 			return made
 		}
-		const reasons = (made: ReturnType<typeof board>) =>
-			made.notices
-				.inbox(BEN)
-				.entries.flatMap((each) => each.reasons)
-				.filter((reason) => reason === "unassigned")
 		const again = letGo()
 		delegate(again, MAX, 30)
-		assert.deepStrictEqual(reasons(again), [])
+		assert.deepStrictEqual(rowOf(again), [[["assigned"], null]])
 		const moved = letGo()
 		moved.issues.edit("i1", "assignee", BEN, ADA, ada(30), "moved")
-		assert.deepStrictEqual(reasons(moved), [])
+		// it is Ada's now: Ben's assignment is no news any more
+		assert.deepStrictEqual(moved.notices.inbox(BEN).entries, [])
 	})
 
-	it("tells one person once when the session and the issue are both theirs: on the issue, which says what the ending meant", () => {
+	it("lists nothing when the session and the issue are both theirs, said over again or not", () => {
 		const made = board()
 		made.issues.file(
 			{ id: "i2", title: "Make logout work", project: "p1", status: "todo", assignee: ADA },
@@ -208,19 +206,10 @@ describe("a delegated session that ends", () => {
 		delegate(made, MAX, 10, "i2")
 		const [session] = sessionsOn(made, "i2")
 		runs(made, session?.id ?? "", 20)
-		assert.deepStrictEqual(
-			made.notices.inbox(ADA).entries.map((each) => [each.subjectType, each.subject, each.excerpt]),
-			[
-				[
-					"issue",
-					"i2",
-					"Its session ended without a pull request that fixes it, so Max no longer has it.",
-				],
-			],
-		)
-		// said over again by the host, still one
+		assert.deepStrictEqual(made.notices.inbox(ADA).entries, [])
+		// said over again by the host, still nothing
 		made.code.finished(session?.id ?? "", 30, "finished")
-		assert.strictEqual(made.notices.inbox(ADA).entries.length, 1)
+		assert.deepStrictEqual(made.notices.inbox(ADA).entries, [])
 	})
 
 	it("with one: the bot keeps it and nothing is told", () => {

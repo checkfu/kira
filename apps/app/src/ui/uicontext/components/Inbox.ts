@@ -7,12 +7,10 @@ import { Avatar, GlyphView } from "./Glyph.ts"
 import { buttonStyle } from "./Button.ts"
 import { iconPaths } from "./icons/paths.ts"
 import { inboxRow, inboxVars } from "./inbox.stylex.ts"
-import { only } from "./Emit.ts"
 import { slot } from "./Slot.ts"
 import { RecordKey } from "./RecordMarks.ts"
 import { sx, liveRegion } from "./Sx.ts"
 import { color, corner, density, font, motion, space, stroke, weight } from "./tokens.stylex.ts"
-import { timeText } from "./Activity.ts"
 import { formatTime, relativeTime } from "./domain/Time.ts"
 import {
 	actionOf,

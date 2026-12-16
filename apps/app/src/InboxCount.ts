@@ -22,11 +22,14 @@ import {
 	PlaySessionSound,
 	prefixShown,
 	RefreshInbox,
+	RowCardsOf,
 	ShowBrowserNotice,
 } from "./Kira.ts"
 import { ReadBotAsks } from "./bots/Asks.ts"
 import { ConnectionsOf } from "./kira/Connections.ts"
 import { HeldCall } from "@kira/wire/BotApi"
+import { ROW_CARDS_A_READ } from "@kira/board/DataTables"
+import type { RowCard } from "@kira/board/DataTables"
 import { BOT_WAITS, botAskRows, waitingOn } from "./InboxBots.ts"
 import { inboxItems } from "./InboxRows.ts"
 import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
@@ -80,6 +83,7 @@ const rowsOf = (read: {
 	me: string | null
 	actors: ReadonlyArray<Actor>
 	prefix: string
+	rows: ReadonlyArray<RowCard>
 }): ReadonlyArray<InboxItem> =>
 	inboxItems({
 		notices: read.inbox?.entries ?? [],
@@ -92,7 +96,7 @@ const rowsOf = (read: {
 		me: read.me,
 		actors: read.actors,
 		prefix: read.prefix,
-		rows: [],
+		rows: read.rows,
 		channels: [],
 	})
 
@@ -122,13 +126,32 @@ export const InboxCount = Html.component({
 		named: { query: BotNames, args: () => ({}) },
 		contacts: { query: Contacts, args: () => ({ take: CONTACTS_A_READ }) },
 		connections: { query: ConnectionsOf, args: () => ({}) },
+		rows: {
+			query: RowCardsOf,
+			args: ({ queries }) => {
+				const ids = [
+					...new Set(
+						Option.getOrUndefined(AsyncResult.value(queries.inbox))
+							?.entries.filter((entry) => entry.subjectType === "row")
+							.map((entry) => entry.subject),
+					),
+				].toSorted()
+				return ids.length === 0 ? undefined : { ids: ids.slice(0, ROW_CARDS_A_READ) }
+			},
+		},
 		...BOT_WAITS,
 	},
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const rows = rowsOf(readOf(h.queries, {}))
+		const rows = rowsOf(
+			readOf(
+				h.queries,
+				{},
+				Option.getOrElse(AsyncResult.value(h.queries.rows), () => []),
+			),
+		)
 		return rows.length === 0
 			? h.span.attrs({ hidden: "" })
 			: h.span
@@ -177,12 +200,31 @@ export const InboxDot = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		approvals: { query: ApprovalsOf, args: () => ({}) },
 		connections: { query: ConnectionsOf, args: () => ({}) },
+		rows: {
+			query: RowCardsOf,
+			args: ({ queries }) => {
+				const ids = [
+					...new Set(
+						Option.getOrUndefined(AsyncResult.value(queries.inbox))
+							?.entries.filter((entry) => entry.subjectType === "row")
+							.map((entry) => entry.subject),
+					),
+				].toSorted()
+				return ids.length === 0 ? undefined : { ids: ids.slice(0, ROW_CARDS_A_READ) }
+			},
+		},
 		...BOT_WAITS,
 	},
 }).make({
 	init: () => ({ visible: true, heard: null, wants: {} }),
 	update: ($, message) => {
-		const rows = rowsOf(readOf($.queries, $.model.wants))
+		const rows = rowsOf(
+			readOf(
+				$.queries,
+				$.model.wants,
+				Option.getOrElse(AsyncResult.value($.queries.rows), () => []),
+			),
+		)
 		return InboxDotMessage.match(message, {
 			Shown: ({ visible }) =>
 				visible ? $.evolve({ visible }).run(RefreshInbox.make({})) : $.evolve({ visible }),
@@ -244,12 +286,19 @@ export const InboxDot = Html.component({
 		const bots = [$.queries.hosted, $.queries.hostedShared].flatMap((read) =>
 			Option.getOrElse(AsyncResult.value(read), () => []),
 		)
-		const rows = rowsOf(readOf($.queries, $.model.wants))
+		const rows = rowsOf(
+			readOf(
+				$.queries,
+				$.model.wants,
+				Option.getOrElse(AsyncResult.value($.queries.rows), () => []),
+			),
+		)
 		return [
 			HtmlSubscription.onVisibility((visible: boolean) => InboxDotMessage.Shown({ visible })),
-			// once the inbox is here, even with nothing in it: that the tab opened with none
-			// is what makes the first that comes a new one, not one that was there
-			(inboxReady($) || rows.length > 0) &&
+			// once every source the rows come from is here — even with nothing in it: that the
+			// tab opened with none is what makes the first that comes a new one, not one that
+			// was there. A source that lands later would name rows that predate the tab.
+			settled($) &&
 				Subscription.make("inbox-rows", rows.map((row) => row.id).join(" "), (ids: string) =>
 					Stream.make(InboxDotMessage.Seen({ ids: ids === "" ? [] : ids.split(" ") })),
 				),
@@ -266,7 +315,13 @@ export const InboxDot = Html.component({
 		]
 	},
 	view: (h, model) => {
-		const rows = rowsOf(readOf(h.queries, model.wants))
+		const rows = rowsOf(
+			readOf(
+				h.queries,
+				model.wants,
+				Option.getOrElse(AsyncResult.value(h.queries.rows), () => []),
+			),
+		)
 		return rows.length === 0
 			? h.span.attrs({ hidden: "" })
 			: h.span
@@ -275,8 +330,35 @@ export const InboxDot = Html.component({
 	},
 })
 
-const inboxReady = ($: { queries: { inbox: AsyncResult.AsyncResult<unknown, unknown> } }) =>
-	Option.getOrUndefined(AsyncResult.value($.queries.inbox)) !== undefined
+/**
+ * Whether every source the rows come from has said what it holds. The chats say only for
+ * someone with a bot to wait on them (BOT_WAITS reads them then); with none, nothing waits.
+ */
+const settled = ($: {
+	queries: {
+		inbox: AsyncResult.AsyncResult<unknown, unknown>
+		approvals: AsyncResult.AsyncResult<unknown, unknown>
+		hosted: AsyncResult.AsyncResult<ReadonlyArray<unknown>, unknown>
+		hostedShared: AsyncResult.AsyncResult<ReadonlyArray<unknown>, unknown>
+		chats: AsyncResult.AsyncResult<unknown, unknown>
+	}
+}) => {
+	const inbox = Option.getOrUndefined(AsyncResult.value($.queries.inbox)) !== undefined
+	const approvals = Option.getOrUndefined(AsyncResult.value($.queries.approvals)) !== undefined
+	const hosted = [
+		Option.getOrUndefined(AsyncResult.value($.queries.hosted)),
+		Option.getOrUndefined(AsyncResult.value($.queries.hostedShared)),
+	]
+	const bots =
+		hosted[0] === undefined || hosted[1] === undefined
+			? undefined
+			: (hosted[0]?.length ?? 0) + (hosted[1]?.length ?? 0)
+	const chats =
+		bots === undefined || bots > 0
+			? Option.getOrUndefined(AsyncResult.value($.queries.chats)) !== undefined
+			: true
+	return inbox && approvals && chats
+}
 
 /** What the row builder reads off this tab's queries. */
 const readOf = (
@@ -298,6 +380,7 @@ const readOf = (
 		connections: AsyncResult.AsyncResult<ReadonlyArray<ToolOf>, unknown>
 	},
 	wants: Readonly<Record<string, HeldCall | null>>,
+	rows: ReadonlyArray<RowCard>,
 ) => {
 	const inbox = Option.getOrUndefined(AsyncResult.value(queries.inbox))
 	const me = Option.getOrUndefined(AsyncResult.value(queries.me))?.email ?? null
@@ -315,5 +398,6 @@ const readOf = (
 		me,
 		actors: actorsOf(queries.people, queries.bots, queries.named, queries.contacts),
 		prefix: prefixShown(queries.me),
+		rows,
 	}
 }

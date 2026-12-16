@@ -313,31 +313,34 @@ describe("a main bot's check-in", () => {
 			assert.strictEqual(board.hosted.chat(chat)?.standing, "idle")
 		})
 
-		it(`makes one inbox line when it suggests something, in ${where}`, () => {
-			const { board, chat, told, suggest } = started()
+		it(`makes no row when it suggests something, in ${where}`, () => {
+			const { board, chat, told, suggest, cards } = started()
 			suggest("s1", {}, nine + 30_000)
 			board.tasks.told(chat, { _tag: "Said", text: "One idea." }, nine + 60_000)
-			assert.deepStrictEqual(told(), ["One idea."])
+			// the suggestion is heard as a card, and the saying takes no row
+			assert.deepStrictEqual(told(), [])
+			assert.strictEqual(cards(nine + 60_001).length, 1)
 		})
 
-		it(`is still heard of when it stops short, in ${where}`, () => {
+		it(`makes no row when it stops short, in ${where}`, () => {
 			const { board, chat, told } = started()
 			board.tasks.told(chat, { _tag: "Capped" }, nine + 60_000)
-			assert.lengthOf(told(), 1)
+			assert.deepStrictEqual(told(), [])
 		})
 	}
 
-	it("is told of when its person tries it by hand, whatever it suggests", () => {
+	it("makes no row when its person tries it by hand, whatever it suggests", () => {
 		const { board } = world()
 		board.botSuggestions.setCheckIn(MAX, true, "UTC", person(ADA, NOW))
 		const { task } = board.botSuggestions.checkIn(MAX, person(ADA, NOW))
 		const chat = board.tasks.runNow(task ?? "", person(ADA, NOW)).lastChat ?? ""
 		board.hosted.attach(chat, "sesn_3", NOW)
 		board.tasks.told(chat, { _tag: "Said", text: "Nothing needs you." }, NOW + 1)
-		assert.deepStrictEqual(lines(board), ["Nothing needs you."])
+		// tried by hand is told of all the same, and takes no row now
+		assert.deepStrictEqual(lines(board), [])
 	})
 
-	it("leaves the bot's other tasks their inbox line", () => {
+	it("makes no row for the bot's other tasks either", () => {
 		const { board } = world()
 		board.botSuggestions.setCheckIn(MAX, true, "UTC", person(ADA, NOW))
 		const other = { bot: MAX, prompt: "What is due?", cron: "0 10 * * *", timezone: "UTC" }
@@ -346,6 +349,6 @@ describe("a main bot's check-in", () => {
 		const [chat = ""] = board.tasks.due(nine + HOUR)
 		board.hosted.attach(chat, "sesn_2", nine + HOUR)
 		board.tasks.told(chat, { _tag: "Said", text: "Nothing is due." }, nine + HOUR + 1)
-		assert.deepStrictEqual(lines(board), ["Nothing is due."])
+		assert.deepStrictEqual(lines(board), [])
 	})
 })

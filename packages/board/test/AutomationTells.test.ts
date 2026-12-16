@@ -58,48 +58,57 @@ const fail = (made: ReturnType<typeof going>, run: string, at: number, why: stri
 	made.automations.ended(run, "failed", 0, at, undefined, undefined, why)
 
 describe("how a run's end is told", () => {
-	it("tells the person it ran for, once, with the step that failed and why", () => {
+	it("a run's end is no inbox news: not to the person it ran for, nor to anyone else", () => {
 		const made = going()
 		fail(made, "a1.1", 40, "post: the address answered 500")
 		fail(made, "a1.1", 41, "post: the address answered 500")
-		assert.deepStrictEqual(told(made), [
-			["run_failed", "Run 1 failed at Post: the address answered 500.", 1],
-		])
+		assert.deepStrictEqual(told(made), [])
 		assert.deepStrictEqual(told(made, BEN), [])
 	})
 
-	it("opens the run it tells of, and the automation once that turned itself off", () => {
+	it("opens the automation once that turned itself off; a run's end opens nothing", () => {
 		const made = going(undefined, 3)
 		const opens = () => made.notices.inbox(ADA).entries.map((entry) => entry.path)
 		fail(made, "a1.1", 40, "post: no")
-		assert.deepStrictEqual(opens(), ["/automation/a1/run/1"])
+		assert.deepStrictEqual(opens(), [])
 		made.automations.started("a1.2", "run_2", 41)
 		fail(made, "a1.2", 42, "post: no")
-		assert.deepStrictEqual(opens(), ["/automation/a1/run/2"])
-		// the third in a row turns it off, which is told last
+		assert.deepStrictEqual(opens(), [])
+		// the third in a row turns it off, which is told, and opens the automation
 		made.automations.started("a1.3", "run_3", 43)
 		fail(made, "a1.3", 44, "post: no")
 		assert.deepStrictEqual(opens(), ["/automation/a1"])
+		assert.deepStrictEqual(
+			told(made).map(([reason]) => reason),
+			["automation_off"],
+		)
 	})
 
-	it("keeps one automation's failures in a row on one notice", () => {
+	it("keeps one automation's failures off its one row", () => {
 		const made = going(undefined, 2)
 		fail(made, "a1.1", 40, "post: no")
 		made.automations.started("a1.2", "run_2", 41)
 		fail(made, "a1.2", 42, "post: still no")
-		assert.deepStrictEqual(told(made), [["run_failed", "Run 2 failed at Post: still no.", 2]])
+		// the failures are no inbox news
+		assert.deepStrictEqual(told(made), [])
+		// and when the automation itself is told of, its row is that alone
+		made.automations.unsendable("a1", [{ step: null, why: "no" }], 44)
+		assert.deepStrictEqual(told(made), [
+			["automation_off", "It turned itself off. The agent service cannot run it: no", 1],
+		])
 	})
 
-	it("says a run over its budget, and says nothing of one done or stopped", () => {
+	it("says a run over its budget where its version names, and nothing of one done or stopped", () => {
+		// the words, said in the channel its version names
+		const inChannel = going({ on: ["over_budget"], to: { kind: "channel", channel: "ops" } })
+		inChannel.automations.ended("a1.1", "over_budget", 300, 40)
+		assert.deepStrictEqual(said(inChannel), [
+			"[Nightly report](/automation/a1/run/1): Run 1 was stopped: it went over its budget of $2.00, which counts what its bot steps spend too.",
+		])
+		// to the person it ran for: no inbox row of it
 		const over = going()
 		over.automations.ended("a1.1", "over_budget", 300, 40)
-		assert.deepStrictEqual(told(over), [
-			[
-				"run_over_budget",
-				"Run 1 was stopped: it went over its budget of $2.00, which counts what its bot steps spend too.",
-				1,
-			],
-		])
+		assert.deepStrictEqual(told(over), [])
 		for (const how of ["done", "stopped"] as const) {
 			const made = going()
 			made.automations.ended("a1.1", how, 0, 40)
@@ -122,25 +131,29 @@ describe("how a run's end is told", () => {
 		)
 	})
 
-	it("tells the person when the channel is gone, and says so", () => {
+	it("when the channel it tells is gone, the run's end is heard nowhere", () => {
 		const made = going({ on: ["failed"], to: { kind: "channel", channel: "ops" } })
 		made.channels.edit("ops", "archived", false, true, ada(35), "gone")
 		fail(made, "a1.1", 40, "post: no")
-		assert.deepStrictEqual(told(made), [
-			["run_failed", "Run 1 failed at Post: no. The channel it tells is gone.", 1],
-		])
+		assert.deepStrictEqual(said(made), [])
+		assert.deepStrictEqual(told(made), [])
 	})
 
-	it("tells one done when its version asks, and nothing when it asks for none", () => {
+	it("tells one done where its version asks, and no inbox row anywhere", () => {
+		const inChannel = going({ on: ["done"], to: { kind: "channel", channel: "ops" } })
+		inChannel.automations.ended("a1.1", "done", 0, 40)
+		assert.deepStrictEqual(said(inChannel), [
+			"[Nightly report](/automation/a1/run/1): Run 1 is done.",
+		])
 		const asks = going({ on: ["done"], to: { kind: "inbox" } })
 		asks.automations.ended("a1.1", "done", 0, 40)
-		assert.deepStrictEqual(told(asks), [["run_done", "Run 1 is done.", 1]])
+		assert.deepStrictEqual(told(asks), [])
 		const silent = going({ on: [], to: { kind: "inbox" } })
 		fail(silent, "a1.1", 40, "post: no")
 		assert.deepStrictEqual(told(silent), [])
 	})
 
-	it("reminds its person once that a step waits for their yes, after a while", () => {
+	it("reminds nobody in the inbox that a step waits for their yes, after a while or not", () => {
 		const made = going()
 		const wait = { node: "post__ask", visit: 1, message: "POST /x" }
 		made.automations.yesFor("a1.1", wait, 50)
@@ -148,23 +161,17 @@ describe("how a run's end is told", () => {
 		assert.deepStrictEqual(told(made), [])
 		made.automations.yesFor("a1.1", wait, 50 + WAITING_LONG)
 		made.automations.yesFor("a1.1", wait, 60 + WAITING_LONG)
-		assert.deepStrictEqual(told(made), [
-			[
-				"run_waiting_long",
-				"Run 1 still waits for your yes at post. With no answer within a day of asking, it fails.",
-				1,
-			],
-		])
+		assert.deepStrictEqual(told(made), [])
 	})
 
 	// SEEN of a bot's limit: the inbox went on saying what had long been put right
-	it("says no more that a step waits once it is answered, expires, or its run is stopped", () => {
+	it("a step waiting on a yes lists nothing, once it is answered, expires, or its run is stopped", () => {
 		const wait = { node: "post__ask", visit: 1, message: "POST /x" }
 		const waiting = () => {
 			const made = going()
 			made.automations.yesFor("a1.1", wait, 50)
 			made.automations.yesFor("a1.1", wait, 50 + WAITING_LONG)
-			assert.strictEqual(told(made)[0]?.[0], "run_waiting_long")
+			assert.deepStrictEqual(told(made), [])
 			return made
 		}
 		const answered = waiting()
@@ -179,13 +186,13 @@ describe("how a run's end is told", () => {
 		assert.deepStrictEqual(told(stopped), [])
 	})
 
-	it("says no more that a run failed once one had from it is done, and says so while that fails", () => {
+	it("a run failed lists nothing, once one had from it is done, and while that fails", () => {
 		const made = going()
 		fail(made, "a1.1", 40, "post: no")
 		const retry = made.automations.retry("a1.1", ada(41), "r1")
 		made.automations.started(retry, "run_2", 42)
 		fail(made, retry, 43, "post: still no")
-		assert.deepStrictEqual(told(made), [["run_failed", "Run 2 failed at Post: still no.", 2]])
+		assert.deepStrictEqual(told(made), [])
 		const again = made.automations.runAgain(retry, ada(44), "g1")
 		const run = again.outcome === "admitted" ? again.run : ""
 		made.automations.started(run, "run_3", 45)
@@ -193,12 +200,13 @@ describe("how a run's end is told", () => {
 		assert.deepStrictEqual(told(made), [])
 	})
 
-	it("leaves a failed run said when another, not had from it, is done", () => {
+	it("leaves nothing said of a failed run when another, not had from it, is done", () => {
 		const made = going(undefined, 2)
 		fail(made, "a1.1", 40, "post: no")
+		assert.deepStrictEqual(told(made), [])
 		made.automations.started("a1.2", "run_2", 41)
 		made.automations.ended("a1.2", "done", 0, 42)
-		assert.deepStrictEqual(told(made), [["run_failed", "Run 1 failed at Post: no.", 1]])
+		assert.deepStrictEqual(told(made), [])
 	})
 
 	it("says no more that it turned itself off once it is on, whoever turned it on, or is put away", () => {

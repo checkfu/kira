@@ -2531,7 +2531,7 @@ describe("a filter step", () => {
 		made.automations.started("a1.2", "run_2", 41)
 		made.automations.ended("a1.2", "done", 0, 50)
 		assert.strictEqual(made.automations.run("a1.2")?.why ?? null, null)
-		assert.strictEqual(toldAda(made).length, 1, "an ordinary done run is told as asked")
+		assert.strictEqual(toldAda(made).length, 0, "a done run lists no row now, as asked")
 		// neither is a failure: the count of failures in a row stays at none
 		assert.strictEqual(made.automations.get("a1")?.on, true)
 	})
