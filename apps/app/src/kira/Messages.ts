@@ -136,6 +136,11 @@ export class PostMessage extends AppCommand.Service<PostMessage>()("kira/PostMes
 	args: {
 		message: NewMessage.mapFields(({ id: _, ...fields }) => fields),
 		uploads: Schema.optional(Schema.Array(Schema.instanceOf(globalThis.File))),
+		/**
+		 * The message's own name, made once when its words are first sent and kept through every send of
+		 * them after an answer that did not come: the board takes a message of one name once.
+		 */
+		once: Schema.optional(Schema.String),
 	},
 	success: Message,
 	error: Failure,
@@ -150,13 +155,16 @@ export class PostMessage extends AppCommand.Service<PostMessage>()("kira/PostMes
 			const upload = yield* makeUpload
 			const random = yield* SecureRandom.SecureRandom
 			const client = yield* KiraClient
-			return ({ message, uploads = [] }) =>
+			return ({ message, uploads = [], once }) =>
 				Effect.gen(function* () {
 					const files = yield* Effect.forEach(uploads, (file) =>
 						Effect.flatMap(bytesOf(file), (bytes) => upload(file.name, file.type, bytes)),
 					)
-					const key = yield* random.uuidV4()
-					const id = `message_${(yield* random.uuidV4()).replaceAll("-", "")}`
+					const key = once === undefined ? yield* random.uuidV4() : `post:${once}`
+					const id =
+						once === undefined
+							? `message_${(yield* random.uuidV4()).replaceAll("-", "")}`
+							: `message_${once.replaceAll(/[^A-Za-z0-9]/gu, "")}`
 					return yield* UiRpc.wrap(
 						client.MessagePost({
 							message: files.length === 0 ? { ...message, id } : { ...message, id, files },
