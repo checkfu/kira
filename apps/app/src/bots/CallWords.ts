@@ -286,7 +286,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["ViewDelete", "Deleting a view"],
 	["ViewShare", "Sharing a view"],
 	["IssueTemplateSave", "Saving an issue template"],
-	["IssueTemplateDelete", "Removing an issue template"],
+	["IssueTemplateArchive", "Removing or restoring an issue template"],
 	["DashboardCreate", "Making a dashboard"],
 	["AutomationRunNow", "Running an automation"],
 	["AutomationRunRetry", "Retrying an automation's run"],

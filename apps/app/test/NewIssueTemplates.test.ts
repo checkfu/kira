@@ -1,13 +1,13 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuesPage } from "../src/IssuesPage.ts"
 import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { NowProvider } from "../src/Now.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -28,10 +28,7 @@ const AnyPage = Html.component({
 		LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
-				ToastProvider(h, {
-					props: {},
-					view: () => NewIssueKey(h, { key: "new", props: { project: null } }),
-				}),
+				Toaster(h, { children: [NewIssueKey(h, { key: "new", props: { project: null } })] }),
 		}),
 })
 
@@ -50,13 +47,13 @@ const AllIssues = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () =>
+						Toaster(h, {
+							children: [
 								IssuesPage(h, {
 									key: "page",
 									props: { project: null, list: "all", layout: "list" },
 								}),
+							],
 						}),
 				}),
 		}),
@@ -83,7 +80,7 @@ const BUG = {
 
 const seeded = () =>
 	world((board) => {
-		board.issueTemplates.save(BUG, person(BEA, 1))
+		board.issueTemplates.save(BUG, person(BEA, 1), "k0")
 	})
 
 const stages = [
@@ -151,5 +148,24 @@ describe.each(stages)("the New issue form's templates, opened by $name", ({ list
 			yield* page.click(lastItem("Bug report"))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(board.issueTemplates.of(), [])
+	})
+
+	it("says it was removed, and Undo on that brings it back", async () => {
+		const { layer, board } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* opened(list)
+			yield* page.click(templatesMenu)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Remove template" }))
+			yield* page.press("ArrowRight")
+			yield* TestHost.settle
+			yield* page.click(lastItem("Bug report"))
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			board.issueTemplates.of().map((template) => template.name),
+			["Bug report"],
+		)
 	})
 })

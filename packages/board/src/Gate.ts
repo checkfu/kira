@@ -322,7 +322,7 @@ export const REACH = {
 	ViewSave: { person: "View" },
 	IssueTemplates: "read",
 	IssueTemplateSave: { notYet: "a door act to keep a template comes with the templates screen" },
-	IssueTemplateDelete: {
+	IssueTemplateArchive: {
 		notYet: "a door act to remove a template comes with the templates screen",
 	},
 	ViewRename: { person: "View" },

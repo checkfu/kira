@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { NewIssue } from "./Issues.ts"
+import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -49,46 +50,87 @@ const Row = Schema.Struct({
 })
 const decodeFields = Schema.decodeUnknownOption(Schema.fromJsonString(TemplateFields))
 
+/** Whether the workspace keeps as many live templates as it may. */
+const full = (sql: Sql): boolean =>
+	any(
+		sql,
+		"SELECT 1 FROM issue_templates WHERE archived = 0 LIMIT 1 OFFSET ?",
+		TEMPLATES_A_WORKSPACE - 1,
+	)
+
+const tooMany = () =>
+	refusal(
+		"TooMany",
+		`This workspace has ${TEMPLATES_A_WORKSPACE} templates, which is the most it can keep. Remove one first.`,
+	)
+
+/**
+ * A template is a record of history (a removal is an archive, undone like any): what a caller
+ * changes is whether it is archived, which every record has, so it holds no field of its own.
+ * Bringing one back, by Restore or an undo, makes room for it as saving does.
+ */
+export const templateType = (sql: Sql): RecordType => ({
+	name: "template",
+	table: "issue_templates",
+	fields: {},
+	checkChange: (_, field, to) => {
+		if (field === "archived" && to === false && full(sql)) {
+			throw tooMany()
+		}
+	},
+})
+
+const COLUMNS = "id, name, fields, created_by AS createdBy, created_at AS createdAt"
+
 /**
  * The workspace's templates: a short list of issues to start from, which every member reads and
- * any may add or remove, as the workspace is open; so may an agent acting for a member. Plain rows
- * outside history.
+ * any may add or remove, as the workspace is open; so may an agent acting for a member. Making
+ * one and removing one are lines of history, and a removal is undone.
  */
-export const makeIssueTemplates = (sql: Sql) => ({
-	/** Keeps a template. Sent again with the same id, it changes nothing. */
-	save: (template: NewIssueTemplate, actor: Actor): void => {
-		if (any(sql, "SELECT 1 FROM issue_templates WHERE id = ?", template.id)) {
-			return
-		}
-		if (any(sql, "SELECT 1 FROM issue_templates LIMIT 1 OFFSET ?", TEMPLATES_A_WORKSPACE - 1)) {
-			throw refusal(
-				"TooMany",
-				`This workspace has ${TEMPLATES_A_WORKSPACE} templates, which is the most it can keep. Remove one first.`,
+export const makeIssueTemplates = (sql: Sql, records: Records) => ({
+	/** Keeps a template. Sent again with the same key or id, it changes nothing. */
+	save: (template: NewIssueTemplate, actor: Actor, key: string): void => {
+		records.once(key, () => {
+			if (any(sql, "SELECT 1 FROM issue_templates WHERE id = ?", template.id)) {
+				return template.id
+			}
+			if (full(sql)) {
+				throw tooMany()
+			}
+			const { id, name, ...fields } = template
+			sql.run(
+				"INSERT INTO issue_templates (id, name, fields, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+				id,
+				name,
+				JSON.stringify(fields),
+				actor.by,
+				actor.at,
+				actor.at,
 			)
-		}
-		const { id, name, ...fields } = template
-		sql.run(
-			"INSERT INTO issue_templates (id, name, fields, created_by, created_at) VALUES (?, ?, ?, ?, ?)",
-			id,
-			name,
-			JSON.stringify(fields),
-			actor.by,
-			actor.at,
-		)
+			records.created("template", id, { name }, actor, key)
+			return id
+		})
 	},
-	/** Removes a template: any member's, since the list is the workspace's. */
-	remove: (id: string, actor: Actor): void => {
-		if (!any(sql, "SELECT 1 FROM issue_templates WHERE id = ?", id)) {
-			throw refusal("NotFound")
-		}
-		sql.run("DELETE FROM issue_templates WHERE id = ?", id)
+	/** Removes a template: any member's, since the list is the workspace's. An undo brings it back. */
+	remove: (id: string, actor: Actor, key: string): void => {
+		records.once(key, () => {
+			records.edit("template", id, "archived", false, true, actor, key)
+			return id
+		})
 	},
-	/** Every template, oldest first. A row that can't be read is left out. */
+	/** Brings a removed template back, if the workspace has room for it. */
+	restore: (id: string, actor: Actor, key: string): void => {
+		records.once(key, () => {
+			records.edit("template", id, "archived", true, false, actor, key)
+			return id
+		})
+	},
+	/** The templates not removed, oldest first. A row that can't be read is left out. */
 	of: (): ReadonlyArray<IssueTemplate> =>
 		rows(
 			sql,
 			Row,
-			"SELECT id, name, fields, created_by AS createdBy, created_at AS createdAt FROM issue_templates ORDER BY created_at, rowid",
+			`SELECT ${COLUMNS} FROM issue_templates WHERE archived = 0 ORDER BY created_at, rowid`,
 		).flatMap((row) => {
 			const fields = decodeFields(row.fields)
 			return fields._tag === "Some"
