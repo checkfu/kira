@@ -1,6 +1,13 @@
 import { placeBetween } from "@kira/board/Body"
+import { empty } from "@kira/board/Canvas"
 import type { CanvasChange } from "@kira/board/Designs"
+import { TAKEN } from "@kira/board/Canvas"
+import type { Canvas } from "@kira/board/Canvas"
+import type { Op } from "@kira/board/Canvas"
 import { DRAWN_APART } from "@kira/board/Canvas"
+import { detached as sharedDetached } from "@kira/board/InstanceEdits"
+import { reworded } from "@kira/board/InstanceEdits"
+import { engineLayer } from "@kira/board/Designs"
 import { drawnLayers, wordsOf, withWords } from "@kira/board/Instances"
 import { DUPLICATE_OFFSET } from "./Copies.ts"
 import { nudged } from "./DesignPageRead.ts"
@@ -13,7 +20,22 @@ type Change = typeof CanvasChange.Type
 
 /** The layers as the canvas draws them: each instance filled with its component's layers. */
 export const drawn = (layers: ReadonlyArray<Layer>): ReadonlyArray<Layer> =>
-	drawnLayers<Layer["styles"], Layer>(layers, (component, own) => ({ ...component, ...own }))
+	drawnLayers<Layer["styles"], Layer>(
+		layers,
+		(component, own) => ({ ...component, ...own }),
+		(under, change) => {
+			if (change === undefined) {
+				return under
+			}
+			const drawn = { ...under, ...change }
+			for (const prop of Object.keys(drawn)) {
+				if (drawn[prop] === TAKEN) {
+					delete drawn[prop]
+				}
+			}
+			return drawn
+		},
+	)
 
 /** The kept layer a part drawn in an instance is a copy of; a kept layer's id is its own. */
 export const keptPart = (id: string): string => id.split(DRAWN_APART).at(-1) ?? id
@@ -42,20 +64,50 @@ export const textsOf = (layers: ReadonlyArray<Layer>, component: string): Readon
 	return inside(component)
 }
 
+/** The file's canvas as the page holds it: the layers as the engine reads them. */
+const canvasOf = (layers: ReadonlyArray<Layer>): Canvas => ({
+	...empty,
+	layers: new Map(layers.map((each) => [each.id, engineLayer(each)])),
+})
+
 /**
  * The edit that gives an instance its own words for one of its component's texts. None gives the
  * component's back: "", or only blank, which is what a text emptied on the canvas says it holds.
+ * Words the instance held the old way (in its content) leave in the same edit, so the instance
+ * holds its words for the text in one place.
  */
 export const worded = (instance: Layer, text: Layer, words: string): ReadonlyArray<Change> => {
-	const content = withWords(
-		instance.content,
-		text.id,
-		words.trim() === "" || words === text.content ? null : words,
-	)
-	return content === instance.content
-		? []
-		: [{ _tag: "SetLayer", layer: instance.id, slot: "content", value: content }]
+	const drawnId = `${instance.id}${DRAWN_APART}${text.id}`
+	if (words.trim() === "" || words === text.content) {
+		const ops: Array<Change> = [
+			{
+				_tag: "SetPartLayer",
+				layer: instance.id,
+				part: text.id,
+				slot: "content",
+				value: null,
+			},
+		]
+		if (wordsOf(instance.content).has(text.id)) {
+			ops.push({
+				_tag: "SetLayer",
+				layer: instance.id,
+				slot: "content",
+				value: withWords(instance.content, text.id, null),
+			})
+		}
+		return ops
+	}
+	// what is sent is the change, without the engine's name for it: the board names each
+	return sent(reworded(canvasOf([instance]), drawnId, words))
 }
+
+/** The engine's ops as the page sends them: the change alone, the board names each. */
+const sent = (ops: ReadonlyArray<Op>): ReadonlyArray<Change> =>
+	ops.map((op) => {
+		const { id: _, ...change } = op
+		return change as Change
+	})
 
 /** The gap between a component and the instance made beside it. */
 const INSTANCE_GAP = 24
@@ -90,7 +142,7 @@ export const instanced = (
 		),
 	)
 	const styles = { ...(copied ? beside.styles : {}), ...moved }
-	return [
+	const changes: Array<Change> = [
 		{
 			_tag: "AddLayer",
 			layer: fresh,
@@ -103,6 +155,49 @@ export const instanced = (
 		},
 		{ _tag: "SetLayer", layer: fresh, slot: "master", value: beside.master ?? beside.id },
 	]
+	// a copy of an instance holds what it changed of its component's layers, each its own op
+	if (copied) {
+		for (const [path, change] of Object.entries(beside.parts ?? {})) {
+			for (const [prop, value] of Object.entries(change.styles ?? {})) {
+				changes.push({
+					_tag: "SetPartStyle",
+					layer: fresh,
+					part: path,
+					prop,
+					value,
+				})
+			}
+			if (change.content !== undefined) {
+				changes.push({
+					_tag: "SetPartLayer",
+					layer: fresh,
+					part: path,
+					slot: "content",
+					value: change.content,
+					...(change.runs !== undefined && { runs: change.runs }),
+				})
+			}
+			if (change.hidden !== undefined) {
+				changes.push({
+					_tag: "SetPartLayer",
+					layer: fresh,
+					part: path,
+					slot: "hidden",
+					value: change.hidden ? "1" : "",
+				})
+			}
+			if (change.master !== undefined) {
+				changes.push({
+					_tag: "SetPartLayer",
+					layer: fresh,
+					part: path,
+					slot: "master",
+					value: change.master,
+				})
+			}
+		}
+	}
+	return changes
 }
 
 /** The design's components, in their order. */
@@ -164,59 +259,13 @@ export const inserted = (
 }
 
 /**
- * The edit that makes an instance a plain frame again, holding layers of its own: the
- * component's styles it did not set itself, and a copy of each of the component's layers with
- * the instance's words in. An instance inside the component stays an instance. `stem` names
- * the copies: it must be new to the file.
+ * The edit that makes an instance a plain frame that looks exactly as it did: what its component
+ * draws is kept as layers of its own, with the instance's changes drawn in, and what it set
+ * itself stays. An instance inside the component stays an instance. `stem` names the new layers:
+ * it must be new to the file (InstanceEdits shares it with the door).
  */
 export const detached = (
 	layers: ReadonlyArray<Layer>,
 	instance: Layer,
 	stem: string,
-): ReadonlyArray<Change> => {
-	const component = live(layers).find((layer) => layer.id === instance.master)
-	if (component === undefined) {
-		return [{ _tag: "SetLayer", layer: instance.id, slot: "master", value: "" }]
-	}
-	const words = wordsOf(instance.content)
-	const copies: Array<Change> = []
-	const copy = (from: string, into: string) => {
-		for (const layer of live(layers)
-			.filter((each) => each.parent === from)
-			.toSorted(byPlace)) {
-			const id = `${stem}${copies.length}`
-			copies.push({
-				_tag: "AddLayer",
-				layer: id,
-				kind: layer.kind,
-				home: { parent: into },
-				place: layer.place,
-				name: layer.name,
-				// the instance's own words are drawn plain, as the instance drew them
-				content: words.get(layer.id) ?? layer.content,
-				...(!words.has(layer.id) && layer.runs !== undefined && { runs: layer.runs }),
-				styles: layer.styles,
-			})
-			if (layer.master === null) {
-				copy(layer.id, id)
-			} else {
-				copies.push({ _tag: "SetLayer", layer: id, slot: "master", value: layer.master })
-			}
-		}
-	}
-	// the master goes first: an instance holds no layers of its own
-	const plain: ReadonlyArray<Change> = [
-		{ _tag: "SetLayer", layer: instance.id, slot: "master", value: "" },
-		{ _tag: "SetLayer", layer: instance.id, slot: "content", value: "" },
-		...Object.entries(component.styles)
-			.filter(([prop]) => !(prop in instance.styles))
-			.map(([prop, value]) => ({
-				_tag: "SetStyle" as const,
-				layer: instance.id,
-				prop,
-				value,
-			})),
-	]
-	copy(component.id, instance.id)
-	return [...plain, ...copies]
-}
+): ReadonlyArray<Change> => sent(sharedDetached(canvasOf(layers), instance.id, stem))

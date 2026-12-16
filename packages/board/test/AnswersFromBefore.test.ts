@@ -160,6 +160,12 @@ describe("an answer from the version before", () => {
 		assert.deepStrictEqual(read({}), { component: false, master: null })
 	})
 
+	it("reads a layer from before an instance could change what its component draws", () => {
+		const { parts, given } = LayerTold.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ parts, given }))
+		assert.deepStrictEqual(read({}), {})
+	})
+
 	it("reads a layer from before links", () => {
 		const { link } = LayerTold.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ link }))

@@ -101,6 +101,8 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 	const freed: Array<Op> = []
 	const moves: Array<Op> = []
 	const sets: Array<Op> = []
+	// an instance's changes to its component's layers: they go back after the instance is one again
+	const changes: Array<Op> = []
 	const away: Array<Op> = []
 	// A text style writes its type through to its texts, and a text whose type moves off its style
 	// drops the style's name. So in turn: a style that went comes back; a text the edit gave a style
@@ -289,6 +291,73 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 			}
 		}
 	}
+	for (const after of everyOf(now.layers, was.layers, gone)) {
+		const before = was.layers.get(after.id) ?? gone(after)
+		for (const path of new Set([...before.parts.keys(), ...after.parts.keys()])) {
+			const past = before.parts.get(path)
+			const held = after.parts.get(path)
+			for (const prop of new Set([
+				...(past?.styles?.keys() ?? []),
+				...(held?.styles?.keys() ?? []),
+			])) {
+				const value = past?.styles?.get(prop) ?? null
+				const now = held?.styles?.get(prop) ?? null
+				if (value !== now) {
+					changes.push({
+						id: id("part"),
+						_tag: "SetPartStyle",
+						layer: after.id,
+						part: path,
+						prop,
+						value,
+						strict: true,
+						before: now,
+					})
+				}
+			}
+			if (
+				(past?.content ?? null) !== (held?.content ?? null) ||
+				!sameRuns(past?.runs, held?.runs)
+			) {
+				changes.push({
+					id: id("part"),
+					_tag: "SetPartLayer",
+					layer: after.id,
+					part: path,
+					slot: "content",
+					value: past?.content ?? null,
+					...(past?.runs !== undefined && { runs: past.runs }),
+					strict: true,
+					before: held?.content ?? null,
+					beforeRuns: held?.runs ?? [],
+				})
+			}
+			if ((past?.hidden ?? undefined) !== (held?.hidden ?? undefined)) {
+				changes.push({
+					id: id("part"),
+					_tag: "SetPartLayer",
+					layer: after.id,
+					part: path,
+					slot: "hidden",
+					value: past?.hidden === undefined ? null : past.hidden ? "1" : "",
+					strict: true,
+					before: held?.hidden === undefined ? null : held.hidden ? "1" : "",
+				})
+			}
+			if ((past?.master ?? null) !== (held?.master ?? null)) {
+				changes.push({
+					id: id("part"),
+					_tag: "SetPartLayer",
+					layer: after.id,
+					part: path,
+					slot: "master",
+					value: past?.master ?? null,
+					strict: true,
+					before: held?.master ?? null,
+				})
+			}
+		}
+	}
 	for (const name of new Set([...was.tokens.keys(), ...now.tokens.keys()])) {
 		const before = was.tokens.get(name)
 		const after = now.tokens.get(name)
@@ -343,6 +412,7 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 		...renamed,
 		...styled,
 		...sets,
+		...changes,
 		...named,
 		...styleAway,
 		...away,

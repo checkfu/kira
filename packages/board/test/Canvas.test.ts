@@ -285,6 +285,16 @@ describe("the canvas engine's rules", () => {
 			const drawn = drawnLayers<ReadonlyMap<string, string>, Layer>(
 				[...canvas.layers.values()],
 				(component, own) => new Map([...component, ...own]),
+				(under, change) => {
+					const drawn =
+						change === undefined ? new Map(under) : new Map([...under, ...Object.entries(change)])
+					for (const [prop, value] of drawn) {
+						if (value === "") {
+							drawn.delete(prop)
+						}
+					}
+					return drawn
+				},
 			)
 			assert.strictEqual(new Set(drawn.map((layer) => layer.id)).size, drawn.length, `seed ${seed}`)
 			for (const layer of drawn) {

@@ -21,7 +21,7 @@ import { drawnCanvas } from "./Instances.ts"
 import { collapsed, cutTo, piecesOf, richOf, RUN_PROPS } from "./Runs.ts"
 import { shaderIn, withStill } from "./Shader.ts"
 import type { Piece, Rich, Run } from "./Runs.ts"
-import type { Canvas, Kind, Layer, MayLoad } from "./Canvas.ts"
+import type { Canvas, Kind, Layer, MayLoad, PartOverride } from "./Canvas.ts"
 
 /**
  * A canvas as HTML, and HTML as layers.
@@ -49,6 +49,18 @@ const escapeText = (text: string): string =>
 	text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 
 const escapeAttr = (text: string): string => escapeText(text).replaceAll('"', "&quot;")
+
+/** An instance's changes by path, and a change's own styles, from a map or a record: both are held. */
+const entriesOf = (
+	parts: ReadonlyMap<string, PartOverride> | Readonly<Record<string, PartOverride>> | undefined,
+): ReadonlyArray<readonly [string, PartOverride]> =>
+	parts === undefined ? [] : parts instanceof Map ? [...parts] : Object.entries(parts)
+const stylesOf = (change: PartOverride): ReadonlyArray<readonly [string, string]> =>
+	change.styles === undefined
+		? []
+		: change.styles instanceof Map
+			? [...change.styles]
+			: Object.entries(change.styles)
 
 const styleText = (styles: ReadonlyMap<string, string>): string =>
 	[...styles]
@@ -129,7 +141,27 @@ const write = (
 		// (every attribute is given a value, so the HTML is XML too: a picture of it is an SVG)
 		(layer.component ? ' data-component=""' : "") +
 		(layer.master === null ? "" : ` data-instance-of="${escapeAttr(layer.master)}"`) +
-		// a text's style by name; its type is in its style too, so the HTML stands alone
+		// what the instance changes of what its component draws, so a paste is an instance again
+		(layer.master === null || entriesOf(layer.parts).length === 0
+			? ""
+			: ` data-overrides="${escapeAttr(
+					JSON.stringify(
+						Object.fromEntries(
+							entriesOf(layer.parts).map(([path, change]) => [
+								path,
+								{
+									...(stylesOf(change).length === 0
+										? {}
+										: { styles: Object.fromEntries(stylesOf(change)) }),
+									...(change.content === undefined ? {} : { content: change.content }),
+									...(change.runs === undefined ? {} : { runs: change.runs }),
+									...(change.hidden === undefined ? {} : { hidden: change.hidden }),
+									...(change.master === undefined ? {} : { master: change.master }),
+								},
+							]),
+						),
+					),
+				)}"` + "") +
 		(layer.textStyle === null ? "" : ` data-text-style="${escapeAttr(layer.textStyle)}"`) +
 		// where a click on it goes when presented, while that is a frame on a page
 		(linkedFrame(canvas, layer) === undefined
