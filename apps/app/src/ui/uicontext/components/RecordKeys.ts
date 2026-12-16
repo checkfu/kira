@@ -112,6 +112,16 @@ export const shortcutTargets = (
 	selected: ReadonlyArray<string>,
 ): ReadonlyArray<string> => (selected.includes(focused) ? selected : [focused])
 
+/**
+ * Whether a click on a row's title extends the selection to the row: Shift, in a list whose rows
+ * can be selected. The title's link and the cell round it both take it; any other click opens the
+ * row or focuses the cell.
+ */
+export const extendsSelection = (
+	click: { readonly shift: boolean },
+	selectable: boolean,
+): boolean => click.shift && selectable
+
 // --- refusals as toasts ------------------------------------------------------------------------------
 
 export { recordName }
