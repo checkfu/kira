@@ -68,18 +68,23 @@ describe("the rows the inbox holds", () => {
 	})
 
 	it("hold only the held approvals that wait on this person's yes", () => {
-		const approvals = (id: string, who: string, askedAt: number) =>
+		const approvals = (id: string, who: string, askedAt: number): Approval =>
 			({
 				id,
 				bot: `agent_${"b".repeat(32)}`,
 				for: who,
-				askedAt,
 				client: null,
 				day: "2026-12-16",
+				command: "IssueArchive",
 				why: "It archives an issue.",
-				held: { command: "IssueArchive", input: "{}", key: "k" },
-				shown: "IssueArchive",
-			}) as Parameters<typeof inboxItems>[0]["waiting"][number]["approvals"][number]
+				shown: "IssueArchive\nissue: KIR-1",
+				askedIn: null,
+				state: "asked",
+				askedAt,
+				answeredBy: null,
+				answeredAt: null,
+				result: null,
+			}) as Approval
 		const items = inboxItems({
 			notices: [],
 			waiting: [

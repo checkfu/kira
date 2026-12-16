@@ -687,7 +687,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 						{ locale: localeOf(h, props.locale), timeZone: timeZoneOf(h, props.timeZone) },
 						{ dateStyle: "medium", timeStyle: "short" },
 					),
-					...sx(styles.time, side && styles.timeSide, isSnoozed && styles.timeSnoozed),
+					...sx(styles.time, side && styles.timeSide),
 				})
 				.children(
 					relativeTime(

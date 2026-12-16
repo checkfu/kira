@@ -25,6 +25,7 @@ describe("a notice from a newer version", () => {
 			subjectKind: null,
 			reasons: [],
 			snoozedUntil: null,
+			asks: false,
 		}
 		assert.strictEqual(whatHappened(notice, "Kira"), "Kira did something there · 2 new")
 		assert.strictEqual(
