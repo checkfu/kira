@@ -233,7 +233,6 @@ describe("Discard, on a form whose words wait for its Save", () => {
 			const todo = HtmlLocator.role("textbox", { name: "What it should do" })
 			yield* page.click(Locator.inside(header, button("New bot")))
 			yield* page.type(HtmlLocator.role("textbox", { name: /Name/u }), "Max")
-			yield* page.click(Locator.inside(dialog, button("Say what it should do")))
 			yield* page.type(todo, "Keep the board tidy.")
 			yield* page.click(Locator.inside(dialog, button("Discard")))
 			yield* page.expect(dialog).toBeAbsent()
