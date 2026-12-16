@@ -378,8 +378,20 @@ type FieldForm = typeof FieldForm.Type
 const Paste = Schema.Union([
 	Schema.TaggedStruct("Shut", {}),
 	Schema.TaggedStruct("Open", { text: Schema.String }),
-	Schema.TaggedStruct("Sending", { text: Schema.String }),
-	Schema.TaggedStruct("Refused", { text: Schema.String, reason: Schema.String }),
+	Schema.TaggedStruct("Sending", {
+		text: Schema.String,
+		/** the name of the import this send goes under, when it is these rows sent again */
+		once: Schema.optional(Schema.String),
+	}),
+	Schema.TaggedStruct("Refused", {
+		text: Schema.String,
+		reason: Schema.String,
+		/**
+		 * The name the refused try went under, and the rows it sent: the workspace may have taken it
+		 * though no answer came, so the same rows sent again go under it and are one import.
+		 */
+		again: Schema.optional(Schema.Struct({ once: Schema.String, text: Schema.String })),
+	}),
 	Schema.TaggedStruct("Sent", { note: Schema.String, undo: Schema.optional(Schema.String) }),
 ])
 type Paste = typeof Paste.Type
@@ -532,6 +544,8 @@ const TablePageMessage = UiSchema.TaggedEnum({
 		error: Schema.NullOr(Schema.String),
 		left: Schema.String,
 		import: Schema.NullOr(Schema.String),
+		/** the name this try went under (see `Paste` Refused) */
+		attempt: Schema.optional(Schema.String),
 	},
 	ClickedUndoPaste: { import: Schema.String },
 	UndidPaste: { undone: Schema.Int, left: Schema.Int, reason: Schema.NullOr(Schema.String) },
@@ -1302,17 +1316,34 @@ export const TablePage = Html.component({
 				}
 				const { rows, unread } = pastedRows(paste.text, table.fields, prefixShown($.queries.me))
 				const left = leftOutNote(unread)
+				// the same rows as the try that got no good answer: that import, under its name
+				const once =
+					paste._tag === "Refused" && paste.again?.text === paste.text
+						? paste.again.once
+						: undefined
 				return rows.length === 0
 					? $.model
-					: $.evolve({ paste: { _tag: "Sending", text: paste.text } }).run(
-							StartRowsImport.make({ table: $.props.id, rows }).pipe(
-								Command.map(({ error, id }) =>
-									TablePageMessage.PasteStarted({ count: rows.length, error, left, import: id }),
+					: $.evolve({
+							paste: { _tag: "Sending", text: paste.text, ...(once === undefined ? {} : { once }) },
+						}).run(
+							StartRowsImport.make({
+								table: $.props.id,
+								rows,
+								...(once === undefined ? {} : { once }),
+							}).pipe(
+								Command.map(({ error, id, attempt }) =>
+									TablePageMessage.PasteStarted({
+										count: rows.length,
+										error,
+										left,
+										import: id,
+										attempt,
+									}),
 								),
 							),
 						)
 			},
-			PasteStarted: ({ count, error, left, import: started }) =>
+			PasteStarted: ({ count, error, left, import: started, attempt }) =>
 				error === null
 					? // begun, wherever the dialog is by now: its person is told
 						$.evolve({
@@ -1325,7 +1356,16 @@ export const TablePage = Html.component({
 					: // not begun: the rows are still written in the dialog, to send again, and why is
 						// said there. A dialog shut meanwhile has it said on the page
 						$.model.paste._tag === "Sending"
-						? $.evolve({ paste: { _tag: "Refused", text: $.model.paste.text, reason: error } })
+						? $.evolve({
+								paste: {
+									_tag: "Refused",
+									text: $.model.paste.text,
+									reason: error,
+									...(attempt === undefined
+										? {}
+										: { again: { once: attempt, text: $.model.paste.text } }),
+								},
+							})
 						: $.evolve({ error }),
 			// the paste taken back: the rows it made that nobody has changed since, as one step
 			ClickedUndoPaste: ({ import: started }) =>

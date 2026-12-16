@@ -174,7 +174,13 @@ const TO_THE_HOST = /^\/api\/(bots\/chats|code\/sessions)\/[^/]+\/messages$/u
  * host would take them after `held` when given. The host's answer (its feed) is not played back.
  */
 export const serverOver =
-	(board: Board, held: Held | null = null, heard: Array<string> = []): typeof globalThis.fetch =>
+	(
+		board: Board,
+		held: Held | null = null,
+		heard: Array<string> = [],
+		/** imports started that the board takes and whose answer is lost on the way back: how many more */
+		lostStarts: { left: number } | null = null,
+	): typeof globalThis.fetch =>
 	async (input, init) => {
 		const url = new URL(
 			typeof input === "string" ? input : "url" in input ? input.url : input.href,
@@ -201,6 +207,10 @@ export const serverOver =
 		if (url.pathname === "/api/imports/start" && init?.method === "POST") {
 			const { id, source, key, target } = await bodyOf(ImportAsked, init.body)
 			board.imports.start(id, source, bea(Date.now()), key, target)
+			if (lostStarts !== null && lostStarts.left > 0) {
+				lostStarts.left -= 1
+				throw new TypeError("Failed to fetch")
+			}
 			return Response.json(board.imports.get(id))
 		}
 		if (TO_THE_HOST.test(url.pathname) && init?.method === "POST") {
@@ -231,6 +241,7 @@ export const appLayer = (
 		held = null,
 		lost = null,
 		marks = null,
+		lostStarts = null,
 		heard = [],
 		history,
 	}: {
@@ -240,6 +251,8 @@ export const appLayer = (
 		readonly lost?: Held | null
 		/** the reader's marks wait for this, or fail: see `clientOver` */
 		readonly marks?: Held | null
+		/** the answer to the next so many imports started is lost: see `serverOver` */
+		readonly lostStarts?: { left: number } | null
 		/** where the words sent to the agents' host are put */
 		readonly heard?: Array<string>
 		/** the browser's history, when a test reads what is written to it */
@@ -247,7 +260,7 @@ export const appLayer = (
 	} = {},
 ) =>
 	servicesOver(clientOver(board, held, lost, marks)).pipe(
-		Layer.provide(Layer.succeed(FetchHttpClient.Fetch, serverOver(board, held, heard))),
+		Layer.provide(Layer.succeed(FetchHttpClient.Fetch, serverOver(board, held, heard, lostStarts))),
 		Layer.provideMerge(FollowLink.layer),
 		Layer.provideMerge(BackOr.layer),
 		Layer.provideMerge(Router.memory({ routes: AppRoute, url: at, history })),
