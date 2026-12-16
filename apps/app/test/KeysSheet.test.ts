@@ -140,13 +140,13 @@ describe("?, in the inbox and in a table", () => {
 				"Open the notice",
 				"Mark it done",
 				"Mark it read, or unread",
+				// a notice can be put to sleep until a time
+				"Snooze it; on a snoozed one, wake it",
 			]) {
 				yield* page.expect(Locator.text(words)).toExist()
 			}
 			// a notice marked done can be taken back, so Z is offered
 			yield* page.expect(Locator.text("Undo what you last did here")).toExist()
-			// nothing is snoozed in this inbox, so S is not
-			yield* page.expect(Locator.text("Snooze it; on a snoozed one, wake it")).toBeAbsent()
 			yield* page.expect(part("In an issue list")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

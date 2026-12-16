@@ -129,6 +129,11 @@ export const InboxNotice = Schema.Struct({
 	 * Empty from a server before it.
 	 */
 	reasons: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/**
+	 * When it wakes, if its person put it to sleep: the lists leave it out until then, and its counts
+	 * do not hold it. Something new on its record wakes it early. Null from a server before it.
+	 */
+	snoozedUntil: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type InboxNotice = typeof InboxNotice.Type
 
@@ -853,7 +858,7 @@ export const makeNotices = (sql: Sql) => {
 			`INSERT INTO notices (person, subject_type, subject, state)
 			SELECT people.email, ?, ?, 'unread' FROM json_each(?) AS j JOIN people ON people.email = j.value ->> 'person' AND people.state = 'active'
 			WHERE true
-			ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread'`,
+			ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread', snoozed_until = NULL`,
 			subjectType,
 			subject,
 			hear,
@@ -903,7 +908,7 @@ export const makeNotices = (sql: Sql) => {
 			sql.run(
 				`INSERT INTO notices (person, subject_type, subject, state)
 				SELECT email, ?, ?, 'unread' FROM people WHERE email = ? AND state = 'active'
-				ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread'`,
+				ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread', snoozed_until = NULL`,
 				subjectType,
 				subject,
 				notice.person,
@@ -1059,11 +1064,11 @@ export const makeNotices = (sql: Sql) => {
 		 * One person's inbox: their notices that still have a cause standing,
 		 * on an issue or project that isn't archived, newest first; done ones aren't in it.
 		 */
-		inbox: (person: string, reader = person): Inbox => {
+		inbox: (person: string, reader = person, now = Number.NEGATIVE_INFINITY): Inbox => {
 			const entries = rows(
 				sql,
 				InboxRow,
-				`SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject,
+				`SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject, n.snoozed_until AS snoozedUntil,
 					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, error_groups.title, automations.title, told_by.name, told_sessions.title) AS title, issues.number AS number, docs.kind AS subjectKind, n.state,
 					MIN(${rankOf("c")}) AS reason, ${rankOf("last")} AS latest,
 					-- what came since its person last read it; never read, all of it
@@ -1130,7 +1135,11 @@ export const makeNotices = (sql: Sql) => {
 					.toSorted((a, b) => a - b)
 					.map((rank) => RANK[rank] ?? "reply"),
 			}))
-			const unread = entries.filter((entry) => entry.state === "unread")
+			// a snoozed one holds no count until its time; waking is read here, as the time asked
+			const unread = entries.filter(
+				(entry) =>
+					entry.state === "unread" && (entry.snoozedUntil === null || entry.snoozedUntil <= now),
+			)
 			return {
 				entries,
 				// what automations tell is among the entries now; a page from before reads none here
@@ -1145,12 +1154,17 @@ export const makeNotices = (sql: Sql) => {
 
 		/**
 		 * Marks a notice read, unread or done. Reading one moves the read mark
-		 * of its thread up to now; marking it unread doesn't move it back.
+		 * of its thread up to now; marking it unread doesn't move it back. With `until`, it sleeps
+		 * until then (a time in ms), or wakes now (null).
 		 */
-		mark: (id: number, state: NoticeState, actor: Actor) => {
+		mark: (id: number, state: NoticeState, actor: Actor, until?: number | null) => {
 			mine(id, actor)
 			sql.atomically(() => {
 				sql.run("UPDATE notices SET state = ? WHERE id = ?", state, id)
+				// a time puts it to sleep until then; null wakes it; none leaves it as it is
+				if (until !== undefined) {
+					sql.run("UPDATE notices SET snoozed_until = ? WHERE id = ?", until, id)
+				}
 				if (state === "read") {
 					sql.run(
 						`INSERT INTO read_marks (person, subject_type, subject, at)
@@ -1187,7 +1201,7 @@ export const makeNotices = (sql: Sql) => {
 				sql.run(
 					`INSERT INTO notices (person, subject_type, subject, state)
 					SELECT email, 'automation', ?, 'unread' FROM people WHERE email = ? AND state = 'active'
-					ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread'`,
+					ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread', snoozed_until = NULL`,
 					notice.automation,
 					notice.person,
 				)
@@ -1437,7 +1451,7 @@ export const makeNotices = (sql: Sql) => {
 				sql.run(
 					`INSERT INTO notices (person, subject_type, subject, state)
 					SELECT email, 'issue', ?, 'unread' FROM people WHERE email = ? AND state = 'active'
-					ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread'`,
+					ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread', snoozed_until = NULL`,
 					notice.issue,
 					notice.person,
 				)

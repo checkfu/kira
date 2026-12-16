@@ -2543,7 +2543,12 @@ export class InboxRead extends Rpc.make("InboxRead", {
 
 /** Marks one of the caller's notices read, unread or done. Personal state: no history. */
 export class NoticeMark extends Rpc.make("NoticeMark", {
-	payload: { id: Schema.Int, state: NoticeState },
+	// `until`: when it wakes, if it is put to sleep now; null wakes it; none leaves it as it is
+	payload: {
+		id: Schema.Int,
+		state: NoticeState,
+		until: Schema.optional(Schema.NullOr(Schema.Int)),
+	},
 	success: Schema.Void,
 	error: Refused,
 }) {}

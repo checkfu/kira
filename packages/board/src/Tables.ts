@@ -2771,4 +2771,9 @@ CREATE TABLE issue_templates (
 ALTER TABLE issue_templates ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE issue_templates ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;
 `,
+	// a notice put to sleep wakes at this time (ms), or sooner when something new happens on its record;
+	// null for one that is not asleep (Notices.ts)
+	`
+ALTER TABLE notices ADD COLUMN snoozed_until INTEGER;
+`,
 ]

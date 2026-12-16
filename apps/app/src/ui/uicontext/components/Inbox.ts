@@ -1063,6 +1063,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 				}),
 			})
 		const onlyUnread = model.view === "unread"
+		const onlySnoozed = model.view === "snoozed"
 		const sideHead = () =>
 			h.div.attrs(sx(styles.sideHead)).children(
 				h.h2.attrs(sx(styles.sideName)).children(props.heading ?? props.label),
@@ -1104,6 +1105,28 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 								h.svg
 									.attrs({ viewBox: "0 0 24 24", "aria-hidden": "true", ...sx(styles.sideIcon) })
 									.children(h.path.attrs({ d: iconPaths.mail })),
+							),
+					// what is asleep, and the way to wake it: only where rows can be put to sleep or some are
+					((props.snoozeChoices ?? []).length > 0 || snoozedCount > 0 || onlySnoozed) &&
+						Button(h, {
+							size: "sm",
+							emphasis: "ghost",
+							iconOnly: true,
+							style: onlySnoozed ? styles.sideOn : styles.sideOff,
+						})
+							.attrs({
+								"aria-label": t(h, "inbox.snoozed"),
+								title:
+									snoozedCount === 0
+										? t(h, "inbox.snoozed")
+										: `${t(h, "inbox.snoozed")} (${snoozedCount})`,
+								"aria-pressed": onlySnoozed ? "true" : "false",
+							})
+							.on("click", InboxMessage.PickedView({ view: onlySnoozed ? "all" : "snoozed" }))
+							.children(
+								h.svg
+									.attrs({ viewBox: "0 0 24 24", "aria-hidden": "true", ...sx(styles.sideIcon) })
+									.children(h.path.attrs({ d: iconPaths.clock })),
 							),
 					h.slots.trailing,
 					display,
