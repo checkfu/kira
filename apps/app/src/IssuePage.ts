@@ -1,3 +1,4 @@
+import { keptAs } from "./Drafts.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { PageLoading } from "./PageLoading.ts"
@@ -832,6 +833,7 @@ export const IssuePage = Html.component({
 						issueView(
 							h,
 							prefix,
+							keptAs(h.queries.me, `description:issue:${loaded.id}`),
 							loaded,
 							model,
 							peopleOf(h.queries.people),
@@ -974,6 +976,7 @@ const issueActions = (
 const issueView = (
 	h: Html.H<IssuePageMessage>,
 	prefix: string,
+	draft: { readonly draftKey?: string },
 	issue: DetailedIssue,
 	model: {
 		readonly picker: PickerState
@@ -1072,6 +1075,7 @@ const issueView = (
 						quiet: true,
 						starts: model.starts,
 						readOnly: issue.archived,
+						...draft,
 					},
 				}),
 				AttachmentsOn(h, {

@@ -1,3 +1,4 @@
+import { keptAs } from "./Drafts.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { dayLabel } from "./Dates.ts"
@@ -682,6 +683,7 @@ export const ProjectPage = Html.component({
 				onSome: (loaded) =>
 					projectView(
 						h,
+						keptAs(h.queries.me, `description:project:${loaded.id}`),
 						loaded,
 						model,
 						peopleOf(h.queries.people),
@@ -881,6 +883,7 @@ const pickersOf = (
 
 const projectView = (
 	h: Html.H<ProjectPageMessage>,
+	draft: { readonly draftKey?: string },
 	project: DetailedProject,
 	model: {
 		readonly picker: OpenPicker
@@ -967,6 +970,7 @@ const projectView = (
 						quiet: true,
 						starts: model.starts,
 						readOnly: project.archived,
+						...draft,
 					},
 				}),
 				AttachmentsOn(h, {
