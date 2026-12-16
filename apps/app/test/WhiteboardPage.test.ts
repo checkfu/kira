@@ -517,6 +517,51 @@ describe("a look beside the board", () => {
 	})
 })
 
+describe("a shape made beside the look", () => {
+	it("is where it was made: the view is not moved to bring it clear of the look", async () => {
+		const { layer, here, sent } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Ship it")).toExist()
+			yield* here("w", [BEA, "ada@example.com"])
+			yield* TestHost.settle
+			yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 800, h: 600 })
+			yield* TestHost.settle
+			const view = () =>
+				Option.getOrUndefined(Schema.decodeUnknownOption(Told)(sent.at(-1)?.at))?.view ?? []
+			const key = (name: string) =>
+				page.mounted(Track, {
+					_tag: "PressedKey",
+					key: name,
+					repeat: false,
+					shift: false,
+					alt: false,
+					mod: true,
+				})
+			// the text is picked, and brought clear of the look
+			yield* page.mounted(Track, { _tag: "ScrolledWheel", x: 0, y: 0, dx: 400, dy: 0, zoom: false })
+			yield* key("a")
+			yield* TestHost.settle
+			const before = view()
+			// moved back to the board's edge, a copy of it made is where it is made, under the look
+			yield* page.mounted(Track, {
+				_tag: "ScrolledWheel",
+				x: 0,
+				y: 0,
+				dx: -200,
+				dy: 0,
+				zoom: false,
+			})
+			yield* TestHost.settle
+			const scrolled = view()
+			assert.notDeepEqual(scrolled, before)
+			yield* key("d")
+			yield* TestHost.settle
+			assert.deepStrictEqual(view(), scrolled)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("a press on a shape beside the look", () => {
 	const mods = { shift: false, alt: false, mod: false }
 	const text = { x: 40, y: 40, w: 120, h: 24 }
