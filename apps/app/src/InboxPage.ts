@@ -9,6 +9,7 @@ import { emptyState, InboxNotices, inTab, openRow } from "./InboxNotices.ts"
 import { InboxSubject } from "./InboxSubject.ts"
 import { ApprovalsOf, InboxOf } from "./Kira.ts"
 import { InboxApproval } from "./InboxApproval.ts"
+import { askingCount, BOT_WAITS } from "./InboxBots.ts"
 import { onNarrow } from "./Narrow.ts"
 import { InboxOpen } from "./routes.ts"
 import { ShowSidebarButton } from "./ui/uicontext/components/AppShell.ts"
@@ -74,6 +75,7 @@ export const InboxPage = Html.component({
 	queries: {
 		inbox: { query: InboxOf, args: () => ({}) },
 		approvals: { query: ApprovalsOf, args: () => ({}) },
+		...BOT_WAITS,
 	},
 }).make({
 	init: () => ({ narrow: false }),
@@ -85,7 +87,12 @@ export const InboxPage = Html.component({
 		const { shows, open, site } = h.props
 		const inbox = Option.getOrUndefined(AsyncResult.value(h.queries.inbox))
 		const approvals = Option.getOrUndefined(AsyncResult.value(h.queries.approvals))
-		const waits = waitingIn(approvals ?? []).length
+		const bots = [h.queries.hosted, h.queries.hostedShared].flatMap((read) =>
+			Option.getOrElse(AsyncResult.value(read), () => []),
+		)
+		const waits =
+			waitingIn(approvals ?? []).length +
+			askingCount(bots, Option.getOrUndefined(AsyncResult.value(h.queries.chats)))
 		// said only once both are read: until then something may yet be listed
 		const nothing =
 			inbox !== undefined &&
