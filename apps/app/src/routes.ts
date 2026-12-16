@@ -154,6 +154,8 @@ export const AppRoute = Route.union(
 		Code: Route.make("/code"),
 		/** Code's start for a new workspace: a repository's address pasted in. */
 		CodeNew: Route.make("/code/new"),
+		/** A Code workspace: its sessions and its settings. */
+		CodeWorkspace: Route.make("/code/w/:project", { params: { project: Schema.String } }),
 		CodeInProject: Route.make("/code/project/:project", { params: { project: Schema.String } }),
 		/** Code's start, with a message's words to begin from. */
 		CodeFromMessage: Route.make("/code/from/:message", { params: { message: Schema.String } }),
@@ -378,6 +380,8 @@ export const channelAtHref = (id: string, message: string) =>
 
 export const codeMachinesHref = () => AppRoute.CodeMachines.href()
 export const codeNewHref = () => AppRoute.CodeNew.href()
+export const codeWorkspaceHref = (project: string) =>
+	AppRoute.CodeWorkspace.href({ params: { project } })
 export const dashboardsHref = () => AppRoute.Dashboards.href()
 export const automationsHref = () => AppRoute.Automations.href()
 /** The automations that are turned on, failing or not. */
