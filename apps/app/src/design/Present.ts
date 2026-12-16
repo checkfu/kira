@@ -75,6 +75,8 @@ export const presented = (html: string, faces = "", page: PresentedPage = {}) =>
 /** What the presented page leaves round its frame: its padding, `40px 16px`, in both. */
 const PAGE_ENDS = 80
 const PAGE_SIDES = 32
+/** The id of the rule that scales the frame in the presented page. */
+const SCALE_RULE = "present-scale"
 
 /** The most a frame is raised to fill the window. */
 const MOST_RAISED = 4
@@ -137,17 +139,20 @@ const ListenInside = Mount.makeStream("Present.ListenInside", {}, (node: HTMLIFr
 				/** The frame at the scale `presentScale` gives it for the room the window leaves, kept as the window is resized. */
 				const fit = () => {
 					const shown = inside?.body.firstElementChild
-					// an element of the frame's own document is not an `HTMLElement` of this one
-					const own = inside?.defaultView?.HTMLElement
-					if (own === undefined || !(shown instanceof own)) {
+					if (inside === null || shown === null || shown === undefined) {
 						return
 					}
-					shown.style.zoom = ""
+					// the scale is a rule of the frame's page, so it is measured from the frame as drawn
+					const rule = inside.getElementById(SCALE_RULE) ?? inside.createElement("style")
+					rule.id = SCALE_RULE
+					rule.textContent = ""
+					inside.head.append(rule)
+					const size = shown.getBoundingClientRect()
 					const scale = presentScale(
-						{ w: shown.offsetWidth, h: shown.offsetHeight },
+						{ w: size.width, h: size.height },
 						{ w: node.clientWidth - PAGE_SIDES, h: node.clientHeight - PAGE_ENDS },
 					)
-					shown.style.zoom = scale === 1 ? "" : String(scale)
+					rule.textContent = scale === 1 ? "" : `body>*{zoom:${scale}}`
 				}
 				const listen = () => {
 					inside?.removeEventListener("click", onClick)
