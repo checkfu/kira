@@ -16,7 +16,7 @@ import type {
 	StartFailed,
 	TurnWant,
 } from "@kira/wire/MachineApi"
-import { MachineTool, oneLine, scriptWords, stayWords } from "@kira/wire/MachineApi"
+import { NamedTool, oneLine, scriptWords, stayWords } from "@kira/wire/MachineApi"
 import {
 	ARRANGES,
 	CARRIES,
@@ -72,7 +72,7 @@ import type { Agreements } from "./Readying.ts"
 import { SHOWN_LINES, keptOf } from "./Shown.ts"
 import { isKnown, replacedAs, startedAs } from "./Program.ts"
 import { standingOf } from "./Standing.ts"
-import { COMMANDS, SESSION_LABEL, startArgv } from "./Starting.ts"
+import { COMMANDS, launchOf, otherArgv, SESSION_LABEL } from "./Starting.ts"
 import { makeTurning } from "./Turning.ts"
 
 /**
@@ -223,7 +223,7 @@ export interface Line {
 	readonly send: (message: string | Uint8Array) => Effect.Effect<void>
 }
 
-const isTool = Schema.is(MachineTool)
+const isNamed = Schema.is(NamedTool)
 
 /** Whether Kira's answer is a no that asking again will not change: not a fault, nor a sign-in that ended. */
 const isFinal = (status: number | undefined) => status === 400 || status === 403 || status === 404
@@ -275,8 +275,13 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 		/** What a tool is started with: its program, on the model set for it here if one is. */
 		const argvOf = (tool: string) =>
 			Effect.gen(function* () {
+				if (tool === "other") {
+					// the one its owner set here: none until they do
+					const command = yield* options.arranging?.commandOf ?? Effect.succeed(null)
+					return command === null ? undefined : otherArgv(command)
+				}
 				const argv = commands.get(tool)
-				const model = isTool(tool)
+				const model = isNamed(tool)
 					? yield* options.arranging?.modelOf(tool) ?? Effect.undefined
 					: undefined
 				return argv === undefined || model === undefined ? argv : [...argv, "--model", model]
@@ -683,7 +688,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						const started = yield* Effect.result(
 							core.run({
 								// the agent starts on the person's first words, as if typed at its prompt
-								argv: startArgv(argv, withFiles(session.prompt ?? null, given)),
+								...launchOf(session.harness, argv, withFiles(session.prompt ?? null, given)),
 								cwd: housed.cwd,
 								labels: { [SESSION_LABEL]: session.id },
 								keep: true,

@@ -77,6 +77,7 @@ export const HARNESS_LABELS: Readonly<Record<CodeHarness, string>> = {
 	pi: "Pi",
 	"claude-code": "Claude Code",
 	codex: "Codex",
+	other: "Other command",
 }
 
 /**

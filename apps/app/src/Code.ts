@@ -29,6 +29,7 @@ const HARNESS_LABELS: Record<SessionHarness, string> = {
 	pi: "Pi",
 	"claude-code": "Claude Code",
 	codex: "Codex",
+	other: "Other command",
 }
 
 /** A coding tool's name as people know it. */

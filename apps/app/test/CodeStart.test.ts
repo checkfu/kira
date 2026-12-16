@@ -37,16 +37,25 @@ const tool = (id: "claude-code" | "codex", installed: boolean) => ({
 	installed,
 	model: null,
 	usual: null,
+	command: null,
+})
+/** The tool of its owner's own: there where they set its command line. */
+const other = (command: string | null) => ({
+	tool: "other" as const,
+	installed: command !== null,
+	model: null,
+	usual: null,
+	command,
 })
 
 /** What a machine says of how it is set up: which tools are installed on it. */
-const setUp = (claude: boolean, codex: boolean) => ({
+const setUp = (claude: boolean, codex: boolean, command: string | null = null) => ({
 	_tag: "Stands" as const,
 	arrangement: {
 		start: "/Users/bea",
 		folders: [],
 		offered: [],
-		tools: [tool("claude-code", claude), tool("codex", codex)],
+		tools: [tool("claude-code", claude), tool("codex", codex), other(command)],
 	},
 })
 const SET_UP = setUp(true, true)
@@ -81,7 +90,7 @@ const memory = (): Sql => {
 }
 
 /** Starting "Tidy up" on the studio machine, on one of its tools. */
-const starts = (harness: "claude-code" | "codex") =>
+const starts = (harness: "claude-code" | "codex" | "other") =>
 	StartCode.make({
 		prompt: "Tidy up",
 		project: null,
@@ -217,18 +226,21 @@ describe("starting a session", () => {
 
 	it("on a machine, offers the tools installed there and starts on one of them", () => {
 		const sent = { _tag: "Sent" as const, text: "Tidy up", mode: null, queued: false }
-		for (const { has, on } of [
-			{ has: [false, true], on: "codex" },
-			{ has: [true, true], on: "claude-code" },
-			// with neither, both stay
-			{ has: [false, false], on: "claude-code" },
+		for (const { has, command, on } of [
+			{ has: [false, true], command: null, on: "codex" },
+			{ has: [true, true], command: null, on: "claude-code" },
+			// with neither, both stay: the tool of its owner's own is not offered where no command line is set
+			{ has: [false, false], command: null, on: "claude-code" },
+			// where it is set it is offered, and is the one there is when neither of the others is
+			{ has: [false, false], command: "aider", on: "other" },
+			{ has: [true, true], command: "aider", on: "claude-code" },
 		] as const) {
 			scene((s) => {
 				s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 					.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 					.loaded("projects", [])
 					.loaded("models", [])
-					.loaded("setup", setUp(has[0], has[1]))
+					.loaded("setup", setUp(has[0], has[1], command))
 					.mounted(ReadAsks, NEVER_CHOSEN)
 					.childEmit(Composer, "start", sent)
 					.expectExact(starts(on))

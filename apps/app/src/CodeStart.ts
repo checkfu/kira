@@ -93,10 +93,14 @@ const toolsOn = (
 ): ReadonlyArray<MachineHarness> => {
 	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
 	const tools = arranged?._tag === "Stands" ? arranged.arrangement.tools : []
-	const installed = MachineHarness.literals.filter(
-		(id) => !tools.some((each) => each.tool === id && !each.installed),
+	const named = MachineHarness.literals.filter((id) => id !== "other")
+	// a tool is offered where its machine says it is there; "other" only where its owner set its command
+	const installed = MachineHarness.literals.filter((id) =>
+		id === "other"
+			? tools.some((each) => each.tool === id && each.installed)
+			: !tools.some((each) => each.tool === id && !each.installed),
 	)
-	return installed.length === 0 ? MachineHarness.literals : installed
+	return installed.length === 0 ? named : installed
 }
 
 /** The tool a session starts on: the one picked where it is offered, or the first that is. */

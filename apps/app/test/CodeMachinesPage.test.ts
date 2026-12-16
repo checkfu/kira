@@ -300,6 +300,7 @@ describe("The Machines screen", () => {
 	const arranged = () => {
 		const folders = new Map<string, string>()
 		const models = new Map<string, string>()
+		const command = { kept: null as string | null }
 		const read = (): Arrangement => ({
 			start: "/work",
 			folders: [...folders].map(([id, path]) => ({
@@ -314,8 +315,16 @@ describe("The Machines screen", () => {
 					installed: true,
 					model: models.get("claude-code") ?? null,
 					usual: "small",
+					command: null,
 				},
-				{ tool: "codex", installed: false, model: null, usual: null },
+				{ tool: "codex", installed: false, model: null, usual: null, command: null },
+				{
+					tool: "other",
+					installed: command.kept !== null,
+					model: null,
+					usual: null,
+					command: command.kept,
+				},
 			],
 		})
 		const keep = (kept: Map<string, string>, key: string, value: string | null) =>
@@ -326,6 +335,8 @@ describe("The Machines screen", () => {
 			}
 			if (asked._tag === "Folder") {
 				keep(folders, asked.project, asked.path)
+			} else if (asked._tag === "Command") {
+				command.kept = asked.command
 			} else {
 				keep(models, asked.tool, asked.model)
 			}
@@ -334,6 +345,7 @@ describe("The Machines screen", () => {
 		return {
 			folders,
 			models,
+			command,
 			layers: [
 				MachineSetupOf.toLayer(
 					Effect.succeed(() =>
@@ -403,6 +415,44 @@ describe("The Machines screen", () => {
 			yield* page
 				.expect(HtmlLocator.role("button", { name: "Change the folder of Launch" }))
 				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, door, ...machine.layers]), Effect.runPromise)
+	})
+
+	it("sets the command line of a tool of its owner's own, takes it away, and puts it back with Undo", async () => {
+		const machine = arranged()
+		const { layer } = twoUp()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Other command")).toExist()
+			yield* page.expect(Locator.text("Not set")).toExist()
+			// nothing to remove until it is set
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Remove the command line of Other command" }))
+				.toBeAbsent()
+			const field = HtmlLocator.role("textbox", { name: "Command line of Other command" })
+			yield* page.click(
+				HtmlLocator.role("button", { name: "Change the command line of Other command" }),
+			)
+			yield* page.type(field, 'aider --message "$KIRA_PROMPT"')
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* page.expect(Locator.text('aider --message "$KIRA_PROMPT"')).toExist()
+			assert.strictEqual(machine.command.kept, 'aider --message "$KIRA_PROMPT"')
+			// a line with a control character is refused, nothing is changed
+			yield* page.click(
+				HtmlLocator.role("button", { name: "Change the command line of Other command" }),
+			)
+			yield* page.type(field, "run\u0007it")
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* page.expect(Locator.text("one line", { exact: false })).toExist()
+			assert.strictEqual(machine.command.kept, 'aider --message "$KIRA_PROMPT"')
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* page.click(
+				HtmlLocator.role("button", { name: "Remove the command line of Other command" }),
+			)
+			yield* page.expect(Locator.text("Not set")).toExist()
+			assert.strictEqual(machine.command.kept, null)
+			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+			assert.strictEqual(machine.command.kept, 'aider --message "$KIRA_PROMPT"')
 		}).pipe(Effect.scoped, Effect.provide([layer, door, ...machine.layers]), Effect.runPromise)
 	})
 
