@@ -433,15 +433,19 @@ const DescriptionShown = Html.component({
 		const sendHeld = (
 			held: { readonly typed: string; readonly from: string },
 			leaving: typeof $.model.leaving,
+			// what the write is made over: the words kept now, or, for words typed over a write just
+			// answered, what that write made them: another's words in between are then refused, not
+			// written over
+			was: string = $.props.text,
 		) => {
-			const change = descriptionChange($.props.text, held.typed)
+			const change = descriptionChange(was, held.typed)
 			return change === undefined
 				? goOn(leaving).evolve({ save: CLEAN })
 				: $.evolve({
 						save: { _tag: "Saving", sent: change, from: held.from, typed: null, waiting: 1 },
 						leaving,
 						mine: [...$.model.mine, change],
-					}).run(write($.props.home, $.props.text, change))
+					}).run(write($.props.home, was, change))
 		}
 		/**
 		 * What was typed while writes are on their way goes now, over the last of them: it does not
@@ -628,9 +632,11 @@ const DescriptionShown = Html.component({
 				}
 				// kept, with more typed meanwhile: that goes now, over what was just kept
 				if (save.typed !== null && save.typed !== save.sent) {
-					return sendHeld({ typed: save.typed, from: save.sent }, $.model.leaving).evolve({
-						retries: 0,
-					})
+					return sendHeld(
+						{ typed: save.typed, from: save.sent },
+						$.model.leaving,
+						save.sent,
+					).evolve({ retries: 0 })
 				}
 				return goOn($.model.leaving)
 					.evolve({ save: { _tag: "Saved" }, retries: 0 })
