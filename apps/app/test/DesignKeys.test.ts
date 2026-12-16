@@ -177,6 +177,9 @@ describe("a design's keys", () => {
 		assert.strictEqual(actionOf(press("F", "KeyF", { shift: true })), "wrap")
 		// SEEN by a newcomer who knows the reference: ⌘G did nothing, while ⇧⌘G took a frame apart
 		assert.strictEqual(actionOf(press("g", "KeyG", { mod: true })), "wrap")
+		// a frame a component, or not: Mod+Alt+K, whatever the layout makes of the letter
+		assert.strictEqual(actionOf(press("˚", "KeyK", { mod: true, alt: true })), "toggleComponent")
+		assert.isUndefined(actionOf(press("k", "KeyK", { mod: true })))
 		assert.strictEqual(actionOf(press("G", "KeyG", { mod: true, shift: true })), "ungroup")
 		assert.isUndefined(actionOf(press("g", "KeyG")))
 	})
@@ -474,6 +477,21 @@ describe("going through the layers by the keyboard", () => {
 			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "one", shift: false })
 			yield* page.mounted(Track, { _tag: "PressedStageKey", ...press("Enter", "Enter") })
 			yield* page.expect(Locator.attr("contenteditable", "plaintext-only")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("makes the frame picked a component on Mod+Alt+K, and a plain frame again on the same", async () => {
+		const { layer } = twoFrames()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Framed, {})
+			const instance = HtmlLocator.role("button", { name: "Create instance" })
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "card", shift: false })
+			yield* page.expect(instance).toBeAbsent()
+			const toggle = { ...press("˚", "KeyK", { mod: true, alt: true }) }
+			yield* page.mounted(Track, { _tag: "PressedStageKey", ...toggle })
+			yield* page.expect(instance).toExist()
+			yield* page.mounted(Track, { _tag: "PressedStageKey", ...toggle })
+			yield* page.expect(instance).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

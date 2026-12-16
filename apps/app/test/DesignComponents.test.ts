@@ -80,6 +80,25 @@ describe("components on the design page", () => {
 		assert.deepStrictEqual(copy?._tag === "AddLayer" ? copy.styles : undefined, { color: "red" })
 	})
 
+	it("puts an instance clear of its component, to the right, and a copy of one a little off", () => {
+		// SEEN: an instance made over its component lay exactly on it, and hid under it
+		const button = layer("btn", null, {
+			component: true,
+			styles: { left: "40px", top: "20px", width: "200px", height: "100px" },
+		})
+		const [add] = instanced([button], button, "fresh")
+		assert.strictEqual(add?._tag === "AddLayer" ? add.styles?.left : undefined, "264px")
+		assert.strictEqual(add?._tag === "AddLayer" ? add.styles?.top : undefined, undefined)
+		const use = layer("use2", null, {
+			master: "btn",
+			styles: { left: "264px", top: "20px", color: "red" },
+		})
+		const [copy] = instanced([button, use], use, "again")
+		assert.strictEqual(copy?._tag === "AddLayer" ? copy.styles?.left : undefined, "274px")
+		assert.strictEqual(copy?._tag === "AddLayer" ? copy.styles?.top : undefined, "30px")
+		assert.strictEqual(copy?._tag === "AddLayer" ? copy.styles?.color : undefined, "red")
+	})
+
 	it("detaches an instance into layers of its own, with the component's look and its words", () => {
 		const use = { ...LAYERS[4]!, content: '{"label":"Save"}' }
 		const changes = detached([...LAYERS.slice(0, 4), use], use, "d-")

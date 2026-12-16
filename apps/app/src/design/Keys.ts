@@ -28,6 +28,7 @@ export type DesignAction =
 	| "unlockAll"
 	| "toggleAbsolute"
 	| "toggleClip"
+	| "toggleComponent"
 	| "sizeToFit"
 	| "sizeToFill"
 	| "forward"
@@ -533,6 +534,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 			"Absolute position: take the selected layers out of their frame's flow, or put them back",
 		action: "toggleAbsolute",
 		matches: (pressed) => held(false, false, true)(pressed) && pressed.code === "KeyP",
+	},
+	{
+		keys: "mod+alt+k",
+		label: "Make the selected frame a component, or a plain frame again",
+		action: "toggleComponent",
+		matches: (pressed) => held(true, false, true)(pressed) && pressed.code === "KeyK",
 	},
 	{
 		keys: "mod+shift+l",
