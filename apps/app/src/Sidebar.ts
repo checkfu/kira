@@ -126,6 +126,8 @@ const shelfStyles = stylex.create({
 	toggle: {
 		gap: 4,
 		width: "100%",
+		// as tall as the rows under it, where a finger is: they would take the taps its reach lay over
+		height: { default: 24, "@media (pointer: coarse)": density.navRow },
 		borderWidth: 0,
 		borderRadius: 6,
 		backgroundColor: { default: "transparent", ":hover": color.hover },
