@@ -93,7 +93,7 @@ describe("the inbox beside the record", () => {
 			yield* app
 				.expect(Locator.inside(page$, HtmlLocator.role("link", { name: /Ship it/u })))
 				.toBeAbsent()
-			yield* app.expect(Locator.inside(page$, Locator.text("3 unread notifications"))).toExist()
+			yield* app.expect(Locator.inside(page$, Locator.text("2 things waiting on you"))).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layerAt("/inbox", board)), Effect.runPromise)
 	})
 
@@ -111,7 +111,7 @@ describe("the inbox beside the record", () => {
 				.toHaveAttribute("href", "/issue/KIR-1/ship-it")
 		}).pipe(
 			Effect.scoped,
-			Effect.provide(layerAt(`/inbox/all/${open?.id}`, board)),
+			Effect.provide(layerAt(`/inbox/notice/${open?.id}`, board)),
 			Effect.runPromise,
 		)
 	})
@@ -122,13 +122,14 @@ describe("the inbox beside the record", () => {
 		const url = await Effect.gen(function* () {
 			const app = yield* wholeApp
 			yield* TestHost.settle
-			yield* app.press("j")
-			assert.strictEqual(yield* at, `/inbox/all/${noticeOf(board, "issue_a")?.id}`)
+			// the list is oldest first: from the newest, the one before opens in its place
+			yield* app.press("k")
+			assert.strictEqual(yield* at, `/inbox/notice/${noticeOf(board, "issue_a")?.id}`)
 			yield* app.press("Escape")
 			return yield* at
 		}).pipe(
 			Effect.scoped,
-			Effect.provide(layerAt(`/inbox/all/${open?.id}`, board)),
+			Effect.provide(layerAt(`/inbox/notice/${open?.id}`, board)),
 			Effect.runPromise,
 		)
 		assert.strictEqual(url, "/inbox")
@@ -153,7 +154,7 @@ describe("the inbox beside the record", () => {
 			const app = yield* wholeApp
 			yield* TestHost.settle
 			const held = rowOf(/^Archive an issue: KIR-1/u)
-			yield* app.expect(held).toHaveAttribute("href", "/inbox/all/approval/appr_1")
+			yield* app.expect(held).toHaveAttribute("href", "/inbox/approval/appr_1")
 			yield* app.expect(held).toHaveAttribute("aria-current", "page")
 			// open beside the list, it reads as its row does
 			yield* app
@@ -173,7 +174,7 @@ describe("the inbox beside the record", () => {
 			yield* app.expect(held).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide(layerAt("/inbox/all/approval/appr_1", board)),
+			Effect.provide(layerAt("/inbox/approval/appr_1", board)),
 			Effect.runPromise,
 		)
 		assert.strictEqual(board.approvals.list(Date.now(), 1)[0]?.state, "denied")
@@ -185,8 +186,10 @@ describe("the inbox beside the record", () => {
 		await Effect.gen(function* () {
 			const app = yield* wholeApp
 			yield* TestHost.settle
-			yield* app.expect(Locator.inside(page$, Locator.text("Nothing needs you"))).toExist()
-			yield* app.expect(Locator.inside(column, Locator.text("Nothing needs you"))).toBeAbsent()
+			yield* app.expect(Locator.inside(page$, Locator.text("Nothing is waiting on you"))).toExist()
+			yield* app
+				.expect(Locator.inside(column, Locator.text("Nothing is waiting on you")))
+				.toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layerAt("/inbox", board)), Effect.runPromise)
 	})
 })

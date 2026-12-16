@@ -2,6 +2,8 @@ import { Schema } from "effect"
 import { Component, UiSchema } from "effect/ui"
 import { Actor } from "./domain/Actor.ts"
 import { Glyph } from "./domain/Glyph.ts"
+import { localeSource } from "./Locale.ts"
+import { themeSource } from "./theme/key.ts"
 
 // The inbox's core: what each key, click or agent action asks the app for. It runs on any host.
 // The browser draws it as a list of links (./Inbox.ts). One list of everything that waits: rows
@@ -252,6 +254,7 @@ const InboxDefinition = /* @__PURE__ */ Component.define({
 	model: InboxModel,
 	message: InboxCoreMessage,
 	events: InboxEvents,
+	reads: { locale: localeSource, theme: themeSource },
 	// `empty`: the browser's inbox places it. `trailing`: the caller's own tools at the end of a
 	// "side" list's heading, where a phone has no room for a row of their own
 	slots: ["empty", "trailing"],

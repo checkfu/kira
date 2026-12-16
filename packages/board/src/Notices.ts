@@ -214,8 +214,7 @@ export const Inbox = Schema.Struct({
 export type Inbox = typeof Inbox.Type
 
 /** Whether a subject's notices are what a bot or a coding session told its person. */
-export const toldByBots = (subjectType: string) =>
-	subjectType === "bot" || subjectType === "code_session"
+const toldByBots = (subjectType: string) => subjectType === "bot" || subjectType === "code_session"
 
 /** The errors clock's actor: the one part of Kira itself whose lines tell people. */
 const ERRORS_CLOCK = "errors"
