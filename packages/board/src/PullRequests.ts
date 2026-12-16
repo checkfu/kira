@@ -42,8 +42,8 @@ type CheckState = typeof CheckState.Type
 const CHECKS_SHOWN = 50
 
 /** How the checks on a pull request's head stand together: failing if any failed, running while any runs, passing once all passed. */
-export const ChecksState = Schema.Literals(["passing", "failing", "running"])
-export type ChecksState = typeof ChecksState.Type
+const ChecksState = Schema.Literals(["passing", "failing", "running"])
+type ChecksState = typeof ChecksState.Type
 
 export const Checks = Schema.Struct({
 	state: ChecksState,
