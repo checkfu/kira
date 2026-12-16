@@ -5,6 +5,7 @@ import { saidText } from "./StreamLines.ts"
 import type { Said, StreamLine } from "./StreamLines.ts"
 import { an } from "@kira/board/Automations"
 import { CodeEffort } from "@kira/board/SpendLimits"
+import { cloudOf, NO_CLOUD } from "@kira/board/CloudEnvironment"
 import { Option, Schema } from "effect"
 import { limitWords } from "./SpendWords.ts"
 import { effortName } from "./ui/uicontext/components/domain/AgentDefault.ts"
@@ -25,6 +26,10 @@ const valueText = (
 		return null
 	}
 	const plain = typeof value === "string" ? value : JSON.stringify(value)
+	// a setting's own text (JSON, an id the host made) is nothing a person reads: the line says it changed
+	if (opaque(plain)) {
+		return ""
+	}
 	if (field?.kind === "person") {
 		return field.options?.find((each) => each.value === plain)?.label ?? nameOf(actors, plain)
 	}
@@ -37,6 +42,67 @@ const valueText = (
 		return dayLabel(value)
 	}
 	return plain
+}
+
+/** Text that is a record's own data and not words: JSON, or one of the ids Kira and its host make. */
+const opaque = (text: string): boolean =>
+	/^[{[]/u.test(text) ||
+	/\b(?:env|vlt|vault|agent|machine|project|code|doc|issue|channel|message|bot)_[0-9a-z]{6,}/u.test(
+		text,
+	)
+
+/** The cloud environment a line's value holds; none where it holds none or one that cannot be read. */
+const cloudIn = (value: ActivityLine["was"]) => {
+	const found = typeof value === "string" ? cloudOf(value) : ({ _tag: "None" } as const)
+	return found._tag === "Set" ? found.stored.cloud : undefined
+}
+
+/** What a project's cloud environment became, in words: what was added or taken away, and what was set. */
+const cloudSaid = (was: ActivityLine["was"], now: ActivityLine["now"]): Said => {
+	const after = cloudIn(now)
+	if (after === undefined) {
+		return [now === null ? "removed the cloud environment" : "changed the cloud environment"]
+	}
+	const before = cloudIn(was) ?? NO_CLOUD
+	const parts: Array<Said> = []
+	for (const manager of ["apt", "npm", "pip"] as const) {
+		const added = after[manager].filter((one) => !before[manager].includes(one))
+		const removed = before[manager].filter((one) => !after[manager].includes(one))
+		if (added.length > 0) {
+			parts.push(["added ", ...factsListed(added)])
+		}
+		if (removed.length > 0) {
+			parts.push(["removed ", ...factsListed(removed)])
+		}
+	}
+	if (after.size !== before.size) {
+		parts.push(words`set the machine size to ${fact(after.size)}`)
+	}
+	if (after.idleMinutes !== before.idleMinutes) {
+		parts.push(words`set the idle time to ${fact(`${after.idleMinutes} minutes`)}`)
+	}
+	if (after.setup !== before.setup) {
+		parts.push([after.setup === "" ? "removed the setup script" : "changed the setup script"])
+	}
+	if (
+		after.network._tag !== before.network._tag ||
+		JSON.stringify(after.network) !== JSON.stringify(before.network)
+	) {
+		parts.push([
+			after.network._tag === "Default"
+				? "set the network to the host's default"
+				: "limited the network to the hosts listed",
+		])
+	}
+	if (after.browser !== before.browser) {
+		parts.push([after.browser ? "turned the browser on" : "turned the browser off"])
+	}
+	return parts.length === 0
+		? ["changed the cloud environment"]
+		: [
+				"changed the cloud environment: ",
+				...parts.flatMap((part, at) => (at === 0 ? part : ["; ", ...part])),
+			]
 }
 
 /** A value a line names, drawn to stand out from the words around it. */
@@ -104,6 +170,21 @@ const wordsOf = (line: ActivityLine, record: Described, actors: ReadonlyArray<Ac
 				line.now === true
 					? "set branches to be deleted when their sessions are archived"
 					: "set branches to be kept when their sessions are archived",
+			]
+		// the host's own settings: said as what they do, never as the ids or the JSON they are kept as
+		case "cloud":
+			return cloudSaid(line.was, line.now)
+		case "vaults":
+			return [
+				line.now === null
+					? "removed the passwords and keys its sessions get"
+					: "chose the passwords and keys its sessions get",
+			]
+		case "environment":
+			return [
+				line.now === null
+					? "took back the cloud environment it chose"
+					: "chose a cloud environment of the agent service",
 			]
 		case "review_looks":
 			return ["changed what to look for in review"]
