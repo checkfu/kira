@@ -15,6 +15,7 @@ import {
 	eventPicked,
 	fieldChoices,
 	isWaiting,
+	startsEntries,
 } from "./AutomationEventPick.ts"
 import type { Form, FormEdit, FormKind, FormStep, FormTrigger, Within } from "./AutomationForm.ts"
 import {
@@ -377,6 +378,21 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 			title: h.h3.attrs({ id: "path-starts", ...sx(flow.title) }).children(starts),
 		}),
 		h.div.attrs(sx(styles.row)).children(
+			// everything that can start it in one list, searched by what happens
+			Menu(h, {
+				key: "starts",
+				props: {
+					label: "Find what starts it",
+					emphasis: "outline",
+					size: "sm",
+					entries: startsEntries(TRIGGER_WORDS.filter(([kind]) => kind !== "event")),
+					search: { placeholder: "Find what starts it…", empty: "Nothing starts it that way" },
+				},
+				onEmit: only({
+					RequestedPick: ({ value }) =>
+						options_.edit({ _tag: "PickStarts", value, zone: zoneHere() }),
+				}),
+			}),
 			Select(h, { style: styles.fit })
 				.attrs({ "aria-label": "What starts it" })
 				.on("change", ({ value }) =>

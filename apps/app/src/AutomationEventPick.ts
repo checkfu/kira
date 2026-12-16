@@ -14,6 +14,7 @@ import { WAITED_USUAL } from "@kira/board/ApprovalsWaiting"
 import { stillAsked } from "./AutomationChatPick.ts"
 import { waitedMinutes, WAITING_EVENT } from "./AutomationWaited.ts"
 import type { FormCondition, FormTrigger } from "./AutomationForm.ts"
+import type { MenuEntry } from "./ui/uicontext/components/Menu.core.ts"
 
 // Picking what starts an automation in the builder: the app first, then one of its events by name.
 // The form keeps the trigger the name stands for, with the conditions the name says among its own,
@@ -67,6 +68,48 @@ export const whenOf = (trigger: FormTrigger): EventWhen => {
 
 const pickedOf = (trigger: FormTrigger) =>
 	eventNamed(trigger.on, whenOf(trigger), conditionsIn(trigger))
+
+/** What a pick in the list of everything that can start an automation is: a kind, or an app's event. */
+export type StartsPick =
+	| { readonly _tag: "Kind"; readonly kind: string }
+	| { readonly _tag: "Event"; readonly app: EventApp; readonly event: string }
+
+const EVENT_PICK = "event:"
+
+/** The value an event of an app has in that list. */
+export const startsEvent = (app: EventApp, event: string) => `${EVENT_PICK}${app}:${event}`
+
+/** What a value of that list stands for; none for one it never listed. */
+export const startsPicked = (value: string): StartsPick | undefined => {
+	if (!value.startsWith(EVENT_PICK)) {
+		return value === "" || value.includes(":") ? undefined : { _tag: "Kind", kind: value }
+	}
+	const [app, event] = value.slice(EVENT_PICK.length).split(":")
+	return app !== undefined && isApp(app) && eventsIn(app).some((each) => each.id === event)
+		? { _tag: "Event", app, event: event ?? "" }
+		: undefined
+}
+
+/**
+ * One list of everything that can start an automation, to search: the kinds of start that are no
+ * app's, then each app with its events. `kinds` are the kinds and their words, the event kind left out.
+ */
+export const startsEntries = (
+	kinds: ReadonlyArray<readonly [string, string]>,
+): ReadonlyArray<MenuEntry> => [
+	...kinds.map(([kind, words]) => ({ _tag: "Item" as const, value: kind, label: words })),
+	{ _tag: "Separator" as const },
+	...APP_CHOICES.map(([app, words]) => ({
+		_tag: "Submenu" as const,
+		value: `app-${app}`,
+		label: words,
+		entries: eventsIn(app).map((each) => ({
+			_tag: "Item" as const,
+			value: startsEvent(app, each.id),
+			label: each.words,
+		})),
+	})),
+]
 
 /** The event a trigger in the form is, by its name; undefined for one no name says. */
 export const eventPicked = (trigger: FormTrigger): NamedEvent | undefined =>
