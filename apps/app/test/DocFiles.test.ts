@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Refused } from "@kira/board/Refused"
 import { Effect, Stream } from "effect"
 import { TestClock } from "effect/testing"
-import type { Router } from "effect/ui"
+import { Router } from "effect/ui"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { assert, describe, it, vi } from "vitest"
@@ -50,6 +50,12 @@ const dropped = <A>(
 	tries: ReadonlyArray<Stream.Stream<typeof Storing.Type, Refused>>,
 	then: (page: {
 		readonly send: (message: typeof DocBodyMessage.Type) => Sent
+		/** a message sent and what it starts settled, with no clock moved: what is seen at once */
+		readonly now: (
+			message: typeof DocBodyMessage.Type,
+		) => Effect.Effect<void, Effect.Error<Sent>, TestHost.TestHost>
+		/** the blocks the page holds now */
+		readonly blocks: () => ReadonlyArray<Block>
 		/** the move away the page is holding, if any */
 		readonly leaving: () => Router.Attempt | null | undefined
 		readonly seen: () => {
@@ -58,7 +64,7 @@ const dropped = <A>(
 			readonly text: string | undefined
 			readonly error: string | null | undefined
 		}
-	}) => Effect.Effect<A, Effect.Error<Sent>, TestHost.TestHost>,
+	}) => Effect.Effect<A, Effect.Error<Sent>, TestHost.TestHost | Router.Router>,
 ) => {
 	const { board, layer } = world((made) => {
 		made.docs.create({ id: "d", title: "Plan", text: "Before.\n" }, person(BEA, 2), "k")
@@ -88,6 +94,12 @@ const dropped = <A>(
 		)
 		return yield* then({
 			send,
+			now: (message) =>
+				Effect.gen(function* () {
+					page.root.send(message)
+					yield* TestHost.settle
+				}),
+			blocks: () => page.root.model()?.blocks ?? [],
 			leaving: () => page.root.model()?.leaving,
 			seen: () => ({
 				at: page.root.model()?.uploads.map((upload) => upload.at),
@@ -169,15 +181,30 @@ describe("a file in a doc", () => {
 
 	it("holds a move away to another page while it is still on its way up, and lets it go when it is canceled", async () => {
 		const going = Stream.concat(Stream.make(sending(512)), Stream.never)
-		const attempt = { _tag: "Navigate" as const, href: "/docs", replace: false }
-		await dropped([going], ({ send, seen, leaving }) =>
+		await dropped([going], ({ now, seen, leaving, blocks }) =>
 			Effect.gen(function* () {
-				yield* send(DocBodyMessage.Leaving({ attempt }))
-				// held, and said why: the file would be lost with the page
-				assert.deepStrictEqual(leaving(), attempt)
+				const router = yield* Router.Router
+				const before = router.location().url
+				// words typed beside the file, not saved yet: what the move would wait on too
+				yield* now(
+					DocBodyMessage.ChangedBlocks({
+						blocks: [
+							{ id: "typed", type: "paragraph", content: [{ text: "Typed." }] },
+							...blocks(),
+						],
+					}),
+				)
+				// the reader moves on while the file goes up: the move is held, and says why
+				yield* router.navigate("/docs")
+				yield* TestHost.settle
+				assert.strictEqual(router.location().url, before)
+				assert.isNotNull(leaving() ?? null)
 				assert.match(seen().error ?? "", /uploading/u)
-				yield* send(DocBodyMessage.CanceledFile({ block: "up" }))
+				// canceled: nothing is uploading, so the move goes on by itself, and nothing says otherwise
+				yield* now(DocBodyMessage.CanceledFile({ block: "up" }))
 				assert.strictEqual(leaving(), null)
+				assert.strictEqual(router.location().url, "/docs")
+				assert.notMatch(seen().error ?? "", /uploading/u)
 			}),
 		)
 	})

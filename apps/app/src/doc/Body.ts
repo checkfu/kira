@@ -958,55 +958,83 @@ export const DocBody = Html.component({
 		 */
 		/**
 		 * A move held for a file on its way up goes on once none is: said no more, and run now if
-		 * nothing is unsent (else the save that sends it lets it go). `block` is the file just done.
+		 * nothing is unsent (else the words are saved at once, and the save lets it go). `step` is
+		 * what the file's end does to the page; `block` is the file just done.
 		 */
-		const released = (step: ReturnType<typeof $.evolve>, block: string) => {
+		type Step = ReturnType<typeof $.evolve>
+		const released = (step: Step, block: string) => {
 			const held = $.model.leaving
-			if (held === null || uploadingNow($.model.uploads, block) || unsent($.model.sync)) {
+			if (held === null || uploadingNow($.model.uploads, block)) {
 				return step
 			}
-			return step
-				.evolve({ leaving: null, error: $.model.error === FILE_UPLOADING ? null : $.model.error })
-				.run(Router.Retry.make({ attempt: held }).pipe(Command.asNoop))
+			const said = { error: $.model.error === FILE_UPLOADING ? null : $.model.error }
+			// words not saved yet go now, and the move goes on once they are kept; with none, it goes on at once
+			return unsent($.model.sync)
+				? save(held, step.evolve(said), block)
+				: step
+						.evolve({ ...said, leaving: null })
+						.run(Router.Retry.make({ attempt: held }).pipe(Command.asNoop))
 		}
 
-		const save = (leaving: typeof $.model.leaving = $.model.leaving) => {
+		const save = (
+			leaving: typeof $.model.leaving = $.model.leaving,
+			/** what else this update does, which the save is added to */
+			base: Step = $.evolve({}),
+			/** the file that has just ended: not one still going */
+			besides: string | null = null,
+		) => {
 			const held = $.model.held
 			const sync = $.model.sync
+			// a move that waited on this save goes on, unless a file is still on its way up
+			const letGo = (fields: Parameters<typeof $.evolve>[0]) =>
+				leaving === null || uploadingNow($.model.uploads, besides)
+					? base.evolve({ ...fields, leaving })
+					: base
+							.evolve({ ...fields, leaving: null })
+							.run(Router.Retry.make({ attempt: leaving }).pipe(Command.asNoop))
 			// one ask at a time: the move waits with what is on its way
 			if (onItsWay(sync)) {
-				return $.evolve({ leaving })
+				return base.evolve({ leaving })
 			}
 			// words that wait on the reader's choice are not sent by a move away: the move stays,
 			// and the page says what it waits on
 			if (sync._tag === "Met") {
-				return $.evolve({ leaving: null, error: leaving === null ? $.model.error : CHOOSE_FIRST })
+				return base.evolve({
+					leaving: null,
+					error: leaving === null ? $.model.error : CHOOSE_FIRST,
+				})
 			}
-			// nothing to send, or nothing read yet to send it against
+			// nothing to send: a move that waited on it goes on
+			if (sync._tag === "Clean") {
+				return letGo({})
+			}
+			// or nothing read yet to send it against
 			if (sync._tag !== "Dirty" || held === null) {
-				return $.evolve({ leaving: null })
+				return base.evolve({ leaving: null })
 			}
 			const want = wanted(withoutUploads($.model.blocks), $.model.owners, held)
 			const ops = opsFor(held, want, newBlockId)
 			const owners = ownersOf(want)
 			if (ops.length === 0) {
-				return $.evolve({ sync: moved(sync, { _tag: "NothingToSend" }), owners, leaving: null })
+				return letGo({ sync: moved(sync, { _tag: "NothingToSend" }), owners })
 			}
-			return $.evolve({
-				// more than one call's worth: the rest goes with the next
-				sync: moved(sync, { _tag: "SaveSent", more: ops.length > OPS_A_CALL }),
-				error: null,
-				leaving,
-				owners,
-			}).run(
-				EditDocBody.make({
-					id: $.props.id,
-					since: held.seq,
-					ops: ops.slice(0, OPS_A_CALL),
-					// what it carries goes with it: a block is agreed with the board only once the
-					// board answers that it took it
-				}).pipe(toldOf(sentOf(ops, want, OPS_A_CALL))),
-			)
+			return base
+				.evolve({
+					// more than one call's worth: the rest goes with the next
+					sync: moved(sync, { _tag: "SaveSent", more: ops.length > OPS_A_CALL }),
+					error: null,
+					leaving,
+					owners,
+				})
+				.run(
+					EditDocBody.make({
+						id: $.props.id,
+						since: held.seq,
+						ops: ops.slice(0, OPS_A_CALL),
+						// what it carries goes with it: a block is agreed with the board only once the
+						// board answers that it took it
+					}).pipe(toldOf(sentOf(ops, want, OPS_A_CALL))),
+				)
 		}
 		/**
 		 * Saves the title when it is not the one the board has, as far as this page knows. The
