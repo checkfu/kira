@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Result from "effect/Result"
 import { memory } from "../../../packages/board/test/sqlite.ts"
-import { Answered } from "../src/Answered.ts"
+import type { Answered } from "../src/Answered.ts"
 import { memberCalling, signedInAs } from "../src/Callers.ts"
 
 // The rule every page's route starts from: the gate names who is calling, and the board knows
