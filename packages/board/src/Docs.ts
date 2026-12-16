@@ -102,7 +102,7 @@ export const layoutText = ({ wide, small }: DocLayout): string | null =>
 	wide || small ? `{"wide":${wide},"small":${small}}` : null
 /** What the column holds as a layout; words that are not one read as none. */
 export const layoutOf = (text: string | null): DocLayout => {
-	const decoded = text === null ? undefined : Schema.decodeUnknownOption(LayoutJson)(text)
+	const decoded = text === null ? undefined : Schema.decodeOption(LayoutJson)(text)
 	return decoded?._tag === "Some"
 		? { wide: decoded.value.wide ?? false, small: decoded.value.small ?? false }
 		: NO_LAYOUT
@@ -158,7 +158,8 @@ export type Doc = typeof Doc.Type
 /** A doc as a list shows it: no text. */
 export const DocListed = Schema.Struct(
 	Doc.mapFields(
-		({ text: _, body: __, hidden: ___, canvas: ____, edits: _____, ...fields }) => fields,
+		({ text: _, body: __, hidden: ___, canvas: ____, edits: _____, layout: ______, ...fields }) =>
+			fields,
 	).fields,
 )
 export type DocListed = typeof DocListed.Type
@@ -442,7 +443,7 @@ export const docType = (sql: Sql): RecordType => ({
 		if (
 			field === "layout" &&
 			typeof value === "string" &&
-			Schema.decodeUnknownOption(LayoutJson)(value)._tag === "None"
+			Schema.decodeOption(LayoutJson)(value)._tag === "None"
 		) {
 			throw refusal("BadInput", "That isn't a page layout.")
 		}
