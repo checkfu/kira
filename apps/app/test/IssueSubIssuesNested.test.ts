@@ -70,4 +70,36 @@ describe("sub-issues in the issue list", () => {
 			yield* page.expect(Locator.text("Write the notes")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("one whose parent is in another group says whose it is, so it does not read as top-level", async () => {
+		const { layer } = world((board) => {
+			board.issues.file(
+				{ id: "issue_p", title: "Launch plan", status: "in_progress" },
+				person(BEA, 2),
+				"k1",
+			)
+			board.issues.file(
+				{ id: "issue_c", title: "Write the notes", parent: "issue_p" },
+				person(BEA, 3),
+				"k2",
+			)
+			board.issues.file({ id: "issue_o", title: "Unrelated chore" }, person(BEA, 4), "k3")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.expect(Locator.text("Write the notes")).toExist()
+			yield* page.expect(Locator.text("↳ parent KIR-1")).toExist()
+			// the issue with no parent says nothing of one, and the parent itself neither
+			yield* page.expect(Locator.text("↳ parent KIR-2")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("one nested under its parent in the list needs no such words", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.expect(Locator.text("Write the notes")).toExist()
+			yield* page.expect(Locator.text("↳ parent KIR-1")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
