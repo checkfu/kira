@@ -31,6 +31,7 @@ import { holding, REDIAL, refusedFirst, SignedOut } from "./Holding.ts"
 import { makeLanding, runningHere } from "./Landing.ts"
 import { dial, kiraOf } from "./Line.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
+import { thisMachine } from "./Machine.ts"
 import { makePlaces } from "./Places.ts"
 import { keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
@@ -114,7 +115,7 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 				}
 				const shell = yield* Effect.orElseSucceed(Config.String("SHELL"), () => "/bin/sh")
 				const arranging = yield* makeArranging({ start: cwd, usual })
-				const places = makePlaces()
+				const places = makePlaces(yield* thisMachine)
 				const bridge = yield* makeBridge(core, kira, {
 					cwd,
 					// as a new window of their own terminal starts it: with their profile read

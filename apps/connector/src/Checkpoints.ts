@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect"
+import type * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
-import { copyFile, lstat, stat, utimes } from "node:fs/promises"
 import { paths } from "./Paths.ts"
 import { BY_KIRA, isFiltered, withIndex } from "./Archiving.ts"
 import type { Git, GitAnswer } from "./Places.ts"
@@ -52,8 +52,6 @@ const WORDS: Readonly<Record<Why, string>> = {
 }
 
 const line = (answer: GitAnswer) => answer.out.trim()
-const attempt = <A>(work: () => Promise<A>) =>
-	Effect.option(Effect.tryPromise({ try: work, catch: () => "failed" as const }))
 
 const refsOf = (session: string) => `refs/kira/turns/${session}`
 // as many digits each, so their names sort as their numbers do
@@ -61,7 +59,7 @@ const turnRef = (session: string, number: number) =>
 	`${refsOf(session)}/${String(number).padStart(8, "0")}`
 const restRef = (session: string) => `${refsOf(session)}/rest`
 
-export const makeCheckpoints = (run: Git) => {
+export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 	/**
 	 * The tree of a worktree's files as they are now, in an index that is a copy of the worktree's:
 	 * git then reads again only what changed since. The copy keeps the time of the original, to the
@@ -70,14 +68,16 @@ export const makeCheckpoints = (run: Git) => {
 	const treeIn = (path: string, env: Record<string, string>) =>
 		Effect.gen(function* () {
 			const gitDir = yield* run(path, ["rev-parse", "--absolute-git-dir"])
-			const copied = yield* attempt(async () => {
-				const index = join(line(gitDir), "index")
-				const copy = env["GIT_INDEX_FILE"] ?? ""
-				const { mtimeMs } = await stat(index)
-				await copyFile(index, copy)
-				const at = Math.floor(mtimeMs / 1000)
-				await utimes(copy, at, at)
-			})
+			const copied = yield* Effect.option(
+				Effect.gen(function* () {
+					const index = join(line(gitDir), "index")
+					const copy = env["GIT_INDEX_FILE"] ?? ""
+					const { mtime } = yield* files.stat(index)
+					yield* files.copyFile(index, copy)
+					const at = Math.floor(Option.getOrElse(mtime, () => new Date(0)).getTime() / 1000)
+					yield* files.utimes(copy, at, at)
+				}),
+			)
 			if (gitDir.code !== 0 || Option.isNone(copied)) {
 				return undefined
 			}
@@ -219,7 +219,10 @@ export const makeCheckpoints = (run: Git) => {
 					}
 					// git would write over a file it ignores: one is there that no checkpoint holds
 					for (const path of coming.out.split("\0")) {
-						if (path !== "" && Option.isSome(yield* attempt(() => lstat(join(at.path, path))))) {
+						if (
+							path !== "" &&
+							Option.isSome(yield* Effect.option(files.lstat(join(at.path, path))))
+						) {
 							return "in_the_way"
 						}
 					}

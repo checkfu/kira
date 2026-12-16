@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { makePlaces } from "../src/Places.ts"
+import { here } from "./machine.ts"
 import { setUpWith } from "./fakeBridge.ts"
 
 // Carrying on a session where its agent left it: in real worktrees of a repository made for the test,
@@ -38,7 +39,7 @@ const atWork = (harness = "claude-code") =>
 		sh(repo, "commit", "-q", "-m", "first")
 		const on = yield* setUpWith({
 			cwd: repo,
-			places: makePlaces(),
+			places: makePlaces(here),
 			commands: { shell: ["sh"], ...TOOLS },
 			continuesIn: 0,
 		})
