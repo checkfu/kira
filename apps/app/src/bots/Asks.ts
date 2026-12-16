@@ -1,6 +1,7 @@
 import { HANDOFF_TOOL } from "@kira/board/CodeFeed"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
+import { AppCommand } from "../AppCommand.ts"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiHttpApi, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -8,7 +9,7 @@ import type { Connection } from "@kira/board/Connections"
 import { serverNameOf } from "@kira/board/Connections"
 import { AnswerBotAsk } from "../BrowserPane.ts"
 import { ConnectionsOf } from "../kira/Connections.ts"
-import { BotApi } from "@kira/wire/BotApi"
+import { BotApi, HeldCalls } from "@kira/wire/BotApi"
 import { BotClient } from "../BotClient.ts"
 import { doingOf, readingOf } from "../HostAsks.ts"
 import { Approval } from "../ui/uicontext/components/Approval.ts"
@@ -37,6 +38,25 @@ export class BotAsksOf extends UiHttpApi.QueryService<BotAsksOf>()("kira/BotAsks
 	refetchInterval: (result) =>
 		AsyncResult.isSuccess(result) && result.value.asks.length > 0 ? ASKS_HELD : ASKS_AWAITED,
 }) {}
+
+/**
+ * What the host holds a chat's run on, read once for the inbox: it asks of each conversation that
+ * waits, not while a card is up, so it is a command and not a query that stays read.
+ */
+export class ReadBotAsks extends AppCommand.Service<ReadBotAsks>()("bots/ReadBotAsks", {
+	args: { id: Schema.String },
+	success: HeldCalls,
+	error: Schema.String,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(BotClient),
+			(bot) =>
+				({ id }) =>
+					bot.chat.asks({ params: { id } }).pipe(Effect.mapError(() => "The host did not say.")),
+		),
+	)
+}
 
 /** The words an app's name is said in: the host of its address. */
 export const appNameOf = (server: string): string =>

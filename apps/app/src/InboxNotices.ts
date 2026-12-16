@@ -9,8 +9,8 @@ import { askedTogether, groupOf, waitingIn } from "@kira/board/ApprovalGroups"
 import type { Waiting } from "@kira/board/ApprovalGroups"
 import { ROW_CARDS_A_READ } from "@kira/board/DataTables"
 import type { RowCard } from "@kira/board/DataTables"
-import { Effect, Option, Schema } from "effect"
-import { Command, UiSchema } from "effect/ui"
+import { Effect, Option, Schema, Stream } from "effect"
+import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -38,6 +38,10 @@ import {
 	ToastProvider,
 } from "./ui/uicontext/components/Toast.ts"
 import { NotLoaded } from "./NotLoaded.ts"
+import { HeldCall } from "@kira/wire/BotApi"
+import { ReadBotAsks } from "./bots/Asks.ts"
+import { BOT_WAITS, botAskRows, isBotAskRow, waitingOn } from "./InboxBots.ts"
+import { ConnectionsOf } from "./kira/Connections.ts"
 import { channelTitle } from "./Chat.ts"
 import { askerOf, saidOf, theirsAlone } from "./ApprovalCards.ts"
 import {
@@ -317,6 +321,10 @@ const InboxNoticesMessage = UiSchema.TaggedEnum({
 	},
 	/** the bar's Undo (or Z), for the notice the bar names */
 	Undone: { item: Schema.String },
+	/** conversations of bots that wait on their person, each as it stood when it was last read */
+	Asking: { chats: Schema.Array(Schema.String) },
+	/** what a conversation that waits asks first: nothing where the host holds no call now */
+	Wanted: { chat: Schema.String, ask: Schema.NullOr(HeldCall) },
 	Marked: { reason: Schema.NullOr(Schema.String) },
 })
 
@@ -387,7 +395,13 @@ export const InboxNotices = Html.component({
 		 */
 		stands: Schema.optional(Schema.Literals(["beside", "alone"])),
 	}),
-	model: Schema.Struct({ last: LastDone }),
+	model: Schema.Struct({
+		last: LastDone,
+		/** what each waiting conversation asks first, as it was last read; a row says it while it waits */
+		wants: Schema.Record(Schema.String, Schema.NullOr(HeldCall)).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed({})),
+		),
+	}),
 	message: InboxNoticesMessage,
 	queries: {
 		inbox: { query: InboxOf, args: () => ({}) },
@@ -402,6 +416,10 @@ export const InboxNotices = Html.component({
 		channels: { query: Channels, args: () => ({}) },
 		// the cards above the list: while any waits, the inbox is not empty
 		approvals: { query: ApprovalsOf, args: () => ({}) },
+		// the bots' conversations that wait on a yes: a row each, read on every page that lists them
+		...BOT_WAITS,
+		// where each connected tool's call would go, for saying what a call wants
+		connections: { query: ConnectionsOf, args: () => ({}) },
 		// the rows its notices are about, by their names: a notice says only its row's table
 		rows: {
 			query: RowCardsOf,
@@ -418,13 +436,32 @@ export const InboxNotices = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ last: { _tag: "None" as const } }),
-	// Undo on the notice of a Done does what z does: take back the last one
-	subscriptions: () => [
-		onToastAction(UNDO_DONE, ([item]) =>
-			item === undefined ? undefined : InboxNoticesMessage.Undone({ item }),
-		),
-	],
+	init: () => ({ last: { _tag: "None" as const }, wants: {} }),
+	subscriptions: ($) => {
+		const chats = Option.getOrUndefined(AsyncResult.value($.queries.chats))
+		const bots = [$.queries.hosted, $.queries.hostedShared].flatMap((read) =>
+			Option.getOrElse(AsyncResult.value(read), () => []),
+		)
+		return [
+			// Undo on the notice of a Done does what z does: take back the last one
+			onToastAction(UNDO_DONE, ([item]) =>
+				item === undefined ? undefined : InboxNoticesMessage.Undone({ item }),
+			),
+			// each conversation that waits is asked what it waits on, once as it comes to wait and again
+			// whenever it is moved on (a call answered, another held)
+			chats !== undefined &&
+				Subscription.make(
+					"bot-asks",
+					waitingOn(bots, chats).map(({ chat }) => `${chat.id}:${chat.updatedAt}`),
+					(waiting: ReadonlyArray<string>) =>
+						Stream.make(
+							InboxNoticesMessage.Asking({
+								chats: waiting.map((each) => each.split(":")[0] ?? each),
+							}),
+						),
+				),
+		]
+	},
 	update: ($, message) => {
 		const marked = settledAs((reason) => InboxNoticesMessage.Marked({ reason }))
 		const mark = (item: string, state: "read" | "unread" | "done") =>
@@ -465,6 +502,19 @@ export const InboxNotices = Html.component({
 					.run(mark(item, last.was))
 				return last.href === null ? back : back.run(follow(last.href))
 			},
+			Asking: ({ chats }) => {
+				const [first, ...rest] = chats.map((chat) =>
+					ReadBotAsks.make({ id: chat }).pipe(
+						Command.match({
+							onSuccess: ({ asks }) => InboxNoticesMessage.Wanted({ chat, ask: asks[0] ?? null }),
+							// one that could not be read is a row that says only that it needs them
+							onFailure: () => Component.noop,
+						}),
+					),
+				)
+				return first === undefined ? $.model : $.run(first, ...rest)
+			},
+			Wanted: ({ chat, ask }) => $.evolve({ wants: { ...$.model.wants, [chat]: ask } }),
 			Marked: ({ reason }) =>
 				reason === null
 					? $.model
@@ -483,6 +533,16 @@ export const InboxNotices = Html.component({
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null
 		const held = Option.getOrUndefined(AsyncResult.value(h.queries.approvals))
 		const waiting = waitingIn(held ?? [])
+		// the bots' conversations held on a call: a row each, saying what its bot wants first
+		const bots = [h.queries.hosted, h.queries.hostedShared].flatMap((read) =>
+			Option.getOrElse(AsyncResult.value(read), () => []),
+		)
+		const botChats = Option.getOrUndefined(AsyncResult.value(h.queries.chats))
+		const askRows = botAskRows(
+			waitingOn(bots, botChats ?? []),
+			model.wants,
+			Option.getOrElse(AsyncResult.value(h.queries.connections), () => []),
+		)
 		// what is open is one request, or a group of them by its own address, which may be down to one
 		const current =
 			waiting
@@ -506,7 +566,7 @@ export const InboxNotices = Html.component({
 		const items = [
 			// what waits for a yes first, the one that has waited longest on top
 			...(shows === "all" || shows === "approvals"
-				? waiting.map((each) => heldRow(each, actors, me, shows))
+				? [...waiting.map((each) => heldRow(each, actors, me, shows)), ...askRows]
 				: []),
 			...(shows === "approvals"
 				? []
@@ -528,17 +588,18 @@ export const InboxNotices = Html.component({
 		}
 		// how many of each the filter menu offers, as the list's own address counts them
 		const counts: Record<InboxList, number> = {
-			all: (inbox?.unread.all ?? 0) + waiting.length,
+			all: (inbox?.unread.all ?? 0) + waiting.length + askRows.length,
 			mentions: inbox?.unread.mention ?? 0,
 			assigned: inbox?.unread.assigned ?? 0,
-			approvals: waiting.length,
+			approvals: waiting.length + askRows.length,
 		}
 		// beside the open page, that page has the empty words: the column leaves them to it
 		const silent = h.props.stands === "beside"
 		// the empty words wait for what the list holds to be read: until then something may yet come
 		const reading =
 			(shows !== "approvals" && inbox === undefined) ||
-			((shows === "all" || shows === "approvals") && AsyncResult.isInitial(h.queries.approvals))
+			((shows === "all" || shows === "approvals") &&
+				(AsyncResult.isInitial(h.queries.approvals) || (bots.length > 0 && botChats === undefined)))
 		if (failed && shows !== "approvals") {
 			return NotLoaded(h, { key: "inbox-failed", props: { what: "your inbox" } })
 		}
@@ -563,9 +624,11 @@ export const InboxNotices = Html.component({
 						: null,
 			},
 			onEmit: only({
-				// a held command is not read by being opened: its answer is what takes it away
+				// a held command or a conversation that waits is not read by being opened: its answer is what takes it away
 				RequestedOpen: ({ item }) =>
-					item.startsWith(APPROVAL_ROW) ? undefined : InboxNoticesMessage.Opened({ item }),
+					item.startsWith(APPROVAL_ROW) || isBotAskRow(item)
+						? undefined
+						: InboxNoticesMessage.Opened({ item }),
 				// only a notice that opens beside the list, in the open one's place: one that
 				// opens on a page of its own (an automation, a session) is not walked into
 				RequestedFollow: ({ item }) => {

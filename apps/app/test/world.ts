@@ -17,7 +17,7 @@ import { PointAt, Presence, Pulses } from "../src/PulseLine.ts"
 import { CodeHostFailed } from "@kira/wire/CodeApi"
 import { CodeAsks, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
 import { ConnectionKeyOf } from "../src/bots/ConnectionKey.ts"
-import { BotAsksOf } from "../src/bots/Asks.ts"
+import { BotAsksOf, ReadBotAsks } from "../src/bots/Asks.ts"
 import { CodeRunOf } from "../src/SessionRun.ts"
 import { AnswerSetup, CodeSetupOf } from "../src/SessionSetup.ts"
 import { CodeWaitingList, SendWaitingNow, TakeBackWaiting } from "../src/WaitingMessages.ts"
@@ -256,6 +256,7 @@ export const world = (
 		),
 		AnswerSetup.toLayer(Effect.succeed(() => Effect.void)),
 		BotAsksOf.toLayer(Effect.succeed(() => Effect.succeed({ asks: [] }))),
+		ReadBotAsks.toLayer(Effect.succeed(() => Effect.succeed({ asks: [] }))),
 		// as where no host is set up
 		ConnectionKeyOf.toLayer(
 			Effect.succeed(() => Effect.fail(new CodeHostFailed({ error: "No host is set up." }))),
