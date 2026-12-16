@@ -113,4 +113,28 @@ describe("a doc's table, written as Markdown and read back", () => {
 			{ header: false, rows: [["a", "b"]] },
 		])
 	})
+
+	it("keeps a cell with a pipe in its words or in its code, and the columns around it", () => {
+		const cell = (text: string, code = false) => [
+			code ? { text, marks: ["code" as const] } : { text },
+		]
+		const block = table({
+			header: true,
+			rows: [
+				[cell("name"), cell("example"), cell("note")],
+				[cell("or"), cell("a || b", true), cell("one | two")],
+				[cell("pipe"), cell("|", true), cell(String.raw`a\|b`)],
+			],
+		})
+		assert.deepStrictEqual(again(block), [
+			{
+				header: true,
+				rows: [
+					["name", "example", "note"],
+					["or", "a || b", "one | two"],
+					["pipe", "|", String.raw`a\|b`],
+				],
+			},
+		])
+	})
 })

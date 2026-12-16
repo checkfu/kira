@@ -2334,6 +2334,16 @@ const taggedMarkdown = (line: ReadonlyArray<Inline>): string => {
 		.join("")
 }
 
+/**
+ * A cell's Markdown with every pipe in it escaped. Words already write theirs (`\|`), but a code span
+ * holds its characters as they are, and a bare pipe there would end the cell: the table split in two
+ * columns where the writer had one. A table reader takes `\|` back to `|` inside code as well.
+ */
+const inCell = (markdown: string): string =>
+	markdown.replaceAll(/(\\*)\|/gu, (all, slashes: string) =>
+		slashes.length % 2 === 1 ? all : `${slashes}\\|`,
+	)
+
 /** A line's runs as Markdown: one writer for every mark, so that what it writes reads back the same. */
 const inlineMarkdown = (line: ReadonlyArray<Inline>): string => {
 	// what Markdown can't say (a color, underline) is left out first, so runs it can't tell apart
@@ -2559,7 +2569,8 @@ export const toMarkdown = (
 				break
 			case "table": {
 				const rows = tableRows(block).map(
-					(r) => `| ${r.map((c) => inlineText(c).replaceAll("\\\n", "<br>") || " ").join(" | ")} |`,
+					(r) =>
+						`| ${r.map((c) => inCell(inlineText(c)).replaceAll("\\\n", "<br>") || " ").join(" | ")} |`,
 				)
 				const rule = `|${tableRows(block)[0]!
 					.map(() => " --- ")
