@@ -20,6 +20,7 @@ import { isAgreed, isArchiveAgreed, keepAgreed, keepArchiveAgreed } from "../src
 import { allowing } from "../src/Allowing.ts"
 import { makeArchiveScripts } from "../src/ArchiveScripts.ts"
 import { makePlaces, worktreesPath } from "../src/Places.ts"
+import { here } from "./machine.ts"
 import { setUpWith } from "./fakeBridge.ts"
 
 // What a project says is done as an archived session's worktree is put away: its script, run here
@@ -54,7 +55,7 @@ const ended = Effect.gen(function* () {
 	sh(repo, "commit", "-q", "-m", "first")
 	sh(repo, "remote", "add", "origin", remote)
 	sh(repo, "push", "-q", "origin", "main")
-	const places = makePlaces()
+	const places = makePlaces(here)
 	const { cwd } = yield* places.house("code_a", repo)
 	writeFileSync(join(cwd, "b.txt"), "committed\n")
 	sh(cwd, "add", ".")

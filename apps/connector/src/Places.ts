@@ -10,9 +10,10 @@ import type {
 	TurnWant,
 } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
+import { ChildProcess } from "effect/process"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { execFile } from "node:child_process"
+import * as Stream from "effect/Stream"
 import {
 	lstat,
 	mkdir,
@@ -24,6 +25,7 @@ import {
 	stat,
 	writeFile,
 } from "node:fs/promises"
+import type { Machine } from "./Machine.ts"
 import { paths } from "./Paths.ts"
 import {
 	bringBack,
@@ -84,31 +86,6 @@ export type Git = (
 	/** set for it, beside what this program has */
 	env?: Readonly<Record<string, string>>,
 ) => Effect.Effect<GitAnswer>
-
-/** git on this machine, as the person: never asking at a prompt, and given half a minute. */
-export const git: Git = (cwd, args, more) =>
-	Effect.callback<GitAnswer>((resume) => {
-		execFile(
-			"git",
-			["-C", cwd, ...args],
-			{
-				timeout: 30_000,
-				maxBuffer: 4 * 1024 * 1024,
-				env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...more },
-			},
-			(error, stdout) => {
-				const code =
-					error === null
-						? 0
-						: typeof error.code === "number"
-							? error.code
-							: error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"
-								? SAID_TOO_MUCH
-								: -1
-				resume(Effect.succeed({ code, out: stdout }))
-			},
-		)
-	})
 
 /**
  * A worktree this program made, as it keeps it:
@@ -332,14 +309,23 @@ const marked = (dir: string, file: WorkFile): Effect.Effect<WorkFile> =>
 				)
 
 /** How much a folder takes on the disk, in bytes; null when it can't be read in half a minute. */
-const sizeOf = (path: string): Effect.Effect<number | null> =>
-	Effect.callback((resume) => {
-		const reading = execFile("du", ["-sk", path], { timeout: 30_000 }, (error, stdout) => {
-			const kilobytes = Number.parseInt(stdout, 10)
-			resume(Effect.succeed(error === null && kilobytes >= 0 ? kilobytes * 1024 : null))
-		})
-		return Effect.sync(() => void reading.kill())
-	})
+const sizeOf = (spawner: Machine["spawner"], path: string): Effect.Effect<number | null> =>
+	Effect.scoped(
+		Effect.gen(function* () {
+			const child = yield* spawner.spawn(
+				ChildProcess.make("du", ["-sk", path], { stdin: "ignore", stderr: "ignore" }),
+			)
+			const [out, code] = yield* Effect.all(
+				[Stream.mkString(Stream.decodeText(child.stdout)), child.exitCode],
+				{ concurrency: "unbounded" },
+			)
+			const kilobytes = Number.parseInt(out, 10)
+			return Number(code) === 0 && kilobytes >= 0 ? kilobytes * 1024 : null
+		}),
+	).pipe(
+		Effect.timeoutOrElse({ duration: "30 seconds", orElse: () => Effect.succeed(null) }),
+		Effect.orElseSucceed(() => null),
+	)
 
 /** What came of it, with why it stays written down, so its place says so in Kira. */
 const noting = <A extends { readonly _tag: string }>(
@@ -373,8 +359,9 @@ const having = (is: (record: Kept) => boolean) =>
 		return found
 	})
 
-export const makePlaces = (run: Git = git) => {
-	const checkpoints = makeCheckpoints(run)
+export const makePlaces = (machine: Machine) => {
+	const run = machine.git
+	const checkpoints = makeCheckpoints(run, machine.files)
 	const readTurns = makeTurnReading(run, checkpoints)
 	/**
 	 * What a session's work changed in its worktree, read now: its files against where its
@@ -799,7 +786,7 @@ export const makePlaces = (run: Git = git) => {
 			const [session] = yield* having(({ state, size }) => state === "kept" && size === undefined)
 			const record = session === undefined ? undefined : yield* read(session)
 			if (session !== undefined && record !== undefined) {
-				yield* write(session, { ...record, size: yield* sizeOf(record.path) })
+				yield* write(session, { ...record, size: yield* sizeOf(machine.spawner, record.path) })
 			}
 		}),
 

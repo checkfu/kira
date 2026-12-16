@@ -9,6 +9,7 @@ import { join } from "node:path"
 import { makeLanding, NOT_THERE, runHere, saidBy } from "../src/Landing.ts"
 import type { Ran } from "../src/Landing.ts"
 import { makePlaces } from "../src/Places.ts"
+import { here } from "./machine.ts"
 import { saying, setUpWith } from "./fakeBridge.ts"
 
 // git itself, against a bare repository beside it as the remote; only `gh`, which would reach the
@@ -44,7 +45,7 @@ const scratch = (
 		sh(repo, "commit", "-q", "-m", "first")
 		sh(repo, "remote", "add", "origin", remote)
 		sh(repo, "push", "-q", "-u", "origin", "main")
-		const places = makePlaces()
+		const places = makePlaces(here)
 		const named = pull?.branch ?? "fix/login"
 		if (pull !== undefined) {
 			// the host keeps the pull request's head under its own name, and the branch it is from
