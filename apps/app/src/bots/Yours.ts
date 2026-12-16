@@ -476,7 +476,7 @@ const YoursShown = Html.component({
 				h.p
 					.attrs(sx(part.lede))
 					.children(
-						"A bot is a helper of yours that works in Kira as you. Chat with it, give it standing instructions, and see everything it changed under Sessions.",
+						"A bot is a helper of yours that works in Kira as you. Chat with it, give it standing instructions, and see everything it changed in its Activity.",
 					),
 				// what it may not do is for a person who has one: the first page is to make one
 				bots.length > 0 && h.p.attrs(sx(part.lede)).children(AS_YOU_MEANS),
