@@ -36,15 +36,8 @@ import { assert, describe, it } from "vitest"
 import { ABOUT_SESSION } from "@kira/board/CodeFeed"
 import type { CodeChange, CodeEvent } from "@kira/board/CodeFeed"
 import { SESSION_OUTSIDE_TITLE } from "../src/Outside.ts"
-import {
-	ASKS_CHIP,
-	CodeSessionPage,
-	FEED_BROKEN,
-	FEED_GONE,
-	feedPlan,
-	retryOf,
-	stateWord,
-} from "../src/CodeSessionPage.ts"
+import { ASKS_CHIP, CodeSessionPage } from "../src/CodeSessionPage.ts"
+import { FEED_BROKEN, FEED_GONE, feedPlan, retryOf, stateWord } from "../src/CodeSessionState.ts"
 import { NowProvider } from "../src/Now.ts"
 import { CARRY_ON } from "../src/SessionLimit.ts"
 import { LIMIT_LABEL, LIMIT_NOTE } from "../src/SpendWords.ts"
