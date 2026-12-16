@@ -1000,6 +1000,10 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 			if (shaderIn(content) !== undefined) {
 				// its still look is written from its settings each time, and is no style of its own
 				styles.delete("background-image")
+				// a file saved with its picture stretched it to fit: that is the saving's, not the layer's
+				if (styles.get("background-size") === "100% 100%") {
+					styles.delete("background-size")
+				}
 				return [{ kind: "shader", name, content, styles, inside: [] }]
 			}
 			left.push("a shader whose data-shader is not settings it takes")
