@@ -425,6 +425,25 @@ describe("a project's page", () => {
 					),
 				)
 				.toExist()
+			// SEEN at 390: these rows and notes pushed the issues and the progress below the first screen.
+			// They are a box of their own, which a narrow page puts after everything else; the project's
+			// own properties are not in it
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("group", { name: "Settings" }),
+						HtmlLocator.role("button", { name: "Code runs on: the standard set-up" }),
+					),
+				)
+				.toExist()
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("group", { name: "Settings" }),
+						HtmlLocator.role("button", { name: /^Status/u }),
+					),
+				)
+				.toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Code runs on: the standard set-up" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Node 24" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Code runs on: Node 24" })).toExist()

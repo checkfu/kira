@@ -189,7 +189,7 @@ const setUp = (
 						: Effect.sync(() => takenOnce(run, `told: ${text}`, once)),
 				),
 			environments: Effect.succeed([{ id: "env_1", name: "Node" }]),
-			vaults: Effect.succeed([{ id: "vault_1", name: "GitHub" }]),
+			vaultsToPick: Effect.succeed([{ id: "vault_1", name: "GitHub" }]),
 			follow,
 			liveView: (run) =>
 				Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),

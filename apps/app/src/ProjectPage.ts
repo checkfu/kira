@@ -1036,23 +1036,31 @@ const projectView = (
 			ProjectPickers(h, {
 				...pickersOf(project, people, model.picker, "side"),
 				look: "rows",
-				// where its coding sessions run and the keys they get: there only with a host to pick
-				// from and a repository for those sessions to work on
-				...(host === undefined || project.repo === null
-					? {}
-					: {
-							host: {
-								environment: project.environment,
-								vaults: project.vaults,
-								sessionHours: project.session_hours ?? null,
-								reviewTells: project.review_tells ?? null,
-								reviewBots: project.review_bots ?? null,
-								mergeMethod: project.merge_method ?? null,
-								environments: host.environments,
-								vaultsToPick: host.vaults,
-							},
-						}),
+				parts: "properties",
 			}),
+		],
+		// where its coding sessions run and the keys they get: there only with a host to pick from and
+		// a repository for those sessions to work on. A narrow page keeps them under everything else
+		setup: [
+			host !== undefined &&
+				project.repo !== null &&
+				ProjectPickers(h, {
+					...pickersOf(project, people, model.picker, "side"),
+					look: "rows",
+					parts: "host",
+					// its menus are its own: the properties above have theirs under "side"
+					place: "setup",
+					host: {
+						environment: project.environment,
+						vaults: project.vaults,
+						sessionHours: project.session_hours ?? null,
+						reviewTells: project.review_tells ?? null,
+						reviewBots: project.review_bots ?? null,
+						mergeMethod: project.merge_method ?? null,
+						environments: host.environments,
+						vaultsToPick: host.vaults,
+					},
+				}),
 			// what the time limit means, under it: it is read when a session is looked at
 			host !== undefined &&
 				project.repo !== null &&
@@ -1074,6 +1082,7 @@ const projectView = (
 							target: "_blank",
 							rel: "noopener noreferrer",
 							"data-outside": "",
+							...sx(touch.target),
 						})
 						.children("Open its webhooks"),
 				),
