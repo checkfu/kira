@@ -295,6 +295,8 @@ export const pageMessages = {
 	Oriented: { how: Schema.Literals(ORIENTATIONS) },
 	ToggledComponent: {},
 	AddedInstance: {},
+	/** an instance of a component, from the list of them, on the page or in the frame picked */
+	InsertedInstance: { component: Schema.String },
 	WentToComponent: {},
 	Detached: {},
 	Worded: { text: Schema.String, words: Schema.String },

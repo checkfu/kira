@@ -1,5 +1,14 @@
 import { assert, describe, it } from "vitest"
-import { detached, drawn, instanced, keptPart, textsOf, worded } from "../src/design/Components.ts"
+import {
+	componentsOf,
+	detached,
+	drawn,
+	inserted,
+	instanced,
+	keptPart,
+	textsOf,
+	worded,
+} from "../src/design/Components.ts"
 import type { Layer } from "../src/design/Stage.ts"
 
 // Components on the design page: what is drawn for an instance, and the edits made for one.
@@ -97,6 +106,59 @@ describe("components on the design page", () => {
 		assert.strictEqual(copy?._tag === "AddLayer" ? copy.styles?.left : undefined, "274px")
 		assert.strictEqual(copy?._tag === "AddLayer" ? copy.styles?.top : undefined, "30px")
 		assert.strictEqual(copy?._tag === "AddLayer" ? copy.styles?.color : undefined, "red")
+	})
+
+	it("lists the components, in their order, and not what was deleted", () => {
+		const more = [
+			...LAYERS,
+			layer("card", null, { component: true, place: "c", name: "Card" }),
+			layer("gone", null, { component: true, place: "d", deleted: true }),
+		]
+		assert.deepStrictEqual(
+			componentsOf(more).map((each) => each.id),
+			["card", "button"],
+		)
+	})
+
+	it("inserts an instance of a component on the page at a spot, or last inside a frame", () => {
+		const button = LAYERS[0]!
+		const [add, master] = inserted(LAYERS, button, "fresh", { page: "p", spot: { x: 300, y: 200 } })
+		assert.deepStrictEqual(add?._tag === "AddLayer" ? add.home : undefined, { page: "p" })
+		assert.deepStrictEqual(add?._tag === "AddLayer" ? add.styles : undefined, {
+			left: "300px",
+			top: "200px",
+		})
+		// after the last layer on the page, not over a place already taken
+		assert.strictEqual(add?._tag === "AddLayer" && add.place > "z", true)
+		assert.deepStrictEqual(master, {
+			_tag: "SetLayer",
+			layer: "fresh",
+			slot: "master",
+			value: "button",
+		})
+		// in a frame it is laid out by the frame: no offsets, and last among what the frame holds
+		const frame = layer("frame", null, { place: "m" })
+		const held = layer("held", "frame", { place: "q" })
+		const [inside] = inserted([...LAYERS, frame, held], button, "again", {
+			page: "p",
+			spot: { x: 1, y: 2 },
+			into: frame,
+		})
+		assert.deepStrictEqual(inside?._tag === "AddLayer" ? inside.home : undefined, {
+			parent: "frame",
+		})
+		assert.isUndefined(inside?._tag === "AddLayer" ? inside.styles : "none")
+		assert.strictEqual(inside?._tag === "AddLayer" && inside.place > "q", true)
+	})
+
+	it("does not put a component inside itself, or inside what is inside it", () => {
+		const button = LAYERS[0]!
+		const to = (into: Layer) =>
+			inserted(LAYERS, button, "fresh", { page: "p", spot: { x: 5, y: 6 }, into })[0]
+		for (const into of [button, LAYERS[2]!]) {
+			const add = to(into)
+			assert.deepStrictEqual(add?._tag === "AddLayer" ? add.home : undefined, { page: "p" })
+		}
 	})
 
 	it("detaches an instance into layers of its own, with the component's look and its words", () => {

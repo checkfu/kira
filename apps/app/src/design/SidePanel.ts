@@ -305,6 +305,8 @@ export const SidePanel = <M, R = never>(
 		readonly theme: ReadonlyArray<View.Content<M>>
 		/** the list of pages, over the layers */
 		readonly pages: View.Content<M, R>
+		/** the components, between them: nothing when there are none */
+		readonly components: View.Content<M, R> | false
 		/** the shown page's top frames, and what is inside a frame, back to front */
 		readonly tops: ReadonlyArray<Layer>
 		readonly inside: (frame: string) => ReadonlyArray<Layer>
@@ -515,6 +517,7 @@ export const SidePanel = <M, R = never>(
 	return h.aside.attrs({ "aria-label": "Pages and layers", ...sx(panel.side) }).children(
 		tabs,
 		options.pages,
+		options.components,
 		h.section
 			.attrs({ "aria-label": "Layers" })
 			.onMount(ShowPicked({ layer: options.selected }).pipe(Mount.map(to.shown)))

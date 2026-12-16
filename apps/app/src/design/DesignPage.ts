@@ -78,7 +78,16 @@ import { copiedHtml } from "@kira/board/CopiedWords"
 import type { Size } from "@kira/board/Alone"
 import { ownerOf } from "@kira/board/Instances"
 import { framesOf } from "@kira/board/Looks"
-import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
+import {
+	componentsOf,
+	detached,
+	drawn,
+	inserted,
+	instanced,
+	keptPart,
+	textsOf,
+	worded,
+} from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
 import { KEEP_PROPORTIONS, proportional } from "./Ratio.ts"
 import { ALIGN_KEYS, boldToggled, heardOnRow, keysOf, textKeyOf, textStyled } from "./Keys.ts"
@@ -245,6 +254,7 @@ import type { GivenFile } from "../kira/Messages.ts"
 import { FileTitle, NAME_SHOWN, Naming, NameStep, stepNaming } from "./FileTitle.ts"
 import { allFolded, foldToggled, KeepFolds, openedTo, readFolds } from "./Folds.ts"
 import { boardBox, KeepPlace, Places, ReadPlaces, stillOnPage } from "./ViewKept.ts"
+import { ComponentList } from "./ComponentList.ts"
 import { PageList } from "./PageList.ts"
 import { pageAsked, pageBeside, pageCopied, pageEntries, pageMoved, pageOfMenu } from "./Pages.ts"
 import { layerOfMenuRow, SIDE_TABS, SidePanel } from "./SidePanel.ts"
@@ -4593,6 +4603,29 @@ const DesignPageMade = Html.component({
 				const fresh = `${selected.id}-i${minted}`
 				return edit(instanced(layers, selected, fresh)).evolve({ selected: fresh, made })
 			},
+			InsertedInstance: ({ component: id }) => {
+				const component = layers.find((each) => each.id === id && each.component && !each.deleted)
+				const home = shownPage()
+				if (component === undefined || home === undefined) {
+					return $.model
+				}
+				// in the middle of what the stage shows, each a step from the last so two never hide one
+				// another; unmeasured, a little in from the page's corner
+				const { camera, view } = $.model
+				const step = (made % 8) * 24
+				const spot = {
+					x: (view === null ? camera.x + 48 : camera.x + view.width / 2 / camera.zoom - 100) + step,
+					y:
+						(view === null ? camera.y + 48 : camera.y + view.height / 2 / camera.zoom - 100) + step,
+				}
+				const fresh = `${id}-i${minted}`
+				// a frame picked holds it, laying it out; an instance's parts are not its own to add to
+				const into = selected?.kind === "frame" && selected.master === null ? selected : undefined
+				return edit(inserted(layers, component, fresh, { page: home.id, spot, into })).evolve({
+					selected: fresh,
+					made,
+				})
+			},
 			WentToComponent: () => {
 				const component = layers.find((each) => each.id === selected?.master && !each.deleted)
 				return component === undefined
@@ -5377,6 +5410,17 @@ const DesignPageMade = Html.component({
 															})
 														: [],
 												menuArea: area,
+												components: ComponentList(h, {
+													locked,
+													components: componentsOf(layers).map((each) => ({
+														id: each.id,
+														name: each.name,
+													})),
+													to: {
+														inserted: (component) =>
+															DesignPageMessage.InsertedInstance({ component }),
+													},
+												}),
 												pages: PageList(h, {
 													locked,
 													pages,
