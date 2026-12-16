@@ -15,6 +15,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Value } from "./ui/uicontext/components/domain/Record.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
+import { archivedOnce, archivedToast, onUndoArchive } from "./ArchivedToast.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -140,6 +141,7 @@ import {
 	NOT_LOADED,
 	readFailed,
 	prefixShown,
+	restoreIssue,
 	Bots,
 	HostedBots,
 	ALL_LABELS,
@@ -220,6 +222,15 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChosePalette: { id: Schema.String },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	/** an issue archived, or why not: once all of a batch have answered, the notice with Undo */
+	ArchiveSettled: {
+		request: Schema.String,
+		reason: Schema.NullOr(Schema.String),
+		id: Schema.String,
+		number: Schema.Int,
+	},
+	/** Undo, on the notice of issues just archived */
+	UndoneArchive: { issues: Schema.Array(Schema.Struct({ id: Schema.String, number: Schema.Int })) },
 	RequestedMore: {},
 	/** a row is being opened, among the rows shown: its page goes on to the others */
 	OpenedIssue: { item: Schema.String, among: Schema.Array(Schema.String) },
@@ -245,6 +256,20 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	/** the window turned as narrow as the frame's phone layout, or wide again */
 	ChangedWidth: { narrow: Schema.Boolean },
 })
+
+/** The outcomes with the answer to one request put in its place: kept, or refused for a reason. */
+const answered = (
+	outcomes: ReadonlyArray<Outcome>,
+	request: string,
+	reason: string | null,
+): ReadonlyArray<Outcome> =>
+	outcomes.map((outcome) =>
+		outcome.request !== request
+			? outcome
+			: reason === null
+				? accepted(request)
+				: refused(request, reason),
+	)
 
 /**
  * What to say of the last change made to several issues at once, when the board refused any of
@@ -650,6 +675,8 @@ const IssuesPageShown = Html.component({
 					]),
 					// Open on a filed issue's notice, heard where this list files them, as C is
 					onOpenFiled((key) => IssuesPageMessage.OpenedFiled({ key })),
+					// Undo on the notice of an archive made here
+					onUndoArchive((issues) => IssuesPageMessage.UndoneArchive({ issues })),
 					// Search's New issue: as C
 					onNewIssueAsked(IssuesPageMessage.ChangedComposer({ open: true })),
 				]
@@ -1063,16 +1090,29 @@ const IssuesPageShown = Html.component({
 				)
 			},
 			EditSettled: ({ request, reason }) =>
-				$.evolve({
-					outcomes: (o) =>
-						o.map((outcome) =>
-							outcome.request !== request
-								? outcome
-								: reason === null
-									? accepted(request)
-									: refused(request, reason),
-						),
-				}),
+				$.evolve({ outcomes: (o) => answered(o, request, reason) }),
+			ArchiveSettled: ({ request, reason }) => {
+				const outcomes = answered($.model.outcomes, request, reason)
+				const archived = loadedIssues($.queries.issues).filter(({ id }) =>
+					archivedOnce(outcomes, request).includes(id),
+				)
+				const [first] = archived
+				const settled = $.evolve({ outcomes: () => outcomes })
+				return first === undefined
+					? settled
+					: settled.send(
+							ToastProvider,
+							archivedToast(archived, issueKey(prefixShown($.queries.me), first)),
+						)
+			},
+			UndoneArchive: ({ issues }) => {
+				const requests = issues.map(
+					(issue, at) => `bulk:${issue.id}:${$.model.outcomes.length + at}`,
+				)
+				return $.evolve({
+					outcomes: (o) => [...o, ...requests.map(pending)],
+				}).run(...issues.map((issue, at) => restoreIssue(requests[at] ?? "", issue)))
+			},
 		})
 	},
 	head: ({ props, queries }) => [

@@ -17,6 +17,14 @@ export const EditSettled = Schema.TaggedStruct("EditSettled", {
 	reason: Schema.NullOr(Schema.String),
 })
 
+/** An issue archived, or refused: the page that archived it offers Undo, which needs the issue. */
+export const ArchiveSettled = Schema.TaggedStruct("ArchiveSettled", {
+	request: Schema.String,
+	reason: Schema.NullOr(Schema.String),
+	id: Schema.String,
+	number: Schema.Int,
+})
+
 export const settled = (request: string) =>
 	Command.match({
 		onSuccess: () => EditSettled.make({ request, reason: null }),
@@ -99,7 +107,19 @@ export const archiveIssue = (
 		field: "archived",
 		was: false,
 		to: true,
-	}).pipe(settled(request))
+	}).pipe(
+		Command.match({
+			onSuccess: () =>
+				ArchiveSettled.make({ request, reason: null, id: shown.id, number: shown.number }),
+			onFailure: (failure: typeof Failure.Type) =>
+				ArchiveSettled.make({
+					request,
+					reason: failureText(failure),
+					id: shown.id,
+					number: shown.number,
+				}),
+		}),
+	)
 
 export const restoreIssue = (
 	request: string,

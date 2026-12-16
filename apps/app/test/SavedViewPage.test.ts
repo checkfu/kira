@@ -106,6 +106,30 @@ describe("a saved view's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN in a walk of the issue list: a saved view's filter bar kept its Save button, lit, with
+	// nothing changed; Save is for a change, and a view that stands as saved has none
+	it("offers the filter bar's Save only once the list differs from the view", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Not yet", status: "todo" }, person(BEA, 4), "k1")
+			board.views.save(TODO, person(BEA, 6))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheView, {})
+			yield* page.expect(Locator.text("Not yet")).toExist()
+			const save = HtmlLocator.role("button", { name: "Save" })
+			yield* page.expect(save).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* page.click(
+				Locator.inside(
+					HtmlLocator.role("group", { name: "Show" }),
+					HtmlLocator.role("button", { name: "Empty groups" }),
+				),
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* page.expect(save).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// what Display shows beyond grouping and order is kept by a view too
 	it("saves what Display shows into the view: empty groups and a second grouping", async () => {
 		const { board, layer } = world((board) => {
