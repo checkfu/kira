@@ -844,7 +844,7 @@ export const Inspector = <M, R>(
 				!locked &&
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.on("click", to.detached())
-						.children("Detach"),
+						.children("Detach instance"),
 			),
 			// the instance's own words for each text of its component
 			options.texts.map((text) =>

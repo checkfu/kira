@@ -41,7 +41,7 @@ const PARTS = {
 	instanceOf: Schema.optional(
 		Schema.NullOr(Schema.String).annotate({
 			description:
-				"Makes this frame, which must hold no layers, an instance of the component with this data-layer id; null makes it a plain frame again",
+				"Makes this frame, which must hold no layers, an instance of the component with this data-layer id; null makes it an empty plain frame (to keep what an instance shows, copy the frame and change the copy instead)",
 		}),
 	),
 	textStyle: Schema.optional(

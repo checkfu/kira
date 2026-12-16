@@ -303,7 +303,8 @@ export const dropped = (
 	}
 	const { tops, inside } = arranged(layers, target.page ?? undefined)
 	if (where === "inside" || (target.parent === null && layer.kind !== "frame")) {
-		if (target.kind !== "frame") {
+		// what an instance draws is its component's: nothing is kept in it to go into
+		if (target.kind !== "frame" || target.master !== null) {
 			return undefined
 		}
 		const last = inside(target.id).findLast((each) => each.id !== id)
@@ -392,7 +393,10 @@ export const framesFor = (layer: Layer, layers: ReadonlyArray<Layer>) => {
 		return parent === undefined ? own : `${named(parent)} / ${own}`
 	}
 	return layers.flatMap((each) =>
-		each.kind === "frame" && !within(each) ? [{ id: each.id, name: named(each) }] : [],
+		// an instance is drawn as its component's: it holds nothing of its own to go into
+		each.kind === "frame" && each.master === null && !within(each)
+			? [{ id: each.id, name: named(each) }]
+			: [],
 	)
 }
 

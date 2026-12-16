@@ -342,8 +342,30 @@ export const layersUpdates = {
 		},
 	),
 	ToggledComponent: DesignPageSpec.update("ToggledComponent", ($) => {
-		const { toggleComponent } = scopeOf($)
-		return toggleComponent()
+		const { toggleComponent, layers, selected } = scopeOf($)
+		// instances of it draw it: stopping is asked about, and detaches them all on a yes
+		const used =
+			selected !== undefined &&
+			selected.component &&
+			layers.some((each) => !each.deleted && each.master === selected.id)
+		return used ? $.evolve({ stopComponent: true }) : toggleComponent()
+	}),
+	ConfirmedStopComponent: DesignPageSpec.update("ConfirmedStopComponent", ($) => {
+		const { made, minted, layers, selected, edit } = scopeOf($)
+		if (selected === undefined || $.model.stopComponent !== true) {
+			return $.model
+		}
+		const instances = layers.filter((each) => !each.deleted && each.master === selected.id)
+		const changes = [
+			...instances.flatMap((each, at) =>
+				detached(layers, each, `${selected.id}-d${minted}-${at}-`),
+			),
+			{ _tag: "SetLayer" as const, layer: selected.id, slot: "component" as const, value: "" },
+		]
+		return edit(changes).evolve({ made, stopComponent: undefined })
+	}),
+	CanceledStopComponent: DesignPageSpec.update("CanceledStopComponent", ($) => {
+		return $.evolve({ stopComponent: undefined })
 	}),
 	AddedInstance: DesignPageSpec.update("AddedInstance", ($) => {
 		const { made, minted, layers, selected, edit } = scopeOf($)

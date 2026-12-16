@@ -51,8 +51,10 @@ export const Drag = Mount.makeStream("DesignTree.Drag", {}, (node: HTMLElement) 
 					const rect = row.getBoundingClientRect()
 					const part = (event.clientY - rect.top) / Math.max(1, rect.height)
 					const frame = row.getAttribute("data-kind") === "frame"
+					// an instance draws its component's layers: nothing of its own to go into
+					const takes = frame && row.getAttribute("data-instance") === undefined
 					const where: Where =
-						frame && part > 0.3 && part < 0.7 ? "inside" : part < 0.5 ? "after" : "before"
+						takes && part > 0.3 && part < 0.7 ? "inside" : part < 0.5 ? "after" : "before"
 					return { row, over, where }
 				}
 				const onDown = (event: PointerEvent) => {
