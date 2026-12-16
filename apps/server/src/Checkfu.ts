@@ -52,6 +52,7 @@ import { CURRENT_HOST, lacksOf, OpenApi, releaseOf, takesBudgets } from "./HostC
 import type { HostRelease } from "./HostCan.ts"
 import { MESSAGE_MOST, messagesOf, openingOf } from "./HostMessages.ts"
 import { accountOf, lostSpan } from "./LostTurns.ts"
+import { putBackNote } from "./FilesBackNote.ts"
 import { toldWith } from "./ToldWith.ts"
 import type { Told } from "./ToldWith.ts"
 import { faultOf } from "./HostWhy.ts"
@@ -864,6 +865,8 @@ const refusesWhileRunning = (error: CheckfuError) =>
 
 /** How long a message waits for the account of what its session lost: past it, it goes without. */
 const LOST_READ_MOST = "4 seconds"
+/** What a message keeps room for: the line that says its person put the files back. */
+const PUT_BACK_ROOM = 700
 
 /**
  * Whether the host took a send under this key before, with other words in it. A message's account of
@@ -1966,6 +1969,42 @@ export const makeCheckfu = (
 			)
 
 		/**
+		 * That a session's person put its files back since they last wrote to it, as a note for the
+		 * message that follows: the note the host keeps of it (CodeRoutes) is context a model can pass
+		 * over. Read from what the host keeps, so any Kira that sends the message says it, once: their
+		 * own message ends it. Nothing when it can't be read: a person's words are never held up for it.
+		 */
+		const putBackSince = (session: string): Effect.Effect<ReadonlyArray<Told>> =>
+			newestStored(session, ["user.message", "system.message"]).pipe(
+				Effect.map((events): ReadonlyArray<Told> => {
+					for (const event of events) {
+						if (event.type === "user.message") {
+							return []
+						}
+						const text =
+							typeof event.content === "string"
+								? event.content
+								: (event.content ?? []).map((block) => block.text ?? "").join("")
+						const note = putBackNote(text)
+						if (note !== null) {
+							return note._tag === "PutBack" ? [{ _tag: "FilesPutBack", asked: note.asked }] : []
+						}
+					}
+					return []
+				}),
+				Effect.timeout(LOST_READ_MOST),
+				Effect.catch((error) =>
+					Effect.as(
+						Effect.logWarning("host: whether files were put back could not be read", {
+							session,
+							...faultOf(error),
+						}),
+						[],
+					),
+				),
+			)
+
+		/**
 		 * Carries a session on after a capped turn: says so for its person, once per turn however
 		 * often it is sent under `turn`.
 		 */
@@ -2241,13 +2280,16 @@ export const makeCheckfu = (
 			const [first] = pieces
 			const bare =
 				(first?.text.length ?? 0) + (how.sent === undefined ? 0 : sentWithBlock(how.sent).length)
-			const told = toldWith(how.notes ?? [], MESSAGE_MOST - bare - 2)
-			const length = bare + (told === null ? 0 : told.length + 2)
 			const mode = how.whileRunning ?? (pieces.length === 1 ? undefined : "steer")
+			const base = toldWith(how.notes ?? [], MESSAGE_MOST - bare - 2)
+			// the two reads of the host go together, so a host that does not answer holds the person's
+			// words up once, not twice; room is kept for the line of files put back
+			const length = bare + (base === null ? 0 : base.length + 2) + PUT_BACK_ROOM
 			const go = (asked?: WhileRunning) =>
-				lostIn(session, length).pipe(
-					Effect.flatMap((account) =>
-						post(
+				Effect.all([putBackSince(session), lostIn(session, length)], { concurrency: 2 }).pipe(
+					Effect.flatMap(([back, account]) => {
+						const told = toldWith([...(how.notes ?? []), ...back], MESSAGE_MOST - bare - 2)
+						return post(
 							session,
 							[
 								...(how.before ?? []),
@@ -2258,8 +2300,8 @@ export const makeCheckfu = (
 								),
 							],
 							how.once,
-						),
-					),
+						)
+					}),
 					Effect.catchIf(
 						(error) => how.once !== undefined && tookItAlready(error),
 						() => Effect.void,

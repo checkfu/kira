@@ -108,17 +108,4 @@ export const undoOf = (
 export const offered = (put: PutBack): FilesBackOffer =>
 	put._tag === "Can" ? { _tag: "Offered", work: put.work } : put
 
-/** A turn's first words, for the agent to know it by. */
-const FIRST_WORDS = 120
-const wordsOf = (asked: string) => {
-	const line = asked.trim().split("\n")[0]?.trim() ?? ""
-	return line.length > FIRST_WORDS ? `${line.slice(0, FIRST_WORDS - 1).trimEnd()}…` : line
-}
-
-/** What the agent is told: context for its next turn, and nothing for it to answer now. */
-export const backWords = (asked: string, at: string) =>
-	`At ${at} your person put the files in /workspace back to how they were before the turn that began ${JSON.stringify(wordsOf(asked))}. ` +
-	"What you changed in that turn and after it is no longer in the files, though this conversation still tells of it. " +
-	"Anything already pushed is still pushed. Read a file again before you rely on what it held."
-export const undoneWords = (at: string) =>
-	`At ${at} your person undid that: the files in /workspace are again as they were before they were put back.`
+export { backWords, undoneWords } from "./FilesBackNote.ts"
