@@ -1,6 +1,6 @@
 import { scriptWords, stayWords } from "@kira/board/StayWords"
 import { startFailedWords } from "@kira/board/CodeSessions"
-import { factLook } from "./HeaderFacts.ts"
+import { factLink, factWords } from "./HeaderFacts.ts"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
@@ -149,11 +149,11 @@ export const RunsOnMachine = Html.component({
 				href: machineHref(h.props.machine),
 				"aria-label": `Runs on ${name}, ${online ? "online" : "offline"}`,
 				// one of the header's facts, in their one look: the dot where the others have an icon
-				...sx(...factLook()),
+				...sx(...factLink()),
 			})
 			.children(
 				h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot, online && styles.up) }),
-				name,
+				h.span.attrs(sx(factWords)).children(name),
 			)
 	},
 })
