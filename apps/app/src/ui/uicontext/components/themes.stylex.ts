@@ -529,7 +529,6 @@ export const inkTint = stylex.createTheme(tint, {
 })
 export const inkChart = stylex.createTheme(chart, { s1: color.accent })
 export const inkSeries = stylex.createTheme(series, { color: color.accent })
-export const inkScheme = scheme.dark
 /** Every group Ink sets. */
 export const ink = [
 	inkColor,
@@ -789,26 +788,6 @@ export const slateTint = stylex.createTheme(tint, {
 })
 export const slateChart = stylex.createTheme(chart, { s1: color.accent })
 export const slateSeries = stylex.createTheme(series, { color: color.accent })
-export const slateScheme = scheme.light
-/** Every group Slate sets. */
-export const slate = [
-	slateColor,
-	slateSignal,
-	slateFamily,
-	slateTypography,
-	slateWeight,
-	slateStroke,
-	slateCorner,
-	slateElevation,
-	slateState,
-	slateDensity,
-	slateIcon,
-	slateMotion,
-	slateFont,
-	slateTint,
-	slateChart,
-	slateSeries,
-] as const
 
 // Paper: starts light
 export const paperColor = stylex.createTheme(color, {
@@ -1304,26 +1283,6 @@ export const parchmentTint = stylex.createTheme(tint, {
 })
 export const parchmentChart = stylex.createTheme(chart, { s1: color.accent })
 export const parchmentSeries = stylex.createTheme(series, { color: color.accent })
-export const parchmentScheme = scheme.light
-/** Every group Parchment sets. */
-export const parchment = [
-	parchmentColor,
-	parchmentFont,
-	parchmentSignal,
-	parchmentFamily,
-	parchmentTypography,
-	parchmentWeight,
-	parchmentStroke,
-	parchmentCorner,
-	parchmentElevation,
-	parchmentState,
-	parchmentDensity,
-	parchmentIcon,
-	parchmentMotion,
-	parchmentTint,
-	parchmentChart,
-	parchmentSeries,
-] as const
 
 // Carbon: starts dark
 export const carbonColor = stylex.createTheme(color, {
@@ -1565,25 +1524,6 @@ export const carbonTint = stylex.createTheme(tint, {
 export const carbonChart = stylex.createTheme(chart, { s1: color.accent })
 export const carbonSeries = stylex.createTheme(series, { color: color.accent })
 export const carbonScheme = scheme.dark
-/** Every group Carbon sets. */
-export const carbon = [
-	carbonColor,
-	carbonSignal,
-	carbonFamily,
-	carbonTypography,
-	carbonWeight,
-	carbonStroke,
-	carbonCorner,
-	carbonElevation,
-	carbonState,
-	carbonDensity,
-	carbonIcon,
-	carbonMotion,
-	carbonFont,
-	carbonTint,
-	carbonChart,
-	carbonSeries,
-] as const
 
 // Glass: starts in the system scheme
 export const glassColor = stylex.createTheme(color, {
@@ -1824,26 +1764,6 @@ export const glassTint = stylex.createTheme(tint, {
 })
 export const glassChart = stylex.createTheme(chart, { s1: color.accent })
 export const glassSeries = stylex.createTheme(series, { color: color.accent })
-export const glassScheme = scheme.system
-/** Every group Glass sets. */
-export const glass = [
-	glassColor,
-	glassSignal,
-	glassFamily,
-	glassTypography,
-	glassWeight,
-	glassStroke,
-	glassCorner,
-	glassElevation,
-	glassState,
-	glassDensity,
-	glassIcon,
-	glassMotion,
-	glassFont,
-	glassTint,
-	glassChart,
-	glassSeries,
-] as const
 
 // Sunburst: starts light
 export const sunburstColor = stylex.createTheme(color, {
@@ -2077,26 +1997,6 @@ export const sunburstTint = stylex.createTheme(tint, {
 })
 export const sunburstChart = stylex.createTheme(chart, { s1: color.accent })
 export const sunburstSeries = stylex.createTheme(series, { color: color.accent })
-export const sunburstScheme = scheme.light
-/** Every group Sunburst sets. */
-export const sunburst = [
-	sunburstColor,
-	sunburstSignal,
-	sunburstFamily,
-	sunburstTypography,
-	sunburstWeight,
-	sunburstStroke,
-	sunburstCorner,
-	sunburstElevation,
-	sunburstState,
-	sunburstDensity,
-	sunburstIcon,
-	sunburstMotion,
-	sunburstFont,
-	sunburstTint,
-	sunburstChart,
-	sunburstSeries,
-] as const
 
 // Roomy: starts in the system scheme
 export const roomyColor = stylex.createTheme(color, {
@@ -2347,7 +2247,6 @@ export const roomyTint = stylex.createTheme(tint, {
 })
 export const roomyChart = stylex.createTheme(chart, { s1: color.accent })
 export const roomySeries = stylex.createTheme(series, { color: color.accent })
-export const roomyScheme = scheme.system
 /** Every group Roomy sets. */
 export const roomy = [
 	roomyColor,
@@ -2368,56 +2267,3 @@ export const roomy = [
 	roomyChart,
 	roomySeries,
 ] as const
-
-// The first themes' names, now languages of their own.
-export const trackerColor = midnightColor
-export const trackerFont = midnightFont
-export const trackerSignal = midnightSignal
-export const trackerFamily = midnightFamily
-export const trackerTypography = midnightTypography
-export const trackerWeight = midnightWeight
-export const trackerStroke = midnightStroke
-export const trackerCorner = midnightCorner
-export const trackerElevation = midnightElevation
-export const trackerState = midnightState
-export const trackerDensity = midnightDensity
-export const trackerIcon = midnightIcon
-export const trackerMotion = midnightMotion
-export const trackerTint = midnightTint
-export const trackerChart = midnightChart
-export const trackerSeries = midnightSeries
-export const trackerScheme = midnightScheme
-export const workspaceColor = paperColor
-export const workspaceFont = paperFont
-export const workspaceSignal = paperSignal
-export const workspaceFamily = paperFamily
-export const workspaceTypography = paperTypography
-export const workspaceWeight = paperWeight
-export const workspaceStroke = paperStroke
-export const workspaceCorner = paperCorner
-export const workspaceElevation = paperElevation
-export const workspaceState = paperState
-export const workspaceDensity = paperDensity
-export const workspaceIcon = paperIcon
-export const workspaceMotion = paperMotion
-export const workspaceTint = paperTint
-export const workspaceChart = paperChart
-export const workspaceSeries = paperSeries
-export const workspaceScheme = paperScheme
-export const builderColor = carbonColor
-export const builderSignal = carbonSignal
-export const builderFamily = carbonFamily
-export const builderTypography = carbonTypography
-export const builderWeight = carbonWeight
-export const builderStroke = carbonStroke
-export const builderCorner = carbonCorner
-export const builderElevation = carbonElevation
-export const builderState = carbonState
-export const builderDensity = carbonDensity
-export const builderIcon = carbonIcon
-export const builderMotion = carbonMotion
-export const builderFont = carbonFont
-export const builderTint = carbonTint
-export const builderChart = carbonChart
-export const builderSeries = carbonSeries
-export const builderScheme = carbonScheme
