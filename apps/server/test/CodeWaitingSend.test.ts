@@ -7,7 +7,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect, Stream } from "effect"
 import { CheckfuError, failureOf } from "../src/Checkfu.ts"
 import { sendNext, sendOne } from "../src/CodeWaitingSend.ts"
-import { keepingEnd } from "../src/CodeRoutes.ts"
+import { keepingEnd } from "../src/CodeFeedKeeping.ts"
 
 // What waits for a session's agent goes when it rests: the oldest, once, under its own name.
 

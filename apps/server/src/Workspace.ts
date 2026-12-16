@@ -80,6 +80,7 @@ import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
 import { withSessionTools } from "./SessionTools.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
+import { makeBotFeedGate } from "./BotFeedGate.ts"
 import { makeCodeFeedGate } from "./CodeFeedGate.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
@@ -294,6 +295,14 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					checkfu === undefined
 						? undefined
 						: makeCodeFeedGate(
+								board,
+								checkfu,
+								Effect.suspend(() => tell),
+							)
+				const botFeed =
+					checkfu === undefined
+						? undefined
+						: makeBotFeedGate(
 								board,
 								checkfu,
 								Effect.suspend(() => tell),
@@ -853,6 +862,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					feedSaw: (id: string, item: CodeFeedItem) =>
 						codeFeed === undefined ? Effect.void : codeFeed.saw(id, item),
 					feedGone: (id: string) => (codeFeed === undefined ? Effect.void : codeFeed.gone(id)),
+					botFeedOpening: (id: string, caller: string) =>
+						botFeed === undefined
+							? Effect.succeed<Decided<{ readonly run: string | null }>>({
+									ok: true,
+									value: { run: null },
+								})
+							: botFeed.opening(id, caller),
+					botFeedSaw: (id: string, item: CodeFeedItem) =>
+						botFeed === undefined ? Effect.void : botFeed.saw(id, item),
 					admitMachine: (machine: string, owner: string, name: string) =>
 						Effect.map(Clock.currentTimeMillis, (at) =>
 							gate.admit(machine, owner, name, at)

@@ -25,14 +25,12 @@ import { BotApi } from "@kira/wire/BotApi"
 import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import { libraryFrom, outputsKept } from "./BotLibrary.ts"
-import { usedBy } from "./BotUse.ts"
-import { feedBody, passedOn } from "./Checkfu.ts"
+import { passedOn } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
-import { standingAfter } from "./CodeRuns.ts"
 import { sentFile } from "./SentFiles.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf } from "./UploadedFiles.ts"
 import { PICTURES_CANT_WAIT, WAITED_ITS_TURN, WAITS_ON_A_YES } from "./CodeRoutes.ts"
-import { sendNext, sendOne } from "./CodeWaitingSend.ts"
+import { sendOne } from "./CodeWaitingSend.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
@@ -46,7 +44,7 @@ const PICTURES_CANT_WAIT_FOR_LIMIT =
 /**
  * What a chat with a bot that lives in Kira asks of its run on the host:
  *
- *   GET  /api/bots/chats/:id/feed        the chat's feed (server-sent events), after ?after=
+ *   (the chat's feed, GET /api/bots/chats/:id/feed, is carried by the server's Worker: FeedRoutes.ts)
  *   POST /api/bots/chats/:id/messages    { text, pictures? }: pictures as { mediaType, data } in base64
  *   POST /api/bots/chats/:id/files       a file's bytes, its name in x-file-name: the bot may read it
  *   GET  /api/bots/chats/:id/files       the files the bot left for its person
@@ -71,7 +69,7 @@ const PICTURES_CANT_WAIT_FOR_LIMIT =
  * board; its run is started by the server (see BotTending).
  */
 
-type Checkfu = Pick<
+export type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
 	| "follow"
 	| "message"
@@ -166,9 +164,6 @@ const ofAgent = (answer: (agent: string) => Answer) =>
 /** How long the host may take to stop a turn of a bot being retired. */
 const STOP_FOR = Duration.seconds(10)
 
-/** How old an event may be and still say how a chat's bot stands now. */
-const FRESH = 60_000
-
 const runOf = (chat: BotChat) =>
 	chat.run === null
 		? Effect.fail(new Answered({ status: 409, message: "The chat is still starting" }))
@@ -197,53 +192,6 @@ export const makeBotRoutes = (
 	/** The same, to read: a bot that is retired or gone says no more, and what it said stays. */
 	const readOf = (id: string) =>
 		Effect.flatMap(actorOf, (actor) => askBoard(() => board.hosted.readChat(id, actor)))
-
-	const feed = (id: string): Answer =>
-		Effect.gen(function* () {
-			const chat = yield* readOf(id)
-			if (chat.run === null) {
-				// nothing to follow yet: the screen asks again shortly
-				return HttpServerResponse.stream(Stream.empty, { contentType: "text/event-stream" })
-			}
-			const request = yield* HttpServerRequest
-			const after = Number(new URL(request.url, "http://kira").searchParams.get("after") ?? "0")
-			const run = chat.run
-			const items = checkfu.follow(chat.run, Number.isSafeInteger(after) ? after : 0).pipe(
-				// how its bot stands, kept as it is seen, so its row says it without opening the chat
-				Stream.tap((item) => {
-					const standing = item._tag === "Event" ? standingAfter(item.event) : undefined
-					if (item._tag !== "Event" || standing === undefined) {
-						return Effect.void
-					}
-					return Effect.flatMap(Clock.currentTimeMillis, (at) =>
-						!(Date.parse(item.event.at) >= at - FRESH)
-							? Effect.void
-							: Effect.andThen(
-									Effect.sync(() => board.hosted.stood(id, standing, at)),
-									// a turn that ended has its use counted; one at work is counted when it ends
-									Effect.andThen(
-										standing === "working" ? Effect.void : usedBy(checkfu, board, id, run),
-										// at rest, what waited for it goes, the oldest, once
-										Effect.andThen(
-											standing === "idle"
-												? Effect.ignore(sendNext(board, checkfu, id, run, at))
-												: Effect.void,
-											told,
-										),
-									),
-								),
-					)
-				}),
-			)
-			return HttpServerResponse.stream(
-				// a feed the host will not give says so in its last line, and the screen asks less often
-				feedBody("bots: the feed", id, items),
-				{
-					contentType: "text/event-stream",
-					headers: { "cache-control": "no-cache, no-transform" },
-				},
-			)
-		})
 
 	/** Keeps a message to send later: once its turn comes, or once the bot's limit is raised. */
 	const keepWaiting = (
@@ -709,7 +657,6 @@ export const makeBotRoutes = (
 		HttpRouter.add("GET", `${CHAT}/files/:file`, ofFile(download)),
 		HttpRouter.add("POST", `${CHAT}/asks/:ask`, ofAsk(answer)),
 		HttpRouter.add("POST", `${CHAT}/asks-dropped`, ofChat(dropAsks)),
-		HttpRouter.add("GET", `${CHAT}/feed`, ofChat(feed)),
 		HttpRouter.add("POST", `${CHAT}/messages`, ofChat(message)),
 		HttpRouter.add("POST", `${CHAT}/files`, ofChat(attach)),
 		HttpRouter.add(
