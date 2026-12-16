@@ -7,10 +7,12 @@ import { Effect, Schema } from "effect"
 import { UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { bundled, insideOf } from "../DocDownload.ts"
+import { markdownDoc } from "../DocImport.ts"
 import { saveFile } from "../Download.ts"
 import { TypedAhead } from "../doc/TypedAhead.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 import { ReadWebPage } from "./PageTitles.ts"
+import { failureText } from "./Selectors.ts"
 
 /** Every doc, without its text: the tree the sidebar draws. */
 export class Docs extends UiRpc.QueryService<Docs>()("kira/Docs", {
@@ -67,6 +69,63 @@ export class CreateDoc extends AppCommand.Service<CreateDoc>()("kira/CreateDoc",
 							ahead.drop(catcher)
 						}
 						return made
+					}),
+		),
+	)
+}
+
+/** What importing markdown files made: the docs' ids in the order of the files, and the files left out, with why. */
+export const Imported = Schema.Struct({
+	ids: Schema.Array(Schema.String),
+	failed: Schema.Array(Schema.Struct({ file: Schema.String, reason: Schema.String })),
+})
+
+/**
+ * Makes a doc of each markdown file, in the order given: the first heading its title, the rest its
+ * text (DocImport.ts). A file that can't be read, or that the board turns away, is named in the
+ * answer and the others go on. With `project`, the docs are that project's.
+ */
+export class ImportMarkdown extends AppCommand.Service<ImportMarkdown>()("kira/ImportMarkdown", {
+	args: {
+		files: Schema.Array(Schema.instanceOf(File)),
+		project: Schema.optional(Schema.String),
+	},
+	success: Imported,
+	invalidates: () => [Docs],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed, newId) =>
+				({ files, project }) =>
+					Effect.gen(function* () {
+						const ids: Array<string> = []
+						const failed: Array<{ file: string; reason: string }> = []
+						for (const file of files) {
+							const read = yield* Effect.tryPromise({
+								try: () => file.text(),
+								catch: () => "It couldn't be read.",
+							}).pipe(Effect.result)
+							if (read._tag === "Failure") {
+								failed.push({ file: file.name, reason: read.failure })
+								continue
+							}
+							const { title, text } = markdownDoc(file.name, read.success)
+							const id = yield* newId("doc")
+							const made = yield* UiRpc.wrap(
+								keyed((key) =>
+									client.DocCreate({
+										doc: { id, title, text, ...(project === undefined ? {} : { project }) },
+										key,
+									}),
+								),
+							).pipe(Effect.result)
+							if (made._tag === "Success") {
+								ids.push(made.success.id)
+							} else {
+								failed.push({ file: file.name, reason: failureText(made.failure) })
+							}
+						}
+						return { ids, failed }
 					}),
 		),
 	)
@@ -325,6 +384,7 @@ export const DocsData = together(
 	// the rest: commands
 	held(RereadDoc),
 	held(CreateDoc),
+	held(ImportMarkdown),
 	held(EditDoc),
 	held(ReadWebPage),
 	held(MoveDoc),
