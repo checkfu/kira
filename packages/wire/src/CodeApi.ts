@@ -43,6 +43,12 @@ export class CodeHostOlder extends Schema.TaggedError<
 	CodeHostOlder,
 	{ readonly brand: unique symbol }
 >()("CodeHostOlder", said, { httpApiStatus: 501 }) {}
+/** This workspace has no agent service: what is missing and what to set, as the server words it. */
+export class CodeNoHost extends Schema.TaggedError<CodeNoHost, { readonly brand: unique symbol }>()(
+	"CodeNoHost",
+	said,
+	{ httpApiStatus: 503 },
+) {}
 /** The agent service could not answer, and said why. */
 export class CodeHostFailed extends Schema.TaggedError<
 	CodeHostFailed,
@@ -64,6 +70,7 @@ export const CodeRefused = [
 	CodeBadInput,
 	CodeConflict,
 	CodeHostOlder,
+	CodeNoHost,
 	CodeHostFailed,
 	CodeFault,
 ] as const
