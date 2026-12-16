@@ -225,6 +225,8 @@ export const EditorProps = /* @__PURE__ */ Schema.Struct({
 			Schema.Struct({ id: Schema.String, range: Range, color: Schema.String, name: Schema.String }),
 		),
 	),
+	/** the places the doc's find bar found: marked, the current one (the bar's n of m) in another color */
+	found: Schema.optional(Schema.Array(Schema.Struct({ range: Range, current: Schema.Boolean }))),
 	/** the discussion that is open now: its highlight is stronger */
 	activeComment: Schema.optional(Schema.NullOr(Schema.String)),
 	/** block menu keys picked lately (newest first), shown as "Recent" in the `/` menu */

@@ -78,6 +78,7 @@ export const typing = (
 				]),
 				placed: 0,
 				placing: false,
+				find: { open: false, query: "", at: 0 },
 				mentionQuery: "",
 				pasted: null,
 				uploads: [],

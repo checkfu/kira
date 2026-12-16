@@ -2369,6 +2369,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 									active: c.id === p.activeComment,
 								})),
 								...(p.carets === undefined ? {} : { carets: p.carets }),
+								...(p.found === undefined ? {} : { found: p.found }),
 								bubblesId: ids.bubbles,
 								databasesId: ids.databases,
 								cellMenuId: ids.cellMenu,
