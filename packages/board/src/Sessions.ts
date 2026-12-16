@@ -102,14 +102,14 @@ export type Session = typeof Session.Type
 const SessionRow = Schema.Struct({ ...Session.fields, day: Schema.Int, reviewed: Schema.Int })
 
 /** How one line of an undo ended, or would. */
-export const UndoLine = Schema.Struct({
+const UndoLine = Schema.Struct({
 	seq: Schema.Int,
 	/** reverted: put back. conflict: the field has changed since. cannot: nothing can put it back. */
 	outcome: Schema.Literals(["reverted", "conflict", "cannot"]),
 	/** Why not, in the board's words; null when reverted. */
 	why: Schema.NullOr(Schema.String),
 })
-export type UndoLine = typeof UndoLine.Type
+type UndoLine = typeof UndoLine.Type
 
 /** An undo of many changes: how many were put back, how many left, and each line's end. */
 export const UndoRun = Schema.Struct({

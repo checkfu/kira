@@ -57,7 +57,7 @@ export const SaveBoard = AppCommand.make(
 )
 
 /** What a file's text holds for a board: its shapes, and what is said of them. */
-export const openedFrom = (text: string) => {
+const openedFrom = (text: string) => {
 	const read = readBoard(text)
 	return read === null
 		? null

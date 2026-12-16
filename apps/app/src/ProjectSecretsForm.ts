@@ -13,7 +13,7 @@ import { linesOf } from "./ProjectCloudForm.ts"
 // service's own, so what is accepted here the service keeps.
 
 /** A token or a value, checked: its limits are said, its characters never. */
-export type ValueFrom =
+type ValueFrom =
 	| { readonly _tag: "Valid"; readonly value: string }
 	| { readonly _tag: "Invalid"; readonly why: string }
 
@@ -29,7 +29,7 @@ export const valueFrom = (typed: string): ValueFrom => {
 }
 
 /** A secret, ready to send: the name, the value, and the hosts it may be sent to. */
-export type SecretFrom =
+type SecretFrom =
 	| {
 			readonly _tag: "Valid"
 			readonly name: string

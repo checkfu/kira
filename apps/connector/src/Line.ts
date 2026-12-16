@@ -179,10 +179,10 @@ const notOpened = ({ reason }: Socket.SocketError): KiraError => {
 }
 
 /** How long Kira is given to take the line. */
-export const OPEN_WAIT = "10 seconds"
+const OPEN_WAIT = "10 seconds"
 /** How often a line is tried, and how long its answer may take. */
 export const PING_EVERY = "30 seconds"
-export const PONG_WAIT = "20 seconds"
+const PONG_WAIT = "20 seconds"
 
 /**
  * Settles once Kira no longer answers: a computer that slept or changed networks is told nothing of

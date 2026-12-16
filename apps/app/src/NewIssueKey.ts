@@ -128,7 +128,7 @@ const NewIssueKeyMessage = UiSchema.TaggedEnum({
  * The pages that are an issue list: there the list's own New issue takes C, so the row it files
  * is marked where it lands (IssuesPage `fresh`), as its button's is.
  */
-export const LISTS_TAKE_C: ReadonlySet<(typeof AppRoute.Type)["_tag"]> = new Set([
+const LISTS_TAKE_C: ReadonlySet<(typeof AppRoute.Type)["_tag"]> = new Set([
 	"Issues",
 	"MyIssues",
 	"Triage",

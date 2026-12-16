@@ -275,7 +275,7 @@ const rowOf = (
 
 /** The row a held command has in the list: no notice has such an id, which is a number. */
 const APPROVAL_ROW = "approval:"
-export const approvalRow = (id: string) => `${APPROVAL_ROW}${id}`
+const approvalRow = (id: string) => `${APPROVAL_ROW}${id}`
 
 /** The row of what is open beside the list, by the list's own ids. */
 export const openRow = (open: InboxOpen): string | null =>

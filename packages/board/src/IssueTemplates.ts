@@ -14,14 +14,14 @@ export const TEMPLATES_A_WORKSPACE = 30
  * What a template fills in on a new issue: any of its fields, as an issue is filed with them. The
  * title is the one a new issue starts with (a person finishes it), and may be left out.
  */
-export const TemplateFields = Schema.Struct({
+const TemplateFields = Schema.Struct({
 	...NewIssue.mapFields(
 		({ id: _id, title: _title, parent: _parent, due: _due, ...fields }) => fields,
 	).fields,
 	/** not trimmed: a start such as "Bug: " is finished by whoever files it */
 	title: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
 })
-export type TemplateFields = typeof TemplateFields.Type
+type TemplateFields = typeof TemplateFields.Type
 
 /** A template as it is read: its name, its fields, and who made it and when. */
 export const IssueTemplate = Schema.Struct({

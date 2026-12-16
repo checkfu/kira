@@ -20,7 +20,7 @@ import type { Actor } from "./Values.ts"
 const DAY = 86_400_000
 
 /** When the next one is filed. */
-export const RepeatWhen = Schema.Union([
+const RepeatWhen = Schema.Union([
 	/** On a schedule; `apart` leaves out a slot sooner than that many days after the last one filed. */
 	Schema.TaggedStruct("Scheduled", {
 		cron: Schema.String.check(Schema.isMaxLength(100)),
@@ -30,7 +30,7 @@ export const RepeatWhen = Schema.Union([
 	/** When the last one is done. */
 	Schema.TaggedStruct("WhenDone", { timezone: Schema.String.check(Schema.isMaxLength(64)) }),
 ])
-export type RepeatWhen = typeof RepeatWhen.Type
+type RepeatWhen = typeof RepeatWhen.Type
 
 export const Repeat = Schema.Struct({
 	when: RepeatWhen,
@@ -55,7 +55,7 @@ export type Repeating = typeof Repeating.Type
 const FILE = "file_it_again"
 
 /** A repeat as the automation that does it. */
-export const repeatDefinition = (
+const repeatDefinition = (
 	repeat: Repeat,
 	issue: Issue,
 	labels: ReadonlyArray<string>,

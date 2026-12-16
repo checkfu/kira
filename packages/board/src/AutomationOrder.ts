@@ -5,7 +5,7 @@ import type { Definition, Step } from "./Automations.ts"
 // for the page that lists them and for the words that name one, so both say the same number.
 
 /** One step where the reading puts it: how far in, and the path that leads to it. */
-export interface PlacedStep {
+interface PlacedStep {
 	readonly name: string
 	readonly step: Step
 	/** 0 on the main path; one more for each branch, loop or path it sits in */

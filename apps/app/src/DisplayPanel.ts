@@ -18,7 +18,7 @@ import { roundButton } from "./ListToolbar.ts"
 // pressed on or off. A dot on the button says the list is not shown the way it starts.
 
 /** A property a row can show, by the column that draws it. */
-export interface DisplayProperty {
+interface DisplayProperty {
 	readonly key: string
 	readonly label: string
 }
@@ -52,7 +52,7 @@ const DisplayPanelMessage = UiSchema.TaggedEnum({
 })
 
 /** What the panel asks the list to change. */
-export const DisplayPanelEvents = UiSchema.TaggedEnum({
+const DisplayPanelEvents = UiSchema.TaggedEnum({
 	ChoseDisplay: {
 		choice: Schema.Literals(["layout", "grouping", "subGrouping", "ordering"]),
 		value: Schema.String,

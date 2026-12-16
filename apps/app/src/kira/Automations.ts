@@ -588,11 +588,11 @@ export const hookAddress = (door: string | null, app: string, path: string): str
  * sign-in stands in front of the app; null, the app's own address is given: it takes the same path,
  * for whoever has opened a way past sign-in themselves. An email's is the workspace's own with a secret in it.
  */
-export const AddressFor = Schema.Union([
+const AddressFor = Schema.Union([
 	Schema.TaggedStruct("Webhook", { door: Schema.NullOr(Schema.String) }),
 	Schema.TaggedStruct("Email", { address: Schema.String }),
 ])
-export type AddressFor = typeof AddressFor.Type
+type AddressFor = typeof AddressFor.Type
 
 /**
  * A new webhook or email address for an automation: the whole address, answered only this once; null when

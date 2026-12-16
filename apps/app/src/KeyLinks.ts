@@ -75,7 +75,7 @@ export const withKeyLinks = <M>(h: Html.H<M>, text: string, prefix: string) =>
 	)
 
 /** A run of text: words, or a link with what it shows and where it goes. */
-export type LinkRun =
+type LinkRun =
 	| { readonly _tag: "Words"; readonly text: string }
 	| {
 			readonly _tag: "Link"
@@ -120,7 +120,7 @@ export const linkRuns = (text: string): ReadonlyArray<LinkRun> => {
  * opens here and not in a new tab. Any other address is left as it is; so is what the server answers
  * itself, such as a file, which is no page.
  */
-export const hereAs = (address: string, origin: string): string =>
+const hereAs = (address: string, origin: string): string =>
 	origin !== "" && address.startsWith(`${origin}/`) && !address.startsWith(`${origin}/api/`)
 		? address.slice(origin.length)
 		: address

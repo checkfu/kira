@@ -41,7 +41,7 @@ const styles = stylex.create({
 })
 
 /** A name no view here has: "Board", then "Board 2". */
-export const freshName = (views: ReadonlyArray<TableView>, name: string): string => {
+const freshName = (views: ReadonlyArray<TableView>, name: string): string => {
 	const taken = new Set(views.map(viewName))
 	let n = 2
 	if (!taken.has(name)) {

@@ -21,7 +21,7 @@ type Kind = "text" | "number" | "time"
 /** The lake's views, each its columns by kind. */
 type Lake = Readonly<Record<string, Readonly<Record<string, Kind>>>>
 
-export const LAKE = {
+const LAKE = {
 	lake_issues: {
 		status: "text",
 		priority: "text",

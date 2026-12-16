@@ -124,7 +124,7 @@ const VERSIONS = "design-versions"
  * What makes a version, said on its button: the board keeps the design whole after each edit a
  * person makes, and after each turn of a bot's edits.
  */
-export const VERSIONS_SAY =
+const VERSIONS_SAY =
 	"Each change a person makes saves the design as a version, and so does each turn of a bot's changes; bring any of them back from here."
 
 /** The side's own styles; the page borrows a row's for its zoom label. */
@@ -293,7 +293,7 @@ interface SidePanelTo<M> {
 
 /** What the side can show, as its tabs name it. */
 export const SIDE_TABS = ["design", "theme"] as const
-export type SideTab = (typeof SIDE_TABS)[number]
+type SideTab = (typeof SIDE_TABS)[number]
 
 export const SidePanel = <M, R = never>(
 	h: Html.H<M>,

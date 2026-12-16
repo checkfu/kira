@@ -7,7 +7,7 @@ import { HtmlFiles } from "effect/ui/html"
 // JPEG, so one from a phone's camera goes as it is picked.
 
 /** What one message takes: the server checks it again. */
-export const PICTURES_MOST = 8
+const PICTURES_MOST = 8
 const BYTES_MOST = 1_400_000
 /** A picture's longest side once drawn smaller: what a model reads at full detail. */
 const SIDE_MOST = 1568

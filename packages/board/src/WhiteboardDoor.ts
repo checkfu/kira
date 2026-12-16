@@ -15,7 +15,7 @@ import type { Shape } from "./Whiteboards.ts"
  */
 
 /** The kinds an agent draws. */
-export const DOOR_KINDS = [
+const DOOR_KINDS = [
 	"rect",
 	"ellipse",
 	"diamond",
@@ -25,8 +25,8 @@ export const DOOR_KINDS = [
 	"arrow",
 	"frame",
 ] as const
-export const DoorKind = Schema.Literals(DOOR_KINDS)
-export type DoorKind = typeof DoorKind.Type
+const DoorKind = Schema.Literals(DOOR_KINDS)
+type DoorKind = typeof DoorKind.Type
 
 /**
  * The size a person's single click on the whiteboard gives a new shape of each kind placed by a
@@ -360,7 +360,7 @@ const startsWith = (id: string, kind: DoorKind): Shape => {
 }
 
 /** A shape an agent drew, as the whiteboard keeps it. */
-export const shapeFromDoor = (id: string, drawn: DoorShape): Shape => {
+const shapeFromDoor = (id: string, drawn: DoorShape): Shape => {
 	const { id: _, kind, into, ...set } = drawn
 	const start = startsWith(id, kind)
 	return {
@@ -441,7 +441,7 @@ const wordless = (kind: string) =>
 	)
 
 /** How a label is written: what an agent's change names, and all of it with what was there. */
-export interface LabelHand {
+interface LabelHand {
 	readonly hand: Hand | undefined
 	readonly font: Shape
 }

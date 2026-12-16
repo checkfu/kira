@@ -16,12 +16,12 @@ export const EmojiMark = Schema.String.check(
 )
 
 /** An emoji on a message, and the members who put it there, the first first. */
-export const EmojiOn = Schema.Struct({
+const EmojiOn = Schema.Struct({
 	message: Schema.String,
 	emoji: EmojiMark,
 	members: Schema.Array(Schema.String),
 })
-export type EmojiOn = typeof EmojiOn.Type
+type EmojiOn = typeof EmojiOn.Type
 
 const Row = Schema.Struct({ message: Schema.String, emoji: Schema.String, member: Schema.String })
 

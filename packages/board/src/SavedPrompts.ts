@@ -39,7 +39,7 @@ export const PromptsText = Schema.String.check(
  * What a project's field holds. Unreadable: something is stored there that this build can't read.
  * It shows as none and is left as it is: nobody is offered to add to it, which would replace it.
  */
-export type PromptsHeld =
+type PromptsHeld =
 	| { readonly _tag: "Held"; readonly prompts: ReadonlyArray<SavedPrompt> }
 	| { readonly _tag: "Unreadable" }
 

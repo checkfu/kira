@@ -444,14 +444,14 @@ export const StartAfter = Schema.Struct({
 export type StartAfter = typeof StartAfter.Type
 
 /** What is said of a pull request to start from: the host may not say whether it is from a fork. */
-export const FORK_WORDS =
+const FORK_WORDS =
 	"If this pull request is from a fork, or Kira can't tell, it is someone else's code: the session reads it with none of the project's secrets and none of its repository access."
 
 const pullTyped = (typed: string) =>
 	startFromOf(typed)._tag === "From" && typed.trim().startsWith("#")
 
 /** The label of the field that says where a session starts from. */
-export const START_FROM_LABEL = "Start from a branch or a pull request"
+const START_FROM_LABEL = "Start from a branch or a pull request"
 
 /** What a session does with what is asked: the work, a plan first, or an answer and no work. One of them. */
 const Way = Schema.Literals(["work", "plan", "answer"])
@@ -475,7 +475,7 @@ export const ASKS = {
 } as const
 
 /** What the control that holds these is called aloud, before what stands. */
-export const HOW_LABEL = "How it works"
+const HOW_LABEL = "How it works"
 
 /** What stands, on the control: never silent about a session that will not ask. */
 const howWords = (way: Way, asks: boolean): string => {

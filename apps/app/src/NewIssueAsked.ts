@@ -8,7 +8,7 @@ import type { AsksShape } from "./PageAsks.ts"
 // the page, so Search asks here (PageAsks) and whichever of them the page has hears it.
 
 /** Where asks for a new issue go, and who hears them: one for the whole app. */
-export const NewIssueAsks: Context.Reference<AsksShape> = Context.Reference<AsksShape>(
+const NewIssueAsks: Context.Reference<AsksShape> = Context.Reference<AsksShape>(
 	"kira/NewIssueAsks",
 	{ defaultValue: makeAsks },
 )

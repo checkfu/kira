@@ -28,8 +28,7 @@ export const KINDS = [
 export type Kind = (typeof KINDS)[number]
 
 /** Whether this version can draw a kind; an item of an unknown kind is still kept. */
-export const isKnownKind = (kind: string): kind is Kind =>
-	(KINDS as ReadonlyArray<string>).includes(kind)
+const isKnownKind = (kind: string): kind is Kind => (KINDS as ReadonlyArray<string>).includes(kind)
 
 export const SLOTS = ["place", "content", "deleted", "gap"] as const
 export type Slot = (typeof SLOTS)[number]
@@ -843,7 +842,7 @@ export type Edit =
 	| { readonly _tag: "Move"; readonly block: string; readonly after: string | null }
 
 /** Why a batch was not applied: which edit, and the block it could not be made on. */
-export interface EditRefused {
+interface EditRefused {
 	readonly tag: "NotFound" | "Changed" | "BadInput"
 	readonly edit: number
 	readonly block: string | null

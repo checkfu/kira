@@ -270,7 +270,7 @@ export const runFailed = (
  * no step said "The run failed before a step finished." over its steps' "Failed at Ask a bot."
  * Kira's own reason, which has no raw line, stands as it is.
  */
-export const runFailedWithSteps = (
+const runFailedWithSteps = (
 	failed: RunFailed | null,
 	steps: ReadonlyArray<TraceStep> | undefined,
 ): RunFailed | null => {
@@ -321,10 +321,10 @@ export const beganAt = clockTime
  * the step over or waited for its answer. A wrong time beside "Bot session" is worse than none.
  * Every other kind of step is timed as it ran.
  */
-export const untimed = (step: TraceStep): boolean => step.kind === "agent"
+const untimed = (step: TraceStep): boolean => step.kind === "agent"
 
 /** What a step cost: most cost under a cent, which "$0.00" would say cost nothing. */
-export const stepCost = (micros: number): string =>
+const stepCost = (micros: number): string =>
 	micros < 10_000 ? "under $0.01" : `$${(micros / 1_000_000).toFixed(2)}`
 
 /**

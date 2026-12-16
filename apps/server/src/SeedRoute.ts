@@ -18,7 +18,7 @@ export const SEED_PATH = "/api/seed"
 export const SEED_KEY = "seed/backup.json"
 
 /** What seeding needs of the bucket: to read the backup left there, and to delete it. */
-export interface SeedBucket<E, R> {
+interface SeedBucket<E, R> {
 	readonly get: (
 		key: string,
 	) => Effect.Effect<{ readonly text: () => Effect.Effect<string, E, R> } | null, E, R>

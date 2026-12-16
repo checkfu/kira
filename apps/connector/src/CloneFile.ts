@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect"
 import { constants } from "node:fs"
 import { copyFile } from "node:fs/promises"
 
-export class CloneError extends Data.TaggedError("CloneError")<{ readonly path: string }> {}
+class CloneError extends Data.TaggedError("CloneError")<{ readonly path: string }> {}
 
 /**
  * Copies one file, as a clone where the file system can make one (copy-on-write) and as a plain

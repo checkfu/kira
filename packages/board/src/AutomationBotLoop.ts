@@ -11,7 +11,7 @@ type Loop = Extract<Step, { readonly kind: "loop" }>
 type BotStep = Extract<Step, { readonly kind: "agent" }>
 
 /** The most items a loop with a bot's step takes: the agent service goes back at most ten times. */
-export const BOT_LOOP_MOST = 10
+const BOT_LOOP_MOST = 10
 
 /** The steps that go round beside a loop, by what is put after its name. */
 export const ITEM = "__item"

@@ -51,7 +51,7 @@ import { notRead, part } from "./parts.ts"
 // one opened is read whole, changed, put away, and each of its changes undone. A bot's page has a
 // switch for each. What a bot wrote is a draft: no bot is given it until a person saves it here.
 
-export const SKILLS_LEDE =
+const SKILLS_LEDE =
 	"How a job is done, written once for any bot. Turn one on from a bot's page, and it reads it when the job comes up. Anyone here can write and change one."
 /** What a draft says before it is saved. */
 export const draftWords = (by: string, source: string | null) =>

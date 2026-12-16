@@ -14,9 +14,9 @@ import type { Actor } from "./Values.ts"
 // so deleting and undoing are one flag on one row.
 
 /** MILESTONE_NAME_MOST: the longest a milestone's name may be. */
-export const MILESTONE_NAME_MOST = 80
+const MILESTONE_NAME_MOST = 80
 /** MILESTONES_A_PROJECT: the most live milestones one project keeps. */
-export const MILESTONES_A_PROJECT = 50
+const MILESTONES_A_PROJECT = 50
 
 export const MilestoneName = Schema.String.check(
 	Schema.isTrimmed(),
@@ -27,7 +27,7 @@ export const MilestoneName = Schema.String.check(
 /** The place text of a milestone: one that sorts, as `placeBetween` makes it. */
 const Position = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 
-export const MilestoneFields = {
+const MilestoneFields = {
 	name: MilestoneName,
 	/** The day it is meant to be done by, as a project's target is kept, or null. */
 	target: Schema.NullOr(Day),

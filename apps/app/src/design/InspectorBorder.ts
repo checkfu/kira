@@ -27,11 +27,11 @@ export const borderProps = (side: BorderSide, part: Part): ReadonlyArray<string>
 /** What "+" gives a side that has no border. */
 const FIRST = { width: "1px", style: "solid", color: "#d4d4d8" } as const
 
-export const firstBorder = (side: BorderSide) =>
+const firstBorder = (side: BorderSide) =>
 	PARTS.flatMap((part) => borderProps(side, part).map((prop) => [prop, FIRST[part]] as const))
 
 /** A border taken off these sides. */
-export const withoutBorder = (sides: ReadonlyArray<BorderSide>) =>
+const withoutBorder = (sides: ReadonlyArray<BorderSide>) =>
 	sides.flatMap((side) =>
 		PARTS.flatMap((part) => borderProps(side, part).map((prop) => [prop, ""] as const)),
 	)

@@ -13,11 +13,6 @@ import { onScreen } from "./Callers.ts"
 // feed itself: a long stream held open then holds up nothing here, and the workspace is woken only
 // for these calls. It never holds the feed.
 
-/** What the Worker needs to follow a feed: the run to follow, or none when there is nothing to. */
-export interface FeedOpened {
-	readonly run: string | null
-}
-
 /**
  * Whether this member may follow a session's feed: nothing in a workspace is private between its
  * members, but the caller must be one. Nothing to follow when it has no run yet, or its run went

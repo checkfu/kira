@@ -26,7 +26,7 @@ export const RefusalNoted = Schema.Struct({
 export type RefusalNoted = typeof RefusalNoted.Type
 
 /** Who a refused command came from, as far as it was known. */
-export interface RefusedCaller {
+interface RefusedCaller {
 	readonly by: string | null
 	readonly kind: typeof Kind.Type | null
 	readonly for: string | null

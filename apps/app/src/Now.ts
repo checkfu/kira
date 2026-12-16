@@ -15,7 +15,7 @@ const EVERY = "20 seconds"
 const NowValue = Schema.NullOr(Schema.Int)
 
 /** The identity screens read the time by, without importing the provider. */
-export const NowKey = Component.sharedKey({ name: "Now", schema: NowValue })
+const NowKey = Component.sharedKey({ name: "Now", schema: NowValue })
 
 /** The `reads` entry for the shell's clock: `reads: { now: nowSource }`. */
 export const nowSource = { provider: NowKey, optional: true } as const

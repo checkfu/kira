@@ -123,7 +123,7 @@ const styles = stylex.create({
 })
 
 /** What a person is told of what a connected app may do, before they choose one. */
-export const APP_WRITES_NOTE =
+const APP_WRITES_NOTE =
 	"What an app can do is read from the app itself once it is connected, and each tool then says whether it only reads. A tool that sends, posts, changes or deletes asks you first, until you let it run."
 
 /** What an app that signs in with an account asks of the person: nothing but a sign-in at its own page. */

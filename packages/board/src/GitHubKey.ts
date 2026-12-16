@@ -4,7 +4,7 @@
 // import runs.
 
 /** The most repositories one import reads. */
-export const MOST_REPOS = 20
+const MOST_REPOS = 20
 
 /** A repository as the import screen names it: owner/name. */
 const REPO = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/u

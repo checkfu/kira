@@ -139,7 +139,7 @@ const OF_A_NEW_LABEL = "new-label"
 /** How long a new label's answer waits for the labels to be read again, at most. */
 const READ_BACK = "5 seconds"
 
-export const IssuePageMessage = UiSchema.TaggedEnum({
+const IssuePageMessage = UiSchema.TaggedEnum({
 	/** Escape, and where focus was: `escapeDoes` says whether it goes back, lets go of the focus, or waits */
 	PressedEscape: { focus: EscapeFocus },
 	/** a move out of Triage: into the backlog, declined (canceled), or a duplicate of another issue */

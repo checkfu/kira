@@ -341,7 +341,7 @@ const unnamed = (field: string): FieldWords =>
 	kept(field, field.replaceAll(/[._]+/gu, " ").trim() || "Field", TEXT)
 
 /** A field a condition names, in words, and whether it is asked of the record before the change. */
-export interface FieldAsked {
+interface FieldAsked {
 	readonly words: FieldWords
 	readonly before: boolean
 }
@@ -453,7 +453,7 @@ const plainWords = (value: ConditionValue): string =>
 				: `"${value}"`
 
 /** One value of a field, as a person reads it: "Urgent", "Ada", "Dec 31, 2026". */
-export const fieldValueWords = (holds: Holds, value: ConditionValue, nameOf: NameOf): string => {
+const fieldValueWords = (holds: Holds, value: ConditionValue, nameOf: NameOf): string => {
 	switch (holds._tag) {
 		case "Choice":
 			return Object.entries(holds.words).find(([each]) => each === value)?.[1] ?? plainWords(value)

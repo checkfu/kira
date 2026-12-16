@@ -29,7 +29,7 @@ const FilesOnMessage = UiSchema.TaggedEnum({
 })
 
 /** What the page hears: files were stored and attached, so a description can name a picture. */
-export const FilesOnEvents = UiSchema.TaggedEnum({
+const FilesOnEvents = UiSchema.TaggedEnum({
 	/** files were taken and are going up: a page can say so where they will go */
 	Adding: {
 		request: Schema.String,

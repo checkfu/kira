@@ -20,7 +20,7 @@ export interface MenuItem {
  * One of these holds: the one `checked`. Its label is the heading over them, which the menu they
  * are in leaves out when it goes by the same words.
  */
-export interface OneOf {
+interface OneOf {
 	readonly label: string
 	readonly oneOf: ReadonlyArray<MenuItem>
 }

@@ -60,7 +60,7 @@ export class BotChats extends UiRpc.QueryService<BotChats>()("kira/BotChats", {
  * does. The page of a shared bot reads it through the second, so a command that left it out
  * changed the bot for everyone and showed it to a teammate only after a reload.
  */
-export const MADE_BOTS = [HostedBots, HostedBotsShared] as const
+const MADE_BOTS = [HostedBots, HostedBotsShared] as const
 
 /** All the caller's chats, with every bot of theirs, newest first. */
 export class BotChatsMine extends UiRpc.QueryService<BotChatsMine>()("kira/BotChatsMine", {

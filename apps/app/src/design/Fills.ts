@@ -45,7 +45,7 @@ export const FILL_PROPS = [
 	"background-repeat",
 ] as const
 /** Those a text's are: its color, and the cut to its letters. */
-export const TEXT_FILL_PROPS = [...FILL_PROPS, "color", "background-clip"] as const
+const TEXT_FILL_PROPS = [...FILL_PROPS, "color", "background-clip"] as const
 
 export const solid = (color: string): Fill => ({
 	paint: { _tag: "Solid", color },
@@ -295,7 +295,7 @@ export const carried = <A>(list: ReadonlyArray<A>, from: number, to: number): Re
 
 /** The kinds a fill can be turned into; a picture is added as one. */
 export const FILL_KINDS = ["Solid", "Linear", "Radial", "Circle", "Conic"] as const
-export type FillKind = (typeof FILL_KINDS)[number]
+type FillKind = (typeof FILL_KINDS)[number]
 
 /** Which of them a paint is; undefined for a picture and for CSS. */
 export const fillKindOf = (paint: Paint): FillKind | undefined =>

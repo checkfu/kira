@@ -10,7 +10,7 @@ import { Board, Host } from "./Services.ts"
 import type { Clock } from "./Scheduler.ts"
 
 /** How many sessions' limits one ring tells the host. */
-export const LIMITS_A_RING = 20
+const LIMITS_A_RING = 20
 /** How long until a limit the host did not take is told again: after the first failure; each next waits twice as long. */
 export const LIMIT_AGAIN_AFTER = 60_000
 

@@ -46,7 +46,7 @@ export const pageMoved = (
 export const sideOf = (where: Where): "above" | "below" => (where === "after" ? "above" : "below")
 
 /** A page's copy, and the changes that add it. */
-export interface PageCopy {
+interface PageCopy {
 	readonly page: string
 	readonly changes: ReadonlyArray<Change>
 }

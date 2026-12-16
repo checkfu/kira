@@ -20,7 +20,7 @@ const NONE = ":none"
 const NOT = ":not"
 
 /** The fields, in the order the menu offers them. */
-export const PROJECT_FILTER_FIELDS = ["status", "priority", "lead", "name"] as const
+const PROJECT_FILTER_FIELDS = ["status", "priority", "lead", "name"] as const
 export const ProjectFilterField = Schema.Literals(PROJECT_FILTER_FIELDS)
 export type ProjectFilterField = typeof ProjectFilterField.Type
 
@@ -184,7 +184,7 @@ const valueLabel = (field: Property, value: string) =>
 		? (field.empty ?? "None")
 		: (field.options?.find((option) => option.value === value)?.label ?? value)
 
-export interface ProjectFilterData {
+interface ProjectFilterData {
 	readonly chosen: ProjectChosen
 	readonly people: ReadonlyArray<Person>
 }

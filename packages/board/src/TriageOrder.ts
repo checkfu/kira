@@ -19,11 +19,11 @@ export const RULES_MOST = 50
 const RuleList = Schema.Array(RulePlace).check(Schema.isMaxLength(RULES_MOST))
 
 /** Who takes turns at Triage, a week each, in this order; the first one's week is the one of `from`. */
-export const Rota = Schema.Struct({
+const Rota = Schema.Struct({
 	people: Schema.Array(Email).check(Schema.isMaxLength(50)),
 	from: Schema.Int,
 })
-export type Rota = typeof Rota.Type
+type Rota = typeof Rota.Type
 
 const RULES = "triage_rules"
 const ROTA = "triage_rota"

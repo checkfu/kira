@@ -58,7 +58,7 @@ export const linesOf = (text: string): ReadonlyArray<string> => [
 ]
 
 /** A form's value, or what is wrong with it. */
-export type CloudFrom =
+type CloudFrom =
 	| { readonly _tag: "Valid"; readonly cloud: CloudEnvironment }
 	| { readonly _tag: "Invalid"; readonly why: string }
 

@@ -155,7 +155,7 @@ const cut = (words: string, most: number) =>
 	words.length > most ? `${words.slice(0, most - 1).trimEnd()}…` : words
 
 /** The cron line for a time ("09:30") on some days. */
-export const cronOf = (time: string, days: string) => {
+const cronOf = (time: string, days: string) => {
 	const [hour = "9", minute = "0"] = time.split(":")
 	return `${Number(minute)} ${Number(hour)} * * ${days}`
 }

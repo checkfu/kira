@@ -32,13 +32,13 @@ import type { Actor } from "./Values.ts"
  */
 
 /** A channel's name, shown as "# name". */
-export const ChannelTitle = Schema.String.check(
+const ChannelTitle = Schema.String.check(
 	Schema.isTrimmed(),
 	Schema.isMinLength(1),
 	Schema.isMaxLength(80),
 )
 
-export const ChannelFields = {
+const ChannelFields = {
 	title: ChannelTitle,
 	description: Description,
 	/** The project it is about, if any: it shows on that project's page. */

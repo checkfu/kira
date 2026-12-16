@@ -159,7 +159,7 @@ export const shelfShown = (set: Shelf | null, holdsCurrent: boolean): Shelf =>
 	set ?? (holdsCurrent ? OPEN : SHUT)
 
 /** A row of a shelf: a page, with what stands where a row has its icon. */
-export interface ShelfRow<M, R = never> {
+interface ShelfRow<M, R = never> {
 	readonly id: string
 	readonly title: string
 	readonly href: string

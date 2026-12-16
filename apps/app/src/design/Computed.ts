@@ -4,7 +4,7 @@
 // is left out: a greyed "none" or "normal" says nothing.
 
 /** The properties the inspector shows that are worth reading as drawn. */
-export const COMPUTED_PROPS = [
+const COMPUTED_PROPS = [
 	"width",
 	"height",
 	"min-width",

@@ -145,7 +145,7 @@ export const PageAct = Schema.Union([
 export type PageAct = typeof PageAct.Type
 
 /** Where asks go, and who hears them: one for the whole app. */
-export interface PageActAsksShape {
+interface PageActAsksShape {
 	readonly ask: (act: PageAct) => void
 	readonly listen: (listener: (act: PageAct) => void) => () => void
 }
@@ -167,7 +167,7 @@ const makeAsks = (): PageActAsksShape => {
 	}
 }
 
-export const PageActAsks: Context.Reference<PageActAsksShape> = Context.Reference<PageActAsksShape>(
+const PageActAsks: Context.Reference<PageActAsksShape> = Context.Reference<PageActAsksShape>(
 	"kira/PageActAsks",
 	{ defaultValue: makeAsks },
 )

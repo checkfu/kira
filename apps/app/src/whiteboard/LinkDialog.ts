@@ -106,5 +106,3 @@ export const LinkDialog = Html.component({
 		})
 	},
 })
-
-export { LinkEvents }

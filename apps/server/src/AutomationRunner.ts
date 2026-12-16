@@ -67,7 +67,7 @@ const NEEDS = "its bot needs something it couldn't get by itself."
  * that ran out of steps with no end step: how the last of them ended says how the run did. SEEN on a
  * real deployment: a run whose every step was done was called stopped.
  */
-export const endedHowOf = ({
+const endedHowOf = ({
 	status,
 	steps,
 }: Pick<CheckfuRun, "status" | "steps">): EndedHow | undefined => {
@@ -161,7 +161,7 @@ export const whyOf = (run: CheckfuRun): string | undefined => {
 }
 
 /** How the reason a retry could not go on from the run it retries begins. */
-export const CANT_GO_ON = "It can't go on from where it failed: "
+const CANT_GO_ON = "It can't go on from where it failed: "
 
 /** A graph the host cannot run, in a sentence: what is wrong, step by step. */
 const problemsWords = (

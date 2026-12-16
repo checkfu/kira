@@ -58,7 +58,7 @@ export const resizeFrame = (channel: number, cols: number, rows: number): Uint8A
 export const closeFrame = (channel: number): Uint8Array =>
 	encodeFrame({ channel, kind: Kind.Close, payload: new Uint8Array(0) })
 
-export type Decoded =
+type Decoded =
 	| { readonly _tag: "frames"; readonly frames: ReadonlyArray<Frame> }
 	| { readonly _tag: "oversized"; readonly length: number }
 

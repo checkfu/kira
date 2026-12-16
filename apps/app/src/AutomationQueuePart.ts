@@ -47,7 +47,7 @@ const styles = stylex.create({
 type Choice = readonly [value: string, words: string]
 
 /** Who and what a filter may name. */
-export interface QueueChoices {
+interface QueueChoices {
 	readonly people: ReadonlyArray<{ readonly id: string; readonly name: string }>
 	readonly projects: ReadonlyArray<{
 		readonly id: string

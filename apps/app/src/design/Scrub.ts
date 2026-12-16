@@ -2,7 +2,7 @@ import { Effect, Queue, Stream } from "effect"
 import { Mount } from "effect/ui"
 
 /** A number being dragged: as CSS, while dragged (`live`) and once let go. */
-export interface Scrubbed {
+interface Scrubbed {
 	readonly value: string
 	readonly live: boolean
 }

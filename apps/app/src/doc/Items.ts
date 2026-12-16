@@ -57,7 +57,7 @@ export const merged = (
 }
 
 /** The blocks one item draws as. The first carries the item's id; an item that reads as more than one block numbers the rest. */
-export const blocksOfItem = (item: Told): ReadonlyArray<Block> => {
+const blocksOfItem = (item: Told): ReadonlyArray<Block> => {
 	let made = 0
 	const blocks = readMentions(
 		fromMarkdown(item.content, () => {

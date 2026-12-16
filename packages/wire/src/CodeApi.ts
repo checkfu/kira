@@ -81,7 +81,7 @@ export const listOf = <S extends Schema.Top>(item: S) =>
 	Schema.Array(item).pipe(Schema.withDecodingDefaultKey(Effect.succeed([])))
 
 /** The models the agent service can run: sent as `{ models }`, as they have always been, and read as the list. */
-export const ModelsListed = Schema.Struct({ models: listOf(Schema.String) }).pipe(
+const ModelsListed = Schema.Struct({ models: listOf(Schema.String) }).pipe(
 	Schema.decodeTo(
 		Schema.Array(Schema.String),
 		SchemaTransformation.transform({
@@ -96,7 +96,7 @@ export const HostThing = Schema.Struct({ id: Schema.String, name: Schema.String 
 export type HostThing = typeof HostThing.Type
 
 /** The host's environments, sent as `{ environments }` and read as the list. */
-export const EnvironmentsListed = Schema.Struct({ environments: listOf(HostThing) }).pipe(
+const EnvironmentsListed = Schema.Struct({ environments: listOf(HostThing) }).pipe(
 	Schema.decodeTo(
 		Schema.Array(HostThing),
 		SchemaTransformation.transform({
@@ -106,7 +106,7 @@ export const EnvironmentsListed = Schema.Struct({ environments: listOf(HostThing
 	),
 )
 /** The host's vaults, sent as `{ vaults }` and read as the list. */
-export const VaultsListed = Schema.Struct({ vaults: listOf(HostThing) }).pipe(
+const VaultsListed = Schema.Struct({ vaults: listOf(HostThing) }).pipe(
 	Schema.decodeTo(
 		Schema.Array(HostThing),
 		SchemaTransformation.transform({
@@ -117,7 +117,7 @@ export const VaultsListed = Schema.Struct({ vaults: listOf(HostThing) }).pipe(
 )
 
 /** What the agents' host can answer, as its release says. Not said by a Kira built before it: none offered. */
-export const HostOffered = Schema.Struct({
+const HostOffered = Schema.Struct({
 	savedFiles: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 
@@ -139,7 +139,7 @@ export const AsksListed = Schema.Struct({
 })
 
 /** Whether a session may be forked on its host, sent as `{ offered }` and read as that. A Kira built before it offers none. */
-export const ForkOfferedAnswer = Schema.Struct({
+const ForkOfferedAnswer = Schema.Struct({
 	offered: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 }).pipe(
 	Schema.decodeTo(

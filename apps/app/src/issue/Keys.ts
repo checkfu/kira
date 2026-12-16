@@ -46,7 +46,7 @@ export const TRIAGE_MOVES = [
 ] as const
 
 /** What a key on an issue's page asks the page for. */
-export type IssueKeyAct =
+type IssueKeyAct =
 	| { readonly _tag: "Field"; readonly field: Field }
 	| { readonly _tag: "Triage"; readonly move: (typeof TRIAGE_MOVES)[number]["move"] }
 	/** to the next issue, or the one before, of the list it was opened from */

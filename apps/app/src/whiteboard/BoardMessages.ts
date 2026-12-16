@@ -78,8 +78,8 @@ const Arrange = Schema.Literals([
 ])
 
 /** A picture of the board copied from the right-click menu: as a PNG, or as an SVG's text. */
-export const PictureWay = Schema.Literals(["png", "svg"])
-export type PictureWay = typeof PictureWay.Type
+const PictureWay = Schema.Literals(["png", "svg"])
+type PictureWay = typeof PictureWay.Type
 
 /**
  * The screen the board is on. A phone's look is a sheet over its tools, open or put away; a wide

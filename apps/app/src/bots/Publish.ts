@@ -41,7 +41,7 @@ const styles = stylex.create({
 	buttons: { display: "flex", gap: 8, alignItems: "center" },
 })
 
-export const PURPOSE_LABEL = "What it is for"
+const PURPOSE_LABEL = "What it is for"
 
 export const Publish = Html.component({
 	name: "BotPublish",

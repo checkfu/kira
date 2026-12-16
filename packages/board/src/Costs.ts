@@ -17,7 +17,7 @@ export const Cost = Schema.Union([
 export type Cost = typeof Cost.Type
 
 /** What was read of some requests: the sum of those with a price, null when none had one, and how many did not. */
-export interface Priced {
+interface Priced {
 	readonly micros: number | null
 	readonly unpriced: number
 }

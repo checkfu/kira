@@ -25,7 +25,7 @@ export class SourceError extends Data.TaggedError("SourceError")<{
 }> {}
 
 /** How long a source may take over one read, answer and all, before it counts as not answering. */
-export const SOURCE_ANSWERS_WITHIN = "45 seconds"
+const SOURCE_ANSWERS_WITHIN = "45 seconds"
 
 /**
  * Gives one read of a source its limit. A source that never answers would hold its import's

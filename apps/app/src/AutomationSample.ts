@@ -13,7 +13,7 @@ const DEPTH_MOST = 4
 const read = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 
 /** One field of a sample: what is put in a step to take it, and its name in words. */
-export interface SampleField {
+interface SampleField {
 	readonly text: string
 	readonly words: string
 }
@@ -53,7 +53,7 @@ export const sampleFields = (sample: string | undefined): ReadonlyArray<SampleFi
 			})
 
 /** A text, and where the caret is in it. */
-export interface TextCaret {
+interface TextCaret {
 	readonly value: string
 	readonly caret: number
 }

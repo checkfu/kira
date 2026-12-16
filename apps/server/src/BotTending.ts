@@ -17,7 +17,7 @@ import { credentialCovers } from "./ToolCredentials.ts"
 import type { Listed, Refused } from "./McpTools.ts"
 
 /** How many bots, and chats, one look at the board may ask the host about. */
-export const BOTS_A_TEND = 5
+const BOTS_A_TEND = 5
 
 /** How long what a bot's vault holds is believed, unless the bot's row moved (a key was set or taken). */
 const KEYS_KEPT = 60_000
@@ -110,7 +110,7 @@ export const makeBotTending = (
 	)
 
 /** The tools a server lists, with its words for each, when it is asked with no key: none (undefined) where it wants one or is down. */
-export type ListsTools = (
+type ListsTools = (
 	server: string,
 ) => Effect.Effect<ReadonlyArray<Listed> | "key" | Refused | undefined>
 

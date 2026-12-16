@@ -12,8 +12,6 @@ export type { Day as DayType } from "@kira/board/Values"
 /** Ids as the screens hold them: plain strings the board checks. */
 export const ProjectId = Id
 export type ProjectId = string
-export const IssueId = Id
-export type IssueId = string
 export const CodeSessionId = Id
 export type CodeSessionId = string
 

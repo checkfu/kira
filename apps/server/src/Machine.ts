@@ -54,13 +54,13 @@ const readLine = Schema.decodeUnknownOption(Line)
  * How long a machine is given to answer for a file. One built before it could be asked says
  * nothing at all, so this is also how long its person waits to be told to update it.
  */
-export const PATCH_WAIT = "8 seconds"
+const PATCH_WAIT = "8 seconds"
 
 /** What asking a machine for a file came to: its answer, its line not up, or no answer in time. */
 export type PatchAsked = PatchAnswer | { readonly _tag: "Unanswered" }
 
 /** How long a machine is given to stop an agent, or type to it: longer than it watches for either itself. */
-export const STOP_WAIT = "12 seconds"
+const STOP_WAIT = "12 seconds"
 
 /**
  * How long a machine is given to type a message it may not hold: the keeper of its terminals waits
@@ -69,13 +69,13 @@ export const STOP_WAIT = "12 seconds"
 export const SAY_WAIT = "70 seconds"
 
 /** How long a machine is given to push or merge: longer than git and its hooks are given there. */
-export const LAND_WAIT = "150 seconds"
+const LAND_WAIT = "150 seconds"
 
 /** How long a machine is given to read or change its setup: it asks git of each folder it keeps. */
-export const ARRANGE_WAIT = "15 seconds"
+const ARRANGE_WAIT = "15 seconds"
 
 /** How long a machine is given to put a session's files back: it reads them all twice. */
-export const TURN_BACK_WAIT = "60 seconds"
+const TURN_BACK_WAIT = "60 seconds"
 
 /** What asking a machine to stop an agent came to. */
 export type StopAsked = StopAnswer | { readonly _tag: "Unanswered" }

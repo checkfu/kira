@@ -321,7 +321,7 @@ const AutomationsMessage = UiSchema.TaggedEnum({
  * What the words find: every word is in the name, in what it says it does, or in its bot's name.
  * No words find everything.
  */
-export const foundBy = (records: ReadonlyArray<Item>, words: string): ReadonlyArray<Item> => {
+const foundBy = (records: ReadonlyArray<Item>, words: string): ReadonlyArray<Item> => {
 	const wanted = words
 		.toLowerCase()
 		.split(/\s+/u)

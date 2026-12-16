@@ -15,7 +15,7 @@ import { isList } from "./JsonValues.ts"
 type Json = Schema.Json
 
 /** The kinds of step Kira runs itself: they need no model, no connection and nothing outside. */
-export const LOCAL_STEPS: ReadonlySet<Step["kind"]> = new Set([
+const LOCAL_STEPS: ReadonlySet<Step["kind"]> = new Set([
 	"act",
 	"if",
 	"wait",

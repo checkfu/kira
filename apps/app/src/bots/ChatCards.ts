@@ -45,7 +45,7 @@ const cardLook = stylex.create({
 	fileName: { fontWeight: 500 },
 })
 
-export interface ChatCardsOptions<M, E> {
+interface ChatCardsOptions<M, E> {
 	readonly chat: string
 	readonly bot: string
 	readonly name: string

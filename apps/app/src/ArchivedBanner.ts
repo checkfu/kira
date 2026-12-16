@@ -17,7 +17,7 @@ const styles = stylex.create({
 /** What an archived record's page says: "This issue is archived." */
 export const archivedWords = (what: string): string => `This ${what} is archived.`
 
-export interface ArchivedBannerOptions<M> {
+interface ArchivedBannerOptions<M> {
 	/** what the record is called: "issue", "doc", "conversation" */
 	readonly what: string
 	/** Restore, when the person may bring it back: what a press sends, and whether it waits now */

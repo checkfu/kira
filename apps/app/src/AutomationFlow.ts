@@ -214,7 +214,7 @@ export const stepTint = (kind: string): StyleXStyles | null => {
 export const triggerIcon = (kind: string): FrameIconName => TRIGGER_ICONS.get(kind) ?? "pulse"
 
 /** The tile at a card's start. `start` marks what starts it: filled, so the top reads first. */
-export const FlowTile = <M>(
+const FlowTile = <M>(
 	h: Html.H<M>,
 	icon: FrameIconName,
 	start = false,

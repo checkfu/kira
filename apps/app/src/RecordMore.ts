@@ -19,7 +19,7 @@ import { failedToast } from "./Toasts.ts"
 // the page's, so it goes up.
 
 /** One pick of More: what it tells the page, and its words. */
-export const MoreItem = Schema.Struct({
+const MoreItem = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
 	/**
@@ -34,7 +34,7 @@ export const MoreItem = Schema.Struct({
 		]),
 	),
 })
-export type MoreItem = typeof MoreItem.Type
+type MoreItem = typeof MoreItem.Type
 
 /** What a pick asks of the page: the item's value. */
 export const RecordMoreEvents = UiSchema.TaggedEnum({
@@ -140,7 +140,7 @@ export const RecordMore = Html.component({
  * trigger its "Automate…" begins a new automation from, the record its "Run automation…" is of, or
  * the issue its "Repeat…" is for.
  */
-export type MorePick<M> =
+type MorePick<M> =
 	| { readonly value: string; readonly label: string; readonly does: M }
 	| { readonly automates: Trigger }
 	| { readonly runsOn: OnRecord }

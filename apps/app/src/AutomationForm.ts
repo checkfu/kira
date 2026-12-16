@@ -88,7 +88,7 @@ import {
 // instead, and says why.
 
 /** The kinds of step the form writes: each goes on to the one after it. */
-export const FORM_KINDS = [
+const FORM_KINDS = [
 	"agent",
 	"tool",
 	"web",
@@ -281,7 +281,7 @@ export const Form = Schema.Struct({
 export type Form = typeof Form.Type
 
 /** A step of a kind with nothing filled in. */
-export const blankStep = (id: string, kind: FormKind): FormStep => ({
+const blankStep = (id: string, kind: FormKind): FormStep => ({
 	id,
 	kind,
 	prompt: "",
@@ -305,7 +305,7 @@ export const blankStep = (id: string, kind: FormKind): FormStep => ({
 })
 
 /** The paths a new step of a kind starts with: an if has a rule and its otherwise, a decide two answers. */
-export const blankBranches = (id: string, kind: FormKind): ReadonlyArray<FormBranch> => {
+const blankBranches = (id: string, kind: FormKind): ReadonlyArray<FormBranch> => {
 	const branch = (label: string, rejoins = true): FormBranch => ({
 		owner: id,
 		label,
@@ -1068,7 +1068,7 @@ export const stepFieldsBefore = (
 				),
 	)
 }
-export const WHAT_STARTED_IT = "{{trigger.body}}"
+const WHAT_STARTED_IT = "{{trigger.body}}"
 
 const STEP_FIELDS = [
 	"kind",
@@ -1870,11 +1870,11 @@ export const STARTER = (bot: string): Definition => ({
 /** A definition written as text, read. */
 export const readDefinition = Schema.decodeUnknownOption(Schema.fromJsonString(DefinitionSchema))
 
-export const NOT_A_DEFINITION =
+const NOT_A_DEFINITION =
 	"That isn't a definition this can save: it needs a trigger, a start, its steps, a bot and a budget, written as JSON."
 
 /** What the builder can't write, and at which step, by the name its card shows. */
-export const unwrittenWords = (unwritten: { readonly step: string | null; readonly why: string }) =>
+const unwrittenWords = (unwritten: { readonly step: string | null; readonly why: string }) =>
 	unwritten.step === null ? unwritten.why : `${nameWords(unwritten.step)}: ${unwritten.why}`
 
 /** A step's name as a person reads it: "draft_reply" is "Draft reply". */
@@ -1887,7 +1887,7 @@ export const nameWords = (id: string): string => {
  * A step's id from the name a person writes, kept to what a definition takes, and not another
  * step's: "Draft reply" is draft_reply. A space typed at the end stays, so the next word can follow.
  */
-export const idFrom = (name: string, others: ReadonlyArray<FormStep>, kind: FormKind): string => {
+const idFrom = (name: string, others: ReadonlyArray<FormStep>, kind: FormKind): string => {
 	const written = name
 		.toLowerCase()
 		.replaceAll(/[^a-z0-9]+/gu, "_")
@@ -2070,7 +2070,7 @@ export const turned = (draft: Draft): { readonly draft: Draft } | Refused => {
  * The schedules a person picks by name: on some days at a time they pick, or a repeat of its own.
  * Any other is a cron line they write.
  */
-export type OftenChoice =
+type OftenChoice =
 	| {
 			readonly _tag: "At"
 			readonly id: string

@@ -32,7 +32,7 @@ const styles = stylex.create({
 })
 
 /** What a secret's line says under its name: where it goes, how, and what uses it. */
-export const secretWords = (secret: AutomationSecret): string =>
+const secretWords = (secret: AutomationSecret): string =>
 	[
 		`Sent to ${secret.site} as ${secret.header}: ${secret.before}‹secret›`,
 		secret.usedBy.length === 0
@@ -41,7 +41,7 @@ export const secretWords = (secret: AutomationSecret): string =>
 	].join(" · ")
 
 /** What taking one away does, said before it is done. */
-export const removingMeans = (secret: AutomationSecret | undefined): string => {
+const removingMeans = (secret: AutomationSecret | undefined): string => {
 	const on = (secret?.usedBy ?? []).filter((each) => each.on).map(({ title }) => title)
 	return on.length === 0
 		? "Its value is deleted and can't be brought back."

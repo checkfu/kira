@@ -16,7 +16,7 @@ import type { WorkspaceStatus } from "./ui/uicontext/components/WorkspaceList.ts
 const LOOKED_AT = 100
 
 /** What the tab says: a session needs its reader, else one works, else nothing. */
-export type TabMark = "needs_you" | "working" | "none"
+type TabMark = "needs_you" | "working" | "none"
 
 /** The mark a session's row carries: how it stands, as every list says it. */
 const statusOf = (session: CodeSessionListed) => SHOWN[standingOf(session)].status

@@ -42,7 +42,7 @@ const styles = stylex.create({
 })
 
 /** What Code's first run knows of this workspace. */
-export interface FirstRun {
+interface FirstRun {
 	/** the agents' host is set up: it lists models */
 	readonly host: boolean
 	/** a machine of the person's own is connected: sessions can run there, host or no host */
@@ -58,7 +58,7 @@ export interface FirstRun {
 }
 
 /** A suggestion for a first session, said on the checklist. */
-export const FIRST_PROMPT = "Read the README and tell me how to run the tests."
+const FIRST_PROMPT = "Read the README and tell me how to run the tests."
 
 /** The steps of Code's first run, as a checklist that ticks itself. */
 export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {

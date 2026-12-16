@@ -113,7 +113,7 @@ const startSize = (
 }
 
 /** The change that adds pictures, and the layers that are the pictures themselves. */
-export interface PictureLayers {
+interface PictureLayers {
 	readonly changes: ReadonlyArray<Change>
 	readonly picked: ReadonlyArray<string>
 }

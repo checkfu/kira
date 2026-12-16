@@ -22,7 +22,7 @@ import { labelOf } from "./Layers.ts"
 
 export type Change = typeof CanvasChange.Type
 /** A style set on a layer, or taken off it. */
-export type StyleChange = Extract<Change, { readonly _tag: "SetStyle" }>
+type StyleChange = Extract<Change, { readonly _tag: "SetStyle" }>
 
 /** What of a layer says whether it holds others. */
 type Held = Pick<Layer, "id" | "kind" | "parent" | "styles" | "deleted">
@@ -299,7 +299,7 @@ interface Drawn {
 }
 
 /** The place on the stage that stays where it is as the view zooms. */
-export interface Pivot {
+interface Pivot {
 	readonly x: number
 	readonly y: number
 }

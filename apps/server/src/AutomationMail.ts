@@ -14,7 +14,7 @@ import * as Schema from "effect/Schema"
  */
 
 /** What a run started by an email is given: `{{trigger.body.subject}}` and the rest, by these names. */
-export const MailWords = Schema.Struct({
+const MailWords = Schema.Struct({
 	from: Schema.String,
 	name: Schema.String,
 	subject: Schema.String,
@@ -22,7 +22,7 @@ export const MailWords = Schema.Struct({
 	/** the names of what was attached; the files themselves are not kept */
 	attachments: Schema.Array(Schema.String),
 })
-export type MailWords = typeof MailWords.Type
+type MailWords = typeof MailWords.Type
 
 /** One email, as the mail worker hands it over. */
 export interface Mail {

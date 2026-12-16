@@ -38,11 +38,11 @@ export type RunState = typeof RunState.Type
  * `tried`, a task tried by hand, no scheduled run; `missed`, a time that came while Kira was away
  * and was never run.
  */
-export const RunKind = Schema.Literals(["due", "tried", "missed"])
-export type RunKind = typeof RunKind.Type
+const RunKind = Schema.Literals(["due", "tried", "missed"])
+type RunKind = typeof RunKind.Type
 
 /** How long finished runs are kept, in ms: the clock removes older ones. */
-export const RUNS_KEPT = 30 * 86_400_000
+const RUNS_KEPT = 30 * 86_400_000
 /** The most runs one pass of the clock removes. */
 const REMOVED_AT_ONCE = 200
 /** What a run that waited past its interval says. */
@@ -53,7 +53,7 @@ export const SEND_GIVE_UP = 10 * 60_000
 export const WATCH_PATIENCE = 30 * 60_000
 
 /** The first line of a run's message: it is a card in the conversation, not words of its person. */
-export const RUN_MARK = "Kira run: "
+const RUN_MARK = "Kira run: "
 
 /**
  * A run's message as the bot reads it, and the feed shows it: the mark and its title first.
@@ -115,12 +115,12 @@ const Row = Schema.Struct({
 	sentAt: Schema.NullOr(Schema.Int),
 	endedAt: Schema.NullOr(Schema.Int),
 })
-export type ConversationRun = typeof Row.Type
+type ConversationRun = typeof Row.Type
 const COLUMNS = `id, source, source_id AS sourceId, bot, person, slot, patience, title, text, kind, state, why,
 	chat, outside, sent_at AS sentAt, ended_at AS endedAt`
 
 /** A run to send now: its message, and where. */
-export interface RunToSend {
+interface RunToSend {
 	readonly run: ConversationRun
 	/** the conversation's session, and its run on the host */
 	readonly chat: string

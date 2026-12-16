@@ -4,7 +4,7 @@ import { Context } from "effect"
 // presses Enter on a doc, and that doc's page, which then takes the caret in its title. A click
 // leaves no mark, so focus stays where the pointer left it.
 
-export interface OpenedByKeyShape {
+interface OpenedByKeyShape {
 	/** Enter was pressed on this doc in the list */
 	readonly mark: (id: string) => void
 	/** whether this doc was the one marked; any asking takes the mark away, so it holds for the next opening only */

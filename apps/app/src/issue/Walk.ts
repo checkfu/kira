@@ -20,14 +20,14 @@ import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 // place. An issue opened any other way stands in its project's issues, or in all of them.
 
 /** What a list is read by: enough for the board to say where an issue stands in it. */
-export const WalkList = Schema.Struct({
+const WalkList = Schema.Struct({
 	filter: IssueFilter,
 	order: IssueOrder,
 	group: Schema.optional(IssueGroup),
 	/** a board's statuses, as its columns stand */
 	columns: Schema.optional(Schema.Array(Status)),
 })
-export type WalkList = typeof WalkList.Type
+type WalkList = typeof WalkList.Type
 
 /**
  * The list an issue was opened from, as it was then. `at` is the one issue it stands at: a page of
@@ -112,13 +112,13 @@ export const listOf = (
 				: { filter: issue.project === null ? {} : { project: issue.project }, order: "board" }
 
 /** An issue to go to, and the walk that then stands at it. */
-export interface WalkStep {
+interface WalkStep {
 	readonly to: IssueStop
 	readonly walk: IssueWalk
 }
 
 /** Where an issue stands in its list. */
-export type WalkPlace =
+type WalkPlace =
 	| { readonly _tag: "OnItsOwn" }
 	| {
 			readonly _tag: "InAList"

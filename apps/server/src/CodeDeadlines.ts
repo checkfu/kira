@@ -12,7 +12,7 @@ import { Board, Host } from "./Services.ts"
 import type { Clock } from "./Scheduler.ts"
 
 /** How many runs one ring asks the host about. */
-export const DEADLINES_A_RING = 20
+const DEADLINES_A_RING = 20
 
 /**
  * The clock that ends runs on the host past their deadline (DEADLINES on the board): nobody's

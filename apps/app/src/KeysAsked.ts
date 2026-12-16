@@ -19,7 +19,7 @@ export const SHEET_KEYS = {
 // (NewIssueAsked).
 
 /** Where asks for the keys go, and who hears them: one for the whole app. */
-export interface KeysAsksShape {
+interface KeysAsksShape {
 	/** asks the sheet, if it is listening */
 	readonly ask: () => void
 	readonly listen: (listener: () => void) => () => void

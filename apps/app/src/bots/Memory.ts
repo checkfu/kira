@@ -37,11 +37,11 @@ import { notRead, part } from "./parts.ts"
 // change of one, whoever made it. Nobody else sees any of this: not a teammate, not another bot.
 
 /** What the page says of what it shows, once. */
-export const MEMORY_NOTE_WORDS = (name: string) =>
+const MEMORY_NOTE_WORDS = (name: string) =>
 	`What ${name} keeps from one conversation to the next. Only you and ${name} read these notes: not your teammates, and not your other bots. Edit one and ${name} reads your words next time; every change is kept below, and the newest of each can be undone.`
 
 /** What it says when its old memory could not become a note. */
-export const UNMOVED_WORDS =
+const UNMOVED_WORDS =
 	"Some of what it remembered before notes couldn't be moved into a note, so it is kept as it was. It does not read it now."
 
 /** The most a path may be, said where it is typed. */

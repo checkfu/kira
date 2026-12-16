@@ -61,7 +61,7 @@ type Keys =
 	| { readonly _tag: "Open"; readonly layer: string }
 
 /** What the stage says of itself when a key is pressed. */
-export interface StageNow {
+interface StageNow {
 	/** the text tool is in hand */
 	readonly armed: () => boolean
 	/** the text being typed in, or about to be */

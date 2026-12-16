@@ -79,12 +79,12 @@ export const StoredEvent = Schema.Struct({
 	),
 })
 
-export const PreviewStart = Schema.Struct({
+const PreviewStart = Schema.Struct({
 	type: Schema.Literal("event_start"),
 	event: Schema.Struct({ id: Schema.String, type: Schema.String }),
 })
 
-export const PreviewDelta = Schema.Struct({
+const PreviewDelta = Schema.Struct({
 	type: Schema.Literal("event_delta"),
 	event_id: Schema.String,
 	delta: Schema.Struct({
@@ -92,7 +92,7 @@ export const PreviewDelta = Schema.Struct({
 	}),
 })
 
-export const StreamData = Schema.Union([PreviewStart, PreviewDelta, StoredEvent])
+const StreamData = Schema.Union([PreviewStart, PreviewDelta, StoredEvent])
 export const readStreamData = Schema.decodeUnknownOption(Schema.fromJsonString(StreamData))
 
 /** The fields of a tool call's input that say, in a line, what it did. */
@@ -105,7 +105,7 @@ export const ToolInput = Schema.Struct({
 	query: Schema.optional(Schema.String),
 	url: Schema.optional(Schema.String),
 })
-export const decodeToolInput = Schema.decodeUnknownOption(ToolInput)
+const decodeToolInput = Schema.decodeUnknownOption(ToolInput)
 
 export const inputLine = (input: unknown): string =>
 	Option.match(decodeToolInput(input), {
@@ -124,7 +124,7 @@ export const inputLine = (input: unknown): string =>
 	})
 
 /** The inputs of an edit or a write, in the shapes coding agents give them. */
-export const ChangeInput = Schema.Struct({
+const ChangeInput = Schema.Struct({
 	path: Schema.optional(Schema.String),
 	file_path: Schema.optional(Schema.String),
 	/** a write: the whole file */
@@ -144,7 +144,7 @@ export const ChangeInput = Schema.Struct({
 	old_string: Schema.optional(Schema.String),
 	new_string: Schema.optional(Schema.String),
 })
-export const decodeChangeInput = Schema.decodeUnknownOption(ChangeInput)
+const decodeChangeInput = Schema.decodeUnknownOption(ChangeInput)
 
 /**
  * What a tool call did to a file, when its input is an edit or a write: each
@@ -220,7 +220,7 @@ export const saidIn = (content: (typeof StoredEvent.Type)["content"]) => {
 export const textOf = (content: (typeof StoredEvent.Type)["content"]) => saidIn(content).text
 
 /** A message for the agent to be told of again: with where its files are, which it is to find. */
-export const toldAgain = (content: (typeof StoredEvent.Type)["content"]) => {
+const toldAgain = (content: (typeof StoredEvent.Type)["content"]) => {
 	const { text, kira, files } = saidIn(content)
 	return {
 		text: withPaths(

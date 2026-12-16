@@ -9,7 +9,7 @@ const encode = (text: string) => new TextEncoder().encode(text)
 /** A CSS pixel is three quarters of a point. */
 const points = (px: number) => Math.round(px * 75) / 100
 
-export interface PdfPage {
+interface PdfPage {
 	readonly jpeg: Uint8Array
 	readonly pixels: Pixels
 	/** the page's size, in CSS pixels */

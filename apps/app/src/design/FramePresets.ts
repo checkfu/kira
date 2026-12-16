@@ -18,7 +18,7 @@ export interface FrameSize {
 	readonly height: number
 }
 
-export interface FramePreset extends FrameSize {
+interface FramePreset extends FrameSize {
 	/** the only one so called: what is kept of it, and what a choice of it names */
 	readonly name: string
 }

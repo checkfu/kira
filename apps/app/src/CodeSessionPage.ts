@@ -253,7 +253,7 @@ const IDLE: Action = { _tag: "Idle" }
  * The words a session started from an Ask answer begins with: what it said last, quoted line by line
  * and said to be so, since it may carry words of the repository. Null when it has said nothing yet.
  */
-export const answerQuoted = (turn: Turn | undefined): string | null => {
+const answerQuoted = (turn: Turn | undefined): string | null => {
 	const last =
 		turn === undefined ? undefined : [...turn.items].reverse().find((item) => item._tag === "Text")
 	if (last === undefined || last._tag !== "Text" || last.body.trim() === "") {

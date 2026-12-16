@@ -17,7 +17,7 @@ import type { Actor } from "./Values.ts"
 // bot wrote for this chat's person, and only their own tasks and watches, are answered.
 
 /** The most receipts, tasks or watches one question names: a page asks of its newest. */
-export const MADE_ASKED_MOST = 200
+const MADE_ASKED_MOST = 200
 /** The most lines of history one answer reads, and one receipt of it. */
 const LINES_MOST = 2000
 const LINES_A_RECEIPT = 1000

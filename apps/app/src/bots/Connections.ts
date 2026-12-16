@@ -152,7 +152,7 @@ const STATE_WORDS: Readonly<Record<Connection["state"], string>> = {
 }
 
 /** Whether a server can change things, said plainly where its tools are read: from what each tool says of itself. */
-export const writeWords = (tools: ReadonlyArray<{ readonly readOnly: boolean }>): string => {
+const writeWords = (tools: ReadonlyArray<{ readonly readOnly: boolean }>): string => {
 	const writes = tools.filter((tool) => !tool.readOnly).length
 	return tools.length === 0
 		? ""

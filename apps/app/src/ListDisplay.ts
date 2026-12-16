@@ -5,12 +5,8 @@ import { ORDER_LABELS, VIEW_ORDER_KEYS } from "@kira/board/IssueOrders"
 import type { IssueGroup, IssueOrder } from "@kira/board/Issues"
 import { PLAIN_DISPLAY } from "@kira/board/Views"
 import type { ViewDisplay, ViewGrouping, ViewOrdering } from "@kira/board/Views"
-import type { Html } from "effect/ui/html"
-import { only } from "./ui/uicontext/components/Emit.ts"
 import { Schema } from "effect"
-import { Menu } from "./ui/uicontext/components/Menu.ts"
 import type { MenuEntry } from "./ui/uicontext/components/Menu.ts"
-import { toolbarTrigger } from "./ListToolbar.ts"
 
 // How a list shows its rows: what keeps them together (grouping) and their order. Null is the
 // list's own: grouped by status, by priority then number. The board reads in the same order, so
@@ -35,7 +31,7 @@ export const orderingOf = (value: string): ViewOrdering | undefined =>
 	ORDERINGS.find((each) => each.value === value)?.value
 
 /** What the board is asked for: the order its pages come in, and the group kept together. */
-export interface ListRead {
+interface ListRead {
 	readonly order: IssueOrder
 	readonly group?: IssueGroup
 }
@@ -78,8 +74,8 @@ export const shownOf = (
 })
 
 /** What Display's choices are named in a menu's picks: each is a radio group of its own. */
-export const DisplayChoice = Schema.Literals(["layout", "grouping", "ordering"])
-export type DisplayChoice = typeof DisplayChoice.Type
+const DisplayChoice = Schema.Literals(["layout", "grouping", "ordering"])
+type DisplayChoice = typeof DisplayChoice.Type
 
 /**
  * What Display offers, as a menu's entries: the List and Board switch where asked (a narrow
@@ -126,28 +122,3 @@ export const displayEntries = (
 		options: ORDERINGS,
 	},
 ]
-
-/**
- * The list toolbar's Display menu: Grouping and Ordering, each one choice among a few. A board's
- * columns are its groups: without `picked.grouping` the menu offers the ordering alone. On a
- * narrow frame the saved views' menu is Display (SavedViews), with the same entries.
- */
-export const DisplayMenu = <M>(
-	h: Html.H<M>,
-	shown: { readonly grouping: ViewGrouping | null; readonly ordering: ViewOrdering | null },
-	picked: { readonly grouping?: (value: string) => M; readonly ordering: (value: string) => M },
-) =>
-	Menu(h, {
-		key: "display",
-		props: {
-			label: "Display",
-			...toolbarTrigger(false),
-			icon: "sliders",
-			iconOnly: false,
-			entries: displayEntries(shown, picked.grouping !== undefined),
-		},
-		onEmit: only({
-			RequestedPickRadio: ({ group, value }) =>
-				group === "grouping" ? picked.grouping?.(value) : picked.ordering(value),
-		}),
-	})

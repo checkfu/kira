@@ -20,7 +20,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 // this file is which one the address asks for.
 
 /** What the Bots app shows: the sessions, one session, or what was refused. */
-export const BotsShows = Schema.Union([
+const BotsShows = Schema.Union([
 	Schema.TaggedStruct("Sessions", {}),
 	SessionShown,
 	Schema.TaggedStruct("Refused", {}),
@@ -32,7 +32,7 @@ export const BotsShows = Schema.Union([
 	ImportShown,
 	RunShown,
 ])
-export type BotsShows = typeof BotsShows.Type
+type BotsShows = typeof BotsShows.Type
 
 export const BotsPage = Html.component({
 	name: "BotsPage",

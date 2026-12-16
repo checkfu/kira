@@ -12,7 +12,7 @@ const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
 
 /** The furthest from its date a run may start, in minutes: two years, before or after. */
-export const DATE_OFFSET_MOST = 2 * 366 * 24 * 60
+const DATE_OFFSET_MOST = 2 * 366 * 24 * 60
 /** How far back a moment missed while nothing was awake is still taken: two days. */
 export const DATES_FROM = 2 * DAY
 /** How often the dates of one automation are looked at: once a minute. */

@@ -19,7 +19,7 @@ class NoBookmark extends Schema.TaggedError<NoBookmark, { readonly brand: unique
 const WAITED = "5 seconds"
 
 /** What noting a bookmark needs of the object and its bucket. */
-export interface BookmarkStore<E, R> {
+interface BookmarkStore<E, R> {
 	readonly current: () => Promise<string>
 	readonly put: (key: string, text: string) => Effect.Effect<void, E, R>
 }

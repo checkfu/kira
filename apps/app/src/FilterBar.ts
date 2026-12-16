@@ -93,8 +93,8 @@ export const withoutField = (chosen: Chosen, field: FilterField): Chosen => ({
 export const isNot = (chosen: Chosen, field: FilterField): boolean => chosen.not.includes(field)
 
 /** What a list does with archived issues: one choice of three, hiding them unless asked. */
-export const ArchivedChoice = Schema.Literals(["hide", "show", "only"])
-export type ArchivedChoice = typeof ArchivedChoice.Type
+const ArchivedChoice = Schema.Literals(["hide", "show", "only"])
+type ArchivedChoice = typeof ArchivedChoice.Type
 
 /**
  * Each archived choice's words, and what the filter holds for it: nothing for the list's own
@@ -308,7 +308,7 @@ export const filterOf = (chosen: Chosen, now: Date = new Date()) => {
 	}
 }
 
-export interface FilterMessages<M> extends FilterButtonMessages<M> {
+interface FilterMessages<M> extends FilterButtonMessages<M> {
 	readonly removed: (field: FilterField) => M
 }
 
@@ -385,7 +385,7 @@ const notItems = (chosen: Chosen, field: FilterField) =>
 	canBeNot(field) ? [{ value: NOT, label: "Is not", checked: isNot(chosen, field) }] : []
 
 /** What a list's filter reads its fields and their values from. */
-export interface FilterData {
+interface FilterData {
 	readonly chosen: Chosen
 	readonly people: ReadonlyArray<Person>
 	readonly projects: ReadonlyArray<Project>

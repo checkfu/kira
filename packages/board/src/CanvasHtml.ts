@@ -222,7 +222,7 @@ export const fontFaces = (canvas: Canvas): string =>
  * reads the page. A style's name is a token's (TOKEN_NAME) and its values were checked as
  * styles, so neither needs escaping; the texts carry the same values inline.
  */
-export const textStyleRules = (canvas: Canvas): string =>
+const textStyleRules = (canvas: Canvas): string =>
 	textStylesOf(canvas)
 		.map(
 			(style) =>
@@ -333,7 +333,7 @@ const TAG_CLOSE = /^<\/([a-zA-Z][a-zA-Z0-9-]*)\s*>/u
 const ATTR = /^\s*([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/u
 const TAG_END = /^\s*(\/?)>/u
 
-export type ReadFailure = "TooMany" | "TooDeep" | "Unclosed"
+type ReadFailure = "TooMany" | "TooDeep" | "Unclosed"
 
 /** Reads markup into nodes. Forgiving of what browsers forgive; never runs or loads anything. */
 const read = (html: string): ReadonlyArray<Node> | ReadFailure => {
@@ -673,7 +673,7 @@ const expand = (prop: string, value: string): Declared | undefined => {
 }
 
 /** The styles kept from a style attribute, and the declarations left out, as written. */
-export interface StylesRead {
+interface StylesRead {
 	readonly styles: ReadonlyMap<string, string>
 	readonly left: ReadonlyArray<string>
 }

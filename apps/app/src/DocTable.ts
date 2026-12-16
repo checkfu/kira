@@ -194,7 +194,7 @@ const DocTableMessage = UiSchema.TaggedEnum({
 	Undone: { reason: Schema.NullOr(Schema.String), left: Schema.optional(Schema.Int) },
 })
 
-export const DocTableEvents = UiSchema.TaggedEnum({
+const DocTableEvents = UiSchema.TaggedEnum({
 	/** another of the table's views is to be shown: its address, for the doc to keep on the line */
 	RequestedView: { href: Schema.String },
 	/** the name of a table just made has the caret */

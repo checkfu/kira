@@ -15,7 +15,7 @@ import { AppRoute } from "./routes.ts"
  * sidebar's New doc does; or ask a new channel's name in the field, then make it and open it, as
  * Chat's New channel does.
  */
-export type ShellDoes =
+type ShellDoes =
 	| { readonly _tag: "Go"; readonly href: string }
 	/** opens the New issue C opens on the page (NewIssueAsked) */
 	| { readonly _tag: "NewIssue" }
@@ -55,7 +55,7 @@ const go = (id: string, label: string, icon: FrameIconName, href: string): Shell
 })
 
 /** Every command Search offers anywhere, in the order it lists them. */
-export const SHELL_COMMANDS: ReadonlyArray<ShellCommand> = [
+const SHELL_COMMANDS: ReadonlyArray<ShellCommand> = [
 	{ id: "new:issue", label: "New issue", icon: "issues", key: "c", does: { _tag: "NewIssue" } },
 	{ id: "new:doc", label: "New doc", icon: "doc", does: { _tag: "NewDoc" } },
 	{ id: "new:channel", label: "New channel", icon: "chat", does: { _tag: "NewChannel" } },

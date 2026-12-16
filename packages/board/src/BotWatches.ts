@@ -43,7 +43,7 @@ export const WATCH_APART = 60_000
 /** How many times an hour, at most, a watch starts a chat: a busy channel can't flood it. */
 export const WATCH_AN_HOUR = 20
 /** How many matching messages one chat is told of: the newest. */
-export const WATCH_QUOTED = 5
+const WATCH_QUOTED = 5
 /** How much of each a chat is told. */
 const QUOTE_MOST = 500
 const HOUR_MS = 60 * 60 * 1000
@@ -64,7 +64,7 @@ const FILTER_LINE = /^([a-z][a-z0-9_.]{0,39})\s*=\s*(.{1,100})$/u
 const Filter = Schema.String.check(Schema.isMaxLength(150))
 
 /** The most a webhook's body may weigh, in bytes. */
-export const WATCH_HOOK_MOST = 16 * 1024
+const WATCH_HOOK_MOST = 16 * 1024
 /**
  * What comes from outside the team by its nature, whoever told Kira of it: a pull request's words are
  * the code host's, an error's are the app's own, a deploy's message is a developer's. A watch on
@@ -178,7 +178,7 @@ export const triggerOf = (
 }
 
 /** The words of an event, as its picker says them. */
-export const eventWords = (event: string): string =>
+const eventWords = (event: string): string =>
 	EVENT_CATALOG.find((each) => each.id === event)?.words ?? event
 
 /** The chat a watch starts for messages up to one moment: the same moment is the same chat. */

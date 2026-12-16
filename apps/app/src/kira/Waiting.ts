@@ -6,7 +6,7 @@ import { Context } from "effect"
 // being waited out, and whoever draws that (UpdatingNote) hears it. A call answered the first time
 // is never counted.
 
-export interface WaitingShape {
+interface WaitingShape {
 	/** a call is being asked again */
 	readonly began: () => void
 	/** a call that was being asked again has its answer, or was let go */

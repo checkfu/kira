@@ -18,7 +18,7 @@ export const BotAtWork = Schema.Struct({
 export type BotAtWork = typeof BotAtWork.Type
 
 /** The most layers one telling names: the outermost come first. */
-export const LAYERS_TOLD = 100
+const LAYERS_TOLD = 100
 
 /** How long after its last change a bot still counts as at work, when it never says it is done. */
 export const QUIET_AFTER_MS = 30_000

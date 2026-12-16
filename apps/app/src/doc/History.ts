@@ -101,9 +101,9 @@ const noteOf = (edit: TextEdit, edits: ReadonlyArray<TextEdit>): string | null =
 }
 
 /** A revert taking back more blocks than this asks first; a smaller one is one press. */
-export const FEW_BLOCKS = 3
+const FEW_BLOCKS = 3
 /** How long "Put back" is offered after a revert: as long as a toast stays. */
-export const PUT_BACK_FOR = 5000
+const PUT_BACK_FOR = 5000
 /** The length of the text a digest names: a digest ends in it ("…-12"). */
 const lengthOf = (digest: string): number => Number(digest.slice(digest.lastIndexOf("-") + 1))
 
@@ -111,7 +111,7 @@ const lengthOf = (digest: string): number => Number(digest.slice(digest.lastInde
  * Whether reverting an edit asks first: it takes back more than a few blocks, or it began on an
  * empty doc, so taking it back leaves the doc with nothing in it.
  */
-export const revertAsks = (edit: TextEdit): boolean =>
+const revertAsks = (edit: TextEdit): boolean =>
 	(edit.added ?? 0) > FEW_BLOCKS ||
 	((edit.added ?? 0) > 0 && (edit.was === null || lengthOf(edit.was) <= 1))
 

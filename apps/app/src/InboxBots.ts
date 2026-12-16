@@ -111,11 +111,11 @@ export const askingCount = (
 
 /** The row of a conversation that waits: no notice has such an id, which is a number. */
 const BOT_ASK_ROW = "bot-ask:"
-export const botAskRow = (chat: string) => `${BOT_ASK_ROW}${chat}`
+const botAskRow = (chat: string) => `${BOT_ASK_ROW}${chat}`
 export const isBotAskRow = (id: string) => id.startsWith(BOT_ASK_ROW)
 
 /** What the bot wants, said as a sentence: "Check helper wants to use Search Cloudflare docs". */
-export const wantsOf = (
+const wantsOf = (
 	bot: string,
 	ask: HeldCall | null | undefined,
 	connections: ReadonlyArray<Pick<Connection, "id" | "server">>,

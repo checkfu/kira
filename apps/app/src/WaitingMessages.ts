@@ -27,8 +27,8 @@ import { color, corner, font, space } from "./ui/uicontext/components/tokens.sty
 // sends it again or deletes it. When the session is over, what waited stays here, unsent, to copy.
 
 /** Whose agent they wait for: a coding session's, or a bot's chat's. */
-export const WaitingKind = Schema.Literals(["code", "bot"])
-export type WaitingKind = typeof WaitingKind.Type
+const WaitingKind = Schema.Literals(["code", "bot"])
+type WaitingKind = typeof WaitingKind.Type
 
 /** Where its routes begin, by what the messages are written to. */
 export const waitingPath = (kind: WaitingKind | undefined): string =>

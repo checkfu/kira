@@ -50,7 +50,7 @@ const styles = stylex.create({
 /** The pickers of the side: its project's, and what it sits under. */
 const PickerKey = Schema.Literals(["project", "parent"])
 
-export const DetailsMessage = UiSchema.TaggedEnum({
+const DetailsMessage = UiSchema.TaggedEnum({
 	OpenedPicker: { key: PickerKey },
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },

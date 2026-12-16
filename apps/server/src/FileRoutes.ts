@@ -31,7 +31,7 @@ import { answeringFault } from "./Recover.ts"
  */
 
 /** What the routes need of the bucket: to keep bytes under a key, and read them back. */
-export interface FileBucket<E, R, BodyE> {
+interface FileBucket<E, R, BodyE> {
 	readonly put: (
 		key: string,
 		bytes: HttpServerRequest["stream"],

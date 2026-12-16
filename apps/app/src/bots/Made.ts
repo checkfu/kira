@@ -154,7 +154,7 @@ export const madeBy = (
  * What can be done about a card's change: put back (the lines to undo, the newest first; a record
  * made here is archived by undoing its making alone), already put back, or neither.
  */
-export type PuttingBack =
+type PuttingBack =
 	| { readonly _tag: "Can"; readonly seqs: ReadonlyArray<number> }
 	| { readonly _tag: "Done" }
 	| { readonly _tag: "Cannot" }

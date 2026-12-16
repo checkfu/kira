@@ -34,7 +34,7 @@ export const LOOK_AT_WORK_EVERY = 60_000
  * How long between two looks at a run something was just written to, to go when its agent rests
  * (`goingSoon`): with no page open and no call heard from the host, this is what sees it rest.
  */
-export const LOOK_FOR_REST_EVERY = 5000
+const LOOK_FOR_REST_EVERY = 5000
 /** How long between two looks at a run that rests: it moves only when someone says something. */
 export const LOOK_AT_REST_EVERY = 5 * 60_000
 /** How many runs one ring asks the host about. */

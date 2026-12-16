@@ -4,14 +4,13 @@
 
 /** How the form says when: a day or days (a time of day on them), or one of these. */
 export type Repeat = "minutes" | "hours" | "monthly" | "once"
-export const REPEATS: ReadonlyArray<Repeat> = ["minutes", "hours", "monthly", "once"]
 
 /** The most and least the form's numbers take. */
-export const EVERY_MINUTES = { least: 5, most: 59 } as const
-export const EVERY_HOURS = { least: 1, most: 23 } as const
+const EVERY_MINUTES = { least: 5, most: 59 } as const
+const EVERY_HOURS = { least: 1, most: 23 } as const
 
 /** A whole number a field holds, within bounds; undefined for anything else. */
-export const wholeIn = (text: string, least: number, most: number): number | undefined => {
+const wholeIn = (text: string, least: number, most: number): number | undefined => {
 	const value = Number(text.trim())
 	return text.trim() !== "" && Number.isInteger(value) && value >= least && value <= most
 		? value

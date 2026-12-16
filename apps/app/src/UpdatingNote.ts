@@ -11,7 +11,7 @@ import { closeToast, showToast, ToastProvider } from "./ui/uicontext/components/
 const UpdatingMessage = UiSchema.TaggedEnum({ Counted: { count: Schema.Int } })
 
 /** The one toast, named so a later one replaces it and the end of the wait closes it. */
-export const UPDATING_TOAST = "updating"
+const UPDATING_TOAST = "updating"
 export const UPDATING_WORDS = {
 	title: "Kira is updating",
 	description: "What you asked for is waiting and comes through in a moment. Nothing is lost.",

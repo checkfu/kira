@@ -90,7 +90,7 @@ export const findingsIn = (
 	})
 
 /** What a reviewer is asked: the same each time, with what its project says to look for. */
-export const reviewPrompt = (title: string, looks: string | null): string =>
+const reviewPrompt = (title: string, looks: string | null): string =>
 	[
 		`Review the changes of the coding session "${title}". Look for mistakes: code that does not do what it is meant to, cases it misses, and what it breaks elsewhere. Leave out matters of taste and what is already right.`,
 		...(looks === null ? [] : [`What this project looks for in review:\n${looks}`]),
@@ -163,13 +163,13 @@ export type ReviewOffer = typeof ReviewOffer.Type
  * - `NotStarted`: it got no run. Its own page says why, and its person can start it again there.
  * - `Silent`: its agent stopped, or its run ended, and it gave no findings.
  */
-export const ReviewStands = Schema.Union([
+const ReviewStands = Schema.Union([
 	Schema.TaggedStruct("Working", {}),
 	Schema.TaggedStruct("Found", { count: Schema.Int }),
 	Schema.TaggedStruct("NotStarted", {}),
 	Schema.TaggedStruct("Silent", {}),
 ])
-export type ReviewStands = typeof ReviewStands.Type
+type ReviewStands = typeof ReviewStands.Type
 
 /** A review of a session's changes: the session it is, who asked for it, and how it stands. */
 export const CodeReviewed = Schema.Struct({
@@ -185,7 +185,7 @@ export type CodeReviewed = typeof CodeReviewed.Type
 /** REVIEWS_SHOWN: the newest reviews of a session its changes page says. */
 export const REVIEWS_SHOWN = 5
 
-export const reviewStands = (life: CodeLife, found: number | null): ReviewStands => {
+const reviewStands = (life: CodeLife, found: number | null): ReviewStands => {
 	if (found !== null) {
 		return { _tag: "Found", count: found }
 	}

@@ -95,7 +95,7 @@ interface Where {
 }
 
 /** Why it was not carried on, in words. */
-export const notCarriedWords = (why: CarryFailed, { tool, machine }: Where): string => {
+const notCarriedWords = (why: CarryFailed, { tool, machine }: Where): string => {
 	switch (why) {
 		case "worktree_missing": {
 			return `This session's worktree is gone from ${machine}, so it can't be carried on there. No new one was made.`

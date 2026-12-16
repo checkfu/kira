@@ -180,7 +180,7 @@ export const CHOOSE_FIRST =
 	"Choose first which words stay: yours are not saved, and leaving this page would drop them."
 
 /** Said when the reader moves to leave while a file is still on its way up: the file would be lost with the page. */
-export const FILE_UPLOADING =
+const FILE_UPLOADING =
 	"A file is still uploading. The page waits for it to finish; cancel it to leave now."
 
 /** A file of this doc is still on its way up: leaving the page would lose it. */
@@ -252,7 +252,7 @@ const OPS_A_CALL = 200
 const MENTIONED_ISSUES = 8
 
 /** Duplicate pressed while typed words are still on their way: the copy would miss them. */
-export const DUPLICATE_UNSAVED = "Wait until your text is saved, then duplicate it."
+const DUPLICATE_UNSAVED = "Wait until your text is saved, then duplicate it."
 
 // said under the text, dim, for a moment after a save lands
 export { SAVED }
@@ -265,8 +265,7 @@ const Said = Schema.Union([
 const QUIET: typeof Said.Type = { _tag: "Quiet" }
 
 /** Why an archived doc under an archived one offers no Restore: it comes back with the one above. */
-export const ARCHIVED_ABOVE =
-	"It came with an archived doc above it: restore that one to bring it back."
+const ARCHIVED_ABOVE = "It came with an archived doc above it: restore that one to bring it back."
 
 const styles = stylex.create({
 	// the comments, set apart from the text above them

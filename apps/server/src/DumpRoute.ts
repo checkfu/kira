@@ -15,7 +15,7 @@ import { recovering } from "./Recover.ts"
  */
 export const DUMP_PATH = "/api/dump"
 /** Where backups are left, and nothing else is. */
-export const DUMP_PREFIX = "dump/backup-"
+const DUMP_PREFIX = "dump/backup-"
 /** Where a backup is left: one object for each time it was asked. */
 export const dumpKey = (at: number) => `${DUMP_PREFIX}${at}.json`
 const APART = 60_000
@@ -37,7 +37,7 @@ const leftAt = (key: string): number | undefined => {
 }
 
 /** When the newest backup among these keys was left; before all time when there is none. */
-export const newestLeftAt = (keys: ReadonlyArray<string>): number =>
+const newestLeftAt = (keys: ReadonlyArray<string>): number =>
 	keys.reduce((newest, key) => Math.max(newest, leftAt(key) ?? newest), Number.NEGATIVE_INFINITY)
 
 const TOO_SOON = HttpServerResponse.text("A backup was kept a moment ago", { status: 429 })
@@ -107,7 +107,7 @@ export const keysUnder = <E, R>(
 	})
 
 /** What leaving a backup needs of the bucket: to keep text under a key, and to tidy the old ones. */
-export interface DumpBucket<E, R> {
+interface DumpBucket<E, R> {
 	readonly put: (key: string, text: string) => Effect.Effect<void, E, R>
 	/** Every key that starts with `prefix`. */
 	readonly list: (prefix: string) => Effect.Effect<ReadonlyArray<string>, E, R>

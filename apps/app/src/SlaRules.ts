@@ -52,7 +52,7 @@ const styles = stylex.create({
 const UNITS = { hours: 1, days: 24 } as const
 
 /** A rule as it is being written. */
-export const SlaForm = Schema.Struct({
+const SlaForm = Schema.Struct({
 	/** the rule it writes over; null for a new one */
 	id: Schema.NullOr(Schema.String),
 	/** empty for any project */
@@ -62,7 +62,7 @@ export const SlaForm = Schema.Struct({
 	amount: Schema.String,
 	unit: Schema.Literals(["hours", "days"]),
 })
-export type SlaForm = typeof SlaForm.Type
+type SlaForm = typeof SlaForm.Type
 
 const BLANK: SlaForm = {
 	id: null,
@@ -73,7 +73,7 @@ const BLANK: SlaForm = {
 	unit: "hours",
 }
 
-export const slaForm = (sla: Sla): SlaForm => {
+const slaForm = (sla: Sla): SlaForm => {
 	const days = sla.hours % 24 === 0
 	return {
 		id: sla.id,
@@ -86,7 +86,7 @@ export const slaForm = (sla: Sla): SlaForm => {
 }
 
 /** The form as a rule, or why it can't be one yet. */
-export const slaWritten = (
+const slaWritten = (
 	form: SlaForm,
 ): { readonly sla: Omit<NewSla, "id"> } | { readonly why: string } => {
 	const amount = form.amount.trim() === "" ? Number.NaN : Number(form.amount)
@@ -105,7 +105,7 @@ export const slaWritten = (
 }
 
 /** How a rule reads: "Issues in Web reach In Progress within 4 hours, if its priority is Urgent". */
-export const slaWords = (sla: Omit<NewSla, "id">, nameBy: NameOf): string => {
+const slaWords = (sla: Omit<NewSla, "id">, nameBy: NameOf): string => {
 	const where = sla.project === null ? "" : ` in ${nameBy("project", sla.project) ?? "a project"}`
 	const asked =
 		sla.conditions.length === 0

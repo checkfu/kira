@@ -56,7 +56,7 @@ const MachineComposerMessage = UiSchema.TaggedEnum({
 })
 
 /** What its page hears: a message was taken, so what waits is read again; its agent is to stop. */
-export const MachineComposerEvents = UiSchema.TaggedEnum({ Taken: {}, RequestedStop: {} })
+const MachineComposerEvents = UiSchema.TaggedEnum({ Taken: {}, RequestedStop: {} })
 
 export const MachineComposer = Html.component({
 	name: "MachineComposer",

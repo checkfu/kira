@@ -64,7 +64,7 @@ const undone = Command.match({
 })
 
 /** What an undo left as it was, because someone changed it since: said, never taken quietly. */
-export const leftAloneWords = (left: number | null) =>
+const leftAloneWords = (left: number | null) =>
 	left === null || left === 0
 		? null
 		: left === 1

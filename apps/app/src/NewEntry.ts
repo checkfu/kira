@@ -29,7 +29,7 @@ const NewEntryMessage = UiSchema.TaggedEnum({
 
 const Files = Html.ref("NewEntry.files", "input")
 
-export const NewEntryEvents = UiSchema.TaggedEnum({ ChoseDoc: {}, ChoseTable: {} })
+const NewEntryEvents = UiSchema.TaggedEnum({ ChoseDoc: {}, ChoseTable: {} })
 
 const ENTRIES: ReadonlyArray<MenuEntry> = [
 	{ _tag: "Item", value: "doc", label: "Doc", glyph: { _tag: "Text", text: "", icon: "doc" } },

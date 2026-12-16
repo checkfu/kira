@@ -27,11 +27,11 @@ export const RunCause = Schema.Literals(["task", "watch", "mention", "issue", "h
 export type RunCause = typeof RunCause.Type
 
 /** Where a run can be read: the bot's chat, or the coding session an issue started. */
-export const RunPlace = Schema.Union([
+const RunPlace = Schema.Union([
 	Schema.TaggedStruct("Chat", { id: Schema.String }),
 	Schema.TaggedStruct("Session", { id: Schema.String }),
 ])
-export type RunPlace = typeof RunPlace.Type
+type RunPlace = typeof RunPlace.Type
 
 /** One thing a bot did. `id` names it among all of them. */
 export const BotDid = Schema.Union([

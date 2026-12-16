@@ -15,11 +15,11 @@ import * as Stream from "effect/Stream"
 // that very text here (Allowing.ts). What it writes is kept in a file here and never sent to Kira.
 
 /** How long it may take. Then it is stopped, and the worktree is put away as it left it. */
-export const SCRIPT_TAKES = "2 minutes"
+const SCRIPT_TAKES = "2 minutes"
 /** The most kept of what it writes: the end. */
 const OUTPUT_KEPT = 64 * 1024
 
-export interface ScriptRun {
+interface ScriptRun {
 	readonly script: string
 	readonly cwd: string
 	/** what it is told of its session, as a setup script is */

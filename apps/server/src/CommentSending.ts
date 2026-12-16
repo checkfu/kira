@@ -27,7 +27,7 @@ const CommentsRequest = Schema.Struct({
  * What became of saying a batch: the agent has it; it was turned away, so nothing of it arrived; or
  * nobody knows. The last two with why.
  */
-export type BatchSaid<E> =
+type BatchSaid<E> =
 	| { readonly _tag: "Taken" }
 	| { readonly _tag: "TurnedAway"; readonly failed: E }
 	| { readonly _tag: "NotKnown"; readonly failed: E }

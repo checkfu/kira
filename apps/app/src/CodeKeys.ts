@@ -33,7 +33,7 @@ import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
  * The reader's own sessions in the order the sidebar lists them: the live ones in no project, then
  * by project, then those that ended and wait for a look.
  */
-export const inSidebarOrder = (
+const inSidebarOrder = (
 	sessions: ReadonlyArray<CodeSessionListed>,
 	projects: ReadonlyArray<{ readonly id: string }>,
 	me: string | undefined,

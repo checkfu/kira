@@ -64,15 +64,13 @@ const HOST_ID = "[A-Za-z0-9][A-Za-z0-9_-]{0,99}"
 export const MOST_VAULTS = 19
 
 /** One of the host's environments, by id. */
-export const HostEnvironment = Schema.String.check(
-	Schema.isPattern(new RegExp(`^${HOST_ID}$`, "u")),
-)
+const HostEnvironment = Schema.String.check(Schema.isPattern(new RegExp(`^${HOST_ID}$`, "u")))
 
 /**
  * The host's vaults a project's sessions get the secrets of: their ids, a
  * space between each, none twice. A field holds one value, so a list is one string.
  */
-export const HostVaults = Schema.String.check(
+const HostVaults = Schema.String.check(
 	Schema.isPattern(new RegExp(`^${HOST_ID}( ${HOST_ID}){0,${MOST_VAULTS - 1}}$`, "u")),
 	Schema.makeFilter(
 		(vaults: string) => new Set(vaults.split(" ")).size === vaults.split(" ").length,
@@ -99,13 +97,13 @@ const CloudFieldText = Schema.String.check(
 
 /** What a project does when a review asks for changes or checks fail; null is to ask its session's owner. */
 /** A project whose app is run once at a time on a machine. */
-export const RunAlone = Schema.Literals(["yes"])
+const RunAlone = Schema.Literals(["yes"])
 
-export const ReviewTells = Schema.Literals(["agent"])
+const ReviewTells = Schema.Literals(["agent"])
 
 const BOT_NAME = String.raw`[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?`
 /** The bots a project listens to: their names at the code host, a space between each, none twice. */
-export const ReviewBots = Schema.String.check(
+const ReviewBots = Schema.String.check(
 	Schema.isPattern(new RegExp(`^${BOT_NAME}( ${BOT_NAME}){0,9}$`, "u")),
 	Schema.makeFilter((bots: string) => {
 		const names = bots.toLowerCase().split(" ")
@@ -129,10 +127,8 @@ const PEOPLE_FIELDS: ReadonlySet<string> = new Set([
 /** How many hours a coding session of a project may work before it is ended: one unless set. */
 export const SESSION_HOURS_DEFAULT = 1
 /** The most a project may allow: three days. */
-export const SESSION_HOURS_MOST = 72
-export const SessionHours = Schema.Int.check(
-	Schema.isBetween({ minimum: 1, maximum: SESSION_HOURS_MOST }),
-)
+const SESSION_HOURS_MOST = 72
+const SessionHours = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: SESSION_HOURS_MOST }))
 
 const MEMBER_MOST = 50
 
@@ -156,7 +152,7 @@ export const Members = Schema.String.check(
 export const membersOf = (members: string | null | undefined): ReadonlyArray<string> =>
 	members === null || members === undefined ? [] : members.split(" ")
 
-export const ProjectFields = {
+const ProjectFields = {
 	title: Title,
 	description: Description,
 	status: ProjectStatus,

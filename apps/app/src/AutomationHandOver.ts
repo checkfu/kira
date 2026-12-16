@@ -21,7 +21,7 @@ const styles = stylex.create({
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 })
 
-export const HANDING_OVER_MEANS =
+const HANDING_OVER_MEANS =
 	"They are told, and nothing else changes yet. It keeps running as it does now until they turn it on with a bot of their own. From then on it acts and spends as them, and its webhook and email addresses keep working."
 
 /** Who to hand something to: every member but the one who has it, by name. */

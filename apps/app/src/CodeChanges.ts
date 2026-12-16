@@ -10,7 +10,7 @@ import type { ChangedFile } from "./ui/uicontext/components/Diff.ts"
 /** The most files a page folds. */
 export const CHANGED_FILES_MOST = 200
 /** The most characters a page folds, all files together. */
-export const CHANGED_TEXT_MOST = 2_000_000
+const CHANGED_TEXT_MOST = 2_000_000
 
 /** Between edits shown on their own, in a file's before and after alike. */
 export const UNPLACED = "⋯"

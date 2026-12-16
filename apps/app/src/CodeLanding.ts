@@ -18,7 +18,7 @@ import { color, corner, family, font, space } from "./ui/uicontext/components/to
 // a session with work and no pull request is said to have its branch, and no more.
 
 /** Where a branch with no pull request is: on the host's clone, or in a worktree on a machine. */
-export type BranchAt =
+type BranchAt =
 	| { readonly _tag: "Host"; readonly repo: string }
 	| { readonly _tag: "Machine"; readonly path: string }
 
@@ -165,13 +165,13 @@ export const askForPull = (branch: string, fixes: string | null): string =>
 	].join(" ")
 
 /** The checks failing on a pull request, by the code host's names for them. */
-export const failingChecks = (pull: PullRequest): ReadonlyArray<string> =>
+const failingChecks = (pull: PullRequest): ReadonlyArray<string> =>
 	pull.checks === null
 		? []
 		: pull.checks.runs.filter((run) => run.state === "failed").map((run) => run.name)
 
 /** What its person asks its agent with one press: to fix the checks failing on its pull request. */
-export const askToFixChecks = (pull: PullRequest, branch: string): string =>
+const askToFixChecks = (pull: PullRequest, branch: string): string =>
 	`These checks are failing on your pull request #${pull.number}: ${failingChecks(pull).join(", ")}. Find out why, fix it on your branch ${branch}, and push.`
 
 /**
@@ -198,7 +198,7 @@ export type NextStep =
 
 const NO_STEP: NextStep = { _tag: "None" }
 
-export interface StepFacts {
+interface StepFacts {
 	readonly id: string
 	readonly owner: boolean
 	/** its agent is there and at rest: it takes what is asked of it */

@@ -185,7 +185,7 @@ export const shownWords = (shown: Shown, machine: string): string =>
 type Place = CodeSession["place"]
 
 /** Where a session works, as its page says it: the words, and the path they end at, said once. */
-export interface PlaceSaid {
+interface PlaceSaid {
 	readonly words: string
 	/** the folder or worktree on its machine; null where there is none to name (removed) */
 	readonly path: string | null

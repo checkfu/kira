@@ -59,7 +59,7 @@ export const messagesOf = (
 const ABOUT: SentWith = { kira: noteOf("about", "What Kira told it first") }
 
 /** What Kira tells an agent of its session: each message carries a note that says so. */
-export const aboutPieces = (text: string): ReadonlyArray<HostMessage> =>
+const aboutPieces = (text: string): ReadonlyArray<HostMessage> =>
 	text === "" ? [] : messagesOf(text, ABOUT)
 
 /** What a session begins with. */

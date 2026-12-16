@@ -57,7 +57,7 @@ export interface Faced {
 /** A bot's face: the one its mark names, else one fixed by its id, the same everywhere. */
 export const faceOf = (bot: Faced): Persona => faceIn(bot.emoji) ?? personaFor(bot.id)
 
-export interface BotFaceOptions {
+interface BotFaceOptions {
 	readonly bot: Faced
 	/** 16, 20, 32, 44 or 96 pixels; 32 by default */
 	readonly size?: "xs" | "sm" | "md" | "lg" | "xl" | undefined
