@@ -6,8 +6,8 @@ import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
-import { Acts } from "../src/DoorSchemas.ts"
-import { STAMP } from "../src/Gate.ts"
+import { Acts, COMMANDS } from "../src/DoorSchemas.ts"
+import { REACH, STAMP } from "../src/Gate.ts"
 import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -59,6 +59,34 @@ describe("the gate", () => {
 		]
 		assert.deepStrictEqual(
 			declared.filter((each) => STAMP.some((field) => each.endsWith(`.${field}`))),
+			[],
+		)
+	})
+
+	// a command added to Acts is also a row in REACH (what the screens do the same through), or it
+	// is named here as one only an agent has
+	it("every door command is what a screen does too, or named as the agent's own", () => {
+		const AGENTS_ONLY = [
+			"CodeSay",
+			"TaskSuggest",
+			"WorkOffer",
+			"InstructionsSet",
+			"SecretAsk",
+			"Handoff",
+			"SkillSave",
+			"Recall",
+		]
+		const reached = new Set<string>(
+			Object.values(REACH).flatMap((reach) =>
+				typeof reach === "object" && "act" in reach ? reach.act : [],
+			),
+		)
+		assert.deepStrictEqual(
+			COMMANDS.filter((command) => !reached.has(command) && !AGENTS_ONLY.includes(command)),
+			[],
+		)
+		assert.deepStrictEqual(
+			AGENTS_ONLY.filter((command) => reached.has(command)),
 			[],
 		)
 	})
