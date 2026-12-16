@@ -23,6 +23,8 @@ export const standingWords = (automation: Automation): string => {
 			return `On · version ${now.version}`
 		case "Failing":
 			return `Failing · ${now.inRow} in a row`
+		case "TriggerRemoved":
+			return "Off · this trigger was removed"
 	}
 }
 
@@ -53,6 +55,8 @@ export const ringOf = (tag: Standing["_tag"], label: string): Glyph => {
 		case "Failing":
 			return { _tag: "Ring", color: signal.danger, progress: 1, mark: "cross", label }
 		case "Off":
+			return { _tag: "Ring", color: statusColor.backlog, progress: 0, dashed: true, label }
+		case "TriggerRemoved":
 			return { _tag: "Ring", color: statusColor.backlog, progress: 0, dashed: true, label }
 		case "Archived":
 			return { _tag: "Ring", color: statusColor.canceled, progress: 1, mark: "slash", label }

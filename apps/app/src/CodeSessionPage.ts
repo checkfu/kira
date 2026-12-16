@@ -94,7 +94,6 @@ import { NotLoaded } from "./NotLoaded.ts"
 import type { Failure } from "./kira/Client.ts"
 import {
 	codeChangesHref,
-	codeFromIssueHref,
 	codeHref,
 	AppRoute,
 	codeSessionHref,
@@ -2026,18 +2025,8 @@ export const CodeSessionPage = Html.component({
 										" · ",
 									],
 									h.a
-										.attrs({
-											href:
-												worksOn === null
-													? codeHref()
-													: codeFromIssueHref(issueKey(prefix, worksOn)),
-											...sx(styles.endedLink),
-										})
-										.children(
-											worksOn === null
-												? "Start a new session"
-												: `Start another on ${issueKey(prefix, worksOn)}`,
-										),
+										.attrs({ href: codeHref(), ...sx(styles.endedLink) })
+										.children("Start a new session"),
 								),
 								// its person says they looked it over: the sidebar stops marking it. One merged is
 								// looked over from the header, as its next step

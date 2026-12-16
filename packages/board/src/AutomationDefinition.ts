@@ -1,5 +1,6 @@
 import type { CannotRun } from "./Bots.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
+import { emailOf } from "./People.ts"
 import { Schema } from "effect"
 import { canHappen, EVENT_FACTS, EVENT_RECORDS, EventOn, Happening } from "./AutomationEvents.ts"
 import { DATE_TRIGGER, dateProblems } from "./AutomationDates.ts"
@@ -426,6 +427,9 @@ export type Policies = typeof Policies.Type
 /** What a draft with no bot says: the one thing to fix before it can be turned on. */
 export const NO_BOT = "Pick who it runs as."
 
+/** What an agent step that names no bot, on an automation with no default, says at its step. */
+const NO_STEP_BOT = "Pick which bot it asks."
+
 /** Why a version's bot can't run it, said of that bot by name, with what its person can do. */
 const BOT_CANNOT: Readonly<Record<CannotRun, (name: string) => string>> = {
 	Unknown: () => "Its bot isn't one this workspace has. Pick one under Runs as.",
@@ -532,6 +536,11 @@ export interface Checking {
 	readonly botCannot: (bot: string) => { readonly why: CannotRun; readonly name: string } | null
 	/** Whose a bot is, as an email; none for one this workspace doesn't have. Absent, not asked. */
 	readonly botOwner?: (bot: string) => string | undefined
+	/**
+	 * The person whose the automation is, as an email: its owner. A step's bot must be theirs,
+	 * since a run acts as its owner. Absent, not asked.
+	 */
+	readonly owner?: string
 	/** Whether this automation stands, for a sub step. */
 	readonly automationStands: (id: string) => boolean
 	/** Whether another automation was ever turned on, for a step that runs it; absent, not asked. */
@@ -764,7 +773,12 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 		problems.push(...secretProblems(definition.steps, checking.secretOf))
 	}
 	if (definition.bot === "") {
-		problems.push({ step: null, why: NO_BOT })
+		// an agent step that names no bot of its own has nothing to ask: said at the step
+		for (const [name, step] of Object.entries(definition.steps)) {
+			if (step.kind === "agent" && (step.bot === undefined || step.bot === "")) {
+				problems.push({ step: name, why: NO_STEP_BOT })
+			}
+		}
 	} else {
 		const cannot = checking.botCannot(definition.bot)
 		if (cannot !== null) {
@@ -780,19 +794,28 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 				problems.push({ step: name, why: `It goes to ${exit}, which isn't a step.` })
 			}
 		}
-		if (step.kind === "agent" && step.bot !== undefined && step.bot !== definition.bot) {
-			// each bot a step names is held to what the automation's own is: it exists, may act, and
-			// is the same person's, since a run acts as one person
-			const cannot = checking.botCannot(step.bot)
-			const owner = checking.botOwner?.(step.bot)
-			const own = checking.botOwner?.(definition.bot)
-			if (cannot !== null) {
-				problems.push({ step: name, why: `Done by: ${BOT_CANNOT[cannot.why](cannot.name)}` })
-			} else if (owner !== undefined && own !== undefined && owner !== own) {
-				problems.push({
-					step: name,
-					why: "Done by: that bot is not the same person's as the one this automation runs as. A run acts as one person.",
-				})
+		if (step.kind === "agent") {
+			// each bot a step asks — its own, or the automation's default — must exist, may act,
+			// and belongs to the person whose the automation is: a run acts as its owner, one person
+			const bots =
+				step.bot !== undefined && step.bot !== ""
+					? [step.bot]
+					: definition.bot === ""
+						? []
+						: [definition.bot]
+			for (const bot of bots) {
+				const cannot = checking.botCannot(bot)
+				if (cannot !== null) {
+					problems.push({ step: name, why: `Done by: ${BOT_CANNOT[cannot.why](cannot.name)}` })
+				} else if (checking.owner !== undefined) {
+					const owner = checking.botOwner?.(bot)
+					if (owner !== undefined && emailOf(owner) !== emailOf(checking.owner)) {
+						problems.push({
+							step: name,
+							why: "Done by: that bot is not the person whose this automation is. A run acts as one person.",
+						})
+					}
+				}
 			}
 		}
 		// SEEN: a draft with a tool step was offered to turn on and failed its every run
@@ -800,7 +823,9 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 			const why =
 				checking.toolProblem === undefined
 					? `A tool step calls a connected app: ${NO_APPS}`
-					: checking.toolProblem(definition.bot, step.connection, step.tool, step.input)
+					: definition.bot === ""
+						? "Connect this app for the workspace first."
+						: checking.toolProblem(definition.bot, step.connection, step.tool, step.input)
 			if (why !== null) {
 				problems.push({ step: name, why })
 			}

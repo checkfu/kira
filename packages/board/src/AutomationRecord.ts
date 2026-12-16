@@ -63,21 +63,49 @@ export const Standing = Schema.Union([
 	Schema.TaggedStruct("Off", {}),
 	Schema.TaggedStruct("On", { version: Schema.Int }),
 	Schema.TaggedStruct("Failing", { version: Schema.Int, inRow: Schema.Int }),
+	/** on, and its live version starts from a trigger no product offers any more */
+	Schema.TaggedStruct("TriggerRemoved", {}),
 ])
 export type Standing = typeof Standing.Type
 
-/** The one place an automation's standing is worked out from what is kept of it. */
-export const standingOf = (automation: {
-	readonly on: boolean
-	readonly live: number | null
-	readonly errorsInRow: number
-	readonly archived: boolean
-}): Standing => {
+/** What a trigger may once have been on, and no product offers any more. */
+/** Why a failed run is not gone on with once the automation is someone else's. */
+export const ranAsWords = (name: string): string =>
+	`That run was for ${name}, whom it no longer runs as, and a retry goes on from what it had. Run it again from the start instead.`
+
+export const REMOVED_ON: ReadonlySet<string> = new Set(["error", "deploy"])
+
+/** The chain of automations `id` waits behind: the one it names, else the longest waiting. */
+export const chainTo = (
+	id: string,
+	chains: ReadonlyArray<ReadonlyArray<string>>,
+): ReadonlyArray<string> =>
+	chains.find((chain) => chain.includes(id)) ??
+	chains.reduce<ReadonlyArray<string>>(
+		(longest, chain) => (chain.length > longest.length ? chain : longest),
+		[],
+	)
+
+/** The one place an automation's standing is worked out from what is kept of it. `liveOn` is
+ * what its live version's trigger is on, when it is an event one: a trigger on what no product
+ * offers any more stands as removed, and starts nothing. */
+export const standingOf = (
+	automation: {
+		readonly on: boolean
+		readonly live: number | null
+		readonly errorsInRow: number
+		readonly archived: boolean
+	},
+	liveOn?: string | null,
+): Standing => {
 	if (automation.archived) {
 		return { _tag: "Archived" }
 	}
 	if (!automation.on || automation.live === null) {
 		return { _tag: "Off" }
+	}
+	if (liveOn !== undefined && liveOn !== null && REMOVED_ON.has(liveOn)) {
+		return { _tag: "TriggerRemoved" }
 	}
 	return automation.errorsInRow > 0
 		? { _tag: "Failing", version: automation.live, inRow: automation.errorsInRow }
@@ -230,16 +258,32 @@ export const Row = Schema.Struct({
 	on: Flag,
 	archived: Flag,
 })
-export const automationOf = (row: typeof Row.Type): Automation => {
+export const RowWithLiveOn = Schema.Struct({
+	...Row.fields,
+	liveOn: Schema.NullOr(Schema.String),
+})
+export const automationOf = (
+	row: typeof Row.Type & { readonly liveOn?: string | null },
+): Automation => {
 	const on = row.on === 1
 	const archived = row.archived === 1
-	return { ...row, on, archived, standing: standingOf({ ...row, on, archived }) }
+	return { ...row, on, archived, standing: standingOf({ ...row, on, archived }, row.liveOn) }
 }
+
 export const SELECT = `SELECT id, title, description, project, latest, latest_digest AS latestDigest,
 	latest_problems AS latestProblems, live, live_digest AS liveDigest, turned_on AS "on",
 	turned_on_by AS turnedOnBy, error_limit AS errorLimit, errors_in_row AS errorsInRow, runs,
 	archived, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt
 	FROM automations`
+
+/** The record's read, with what the live version's event trigger is on: a trigger no product
+ * offers any more reads so its automation can stand as removed. */
+export const SELECT_WITH_LIVE_ON = SELECT.replace(
+	"\tFROM automations",
+	`, (SELECT json_extract(v.definition, '$.trigger.on') FROM automation_versions v
+		WHERE v.automation = automations.id AND v.number = automations.live) AS liveOn
+	FROM automations`,
+)
 
 export const VersionRow = Schema.Struct({
 	...AutomationVersion.fields,
@@ -293,31 +337,6 @@ export const waitsForMention = (trigger: Extract<Trigger, { readonly kind: "even
 export const ASKS: ReadonlySet<Happening> = new Set(["asked_approval", "approval_waiting"])
 
 /** Why a version that never went live is not tried by someone else: it would act as the person named. */
-export const triesAsWords = (name: string): string =>
+const triesAsWords = (name: string): string =>
 	`This version runs as ${name}, who hasn't turned it on: only ${name} can try it. To try it yourself, save it as a draft that runs as a bot of yours.`
 /** Why a version of someone else's is not turned on as it is: it would act and spend as them. */
-export const turnsOnAsWords = (name: string): string =>
-	`This version runs as ${name}. Turn it on with a bot of yours: it then acts and spends as you.`
-/** Why a failed run is not gone on with once the automation is someone else's. */
-export const ranAsWords = (name: string): string =>
-	`That run was for ${name}, whom it no longer runs as, and a retry goes on from what it had. Run it again from the start instead.`
-
-/**
- * The chain a trigger of this automation comes at the end of: one that already holds it, which
- * `admit` drops, or else the longest, which it counts.
- */
-export const chainTo = (
-	id: string,
-	chains: ReadonlyArray<ReadonlyArray<string>>,
-): ReadonlyArray<string> =>
-	chains.find((chain) => chain.includes(id)) ??
-	chains.reduce<ReadonlyArray<string>>(
-		(longest, chain) => (chain.length > longest.length ? chain : longest),
-		[],
-	)
-
-/** A page of the workspace's runs, and where the next one starts; null when there is none. */
-export interface RunsPage {
-	readonly entries: ReadonlyArray<RunListed>
-	readonly cursor: string | null
-}

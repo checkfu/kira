@@ -82,6 +82,13 @@ export const makeHostedBots = (
 		const found = row(id)
 		return found?.stay === "live" ? found : undefined
 	}
+	/** The door address a request through the door last said, from the workspace's settings. */
+	const doorSeen = (): string | null =>
+		rows(
+			sql,
+			Schema.Struct({ value: Schema.String }),
+			"SELECT value FROM settings WHERE name = 'door_url'",
+		)[0]?.value ?? null
 	/** What only a bot's person decides: whether it is shared or offered, and what it may spend. */
 	const PERSON_ONLY: ReadonlyArray<keyof HostedBotChanges> = ["shared", "offered", "limit"]
 	/** The bot to change: its person's, or a shared one any member changes but for what is its person's. */
@@ -1313,7 +1320,19 @@ export const makeHostedBots = (
 			return vault === undefined ? null : { agent, vault }
 		},
 		/** Where the door is, as the screens knew when the bot was made; null where they couldn't tell. */
-		doorOf: (bot: string): string | null => live(bot)?.door ?? null,
+		doorOf: (bot: string): string | null => live(bot)?.door ?? doorSeen(),
+		/**
+		 * The workspace's door address, as any request through the door last said: what an automation
+		 * with no bot of its own uses to reach Kira. Null until a request has said.
+		 */
+		doorSeen: (): string | null => doorSeen(),
+		/** That address, said again: kept in the workspace's settings, one row. */
+		seenDoor: (url: string): void => {
+			sql.run(
+				"INSERT INTO settings (name, value) VALUES ('door_url', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+				url,
+			)
+		},
 		/** Its person said something more: the chat moves to the top. */
 		touched: (id: string, at: number) => {
 			sql.run("UPDATE code_sessions SET updated_at = ? WHERE id = ? AND bot IS NOT NULL", at, id)

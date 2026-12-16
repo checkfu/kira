@@ -147,6 +147,7 @@ const setUp = (
 				// as the host does: the same life, the same vault; a new life, a new vault
 				return options.teammateKey?.() ?? Effect.succeed(`vlt_${life}`)
 			},
+			workspaceVault: () => Effect.succeed("vlt_workspace"),
 			dropVault: (vault: string) => Effect.sync(() => void dropped.push(vault)),
 			archiveAgent: (agent: string) =>
 				Effect.andThen(

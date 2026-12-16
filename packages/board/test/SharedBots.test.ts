@@ -557,7 +557,6 @@ const ROWS = {
 	Forget: { input: () => ({ path: "ben.md" }), expect: "NotYours" },
 	Recall: { input: () => ({ path: "ben.md" }), expect: "NotYours" },
 	// no error group is Ben's: it is not there to link
-	ErrorLinkIssue: { input: () => ({ error: "err_none", issue: "KIR-1" }), expect: "NotFound" },
 	WatchAdd: { input: () => ({ phrase: "outage", prompt: "Look into it" }), expect: "NotYours" },
 	WatchRemove: { input: () => ({ watch: "watch_1" }), expect: "NotYours" },
 	InstructionsSet: { input: () => ({ text: "Be terse." }), expect: "NotYours" },

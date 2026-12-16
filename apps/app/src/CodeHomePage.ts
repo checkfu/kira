@@ -10,16 +10,16 @@ import { askedFirst, carryOnOf, carryOnPreface } from "./CodeCarryOn.ts"
 import { DISPLAY, pullsBySession, rowOf, standingOf, waitsOnReader } from "./CodeRows.ts"
 import { CodeFirstRun } from "./CodeFirstRun.ts"
 import { CodeModels } from "./CodeRun.ts"
-import { StartAfter, startDrawn, StartFrom, StartIssue, StartSession } from "./CodeStart.ts"
+import { StartAfter, startDrawn, StartFrom, StartSession } from "./CodeStart.ts"
 import {
 	CodeGet,
+	CodeProjects,
 	SessionPulls,
 	CodeSessions,
 	GetMe,
 	GetMessage,
 	liveProjectsOf,
 	Machines,
-	Projects,
 } from "./Kira.ts"
 import { issueKey, numberOfKey } from "./Issue.ts"
 import { IssueGet } from "./kira/Issues.ts"
@@ -102,8 +102,6 @@ export const CodeHome = Html.component({
 		gone: Schema.optional(Schema.Boolean),
 		/** What is gone, when it is not a message. */
 		goneWhat: Schema.optional(Schema.Literals(["issue", "session"])),
-		/** The issue it works on, when it is started from one. */
-		issue: Schema.optional(Schema.NullOr(StartIssue)),
 		/** The session it carries on, when it does. */
 		after: Schema.optional(Schema.NullOr(StartAfter)),
 	}),
@@ -111,7 +109,7 @@ export const CodeHome = Html.component({
 	model: Schema.Struct({ project: Schema.NullOr(Schema.String) }),
 	message: CodeHomeMessage,
 	queries: {
-		projects: { query: Projects, args: () => ({}) },
+		projects: { query: CodeProjects, args: () => ({}) },
 		sessions: { query: CodeSessions, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
@@ -322,62 +320,6 @@ export const CodeFromMessage = Html.component({
 })
 
 /**
- * Code's start, for an issue: the issue is read first, so the field and the
- * project are its own when it appears. An issue that is not there, or is
- * archived, starts from nothing, and says so.
- */
-export const CodeFromIssue = Html.component({
-	name: "CodeFromIssue",
-	props: Schema.Struct({ key: Schema.String }),
-	model: Schema.Struct({}),
-	message: Schema.Never,
-	queries: {
-		me: { query: GetMe, args: () => ({}) },
-		detail: {
-			query: IssueGet,
-			args: ({ props }) => {
-				const number = numberOfKey(props.key)
-				return number === undefined ? undefined : { number }
-			},
-		},
-	},
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: keptDrawn((h) => {
-		const read = h.queries.detail
-		const found = Option.getOrUndefined(AsyncResult.value(read))?.issue
-		if (
-			AsyncResult.isFailure(read) ||
-			numberOfKey(h.props.key) === undefined ||
-			found?.archived === true
-		) {
-			return CodeHome(h, {
-				key: "home",
-				props: { project: null, from: null, gone: true, goneWhat: "issue" },
-			})
-		}
-		const prefix = prefixShown(h.queries.me)
-		// nothing until the issue is read: the field takes its first words once, as it appears
-		return found === undefined
-			? h.div
-			: CodeHome(h, {
-					key: "home",
-					props: {
-						project: found.project,
-						from: null,
-						issue: {
-							id: found.id,
-							key: issueKey(prefix, found),
-							title: found.title,
-							path: issueHref(prefix, found),
-						},
-					},
-				})
-	}),
-})
-
-/**
  * Code's start, carrying on a session that is over: the session is read first, so the field
  * holds what it was asked, on its project and its model, when it appears. One that cannot be
  * carried on (not the caller's, on a machine, still going, or not there) starts from nothing,
@@ -391,7 +333,7 @@ export const CodeAfter = Html.component({
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) },
-		projects: { query: Projects, args: () => ({}) },
+		projects: { query: CodeProjects, args: () => ({}) },
 	},
 }).make({
 	init: () => ({}),

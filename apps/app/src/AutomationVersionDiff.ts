@@ -199,7 +199,7 @@ export const versionDiffers = (
 						differs("What starts it", rawWas, rawNow)
 					: differs("What starts it", startsWas, startsNow)),
 			...(was.start === now.start ? [] : differs("First step", first(was), first(now))),
-			...differs("Runs as", words.bot(was.bot), words.bot(now.bot)),
+			...differs("Asks", words.bot(was.bot), words.bot(now.bot)),
 			...differs("Budget a run", words.money(was.budget), words.money(now.budget)),
 			...differs("Turned off after", limit(was), limit(now)),
 			...differs("Told", toldWords(was), toldWords(now)),

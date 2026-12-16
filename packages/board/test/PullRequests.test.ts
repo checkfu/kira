@@ -69,6 +69,8 @@ describe("pull requests from the code host", () => {
 
 	it("moves a fixed issue on to in progress when it opens and to done when it merges, as GitHub", () => {
 		const made = board()
+		made.rules.set("pr_opened", null, { _tag: "Move", to: "in_progress" }, ada(5), "r0")
+		made.rules.set("pr_merged", null, { _tag: "Move", to: "done" }, ada(6), "r0m")
 		assert.deepStrictEqual(made.pullRequests.seen(pull(), 100), [
 			{ issue: "i1", to: "in_progress" },
 		])
@@ -107,6 +109,7 @@ describe("pull requests from the code host", () => {
 		assert.deepStrictEqual(made.pullRequests.seen(pull({ repo: "evil/web" }), 100), [])
 		assert.strictEqual(statusOf(made, "i1"), "todo")
 		assert.deepStrictEqual(made.pullRequests.fixing("i1"), [])
+		made.rules.set("pr_opened", null, { _tag: "Move", to: "in_progress" }, ada(5), "r0")
 		assert.deepStrictEqual(made.pullRequests.seen(pull({ repo: "ACME/Web" }), 100), [
 			{ issue: "i1", to: "in_progress" },
 		])
@@ -144,6 +147,7 @@ describe("pull requests from the code host", () => {
 
 	it("leaves an issue a person moved since the pull request opened as they put it", () => {
 		const made = board()
+		made.rules.set("pr_opened", null, { _tag: "Move", to: "in_progress" }, ada(5), "r0")
 		made.pullRequests.seen(pull(), 100)
 		made.issues.edit("i1", "status", "in_progress", "todo", ada(150), "back")
 		assert.deepStrictEqual(made.pullRequests.seen(pull({ state: "merged" }), 200), [])
@@ -162,11 +166,13 @@ describe("pull requests from the code host", () => {
 		made.rules.set("pr_opened", "p1", null, ada(130), "r3")
 		assert.deepStrictEqual(made.rules.does("pr_opened", "p1"), { _tag: "Off" })
 		made.rules.set("pr_opened", null, null, ada(140), "r4")
-		assert.deepStrictEqual(made.rules.does("pr_opened", "p1"), { _tag: "Move", to: "in_progress" })
+		// the usual is off now: nothing moves unless a person sets it
+		assert.deepStrictEqual(made.rules.does("pr_opened", "p1"), { _tag: "Off" })
 	})
 
 	it("moves an issue on when a draft asks for a review, only once that rule is set", () => {
 		const made = board()
+		made.rules.set("pr_opened", null, { _tag: "Move", to: "in_progress" }, ada(5), "r0")
 		made.pullRequests.seen(pull(), 100)
 		made.pullRequests.seen(pull({ ready: true }), 110)
 		assert.strictEqual(statusOf(made, "i1"), "in_progress")
@@ -178,6 +184,7 @@ describe("pull requests from the code host", () => {
 	it("takes an issue back when its pull request closes unmerged, once set, and on again when it reopens", () => {
 		const made = board()
 		made.rules.set("pr_closed", null, { _tag: "Move", to: "todo" }, ada(10), "r1")
+		made.rules.set("pr_opened", null, { _tag: "Move", to: "in_progress" }, ada(5), "r0")
 		made.pullRequests.seen(pull(), 100)
 		// another open one still fixes it: closing the first stops nothing
 		made.pullRequests.seen(pull({ number: 8 }), 105)
@@ -206,6 +213,7 @@ describe("pull requests from the code host", () => {
 
 	it("moves nothing twice when the same news comes again", () => {
 		const made = board()
+		made.rules.set("pr_opened", null, { _tag: "Move", to: "in_progress" }, ada(5), "r0")
 		made.pullRequests.seen(pull(), 100)
 		const before = made.history("issue", "i1").length
 		made.pullRequests.seen(pull(), 110)
@@ -216,6 +224,7 @@ describe("pull requests from the code host", () => {
 
 	it("puts each move back with one undo, as any change", () => {
 		const made = board()
+		made.rules.set("pr_opened", null, { _tag: "Move", to: "in_progress" }, ada(5), "r0")
 		made.pullRequests.seen(pull(), 100)
 		const line = made.history("issue", "i1").find((each) => each.by === GITHUB)
 		assert.isDefined(line)
@@ -241,6 +250,7 @@ describe("pull requests from the code host", () => {
 	it("is named GitHub in the door's history, never a person or a bot", () => {
 		const made = board()
 		made.bots.connect(CLAUDE, "Claude", person(ADA, 1))
+		made.rules.set("pr_opened", null, { _tag: "Move", to: "in_progress" }, ada(5), "r0")
 		made.pullRequests.seen(pull(), 100)
 		const call: DoorCall = {
 			actor: { by: CLAUDE, kind: "agent", for: ADA, door: "mcp", at: 1_800_000_000_000 },

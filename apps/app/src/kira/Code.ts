@@ -1,5 +1,6 @@
 import { Api } from "@kira/board/Api"
 import { CodeSession, CodeSessionField, CodeSessionListed } from "@kira/board/CodeSessions"
+import { ProjectListed } from "@kira/board/Projects"
 import { Refused } from "@kira/board/Refused"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
@@ -31,6 +32,26 @@ export class CodeListed extends UiRpc.QueryService<CodeListed>()("kira/CodeListe
 	tag: "CodeList",
 	staleTime: "1 minute",
 }) {}
+
+/** The projects that are Code workspaces, newest first: Code's own side of the projects. */
+export class CodeProjects extends Query.Service<CodeProjects>()("kira/CodeProjects", {
+	success: Schema.Array(ProjectListed),
+	error: Schema.Union([Refused, UiRpc.UiRpcError]),
+	staleTime: "1 minute",
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) => () =>
+				allPages((after) =>
+					client.ProjectList({
+						filter: { archived: true, code: true },
+						take: ALL_A_PAGE,
+						...(after === undefined ? {} : { after }),
+					}),
+				),
+		),
+	)
+}
 
 /** The open pull requests from sessions' branches, newest first: their number and how their checks stand. */
 export class SessionPulls extends UiRpc.QueryService<SessionPulls>()("kira/SessionPulls", {
@@ -122,6 +143,7 @@ export const CodeData = together(
 	refreshed(TeamCodeSessions),
 	refreshed(CodeListed),
 	refreshed(SessionPulls),
+	refreshed(CodeProjects),
 	// the rest: commands
 	held(EditCode),
 )

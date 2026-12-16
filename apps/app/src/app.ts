@@ -28,8 +28,9 @@ import {
 	ChatPage,
 	CodeAfter,
 	CodeChangesPage,
-	CodeFromIssue,
 	CodeFromMessage,
+	CodeNewPage,
+	CodeWorkspacePage,
 	CodeHome,
 	CodeMachinesPage,
 	CodeSessionPage,
@@ -281,7 +282,8 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Code: "code",
 	CodeInProject: "code",
 	CodeFromMessage: "code",
-	CodeFromIssue: "code",
+	CodeNew: "code",
+	CodeWorkspace: "code",
 	CodeAfter: "code",
 	CodeSession: "code",
 	CodeChanges: "code",
@@ -449,17 +451,19 @@ export const app = createApp({
 					key: "code",
 					props: { project: null, from: null },
 				})
+			case "CodeNew":
+				return CodeNewPage(h, { fallback: arriving(h), key: "code-new", props: {} })
+			case "CodeWorkspace":
+				return CodeWorkspacePage(h, {
+					fallback: arriving(h),
+					key: "code-workspace",
+					props: { project: route.params.project },
+				})
 			case "CodeFromMessage":
 				return CodeFromMessage(h, {
 					fallback: arriving(h),
 					key: AppRoute.printPath(route),
 					props: { message: route.params.message },
-				})
-			case "CodeFromIssue":
-				return CodeFromIssue(h, {
-					fallback: arriving(h),
-					key: AppRoute.printPath(route),
-					props: { key: route.params.key },
 				})
 			case "CodeAfter":
 				return CodeAfter(h, {
@@ -665,7 +669,6 @@ export const app = createApp({
 									route._tag === "Code" ||
 									route._tag === "CodeInProject" ||
 									route._tag === "CodeFromMessage" ||
-									route._tag === "CodeFromIssue" ||
 									route._tag === "CodeAfter",
 								machines: route._tag === "CodeMachines",
 							},

@@ -91,8 +91,24 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 	const mineFor = (actor: Actor, id: string) =>
 		Effect.gen(function* () {
 			const connection = board.connections.get(id)
-			const bot = connection === undefined ? undefined : board.hosted.get(connection.owner)
-			if (connection === undefined || bot === undefined || bot.owner !== emailOf(actor.by)) {
+			if (connection === undefined) {
+				return yield* new Answered({ status: 404, message: "There is no such connection." })
+			}
+			// the workspace's own connection keeps its key in the workspace's vault
+			if (connection.owner === "workspace") {
+				const vault = board.settings.workspaceVaultId()
+				if (vault === null) {
+					return yield* new Answered({
+						status: 409,
+						message:
+							"The workspace has no vault on the agent service yet, so it has nowhere to keep a key.",
+					})
+				}
+				const name = board.people.list().find((each) => each.email === emailOf(actor.by))?.name
+				return { connection, vault, by: name ?? "A teammate", bot: null }
+			}
+			const bot = board.hosted.get(connection.owner)
+			if (bot === undefined || bot.owner !== emailOf(actor.by)) {
 				return yield* new Answered({ status: 404, message: "There is no such connection." })
 			}
 			const on = board.hosted.onHost(bot.id)
@@ -190,7 +206,10 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 				}
 			}
 			// the bot's agent is told at the next look: its connection may now be used, or no longer
-			board.hosted.nudge(found.bot, yield* Clock.currentTimeMillis)
+			// (a workspace's connection has no bot; the next send reads it as it stands)
+			if (found.bot !== null) {
+				board.hosted.nudge(found.bot, yield* Clock.currentTimeMillis)
+			}
 			return (yield* state(found.vault, found.connection.server)).shown
 		})
 
@@ -219,7 +238,9 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 				{ discard: true },
 			)
 			// the bot's agent is told at the next look: its connection may now be used, or no longer
-			board.hosted.nudge(found.bot, yield* Clock.currentTimeMillis)
+			if (found.bot !== null) {
+				board.hosted.nudge(found.bot, yield* Clock.currentTimeMillis)
+			}
 			return shown((yield* state(found.vault, found.connection.server)).shown)
 		})
 

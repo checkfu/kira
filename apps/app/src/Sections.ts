@@ -38,7 +38,7 @@ export const SECTIONS: ReadonlyArray<{
 	{ id: "chat", label: "Chat", href: chatHref(), icon: "chat" },
 	{ id: "code", label: "Code", href: codeHref(), icon: "terminal" },
 	{ id: "automations", label: "Automations", href: automationsHref(), icon: "flow" },
-	{ id: "bots", label: "Bots", href: AppRoute.Bots.href(), icon: "bot" },
+	{ id: "bots", label: "Bots", href: AppRoute.BotsYours.href(), icon: "bot" },
 ]
 
 /**

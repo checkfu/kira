@@ -385,6 +385,16 @@ describe("how often the door is asked", () => {
 		assert.strictEqual(answer.headers.get("retry-after"), "60")
 		assert.strictEqual(sent.length, most)
 	})
+	it("counts a call to rewind, whose bucket only its deployer writes to", async () => {
+		const { ask } = setUp(limiters())
+		const most = LIMITS.CALL_LIMIT.simple.limit
+		for (let asked = 0; asked < most; asked += 1) {
+			await ask("/rewind", { method: "POST", headers: from("203.0.113.1") })
+		}
+		const answer = await ask("/rewind", { method: "POST", headers: from("203.0.113.1") })
+		assert.strictEqual(answer.status, 429)
+		assert.strictEqual(answer.headers.get("retry-after"), "60")
+	})
 
 	it("never counts a call that carries a sign-in or a bot's key", async () => {
 		const none: Limiter = { limit: async () => ({ success: false }) }

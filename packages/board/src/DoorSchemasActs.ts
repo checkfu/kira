@@ -36,7 +36,7 @@ const DoorDefinition = Schema.Struct({
 	bot: Schema.optional(
 		Definition.fields.bot.annotate({
 			description:
-				"The id of the bot it runs as: its agent steps are sessions of that bot. whoami's bots lists the ones you may name, with their names. Leave it out to keep the bot its newest version runs as or, before the first version, the first of your person's bots that can run one (bots that live in Kira first). Only a bot that lives in Kira acts in Kira from an agent step: an app connected from outside Kira (an agent calling from elsewhere) runs nothing itself, so its steps run as Kira's own agent, which can't act in Kira.",
+				"The bot an agent step asks, when it isn't the automation's default (definition.bot). An automation runs as the person who turns it on; only an agent step names a bot, and that bot must be the owner's. whoami's bots lists the ones you may name. Leave it out to use the automation's default. Only a bot that lives in Kira acts in Kira from an agent step: an app connected from outside Kira runs nothing itself, so its steps run as Kira's own agent, which can't act in Kira.",
 		}),
 	),
 })
@@ -1038,13 +1038,6 @@ export const Acts = {
 			text: Schema.String.annotate({
 				description: "The note, in markdown: its first line says what it is",
 			}),
-		}),
-	},
-	ErrorLinkIssue: {
-		does: "Say that an issue is the one filed for an error group, so that Kira watches the fix: once a pull request that says it fixes the issue is merged and a deploy has run long enough without the error, Kira resolves the group itself, and a spike posts on the issue. Use it right after you file an issue for an error group (get error reads the group). A group keeps one open issue: refused if it has one.",
-		input: Schema.Struct({
-			error: Schema.String.annotate({ description: "The error group's id" }),
-			issue: Key.annotate({ description: "The issue's key, such as KIR-12" }),
 		}),
 	},
 } as const

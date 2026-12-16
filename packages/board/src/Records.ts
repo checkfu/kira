@@ -795,15 +795,22 @@ export const makeRecords = (
 				).map((row) => row.record),
 			),
 
-		/** Every change one caller made from a moment until another, in order. */
-		madeBy: (by: string, from: number, until: number): ReadonlyArray<Change> =>
+		/**
+		 * Every change one caller made from a moment until another, in order, only those `reader`
+		 * may read: a direct conversation's held back as the rule has it, and a bot's old memory
+		 * doc's as its person's.
+		 */
+		madeBy: (by: string, from: number, until: number, reader: string): ReadonlyArray<Change> =>
 			rows(
 				sql,
 				ChangeRow,
-				`SELECT ${CHANGE} WHERE by = ? AND at >= ? AND at < ? ORDER BY seq`,
+				`SELECT ${CHANGE} WHERE by = ? AND at >= ? AND at < ? AND ${readable.change()} AND NOT (changes.type = 'doc' AND ${readable.memoryDoc("changes.record")} IS NOT TRUE) ORDER BY seq`,
 				by,
 				from,
 				until,
+				// the rule and the memory-doc rule each ask for the reader
+				reader,
+				reader,
 			),
 
 		/**

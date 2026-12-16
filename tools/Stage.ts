@@ -54,7 +54,7 @@ const started = (stage: string, standin: boolean) =>
 			const said = yield* Ref.make("")
 			const service = yield* ChildProcess.make(
 				"bun",
-				["apps/server/tools/host-standin.ts", "4_390"],
+				["apps/server/tools/host-standin.ts", "4390"],
 				{ cwd: ROOT, extendEnv: true },
 			)
 			yield* service.all.pipe(

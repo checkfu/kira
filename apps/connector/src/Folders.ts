@@ -53,8 +53,10 @@ const writeFolders = (folders: Folders) =>
 	Effect.gen(function* () {
 		const files = yield* FileSystem.FileSystem
 		const to = foldersPath()
-		yield* files.makeDirectory(dirname(to), { recursive: true })
-		yield* files.writeFileString(`${to}.new`, `${JSON.stringify(folders, null, "\t")}\n`)
+		yield* files.makeDirectory(dirname(to), { recursive: true, mode: 0o700 })
+		yield* files.writeFileString(`${to}.new`, `${JSON.stringify(folders, null, "\t")}\n`, {
+			mode: 0o600,
+		})
 		yield* files.rename(`${to}.new`, to)
 	}).pipe(Effect.mapError(notKept))
 

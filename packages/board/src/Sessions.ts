@@ -426,11 +426,12 @@ export const makeSessions = (sql: Sql, records: Records) => {
 
 		/**
 		 * What a session changed, in the order it did, each line with the issue or
-		 * project it is on, and whether it still stands.
+		 * project it is on, and whether it still stands: only the lines its reader may read.
 		 */
-		changes: (bot: string, day: string): ReadonlyArray<SessionLine> => {
+		changes: (bot: string, day: string, actor: Actor): ReadonlyArray<SessionLine> => {
 			const start = startOf(day)
-			const lines = records.madeBy(bot, start, start + DAY)
+			const reader = readerOf(sql, actor)
+			const lines = records.madeBy(bot, start, start + DAY, reader)
 			const standing = new Set(records.standingBy(bot, start, start + DAY).map((line) => line.seq))
 			return linesWithHomes(sql, records, lines, (seq) => standing.has(seq))
 		},

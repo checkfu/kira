@@ -41,7 +41,6 @@ import { makeHostHook } from "./HostHook.ts"
 import { makeSkills, skillType } from "./Skills.ts"
 import { hostedBotType, makeHostedBots } from "./HostedBots.ts"
 import type { BotChat, BotChatField, HostedBot } from "./HostedBots.ts"
-import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
 import { makeBuiltInRules } from "./BuiltInRules.ts"
 import { makeHookEvents } from "./HookEvents.ts"
 import { makePullRequests } from "./PullRequests.ts"
@@ -84,8 +83,6 @@ import { makeEmoji } from "./Emoji.ts"
 import { makeStars } from "./Stars.ts"
 import { makeWhiteboardItems } from "./WhiteboardItems.ts"
 import { makeDataTables, rowType, tableType } from "./DataTables.ts"
-import { errorType, makeErrors } from "./Errors.ts"
-import { deployType, makeDeploys } from "./Deploys.ts"
 import { makeModelKeys, modelKeyType } from "./ModelKeys.ts"
 import {
 	automationRunType,
@@ -450,8 +447,6 @@ export const makeBoard = (
 			templateType(sql),
 			tableType(sql),
 			rowType(sql),
-			errorType(sql),
-			deployType(),
 			dashboardType(),
 			automationType(sql),
 			automationRunType(),
@@ -480,6 +475,12 @@ export const makeBoard = (
 	)
 	const setting = (name: string): string | undefined =>
 		rows(sql, ValueRow, "SELECT value FROM settings WHERE name = ?", name)[0]?.value
+	const setSetting = (name: string, value: string): void =>
+		sql.run(
+			"INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+			name,
+			value,
+		)
 
 	const issues = makeIssues(sql, records)
 	const projects = makeProjects(sql, records)
@@ -570,7 +571,6 @@ export const makeBoard = (
 	const views = makeViews(sql, records)
 	const issueTemplates = makeIssueTemplates(sql, records)
 	const tables = makeDataTables(sql, records)
-	const deploys = makeDeploys(sql, records)
 	const dashboards = makeDashboards(sql, records)
 	const skills = makeSkills(sql, records)
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
@@ -629,7 +629,7 @@ export const makeBoard = (
 			bringsOutside: (connection) => connections.get(connection)?.bringsOutside !== false,
 			toolPolicy: (bot, connection, tool) => {
 				const found = connections.get(connection)
-				return found?.owner === bot
+				return found !== undefined && (found.owner === "workspace" || found.owner === bot)
 					? found.tools.find((each) => each.name === tool)?.policy
 					: undefined
 			},
@@ -664,28 +664,6 @@ export const makeBoard = (
 		automations.happened(it)
 		watches.happened(it)
 	}
-	const errors = makeErrors(
-		sql,
-		records,
-		{
-			file: issues.file,
-			post: messages.post,
-			isOpen: (id) => {
-				const issue = issues.get(id)
-				return (
-					issue !== undefined &&
-					!issue.archived &&
-					issue.status !== "done" &&
-					issue.status !== "canceled" &&
-					issue.status !== "duplicate"
-				)
-			},
-		},
-		{
-			numberOf: (worker, version) => deploys.ofVersion(worker, version)?.number,
-			firstAfter: (worker, at) => deploys.firstAfter(worker, at),
-		},
-	)
 	// an emoji writes no change line: the pulse is moved and the thread's pages nudged by hand
 	const emoji = makeEmoji(sql, (home) => {
 		nudged.add(home)
@@ -801,17 +779,6 @@ export const makeBoard = (
 	/** Who wrote a message or started something, as the app names them. */
 	const nameOf = (author: string): string =>
 		people.everyone(0).find((each) => each.email === author)?.name || author
-	/** What a session started from an issue is told of it; see CodeIssue.ts. */
-	const issueBrief = (issue: Issue, startedBy: string) =>
-		issueBriefOf({
-			issue,
-			key: `${prefix()}-${issue.number}`,
-			thread: messages.thread("issue", issue.id).filter((message) => !message.archived),
-			startedBy,
-			nameOf,
-			outsideFields: records.outside("issue", issue.id),
-			outsideAmong: (ids) => records.outsideAmong("message", ids),
-		})
 	/** Who starts a session asked for in a message: marked outside where the message's words are. */
 	const asking = (actor: Actor, askedIn: string | null): Actor =>
 		askedIn !== null && records.outsideAmong("message", [askedIn]).has(askedIn)
@@ -851,30 +818,8 @@ export const makeBoard = (
 		askedIn: string | null = null,
 	): CodeSession =>
 		sql.atomically(() => {
-			if (
-				session.issue === undefined ||
-				session.issue === null ||
-				code.get(session.id) !== undefined
-			) {
-				return code.start(session, asking(actor, askedIn), key, askedIn)
-			}
-			const { issue, project } = standingIssue(session.issue, session.project)
-			const brief = issueBrief(issue, nameOf(personFor(actor)))
-			const asked = (session.prompt ?? "").trim()
-			const made = code.start(
-				{
-					...session,
-					project,
-					prompt: asked === "" ? brief.text : `${brief.text}\n\n${asked}`,
-				},
-				brief.outside ? { ...actor, outside: true } : asking(actor, askedIn),
-				key,
-				askedIn,
-			)
-			if (NOT_STARTED.includes(issue.status)) {
-				issues.edit(issue.id, "status", issue.status, "in_progress", actor, `${key}:issue`)
-			}
-			return made
+			// an issue id of before is kept on the session, and nothing is built from it
+			return code.start(session, asking(actor, askedIn), key, askedIn)
 		})
 	/**
 	 * Starts a session on the agents' host. One started from an issue works on a
@@ -890,25 +835,8 @@ export const makeBoard = (
 		askedIn: string | null = null,
 	): CodeSession =>
 		sql.atomically(() => {
-			if (
-				session.issue === undefined ||
-				session.issue === null ||
-				code.get(session.id) !== undefined
-			) {
-				return code.host(session, asking(actor, askedIn), key, askedIn)
-			}
-			const { issue, project } = standingIssue(session.issue, session.project)
-			const brief = issueBrief(issue, nameOf(personFor(actor)))
-			const made = code.host(
-				{ ...session, project },
-				brief.outside ? { ...actor, outside: true } : asking(actor, askedIn),
-				key,
-				askedIn,
-			)
-			if (NOT_STARTED.includes(issue.status)) {
-				issues.edit(issue.id, "status", issue.status, "in_progress", actor, `${key}:issue`)
-			}
-			return made
+			// an issue id of before is kept on the session, and nothing is built from it
+			return code.host(session, asking(actor, askedIn), key, askedIn)
 		})
 	/**
 	 * Makes a session from a turn of another (see CodeSessions.ts). What the first was told from
@@ -951,6 +879,10 @@ export const makeBoard = (
 	const delegated = (issue: Issue, bot: string, actor: Actor, key: string): void => {
 		if (actor.kind !== "person" || !livesHere(bot) || sessionsOn(issue.id).length > 0) {
 			return
+		}
+		// the delegation moves the issue on, as its starter's own change
+		if (issue.status === "triage" || issue.status === "backlog" || issue.status === "todo") {
+			issues.edit(issue.id, "status", issue.status, "in_progress", actor, `${key}:issue`)
 		}
 		const told = hosted.get(bot)
 		const name = told?.name ?? "The bot"
@@ -1376,11 +1308,6 @@ export const makeBoard = (
 					codeWaiting.noGoAhead(id, ask)
 					return code.planTurnedDown(id, at)
 				}),
-			/** What a session on this issue is told of it, as the board stands now; see CodeIssue.ts. */
-			issueBrief: (issue: string, startedBy: string) => {
-				const found = issues.get(issue)
-				return found === undefined ? undefined : issueBrief(found, nameOf(startedBy))
-			},
 		},
 		messages,
 		channels,
@@ -1553,8 +1480,6 @@ export const makeBoard = (
 		views,
 		issueTemplates,
 		tables,
-		errors,
-		deploys,
 		dashboards,
 		automations,
 		secrets,
@@ -1631,6 +1556,15 @@ export const makeBoard = (
 			/** The letters before an issue's number: KIR-12. */
 			prefix,
 			setPrefix,
+			/** The door address a request through the door last said; null before one has. */
+			doorUrl: () => setting("door_url") ?? null,
+			sayDoorUrl: (url: string) => setSetting("door_url", url),
+			/** The workspace's vault on the agent service, once it was made there; null before. */
+			workspaceVaultId: () => setting("workspace_vault") ?? null,
+			sayWorkspaceVaultId: (id: string) => setSetting("workspace_vault", id),
+			/** The digest of the key the workspace's vault holds to its door; null before. */
+			workspaceVaultKeyDigest: () => setting("workspace_vault_key") ?? null,
+			sayWorkspaceVaultKeyDigest: (digest: string) => setSetting("workspace_vault_key", digest),
 		},
 
 		/**

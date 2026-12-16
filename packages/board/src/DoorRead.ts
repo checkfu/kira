@@ -97,7 +97,7 @@ const LONG_FIELDS: ReadonlySet<string> = new Set([
 const isLong = (field: string): boolean => LONG_FIELDS.has(field)
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 export const GET_TAKES =
-	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), automation (an automation's id), template (an issue template's name or id), error (an error group's id: how often, by release), mentions: true (the messages that name you) or library: true (the whiteboard library)"
+	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), automation (an automation's id), template (an issue template's name or id), mentions: true (the messages that name you) or library: true (the whiteboard library)"
 
 export const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
 	name: project.title,
@@ -707,30 +707,6 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 								problems: latest.problems,
 								...(latest.outside || copiesOutside(latest.definition) ? { outside: true } : {}),
 							}),
-				},
-			}
-		}
-		if (given.error !== undefined) {
-			const group = board.errors.get(given.error)
-			if (group === undefined) {
-				throw refusal("NotFound", "There's no error group with that id.")
-			}
-			return {
-				error: {
-					id: group.id,
-					source: group.source,
-					title: group.title,
-					state: group.state,
-					how: group.how,
-					firstRelease: group.firstRelease,
-					lastRelease: group.lastRelease,
-					resolvedRelease: group.resolvedRelease,
-					opened: group.opened,
-					issue: group.issue === null ? null : keyOfIssue(group.issue),
-					releases: board.errors.counts(group.id, call.actor.at),
-					url: call.link("/errors"),
-					// what an error says of itself is the program's, not the team's
-					outside: true,
 				},
 			}
 		}

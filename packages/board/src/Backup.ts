@@ -68,10 +68,7 @@ export const TABLES = [
 	"whiteboard_items",
 	"data_tables",
 	"data_rows",
-	"error_groups",
-	"error_counts",
-	"error_samples",
-	"deploys",
+	"hosted_bot_defaults",
 	"dashboards",
 	"automations",
 	"automation_versions",
@@ -140,6 +137,22 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "a search index: the database rebuilds it as the rows it reads go in",
 	})),
 	{ table: "migrations", why: "which changes to the tables have run: the database's own count" },
+	{
+		table: "error_groups",
+		why: "the errors of before: nothing writes here any more, and the tables stay for the rows they hold",
+	},
+	{
+		table: "error_counts",
+		why: "the errors of before: nothing writes here any more, and the tables stay for the rows they hold",
+	},
+	{
+		table: "error_samples",
+		why: "the errors of before: nothing writes here any more, and the tables stay for the rows they hold",
+	},
+	{
+		table: "deploys",
+		why: "the deploys of before: nothing writes here any more, and the tables stay for the rows they hold",
+	},
 	{ table: "sqlite_sequence", why: "the database's own counters" },
 	{ table: "amended", why: "retry bookkeeping for a field's current run of saves, not content" },
 	{ table: "approvals", why: "a held command waiting for a yes: not history" },
@@ -227,11 +240,6 @@ export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyA
 
 /** The channels ?1 may not read: direct conversations they are not in (the rule). */
 const HIDDEN_CHANNELS = `(SELECT id FROM channels WHERE NOT ${readable.channel("channels", "?1")})`
-/**
- * A bot's old memory doc is its person's: a backup of someone else's leaves it, its versions and its
- * lines of history out. True for a doc that is no one's memory, or the backup's own person's.
- */
-const OTHERS_MEMORY = `({id} NOT IN (SELECT id FROM docs WHERE memory_of IS NOT NULL AND memory_of NOT IN (SELECT id FROM bots WHERE owner = ?1)))`
 /** What was said in them. */
 const HIDDEN_MESSAGES = `(SELECT id FROM messages WHERE home_type = 'channel' AND home IN ${HIDDEN_CHANNELS})`
 
@@ -280,9 +288,9 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	bot_groups: "person = ?1",
 	bot_group_members: "grp IN (SELECT id FROM bot_groups WHERE person = ?1)",
 	bot_group_turns: "grp IN (SELECT id FROM bot_groups WHERE person = ?1)",
-	docs: OTHERS_MEMORY.replaceAll("{id}", "docs.id"),
-	doc_versions: OTHERS_MEMORY.replaceAll("{id}", "doc_versions.doc"),
-	changes: `${readable.change("changes", "?1")} AND NOT (changes.type = 'doc' AND ${OTHERS_MEMORY.replaceAll("{id}", "changes.record")} IS NOT TRUE) AND NOT (changes.type = 'skill' AND EXISTS (SELECT 1 FROM skills WHERE skills.id = changes.record AND NOT ${SKILL_SEEN_BY("?1")}))`,
+	docs: readable.memoryDoc("docs.id", "?1"),
+	doc_versions: readable.memoryDoc("doc_versions.doc", "?1"),
+	changes: `${readable.change("changes", "?1")} AND NOT (changes.type = 'doc' AND ${readable.memoryDoc("changes.record", "?1")} IS NOT TRUE) AND NOT (changes.type = 'skill' AND EXISTS (SELECT 1 FROM skills WHERE skills.id = changes.record AND NOT ${SKILL_SEEN_BY("?1")}))`,
 	// comments on what is on a person's machine are theirs
 	code_comments: readable.comment("code_comments", "?1"),
 	// which files someone looked at is their own
@@ -430,10 +438,16 @@ const putIn = (sql: Sql, tables: Backup["tables"]) => {
 export const restore = (sql: Sql, from: Backup): void =>
 	sql.atomically(() => {
 		mustBeEmpty(sql)
-		const { step } = from
+		// tables this version leaves out (the errors and deploys of before) stay in the backup only:
+		// what they held is read by no screen now, and their rows go in nowhere
+		const { step, tables: allTables } = from
+		const leftOut = new Set(LEFT_OUT.map(({ table }) => table))
+		const tables = Object.fromEntries(
+			Object.entries(allTables).filter(([table]) => !leftOut.has(table)),
+		)
 		if (step === undefined) {
 			// its age isn't known: today's names, in the order their rows may go in
-			const tables = renamed(from)
+			const renamedTables = renamed({ ...from, tables })
 			const order = new Map<string, number>(TABLES.map((table, at) => [table, at]))
 			putIn(
 				sql,
@@ -455,6 +469,6 @@ export const restore = (sql: Sql, from: Backup): void =>
 		if (step < MIGRATIONS.length) {
 			tablesAsOf(sql, step)
 		}
-		putIn(sql, from.tables)
+		putIn(sql, tables)
 		migrate(sql, MIGRATIONS)
 	})

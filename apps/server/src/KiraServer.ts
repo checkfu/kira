@@ -1,6 +1,4 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
-import type { VersionSeen } from "@kira/board/Deploys"
-import type { Seen } from "@kira/board/Errors"
 import { ACTOR_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
 import * as Telemetry from "alchemy/Telemetry"
@@ -115,11 +113,6 @@ export default KiraServer.make(
 						{ follow: host.follow },
 					)
 		return {
-			// errors Kira's collector took from Workers' traces, for the workspace to group
-			errorsSeen: (batch: ReadonlyArray<Seen>) => board().errorsSeen(batch).pipe(Effect.orDie),
-			// the Worker versions it saw serve calls, for the workspace's deploys
-			deploysSeen: (batch: ReadonlyArray<VersionSeen>) =>
-				board().deploysSeen(batch).pipe(Effect.orDie),
 			// an email to an automation, for the workspace to take or send back
 			mailed: (mail: Mail) => board().mailed(mail).pipe(Effect.orDie),
 			// whether an address is an automation's, before its message is read
