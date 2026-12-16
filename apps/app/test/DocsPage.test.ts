@@ -41,6 +41,7 @@ const staged = (name: string, kind: "doc" | "whiteboard") =>
 	})
 
 const List = staged("List", "whiteboard")
+const DocList = staged("DocList", "doc")
 
 const whiteboards = (board: ReturnType<typeof world>["board"]) =>
 	board.docs.list({ kind: "whiteboard" }).length
@@ -270,6 +271,29 @@ describe("the docs opened last", () => {
 				links.map((link) => link.attrs?.["href"]),
 				["/doc/b", "/doc/a"],
 			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("imports markdown files from New: the first heading titles each doc, the rest is its text", async () => {
+		const { layer, board } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(DocList, {})
+			yield* page.click(HtmlLocator.role("button", { name: "New" }))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Import markdown…" })).toExist()
+			yield* page.change(HtmlLocator.label("Import markdown files"), {
+				files: [
+					new File(["# Launch plan\n\nFirst words.\n"], "plan.md", { type: "text/markdown" }),
+					new File(["Only notes.\n"], "Weekly notes.md", { type: "text/markdown" }),
+				],
+			})
+			yield* TestHost.settle
+			const docs = board.docs.list({ kind: "doc" })
+			assert.deepStrictEqual(docs.map((doc) => doc.title).toSorted(), [
+				"Launch plan",
+				"Weekly notes",
+			])
+			const plan = docs.find((doc) => doc.title === "Launch plan")
+			assert.strictEqual(board.docs.get(plan?.id ?? "")?.text, "First words.\n")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

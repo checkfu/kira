@@ -93,6 +93,7 @@ export {
 	DocGet,
 	RereadDoc,
 	CreateDoc,
+	ImportMarkdown,
 	EditDoc,
 	MoveDoc,
 	DiscardDoc,

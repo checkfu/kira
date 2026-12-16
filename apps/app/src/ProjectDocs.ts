@@ -209,7 +209,7 @@ export const ProjectDocs = Html.component({
 					h.div.attrs(sx(styles.bar)).children(
 						NewEntry(h, {
 							key: "new",
-							props: { look: "header" },
+							props: { look: "header", project: h.props.id },
 							onEmit: {
 								ChoseDoc: () => ProjectDocsMessage.ClickedNew(),
 								ChoseTable: () => ProjectDocsMessage.ClickedNewTable(),
