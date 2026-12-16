@@ -232,6 +232,11 @@ export const Item = /* @__PURE__ */ Schema.Struct({
 	locked: Schema.optional(Schema.String),
 	/** nesting under the item above it, for child items: 0 at the top */
 	depth: Schema.optional(Schema.Number),
+	/**
+	 * With the view's `subItems`: what a row says after its title (as `note`) while it stands at the
+	 * top though it has a parent, because that parent is not among the rows around it: "↳ parent KIR-12"
+	 */
+	under: Schema.optional(Schema.String),
 })
 export type Item = typeof Item.Type
 
