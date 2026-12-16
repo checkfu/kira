@@ -625,7 +625,11 @@ export const Connections = Html.component({
 		}
 		return Page(
 			h,
-			{ trail: [{ label: "Tools from other apps" }] },
+			{
+				trail: [{ label: "Tools from other apps" }],
+				// an app from the agent service's list; a server by its address is below, for anything else
+				actions: ConnectApp(h, { key: "connect-app" }),
+			},
 			PageColumn(
 				h,
 				{ style: part.body },
@@ -634,8 +638,6 @@ export const Connections = Html.component({
 					.children(
 						"Connect your bots to other apps, so they can read from them or act in them. For each thing a bot can do there, you choose whether it goes ahead, waits for your yes, or is refused.",
 					),
-				// an app from the agent service's list; a server by its address is below, for anything else
-				ConnectApp(h, { key: "connect-app" }),
 				form,
 				failed === null
 					? h.div.attrs({ hidden: "" })

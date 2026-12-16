@@ -29,6 +29,7 @@ import { call } from "../CodeRun.ts"
 import { Bots, failureText, GetMe, StartConnection } from "../Kira.ts"
 import { BeginSignIn } from "./ConnectionSignIn.ts"
 import type { Failure } from "../kira/Client.ts"
+import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -84,8 +85,8 @@ export class CatalogEntryOf extends Query.Service<CatalogEntryOf>()("kira/Catalo
 }
 
 const styles = stylex.create({
-	// the button, with room before what follows it
-	root: { marginBlockEnd: 12 },
+	// the button sits in the page's top bar, as New bot does on Your bots
+	root: { display: "flex" },
 	body: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
 	note: { margin: 0, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
 	list: {
@@ -455,9 +456,9 @@ export const ConnectApp = Html.component({
 		)
 
 		return h.div.attrs(sx(styles.root)).children(
-			Button(h, { size: "sm", emphasis: "outline" })
+			Button(h, { size: "sm", emphasis: "ghost" })
 				.on("click", Message.ChangedOpen({ open: true }))
-				.children("Connect an app"),
+				.children(FrameIcon(h, "plus"), "Connect an app"),
 			Sheet(h, {
 				key: "connect-app",
 				open: model.open,
