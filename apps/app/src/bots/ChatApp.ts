@@ -276,6 +276,7 @@ export const ChatApp = Html.component({
 			onSome: (given) => given.apps,
 		})
 		const chosen = model.app
+		const noneListed = Option.isSome(AsyncResult.value(h.queries.apps)) && apps.length === 0
 		const field = (id: string, label: string, secret: boolean, description?: string) =>
 			FormField(h, { id, label, ...(description === undefined ? {} : { description }) }, (attrs) =>
 				Input(h, { size: "sm" })
@@ -293,61 +294,84 @@ export const ChatApp = Html.component({
 			h.p
 				.attrs({ role: "status", ...sx(part.hint) })
 				.children(linkWords(state, h.props.name, h.props.kind)),
-			model.open
-				? h.form
-						.attrs({ "aria-label": `Link your chat with ${h.props.name}`, ...sx(styles.form) })
-						.on("submit", ({ fields }) =>
-							ChatAppMessage.Submitted({ fields: Redacted.make(fields) }),
-						)
+			model.open && noneListed
+				? // the read answered and the agent service lists no chat app: nothing can be linked, and it is said where one is made
+					h.div
+						.attrs(sx(styles.form))
 						.children(
-							FormField(h, { id: "app-kind", label: "Chat app" }, (attrs) =>
-								Select(h, { size: "sm" })
-									.attrs(attrs)
-									.value(chosen)
-									.on("change", ({ value }) => ChatAppMessage.PickedApp({ value }))
-									.children(
-										h.option.key("none").attrs({ value: "" }).children("Pick one"),
-										apps.map((each) =>
-											h.option
-												.key(each.id)
-												.attrs({ value: each.id, selected: each.id === chosen ? "" : undefined })
-												.children(each.name),
-										),
-									),
-							),
-							field("app-id", "App ID", false, "From the app's own page, made once for your team."),
-							field("app-team", "Workspace ID", false),
-							field(
-								"app-space",
-								"Your private conversation's ID",
-								false,
-								"Your own direct conversation with the app's bot, not a group.",
-							),
-							field("app-token", "Bot token", true),
-							field("app-signing", "Signing secret", true),
-							failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
-							h.div.attrs(sx(styles.row)).children(
-								Button(h, { size: "sm", tone: "primary", type: "submit" })
-									.attrs({ disabled: busy ? "" : undefined })
-									.children(busy ? "Linking…" : "Link my chat"),
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ disabled: busy ? "" : undefined })
-									.on("click", ChatAppMessage.Closed())
-									.children("Cancel"),
-							),
+							h.p
+								.attrs({ role: "status", ...sx(part.hint) })
+								.children(
+									"The agent service lists no chat app yet. A chat app is added on the agent service, in its catalogue as a channel: someone on your team adds one there, and it is offered here once it is.",
+								),
+							h.div
+								.attrs(sx(styles.row))
+								.children(
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", ChatAppMessage.Closed())
+										.children("Close"),
+								),
 						)
-				: h.div.attrs(sx(styles.row)).children(
-						state.link === null
-							? Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ disabled: busy ? "" : undefined })
-									.on("click", ChatAppMessage.ClickedOpen())
-									.children("Link my chat")
-							: Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ disabled: busy ? "" : undefined })
-									.on("click", ChatAppMessage.ClickedRemove())
-									.children("Take my link away"),
-						failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
-					),
+				: model.open
+					? h.form
+							.attrs({ "aria-label": `Link your chat with ${h.props.name}`, ...sx(styles.form) })
+							.on("submit", ({ fields }) =>
+								ChatAppMessage.Submitted({ fields: Redacted.make(fields) }),
+							)
+							.children(
+								FormField(h, { id: "app-kind", label: "Chat app" }, (attrs) =>
+									Select(h, { size: "sm" })
+										.attrs(attrs)
+										.value(chosen)
+										.on("change", ({ value }) => ChatAppMessage.PickedApp({ value }))
+										.children(
+											h.option.key("none").attrs({ value: "" }).children("Pick one"),
+											apps.map((each) =>
+												h.option
+													.key(each.id)
+													.attrs({ value: each.id, selected: each.id === chosen ? "" : undefined })
+													.children(each.name),
+											),
+										),
+								),
+								field(
+									"app-id",
+									"App ID",
+									false,
+									"From the app's own page, made once for your team.",
+								),
+								field("app-team", "Workspace ID", false),
+								field(
+									"app-space",
+									"Your private conversation's ID",
+									false,
+									"Your own direct conversation with the app's bot, not a group.",
+								),
+								field("app-token", "Bot token", true),
+								field("app-signing", "Signing secret", true),
+								failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+								h.div.attrs(sx(styles.row)).children(
+									Button(h, { size: "sm", tone: "primary", type: "submit" })
+										.attrs({ disabled: busy ? "" : undefined })
+										.children(busy ? "Linking…" : "Link my chat"),
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ disabled: busy ? "" : undefined })
+										.on("click", ChatAppMessage.Closed())
+										.children("Cancel"),
+								),
+							)
+					: h.div.attrs(sx(styles.row)).children(
+							state.link === null
+								? Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ disabled: busy ? "" : undefined })
+										.on("click", ChatAppMessage.ClickedOpen())
+										.children("Link my chat")
+								: Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ disabled: busy ? "" : undefined })
+										.on("click", ChatAppMessage.ClickedRemove())
+										.children("Take my link away"),
+							failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+						),
 		)
 	},
 })
