@@ -1,3 +1,4 @@
+import type { Box } from "../../src/ui/uicontext/components/canvas/Geometry.ts"
 import type { Shape } from "../../src/ui/uicontext/components/canvas/Scene.ts"
 
 // The gesture contract: what a press, a click or a drag does on the whiteboard and on the design
@@ -61,6 +62,44 @@ export type Act =
 	/** press and carry and let go, in one go */
 	| { readonly act: "drag"; readonly from: Place; readonly by: readonly [number, number] }
 	| { readonly act: "hover"; readonly at: Place }
+
+/** Where of a shape's box on the page a part names, in page pixels. */
+export const atPart = (b: Box, part: Part): { readonly x: number; readonly y: number } => {
+	const cx = b.x + b.w / 2
+	const cy = b.y + b.h / 2
+	switch (part) {
+		case "middle":
+			return { x: cx, y: cy }
+		case "top":
+		case "inside-top":
+			return { x: cx, y: b.y + 1 }
+		case "bottom":
+		case "inside-bottom":
+			return { x: cx, y: b.y + b.h - 1 }
+		case "left":
+		case "inside-left":
+			return { x: b.x + 1, y: cy }
+		case "right":
+		case "inside-right":
+			return { x: b.x + b.w - 1, y: cy }
+		case "corner-nw":
+			return { x: b.x + 2, y: b.y + 2 }
+		case "corner-ne":
+			return { x: b.x + b.w - 2, y: b.y + 2 }
+		case "corner-se":
+			return { x: b.x + b.w - 2, y: b.y + b.h - 2 }
+		case "corner-sw":
+			return { x: b.x + 2, y: b.y + b.h - 2 }
+		case "beside-left":
+			return { x: b.x - 4, y: cy }
+		case "beside-right":
+			return { x: b.x + b.w + 4, y: cy }
+		case "beside-top":
+			return { x: cx, y: b.y - 4 }
+		case "beside-bottom":
+			return { x: cx, y: b.y + b.h + 4 }
+	}
+}
 
 /** What must be true of the board once the acts are done. */
 export interface Expect {

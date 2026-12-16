@@ -11,6 +11,7 @@ import {
 } from "./Geometry.ts"
 import type { Box, Point } from "./Geometry.ts"
 import { hitsOutlines, outlinesOf } from "./Path.ts"
+import { insideRing, isLoop, lineThrough } from "./Line.ts"
 import { ancestorsOf, connectorRoute, isConnector, isHidden, isLocked, boundsOf } from "./Scene.ts"
 import type { HandleName, SceneIndex, Shape } from "./Scene.ts"
 import type { SpacingHandle } from "./Spacing.ts"
