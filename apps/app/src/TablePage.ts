@@ -715,6 +715,8 @@ export const TablePage = Html.component({
 		focus: Schema.NullOr(Schema.String),
 		/** how many times Enter in the name has sent the reader on to the first row */
 		focusAsks: Schema.Int,
+		/** the row sent to opens its name ready to type: one just made does, one Enter went down to does not */
+		focusEdit: Schema.Boolean,
 		/** the field form. It and the paste dialog are each over the page: one is open at a time */
 		form: FieldForm,
 		error: Schema.NullOr(Schema.String),
@@ -782,6 +784,7 @@ export const TablePage = Html.component({
 		outcomes: [],
 		focus: null,
 		focusAsks: 0,
+		focusEdit: false,
 		form: SHUT,
 		error: null,
 		paste: SHUT,
@@ -992,11 +995,15 @@ export const TablePage = Html.component({
 			},
 			// a row made while filtered stays shown, whatever it holds, until what narrows the rows does
 			MadeRow: ({ id, reason }) =>
-				$.evolve(id === null ? { error: reason } : { focus: id, filtering: keeping(id) }),
+				$.evolve(
+					id === null
+						? { error: reason }
+						: { focus: id, filtering: keeping(id), focusAsks: (n) => n + 1, focusEdit: true },
+				),
 			EnteredTitle: ({ first }) =>
 				first === null
 					? $.run(HtmlCommand.blur(TitleField, () => Component.noop))
-					: $.evolve({ focus: first, focusAsks: (n) => n + 1 }),
+					: $.evolve({ focus: first, focusAsks: (n) => n + 1, focusEdit: false }),
 			ClickedArchive: () => archive(true),
 			ClickedRestore: () => archive(false),
 			// archived or restored at once, and the reader stays: the page says which, as an issue's does
@@ -1763,6 +1770,7 @@ export const TablePage = Html.component({
 									),
 									...(model.focus === null ? {} : { focusRecord: model.focus }),
 									focusAsks: model.focusAsks,
+									focusEdit: model.focusEdit,
 									peek: "sheet",
 									openable: true,
 									...(ofAll === null ? {} : { total: ofAll }),
