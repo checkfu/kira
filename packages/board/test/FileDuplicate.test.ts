@@ -137,8 +137,16 @@ describe("duplicating a design", () => {
 		const was = made.designs.canvas("f")
 		const now = made.designs.canvas("f2")
 		assert.deepStrictEqual(
-			[...now.pages.values()].filter((page) => !page.deleted).map((page) => page.name),
-			[...was.pages.values()].filter((page) => !page.deleted).map((page) => page.name),
+			now.pages
+				.values()
+				.filter((page) => !page.deleted)
+				.map((page) => page.name)
+				.toArray(),
+			was.pages
+				.values()
+				.filter((page) => !page.deleted)
+				.map((page) => page.name)
+				.toArray(),
 		)
 		const strip = (layers: ReturnType<typeof live>) =>
 			layers

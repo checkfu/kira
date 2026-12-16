@@ -6,7 +6,7 @@ import { refusal } from "./Refused.ts"
 import type { Records } from "./Records.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
-import type { Whiteboards } from "./Whiteboards.ts"
+import type { WhiteboardChange, Whiteboards } from "./Whiteboards.ts"
 
 /**
  * A copy of a design file or a whiteboard: a new file named "<name> copy", in the same place, with
@@ -56,19 +56,14 @@ export const makeDuplicates = (
 			)
 			if (from.kind === "whiteboard") {
 				const drawn = whiteboards.read(id)
-				whiteboards.change(
-					copy,
-					[
-						...(drawn.shapes.length === 0
-							? []
-							: [{ _tag: "Create" as const, shapes: drawn.shapes }]),
-						...(drawn.background === undefined
-							? []
-							: [{ _tag: "Background" as const, background: drawn.background }]),
-					],
-					actor,
-					`${key}:drawn`,
-				)
+				const changes: Array<WhiteboardChange> = []
+				if (drawn.shapes.length > 0) {
+					changes.push({ _tag: "Create", shapes: drawn.shapes })
+				}
+				if (drawn.background !== undefined) {
+					changes.push({ _tag: "Background", background: drawn.background })
+				}
+				whiteboards.change(copy, changes, actor, `${key}:drawn`)
 			} else {
 				const ops = wholeCanvasOps(designs.canvas(id), designs.canvas(copy), `${key}:`)
 				for (let at = 0; at * CANVAS_OPS < ops.length; at += 1) {

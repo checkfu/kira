@@ -191,6 +191,7 @@ const ROWS = {
 	AutomationSecretRemove: { none: "the caller's own secret" },
 	ProjectEdit: { none: "edits a project" },
 	DocCreate: { none: "makes a doc" },
+	FileDuplicate: { none: "copies a file" },
 	DesignEdit: { none: "a design" },
 	DesignPaste: { none: "a design" },
 	DesignVersions: { none: "a design" },
