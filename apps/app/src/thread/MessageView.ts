@@ -103,6 +103,18 @@ const styles = stylex.create({
 	 * (a side panel, a drawer) it stays a row, always there.
 	 */
 	toolbar: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.xxs },
+	/**
+	 * On a touch screen a message's actions wait for a tap on it (the message takes the focus), as a
+	 * hover would: a row of buttons under every message made a channel on a phone mostly buttons.
+	 */
+	tapped: {
+		display: {
+			default: "flex",
+			"@media (pointer: coarse)": "none",
+			[stylex.when.ancestor(":focus-within")]: "flex",
+			":has(:popover-open)": "flex",
+		},
+	},
 	floating: {
 		position: { default: "static", [FLOAT]: { default: "static", [HOVERS]: "absolute" } },
 		// inside the message's own box, never up over the one before it (its reactions, its last
@@ -435,6 +447,8 @@ export const messageView = (
 			// a link to a thread lands on it
 			id: messageAnchor(message.id),
 			"aria-label": `${author}'s message`,
+			// a tap on it holds the focus, which shows its actions on a touch screen
+			tabindex: "-1",
 			...sx(
 				stylex.defaultMarker(),
 				styles.message,
@@ -526,7 +540,7 @@ export const messageView = (
 						.attrs({
 							role: "toolbar",
 							"aria-label": "Message actions",
-							...sx(styles.toolbar, styles.floating),
+							...sx(styles.toolbar, styles.floating, styles.tapped),
 						})
 						.children(
 							!message.archived &&
