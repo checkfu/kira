@@ -292,6 +292,29 @@ describe("channels", () => {
 		assert.strictEqual(made.notices.unreadIn(BOB, "channel", "c1"), 0)
 	})
 
+	it("counts apart the new messages that call a person, by name or all at once, until they look", () => {
+		const made = board()
+		const post = (id: string, body: string, at: number) =>
+			made.messages.post({ id, homeType: "channel", home: "c1", body }, ada(at), id)
+		post("m1", "Plain words", 11)
+		post("m2", `Over to @${BOB}`, 12)
+		post("m3", `Over to @${CAT}`, 13)
+		post("m4", "Everyone: @channel", 14)
+		const listed = (who: string) => [
+			made.channels.list(who)[0]?.unread,
+			made.channels.list(who)[0]?.mentions,
+		]
+		assert.deepStrictEqual(listed(BOB), [4, 2])
+		assert.deepStrictEqual(listed(CAT), [4, 2])
+		// the writer is called by nobody
+		assert.deepStrictEqual(listed(ADA), [0, 0])
+		made.notices.seen("channel", "c1", bob(15))
+		assert.deepStrictEqual(listed(BOB), [0, 0])
+		post("m5", "More plain words", 16)
+		assert.deepStrictEqual(listed(BOB), [1, 0])
+		assert.deepStrictEqual(listed(CAT), [5, 2])
+	})
+
 	it("says where each person last looked: when they joined until they look, then when they did", () => {
 		const made = board()
 		const joined = made.channels.list(BOB)[0]?.seenAt

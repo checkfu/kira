@@ -89,6 +89,8 @@ export const ChannelListed = Schema.Struct({
 	...Channel.fields,
 	/** Messages there since the person last looked that aren't their own. */
 	unread: Schema.Int,
+	/** Of those, the ones that call the person: by name, or all at once with @channel or @here. */
+	mentions: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	/** When the latest message was posted; null in a channel nobody has posted in. */
 	lastAt: Schema.NullOr(Schema.Int),
 	/** The person muted it: it tells them only of a mention, and its count is not shown. */
@@ -608,6 +610,15 @@ export const makeChannels = (sql: Sql, records: Records) => {
 							AND messages.created_at > COALESCE(
 								(SELECT at FROM read_marks WHERE person = ?1 AND subject_type = 'channel' AND subject = channels.id),
 								(SELECT joined_at FROM people WHERE email = ?1), -1)) AS unread,
+					(SELECT COUNT(DISTINCT cause.source) FROM notice_causes AS cause
+						JOIN notices ON notices.id = cause.notice
+						JOIN messages ON messages.id = cause.source
+						WHERE notices.person = ?1 AND notices.subject_type = 'channel' AND notices.subject = channels.id
+							AND cause.source_type = 'message' AND cause.reason = 'mention' AND cause.live = 1
+							AND messages.archived = 0 AND messages.author != ?1
+							AND messages.created_at > COALESCE(
+								(SELECT at FROM read_marks WHERE person = ?1 AND subject_type = 'channel' AND subject = channels.id),
+								(SELECT joined_at FROM people WHERE email = ?1), -1)) AS mentions,
 					COALESCE(
 						(SELECT at FROM read_marks WHERE person = ?1 AND subject_type = 'channel' AND subject = channels.id),
 						(SELECT joined_at FROM people WHERE email = ?1)) AS seenAt,
