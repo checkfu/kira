@@ -1015,6 +1015,34 @@ describe("a new automation", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// KIR-671: the fields a step can take from the run are found by typing, as its steps are
+	it("finds a field of what started it by typing, in the step's field", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.change(HtmlLocator.label("What starts it"), "webhook")
+			yield* page.type(
+				HtmlLocator.label("A sample of what it receives (optional)"),
+				'{"customer":{"email":"a@b.test"},"order":{"total":5}}',
+			)
+			yield* inStep(
+				page,
+				"Ask a bot",
+				Effect.gen(function* () {
+					yield* page.click(HtmlLocator.role("button", { name: "+ What started it" }))
+					yield* page.type(
+						HtmlLocator.label("Find what started it for Ask a bot's prompt…"),
+						"email",
+					)
+					yield* page.click(HtmlLocator.role("menuitem", { name: /customer › email/u }))
+					yield* page.expect(Locator.text("customer › email")).toExist()
+				}),
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("offers a webhook's sample fields to a step, beside the whole delivery", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
