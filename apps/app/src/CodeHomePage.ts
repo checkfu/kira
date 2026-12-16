@@ -21,7 +21,6 @@ import {
 	liveProjectsOf,
 	Machines,
 } from "./Kira.ts"
-import { IssueGet } from "./kira/Issues.ts"
 import { prefixShown } from "./kira/Selectors.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { AppRoute, codeSessionHref } from "./routes.ts"

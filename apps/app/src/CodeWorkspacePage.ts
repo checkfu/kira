@@ -5,8 +5,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { AppRoute, codeHref } from "./routes.ts"
 import { Html } from "effect/ui/html"
-import { CodeListed, EditProject, GetMe, ProjectGet } from "./Kira.ts"
-import { failureText } from "./Kira.ts"
+import { CodeListed, EditProject, failureText, GetMe, ProjectGet } from "./Kira.ts"
 import { ProjectBase } from "./ProjectBase.ts"
 import { ProjectSetup } from "./ProjectSetup.ts"
 import { ProjectSpend } from "./ProjectSpend.ts"
@@ -14,6 +13,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { StartSession } from "./CodeStart.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -70,6 +70,10 @@ const styles = stylex.create({
 		borderRadius: 999,
 		flexShrink: 0,
 	},
+	dotNeeds: { backgroundColor: color.warning },
+	dotError: { backgroundColor: color.danger },
+	dotWorking: { backgroundColor: color.accent },
+	dotQuiet: { backgroundColor: color.muted },
 	row: {
 		display: "flex",
 		alignItems: "center",
@@ -102,7 +106,7 @@ const recency = (one: CodeSessionListed, other: CodeSessionListed): number =>
 /** The workspace's settings, the few a workspace has: its name and repository, where its
  * sessions start, what they spend, the scripts its machines run, and the workspace's end. */
 const settings = (
-	h: Html.H<Message>,
+	h: Html.H<typeof Message.Type>,
 	model: {
 		readonly settings: boolean
 		readonly typed: { readonly title: string | null; readonly repo: string | null }
@@ -232,7 +236,7 @@ export const CodeWorkspacePage = Html.component({
 		const project = Option.getOrUndefined(AsyncResult.value(h.queries.project))?.project
 		const sessions =
 			Option.getOrElse(AsyncResult.value(h.queries.sessions), () => ({
-				entries: [] as CodeSessionListed[],
+				entries: [] as Array<CodeSessionListed>,
 			})).entries ?? []
 		const active = sessions.filter((each) => !each.archived).sort(recency)
 		const mine = active.filter((each) => each.owner === me?.email)
@@ -244,21 +248,19 @@ export const CodeWorkspacePage = Html.component({
 			const state = DISPLAY_STATE_OF[standing]
 			const tone =
 				state === "needs_you"
-					? color.warning
+					? styles.dotNeeds
 					: state === "error"
-						? color.danger
+						? styles.dotError
 						: state === "working"
-							? color.accent
-							: color.muted
+							? styles.dotWorking
+							: styles.dotQuiet
 			const theirs = session.owner !== me?.email
 			return h.button
 				.key(session.id)
 				.attrs({ "aria-label": `${session.title || session.id}, ${standing}` })
 				.on("click", Message.Opened({ id: session.id }))
 				.children(
-					h.span
-						.attrs({ "aria-hidden": "true", ...sx(styles.dot) })
-						.attrs({ style: { background: tone } }),
+					h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot, tone) }),
 					h.span.children(session.title || session.id),
 					theirs &&
 						PersonaAvatar(h, {
@@ -302,7 +304,7 @@ export const CodeWorkspacePage = Html.component({
 				project !== undefined &&
 					h.div.attrs(sx(styles.archived)).children(
 						h.button
-							.attrs({ "aria-expanded": model.settings })
+							.attrs({ "aria-expanded": model.settings ? "true" : "false" })
 							.on("click", Message.AskedSettings({ open: !model.settings }))
 							.children("Settings"),
 						model.settings && settings(h, model, project),

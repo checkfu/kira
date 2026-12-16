@@ -3,11 +3,9 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { isOver } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { codeSessionsOf } from "./Code.ts"
 import { pullsBySession, standingOf, sidebarRowOf } from "./CodeRows.ts"
-import type { StatusGroup } from "./CodeRows.ts"
 import {
 	SessionPulls,
 	CodeProjects,
@@ -19,7 +17,7 @@ import {
 	Machines,
 	TeamCodeSessions,
 } from "./Kira.ts"
-import { AppRoute, codeHref, codeMachinesHref, codeNewHref, codeWorkspaceHref } from "./routes.ts"
+import { AppRoute, codeMachinesHref, codeNewHref, codeWorkspaceHref } from "./routes.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { ArchiveConfirm, closesWhenArchived } from "./MachineTerminals.ts"
@@ -34,24 +32,8 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 // Each row says how its session stands, by its own mark and words (CodeRows.ts).
 
 const OTHERS = ":others"
-/** The group of everyone else's sessions. */
-const TEAM = ":team"
 /** The group of your sessions that are over. */
 const ENDED = ":ended"
-/** The group of the sessions you keep at the top. */
-const PINNED = ":pinned"
-/** The group of your sessions that ended and you haven't looked over yet. */
-const UNSEEN = ":unseen"
-
-/** The names of the groups under "Status", in the order a person deals with them. */
-const STATUS_NAMES: ReadonlyArray<readonly [StatusGroup, string]> = [
-	["needs", "Needs you"],
-	["working", "Working"],
-	["review", "Ready for review"],
-	["asleep", "Asleep"],
-	["team", "Team"],
-	["done", "Done"],
-]
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: space.sm, minHeight: 0, overflow: "auto" },

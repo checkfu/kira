@@ -541,6 +541,7 @@ export const AutomationNewPage = Html.component({
 								readingBots:
 									AsyncResult.isInitial(h.queries.bots) || AsyncResult.isInitial(h.queries.hosted),
 								problem: unwritten !== null && "why" in unwritten ? unwritten : null,
+								nodes: nodes !== null && nodes >= NODES_MOST_NEAR ? nodes : null,
 								edit: (edit) => NewAutomationMessage.EditedForm({ edit }),
 								drag: StepDrag,
 								open: model.step,

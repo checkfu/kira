@@ -1,4 +1,4 @@
-import { an, NODES_MOST, NODES_MOST_NEAR } from "@kira/board/Automations"
+import { an, NODES_MOST } from "@kira/board/Automations"
 import { EVENT_RECORDS } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
 import * as stylex from "@stylexjs/stylex"
