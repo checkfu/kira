@@ -263,6 +263,11 @@ const Opened = /* @__PURE__ */ Schema.Struct({
 	item: Schema.String,
 	key: Schema.String,
 	seen: Schema.optional(Value),
+	/**
+	 * the row as it was as the editor opened: should the list lose it meanwhile (someone archived
+	 * it), it stays drawn, marked archived, so its editor and the words in it are not thrown away
+	 */
+	row: Schema.optional(Item),
 })
 
 /** One cell's change, kept so Mod+Z can put it back. */
@@ -284,6 +289,9 @@ const Dropped = /* @__PURE__ */ Schema.Union([
 ])
 type Dropped = typeof Dropped.Type
 const NOTHING_DROPPED: Dropped = { _tag: "NothingDropped" }
+
+/** The event of Copy on the toast that says a cell was left out, its row archived. */
+const copyWordsEvent = (nonce: string) => `datagrid-copy-words:${nonce}`
 
 /** The toast that says a grid dropped words, one per grid, and the event its Undo sends. */
 const droppedToastId = (nonce: string) => `dropped:${nonce}`
@@ -363,6 +371,8 @@ export const DataGridModel = /* @__PURE__ */ Schema.Struct({
 	coarse: Schema.Boolean,
 	/** words Escape threw away, while Mod+Z on their cell can bring them back (`droppedNotice`) */
 	dropped: Dropped.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NOTHING_DROPPED))),
+	/** the words of a cell left out because its row was archived, which its toast's Copy puts on the clipboard */
+	copyable: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 })
 export type DataGridModel = typeof DataGridModel.Type
 
@@ -425,6 +435,8 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	DroppedColumn: { key: Schema.String, on: Schema.String, after: Schema.Boolean },
 	ClickedUndo: {},
 	PressedEditorUndo: {},
+	/** Copy on the toast that said a cell was left out because its row was archived */
+	PressedCopyWords: {},
 	/** Undo on the toast that said words were dropped */
 	PressedDroppedUndo: {},
 	ClickedRowNumber: { item: Schema.String },
@@ -680,6 +692,42 @@ const offersOn = (action: ItemAction, key: string): boolean =>
 
 const propertyOf = (props: DataGridProps, key: string): Property | undefined =>
 	key === TITLE ? titlePropertyOf(props) : props.fields.find((p) => p.key === key)
+
+/** The first few of the words left out, and how many more: ": a, b, c, and 2 more", or nothing if none were written. */
+const named = (words: ReadonlyArray<string>): string => {
+	const written = words.filter((word) => word.trim() !== "")
+	const first = written
+		.slice(0, 3)
+		.map((word) => (word.length > 30 ? `${word.slice(0, 29)}…` : word))
+	const more = written.length - first.length
+	return first.length === 0 ? "" : `: ${first.join(", ")}${more > 0 ? `, and ${more} more` : ""}`
+}
+
+/** Said of a row that left the list while a cell of it was being typed in. */
+export const ARCHIVED_UNDER_EDIT = "This row was archived by someone else, so nothing here saves."
+
+/**
+ * The row an open editor belongs to, once the list no longer has it: kept as it was, locked and so
+ * drawn dim, until the editor shuts. Undefined while the list has it, or no editor is open on a row.
+ */
+const leftBehind = (
+	model: Pick<DataGridModel, "editing">,
+	props: DataGridProps,
+): Item | undefined => {
+	const opened = model.editing
+	return opened?.row === undefined || props.records.some((each) => each.id === opened.row?.id)
+		? undefined
+		: { ...opened.row, locked: ARCHIVED_UNDER_EDIT }
+}
+
+/** The props with the row an editor is open on put back at the end, if the list lost it. */
+const withLeftBehind = (
+	props: DataGridProps,
+	model: Pick<DataGridModel, "editing">,
+): DataGridProps => {
+	const kept = leftBehind(model, props)
+	return kept === undefined ? props : { ...props, records: [...props.records, kept] }
+}
 
 /** Why a cell can't be edited, or undefined when it can. */
 const lockedReason = (props: DataGridProps, item: Item, key: string): string | undefined => {
@@ -2159,6 +2207,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			said: "",
 			coarse: false,
 			dropped: NOTHING_DROPPED,
+			copyable: "",
 		}),
 		onPropsChange: (props, previous) =>
 			props.focusRecord !== undefined && (props.focusAsks ?? 0) !== (previous.focusAsks ?? 0)
@@ -2177,6 +2226,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			// the dropped words' toast offers Undo while they can still come back
 			$.model.dropped._tag === "Dropped" &&
 				onToastAction(droppedUndoEvent($.model.nonce), () => DataGridMessage.PressedDroppedUndo()),
+			$.model.copyable !== "" &&
+				onToastAction(copyWordsEvent($.model.nonce), () => DataGridMessage.PressedCopyWords()),
 		],
 		// the grid's own update, then one rule after every message: dropped words are forgotten once
 		// anything is edited or the focus leaves their cell
@@ -2185,7 +2236,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				($) => {
 					const props = $.props
 					const model = $.model
-					const layout = layoutOf(withLocale($, props), model.collapsed)
+					const layout = layoutOf(withLocale($, withLeftBehind(props, model)), model.collapsed)
 					const pending = prunePending(
 						model.pending,
 						props.records,
@@ -2198,6 +2249,28 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							item !== undefined &&
 							propertyOf(props, key) !== undefined &&
 							lockedReason(props, item, key) === undefined
+						)
+					}
+					// the row an open editor is on, which someone archived: it stays, and nothing sends to it
+					const archived = leftBehind(model, props)
+					/**
+					 * What Enter, Tab or a click away does in a cell of such a row: its words stay in the editor,
+					 * the cell says why, and a toast counts it among the cells left out and offers to copy them
+					 */
+					const archivedWords = (value: Value) => {
+						const words = inputText(value)
+						return $.evolve({
+							said: `${ARCHIVED_UNDER_EDIT} Your words are still here: copy them.`,
+							copyable: words,
+						}).send(
+							ToastProvider,
+							showToast({
+								id: `archived:${model.nonce}.${model.seq}`,
+								title: t($, "table.couldnTVerbEvery", { verb: "save" }),
+								description: `1 cell left out: 1 in an archived row. Yours was: ${words}`,
+								variant: "danger",
+								action: { label: "Copy", event: copyWordsEvent(model.nonce) },
+							}),
 						)
 					}
 					/** asks for the view with `change` applied */
@@ -2289,8 +2362,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							readonly value: Value
 						}>,
 						verb: string,
-						/** cells of the paste that had no column to go in */
-						outside = 0,
+						/** the words of the cells of the paste that had no column to go in */
+						outside: ReadonlyArray<string> = [],
 					) => {
 						// the edits commitMany leaves alone, and why: a row that is gone, a locked or archived cell
 						const gone = edits.filter(
@@ -2305,7 +2378,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						const lockedIn = [
 							...new Set(locked.map((e) => propertyOf(props, e.key)?.label ?? e.key)),
 						]
-						const left = gone.length + locked.length + outside
+						const left = gone.length + locked.length + outside.length
 						const leftOut =
 							left === 0
 								? ""
@@ -2314,7 +2387,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 											? []
 											: [`${locked.length} locked or archived (${lockedIn.join(", ")})`]),
 										...(gone.length === 0 ? [] : [`${gone.length} in a row that is gone`]),
-										...(outside === 0 ? [] : [`${outside} with no column to go in`]),
+										...(outside.length === 0
+											? []
+											: [`${outside.length} with no column to go in${named(outside)}`]),
 									].join(", ")}.`
 						// a single cell given up has its words said, as they are nowhere else
 						const only = edits.length === 1 && left === 1 ? edits[0] : undefined
@@ -2454,6 +2529,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					}
 
 					const commit = (itemId: string, key: string, value: Value, refocus: boolean) => {
+						if (archived?.id === itemId) {
+							return archivedWords(value)
+						}
 						const rows =
 							model.editing?.item === itemId && model.editing.key === key ? model.targets : []
 						const step = commitMany(
@@ -2529,7 +2607,12 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							}
 							const opened = $.evolve({
 								focus: { item: itemId, key },
-								editing: { item: itemId, key, seen: shownValue(model, props, item, key) },
+								editing: {
+									item: itemId,
+									key,
+									seen: shownValue(model, props, item, key),
+									row: item,
+								},
 								shortcut: null,
 								targets,
 								query: typed ?? "",
@@ -2543,7 +2626,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						}
 						return $.evolve({
 							focus: { item: itemId, key },
-							editing: { item: itemId, key, seen: shownValue(model, props, item, key) },
+							editing: { item: itemId, key, seen: shownValue(model, props, item, key), row: item },
 							shortcut: null,
 							targets,
 							draft: typed ?? inputText(shownValue(model, props, item, key)),
@@ -2841,6 +2924,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						}
 						// Enter saves and moves down a row, as a spreadsheet does. On the last row there is none
 						// below: it saves and stays. Only New row makes a row, never Enter
+						if (archived?.id === item) {
+							return archivedWords(parseInput(property, model.draft))
+						}
 						const below = layout.visible[(layout.row.get(item) ?? -2) + 1]
 						const saved = commit(item, key, parseInput(property, model.draft), below === undefined)
 						return below === undefined
@@ -2901,6 +2987,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						CompletedMeasurePointer: ({ coarse }) =>
 							coarse === model.coarse ? $.model : $.evolve({ coarse }),
 						ClickedDismissNotice: () => $.evolve({ said: "" }),
+						PressedCopyWords: () => $.run(CopyText.make({ text: model.copyable })),
 						PressedDroppedUndo: () =>
 							model.dropped._tag === "Dropped" && stillDropped(model)
 								? edit(model.dropped.item, model.dropped.key, model.dropped.text)
@@ -3306,6 +3393,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							const col = layout.cells.indexOf(cell)
 							const next = layout.cells[col + (shift ? -1 : 1)] ?? cell
 							const value = property === undefined ? null : parseInput(property, model.draft)
+							if (archived?.id === item && property !== undefined) {
+								return archivedWords(value)
+							}
 							const step =
 								property === undefined ||
 								model.shortcut !== null ||
@@ -3462,7 +3552,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							const row = layout.row.get(range.rows[0]!.id) ?? 0
 							const col = layout.cells.indexOf(range.keys[0]!)
 							// a cell with no column to go in is counted; a line with no row makes one
-							let outside = 0
+							const outside: Array<string> = []
 							const beyond: Array<Array<{ key: string; value: Value }>> = []
 							const edits = lines.flatMap((line, r) =>
 								line.split("\t").flatMap((cell, c) => {
@@ -3470,7 +3560,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 									const key = layout.cells[col + c]
 									const property = key === undefined ? undefined : propertyOf(props, key)
 									if (key === undefined || property === undefined) {
-										outside += 1
+										outside.push(cell)
 										return []
 									}
 									const value = pastedValue(property, cell)
@@ -3487,8 +3577,10 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								props.create === undefined ? [] : beyond.filter((cells) => cells.length > 0)
 							// without a way to make rows, the cells past the last row are left out, and counted
 							const unplaced =
-								props.create === undefined ? beyond.reduce((n, cells) => n + cells.length, 0) : 0
-							const step = commitReporting(edits, "paste", outside + unplaced)
+								props.create === undefined
+									? beyond.flatMap((cells) => cells.map((each) => inputText(each.value)))
+									: []
+							const step = commitReporting(edits, "paste", [...outside, ...unplaced])
 							return made.length === 0
 								? step
 								: step.emit(DataGridEvents.RequestedRows({ rows: made }))
@@ -3718,7 +3810,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				// an ask for a row that was not there is kept only until it is: it was answered when it came
 				($) =>
 					$.model.wanted !== null &&
-					layoutOf(withLocale($, $.props), $.model.collapsed).byId.has($.model.wanted)
+					layoutOf(withLocale($, withLeftBehind($.props, $.model)), $.model.collapsed).byId.has(
+						$.model.wanted,
+					)
 						? $.evolve({ wanted: null })
 						: $.model,
 				($) =>
@@ -3732,7 +3826,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			),
 		view: (h, model) => {
 			const props = h.props
-			const layout = layoutOf(withLocale(h, props), model.collapsed)
+			const layout = layoutOf(withLocale(h, withLeftBehind(props, model)), model.collapsed)
 			const sorts = layout.view.sort
 			const columnActions = props.columnActions ?? []
 			const range = rangeOf(model, layout)

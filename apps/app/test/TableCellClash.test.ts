@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
-import { ToastProvider } from "effect/ui/kit"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -37,17 +37,16 @@ const TheTable = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () =>
-								h.div.children(
-									// what listens to the workspace's pulse, as in the app
-									LiveIssues(h, { key: "live" }),
-									TablePage(h, {
-										key: "page",
-										props: { id: "t1", layout: null },
-									}),
-								),
+						// the app's toasts, drawn, so what they say can be read
+						Toaster(h, {
+							children: h.div.children(
+								// what listens to the workspace's pulse, as in the app
+								LiveIssues(h, { key: "live" }),
+								TablePage(h, {
+									key: "page",
+									props: { id: "t1", layout: null },
+								}),
+							),
 						}),
 				}),
 		}),
@@ -148,5 +147,51 @@ describe("what a write says the cell held", () => {
 		assert.strictEqual(wasOf(link, "issue issue_1"), link)
 		// someone else pointed it elsewhere meanwhile: what was seen is said, and the board refuses
 		assert.strictEqual(wasOf({ type: "issue", id: "issue_2" }, "issue issue_1"), "issue issue_1")
+	})
+})
+
+describe("a row someone else archives while a cell of it is being typed in", () => {
+	it("stays on the page with its editor and the words typed", async () => {
+		const { board, layer, pulse } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("gridcell", { name: /^3$/u }))
+			yield* page.press("Enter")
+			const editor = HtmlLocator.role("textbox", { name: /Size/u })
+			yield* page.type(editor, "57")
+			// another tab archives the row, and this page hears of it
+			board.tables.editRow("r1", "archived", false, true, person(BEA, 30), "k-arch")
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			// the editor and what is typed in it are still there
+			yield* page.expect(editor).toHaveValue("57")
+			// and Enter does not send them to a row that is gone: they stay
+			yield* page.submit(editor)
+			yield* page.expect(editor).toHaveValue("57")
+			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	it("says on Enter that one cell was left out, and where its words are, not that they can be sent again", async () => {
+		const { board, layer, pulse } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("gridcell", { name: /^3$/u }))
+			yield* page.press("Enter")
+			const editor = HtmlLocator.role("textbox", { name: /Size/u })
+			yield* page.type(editor, "57")
+			board.tables.editRow("r1", "archived", false, true, person(BEA, 30), "k-arch")
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.submit(editor)
+			yield* page.expect(Locator.text("1 cell left out", { exact: false })).toExist()
+			yield* page.expect(Locator.text("Yours was: 57", { exact: false })).toExist()
+			yield* page.expect(Locator.text("press Enter to send them again")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Copy" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 })

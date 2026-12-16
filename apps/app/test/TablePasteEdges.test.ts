@@ -45,4 +45,25 @@ describe("a paste into a table's cells", () => {
 			yield* page.expect(Locator.text("no column", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
 	})
+
+	it("names the first few of them, then how many more", async () => {
+		const board = seeded()
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+			yield* page.fire(grid, "paste", {
+				text: "A\talpha\nB\tbeta\nC\tgamma\nD\tdelta\nE\tepsilon",
+				files: [],
+			})
+			yield* TestHost.settle
+			yield* TestHost.settle
+			yield* page
+				.expect(
+					Locator.text("5 with no column to go in: alpha, beta, gamma, and 2 more", {
+						exact: false,
+					}),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
+	})
 })
