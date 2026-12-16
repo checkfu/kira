@@ -8,6 +8,9 @@ import { Html } from "effect/ui/html"
 import type { Connection } from "@kira/board/Connections"
 import { serverNameOf } from "@kira/board/Connections"
 import { AnswerBotAsk } from "../BrowserPane.ts"
+import { call } from "../CodeRun.ts"
+import { HttpClient, HttpClientRequest } from "effect/http"
+import { Button } from "../ui/uicontext/components/Button.ts"
 import { ConnectionsOf } from "../kira/Connections.ts"
 import { BotApi, HeldCalls } from "@kira/wire/BotApi"
 import { BotClient } from "../BotClient.ts"
@@ -54,6 +57,31 @@ export class ReadBotAsks extends AppCommand.Service<ReadBotAsks>()("bots/ReadBot
 			(bot) =>
 				({ id }) =>
 					bot.chat.asks({ params: { id } }).pipe(Effect.mapError(() => "The host did not say.")),
+		),
+	)
+}
+
+/**
+ * Its person drops a wait the agent service can no longer show: the question is gone with its
+ * session, and the chat rests. Refused while the service still holds a call on the run.
+ */
+export class DropBotAsk extends AppCommand.Service<DropBotAsk>()("bots/DropBotAsk", {
+	args: { id: Schema.String },
+	success: Schema.Void,
+	error: Schema.String,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id }) =>
+					call(
+						http,
+						HttpClientRequest.post(`/api/bots/chats/${id}/asks-dropped`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({}),
+						),
+						Schema.Unknown,
+					).pipe(Effect.asVoid),
 		),
 	)
 }
@@ -106,15 +134,25 @@ const BotAsksMessage = UiSchema.TaggedEnum({
 	Typed: { ask: Schema.String, why: Schema.String },
 	Picked: { ask: Schema.String, allow: Schema.Boolean },
 	Answered: { ask: Schema.String, failed: Schema.Boolean, text: Schema.String },
+	ClickedDrop: {},
+	Dropped: { error: Schema.NullOr(Schema.String) },
 })
 
 export const BotAsks = Html.component({
 	name: "BotAsks",
-	props: Schema.Struct({ id: Schema.String, bot: Schema.String }),
+	props: Schema.Struct({
+		id: Schema.String,
+		bot: Schema.String,
+		/** Kira's board says the chat waits on its person: a card that is not drawn is then said */
+		waiting: Schema.Boolean,
+	}),
 	model: Schema.Struct({
 		/** what its person typed as a reason, by call: told to the bot with a Deny */
 		why: Schema.Record(Schema.String, Schema.String),
 		outcome: Schema.NullOr(Outcome),
+		/** dropping a wait that cannot be shown: sent, and what came back if it was refused */
+		dropping: Schema.Boolean,
+		dropFailed: Schema.NullOr(Schema.String),
 	}),
 	message: BotAsksMessage,
 	queries: {
@@ -123,7 +161,7 @@ export const BotAsks = Html.component({
 		connections: { query: ConnectionsOf, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ why: {}, outcome: null }),
+	init: () => ({ why: {}, outcome: null, dropping: false, dropFailed: null }),
 	update: ($, message) =>
 		BotAsksMessage.match(message, {
 			Typed: ({ ask, why }) => $.evolve({ why: { ...$.model.why, [ask]: why } }),
@@ -150,6 +188,18 @@ export const BotAsks = Html.component({
 			},
 			Answered: ({ ask, failed, text }) =>
 				$.evolve({ outcome: failed ? refused(ask, text) : accepted(ask) }),
+			ClickedDrop: () =>
+				$.model.dropping
+					? $.model
+					: $.evolve({ dropping: true, dropFailed: null }).run(
+							DropBotAsk.make({ id: $.props.id }).pipe(
+								Command.match({
+									onSuccess: () => BotAsksMessage.Dropped({ error: null }),
+									onFailure: (said: string) => BotAsksMessage.Dropped({ error: said }),
+								}),
+							),
+						),
+			Dropped: ({ error }) => $.evolve({ dropping: false, dropFailed: error }),
 		}),
 	view: (h, model) => {
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.asks))
@@ -160,6 +210,30 @@ export const BotAsks = Html.component({
 			model.outcome?._tag === "Refused" && !asks.some((ask) => ask.id === model.outcome?.request)
 				? model.outcome.reason
 				: null
+		// the board says the chat waits and the agent service holds nothing it can show (it forgot the
+		// session, or its read failed): said, with a way to let the chat rest. Not while an answer is
+		// on its way, nor before the first read
+		const unseen =
+			h.props.waiting &&
+			model.outcome === null &&
+			(read === undefined ? AsyncResult.isFailure(h.queries.asks) : read.asks.length === 0)
+		if (unseen) {
+			return h.section
+				.attrs({ "aria-label": "A question that can't be shown", ...sx(styles.list) })
+				.children(
+					h.p
+						.attrs({ role: "status", ...sx(styles.late) })
+						.children(
+							"It is waiting on a question that can't be shown: the agent service no longer has it. Drop it and the conversation rests, and you can write to it again.",
+						),
+					model.dropFailed !== null &&
+						h.p.attrs({ role: "alert", ...sx(styles.late) }).children(model.dropFailed),
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.attrs({ disabled: model.dropping ? "" : undefined })
+						.on("click", BotAsksMessage.ClickedDrop())
+						.children(model.dropping ? "Dropping…" : "Drop the question"),
+				)
+		}
 		if (read === undefined || asks.length === 0) {
 			return late === null
 				? h.div.attrs({ hidden: "" })
