@@ -5,6 +5,7 @@ import { Context, Duration, Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClientResponse } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
+import { outlivingClient } from "../LeavingFetch.ts"
 import type { RpcClientError, RpcMessage } from "effect/rpc"
 import { UiRpc } from "effect/ui"
 import type { Query } from "effect/ui"
@@ -147,7 +148,9 @@ export class KiraClient extends Context.Service<
 	RpcClient.FromGroup<typeof Api, RpcClientError.RpcClientError>
 >()("kira/Client") {
 	static readonly layer = Layer.effect(KiraClient, Effect.map(RpcClient.make(Api), readable)).pipe(
-		Layer.provide(patient(RpcClient.layerProtocolHttp({ url: "/api/rpc" }))),
+		Layer.provide(
+			patient(RpcClient.layerProtocolHttp({ url: "/api/rpc", transformClient: outlivingClient })),
+		),
 		Layer.provide(RpcSerialization.layerNdjson),
 	)
 }

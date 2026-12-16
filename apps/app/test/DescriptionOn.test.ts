@@ -6,6 +6,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { AsyncResult } from "effect/reactivity"
 import { TestClock } from "effect/testing"
+import { withClosingPage } from "./ClosingPage.ts"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DESCRIPTION_MET, DescriptionOn } from "../src/DescriptionOn.ts"
@@ -235,20 +236,20 @@ describe("a description", () => {
 		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
 	})
 
-	it("typed in and never left: written once typing pauses, the field still open", async () => {
+	it("typed in and never left: written as it goes and once typing pauses, the field still open", async () => {
 		const { board, layer } = made("Old words")
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.click(read)
 			yield* page.type(field, "New")
-			yield* TestClock.adjust("1 second")
-			// still typing: each key starts the wait over
-			yield* page.type(field, "New words")
-			yield* TestClock.adjust("1 second")
+			yield* TestClock.adjust("500 millis")
 			yield* TestHost.settle
+			// still typing, and not yet a second: nothing is written
 			assert.deepStrictEqual(writesOf(board), [])
-			yield* TestClock.adjust("1 second")
+			yield* page.type(field, "New words")
+			yield* TestClock.adjust("500 millis")
 			yield* TestHost.settle
+			// a second of unsent words: what was typed is kept, the typing not stopped
 			assert.deepStrictEqual(writesOf(board), ["New words"])
 			yield* page.expect(field).toHaveValue("New words")
 			yield* page.expect(Locator.text("Saved")).toExist()
@@ -259,6 +260,60 @@ describe("a description", () => {
 			yield* page.blur(field)
 			assert.deepStrictEqual(writesOf(board), ["New words"])
 		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
+	})
+
+	// the same loss as a doc's: typing that never pauses for a second and a half wrote nothing
+	it("typed in without a pause is still written as it goes, not only once it stops", async () => {
+		const { board, layer } = made("Old words")
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(read)
+			// a key every second for ten seconds: never the pause a write waits for
+			for (let at = 1; at <= 10; at += 1) {
+				yield* page.type(field, `Typed on, word ${at}`)
+				yield* TestClock.adjust("1 second")
+				yield* TestHost.settle
+			}
+			// by then it has been written more than once, and not only its first words
+			assert.isAtLeast(writesOf(board).length, 2)
+		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
+	})
+
+	// SEEN by a tester: a description said nothing while its words were not yet kept, as a doc does
+	it("says Not saved yet while typed words wait, Saving while they go, and Saved once they are kept", async () => {
+		const { board, layer } = made("Old words")
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(read)
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+			yield* page.type(field, "New words")
+			yield* page.expect(Locator.text("Not saved yet")).toExist()
+			yield* page.expect(Locator.text("Saved")).toBeAbsent()
+			// kept: the wait is over, and the words are on the board
+			yield* TestClock.adjust("1500 millis")
+			yield* TestHost.settle
+			assert.deepStrictEqual(writesOf(board), ["New words"])
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+			yield* page.expect(Locator.text("Saved")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
+	})
+
+	// closing the tab while words are not yet kept: the browser asks first, as for a doc
+	it("asks the browser to stop a closing page while typed words are not kept, and not after", async () => {
+		const { layer } = made("Old words")
+		await withClosingPage((closing) =>
+			Effect.gen(function* () {
+				const page = yield* opened
+				yield* page.click(read)
+				assert.isFalse(closing())
+				yield* page.type(field, "New words")
+				yield* TestHost.settle
+				assert.isTrue(closing())
+				yield* TestClock.adjust("1500 millis")
+				yield* TestHost.settle
+				assert.isFalse(closing())
+			}),
+		).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
 	})
 
 	it("with nothing written yet, shows its field at once, and typing there edits it", async () => {
