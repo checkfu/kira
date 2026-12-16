@@ -130,7 +130,7 @@ describe("what makes a worktree ready", () => {
 		assert.deepStrictEqual(made.code.onMachine(MINI), [])
 	})
 
-	it("tells the machine's owner alone that it waits for them, or failed, once each, until it doesn't", () => {
+	it("tells its machine's owner alone, once each, until it doesn't, and lists no row", () => {
 		const { made, setup } = asked()
 		const unread = (who: string) =>
 			made.notices
@@ -145,20 +145,14 @@ describe("what makes a worktree ready", () => {
 				at,
 			)
 		}
-		assert.deepStrictEqual(unread(ADA), [
-			"Needs you: allow its project's setup on Studio, or start without it.",
-		])
-		assert.strictEqual(listed(), "asks")
+		// the telling is the owner's alone, and takes no row: its machine reads the asking
+		assert.deepStrictEqual([unread(ADA), listed()], [[], "asks"])
 		// allowed there: what they were told is settled, and nobody is told it runs
 		run("Running", 1)
 		assert.deepStrictEqual([unread(ADA), listed()], [[], null])
 		run("Failed", 1, "no network")
-		const failed = ["Needs you: its project's setup script failed on Studio."]
-		assert.deepStrictEqual([unread(ADA), listed()], [failed, "failed"])
-		// read, and the same run said again: not told twice
-		for (const { id } of made.notices.inbox(ADA).entries) {
-			made.notices.mark(id, "read", ada(10))
-		}
+		assert.deepStrictEqual([unread(ADA), listed()], [[], "failed"])
+		// the same run said again: said once
 		run("Failed", 1, "no network at all", 11)
 		assert.deepStrictEqual(unread(ADA), [])
 		// answered: it is the machine's turn. The next run that fails is told anew
@@ -166,7 +160,7 @@ describe("what makes a worktree ready", () => {
 		assert.isNull(listed())
 		run("Running", 2, "", 13)
 		run("Failed", 2, "no network", 14)
-		assert.deepStrictEqual([unread(ADA), listed()], [failed, "failed"])
+		assert.deepStrictEqual([unread(ADA), listed()], [[], "failed"])
 		setup.answer("s1", { _tag: "StartAnyway", run: 2 }, ada(15))
 		assert.deepStrictEqual(unread(ADA), [])
 		assert.deepStrictEqual(made.notices.inbox(BEN).entries, [])

@@ -198,20 +198,17 @@ describe("notices", () => {
 		assert.deepStrictEqual(inboxOf(made, ADA).entries, [])
 	})
 
-	it("posting follows the thread; followers hear replies, one notice per thread", () => {
+	it("posting follows the thread; a reply lists nothing, and the thread still counts", () => {
 		const made = board()
 		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		say(made, "m1", "t", "First", ben())
 		say(made, "m2", "t", "Second", ada())
 		say(made, "m3", "t", "Third", cy())
-		const bens = inboxOf(made, BEN).entries
-		assert.strictEqual(bens.length, 1)
-		assert.strictEqual(bens[0]?.reason, "reply")
-		assert.strictEqual(bens[0]?.count, 2)
-		assert.strictEqual(bens[0]?.by, CY)
-		// ada filed it, so she heard ben's and cy's
-		assert.strictEqual(inboxOf(made, ADA).entries[0]?.count, 2)
+		// a reply writes its cause and follows, and lists nowhere: it is chat, not a notice
+		assert.deepStrictEqual([inboxOf(made, BEN).entries, inboxOf(made, ADA).entries], [[], []])
 		assert.isTrue(made.notices.following(BEN, "issue", "t"))
+		assert.strictEqual(made.notices.unreadIn(BEN, "issue", "t"), 2)
+		assert.strictEqual(made.notices.unreadIn(ADA, "issue", "t"), 2)
 	})
 
 	it("an unfollow stands until the person posts there again, and a mention still reaches them", () => {
@@ -239,15 +236,17 @@ describe("notices", () => {
 		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
 	})
 
-	it("read, unread and done: a new cause brings a done notice back unread", () => {
+	it("read, unread and done: the row is listed whatever its state, and done comes back at a new cause", () => {
 		const made = board()
 		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		say(made, "m1", "t", "@ben@example.com one", ada())
 		const id = inboxOf(made, BEN).entries[0]?.id ?? 0
 		made.notices.mark(id, "read", ben(5000))
-		assert.strictEqual(inboxOf(made, BEN).unread.all, 0)
+		// read or not, the row is there: nothing counts by read state any more
+		assert.strictEqual(inboxOf(made, BEN).unread.all, 1)
 		made.notices.mark(id, "unread", ben(6000))
 		assert.strictEqual(inboxOf(made, BEN).unread.mention, 1)
+		assert.strictEqual(inboxOf(made, BEN).unread.all, 1)
 		made.notices.mark(id, "done", ben(7000))
 		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
 		say(made, "m2", "t", "@ben@example.com two", ada())
@@ -299,65 +298,65 @@ describe("notices", () => {
 		assert.strictEqual(made.notices.unreadIn(BEN, "issue", "t"), 0)
 	})
 
-	it("a project's creator and lead follow it, and a status change tells them", () => {
+	it("a project's creator and lead follow it, and only the lead is told, as added", () => {
 		const made = board()
 		made.projects.create({ id: "p", title: "Launch" }, ada(), key())
 		made.projects.edit("p", "lead", null, BEN, ada(), key())
 		made.projects.edit("p", "status", "backlog", "started", cy(), key())
-		// being made its lead is one thing they were told, the status change another
-		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 2)
-		// a status change is no message: nothing to open at; its words are the status it was given
-		assert.strictEqual(inboxOf(made, BEN).entries[0]?.message, null)
-		assert.strictEqual(inboxOf(made, BEN).entries[0]?.excerpt, "started")
+		// made its lead is the one row: the status change writes a cause that lists nowhere
 		assert.deepStrictEqual(
-			inboxOf(made, ADA).entries.map((entry) => entry.count),
-			[1],
+			inboxOf(made, BEN).entries.map((entry) => [
+				entry.reason,
+				entry.count,
+				entry.message,
+				entry.excerpt,
+			]),
+			[["added", 1, null, null]],
 		)
+		// its creator follows it too, and hears nothing of the status change
+		assert.isTrue(made.notices.following(ADA, "project", "p"))
+		assert.deepStrictEqual(inboxOf(made, ADA).entries, [])
 	})
 
-	// KIR-666: a person put in a project follows it, as its lead does, so what happens to it reaches them
-	it("a project's member follows it, and a status change tells them", () => {
+	// KIR-666: a person put in a project follows it, as its lead does, but no change to it tells them
+	it("a project's member follows it, and no change to it tells them", () => {
 		const made = board()
 		made.projects.create({ id: "p", title: "Launch" }, ada(), key())
 		made.projects.edit("p", "members", null, BEN, ada(), key())
+		// put in, they follow it: and no notice is theirs at all
+		assert.isTrue(made.notices.following(BEN, "project", "p"))
 		made.projects.edit("p", "status", "backlog", "started", cy(), key())
-		assert.strictEqual(inboxOf(made, BEN).entries[0]?.excerpt, "started")
+		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
 		// and one who was in it already is not made to follow again by another's coming in
 		made.notices.follow("project", "p", false, ben())
 		made.projects.edit("p", "members", BEN, `${BEN} ${CY}`, ada(), key())
 		made.projects.edit("p", "status", "started", "paused", ada(), key())
-		assert.deepStrictEqual(
-			[inboxOf(made, BEN).entries[0]?.excerpt, inboxOf(made, CY).entries[0]?.excerpt],
-			["started", "paused"],
-		)
+		assert.isFalse(made.notices.following(BEN, "project", "p"))
+		assert.isTrue(made.notices.following(CY, "project", "p"))
+		assert.deepStrictEqual([inboxOf(made, BEN).entries, inboxOf(made, CY).entries], [[], []])
 	})
 
-	// KIR-666: being put in a project is news, said once as "added", not only a follow
-	it("being made a project's lead or put in its members tells the person, and taking them out takes it back", () => {
+	// KIR-666: only a new lead is told, said once as "added"; members hear nothing at all
+	it("being made a project's lead tells the person, and taking them out takes it back", () => {
 		const made = board()
 		made.projects.create({ id: "p", title: "Launch" }, ada(), key())
 		made.projects.edit("p", "lead", null, BEN, ada(), key())
 		made.projects.edit("p", "members", null, CY, ada(), key())
 		assert.deepStrictEqual(
-			[BEN, CY].map((who) => [
-				inboxOf(made, who).entries[0]?.reason,
-				inboxOf(made, who).entries[0]?.by,
-			]),
-			[
-				["added", ADA],
-				["added", ADA],
-			],
+			[inboxOf(made, BEN).entries, inboxOf(made, CY).entries].map((entries) =>
+				entries.map((entry) => [entry.reason, entry.by]),
+			),
+			[[["added", ADA]], []],
 		)
 		// nobody is told of putting themselves in
 		made.projects.edit("p", "members", CY, `${CY} ${ADA}`, ada(), key())
 		assert.deepStrictEqual(inboxOf(made, ADA).entries, [])
-		// out of the members, or no longer its lead: it is no news any more
-		made.projects.edit("p", "members", `${CY} ${ADA}`, ADA, ada(), key())
+		// no longer its lead: it is no news any more
 		made.projects.edit("p", "lead", BEN, ADA, ada(), key())
 		assert.deepStrictEqual([inboxOf(made, BEN).entries, inboxOf(made, CY).entries], [[], []])
 	})
 
-	it("an issue taken from its assignee by someone else tells them, and giving it back takes that back", () => {
+	it("an issue taken from its assignee by someone else lists nothing for them, and giving it back tells them again", () => {
 		const made = board()
 		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		made.issues.edit("t", "assignee", null, BEN, ada(), key())
@@ -367,16 +366,19 @@ describe("notices", () => {
 		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
 		made.issues.edit("t", "assignee", null, BEN, ada(), key())
 		made.notices.mark(inboxOf(made, BEN).entries[0]?.id ?? 0, "done", ben())
+		// taken from them by someone else: no row says so (it writes, and lists nowhere)
 		made.issues.edit("t", "assignee", BEN, CY, ada(), key())
+		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
 		assert.deepStrictEqual(
-			[inboxOf(made, BEN).entries[0]?.reason, inboxOf(made, CY).entries[0]?.reason],
-			["taken_off", "assigned"],
+			inboxOf(made, CY).entries.map((entry) => entry.reason),
+			["assigned"],
 		)
+		// it is theirs again: assigned, as before
 		made.issues.edit("t", "assignee", CY, BEN, ada(), key())
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.reason, "assigned")
 	})
 
-	it("the last open issue of a project done tells its lead, and only the last", () => {
+	it("the last open issue of a project done lists nothing for its lead", () => {
 		const made = board()
 		made.projects.create({ id: "p", title: "Launch", lead: BEN }, ada(), key())
 		made.issues.file({ id: "a", title: "A", project: "p", status: "todo" }, ada(), key())
@@ -384,11 +386,10 @@ describe("notices", () => {
 		made.issues.edit("a", "status", "todo", "done", ada(), key())
 		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
 		made.issues.edit("b", "status", "todo", "done", ada(), key())
-		assert.strictEqual(inboxOf(made, BEN).entries[0]?.reason, "lead")
-		assert.strictEqual(inboxOf(made, BEN).entries[0]?.subject, "p")
+		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
 	})
 
-	it("an issue's status changed by someone else tells who follows it; the last done tells its lead too", () => {
+	it("an issue's status change lists nothing for who follows it, nor for its lead", () => {
 		const made = board()
 		made.projects.create({ id: "p", title: "Launch", lead: CY }, ada(), key())
 		made.issues.file(
@@ -397,54 +398,43 @@ describe("notices", () => {
 			key(),
 		)
 		made.issues.edit("t", "status", "todo", "in_progress", ben(), key())
-		// the filer follows it and hears; the one who changed it does not
-		const [heard] = inboxOf(made, ADA).entries
-		assert.strictEqual(heard?.reason, "status")
-		assert.strictEqual(heard?.subject, "t")
-		assert.strictEqual(heard?.by, BEN)
-		// the status it was given, so the row can say where it went
-		assert.strictEqual(heard?.excerpt, "in_progress")
+		// the filer follows the issue, the lead the project: no row for either
+		assert.deepStrictEqual([inboxOf(made, ADA).entries, inboxOf(made, CY).entries], [[], []])
+		assert.isTrue(made.notices.following(ADA, "issue", "t"))
+		assert.isTrue(made.notices.following(CY, "project", "p"))
+		// the assignee still has the one row of their assignment
 		assert.deepStrictEqual(
 			inboxOf(made, BEN).entries.map((entry) => entry.reason),
 			["assigned"],
 		)
-		// done, and the last open one: the followers hear of the issue, the lead of the project
-		made.issues.edit("t", "status", "in_progress", "done", ben(), key())
-		assert.strictEqual(inboxOf(made, ADA).entries[0]?.count, 2)
-		assert.deepStrictEqual(
-			inboxOf(made, CY).entries.map((entry) => [entry.subject, entry.reason]),
-			[["p", "lead"]],
-		)
 	})
 
-	it("a status change tells nobody of their own: not the one who made it, not the person a bot acts for", () => {
+	it("a status change tells nobody: not the one who made it, not who follows, not a bot's person", () => {
 		const made = board()
 		made.issues.file({ id: "t", title: "Fix", status: "todo" }, ada(), key())
 		made.notices.follow("issue", "t", true, ben())
-		// Ada files and follows it; her own change tells her nothing, Ben who follows hears
+		// Ada files and follows it; her own change tells her nothing, and Ben nothing either
 		made.issues.edit("t", "status", "todo", "in_progress", ada(), key())
-		assert.deepStrictEqual(inboxOf(made, ADA).entries, [])
-		assert.deepStrictEqual(
-			inboxOf(made, BEN).entries.map((entry) => [entry.subject, entry.reason, entry.by]),
-			[["t", "status", ADA]],
-		)
-		// a bot acting for Ada is Ada: still nothing for her, Ben hears again
+		assert.deepStrictEqual([inboxOf(made, ADA).entries, inboxOf(made, BEN).entries], [[], []])
+		// a bot acting for Ada is Ada: still nothing
 		made.issues.edit("t", "status", "in_progress", "in_review", adasClaude, key())
-		assert.deepStrictEqual(inboxOf(made, ADA).entries, [])
-		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 2)
+		assert.deepStrictEqual([inboxOf(made, ADA).entries, inboxOf(made, BEN).entries], [[], []])
+		assert.isTrue(made.notices.following(BEN, "issue", "t"))
 	})
 
-	it("several status changes while unread are one row, reading the newest", () => {
+	it("several status changes while unread leave the one row they sit on, reading the newest kept cause", () => {
 		const made = board()
 		made.issues.file({ id: "t", title: "Fix", status: "todo" }, ada(), key())
+		say(made, "m", "t", `@${ADA} what became of this`, cy())
 		made.issues.edit("t", "status", "todo", "in_progress", ben(), key())
 		made.issues.edit("t", "status", "in_progress", "in_review", ben(), key())
 		made.issues.edit("t", "status", "in_review", "done", ben(), key())
 		const { entries, unread } = inboxOf(made, ADA)
+		// one row, still the mention's: the status changes list nowhere and count nowhere
 		assert.strictEqual(entries.length, 1)
 		assert.strictEqual(entries[0]?.state, "unread")
-		assert.strictEqual(entries[0]?.count, 3)
-		assert.strictEqual(entries[0]?.excerpt, "done")
+		assert.strictEqual(entries[0]?.count, 1)
+		assert.strictEqual(entries[0]?.excerpt, `@${ADA} what became of this`)
 		assert.strictEqual(unread.all, 1)
 	})
 
@@ -463,52 +453,36 @@ describe("notices", () => {
 		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
 	})
 
-	it("a removed member's work tells who follows it, once, and not the remover or a stranger to it", () => {
+	it("a removed member's work lists nothing for who follows it, nor for the remover", () => {
 		const made = board()
 		// Cy filed it, so Cy follows it; Ben is assigned; Ada removes Ben
 		made.issues.file({ id: "t", title: "Fix", assignee: BEN }, cy(), key())
 		made.issues.file({ id: "u", title: "Other", assignee: BEN }, ada(5), key())
 		made.projects.create({ id: "p", title: "Launch", lead: BEN }, cy(6), key())
 		made.removePerson(BEN, ada(10), key())
-		const told = inboxOf(made, CY).entries.map((entry) => [entry.subject, entry.reason, entry.by])
-		assert.deepStrictEqual(
-			told.toSorted(([one], [other]) => String(one).localeCompare(String(other))),
-			[
-				["p", "unassigned", ADA],
-				["t", "unassigned", ADA],
-			],
-		)
-		// Ada did it herself: she hears nothing, though she follows the issue she filed
-		assert.deepStrictEqual(inboxOf(made, ADA).entries, [])
-		// once someone has the issue again, the word that it had nobody is withdrawn
+		// what Ben had being taken away writes its causes, and lists nowhere
+		assert.deepStrictEqual([inboxOf(made, CY).entries, inboxOf(made, ADA).entries], [[], []])
+		assert.isTrue(made.notices.following(CY, "issue", "t"))
+		// once someone has the issue again, it goes on as any issue does
 		made.issues.edit("t", "assignee", null, ADA, ada(11), key())
-		assert.deepStrictEqual(
-			inboxOf(made, CY).entries.map((entry) => entry.subject),
-			["p"],
-		)
-		// an ordinary unassignment tells nobody
+		assert.deepStrictEqual(inboxOf(made, CY).entries, [])
+		// an ordinary unassignment lists nothing either
 		made.issues.edit("t", "assignee", ADA, null, ada(12), key())
-		assert.strictEqual(inboxOf(made, CY).entries.length, 1)
+		assert.deepStrictEqual(inboxOf(made, CY).entries, [])
 	})
 
-	it("an assignment changed away withdraws; its undo notifies like any change", () => {
+	it("an assignment changed away lists nothing; its undo notifies like any change", () => {
 		const made = board()
 		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		made.issues.edit("t", "assignee", null, BEN, ada(), key())
 		made.issues.edit("t", "assignee", BEN, CY, ada(), key())
-		// the assignment is withdrawn from them, and they are told it was taken
-		assert.deepStrictEqual(
-			inboxOf(made, BEN).entries.map((entry) => entry.reasons),
-			[["taken_off"]],
-		)
+		// the assignment is withdrawn from Ben, and no row says so; Cy has the assignment
+		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
 		assert.strictEqual(inboxOf(made, CY).entries[0]?.reason, "assigned")
 		const line = made.history("issue", "t").at(-1)
 		made.undo(line?.seq ?? 0, ada(), key())
-		// the undo takes it from them as any change does: they are told, and it is theirs no more
-		assert.deepStrictEqual(
-			inboxOf(made, CY).entries.map((entry) => entry.reasons),
-			[["taken_off"]],
-		)
+		// the undo takes it from Cy as any change does: no row for her, and Ben has it again
+		assert.deepStrictEqual(inboxOf(made, CY).entries, [])
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.reason, "assigned")
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 1)
 	})
@@ -524,13 +498,15 @@ describe("notices", () => {
 		}
 	})
 
-	it("an issue's filer and assignee follow it: a comment there reaches them without their posting", () => {
+	it("an issue's filer and assignee follow it: a comment there lists nothing for them", () => {
 		const made = board()
 		made.issues.file({ id: "t", title: "Fix", assignee: CY }, ada(), key())
 		assert.strictEqual(inboxOf(made, CY).entries[0]?.reason, "assigned")
 		say(made, "m", "t", "Looked at it", ben())
-		assert.strictEqual(inboxOf(made, ADA).entries[0]?.reason, "reply")
-		assert.strictEqual(inboxOf(made, CY).entries[0]?.count, 2)
+		// the filer follows it, and the reply is chat: no row, and none added to Cy's
+		assert.deepStrictEqual(inboxOf(made, ADA).entries, [])
+		assert.isTrue(made.notices.following(ADA, "issue", "t"))
+		assert.strictEqual(inboxOf(made, CY).entries[0]?.count, 1)
 		made.issues.import(
 			{ id: "i", number: 9, title: "Old", filedAt: 5 },
 			person(ADA, 1, "import"),
@@ -584,8 +560,8 @@ describe("notices", () => {
 		)
 		assert.deepStrictEqual(inbox(ADA), [])
 		assert.deepStrictEqual(inbox(CY), [
-			["f", "mention", 1],
 			["d", "mention", 1],
+			["f", "mention", 1],
 		])
 		// Ben names Ada himself: now she hears
 		made.docs.create({ id: "g", title: "Ben's", text: "@Ada, see this.\n" }, ben(7000), key())
@@ -661,6 +637,7 @@ describe("notices", () => {
 		// loose budgets for a slow machine; the PR gives the measured figures
 		assert.isBelow(filing / 1000, 2)
 		assert.isBelow(posting / 100, 10)
-		assert.strictEqual(made.notices.inbox("p1@example.com").entries[0]?.count, 149)
+		// the followers hear the posts as chat: no inbox row of it
+		assert.deepStrictEqual(made.notices.inbox("p1@example.com").entries, [])
 	})
 })

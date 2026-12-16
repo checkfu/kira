@@ -207,11 +207,15 @@ describe("when a session's person is told of it", () => {
 })
 
 describe("a session tells its person", () => {
-	it("once when it comes to rest after working, with its title, in words, opening the session", () => {
+	it("rest is no inbox news; what needs them is, with its title, in words, opening the session", () => {
 		const made = hosted()
 		made.code.stood("h1", "working", 100)
-		assert.deepStrictEqual(toldTo(made), [])
 		made.code.stood("h1", "idle", 200)
+		// it came to rest: its page says so, and no inbox row does
+		assert.deepStrictEqual(toldTo(made), [])
+		// it waits on them: the one row of its own, opening the session
+		made.code.stood("h1", "working", 300)
+		made.code.stood("h1", "waiting", 400)
 		const [notice] = made.notices.inbox(ADA).entries
 		assert.deepStrictEqual(
 			[
@@ -230,39 +234,44 @@ describe("a session tells its person", () => {
 				"h1",
 				"Fix login",
 				"session",
-				TOLD_WORDS.ready,
+				TOLD_WORDS.needs_you,
 				"/code/h1",
 				"unread",
 				"code",
-				200,
+				400,
 			],
 		)
 		assert.strictEqual(made.notices.inbox(ADA).unread.all, 1)
 		// said again it changes nothing, and tells nothing
-		made.code.stood("h1", "idle", 300)
-		assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS.ready, 1, "unread"]])
+		made.code.stood("h1", "waiting", 500)
+		assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS.needs_you, 1, "unread"]])
 		// nobody else hears of it
 		assert.deepStrictEqual(toldTo(made, BOB), [])
 	})
 
-	it("not again when the rest it was told of runs out and the session finishes", () => {
+	it("not again when the wait it was told of ends and the session finishes", () => {
 		const made = hosted()
 		made.code.stood("h1", "working", 100)
-		made.code.stood("h1", "idle", 200)
+		made.code.stood("h1", "waiting", 200)
 		made.code.finished("h1", 4000, "finished")
 		// still one notice, unread, and it says how the session stands now
+		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 1, "unread"]])
+		made.code.finished("h1", 5000, "finished")
 		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 1, "unread"]])
 	})
 
 	// CODE-03: it falls asleep an hour after it came to rest, which tells nothing more. SEEN: a message
-	// woke it, and the inbox went on saying it was ready for them while it worked
-	it("nothing more when the rest it was told of becomes sleep, and takes it back when a message wakes it", () => {
+	// woke it, and the inbox went on saying it needed them while it worked
+	it("nothing more when the wait it was told of rests, and gone once it works again", () => {
 		const made = hosted()
 		made.code.stood("h1", "working", 100)
-		made.code.stood("h1", "idle", 200)
+		made.code.stood("h1", "waiting", 200)
 		assert.strictEqual(toldTo(made).length, 1)
-		// asleep is idle for an hour: nothing is written. A message wakes it
-		made.code.stood("h1", "working", 200 + 3 * 60 * 60 * 1000)
+		// from waiting to rest it is the same rest: nothing more is written
+		made.code.stood("h1", "idle", 200 + 3 * 60 * 60 * 1000)
+		assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS.needs_you, 1, "unread"]])
+		// a message wakes it: it works, and what said it needs them is withdrawn
+		made.code.stood("h1", "working", 200 + 4 * 60 * 60 * 1000)
 		assert.deepStrictEqual(toldTo(made), [])
 	})
 
@@ -284,30 +293,30 @@ describe("a session tells its person", () => {
 		assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS.needs_you, 1, "unread"]])
 	})
 
-	it("when it rests before anything saw it work: it was asked something, and answered", () => {
+	it("when it rests before anything saw it work: no inbox row", () => {
 		const made = hosted()
 		made.code.stood("h1", "idle", 200)
-		assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS.ready, 1, "unread"]])
+		assert.deepStrictEqual(toldTo(made), [])
 	})
 
-	it("when it finishes, fails, runs out of time or of budget while going", () => {
+	it("nothing in the inbox when it finishes, fails, runs out of time or of budget while going", () => {
 		for (const why of ["finished", "failed", "timed_out", "at_budget"] as const) {
 			const made = hosted()
 			made.code.stood("h1", "working", 100)
 			made.code.finished("h1", 200, why)
-			assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS[why], 1, "unread"]])
+			assert.deepStrictEqual(toldTo(made), [])
 			// said again it stays ended, and tells nothing more
 			made.code.finished("h1", 300, why)
-			assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS[why], 1, "unread"]])
+			assert.deepStrictEqual(toldTo(made), [])
 		}
 	})
 
-	it("of a failure after it was told it is ready: that is news", () => {
+	it("nothing in the inbox of a failure after it came to rest", () => {
 		const made = hosted()
 		made.code.stood("h1", "working", 100)
 		made.code.stood("h1", "idle", 200)
 		made.code.finished("h1", 300, "failed")
-		assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS.failed, 2, "unread"]])
+		assert.deepStrictEqual(toldTo(made), [])
 	})
 
 	it("nothing of what they did themselves: ending it, or stopping it on its page", () => {
@@ -321,47 +330,46 @@ describe("a session tells its person", () => {
 		assert.deepStrictEqual(toldTo(made), [])
 	})
 
-	it("when its run could not start, with why in the words its page says it, and again when a second try could not", () => {
+	it("when its run could not start: the words its page says it, and no inbox row", () => {
 		const made = board()
 		made.code.host(HOSTED, ada(1), "k1")
 		made.code.fail("h1", "unreachable", ada(5), "k2")
 		const on = { tool: "Pi", machine: "its machine" }
 		const unreachable = `${TOLD_WORDS.not_started} ${startFailedWords("unreachable", on)}`
+		// the words are Kira's sentences, said whole
 		assert.strictEqual(
 			unreachable,
 			"Didn't start. The agent service could not be reached. Try again in a moment.",
 		)
-		assert.deepStrictEqual(toldTo(made), [["h1", unreachable, 1, "unread"]])
+		assert.deepStrictEqual(toldTo(made), [])
 		// the same word for the same attempt tells once
 		made.code.fail("h1", "unreachable", ada(5), "k2")
-		assert.deepStrictEqual(toldTo(made), [["h1", unreachable, 1, "unread"]])
+		assert.deepStrictEqual(toldTo(made), [])
 		made.code.retry("h1", ada(6), "k3")
 		made.code.fail("h1", "settings", ada(7), "k4")
-		// the longest of them is said whole: these are Kira's sentences, not a person's to cut
-		assert.deepStrictEqual(toldTo(made), [
-			["h1", `${TOLD_WORDS.not_started} ${startFailedWords("settings", on)}`, 1, "unread"],
-		])
+		assert.deepStrictEqual(toldTo(made), [])
 	})
 
-	it("on a machine: when it rests after working or needs them, never for a bare terminal at its prompt", () => {
+	it("on a machine: needing them is told; rest, ends and a bare terminal at its prompt are not", () => {
 		const made = board()
 		made.code.start(ON_MINI, ada(3), "k1")
 		made.code.placed("m1", "t7", ada(4), "k2")
 		made.code.told("m1", "idle", ada(5), 5)
+		// a bare terminal at its prompt: nothing to read, no row
 		assert.deepStrictEqual(toldTo(made), [])
 		made.code.told("m1", "working", ada(6), 6)
 		made.code.told("m1", "waiting", ada(7), 7)
 		assert.deepStrictEqual(toldTo(made), [["m1", TOLD_WORDS.needs_you, 1, "unread"]])
 		made.code.told("m1", "working", ada(8), 8)
 		made.code.told("m1", "idle", ada(9), 9)
-		assert.deepStrictEqual(toldTo(made), [["m1", TOLD_WORDS.ready, 1, "unread"]])
-		// its terminal closing at rest is theirs, or already told
+		// it came to rest, and its terminal closed at that rest: none of it is inbox news
 		made.code.told("m1", "ended", ada(10), 10)
-		assert.deepStrictEqual(toldTo(made), [["m1", STANDS_NOW.ended, 1, "unread"]])
+		assert.deepStrictEqual(toldTo(made), [])
 	})
 
 	it("never says it waits on them once it does not", () => {
-		// on a machine its terminal closed while it waited: told that, not left saying it waits
+		// on a machine its terminal closed while it waited: what said it waits is withdrawn,
+		// and the close itself is no inbox row
 		const made = board()
 		made.code.start(ON_MINI, ada(3), "k1")
 		made.code.placed("m1", "t7", ada(4), "k2")
@@ -372,7 +380,7 @@ describe("a session tells its person", () => {
 			TOLD_WORDS.closed_waiting,
 			"Ended: its terminal closed while it waited on you.",
 		)
-		assert.deepStrictEqual(toldTo(made), [["m1", TOLD_WORDS.closed_waiting, 1, "unread"]])
+		assert.deepStrictEqual(toldTo(made), [])
 		// they answered it: it works again, and what said it needs them is withdrawn
 		const answered = hosted()
 		answered.code.stood("h1", "working", 100)
@@ -390,52 +398,48 @@ describe("a session tells its person", () => {
 		ended.code.stood("h1", "waiting", 200)
 		ended.code.finished("h1", 300, "stopped")
 		assert.deepStrictEqual(toldTo(ended), [])
-		// one that rested and was ended by its person: read too
+		// one that rested and was ended by its person: no row of that either
 		const rested = hosted()
 		rested.code.stood("h1", "working", 100)
 		rested.code.stood("h1", "idle", 200)
 		rested.code.finished("h1", 300, "stopped")
-		assert.deepStrictEqual(toldTo(rested), [["h1", STANDS_NOW.ended, 1, "read"]])
-		// nobody answered, and it ended at that rest: it says so, and waits on them no more
+		assert.deepStrictEqual(toldTo(rested), [])
+		// nobody answered, and it ended at that rest: the row says it ended, and waits on them no more
 		assert.deepStrictEqual(toldTo(endedAs("unanswered")), [["h1", STANDS_NOW.ended, 1, "unread"]])
 		// the words say it rested only while it has not ended: SEEN, "Ready for you" 35 minutes
 		// after the session was ended and looked over
 		assert.strictEqual(TOLD_WORDS.ready, "Ready for you: it came to rest, with something to read.")
 	})
 
-	it("on a machine: when its terminal closes while it works, and when it could not start", () => {
+	it("on a machine: its terminal closing while it works, and a start that could not, are no inbox rows", () => {
 		const made = board()
 		made.code.start(ON_MINI, ada(3), "k1")
 		made.code.placed("m1", "t7", ada(4), "k2")
 		made.code.told("m1", "working", ada(5), 5)
 		made.code.told("m1", "ended", ada(6), 6)
-		assert.deepStrictEqual(toldTo(made), [["m1", TOLD_WORDS.closed, 1, "unread"]])
+		assert.deepStrictEqual(toldTo(made), [])
 		made.code.start({ ...ON_MINI, id: "m2" }, ada(7), "k3")
 		made.code.told("m2", "ended", ada(8), 8, "tool_missing")
 		// which tool, on which machine, as its page says it
-		assert.deepStrictEqual(
-			toldTo(made).find(([session]) => session === "m2"),
-			[
-				"m2",
-				`${TOLD_WORDS.not_started} ${startFailedWords("tool_missing", { tool: "Claude Code", machine: MINI.name })}`,
-				1,
-				"unread",
-			],
+		assert.strictEqual(
+			startFailedWords("tool_missing", { tool: "Claude Code", machine: MINI.name }),
+			`Claude Code is not installed on ${MINI.name}, or the connector there cannot find it. The Kira connector's output on that machine says more. Fix it there, then start a new session.`,
 		)
+		assert.deepStrictEqual(toldTo(made), [])
 	})
 
 	it("says how it stands now once it has ended, and once it was looked over", () => {
 		const made = hosted()
 		made.code.stood("h1", "working", 100)
-		made.code.stood("h1", "idle", 200)
-		// at rest: ready for them, as told
-		assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS.ready, 1, "unread"]])
-		// ended by its person: what they were told is read, and says it ended
-		made.code.finished("h1", 300, "stopped")
-		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 1, "read"]])
+		made.code.stood("h1", "waiting", 200)
+		assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS.needs_you, 1, "unread"]])
+		// it ended waiting on them: what they were told says the session ended now
+		made.code.finished("h1", 300, "finished")
+		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 1, "unread"]])
+		// looked over: it is read, and still says how the session stands
 		made.code.edit("h1", "reviewed", false, true, ada(400), "k5")
-		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.reviewed, 1, "read"]])
-		// looked over and taken back: it stands as ended again, not as ready
+		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 1, "read"]])
+		// looked over and taken back: it stands as ended still
 		made.code.edit("h1", "reviewed", true, false, ada(500), "k6")
 		assert.deepStrictEqual(toldTo(made)[0]?.[1], STANDS_NOW.ended)
 	})
@@ -444,7 +448,8 @@ describe("a session tells its person", () => {
 		const made = board()
 		made.code.host(HOSTED, ada(1), "k1")
 		made.code.fail("h1", "unreachable", ada(5), "k2")
-		assert.strictEqual(toldTo(made).length, 1)
+		// a start that failed lists nothing, and retrying it withdraws what was said
+		assert.deepStrictEqual(toldTo(made), [])
 		made.code.retry("h1", ada(6), "k3")
 		assert.deepStrictEqual(toldTo(made), [])
 	})
@@ -452,13 +457,16 @@ describe("a session tells its person", () => {
 	it("until it is archived, and is read once they have looked it over", () => {
 		const made = hosted()
 		made.code.stood("h1", "working", 100)
-		made.code.finished("h1", 200, "finished")
-		made.code.edit("h1", "reviewed", false, true, ada(300), "k3")
-		assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS.finished, 1, "read"]])
+		made.code.stood("h1", "waiting", 200)
+		made.code.finished("h1", 300, "finished")
+		// it ended waiting on them: the row says the session ended, and is unread still
+		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 1, "unread"]])
+		made.code.edit("h1", "reviewed", false, true, ada(400), "k3")
+		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 1, "read"]])
 		// looked over and over: nothing more happens in it, and nothing more is told
-		made.code.finished("h1", 400, "failed")
-		assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS.finished, 1, "read"]])
-		made.code.edit("h1", "archived", false, true, ada(500), "k4")
+		made.code.finished("h1", 500, "finished")
+		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 1, "read"]])
+		made.code.edit("h1", "archived", false, true, ada(600), "k4")
 		assert.deepStrictEqual(toldTo(made), [])
 	})
 })

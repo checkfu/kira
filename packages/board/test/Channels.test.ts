@@ -117,7 +117,7 @@ describe("channels", () => {
 		)
 	})
 
-	it("a post is news to nobody but whom it mentions; a reply tells its thread", () => {
+	it("a post is news to nobody in the inbox; the thread and its counts still work", () => {
 		const made = board()
 		const post = (id: string, body: string, by: ReturnType<typeof ada>, parent?: string) =>
 			made.messages.post(
@@ -129,50 +129,57 @@ describe("channels", () => {
 		post("m2", "Lunch?", bob(12))
 		// two posts, and nobody was told: not even the two who posted
 		assert.deepStrictEqual([heard(made, ADA), heard(made, BOB), heard(made, CAT)], [[], [], []])
-		// a mention tells the one it names
+		// a mention tells the one it names: it counts in their channel, and lists nowhere
 		post("m3", `Ask @${CAT}`, ada(13))
-		assert.deepStrictEqual(heard(made, CAT), ["channel:general:mention"])
+		assert.deepStrictEqual(heard(made, CAT), [])
+		const listed = (who: string) => made.channels.list(who).find((each) => each.id === "c1")
+		assert.deepStrictEqual([listed(CAT)?.unread, listed(CAT)?.mentions], [3, 1])
 		// a reply tells who started the thread, and not who posted elsewhere in the channel
 		post("m4", "Nice", cat(14), "m1")
-		assert.deepStrictEqual(heard(made, ADA), ["channel:general:reply"])
+		assert.deepStrictEqual(heard(made, ADA), [])
+		assert.deepStrictEqual(
+			made.channels.threads(ADA).map((each) => [each.top, each.unread]),
+			[["m1", 1]],
+		)
 		assert.deepStrictEqual(heard(made, BOB), [])
 		// and the next reply tells both who are in the thread, but not its own writer
 		post("m5", "Thanks", ada(15), "m1")
-		assert.deepStrictEqual(heard(made, CAT), ["channel:general:mention"])
-		// what came last is Ada's reply: the row says that, and stays among Cat's mentions
 		assert.deepStrictEqual(
-			[made.notices.inbox(CAT).entries[0]?.latest, made.notices.inbox(CAT).unread.mention],
-			["reply", 1],
+			made.channels.threads(CAT).map((each) => [each.top, each.unread]),
+			[["m1", 1]],
 		)
-		assert.strictEqual(made.notices.inbox(CAT).entries[0]?.count, 2)
+		assert.deepStrictEqual(
+			made.channels.threads(ADA).map((each) => each.unread),
+			[1],
+		)
 		// a channel is not followed whole
 		refused("BadInput", () => made.notices.follow("channel", "c1", true, bob()))
 	})
 
-	it("@channel tells every member, @here those who spoke in it in the last day, never the writer", () => {
+	it("@channel counts every member, @here those who spoke in it in the last day, never the writer", () => {
 		const made = board()
 		const DAY = 86_400_000
 		const post = (id: string, body: string, by: ReturnType<typeof ada>) =>
 			made.messages.post({ id, homeType: "channel", home: "c1", body }, by, id)
+		const mentions = (who: string) =>
+			made.channels.list(who).find((each) => each.id === "c1")?.mentions
 		post("m1", "Lunch?", bob(1000))
 		post("m2", "Heads up: @here the build is red", ada(1100))
-		// Bob spoke a moment ago and hears; Cat has said nothing here, and does not
-		assert.deepStrictEqual(heard(made, BOB), ["channel:general:mention"])
-		assert.deepStrictEqual(heard(made, CAT), [])
-		assert.deepStrictEqual(heard(made, ADA), [])
+		// Bob spoke a moment ago and is counted; Cat has said nothing here, and is not
+		assert.deepStrictEqual([mentions(BOB), mentions(CAT), mentions(ADA)], [1, 0, 0])
+		// none of it is inbox news, whoever it calls
+		assert.deepStrictEqual([heard(made, BOB), heard(made, CAT), heard(made, ADA)], [[], [], []])
 		post("m3", "Everyone: @channel standup moved", ada(1200))
-		assert.deepStrictEqual(heard(made, CAT), ["channel:general:mention"])
-		assert.strictEqual(made.notices.inbox(BOB).entries[0]?.count, 2)
-		assert.deepStrictEqual(heard(made, ADA), [])
+		assert.deepStrictEqual([mentions(BOB), mentions(CAT)], [2, 1])
 		// a day later, someone who spoke then has gone quiet: @here no longer reaches them
 		post("m4", "Back: @here is it fixed", cat(1300 + DAY + 100))
-		assert.strictEqual(made.notices.inbox(BOB).entries[0]?.count, 2)
+		assert.deepStrictEqual([mentions(BOB), mentions(ADA)], [2, 0])
 		// a word that only starts like one is no mention
 		post("m5", "see @channels and @hereafter and a@channel.example", ada(1400 + DAY))
-		assert.strictEqual(made.notices.inbox(CAT).entries[0]?.count, 1)
+		assert.deepStrictEqual([mentions(CAT), mentions(BOB)], [1, 2])
 	})
 
-	it("muted, it tells a person only of a mention, and sits last in their list with no count", () => {
+	it("muted, only a mention still counts, and it sits last in their list", () => {
 		const made = board()
 		made.channels.create({ id: "c0", title: "alpha" }, ada(), "c0")
 		const post = (id: string, body: string, by: ReturnType<typeof ada>, parent?: string) =>
@@ -187,9 +194,11 @@ describe("channels", () => {
 		// a reply in the thread Ada started tells her nothing now
 		post("m2", "Nice", bob(13), "m1")
 		assert.deepStrictEqual(heard(made, ADA), [])
-		// a mention still does
+		// a mention still counts for her
 		post("m3", `Look @${ADA}`, bob(14))
-		assert.deepStrictEqual(heard(made, ADA), ["channel:general:mention"])
+		assert.deepStrictEqual(heard(made, ADA), [])
+		const listed = (who: string) => made.channels.list(who).find((each) => each.id === "c1")
+		assert.strictEqual(listed(ADA)?.mentions, 1)
 		// her list: general last and muted; Bob's as before
 		assert.deepStrictEqual(
 			made.channels.list(ADA).map((each) => [each.title, each.muted]),
@@ -204,15 +213,12 @@ describe("channels", () => {
 		)
 		made.channels.mute("c1", false, ada(15))
 		post("m4", "Again", cat(16), "m1")
-		assert.deepStrictEqual(heard(made, ADA), ["channel:general:mention"])
-		// Cat replied in Ada's thread and named nobody: the row says Cat replied, and Bob's mention
-		// keeps it among her mentions
-		const [latest] = made.notices.inbox(ADA).entries
+		assert.deepStrictEqual(heard(made, ADA), [])
+		// the reply is news to the thread she started, and named nobody: no new mention
 		assert.deepStrictEqual(
-			[latest?.by, latest?.latest, made.notices.inbox(ADA).unread.mention],
-			[CAT, "reply", 1],
+			[made.channels.threads(ADA).map((each) => [each.top, each.unread]), listed(ADA)?.mentions],
+			[[["m1", 2]], 1],
 		)
-		assert.strictEqual(made.notices.inbox(ADA).entries[0]?.count, 2)
 	})
 
 	it("lists a person's threads, latest talk first, with what is new to them until they look", () => {

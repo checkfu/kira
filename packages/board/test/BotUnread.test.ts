@@ -121,6 +121,11 @@ describe("what a bot said that its person has not read", () => {
 })
 
 describe("a muted bot", () => {
+	/** What its person was told of the bot's chats: causes, listed or not. */
+	const botCauses = (sql: ReturnType<typeof memory>) =>
+		sql.all(
+			"SELECT notice_causes.key AS key FROM notice_causes JOIN notices ON notices.id = notice_causes.notice WHERE notices.subject_type = 'bot'",
+		)
 	const told = (b: ReturnType<typeof board>, who = ADA) =>
 		b.notices.inbox(who).entries.filter((entry) => entry.subjectType === "bot").length
 	/** A run Kira woke, in the conversation: what its answer tells its person. */
@@ -129,23 +134,25 @@ describe("a muted bot", () => {
 		return b
 	}
 
-	it("puts no answer in its person's inbox, and still puts what needs their yes there", () => {
+	it("puts no answer in its person's inbox, and what waits on their yes still stands", () => {
 		const sql = memory()
 		const b = board(sql)
 		b.hosted.mute(MAX, true, person(ADA, 11))
 		assert.deepStrictEqual(b.hosted.muted(ADA), [MAX])
+		// muted, its answer tells her nothing at all: no notice, no cause
 		woken(b, sql, 12).tasks.told(CHAT, { _tag: "Said", text: "All quiet." }, 13)
 		assert.strictEqual(told(b), 0)
-		// waiting for a yes, and stopped for want of one
+		assert.deepStrictEqual(botCauses(sql), [])
+		// waiting for a yes stands where it is answered on, and is no inbox row either
 		woken(b, sql, 14).tasks.waitingOnYes(CHAT, "send_message", 1, 15)
-		assert.strictEqual(told(b), 1)
+		assert.strictEqual(told(b), 0)
+		assert.isTrue(b.notices.botWaits(CHAT))
 		b.tasks.told(CHAT, { _tag: "Asked", what: "send_message" }, 16)
 		// the second in place of the first: it waits no more
-		const said = b.notices.inbox(ADA).entries.find((one) => one.subjectType === "bot")
-		assert.deepStrictEqual([said?.count, said?.excerpt?.startsWith("Stopped")], [1, true])
+		assert.isFalse(b.notices.botWaits(CHAT))
 	})
 
-	it("tells them again once it is no longer muted", () => {
+	it("tells them again once it is no longer muted, as a cause no inbox row lists", () => {
 		const sql = memory()
 		const b = board(sql)
 		b.hosted.mute(MAX, true, person(ADA, 11))
@@ -153,7 +160,9 @@ describe("a muted bot", () => {
 		b.hosted.mute(MAX, false, person(ADA, 13))
 		assert.deepStrictEqual(b.hosted.muted(ADA), [])
 		woken(b, sql, 14).tasks.told(CHAT, { _tag: "Said", text: "All quiet." }, 15)
-		assert.strictEqual(told(b), 1)
+		// its answer is theirs to read in the chat: the inbox lists no chat's say
+		assert.strictEqual(told(b), 0)
+		assert.strictEqual(botCauses(sql).length, 1)
 	})
 
 	it("is muted for one person: a teammate it is shared with chooses for themselves", () => {

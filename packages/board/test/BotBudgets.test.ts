@@ -108,19 +108,14 @@ describe("a bot's monthly limit", () => {
 		)
 	})
 
-	it("tells its person once near it and once at it, and again for a limit raised since", () => {
+	it("is said once at it, and again for a limit raised since; nearing it takes no row", () => {
 		const { b, limited, told } = setUp()
 		limited(FIVE, 1, NINE)
 		assert.deepStrictEqual(told(), [])
 		limited(FIVE, 4_100_000, NINE + 1)
 		limited(FIVE, 4_200_000, NINE + 2)
-		assert.deepStrictEqual(told(), [
-			{
-				count: 1,
-				excerpt: "It has spent $4.10 of its monthly limit of $5.00. It stops when it gets there.",
-				path: `/bots/yours/${MAX}`,
-			},
-		])
+		// near it is said no more: no row while it only nears
+		assert.deepStrictEqual(told(), [])
 		limited(FIVE, FIVE, NINE + 3)
 		limited(FIVE, FIVE, NINE + 4)
 		assert.deepStrictEqual(told(), [
@@ -141,13 +136,10 @@ describe("a bot's monthly limit", () => {
 		assert.strictEqual(told().length, 1)
 		limited(4 * FIVE, FIVE, NINE + 1)
 		assert.deepStrictEqual(told(), [])
-		// near the new one: only that is said, and it stays said at the next reading
+		// near the new one: that takes no row now
 		limited(4 * FIVE, nearAt(4 * FIVE), NINE + 2)
 		limited(4 * FIVE, nearAt(4 * FIVE) + 1, NINE + 3)
-		assert.deepStrictEqual(
-			told().map(({ excerpt }) => excerpt),
-			["It has spent $16.00 of its monthly limit of $20.00. It stops when it gets there."],
-		)
+		assert.deepStrictEqual(told(), [])
 		limited(4 * FIVE, 0, monthOf(NINE).to + 1)
 		assert.deepStrictEqual(told(), [])
 		limited(4 * FIVE, 4 * FIVE, monthOf(NINE).to + 2)
@@ -316,8 +308,8 @@ describe("who writes to a bot at its monthly limit", () => {
 		assert.deepStrictEqual(b.tasks.wakeNamed(NEXT_MONTH), [])
 	})
 
-	// SEEN: the messages were sent, and the inbox went on saying they waited
-	it("says no more that messages wait from last month once each is sent, taken back or read", () => {
+	// SEEN: the messages were sent, and the inbox went on saying they waited; it holds no such row
+	it("never says that messages wait from last month, however they are sent, taken back or read", () => {
 		const { b, limited, say, told } = withChannel()
 		const chat = "chat_00000001"
 		const left = () => told().filter((each) => each.excerpt?.startsWith("A new month") === true)
@@ -329,23 +321,24 @@ describe("who writes to a bot at its monthly limit", () => {
 		}
 		b.botBudgets.tellLeftOver(NEXT_MONTH)
 		b.codeWaiting.remove("w1", ada(NEXT_MONTH + 1))
-		assert.strictEqual(left().length, 1)
+		// the telling that messages wait takes no row now
+		assert.deepStrictEqual(left(), [])
 		b.codeWaiting.release("w2", ada(NEXT_MONTH + 2))
 		assert.deepStrictEqual(left(), [])
 		b.codeWaiting.delivered("w2")
-		// the ones that named it, told with what waits in its conversation: until it has read them too
+		// the ones that named it, told with what waits in its conversation: still no row
 		limited(FIVE, FIVE, NEXT_MONTH + 3)
 		say("m1", `@${MAX} what's due?`, NEXT_MONTH + 4)
 		b.codeWaiting.add({ id: "w3", session: chat, text: "Go", held: "limit" }, ada(NEXT_MONTH + 5))
 		const after = monthOf(NEXT_MONTH).to + 1
 		b.botBudgets.tellLeftOver(after)
 		b.codeWaiting.remove("w3", ada(after))
-		assert.strictEqual(left().length, 1)
+		assert.deepStrictEqual(left(), [])
 		b.botMentions.read(actorOf(ADA, MAX, "mcp", after + 1))
 		assert.deepStrictEqual(left(), [])
 	})
 
-	it("starts nothing as the month turns: what still waits is said, once", () => {
+	it("starts nothing as the month turns; what still waits takes no row", () => {
 		const { b, limited, say, told } = withChannel()
 		limited(FIVE, FIVE, NINE)
 		say("m1", `@${MAX} what's due?`, NINE + 1)
@@ -355,13 +348,14 @@ describe("who writes to a bot at its monthly limit", () => {
 		assert.isTrue(b.botBudgets.leftOver(NEXT_MONTH))
 		b.botBudgets.tellLeftOver(NEXT_MONTH)
 		b.botBudgets.tellLeftOver(NEXT_MONTH + 1)
+		// what still waits is said no more: only that it reached its limit stands, once
 		assert.deepStrictEqual(
 			told().map((each) => [each.count, each.excerpt, each.path]),
 			[
 				[
-					2,
-					"A new month began. 1 message you wrote at its limit still waits: send what matters. 1 message that named it got no answer: name it again.",
-					"/bots/chats/chat_00000001",
+					1,
+					"It stopped: it reached its monthly limit of $5.00. Nothing it did is lost. Raise the limit on its page, or it goes on next month.",
+					`/bots/yours/${MAX}`,
 				],
 			],
 		)
