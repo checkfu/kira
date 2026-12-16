@@ -13,6 +13,7 @@ import {
 	failureText,
 	FileIssue,
 	HostedBots,
+	IssueTemplatesOf,
 	Issues,
 	GetMe,
 	LabelsOf,
@@ -61,6 +62,9 @@ import {
 	NamingAt,
 	namingIn,
 	NewIssueTitle,
+	pickTemplate,
+	TemplateAnswer,
+	templateToast,
 } from "./NewIssue.ts"
 import type { Writing } from "./NewIssue.ts"
 import type { Label } from "./Kira.ts"
@@ -98,6 +102,10 @@ const NewIssueKeyMessage = UiSchema.TaggedEnum({
 	Picked: { value: Schema.String },
 	/** a due day picked in the date picker, or null when it was cleared */
 	PickedDue: { day: Schema.NullOr(Day) },
+	/** a pick in the Templates menu: one to fill the form from, keeping the form as one, or removing one */
+	PickedTemplate: { value: Schema.String },
+	/** the board's answer to a template kept or removed */
+	AnsweredTemplate: { answer: TemplateAnswer },
 	/** the board's answer to a label typed into the labels menu and made for the draft */
 	AnsweredLabel: { answer: LabelAnswer },
 	Submitted: {},
@@ -176,6 +184,11 @@ export const NewIssueKey = Html.component({
 			query: HostedBots,
 			args: ({ model }) => (draftShown(model.draft) ? {} : undefined),
 		},
+		// the workspace's templates, read while the dialog is open
+		templates: {
+			query: IssueTemplatesOf,
+			args: ({ model }) => (draftShown(model.draft) ? {} : undefined),
+		},
 		labels: {
 			query: LabelsOf,
 			args: ({ model }) =>
@@ -244,6 +257,21 @@ export const NewIssueKey = Html.component({
 					: drafted
 			},
 			PickedDue: ({ day }) => $.evolve({ draft: (d) => dueOn(d, day) }),
+			PickedTemplate: ({ value }) => {
+				const d = $.model.draft
+				if (d._tag !== "Writing") {
+					return $.model
+				}
+				const picked = pickTemplate(
+					d,
+					value,
+					AsyncResult.isSuccess($.queries.templates) ? $.queries.templates.value : [],
+					{ projects: liveProjectsOf($.queries.projects), labels: labelsOf($.queries.labels) },
+					(answer) => NewIssueKeyMessage.AnsweredTemplate({ answer }),
+				)
+				return $.evolve({ draft: picked.draft }).run(...picked.commands)
+			},
+			AnsweredTemplate: ({ answer }) => $.send(ToastProvider, templateToast(answer)),
 			AnsweredLabel: ({ answer }) => $.evolve({ draft: (d) => labelAnswered(d, answer) }),
 			PickedThen: ({ then }) => writes((d) => ({ ...d, then })),
 			Submitted: () => {
@@ -327,6 +355,7 @@ export const NewIssueKey = Html.component({
 						typedQuery: (query) => NewIssueKeyMessage.TypedQuery({ query }),
 						picked: (value) => NewIssueKeyMessage.Picked({ value }),
 						pickedDue: (day) => NewIssueKeyMessage.PickedDue({ day }),
+						pickedTemplate: (value) => NewIssueKeyMessage.PickedTemplate({ value }),
 						submitted: NewIssueKeyMessage.Submitted(),
 						pickedThen: (then) => NewIssueKeyMessage.PickedThen({ then }),
 						discarded: NewIssueKeyMessage.Discarded(),

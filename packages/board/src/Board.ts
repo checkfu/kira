@@ -101,6 +101,7 @@ import { makeSecretAsks } from "./SecretAsks.ts"
 import { dashboardType, makeDashboards } from "./Dashboards.ts"
 import { ask } from "./Questions.ts"
 import type { Question } from "./Questions.ts"
+import { makeIssueTemplates } from "./IssueTemplates.ts"
 import { makeViews, viewType } from "./Views.ts"
 import {
 	channelType,
@@ -565,6 +566,7 @@ export const makeBoard = (
 	const stars = makeStars(sql)
 	const whiteboardItems = makeWhiteboardItems(sql, () => records.beat())
 	const views = makeViews(sql, records)
+	const issueTemplates = makeIssueTemplates(sql)
 	const tables = makeDataTables(sql, records)
 	const deploys = makeDeploys(sql, records)
 	const dashboards = makeDashboards(sql, records)
@@ -1554,6 +1556,7 @@ export const makeBoard = (
 		stars,
 		whiteboardItems,
 		views,
+		issueTemplates,
 		tables,
 		errors,
 		deploys,

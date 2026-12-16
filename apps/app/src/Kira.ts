@@ -16,6 +16,7 @@ import { MessagesData } from "./kira/Messages.ts"
 import { NoticesData } from "./kira/Notices.ts"
 import { UndoData } from "./kira/Undo.ts"
 import { ImportsData } from "./kira/Imports.ts"
+import { IssueTemplatesData } from "./kira/IssueTemplates.ts"
 import { ViewsData } from "./kira/Views.ts"
 import { TablesData } from "./kira/Tables.ts"
 import { ConnectionsData } from "./kira/Connections.ts"
@@ -270,6 +271,12 @@ export {
 
 /** Every domain's services, put together. The app's layer and RefreshAll both come from this one list. */
 export {
+	IssueTemplatesOf,
+	SaveIssueTemplate,
+	DeleteIssueTemplate,
+	IssueTemplatesData,
+} from "./kira/IssueTemplates.ts"
+export {
 	ViewsOf,
 	SaveView,
 	RenameView,
@@ -468,6 +475,7 @@ const everything = together(
 	UndoData,
 	ImportsData,
 	ViewsData,
+	IssueTemplatesData,
 	TablesData,
 	ErrorsData,
 	SkillsData,

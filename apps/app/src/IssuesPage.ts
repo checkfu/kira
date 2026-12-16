@@ -69,6 +69,9 @@ import {
 	draftAtRest,
 	DraftSchema,
 	NewIssueDialog,
+	pickTemplate,
+	TemplateAnswer,
+	templateToast,
 	newIssueOf,
 	parentChoices,
 	pick,
@@ -128,6 +131,7 @@ import {
 	hasMoreIssues,
 	loadedIssues,
 	totalOf,
+	IssueTemplatesOf,
 	liveProjectsOf,
 	projectsOf,
 	failureText,
@@ -190,6 +194,10 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	PickedChoice: { value: Schema.String },
 	/** a due day picked in the New issue form's date picker, or null when it was cleared */
 	PickedDue: { day: Schema.NullOr(Day) },
+	/** a pick in the New issue form's Templates menu */
+	PickedTemplate: { value: Schema.String },
+	/** the board's answer to a template kept or removed from it */
+	AnsweredTemplate: { answer: TemplateAnswer },
 	/** the board's answer to a label typed into the labels menu and made for the draft */
 	AnsweredLabel: { answer: LabelAnswer },
 	SubmittedNewIssue: {},
@@ -614,6 +622,11 @@ const IssuesPageShown = Html.component({
 					? { filter: { text: model.draft.picker.query }, order: "newest" as const }
 					: undefined,
 		},
+		// the workspace's templates, read while the New issue form is open
+		templates: {
+			query: IssueTemplatesOf,
+			args: ({ model }) => (draftShown(model.draft) ? {} : undefined),
+		},
 		// A page at a time, in the order the list shows them: more as the reader scrolls.
 		issues: {
 			query: Issues,
@@ -983,6 +996,21 @@ const IssuesPageShown = Html.component({
 					: drafted
 			},
 			PickedDue: ({ day }) => $.evolve({ draft: (d) => dueOn(d, day) }),
+			PickedTemplate: ({ value }) => {
+				const d = $.model.draft
+				if (d._tag !== "Writing") {
+					return $.model
+				}
+				const picked = pickTemplate(
+					d,
+					value,
+					AsyncResult.isSuccess($.queries.templates) ? $.queries.templates.value : [],
+					{ projects: liveProjectsOf($.queries.projects), labels: labelsOf($.queries.labels) },
+					(answer) => IssuesPageMessage.AnsweredTemplate({ answer }),
+				)
+				return $.evolve({ draft: picked.draft }).run(...picked.commands)
+			},
+			AnsweredTemplate: ({ answer }) => $.send(ToastProvider, templateToast(answer)),
 			AnsweredLabel: ({ answer }) => $.evolve({ draft: (d) => labelAnswered(d, answer) }),
 			PickedThen: ({ then }) =>
 				$.evolve({ draft: (d) => (d._tag === "Writing" ? { ...d, then } : d) }),
@@ -1307,6 +1335,7 @@ const IssuesPageShown = Html.component({
 							typedQuery: (query) => IssuesPageMessage.TypedQuery({ query }),
 							picked: (value) => IssuesPageMessage.PickedChoice({ value }),
 							pickedDue: (day) => IssuesPageMessage.PickedDue({ day }),
+							pickedTemplate: (value) => IssuesPageMessage.PickedTemplate({ value }),
 							submitted: IssuesPageMessage.SubmittedNewIssue(),
 							pickedThen: (then) => IssuesPageMessage.PickedThen({ then }),
 							discarded: IssuesPageMessage.Discarded(),
