@@ -209,9 +209,9 @@ const fieldsFor = (
 	},
 	{
 		key: "bot",
-		label: "Bot",
+		label: "Owner",
 		kind: "select",
-		readOnly: "The bot its runs work as",
+		readOnly: "Whose it is: its runs act and spend as them",
 		options: [...new Map(bots).entries()].map(([words, bot]) => ({
 			value: words,
 			label: words,

@@ -13,12 +13,10 @@ import type { Refused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
-// SEEN on a dev stage: Cara opened an automation of Ben's that "Runs as Ben via Rex", turned it
-// on, and it went on, still acting and spending as Ben. An automation acts and spends as one
-// person. Any member may read it and what its runs' steps took in and gave back, save a draft,
-// change its words, run it, stop it and put it away: whoever does, its runs are Ben's. What nobody
-// does for Ben is have new words act as him: a version that names his bot is turned on, or tried
-// before it was on, by him alone. Cara turns it on with a bot of hers, and it is hers.
+// An automation runs as its owner, one person. Any member may read it and what its runs' steps
+// took in and gave back, save a draft, change its words, run it, stop it and put it away. Whoever
+// turns it on owns it from then on, and its runs are theirs. Each bot an agent step asks — its
+// own, or the automation's default — must be the owner's, so a run acts as one person.
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -57,6 +55,8 @@ interface Setup {
 	readonly queued?: true
 	/** it makes nothing act, so it is any member's */
 	readonly anyone?: true
+	/** its refusal to another member is the version's own problems, not whose it is */
+	readonly problems?: true
 }
 
 /** Ben's automation a1: version 1 on, version 2 a draft, run a1.1 failed; as a row needs it. */
@@ -134,7 +134,7 @@ const SCREENS: ReadonlyArray<readonly [string, Ask, Setup]> = [
 				{ id: "a1", was: 2, digest: digestOf(board, 2), policies: {}, key: "t" },
 				as,
 			),
-		{},
+		{ problems: true },
 	],
 	[
 		"AutomationTurnOff",
@@ -154,12 +154,12 @@ const SCREENS: ReadonlyArray<readonly [string, Ask, Setup]> = [
 	[
 		"AutomationRunNow: try the draft",
 		(api, as) => api.AutomationRunNow({ id: "a1", key: "t", version: 2, dry: true }, as),
-		{},
+		{ anyone: true },
 	],
 	[
 		"AutomationRunNow: test to here",
 		(api, as) => api.AutomationRunNow({ id: "a1", key: "t", version: 2, step: "summarize" }, as),
-		{},
+		{ anyone: true },
 	],
 	[
 		"AutomationSaveDraft: a new version",
@@ -253,8 +253,18 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 					const got = yield* Effect.result(ask(api, as, board))
 					assert.strictEqual(got._tag, "Failure", `${name} as ${JSON.stringify(as.headers)}`)
 					if (got._tag === "Failure" && as.headers[AGENT_HEADER] === undefined) {
-						assert.strictEqual(got.failure.tag, "NotYours")
-						assert.match(got.failure.message, /This version runs as Ben/u)
+						// the version names Ben's bot for its steps: it is a problem of theirs, not a
+						// refusal to Cara for who she is
+						assert.strictEqual(
+							got.failure.tag,
+							how.problems === true ? "NotAllowedHere" : "NotYours",
+						)
+						assert.match(
+							got.failure.message,
+							how.problems === true
+								? /Done by: that bot is not the person whose/u
+								: /This version runs as Ben/u,
+						)
 					}
 					assert.deepStrictEqual(stateOf(board), before)
 				}
@@ -332,47 +342,17 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 		assert.isFalse(board.automations.get("a1")?.on)
 	})
 
-	it("turned on by Cara with a bot of hers, the same steps are hers; with none of hers, not", () => {
+	it("turned on by Cara, the same steps run as her: she owns it from then on", () => {
 		const board = world()
 		const shown = digestOf(board, 2)
-		const turnOn = (as: string | undefined, key: string) =>
-			board.automations.turnOn("a1", 2, shown, {}, person(CARA, 20), key, undefined, as)
 		const before = stateOf(board)
-		assert.throws(() => turnOn(undefined, "k1"), "Turn it on with a bot of yours")
-		assert.throws(() => turnOn(REX, "k2"), "That bot isn't yours")
-		assert.deepStrictEqual(stateOf(board), before)
-		turnOn(MIA, "k3")
-		const now = board.automations.get("a1")
-		const [newest] = board.automations.versions("a1")
-		assert.deepStrictEqual([now?.live, now?.latest, now?.turnedOnBy], [3, 3, CARA])
-		assert.deepStrictEqual(
-			[newest?.number, newest?.by, newest?.definition],
-			[3, CARA, { ...board.automations.version("a1", 2)?.definition, bot: MIA }],
+		// Ben's bots are not hers: the version names Rex, so it can't be turned on by her yet
+		assert.throws(
+			() => board.automations.turnOn("a1", 2, shown, {}, person(CARA, 20), "k1"),
+			"A run acts as one person",
 		)
-		// sent again with the same key, it is done once
-		turnOn(MIA, "k3")
-		assert.strictEqual(board.automations.get("a1")?.latest, 3)
-		// the version that is on already is taken over the same way
-		board.automations.turnOn("a1", 3, digestOf(board, 3), {}, person(BEN, 21), "k4", undefined, REX)
-		const again = board.automations.get("a1")
-		assert.deepStrictEqual([again?.live, again?.turnedOnBy], [4, BEN])
-	})
-
-	// handing it over is asking; taking it over is turning it on with a bot of one's own
-	it("is Cara's from when she turns on a draft that runs as her bot, and Ben's until then", () => {
-		const board = world({ queued: true })
-		const told = (who: string) =>
-			board.notices.inbox(who).entries.map((each) => [each.subject, each.latest ?? each.reason])
-		board.automations.handOver("a1", CARA, person(BEN, 20), "ho")
-		board.automations.handOver("a1", CARA, person(BEN, 20), "ho")
-		assert.deepStrictEqual(told(CARA), [["a1", "automation_offered"]])
-		const runsAs = () => {
-			const automation = board.automations.get("a1")
-			return automation === undefined
-				? undefined
-				: [board.automations.runsAs(automation), board.automations.draftRunsAs(automation)]
-		}
-		assert.deepStrictEqual(runsAs(), [BEN, BEN])
+		assert.deepStrictEqual(stateOf(board), before)
+		// hers: a draft of hers whose steps ask her own bot turns on as it stands
 		const hers = board.automations.saveDraft(
 			"a1",
 			2,
@@ -381,25 +361,64 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 			"v3",
 		)
 		assert.deepStrictEqual(hers.problems, [])
-		assert.deepStrictEqual(runsAs(), [BEN, CARA])
-		// the draft is hers to try and turn on, and what runs meanwhile runs as Ben
+		board.automations.turnOn("a1", 3, hers.digest, {}, person(CARA, 22), "k2")
+		const now = board.automations.get("a1")
+		assert.deepStrictEqual([now?.live, now?.latest, now?.turnedOnBy], [3, 3, CARA])
+		assert.strictEqual(board.automations.version("a1", 3)?.by, CARA)
+		assert.strictEqual(board.automations.runsAs(now!), CARA)
+		// Ben turning it on is refused: her steps ask her bot, and a run acts as one person
+		const againShown = digestOf(board, 3)
+		assert.throws(
+			() => board.automations.turnOn("a1", 3, againShown, {}, person(BEN, 23), "k3"),
+			"A run acts as one person",
+		)
+		// a version that asks his own bot is his to turn on
+		const back = board.automations.saveDraft("a1", 3, { ...NEWER, bot: REX }, person(BEN, 23), "v4")
+		assert.deepStrictEqual(back.problems, [])
+		board.automations.turnOn("a1", 4, back.digest, {}, person(BEN, 24), "k4")
+		assert.strictEqual(board.automations.runsAs(board.automations.get("a1")!), BEN)
+	})
+
+	// handing it over is asking; taking it over is turning it on
+	it("is Cara's from when she turns it on, and Ben's until then", () => {
+		const board = world({ queued: true })
+		const told = (who: string) =>
+			board.notices.inbox(who).entries.map((each) => [each.subject, each.latest ?? each.reason])
+		board.automations.handOver("a1", CARA, person(BEN, 20), "ho")
+		board.automations.handOver("a1", CARA, person(BEN, 20), "ho")
+		assert.deepStrictEqual(told(CARA), [["a1", "automation_offered"]])
+		const runsAs = () => {
+			const automation = board.automations.get("a1")
+			return automation === undefined ? undefined : board.automations.runsAs(automation)
+		}
+		assert.strictEqual(runsAs(), BEN)
+		// her draft asks her own bot; Ben's would not: a run acts as one person
+		const hers = board.automations.saveDraft(
+			"a1",
+			2,
+			{ ...NEWER, bot: MIA },
+			person(CARA, 21),
+			"v3",
+		)
+		assert.deepStrictEqual(hers.problems, [])
+		assert.strictEqual(runsAs(), BEN)
 		assert.throws(
 			() => board.automations.turnOn("a1", 3, hers.digest, {}, person(BEN, 22), "no"),
-			"This version runs as Cara",
+			"A run acts as one person",
 		)
 		assert.throws(
 			() => board.automations.runNow("a1", person(BEN, 22), "no", { version: 3, dry: true }),
-			"This version runs as Cara",
+			"A run acts as one person",
 		)
 		board.automations.turnOn("a1", 3, hers.digest, {}, person(CARA, 23), "yes")
-		assert.deepStrictEqual(runsAs(), [CARA, CARA])
+		assert.strictEqual(runsAs(), CARA)
 		assert.deepStrictEqual(told(BEN), [["a1", "automation_taken"]])
 		// taken, it is offered no more
 		assert.deepStrictEqual(told(CARA), [])
-		// what was queued to run as Ben never starts
+		// what was queued for Ben never starts
 		board.automations.tidy(24)
 		assert.strictEqual(board.automations.run("a1.2")?.state, "ended")
-		// and his failed run is not gone on with as her: it is run again from the start
+		// his failed run is not gone on with as her: it is run again from the start, as her
 		assert.throws(() => board.automations.retry("a1.1", person(CARA, 25), "re"), "was for Ben")
 		// had again from the start, by Ben even, it runs as her now
 		const again = board.automations.runAgain("a1.1", person(BEN, 26), "ag")
@@ -556,17 +575,41 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 		}),
 	)
 
-	it("a draft can't name another person's bot: it would act and spend as them", () => {
+	it("a draft naming another person's bot saves with the problem at its steps", () => {
 		const board = world()
 		board.automations.create({ id: "c1", title: "Cara's" }, person(CARA, 20), "cc")
-		assert.throws(
-			() => board.automations.saveDraft("c1", 0, DAILY, person(CARA, 21), "cv"),
-			"That bot is Ben's: an automation runs as a bot of the person who saves it. Pick one of yours.",
+		// the default bot is Ben's, and her agent steps name no bot of their own: said at each step
+		const saved = board.automations.saveDraft("c1", 0, DAILY, person(CARA, 21), "cv")
+		assert.deepStrictEqual(
+			saved.problems.map((each) => each.why),
+			[
+				"Done by: that bot is not the person whose this automation is. A run acts as one person.",
+				"Done by: that bot is not the person whose this automation is. A run acts as one person.",
+			],
 		)
-		assert.strictEqual(board.automations.get("c1")?.latest, 0)
-		// nor Ben's own name another's
-		assert.throws(() =>
-			board.automations.saveDraft("a1", 2, { ...DAILY, bot: CARAS_APP }, person(BEN, 22), "bv"),
+		assert.strictEqual(board.automations.get("c1")?.latest, 1)
+		// a step naming her own bot has no problem; the other still asks his default
+		const named = board.automations.saveDraft(
+			"c1",
+			1,
+			{
+				...DAILY,
+				steps: {
+					...DAILY.steps,
+					summarize: {
+						kind: "agent",
+						prompt: "Summarize yesterday's issues.",
+						bot: MIA,
+						next: "post",
+					},
+				},
+			},
+			person(CARA, 22),
+			"cv2",
+		)
+		assert.deepStrictEqual(
+			named.problems.map((each) => each.why),
+			["Done by: that bot is not the person whose this automation is. A run acts as one person."],
 		)
 	})
 
@@ -589,14 +632,13 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 		board.automations.runNow(copy.id, person(BEN, 23), "run")
 		assert.strictEqual(board.automations.run(`${copy.id}.1`)?.forPerson, CARA)
 		assert.isTrue(board.automations.get(copy.id)?.on)
-		// copied as it was, on Rex, it is refused: the copy would act as Ben
-		assert.throws(() =>
-			board.automations.create(
-				{ id: "c2", title: "Copy", definition: NEWER },
-				person(CARA, 24),
-				"c2",
-			),
+		// copied as it was, on Rex, it saves with the problem at its steps
+		board.automations.create({ id: "c2", title: "Copy", definition: NEWER }, person(CARA, 24), "c2")
+		assert.isTrue(
+			board.automations
+				.versions("c2")[0]
+				?.problems.every((each) => each.why.includes("A run acts as one person")),
 		)
-		assert.isUndefined(board.automations.get("c2"))
+		assert.isFalse(board.automations.get("c2")?.on)
 	})
 })

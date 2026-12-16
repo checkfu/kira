@@ -248,33 +248,29 @@ export const stepWords = (step: Step): string => {
 }
 
 /**
- * What turning the newest version on changes of whom it runs as: `from`, whom it acts as until then,
- * once it has been on; and whether the reader picks a bot of theirs for it, since the version names
- * someone else's. Null when it is the reader's already.
+ * What turning the newest version on changes of whom it runs as: `from`, whom it acted as until
+ * then, once it has been on. Null when it is the reader's already.
  */
 export const takingOf = (
 	detail: {
 		readonly automation: Pick<Automation, "live">
 		readonly runsAs: string | null
-		readonly draftRunsAs: string | null
 	},
 	me: string | undefined,
-): { readonly from: string | null; readonly picks: boolean } | null => {
-	const draftIs = detail.draftRunsAs ?? detail.runsAs
-	if (me === undefined || draftIs === null || detail.runsAs === null) {
+): { readonly from: string | null } | null => {
+	if (me === undefined || detail.runsAs === null) {
 		return null
 	}
-	const picks = draftIs.toLowerCase() !== me
 	const from =
 		detail.automation.live !== null && detail.runsAs.toLowerCase() !== me ? detail.runsAs : null
-	return picks || from !== null ? { from, picks } : null
+	return from !== null ? { from } : null
 }
 
 /** What turning it on as the reader's does, said before it is done. */
 export const takingOverMeans = (from: string | null): string =>
 	from === null
-		? "It runs as you from then on: it acts and spends as you, through a bot of yours."
-		: `From now on it acts and spends as you, through a bot of yours. Until now it did so as ${from}, who is told. Its webhook and email addresses keep working.`
+		? "It runs as you from then on: it acts and spends as you."
+		: `From now on it acts and spends as you. Until now it did so as ${from}, who is told. Its webhook and email addresses keep working.`
 
 /** What a draft's editor is headed: the version it started from. */
 export const draftHeading = (from: number) =>

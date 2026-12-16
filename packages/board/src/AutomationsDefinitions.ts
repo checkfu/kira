@@ -30,8 +30,6 @@ import {
 	AUTOMATIONS,
 	DAY,
 	NewAutomation,
-	Row,
-	SELECT,
 	VERSION,
 	VersionRow,
 	automationOf,
@@ -46,7 +44,6 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 		read,
 		existing,
 		tooled,
-		versionRunsAs,
 		runsAsPerson,
 		matchingNow,
 		version,
@@ -55,7 +52,7 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 		secretsFor,
 		turnedOnOnce,
 		saveVersion,
-		repinned,
+		checked,
 		checkAgain,
 		isMember,
 		offered,
@@ -162,12 +159,6 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 
 		/** The person it acts and spends as. */
 		runsAs: runsAsPerson,
-
-		/** The person its newest version would act and spend as, turned on as it is. */
-		draftRunsAs: (automation: Automation): string => {
-			const newest = version(automation.id, automation.latest)
-			return newest === undefined ? runsAsPerson(automation) : versionRunsAs(newest)
-		},
 
 		/** Makes an automation with no draft yet, off. Sent again with the same key, it answers the one made. */
 		create: (given: NewAutomation, actor: Actor, key: string): Automation =>
@@ -279,7 +270,6 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 			actor: Actor,
 			key: string,
 			backlog?: Backlog,
-			as?: string,
 		): Automation =>
 			existing(
 				records.once(key, () => {
@@ -300,7 +290,15 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 					}
 					const before = runsAsPerson(automation)
 					const me = emailOf(actor.by)
-					const shown = versionRunsAs(asked) === me ? asked : repinned(id, asked, as, actor, key)
+					const shown = asked
+					// it is theirs from then on: what its steps ask must be theirs, as its problems said
+					const mine = checked(id, shown.definition, me)
+					if (mine.length > 0) {
+						throw refusal(
+							"NotAllowedHere",
+							mine.map(({ step, why }) => (step === null ? why : `${step}: ${why}`)).join(" "),
+						)
+					}
 					const never = cannotStart(shown.definition)
 					if (never !== null) {
 						throw refusal("NotAllowedHere", never)
@@ -321,7 +319,7 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 					const sent = localSafe(shown.definition)
 						? null
 						: graphOf(shown.definition, turnedOnOnce, picked, {
-								secretOf: secretsFor(shown.definition, ""),
+								secretOf: secretsFor(emailOf(actor.by)),
 							})
 					if (sent !== null && "problems" in sent) {
 						throw refusal(
@@ -495,7 +493,7 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 		 * is added, and says what is missing once it is taken away.
 		 */
 		secretsMoved: (person: string): void => {
-			checkAgain("secrets.", person)
+			checkAgain("secrets.")
 		},
 
 		/**

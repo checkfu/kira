@@ -325,28 +325,3 @@ export const ASKS: ReadonlySet<Happening> = new Set(["asked_approval", "approval
 export const triesAsWords = (name: string): string =>
 	`This version runs as ${name}, who hasn't turned it on: only ${name} can try it. To try it yourself, save it as a draft that runs as a bot of yours.`
 /** Why a version of someone else's is not turned on as it is: it would act and spend as them. */
-export const turnsOnAsWords = (name: string): string =>
-	`This version runs as ${name}. Turn it on with a bot of yours: it then acts and spends as you.`
-/** Why a failed run is not gone on with once the automation is someone else's. */
-export const ranAsWords = (name: string): string =>
-	`That run was for ${name}, whom it no longer runs as, and a retry goes on from what it had. Run it again from the start instead.`
-
-/**
- * The chain a trigger of this automation comes at the end of: one that already holds it, which
- * `admit` drops, or else the longest, which it counts.
- */
-export const chainTo = (
-	id: string,
-	chains: ReadonlyArray<ReadonlyArray<string>>,
-): ReadonlyArray<string> =>
-	chains.find((chain) => chain.includes(id)) ??
-	chains.reduce<ReadonlyArray<string>>(
-		(longest, chain) => (chain.length > longest.length ? chain : longest),
-		[],
-	)
-
-/** A page of the workspace's runs, and where the next one starts; null when there is none. */
-export interface RunsPage {
-	readonly entries: ReadonlyArray<RunListed>
-	readonly cursor: string | null
-}

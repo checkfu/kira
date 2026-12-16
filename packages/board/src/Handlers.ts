@@ -262,6 +262,15 @@ export const handlers = (
 	 * the call's failure, anything else a defect. Whether a read that cannot be answered is Unavailable,
 	 * and a refusal noted in the gate's log, is the gate's, once, by the call's name.
 	 */
+	// the door says its own address on every request it brings: the workspace keeps the last,
+	// so an automation with no bot of its own has an address to reach Kira by
+	const seenDoor = (headers: Headers.Headers): void => {
+		const url = Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER))
+		if (url !== null) {
+			board.hosted.seenDoor(url)
+		}
+	}
+
 	const acting = <A>(work: (actor: Actor) => A) =>
 		Effect.flatMap(caller, (actor) => asking(() => work(actor)))
 	const answers = Api.of({
@@ -269,8 +278,9 @@ export const handlers = (
 		// Unavailable, which the screen words and tries again, where a throw here failed the
 		// first call every page makes.
 		Me: (_, { headers }) =>
-			Effect.flatMap(Effect.zip(signedIn(headers), Clock.currentTimeMillis), ([email, at]) =>
-				unavailable("Me")(
+			Effect.flatMap(Effect.zip(signedIn(headers), Clock.currentTimeMillis), ([email, at]) => {
+				seenDoor(headers)
+				return unavailable("Me")(
 					asking(() => ({
 						email,
 						// a name only once they have joined: an invited person's row holds their address as a
@@ -282,8 +292,8 @@ export const handlers = (
 						mayJoin: board.people.mayJoin(email, at),
 						claiming: board.people.claiming(),
 					})),
-				),
-			),
+				)
+			}),
 		Join: ({ name, prefix }, { headers }) =>
 			Effect.gen(function* () {
 				const email = yield* signedIn(headers)
@@ -876,7 +886,6 @@ export const handlers = (
 					offWhy: board.automations.offWhy(id),
 					remadeAt: board.automations.remadeAt(id),
 					runsAs: board.automations.runsAs(automation),
-					draftRunsAs: board.automations.draftRunsAs(automation),
 					spentMonth: board.automations.spentMonth(id, actor.at),
 				}
 			}),
@@ -886,10 +895,8 @@ export const handlers = (
 			acting((actor) => board.automations.edit(id, field, was, to, actor, key)),
 		AutomationSaveDraft: ({ id, was, definition, key }) =>
 			acting((actor) => board.automations.saveDraft(id, was, definition, actor, key)),
-		AutomationTurnOn: ({ id, was, digest, policies, key, backlog, as }) =>
-			acting((actor) =>
-				board.automations.turnOn(id, was, digest, policies, actor, key, backlog, as),
-			),
+		AutomationTurnOn: ({ id, was, digest, policies, key, backlog }) =>
+			acting((actor) => board.automations.turnOn(id, was, digest, policies, actor, key, backlog)),
 		AutomationTurnOff: ({ id, key }) =>
 			acting((actor) => board.automations.turnOff(id, actor, key)),
 		AutomationHandOver: ({ id, to, key }) =>

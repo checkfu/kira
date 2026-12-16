@@ -798,51 +798,6 @@ describe("a new automation", () => {
 		)
 	})
 
-	it("names each of a person's bots apart under Runs as, in Settings", async () => {
-		const { layer } = world((made) => {
-			// one app, connected twice by one person
-			made.bots.connect(BOT, "Claude", person(BEA, 2))
-			made.bots.connect(BOT_AGAIN, "Claude", person(BEA, 3))
-			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheSettings, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Change in a new draft" }))
-			yield* page
-				.expect(HtmlLocator.role("option", { name: /^Claude · connected .* · …cccc$/u }))
-				.toExist()
-			yield* page
-				.expect(HtmlLocator.role("option", { name: /^Claude · connected .* · …dddd$/u }))
-				.toExist()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
-	it("offers only a bot that can run one, and starts on it: the saved draft can be tried", async () => {
-		const { board, layer } = world((made) => {
-			// the first of theirs has signed out; the second can run it
-			made.bots.connect(BOT, "Claude", person(BEA, 2))
-			made.bots.disconnect(BOT, person(BEA, 3))
-			made.bots.connect(BOT_AGAIN, "Codex", person(BEA, 4))
-			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheSettings, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Change in a new draft" }))
-			yield* page.expect(HtmlLocator.role("option", { name: /^Codex/u })).toExist()
-			yield* page.expect(HtmlLocator.role("option", { name: /^Claude/u })).toBeAbsent()
-			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		const [made] = board.automations.list()
-		const saved = board.automations.version(made?.id ?? "", 1)
-		assert.deepStrictEqual([saved?.definition.bot, saved?.problems], [BOT_AGAIN, []])
-		// tried, as its page offers once it has no problems
-		assert.deepStrictEqual(
-			board.automations.runNow(made?.id ?? "", person(BEA, 9), "try", { dry: true, version: 1 })
-				.outcome,
-			"admitted",
-		)
-	})
-
 	it("saves each run's settings from the Settings tab of a draft", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
@@ -914,22 +869,6 @@ describe("a new automation", () => {
 		const [made] = board.automations.list()
 		const trigger = board.automations.version(made?.id ?? "", 1)?.definition.trigger
 		assert.deepStrictEqual(trigger?.kind === "schedule" ? trigger.cron : trigger?.kind, "0 9 * * 1")
-	})
-
-	it("says before the save that no bot can run one, with where to make one", async () => {
-		const { layer } = world((made) => {
-			made.bots.connect(BOT, "Claude", person(BEA, 2))
-			made.bots.set(BOT, "paused", true, person(BEA, 3))
-			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheSettings, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Change in a new draft" }))
-			yield* page.expect(HtmlLocator.role("option", { name: "No bot can run it" })).toExist()
-			yield* page
-				.expect(HtmlLocator.role("link", { name: "Make or resume one under Bots" }))
-				.toHaveAttribute("href", "/bots/yours")
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	// under deploy skew a board from before takes the automation and drops its draft
@@ -3201,16 +3140,17 @@ describe("an automation that runs as someone else", () => {
 			yield* page
 				.expect(Locator.text("Until now it did so as Ben, who is told.", { exact: false }))
 				.toExist()
-			yield* page.expect(HtmlLocator.label("Runs as")).toHaveValue(BOT)
 			assert.deepStrictEqual([board.automations.get("a1")?.live, runsAs()], [1, BEN])
+			// the version names Ben's bot, and a run acts as one person: turning it on as hers is
+			// refused until a draft of hers asks a bot of hers
 			yield* page.click(HtmlLocator.role("button", { name: "Turn it on as mine" }))
-			yield* TestHost.settle
+			// the board's refusal names the step whose bot isn't hers
+			yield* page.expect(Locator.text("Done by:", { exact: false })).toExist()
+			assert.deepStrictEqual([board.automations.get("a1")?.live, runsAs()], [1, BEN])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		assert.deepStrictEqual([board.automations.get("a1")?.live, runsAs()], [2, BEA])
-		assert.strictEqual(board.automations.version("a1", 2)?.definition.bot, BOT)
 	})
 
-	it("with no bot of the reader's that can run it, says so and can't be turned on as theirs", async () => {
+	it("with no bot of hers that can run it, turning it on as hers is refused by its problems", async () => {
 		const { board, layer } = world((made) => {
 			bens(made)
 			made.bots.disconnect(BOT, person(BEA, 6))
@@ -3219,10 +3159,8 @@ describe("an automation that runs as someone else", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: /^Take it over/u }))
-			yield* page
-				.expect(Locator.text("None of your bots can run it now.", { exact: false }))
-				.toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: "Turn it on as mine" })).toBeDisabled()
+			yield* page.click(HtmlLocator.role("button", { name: "Turn it on as mine" }))
+			yield* page.expect(Locator.text("Done by:", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.automations.get("a1")?.live, 1)
 	})
@@ -3296,19 +3234,6 @@ describe("an automation that runs as someone else", () => {
 		assert.strictEqual(copy === undefined ? null : board.automations.runsAs(copy), BEA)
 	})
 
-	// SEEN in a browser: her settings held Ben's bot, named by its id, so her first save was refused
-	it("Settings names the bot a draft runs as, hers or not, and offers none of his", async () => {
-		const { layer } = world(bens)
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheSettings, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Change in a new draft" }))
-			// Ben's Rex is not offered to her, so it runs as her own Claude
-			yield* page.expect(HtmlLocator.role("option", { name: /^Rex/u })).toBeAbsent()
-			yield* page.expect(HtmlLocator.role("option", { name: /^Claude · connected/u })).toExist()
-			yield* page.expect(HtmlLocator.role("option", { name: /agent_/u })).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
 	it("with no bot of hers that can run it, her copy starts on none, saves as a draft, and says to pick one", async () => {
 		const { board, layer } = world((made) => {
 			bens(made)
@@ -3326,7 +3251,7 @@ describe("an automation that runs as someone else", () => {
 			board.automations
 				.versions(made[0]?.id ?? "")
 				.map((version) => [version.definition.bot, version.problems.map((problem) => problem.why)]),
-			[["", ["Pick who it runs as."]]],
+			[["", ["Pick which bot it asks."]]],
 		)
 	})
 
