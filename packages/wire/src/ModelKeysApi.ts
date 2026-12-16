@@ -56,14 +56,16 @@ export type ModelProviderShown = typeof ModelProviderShown.Type
 export const ModelKeysListed = Schema.Struct({
 	service: Schema.Struct({
 		connected: Schema.Boolean,
-		/** the service's release, as it says it; nothing when it says none */
-		release: Schema.optionalKey(Schema.NullOr(Schema.String)),
 		/** whether its release takes keys from Kira; read as true from a Kira built before it was said */
 		canKeepKeys: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 	}),
 	providers: listOf(ModelProviderShown),
 })
 export type ModelKeysListed = typeof ModelKeysListed.Type
+
+/** What a page says where the service's release takes no keys from Kira: the changes too are refused. */
+export const NOT_KEPT_HERE =
+	"Model keys can't be managed from Kira on this agent service: update Checkfu."
 
 /** How a provider of the workspace's own is called: its words for one. */
 export const ModelProviderDefinition = Schema.Struct({

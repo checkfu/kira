@@ -300,7 +300,7 @@ describe("model keys", () => {
 				assert.strictEqual(put.status, 400)
 				assert.strictEqual(
 					(yield* Schema.decodeUnknownEffect(SaidError)(JSON.parse(put.said))).error,
-					"OpenAI refused that key. Check it and try again.",
+					"OpenAI refused that key. Check it and try again. Nothing was kept: paste the key again.",
 				)
 				assert.ok(!put.said.includes("bad-bad-bad"), "the service's own words came through")
 				assert.strictEqual(t.held.length, 0)
@@ -361,8 +361,9 @@ describe("model keys", () => {
 				},
 			})
 			assert.strictEqual(taken.status, 400)
+			// a key of the workspace's own under its own id is replaced with no description sent
 			const unknown = yield* t.call("PUT", "/api/models/keys/acme-ai", { value: VALUE })
-			assert.strictEqual(unknown.status, 400)
+			assert.ok(unknown.status < 300, `status ${unknown.status}`)
 		}),
 	)
 
@@ -399,6 +400,90 @@ describe("model keys", () => {
 			assert.isDefined(standing.key)
 			assert.strictEqual(standing.key.id, mine)
 			assert.ok(standing.others.some((other: { id: string }) => other.id === "pcrd_dash"))
+		}),
+	)
+
+	it.effect(
+		"a provider's address is fixed once saved: a moved description is refused, a same one replaces",
+		() =>
+			Effect.gen(function* () {
+				const t = yield* setUp()
+				const made = yield* t.call("PUT", "/api/models/keys/acme-ai", {
+					value: VALUE,
+					definition: {
+						name: "Acme",
+						base_url: "https://api.acme.example/v1",
+						format: "openai-completions",
+					},
+				})
+				assert.ok(made.status < 300, `status ${made.status}`)
+				// the same address and format: only the key's value is put under the id it had
+				const same = yield* t.call("PUT", "/api/models/keys/acme-ai", {
+					value: NEXT,
+					definition: {
+						name: "Acme",
+						base_url: "https://api.acme.example/v1",
+						format: "openai-completions",
+					},
+				})
+				assert.ok(same.status < 300, `status ${same.status}`)
+				assert.strictEqual(t.replacedCount(), 1)
+				// a moved address is refused, not quietly ignored
+				const moved = yield* t.call("PUT", "/api/models/keys/acme-ai", {
+					value: NEXT,
+					definition: {
+						name: "Acme",
+						base_url: "https://api.acme.example/v2",
+						format: "openai-completions",
+					},
+				})
+				assert.strictEqual(moved.status, 409)
+				assert.match(moved.said, /fixed once saved/u)
+				assert.strictEqual(t.replacedCount(), 1)
+			}),
+	)
+
+	it.effect("saving one Z.ai variant takes Kira's key for the other back", () =>
+		Effect.gen(function* () {
+			const t = yield* setUp()
+			yield* t.call("PUT", "/api/models/keys/zai", { value: VALUE })
+			const both = yield* t.call("PUT", "/api/models/keys/zai-coding-plan", { value: NEXT })
+			assert.ok(both.status < 300, `status ${both.status}`)
+			// the general API's key is taken away on the service, with a line of history
+			assert.isDefined(t.sent.find(({ line }) => line === "DELETE /v1/provider_credentials/pcrd_1"))
+			const lines = t.history()
+			assert.strictEqual(lines.length, 3)
+			assert.strictEqual(lines[2]?.field, "removed")
+			const standing = t.kept()
+			assert.strictEqual(standing.length, 1)
+			assert.strictEqual(standing[0]?.provider, "zai-coding-plan")
+			const listed = yield* Schema.decodeUnknownEffect(ModelKeysListed)(
+				JSON.parse((yield* t.call("GET", "/api/models/keys")).said),
+			)
+			const zai = listed.providers.find((each) => each.id === "zai")
+			assert.isDefined(zai)
+			assert.strictEqual(zai.state, "key")
+			assert.strictEqual(zai.key.provider, "zai-coding-plan")
+		}),
+	)
+
+	it.effect("a Kira key wins over a dashboard key an agent is pinned to", () =>
+		Effect.gen(function* () {
+			const t = yield* setUp()
+			t.held.push({
+				id: "pcrd_dash",
+				provider: "anthropic",
+				metadata: {},
+				display_name: "Set on the dashboard",
+				base_url: null,
+			})
+			// an agent already pinned to the dashboard's key keeps it while nothing of Kira's stands
+			assert.strictEqual(yield* t.checkfu.keyFor("anthropic", "pcrd_dash"), "pcrd_dash")
+			yield* t.call("PUT", "/api/models/keys/anthropic", { value: VALUE })
+			// the Kira key now speaks for the provider: it is what the agent is pinned to next
+			assert.strictEqual(yield* t.checkfu.keyFor("anthropic", "pcrd_dash"), "pcrd_2")
+			assert.strictEqual(yield* t.checkfu.keyFor("anthropic", "pcrd_2"), "pcrd_2")
+			assert.strictEqual(yield* t.checkfu.keyFor("anthropic", null), "pcrd_2")
 		}),
 	)
 })
