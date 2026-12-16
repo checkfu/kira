@@ -4,7 +4,7 @@ import { pickedProjectChange } from "../src/ProjectPickers.ts"
 // KIR-666: picking a person in a project's Members adds them, and picking one who is in takes them out.
 
 const pick = (value: string, members: string | null) =>
-	pickedProjectChange("members", value, null, null, members)
+	pickedProjectChange("members", value, null, members)
 
 describe("picking a member", () => {
 	it("adds a person who is not in", () => {
