@@ -19,7 +19,7 @@ export const ComponentList = <M>(
 	},
 ) =>
 	options.components.length === 0
-		? []
+		? false
 		: h.section.attrs({ "aria-label": "Components" }).children(
 				h.div.attrs(sx(panel.headed)).children(h.h2.attrs(sx(side.heading)).children("Components")),
 				h.ul.attrs(sx(side.list)).children(
