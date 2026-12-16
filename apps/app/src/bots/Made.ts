@@ -159,7 +159,7 @@ type PuttingBack =
 	| { readonly _tag: "Done" }
 	| { readonly _tag: "Cannot" }
 
-export const puttingBack = (made: Made): PuttingBack => {
+const puttingBack = (made: Made): PuttingBack => {
 	// a coding session has run by now, and a task or a watch keeps no history: each is stopped on its own page
 	if (made._tag === "Code" || made._tag === "Task" || made._tag === "Watch") {
 		return { _tag: "Cannot" }

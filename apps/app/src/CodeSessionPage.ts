@@ -923,12 +923,16 @@ export const CodeSessionPage = Html.component({
 		fromAnswer: Schema.NullOr(Schema.String).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),
 		),
-		/** where the turn being forked ended, while its dialog is open; null otherwise */
-		forking: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-		/** the turn whose dialog to put the files back is open; null otherwise */
-		puttingBack: Schema.NullOr(Schema.Struct({ turn: Schema.Int, asked: Schema.String })).pipe(
-			Schema.withDecodingDefaultKey(Effect.succeed(null)),
-		),
+		/**
+		 * The dialog open over a turn, one at a time: to fork the session where the turn ended, or to
+		 * put the files back as they were before the turn. None otherwise.
+		 */
+		dialog: Schema.NullOr(
+			Schema.Union([
+				Schema.TaggedStruct("Fork", { at: Schema.Int }),
+				Schema.TaggedStruct("PutBack", { turn: Schema.Int, asked: Schema.String }),
+			]),
+		).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** why the last thing asked did not happen: shown in one place, cleared by the next ask */
 		error: Schema.NullOr(Schema.String),
 		/**
@@ -1098,8 +1102,7 @@ export const CodeSessionPage = Html.component({
 			given: null,
 			limiting: false,
 			fromAnswer: null,
-			forking: null,
-			puttingBack: null,
+			dialog: null,
 			held: [],
 		}).run(
 			ReadEnter.make({}).pipe(Command.map((enter) => CodeSessionMessage.ReadEnter({ enter }))),
@@ -1313,12 +1316,12 @@ export const CodeSessionPage = Html.component({
 			ClosedFromAnswer: () => $.evolve({ fromAnswer: null }),
 			StartedFromAnswer: ({ id }) =>
 				$.run(Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop)),
-			OpenedFork: ({ at }) => $.evolve({ forking: at }),
-			ClosedFork: () => $.evolve({ forking: null }),
-			OpenedFilesBack: ({ turn, asked }) => $.evolve({ puttingBack: { turn, asked } }),
-			ClosedFilesBack: () => $.evolve({ puttingBack: null }),
+			OpenedFork: ({ at }) => $.evolve({ dialog: { _tag: "Fork", at } }),
+			ClosedFork: () => $.evolve({ dialog: (now) => (now?._tag === "Fork" ? null : now) }),
+			OpenedFilesBack: ({ turn, asked }) => $.evolve({ dialog: { _tag: "PutBack", turn, asked } }),
+			ClosedFilesBack: () => $.evolve({ dialog: (now) => (now?._tag === "PutBack" ? null : now) }),
 			Forked: ({ id }) =>
-				$.evolve({ forking: null }).run(
+				$.evolve({ dialog: (now) => (now?._tag === "Fork" ? null : now) }).run(
 					Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop),
 				),
 			// taking it over opens the browser large, beside the conversation
@@ -1938,19 +1941,19 @@ export const CodeSessionPage = Html.component({
 					onCancel: CodeSessionMessage.CanceledEnd(),
 					onConfirm: CodeSessionMessage.ConfirmedEnd(),
 				}),
-				model.puttingBack !== null &&
+				model.dialog?._tag === "PutBack" &&
 					FilesBackDialog(h, {
-						key: `files-back:${model.puttingBack.turn}`,
-						props: { session: h.props.id, ...model.puttingBack },
+						key: `files-back:${model.dialog.turn}`,
+						props: { session: h.props.id, turn: model.dialog.turn, asked: model.dialog.asked },
 						onEmit: (event) =>
 							FilesBackEvents.match(event, {
 								Closed: () => CodeSessionMessage.ClosedFilesBack(),
 							}),
 					}),
-				model.forking !== null &&
+				model.dialog?._tag === "Fork" &&
 					ForkDialog(h, {
-						key: `fork:${model.forking}`,
-						props: { session: h.props.id, at: model.forking },
+						key: `fork:${model.dialog.at}`,
+						props: { session: h.props.id, at: model.dialog.at },
 						onEmit: (event) =>
 							ForkEvents.match(event, {
 								Closed: () => CodeSessionMessage.ClosedFork(),
