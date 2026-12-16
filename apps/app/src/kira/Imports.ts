@@ -150,7 +150,7 @@ export class StartRowsImport extends AppCommand.Service<StartRowsImport>()("kira
 			const random = yield* SecureRandom.SecureRandom
 			const http = yield* HttpClient.HttpClient
 			const upload = yield* makeUpload
-			const started = (table: string, rows: ReadonlyArray<typeof Cells.Type>, id: string) =>
+			const started = (table: string, rows: ReadonlyArray<Cells>, id: string) =>
 				Effect.gen(function* () {
 					const bytes = new TextEncoder().encode(JSON.stringify(rows))
 					const key = yield* upload("rows.json", "application/json", bytes.buffer)
