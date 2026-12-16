@@ -66,4 +66,18 @@ describe("an inbox row's tools, shown in place of its time", () => {
 		assert.isAbove(style("tools").length, 100)
 		assert.isAbove(style("time").length, 100)
 	})
+
+	// SEEN at 390 on a phone: each notice had a line of its own under it for Done. A finger has no
+	// hover to bring the tools, but the place they take is the same one a pointer's gets: beside the words
+	it("on a touch screen take that place always, not a row of their own", () => {
+		assert.match(style("rowSide"), /"@media \(pointer: coarse\)": "28px minmax\(0, 1fr\) auto"/u)
+		assert.match(
+			style("rowSideTools"),
+			/"@media \(pointer: coarse\)": "28px minmax\(0, 1fr\) auto"/u,
+		)
+		const column = /gridColumn: \{([\s\S]*?)^\t\t\},/mu.exec(style("sideOver"))?.[1] ?? ""
+		const row = /gridRow: \{([\s\S]*?)^\t\t\},/mu.exec(style("sideOver"))?.[1] ?? ""
+		assert.match(column, /"@media \(pointer: coarse\)": "3"/u)
+		assert.match(row, /"@media \(pointer: coarse\)": "1"/u)
+	})
 })
