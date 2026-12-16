@@ -6,8 +6,6 @@ import { Locator } from "effect/ui/testing"
 import { afterEach, assert, describe, it, vi } from "vitest"
 import { Sessions } from "../src/bots/Sessions.ts"
 import { AutomationsPage } from "../src/AutomationsPage.ts"
-import { ErrorsPage } from "../src/ErrorsPage.ts"
-import { DeploysPage } from "../src/DeploysPage.ts"
 import { DashboardsPage } from "../src/DashboardsPage.ts"
 import { Refused } from "../src/bots/Refused.ts"
 import { BotsPage } from "../src/BotsPage.ts"
@@ -128,44 +126,6 @@ const TheAutomations = Html.component({
 							props: {},
 							view: () => AutomationsPage(h, { key: "page", props: {} }),
 						}),
-				}),
-		}),
-})
-
-const TheErrors = Html.component({
-	name: "TheErrors",
-	model: Schema.Struct({}),
-	message: StageMessage,
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		LocaleProvider(h, {
-			props: { locale: "en", labels: KIRA_WORDS },
-			view: () =>
-				NowProvider(h, {
-					key: "now",
-					view: () =>
-						ToastProvider(h, { props: {}, view: () => ErrorsPage(h, { key: "page", props: {} }) }),
-				}),
-		}),
-})
-
-const TheDeploys = Html.component({
-	name: "TheDeploys",
-	model: Schema.Struct({}),
-	message: StageMessage,
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		LocaleProvider(h, {
-			props: { locale: "en", labels: KIRA_WORDS },
-			view: () =>
-				NowProvider(h, {
-					key: "now",
-					view: () =>
-						ToastProvider(h, { props: {}, view: () => DeploysPage(h, { key: "page", props: {} }) }),
 				}),
 		}),
 })
@@ -309,26 +269,6 @@ describe("screens read the reader's locale, so their labels follow the LocalePro
 		)
 		assert.deepStrictEqual(said, [])
 	})
-	it("ErrorsPage", async () => {
-		const said = await ignoredBy("ErrorsPage", () =>
-			Effect.gen(function* () {
-				const page = yield* HtmlPlay.make(TheErrors, {})
-				yield* page.expect(HtmlLocator.role("heading")).toExist()
-			}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise),
-		)
-		assert.deepStrictEqual(said, [])
-	})
-
-	it("DeploysPage", async () => {
-		const said = await ignoredBy("DeploysPage", () =>
-			Effect.gen(function* () {
-				const page = yield* HtmlPlay.make(TheDeploys, {})
-				yield* page.expect(HtmlLocator.role("heading")).toExist()
-			}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise),
-		)
-		assert.deepStrictEqual(said, [])
-	})
-
 	it("DashboardsPage", async () => {
 		const said = await ignoredBy("DashboardsPage", () =>
 			Effect.gen(function* () {

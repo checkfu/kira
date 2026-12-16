@@ -1,7 +1,5 @@
 import type { Board } from "@kira/board/Board"
-import type { SentWith } from "@kira/board/SentWith"
 import { COMMENTS_A_SESSION } from "@kira/board/CodeComments"
-import type { Actor } from "@kira/board/Values"
 import { Clock, Effect, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"

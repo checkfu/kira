@@ -10,7 +10,6 @@ import { channelTitle } from "./Chat.ts"
 import { RowPage } from "./RowPage.ts"
 import { ProjectPage } from "./ProjectPage.ts"
 import { DocPage } from "./DocPage.ts"
-import { ErrorPage } from "./ErrorPage.ts"
 import { AppRoute, atMessage, channelAtHref, channelHref, inboxHref, placeHref } from "./routes.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
@@ -164,7 +163,8 @@ export const InboxSubject = Html.component({
 						props: { number: about.number, beside: true },
 					})
 				case "error":
-					return ErrorPage(h, { key: `inbox-error:${about.subject}`, props: { id: about.subject } })
+					// the errors this notice was about aren't shown any more
+					return barred(h.p.children("The errors behind this notice aren't shown any more."))
 				case "doc":
 					return DocPage(h, {
 						key: `inbox-doc:${about.subject}`,

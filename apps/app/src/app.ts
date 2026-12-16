@@ -35,12 +35,9 @@ import {
 	CodeSessionPage,
 	DashboardPage,
 	DashboardsPage,
-	DeploysPage,
 	DesignPage,
 	DocPage,
 	DocsPage,
-	ErrorPage,
-	ErrorsPage,
 	InboxPage,
 	IssuePage,
 	ProjectDocs,
@@ -290,8 +287,6 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	CodeSession: "code",
 	CodeChanges: "code",
 	CodeMachines: "code",
-	Errors: "code",
-	Deploys: "code",
 	Dashboards: "home",
 	Automations: "automations",
 	AutomationRuns: "automations",
@@ -301,7 +296,6 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	AutomationRun: "automations",
 	AutomationVersion: "automations",
 	Dashboard: "home",
-	Error: "code",
 	Bots: "bots",
 	BotSession: "bots",
 	BotsRefused: "bots",
@@ -571,16 +565,6 @@ export const app = createApp({
 					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
-			case "Deploys":
-				return DeploysPage(h, { fallback: arriving(h), key: "deploys", props: {} })
-			case "Errors":
-				return ErrorsPage(h, { fallback: arriving(h), key: "errors", props: {} })
-			case "Error":
-				return ErrorPage(h, {
-					fallback: arriving(h),
-					key: AppRoute.printPath(route),
-					props: { id: route.params.id },
-				})
 			case "CodeMachines":
 				return CodeMachinesPage(h, { fallback: arriving(h), key: "code-machines", props: {} })
 			case "CodeChanges":
@@ -732,8 +716,6 @@ export const app = createApp({
 									route._tag === "CodeFromIssue" ||
 									route._tag === "CodeAfter",
 								machines: route._tag === "CodeMachines",
-								errors: route._tag === "Errors" || route._tag === "Error",
-								deploys: route._tag === "Deploys",
 							},
 						}),
 					]

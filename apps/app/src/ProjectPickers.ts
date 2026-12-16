@@ -117,13 +117,12 @@ export const mergeMethodField: Property = {
 
 /**
  * A pick, as the change it makes. `vaults` is what the project holds now: a
- * vault picked is added to them, or taken away when it was there. `bots` is those it listens to.
+ * vault picked is added to them, or taken away when it was there.
  */
 export const pickedProjectChange = (
 	picking: ProjectPickerKey | null,
 	value: string,
 	vaults: string | null = null,
-	bots: string | null = null,
 	members: string | null = null,
 ): ProjectChange | undefined => {
 	if (picking === "members") {

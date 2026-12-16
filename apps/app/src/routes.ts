@@ -172,12 +172,8 @@ export const AppRoute = Route.union(
 			search: { thread: Schema.optional(Schema.String) },
 		}),
 		CodeMachines: Route.make("/code/machines"),
-		// errors from the team's own Workers, and one kind of them
-		Errors: Route.make("/errors"),
-		Deploys: Route.make("/deploys"),
 		Dashboards: Route.make("/dashboards"),
 		Dashboard: Route.make("/dashboard/:id", { params: { id: Schema.String } }),
-		Error: Route.make("/error/:id", { params: { id: Schema.String } }),
 		CodeSession: Route.make("/code/:id", { params: { id: Schema.String } }),
 		/** What a session changed, over the whole page. */
 		CodeChanges: Route.make("/code/:id/changes", { params: { id: Schema.String } }),
@@ -216,6 +212,10 @@ export const AppRoute = Route.union(
 	Route.redirect("/tables", () => ({ _tag: "Docs" })),
 	// the reviews page is gone: its address opens Code
 	Route.redirect("/code/reviews", () => ({ _tag: "Code" })),
+	// the errors and the deploys are no pages of Code's: their addresses open Code
+	Route.redirect("/errors", () => ({ _tag: "Code" })),
+	Route.redirect("/deploys", () => ({ _tag: "Code" })),
+	Route.redirect("/error/:id", () => ({ _tag: "Code" })),
 	// saved views of issues are listed as dashboards: the address a person would guess goes there
 	Route.redirect("/views", () => ({ _tag: "Dashboards" })),
 	// the list of issues is the first page: the address a person would guess goes to it
@@ -370,8 +370,6 @@ export const channelAtHref = (id: string, message: string) =>
 	`${channelHref(id, message)}#${messageAnchor(message)}`
 
 export const codeMachinesHref = () => AppRoute.CodeMachines.href()
-export const errorsHref = () => AppRoute.Errors.href()
-export const deploysHref = () => AppRoute.Deploys.href()
 export const dashboardsHref = () => AppRoute.Dashboards.href()
 export const automationsHref = () => AppRoute.Automations.href()
 /** The automations that are turned on, failing or not. */
@@ -399,7 +397,6 @@ export const automationRunHref = (id: string, number: number | string) =>
 /** One just made by asking a bot to draft it, in chat `chat`: its page says the bot is at work. */
 export const automationDraftingHref = (id: string, chat: string) =>
 	AppRoute.Automation.href({ params: { id }, search: { drafting: chat } })
-export const errorHref = (id: string) => AppRoute.Error.href({ params: { id } })
 
 /** A machine on the machines page: an address to link and to talk about. */
 export const machineHref = (id: string) => `${codeMachinesHref()}#${id}`
@@ -447,8 +444,6 @@ export const placeRoute = (prefix: string, record: Placed) => {
 			return AppRoute.Automation({ params: { id: record.id } })
 		case "code_session":
 			return AppRoute.CodeSession({ params: { id: record.id } })
-		case "error":
-			return AppRoute.Error({ params: { id: record.id } })
 		default:
 			return undefined
 	}
