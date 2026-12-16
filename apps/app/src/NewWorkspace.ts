@@ -5,7 +5,7 @@ import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { CreateProject, failureText, Projects } from "./Kira.ts"
 import { settledAs } from "./kira/Edits.ts"
-import { AppRoute, projectHref } from "./routes.ts"
+import { AppRoute } from "../src/routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -103,9 +103,17 @@ export const NewWorkspace = Html.component({
 					)
 				})(),
 			Opened: ({ id }) =>
-				$.run(Router.push(AppRoute, AppRoute.Project({ params: { id } })).pipe(Command.asNoop)),
+				$.run(
+					Router.push(AppRoute, AppRoute.CodeWorkspace({ params: { project: id } })).pipe(
+						Command.asNoop,
+					),
+				),
 			Created: ({ id }) =>
-				$.run(Router.push(AppRoute, AppRoute.Project({ params: { id } })).pipe(Command.asNoop)),
+				$.run(
+					Router.push(AppRoute, AppRoute.CodeWorkspace({ params: { project: id } })).pipe(
+						Command.asNoop,
+					),
+				),
 			Settled: ({ reason }) => $.evolve({ reason }),
 		}),
 	view: (h, model) => {
