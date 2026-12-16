@@ -2742,4 +2742,9 @@ ALTER TABLE code_sessions ADD COLUMN made_with TEXT;
 	`
 ALTER TABLE code_sessions ADD COLUMN failure_words TEXT;
 `,
+	// the ruler guides dragged out across a design page (RulerGuides.ts), as JSON text. Null for a page
+	// with none
+	`
+ALTER TABLE design_pages ADD COLUMN ruler_guides TEXT;
+`,
 ]

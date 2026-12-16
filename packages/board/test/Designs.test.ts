@@ -5,6 +5,7 @@ import type { Canvas, Layer, Op } from "../src/Canvas.ts"
 import { copiedHtml } from "../src/CopiedWords.ts"
 import { makeBoard } from "../src/Board.ts"
 import { actorOf } from "../src/Bots.ts"
+import { rulerGuidesText } from "../src/RulerGuides.ts"
 import { rows } from "../src/Sql.ts"
 import { Schema } from "effect"
 import { CANVAS_OPS, editWords, FIRST_PAGE, mergeTold, VERSIONS } from "../src/Designs.ts"
@@ -747,6 +748,55 @@ describe("a design file", () => {
 		const copy = makeBoard(memory())
 		copy.restore(made.backup())
 		assert.strictEqual(copy.designs.canvas("f").pages.get(FIRST_PAGE)?.background, "#112233")
+	})
+
+	it("keeps a page's ruler guides: told to a screen, held in a version, undone and redone", () => {
+		const made = board()
+		const guides = () => made.designs.canvas("f").pages.get(FIRST_PAGE)?.guides
+		const set = (id: string, value: string) => ({
+			id,
+			_tag: "SetPage" as const,
+			page: FIRST_PAGE,
+			slot: "guides" as const,
+			value,
+		})
+		// a page with none leaves them out of what a screen is told
+		assert.isUndefined(guides())
+		assert.notProperty(made.designs.edit("f", 0, [], ada(19)).pages[0] ?? {}, "guides")
+		const lines = rulerGuidesText({ x: [120, 300.5], y: [80] })
+		assert.deepStrictEqual(made.designs.edit("f", 0, [set("g1", lines)], ada(20)).outcomes, [
+			"applied",
+		])
+		assert.strictEqual(guides(), lines)
+		assert.strictEqual(
+			made.designs.edit("f", 0, [], ada(21)).pages.find((page) => page.id === FIRST_PAGE)?.guides,
+			lines,
+		)
+		// what is no list of places is refused, and the page keeps its own
+		for (const bad of ["x", '{"x":["a"],"y":[]}', '{"x":[1e999],"y":[]}', '{"y":[1]}']) {
+			assert.deepStrictEqual(made.designs.edit("f", 0, [set("g2", bad)], ada(22)).outcomes, [
+				"BadValue",
+			])
+		}
+		assert.strictEqual(guides(), lines)
+		// nothing clears them
+		made.designs.edit("f", 0, [set("g3", "")], ada(23))
+		assert.isUndefined(guides())
+		// a version with them shows them again
+		const [latest, kept] = made.designs.history("f")
+		assert.isDefined(latest)
+		made.designs.restore("f", kept?.mark ?? 0, ada(30), "back")
+		assert.strictEqual(guides(), lines)
+		// undo takes the latest line away, redo brings it back
+		const edits = () => made.history("doc", "f").filter((line) => line.field === "canvas")
+		made.undo(edits().at(-1)?.seq ?? 0, ada(31), "undo")
+		assert.isUndefined(guides())
+		made.undo(edits().at(-1)?.seq ?? 0, ada(32), "redo")
+		assert.strictEqual(guides(), lines)
+		// a backup carries them
+		const copy = makeBoard(memory())
+		copy.restore(made.backup())
+		assert.strictEqual(copy.designs.canvas("f").pages.get(FIRST_PAGE)?.guides, lines)
 	})
 
 	it("carries fonts drawn from its own files, written ahead of a page and kept in its versions", () => {
