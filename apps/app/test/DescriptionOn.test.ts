@@ -1,6 +1,6 @@
 import { person } from "@kira/board/Values"
 import type { Board } from "@kira/board/Board"
-import { Clock, Effect, Layer, Option, Schema } from "effect"
+import { Clock, Deferred, Effect, Layer, Option, Schema } from "effect"
 import { Command, UiRpc, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -563,6 +563,122 @@ describe("a description", () => {
 					assert.deepStrictEqual([...kept.keys()], [])
 				}).pipe(Effect.scoped, Effect.provide(services(again.layer))),
 			).pipe(Effect.runPromise)
+		})
+	})
+
+	// SEEN by a tester on a held network: a 15 s run of steady typing was kept every one to four
+	// seconds, its own writes released at once were taken for another's, and "Not saved yet" stood
+	// for many seconds while writes were going out
+	describe("a long run of steady typing, with the board slow to answer or holding its answers", () => {
+		const WORDS = "Typed steadily, word by word, with a key each 130 ms for fifteen seconds"
+		/** A key each 130 ms for 15 s: the box holds one more letter each time. */
+		const steadily = (page: Effect.Success<typeof opened>) =>
+			Effect.gen(function* () {
+				for (let at = 1; at <= 115; at += 1) {
+					yield* page.type(field, WORDS.slice(0, at))
+					yield* TestClock.adjust("130 millis")
+					yield* TestHost.settle
+				}
+			})
+
+		it("sends a write at least every 1.2 s, whatever the answers take, and the last words as the page is hidden", async () => {
+			for (const answer of ["0 millis", "3 seconds", "9 seconds"] as const) {
+				const { board, layer } = made("Old words")
+				const sent: Array<{ readonly at: number; readonly to: string }> = []
+				const answering = EditIssue.toLayer(
+					Effect.succeed(({ id, field: name, was, to }) =>
+						Effect.gen(function* () {
+							sent.push({ at: yield* Clock.currentTimeMillis, to: String(to) })
+							const key = `steady:${sent.length}`
+							yield* Effect.sleep(answer)
+							return board.issues.edit(id, name, was, to, person(BEA, 60), key)
+						}),
+					),
+				)
+				await Effect.gen(function* () {
+					const page = yield* opened
+					yield* page.click(read)
+					yield* steadily(page)
+					const gaps = sent.slice(1).map((write, at) => write.at - (sent[at]?.at ?? 0))
+					assert.isTrue(
+						gaps.every((gap) => gap <= 1200),
+						`answers ${answer}: gaps ${gaps.join(" ")}`,
+					)
+					// the page is hidden with the last key just typed: those words go out at once
+					yield* page.type(field, `${WORDS}, and the very last words`)
+					yield* TestHost.setVisible(false)
+					yield* TestHost.settle
+					assert.strictEqual(sent.at(-1)?.to, `${WORDS}, and the very last words`)
+				}).pipe(
+					Effect.scoped,
+					Effect.provide(Layer.merge(services(layer), answering)),
+					Effect.runPromise,
+				)
+			}
+		})
+
+		it("says Saving while a write is on its way, never Not saved yet, and never takes its own writes for another's when the held answers all come at once", async () => {
+			const { board, layer } = made("Old words")
+			// every write is held until released; released together, they reach the board in the
+			// opposite order to the one they were sent in
+			const held: Array<{ readonly release: () => void }> = []
+			// once they are released, what is sent after goes straight through
+			let freed = false
+			const answering = EditIssue.toLayer(
+				Effect.succeed(({ id, field: name, was, to }) =>
+					Effect.gen(function* () {
+						if (!freed) {
+							const gate = yield* Deferred.make<void>()
+							held.push({ release: () => void Deferred.doneUnsafe(gate, Effect.void) })
+							yield* Deferred.await(gate)
+						}
+						// a refusal is the board's own answer, as the page gets it from a real one
+						return yield* Effect.try({
+							try: () =>
+								board.issues.edit(id, name, was, to, person(BEA, 60), `held:${String(to)}`),
+							catch: (error) =>
+								Schema.is(Refused)(error)
+									? error
+									: new Refused({ tag: "Unavailable", message: String(error) }),
+						})
+					}),
+				),
+			)
+			await Effect.gen(function* () {
+				const page = yield* opened
+				yield* page.click(read)
+				for (let at = 1; at <= 70; at += 1) {
+					yield* page.type(field, WORDS.slice(0, at))
+					yield* TestClock.adjust("130 millis")
+					yield* TestHost.settle
+					// nothing is said of a clash, or of a failure, while the answers are held
+					yield* page.expect(Locator.text(DESCRIPTION_MET)).toBeAbsent()
+					yield* page.expect(Locator.text("Someone changed this", { exact: false })).toBeAbsent()
+				}
+				yield* page.expect(Locator.text("Saving…")).toExist()
+				yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+				// released at once, last first
+				freed = true
+				for (const each of held.toReversed()) {
+					each.release()
+				}
+				for (let second = 0; second < 12; second += 1) {
+					yield* TestClock.adjust("1 second")
+					yield* TestHost.settle
+					yield* page.expect(Locator.text("Someone changed this", { exact: false })).toBeAbsent()
+					yield* page.expect(Locator.text("Couldn't save", { exact: false })).toBeAbsent()
+				}
+				assert.strictEqual(
+					board.issues.get("i1")?.description,
+					WORDS.slice(0, 70),
+					`held writes: ${held.length}`,
+				)
+				yield* page.expect(Locator.text(DESCRIPTION_MET)).toBeAbsent()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(services(layer), answering)),
+				Effect.runPromise,
+			)
 		})
 	})
 
