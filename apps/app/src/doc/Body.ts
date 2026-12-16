@@ -1,7 +1,7 @@
 import { Command, Component, Mount, Router, Subscription, UiSchema } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "../Archiving.ts"
-import { Html, HtmlCommand } from "effect/ui/html"
+import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -58,6 +58,7 @@ import { INSIDE_COMMANDS, InsideKind, insideKindOf, withHrefAt, withLinkAt } fro
 import { TypedAhead } from "./TypedAhead.ts"
 import { Caret, drawnCarets, pointed, present } from "./Carets.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
+import { FindBar, findIn, inDrawnTable, steppedTo } from "./Find.ts"
 import { NameFirst, record, recordActions, RecordLayout, recordToggle } from "../RecordPage.ts"
 import { AUTOMATE, changeOf, openAutomate } from "../AutomateLink.ts"
 import { AskAutomationsOn, RUN_AUTOMATION } from "../AutomationsOnAsked.ts"
@@ -301,6 +302,12 @@ const styles = stylex.create({
 
 export const DocBodyMessage = UiSchema.TaggedEnum({
 	ChangedBlocks: { blocks: Schema.Array(Block) },
+	/** Cmd+F: the find bar opens (or, open, takes the focus and its words are chosen) */
+	OpenedFind: {},
+	TypedFind: { query: Schema.String },
+	/** Enter in the bar, or its Next: `back` is Shift+Enter, or Previous */
+	SteppedFind: { back: Schema.Boolean },
+	ClosedFind: {},
 	/** what was typed after `@`: the issues it names are offered with the people and docs */
 	QueriedMention: { query: Schema.String },
 	SaveDue: {},
@@ -568,6 +575,7 @@ const revealLine = (line: string) =>
 	})
 
 const TitleField = Html.ref("DocBody.title", "textarea")
+const FindField = Html.ref("DocBody.find", "input")
 /** Where the page's "…" is: what takes the focus back when Move to… is put away. */
 const MoreSpot = Html.ref("DocBody.more", "span")
 const SideTop = Html.ref("DocBody.side", "div")
@@ -622,6 +630,10 @@ export const DocBody = Html.component({
 	}),
 	model: Schema.Struct({
 		blocks: Schema.Array(Block),
+		/** the find bar: open or not, the words last asked, and which match is the current one */
+		find: Schema.Struct({ open: Schema.Boolean, query: Schema.String, at: Schema.Int }).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed({ open: false, query: "", at: 0 })),
+		),
 		/** what was last typed after `@` */
 		mentionQuery: Schema.String,
 		/** the address last pasted on a line of its own, and where its page may be shown from */
@@ -708,6 +720,7 @@ export const DocBody = Html.component({
 		here: [],
 		carets: [],
 		archiving: AS_READ,
+		find: { ...model.find, open: false },
 	}),
 	queries: {
 		// the doc's comments (the panel under the text reads the same)
@@ -762,6 +775,7 @@ export const DocBody = Html.component({
 	init: ($) =>
 		$.set({
 			blocks: readMentions(fromMarkdown($.props.text)),
+			find: { open: false, query: "", at: 0 },
 			mentionQuery: "",
 			pasted: null,
 			uploads: [],
@@ -811,6 +825,23 @@ export const DocBody = Html.component({
 			!$.model.known.includes($.props.body) ||
 			(($.props.edits ?? 0) > $.model.held.seq && ($.props.edits ?? 0) > $.model.asked)
 		return [
+			// Cmd+F or Ctrl+F opens the doc's own find bar, except from a table drawn in the doc and under a
+			// dialog: there it is the browser's
+			HtmlSubscription.onDocument(
+				"keydown",
+				({ key, ctrl, meta, shift, alt, composing, defaultPrevented, modal }) =>
+					!composing &&
+					!defaultPrevented &&
+					!modal &&
+					(ctrl || meta) &&
+					!shift &&
+					!alt &&
+					key.toLowerCase() === "f" &&
+					!inDrawnTable()
+						? DocBodyMessage.OpenedFind()
+						: undefined,
+				{ preventDefault: true },
+			),
 			// a notice that named the reader in a line opens the doc at it, once the text is drawn
 			reveal !== undefined &&
 				Subscription.make("doc-reveal", `${$.props.id}:${reveal}`, () =>
@@ -1176,6 +1207,21 @@ export const DocBody = Html.component({
 						? $.run(HtmlCommand.focus(TitleField, () => Component.noop))
 						: $.model,
 			LeftEditor: () => save(),
+			// the bar is drawn by the time the focus goes to it: commands run after the view
+			OpenedFind: () =>
+				$.evolve({ find: { ...$.model.find, open: true } })
+					.run(HtmlCommand.focus(FindField, () => Component.noop))
+					.run(HtmlCommand.select(FindField, () => Component.noop)),
+			// new words start from the first match
+			TypedFind: ({ query }) => $.evolve({ find: { ...$.model.find, query, at: 0 } }),
+			SteppedFind: ({ back }) =>
+				$.evolve({
+					find: {
+						...$.model.find,
+						at: steppedTo(findIn($.model.blocks, $.model.find.query).length, $.model.find.at, back),
+					},
+				}),
+			ClosedFind: () => $.evolve({ find: { ...$.model.find, open: false } }),
 			// the text as leaving the editor sends it, and a title being typed as a pause sends it
 			PageHidden: () => {
 				const title = $.model.title?._tag === "Typing" ? titleSave($.model.title.words, true) : null
@@ -1930,6 +1976,16 @@ export const DocBody = Html.component({
 				key: `suggestions:${props.id}`,
 				props: { doc: props.id, archived: props.archived },
 			}),
+			model.find.open &&
+				FindBar(h, {
+					field: FindField,
+					query: model.find.query,
+					at: model.find.at,
+					count: findIn(model.blocks, model.find.query).length,
+					typed: (query) => DocBodyMessage.TypedFind({ query }),
+					step: (back) => DocBodyMessage.SteppedFind({ back }),
+					close: DocBodyMessage.ClosedFind(),
+				}),
 			Editor(h, {
 				key: `editor:${props.id}`,
 				props: {
@@ -1957,6 +2013,18 @@ export const DocBody = Html.component({
 						icons,
 						new Map(projects.map((project) => [project.id, project.title])),
 					),
+					// the find bar's places in the text, the one it is on apart from the rest
+					...(model.find.open && model.find.query !== ""
+						? {
+								found: findIn(model.blocks, model.find.query).map((place, at) => ({
+									range: {
+										anchor: { block: place.block, offset: place.from },
+										focus: { block: place.block, offset: place.to },
+									},
+									current: at === model.find.at,
+								})),
+							}
+						: {}),
 					// @ names a member: the text keeps their address, and the board tells them. @ and [[
 					// name another doc, and @ a project: the text keeps a link to it
 					mentions: !props.archived,
