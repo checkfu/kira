@@ -1600,6 +1600,12 @@ const pastedFrom = (
 	}
 }
 
+/**
+ * The undo step the words of a text belong to: making it and typing in it are one, so Undo takes
+ * back the text, not only its words and leaves an empty box.
+ */
+const wordsGroup = (id: string) => `words:${id}`
+
 const requestSelect = (ids: ReadonlyArray<string>): ViewportEvent =>
 	CanvasViewportEvents.RequestedSelect({ ids })
 
@@ -1691,12 +1697,14 @@ const step = (
 	const view = visibleBounds(m.camera, m.size)
 	/** The change that writes `text` into `shape`: none when it already says that. */
 	const written = (shape: Shape, text: string): ReadonlyArray<CanvasViewportEvents> => {
+		// the words typed in a text just made are one step with making it (`madeText`): one undo takes both
+		const said = (changes: ReadonlyArray<CanvasChange>) => change(changes, wordsGroup(shape.id))
 		// a frame's words are its name, shown over it: never empty
 		if (shape.kind === "frame") {
 			const name = text.trim()
 			return name === "" || name === shape.name
 				? []
-				: [change([patch([{ id: shape.id, patch: { name } }])])]
+				: [said([patch([{ id: shape.id, patch: { name } }])])]
 		}
 		if (text === (shape.text ?? "")) {
 			return []
@@ -1705,7 +1713,7 @@ const step = (
 		if (isConnector(shape)) {
 			const { font } = withWordsFont(props, shape)
 			return [
-				change([
+				said([
 					patch([
 						{ id: shape.id, patch: { text: text.trim(), ...(font !== undefined && { font }) } },
 					]),
@@ -1716,18 +1724,18 @@ const step = (
 			const needed = stickyHeight(shape, text)
 			const h =
 				shape.h === stickyHeight(shape, shape.text ?? "") ? needed : Math.max(shape.h, needed)
-			return [change([patch([{ id: shape.id, patch: { text, h } }])])]
+			return [said([patch([{ id: shape.id, patch: { text, h } }])])]
 		}
 		// a shape's words wrap to it, and it grows to hold them, as the scene settles (`fitLabels`)
 		if (heldBy(index, shape) !== undefined) {
-			return [change([patch([{ id: shape.id, patch: { text } }])])]
+			return [said([patch([{ id: shape.id, patch: { text } }])])]
 		}
 		// a text layer's name follows what it says until it's renamed
 		const name = namedByText(shape) && textName(text) !== "" ? { name: textName(text) } : {}
 		// a whiteboard's text is fitted to its words the same way, hugging them or wrapping them
 		if (shape.kind === "text" && props.sketch !== undefined) {
 			return [
-				change([patch([{ id: shape.id, patch: { text, textBox: textBoxOf(shape), ...name } }])]),
+				said([patch([{ id: shape.id, patch: { text, textBox: textBoxOf(shape), ...name } }])]),
 			]
 		}
 		const lines = text.split("\n")
@@ -1741,7 +1749,7 @@ const step = (
 						w: Math.ceil(Math.max(shape.w, ...lines.map((l) => l.length * fontSize * 0.56 + 4))),
 					}
 				: {}
-		return [change([patch([{ id: shape.id, patch: { text, ...grow, ...name } }])])]
+		return [said([patch([{ id: shape.id, patch: { text, ...grow, ...name } }])])]
 	}
 	const finishDraft = (): Result => {
 		if (m.editing === null) {
@@ -1799,7 +1807,7 @@ const step = (
 		)
 		return {
 			model: { ...base, counter: m.counter + 1, editing: id, draft: "", gesture: idle },
-			events: [change([create([label])]), requestSelect([shape.id])],
+			events: [change([create([label])], wordsGroup(id)), requestSelect([shape.id])],
 			focusDraft: true,
 		}
 	}
@@ -2721,7 +2729,10 @@ const step = (
 						model: { ...pre, counter: m.counter + 1, editing: id, draft: "" },
 						events: [
 							...preEvents,
-							change([create([board === null ? shape : { ...shape, parent: board }])]),
+							change(
+								[create([board === null ? shape : { ...shape, parent: board }])],
+								wordsGroup(id),
+							),
 							requestSelect([id]),
 						],
 						focusDraft: true,
@@ -3535,8 +3546,13 @@ const step = (
 						}
 					}
 					const next = { ...done, counter: m.counter + 1 }
-					const events = [change(changes), requestSelect([id]), ...nextTool(props.tool)]
-					if (kind === "text" || kind === "sticky") {
+					const words = kind === "text" || kind === "sticky"
+					const events = [
+						change(changes, words ? wordsGroup(id) : undefined),
+						requestSelect([id]),
+						...nextTool(props.tool),
+					]
+					if (words) {
 						return { model: { ...next, editing: id, draft: "" }, events, focusDraft: true }
 					}
 					return { model: next, events }
