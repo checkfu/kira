@@ -10,7 +10,7 @@ import {
 	stepSentence,
 	wayWords,
 } from "../src/AutomationSteps.ts"
-import { triggerWords } from "../src/AutomationPage.ts"
+import { triggerWords } from "../src/AutomationPageWords.ts"
 
 // An automation's steps as a person reads them: in run order from the start, each way out set in.
 
