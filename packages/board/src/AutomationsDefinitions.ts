@@ -1,0 +1,570 @@
+import { nextCome } from "./AutomationDates.ts"
+import {
+	Definition,
+	ERROR_LIMIT,
+	Policies,
+	outwardOf,
+	startingPolicies,
+} from "./AutomationDefinition.ts"
+import { graphOf } from "./AutomationGraph.ts"
+import { localSafe } from "./AutomationLocal.ts"
+import { makeStepOutputs } from "./AutomationOutputs.ts"
+import { queueMostOf } from "./AutomationPace.ts"
+import { EndedHow, HOOK_OVERLAP, QUEUE } from "./AutomationRunTypes.ts"
+import type { Backlog } from "./AutomationRunTypes.ts"
+import { nextSlot, parseCron } from "./Cron.ts"
+import { emailOf, personOnly } from "./People.ts"
+import { refusal } from "./Refused.ts"
+import { Flag, any, rows } from "./Sql.ts"
+import type { Value } from "./Sql.ts"
+import type { Actor } from "./Values.ts"
+import { Schema } from "effect"
+import type {
+	Automation,
+	AutomationField,
+	AutomationGlance,
+	AutomationVersion,
+	DraftSaved,
+} from "./AutomationRecord.ts"
+import {
+	AUTOMATIONS,
+	DAY,
+	NewAutomation,
+	Row,
+	SELECT,
+	VERSION,
+	VersionRow,
+	automationOf,
+	monthOf,
+} from "./AutomationRecord.ts"
+import type { AutomationsCore } from "./AutomationsCore.ts"
+
+export const automationsDefinitions = (core: AutomationsCore) => {
+	const {
+		read,
+		existing,
+		tooled,
+		versionRunsAs,
+		runsAsPerson,
+		matchingNow,
+		version,
+		cannotStart,
+		turned,
+		secretsFor,
+		turnedOnOnce,
+		saveVersion,
+		repinned,
+		checkAgain,
+		isMember,
+		offered,
+		stopQueued,
+		sql,
+		records,
+		notices,
+		whose,
+	} = core
+	return {
+		get: read,
+
+		version,
+
+		/** Automations, the newest first; archived ones only when asked for. */
+		/** What each step of a run Kira runs itself took in and gave back. */
+		outputs: makeStepOutputs(sql),
+
+		list: (archived = false): ReadonlyArray<Automation> =>
+			rows(
+				sql,
+				Row,
+				`${SELECT} WHERE archived = ? ORDER BY created_at DESC, id LIMIT 500`,
+				archived ? 1 : 0,
+			).map(automationOf),
+
+		/**
+		 * Each automation not archived at a glance, or with `archived` each archived one: its bot,
+		 * last run, next run and spend today.
+		 */
+		glances: (at: number, archived = false): ReadonlyArray<AutomationGlance> => {
+			const today = at - (at % DAY)
+			return rows(
+				sql,
+				Schema.Struct({
+					id: Schema.String,
+					definition: Schema.NullOr(Schema.fromJsonString(Definition)),
+					on: Flag,
+					lastSlot: Schema.NullOr(Schema.Int),
+					queueDue: Schema.NullOr(Schema.Int),
+					queueAsked: Schema.NullOr(Schema.Int),
+					lastNumber: Schema.NullOr(Schema.Int),
+					lastHow: Schema.NullOr(EndedHow),
+					lastAt: Schema.NullOr(Schema.Int),
+					spentToday: Schema.Int,
+					spentMonth: Schema.Int,
+					lastTestAt: Schema.NullOr(Schema.Int),
+				}),
+				`SELECT a.id, v.definition, a.turned_on AS "on", a.last_slot AS lastSlot,
+					a.queue_due AS queueDue, a.queue_asked AS queueAsked,
+					last.number AS lastNumber, last.ended_how AS lastHow, last.ended_at AS lastAt,
+					(SELECT COALESCE(SUM(spent), 0) FROM automation_runs
+						WHERE automation = a.id AND created_at >= ?) AS spentToday,
+					(SELECT COALESCE(SUM(spent), 0) FROM automation_runs
+						WHERE automation = a.id AND created_at >= ?) AS spentMonth,
+					(SELECT MAX(ended_at) FROM automation_runs
+						WHERE automation = a.id AND state = 'ended' AND dry = 1) AS lastTestAt
+				FROM automations AS a
+				LEFT JOIN automation_versions AS v ON v.automation = a.id AND v.number = COALESCE(a.live, a.latest)
+				LEFT JOIN automation_runs AS last ON last.id = (SELECT id FROM automation_runs
+					WHERE automation = a.id AND state = 'ended' AND dry = 0 ORDER BY created_at DESC, id DESC LIMIT 1)
+				WHERE a.archived = ?
+				ORDER BY a.created_at DESC, a.id LIMIT 500`,
+				today,
+				monthOf(at),
+				archived ? 1 : 0,
+			).map((row) => {
+				const trigger = row.definition?.trigger
+				const cron = trigger?.kind === "schedule" ? parseCron(trigger.cron) : undefined
+				const nextRunAt = !row.on
+					? null
+					: trigger?.kind === "schedule" && cron !== undefined
+						? (nextSlot(cron, trigger.timezone, Math.max(row.lastSlot ?? 0, at)) ?? null)
+						: trigger?.kind === "queue"
+							? (row.queueDue ?? (row.queueAsked === null ? at : null))
+							: trigger?.kind === "date"
+								? nextCome(sql, trigger, Math.max(row.lastSlot ?? 0, at))
+								: null
+				return {
+					id: row.id,
+					bot: row.definition?.bot ?? null,
+					lastRun:
+						row.lastNumber === null || row.lastHow === null || row.lastAt === null
+							? null
+							: { number: row.lastNumber, endedHow: row.lastHow, at: row.lastAt },
+					nextRunAt,
+					spentToday: row.spentToday,
+					spentMonth: row.spentMonth,
+					trigger: trigger?.kind ?? null,
+					lastTestAt: row.lastTestAt,
+					local: row.definition !== null && localSafe(row.definition),
+				}
+			})
+		},
+
+		/** Its versions, the newest first. */
+		versions: (id: string): ReadonlyArray<AutomationVersion> =>
+			rows(
+				sql,
+				VersionRow,
+				`${VERSION} WHERE automation = ? ORDER BY number DESC LIMIT 100`,
+				id,
+			).map((row) => ({ ...row, outside: row.outside === 1 })),
+
+		/** The person it acts and spends as. */
+		runsAs: runsAsPerson,
+
+		/** The person its newest version would act and spend as, turned on as it is. */
+		draftRunsAs: (automation: Automation): string => {
+			const newest = version(automation.id, automation.latest)
+			return newest === undefined ? runsAsPerson(automation) : versionRunsAs(newest)
+		},
+
+		/** Makes an automation with no draft yet, off. Sent again with the same key, it answers the one made. */
+		create: (given: NewAutomation, actor: Actor, key: string): Automation =>
+			existing(
+				records.once(key, () => {
+					if (!Schema.is(NewAutomation)(given)) {
+						throw refusal("BadInput")
+					}
+					if (any(sql, "SELECT 1 FROM automations WHERE id = ?", given.id)) {
+						throw refusal("IdTaken")
+					}
+					const project = given.project ?? null
+					if (
+						project !== null &&
+						!any(sql, "SELECT 1 FROM projects WHERE id = ? AND archived = 0", project)
+					) {
+						throw refusal("NotFound")
+					}
+					const description = given.description ?? ""
+					sql.run(
+						`INSERT INTO automations (id, title, description, project, created_by, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?)`,
+						given.id,
+						given.title,
+						description,
+						project,
+						actor.by,
+						actor.at,
+						actor.at,
+					)
+					records.created(
+						"automation",
+						given.id,
+						{ title: given.title, description, project },
+						actor,
+						key,
+					)
+					if (given.definition !== undefined) {
+						// its own line in the same write: a change's key names one line
+						saveVersion(given.id, 0, given.definition, actor, `${key}:first`, given.copyOf)
+					}
+					return given.id
+				}),
+			),
+
+		/** Renames, describes, names a project, or puts it away or back; see `Records.edit`. */
+		edit: (
+			id: string,
+			field: AutomationField,
+			was: Value,
+			to: Value,
+			actor: Actor,
+			key: string,
+		): Automation =>
+			existing(
+				records.once(key, () => {
+					records.edit("automation", id, field, was, to, actor, key)
+					if (field === "archived" && to === true) {
+						// put away, there is nothing to turn on again or to take over
+						notices.automationPast(id, ["automation_off", "triggers_dropped", "automation_offered"])
+					}
+					return id
+				}),
+			),
+
+		/**
+		 * Saves a new draft: the next version, from the one the writer read (`was`). A bot may save
+		 * one; what an untrusted bot saves is marked outside. The live version is left as it is.
+		 */
+		saveDraft: (
+			id: string,
+			was: number,
+			asked: Definition,
+			actor: Actor,
+			key: string,
+		): DraftSaved => {
+			let saved: DraftSaved | undefined
+			records.once(key, () => {
+				saved = saveVersion(id, was, asked, actor, key)
+				return id
+			})
+			if (saved !== undefined) {
+				return saved
+			}
+			// sent again with the same key: the version that key saved
+			const automation = existing(id)
+			const kept = version(id, automation.latest)
+			return {
+				from: Math.max(0, automation.latest - 1),
+				to: automation.latest,
+				digest: kept?.digest ?? "",
+				problems: kept?.problems ?? [],
+			}
+		},
+
+		/**
+		 * Turns the newest version on, as the person saw it: refused as Changed if a newer one was
+		 * saved since (`was` and `digest` are what they were shown), and while it has problems. A
+		 * person alone, and it runs as them: a version that runs as someone else is turned on with
+		 * `as`, a bot of theirs, which saves the same steps as the next version, on that bot. It is
+		 * theirs from then on, and the one it ran as until then is told. Its runs are for them, and
+		 * each outward step follows the policy they picked.
+		 */
+		turnOn: (
+			id: string,
+			was: number,
+			digest: string,
+			policies: Policies,
+			actor: Actor,
+			key: string,
+			backlog?: Backlog,
+			as?: string,
+		): Automation =>
+			existing(
+				records.once(key, () => {
+					personOnly("TurnOnAutomation", actor)
+					const automation = existing(id)
+					if (automation.archived) {
+						throw refusal("Archived")
+					}
+					if (was !== automation.latest || digest !== automation.latestDigest) {
+						throw refusal("Changed")
+					}
+					const asked = version(id, was)
+					if (asked === undefined) {
+						throw refusal("NotFound")
+					}
+					if (asked.problems.length > 0) {
+						throw refusal("NotAllowedHere", "Fix its problems before turning it on.")
+					}
+					const before = runsAsPerson(automation)
+					const me = emailOf(actor.by)
+					const shown = versionRunsAs(asked) === me ? asked : repinned(id, asked, as, actor, key)
+					const never = cannotStart(shown.definition)
+					if (never !== null) {
+						throw refusal("NotAllowedHere", never)
+					}
+					if (!Schema.is(Policies)(policies)) {
+						throw refusal("BadInput")
+					}
+					// a policy for each outward step, and none for anything else
+					const outward = new Set(outwardOf(shown.definition).map((each) => each.step))
+					const picked = tooled(shown.definition, {
+						...startingPolicies(shown.definition),
+						...policies,
+					})
+					if (Object.keys(picked).some((step) => !outward.has(step))) {
+						throw refusal("BadInput", "A policy names a step that doesn't reach outside.")
+					}
+					// a yes before a step is a step too: what was picked may be more than can be sent
+					const sent = localSafe(shown.definition)
+						? null
+						: graphOf(shown.definition, turnedOnOnce, picked, {
+								secretOf: secretsFor(shown.definition, ""),
+							})
+					if (sent !== null && "problems" in sent) {
+						throw refusal(
+							"NotAllowedHere",
+							sent.problems
+								.map(({ step, why }) => (step === null ? why : `${step}: ${why}`))
+								.join(" "),
+						)
+					}
+					sql.run(
+						`UPDATE automations SET live_digest = ?, turned_on_by = ?, policies = ?, error_limit = ?,
+							errors_in_row = 0, last_slot = MAX(COALESCE(last_slot, 0), ?) WHERE id = ?`,
+						shown.digest,
+						actor.by,
+						JSON.stringify(picked),
+						shown.definition.errorLimit ?? ERROR_LIMIT,
+						// a schedule starts from now: the slots before it was turned on never run
+						actor.at,
+						id,
+					)
+					if (shown.definition.trigger.kind === "queue") {
+						const waiting = matchingNow(id, shown.definition.trigger, actor.at)
+						// a backlog larger than the waiting cap is left unless the person asks for it
+						const choice =
+							backlog ?? (waiting.length > queueMostOf(shown.definition) ? "only_new" : "work")
+						if (choice === "only_new") {
+							for (const record of waiting) {
+								sql.run(
+									`INSERT INTO automation_triggers (automation, key, outcome, why, at)
+									VALUES (?, ?, 'skipped', 'It matched before the queue was turned on.', ?)`,
+									id,
+									`${QUEUE}${record}`,
+									actor.at,
+								)
+							}
+						}
+						sql.run(
+							"UPDATE automations SET queue_asked = ?, queue_due = NULL WHERE id = ?",
+							choice === "only_new" ? actor.at : null,
+							id,
+						)
+					}
+					records.set("automation", id, "live", shown.number, actor, key)
+					notices.automationPast(id, ["triggers_dropped"])
+					if (automation.live === null) {
+						// a draft that runs this one waited for it to be turned on once
+						checkAgain(`"automation":${JSON.stringify(id)}`)
+					}
+					if (!automation.on) {
+						turned(id, true, actor, `${key}:on`)
+					}
+					// whoever it was offered to: it is theirs now, or another's
+					notices.automationPast(
+						id,
+						["automation_offered"],
+						automation.on && before === me ? { person: me } : {},
+					)
+					notices.automationPast(id, ["automation_taken"], { person: me })
+					if (automation.live !== null && before !== me) {
+						notices.fromAutomation(
+							{
+								person: before,
+								automation: id,
+								reason: "automation_taken",
+								why: `${whose.nameOf(me)} turned it on with a bot of their own: it acts and spends as them now, not as you.`,
+								key: `taken:${key}`,
+							},
+							actor.at,
+						)
+					}
+					return id
+				}),
+			),
+
+		/** Turns it off: nothing new runs. Anyone who may write, or the board itself. */
+		turnOff: (id: string, actor: Actor, key: string): Automation =>
+			existing(
+				records.once(key, () => {
+					if (existing(id).on) {
+						turned(id, false, actor, key)
+					}
+					return id
+				}),
+			),
+
+		/**
+		 * Asks a member to take it over: they are told, and nothing else changes. It goes on as it was
+		 * until they turn it on with a bot of theirs, which is their yes; until then there is nothing
+		 * to call back.
+		 */
+		handOver: (id: string, to: string, actor: Actor, key: string): void => {
+			personOnly("TurnOnAutomation", actor)
+			const automation = existing(id)
+			const person = emailOf(to)
+			if (automation.archived) {
+				throw refusal("Archived")
+			}
+			if (!isMember(person)) {
+				throw refusal("NotFound", "There is no member with that address.")
+			}
+			if (automation.live !== null && person === runsAsPerson(automation)) {
+				throw refusal("NotAllowedHere", `It runs as ${whose.nameOf(person)} already.`)
+			}
+			offered(
+				id,
+				person,
+				`${whose.nameOf(emailOf(actor.by))} asks you to take it over.`,
+				actor.at,
+				key,
+			)
+		},
+
+		/**
+		 * A member is gone: each automation that is on and runs as them turns off, since its bot is
+		 * disconnected, and the member named, if one is, takes it over if they want it.
+		 */
+		personGone: (
+			gone: { readonly email: string; readonly name: string },
+			to: string | null,
+			actor: Actor,
+			key: string,
+		): void => {
+			if (to !== null && !isMember(emailOf(to))) {
+				throw refusal("NotFound", "There is no member with that address to hand automations to.")
+			}
+			for (const { id } of rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				"SELECT id FROM automations WHERE turned_on = 1 ORDER BY created_at, id",
+			)) {
+				if (runsAsPerson(existing(id)) !== emailOf(gone.email)) {
+					continue
+				}
+				const { name } = gone
+				turned(id, false, actor, `${key}:automation:${id}`)
+				stopQueued(id, `${name}, whom it ran as, was removed.`, actor.at)
+				if (to !== null) {
+					offered(
+						id,
+						emailOf(to),
+						`${name}, whom it ran as, was removed, so it is off.`,
+						actor.at,
+						`${key}:${id}`,
+					)
+				}
+			}
+		},
+
+		/** The policies the live version was turned on with. */
+		policies: (id: string): Policies =>
+			rows(
+				sql,
+				Schema.Struct({ policies: Schema.fromJsonString(Policies) }),
+				"SELECT policies FROM automations WHERE id = ?",
+				id,
+			)[0]?.policies ?? {},
+
+		/** Cents its runs made since the first of this month, UTC, have spent. */
+		spentMonth: (id: string, at: number): number =>
+			rows(
+				sql,
+				Schema.Struct({ spent: Schema.Int }),
+				"SELECT COALESCE(SUM(spent), 0) AS spent FROM automation_runs WHERE automation = ? AND created_at >= ?",
+				id,
+				monthOf(at),
+			)[0]?.spent ?? 0,
+
+		/**
+		 * A person's secrets changed: the newest version of each automation that runs as them and
+		 * names one is looked at again, so a draft that waited for a secret can be turned on once it
+		 * is added, and says what is missing once it is taken away.
+		 */
+		secretsMoved: (person: string): void => {
+			checkAgain("secrets.", person)
+		},
+
+		/**
+		 * A new webhook address for it, by a person: the digest of its secret is kept, never the
+		 * secret. The address before keeps working for HOOK_OVERLAP, then not. Answers whether this
+		 * key made it now: sent again, the address is not made twice, and is never shown again.
+		 */
+		makeHook: (id: string, secretDigest: string, actor: Actor, key: string): boolean => {
+			let made = false
+			records.once(key, () => {
+				personOnly("MakeAutomationHook", actor)
+				const automation = existing(id)
+				if (automation.archived) {
+					throw refusal("Archived")
+				}
+				sql.run(
+					"UPDATE automation_hooks SET retired_at = ? WHERE automation = ? AND retired_at IS NULL",
+					actor.at,
+					id,
+				)
+				sql.run(
+					"INSERT INTO automation_hooks (automation, secret_digest, created_at) VALUES (?, ?, ?)",
+					id,
+					secretDigest,
+					actor.at,
+				)
+				records.set("automation", id, "hook_made_at", actor.at, actor, key)
+				made = true
+				return id
+			})
+			return made
+		},
+
+		/** The digests of its addresses that work at this moment: the newest, and one just retired. */
+		hookDigests: (id: string, at: number): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ digest: Schema.String }),
+				`SELECT secret_digest AS digest FROM automation_hooks
+				WHERE automation = ? AND (retired_at IS NULL OR retired_at > ?)`,
+				id,
+				at - HOOK_OVERLAP,
+			).map((row) => row.digest),
+
+		/**
+		 * Why it is off, when it turned itself off after it was last turned on: what it told its
+		 * person. Null while it is on, or when a person turned it off.
+		 */
+		offWhy: (id: string): string | null => {
+			if (existing(id).on) {
+				return null
+			}
+			const last = rows(
+				sql,
+				Schema.Struct({ by: Schema.String }),
+				`SELECT by FROM changes WHERE type = 'automation' AND record = ? AND field = 'turned_on'
+				ORDER BY seq DESC LIMIT 1`,
+				id,
+			)[0]
+			if (last?.by !== AUTOMATIONS) {
+				return null
+			}
+			return (
+				rows(
+					sql,
+					Schema.Struct({ why: Schema.String }),
+					`SELECT why FROM notice_causes WHERE source_type = 'automation' AND source = ?
+					AND reason = 'automation_off' AND why IS NOT NULL ORDER BY at DESC, seq DESC LIMIT 1`,
+					id,
+				)[0]?.why ?? null
+			)
+		},
+	}
+}
