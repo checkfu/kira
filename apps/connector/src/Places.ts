@@ -609,7 +609,7 @@ export const makePlaces = (machine: Machine) => {
 		deleteBranch: boolean,
 	): Effect.Effect<SessionPlace | Stays> =>
 		Effect.gen(function* () {
-			if (!(yield* remove(run, record))) {
+			if (!(yield* remove(run, machine.files, record))) {
 				return stays("folder_left")
 			}
 			yield* checkpoints.drop(record, session)
@@ -644,7 +644,7 @@ export const makePlaces = (machine: Machine) => {
 			if (record.state !== "kept" || !(yield* isThere(record.path))) {
 				return undefined
 			}
-			const done = yield* save(run, session, record)
+			const done = yield* save(run, machine.files, session, record)
 			if (done._tag === "Stays") {
 				return done
 			}
@@ -661,15 +661,15 @@ export const makePlaces = (machine: Machine) => {
 			const aside = asidePath(session)
 			const whole =
 				(yield* read(session))?.saved?.commit === saved.commit &&
-				(yield* moveOut(record, aside, saved)) &&
-				(yield* isAllSaved(run, record, saved))
+				(yield* moveOut(machine.files, record, aside, saved)) &&
+				(yield* isAllSaved(run, machine.files, record, saved))
 			const away: Kept = { ...record, state: "saved", saved, stays: undefined }
 			if (whole) {
 				yield* write(session, away)
 			}
 			// its folder goes only once it is written down where its files are
 			if (!whole || (yield* read(session))?.state !== "saved") {
-				if (yield* moveBack(record, aside, saved)) {
+				if (yield* moveBack(machine.files, record, aside, saved)) {
 					yield* write(session, record)
 					yield* run(record.top, ["update-ref", "-d", savedRef(session, saved.commit)])
 				}
@@ -703,7 +703,7 @@ export const makePlaces = (machine: Machine) => {
 			const aside = asidePath(session)
 			if (record.state === "kept") {
 				// archived and restored before its folder went
-				const whole = yield* moveBack(record, aside, saved)
+				const whole = yield* moveBack(machine.files, record, aside, saved)
 				if (whole) {
 					yield* write(session, rest)
 					yield* run(record.top, ["update-ref", "-d", savedRef(session, saved.commit)])
@@ -726,7 +726,7 @@ export const makePlaces = (machine: Machine) => {
 					return stays("unwritten")
 				}
 			}
-			const back = yield* bringBack(run, session, record, aside, saved)
+			const back = yield* bringBack(run, machine.files, session, record, aside, saved)
 			if (back._tag === "Stays") {
 				return back
 			}

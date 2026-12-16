@@ -86,7 +86,7 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 			const tree = yield* run(path, ["write-tree"], env)
 			return added.code === 0 && tree.code === 0 ? line(tree) : undefined
 		})
-	const treeNow = ({ path }: Tree) => withIndex((env) => treeIn(path, env))
+	const treeNow = ({ path }: Tree) => withIndex(files, (env) => treeIn(path, env))
 
 	/** Keeps a tree under a ref. Answers whether it is kept. */
 	const keep = ({ path }: Tree, ref: string, tree: string, why: Why) =>
@@ -191,7 +191,7 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 		 * checkpoint of their own first. The branch, its commits and what is staged stay.
 		 */
 		putBack: (at: Tree, session: string, number: number, shown: string): Effect.Effect<PutBack> =>
-			withIndex((env) =>
+			withIndex(files, (env) =>
 				Effect.gen(function* () {
 					const target = yield* treeAt(at, turnRef(session, number))
 					if (target === undefined) {
