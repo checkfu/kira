@@ -47,6 +47,8 @@ export const SizeField = <M>(
 		readonly locked: boolean
 		/** the size it is drawn at; null before it is measured */
 		readonly drawn: number | null
+		/** the layers picked do not all have this size: the field says so, in place of one's */
+		readonly mixed?: boolean
 		readonly typed: (value: string) => M
 		readonly scrubbed: (value: string, live: boolean) => M
 		readonly sized: (as: Sizing) => M
@@ -61,8 +63,11 @@ export const SizeField = <M>(
 	// what it fits or fills is said by the choice beside it
 	const value = now === "fit" || now === "fill" ? "" : written
 	const numbered = NUMBERED.exec(value)
-	const hint = drawn === null ? undefined : String(Math.round(drawn))
-	const unit = numbered?.[2] ?? (value === "" && hint !== undefined ? "px" : undefined)
+	const hint =
+		options.mixed === true ? "Mixed" : drawn === null ? undefined : String(Math.round(drawn))
+	const unit =
+		numbered?.[2] ??
+		(value === "" && hint !== undefined && options.mixed !== true ? "px" : undefined)
 	return h.div.attrs({ title: says, ...sx(styles.wide, look.row) }).children(
 		options.tokened(
 			{ name, caption, props: [axis], style: look.size },
@@ -117,7 +122,7 @@ export const SizeField = <M>(
 					h.option
 						.key("")
 						.attrs({ value: "", selected: "", disabled: "" })
-						.children(written === "" ? "Auto" : "Other"),
+						.children(options.mixed === true ? "Mixed" : written === "" ? "Auto" : "Other"),
 				SIZINGS.filter((each) => each !== "relative" || parent !== undefined || now === each).map(
 					(each) =>
 						h.option

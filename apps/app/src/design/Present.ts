@@ -172,6 +172,8 @@ const ListenInside = Mount.makeStream("Present.ListenInside", {}, (node: HTMLIFr
 					inside?.addEventListener("click", onClick)
 					inside?.addEventListener("keydown", onKey)
 					fit()
+					// the frame a press or a link stepped to is a new one: the keys go on to it
+					node.focus({ preventScroll: true })
 				}
 				node.addEventListener("load", listen)
 				window.addEventListener("resize", fit)
