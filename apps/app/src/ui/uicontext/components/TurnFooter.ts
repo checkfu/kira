@@ -78,6 +78,10 @@ export interface TurnFooterOptions<M> {
 	readonly branchLabel?: string
 	/** pressing Put back: the app puts the files back to before this turn. No such action when left out */
 	readonly reverted?: M
+	/** pressing Ask again: the app sends what began this turn once more. No such action when left out */
+	readonly asked?: M
+	/** pressing Edit: the app puts what began this turn in its box, to change and send again. No such action when left out */
+	readonly edited?: M
 }
 
 const styles = stylex.create({
@@ -225,7 +229,12 @@ const thumb = <M>(
 		)
 }
 
-const action = <M>(h: Html.H<M>, icon: "quote" | "branch" | "undo", label: string, message: M) =>
+const action = <M>(
+	h: Html.H<M>,
+	icon: "quote" | "branch" | "undo" | "refresh" | "pencil",
+	label: string,
+	message: M,
+) =>
 	h.button
 		.key(icon)
 		.attrs({ type: "button", "aria-label": label, title: label, ...sx(styles.thumb) })
@@ -340,6 +349,12 @@ export const TurnFooter = <M>(h: Html.H<M>, o: TurnFooterOptions<M>) => {
 					},
 				}),
 			),
+		o.asked !== undefined &&
+			state !== "running" &&
+			action(h, "refresh", t(h, "turnFooter.again"), o.asked),
+		o.edited !== undefined &&
+			state !== "running" &&
+			action(h, "pencil", t(h, "turnFooter.edit"), o.edited),
 		o.quoted !== undefined &&
 			state !== "running" &&
 			action(h, "quote", t(h, "turnFooter.quote"), o.quoted),

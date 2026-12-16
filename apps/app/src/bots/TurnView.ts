@@ -195,6 +195,15 @@ export const openingLabel = (opening: Opening): string =>
 		? `To ${opening.to}: ${opening.words.split("\n")[0] ?? ""}`
 		: `${opening.to}, on ${opening.by}'s suggestion`
 
+/**
+ * What a person may do with the words that began their last turn: send them again, or change them
+ * first. The same functions each time, so a turn is not drawn again for them.
+ */
+export interface TurnMoves<M> {
+	readonly again: (words: string) => M
+	readonly edit: (words: string) => M
+}
+
 /** One turn: all it shows is in what it is given, so it is drawn again only when that changes. */
 export const turnView = <M>(
 	h: Html.H<M>,
@@ -202,6 +211,7 @@ export const turnView = <M>(
 	chat: string,
 	last: boolean,
 	prefix: string,
+	moves?: TurnMoves<M>,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
@@ -267,6 +277,14 @@ export const turnView = <M>(
 						? {}
 						: { cost: cost._tag === "NotKnown" ? "cost not known" : costWords(cost) }),
 					copy: answer?._tag === "Text" ? answer.body : undefined,
+					// the last turn, begun by a person: its words go again as they were, or are changed first
+					...(moves !== undefined &&
+					last &&
+					opening === undefined &&
+					opened._tag === "Person" &&
+					opened.words.trim() !== ""
+						? { asked: moves.again(opened.words), edited: moves.edit(opened.words) }
+						: {}),
 				}),
 		)
 }

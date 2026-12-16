@@ -255,6 +255,10 @@ const ChatMessage = UiSchema.TaggedEnum({
 		),
 	},
 	RequestedStop: {},
+	/** Ask again pressed: the words that began the last turn go as a new message */
+	AskedAgain: { text: Schema.String },
+	/** Edit pressed: the words that began the last turn are put in the box, to change and send */
+	Edited: { text: Schema.String },
 	/** the bot is told its person's answer to what it held: not the composer's message */
 	ToldAnswer: { text: Schema.String },
 	/** a waiting message was taken back: its words go back in the box */
@@ -289,6 +293,12 @@ const ChatMessage = UiSchema.TaggedEnum({
 	/** the window turned as narrow as the phone layout, or wide again */
 	ChangedWidth: { narrow: Schema.Boolean },
 })
+
+/** What the last turn's footer asks of the page: the same functions each time, so no turn is drawn again for them. */
+const TURN_MOVES = {
+	again: (text: string) => ChatMessage.AskedAgain({ text }),
+	edit: (text: string) => ChatMessage.Edited({ text }),
+}
 
 /** Putting the chat away: not asked, asked whether to, or sent and waiting for its answer. */
 const Archiving = Schema.Union([
@@ -360,6 +370,8 @@ export const BotChatPage = Html.component({
 		sentAfter: Schema.NullOr(Schema.Int),
 		/** the words of the message last taken back, for the box to take in */
 		given: Schema.NullOr(Given).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** how many times Edit has been pressed: each puts words in the box under a name of its own */
+		edits: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 		/** the pictures picked in the composer, by its ids for them, until the message goes */
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
@@ -446,6 +458,7 @@ export const BotChatPage = Html.component({
 		latest: "",
 		sentAfter: null,
 		given: null,
+		edits: 0,
 		held: [],
 		watching: false,
 		holding: null,
@@ -496,6 +509,16 @@ export const BotChatPage = Html.component({
 				$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
 			// said for its person, beside whatever they are writing: the composer's own send is not touched
 			TookBack: ({ given }) => $.evolve({ given }),
+			// the last turn's words go once more, as a new message beneath the answer
+			AskedAgain: ({ text }) =>
+				$.evolve({
+					error: null,
+					latest: (sends) => String(Number(sends || "0") + 1),
+					sentAfter: heardOf(heardIn($.queries.feed).events),
+				}).run(SendToBot.make({ id: $.props.id, text, files: [] }).pipe(sent)),
+			// ... or are put in the box to change first: a new put each press, so a box cleared takes them again
+			Edited: ({ text }) =>
+				$.evolve({ given: { id: `edit:${$.model.edits + 1}`, text }, edits: $.model.edits + 1 }),
 			ToldAnswer: ({ text }) =>
 				$.evolve({
 					error: null,
@@ -863,6 +886,7 @@ export const BotChatPage = Html.component({
 									chat.id,
 									index === turns.length - 1,
 									prefixShown(h.queries.me),
+									TURN_MOVES,
 								),
 							),
 							lost && h.p.attrs(sx(styles.error)).children(CHAT_FEED_BROKEN),
