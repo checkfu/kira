@@ -10,7 +10,7 @@
 
 <p align="center">
   <strong>Own your context.</strong><br />
-  An open-source workspace for small teams and bots, self-hosted on Cloudflare.
+  An open-source workspace for small teams optimizing for agents, self-hosted on Cloudflare.
 </p>
 
 <p align="center">
@@ -18,6 +18,12 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#deploy">Deploy</a> ·
   <a href="LICENSE">MIT</a>
+</p>
+
+<p align="center">
+  <a href="https://kira.io">
+    <img alt="Kira Issues" src=".github/assets/issues-dark.png" width="100%" />
+  </a>
 </p>
 
 Issues, docs, designs, whiteboards, chat, code, automations, and bots share one SQLite database and one undoable history. Cloudflare runs ~$10–30/month for a small team; AI models are billed separately.
