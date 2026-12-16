@@ -941,8 +941,8 @@ const ThreadPanelShown = Html.component({
 							).pipe(Command.asNoop),
 						),
 			PickedUnseen: ({ id }) =>
-				$.evolve({}).run(
-					MarkUnseen.make({ channel: $.props.home, message: id }).pipe(Command.asNoop),
+				$.evolve({ error: null }).run(
+					MarkUnseen.make({ channel: $.props.home, message: id }).pipe(edited),
 				),
 			PickedPin: ({ id, on }) =>
 				$.evolve({ error: null }).run(

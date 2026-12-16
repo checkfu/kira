@@ -92,16 +92,29 @@ export const clientOver = (
 	 * answer is lost on its way back, and the page is told the post failed though the board has it.
 	 */
 	lost: Held | null = null,
+	/**
+	 * What the reader's marks (a channel or thread seen, a channel moved back to a message) wait for
+	 * before the board takes them: failing with a refusal, the mark is refused.
+	 */
+	marks: Held | null = null,
 ) =>
 	Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
 		Layer.provide(
 			served(
 				Effect.sync(() => {
 					const answers = handlers(board, PLAIN_HEADERS)
-					return held === null && lost === null
+					return held === null && lost === null && marks === null
 						? answers
 						: {
 								...answers,
+								...(marks !== null && {
+									ThreadSeen: (...args: Parameters<typeof answers.ThreadSeen>) =>
+										Effect.andThen(marks, answers.ThreadSeen(...args)),
+									ThreadReplySeen: (...args: Parameters<typeof answers.ThreadReplySeen>) =>
+										Effect.andThen(marks, answers.ThreadReplySeen(...args)),
+									ChannelUnseen: (...args: Parameters<typeof answers.ChannelUnseen>) =>
+										Effect.andThen(marks, answers.ChannelUnseen(...args)),
+								}),
 								MessagePost: (...args: Parameters<typeof answers.MessagePost>) =>
 									Effect.tap(
 										held === null
@@ -217,6 +230,7 @@ export const appLayer = (
 		board = seeded(),
 		held = null,
 		lost = null,
+		marks = null,
 		heard = [],
 		history,
 	}: {
@@ -224,13 +238,15 @@ export const appLayer = (
 		readonly held?: Held | null
 		/** the answer to a message posted is lost after the board took it: see `clientOver` */
 		readonly lost?: Held | null
+		/** the reader's marks wait for this, or fail: see `clientOver` */
+		readonly marks?: Held | null
 		/** where the words sent to the agents' host are put */
 		readonly heard?: Array<string>
 		/** the browser's history, when a test reads what is written to it */
 		readonly history?: ReturnType<typeof Router.memoryHistory>
 	} = {},
 ) =>
-	servicesOver(clientOver(board, held, lost)).pipe(
+	servicesOver(clientOver(board, held, lost, marks)).pipe(
 		Layer.provide(Layer.succeed(FetchHttpClient.Fetch, serverOver(board, held, heard))),
 		Layer.provideMerge(FollowLink.layer),
 		Layer.provideMerge(BackOr.layer),
