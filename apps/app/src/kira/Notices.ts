@@ -17,21 +17,31 @@ export class InboxOf extends UiRpc.QueryService<InboxOf>()("kira/Inbox", {
 }) {}
 
 /**
- * Marks one of the signed-in person's notices read, unread or done: their own, not history. A
+ * Marks one of the signed-in person's notices read, unread or done, or puts it to sleep until a time: their own, not history. A
  * row opened marks its notice as the inbox may be left for another page, so the mark outlives
  * the page that asked for it.
  */
 export class MarkNotice extends AppCommand.Service<MarkNotice>()("kira/MarkNotice", {
-	args: { id: Schema.Int, state: NoticeState },
+	args: {
+		id: Schema.Int,
+		state: NoticeState,
+		/** with a time (ms) it sleeps until then; null wakes it; without, its sleep is as it was */
+		until: Schema.optional(Schema.NullOr(Schema.Int)),
+	},
 	success: Schema.Void,
 	error: Failure,
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
 			(client) =>
-				({ id, state }) =>
+				({ id, state, until }) =>
 					// no pulse moves for it: this read of the inbox is the one that shows it
-					outliving(UiRpc.wrap(client.NoticeMark({ id, state })), InboxOf.invalidate()),
+					outliving(
+						UiRpc.wrap(
+							client.NoticeMark(until === undefined ? { id, state } : { id, state, until }),
+						),
+						InboxOf.invalidate(),
+					),
 		),
 	)
 }

@@ -255,8 +255,10 @@ describe("an answer from the version before", () => {
 				notice.path,
 				notice.latest,
 				notice.reasons,
+				// a server from before does not know a notice can sleep
+				notice.snoozedUntil,
 			],
-			["automation", "automation_off", null, null, null, []],
+			["automation", "automation_off", null, null, null, [], null],
 		)
 	})
 
