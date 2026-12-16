@@ -102,6 +102,13 @@ export const SearchMessage = UiSchema.TaggedEnum({
 	Ran: { id: Schema.String },
 	SteppedBack: {},
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	/** an issue archived from the commands: said on the page it is done on, so here only a refusal */
+	ArchiveSettled: {
+		request: Schema.String,
+		reason: Schema.NullOr(Schema.String),
+		id: Schema.String,
+		number: Schema.Int,
+	},
 	/** a doc or a channel a command started: made, to open, or why not */
 	Made: {
 		kind: Schema.Literals(["doc", "channel"]),
@@ -927,6 +934,14 @@ const SearchShown = Html.component({
 	],
 	update: ($, message) => {
 		const commands = () => commandsOf($.queries, $.model.step)
+		/** a command's answer: said only when the board refused it */
+		const refusal = (reason: string | null) =>
+			reason === null
+				? $.model
+				: $.evolve({}).send(
+						ToastProvider,
+						showToast({ id: "search:command", title: reason, variant: "danger" }),
+					)
 		const choose = (entry: PaletteEntry) => {
 			if ("step" in entry.does) {
 				return $.evolve({ step: entry.does.step, query: "", active: 0 })
@@ -1044,13 +1059,8 @@ const SearchShown = Html.component({
 				).find((each) => each.id === id)
 				return command === undefined ? $.model : runShell(command)
 			},
-			EditSettled: ({ reason }) =>
-				reason === null
-					? $.model
-					: $.evolve({}).send(
-							ToastProvider,
-							showToast({ id: "search:command", title: reason, variant: "danger" }),
-						),
+			EditSettled: ({ reason }) => refusal(reason),
+			ArchiveSettled: ({ reason }) => refusal(reason),
 			CopySettled: ({ title, copied }) =>
 				$.send(
 					ToastProvider,

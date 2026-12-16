@@ -358,9 +358,11 @@ export const SavedViews = Html.component({
 		const queue = queueOfView(props, me)
 		return h.span.children(
 			props.trigger === "save"
-				? Button(h, { size: "sm", emphasis: "outline" })
-						.on("click", SavedViewsMessage.Picked({ value: SAVE }))
-						.children("Save")
+				? // a view that stands as saved has nothing to save: the button is for a change, or a new view
+					(current === undefined || changed) &&
+						Button(h, { size: "sm", emphasis: "outline" })
+							.on("click", SavedViewsMessage.Picked({ value: SAVE }))
+							.children("Save")
 				: Menu(h, {
 						key: "menu",
 						props: {
