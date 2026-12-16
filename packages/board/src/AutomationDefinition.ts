@@ -178,6 +178,23 @@ export const Step = Schema.Union([
 		seconds: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: WAIT_MOST })),
 		next: Next,
 	}),
+	/**
+	 * A word to the bot whose chat it is: the message is queued into that bot's conversation with
+	 * the person the run is for (runsIn "chat", the default) or started as a chat of its own for
+	 * this run ("local"). `bot` names the hosted bot whose chat it is; left out, the automation's
+	 * own. It waits for the bot's answer, as an approval waits: what it said is the step's output.
+	 */
+	Schema.Struct({
+		kind: Schema.Literal("chat"),
+		prompt: Text,
+		bot: Schema.optional(Schema.String),
+		runsIn: Schema.Literals(["chat", "local"]).pipe(
+			Schema.optional,
+			Schema.withDecodingDefaultType(Effect.succeed("chat" as const)),
+		),
+		queue: Schema.optional(Schema.Literal(true)),
+		next: Next,
+	}),
 	/** A yes or no from the person the run acts as. */
 	Schema.Struct({ kind: Schema.Literal("approve"), message: Text, yes: Next, no: Next }),
 	/** Another automation, run as a step. */
@@ -194,6 +211,7 @@ export type StepKind = Step["kind"]
 export const STEPS_RUN: ReadonlySet<StepKind> = new Set<StepKind>([
 	"agent",
 	"act",
+	"chat",
 	"tool",
 	"web",
 	"code",
@@ -425,11 +443,25 @@ export const Trigger = Schema.Union([
 	 * record's own menu, and its run is given that record as `trigger.body`.
 	 */
 	Schema.Struct({ kind: Schema.Literal("manual"), on: Schema.optional(RunOn) }),
-	/** On a schedule: a cron line in a time zone. Missed slots are never caught up. */
+	/**
+	 * On a schedule: a cron line in a time zone. A missed slot is never caught up, unless
+	 * `catchUp`: then it is run once, late, while it is no more than MISSED_AFTER late. With
+	 * `once`, the moment itself: it runs then, once, and turns itself off.
+	 */
 	Schema.Struct({
 		kind: Schema.Literal("schedule"),
 		cron: Schema.String.check(Schema.isMaxLength(100)),
 		timezone: Schema.String.check(Schema.isMaxLength(64)),
+		/** the one moment it runs at, as ms from the epoch; left out for a schedule that repeats */
+		once: Schema.NullOr(Schema.Finite).pipe(
+			Schema.optional,
+			Schema.withDecodingDefaultType(Effect.succeed(null)),
+		),
+		/** a missed slot runs once late, while it is no more than MISSED_AFTER late */
+		catchUp: Schema.Boolean.pipe(
+			Schema.optional,
+			Schema.withDecodingDefaultType(Effect.succeed(false)),
+		),
 	}),
 	/**
 	 * Something happening in Kira: a change of one kind to a type of record, maybe in a project,
@@ -948,6 +980,35 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 		// a step left blank saves and turns on, and then fails every run, or is refused when it is sent
 		if (step.kind === "agent" && step.prompt.trim() === "") {
 			problems.push({ step: name, why: "It has no words for the bot: write what it is to do." })
+		}
+		if (step.kind === "chat") {
+			if (step.prompt.trim() === "") {
+				problems.push({ step: name, why: "It has no words for the bot: write what to say." })
+			}
+			// the bot whose chat it is: the step's own, else the automation's; neither, nothing to ask
+			const bots =
+				step.bot !== undefined && step.bot !== ""
+					? [step.bot]
+					: definition.bot === ""
+						? []
+						: [definition.bot]
+			if (bots.length === 0) {
+				problems.push({ step: name, why: NO_STEP_BOT })
+			}
+			for (const bot of bots) {
+				const cannot = checking.botCannot(bot)
+				if (cannot !== null) {
+					problems.push({ step: name, why: `Said to: ${BOT_CANNOT[cannot.why](cannot.name)}` })
+				} else if (checking.owner !== undefined) {
+					const owner = checking.botOwner?.(bot)
+					if (owner !== undefined && emailOf(owner) !== emailOf(checking.owner)) {
+						problems.push({
+							step: name,
+							why: "Said to: that bot is not the person whose this automation is. A run acts as one person.",
+						})
+					}
+				}
+			}
 		}
 		if (step.kind === "code" && step.script.trim() === "") {
 			problems.push({ step: name, why: "Its code is empty." })
