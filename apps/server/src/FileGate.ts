@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect"
 import { askBoard } from "./Answered.ts"
 import type { Answered } from "./Answered.ts"
 import { recovering } from "./Recover.ts"
+import { onScreen } from "./Callers.ts"
 
 // What the workspace decides of a file's bytes: whether an upload is allowed and under which key
 // it is kept, who may read one, and which bytes nothing points at any more. It never holds the
@@ -58,9 +59,7 @@ export const makeFileGate = <E, R>(
 ) => {
 	/** The member calling: the gate named them, and the board knows them. */
 	const admitted = (caller: string) =>
-		Effect.flatMap(Clock.currentTimeMillis, (at) =>
-			askBoard(() => board.bots.admit(caller, null, "screen", at)),
-		)
+		Effect.flatMap(Clock.currentTimeMillis, (at) => askBoard(() => onScreen(board, caller, at)))
 
 	/** Deletes the bytes nothing points at any more. Runs behind an upload and after a purge. */
 	const sweep = Effect.gen(function* () {

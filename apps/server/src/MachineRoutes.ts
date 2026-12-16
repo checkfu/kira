@@ -60,6 +60,7 @@ import type { ArrangeAnswer, Arranging, LandAnswer, Said } from "./Relay.ts"
 import { answeringFault, recovering } from "./Recover.ts"
 import { makeSessionTurns } from "./SessionTurnRoutes.ts"
 import { givenFile } from "./UploadedFiles.ts"
+import { onScreen, signedInAs } from "./Callers.ts"
 
 /**
  * What a person's machine, and the gates in front of it, ask of the board.
@@ -551,7 +552,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	const admitted = (machine: string, owner: string, name: string, at: number) => {
 		const actor = (() => {
 			try {
-				return board.bots.admit(owner, null, "screen", at)
+				return onScreen(board, owner, at)
 			} catch (error) {
 				// a machine that is signed in before anyone has started the workspace is told to, not that it is a stranger
 				if (isRefused(error) && error.tag === "NotAMember" && board.people.claiming()) {
@@ -840,15 +841,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	/** What a session's terminal showed, to whoever may watch it: the text, as it was sent. */
 	const read = (id: string) =>
 		Effect.gen(function* () {
-			const request = yield* HttpServerRequest
-			const email = yield* Effect.mapError(
-				Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-				() => new Answered({ status: 401, message: "Signed out" }),
-			)
+			const email = yield* signedInAs
 			const at = yield* Clock.currentTimeMillis
-			const { key } = yield* askBoard(() =>
-				board.code.shownOf(id, board.bots.admit(email, null, "screen", at)),
-			)
+			const { key } = yield* askBoard(() => board.code.shownOf(id, onScreen(board, email, at)))
 			const object = yield* Effect.mapError(
 				bucket.get(key),
 				() => new Answered({ status: 502, message: "What its terminal showed couldn't be read." }),
@@ -874,14 +869,11 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	const patch = (id: string) =>
 		Effect.gen(function* () {
 			const request = yield* HttpServerRequest
-			const email = yield* Effect.mapError(
-				Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-				() => new Answered({ status: 401, message: "Signed out" }),
-			)
+			const email = yield* signedInAs
 			const path = new URL(request.url, "http://kira").searchParams.get("path") ?? ""
 			const at = yield* Clock.currentTimeMillis
 			const { machine, file } = yield* askBoard(() =>
-				board.code.patchOf(id, path, board.bots.admit(email, null, "screen", at)),
+				board.code.patchOf(id, path, onScreen(board, email, at)),
 			)
 			// a secret by its name is never asked for: the machine would not open it either
 			const answer: FilePatch =
@@ -965,14 +957,10 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	/** Its owner stops or ends a session on their machine. */
 	const act = (id: string, action: "interrupt" | "end") =>
 		Effect.gen(function* () {
-			const request = yield* HttpServerRequest
-			const email = yield* Effect.mapError(
-				Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-				() => new Answered({ status: 401, message: "Signed out" }),
-			)
+			const email = yield* signedInAs
 			const at = yield* Clock.currentTimeMillis
 			const { machine, over } = yield* askBoard(() =>
-				board.code.steered(id, board.bots.admit(email, null, "screen", at)),
+				board.code.steered(id, onScreen(board, email, at)),
 			)
 			if (over) {
 				return HttpServerResponse.empty({ status: 204 })
@@ -1007,12 +995,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	) =>
 		Effect.gen(function* () {
 			const request = yield* HttpServerRequest
-			const email = yield* Effect.mapError(
-				Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-				() => new Answered({ status: 401, message: "Signed out" }),
-			)
+			const email = yield* signedInAs
 			const at = yield* Clock.currentTimeMillis
-			const actor = () => board.bots.admit(email, null, "screen", at)
+			const actor = () => onScreen(board, email, at)
 			const wanted =
 				change._tag === "Close"
 					? change
@@ -1035,12 +1020,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	/** Who asks, and when. */
 	const asking = Effect.gen(function* () {
 		const request = yield* HttpServerRequest
-		const email = yield* Effect.mapError(
-			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-			() => new Answered({ status: 401, message: "Signed out" }),
-		)
+		const email = yield* signedInAs
 		const at = yield* Clock.currentTimeMillis
-		return { request, actor: () => board.bots.admit(email, null, "screen", at) }
+		return { request, actor: () => onScreen(board, email, at) }
 	})
 
 	/** How making its worktree ready goes. */
@@ -1138,15 +1120,12 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	const message = (id: string) =>
 		Effect.gen(function* () {
 			const request = yield* HttpServerRequest
-			const email = yield* Effect.mapError(
-				Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-				() => new Answered({ status: 401, message: "Signed out" }),
-			)
+			const email = yield* signedInAs
 			const at = yield* Clock.currentTimeMillis
 			const { machine, over } = yield* askBoard(() =>
 				board.code.steered(
 					id,
-					board.bots.admit(email, null, "screen", at),
+					onScreen(board, email, at),
 					"Its terminal is not open yet. Send this once it is.",
 				),
 			)
@@ -1179,7 +1158,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 							text: words,
 							held: up ? undefined : "offline",
 						},
-						board.bots.admit(email, null, "screen", at),
+						onScreen(board, email, at),
 					),
 				)
 				board.beat()
@@ -1231,13 +1210,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	/** What waits for its agent: read, sent or taken back by its owner alone. */
 	const held = (id: string, change: WaitingChange) =>
 		Effect.gen(function* () {
-			const request = yield* HttpServerRequest
-			const email = yield* Effect.mapError(
-				Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-				() => new Answered({ status: 401, message: "Signed out" }),
-			)
+			const email = yield* signedInAs
 			const at = yield* Clock.currentTimeMillis
-			const actor = yield* askBoard(() => board.bots.admit(email, null, "screen", at))
+			const actor = yield* askBoard(() => onScreen(board, email, at))
 			const { machine, over } = yield* askBoard(() => board.code.steered(id, actor))
 			if (change._tag === "List") {
 				const listed = yield* askBoard(() => board.codeWaiting.list(id, actor))
@@ -1303,16 +1278,12 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	 */
 	const comments = (id: string) =>
 		Effect.gen(function* () {
-			const request = yield* HttpServerRequest
-			const email = yield* Effect.mapError(
-				Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-				() => new Answered({ status: 401, message: "Signed out" }),
-			)
+			const email = yield* signedInAs
 			const at = yield* Clock.currentTimeMillis
 			const { machine, over } = yield* askBoard(() =>
 				board.code.steered(
 					id,
-					board.bots.admit(email, null, "screen", at),
+					onScreen(board, email, at),
 					"Its terminal is not open yet. Send them once it is.",
 				),
 			)
@@ -1614,7 +1585,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		 */
 		reach: (session: string, email: string, at: number, terminal: string | null = null) =>
 			gated(() => {
-				const actor = board.bots.admit(email, null, "screen", at)
+				const actor = onScreen(board, email, at)
 				return terminal === null
 					? board.code.terminalOf(session, actor)
 					: (board.codeScriptRuns.reach(session, terminal, actor) ??
