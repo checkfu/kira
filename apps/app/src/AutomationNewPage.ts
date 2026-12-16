@@ -36,7 +36,6 @@ import { onlyMovesCaret } from "./AutomationPillField.ts"
 import { VersionFlow } from "./AutomationVersionFlow.ts"
 import { queuePeople } from "./AutomationQueuePart.ts"
 import {
-	Building,
 	definitionOf,
 	edited,
 	FormEdit,
@@ -398,12 +397,13 @@ export const AutomationNewPage = Html.component({
 					return opened($.model.made.id)
 				}
 				// an untouched starter is saved as it stands, on the first bot of theirs that can run one
-				if ($.model.draft._tag === "Unbuildable") {
+				const standing = draft()
+				if (standing._tag !== "Building") {
 					return $.model
 				}
 				// the first of theirs that can run one, in the place of a bot that isn't: a copy keeps
 				// the bot it was saved with until its person saves it as theirs
-				const saved = savedOf(draft().form)
+				const saved = savedOf(standing.form)
 				if ("refused" in saved) {
 					return $.evolve({ asked: ended(saved.refused) })
 				}

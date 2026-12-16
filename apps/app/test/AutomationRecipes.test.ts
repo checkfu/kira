@@ -5,10 +5,10 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { assert, describe, it } from "vitest"
 import { definitionOf, formOf } from "../src/AutomationForm.ts"
-import { AutomationNewPage } from "../src/AutomationNewPage.ts"
 import { AutomationsPage } from "../src/AutomationsPage.ts"
 import { blanksLeft, recipeDefinition, recipeOf, RECIPES } from "../src/AutomationRecipes.ts"
 import type { Filled } from "../src/AutomationRecipes.ts"
+import { AutomationNewPage } from "../src/AutomationNewPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { automationFromHref } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -63,24 +63,6 @@ const TheNewFrom = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () => AutomationNewPage(h, { key: "page", props: { from: "done-in-channel" } }),
-				}),
-		}),
-})
-
-const TheNew = Html.component({
-	name: "TheNew",
-	model: Schema.Struct({}),
-	message: StageMessage,
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		LocaleProvider(h, {
-			props: { locale: "en", labels: KIRA_WORDS },
-			view: () =>
-				NowProvider(h, {
-					key: "now",
-					view: () => AutomationNewPage(h, { key: "page", props: {} }),
 				}),
 		}),
 })

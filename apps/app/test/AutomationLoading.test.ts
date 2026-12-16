@@ -4,7 +4,6 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import { AutomationNewPage } from "../src/AutomationNewPage.ts"
 import { AutomationPage } from "../src/AutomationPage.ts"
 import { AutomationOf, Bots } from "../src/Kira.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -15,24 +14,6 @@ import { BEA, StageMessage, world } from "./world.ts"
 // SEEN by the tester: on a hard load of New automation, it said none of the person's bots could run
 // one while their bots were still being read; and after Draft it or Save draft, the new
 // automation's page was blank while it was read. Each says it is loading until the answer comes.
-
-const TheNew = Html.component({
-	name: "TheNew",
-	model: Schema.Struct({}),
-	message: StageMessage,
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		LocaleProvider(h, {
-			props: { locale: "en", labels: KIRA_WORDS },
-			view: () =>
-				NowProvider(h, {
-					key: "now",
-					view: () => AutomationNewPage(h, { key: "page", props: {} }),
-				}),
-		}),
-})
 
 const TheAutomation = Html.component({
 	name: "TheAutomation",
