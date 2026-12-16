@@ -137,6 +137,30 @@ export interface Unwritten {
 
 const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 
+/** The action a tool step says, as the definition writes it: an MCP tool or an API operation. */
+type PickedAction =
+	| { readonly _tag: "Mcp"; readonly tool: string; readonly inputSchema: Schema.Json }
+	| { readonly _tag: "Api"; readonly operation: Schema.Json }
+
+/** What a picked action says, as the definition takes it; none for one that isn't either kind. */
+const pickedAction = (held: Schema.Json): PickedAction | undefined => {
+	if (typeof held !== "object" || held === null || Array.isArray(held)) {
+		return undefined
+	}
+	const as = held as { readonly _tag?: unknown; readonly tool?: unknown; readonly inputSchema?: unknown; readonly operation?: unknown }
+	if (as._tag === "Mcp" && typeof as.tool === "string") {
+		return {
+			_tag: "Mcp",
+			tool: as.tool,
+			inputSchema: as.inputSchema === undefined ? {} : (as.inputSchema as Schema.Json),
+		}
+	}
+	if (as._tag === "Api" && as.operation !== undefined) {
+		return { _tag: "Api", operation: as.operation as Schema.Json }
+	}
+	return undefined
+}
+
 /**
  * One step as a definition holds it, or what is still to fill in. `asIs` writes what is there, empty
  * or not: how a draft half done is turned to text.
@@ -156,10 +180,40 @@ const writeStep = (step: FormStep, next: string | null, asIs: boolean): Step | U
 				return { step: step.id, why: "Its input isn't JSON." }
 			}
 			const input = read.value
+			// the action picked, as the step keeps it; an old draft names a tool with none picked
+			const picked =
+				step.action === undefined || step.action === "" ? Option.none() : readJson(step.action)
+			if (Option.isNone(picked) && step.action !== undefined && step.action !== "") {
+				return { step: step.id, why: "Its action isn't what it was picked as." }
+			}
+			if (Option.isNone(picked)) {
+				// an old draft that only names a tool keeps saying so, and the definition stays as it was
+				return step.tool === ""
+					? {
+							kind: "tool",
+							connection: step.connection === "" ? null : step.connection,
+							action: null,
+							tool: null,
+							input,
+							next,
+						}
+					: {
+							kind: "tool",
+							connection: step.connection === "" ? null : step.connection,
+							tool: step.tool,
+							input,
+							next,
+						}
+			}
+			const action = pickedAction(picked.value)
+			if (action === undefined) {
+				return { step: step.id, why: "Its action isn't one Kira can run." }
+			}
 			return {
 				kind: "tool",
 				connection: step.connection === "" ? null : step.connection,
-				tool: step.tool === "" ? null : step.tool,
+				action,
+				tool: null,
 				input,
 				next,
 			}
