@@ -262,6 +262,16 @@ export const handlers = (
 	 * the call's failure, anything else a defect. Whether a read that cannot be answered is Unavailable,
 	 * and a refusal noted in the gate's log, is the gate's, once, by the call's name.
 	 */
+	// the door says its own address on every request it brings: the workspace keeps the last,
+	// so an automation with no bot of its own has an address to reach Kira by
+	const seenDoor = (headers: object): void => {
+		const get = (headers as { get?: (name: string) => string | null }).get
+		const url = typeof get === "function" ? get.call(headers, DOOR_URL_HEADER) : undefined
+		if (typeof url === "string" && url !== "") {
+			board.hosted.seenDoor(url)
+		}
+	}
+
 	const acting = <A>(work: (actor: Actor) => A) =>
 		Effect.flatMap(caller, (actor) => asking(() => work(actor)))
 	const answers = Api.of({
@@ -269,8 +279,9 @@ export const handlers = (
 		// Unavailable, which the screen words and tries again, where a throw here failed the
 		// first call every page makes.
 		Me: (_, { headers }) =>
-			Effect.flatMap(Effect.zip(signedIn(headers), Clock.currentTimeMillis), ([email, at]) =>
-				unavailable("Me")(
+			Effect.flatMap(Effect.zip(signedIn(headers), Clock.currentTimeMillis), ([email, at]) => {
+				seenDoor(headers)
+				return unavailable("Me")(
 					asking(() => ({
 						email,
 						// a name only once they have joined: an invited person's row holds their address as a
@@ -282,8 +293,8 @@ export const handlers = (
 						mayJoin: board.people.mayJoin(email, at),
 						claiming: board.people.claiming(),
 					})),
-				),
-			),
+				)
+			}),
 		Join: ({ name, prefix }, { headers }) =>
 			Effect.gen(function* () {
 				const email = yield* signedIn(headers)
