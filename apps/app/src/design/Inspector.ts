@@ -445,10 +445,17 @@ export const Inspector = <M, R>(
 			wide = false,
 			named,
 			says,
-		}: { wide?: boolean; named?: string; says?: string | undefined } = {},
+			rest,
+		}: {
+			wide?: boolean
+			named?: string
+			says?: string | undefined
+			/** what a field nothing stores and the browser reports nothing for shows greyed: what the property is at rest */
+			rest?: string
+		} = {},
 	) => {
 		const value = shared(layer, props)
-		const hint = mixedOf(layer, options.mixed, props) || drawnAs(props)
+		const hint = mixedOf(layer, options.mixed, props) || drawnAs(props) || (rest ?? "")
 		const px = value === "" ? inPx(hint) !== undefined : inPx(value) !== undefined
 		const caption = captionOf(label)
 		// pointed at, it says what it does when its name alone would not
@@ -1013,7 +1020,7 @@ export const Inspector = <M, R>(
 						framed: options.parent !== undefined,
 					}),
 				// turned about its center: 45deg, or -0.25turn
-				field("Rotation", ["rotate"]),
+				field("Rotation", ["rotate"], { rest: "0°" }),
 				!locked &&
 					h.div.attrs(sx(styles.icons)).children([
 						...ORIENTATIONS.map((how) =>
@@ -1148,7 +1155,7 @@ export const Inspector = <M, R>(
 						pressed: layer.hidden,
 						on: to.hiddenToggled(layer.id),
 					}),
-				field("Opacity", ["opacity"], { wide: true }),
+				field("Opacity", ["opacity"], { wide: true, rest: "100%" }),
 				Blend(h, { layer, locked, to }),
 			),
 			layer.kind === "shader"
