@@ -183,7 +183,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 
 /**
  * Every service the app's screens ask for, over a given client to the board, wired exactly as the
- * browser gets them: `Services` is this over HTTP, and EveryPageMounts.test.ts mounts the whole
+ * browser gets them: `Services` is this over HTTP, and the EveryPageMounts tests mount the whole
  * app over a board in memory with it, so a service a page asks for and nothing here gives fails
  * there as it would in a browser.
  */
