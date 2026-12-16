@@ -7,6 +7,7 @@ import { assert, describe, it } from "vitest"
 import { ToastProvider } from "effect/ui/kit"
 import { DocPage } from "../src/DocPage.ts"
 import { NewIssueKey } from "../src/NewIssueKey.ts"
+import { UndoKey } from "../src/UndoKey.ts"
 import { NowProvider } from "../src/Now.ts"
 import { arrivalOf, AttachEditor } from "../src/ui/uicontext/components/EditorMount.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -91,6 +92,33 @@ const WholeDocWithC = Html.component({
 							view: () =>
 								h.div.children(
 									NewIssueKey(h, { key: "new", props: { project: null } }),
+									DocPage(h, { key: "page", props: { id: "doc_a", site: "https://kira.test" } }),
+								),
+						}),
+				}),
+		}),
+})
+
+/** The doc open as the shell has it: its page, and the workspace's undo key kept to the doc. */
+const DocWithUndo = Html.component({
+	name: "WholeDoc",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								h.div.children(
+									UndoKey(h, { key: "undo", props: { inside: { type: "doc", id: "doc_a" } } }),
 									DocPage(h, { key: "page", props: { id: "doc_a", site: "https://kira.test" } }),
 								),
 						}),
@@ -341,6 +369,36 @@ describe("writing in a table in a doc", () => {
 			assert.isTrue(
 				board.tables.rows("t1", { take: 10 }).rows.some((row) => row.cells["f_name"] === "check"),
 			)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	// SEEN by the tester: on a table's page Undo takes back the name, then the row; in a doc's table
+	// the first took back the name, and the others did nothing: the row stayed
+	it("Undo takes back a new row's name, then the row, as on the table's page", async () => {
+		const { board, layer } = inADoc(1)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(DocWithUndo, {})
+			yield* page.mounted(AttachEditor, { _tag: "Live" })
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "New" }))
+			yield* TestHost.settle
+			const editor = HtmlLocator.role("textbox", { name: /Name/u })
+			yield* page.type(editor, "Book the room")
+			yield* page.submit(editor)
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.get("t1")?.rows, 2)
+			const named = () =>
+				board.tables
+					.rows("t1", { take: 10 })
+					.rows.filter((row) => row.cells["f_name"] === "Book the room").length
+			assert.strictEqual(named(), 1)
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* TestHost.settle
+			assert.strictEqual(named(), 0)
+			assert.strictEqual(board.tables.get("t1")?.rows, 2)
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.get("t1")?.rows, 1)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 

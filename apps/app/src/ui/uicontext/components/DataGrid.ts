@@ -271,6 +271,8 @@ const Change = /* @__PURE__ */ Schema.Struct({
 	key: Schema.String,
 	before: Value,
 	after: Value,
+	/** the row the app added for this reader: the entry stands for the row, which undoing archives */
+	made: Schema.optional(Schema.Boolean),
 })
 type Change = typeof Change.Type
 const HISTORY = 50
@@ -462,6 +464,8 @@ export const DataGridEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedAddColumn: {},
 	/** one of `columnActions` on a column (title for the first) */
 	RequestedColumnAction: { key: Schema.String, action: Schema.String },
+	/** Undo took back a row added here, or Redo brought it back: `archived` says which */
+	RequestedArchive: { items: Schema.Array(Schema.String), archived: Schema.Boolean },
 })
 export type DataGridEvents = typeof DataGridEvents.Type
 
@@ -2321,6 +2325,17 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						if (batch === undefined || props.readOnly !== undefined) {
 							return $.model
 						}
+						// a row added here: Undo archives it, and Redo restores it
+						const made = batch.filter((c) => c.made === true).map((c) => c.item)
+						if (made.length > 0) {
+							return $.evolve({
+								history: mode === "undo" ? model.history.slice(0, -1) : [...model.history, batch],
+								future: mode === "undo" ? [...model.future, batch] : model.future.slice(0, -1),
+								editing: null,
+								draft: "",
+								targets: [],
+							}).emit(DataGridEvents.RequestedArchive({ items: made, archived: mode === "undo" }))
+						}
 						// a batch on either stack is what it changed, so both put `before` back; a cell someone
 						// changed since is left alone
 						const edits = batch.flatMap((c) => {
@@ -2472,7 +2487,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					 * goes to a row that is laid out: its first cell, and ready to type where the app asks for
 					 * that, with what was typed since New row was pressed (and saved, if Enter was pressed)
 					 */
-					const askFor = (item: string) => {
+					const goTo = (item: string) => {
 						const first = layout.cells[0]
 						if (first === undefined) {
 							return $.model
@@ -2506,6 +2521,33 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							held === null || held.text === "" ? undefined : held.text,
 							toRow,
 						)
+					}
+
+					/**
+					 * goes to a row (`goTo`); one the app just added for this reader goes on the undo stack too, before
+					 * the name saved with it, so Undo takes back the name, then the row
+					 */
+					const askFor = (item: string) => {
+						if (props.focusEdit !== true) {
+							return goTo(item)
+						}
+						const made: ReadonlyArray<Change> = [
+							{ item, key: "", before: null, after: null, made: true },
+						]
+						const step = goTo(item)
+						// the model itself, when nothing was done
+						if (!("evolve" in step)) {
+							return step
+						}
+						return step.evolve({
+							// the name saved with the row, if any, is the newest batch: the row goes under it
+							history: (stack) =>
+								(stack.length > model.history.length
+									? [...stack.slice(0, -1), made, ...stack.slice(-1)]
+									: [...stack, made]
+								).slice(-HISTORY),
+							future: [],
+						})
 					}
 
 					/** a shortcut's key on a row: the field's picker on the focused row, for every target row */
@@ -2801,7 +2843,11 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							}
 							const { item, key } = model.editing
 							const closed = $.evolve({ editing: null, draft: "", query: "", targets: [] })
-							return model.history.length === 0 ? closed.run(focusCell(item, key)) : replay("undo")
+							// a row just added is not taken back from inside its cell: the editor only closes
+							return model.history.length === 0 ||
+								model.history.at(-1)?.some((c) => c.made === true)
+								? closed.run(focusCell(item, key))
+								: replay("undo")
 						},
 						EnteredCell: ({ item, key }) =>
 							!model.selecting ||
