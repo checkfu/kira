@@ -8,6 +8,7 @@ import { stateIn } from "./CodeSessions.ts"
 import { refusal } from "./Refused.ts"
 import { copiesOutside } from "./Repeats.ts"
 import type { IssueListed } from "./Issues.ts"
+import type { IssueTemplate } from "./IssueTemplates.ts"
 import type { Change } from "./Values.ts"
 import type { HomeType } from "./Messages.ts"
 import { personFor, systemName } from "./Values.ts"
@@ -28,6 +29,7 @@ import type {
 	ReviewsRead,
 	PictureAsked,
 	RowsWanted,
+	TemplateHit,
 } from "./DoorSchemas.ts"
 import type { DesignAsked } from "./DesignReads.ts"
 import { REVIEWS_READ, SAID, THREAD_SHOWN, dayText, linkWordOf } from "./DoorSchemas.ts"
@@ -75,7 +77,7 @@ const LONG_FIELDS: ReadonlySet<string> = new Set([
 const isLong = (field: string): boolean => LONG_FIELDS.has(field)
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 export const GET_TAKES =
-	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), automation (an automation's id), error (an error group's id: how often, by release), mentions: true (the messages that name you), library: true (the whiteboard library) or reviews: true (the pull requests waiting on a review)"
+	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), automation (an automation's id), template (an issue template's name or id), error (an error group's id: how often, by release), mentions: true (the messages that name you), library: true (the whiteboard library) or reviews: true (the pull requests waiting on a review)"
 
 export const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
 	name: project.title,
@@ -551,6 +553,36 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	}
 
 	/** An issue or a project in full: what `get` answers with. */
+	/** A template as a search lists it and get reads it: labels and project by name, outside words marked. */
+	const templateHitOf = ({
+		id,
+		name,
+		title,
+		description,
+		status,
+		priority,
+		estimate,
+		labels,
+		assignee,
+		project,
+	}: IssueTemplate): TemplateHit => {
+		const outside = board.outside("template", id)
+		return {
+			id,
+			name,
+			...(title === undefined ? {} : { title }),
+			...(description === undefined ? {} : { description }),
+			...(status === undefined ? {} : { status }),
+			...(priority === undefined ? {} : { priority }),
+			...(estimate === undefined ? {} : { estimate }),
+			labels: (labels ?? []).flatMap((label) => board.labels.get(label)?.name ?? []),
+			...(assignee === undefined ? {} : { assignee }),
+			...(project === undefined
+				? {}
+				: { project: project === null ? null : (board.projects.get(project)?.title ?? null) }),
+			...(outside.length === 0 ? {} : { outside }),
+		}
+	}
 	const read = (
 		given: {
 			readonly mentions?: boolean | undefined
@@ -564,11 +596,26 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			readonly code?: string | undefined
 			readonly automation?: string | undefined
 			readonly error?: string | undefined
+			readonly template?: string | undefined
 			readonly picture?: PictureAsked | undefined
 			readonly read?: DesignAsked | undefined
 		} & RowsWanted,
 		call: DoorCall,
 	) => {
+		if (given.template !== undefined) {
+			const found = board.issueTemplates.named(given.template)
+			const [one, ...more] = found
+			if (one === undefined) {
+				throw refusal("NotFound", "There's no such template. Search lists them.")
+			}
+			if (more.length > 0) {
+				throw refusal(
+					"BadInput",
+					`${found.length} templates are named ${given.template}. Name one by its id: ${found.map((template) => template.id).join(", ")}.`,
+				)
+			}
+			return { template: templateHitOf(one) }
+		}
 		if (given.table !== undefined) {
 			return { table: tables.read(given.table, given, call) }
 		}
@@ -815,6 +862,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		throw refusal("BadInput", `get takes ${GET_TAKES}: give one.`)
 	}
 	return {
+		templateHitOf,
 		summaryOf,
 		messagesWith,
 		shownOutside,
