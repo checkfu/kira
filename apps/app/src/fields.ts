@@ -196,7 +196,7 @@ export const toItem =
 				sla: sla?.label ?? null,
 			},
 			// said by a sub-issue that stands apart from its parent: whose it is
-			...(issue.parentNumber === null
+			...(issue.parentNumber === null || issue.parentNumber === undefined
 				? {}
 				: { under: `↳ parent ${issueKey(prefix, { number: issue.parentNumber })}` }),
 			cells: {

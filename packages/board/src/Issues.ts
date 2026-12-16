@@ -119,8 +119,8 @@ export const IssueListed = Schema.Struct({
 	/** How many sub-issues it has that aren't archived, and how many of those are done. */
 	subIssues: Schema.Int,
 	subIssuesDone: Schema.Int,
-	/** The number of its parent, for a row that stands apart from it; none from a board before this. */
-	parentNumber: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** The number of its parent, for a row that stands apart from it; left out by a board before this. */
+	parentNumber: Schema.optional(Schema.NullOr(Schema.Int)),
 })
 export type IssueListed = typeof IssueListed.Type
 

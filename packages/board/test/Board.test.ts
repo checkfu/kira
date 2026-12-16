@@ -1317,10 +1317,8 @@ describe("sub-issues", () => {
 		issues.file({ id: "top", title: "Top" }, ada(), "k1")
 		issues.file({ id: "sub", title: "Sub", parent: "top" }, ada(), "k2")
 		const listed = issues.list({}, { take: 10 }).entries
-		assert.deepStrictEqual(listed.map((issue) => [issue.id, issue.parentNumber]).sort(), [
-			["sub", 1],
-			["top", null],
-		])
+		const numberOf = (id: string) => listed.find((issue) => issue.id === id)?.parentNumber
+		assert.deepStrictEqual([numberOf("sub"), numberOf("top")], [1, null])
 	})
 
 	it("a sub-issue shows its top's project, which only the top can change", () => {
