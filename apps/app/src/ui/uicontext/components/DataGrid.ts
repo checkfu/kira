@@ -302,6 +302,11 @@ export const DataGridModel = /* @__PURE__ */ Schema.Struct({
 	anchor: Schema.NullOr(Schema.String),
 	/** a row the app sent the reader to before its row was laid out: asked again once it is */
 	wanted: Schema.NullOr(Schema.String),
+	/**
+	 * New row was pressed and its row is not here yet: what is typed meanwhile is held for the new
+	 * row's name (`text`), and Enter pressed meanwhile saves it (`entered`), as they would in its editor
+	 */
+	making: Schema.NullOr(Schema.Struct({ text: Schema.String, entered: Schema.Boolean })),
 	/** the cell being edited, or the cell a shortcut's picker is anchored on */
 	editing: Schema.NullOr(Opened),
 	/** a shortcut's picker: the field it changes and the rows it changes */
@@ -389,6 +394,13 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	SaidHalfTyped: {},
 	PressedEditorKey: { key: Schema.String, shift: Schema.Boolean },
 	BlurredEditor: {},
+	/** a key pressed on New row while the row it asked for is not here yet */
+	HeldKey: { key: Schema.String },
+	/** focus left New row: nothing more is held for its row */
+	LeftCreate: {},
+	/** the editor was asked to take focus: it may not be drawn yet (its row is not) */
+	CompletedEditorFocus: { found: Schema.Boolean, retry: Schema.Int },
+	CompletedEditorWait: { retry: Schema.Int },
 	RequestedCloseEditor: {},
 	PickedEditorOption: { value: Schema.String, checked: Schema.optional(Schema.Boolean) },
 	RequestedEditorQuery: { query: Schema.String },
@@ -878,6 +890,17 @@ const numeric = (property: Property) => valueKind(property) === "number"
 const Cell = /* @__PURE__ */ Html.ref("DataGrid.cell", "td")
 const Header = /* @__PURE__ */ Html.ref("DataGrid.header", "th")
 const Editor = /* @__PURE__ */ Html.ref("DataGrid.editor", "input")
+/** What asking for a row also changes: nothing is held for its name now, and the grid brings it into view. */
+type Reached = {
+	readonly making?: null
+	readonly scroll?: { target: { _tag: "Key"; key: string }; align: "nearest"; id: number }
+	readonly seq?: number
+}
+const CreateButton = /* @__PURE__ */ Html.ref("DataGrid.create", "button")
+
+/** Asks the editor for focus; a row that is not drawn yet has none, so it is asked again as the page paints. */
+const focusEditor = (retry = 0) =>
+	HtmlCommand.focus(Editor, ({ found }) => DataGridMessage.CompletedEditorFocus({ found, retry }))
 const cellRef = (item: string, key: string) => Cell.at(`${item}\u0001${key}`)
 
 const focusCell = (item: string, key: string, retry = 0) =>
@@ -2074,6 +2097,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 		...model,
 		nonce: makeRequestNonce(),
 		wanted: null,
+		making: null,
 		editing: null,
 		shortcut: null,
 		draft: "",
@@ -2097,6 +2121,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			selected: [],
 			anchor: null,
 			wanted: null,
+			making: null,
 			editing: null,
 			shortcut: null,
 			draft: "",
@@ -2390,7 +2415,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					}
 
 					/** starts editing a cell: the menu for choices, an input for the rest, a toggle for a checkbox */
-					const edit = (itemId: string, key: string, typed?: string) => {
+					const edit = (itemId: string, key: string, typed?: string, also: Reached = {}) => {
 						const item = layout.byId.get(itemId)
 						const property = propertyOf(props, key)
 						if (item === undefined || property === undefined || !editable(itemId, key)) {
@@ -2426,7 +2451,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								: opened
 						}
 						if (editor === "none") {
-							return $.evolve({ focus: { item: itemId, key } })
+							return $.evolve({ focus: { item: itemId, key }, ...also })
 						}
 						return $.evolve({
 							focus: { item: itemId, key },
@@ -2434,17 +2459,48 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							shortcut: null,
 							targets,
 							draft: typed ?? inputText(shownValue(model, props, item, key)),
-						}).run(HtmlCommand.focus(Editor, silent))
+							...also,
+						}).run(focusEditor())
 					}
 
-					/** goes to a row that is laid out: its first cell, and ready to type where the app asks for that */
+					/**
+					 * goes to a row that is laid out: its first cell, and ready to type where the app asks for
+					 * that, with what was typed since New row was pressed (and saved, if Enter was pressed)
+					 */
 					const askFor = (item: string) => {
 						const first = layout.cells[0]
-						return first === undefined
-							? $.model
-							: props.focusEdit === true && editable(item, first)
-								? edit(item, first)
-								: $.evolve({ focus: { item, key: first }, range: null }).run(focusCell(item, first))
+						if (first === undefined) {
+							return $.model
+						}
+						const held = model.making
+						// the row is brought into view, so a long grid draws it and its cell can take focus
+						const toRow = {
+							making: null,
+							scroll: {
+								target: { _tag: "Key" as const, key: rowKey(item) },
+								align: "nearest" as const,
+								id: model.seq,
+							},
+							seq: model.seq + 1,
+						}
+						if (props.focusEdit !== true || !editable(item, first)) {
+							return $.evolve({ focus: { item, key: first }, range: null, ...toRow }).run(
+								focusCell(item, first),
+							)
+						}
+						const property = propertyOf(props, first)
+						if (held !== null && held.entered && held.text !== "" && property !== undefined) {
+							// a name and Enter, both before the row was here: saved, as in its editor
+							return commit(item, first, parseInput(property, held.text), false)
+								.evolve({ focus: { item, key: first }, range: null, ...toRow })
+								.run(focusCell(item, first))
+						}
+						return edit(
+							item,
+							first,
+							held === null || held.text === "" ? undefined : held.text,
+							toRow,
+						)
 					}
 
 					/** a shortcut's key on a row: the field's picker on the focused row, for every target row */
@@ -3219,7 +3275,44 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						ClickedCreate: ({ group }) =>
 							props.create === undefined || props.readOnly !== undefined
 								? $.model
-								: $.emit(DataGridEvents.RequestedCreate(group === undefined ? {} : { group })),
+								: group === undefined
+									? // the row comes after a round trip: its name's keys are held, and focus stays here
+										$.evolve({ making: { text: "", entered: false } })
+											.emit(DataGridEvents.RequestedCreate({}))
+											.run(HtmlCommand.focus(CreateButton, silent))
+									: $.emit(DataGridEvents.RequestedCreate({ group })),
+						HeldKey: ({ key }) => {
+							const held = model.making
+							if (held === null) {
+								return $.model
+							}
+							return key === "Escape"
+								? $.evolve({ making: null })
+								: key === "Enter"
+									? $.evolve({ making: { ...held, entered: true } })
+									: held.entered
+										? $.model
+										: $.evolve({
+												making: {
+													...held,
+													text:
+														key === "Backspace"
+															? Array.from(held.text).slice(0, -1).join("")
+															: held.text + key,
+												},
+											})
+						},
+						LeftCreate: () => ($.model.making === null ? $.model : $.evolve({ making: null })),
+						CompletedEditorFocus: ({ found, retry }) =>
+							found || retry >= 3 || model.editing === null
+								? $.model
+								: $.run(
+										HtmlCommand.waitForPaint(() =>
+											DataGridMessage.CompletedEditorWait({ retry: retry + 1 }),
+										),
+									),
+						CompletedEditorWait: ({ retry }) =>
+							model.editing === null ? $.model : $.run(focusEditor(retry)),
 						ToggledGroup: ({ group }) => toggleGroup(group),
 						PastedText: ({ text }) => {
 							if (model.editing !== null || props.readOnly !== undefined) {
@@ -4248,82 +4341,89 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								CellMarks(h, state),
 							)
 						: inner
-				return h.td
-					.key(key)
-					.ref(cellRef(item.id, key))
-					.onMount(FocusAdded({ want: index === 0 && props.focusRecord === item.id }))
-					.attrs({
-						role: isTitle ? "rowheader" : "gridcell",
-						tabindex: isFocus && !editing ? "0" : "-1",
-						"aria-colindex": String(index + 2),
-						"aria-readonly": locked === undefined ? undefined : "true",
-						"aria-busy":
-							shown._tag === "Pending" || state?.status === "generating" ? "true" : undefined,
-						"aria-invalid": shown._tag === "Refused" || computedError ? "true" : undefined,
-						"aria-describedby": lockId,
-						title:
-							shown._tag === "Refused"
-								? shown.message
-								: computedError
-									? (property.error ?? state?.note)
-									: ((state?.changed === undefined
-											? undefined
-											: t(h, "table.changedByChanged", { changed: state.changed })) ??
-										state?.note ??
-										(state?.setBy === undefined
-											? undefined
-											: t(h, "table.setByLabel", { label: state.setBy.label }))),
-						...sx(
-							stylex.defaultMarker(),
-							((isFocus && lockNote !== undefined) || editNote !== undefined) &&
-								styles.anchor(lockAnchor),
-							styles.td,
-							isTitle && styles.frozenTitle,
-							isTitle && props.openable && styles.frozenTitleOpenable,
-							!isTitle && column.left !== undefined && styles.frozenField,
-							!isTitle && column.left !== undefined && styles.stickAt(column.left),
-							!isTitle && index === layout.frozen && styles.frozenEdge,
-							rangeRows.has(item.id) && rangeKeys.has(key) && styles.tdInRange,
-							editing && styles.tdEditing,
-							shown._tag === "Pending" && styles.tdPending,
-							shown._tag === "Refused" && styles.tdRefused,
-							state?.changed !== undefined && styles.tdChanged,
-							// a locked row (an archived one) is dim to its name; a title edited elsewhere is not
-							locked !== undefined &&
-								(!isTitle || item.locked !== undefined) &&
-								!isComputedKind(property.kind) &&
-								styles.tdLocked,
-						),
-					})
-					.on("focusin", DataGridMessage.FocusedCell({ item: item.id, key }))
-					.on("pointerdown", ({ shift, button }) =>
-						button === 0 ? DataGridMessage.PressedCell({ item: item.id, key, shift }) : undefined,
-					)
-					.on("pointerenter", () =>
-						model.selecting ? DataGridMessage.EnteredCell({ item: item.id, key }) : undefined,
-					)
-					.on("click", ({ shift }) => DataGridMessage.ClickedCell({ item: item.id, key, shift }))
-					.on("dblclick", DataGridMessage.DoubleClickedCell({ item: item.id, key }))
-					.children(
-						content,
-						lockId !== undefined &&
-							// the cell's description for a screen reader, and a tip under the cell while it has focus
-							h.span
-								.attrs({
-									id: lockId,
-									"aria-hidden": "true",
-									...sx(styles.lockTip, isFocus && styles.lockTipAnchor(lockAnchor)),
-								})
-								.children(lockNote),
-						editNote !== undefined &&
-							h.span
-								.attrs({
-									id: editNoteId,
-									role: "alert",
-									...sx(styles.lockTip, styles.editTip, styles.lockTipAnchor(lockAnchor)),
-								})
-								.children(editNote),
-					)
+				return (
+					h.td
+						.key(key)
+						.ref(cellRef(item.id, key))
+						// the grid's own ask for the row (`focusAsks`) puts focus where the app wants it, an editor or the cell
+						.onMount(
+							FocusAdded({
+								want: index === 0 && props.focusRecord === item.id && props.focusAsks === undefined,
+							}),
+						)
+						.attrs({
+							role: isTitle ? "rowheader" : "gridcell",
+							tabindex: isFocus && !editing ? "0" : "-1",
+							"aria-colindex": String(index + 2),
+							"aria-readonly": locked === undefined ? undefined : "true",
+							"aria-busy":
+								shown._tag === "Pending" || state?.status === "generating" ? "true" : undefined,
+							"aria-invalid": shown._tag === "Refused" || computedError ? "true" : undefined,
+							"aria-describedby": lockId,
+							title:
+								shown._tag === "Refused"
+									? shown.message
+									: computedError
+										? (property.error ?? state?.note)
+										: ((state?.changed === undefined
+												? undefined
+												: t(h, "table.changedByChanged", { changed: state.changed })) ??
+											state?.note ??
+											(state?.setBy === undefined
+												? undefined
+												: t(h, "table.setByLabel", { label: state.setBy.label }))),
+							...sx(
+								stylex.defaultMarker(),
+								((isFocus && lockNote !== undefined) || editNote !== undefined) &&
+									styles.anchor(lockAnchor),
+								styles.td,
+								isTitle && styles.frozenTitle,
+								isTitle && props.openable && styles.frozenTitleOpenable,
+								!isTitle && column.left !== undefined && styles.frozenField,
+								!isTitle && column.left !== undefined && styles.stickAt(column.left),
+								!isTitle && index === layout.frozen && styles.frozenEdge,
+								rangeRows.has(item.id) && rangeKeys.has(key) && styles.tdInRange,
+								editing && styles.tdEditing,
+								shown._tag === "Pending" && styles.tdPending,
+								shown._tag === "Refused" && styles.tdRefused,
+								state?.changed !== undefined && styles.tdChanged,
+								// a locked row (an archived one) is dim to its name; a title edited elsewhere is not
+								locked !== undefined &&
+									(!isTitle || item.locked !== undefined) &&
+									!isComputedKind(property.kind) &&
+									styles.tdLocked,
+							),
+						})
+						.on("focusin", DataGridMessage.FocusedCell({ item: item.id, key }))
+						.on("pointerdown", ({ shift, button }) =>
+							button === 0 ? DataGridMessage.PressedCell({ item: item.id, key, shift }) : undefined,
+						)
+						.on("pointerenter", () =>
+							model.selecting ? DataGridMessage.EnteredCell({ item: item.id, key }) : undefined,
+						)
+						.on("click", ({ shift }) => DataGridMessage.ClickedCell({ item: item.id, key, shift }))
+						.on("dblclick", DataGridMessage.DoubleClickedCell({ item: item.id, key }))
+						.children(
+							content,
+							lockId !== undefined &&
+								// the cell's description for a screen reader, and a tip under the cell while it has focus
+								h.span
+									.attrs({
+										id: lockId,
+										"aria-hidden": "true",
+										...sx(styles.lockTip, isFocus && styles.lockTipAnchor(lockAnchor)),
+									})
+									.children(lockNote),
+							editNote !== undefined &&
+								h.span
+									.attrs({
+										id: editNoteId,
+										role: "alert",
+										...sx(styles.lockTip, styles.editTip, styles.lockTipAnchor(lockAnchor)),
+									})
+									.children(editNote),
+						)
+				)
 			}
 
 			const root = h.div
@@ -4681,11 +4781,29 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 												})
 												.children(
 													h.button
+														.ref(CreateButton)
 														.attrs({
 															type: "button",
 															...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })),
 														})
 														.on("click", DataGridMessage.ClickedCreate({}))
+														// until its row is here, what is typed is that row's name, not a page's shortcut
+														.on(
+															"keydown",
+															({ key, ctrl, meta, alt }) =>
+																model.making !== null &&
+																!ctrl &&
+																!meta &&
+																!alt &&
+																(key.length === 1 ||
+																	key === "Enter" ||
+																	key === "Backspace" ||
+																	key === "Escape")
+																	? DataGridMessage.HeldKey({ key })
+																	: undefined,
+															{ preventDefault: true },
+														)
+														.on("blur", DataGridMessage.LeftCreate())
 														// the plus is the kit's plus icon, as every "New x" button draws it, and decoration:
 														// the name is the label
 														.children(

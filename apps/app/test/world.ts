@@ -97,6 +97,8 @@ export const world = (
 	docCreates: Effect.Effect<void> | null = null,
 	/** What a write of a table's cells waits for before the board takes it, as `designEdits`: a test writes again meanwhile. */
 	cellWrites: Effect.Effect<void> | null = null,
+	/** What a new row waits for before the board makes it, as `designEdits`: a test types meanwhile. */
+	rowAdds: Effect.Effect<void> | null = null,
 ) => {
 	const sql = memory()
 	const board = makeBoard(sql)
@@ -205,6 +207,10 @@ export const world = (
 						...(cellWrites !== null && {
 							RowCells: (...args: Parameters<typeof answers.RowCells>) =>
 								Effect.andThen(cellWrites, answers.RowCells(...args)),
+						}),
+						...(rowAdds !== null && {
+							RowAdd: (...args: Parameters<typeof answers.RowAdd>) =>
+								Effect.andThen(rowAdds, answers.RowAdd(...args)),
 						}),
 						...(docCreates !== null && {
 							DocCreate: (...args: Parameters<typeof answers.DocCreate>) =>
