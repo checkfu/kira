@@ -67,6 +67,8 @@ For that, set these in GitHub Actions (see [`.env.example`](.env.example)):
 
 Add emails or `@domain`s to `KIRA_ALLOW` (comma-separated), redeploy, and invite people in **Settings → Members**. Invites last 7 days. All members share equal permissions.
 
+Set `KIRA_ACCESS_TEAM` to your Cloudflare Access team address (`https://<team>.cloudflareaccess.com`, nothing after it) and sign-ins count only from that team; without it, a sign-in counts when it was made for this deployment's own application.
+
 Members and bots see everything except DMs and private channels, which stay private to participants and their connected apps. The Cloudflare account owner has full access.
 
 ## Inbox
@@ -125,6 +127,10 @@ External services call `<door URL>`, not `app`.
 
 - **GitHub:** Set `GITHUB_WEBHOOK_SECRET`, redeploy, and add a JSON webhook at `<door URL>/api/code/github` for Pull requests, Pull request reviews, Pull request review comments, Issue comments, and Check runs. PRs with `Fixes KIR-12` move issues automatically.
 - **Automations:** Copy the webhook URL shown when you create an automation.
+
+### Import
+
+Set `TRACKER_API_URL` to the https GraphQL address an import reads from. Each import brings its own key and keeps it only while it runs.
 
 ### Email to an automation
 
