@@ -51,27 +51,28 @@ const opaque = (text: string): boolean =>
 		text,
 	)
 
+/** The cloud environment a line's value holds; none where it holds none or one that cannot be read. */
+const cloudIn = (value: ActivityLine["was"]) => {
+	const found = typeof value === "string" ? cloudOf(value) : ({ _tag: "None" } as const)
+	return found._tag === "Set" ? found.stored.cloud : undefined
+}
+
 /** What a project's cloud environment became, in words: what was added or taken away, and what was set. */
 const cloudSaid = (was: ActivityLine["was"], now: ActivityLine["now"]): Said => {
-	const read = (value: ActivityLine["was"]) => {
-		const found = typeof value === "string" ? cloudOf(value) : ({ _tag: "None" } as const)
-		return found._tag === "Set" ? found.stored.cloud : undefined
-	}
-	const after = read(now)
+	const after = cloudIn(now)
 	if (after === undefined) {
 		return [now === null ? "removed the cloud environment" : "changed the cloud environment"]
 	}
-	const before = read(was) ?? NO_CLOUD
+	const before = cloudIn(was) ?? NO_CLOUD
 	const parts: Array<Said> = []
-	const names = (list: ReadonlyArray<string>) => factsListed(list)
 	for (const manager of ["apt", "npm", "pip"] as const) {
 		const added = after[manager].filter((one) => !before[manager].includes(one))
 		const removed = before[manager].filter((one) => !after[manager].includes(one))
 		if (added.length > 0) {
-			parts.push(["added ", ...names(added)])
+			parts.push(["added ", ...factsListed(added)])
 		}
 		if (removed.length > 0) {
-			parts.push(["removed ", ...names(removed)])
+			parts.push(["removed ", ...factsListed(removed)])
 		}
 	}
 	if (after.size !== before.size) {
