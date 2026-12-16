@@ -315,7 +315,7 @@ describe("what is said of a session's changes", () => {
 	})
 
 	it("keeps an older session's finding on no shown line with its file", async () => {
-		const { board, layers, sql } = page(MARKED, () => Effect.succeed(THREE), BEA)
+		const { layers, sql } = page(MARKED, () => Effect.succeed(THREE), BEA)
 		sql.run(
 			`INSERT INTO code_comments (id, session, path, side, from_line, to_line, quoted, cut, text, by, review, created_at, updated_at)
 			VALUES ('comment_file', 'code_one', 'src/login.ts', 'after', 0, 0, '', 0, 'Line 40: No newline', 'reviewer', 'code_review_r', 6, 6)`,
