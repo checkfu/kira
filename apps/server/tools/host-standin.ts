@@ -18,6 +18,7 @@ import * as Schema from "effect/Schema"
 import { Buffer } from "node:buffer"
 import http from "node:http"
 import process from "node:process"
+import { APP_PATH, standinApp } from "./standin-app.ts"
 import { play, resolve } from "./standin-runs.ts"
 import type { Run } from "./standin-runs.ts"
 import newest from "../test/fixtures/openapi-bce2a9f6.json" with { type: "json" }
@@ -904,7 +905,10 @@ const automationJson = (held: {
 	upcoming_runs_at: [],
 })
 
-/** Two apps a server may be connected to: one signs in with an account, one takes a key. */
+/**
+ * Three apps a server may be connected to: two sign in with an account (the third, "standin", at the
+ * stand-in app's own pages: see standin-app.ts), one takes a key.
+ */
 const CATALOG: ReadonlyArray<{ readonly [key: string]: Json }> = [
 	{
 		id: "notes",
@@ -918,6 +922,27 @@ const CATALOG: ReadonlyArray<{ readonly [key: string]: Json }> = [
 			url: "https://mcp.notes.example/mcp",
 			authentication: [
 				{ kind: "oauth", label: "Sign in with Notes", permissions: "Read and write your notes" },
+			],
+			registration: "dynamic",
+			status: "active",
+		},
+	},
+	{
+		id: "standin",
+		type: "catalog_entry",
+		name: "Stand-in app",
+		domain: "localhost",
+		kinds: ["mcp"],
+		tier: "curated",
+		categories: ["testing"],
+		mcp: {
+			url: `http://localhost:${PORT}${APP_PATH}/mcp`,
+			authentication: [
+				{
+					kind: "oauth",
+					label: "Sign in with the stand-in",
+					permissions: "Read and write its notes",
+				},
 			],
 			registration: "dynamic",
 			status: "active",
@@ -977,6 +1002,10 @@ export const startStandin = (port: number): Promise<http.Server> =>
 					// not JSON (a file upload): nothing of it is read
 				}
 				const method = req.method ?? "GET"
+				// the stand-in app that signs people in, beside the agent service's own calls
+				if (standinApp(method, url, `http://${req.headers.host ?? "localhost"}`, res)) {
+					return
+				}
 				let reply: Reply | "streamed"
 				try {
 					reply = await route(method, url, body, res)
