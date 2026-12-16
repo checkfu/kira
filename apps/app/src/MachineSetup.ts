@@ -496,7 +496,6 @@ export const MachineSetup = Html.component({
 																	.children("Remove"),
 														)
 													: tool.installed &&
-															tool.tool !== "other" &&
 															press("Change", `Change the model of ${name}`)
 																.on(
 																	"click",

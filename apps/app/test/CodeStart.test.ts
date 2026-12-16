@@ -90,7 +90,7 @@ const memory = (): Sql => {
 }
 
 /** Starting "Tidy up" on the studio machine, on one of its tools. */
-const starts = (harness: "claude-code" | "codex") =>
+const starts = (harness: "claude-code" | "codex" | "other") =>
 	StartCode.make({
 		prompt: "Tidy up",
 		project: null,

@@ -277,7 +277,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 			Effect.gen(function* () {
 				if (tool === "other") {
 					// the one its owner set here: none until they do
-					const command = yield* options.arranging?.commandOf ?? Effect.null
+					const command = yield* options.arranging?.commandOf ?? Effect.succeed(null)
 					return command === null ? undefined : otherArgv(command)
 				}
 				const argv = commands.get(tool)

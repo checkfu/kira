@@ -201,7 +201,7 @@ const setUp = (
 							arranging: {
 								folderOf: (project: string) => Effect.succeed(folders[project]),
 								modelOf: () => Effect.undefined,
-								commandOf: Effect.null,
+								commandOf: Effect.succeed(null),
 								arrange: () => Effect.succeed({ _tag: "Refused", why: "not_kept" } as const),
 							},
 						}),
