@@ -75,6 +75,14 @@ Hosted coding sessions and built-in bots run on [Checkfu](https://github.com/che
 
 For built-in bots under `bun run dev`, also set `KIRA_DOOR_URL` to a tunnel pointing at your local door (see [`.env.example`](.env.example)).
 
+To look at bots and hosted sessions on a local stage with no agent service, run the stand-in (for dev only, never deployed; its replies are read against `@checkfu/sdk`'s contract by `apps/server/test/HostStandin.test.ts`):
+
+```sh
+bun apps/server/tools/host-standin.ts 4390                      # scripted replies on :4390
+CHECKFU_URL=http://localhost:4390 CHECKFU_API_KEY=any KIRA_DOOR_URL=https://door.standin.example bun run dev
+# a message with "ask:" in it is held for a yes; "long:" streams a long reply; anything else is answered in a line
+```
+
 ### Local machines
 
 Run Claude Code or Codex on your own machine or container using your local logins (no API keys in Kira). Copy the setup commands from **Code → Machines**, or run them yourself:

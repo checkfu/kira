@@ -122,7 +122,7 @@ export const GroupRound = Html.component({
 					}
 		const { events, preview, lost } = heardIn(h.queries.feed)
 		const turns = withAnswers(
-			turnsOf(events, preview),
+			turnsOf(events, preview, undefined, "its person"),
 			events,
 			Option.getOrElse(AsyncResult.value(h.queries.approvals), () => []),
 		)

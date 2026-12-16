@@ -104,7 +104,7 @@ export const GroupCards = Html.component({
 				name,
 				files: h.queries.files,
 				over: false,
-				asked: turnsOf(events, preview).at(-1)?.state === "asked",
+				asked: turnsOf(events, preview, undefined, "its person").at(-1)?.state === "asked",
 				onTold: (text) => CardsMessage.ToldAnswer({ text }),
 			}),
 			model.error !== null &&
