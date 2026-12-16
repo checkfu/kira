@@ -171,12 +171,81 @@ describe("the Body engine, on generated op sequences", () => {
 					op.kind === undefined
 				) {
 					const seen = body.log.some((each) => each.op.id === op.id)
-					const expected = seen ? "nothing" : item[op.slot] === op.before ? "applied" : "Changed"
+					// an item that is deleted takes no strict word, but its deletion can be taken back
+					const clash =
+						item[op.slot] !== op.before || (item.deleted !== "" && op.slot !== "deleted")
+					const expected = seen ? "nothing" : clash ? "Changed" : "applied"
 					assert.strictEqual(result.outcome, expected, `seed ${seed}`)
 				}
 				body = result.body
 			}
 		}
+	})
+
+	it("a strict op on an item that is deleted is a clash, whichever part it names, but not an undo of its deletion", () => {
+		for (const seed of SEEDS) {
+			let body = empty
+			for (const op of sequence(seed)) {
+				const item = body.items.get(op.item)
+				const result = apply(body, op)
+				const fresh = !body.log.some((each) => each.op.id === op.id)
+				if (
+					fresh &&
+					op.action === "set" &&
+					op.strict === true &&
+					op.kind === undefined &&
+					item !== undefined &&
+					item.deleted !== "" &&
+					op.slot !== "deleted"
+				) {
+					assert.strictEqual(result.outcome, "Changed", `seed ${seed}`)
+					assert.strictEqual(result.body, body, `seed ${seed}`)
+				}
+				body = result.body
+			}
+		}
+	})
+
+	it("their words typed into an item someone else deleted are not taken as saved", () => {
+		const made = applyAll(empty, [
+			add("a1", "m"),
+			{ id: "a2", item: "a", action: "set", slot: "content", before: "", after: "one" },
+			{ id: "a3", item: "a", action: "set", slot: "deleted", before: "", after: "1" },
+		]).body
+		const typed = apply(made, {
+			id: "a4",
+			item: "a",
+			action: "set",
+			slot: "content",
+			before: "one",
+			after: "two",
+			strict: true,
+		})
+		assert.strictEqual(typed.outcome, "Changed")
+		assert.strictEqual(typed.body.items.get("a")?.content, "one")
+		// undoing the deletion is still taken, and then words can be written again
+		const back = apply(made, {
+			id: "a5",
+			item: "a",
+			action: "set",
+			slot: "deleted",
+			before: "1",
+			after: "",
+			strict: true,
+		})
+		assert.strictEqual(back.outcome, "applied")
+		// a write that is not strict is still the last writer's, as before
+		assert.strictEqual(
+			apply(made, {
+				id: "a6",
+				item: "a",
+				action: "set",
+				slot: "content",
+				before: "one",
+				after: "two",
+			}).outcome,
+			"applied",
+		)
 	})
 
 	it("RevertRestoresExactly: undoing an op shows what was shown before it", () => {
@@ -187,8 +256,14 @@ describe("the Body engine, on generated op sequences", () => {
 				const result = apply(body, op)
 				if (result.outcome === "applied") {
 					const undone = applyAll(result.body, revert(result.body, op.id, makeId))
+					// words written into an item that is deleted are hidden, and an undo of them is a clash
+					// (nothing shown differs): only so is an undo ever not taken
+					const hidden =
+						op.action === "set" &&
+						op.slot !== "deleted" &&
+						result.body.items.get(op.item)?.deleted !== ""
 					assert.isTrue(
-						undone.outcomes.every((outcome) => outcome === "applied"),
+						undone.outcomes.every((outcome) => outcome === "applied" || hidden),
 						`seed ${seed}`,
 					)
 					assert.deepStrictEqual(snapshot(undone.body), snapshot(body), `seed ${seed}`)
