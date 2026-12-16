@@ -66,6 +66,61 @@ describe("Enter at the end of a toggle", () => {
 	})
 })
 
+describe("Enter in a callout or a quote", () => {
+	const written = (type: "callout" | "quote", text: string): Edit => {
+		const blocks: ReadonlyArray<Block> = [{ id: "a", type, content: [{ text }] }]
+		return { blocks, caret: { block: "a", offset: text.length } }
+	}
+	const textOf = (block: Block | undefined) =>
+		(block?.content ?? []).map((inline) => inline.text).join("")
+
+	for (const type of ["callout", "quote"] as const) {
+		it(`makes a new line in the ${type}, which stays one block`, () => {
+			const start = written(type, "Ship it")
+			const next = pressEnter(start.blocks, at(start), ids())
+			assert.deepStrictEqual(
+				next.blocks.map((block) => [block.type, textOf(block)]),
+				[[type, "Ship it\n"]],
+			)
+			assert.deepStrictEqual(next.caret, { block: "a", offset: 8 })
+		})
+
+		it(`breaks the ${type}'s line where the caret is, in the middle of it too`, () => {
+			const start = written(type, "Ship it")
+			const next = pressEnter(
+				start.blocks,
+				{ anchor: { block: "a", offset: 4 }, focus: { block: "a", offset: 4 } },
+				ids(),
+			)
+			assert.strictEqual(textOf(next.blocks[0]), "Ship\n it")
+			assert.deepStrictEqual(next.caret, { block: "a", offset: 5 })
+		})
+
+		it(`leaves the ${type} from an empty last line, which is not kept`, () => {
+			const first = pressEnter(written(type, "Ship it").blocks, at(written(type, "Ship it")), ids())
+			const out = pressEnter(first.blocks, at(first), ids())
+			assert.deepStrictEqual(
+				out.blocks.map((block) => [block.type, textOf(block)]),
+				[
+					[type, "Ship it"],
+					["paragraph", ""],
+				],
+			)
+			assert.strictEqual(out.caret.block, out.blocks[1]?.id)
+			assert.strictEqual(out.caret.offset, 0)
+		})
+
+		it(`turns an empty ${type} into text, as an empty line of any block does`, () => {
+			const start = written(type, "")
+			const next = pressEnter(start.blocks, at(start), ids())
+			assert.deepStrictEqual(
+				next.blocks.map((block) => block.type),
+				["paragraph"],
+			)
+		})
+	}
+})
+
 describe("Enter right after a rule's dashes", () => {
 	const ruled = typed("---")
 

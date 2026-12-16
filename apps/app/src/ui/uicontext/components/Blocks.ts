@@ -755,9 +755,10 @@ const continued = (type: BlockType): BlockType =>
 		: "paragraph"
 
 /**
- * Enter. Splits the block at the caret; lists continue, headings and quotes end. An empty list item
+ * Enter. Splits the block at the caret; lists continue, headings end. An empty list item
  * steps out (outdents, then becomes text). In code, Enter is a new line, and
- * Enter after two empty lines at the end leaves the code.
+ * Enter after two empty lines at the end leaves the code. In a callout or a quote it is a new line
+ * too, and Enter on an empty last line leaves it.
  */
 export const pressEnter = (
 	blocks: ReadonlyArray<Block>,
@@ -834,6 +835,27 @@ export const pressEnter = (
 			blocks: replaceAt(cleared.blocks, index, 1, { ...block, indent: indentOf(block) - 1 }),
 			caret: { block: block.id, offset: 0 },
 		}
+	}
+	if (block.type === "callout" || block.type === "quote") {
+		// Enter writes a new line in the callout or quote; from an empty last line it leaves
+		const text = offsetText(block.content)
+		if (isCollapsed(range) && offset === length && text.endsWith("\n")) {
+			const next = inColumnOf(block, paragraph(makeId()))
+			return {
+				blocks: replaceAt(
+					cleared.blocks,
+					index,
+					1,
+					withContent(block, slice(block.content, 0, length - 1)),
+					{
+						...next,
+						...(block.indent === undefined ? {} : { indent: block.indent }),
+					},
+				),
+				caret: { block: next.id, offset: 0 },
+			}
+		}
+		return insertText(cleared.blocks, { anchor: cleared.caret, focus: cleared.caret }, "\n")
 	}
 	const type = continued(block.type)
 	const fresh = (content: ReadonlyArray<Inline>): Block =>
