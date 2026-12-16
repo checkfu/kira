@@ -1388,7 +1388,7 @@ export const CodeSessionPage = Html.component({
 		const { events } = told
 		const turns = keptTurns(
 			events,
-			turnsOf(events, told.preview, root, "its person", ended).map((turn, index) =>
+			turnsOf(events, told.preview, root, "a coding session", ended).map((turn, index) =>
 				// the first turn is what it was asked, as the session keeps it: never found by cutting
 				// the message the host was sent, which begins with the project's brief and may hold a
 				// rule of the person's own. Without what Kira told it of an
