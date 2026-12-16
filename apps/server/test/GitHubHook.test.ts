@@ -4,15 +4,45 @@ import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as ConfigProvider from "effect/ConfigProvider"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import { createHmac } from "node:crypto"
 import { DatabaseSync } from "node:sqlite"
-import { GITHUB_HOOK_PATH, HOOK_BODY_MOST, makeGitHubHook } from "../src/GitHubHook.ts"
+import { GITHUB_HOOK_PATH, HOOK_BODY_MOST, hookSecret, makeGitHubHook } from "../src/GitHubHook.ts"
 
 // The code host's webhook: signed with the workspace's secret over its bytes as
 // they came, or nothing in it is read.
+
+/** Reads the workspace's secret from exactly what was given: no snapshot of this process's
+ * environment stands in for it. */
+const readSecret = async (secret: string | undefined) => {
+	const given = Effect.provideService(
+		hookSecret,
+		ConfigProvider.ConfigProvider,
+		ConfigProvider.fromEnvRecord(secret === undefined ? {} : { GITHUB_WEBHOOK_SECRET: secret }),
+	)
+	try {
+		return Option.getOrUndefined(await Effect.runPromise(given))
+	} catch (error) {
+		return error
+	}
+}
+describe("the workspace's webhook secret", () => {
+	it("holds none when none was given", async () => {
+		assert.strictEqual(await readSecret(undefined), undefined)
+	})
+
+	it("stops the workspace when the one given is too short to hold a guess off", async () => {
+		const stopped = (await readSecret("it is a secret")) as Error
+		assert.match(String(stopped), /shorter than 24 characters/u)
+	})
+
+	it("holds one long enough whole", async () => {
+		assert.notStrictEqual(await readSecret("a".repeat(24)), undefined)
+	})
+})
 
 const ADA = "ada@example.com"
 const SECRET = "it is a secret"

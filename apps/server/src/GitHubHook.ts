@@ -28,10 +28,25 @@ export { GITHUB_HOOK_PATH }
 /** The most a delivery may weigh: the door turns away a heavier one before it gets here. */
 export const HOOK_BODY_MOST = GITHUB_HOOK_MOST
 
-/** The workspace's webhook secret, when it was given one. */
-export const hookSecret = Effect.map(
+/** The least a webhook secret may hold: a shorter one falls to a guess of one delivery's words and signature. */
+export const HOOK_SECRET_LEAST = 24
+
+/** The workspace's webhook secret, when it was given one. A set but shorter one stops the
+ * workspace: every delivery's words are checked against it, and one a guess can meet is worse
+ * than none, which says so where the webhook is set up. */
+export const hookSecret = Effect.flatMap(
 	Config.option(Config.Redacted("GITHUB_WEBHOOK_SECRET")),
-	Option.filter((value) => Redacted.value(value).trim() !== ""),
+	(kept) => {
+		const words = Option.map(kept, (value) => Redacted.value(value).trim())
+		if (Option.isSome(words) && words.value !== "" && words.value.length < HOOK_SECRET_LEAST) {
+			return Effect.die(
+				new Error(
+					`GITHUB_WEBHOOK_SECRET is shorter than ${HOOK_SECRET_LEAST} characters: set a longer one, or none, which listens for nothing.`,
+				),
+			)
+		}
+		return Effect.succeed(Option.filter(kept, (value) => Redacted.value(value).trim() !== ""))
+	},
 )
 
 /** The parts of a pull_request delivery Kira reads. */
