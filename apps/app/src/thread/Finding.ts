@@ -15,6 +15,8 @@ export const SHOWINGS: ReadonlyArray<{ readonly value: Showing; readonly label: 
 interface Said {
 	readonly id: string
 	readonly parent: string | null
+	/** a reply in a channel that was sent to the channel too: among its messages */
+	readonly alsoInChannel?: boolean
 	readonly body: string
 	readonly archived: boolean
 	readonly resolved: boolean
@@ -33,7 +35,7 @@ export const threadsShown = <M extends Said>(
 		(message.spot?.quote.toLowerCase().includes(sought) ?? false)
 	return messages.filter(
 		(first) =>
-			first.parent === null &&
+			(first.parent === null || first.alsoInChannel === true) &&
 			(showing === "all" || first.resolved === (showing === "resolved")) &&
 			(sought === "" ||
 				says(first) ||

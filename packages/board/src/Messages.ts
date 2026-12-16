@@ -88,6 +88,8 @@ export const Message = Schema.Struct({
 	source: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** Held for a mirrored message not seen yet: no words, from nobody yet. */
 	placeholder: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** A reply in a channel that was also sent to the channel: among its messages, as well as in its thread. Left out when not. */
+	alsoInChannel: Schema.optional(Schema.Boolean),
 })
 export type Message = typeof Message.Type
 
@@ -149,6 +151,8 @@ export const NewMessage = Schema.Struct({
 	files: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(10))),
 	/** The words a doc's comment is about: only on a doc, and only on a thread's first message. */
 	spot: Schema.optional(Spot),
+	/** A reply in a channel, sent to the channel as well as to its thread. */
+	alsoInChannel: Schema.optional(Schema.Boolean),
 })
 export type NewMessage = typeof NewMessage.Type
 
@@ -188,11 +192,12 @@ const AS_STORED = {
 	spotX: Schema.NullOr(Schema.Finite),
 	spotY: Schema.NullOr(Schema.Finite),
 	placeholder: Flag,
+	inChannel: Flag,
 }
 const MessageRow = Schema.Struct({ ...Message.fields, ...AS_STORED })
 const FoundRow = Schema.Struct({ ...MessageFound.fields, ...AS_STORED, homeArchived: Flag })
 const COLUMNS =
-	"id, home_type AS homeType, home, parent, author, by, body, archived, resolved, spot_quote AS spot, spot_at AS spotAt, spot_item AS spotItem, spot_page AS spotPage, spot_x AS spotX, spot_y AS spotY, created_at AS createdAt, updated_at AS updatedAt, source, placeholder, " +
+	"id, home_type AS homeType, home, parent, author, by, body, archived, resolved, spot_quote AS spot, spot_at AS spotAt, spot_item AS spotItem, spot_page AS spotPage, spot_x AS spotX, spot_y AS spotY, created_at AS createdAt, updated_at AS updatedAt, source, placeholder, in_channel AS inChannel, " +
 	"COALESCE(mirror_edited_at, (SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body')) AS editedAt"
 /** Messages that are not retracted, each with its home's title, and whether that home is archived. */
 const FOUND = `SELECT messages.id, messages.home_type AS homeType, messages.home, messages.parent,
@@ -201,7 +206,7 @@ const FOUND = `SELECT messages.id, messages.home_type AS homeType, messages.home
 					messages.spot_page AS spotPage, messages.spot_x AS spotX, messages.spot_y AS spotY,
 					messages.created_at AS createdAt, messages.updated_at AS updatedAt,
 					COALESCE(messages.mirror_edited_at, (SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body')) AS editedAt,
-					messages.source, messages.placeholder,
+					messages.source, messages.placeholder, messages.in_channel AS inChannel,
 					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title) AS homeTitle, issues.number AS homeNumber,
 					COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, 0) AS homeArchived
 				FROM messages
@@ -217,6 +222,7 @@ const HOME_STANDS = "AND homeArchived = 0"
 
 /** A row as the message it is. */
 const shaped = <R extends typeof MessageRow.Type>({
+	inChannel,
 	spotAt,
 	spotItem,
 	spotPage,
@@ -228,6 +234,7 @@ const shaped = <R extends typeof MessageRow.Type>({
 	archived: row.archived === 1,
 	resolved: row.resolved === 1,
 	placeholder: row.placeholder === 1,
+	...(inChannel === 1 ? { alsoInChannel: true } : {}),
 	spot:
 		row.spot === null
 			? null
@@ -479,10 +486,16 @@ export const makeMessages = (sql: Sql, records: Records) => {
 							"This channel is mirrored from outside: only its bridge posts here. Reply in a thread.",
 						)
 					}
+					if (
+						message.alsoInChannel === true &&
+						(parent === null || message.homeType !== "channel")
+					) {
+						throw refusal("BadInput", "Only a reply in a channel is sent to the channel as well.")
+					}
 					const author = personFor(actor)
 					sql.run(
-						`INSERT INTO messages (id, home_type, home, parent, author, by, body, spot_quote, spot_at, spot_item, spot_page, spot_x, spot_y, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO messages (id, home_type, home, parent, author, by, body, spot_quote, spot_at, spot_item, spot_page, spot_x, spot_y, in_channel, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						message.id,
 						message.homeType,
 						message.home,
@@ -496,6 +509,7 @@ export const makeMessages = (sql: Sql, records: Records) => {
 						spot?.place?.page ?? null,
 						spot?.place?.x ?? null,
 						spot?.place?.y ?? null,
+						message.alsoInChannel === true ? 1 : 0,
 						actor.at,
 						actor.at,
 					)
@@ -673,7 +687,7 @@ export const makeMessages = (sql: Sql, records: Records) => {
 				sql,
 				MessageRow,
 				`SELECT ${COLUMNS} FROM messages
-				WHERE home_type = 'channel' AND home = ? AND parent IS NULL
+				WHERE home_type = 'channel' AND home = ? AND (parent IS NULL OR in_channel = 1)
 					AND (created_at, id) ${way === "older" ? "<" : ">="} (?, ?)
 				ORDER BY ${way === "older" ? "created_at DESC, id DESC" : "created_at, id"}
 				LIMIT ${MESSAGES_A_PAGE + 1}`,

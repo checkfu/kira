@@ -71,6 +71,7 @@ import {
 } from "./ui/uicontext/components/ConversationViewport.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
+import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { accepted, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import type { Outcome } from "./ui/uicontext/components/domain/Outcome.ts"
@@ -195,6 +196,18 @@ const styles = stylex.create({
 	},
 	dayRule: { flexGrow: 1, blockSize: 1, backgroundColor: color.line },
 	dayName: { flexShrink: 0 },
+	// over a channel message that is a reply sent to the channel too: what it answers
+	repliedTo: {
+		alignSelf: "flex-start",
+		fontSize: font.meta,
+		color: color.accent,
+		backgroundColor: "transparent",
+		borderWidth: 0,
+		padding: 0,
+		cursor: "pointer",
+	},
+	// under a reply in its thread that went to the channel too
+	alsoNote: { fontSize: font.meta, color: color.muted, paddingInline: 12 },
 	// the line over what is new to the reader: the day line's shape, in the colour that calls
 	newLine: { color: color.danger },
 	newRule: { backgroundColor: color.danger },
@@ -633,6 +646,8 @@ const ThreadPanelShown = Html.component({
 		sends: Schema.Int,
 		/** the same for the replies sent to a channel's open thread: that thread follows, not the channel */
 		replies: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+		/** the open thread's reply box is ticked to send to the channel too: for the next reply */
+		also: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** how many times a press in the message list gave the caret back to the box */
 		refocused: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 		/** what is being named in one of the boxes here: which box, and the letters after its mark */
@@ -729,6 +744,7 @@ const ThreadPanelShown = Html.component({
 		sought: "",
 		sends: 0,
 		replies: 0,
+		also: false,
 		refocused: 0,
 		viewing: CLOSED,
 		naming: null,
@@ -826,6 +842,10 @@ const ThreadPanelShown = Html.component({
 									home: $.props.home,
 									body: words.trim(),
 									parent,
+									// a reply in a channel's thread, with its box ticked, goes to the channel too
+									...(parent !== null && $.props.homeType === "channel" && $.model.also
+										? { alsoInChannel: true }
+										: {}),
 									// a new comment is about the words chosen; a reply is about its thread
 									...(parent === null && $.props.spot !== undefined && $.props.spot !== null
 										? { spot: $.props.spot }
@@ -855,6 +875,8 @@ const ThreadPanelShown = Html.component({
 					// in a channel the open thread stays open beside it; elsewhere the reply is done
 					replyTo: $.props.homeType === "channel" ? $.model.replyTo : null,
 					held: [],
+					// ticked for one reply: the next goes to its thread alone
+					also: false,
 					sends: (sends) => (inThread ? sends : sends + 1),
 					replies: (replies) => (inThread ? replies + 1 : replies),
 				}).emit(ThreadEvents.Posted())
@@ -880,6 +902,7 @@ const ThreadPanelShown = Html.component({
 						to: resolved,
 					}).pipe(edited),
 				),
+			ToggledAlso: ({ on }) => $.evolve({ also: on }),
 			ToggledResolved: () =>
 				$.evolve({ showing: (showing) => (showing === "open" ? "all" : "open") }),
 			PickedShowing: ({ showing }) => $.evolve({ showing }),
@@ -1436,7 +1459,8 @@ const ThreadPanelShown = Html.component({
 				!first.archived &&
 				before.outside !== true &&
 				first.outside !== true &&
-				(before.replies ?? null) === null
+				(before.replies ?? null) === null &&
+				first.parent === null
 			return [
 				newDay &&
 					h.div
@@ -1465,6 +1489,13 @@ const ThreadPanelShown = Html.component({
 							h.span.attrs(sx(styles.dayName)).children("New"),
 							h.span.attrs(sx(styles.dayRule, styles.newRule)),
 						),
+				// a reply sent to the channel too says what it answers, and opens that thread
+				first.parent !== null &&
+					h.button
+						.key(`replied:${first.id}`)
+						.attrs({ type: "button", ...sx(styles.repliedTo) })
+						.on("click", ThreadMessage.ClickedReply({ id: first.parent }))
+						.children("Replied to a thread"),
 				messageView(
 					h,
 					first,
@@ -1551,13 +1582,28 @@ const ThreadPanelShown = Html.component({
 									h.div
 										.attrs(sx(styles.paneCount))
 										.children(`${replyCount} ${replyCount === 1 ? "reply" : "replies"}`),
-								...repliesTo(replyingTo.id).map((reply) =>
+								...repliesTo(replyingTo.id).flatMap((reply) => [
 									messageView(h, reply, shown, false, false),
-								),
+									reply.alsoInChannel === true &&
+										h.p
+											.key(`also:${reply.id}`)
+											.attrs(sx(styles.alsoNote))
+											.children("Also sent to the channel"),
+								]),
 							),
 						},
 					}),
-					!h.props.archived && h.div.attrs(sx(styles.paneDock)).children(composer("reply")),
+					!h.props.archived &&
+						h.div.attrs(sx(styles.paneDock)).children(
+							chat &&
+								Checkbox(h, {
+									key: "also-in-channel",
+									checked: model.also,
+									label: "Also send to the channel",
+									onToggle: (on) => ThreadMessage.ToggledAlso({ on }),
+								}),
+							composer("reply"),
+						),
 				)
 		// a posted picture, looked at over the page: one viewer for the whole thread
 		const viewing = model.viewing

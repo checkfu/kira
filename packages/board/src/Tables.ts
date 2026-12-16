@@ -2747,4 +2747,11 @@ ALTER TABLE code_sessions ADD COLUMN failure_words TEXT;
 	`
 ALTER TABLE design_pages ADD COLUMN ruler_guides TEXT;
 `,
+	// a reply in a channel sent to the channel as well (Messages.ts alsoInChannel): the channel's pages
+	// hold its own messages and these
+	`
+ALTER TABLE messages ADD COLUMN in_channel INTEGER NOT NULL DEFAULT 0;
+DROP INDEX messages_firsts;
+CREATE INDEX messages_firsts ON messages (home_type, home, created_at, id) WHERE parent IS NULL OR in_channel = 1;
+`,
 ]
