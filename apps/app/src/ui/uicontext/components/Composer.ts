@@ -7,6 +7,7 @@ import * as Agent from "./agent/Agent.ts"
 import { Actor } from "./domain/Actor.ts"
 import { Outcome, refusalOf } from "./domain/Outcome.ts"
 import { buttonStyle } from "./Button.ts"
+import { InlineNotice } from "./InlineNotice.ts"
 import { Kbd } from "./Kbd.ts"
 import { sx } from "./Sx.ts"
 import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
@@ -398,7 +399,6 @@ const styles = stylex.create({
 		}),
 		animationDuration: "600ms",
 	},
-	refusal: { margin: 0, fontSize: font.sm, color: color.danger },
 	// the words sent, above the box, quiet while they are on their way or offered back
 	onItsWay: {
 		display: "flex",
@@ -1719,9 +1719,10 @@ const ComposerShown = Html.component({
 					.key("offer")
 					.attrs(sx(styles.onItsWay))
 					.children(
-						h.p
-							.attrs({ role: "alert", ...sx(styles.refusal) })
-							.children(`Couldn't send: ${send.why.replace(/[.!?]+$/u, "")}.`),
+						InlineNotice(h, {
+							tone: "danger",
+							text: `Couldn't send: ${send.why.replace(/[.!?]+$/u, "")}.`,
+						}),
 						h.span.attrs(sx(styles.onItsWayWords)).children(sentShown(send)),
 						h.button
 							.key("put-back")
@@ -1934,10 +1935,7 @@ const ComposerShown = Html.component({
 				),
 			refusal !== undefined &&
 				refusal !== null &&
-				h.p
-					.key("refusal")
-					.attrs({ role: "alert", ...sx(styles.refusal) })
-					.children(refusal),
+				h.div.key("refusal").children(InlineNotice(h, { tone: "danger", text: refusal })),
 			h.div
 				.key("actions")
 				.attrs(sx(styles.row))

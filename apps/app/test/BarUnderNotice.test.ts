@@ -27,4 +27,25 @@ describe("a notice on a phone", () => {
 		// a rail down the side starts at the top of the screen, so it is not taken for a bar
 		assert.match(toast, /box\.top > height \* 0\.35/u)
 	})
+
+	// SEEN at 390: "You're offline…" lay over the bar's Inbox and Chat. It is not one of the toasts,
+	// so it had a place of its own; now it is marked as sitting with them and takes the same lift.
+	it("and the offline notice sits with them: the stack measures for it too, one rule", () => {
+		const toast = read("ui/uicontext/components/Toast.ts")
+		// a notice that is showing has the stack measure, with or without a toast in it
+		assert.include(toast, '"[data-toast-lifted]"')
+		const offline = read("ui/uicontext/components/app/Connection.ts")
+		assert.include(offline, '"data-toast-lifted": ""')
+		assert.include(offline, "toastVars.lift")
+	})
+})
+
+// SEEN: the composer's refusal ("Couldn't send: …", "This change couldn't be saved.") was bare red
+// text, the one error left without the kit's notice and its icon.
+describe("the composer's refusals", () => {
+	it("are the kit's notice, not a red paragraph of its own", () => {
+		const composer = read("ui/uicontext/components/Composer.ts")
+		assert.notInclude(composer, "sx(styles.refusal)")
+		assert.strictEqual(composer.match(/InlineNotice\(h, \{[^}]*tone: "danger"/gu)?.length, 2)
+	})
 })

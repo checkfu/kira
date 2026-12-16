@@ -308,7 +308,8 @@ const styles = stylex.create({
  * Keeps the stack clear of what sits at the bottom of the screen: an open bottom sheet, a phone's
  * dialog, a compose window's footer. Anything marked `data-toast-avoid` that reaches the bottom
  * under the stack lifts it above its top edge; a full-height panel doesn't. It measures as the page
- * changes, at most once a frame.
+ * changes, at most once a frame. What is marked `data-toast-lifted` (the offline notice) reads the
+ * same `toastVars.lift` and rises with the stack.
  *
  * A toast that arrives while another popover is open, such as a phone's sidebar drawer, is shown
  * over it: the stack joins the top layer again, as its newest. The provider does so for dialogs.
@@ -343,9 +344,10 @@ const LiftOverBottomLayers = /* @__PURE__ */ Mount.makeStream(
 							viewport.showPopover()
 						}
 						shown = count
-						// with no toast showing there is nothing to lift, and nothing to measure
+						// with no toast showing, and nothing marked `data-toast-lifted` (the offline notice,
+						// which sits with the toasts), there is nothing to lift and nothing to measure
 						const avoid =
-							viewport.childElementCount === 0
+							viewport.childElementCount === 0 && node.querySelector("[data-toast-lifted]") === null
 								? []
 								: [...node.ownerDocument.querySelectorAll<HTMLElement>("[data-toast-avoid]")]
 						for (const element of observed) {
@@ -382,10 +384,11 @@ const LiftOverBottomLayers = /* @__PURE__ */ Mount.makeStream(
 							return
 						}
 						lift = next
+						// on the mount's own box, so what is marked `data-toast-lifted` reads it as the stack does
 						if (next === 0) {
-							viewport.style.removeProperty(varName(toastVars.lift))
+							node.style.removeProperty(varName(toastVars.lift))
 						} else {
-							viewport.style.setProperty(varName(toastVars.lift), `${Math.round(next)}px`)
+							node.style.setProperty(varName(toastVars.lift), `${Math.round(next)}px`)
 						}
 					}
 					const schedule = () => {
