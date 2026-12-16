@@ -5,6 +5,8 @@ import type { NamedKind, NameOf } from "@kira/board/FieldWords"
 import { columnsInWords } from "@kira/board/RowEvents"
 import type { ColumnWords } from "@kira/board/RowEvents"
 import type { Actor, Person } from "./Issue.ts"
+/** What a new automation is called until someone names it. */
+export const UNTITLED = "Untitled automation"
 
 // What an automation's conditions name, by kind: each thing's id and what people call it. A picker
 // offers those that stand; a page reads every one, archived or gone from the team, by its name.

@@ -1,21 +1,22 @@
 import { makeBoard } from "@kira/board/Board"
 import type { CodeEvent } from "@kira/board/CodeFeed"
+import type { Session } from "@kira/board/Sessions"
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
+import { Changes } from "../src/bots/Changes.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
-import { PlainWordsDraft } from "../src/PlainWordsDraft.ts"
+import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
 import { hearing } from "./Hearing.ts"
 
-// A bot is drawn by its face wherever it is named: over its answers in a chat, and beside the
-// choice of the bot that drafts an automation.
+// A bot is drawn by its face wherever it is named: over its answers in a chat, and on its days
+// of changes.
 
 const MAX = `agent_${"d".repeat(32)}`
-const REX = `agent_${"e".repeat(32)}`
 const CHAT = `chat_${"1".repeat(32)}`
 const ME = { email: BEA, name: "Bea", prefix: "KIR" }
 
@@ -51,20 +52,20 @@ const event = (seq: number, type: string, more: Partial<CodeEvent> = {}): CodeEv
 
 const got = (e: CodeEvent) => ({ _tag: "Event", event: e }) as const
 
-const face = (state: string) => Locator.attr("data-state", state)
+const SESSION: Session = {
+	bot: MAX,
+	client: "Max",
+	day: "2026-01-01",
+	for: BEA,
+	changes: 2,
+	standing: 2,
+	first: 1,
+	last: 2,
+	reviewed: false,
+	readOutside: null,
+}
 
-/** The submit row whose face, bot picker and Draft it button stand in that order, side by side. */
-const faceThenPickerThenDraft = Locator.make("face, picker, Draft it in one row", (root) =>
-	Locator.all(root, Locator.tag("div")).filter((div) => {
-		if (div.attrs?.["data-submit-row"] === undefined) {
-			return false
-		}
-		const parts = (div.children ?? [])
-			.map((child) => child.tag)
-			.filter((tag) => tag === "svg" || tag === "select" || tag === "button")
-		return parts.join(" ") === "svg select button"
-	}),
-)
+const face = (state: string) => Locator.attr("data-state", state)
 
 describe("a bot's face", () => {
 	it("is over its answer in a chat: thinking, then working, then at rest once the turn ends", () => {
@@ -134,46 +135,25 @@ describe("a bot's face", () => {
 		)
 	})
 
-	it("stands first in the drafting row, then the choice of bot, then Draft it", () => {
+	// on Bots › Sessions it leads each of its days: BotSessionsList.test.ts, where the list draws its rows
+	it("heads the page of one of its days", () => {
 		const board = boardOf()
-		board.hosted.make(
-			{ id: REX, name: "Rex", emoji: "blob-orange", instructions: "" },
-			person(BEA, 8),
-			null,
-		)
-		board.hosted.made(REX, { agent: "host-agent-2", vault: "host-vault-2", keyDigest: "d2" }, 9)
-		const bots = board.hosted.of(BEA).map((bot) => ({ ...bot, mayWrite: true }))
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(
-					HtmlScene.make(PlainWordsDraft, { id: "a1", title: "Morning summary", was: 1 }),
+					HtmlScene.make(Changes, { shows: { _tag: "Session", bot: MAX, day: "2026-01-01" } }),
 					(s) => {
 						s.loaded("me", ME)
-							.loaded("bots", bots)
-							.expect(HtmlLocator.role("combobox", { name: "Bot that drafts it" }))
-							.toExist()
-							.expect(faceThenPickerThenDraft)
-							.toHaveCount(1)
-					},
-				),
-			),
-		)
-	})
-
-	it("is beside the choice of the bot that drafts an automation, thinking while it is asked", () => {
-		const board = boardOf()
-		const bots = board.hosted.of(BEA).map((bot) => ({ ...bot, mayWrite: true }))
-		Effect.runSync(
-			Effect.scoped(
-				Effect.map(
-					HtmlScene.make(PlainWordsDraft, { id: "a1", title: "Morning summary", was: 1 }),
-					(s) => {
-						s.loaded("me", ME)
-							.loaded("bots", bots)
+							.loaded("people", [])
+							.loaded("bots", [])
+							.loaded("projects", [])
+							.loaded("hosted", board.hosted.of(BEA))
+							.loaded("shared", [])
+							.loaded("sessions", [SESSION])
+							.loaded("changes", [])
+							.expectMount(DialogFrame({}))
 							.expect(face("idle"))
 							.toHaveCount(1)
-							.expect(face("thinking"))
-							.toBeAbsent()
 					},
 				),
 			),

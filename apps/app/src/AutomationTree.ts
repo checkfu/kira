@@ -18,7 +18,7 @@ import type { RuleTest } from "@kira/board/RuleTests"
 // same step after the approval, which its Yes goes on to. The order the steps are written in tells
 // them apart: what is inside a step's branches is written before it, what comes after it, after.
 //
-// A definition whose steps don't fit that shape is not read: it is written as text, and says why.
+// A definition whose steps don't fit that shape is not read: the builder says why it can't hold it.
 
 /** The pointers a step holds to the ones it goes on to; the tree holds them as its shape. */
 type Pointers =
@@ -248,12 +248,10 @@ export const flowOf = (
 		while (at !== null && !stop.has(at)) {
 			const step = steps[at]
 			if (step === undefined) {
-				return refuse(`A step goes on to "${at}", which isn't there, so it is written as text.`)
+				return refuse(`A step goes on to "${at}", which isn't there.`)
 			}
 			if (used.has(at)) {
-				return refuse(
-					"Two of its paths share a step without coming together after it, so it is written as text.",
-				)
+				return refuse("Two of its paths share a step without coming together after it.")
 			}
 			used.add(at)
 			const read = readStep(at, step, stop)
@@ -284,9 +282,7 @@ export const flowOf = (
 	): { readonly branches: ReadonlyArray<FlowBranch>; readonly next: string | null } | null => {
 		const shared = joinOf(exits)
 		if (shared === undefined) {
-			return refuse(
-				"Some of its paths come together in more than one place, so it is written as text.",
-			)
+			return refuse("Some of its paths come together in more than one place.")
 		}
 		const join = shared ?? afterOf(id, exits)
 		const stop = join === null ? outer : new Set([join])
@@ -340,7 +336,7 @@ export const flowOf = (
 					// a filter: one rule, whose way on is the step after it, and no otherwise
 					const rule = step.rules.at(0)
 					return rule === undefined || step.rules.length !== 1 || step.otherwise !== null
-						? refuse("A filter has one comparison and no otherwise, so it is written as text.")
+						? refuse("A filter has one comparison and no otherwise.")
 						: {
 								step: {
 									id,
@@ -434,13 +430,11 @@ export const flowOf = (
 	const list = readList(definition.start, new Set())
 	if (list === null) {
 		return {
-			why:
-				refusals.at(0) ??
-				"Its steps aren't in a shape the builder shows, so it is written as text.",
+			why: refusals.at(0) ?? "Its steps aren't in a shape the builder shows.",
 		}
 	}
 	if (used.size !== Object.keys(steps).length) {
-		return { why: "Some of its steps aren't reached from its start, so it is written as text." }
+		return { why: "Some of its steps aren't reached from its start." }
 	}
 	return { flow: list.steps }
 }

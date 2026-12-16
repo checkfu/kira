@@ -258,7 +258,7 @@ export const formOf = (definition: Definition): { form: Form } | { why: string }
 	const trigger = formTrigger(definition.trigger)
 	if (trigger === null) {
 		return {
-			why: "It starts from a queue with a filter the builder has no field for, which is written as text.",
+			why: "It starts from a queue with a filter the builder has no field for.",
 		}
 	}
 	const read = flowOf(definition)
@@ -269,7 +269,7 @@ export const formOf = (definition: Definition): { form: Form } | { why: string }
 	const steps = formSteps(read.flow, branches)
 	if (steps === null) {
 		return {
-			why: "It has a kind of step the builder doesn't show, so it is written as text.",
+			why: "It has a kind of step the builder doesn't show.",
 		}
 	}
 	return {
