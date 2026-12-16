@@ -25,6 +25,8 @@ import { Kbd } from "./ui/uicontext/components/Kbd.ts"
 import { quiet } from "./QuietRow.ts"
 import { record, recordActions, RecordLayout } from "./RecordPage.ts"
 import { archivedToast, onUndoArchive } from "./ArchivedToast.ts"
+import { onRelationAsked } from "./RelationAsked.ts"
+import { copying, ISSUE_COPIES } from "./IssueCopyKeys.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { besideSource } from "./ui/uicontext/components/Beside.ts"
 import { BackOr, FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
@@ -100,14 +102,7 @@ import { IssueStop } from "@kira/board/IssuePlace"
 import type { PlaceInList } from "@kira/board/IssuePlace"
 import { activityLines } from "./ActivityFeed.ts"
 import { repeatsWords } from "./RepeatForm.ts"
-import {
-	AppRoute,
-	automationHref,
-	issueBranchName,
-	issueHref,
-	issueRoute,
-	projectIssuesHref,
-} from "./routes.ts"
+import { AppRoute, automationHref, issueHref, issueRoute, projectIssuesHref } from "./routes.ts"
 import { RecordActivity } from "./RecordActivity.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -180,6 +175,8 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 	/** Open, on the notice of a copy just made */
 	OpenedFiled: { key: Schema.String },
 	ClickedCopy: { text: Schema.String, title: Schema.String },
+	/** a copy key: the issue's link, ID or git branch name */
+	PressedCopy: { copy: Schema.Literals(["link", "id", "branch"]) },
 	ClickedArchive: { id: Schema.String, archived: Schema.Boolean },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	ClickedUnlink: { id: Schema.String },
@@ -428,28 +425,39 @@ export const IssuePage = Html.component({
 		// picker is open; Escape on the page itself (nothing focused), which `escapeDoes` reads with
 		// whether a picker is open
 		subscriptions: ($) => [
-			pageKeys(
-				ISSUE_PAGE_KEYS.flatMap(({ key, act, edits }): ReadonlyArray<PageKey<IssuePageMessage>> =>
-					act._tag === "Escape"
-						? [{ key, message: IssuePageMessage.PressedEscape({ focus: "page" }) }]
-						: act._tag === "Step"
-							? $.model.picker === null && placeOf($)._tag === "InAList"
-								? [{ key, message: IssuePageMessage.Stepped({ by: act.by }) }]
-								: []
-							: $.model.picker !== null ||
-								  (edits && Option.getOrUndefined(issueOf($.queries.detail))?.archived === true)
-								? []
-								: [
-										{
-											key,
-											message:
-												act._tag === "Field"
-													? IssuePageMessage.OpenedPicker({ key: act.field })
-													: IssuePageMessage.Triaged({ move: act.move }),
-										},
-									],
+			pageKeys([
+				...ISSUE_PAGE_KEYS.flatMap(
+					({ key, act, edits }): ReadonlyArray<PageKey<IssuePageMessage>> =>
+						act._tag === "Escape"
+							? [{ key, message: IssuePageMessage.PressedEscape({ focus: "page" }) }]
+							: act._tag === "Step"
+								? $.model.picker === null && placeOf($)._tag === "InAList"
+									? [{ key, message: IssuePageMessage.Stepped({ by: act.by }) }]
+									: []
+								: $.model.picker !== null ||
+									  (edits && Option.getOrUndefined(issueOf($.queries.detail))?.archived === true)
+									? []
+									: [
+											{
+												key,
+												message:
+													act._tag === "Field"
+														? IssuePageMessage.OpenedPicker({ key: act.field })
+														: IssuePageMessage.Triaged({ move: act.move }),
+											},
+										],
 				),
-			),
+				// copy keys read the issue, so an archived one has them too
+				// (a letter pressed with Shift comes as a capital)
+				...ISSUE_COPIES.flatMap(({ key, copy }) =>
+					[key, key.toUpperCase()].map((each) => ({
+						key: each,
+						mod: true,
+						shift: true,
+						message: IssuePageMessage.PressedCopy({ copy }),
+					})),
+				),
+			]),
 			// a title typed in is saved when typing pauses, not only when its field is left
 			...Object.entries($.model.typing).flatMap(([id, { title }]) =>
 				title?._tag === "Typing"
@@ -469,6 +477,8 @@ export const IssuePage = Html.component({
 			// Open on the notice of a copy made from this page
 			onOpenFiled((key) => IssuePageMessage.OpenedFiled({ key })),
 			onUndoArchive((issues) => IssuePageMessage.UndoneArchive({ issues })),
+			// Search's Add relation…, as the ⋯ menu's
+			onRelationAsked(IssuePageMessage.OpenedPicker({ key: "link" })),
 		],
 		update: ($, message) => {
 			const save = (_id: string, change: IssueChange) => {
@@ -645,6 +655,12 @@ export const IssuePage = Html.component({
 				},
 				PickedDue: ({ id, day }) => save(id, { due: day }),
 				ClickedCopy: ({ text, title }) => $.run(CopyText.make({ text, title })),
+				PressedCopy: ({ copy }) => {
+					const shown = Option.getOrUndefined(issueOf($.queries.detail))
+					return shown === undefined
+						? $.model
+						: $.run(CopyText.make(copying(copy, prefixShown($.queries.me), shown)))
+				},
 				ClickedArchive: ({ archived }) => {
 					const shown = Option.getOrUndefined(issueOf($.queries.detail))
 					return shown === undefined
@@ -917,20 +933,23 @@ const issueActions = (
 					{
 						value: "key",
 						label: "Copy issue ID",
-						does: IssuePageMessage.ClickedCopy({ text: key, title: `Copied ${key}` }),
+						does: IssuePageMessage.ClickedCopy(copying("id", prefix, issue)),
 					},
 					{
 						value: "branch",
 						label: "Copy git branch name",
-						does: IssuePageMessage.ClickedCopy({
-							text: issueBranchName(prefix, issue),
-							title: `Copied the branch name for ${key}`,
-						}),
+						does: IssuePageMessage.ClickedCopy(copying("branch", prefix, issue)),
 					},
 				],
 				issue.archived
 					? []
 					: [
+							// the way to link another issue, named here as well as by its icon
+							{
+								value: "relation",
+								label: "Add relation…",
+								does: IssuePageMessage.OpenedPicker({ key: "link" }),
+							},
 							{ runsOn: { on: "issue", record: issue.id } },
 							// one that repeats already says so in its details, with the way to change how
 							...(repeats?.on === true ? [] : [{ repeats: { id: issue.id, title: issue.title } }]),

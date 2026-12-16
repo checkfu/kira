@@ -1,5 +1,6 @@
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { RUN_AUTOMATION } from "./AutomationsOnAsked.ts"
+import type { OnRecord } from "./AutomationsOnAsked.ts"
 import { BOT_ACTS, CODE_ACTS } from "./PageActs.ts"
 import type { PageAct } from "./PageActs.ts"
 import { SECTIONS } from "./Sections.ts"
@@ -22,6 +23,8 @@ export type ShellDoes =
 	| { readonly _tag: "NewChannel" }
 	/** opens the automations of the record the page is of (AutomationsOnAsked) */
 	| { readonly _tag: "RunAutomation" }
+	/** opens the open issue's menu of ways to link another (RelationAsked) */
+	| { readonly _tag: "Relation" }
 	/** does one of the open section's own acts (PageActs) */
 	| { readonly _tag: "Act"; readonly act: PageAct }
 
@@ -81,6 +84,14 @@ const ON_RECORD: ShellCommand = {
 	does: { _tag: "RunAutomation" },
 }
 
+/** Offered besides, on an issue's page: a link to another issue, or a project it relates to. */
+const ON_ISSUE: ShellCommand = {
+	id: "issue:relation",
+	label: "Add relation…",
+	icon: "link",
+	does: { _tag: "Relation" },
+}
+
 /** The section with acts of its own that is open, and whether a session or a bot is open in it. */
 export interface ActsHere {
 	readonly section: "Code" | "Bots"
@@ -115,7 +126,7 @@ const actsOf = (here: ActsHere | null): ReadonlyArray<ShellCommand> => {
 /** The commands whose words hold every word typed; all of them for none. */
 export const commandsMatching = (
 	query: string,
-	onRecord = false,
+	record: OnRecord | null = null,
 	here: ActsHere | null = null,
 ): ReadonlyArray<ShellCommand> => {
 	const words = query
@@ -123,10 +134,13 @@ export const commandsMatching = (
 		.toLowerCase()
 		.split(/\s+/u)
 		.filter((word) => word !== "")
-	return [...(onRecord ? [ON_RECORD] : []), ...actsOf(here), ...SHELL_COMMANDS].filter(
-		(command) => {
-			const label = command.label.toLowerCase()
-			return words.every((word) => label.includes(word))
-		},
-	)
+	return [
+		...(record === null ? [] : [ON_RECORD]),
+		...(record?.on === "issue" ? [ON_ISSUE] : []),
+		...actsOf(here),
+		...SHELL_COMMANDS,
+	].filter((command) => {
+		const label = command.label.toLowerCase()
+		return words.every((word) => label.includes(word))
+	})
 }

@@ -5,6 +5,7 @@ import { DESCRIPTION_MARKS } from "./DescriptionOn.ts"
 import { DESIGN_PARTS } from "./design/Keys.ts"
 import { ISSUE_KEYS, LIST_FIELD_KEYS } from "./fields.ts"
 import { FIELD_NAMES, ISSUE_LIST_KEYS, ISSUE_PAGE_KEYS } from "./issue/Keys.ts"
+import { ISSUE_COPIES } from "./IssueCopyKeys.ts"
 import { IN_SEARCH } from "./Search.ts"
 import { SETTINGS_KEYS } from "./Settings.ts"
 import type { Mark } from "./ui/uicontext/components/Blocks.ts"
@@ -158,6 +159,8 @@ export const IN_A_LIST: ReadonlyArray<KeymapEntry> = [
 	),
 	// the list's own keys, read from the table the list binds them from
 	...ISSUE_LIST_KEYS.map(({ key, does }) => ({ keys: [key], does })),
+	// copying, on the focused row, from the table the list binds it from
+	...ISSUE_COPIES.map(({ keys, does }) => ({ keys: [keys], does })),
 ]
 
 /** What works on the issues drawn as a board, read from the table the board binds them from. */
@@ -167,10 +170,10 @@ export const ON_A_BOARD: ReadonlyArray<KeymapEntry> = boardKeymap(
 )
 
 /** What works on an issue's page, read from the table the page binds them from. */
-export const ON_AN_ISSUE: ReadonlyArray<KeymapEntry> = ISSUE_PAGE_KEYS.map(({ key, does }) => ({
-	keys: [key],
-	does,
-}))
+export const ON_AN_ISSUE: ReadonlyArray<KeymapEntry> = [
+	...ISSUE_PAGE_KEYS.map(({ key, does }) => ({ keys: [key], does })),
+	...ISSUE_COPIES.map(({ keys, does }) => ({ keys: [keys], does })),
+]
 
 const styles = stylex.create({
 	// the sheet's two columns, taken from its body, so every part's keys share one and every name
