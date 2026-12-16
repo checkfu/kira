@@ -10,8 +10,10 @@ import { createHash, randomBytes } from "node:crypto"
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { homedir, hostname } from "node:os"
-import { dirname, join } from "node:path"
+import { paths } from "./Paths.ts"
 import { createInterface } from "node:readline"
+
+const { dirname, join } = paths
 
 /**
  * Signing a machine in to Kira.

@@ -24,7 +24,7 @@ import {
 	stat,
 	writeFile,
 } from "node:fs/promises"
-import { basename, dirname, isAbsolute, join, resolve } from "node:path"
+import { paths } from "./Paths.ts"
 import {
 	bringBack,
 	isAllSaved,
@@ -43,6 +43,8 @@ import { filesOf, SAID_TOO_MUCH } from "./Differing.ts"
 import { makeTurnReading } from "./TurnReading.ts"
 import { copyIgnored } from "./Copying.ts"
 import { keptPath } from "./SignIn.ts"
+
+const { basename, dirname, isAbsolute, join, resolve } = paths
 
 /**
  * Where each session works on this machine.

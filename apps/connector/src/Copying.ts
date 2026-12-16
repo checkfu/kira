@@ -3,8 +3,10 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import { constants } from "node:fs"
 import { copyFile, lstat, mkdir, realpath, rm } from "node:fs/promises"
-import { basename, dirname, join, sep } from "node:path"
+import { paths } from "./Paths.ts"
 import type { Git } from "./Places.ts"
+
+const { basename, dirname, join, sep } = paths
 
 // What git ignores is not in a new worktree: no .env, so an agent there can run nothing. The files
 // it needs are copied in from its person's own folder, before its agent starts. Only ones git
