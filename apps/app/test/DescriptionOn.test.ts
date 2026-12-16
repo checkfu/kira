@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { AsyncResult } from "effect/reactivity"
 import { TestClock } from "effect/testing"
 import { withClosingPage } from "./ClosingPage.ts"
+import { pageIsLeaving } from "../src/WhenHidden.ts"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DESCRIPTION_MET, DescriptionOn } from "../src/DescriptionOn.ts"
@@ -563,6 +564,88 @@ describe("a description", () => {
 					assert.deepStrictEqual([...kept.keys()], [])
 				}).pipe(Effect.scoped, Effect.provide(services(again.layer))),
 			).pipe(Effect.runPromise)
+		})
+	})
+
+	// SEEN by a tester: a tab closed 0.5 s after the last key lost the last 1.5 s of typing, as the page
+	// said nothing the page could hear first (no visibility change), only pagehide or beforeunload
+	describe("a page that is closed with typing not yet sent", () => {
+		const WORDS = "Typed steadily, word by word, until the page is closed"
+		for (const kind of ["pagehide", "beforeunload"] as const) {
+			for (const answer of ["0 millis", "9 seconds"] as const) {
+				it(`sends the box's words on ${kind} with no pause, over writes ${answer === "0 millis" ? "answered" : "still on their way"}`, async () => {
+					const { board, layer } = made("Old words")
+					const sent: Array<{ readonly to: string; readonly leaving: boolean }> = []
+					const answering = EditIssue.toLayer(
+						Effect.succeed(({ id, field: name, was, to }) =>
+							Effect.gen(function* () {
+								sent.push({ to: String(to), leaving: pageIsLeaving() })
+								const key = `close:${sent.length}`
+								yield* Effect.sleep(answer)
+								return board.issues.edit(id, name, was, to, person(BEA, 60), key)
+							}),
+						),
+					)
+					await withClosingPage((_closing, fire) =>
+						Effect.gen(function* () {
+							const page = yield* opened
+							yield* page.click(read)
+							for (let at = 1; at <= 30; at += 1) {
+								yield* page.type(field, WORDS.slice(0, at))
+								yield* TestClock.adjust("130 millis")
+								yield* TestHost.settle
+							}
+							// the last words typed, and the page is closed at once
+							const before = sent.length
+							yield* page.type(field, WORDS)
+							fire(kind)
+							yield* TestHost.settle
+							assert.isAbove(sent.length, before, "a write left as the page closed")
+							assert.strictEqual(sent.at(-1)?.to, WORDS)
+							assert.isTrue(sent.at(-1)?.leaving, "and it was sent to outlive the page")
+							yield* TestHost.settle
+						}).pipe(Effect.scoped, Effect.provide(Layer.merge(services(layer), answering))),
+					).pipe(Effect.runPromise)
+				})
+			}
+		}
+
+		it("says Saved once the last write is answered and matches the box, after typing that never paused", async () => {
+			const { board, layer } = made("Old words")
+			const answering = EditIssue.toLayer(
+				Effect.succeed(({ id, field: name, was, to }) =>
+					Effect.gen(function* () {
+						yield* Effect.sleep("3 seconds")
+						return board.issues.edit(id, name, was, to, person(BEA, 60), `saved:${String(to)}`)
+					}),
+				),
+			)
+			await Effect.gen(function* () {
+				const page = yield* opened
+				yield* page.click(read)
+				for (let at = 1; at <= 60; at += 1) {
+					yield* page.type(field, WORDS.slice(0, at))
+					yield* TestClock.adjust("130 millis")
+					yield* TestHost.settle
+				}
+				yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+				// one tick at a time, until the board holds the last words: then the answer is in
+				for (let tick = 0; tick < 100; tick += 1) {
+					if (board.issues.get("i1")?.description === WORDS.slice(0, 60)) {
+						break
+					}
+					yield* TestClock.adjust("100 millis")
+					yield* TestHost.settle
+				}
+				assert.strictEqual(board.issues.get("i1")?.description, WORDS.slice(0, 60))
+				yield* TestHost.settle
+				// answered and matching the box: said so, before it fades
+				yield* page.expect(Locator.text("Saved")).toExist()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(services(layer), answering)),
+				Effect.runPromise,
+			)
 		})
 	})
 
