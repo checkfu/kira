@@ -56,29 +56,27 @@ const rested: CanvasViewportModel = {
 	counter: 0,
 }
 const keys = { shift: false, alt: false, mod: false }
-const at = (x: number, y: number, target: string | null = null) => ({ x, y, target, ...keys })
+const at = (x: number, y: number) => ({ x, y, ...keys })
 /** A drag with a tool or on a handle: the scene after it. */
 const dragged = (
 	props: CanvasViewportProps,
 	from: readonly [number, number],
 	to: readonly [number, number],
 	handle: string | null = null,
-	target: string | null = null,
 ) => {
 	const pressed = reduce(props, rested, {
 		_tag: "PressedPointer",
 		button: 0,
 		clicks: 1,
 		handle,
-		label: false,
 		...at(...from),
 	}).model
 	const moved = reduce(props, pressed, {
 		_tag: "MovedPointer",
 		pressed: true,
-		...at(...to, target),
+		...at(...to),
 	}).model
-	const { events } = reduce(props, moved, { _tag: "ReleasedPointer", ...at(...to, target) })
+	const { events } = reduce(props, moved, { _tag: "ReleasedPointer", ...at(...to) })
 	return events.reduce(
 		(shapes, event) =>
 			event._tag === "RequestedChange" ? applyChanges(shapes, event.changes) : shapes,

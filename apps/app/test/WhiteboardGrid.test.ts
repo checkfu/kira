@@ -46,9 +46,6 @@ const dragged = (
 		...at,
 		button: 0,
 		clicks: 1,
-		target: "a",
-		handle: null,
-		label: false,
 		...keys,
 	})
 	const to = { x: at.x + by[0], y: at.y + by[1], target: "a" }
@@ -70,17 +67,17 @@ describe("a board's grid", () => {
 
 	it("is what is drawn and sized lands on", () => {
 		const drawn = on([], "rect")
-		drawn.pull(null, [103, 96], [171, 152])
+		drawn.pull([103, 96], [171, 152])
 		assert.deepStrictEqual(placeOf(drawn.first()), [100, 100, 80, 60])
 		const free = on([], "rect")
-		free.pull(null, [103, 96], [171, 152], mod)
+		free.pull([103, 96], [171, 152], mod)
 		assert.deepStrictEqual(placeOf(free.first()), [103, 96, 68, 56])
 		// the edge dragged lands on it, and the others stay
 		const sized = on([box("a", 3, 3)])
-		sized.pull("e", [105, 20], [131, 20])
+		sized.pull([105, 20], [131, 20])
 		assert.deepStrictEqual(placeOf(sized.first()), [3, 3, 117, 50])
 		const line = on([], "line")
-		line.pull(null, [9, 11], [95, 47])
+		line.pull([9, 11], [95, 47])
 		const { from, to } = line.first()
 		assert.deepStrictEqual(
 			[from, to].map((end) => [end?.x, end?.y]),

@@ -68,34 +68,23 @@ const board = (
 		}
 		return result.events.map((event) => event._tag)
 	}
-	const at = (target: string | null) =>
-		state.shapes.some((each) => each.id === target) ? target : null
 	return {
 		tool: (tool: string) => {
 			state = { ...state, tool }
 		},
-		drag: (
-			from: readonly [number, number],
-			to: readonly [number, number],
-			target: string | null = null,
-			held = keys,
-		) => [
+		drag: (from: readonly [number, number], to: readonly [number, number], held = keys) => [
 			...send({
 				_tag: "PressedPointer",
 				x: from[0],
 				y: from[1],
 				button: 0,
 				clicks: 1,
-				target: at(target),
-				handle: null,
-				label: false,
 				...held,
 			}),
 			...send({
 				_tag: "MovedPointer",
 				x: (from[0] + to[0]) / 2,
 				y: (from[1] + to[1]) / 2,
-				target: at(target),
 				pressed: true,
 				...held,
 			}),
@@ -103,42 +92,37 @@ const board = (
 				_tag: "MovedPointer",
 				x: to[0],
 				y: to[1],
-				target: at(target),
 				pressed: true,
 				...held,
 			}),
-			...send({ _tag: "ReleasedPointer", x: to[0], y: to[1], target: at(target), ...held }),
+			...send({ _tag: "ReleasedPointer", x: to[0], y: to[1], ...held }),
 		],
 		/** a press on a handle of the selection, dragged */
-		pull: (handle: string, from: readonly [number, number], to: readonly [number, number]) => [
+		pull: (from: readonly [number, number], to: readonly [number, number]) => [
 			...send({
 				_tag: "PressedPointer",
 				x: from[0],
 				y: from[1],
 				button: 0,
 				clicks: 1,
-				target: null,
 				handle,
-				label: false,
 				...keys,
 			}),
-			...send({ _tag: "MovedPointer", x: to[0], y: to[1], target: null, pressed: true, ...keys }),
-			...send({ _tag: "ReleasedPointer", x: to[0], y: to[1], target: null, ...keys }),
+			...send({ _tag: "MovedPointer", x: to[0], y: to[1], pressed: true, ...keys }),
+			...send({ _tag: "ReleasedPointer", x: to[0], y: to[1], ...keys }),
 		],
 		/** a handle pressed and dragged, not yet let go */
-		hold: (handle: string, from: readonly [number, number], to: readonly [number, number]) => [
+		hold: (from: readonly [number, number], to: readonly [number, number]) => [
 			...send({
 				_tag: "PressedPointer",
 				x: from[0],
 				y: from[1],
 				button: 0,
 				clicks: 1,
-				target: null,
 				handle,
-				label: false,
 				...keys,
 			}),
-			...send({ _tag: "MovedPointer", x: to[0], y: to[1], target: null, pressed: true, ...keys }),
+			...send({ _tag: "MovedPointer", x: to[0], y: to[1], pressed: true, ...keys }),
 		],
 		gesture: () => model.gesture._tag,
 		press: (key: string) => send({ _tag: "PressedKey", key, repeat: false, ...keys }),
@@ -189,7 +173,7 @@ const box: Shape = {
 const drawnHolding = (tool: string, held: { readonly shift: boolean; readonly alt: boolean }) => {
 	const made = board()
 	made.tool(tool)
-	made.drag([200, 200], [260, 240], null, { ...keys, ...held })
+	made.drag([200, 200], [260, 240], { ...keys, ...held })
 	return placed(made.shapes()[0])?.slice(1)
 }
 
@@ -228,12 +212,12 @@ describe("a whiteboard's canvas, drawn on", () => {
 	it("goes back to corner to corner when Alt is let go before the pointer", () => {
 		const made = board()
 		made.tool("rect")
-		const at = { target: null, button: 0, clicks: 1, handle: null, label: false }
+		const at = { button: 0, clicks: 1 }
 		made.send({ _tag: "PressedPointer", x: 200, y: 200, ...at, ...keys, alt: true })
-		const to = { x: 260, y: 240, target: null, pressed: true }
+		const to = { x: 260, y: 240, pressed: true }
 		made.send({ _tag: "MovedPointer", ...to, ...keys, alt: true })
 		made.send({ _tag: "MovedPointer", ...to, ...keys })
-		made.send({ _tag: "ReleasedPointer", x: 260, y: 240, target: null, ...keys })
+		made.send({ _tag: "ReleasedPointer", x: 260, y: 240, ...keys })
 		assert.deepStrictEqual(placed(made.shapes()[0]), ["rect", 200, 200, 60, 40])
 	})
 
@@ -279,7 +263,7 @@ describe("a whiteboard's canvas, drawn on", () => {
 			return drawn === undefined ? null : connectorEnds(indexScene(near.shapes()), drawn)[1]
 		}
 		near.tool("select")
-		near.drag([160, 140], [160, 190], "a")
+		near.drag([160, 140], [160, 190])
 		assert.deepStrictEqual(placed(near.shapes().find((each) => each.id === "a")), [
 			"rect",
 			100,
@@ -314,19 +298,19 @@ describe("a whiteboard's canvas, drawn on", () => {
 		assert.strictEqual(arrow()?.from?.shape, undefined)
 		made.tool("select")
 		// its start pulled onto the box: attached, its other end where it was
-		made.pull("end-from", [400, 140], [200, 140])
+		made.pull([400, 140], [200, 140])
 		assert.strictEqual(arrow()?.from?.shape, "a")
 		assert.deepStrictEqual(
 			[arrow()?.to?.x, arrow()?.to?.y, arrow()?.to?.shape],
 			[600, 140, undefined],
 		)
 		// stopped 5 px short of a side: attached as a new arrow is
-		made.pull("end-from", [200, 140], [400, 300])
+		made.pull([200, 140], [400, 300])
 		assert.strictEqual(arrow()?.from?.shape, undefined)
-		made.pull("end-from", [400, 300], [225, 140])
+		made.pull([400, 300], [225, 140])
 		assert.strictEqual(arrow()?.from?.shape, "a")
 		// pulled off into the open: its own again, the end where it was let go
-		made.pull("end-from", [225, 140], [300, 300])
+		made.pull([225, 140], [300, 300])
 		assert.deepStrictEqual(
 			[arrow()?.from?.x, arrow()?.from?.y, arrow()?.from?.shape],
 			[300, 300, undefined],
@@ -344,7 +328,7 @@ describe("a whiteboard's canvas, drawn on", () => {
 		made.drag([400, 140], [600, 140])
 		made.tool("select")
 		const before = made.shapes().find((each) => each.kind === "arrow")
-		made.hold("end-from", [400, 140], [200, 140])
+		made.hold([400, 140], [200, 140])
 		assert.strictEqual(made.gesture(), "Ending")
 		assert.deepStrictEqual(made.press("Escape"), [])
 		assert.strictEqual(made.gesture(), "Idle")
@@ -358,19 +342,19 @@ describe("a whiteboard's canvas, drawn on", () => {
 		// drawn from the box (100, 100, 120 by 80) to the open, then its far end pulled back into the box
 		const made = board([box])
 		made.tool("arrow")
-		made.drag([160, 140], [400, 140], "a")
+		made.drag([160, 140], [400, 140])
 		const arrow = () => made.shapes().find((each) => each.kind === "arrow")
 		assert.strictEqual(arrow()?.from?.shape, "a")
 		made.tool("select")
-		made.pull("end-to", [400, 140], [150, 130])
+		made.pull([400, 140], [150, 130])
 		// the other end is let go where it was drawn, just off the box's side: a plain line, with a length
 		assert.deepStrictEqual(ends(arrow()), [226, 140, undefined, 150, 130, undefined])
 		// at the very middle of the box too, where an attached end left nothing to see
 		const middle = board([box])
 		middle.tool("arrow")
-		middle.drag([160, 140], [400, 140], "a")
+		middle.drag([160, 140], [400, 140])
 		middle.tool("select")
-		middle.pull("end-to", [400, 140], [160, 140])
+		middle.pull([400, 140], [160, 140])
 		assert.deepStrictEqual(ends(middle.shapes().find((each) => each.kind === "arrow")), [
 			226,
 			140,
@@ -382,7 +366,7 @@ describe("a whiteboard's canvas, drawn on", () => {
 		// and one drawn inside a box, from it back into it: a plain arrow where it was drawn
 		const drawn = board([box])
 		drawn.tool("arrow")
-		drawn.drag([120, 120], [200, 160], "a")
+		drawn.drag([120, 120], [200, 160])
 		assert.deepStrictEqual(ends(drawn.shapes().find((each) => each.kind === "arrow")), [
 			120,
 			120,
@@ -517,7 +501,7 @@ describe("a whiteboard's canvas, drawn on", () => {
 describe("a whiteboard's canvas, changed", () => {
 	it("moves a shape by a drag, takes the move back, and makes it again", () => {
 		const made = board([box])
-		made.drag([150, 130], [250, 230], "a")
+		made.drag([150, 130], [250, 230])
 		assert.deepStrictEqual(placed(made.shapes()[0]), ["rect", 200, 200, 120, 80])
 		assert.deepStrictEqual(made.state().selection, ["a"])
 		made.undo()
@@ -528,8 +512,8 @@ describe("a whiteboard's canvas, changed", () => {
 
 	it("resizes the selected shape by its corner", () => {
 		const made = board([box])
-		made.drag([150, 130], [150, 130], "a")
-		made.pull("se", [220, 180], [260, 220])
+		made.drag([150, 130], [150, 130])
+		made.pull([220, 180], [260, 220])
 		assert.deepStrictEqual(placed(made.shapes()[0]), ["rect", 100, 100, 160, 120])
 	})
 
@@ -537,7 +521,7 @@ describe("a whiteboard's canvas, changed", () => {
 		const other: Shape = { ...box, id: "b", x: 500, y: 500 }
 		const made = board([box, other])
 		made.tool("eraser")
-		made.drag([150, 130], [152, 132], "a")
+		made.drag([150, 130], [152, 132])
 		assert.deepStrictEqual(
 			made.shapes().map((each) => each.id),
 			["b"],
@@ -548,7 +532,7 @@ describe("a whiteboard's canvas, changed", () => {
 
 	it("deletes the selection by the key", () => {
 		const made = board([box])
-		made.drag([150, 130], [150, 130], "a")
+		made.drag([150, 130], [150, 130])
 		made.press("Delete")
 		assert.deepStrictEqual(made.shapes(), [])
 	})
@@ -561,12 +545,9 @@ describe("a whiteboard's canvas, changed", () => {
 			y: 130,
 			button: 0,
 			clicks: 1,
-			target: "a",
-			handle: null,
-			label: false,
 			...keys,
 		})
-		made.send({ _tag: "MovedPointer", x: 250, y: 230, target: "a", pressed: true, ...keys })
+		made.send({ _tag: "MovedPointer", x: 250, y: 230, pressed: true, ...keys })
 		made.send({ _tag: "CancelledPointer" })
 		assert.deepStrictEqual(placed(made.shapes()[0]), ["rect", 100, 100, 120, 80])
 		assert.strictEqual(made.model().gesture._tag, "Idle")
@@ -581,12 +562,9 @@ describe("a whiteboard's canvas, double-clicked where nothing is", () => {
 			y: 200,
 			button: 0,
 			clicks,
-			target: null,
-			handle: null,
-			label: false,
 			...keys,
 		}) as const
-	const release = { _tag: "ReleasedPointer", x: 300, y: 200, target: null, ...keys } as const
+	const release = { _tag: "ReleasedPointer", x: 300, y: 200, ...keys } as const
 
 	it("starts a text there, open for its words, as the text tool's click does", () => {
 		const made = board([box])
@@ -627,15 +605,12 @@ describe("a whiteboard's canvas, while someone else changes the board", () => {
 			y: 100,
 			button: 0,
 			clicks: 1,
-			target: null,
-			handle: null,
-			label: false,
 			...keys,
 		})
-		made.send({ _tag: "MovedPointer", x: 160, y: 140, target: null, pressed: true, ...keys })
+		made.send({ _tag: "MovedPointer", x: 160, y: 140, pressed: true, ...keys })
 		made.told([theirs])
-		made.send({ _tag: "MovedPointer", x: 220, y: 180, target: null, pressed: true, ...keys })
-		made.send({ _tag: "ReleasedPointer", x: 220, y: 180, target: null, ...keys })
+		made.send({ _tag: "MovedPointer", x: 220, y: 180, pressed: true, ...keys })
+		made.send({ _tag: "ReleasedPointer", x: 220, y: 180, ...keys })
 		assert.deepStrictEqual(
 			made.shapes().map((each) => placed(each)),
 			[
@@ -668,15 +643,12 @@ describe("a whiteboard's canvas, while someone else changes the board", () => {
 			y: 130,
 			button: 0,
 			clicks: 1,
-			target: "a",
-			handle: null,
-			label: false,
 			...keys,
 		})
-		made.send({ _tag: "MovedPointer", x: 200, y: 180, target: "a", pressed: true, ...keys })
+		made.send({ _tag: "MovedPointer", x: 200, y: 180, pressed: true, ...keys })
 		made.told([box, { ...theirs, x: 700 }])
-		made.send({ _tag: "MovedPointer", x: 250, y: 230, target: "a", pressed: true, ...keys })
-		made.send({ _tag: "ReleasedPointer", x: 250, y: 230, target: "a", ...keys })
+		made.send({ _tag: "MovedPointer", x: 250, y: 230, pressed: true, ...keys })
+		made.send({ _tag: "ReleasedPointer", x: 250, y: 230, ...keys })
 		assert.deepStrictEqual(
 			made.shapes().map((each) => [each.id, each.x, each.y]),
 			[
@@ -763,7 +735,7 @@ describe("a whiteboard's canvas, picked by key", () => {
 describe("a whiteboard's canvas, typed into by Enter", () => {
 	it("starts words in a picked box, centred, and keeps them with the box", () => {
 		const made = board([box])
-		made.drag([150, 130], [150, 130], "a")
+		made.drag([150, 130], [150, 130])
 		made.press("Enter")
 		const label = made.shapes().find((each) => each.parent === "a")
 		assert.strictEqual(made.model().editing, label?.id ?? "no label")
@@ -782,7 +754,7 @@ describe("a whiteboard's canvas, typed into by Enter", () => {
 	it("opens a picked text and a picked note at their words", () => {
 		for (const kind of ["text", "sticky"] as const) {
 			const made = board([{ ...box, kind, text: "Ship it" }])
-			made.drag([150, 130], [150, 130], "a")
+			made.drag([150, 130], [150, 130])
 			made.press("Enter")
 			assert.deepStrictEqual([made.model().editing, made.model().draft], ["a", "Ship it"], kind)
 		}
@@ -800,7 +772,7 @@ describe("a whiteboard's canvas, typed into by Enter", () => {
 
 	it("leaves Enter on a design file as it was", () => {
 		const made = board([box], true)
-		made.drag([150, 130], [150, 130], "a")
+		made.drag([150, 130], [150, 130])
 		made.press("Enter")
 		assert.strictEqual(made.model().editing, null)
 		assert.strictEqual(made.shapes().length, 1)
@@ -840,7 +812,7 @@ describe("a whiteboard's canvas, pasted into from another board", () => {
 describe("a whiteboard's canvas, typed into at once", () => {
 	it("keeps the letters typed before the field has the caret", () => {
 		const made = board([box])
-		made.drag([150, 130], [150, 130], "a")
+		made.drag([150, 130], [150, 130])
 		made.press("Enter")
 		made.press("L")
 		made.press("o")
@@ -855,7 +827,7 @@ describe("a whiteboard's canvas, typed into at once", () => {
 
 	it("puts them first when the field's letters were heard before them", () => {
 		const made = board([box])
-		made.drag([150, 130], [150, 130], "a")
+		made.drag([150, 130], [150, 130])
 		made.press("Enter")
 		// a busy page: the field had the caret and heard "gin" before the canvas heard "L" and "o"
 		made.send({ _tag: "UpdatedDraft", text: "gin" })
@@ -864,7 +836,7 @@ describe("a whiteboard's canvas, typed into at once", () => {
 		assert.strictEqual(made.model().draft, "Login")
 		// words opened again start afresh
 		made.send({ _tag: "FinishedDraft" })
-		made.drag([150, 130], [150, 130], "a")
+		made.drag([150, 130], [150, 130])
 		made.press("Enter")
 		made.send({ _tag: "UpdatedDraft", text: "Login!" })
 		made.press("x")
@@ -873,7 +845,7 @@ describe("a whiteboard's canvas, typed into at once", () => {
 
 	it("does the same in a design: a letter typed before the field has the caret is kept", () => {
 		const made = board([{ ...box, kind: "text", text: "" }], true)
-		made.drag([150, 130], [150, 130], "a")
+		made.drag([150, 130], [150, 130])
 		made.press("Enter")
 		assert.strictEqual(made.model().editing, "a")
 		made.press("H")
@@ -909,7 +881,7 @@ describe("a whiteboard's canvas, typed into at once", () => {
 
 	it("adds only letters: a held key or a modified one is not words", () => {
 		const made = board([{ ...box, kind: "text", text: "" }])
-		made.drag([150, 130], [150, 130], "a")
+		made.drag([150, 130], [150, 130])
 		made.press("Enter")
 		made.send({ _tag: "PressedKey", key: "z", repeat: false, ...keys, mod: true })
 		made.press("Shift")
@@ -948,11 +920,11 @@ describe("a whiteboard's canvas, with the other tool's keys beside its own", () 
 
 	it("zooms to the picked shapes with Shift+3, as Shift+2 does", () => {
 		const made = board([box])
-		made.drag([150, 130], [150, 130], "a")
+		made.drag([150, 130], [150, 130])
 		press(made, "3", { shift: true })
 		const alone = made.model().camera
 		const again = board([box])
-		again.drag([150, 130], [150, 130], "a")
+		again.drag([150, 130], [150, 130])
 		press(again, "2", { shift: true })
 		assert.deepStrictEqual(alone, again.model().camera)
 		assert.isAbove(alone.zoom, 1)
@@ -967,14 +939,14 @@ describe("a whiteboard's canvas, with the other tool's keys beside its own", () 
 		const bottoms = made.shapes().map((each) => each.y + each.h)
 		assert.strictEqual(new Set(bottoms).size, 1)
 		const nudged = board([box])
-		nudged.drag([150, 130], [150, 130], "a")
+		nudged.drag([150, 130], [150, 130])
 		press(nudged, "ArrowRight")
 		assert.strictEqual(left(nudged, "a")?.x, 101)
 	})
 
 	it("brings a shape to the front and sends it to the back with Mod+Shift+] and [", () => {
 		const made = board([box, wide])
-		made.drag([150, 130], [150, 130], "a")
+		made.drag([150, 130], [150, 130])
 		press(made, "]", { mod: true, shift: true })
 		assert.deepStrictEqual(
 			made.shapes().map((each) => each.id),

@@ -270,9 +270,7 @@ describe("a shape pulled shorter than its words", () => {
 				y: from,
 				button: 0,
 				clicks: 1,
-				target: null,
 				handle,
-				label: false,
 				...keys,
 			})
 			const to = { x: 180, y: from + by, target: null }

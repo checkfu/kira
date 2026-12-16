@@ -136,21 +136,18 @@ describe("the turn handle", () => {
 					y: -TURN_PX,
 					button: 0,
 					clicks: 1,
-					target: null,
-					handle: "rotate",
-					label: false,
 					...none,
 				}),
 			).model
 			const moved = reduce(
 				props,
 				pressed,
-				CanvasViewportMessage.MovedPointer({ x, y, target: null, pressed: true, ...none, shift }),
+				CanvasViewportMessage.MovedPointer({ x, y, pressed: true, ...none, shift }),
 			).model
 			return reduce(
 				props,
 				moved,
-				CanvasViewportMessage.ReleasedPointer({ x, y, target: null, ...none, shift }),
+				CanvasViewportMessage.ReleasedPointer({ x, y, ...none, shift }),
 			).events.flatMap((event) =>
 				event._tag === "RequestedChange"
 					? event.changes.flatMap((change) =>
