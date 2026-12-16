@@ -88,6 +88,10 @@ describe("words sent while the browser is offline", () => {
 			// nothing went; the words are shown as waiting, and kept
 			assert.deepStrictEqual(bodies(board), [])
 			yield* page.expect(Locator.text("Waiting to send…")).toExist()
+			// both are listed, each with its words, the first as well as those behind it
+			yield* page.expect(Locator.text("quokka")).toExist()
+			yield* page.expect(Locator.text("pangolin")).toExist()
+			yield* page.expect(Locator.text("Waiting to send")).toExist()
 			assert.strictEqual([...kept.keys()].filter((key) => key.endsWith(":sending")).length, 1)
 			// back online: no second Enter, and each goes once, in order
 			yield* TestHost.setOnline(true)
