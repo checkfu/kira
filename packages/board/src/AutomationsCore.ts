@@ -73,8 +73,6 @@ import { Schema } from "effect"
 import {
 	ASKS,
 	AUTOMATIONS,
-	Row,
-	SELECT,
 	VERSION,
 	VersionRow,
 	automationOf,
@@ -83,7 +81,6 @@ import {
 	automationsActor,
 	canonicalText,
 	chainTo,
-	triesAsWords,
 	waitsForMention,
 	withAgentWords,
 } from "./AutomationRecord.ts"

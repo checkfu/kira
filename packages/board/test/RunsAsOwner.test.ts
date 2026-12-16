@@ -633,11 +633,7 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 		assert.strictEqual(board.automations.run(`${copy.id}.1`)?.forPerson, CARA)
 		assert.isTrue(board.automations.get(copy.id)?.on)
 		// copied as it was, on Rex, it saves with the problem at its steps
-		const made = board.automations.create(
-			{ id: "c2", title: "Copy", definition: NEWER },
-			person(CARA, 24),
-			"c2",
-		)
+		board.automations.create({ id: "c2", title: "Copy", definition: NEWER }, person(CARA, 24), "c2")
 		assert.isTrue(
 			board.automations
 				.versions("c2")[0]

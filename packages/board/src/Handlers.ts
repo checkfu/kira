@@ -264,10 +264,9 @@ export const handlers = (
 	 */
 	// the door says its own address on every request it brings: the workspace keeps the last,
 	// so an automation with no bot of its own has an address to reach Kira by
-	const seenDoor = (headers: object): void => {
-		const get = (headers as { get?: (name: string) => string | null }).get
-		const url = typeof get === "function" ? get.call(headers, DOOR_URL_HEADER) : undefined
-		if (typeof url === "string" && url !== "") {
+	const seenDoor = (headers: Headers.Headers): void => {
+		const url = Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER))
+		if (url !== null) {
 			board.hosted.seenDoor(url)
 		}
 	}

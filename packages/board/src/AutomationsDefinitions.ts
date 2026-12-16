@@ -30,8 +30,6 @@ import {
 	AUTOMATIONS,
 	DAY,
 	NewAutomation,
-	Row,
-	SELECT,
 	VERSION,
 	VersionRow,
 	automationOf,
