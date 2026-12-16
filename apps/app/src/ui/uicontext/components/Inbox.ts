@@ -33,6 +33,7 @@ import {
 	walksTo,
 	itemText,
 	MOVE_KEYS,
+	onwardFrom,
 	SnoozeChoice,
 	snoozed,
 } from "./Inbox.core.ts"
@@ -77,7 +78,7 @@ const InboxBrowserMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ToggledSnooze: { item: Schema.String, open: Schema.Boolean },
 	PressedChoiceKey: { item: Schema.String, index: Schema.Number },
 	CompletedFocus: { found: Schema.Boolean },
-	/** a move key pressed outside the list, on a page whose main list it is (`pageKeys`) */
+	/** a move key, or e or z for done and undo, pressed outside the list, on a page whose main list it is (`pageKeys`) */
 	PressedPageKey: { key: Schema.String },
 })
 
@@ -748,6 +749,22 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 		PressedPageKey: ($, { key }) => {
 			const rows = shownRows($.props, $.model)
 			const open = rows.findIndex((r) => r.id === $.props.current)
+			// from the open row's own page: done with it, or take the last one back, as in the list
+			if (key === "z") {
+				return $.props.undo === undefined || $.props.undo === null
+					? $.model
+					: $.emit(InboxEvents.RequestedUndo({ id: $.props.undo.id }))
+			}
+			if (key === "e") {
+				const row = rows[open]
+				if (row === undefined || row.fixed === true || !canDone($.props)) {
+					return $.model
+				}
+				const onward = onwardFrom(rows, row.id)
+				return $.evolve({ focus: onward[0] ?? null, snoozing: null }).emit(
+					InboxEvents.RequestedDone({ item: row.id, onward }),
+				)
+			}
 			const to = open === -1 ? undefined : movedTo(rows, open, key)
 			if (to !== undefined && walksTo($.props, to) === "follow") {
 				return $.evolve({ focus: to })
@@ -1195,7 +1212,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 })
 
 /** the list keys a page's main inbox hears from outside it: those that bring the reader in */
-const PAGE_KEYS = ["j", "k", "ArrowDown", "ArrowUp"] as const
+const PAGE_KEYS = ["j", "k", "ArrowDown", "ArrowUp", "e", "z"] as const
 
 const KEYS = new Set(["ArrowDown", "ArrowUp", "Home", "End", "j", "k", "e", "u", "s", "z"])
 
