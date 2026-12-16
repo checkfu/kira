@@ -204,3 +204,43 @@ describe("the Shell panel", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
+
+describe("commands the agent ran inside its code tool", () => {
+	// as the agent service sends it (read from a live session): one call named codemode, whose input is
+	// the script; what its tools.bash calls ran is not an event of its own
+	const script =
+		'const out=[];for(let n=1;n<=3;n++){out.push(String(await tools.bash({command:`echo step ${n}`})).trim());}\nreturn out.join(",");'
+	const ran = [
+		event(1, "user.message", { text: "echo three times" }),
+		event(2, "agent.tool_use", {
+			tool: "codemode",
+			toolId: "k1",
+			kind: "checkfu",
+			text: JSON.stringify({ code: script }),
+		}),
+		event(3, "agent.tool_result", { toolId: "k1", text: "step 1,step 2,step 3" }),
+		event(4, "agent.tool_use", {
+			tool: "codemode",
+			toolId: "k2",
+			kind: "checkfu",
+			text: JSON.stringify({ code: "return await tools.bash({command:`false`})" }),
+		}),
+		event(5, "agent.tool_result", { toolId: "k2", text: "Script failed", isError: true }),
+		event(6, "session.status_idle", { text: "end_turn" }),
+	]
+
+	it("lists a script as a command, with its output and whether it failed, in the Commands", () => {
+		const entries = shellOf(turnsOf(ran, null))
+		assert.deepStrictEqual(
+			entries.map(({ command, output, failed }) => ({ command, output, failed })),
+			[
+				{ command: script, output: "step 1,step 2,step 3", failed: false },
+				{
+					command: "return await tools.bash({command:`false`})",
+					output: "Script failed",
+					failed: true,
+				},
+			],
+		)
+	})
+})
