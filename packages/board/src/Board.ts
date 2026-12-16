@@ -475,6 +475,12 @@ export const makeBoard = (
 	)
 	const setting = (name: string): string | undefined =>
 		rows(sql, ValueRow, "SELECT value FROM settings WHERE name = ?", name)[0]?.value
+	const setSetting = (name: string, value: string): void =>
+		sql.run(
+			"INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+			name,
+			value,
+		)
 
 	const issues = makeIssues(sql, records)
 	const projects = makeProjects(sql, records)
@@ -1550,6 +1556,12 @@ export const makeBoard = (
 			/** The letters before an issue's number: KIR-12. */
 			prefix,
 			setPrefix,
+			/** The door address a request through the door last said; null before one has. */
+			doorUrl: () => setting("door_url") ?? null,
+			sayDoorUrl: (url: string) => setSetting("door_url", url),
+			/** The workspace's vault on the agent service, once it was made there; null before. */
+			workspaceVaultId: () => setting("workspace_vault") ?? null,
+			sayWorkspaceVaultId: (id: string) => setSetting("workspace_vault", id),
 		},
 
 		/**
