@@ -1,3 +1,4 @@
+import { lineHolding } from "./DocLine.ts"
 import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
 import { makeCodeCarry } from "./CodeCarry.ts"
@@ -122,6 +123,7 @@ import { makeDesigns } from "./Designs.ts"
 import { makeWhiteboards } from "./Whiteboards.ts"
 import { docPath } from "./DocLinks.ts"
 import { docType, makeDocs } from "./Docs.ts"
+import type { DocListed } from "./Docs.ts"
 import { makeRecords, postedWith } from "./Records.ts"
 import type { Inside } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
@@ -1675,7 +1677,12 @@ export const makeBoard = (
 					words,
 				).slice(0, take),
 				// by their titles and their text; the newest first among equals, as messages are
-				docs: inSearchOrder(docs.found(words, true), words).slice(0, take),
+				docs: inSearchOrder(docs.found(words, true), words)
+					.slice(0, take)
+					.map((doc): DocListed & { readonly line?: string } => {
+						const line = lineHolding(docs.get(doc.id)?.text ?? "", words)
+						return line === undefined ? doc : { ...doc, line }
+					}),
 				// what the reader may read: a direct conversation's only for its members
 				messages: messages.find(words, take, reader),
 				// a table's rows by their names, with the table each is in

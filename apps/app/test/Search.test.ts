@@ -98,6 +98,44 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	it("shows the line of a doc that holds the words under its title, the words marked", async () => {
+		const { layer } = world((board) => {
+			board.docs.create(
+				{ id: "d", title: "Plan", text: "Intro\n\n- Book the room for the Launch" },
+				person(BEA, 2),
+				"k1",
+			)
+			// found by its title alone: no line under it
+			board.docs.create(
+				{ id: "t", title: "Launch room notes", text: "Nothing" },
+				person(BEA, 3),
+				"k2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			yield* page.press("k", { meta: true })
+			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "launch room")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			const hit = HtmlLocator.role("option", { name: /^Plan/ })
+			yield* page.expect(hit).toHaveText(/^Plan\s*Book the room for the Launch$/u)
+			// the words asked are the marked parts, in the line's own letters
+			for (const word of ["room", "Launch"]) {
+				yield* page
+					.expect(Locator.inside(hit, Locator.and(Locator.tag("mark"), Locator.text(word))))
+					.toExist()
+			}
+			// "Book" is not one of them
+			yield* page
+				.expect(Locator.inside(hit, Locator.and(Locator.tag("mark"), Locator.text("Book"))))
+				.toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("option", { name: /^Launch room notes$/ }))
+				.toHaveAttribute("href", "/doc/t")
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	// an issue is found by its key, by its title and by its description, and something else may carry
 	// its words: an automation named after it, a comment that quotes it. Its own row is there once,
 	// and so is what Enter opens
