@@ -109,42 +109,6 @@ export const relativeTime = (
 	return rtf.format(0, "minute")
 }
 
-/** The calendar day an instant falls on in `timeZone`: its year, and days since 1970. */
-const calendarDay = (date: Date, timeZone: string | undefined) => {
-	const parts = new Intl.DateTimeFormat("en-CA", {
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-		...(timeZone === undefined ? {} : { timeZone }),
-	}).formatToParts(date)
-	const part = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0)
-	return {
-		year: part("year"),
-		day: Math.round(Date.UTC(part("year"), part("month") - 1, part("day")) / 86_400_000),
-	}
-}
-
-const unitFormats = new Map<string, Intl.NumberFormat>()
-const unit = (
-	value: number,
-	name: "second" | "minute" | "hour",
-	locale: string | undefined,
-	digits = 0,
-) => {
-	const key = `${locale ?? ""}|${name}|${digits}`
-	let format = unitFormats.get(key)
-	if (format === undefined) {
-		format = new Intl.NumberFormat(locale, {
-			style: "unit",
-			unit: name,
-			unitDisplay: "short",
-			maximumFractionDigits: digits,
-		})
-		unitFormats.set(key, format)
-	}
-	return format.format(value)
-}
-
 /** "2.4s", "1m 12s": how long a call took. */
 export const formatElapsed = (ms: number) => {
 	if (!Number.isFinite(ms) || ms < 0) {

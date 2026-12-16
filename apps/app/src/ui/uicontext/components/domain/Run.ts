@@ -129,5 +129,3 @@ export const RunDay = /* @__PURE__ */ Schema.Struct({
 	cost: Schema.Number,
 })
 export type RunDay = typeof RunDay.Type
-
-const DAY_MS = 86_400_000
