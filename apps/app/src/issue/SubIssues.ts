@@ -11,7 +11,7 @@ import { issueHref } from "../routes.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
-import { GlyphView } from "../ui/uicontext/components/Glyph.ts"
+import { Avatar, GlyphView } from "../ui/uicontext/components/Glyph.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { RecordKey } from "../ui/uicontext/components/RecordMarks.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -37,13 +37,14 @@ const styles = stylex.create({
 	name: { margin: 0, fontSize: font.base, fontWeight: 500 },
 	progress: { color: color.muted, fontWeight: 400 },
 	row: { display: "flex", alignItems: "center", gap: 8 },
+	facts: { display: "flex", alignItems: "center", gap: 6, marginLeft: "auto" },
 	grow: { flexGrow: 1 },
 	link: { color: color.fg, textDecoration: { default: "none", ":hover": "underline" } },
 	title: { fontSize: font.sm, fontWeight: 500 },
 })
 
-const statusGlyph = (status: string) =>
-	issueFields.find((f) => f.key === "status")?.options?.find((o) => o.value === status)?.glyph
+const glyphOf = (key: string, value: string) =>
+	issueFields.find((f) => f.key === key)?.options?.find((o) => o.value === value)?.glyph
 
 /**
  * An issue's sub-issues and how many are done. With none it is one small control; the field
@@ -133,7 +134,8 @@ export const SubIssues = Html.component({
 						),
 				),
 			...subIssues.map((sub) => {
-				const glyph = statusGlyph(sub.status)
+				const glyph = glyphOf("status", sub.status)
+				const urgency = sub.priority === "none" ? undefined : glyphOf("priority", sub.priority)
 				return h.div
 					.attrs(sx(styles.row))
 					.children(
@@ -144,6 +146,14 @@ export const SubIssues = Html.component({
 								RecordKey(h, issueKey(prefix, sub)),
 								" ",
 								h.span.attrs(sx(styles.title)).children(sub.title),
+							),
+						h.span
+							.attrs(sx(styles.facts))
+							.children(
+								urgency === undefined ? null : GlyphView(h, urgency, 14),
+								sub.assigneeName === null
+									? null
+									: Avatar(h, { id: sub.assigneeName, name: sub.assigneeName }, 16),
 							),
 					)
 			}),

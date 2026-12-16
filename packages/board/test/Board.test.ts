@@ -1312,6 +1312,22 @@ describe("messages", () => {
 })
 
 describe("sub-issues", () => {
+	it("a parent's sub-issues carry their priority and their assignee's name", () => {
+		const { issues } = board()
+		issues.file({ id: "top", title: "Top" }, ada(), "k1")
+		issues.file(
+			{ id: "sub", title: "Sub", parent: "top", priority: "urgent", assignee: ADA },
+			ada(),
+			"k2",
+		)
+		issues.file({ id: "bare", title: "Bare", parent: "top" }, ada(), "k3")
+		const [sub, bare] = issues.subIssuesOf("top")
+		assert.deepStrictEqual(
+			[sub?.priority, sub?.assigneeName, bare?.priority, bare?.assigneeName],
+			["urgent", "Ada", "none", null],
+		)
+	})
+
 	it("a listed sub-issue names its parent's number, and one that has no parent names none", () => {
 		const { issues } = board()
 		issues.file({ id: "top", title: "Top" }, ada(), "k1")
