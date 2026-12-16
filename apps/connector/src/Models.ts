@@ -44,7 +44,9 @@ export const keepModel = (tool: NamedTool, model: string | null) =>
 		const { [tool]: _, ...others } = yield* keptModels
 		const to = modelsPath()
 		const models: Models = model === null ? others : { ...others, [tool]: model }
-		yield* files.makeDirectory(dirname(to), { recursive: true })
-		yield* files.writeFileString(`${to}.new`, `${JSON.stringify(models, null, "\t")}\n`)
+		yield* files.makeDirectory(dirname(to), { recursive: true, mode: 0o700 })
+		yield* files.writeFileString(`${to}.new`, `${JSON.stringify(models, null, "\t")}\n`, {
+			mode: 0o600,
+		})
 		yield* files.rename(`${to}.new`, to)
 	}).pipe(Effect.mapError(notKept))
