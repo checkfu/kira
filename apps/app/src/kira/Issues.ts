@@ -151,9 +151,16 @@ export class CopyIssue extends AppCommand.Service<CopyIssue>()("kira/CopyIssue",
 	)
 }
 
-/** Puts an issue before another in the manual order everyone shares (null: last). */
+/**
+ * Puts an issue before another in the manual order everyone shares (null: last); with `under`, among
+ * that issue's sub-issues, in their own order.
+ */
 export class ReorderIssue extends AppCommand.Service<ReorderIssue>()("kira/ReorderIssue", {
-	args: { id: Schema.String, before: Schema.NullOr(Schema.String) },
+	args: {
+		id: Schema.String,
+		before: Schema.NullOr(Schema.String),
+		under: Schema.optional(Schema.String),
+	},
 	success: Issue,
 	error: Failure,
 	invalidates: () => [Issues, IssueGet],
@@ -161,8 +168,12 @@ export class ReorderIssue extends AppCommand.Service<ReorderIssue>()("kira/Reord
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed) =>
-				({ id, before }) =>
-					UiRpc.wrap(keyed((key) => client.IssueReorder({ id, before, key }))),
+				({ id, before, under }) =>
+					UiRpc.wrap(
+						keyed((key) =>
+							client.IssueReorder({ id, before, key, ...(under === undefined ? {} : { under }) }),
+						),
+					),
 		),
 	)
 }
