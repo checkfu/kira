@@ -70,11 +70,11 @@ describe("an issue given to a bot with no repository to work in", () => {
 		})
 		made.hosted.attach(chat, "sess_1", T0 + 2)
 		made.tasks.told(chat, { _tag: "Said", text: "Sorted: 12 invoices filed." }, T0 + 9)
+		// what the bot answered on its own is read where it is answered: no inbox row for either
 		const heard = (email: string) =>
 			made.notices.inbox(email).entries.filter((entry) => entry.subjectType === "bot")
-		assert.strictEqual(heard(ADA).length, 1)
-		assert.strictEqual(heard(BEN).length, 1)
-		assert.include(heard(BEN)[0]?.excerpt ?? "", "Sorted")
+		assert.strictEqual(heard(ADA).length, 0)
+		assert.strictEqual(heard(BEN).length, 0)
 	})
 
 	it("waits for a paused bot, and starts nothing in a project with a repository or from a bot at the door", () => {

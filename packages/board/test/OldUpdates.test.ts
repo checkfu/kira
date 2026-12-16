@@ -42,18 +42,13 @@ const before = () => {
 }
 
 describe("a project update from before", () => {
-	it("still reads as its line in history, in everything that changed and in the inbox it was told to", () => {
+	it("still reads as its line in history, told to its followers, and in nothing that lists now", () => {
 		const made = before()
 		const [line] = made.history("update", "u1")
 		assert.deepInclude(line, { type: "update", record: "u1", field: "created", by: BEN })
 		assert.isTrue(made.changesSince(0, 100, ADA).some(({ type }) => type === "update"))
-		const [entry] = made.notices.inbox(ADA).entries
-		assert.deepInclude(entry, {
-			subjectType: "project",
-			title: "Launch",
-			reason: "update",
-			excerpt: "the heron is late",
-		})
+		// an update is news to its project's followers, but the inbox holds only what waits on them
+		assert.deepStrictEqual(made.notices.inbox(ADA).entries, [])
 		assert.strictEqual(made.projectOfUpdate("u1"), "p")
 	})
 
