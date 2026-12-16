@@ -151,56 +151,6 @@ export interface ConversationScrollState {
 	readonly canJump: boolean
 }
 
-function attachScrollport(viewport: HTMLElement, report: (state: ConversationScrollState) => void) {
-	let following = false
-	let lastTop = viewport.scrollTop
-	let lastState: ConversationScrollState | undefined
-
-	const sync = (scrolled: boolean) => {
-		if (viewport.clientHeight === 0) {
-			return
-		}
-		const top = viewport.scrollTop
-		const bottom = viewport.scrollHeight - viewport.clientHeight
-		const atBottom = bottom - top <= bottomTolerance
-		if (!atBottom && lastTop - top > bottomTolerance) {
-			following = false
-		}
-		// Growing a page that initially fits must leave it at the top. A resize or an
-		// upward clamp from shrinking content doesn't count as arriving at the end.
-		if (scrolled && atBottom && bottom > bottomTolerance && top > lastTop) {
-			following = true
-		}
-		if (following && !atBottom) {
-			viewport.scrollTop = bottom
-		}
-		if (scrolled || following) {
-			lastTop = viewport.scrollTop
-		}
-		const canJump = !following && bottom > bottomTolerance
-		if (lastState?.following === following && lastState.canJump === canJump) {
-			return
-		}
-		lastState = { following, canJump }
-		report(lastState)
-	}
-
-	const dispose = watchScrollport(
-		viewport,
-		() => sync(false),
-		() => sync(true),
-	)
-	sync(false)
-	return {
-		jump: () => {
-			following = true
-			jumpToBottom(viewport, true)
-			sync(false)
-		},
-		dispose,
-	}
-}
-
 /** how close to an end counts as reaching it, so more messages arrive before the reader gets there */
 const endDistance = 240
 

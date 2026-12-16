@@ -35,15 +35,6 @@ const withoutToken = (paint: Paint): Paint => {
 /** The stops from the start of the line to its end. */
 export const sortedStops = (gradient: Gradient) => [...gradient.stops].sort((a, b) => a.at - b.at)
 
-const withGradient = (paint: Paint, gradient: Gradient): Paint => {
-	const stops = sortedStops(gradient)
-	return {
-		...withoutToken(paint),
-		color: stops[0]?.color ?? paint.color,
-		gradient: { ...gradient, stops },
-	}
-}
-
 /** The paint as a CSS image, its opacity folded in: a flat color is a one-color gradient, so paints stack. */
 export const paintImage = (
 	paint: Paint,

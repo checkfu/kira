@@ -110,13 +110,6 @@ export const lettersStay =
 			? message
 			: undefined
 
-// A surface that's leaving (its exit animation runs) no longer holds the keyboard.
-const leaving = (element: Element) => element.closest("[data-ending-style]") !== null
-
-const layer =
-	"dialog[open], [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [popover]"
-const modal = "dialog:modal, [aria-modal=true]"
-
 /**
  * What the update that opens a field by a key also runs, so the field has focus in that same turn:
  * a dialog's first field (C's New issue title, Search's field), a picker's search (S on an issue).

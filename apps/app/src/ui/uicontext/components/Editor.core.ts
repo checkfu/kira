@@ -2,13 +2,11 @@ import { UiSchema } from "effect/ui"
 import { Schema } from "effect"
 import {
 	Block,
-	blockShortcut,
 	BlockType,
 	contentLength,
 	deleteRange,
 	fromMarkdown,
 	indentOf,
-	inColumnOf,
 	emptyTable,
 	insertImage,
 	isPerson,
@@ -16,19 +14,16 @@ import {
 	linkMentions,
 	makeBlock,
 	MentionRef,
-	mentionRef,
 	newBlockId,
 	normalize,
 	paragraph,
 	parseInline,
 	plainText,
-	pressEnter,
 	Range,
 	safeHref,
 	setType,
-	withChildren,
 } from "./Blocks.ts"
-import type { Edit, Inline, MakeId, Mark, Point } from "./Blocks.ts"
+import type { Inline, MakeId, Mark } from "./Blocks.ts"
 import { appSteps, ButtonStep } from "./domain/BlockButton.ts"
 import { EditorComment } from "./domain/Comment.ts"
 import { Property } from "./domain/Record.ts"
@@ -1076,13 +1071,6 @@ export const fieldContent = (
 	// Return makes a new block, so a line break only arrives pasted
 	return linkMentions(underlined(parseInline(text.replaceAll(/\r\n|[\r\n]/gu, " "))), refs)
 }
-
-const withText = (
-	blocks: ReadonlyArray<Block>,
-	block: Block,
-	text: string,
-	refs: ReadonlyArray<MentionRef>,
-) => blocks.map((b) => (b.id === block.id ? { ...b, content: fieldContent(block, text, refs) } : b))
 
 /** Where a place in a field's text falls in its block's content. */
 export const fieldOffset = (

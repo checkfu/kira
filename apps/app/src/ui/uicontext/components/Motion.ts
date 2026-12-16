@@ -4,14 +4,6 @@ import { color, motion } from "./tokens.stylex.ts"
 
 // Shared motion, so every menu and popover grows and leaves the same way.
 
-const keyed: ReadonlySet<string> = new Set([
-	"input-change",
-	"input-clear",
-	"list-navigation",
-	"escape-key",
-	"focus-out",
-])
-
 // a band of light crossing a box, moved by transform so the box isn't repainted every frame
 const sweep = stylex.keyframes({
 	from: { transform: "translateX(-100%)" },

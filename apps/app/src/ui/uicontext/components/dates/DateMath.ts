@@ -829,8 +829,6 @@ export interface ZoneOption {
 	readonly abbreviation: string
 }
 
-const zoneOptions = new Map<string, ReadonlyArray<ZoneOption>>()
-
 /** The days of `month` in weeks starting on `first`, with null before the 1st and after the last. */
 export const weeksOf = (
 	month: IsoDate,

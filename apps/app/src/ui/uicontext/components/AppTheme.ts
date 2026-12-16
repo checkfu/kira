@@ -113,9 +113,6 @@ const HEX = /^#[0-9a-f]{6}$/iu
 
 export { contrastRatio }
 
-const LIGHT_TEXT = "#ffffff"
-const DARK_TEXT = colorValues.fg.light
-
 const surfaces = ["app", "panel", "raised", "overlay", "hover", "selected"] as const
 
 const touchRoles: ReadonlySet<string> = new Set(["control", "field", "menuRow", "navRow", "row"])
