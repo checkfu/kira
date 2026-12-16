@@ -3,7 +3,7 @@
 // contract of fc9c5a06 (models, environments, vaults, agents, sessions, events, a held tool call, its
 // answer, idle) with scripted replies, so a bot can be made, spoken to, and asked a question of.
 //
-//   bun apps/server/tools/host-standin.ts [port]          (default 4390)
+//   bun apps/server/tools/host-standin.ts [port]          (default 4390; STANDIN_RELEASE=newest also offers a session's saved files)
 //   CHECKFU_URL=http://localhost:4390 CHECKFU_API_KEY=any KIRA_DOOR_URL=https://door.standin.example bun run dev
 //
 // What a message to a bot does, by its words:
@@ -18,6 +18,7 @@ import * as Schema from "effect/Schema"
 import { Buffer } from "node:buffer"
 import http from "node:http"
 import process from "node:process"
+import newest from "../test/fixtures/openapi-bce2a9f6.json" with { type: "json" }
 import release from "../test/fixtures/openapi-fc9c5a06.json" with { type: "json" }
 
 const PORT = Number(process.argv[2] ?? process.env["STANDIN_PORT"] ?? 4390)
@@ -65,6 +66,13 @@ const wait = (ms: number) =>
 	new Promise<void>((done) => {
 		setTimeout(done, ms)
 	})
+
+/** The files a stand-in session's workspace holds, by path. */
+const WORKSPACE = new Map<string, string>([
+	["/workspace/README.md", "# Notes\n\nThe launch checklist lives in docs/checklist.md.\n"],
+	["/workspace/docs/checklist.md", "- [x] pricing page\n- [ ] welcome mail\n"],
+	["/workspace/src/a.ts", "export const launch = 1\n"],
+])
 
 const agents = new Map<string, Agent>()
 const sessions = new Map<string, Session>()
@@ -317,7 +325,8 @@ const route = async (
 	const path = url.pathname
 	const at = (pattern: RegExp) => pattern.exec(path)
 	if (method === "GET" && path === "/openapi.json") {
-		return ok(release as unknown as Json)
+		// STANDIN_RELEASE=newest: the release that can browse a session's saved files (the live host's cannot yet)
+		return ok((process.env["STANDIN_RELEASE"] === "newest" ? newest : release) as unknown as Json)
 	}
 	if (method === "GET" && path === "/v1/auth/verify") {
 		return ok({ type: "authentication_verified", workspace_id: "standin", key_id: "standin" })
@@ -525,6 +534,44 @@ const route = async (
 			// the host ends each stream after a few minutes: the screen asks again from where it was
 			setTimeout(() => res.end(), 120_000)
 			return "streamed"
+		}
+		if (sub === "workspace/files" && method === "GET") {
+			const folder =
+				(url.searchParams.get("path") ?? "/workspace").replace(/\/+$/u, "") || "/workspace"
+			const names = new Map<string, "file" | "directory">()
+			for (const file of [...WORKSPACE.keys()].filter((each) => each.startsWith(`${folder}/`))) {
+				const rest = file.slice(folder.length + 1)
+				names.set(rest.split("/")[0] ?? "", rest.includes("/") ? "directory" : "file")
+			}
+			if (names.size === 0) {
+				return missing("The folder")
+			}
+			return ok({
+				data: [...names.entries()]
+					.toSorted(([a], [b]) => a.localeCompare(b))
+					.map(([name, type]) => ({
+						type,
+						name,
+						path: `${folder}/${name}`,
+						size: type === "file" ? (WORKSPACE.get(`${folder}/${name}`)?.length ?? 0) : null,
+					})),
+				next_page: null,
+			})
+		}
+		if (sub === "workspace/files/content" && method === "GET") {
+			const content = WORKSPACE.get(url.searchParams.get("path") ?? "")
+			return content === undefined ? missing("The file") : ok({ encoding: "utf8", content })
+		}
+		if (sub === "workspace/search" && method === "GET") {
+			const query = url.searchParams.get("query") ?? ""
+			const matches = [...WORKSPACE].flatMap(([path, text]) =>
+				text
+					.split("\n")
+					.flatMap((line, index) =>
+						query !== "" && line.includes(query) ? [{ path, line: index + 1, text: line }] : [],
+					),
+			)
+			return ok({ matches, truncated: false })
 		}
 		if (sub === "usage") {
 			return ok({
