@@ -16,7 +16,7 @@ import { InboxOpen } from "./routes.ts"
 import { ShowSidebarButton } from "./ui/uicontext/components/AppShell.ts"
 import { EmptyArt } from "./ui/uicontext/components/EmptyState.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
 	page: { display: "flex", flexDirection: "column", height: "100%", minHeight: 0 },

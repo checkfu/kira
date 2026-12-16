@@ -236,20 +236,6 @@ export const InboxNotices = Html.component({
 		const marked = settledAs((reason) => InboxNoticesMessage.Marked({ reason }))
 		const mark = (item: string, state: "read" | "unread" | "done") =>
 			MarkNotice.make({ id: Number(item), state }).pipe(marked)
-		// a direct conversation is named by who else is in it, as the row says it
-		const titleOf = (notice: InboxNotice): string => {
-			if (notice.subjectType !== "channel") {
-				return notice.title
-			}
-			const me = Option.getOrUndefined(AsyncResult.value($.queries.me))?.email ?? null
-			const actors = actorsOf($.queries.people, $.queries.bots, $.queries.named, $.queries.contacts)
-			return channelTitle(
-				{ id: notice.subject, title: notice.title },
-				Option.getOrElse(AsyncResult.value($.queries.channels), () => []),
-				me,
-				actors,
-			)
-		}
 		return InboxNoticesMessage.match(message, {
 			// the row is a link: the page it names opens on its own
 			Opened: ({ item }) => $.run(mark(item, "read")),

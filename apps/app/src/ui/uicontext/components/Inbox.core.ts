@@ -267,8 +267,6 @@ export const InboxLogic = InboxDefinition.logic({
 		const props = $.props
 		const model = $.model
 		const rows = shownRows(props)
-		/** a row its person may be done with */
-		const free = (id: string) => props.items.some((i) => i.id === id && i.fixed !== true)
 		// a row leaving the list (done) hands focus to its neighbour, or to none, so the
 		// person keeps going from the keyboard
 		const moveOn = (id: string) => {
@@ -353,5 +351,3 @@ export const InboxLogic = InboxDefinition.logic({
 		})
 	},
 })
-
-const has = (id: string, props: InboxProps) => props.items.some((i) => i.id === id)

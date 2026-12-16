@@ -1,16 +1,10 @@
-import { askedTogether, waitingIn } from "@kira/board/ApprovalGroups"
+import { askedTogether } from "@kira/board/ApprovalGroups"
 import type { Waiting } from "@kira/board/ApprovalGroups"
 import { isNoticeReason, isSubjectType } from "@kira/board/Notices"
 import type { InboxNotice } from "@kira/board/Notices"
 import type { RowCard } from "@kira/board/DataTables"
-import {
-	approvalHref,
-	atMessage,
-	automationHref,
-	codeSessionHref,
-	noticeHref,
-	InboxOpen,
-} from "./routes.ts"
+import { approvalHref, atMessage, automationHref, codeSessionHref, noticeHref } from "./routes.ts"
+import type { InboxOpen } from "./routes.ts"
 import { saidIn } from "./Mentions.ts"
 import { STATUSES, statusLabel } from "./Issue.ts"
 import type { Actor } from "./Issue.ts"
