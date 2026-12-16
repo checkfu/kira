@@ -20,7 +20,7 @@ const MAKE_COPY = "make-copy"
 const STAR = "star"
 
 /** What a pick of the app's own entries asks for. */
-export type RowPick =
+type RowPick =
 	| {
 			readonly _tag: "Command"
 			readonly does: Exclude<PaletteEntry["does"], { readonly step: unknown }>

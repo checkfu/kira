@@ -397,7 +397,7 @@ export class PushWork extends AppCommand.Service<PushWork>()("kira/PushWork", {
 }
 
 /** What a machine's push onto a pull request's branch came to: the changed files left uncommitted. */
-export const PushedToPull = Schema.Struct({ left: Schema.Int })
+const PushedToPull = Schema.Struct({ left: Schema.Int })
 
 /**
  * Have a session's machine push its commits onto the branch of the pull request it started from.
@@ -1225,7 +1225,7 @@ export class CodeFeedOf extends Query.StreamService<CodeFeedOf>()("kira/CodeFeed
 }
 
 /** What the agent did with one message: its replies and its tool calls, in order. */
-export type TurnItem =
+type TurnItem =
 	| { readonly _tag: "Text"; readonly id: string; readonly body: string }
 	| { readonly _tag: "Tools"; readonly id: string; readonly calls: ReadonlyArray<ToolCall> }
 
@@ -1376,7 +1376,7 @@ const stopOf = (reason: string) => STOPPED.get(reason) ?? DONE
  * What a session's turns are drawn for: a coding session's page, or a bot's chat (its own, or a
  * group's). Either way a yes it stops to ask for is its person's to give, under the conversation.
  */
-export type TurnsFor = "a coding session" | "a bot's chat"
+type TurnsFor = "a coding session" | "a bot's chat"
 
 /**
  * What a turn that stopped to ask for a yes says in its place: what it wanted the yes for, when

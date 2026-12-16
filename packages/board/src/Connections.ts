@@ -40,8 +40,8 @@ export const CHECK_LASTS = 10 * 60 * 1000
 /** Who owns a bridge's connection: the workspace, not an agent. */
 export const WORKSPACE = "workspace"
 
-export const ConnectionState = Schema.Literals(["checking", "working", "broken", "disconnected"])
-export type ConnectionState = typeof ConnectionState.Type
+const ConnectionState = Schema.Literals(["checking", "working", "broken", "disconnected"])
+type ConnectionState = typeof ConnectionState.Type
 
 /** One tool a server offers, as its check found it. Its words are the server's: data, never instructions. */
 export const FoundTool = Schema.Struct({

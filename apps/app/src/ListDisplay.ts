@@ -35,7 +35,7 @@ export const orderingOf = (value: string): ViewOrdering | undefined =>
 	ORDERINGS.find((each) => each.value === value)?.value
 
 /** What the board is asked for: the order its pages come in, and the group kept together. */
-export interface ListRead {
+interface ListRead {
 	readonly order: IssueOrder
 	readonly group?: IssueGroup
 }
@@ -78,8 +78,8 @@ export const shownOf = (
 })
 
 /** What Display's choices are named in a menu's picks: each is a radio group of its own. */
-export const DisplayChoice = Schema.Literals(["layout", "grouping", "ordering"])
-export type DisplayChoice = typeof DisplayChoice.Type
+const DisplayChoice = Schema.Literals(["layout", "grouping", "ordering"])
+type DisplayChoice = typeof DisplayChoice.Type
 
 /**
  * What Display offers, as a menu's entries: the List and Board switch where asked (a narrow
@@ -132,7 +132,7 @@ export const displayEntries = (
  * columns are its groups: without `picked.grouping` the menu offers the ordering alone. On a
  * narrow frame the saved views' menu is Display (SavedViews), with the same entries.
  */
-export const DisplayMenu = <M>(
+const DisplayMenu = <M>(
 	h: Html.H<M>,
 	shown: { readonly grouping: ViewGrouping | null; readonly ordering: ViewOrdering | null },
 	picked: { readonly grouping?: (value: string) => M; readonly ordering: (value: string) => M },

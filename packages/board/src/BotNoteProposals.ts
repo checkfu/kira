@@ -14,7 +14,7 @@ import { personFor } from "./Values.ts"
 // bot, who reads the whole text and where it came from, and adds it as a note or dismisses it.
 
 /** The most proposals wait for one bot. */
-export const PROPOSALS_MOST = 50
+const PROPOSALS_MOST = 50
 
 /** One proposed note, as the bot's person reads it before saying yes. */
 export const NoteProposal = Schema.Struct({
@@ -157,4 +157,4 @@ export const makeNoteProposals = (
 		first: firstLineOf,
 	}
 }
-export type NoteProposals = ReturnType<typeof makeNoteProposals>
+type NoteProposals = ReturnType<typeof makeNoteProposals>

@@ -63,7 +63,7 @@ const MARK_WORDS: Readonly<Record<Mark, string>> = {
 }
 
 /** What works in a doc: the editor's mark keys, read from the table it binds them from, and its link key. */
-export const IN_A_DOC: ReadonlyArray<KeymapEntry> = [
+const IN_A_DOC: ReadonlyArray<KeymapEntry> = [
 	...[...new Set(MARK_KEYS.map(([, , mark]) => mark))].map((mark) => ({
 		keys: MARK_KEYS.flatMap(([key, shift, each]) =>
 			each === mark ? [`mod+${shift ? "shift+" : ""}${key}`] : [],
@@ -77,9 +77,10 @@ export const IN_A_DOC: ReadonlyArray<KeymapEntry> = [
 ]
 
 /** What works in a description, read from the table the field binds them from. */
-export const IN_A_DESCRIPTION: ReadonlyArray<KeymapEntry> = DESCRIPTION_MARKS.map(
-	({ key, does }) => ({ keys: [`mod+${key}`], does }),
-)
+const IN_A_DESCRIPTION: ReadonlyArray<KeymapEntry> = DESCRIPTION_MARKS.map(({ key, does }) => ({
+	keys: [`mod+${key}`],
+	does,
+}))
 
 /** The inbox's tools this app turns on, read from the setup its page gives the list. */
 const INBOX_TOOLS = toolsOf(INBOX_SETUP)

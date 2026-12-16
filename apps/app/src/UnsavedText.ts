@@ -35,12 +35,12 @@ export type Unsaved =
  * about the move the form makes once they are answered. Not taken after all, they are typed again,
  * and asked about again. They stay kept for a reload until the form lets them go.
  */
-export const FormWords = Schema.Union([
+const FormWords = Schema.Union([
 	Schema.TaggedStruct("NotChanging", {}),
 	Schema.TaggedStruct("Typed", { text: Schema.String }),
 	Schema.TaggedStruct("Sent", {}),
 ])
-export type FormWords = typeof FormWords.Type
+type FormWords = typeof FormWords.Type
 
 export const SENT: FormWords = { _tag: "Sent" }
 
@@ -106,7 +106,7 @@ const UnsavedMessage = UiSchema.TaggedEnum({
 	Left: {},
 })
 
-export const UnsavedEvents = UiSchema.TaggedEnum({
+const UnsavedEvents = UiSchema.TaggedEnum({
 	/** words kept from before (a reload) for a form not being changed: they are the form's again */
 	Restored: { text: Schema.String },
 	/** asked about a move away: stay with the words */

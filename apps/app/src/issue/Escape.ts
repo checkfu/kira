@@ -8,7 +8,7 @@ export const EscapeFocus = Schema.Literals(["page", "field", "control"])
 export type EscapeFocus = typeof EscapeFocus.Type
 
 /** What Escape does there: go back to where the issue was opened from, let go of the focus, or nothing. */
-export type EscapeDoes = "leave" | "blur" | "stay"
+type EscapeDoes = "leave" | "blur" | "stay"
 
 /**
  * Escape leaves an issue's page only for someone reading it: nothing open and nothing focused on

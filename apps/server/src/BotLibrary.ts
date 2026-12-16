@@ -10,9 +10,9 @@ import type { CheckfuError, makeCheckfu, SavedOutputs } from "./Checkfu.ts"
 type Checkfu = Pick<Effect.Success<ReturnType<typeof makeCheckfu>>, "outputHistory">
 
 /** How many conversations one answer reads. */
-export const LIBRARY_CHATS = 10
+const LIBRARY_CHATS = 10
 /** How many pages of one conversation's history are read: ten runs a page. */
-export const LIBRARY_PAGES = 20
+const LIBRARY_PAGES = 20
 
 /** What a conversation's runs saved, newest first, and whether there is more than was read. */
 export const outputsKept = (

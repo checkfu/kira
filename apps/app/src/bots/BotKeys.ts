@@ -28,7 +28,7 @@ const FocusComposer = AppCommand.make("FocusBotComposer", { args: {} }, () =>
 )
 
 /** Where a bot opens: the person's conversation with it, or its page until there is one. */
-export const botRoute = ({ bot, sessions }: Pick<BotListed, "bot" | "sessions">) => {
+const botRoute = ({ bot, sessions }: Pick<BotListed, "bot" | "sessions">) => {
 	const conversation = sessions.find((chat) => chat.main === true)
 	return conversation === undefined
 		? AppRoute.HostedBot({ params: { id: bot.id } })

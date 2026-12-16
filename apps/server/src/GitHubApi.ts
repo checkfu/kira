@@ -72,7 +72,7 @@ export const keyOf = (repo: string, number: number) => {
 }
 
 /** A GitHub issue in the importer's shape; undefined for a pull request, which stays behind. */
-export const trackerIssueOf = (repo: string, issue: typeof Issue.Type): TrackerIssue | undefined =>
+const trackerIssueOf = (repo: string, issue: typeof Issue.Type): TrackerIssue | undefined =>
 	issue.pull_request === undefined
 		? {
 				id: issueIdOf(repo, issue.number),
@@ -97,7 +97,7 @@ export const trackerIssueOf = (repo: string, issue: typeof Issue.Type): TrackerI
 		: undefined
 
 /** A comment in the importer's shape: on the issue its address names. */
-export const trackerCommentOf = (repo: string, comment: typeof Comment.Type): TrackerComment => ({
+const trackerCommentOf = (repo: string, comment: typeof Comment.Type): TrackerComment => ({
 	id: `${repo.replace("/", ".")}-comment-${comment.id}`,
 	issueId: issueIdOf(repo, Number(comment.issue_url.split("/").at(-1))),
 	body: comment.body ?? "",

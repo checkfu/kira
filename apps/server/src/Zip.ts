@@ -34,9 +34,9 @@ export const MOST_ENTRY = 8 * MB
 /** The most a zip's directory may weigh: it is held while the zip is listed. */
 const MOST_DIRECTORY = 8 * MB
 /** The most the files asked for may inflate to together. */
-export const MOST_TOTAL = 100 * MB
+const MOST_TOTAL = 100 * MB
 /** The most files that may be asked for, counting those of a zip inside. */
-export const MOST_ENTRIES = 5000
+const MOST_ENTRIES = 5000
 
 const END = 0x06_05_4b_50
 const CENTRAL = 0x02_01_4b_50
@@ -105,7 +105,7 @@ const inflate = (compressed: Uint8Array, most: number) =>
 const names = new TextDecoder("utf-8")
 
 /** Whether a name stays inside the export: no part going up, not from the root, not on a drive. */
-export const safePath = (path: string) => {
+const safePath = (path: string) => {
 	const slashed = path.replaceAll("\\", "/")
 	return (
 		slashed !== "" &&

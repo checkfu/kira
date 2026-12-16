@@ -17,7 +17,7 @@ interface Hand {
 }
 
 /** What came of sending one: what its machine made of it, or that it is on its way already. */
-export type WaitingSent = SayAsked | { readonly _tag: "OnItsWay" }
+type WaitingSent = SayAsked | { readonly _tag: "OnItsWay" }
 
 export const makeMachineWaiting = (
 	board: Board,

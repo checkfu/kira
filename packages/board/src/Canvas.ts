@@ -518,7 +518,7 @@ export const checkStyle = (
  * Whether a text may be drawn with these runs: in order within its words, and each style one a
  * part of a text may have, checked as a layer's is. A run loads nothing.
  */
-export const checkRuns = (content: string, runs: ReadonlyArray<Run>): boolean =>
+const checkRuns = (content: string, runs: ReadonlyArray<Run>): boolean =>
 	runs.length <= RUNS_MOST &&
 	inOrder(content, runs) &&
 	runs.every(({ styles }) =>
@@ -639,7 +639,7 @@ const withPage = (canvas: Canvas, id: string, page: Page): Canvas => ({
 })
 
 /** The slots of a layer that are yes or no, written "1" or "". */
-export type FlagSlot = "deleted" | "hidden" | "locked" | "component"
+type FlagSlot = "deleted" | "hidden" | "locked" | "component"
 const isFlagSlot = (slot: string): slot is FlagSlot =>
 	slot === "deleted" || slot === "hidden" || slot === "locked" || slot === "component"
 

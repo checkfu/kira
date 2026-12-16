@@ -13,7 +13,7 @@ import type { HostFile, HostRun, HostRunDiff } from "./HostWork.ts"
 export type ChangesHost = Pick<Checkfu, "hasRoute" | "runs" | "runDiff" | "workspaceFile">
 
 /** What one run of a session changed, with which run it was. */
-export type RunChange = HostRunDiff & { readonly run: string }
+type RunChange = HostRunDiff & { readonly run: string }
 
 /** What each run of a session changed, oldest first: a run still going has saved nothing yet. */
 export const diffsOf = (

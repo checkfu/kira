@@ -40,7 +40,7 @@ type Checkfu = Pick<
 	"credentials" | "addKey" | "removeKey" | "replaceSecret"
 >
 
-export const KEY_PATH = "/api/connections"
+const KEY_PATH = "/api/connections"
 
 const Given = Schema.Struct({
 	value: SentSecret,

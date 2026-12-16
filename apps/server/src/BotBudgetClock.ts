@@ -12,7 +12,7 @@ import type { Clock } from "./Scheduler.ts"
 import { Board, Host } from "./Services.ts"
 
 /** How many budgets one ring tells, drops and reads, of each. */
-export const BUDGETS_A_RING = 10
+const BUDGETS_A_RING = 10
 /** How many conversations are read to find the ones to send to: more than a pass sends to, so ones that cannot be sent to do not hold the rest back. */
 const CHATS_LOOKED_AT = 200
 /** How long until a budget the host did not take, drop or read is asked about again: after the first failure; each next waits twice as long, to an hour. */

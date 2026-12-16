@@ -101,7 +101,7 @@ const withHeld = (html: string, held: ReadonlyMap<string, string>, from?: string
 }
 
 /** How much a page of HTML holds of its pictures as bytes; past it, a picture is read from Kira. */
-export const HELD_CAP = 20 * 1024 * 1024
+const HELD_CAP = 20 * 1024 * 1024
 
 /** The pictures read, by address, kept in order while their bytes stay within `cap`. */
 export const heldWithin = (

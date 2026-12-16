@@ -104,7 +104,7 @@ const found = <A>(record: A | undefined): A => {
 }
 
 /** What whoever holds the board gives its answers, each left out where there is nothing to give. */
-export interface HandlerOptions {
+interface HandlerOptions {
 	/** An import was confirmed or stopped: its job may have work, or a key to erase. */
 	readonly importMoved?: (id: string) => Effect.Effect<void>
 	/**

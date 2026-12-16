@@ -43,7 +43,7 @@ export const MAYBE_UPDATING =
  * as it is. Every call of the Api fails only with Refused, so a screen shows these words in
  * its place instead of a defect taking the whole page down.
  */
-export const refusedInstead = (
+const refusedInstead = (
 	exit: RpcMessage.ExitEncoded<unknown, unknown>,
 ): RpcMessage.ExitEncoded<unknown, unknown> =>
 	exit._tag === "Failure" && exit.cause.some((reason) => reason._tag === "Die")
@@ -64,7 +64,7 @@ export const refusedInstead = (
 		: exit
 
 /** How long to wait before asking again, the nth time: growing to four seconds. */
-export const waitBefore = (tries: number) => Duration.millis(Math.min(4000, 250 * 1.6 ** tries))
+const waitBefore = (tries: number) => Duration.millis(Math.min(4000, 250 * 1.6 ** tries))
 
 /**
  * How many times a call is asked again before its answer is taken as it is: about five minutes in
@@ -176,7 +176,7 @@ export const withClient = <A>(
  * the command and from the secure random source, never in a screen: a screen
  * says what to make, and reads the id off the answer.
  */
-export type NewId = (prefix: string) => Effect.Effect<string>
+type NewId = (prefix: string) => Effect.Effect<string>
 
 /** Sends a command with a key made once per intent, so the board runs it once whatever happens on the way. */
 export type Keyed = <A, E>(send: (key: string) => Effect.Effect<A, E>) => Effect.Effect<A, E>

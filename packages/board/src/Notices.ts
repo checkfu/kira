@@ -36,7 +36,7 @@ const FOLLOWED_IN = new Map<SubjectType, string>([
  * Why a person got a notice, strongest first: a notice shows the strongest
  * reason among the causes it still has.
  */
-export const NoticeReason = Schema.Literals([
+const NoticeReason = Schema.Literals([
 	"mention",
 	// said in a direct conversation: news to each of its other members
 	"direct",
@@ -68,7 +68,7 @@ export const NoticeReason = Schema.Literals([
 	"unassigned",
 	"reply",
 ])
-export type NoticeReason = typeof NoticeReason.Type
+type NoticeReason = typeof NoticeReason.Type
 /** A reason this version knows; one from a newer version is not. */
 export const isNoticeReason = Schema.is(NoticeReason)
 /** A subject this version knows; one from a newer version is not. */
@@ -176,7 +176,7 @@ export const AutomationNoticeReason = Schema.Literals([
 export type AutomationNoticeReason = typeof AutomationNoticeReason.Type
 /** What makes it once that a run's question has waited long: the approval it asked under. */
 export const waitingKey = (approval: string) => `waiting:${approval}`
-export const AutomationNotice = Schema.Struct({
+const AutomationNotice = Schema.Struct({
 	id: Schema.Int,
 	automation: Schema.String,
 	/** The automation's title. */
@@ -188,7 +188,7 @@ export const AutomationNotice = Schema.Struct({
 	state: NoticeState,
 	at: Schema.Int,
 })
-export type AutomationNotice = typeof AutomationNotice.Type
+type AutomationNotice = typeof AutomationNotice.Type
 
 export const Inbox = Schema.Struct({
 	entries: Schema.Array(InboxNotice),
@@ -275,7 +275,7 @@ const HERE_FOR = 86_400_000
  * Whom a channel's message calls to all at once: "@channel" every member, "@here" those who have
  * lately been talking there. The widest of the two it holds; none for neither.
  */
-export const broadcastOf = (body: string): "channel" | "here" | null => {
+const broadcastOf = (body: string): "channel" | "here" | null => {
 	const called = new Set(
 		Array.from(body.matchAll(BROADCAST), (match) => (match[1] ?? "").toLowerCase()),
 	)
@@ -336,10 +336,7 @@ export const mentionsIn = (body: string, members: ReadonlyArray<Member>): Readon
 const LEAD = /^(?:#{1,6}\s+|>\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)/u
 
 /** Each person named in a record's text, with the first line that names them: what their notice quotes. */
-export const linesNaming = (
-	text: string,
-	members: ReadonlyArray<Member>,
-): ReadonlyMap<string, string> => {
+const linesNaming = (text: string, members: ReadonlyArray<Member>): ReadonlyMap<string, string> => {
 	const lines = new Map<string, string>()
 	for (const line of text.split("\n").map((each) => each.trim().replace(LEAD, ""))) {
 		for (const person of line.includes("@") ? mentionsIn(line, members) : []) {

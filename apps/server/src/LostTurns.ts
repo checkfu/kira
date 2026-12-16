@@ -29,7 +29,7 @@ export interface LostEvent {
 }
 
 /** The turns the service dropped: the events between its last turn that ended by itself and its last end. */
-export interface LostSpan {
+interface LostSpan {
 	readonly after: number
 	readonly until: number
 	readonly asked: ReadonlyArray<LostEvent>

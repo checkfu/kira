@@ -292,7 +292,7 @@ export interface Described {
 }
 
 /** What a link reads as from one of its ends: "blocks KIR-5", "blocked by KIR-3", "relates to Launch". */
-export const linkPhrase = (link: LinkShown, prefix: string): Said => {
+const linkPhrase = (link: LinkShown, prefix: string): Said => {
 	const other = fact(
 		link.other.number === null ? link.other.title : `${prefix}-${link.other.number}`,
 	)

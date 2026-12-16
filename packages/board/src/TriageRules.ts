@@ -28,11 +28,11 @@ import type { Actor } from "./Values.ts"
 // waiting, as an issue from an untrusted bot does with no rule at all.
 
 /** Whom a rule assigns: one person, or whoever is on triage that week. */
-export const RuleAssignee = Schema.Union([
+const RuleAssignee = Schema.Union([
 	Schema.TaggedStruct("Person", { email: Email }),
 	Schema.TaggedStruct("OnTriage", {}),
 ])
-export type RuleAssignee = typeof RuleAssignee.Type
+type RuleAssignee = typeof RuleAssignee.Type
 
 /** What a rule sets on an issue that matches; null leaves it as it is. */
 export const RuleSets = Schema.Struct({
@@ -77,7 +77,7 @@ export type TriageRulesShown = typeof TriageRulesShown.Type
 const ISSUE = "{{trigger.body.key}}"
 
 /** A rule as the automation that does it: a step for each thing it sets, its way out of Triage last. */
-export const ruleDefinition = (
+const ruleDefinition = (
 	rule: NewTriageRule,
 	labelOf: (id: string) => string | undefined,
 ): Definition => {

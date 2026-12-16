@@ -11,7 +11,7 @@ type Json = Schema.Json
 type Node = Graph["nodes"][string]
 
 /** The most steps the agent service takes, with the ones Kira puts beside a person's. */
-export const NODES_MOST = 32
+const NODES_MOST = 32
 /** The longest name a step has there. */
 export const NAME_MOST = 40
 const TEXT_MOST = 4096

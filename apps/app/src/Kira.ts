@@ -507,7 +507,7 @@ export class RefreshAll extends AppCommand.Service<RefreshAll>()("kira/RefreshAl
 }
 
 /** Every screen's reads and commands, for whichever client reaches the board: the app's, or a test's. */
-export const KiraData = Layer.merge(RefreshAll.layer, everything.layer)
+const KiraData = Layer.merge(RefreshAll.layer, everything.layer)
 
 /**
  * Everything the screens' data needs, over a client to the board: the browser's over HTTP

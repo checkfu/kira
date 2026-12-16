@@ -25,7 +25,7 @@ const { basename, dirname, join } = paths
  */
 
 /** Folders that git ignores and an install or a build fills again. Any other is saved. */
-export const REBUILT: ReadonlySet<string> = new Set([
+const REBUILT: ReadonlySet<string> = new Set([
 	"node_modules",
 	".venv",
 	"__pycache__",
@@ -33,7 +33,7 @@ export const REBUILT: ReadonlySet<string> = new Set([
 	".turbo",
 ])
 /** The most that ignored files may hold together; past it the worktree stays. */
-export const IGNORED_MOST = 500 * 1024 * 1024
+const IGNORED_MOST = 500 * 1024 * 1024
 
 /** What was saved of a worktree: enough to make it again as it was. */
 export const Saved = Schema.Struct({

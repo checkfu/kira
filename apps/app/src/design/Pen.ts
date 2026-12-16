@@ -53,7 +53,7 @@ const PenDrawing = Schema.Struct({
 	}),
 	lie: Schema.Struct({ width: Schema.Finite, height: Schema.Finite, turn: Schema.Finite }),
 })
-export type PenDrawing = typeof PenDrawing.Type
+type PenDrawing = typeof PenDrawing.Type
 
 /** Where a frame's inside starts on the stage, as the pen reads it from under the first point. */
 const PenFrame = Schema.Struct({
@@ -101,7 +101,7 @@ export const penMessages = {
 export const CLOSE_REACH = 8
 
 /** How wide a drawn path's line is, in the canvas's pixels. */
-export const STROKE_WIDTH = 2
+const STROKE_WIDTH = 2
 
 const STROKE = "#18181b"
 

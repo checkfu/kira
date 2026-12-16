@@ -15,7 +15,7 @@ import type { Actor } from "./Values.ts"
 // change dashboards; anyone in the workspace reads them, bots too.
 
 /** The most charts one dashboard holds. */
-export const CHARTS_MOST = 12
+const CHARTS_MOST = 12
 
 export const Chart = Schema.Struct({
 	title: Title,

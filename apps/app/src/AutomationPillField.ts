@@ -126,7 +126,7 @@ export const saidBy =
 			recordOf(form.trigger),
 		)
 
-export interface PillFieldOptions<M> {
+interface PillFieldOptions<M> {
 	/** the field's key, from `caretKey` */
 	readonly key: string
 	/** what the first run is labelled by */

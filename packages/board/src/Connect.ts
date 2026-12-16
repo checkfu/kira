@@ -23,7 +23,7 @@ export const connectBody = (request: ConnectRequest): string => JSON.stringify(r
  * A door from before sent the bot's id as `agent`. Read for as long as such a door may still be
  * serving while a deploy goes out.
  */
-export const ConnectRequestBefore = Schema.Struct({
+const ConnectRequestBefore = Schema.Struct({
 	agent: Schema.String,
 	client: Schema.String,
 	mayWrite: Schema.optional(Schema.Boolean),

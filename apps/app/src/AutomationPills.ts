@@ -49,7 +49,7 @@ export const offsetOf = ({ texts, pills }: Runs, at: number): number =>
 		.reduce((sum, text, each) => sum + text.length + (pills.at(each)?.length ?? 0), 0)
 
 /** A caret in a value's runs: the run it is in, and how far into it. */
-export interface RunCaret {
+interface RunCaret {
 	readonly run: number
 	readonly at: number
 }

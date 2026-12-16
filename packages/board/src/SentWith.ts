@@ -35,7 +35,7 @@ export const KIRA_NOTES = [
 	"delegated",
 	"named",
 ] as const
-export type KiraNoteKind = (typeof KIRA_NOTES)[number]
+type KiraNoteKind = (typeof KIRA_NOTES)[number]
 
 /** A note of a kind this code knows: what it writes, and all it reads of a message. */
 export const KnownNote = Schema.Struct({ ...KiraNote.fields, kind: Schema.Literals(KIRA_NOTES) })
@@ -57,7 +57,7 @@ export const noteOf = (kind: KiraNoteKind, line: string): KnownNote => {
 export const UPLOADS = "/mnt/session/uploads"
 
 /** The most files one message is sent with: as many as a session may start with. */
-export const FILES_SENT_MOST = 20
+const FILES_SENT_MOST = 20
 
 /** A file sent with a message: what its person sees of it, and where the agent finds it. */
 export const SentFile = Schema.Struct({

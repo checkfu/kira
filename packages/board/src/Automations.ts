@@ -204,8 +204,8 @@ import type {
 // come in their own parts; here are the record, its versions, and on and off.
 
 /** Who admits triggers and queues runs: Kira itself. */
-export const AUTOMATIONS = "automations"
-export const automationsActor = (at: number): Actor => ({
+const AUTOMATIONS = "automations"
+const automationsActor = (at: number): Actor => ({
 	by: AUTOMATIONS,
 	kind: "system",
 	for: null,
@@ -223,7 +223,7 @@ const readDefinition = Schema.decodeSync(Schema.fromJsonString(Definition))
  * A definition whose texts take what an agent step answered by its words: an agent step gives
  * back `{text}`, and its whole output in a text reads as that JSON.
  */
-export const withAgentWords = (definition: Definition): Definition => {
+const withAgentWords = (definition: Definition): Definition => {
 	const text = JSON.stringify(definition)
 	const said = text.replaceAll(WHOLE_OUTPUT, (whole, id: string) =>
 		definition.steps[id]?.kind === "agent" ? `{{nodes.${id}.output.text}}` : whole,
@@ -497,7 +497,7 @@ const chainTo = (id: string, chains: ReadonlyArray<ReadonlyArray<string>>): Read
 	)
 
 /** A page of the workspace's runs, and where the next one starts; null when there is none. */
-export interface RunsPage {
+interface RunsPage {
 	readonly entries: ReadonlyArray<RunListed>
 	readonly cursor: string | null
 }

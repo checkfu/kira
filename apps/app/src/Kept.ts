@@ -5,7 +5,7 @@ import { Context, Effect, Layer, Option, Schema } from "effect"
 // keeps nothing, everything starts as it would for someone new, and a choice holds on its page.
 
 /** The browser's own storage, or this tab's, which ends with it. */
-export type KeptWhere = "browser" | "tab"
+type KeptWhere = "browser" | "tab"
 
 /** A thing kept: its name there, how it is written, and what it is for a person who never chose. */
 export interface KeptValue<A, None> {

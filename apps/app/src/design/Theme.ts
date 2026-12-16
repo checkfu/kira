@@ -63,7 +63,7 @@ const PART_WORDS = {
 	letterSpacing: "Letter spacing",
 } as const satisfies Record<keyof TextStyleValue, string>
 
-export interface ThemeTo<M> {
+interface ThemeTo<M> {
 	readonly searched: (query: string) => M
 	/** a token takes a value; null deletes it */
 	readonly tokenSet: (name: string, value: string | null) => M

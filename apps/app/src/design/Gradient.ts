@@ -40,9 +40,9 @@ export const CIRCLE_SIZES = [
 	"closest-side",
 ] as const
 /** How far a circle reaches: by the layer's shape, or so many pixels. */
-export type CircleReach = (typeof CIRCLE_SIZES)[number] | number
+type CircleReach = (typeof CIRCLE_SIZES)[number] | number
 
-export const GRADIENT_KINDS = ["Linear", "Radial", "Circle", "Conic"] as const
+const GRADIENT_KINDS = ["Linear", "Radial", "Circle", "Conic"] as const
 export type GradientKind = (typeof GRADIENT_KINDS)[number]
 
 const MIDDLE: Percents = { x: 50, y: 50 }

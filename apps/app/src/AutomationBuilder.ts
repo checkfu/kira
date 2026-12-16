@@ -87,7 +87,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 // Each change is a FormEdit the page applies; the page saves what it says.
 
 /** Each step's name field, by its step's id. */
-export const StepName = Html.ref("AutomationBuilder.stepName", "input")
+const StepName = Html.ref("AutomationBuilder.stepName", "input")
 
 /** Each step's card, by its step's id: its settings' close puts focus back on it. */
 export const StepCard = Html.ref("AutomationBuilder.stepCard", "button")
@@ -104,7 +104,7 @@ export const stepDrag = <M>(name: string, edited: (edit: FormEdit) => M) =>
 	)
 
 /** The mount a page gives the builder, for a step dragged. */
-export type StepDragMount<M> = ReturnType<typeof stepDrag<M>>
+type StepDragMount<M> = ReturnType<typeof stepDrag<M>>
 
 /**
  * What a page runs after an edit: a step moved keeps the focus, whichever way it was moved, and a
@@ -206,7 +206,7 @@ const styles = stylex.create({
 export const ONLY_GET_AGAIN =
 	"Only a GET is tried again if it fails: the agent service sends any other request once."
 
-export interface BuilderOptions<M> {
+interface BuilderOptions<M> {
 	readonly form: Form
 	/** what a condition picks by name and keeps as its id */
 	readonly names: Names

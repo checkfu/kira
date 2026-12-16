@@ -36,7 +36,7 @@ const FontFieldMessage = UiSchema.TaggedEnum({
 	Agreed: {},
 })
 
-export const FontFieldEvents = UiSchema.TaggedEnum({
+const FontFieldEvents = UiSchema.TaggedEnum({
 	/** a font the design, or every computer, has: the stack that names it */
 	Used: { stack: Schema.String },
 	/** one to bring to the design, and then use */

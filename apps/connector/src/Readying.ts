@@ -18,7 +18,7 @@ export interface Agreements {
 }
 
 /** Whether a session's agent may start now. */
-export type Readied = "now" | "not_yet"
+type Readied = "now" | "not_yet"
 
 /** How many lines of what a script wrote are read: more than is sent. */
 const OUTPUT_LINES = 5000

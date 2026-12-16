@@ -204,7 +204,7 @@ export const CanvasOutcome = Schema.Literals([
 	"InInstance",
 ])
 
-export const PageTold = Schema.Struct({
+const PageTold = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	place: Schema.String,
@@ -242,7 +242,7 @@ export const LayerTold = Schema.Struct({
 })
 
 /** A token of the file: a value its layers share by name. */
-export const TokenTold = Schema.Struct({
+const TokenTold = Schema.Struct({
 	name: Schema.String,
 	value: Schema.String,
 	description: Schema.optional(Schema.String),
@@ -250,7 +250,7 @@ export const TokenTold = Schema.Struct({
 })
 
 /** A font the file carries: a family its layers use, drawn from a file of the design's. */
-export const FontTold = Schema.Struct({
+const FontTold = Schema.Struct({
 	family: Schema.String,
 	file: Schema.String,
 	/** its files, once they have been read (FontFile.ts) */
@@ -259,7 +259,7 @@ export const FontTold = Schema.Struct({
 })
 
 /** A text style of the file: the type its texts share by name. */
-export const TextStyleTold = Schema.Struct({
+const TextStyleTold = Schema.Struct({
 	name: Schema.String,
 	...TextStyleValue.fields,
 	deleted: Schema.Boolean,
@@ -362,7 +362,7 @@ export const AgentEdit = Schema.Struct({
 export type AgentEdit = typeof AgentEdit.Type
 
 /** How many of the bots' edits a person is shown at once, newest first. */
-export const AGENT_EDITS_SHOWN = 50
+const AGENT_EDITS_SHOWN = 50
 
 /** How many layers each kind of change names before it says how many more. */
 const NAMED = 3

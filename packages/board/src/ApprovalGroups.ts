@@ -21,7 +21,7 @@ const isTogether = (command: string): command is Together =>
 	TOGETHER.some((each) => each === command)
 
 /** One record a request would make or archive: its name, and the project it would be in. */
-export interface AskedOne {
+interface AskedOne {
 	readonly name: string | undefined
 	readonly project: string | undefined
 }

@@ -21,8 +21,8 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 // answer for the agent, and never kept or logged. Who holds the browser is one state, `Hand`.
 
 /** What a browser is for: a code session's, or a bot's chat's. */
-export const BrowserKind = Schema.Literals(["code", "bot"])
-export type BrowserKind = typeof BrowserKind.Type
+const BrowserKind = Schema.Literals(["code", "bot"])
+type BrowserKind = typeof BrowserKind.Type
 
 /**
  * Who has the browser:
@@ -200,7 +200,7 @@ export const LiveFrame = Html.component({
 })
 
 /** What the card tells the page: the person took the browser over, or answered the agent. */
-export const HandoffEvents = UiSchema.TaggedEnum({
+const HandoffEvents = UiSchema.TaggedEnum({
 	Took: { ask: Schema.String },
 	Answered: { ask: Schema.String },
 })

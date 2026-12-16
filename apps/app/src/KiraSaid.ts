@@ -14,7 +14,7 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 export const ABOUT_LINE = "What Kira told it first"
 
 /** Who a turn's message is from. */
-export type TurnOpening =
+type TurnOpening =
 	| { readonly _tag: "Person"; readonly words: string }
 	/** `words`: what the agent was sent, to open; "" where the line says all of it */
 	| { readonly _tag: "Kira"; readonly line: string; readonly words: string }

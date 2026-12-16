@@ -22,8 +22,8 @@ export const STANDING_LASTS_MOST = 30 * 86_400_000
 /** The most uses one grant gives. */
 export const STANDING_USES_MOST = 100
 
-export const StandingState = Schema.Literals(["active", "spent", "revoked", "expired"])
-export type StandingState = typeof StandingState.Type
+const StandingState = Schema.Literals(["active", "spent", "revoked", "expired"])
+type StandingState = typeof StandingState.Type
 
 /** The input fields a use must match, each exactly. */
 export const Fixed = Schema.Record(
@@ -315,4 +315,4 @@ export const makeStanding = (sql: Sql, records: Records) => {
 			),
 	}
 }
-export type StandingApprovals = ReturnType<typeof makeStanding>
+type StandingApprovals = ReturnType<typeof makeStanding>

@@ -14,10 +14,10 @@ import * as Schema from "effect/Schema"
 // No session id is ever made or sent, and GET is still answered 405 by the door.
 
 /** The revision the door itself serves. */
-export const CURRENT = "2026-07-28"
+const CURRENT = "2026-07-28"
 
 /** The older revisions answered without a session, newest first. */
-export const OLDER = ["2025-11-25", "2025-06-18", "2025-03-26"] as const
+const OLDER = ["2025-11-25", "2025-06-18", "2025-03-26"] as const
 
 const PROTOCOL_HEADER = "mcp-protocol-version"
 

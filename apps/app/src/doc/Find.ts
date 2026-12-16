@@ -9,7 +9,7 @@ import { isTextBlock, offsetText } from "../ui/uicontext/components/Blocks.ts"
 import type { Block } from "../ui/uicontext/components/Blocks.ts"
 
 /** One place in a doc that holds the words asked: a stretch of a block's text, in the editor's offsets. */
-export interface FoundAt {
+interface FoundAt {
 	readonly block: string
 	readonly from: number
 	readonly to: number

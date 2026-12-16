@@ -25,7 +25,7 @@ export interface SessionSpend extends Spend {
 }
 
 /** The rate where the service gives no price: dollars a million tokens, which is millionths a token. */
-export const UNPRICED = { input: 3, output: 15 } as const
+const UNPRICED = { input: 3, output: 15 } as const
 
 const plus = (one: Spend, other: Spend): Spend => ({
 	tokens: one.tokens + other.tokens,
@@ -115,7 +115,7 @@ export interface Worked extends OfRun {
 }
 
 /** What a whole run spent so far: its steps, its branches' and those still at work. */
-export interface RunSpend {
+interface RunSpend {
 	readonly micros: number
 	/** the same in cents, as its budget is */
 	readonly cents: number

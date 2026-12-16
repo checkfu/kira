@@ -123,7 +123,7 @@ export const rowName = (
 }
 
 /** The tab's title: the row's name, then its table's, so two rows of two tables tell apart. */
-export const rowTabTitle = (
+const rowTabTitle = (
 	row: { readonly cells: Readonly<Record<string, CellValue>> },
 	table: DataTable,
 	names: ReadonlyMap<string, string>,
@@ -137,7 +137,7 @@ const cellsIn = (value: unknown): Readonly<Record<string, CellValue>> =>
  * What a line of a row's history says, in words: each written cell under its field's name as it
  * is now, "(retired)" after a retired one.
  */
-export const rowSaid = (
+const rowSaid = (
 	line: Change,
 	table: DataTable,
 	names: ReadonlyMap<string, string>,

@@ -9,7 +9,7 @@ import type { FormCondition, FormTrigger } from "./AutomationForm.ts"
 // repeats it: SEEN, another field picked on that line let the table go without a word.
 
 /** A change of any cell of a row, as the event "A row's cells change" keeps it. */
-export const ANY_COLUMN = "cells"
+const ANY_COLUMN = "cells"
 
 const isTable = (condition: FormCondition): boolean =>
 	condition.field === "table_id" && condition.op === "is"

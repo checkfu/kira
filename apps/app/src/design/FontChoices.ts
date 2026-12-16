@@ -40,12 +40,12 @@ export const fontName = (stack: string): string => {
 const SHOWN = 30
 
 /** Asks the browser for this computer's fonts; in a menu where they are not listed yet. */
-export const ASK_COMPUTER = "computer:"
+const ASK_COMPUTER = "computer:"
 
 /** A choice's value: where the font is from, then what names it there. */
 const valued = (from: "stack" | "google" | "computer", name: string) => `${from}:${name}`
 
-export type FontChoice =
+type FontChoice =
 	| { readonly _tag: "Stack"; readonly stack: string }
 	| { readonly _tag: "Google"; readonly family: string }
 	| { readonly _tag: "Computer"; readonly family: string }

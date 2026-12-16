@@ -92,7 +92,7 @@ export const appNameOf = (server: string): string =>
 	URL.canParse(server) ? new URL(server).hostname : server
 
 /** A held call in words, and the address it goes to: null for one that goes to no app. */
-export interface AskWords {
+interface AskWords {
 	readonly title: string
 	readonly goesTo: string | null
 }

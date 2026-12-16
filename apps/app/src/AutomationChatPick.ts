@@ -5,11 +5,11 @@ import type { FormCondition, FormTrigger } from "./AutomationForm.ts"
 // the trigger's conditions: the same ones a person sees, and may change, under "Only if".
 
 /** Which one thing a message's event leaves to pick, and the condition that keeps it. */
-export const CHAT_PICKS = {
+const CHAT_PICKS = {
 	channel: { field: "home", op: "is", asks: { field: "home_type", value: "channel" } },
 	mentions: { field: "mentions", op: "has", asks: { field: "mentioned", value: true } },
 } as const
-export type ChatPick = keyof typeof CHAT_PICKS
+type ChatPick = keyof typeof CHAT_PICKS
 
 const isPicked = (pick: ChatPick, condition: FormCondition): boolean =>
 	condition.field === CHAT_PICKS[pick].field && condition.op === CHAT_PICKS[pick].op

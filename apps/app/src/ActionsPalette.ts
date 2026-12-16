@@ -271,7 +271,7 @@ export const paletteEntries = (
 export const labelsOf = (labels: AsyncResult.AsyncResult<ReadonlyArray<Label>, unknown>) =>
 	AsyncResult.isSuccess(labels) ? labels.value : []
 
-export interface PaletteTarget {
+interface PaletteTarget {
 	readonly request: string
 	readonly shown: Omit<Issue, "projectTitle" | "subIssues" | "subIssuesDone">
 }
@@ -409,7 +409,7 @@ const styles = stylex.create({
 	note: { margin: 0, paddingBlock: 14, paddingInline: 16, color: color.muted, fontSize: font.base },
 })
 
-export interface PaletteMessages<M> {
+interface PaletteMessages<M> {
 	readonly closed: M
 	readonly typed: (query: string) => M
 	readonly moved: (highlight: number) => M
@@ -429,7 +429,7 @@ type KeyPress = {
  * Whether a press is a hint letter's: the letter alone. Held with Ctrl, Cmd or Alt it is the
  * browser's or the system's (print, save, select all), and chooses nothing here.
  */
-export const isHintPress = (press: KeyPress): boolean =>
+const isHintPress = (press: KeyPress): boolean =>
 	press.ctrl !== true && press.meta !== true && press.alt !== true
 
 export const ActionsPalette = <M>(

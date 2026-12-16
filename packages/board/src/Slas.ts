@@ -22,7 +22,7 @@ export const SlaTarget = Schema.Literals(["todo", "in_progress", "in_review", "d
 export type SlaTarget = typeof SlaTarget.Type
 
 /** The most rules there may be, and the most conditions one has. */
-export const SLAS_MOST = 20
+const SLAS_MOST = 20
 export const SLA_CONDITIONS_MOST = 10
 /** The longest one may give, in hours: a year. */
 export const SLA_HOURS_MOST = 366 * 24
@@ -47,7 +47,7 @@ export const Sla = Schema.Struct({
 export type Sla = typeof Sla.Type
 
 /** How long a rule gives, in words: "4 hours", "2 days". */
-export const slaTime = (hours: number): string => {
+const slaTime = (hours: number): string => {
 	const [many, unit] = hours % 24 === 0 ? [hours / 24, "day"] : [hours, "hour"]
 	return `${many} ${unit}${many === 1 ? "" : "s"}`
 }
@@ -57,9 +57,9 @@ export const slaSays = ({ to, hours }: Pick<Sla, "to" | "hours">): string =>
 	`${STATUS_WORDS[to]} within ${slaTime(hours)}`
 
 /** How much of its time an issue has used when it is said to be nearly late. */
-export const NEARLY = 0.75
+const NEARLY = 0.75
 /** The most issues one pass tells of. */
-export const SLA_AT_ONCE = 200
+const SLA_AT_ONCE = 200
 
 const HOUR = 60 * 60_000
 const ORDER: ReadonlyArray<Status> = ["backlog", "todo", "in_progress", "in_review", "done"]

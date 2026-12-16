@@ -74,7 +74,7 @@ const GRADIENT_ACTIONS = [
 /** The ways a picture fits the layer it fills, as the choice names them. */
 const FITS = ["cover", "contain", "auto"] as const
 
-export interface FillsTo<M> {
+interface FillsTo<M> {
 	/** every picked layer takes each property's value, in one edit; "" clears one */
 	readonly dressed: (styles: ReadonlyArray<readonly [string, string]>) => M
 	readonly styled: (props: ReadonlyArray<string>, value: string) => M

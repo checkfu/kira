@@ -35,7 +35,7 @@ const TokenFieldMessage = UiSchema.TaggedEnum({
 	Detached: {},
 })
 
-export const TokenFieldEvents = UiSchema.TaggedEnum({
+const TokenFieldEvents = UiSchema.TaggedEnum({
 	/** the field's value is this token from now on */
 	Used: { token: Schema.String },
 	/** the field's value is what the token is, and no token */

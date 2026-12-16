@@ -18,7 +18,7 @@ import { personFor } from "./Values.ts"
 // person's secrets are theirs: who may use one stays as it is (AutomationSecrets.ts).
 
 /** How many asks a person has open at once, across their bots. */
-export const SECRET_ASKS_MOST = 10
+const SECRET_ASKS_MOST = 10
 /** The longest reason a bot gives. */
 export const WHY_MOST = 300
 

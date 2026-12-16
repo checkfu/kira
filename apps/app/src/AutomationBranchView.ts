@@ -136,7 +136,7 @@ const addWords = (step: FormStep, held: ReadonlyArray<FormBranch>): string | nul
 	}
 }
 
-export interface BranchColumnsOptions<M> {
+interface BranchColumnsOptions<M> {
 	/** what a comparison's value can be filled in from: what started the run, or a step before */
 	readonly fills: ReadonlyArray<{ readonly text: string; readonly words: string }>
 	readonly form: Form

@@ -61,7 +61,7 @@ export const PullVerdict = Schema.Literals(["approved", "changes_requested", "co
 export type PullVerdict = typeof PullVerdict.Type
 
 /** Where a comment is on its way to the agent, as CommentState says of a comment made in Kira. */
-export const PullCommentState = Schema.Union([
+const PullCommentState = Schema.Union([
 	Schema.TaggedStruct("Waiting", {}),
 	Schema.TaggedStruct("Sending", {}),
 	Schema.TaggedStruct("Sent", { at: Schema.Int }),
@@ -110,7 +110,7 @@ export interface PullCommentSeen {
 }
 
 /** One message to a session's agent, under the name the host takes once. */
-export interface PullBatch {
+interface PullBatch {
 	readonly batch: string
 	readonly text: string
 	/** what goes with it: the message is Kira's, and a conversation shows this line for it */
@@ -212,7 +212,7 @@ const failingWords = ({ sha, runs }: Failing): string => {
  * What the agent is told: whose words these are, before and after them, each quoted with its writer
  * and where it is. Nothing here speaks as the session's person.
  */
-export const pullMessage = (
+const pullMessage = (
 	{ number, session }: { readonly number: number; readonly session: string },
 	comments: ReadonlyArray<Row>,
 	failing: Failing | null,

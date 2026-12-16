@@ -26,7 +26,7 @@ const botOf = (node: Node): string | undefined => {
 }
 
 /** The bots a graph's agent nodes name for themselves. */
-export const stepBotsIn = (graph: Graph): ReadonlyArray<string> => [
+const stepBotsIn = (graph: Graph): ReadonlyArray<string> => [
 	...new Set(Object.values(graph.nodes).flatMap((node) => botOf(node) ?? [])),
 ]
 

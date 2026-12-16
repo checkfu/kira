@@ -8,7 +8,7 @@ import * as Predicate from "effect/Predicate"
  * kept. The fields given beside the words and the ones annotated around the work sit side by
  * side: `session` is `session` however it got there.
  */
-export const logLine: Logger.Logger<unknown, string> = Logger.make((options) => {
+const logLine: Logger.Logger<unknown, string> = Logger.make((options) => {
 	const { annotations, cause, level, timestamp } = Logger.formatStructured.log(options)
 	const said: ReadonlyArray<unknown> = Arr.ensure(options.message)
 	const [words, ...beside] = said

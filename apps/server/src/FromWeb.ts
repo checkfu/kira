@@ -111,7 +111,7 @@ interface Brought {
 }
 
 /** What came of reading the commands' addresses: what the board runs, and what it needs to say. */
-export interface BroughtIn {
+interface BroughtIn {
 	/** each command's input, in the order they were given */
 	readonly inputs: ReadonlyArray<unknown>
 	readonly unread: Unread

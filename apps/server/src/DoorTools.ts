@@ -251,8 +251,8 @@ const Search = Tool.make("search", {
 	.annotate(Tool.OpenWorld, false)
 
 /** The most pictures, and their bytes together, that one get shows: an issue's first ones. */
-export const PICTURES_SHOWN = 6
-export const PICTURE_BYTES_SHOWN = 3_000_000
+const PICTURES_SHOWN = 6
+const PICTURE_BYTES_SHOWN = 3_000_000
 
 const Get = Tool.make("get", {
 	description:
@@ -388,9 +388,7 @@ const Get = Tool.make("get", {
  * What describe answers: all the commands, or the one named, in any case. A name that is no
  * command's answers with them all, so a wrong guess still finds the right one.
  */
-export const describeOf = <
-	D extends { readonly commands: ReadonlyArray<{ readonly name: string }> },
->(
+const describeOf = <D extends { readonly commands: ReadonlyArray<{ readonly name: string }> }>(
 	whole: D,
 	command: string | undefined,
 ): D => {
@@ -549,7 +547,7 @@ export const DoorTools = Toolkit.make(
 
 /** The door's MCP endpoint over a board: request-scoped, so nothing outlives a request. */
 /** How long one reading of a hosted session's turn is answered again, rather than asking the host. */
-export const READ_AGAIN_AFTER = 10_000
+const READ_AGAIN_AFTER = 10_000
 
 /** An answer in words with a picture beside it, never in it: base64 would bury the words. */
 const besides = (said: unknown, fileName: string, bytes: Uint8Array) => [

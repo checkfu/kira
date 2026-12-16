@@ -173,7 +173,7 @@ import { onNewIssueAsked } from "./NewIssueAsked.ts"
 import { onNarrow } from "./Narrow.ts"
 import { failedToast } from "./Toasts.ts"
 
-export const IssuesPageMessage = UiSchema.TaggedEnum({
+const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChoseTab: { tab: Schema.Literals(["all", "active", "backlog"]) },
 	/** a pill of the Issues page: its address changes, and the page follows */
 	ChosePill: { pill: Schema.Literals(["assigned", "created", "subscribed", "activity", "all"]) },

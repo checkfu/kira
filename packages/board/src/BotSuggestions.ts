@@ -31,7 +31,7 @@ const PLAN_MOST = 1000
 
 /** Weekday mornings: when a main bot checks in. */
 const CHECK_IN_CRON = "0 9 * * 1-5"
-export const CHECK_IN_PROMPT = `Check in with your person. Read the issues assigned to them, the messages that name them, and what changed since yesterday. Then write them a short note: what needs them today, in a few lines. If nothing does, say so in one line and stop.
+const CHECK_IN_PROMPT = `Check in with your person. Read the issues assigned to them, the messages that name them, and what changed since yesterday. Then write them a short note: what needs them today, in a few lines. If nothing does, say so in one line and stop.
 
 You may suggest at most three things, with TaskSuggest (something you could do regularly) or WorkOffer (an issue you could take). Suggest only what you are sure would help: none is a good answer. Change nothing yourself.`
 

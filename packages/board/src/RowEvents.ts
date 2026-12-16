@@ -10,7 +10,7 @@ import type { FieldWords, Holds } from "./FieldWords.ts"
 const CELLS = "cells."
 
 /** A column's cell as a field a trigger names. */
-export const cellField = (column: string): string => `${CELLS}${column}`
+const cellField = (column: string): string => `${CELLS}${column}`
 
 /** The column a field is the cell of; undefined for a field of the row itself. */
 export const columnIn = (field: string): string | undefined =>
@@ -71,7 +71,7 @@ export const cellsMoved = (
 }
 
 /** What a step writes to take a column: its name, or its id where a name would break the path. */
-export const columnPath = (column: { readonly id: string; readonly name: string }): string =>
+const columnPath = (column: { readonly id: string; readonly name: string }): string =>
 	/[.{}]/u.test(column.name) ? column.id : column.name
 
 /**

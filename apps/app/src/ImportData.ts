@@ -58,7 +58,7 @@ const outcomeOf = <A>(
 	)
 
 /** Sends an export file's projects, then its issues, one at a time. */
-export class ImportFile extends AppCommand.Service<ImportFile>()("kira/ImportFile", {
+class ImportFile extends AppCommand.Service<ImportFile>()("kira/ImportFile", {
 	args: { file: Schema.instanceOf(File) },
 	success: Imported,
 }) {

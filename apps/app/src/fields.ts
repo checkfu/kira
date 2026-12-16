@@ -138,7 +138,7 @@ export const estimateField: Property = {
  * The day an issue is due. A list shows it quietly, in the danger colour once it is past and the
  * issue still owed; it is set on the issue's page.
  */
-export const dueField: Property = {
+const dueField: Property = {
 	key: "due",
 	label: "Due date",
 	kind: "date",
@@ -492,7 +492,7 @@ const monthOf = (time: number): string => {
  * month the issues held fall in, the soonest due first and the latest filed first. They are not
  * columns, and name nothing a person edits.
  */
-export const groupFields = (
+const groupFields = (
 	issues: ReadonlyArray<Issue>,
 	milestones: ReadonlyArray<MilestoneListed> = [],
 	projects: ReadonlyArray<Project> = [],

@@ -35,7 +35,7 @@ type Checkfu = Pick<
 	"catalogEntries" | "catalogEntry"
 >
 
-export const CATALOG_PATH = "/api/catalog"
+const CATALOG_PATH = "/api/catalog"
 /** How long what the service said is kept. */
 export const CATALOG_KEPT_FOR = 60 * 60 * 1000
 /** How many entries are read at once to say how each app signs in. */

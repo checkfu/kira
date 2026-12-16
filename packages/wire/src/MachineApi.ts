@@ -83,8 +83,8 @@ export const MachineArchiving = Schema.Struct({
 })
 export type MachineArchiving = typeof MachineArchiving.Type
 
-export const MachineProject = Schema.Struct({ id: Schema.String, title: Schema.String })
-export type MachineProject = typeof MachineProject.Type
+const MachineProject = Schema.Struct({ id: Schema.String, title: Schema.String })
+type MachineProject = typeof MachineProject.Type
 
 /**
  * Where a new session starts from, as its machine is told: what its person picked, and its project's
@@ -187,7 +187,7 @@ export class Admitted extends HttpApiMiddleware.Service<
 	{ provides: CallingMachine; requires: never }
 >()("kira/MachineApi/Admitted", { error: MachineRefused }) {}
 
-export class MachineCalls extends HttpApiGroup.make("machine")
+class MachineCalls extends HttpApiGroup.make("machine")
 	.add(
 		/** The live sessions on this machine: the terminals it is to start, and the ones it may show. */
 		HttpApiEndpoint.get("sessions", "/sessions", {

@@ -31,7 +31,7 @@ import type { Actor } from "./Values.ts"
  */
 
 /** The most a body holds, in bytes. */
-export const BODY_LIMIT = 512 * 1024
+const BODY_LIMIT = 512 * 1024
 /** The title a new doc is made with, before its person names it. */
 export const UNTITLED = "Untitled"
 /** How deep docs nest: a doc at the top is level 1. */
@@ -51,7 +51,7 @@ export const SITTING = 10 * 60_000
 const sittingFrom = (actor: Actor): "last" | "began" => (actor.kind === "agent" ? "last" : "began")
 
 /** Where a doc sits when not at the top: "issue:<id>" or "doc:<id>". */
-export const DocHome = Schema.String.check(
+const DocHome = Schema.String.check(
 	Schema.isPattern(/^(?:issue|doc):.+$/u),
 	Schema.isMaxLength(210),
 )
@@ -65,7 +65,7 @@ const ONE_EMOJI = new RegExp(
 	"u",
 )
 /** The picture beside a doc's name: one emoji. */
-export const DocIcon = Schema.String.check(Schema.isMaxLength(40), Schema.isPattern(ONE_EMOJI))
+const DocIcon = Schema.String.check(Schema.isMaxLength(40), Schema.isPattern(ONE_EMOJI))
 
 const DocFields = {
 	title: Title,
@@ -253,7 +253,7 @@ const digestIn = (json: string | null): string | null => {
 }
 
 /** The edits shown with a doc: its latest lines of text history. */
-export const EDITS_SHOWN = 50
+const EDITS_SHOWN = 50
 
 /**
  * One line of a doc's text history, as its versions list shows it: who, when, the versions before
@@ -367,10 +367,10 @@ export const writesDirectly = (sql: Sql, id: string, actor: Actor): boolean => {
 }
 
 /** The most a bot's memory holds, in characters: it is sent to the bot whole. */
-export const MEMORY_MOST = 12_000
+const MEMORY_MOST = 12_000
 
 /** The bot whose memory a doc is, or null for any other doc. */
-export const memoryOf = (sql: Sql, id: string): string | null =>
+const memoryOf = (sql: Sql, id: string): string | null =>
 	rows(
 		sql,
 		Schema.Struct({ memory: Schema.NullOr(Schema.String) }),

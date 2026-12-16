@@ -29,7 +29,7 @@ export const LabelColor = Schema.Literals([
 export type LabelColor = typeof LabelColor.Type
 
 /** LABEL_NAME_MOST: the longest a label's name may be. */
-export const LABEL_NAME_MOST = 40
+const LABEL_NAME_MOST = 40
 /** LABELS_ON_AN_ISSUE: the most labels one issue carries. */
 export const LABELS_ON_AN_ISSUE = 20
 
@@ -39,7 +39,7 @@ export const LabelName = Schema.String.check(
 	Schema.isMaxLength(LABEL_NAME_MOST),
 )
 
-export const LabelFields = { name: LabelName, color: LabelColor }
+const LabelFields = { name: LabelName, color: LabelColor }
 
 export const Label = Schema.Struct({
 	id: Id,

@@ -11,7 +11,7 @@ import { Option, Schema } from "effect"
 // was before the change, or `by` / `by_kind` for who made it.
 
 /** A record's field a condition names: a column, `was.<column>`, `by` or `by_kind`. */
-export const ConditionField = Schema.String.check(Schema.isMaxLength(64))
+const ConditionField = Schema.String.check(Schema.isMaxLength(64))
 
 /** A value a field is compared with. */
 export const ConditionValue = Schema.Union([
@@ -25,7 +25,7 @@ export type ConditionValue = typeof ConditionValue.Type
 const Text = Schema.String.check(Schema.isMaxLength(200))
 const Quantity = Schema.Union([Schema.Finite, Schema.String.check(Schema.isMaxLength(40))])
 /** The most values one "is one of" holds. */
-export const IN_MOST = 20
+const IN_MOST = 20
 
 export const Condition = Schema.Union([
 	Schema.Struct({ field: ConditionField, is: ConditionValue }),
@@ -68,7 +68,7 @@ export const OPERATORS = [
 export type Operator = (typeof OPERATORS)[number]
 
 /** What a column keeps, as far as a condition cares: text, a number, a yes or no, or a list of values. */
-export type ColumnType = "text" | "number" | "flag" | "list"
+type ColumnType = "text" | "number" | "flag" | "list"
 
 /** The operators that make sense of each kind of column, in the order a person is offered them. */
 export const OPERATORS_FOR = {

@@ -30,7 +30,7 @@ const styles = stylex.create({
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 })
 
-export interface WebHeadersOptions<M> {
+interface WebHeadersOptions<M> {
 	readonly rows: ReadonlyArray<HeaderRow>
 	/** the step they are on, by its name in words */
 	readonly of: string

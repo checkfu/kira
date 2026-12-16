@@ -9,7 +9,7 @@ import { CodeRefused, listOf } from "./CodeApi.ts"
  */
 
 /** The groups of a person's, sent as `{ groups }`. A Kira built before it says none. */
-export const GroupsListed = Schema.Struct({ groups: listOf(GroupListed) })
+const GroupsListed = Schema.Struct({ groups: listOf(GroupListed) })
 
 const BotGroupsGroup = HttpApiGroup.make("groups").add(
 	/** Their live groups. */

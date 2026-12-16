@@ -187,7 +187,7 @@ export const RunFilterMenu = UiSchema.TaggedEnum({
 export type RunFilterMenu = typeof RunFilterMenu.Type
 
 /** An automation as the filter names it. */
-export interface RunsOf {
+interface RunsOf {
 	readonly id: string
 	readonly title: string
 }

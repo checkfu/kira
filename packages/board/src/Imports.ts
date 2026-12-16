@@ -14,7 +14,7 @@ import type { Actor } from "./Values.ts"
 // job read the source is never kept here, nor anywhere History or a backup can see it.
 
 /** Where an import comes from: lower-case letters, digits and dashes. */
-export const ImportSource = Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,40}$/u))
+const ImportSource = Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,40}$/u))
 
 /** Rows for one of the workspace's tables, from the person's own upload. */
 export const TABLE_ROWS = "table-rows"
@@ -23,7 +23,7 @@ export const ImportState = Schema.Literals(["uploaded", "running", "done", "fail
 export type ImportState = typeof ImportState.Type
 
 /** Someone the source names, for the person importing to match to a member or keep as a contact. */
-export const OfferedPerson = Schema.Struct({
+const OfferedPerson = Schema.Struct({
 	id: Id,
 	name: Schema.String,
 	/** Their address there, which a screen matches to a member's by default. */
@@ -31,7 +31,7 @@ export const OfferedPerson = Schema.Struct({
 })
 
 /** A part that was private where it came from: imported only if ticked in. */
-export const OfferedPrivate = Schema.Struct({
+const OfferedPrivate = Schema.Struct({
 	id: Id,
 	name: Schema.String,
 	/** Who could see it there, when the source says. */
@@ -45,7 +45,7 @@ export const Offered = Schema.Struct({
 export type Offered = typeof Offered.Type
 
 /** How many of each kind of record an import brought in. */
-export const ImportCounts = Schema.Record(Schema.String, Schema.Int)
+const ImportCounts = Schema.Record(Schema.String, Schema.Int)
 
 /** Each outside person's member address, or null to keep them a contact. */
 export const PeopleMatches = Schema.Record(Schema.String, Schema.NullOr(Schema.String))

@@ -55,7 +55,7 @@ const CONNECT_STEP =
 	"2. In that folder, connect, then approve it in the browser. Sessions start there; add --dir <folder> for another."
 
 /** What the connector needs: its packages, and herdr-core, which keeps each session's terminal running. */
-export const PREPARE_CONNECTOR =
+const PREPARE_CONNECTOR =
 	"bun install && curl -fsSL https://releases.herdr.dev/core/install.sh | sh"
 
 /** The commands that connect a computer, in the order they are run, and what connecting one means. */

@@ -34,7 +34,7 @@ import { color, density, font, space } from "./ui/uicontext/components/tokens.st
 export const NONE = ":none"
 
 /** The picker that is open, and what was typed into it. */
-export interface PickerOpen<K extends string> {
+interface PickerOpen<K extends string> {
 	readonly key: K
 	readonly query: string
 }
@@ -211,7 +211,7 @@ export const PropertyFact = <M>(h: Html.H<M>, fact: Fact, look: "chips" | "rows"
 export type PickersAccess = "changes" | "reads"
 
 /** A property with nothing set, said: the field's own words for none ("No assignee"), or "No" and its name. */
-export const unsetName = (field: { readonly label: string; readonly empty?: string | undefined }) =>
+const unsetName = (field: { readonly label: string; readonly empty?: string | undefined }) =>
 	field.empty !== undefined && field.empty !== "" ? field.empty : `No ${field.label.toLowerCase()}`
 
 /**
@@ -220,7 +220,7 @@ export const unsetName = (field: { readonly label: string; readonly empty?: stri
  * ("Add label", "Assign", "No parent") are the whole name; the field's bare name ("Priority") goes
  * on to say what is missing ("Priority: No priority"), not the name twice over.
  */
-export const unsetHeard = (
+const unsetHeard = (
 	field: { readonly label: string; readonly empty?: string | undefined },
 	shown: string,
 ) => (shown === field.label ? `${shown}: ${unsetName(field)}` : shown)

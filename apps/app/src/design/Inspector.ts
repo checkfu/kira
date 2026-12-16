@@ -75,10 +75,10 @@ const SPREAD_WORDS = { across: "horizontally", down: "vertically" } as const sat
 const EQUAL_TRACKS = /^repeat\(\s*(\d+)\s*,\s*(?:minmax\(\s*0\s*,\s*1fr\s*\)|1fr)\s*\)$/u
 
 /** A grid's tracks as the field shows them: a count when they are that many equal ones. */
-export const tracksShown = (value: string): string => EQUAL_TRACKS.exec(value.trim())?.[1] ?? value
+const tracksShown = (value: string): string => EQUAL_TRACKS.exec(value.trim())?.[1] ?? value
 
 /** What the field writes: a count is that many equal tracks; anything else is CSS as typed. */
-export const tracksWritten = (typed: string): string => {
+const tracksWritten = (typed: string): string => {
 	const value = typed.trim()
 	return /^\d+$/u.test(value) && Number(value) > 0
 		? `repeat(${Number(value)}, minmax(0, 1fr))`
@@ -214,7 +214,7 @@ const mixedOf = (layer: Layer, mixed: ReadonlySet<string>, props: ReadonlyArray<
 		? "Mixed"
 		: ""
 
-export interface InspectorTo<M> {
+interface InspectorTo<M> {
 	/** a color becomes a token, wherever it is used in what is picked */
 	readonly colorNamed: (color: string) => M
 	readonly named: (name: string) => M

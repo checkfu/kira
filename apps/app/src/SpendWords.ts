@@ -17,7 +17,7 @@ export const limitText = (micros: number | null): string => {
 }
 
 /** What was typed as a limit: none, one, or words for why it is neither. */
-export type LimitRead =
+type LimitRead =
 	| { readonly _tag: "None" }
 	| { readonly _tag: "Limit"; readonly micros: number }
 	| { readonly _tag: "Refused"; readonly why: string }

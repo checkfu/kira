@@ -70,7 +70,7 @@ const writeForm = Schema.encodeSync(Schema.fromJsonString(OpenForm))
 export const readForm = Schema.decodeUnknownOption(Schema.fromJsonString(OpenForm))
 
 /** A form as it is drawn: shut, or open. */
-export type ShownForm = OpenForm | { readonly _tag: "Shut" }
+type ShownForm = OpenForm | { readonly _tag: "Shut" }
 
 /** Whether letting the form go would lose something: a name, a kind or choices, or a new name. */
 export const formChanged = (form: ShownForm, fields: ReadonlyArray<{ id: string; name: string }>) =>

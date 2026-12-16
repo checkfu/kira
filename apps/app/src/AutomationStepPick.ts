@@ -28,7 +28,7 @@ const OUTSIDE: ReadonlyArray<FormKind> = ["web", "code"]
 const ACT = "act:"
 
 /** What a pick is: a kind of step, and for an action in Kira, its command. */
-export interface StepPick {
+interface StepPick {
 	readonly kind: FormKind
 	readonly command?: string
 }

@@ -84,11 +84,11 @@ const styles = stylex.create({
 const Stored = Schema.Struct({ id: Schema.String, name: Schema.String, type: Schema.String })
 
 /** The record the description is of: an issue's write names its number too. */
-export const DescribedRecord = Schema.Union([
+const DescribedRecord = Schema.Union([
 	Schema.TaggedStruct("Issue", { id: Schema.String, number: Schema.Int }),
 	Schema.TaggedStruct("Project", { id: Schema.String }),
 ])
-export type DescribedRecord = typeof DescribedRecord.Type
+type DescribedRecord = typeof DescribedRecord.Type
 
 const homeTypeOf = (home: DescribedRecord): "issue" | "project" =>
 	home._tag === "Issue" ? "issue" : "project"
@@ -220,7 +220,7 @@ const heldOf = (save: Save): string | null => {
  * Someone else changed the description while this reader was typing in it: what they typed was
  * typed over words that are no longer the ones kept. Writing it would replace the other's whole.
  */
-export const metOthers = (save: Save, kept: string, mine: ReadonlyArray<string> = []): boolean =>
+const metOthers = (save: Save, kept: string, mine: ReadonlyArray<string> = []): boolean =>
 	(save._tag === "Dirty" || save._tag === "Failed") &&
 	save.from !== kept &&
 	save.typed !== kept &&

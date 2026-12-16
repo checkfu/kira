@@ -35,7 +35,7 @@ const VERDICT_WORDS = {
 } as const satisfies Record<NonNullable<PullComment["verdict"]>, string>
 
 /** Where it stands on its way to the agent, in words; nothing while it only waits. */
-export const pullCommentState = (
+const pullCommentState = (
 	comment: PullComment,
 	tells: "agent" | null,
 	listens: boolean,

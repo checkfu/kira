@@ -9,7 +9,7 @@ import type { Operator } from "./Conditions.ts"
 // that reads a rule as words (the page, a run's trace, the builder's tree) goes on reading it.
 
 /** Each comparison an If rule may ask, and the word the agent service judges it by. */
-export const RULE_OPS = {
+const RULE_OPS = {
 	is: "equals",
 	isNot: "not_equals",
 	contains: "contains",

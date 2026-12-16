@@ -57,7 +57,7 @@ const styles = stylex.create({
 })
 
 /** The reviews grouped by repository, each group in the order given. */
-export const byRepository = (reviews: ReadonlyArray<Review>) => {
+const byRepository = (reviews: ReadonlyArray<Review>) => {
 	const groups = new Map<string, Array<Review>>()
 	for (const review of reviews) {
 		groups.set(review.pullRequest.repo, [...(groups.get(review.pullRequest.repo) ?? []), review])

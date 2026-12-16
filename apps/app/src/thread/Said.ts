@@ -46,7 +46,7 @@ const styles = stylex.create({
 /** What a message reads as it is drawn: the sessions, machines and bots it names. */
 type SaidReads = Machines | TeamCodeSessions | HostedBots | HostedBotsShared | BotChatsMine
 
-export interface Speaker {
+interface Speaker {
 	readonly email: string
 	readonly name: string
 }

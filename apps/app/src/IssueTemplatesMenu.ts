@@ -12,7 +12,7 @@ const SAVE = "save"
 const REMOVING = "removing"
 
 /** What a pick in the Templates menu asks. */
-export type TemplatePick =
+type TemplatePick =
 	| { readonly _tag: "Use"; readonly id: string }
 	| { readonly _tag: "Save" }
 	| { readonly _tag: "Remove"; readonly id: string }

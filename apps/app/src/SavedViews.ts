@@ -74,7 +74,7 @@ const styles = stylex.create({
 })
 
 /** The list a view is of: "all", "mine", or a project's id. */
-export const homeHref = (home: string) =>
+const homeHref = (home: string) =>
 	home === "all"
 		? AppRoute.Issues.href()
 		: home === "mine"
@@ -109,13 +109,13 @@ const SHARE = "share"
 const UNSHARE = "unshare"
 
 /** Who may do what to a view: its owner everything, anyone else only change a shared one. */
-export const rightsOver = (view: SavedView, me: string | undefined) => {
+const rightsOver = (view: SavedView, me: string | undefined) => {
 	const owns = view.owner === undefined || view.owner === me
 	return { owns, changes: owns || view.shared === true }
 }
 
 /** How the list now differs from a saved view: each field from what is saved to what is shown. */
-export const differences = (
+const differences = (
 	view: SavedView,
 	now: {
 		readonly tab: SavedView["tab"]

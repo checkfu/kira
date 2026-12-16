@@ -7,7 +7,7 @@ import { Schema } from "effect"
 // does not compile.
 
 /** The fields, in the order the filter menu offers them. */
-export const FILTER_FIELD_KEYS = [
+const FILTER_FIELD_KEYS = [
 	"status",
 	"priority",
 	"assignee",

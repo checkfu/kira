@@ -21,7 +21,7 @@ import { part } from "./parts.ts"
 // the money is the workspace's. Its person sets the limit, and raises it once the bot has stopped.
 
 /** "This month: $1.20, in its conversations and tasks with everyone." */
-export const monthWords = (month: Cost | null): string =>
+const monthWords = (month: Cost | null): string =>
 	month === null
 		? "Nothing spent yet this month."
 		: `This month: ${costWords(month)}, in its conversations and tasks with everyone.`

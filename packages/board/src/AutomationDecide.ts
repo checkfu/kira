@@ -11,7 +11,7 @@ type Decide = Extract<Step, { readonly kind: "decide" }>
 
 /** What is put after a decision's name: the step that asks, and the tests that go on from it. */
 export const JUDGE = "__judge"
-export const WAY = "__way"
+const WAY = "__way"
 
 /** Stands for the agent that decides, until it is sent: it runs the bot's model, with no tools. */
 export const DECIDER_AT = "kira-decider"

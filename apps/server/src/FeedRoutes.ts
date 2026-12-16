@@ -41,7 +41,7 @@ export interface FeedGate {
 }
 
 /** One kind of feed: where its route is, who the workspace asks, and which of its items matter. */
-export interface FeedKind {
+interface FeedKind {
 	/** its path, the first group of which is the id */
 	readonly path: RegExp
 	/** whose feed it is, as the log says it */
@@ -51,7 +51,7 @@ export interface FeedKind {
 }
 
 /** The host's stream of a run's events, after one. */
-export interface FeedHost<E> {
+interface FeedHost<E> {
 	readonly follow: (
 		run: string,
 		after: number,

@@ -16,7 +16,7 @@ export const FieldId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,40
 export const FIELDS_A_TABLE = 200
 
 /** A column's narrowest and widest, in pixels: what dragging its edge gives in the grid. */
-export const NARROWEST = 72
+const NARROWEST = 72
 export const WIDEST = 800
 
 const Width = Schema.Int.check(Schema.isBetween({ minimum: NARROWEST, maximum: WIDEST }))

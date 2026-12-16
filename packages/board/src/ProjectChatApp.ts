@@ -10,7 +10,7 @@ import type { Sql } from "./Sql.ts"
 // session by a channel not here, or one taken away, is ended and taken up by nobody. Nothing secret is kept:
 // the app's token is in the member's own vault, and its signing secret went to the service.
 
-export const ProjectChannel = Schema.Struct({
+const ProjectChannel = Schema.Struct({
 	/** the channel on the agent service */
 	id: Schema.String,
 	project: Schema.String,
@@ -22,12 +22,12 @@ export const ProjectChannel = Schema.Struct({
 	agent: Schema.String,
 	createdAt: Schema.Int,
 })
-export type ProjectChannel = typeof ProjectChannel.Type
+type ProjectChannel = typeof ProjectChannel.Type
 
 const COLUMNS = "id, project, person, type, space, path, agent, created_at AS createdAt"
 
 /** The most live links one project holds: a person each. */
-export const PROJECT_CHANNELS_MOST = 100
+const PROJECT_CHANNELS_MOST = 100
 
 export const makeProjectChatApp = (sql: Sql) => ({
 	/** A member's link of a project, if they have one standing. */

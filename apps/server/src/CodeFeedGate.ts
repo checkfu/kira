@@ -14,7 +14,7 @@ import { onScreen } from "./Callers.ts"
 // for these calls. It never holds the feed.
 
 /** What the Worker needs to follow a feed: the run to follow, or none when there is nothing to. */
-export interface FeedOpened {
+interface FeedOpened {
 	readonly run: string | null
 }
 

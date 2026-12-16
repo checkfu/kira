@@ -291,7 +291,7 @@ const styles = stylex.create({
 export const DRAG_FROM = 4
 
 /** What the listener reads off a press in the message list as it ends. */
-export interface ListPress {
+interface ListPress {
 	/** the press's `pointerType`: "mouse", "pen" or "touch" */
 	readonly pointer: string
 	/** it ended on a control (PRESS_CONTROLS) or inside one */
@@ -398,7 +398,7 @@ const byTime = <A, B>(
 		.flatMap((each): ReadonlyArray<A | B> => each.view())
 
 /** What the page hears from a doc's comments. */
-export const ThreadEvents = UiSchema.TaggedEnum({
+const ThreadEvents = UiSchema.TaggedEnum({
 	/** a message went: the words a new comment was about are used up */
 	Posted: {},
 	/** the person no longer wants to comment on the words they chose */

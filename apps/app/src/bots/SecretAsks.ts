@@ -54,7 +54,7 @@ export const savedWords = (name: string): string =>
 	`I saved ${name}. You can't read it: name it as {{secrets.${name}}} in a header of an automation's web step.`
 
 /** What the bot is told once its person has said no. */
-export const declinedWords = (name: string): string =>
+const declinedWords = (name: string): string =>
 	`I said no to giving you ${name}. Go another way, or ask me what I'd rather.`
 
 const SecretAsksMessage = UiSchema.TaggedEnum({
@@ -72,7 +72,7 @@ const SecretAsksMessage = UiSchema.TaggedEnum({
 	},
 })
 
-export const SecretAsksEvents = UiSchema.TaggedEnum({
+const SecretAsksEvents = UiSchema.TaggedEnum({
 	/** an ask was saved or declined: what its bot should be told, for the chat to say to it */
 	Answered: { tell: Schema.String },
 })

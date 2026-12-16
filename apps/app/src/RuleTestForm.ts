@@ -34,7 +34,7 @@ export const unwrittenTest = (test: RuleTest): string | null => {
 }
 
 /** Whether this operator takes a number. */
-export const isNumeric = (op: RuleOp): boolean =>
+const isNumeric = (op: RuleOp): boolean =>
 	op === "gt" || op === "gte" || op === "lt" || op === "lte"
 
 const asOp = (text: string): RuleOp | undefined => RULE_OP_LIST.find((each) => each === text)

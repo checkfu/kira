@@ -23,7 +23,7 @@ import { pullFromHost } from "./PullFromHost.ts"
 // connector on a person's machine.
 
 /** What Kira says when somebody pushed between the question and the press. */
-export const PULL_MOVED =
+const PULL_MOVED =
 	"Somebody pushed to it since you looked, so it was not merged. Press Merge to see it as it is now."
 
 const MergeRequest = Schema.Struct({

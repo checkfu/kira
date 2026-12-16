@@ -19,7 +19,7 @@ const styles = stylex.create({
 	note: { margin: 0, fontSize: font.sm, lineHeight: 1.5 },
 })
 
-export const CHAT_APP_STEPS =
+const CHAT_APP_STEPS =
 	"The app is made once by someone on your team, in the chat app's own settings: that step is theirs, not Kira's. It gives an app ID, a workspace ID, a bot token and a signing secret. Then each member gives their own private conversation's ID here. Kira keeps the token in your own vault and the signing secret on the agent service, and never shows either again."
 
 const ChatAppMessage = UiSchema.TaggedEnum({ ChangedOpen: { open: Schema.Boolean } })

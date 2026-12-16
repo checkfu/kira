@@ -20,7 +20,7 @@ import { outputOf } from "./Setup.ts"
 /** The label a run's terminal carries: the run's id in Kira. */
 export const SCRIPT_LABEL = "kira.script"
 /** The project it is of, for one that has one run at a time. */
-export const SCRIPT_OF_LABEL = "kira.script_of"
+const SCRIPT_OF_LABEL = "kira.script_of"
 
 /** How many of the last lines are read for where the app answers, and once it is over. */
 const LOOK_LINES = 400
@@ -49,7 +49,7 @@ export type TellRun = (
 	state: RunState,
 ) => Effect.Effect<void, KiraError>
 
-export interface RunningOptions {
+interface RunningOptions {
 	readonly places: Pick<Places, "made"> | undefined
 	readonly agreed: Agreements
 	/** How large its terminal starts. */

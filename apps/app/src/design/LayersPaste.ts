@@ -43,7 +43,7 @@ export type CopySpot =
 			readonly middle: { readonly x: number; readonly y: number } | null
 	  }
 
-export interface CopiedLayers {
+interface CopiedLayers {
 	readonly html: string
 	/** how many layers they are, with those inside them */
 	readonly count: number

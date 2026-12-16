@@ -70,14 +70,14 @@ const pickedOf = (trigger: FormTrigger) =>
 	eventNamed(trigger.on, whenOf(trigger), conditionsIn(trigger))
 
 /** What a pick in the list of everything that can start an automation is: a kind, or an app's event. */
-export type StartsPick =
+type StartsPick =
 	| { readonly _tag: "Kind"; readonly kind: string }
 	| { readonly _tag: "Event"; readonly app: EventApp; readonly event: string }
 
 const EVENT_PICK = "event:"
 
 /** The value an event of an app has in that list. */
-export const startsEvent = (app: EventApp, event: string) => `${EVENT_PICK}${app}:${event}`
+const startsEvent = (app: EventApp, event: string) => `${EVENT_PICK}${app}:${event}`
 
 /** What a value of that list stands for; none for one it never listed. */
 export const startsPicked = (value: string): StartsPick | undefined => {

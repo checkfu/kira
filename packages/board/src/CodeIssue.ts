@@ -12,7 +12,7 @@ export const ISSUE_BRIEF_MOST = 8000
 export const NOT_STARTED: ReadonlyArray<Status> = ["triage", "backlog", "todo"]
 
 /** What the brief reads of the board. */
-export interface IssueBriefFrom {
+interface IssueBriefFrom {
 	readonly issue: Issue
 	/** The issue's key, as KIR-12. */
 	readonly key: string
@@ -28,7 +28,7 @@ export interface IssueBriefFrom {
 	readonly outsideAmong: (ids: ReadonlyArray<string>) => ReadonlySet<string>
 }
 
-export interface IssueBrief {
+interface IssueBrief {
 	readonly text: string
 	/** Some of what it tells is from outside: the session that is told it is too. */
 	readonly outside: boolean

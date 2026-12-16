@@ -21,9 +21,9 @@ type Json = Schema.Json
 const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 
 /** How often a run waiting on another automation's run is looked at, besides when that ends. */
-export const LOCAL_SUB_LOOK_EVERY = 60 * 60 * 1000
+const LOCAL_SUB_LOOK_EVERY = 60 * 60 * 1000
 /** The most steps one run visits: more is a flow going round in a circle. */
-export const LOCAL_VISITS_MOST = 200
+const LOCAL_VISITS_MOST = 200
 
 type Entry = ReturnType<Board["automations"]["work"]>["local"][number]
 

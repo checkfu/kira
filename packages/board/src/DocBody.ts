@@ -32,7 +32,7 @@ const ItemRow = Schema.Struct({
 	seq: Schema.Int,
 })
 /** An item as a screen is told it: with the seq of its last change. */
-export type ItemTold = typeof ItemRow.Type
+type ItemTold = typeof ItemRow.Type
 
 const OpRow = Schema.Struct({
 	id: Schema.String,

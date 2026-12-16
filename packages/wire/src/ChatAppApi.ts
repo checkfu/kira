@@ -32,9 +32,9 @@ export const ChatApps = Schema.Struct({
 })
 
 /** What a bot's id looks like: one that does not is not this path. */
-export const ChatAppBot = Schema.String.check(Schema.isPattern(/^agent_[0-9a-z]{8,64}$/u))
+const ChatAppBot = Schema.String.check(Schema.isPattern(/^agent_[0-9a-z]{8,64}$/u))
 /** What a project's id looks like: one that does not is not this path. */
-export const ChatAppProject = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,200}$/u))
+const ChatAppProject = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,200}$/u))
 
 const ChatAppsGroup = HttpApiGroup.make("chatApps").add(
 	/** The chat apps the agent service can bind. */

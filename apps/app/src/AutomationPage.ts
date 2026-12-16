@@ -481,7 +481,7 @@ export type Drafting =
 const NOT_DRAFTING: Drafting = { _tag: "None" }
 
 /** How the chat drafting it stands, as its page says it. */
-export const draftingOf = (chat: BotChat | undefined): Drafting => {
+const draftingOf = (chat: BotChat | undefined): Drafting => {
 	if (chat === undefined) {
 		return NOT_DRAFTING
 	}

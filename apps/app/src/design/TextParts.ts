@@ -77,7 +77,7 @@ export const wordsTypedIn = (text: Layer, rich: Rich): ReadonlyArray<Change> => 
 }
 
 /** What an edit comes to: what is sent, and the text being typed as it is then drawn, if it changes. */
-export interface Divided {
+interface Divided {
 	readonly sent: ReadonlyArray<Change>
 	readonly rich: Rich | null
 }

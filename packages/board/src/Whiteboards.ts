@@ -36,7 +36,7 @@ export const SHAPES = 5000
 export const STEPS_KEPT = 100
 
 /** The most one step keeps of what it changed, in bytes of JSON: a larger step is not undone. */
-export const STEP_BYTES = 2 * 1024 * 1024
+const STEP_BYTES = 2 * 1024 * 1024
 
 /** The most of a whiteboard's words a search looks through, in characters. */
 export const WORDS = 100_000

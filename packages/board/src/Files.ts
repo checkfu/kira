@@ -139,7 +139,7 @@ export const attachedTo = (sql: Sql, homeType: FileHome, home: string, id: strin
 	)
 
 /** How many keys one sweep hands over: the most a bucket deletes in one call. */
-export const SWEEP_MOST = 1000
+const SWEEP_MOST = 1000
 
 export const makeFiles = (sql: Sql, records: Records) => {
 	const read = (id: string) =>

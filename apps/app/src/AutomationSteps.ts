@@ -193,7 +193,7 @@ const recordStarting = (trigger: Definition["trigger"]): EventOn | undefined => 
  * step's output is what that step wrote or gave, the trigger's body is what started the run, and
  * anything else is a value filled in when it runs.
  */
-export const filledWords = (definition: Definition, path: string): string =>
+const filledWords = (definition: Definition, path: string): string =>
 	pathWords(
 		path,
 		(id) => {
@@ -210,7 +210,7 @@ export const inWords = (definition: Definition, text: string): string =>
 	text.replaceAll(FILLED, (_, path: string) => filledWords(definition, pathOf(path)))
 
 /** Words and what is filled in when it runs, in order: each fill said in words, marked as one. */
-export const filledParts = (
+const filledParts = (
 	definition: Definition,
 	text: string,
 ): ReadonlyArray<{ readonly words: string; readonly filled: boolean }> =>

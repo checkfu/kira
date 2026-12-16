@@ -47,7 +47,7 @@ const HELD = 10 * 60 * 1000
 /** The most an app's answer to a question of Kira's may weigh. */
 const ANSWER_MOST = 64 * 1024
 
-export const SIGN_IN_PATH = "/api/connections"
+const SIGN_IN_PATH = "/api/connections"
 export const CALLBACK_PATH = "/api/connections/oauth/callback"
 
 /** Whether an address is https on a host the internet reaches: never a machine's own or a private one. */

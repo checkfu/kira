@@ -22,7 +22,7 @@ const PACKAGE_PATTERNS = {
 	npm: /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*(?:@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)?$/u,
 	pip: /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?(?:\[[A-Za-z0-9._,-]+\])?(?:==[0-9A-Za-z.+!_-]+)?$/u,
 } as const
-export type PackageManager = keyof typeof PACKAGE_PATTERNS
+type PackageManager = keyof typeof PACKAGE_PATTERNS
 const PACKAGE_LONGEST = { apt: 100, npm: 214, pip: 100 } as const
 const packageName = (manager: PackageManager) =>
 	Schema.String.check(
@@ -58,13 +58,13 @@ export const isHostName = Schema.is(Host)
  * - `Default`: as the agent service's own default policy has it (nothing is asked of it).
  * - `Listed`: only the hosts listed, and the package registries. Narrower than the default.
  */
-export const CloudNetwork = Schema.Union([
+const CloudNetwork = Schema.Union([
 	Schema.TaggedStruct("Default", {}),
 	Schema.TaggedStruct("Listed", {
 		hosts: Schema.Array(Host).check(Schema.isMaxLength(CLOUD_HOSTS_MOST)),
 	}),
 ])
-export type CloudNetwork = typeof CloudNetwork.Type
+type CloudNetwork = typeof CloudNetwork.Type
 
 /** The machine sizes the service has, with what each is. */
 export const CLOUD_SIZES = {

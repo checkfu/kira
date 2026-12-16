@@ -14,7 +14,7 @@ export const EXTRA_LABEL = "kira.terminal"
 /** The session it belongs to, beside that. */
 export const OF_LABEL = "kira.of"
 
-export interface ExtrasOptions {
+interface ExtrasOptions {
 	/** The program of a coding tool, when this machine starts it. */
 	readonly commandOf: (tool: string) => Effect.Effect<ReadonlyArray<string> | undefined>
 	/** The person's own shell. */

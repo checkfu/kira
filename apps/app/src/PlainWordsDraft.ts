@@ -109,7 +109,7 @@ export const draftAsk = (automation: {
 	].join("\n")
 
 /** The person's bots that can draft one: made on the host, not paused, and allowed to change things. */
-export const draftingBots = (bots: ReadonlyArray<HostedBot>) =>
+const draftingBots = (bots: ReadonlyArray<HostedBot>) =>
 	bots.filter((bot) => bot.state === "ready" && bot.mayWrite && !bot.paused)
 
 /**

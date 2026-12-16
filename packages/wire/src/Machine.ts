@@ -365,8 +365,8 @@ export const FromMachine = Schema.Union([
 export type FromMachine = typeof FromMachine.Type
 
 /** A page to Kira: the size it draws at. The first one opens the view. */
-export const FromPage = Schema.TaggedStruct("size", { cols: Cells, rows: Cells })
-export type FromPage = typeof FromPage.Type
+const FromPage = Schema.TaggedStruct("size", { cols: Cells, rows: Cells })
+type FromPage = typeof FromPage.Type
 
 /** Kira to a page. */
 export const ToPage = Schema.Union([

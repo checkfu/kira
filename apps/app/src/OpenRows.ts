@@ -54,8 +54,7 @@ const styles = stylex.create({
 })
 
 /** A row's name as listed: its first text cell, else its table's name. */
-export const openRowName = (row: RowOpen) =>
-	row.name === "" ? `A row of ${row.tableTitle}` : row.name
+const openRowName = (row: RowOpen) => (row.name === "" ? `A row of ${row.tableTitle}` : row.name)
 
 export const OpenRows = Html.component({
 	name: "OpenRows",

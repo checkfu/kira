@@ -25,7 +25,7 @@ interface Fields {
 }
 
 /** A change as the board takes it: the kit's own, but a patch may drop a field by naming it null. */
-export type BoardChange =
+type BoardChange =
 	| Exclude<CanvasChange, { readonly _tag: "Patch" }>
 	| {
 			readonly _tag: "Patch"

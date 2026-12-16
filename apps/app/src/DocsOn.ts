@@ -60,7 +60,7 @@ const DocsOnMessage = UiSchema.TaggedEnum({
 })
 
 /** The docs that sit right on this issue or inside this doc, or at the top of this project. */
-export const docsOn = (
+const docsOn = (
 	docs: ReadonlyArray<DocListed>,
 	homeType: "issue" | "doc" | "project",
 	home: string,

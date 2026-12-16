@@ -14,7 +14,7 @@ import type { ZipError, ZipFile } from "./Zip.ts"
 // export's own markup becomes Markdown: a mention is @Name, a link a link.
 
 /** The most messages one export brings in; the rest stay behind. */
-export const MOST_MESSAGES = 200_000
+const MOST_MESSAGES = 200_000
 
 const Profile = Schema.Struct({
 	real_name: Schema.optional(Schema.String),
@@ -116,14 +116,14 @@ const EMOJI: ReadonlyMap<string, string> = new Map([
 export const emojiOf = (name: string) => EMOJI.get(name.replace(/::skin-tone-\d$/u, ""))
 
 /** A person there. */
-export interface ChatPerson {
+interface ChatPerson {
 	readonly id: string
 	readonly name: string
 	readonly email: string | null
 }
 
 /** A conversation there: a public channel, a private one, or direct messages. */
-export interface ChatConversation {
+interface ChatConversation {
 	readonly id: string
 	readonly name: string
 	readonly description: string
@@ -320,7 +320,7 @@ const MOST_DAYS = 100
 const FILE_ID = /^[A-Za-z0-9_-]{1,64}$/u
 
 /** What the source needs: the held upload, as for a docs export, and who is a member here. */
-export interface ChatUpload extends HeldUpload {
+interface ChatUpload extends HeldUpload {
 	readonly isMember: (email: string) => boolean
 }
 

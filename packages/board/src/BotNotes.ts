@@ -19,11 +19,11 @@ export const NOTES_MOST = 1000
 /** NOTE_TEXT_MOST: the longest a note is, in characters. */
 export const NOTE_TEXT_MOST = 100_000
 /** NOTE_PATH_MOST: the longest a note's path is. */
-export const NOTE_PATH_MOST = 120
+const NOTE_PATH_MOST = 120
 /** HISTORY_SHOWN: the latest changes a person is shown of one note, or of all. */
-export const HISTORY_SHOWN = 50
+const HISTORY_SHOWN = 50
 /** WHOAMI_NOTES: the most notes a bot's whoami lists; the rest it finds with `Recall`. */
-export const WHOAMI_NOTES = 100
+const WHOAMI_NOTES = 100
 /** The note old connected agents' memory doc becomes, and the one whoami still gives whole as `memory`. */
 export const MEMORY_NOTE = "memory.md"
 

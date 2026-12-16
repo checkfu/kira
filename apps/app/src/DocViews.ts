@@ -13,7 +13,7 @@ import type { Block } from "./ui/uicontext/components/Blocks.ts"
 // A line that is a link to a table is drawn as the first rows of the view it names, read when drawn.
 
 /** What a list's address asks for: which list, whose project, and what is chosen. */
-export interface ListAsked {
+interface ListAsked {
 	readonly list: "all" | "mine"
 	readonly project: string | null
 	readonly chosen: Chosen

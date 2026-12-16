@@ -71,14 +71,14 @@ export const ruleMoves = (rule: BuiltInRule, from: Status, to: RuleStatus): bool
 }
 
 /** A rule as a person set it: for a project, or for everywhere when it names none. */
-export const RuleSet = Schema.Struct({
+const RuleSet = Schema.Struct({
 	rule: BuiltInRule,
 	project: Schema.NullOr(Id),
 	does: RuleDoes,
 	by: Schema.String,
 	at: Schema.Int,
 })
-export type RuleSet = typeof RuleSet.Type
+type RuleSet = typeof RuleSet.Type
 
 /** What a rule does in a project: what was set for it, else for everywhere, else the usual. */
 export const ruleIn = (

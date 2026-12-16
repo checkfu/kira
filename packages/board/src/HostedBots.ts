@@ -36,7 +36,7 @@ const Model = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)
 
 /** What a member says when they make a bot. */
 /** The longest a bot's line of what it is for. */
-export const PURPOSE_MOST = 140
+const PURPOSE_MOST = 140
 
 export const NewHostedBot = Schema.Struct({
 	id: BotId,
@@ -75,16 +75,16 @@ export type HostedBotChanges = typeof HostedBotChanges.Type
  * How a bot stands on the host: waiting to be made there, ready, or refused (with why). A bot
  * whose instructions changed since the host last heard them is ready and `behind` until it hears.
  */
-export const HostedState = Schema.Literals(["making", "ready", "failed"])
-export type HostedState = typeof HostedState.Type
+const HostedState = Schema.Literals(["making", "ready", "failed"])
+type HostedState = typeof HostedState.Type
 
 /**
  * A bot's stay in Kira. Live: it is here. Retired: its person ended its access and can give it
  * back, and nothing of it is lost. Gone: deleted for good. Retired or gone, it does nothing, and
  * what was said with it can still be read by whoever said it.
  */
-export const BotStay = Schema.Literals(["live", "retired", "gone"])
-export type BotStay = typeof BotStay.Type
+const BotStay = Schema.Literals(["live", "retired", "gone"])
+type BotStay = typeof BotStay.Type
 
 export const HostedBot = Schema.Struct({
 	id: BotId,
@@ -185,11 +185,11 @@ export const NewBotChat = Schema.Struct({
 export type NewBotChat = typeof NewBotChat.Type
 
 /** The most chats a person's list of all their bots' chats holds. */
-export const CHATS_LISTED = 300
+const CHATS_LISTED = 300
 
 /** What a chat's agent was made with that the host cannot change in a conversation under way. */
-export const ChatChange = Schema.Literals(["skills", "model"])
-export type ChatChange = typeof ChatChange.Type
+const ChatChange = Schema.Literals(["skills", "model"])
+type ChatChange = typeof ChatChange.Type
 
 /** What a bot held on the host when it was told: each skill as the host keeps it, and its model. */
 const Applied = Schema.Struct({
@@ -213,7 +213,7 @@ const readApplied = Schema.decodeUnknownOption(AppliedText)
  * What changed of a bot since its conversation began, by what each was kept as: none when either is
  * unknown (a conversation from before this was kept), skills and the model otherwise.
  */
-export const changedSince = (
+const changedSince = (
 	madeWith: string | null,
 	applied: string | null,
 ): ReadonlyArray<ChatChange> => {
@@ -229,8 +229,8 @@ export const changedSince = (
 }
 
 /** How a chat's bot stands, as last seen: working on a turn, waiting for its person, or done. */
-export const ChatStanding = Schema.Literals(["working", "waiting", "idle"])
-export type ChatStanding = typeof ChatStanding.Type
+const ChatStanding = Schema.Literals(["working", "waiting", "idle"])
+type ChatStanding = typeof ChatStanding.Type
 
 /** A teammate's key the server has to make on the host: whose, and the bot's name and door. */
 export const KeyWanted = Schema.Struct({
@@ -383,7 +383,7 @@ const HeldFileInput = Schema.Struct({
 
 /** A chat waiting for its run, with what starting one needs. */
 /** A chat whose bot is at work as far as Kira knows, with the run to ask the host about. */
-export interface ChatAtWork {
+interface ChatAtWork {
 	readonly chat: string
 	readonly run: string
 	/** when its row last moved */
@@ -473,7 +473,7 @@ const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model
  * That a change is yet to be heard (`behind`) can also sit on a bot that failed or is not made:
  * it matters only once the bot is Ready, so it is not a state of its own there.
  */
-export type HostedLife =
+type HostedLife =
 	| ({ readonly _tag: "Making" } & MadeAgain)
 	| ({ readonly _tag: "Failed"; readonly why: string; readonly made: boolean } & MadeAgain)
 	| ({ readonly _tag: "Ready"; readonly now: "Paused" | "Updating" | "Live" } & MadeAgain)
@@ -487,7 +487,7 @@ interface MadeAgain {
 	readonly again: number | null
 }
 
-export const hostedLifeOf = (bot: {
+const hostedLifeOf = (bot: {
 	readonly agent: string | null
 	readonly failure: string | null
 	readonly behind: boolean
@@ -663,7 +663,7 @@ export const hostedBotType = (
 })
 
 /** Writes one change of what a bot is told, or may spend, as a line of history, which changes it. */
-export type HostedBotChanged = (
+type HostedBotChanged = (
 	id: string,
 	field: "instructions" | "spend_limit",
 	was: string | number | null,

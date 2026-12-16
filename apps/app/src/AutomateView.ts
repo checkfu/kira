@@ -22,7 +22,7 @@ const BEYOND = [
 	["archived", "archived"],
 ] as const
 
-export type ViewQueue =
+type ViewQueue =
 	| { readonly _tag: "Queue"; readonly trigger: Trigger }
 	/** the list can't be a queue, and why */
 	| { readonly _tag: "Not"; readonly why: string }

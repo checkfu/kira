@@ -37,7 +37,7 @@ const afterWindow = (now: number) => Math.floor(now / WINDOW) * WINDOW + WINDOW 
 const ERRORS_DUE = "clock:errors"
 
 /** What the clocks are given besides the services they read (the board, the pulse, the host where there is one). */
-export interface WorkspaceClocksGiven {
+interface WorkspaceClocksGiven {
 	readonly storage: ClockStorage
 	/** automations' runs on the agent service: sent, started and followed while any is going */
 	readonly runner: AutomationRunner

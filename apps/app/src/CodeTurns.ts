@@ -153,7 +153,7 @@ const TurnsMessage = UiSchema.TaggedEnum({
 	Failed: { reason: Schema.String },
 })
 
-export const CodeTurnsEvents = UiSchema.TaggedEnum({
+const CodeTurnsEvents = UiSchema.TaggedEnum({
 	/** null for all the session changed */
 	Picked: { turn: Schema.NullOr(TurnNumber) },
 })

@@ -17,15 +17,14 @@ export const DELEGATED_APART = 60_000
 /** How many times an hour, at most, one bot is woken for issues given to it: later ones wait. */
 export const DELEGATED_AN_HOUR = 20
 /** How long a delegation may wait to be woken for: an older one is left, as one nobody asked after. */
-export const DELEGATION_WAITS = 60 * 60_000
+const DELEGATION_WAITS = 60 * 60_000
 const HOUR_MS = 60 * 60_000
 
 /** The chat a bot is woken in for one delegation: the same change of delegate is the same chat. */
-export const delegatedChatId = (issue: string, seq: number) =>
-	`chat_${shortOf(issue)}d${seq.toString(36)}`
+const delegatedChatId = (issue: string, seq: number) => `chat_${shortOf(issue)}d${seq.toString(36)}`
 
 /** What a bot is told when an issue is given to it. */
-export const delegatedPrompt = (issue: {
+const delegatedPrompt = (issue: {
 	readonly key: string
 	readonly title: string
 	/** the person who gave it, by name, when it is not the bot's own person */

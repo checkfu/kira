@@ -628,7 +628,7 @@ export class BotWatchRemove extends Rpc.make("BotWatchRemove", {
 }) {}
 
 /** What a bot of the caller's keeps: its notes by path, and whether its old memory could not be moved. */
-export const BotNotesListed = Schema.Struct({
+const BotNotesListed = Schema.Struct({
 	notes: Schema.Array(NoteLine),
 	/** the old memory doc holds words that were not moved into a note (they are too long to be one) */
 	unmoved: Schema.Boolean,
@@ -826,7 +826,7 @@ export class DocList extends Rpc.make("DocList", {
 }) {}
 
 /** What a doc sits under: an issue, by its number, or another doc. */
-export const DocUnder = Schema.Union([
+const DocUnder = Schema.Union([
 	Schema.Struct({ type: Schema.Literal("issue"), number: Schema.Int, title: Schema.String }),
 	Schema.Struct({ type: Schema.Literal("doc"), id: Id, title: Schema.String }),
 ])
@@ -1041,7 +1041,7 @@ export class WhiteboardGet extends Rpc.make("WhiteboardGet", {
  * Changes a whiteboard's shapes: every change of the call or none, once for its key. Answers
  * the count of its steps after.
  */
-export class WhiteboardChanged extends Rpc.make("WhiteboardChange", {
+class WhiteboardChanged extends Rpc.make("WhiteboardChange", {
 	payload: { id: Id, changes: Schema.Array(WhiteboardChange), key: Key },
 	success: Schema.Struct({ mark: Schema.Int }),
 	error: Refused,
@@ -1371,19 +1371,19 @@ export class BackupRestore extends Rpc.make("BackupRestore", {
 }) {}
 
 /** An automation a search found by its name. */
-export const AutomationFound = Schema.Struct({
+const AutomationFound = Schema.Struct({
 	id: Id,
 	title: Schema.String,
 	archived: Schema.Boolean,
 })
-export type AutomationFound = typeof AutomationFound.Type
+type AutomationFound = typeof AutomationFound.Type
 
 /** A doc a search found, with the line of its text that holds the words, when one does. */
-export const DocFound = Schema.Struct({
+const DocFound = Schema.Struct({
 	...DocListed.fields,
 	line: Schema.optional(Schema.String),
 })
-export type DocFound = typeof DocFound.Type
+type DocFound = typeof DocFound.Type
 
 /**
  * What one search over issues, projects, docs, messages, table rows and automations found: at
@@ -2002,7 +2002,7 @@ export class AutomationList extends Rpc.make("AutomationList", {
 }) {}
 
 /** One outward step of a version: what the turn-on screen shows, and its policy now. */
-export const OutwardStep = Schema.Struct({
+const OutwardStep = Schema.Struct({
 	step: Schema.String,
 	kind: Schema.String,
 	/** every input fixed: turning it on is the yes for every run */

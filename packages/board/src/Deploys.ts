@@ -22,7 +22,7 @@ export const SEEN_EVERY = 10 * 60_000
 export const QUIET_BEFORE_BACK = 3 * SEEN_EVERY
 
 /** Who writes what the collector saw of versions: the board itself. */
-export const deploysActor = (at: number): Actor => ({
+const deploysActor = (at: number): Actor => ({
 	by: "deploys",
 	kind: "system",
 	for: null,

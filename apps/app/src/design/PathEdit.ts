@@ -112,7 +112,7 @@ const roomOf = (content: string) => {
 }
 
 /** A drawing reshaped, and where its new viewBox is in the old one's units. */
-export interface Reshaped {
+interface Reshaped {
 	readonly content: string
 	readonly box: {
 		readonly x: number

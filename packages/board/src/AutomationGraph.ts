@@ -302,10 +302,10 @@ const dryOf = (node: Node) => {
 }
 
 /** How long a run waits for another automation it runs as a step: a day, in seconds. */
-export const SUB_WAIT = 24 * 60 * 60
+const SUB_WAIT = 24 * 60 * 60
 
 /** Where Kira puts the yes an outward step waits for: a branch on whether the run is marked, then the ask. */
-export const GATE = "__gate"
+const GATE = "__gate"
 export const ASK = "__ask"
 export const OFF = "__off"
 

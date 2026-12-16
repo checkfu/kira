@@ -19,14 +19,14 @@ import {
  */
 
 /** What a chat's id looks like: one that does not is not a bot's path. */
-export const BotChatId = Schema.String.check(Schema.isPattern(/^chat_[0-9a-z]{8,64}$/u))
+const BotChatId = Schema.String.check(Schema.isPattern(/^chat_[0-9a-z]{8,64}$/u))
 
 /** A file the chat's bot left for its person: its id on the host, its name and its size. */
 export const BotFile = Schema.Struct({ id: Schema.String, name: Schema.String, size: Schema.Int })
 export type BotFile = typeof BotFile.Type
 
 /** The files the chat's bot left for its person, sent as `{ files }` and read as the list. */
-export const BotFilesListed = Schema.Struct({ files: listOf(BotFile) }).pipe(
+const BotFilesListed = Schema.Struct({ files: listOf(BotFile) }).pipe(
 	Schema.decodeTo(
 		Schema.Array(BotFile),
 		SchemaTransformation.transform({

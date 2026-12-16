@@ -41,7 +41,7 @@ const FocusHere = Mount.make("Present.FocusHere", {}, (node: HTMLElement) =>
 )
 
 /** The page a frame is presented from: its own color, and the file's tokens that color may name. */
-export interface PresentedPage {
+interface PresentedPage {
 	readonly background?: string | undefined
 	readonly tokens?: ReadonlyArray<{ readonly name: string; readonly value: string }> | undefined
 }
@@ -99,7 +99,7 @@ export const presentScale = (
 }
 
 /** What a press on the frame, where nothing links, is heard as: a step on. */
-export const PRESSED_FRAME = "Click"
+const PRESSED_FRAME = "Click"
 
 /** What a person did inside the frame shown: pressed a linked layer, or a key. */
 export type Inside =

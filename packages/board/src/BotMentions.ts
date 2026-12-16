@@ -20,8 +20,8 @@ export const WAKES_AN_HOUR = 30
 const HOUR_MS = 60 * 60 * 1000
 
 /** A message that names a bot, and when it did. */
-export const BotMention = Schema.Struct({ message: Schema.String, at: Schema.Int })
-export type BotMention = typeof BotMention.Type
+const BotMention = Schema.Struct({ message: Schema.String, at: Schema.Int })
+type BotMention = typeof BotMention.Type
 
 /** A message that named a bot, or was for it as its channel's listener, while it was at its limit. */
 const HeldMention = Schema.Struct({
@@ -33,7 +33,7 @@ const HeldMention = Schema.Struct({
 	parent: Schema.NullOr(Schema.String),
 	body: Schema.String,
 })
-export type HeldMention = typeof HeldMention.Type
+type HeldMention = typeof HeldMention.Type
 
 /** A bot is named by its id: "@agent_…". Only one bot has it, whatever its app calls itself. */
 const NAMED = /@(agent_[0-9a-f]{32})(?![0-9a-z_])/gu

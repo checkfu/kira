@@ -63,7 +63,7 @@ export const readKept = Effect.gen(function* () {
 	return Option.flatMap(stored, Schema.decodeOption(KeptFile))
 })
 
-export const writeKept = (kept: Kept) =>
+const writeKept = (kept: Kept) =>
 	Effect.gen(function* () {
 		const files = yield* FileSystem.FileSystem
 		const path = keptPath()

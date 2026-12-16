@@ -16,7 +16,7 @@ export const FILTER_KINDS = [
 	{ kind: "sepia", word: "Sepia", unit: "%", neutral: 0, most: 100, first: 100 },
 ] as const
 
-export type FilterShape = (typeof FILTER_KINDS)[number]
+type FilterShape = (typeof FILTER_KINDS)[number]
 
 export type Filter =
 	| {

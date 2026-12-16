@@ -3,7 +3,7 @@ import { Context } from "effect"
 // Where a command that died of a fault in the code is told of, and who says so to the person
 // (FaultNote). The cause itself is in the log.
 
-export interface FaultsShape {
+interface FaultsShape {
 	/** a command ended in a fault */
 	readonly tell: () => void
 	/** hears each fault; returns the way to stop hearing */
