@@ -273,7 +273,8 @@ export const IssuePickers = <M>(
 		 */
 		readonly related?: {
 			readonly parent: IssueChoice | null
-			readonly original: IssueChoice | null
+			/** left out where the page offers no "Duplicate of": a new issue is not a duplicate yet */
+			readonly original?: IssueChoice | null | undefined
 			readonly candidates: ReadonlyArray<IssueChoice>
 		}
 		readonly people: ReadonlyArray<Person>
@@ -390,16 +391,19 @@ export const IssuePickers = <M>(
 			unset: { _tag: "Icon", name: "issues" },
 			addLabel: "Parent issue",
 		},
-		related && {
-			key: "original",
-			field: originalField(choices(related.original)),
-			value: related.original?.id ?? "",
-			// a duplicate kept from before, with no original: say what's missing, not "Not a duplicate"
-			empty: options.status === "duplicate" ? "Duplicate of an unknown issue" : "Not a duplicate",
-			unset: { _tag: "Icon", name: "copy" },
-			addLabel: "Duplicate of",
-			set: related.original !== null || options.status === "duplicate",
-		},
+		related?.original === undefined
+			? undefined
+			: {
+					key: "original",
+					field: originalField(choices(related.original)),
+					value: related.original?.id ?? "",
+					// a duplicate kept from before, with no original: say what's missing, not "Not a duplicate"
+					empty:
+						options.status === "duplicate" ? "Duplicate of an unknown issue" : "Not a duplicate",
+					unset: { _tag: "Icon", name: "copy" },
+					addLabel: "Duplicate of",
+					set: related.original !== null || options.status === "duplicate",
+				},
 	]
 	return PropertyPickers(h, {
 		rows: rows.flatMap((row) => (row === undefined ? [] : [row])),
