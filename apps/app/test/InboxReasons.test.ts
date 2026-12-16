@@ -36,6 +36,15 @@ describe("a notice from a newer version", () => {
 			whatHappened({ ...notice, reason: "mention", latest: "reply" }, "Cat"),
 			"Cat replied · 2 new",
 		)
+		// put in a project, or taken off an issue, by someone
+		assert.strictEqual(
+			whatHappened({ ...notice, subjectType: "project", reason: "added", count: 1 }, "Ada"),
+			"Ada added you to it",
+		)
+		assert.strictEqual(
+			whatHappened({ ...notice, subjectType: "issue", reason: "taken_off", count: 1 }, "Ada"),
+			"Ada took you off it",
+		)
 		// a bot that did something on its own
 		assert.strictEqual(
 			whatHappened({ ...notice, subjectType: "bot", reason: "bot_said" }, "Max"),
