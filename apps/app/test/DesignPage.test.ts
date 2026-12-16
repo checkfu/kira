@@ -1969,6 +1969,17 @@ describe("a design file's page", () => {
 			// a wider screen adds a frame from here; a phone, which only looks, says where to add
 			yield* page.expect(HtmlLocator.role("button", { name: "Add a frame" })).toExist()
 			yield* page.expect(Locator.text("Add to it on a wider screen.")).toExist()
+			// SEEN at 390: an empty design gave a phone nothing to do. The one thing it can: take the
+			// link to where it can be drawn on
+			const links: Array<string> = []
+			vi.stubGlobal("location", new URL("https://kira.test/"))
+			vi.stubGlobal("navigator", {
+				clipboard: { writeText: (text: string) => Promise.resolve(void links.push(text)) },
+			})
+			yield* page.click(HtmlLocator.role("button", { name: "Copy link to open it on a computer" }))
+			yield* page.expect(Locator.text("Copied the link to this design")).toExist()
+			vi.unstubAllGlobals()
+			assert.deepStrictEqual(links, ["https://kira.test/design/f"])
 			// SEEN as a newcomer: it said only "Add a frame". The keys that draw, and that a picture
 			// pastes or drops, are said as the whiteboard's empty page says them
 			for (const key of ["F", "R", "O", "T"]) {

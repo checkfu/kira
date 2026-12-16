@@ -99,7 +99,8 @@ import {
 	scaleOf,
 } from "./ExportSettings.ts"
 import type { ExportFile } from "../kira/DesignExport.ts"
-import { CopyText } from "../Clipboard.ts"
+import { CopyText, linkCopied } from "../Clipboard.ts"
+import { designHref } from "../routes.ts"
 import { CopyHtml } from "./CopyHtml.ts"
 import { closeToast, showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
@@ -4024,6 +4025,14 @@ const DesignPageMade = Html.component({
 			},
 			// the empty page's own offer: a frame at once, in the middle of what is shown
 			ClickedAddFirst: () => addLayer("frame", undefined, { mode: Mode.Idle() }),
+			ClickedCopyLink: () =>
+				$.run(
+					CopyText.make({
+						text: designHref($.props.id),
+						here: true,
+						title: linkCopied("this design"),
+					}),
+				),
 			Added: ({ layer, reason }) =>
 				$.evolve({ error: reason, selected: layer ?? $.model.selected }),
 			Named: ({ name }) =>
@@ -5597,6 +5606,15 @@ const DesignPageMade = Html.component({
 															h.p
 																.attrs(sx(styles.phoneOnly))
 																.children("Add to it on a wider screen."),
+														// the one thing a phone can do with it: take its link to where it can be drawn on
+														!locked &&
+															h.span
+																.attrs(sx(styles.phoneOnly, styles.emptyAction))
+																.children(
+																	Button(h, { size: "sm" })
+																		.on("click", DesignPageMessage.ClickedCopyLink())
+																		.children("Copy link to open it on a computer"),
+																),
 														!locked &&
 															h.span
 																.attrs(sx(styles.wideOnly, styles.emptyAction))
