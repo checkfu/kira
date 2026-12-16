@@ -247,6 +247,8 @@ export const DocTable = Html.component({
 		focus: Schema.NullOr(Schema.String),
 		/** how many times Enter in the name went on to that row */
 		focusAsks: Schema.Int,
+		/** the row sent to opens its name ready to type: one just made does, one Enter went down to does not */
+		focusEdit: Schema.Boolean,
 		name: Naming,
 		column: ColumnFormState,
 		outcomes: Schema.Array(Outcome),
@@ -287,6 +289,7 @@ export const DocTable = Html.component({
 		kept: [],
 		focus: null,
 		focusAsks: 0,
+		focusEdit: false,
 		name: AS_READ,
 		column: SHUT,
 		outcomes: [],
@@ -410,7 +413,11 @@ export const DocTable = Html.component({
 				)
 			},
 			MadeRow: ({ id, reason }) =>
-				$.evolve(id === null ? { error: reason } : { focus: id, kept: keeping(id) }),
+				$.evolve(
+					id === null
+						? { error: reason }
+						: { focus: id, kept: keeping(id), focusAsks: (n) => n + 1, focusEdit: true },
+				),
 			AskedLinks: ({ query }) => $.evolve({ linking: query }),
 			OpenedRow: ({ item }) =>
 				$.run(Router.push(AppRoute, AppRoute.Row({ params: { id: item } })).pipe(Command.asNoop)),
@@ -447,7 +454,7 @@ export const DocTable = Html.component({
 			EnteredName: ({ first }) =>
 				first === null
 					? keepName().run(HtmlCommand.blur(NameField, () => Component.noop))
-					: keepName().evolve({ focus: first, focusAsks: (n) => n + 1 }),
+					: keepName().evolve({ focus: first, focusAsks: (n) => n + 1, focusEdit: false }),
 			EscapedName: () =>
 				$.evolve({ name: AS_READ }).run(HtmlCommand.blur(NameField, () => Component.noop)),
 			// a name typed since stays in the field
@@ -727,6 +734,7 @@ export const DocTable = Html.component({
 					openable: true,
 					...(model.focus === null ? {} : { focusRecord: model.focus }),
 					focusAsks: model.focusAsks,
+					focusEdit: model.focusEdit,
 					empty:
 						view.filters.length > 0 && loaded.items.length > 0
 							? { title: "No rows match this view" }
