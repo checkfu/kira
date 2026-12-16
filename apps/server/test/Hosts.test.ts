@@ -12,7 +12,6 @@ const ROOT = resolve(import.meta.dirname, "../../..")
 /** Each Worker's entry, and whether it is the server. */
 const WORKERS: ReadonlyArray<readonly [string, boolean]> = [
 	["apps/server/src/KiraServer.ts", true],
-	["apps/server/src/KiraCollector.ts", false],
 	["apps/server/src/KiraMail.ts", false],
 	["apps/door/src/Door.worker.ts", false],
 	["apps/app/worker.ts", false],

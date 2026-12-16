@@ -87,8 +87,6 @@ jobs:
           TRACKER_API_URL: ${{ vars.TRACKER_API_URL }}
           KIRA_ACCESS_TEAM: ${{ vars.KIRA_ACCESS_TEAM }}
           KIRA_ALLOW: ${{ vars.KIRA_ALLOW }}
-          # off leaves out the collector, for an account on the free Workers plan; unset keeps it
-          KIRA_COLLECTOR: ${{ vars.KIRA_COLLECTOR }}
           # the address automations are sent email at; unset, Kira takes no email
           KIRA_EMAIL_ADDRESS: ${{ vars.KIRA_EMAIL_ADDRESS }}
           # the agents' host, for Code's hosted sessions and bots that live in Kira; both

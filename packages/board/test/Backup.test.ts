@@ -409,4 +409,32 @@ describe("a backup", () => {
 		assert.notInclude(others, "Quill")
 		assert.notInclude(others, `memory_${"c".repeat(32)}`)
 	})
+
+	it("restores one of before that still carries the errors and the deploys", () => {
+		const sql = memory()
+		migrate(sql, MIGRATIONS)
+		const made = backup(sql)
+		const withErrorsAndDeploys = {
+			...made,
+			tables: {
+				...made.tables,
+				error_groups: [{ id: "e1", source: "api", title: "TypeError", state: "open", opened: 2 }],
+				deploys: [{ id: "d1", worker: "api", version: "v1", number: 1, current: 1 }],
+			},
+		}
+		const fresh = memory()
+		migrate(fresh, MIGRATIONS)
+		restore(fresh, withErrorsAndDeploys)
+		// the tables of before stay, and their rows stay only in the backup
+		const groups = rows(
+			fresh,
+			Schema.Struct({ id: Schema.String }),
+			"SELECT id FROM error_groups",
+		).map((row) => row.id)
+		assert.deepStrictEqual(groups, [])
+		assert.strictEqual(
+			rows(fresh, Schema.Struct({ n: Schema.Int }), "SELECT count(*) AS n FROM deploys")[0]?.n,
+			0,
+		)
+	})
 })

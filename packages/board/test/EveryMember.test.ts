@@ -251,7 +251,6 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	Propose: OF_THE_AGENT,
 	SkillSave:
 		"A draft is its person's alone: Skills.test.ts and EveryMember (RESTRICTED, Skills.ts)",
-	ErrorLinkIssue: "Needs an error group made first: DoorReplay.test.ts runs it",
 }
 
 /** What one thing did: it ran, or the tag of its refusal. */

@@ -63,21 +63,34 @@ export const Standing = Schema.Union([
 	Schema.TaggedStruct("Off", {}),
 	Schema.TaggedStruct("On", { version: Schema.Int }),
 	Schema.TaggedStruct("Failing", { version: Schema.Int, inRow: Schema.Int }),
+	/** on, and its live version starts from a trigger no product offers any more */
+	Schema.TaggedStruct("TriggerRemoved", {}),
 ])
 export type Standing = typeof Standing.Type
 
-/** The one place an automation's standing is worked out from what is kept of it. */
-export const standingOf = (automation: {
-	readonly on: boolean
-	readonly live: number | null
-	readonly errorsInRow: number
-	readonly archived: boolean
-}): Standing => {
+/** What a trigger may once have been on, and no product offers any more. */
+export const REMOVED_ON: ReadonlySet<string> = new Set(["error", "deploy"])
+
+/** The one place an automation's standing is worked out from what is kept of it. `liveOn` is
+ * what its live version's trigger is on, when it is an event one: a trigger on what no product
+ * offers any more stands as removed, and starts nothing. */
+export const standingOf = (
+	automation: {
+		readonly on: boolean
+		readonly live: number | null
+		readonly errorsInRow: number
+		readonly archived: boolean
+	},
+	liveOn?: string | null,
+): Standing => {
 	if (automation.archived) {
 		return { _tag: "Archived" }
 	}
 	if (!automation.on || automation.live === null) {
 		return { _tag: "Off" }
+	}
+	if (liveOn !== undefined && liveOn !== null && REMOVED_ON.has(liveOn)) {
+		return { _tag: "TriggerRemoved" }
 	}
 	return automation.errorsInRow > 0
 		? { _tag: "Failing", version: automation.live, inRow: automation.errorsInRow }
@@ -230,16 +243,32 @@ export const Row = Schema.Struct({
 	on: Flag,
 	archived: Flag,
 })
-export const automationOf = (row: typeof Row.Type): Automation => {
+export const RowWithLiveOn = Schema.Struct({
+	...Row.fields,
+	liveOn: Schema.NullOr(Schema.String),
+})
+export const automationOf = (
+	row: typeof Row.Type & { readonly liveOn?: string | null },
+): Automation => {
 	const on = row.on === 1
 	const archived = row.archived === 1
-	return { ...row, on, archived, standing: standingOf({ ...row, on, archived }) }
+	return { ...row, on, archived, standing: standingOf({ ...row, on, archived }, row.liveOn) }
 }
+
 export const SELECT = `SELECT id, title, description, project, latest, latest_digest AS latestDigest,
 	latest_problems AS latestProblems, live, live_digest AS liveDigest, turned_on AS "on",
 	turned_on_by AS turnedOnBy, error_limit AS errorLimit, errors_in_row AS errorsInRow, runs,
 	archived, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt
 	FROM automations`
+
+/** The record's read, with what the live version's event trigger is on: a trigger no product
+ * offers any more reads so its automation can stand as removed. */
+export const SELECT_WITH_LIVE_ON = SELECT.replace(
+	"\tFROM automations",
+	`, (SELECT json_extract(v.definition, '$.trigger.on') FROM automation_versions v
+		WHERE v.automation = automations.id AND v.number = automations.live) AS liveOn
+	FROM automations`,
+)
 
 export const VersionRow = Schema.Struct({
 	...AutomationVersion.fields,

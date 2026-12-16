@@ -1040,13 +1040,6 @@ export const Acts = {
 			}),
 		}),
 	},
-	ErrorLinkIssue: {
-		does: "Say that an issue is the one filed for an error group, so that Kira watches the fix: once a pull request that says it fixes the issue is merged and a deploy has run long enough without the error, Kira resolves the group itself, and a spike posts on the issue. Use it right after you file an issue for an error group (get error reads the group). A group keeps one open issue: refused if it has one.",
-		input: Schema.Struct({
-			error: Schema.String.annotate({ description: "The error group's id" }),
-			issue: Key.annotate({ description: "The issue's key, such as KIR-12" }),
-		}),
-	},
 } as const
 
 export type Command = keyof typeof Acts

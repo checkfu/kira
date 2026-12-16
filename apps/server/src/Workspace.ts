@@ -3,8 +3,6 @@ import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
 import { stepsDone } from "@kira/board/Sql"
 import { MIGRATIONS } from "@kira/board/Tables"
-import type { VersionSeen } from "@kira/board/Deploys"
-import type { Seen } from "@kira/board/Errors"
 import { digestOf } from "@kira/board/HookSecret"
 import {
 	ACTOR_HEADER,
@@ -118,16 +116,10 @@ export const pathOf = (url: string) =>
  * board's pulse whenever it moves; a page that hears a newer pulse than it
  * holds reads its lists again. The sockets sleep with the object.
  */
-/** The board would not take a collector's hand-over: nothing of it was kept. */
 /** The scheduler's wake, once the scheduler is made: for what is made before it. */
 interface Armed {
 	wake?: Effect.Effect<void>
 }
-
-class ErrorsRefused extends Schema.TaggedError<ErrorsRefused, { readonly brand: unique symbol }>()(
-	"ErrorsRefused",
-	{ cause: Schema.Unknown },
-) {}
 
 export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 	"Workspace",
@@ -495,7 +487,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				)
 				const storage = state.raw.storage
 				// everything that runs on time, on the one alarm
-				const { scheduler, wakeForErrors } = yield* makeWorkspaceClocks({
+				const { scheduler } = yield* makeWorkspaceClocks({
 					storage,
 					runner,
 					erase: (key) =>
@@ -864,21 +856,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						return HttpServerResponse.text("Not Found", { status: 404 })
 					}),
-					/**
-					 * What the collector saw in the team's own Workers' traces: each error into its
-					 * group, all of a hand-over or none; open pages are told.
-					 */
-					errorsSeen: (batch: ReadonlyArray<Seen>) =>
-						Effect.try({
-							try: () => board.errors.seen(batch),
-							catch: (cause) => new ErrorsRefused({ cause }),
-						}).pipe(Effect.andThen(tell), Effect.andThen(wakeForErrors)),
-					/** Worker versions the collector saw serve calls: each a deploy the first time. */
-					deploysSeen: (batch: ReadonlyArray<VersionSeen>) =>
-						Effect.try({
-							try: () => board.deploys.seen(batch),
-							catch: (cause) => new ErrorsRefused({ cause }),
-						}).pipe(Effect.andThen((moved) => (moved > 0 ? tell : Effect.void))),
 					/** An email the mail worker read: taken by the automation whose address it is, or sent back. */
 					mailed: (mail: Mail) => Effect.ensuring(automationMail(mail), settled),
 					knows: (to: string) => automationKnows(to),

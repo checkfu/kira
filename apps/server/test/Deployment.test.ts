@@ -38,10 +38,10 @@ describe("the date the Workers' runtime behaves as of", () => {
 		)
 	})
 
-	it("is read from all five", () => {
+	it("is read from all four", () => {
 		assert.strictEqual(
 			declared.reduce((sum, { workers }) => sum + workers, 0),
-			5,
+			4,
 		)
 	})
 })

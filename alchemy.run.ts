@@ -4,7 +4,6 @@ import { MAIL_ADDRESS } from "@kira/board/HookSecret"
 import { FRAME_HEADERS_FILE, signInRules } from "@kira/board/ScreensDoor"
 import { ASSETS_PATH } from "./apps/app/AssetFiles.ts"
 import { COMPATIBILITY_DATE } from "@kira/server/CompatibilityDate"
-import KiraCollector from "@kira/server/KiraCollector"
 import KiraMail from "@kira/server/KiraMail"
 import KiraServerLive from "@kira/server/KiraServer"
 import { KiraServer } from "@kira/server/Server"
@@ -36,19 +35,6 @@ export default Alchemy.Stack(
 		// the host can call it. A deployment's door has its own address and needs none.
 		const doorUrl = yield* Config.String("KIRA_DOOR_URL").pipe(Config.withDefault(""))
 		const server = yield* KiraServer.pipe(Effect.provide(KiraServerLive))
-		// Kira's own Tail Worker: errors from the Workers that name it as a tail consumer, grouped on
-		// the board. The app's and the door's do here; a team's Worker names it in its own config. The
-		// server can't: the collector binds it, so it is made first. The README says where its faults,
-		// and those of the workspace and the machines it holds, are found.
-		// A Tail Worker needs the paid Workers plan. Whoever deploys on the free plan sets
-		// KIRA_COLLECTOR=off: no collector is made and no Worker names one, and Errors and Deploys
-		// stay empty. Anything else, or nothing, keeps it: a deployment that has one is unchanged.
-		const collected =
-			(yield* Config.String("KIRA_COLLECTOR").pipe(Config.withDefault("on")))
-				.trim()
-				.toLowerCase() !== "off"
-		const collector = collected ? yield* KiraCollector : undefined
-		const tailed = collector === undefined ? {} : { tailConsumers: [collector] }
 		// Kira's mail worker, for automations started by an email: made only for a workspace with a
 		// mail address. It changes nothing of the domain's own routing, where its person points that
 		// one address at the worker by hand (see the README). Set to what is no address, or one with a
@@ -105,7 +91,6 @@ export default Alchemy.Stack(
 				runWorkerFirst: ["/api/*", CONSENT_PATH, `${ASSETS_PATH}*`],
 				headers: FRAME_HEADERS_FILE,
 			},
-			...tailed,
 		})
 		// The agent door: MCP and OAuth, outside Access. Sign-in happens on the app's /connect.
 		// Named after the app, so the app's settings can show where the door is.
@@ -124,7 +109,6 @@ export default Alchemy.Stack(
 			// the door is outside Access: only the version deployed now answers, never an older one
 			// at its preview address
 			workersDev: { enabled: true, previewsEnabled: false },
-			...tailed,
 		})
 		return {
 			app: app.url.as<string>(),
