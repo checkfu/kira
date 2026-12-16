@@ -651,7 +651,7 @@ describe("a bot shared with teammates", () => {
 		})
 	})
 
-	it("opens for a teammate to chat with: whose it is, what they can do, and nothing to change", () => {
+	it("opens for a teammate to chat with: whose it is, what they can do, and what they may change", () => {
 		const ADA = "ada@example.com"
 		const board = makeBoard(memory())
 		board.people.join(ADA, "Ada", person(ADA, 1))
@@ -680,19 +680,19 @@ describe("a bot shared with teammates", () => {
 						.expectMount(DialogFrame({}))
 						.expect(
 							Locator.text(
-								"Ada shares Max with you. In a teammate's conversation the bot acts for that teammate, what it writes is marked as from outside, and its new issues go to triage, whatever its owner set. Its tasks, watches, automations and memory are Ada's, and only Ada changes it.",
+								"Ada shares Max with you. In a teammate's conversation the bot acts for that teammate, what it writes is marked as from outside, and its new issues go to triage, whatever its owner set. Any member may change what it is told and name it; its tasks, watches, automations and memory are Ada's.",
 							),
 						)
 						.toExist()
 						.expect(Locator.text("Ada's · Ready"))
 						.toExist()
-						// its instructions to read, and nothing of its person's to change or remove
+						// its instructions to read and, as any member's, to change; nothing of its person's to remove
 						.expect(Locator.text("Keep the board tidy."))
 						.toExist()
 						.expect(button("Retire"))
 						.toBeAbsent()
 						.expect(button("Change"))
-						.toBeAbsent()
+						.toExist()
 						.expect(HtmlLocator.role("switch", { name: "Share with teammates" }))
 						.toBeAbsent()
 						.expect(HtmlLocator.role("region", { name: "On its own" }))
