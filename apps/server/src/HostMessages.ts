@@ -69,12 +69,11 @@ interface Opening {
 	readonly text: string
 	/** what goes with `text` when it is not only a person's words */
 	readonly sent?: SentWith | undefined
-	readonly given?: string | undefined
 }
 
 /**
- * A session's first messages, which the host reads as one turn: what Kira tells its agent, what its
- * person asks, and what it is given to work on after that.
+ * A session's first messages, which the host reads as one turn: what Kira tells its agent, and
+ * what its person asks.
  */
 export const openingOf = (opening: Opening): ReadonlyArray<HostMessage> => {
 	const asked = messagesOf(opening.text, opening.sent ?? null)
@@ -86,7 +85,6 @@ export const openingOf = (opening: Opening): ReadonlyArray<HostMessage> => {
 	return [
 		...aboutPieces([opening.about ?? "", long].filter((part) => part !== "").join("\n\n")),
 		...asked,
-		...aboutPieces(opening.given ?? ""),
 	]
 }
 

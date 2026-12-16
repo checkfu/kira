@@ -32,7 +32,6 @@ import type { CheckfuError, makeCheckfu, Picture } from "./Checkfu.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import { answeringFault, recovering } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
-import { reviewOffer } from "./CodeReviewing.ts"
 import { changeIn, diffsOf } from "./HostChanges.ts"
 import { savedFiles } from "./SavedFiles.ts"
 import {
@@ -48,7 +47,6 @@ import { runGoing, TURN_GOING, workOf } from "./HostWork.ts"
 import { memberCalling } from "./Callers.ts"
 import { ASK_TOOL, PROPOSE_PLAN_TOOL, QUESTION_SKIPPED } from "@kira/board/CodeFeed"
 import { cloudOf, CloudEnvironment, CloudText, configOf } from "@kira/board/CloudEnvironment"
-import type { ReviewOffer } from "@kira/board/CodeReviews"
 import { HELD_AT_LIMIT, LIMIT_STOPPED } from "@kira/board/SpendLimits"
 import { filesBackIn } from "@kira/board/FilesBack"
 import type { FilesBack, FilesBackDone, FilesBackOffer } from "@kira/board/FilesBack"
@@ -81,9 +79,7 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
  *   POST /api/code/sessions/:id/files-back/undo  { key }: its owner undoes the last time, until a turn has begun since → FilesBackDone
  *   GET  /api/code/sessions/:id/work       what its runs changed in its workspace → SessionWork
  *   GET  /api/code/sessions/:id/attached?path=…   a file its owner sent with a message, to open
- *   GET  /api/code/sessions/:id/review     whether its changes can be reviewed now → ReviewOffer
  *   GET  /api/code/sessions/:id/work/file?path=…   one file's change over the session → FilePatch
- *
  * A session is its owner's alone: anyone else's is not found. Starting a
  * session and starting it again are commands on the board (see CodeRuns).
  */
@@ -210,7 +206,7 @@ const AnswerRequest = Schema.Struct({
 })
 
 /** An answer read from the host for one page: kept by no cache. */
-const unkept = (body: SessionWork | FilePatch | ReviewOffer | FilesBackOffer) =>
+const unkept = (body: SessionWork | FilePatch | FilesBackOffer) =>
 	HttpServerResponse.jsonUnsafe(body, { headers: { "cache-control": "private, no-store" } })
 
 type Answer = Effect.Effect<
@@ -335,16 +331,6 @@ export const makeCodeRoutes = (
 			.handle("forkOffered", ({ params }) => declared(forkOffered(params.id)))
 			.handle("filesBack", ({ params, query }) =>
 				Effect.andThen(unkeptAnswer, declared(filesBackOffer(params.id, query.turn))),
-			)
-			.handle("review", ({ params }) =>
-				Effect.andThen(
-					unkeptAnswer,
-					declared(
-						Effect.flatMap(hostRunOf(params.id), (run) =>
-							reviewOffer(board, checkfu, params.id, run),
-						),
-					),
-				),
 			),
 	)
 	/**

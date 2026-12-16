@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
 import type { CodeComment, CodeNotes } from "@kira/board/CodeComments"
-import type { ReviewOffer } from "@kira/board/CodeReviews"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import type { SessionWork } from "@kira/board/MachineWords"
 import { Option, Schema } from "effect"
@@ -27,15 +26,13 @@ import {
 	Place,
 	quotedAt,
 	removeWord,
-	reviewWords,
 	saidBy,
 	stateWords,
 	stillThere,
-	unseenWords,
 	unsent,
 } from "./CodeComments.ts"
 import { refusalWords } from "./CodeClient.ts"
-import { HostReview, HostWork, SendComments, SessionPatch } from "./CodeRun.ts"
+import { HostWork, SendComments, SessionPatch } from "./CodeRun.ts"
 import { CodeTurns, TurnWork } from "./CodeTurns.ts"
 import type { TurnWorked } from "./CodeTurns.ts"
 import {
@@ -52,7 +49,6 @@ import {
 } from "./CodeWork.ts"
 import type { Opened, WorkShown } from "./CodeWork.ts"
 import {
-	AskCodeReview,
 	CodeGet,
 	CodeNotesOf,
 	EditCodeComment,
@@ -95,8 +91,7 @@ const Reading = Schema.Union([
 ])
 type Reading = typeof Reading.Type
 
-const NOTHING: ReviewOffer = { _tag: "NothingYet" }
-const NO_NOTES: CodeNotes = { comments: [], viewed: [], reviews: [] }
+const NO_NOTES: CodeNotes = { comments: [], viewed: [] }
 
 /** The file shown: the one opened while the session still changed it, else the first. */
 export const fileShown = (files: ReadonlyArray<File>, reading: Reading): File | undefined =>
@@ -179,7 +174,6 @@ const Message = UiSchema.TaggedEnum({
 	OpenedComment: { place: Place },
 	ClickedDelete: { id: Schema.String },
 	ClickedSend: { comments: Schema.Array(Schema.String) },
-	ClickedReview: {},
 	/** its owner looked whether what was sent without word arrived */
 	ClickedArrived: { arrived: Schema.Boolean },
 	/** what was asked of the board or the agent happened, or why it did not */
@@ -379,18 +373,6 @@ export const CodeChangesPage = Html.component({
 					),
 				),
 		},
-		// whether they can be reviewed: only of one on the host, and not of a review
-		offer: {
-			query: HostReview,
-			args: ({ props, queries }) =>
-				Option.getOrUndefined(
-					Option.flatMap(AsyncResult.value(queries.detail), ({ session }) =>
-						session.machine === null && session.reviews === null && !session.archived
-							? Option.some({ id: props.id, rests: session.updatedAt })
-							: Option.none(),
-					),
-				),
-		},
 		// what one turn changed, read from its machine while that turn is picked
 		turnWork: {
 			query: TurnWork,
@@ -501,12 +483,6 @@ export const CodeChangesPage = Html.component({
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
 							SendComments.make({ id: $.props.id, comments }).pipe(sent),
-						),
-			ClickedReview: () =>
-				isBusy($.model.asked)
-					? $.model
-					: $.evolve({ asked: BUSY }).run(
-							AskCodeReview.make({ session: $.props.id }).pipe(settled),
 						),
 			ClickedArrived: ({ arrived }) =>
 				isBusy($.model.asked)
@@ -667,20 +643,10 @@ export const CodeChangesPage = Html.component({
 
 		/** Every comment on the session's changes, and for its owner the button that sends them. */
 		const unknown = waiting.filter((comment) => comment.state._tag === "Sending").length
-		const [review] = notes.reviews
-		// one on a person's machine is not reviewed here: its files are theirs alone to read
-		const offer =
-			hosted && session.reviews === null && !session.archived
-				? Option.getOrUndefined(AsyncResult.value(h.queries.offer))
-				: undefined
-		const reviewSaid = reviewWords(review)
-		const unseen = unseenWords(review)
 		const commentsBar =
-			(notes.comments.length > 0 ||
-				review !== undefined ||
-				(offer ?? NOTHING)._tag !== "NothingYet") &&
+			notes.comments.length > 0 &&
 			h.div.attrs(sx(styles.bar)).children(
-				notes.comments.length > 0 && [
+				[
 					PopoverTrigger(h, {
 						target: COMMENTS,
 						style: buttonStyle({ size: "sm", emphasis: "ghost" }),
@@ -703,27 +669,6 @@ export const CodeChangesPage = Html.component({
 								.disabled(busy)
 								.on("click", Message.ClickedSend({ comments: waiting.map(({ id }) => id) }))
 								.children(`Send ${plural(waiting.length, "comment")} to the agent`)),
-				offer?._tag === "Unreadable" && h.span.attrs(sx(styles.said)).children(offer.why),
-				offer?._tag === "Offered" &&
-					Button(h, { size: "sm" })
-						.attr(
-							"title",
-							"Another agent reads these changes and leaves comments. It changes nothing, and takes one of your runs.",
-						)
-						.disabled(busy || review?.stands._tag === "Working")
-						.on("click", Message.ClickedReview())
-						.children("Review"),
-				review !== undefined &&
-					reviewSaid !== null &&
-					h.span
-						.attrs({ role: "status", ...sx(styles.said) })
-						.children(
-							`${reviewSaid} `,
-							h.a
-								.attrs({ href: codeSessionHref(review.id), ...sx(styles.link) })
-								.children("Open it"),
-						),
-				unseen !== null && h.p.attrs(sx(styles.said, styles.unseen)).children(unseen),
 				// asked only once the answer did not come: while a press is on its way nobody is late
 				mine &&
 					unknown > 0 &&

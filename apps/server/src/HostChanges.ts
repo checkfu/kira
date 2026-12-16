@@ -7,7 +7,7 @@ import { fileChange, runGoing } from "./HostWork.ts"
 import type { HostFile, HostRun, HostRunDiff } from "./HostWork.ts"
 
 // What a session on the agents' host changed, read from the host now and kept nowhere: for its
-// changes page (CodeRoutes.ts), and for a review of it (CodeReviewing.ts).
+// changes page (CodeRoutes.ts).
 
 /** What reading a session's changes asks of the host. */
 export type ChangesHost = Pick<Checkfu, "hasRoute" | "runs" | "runDiff" | "workspaceFile">

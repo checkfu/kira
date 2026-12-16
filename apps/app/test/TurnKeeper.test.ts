@@ -63,4 +63,22 @@ describe("the turns a page draws", () => {
 		const other = EVENTS.map((event) => ({ ...event }))
 		assert.notStrictEqual(kept(other, turnsOf(other, null))[0], before[0])
 	})
+
+	it("an older session's review answer renders as a plain tool call", () => {
+		const events = [
+			said(1, "user.message", "Look them over"),
+			said(2, "agent.custom_tool_use", '{"findings":[]}', {
+				tool: "report_review",
+				toolId: "t1",
+				kind: "other",
+			}),
+			said(3, "session.status_idle", "end_turn"),
+		]
+		const [turn] = turnsOf(events, null)
+		const calls = turn?.items.flatMap((item) => (item._tag === "Tools" ? item.calls : [])) ?? []
+		assert.deepStrictEqual(
+			calls.map((call) => [call.kind, call.target]),
+			[["read", '{"findings":[]}']],
+		)
+	})
 })

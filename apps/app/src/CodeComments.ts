@@ -1,8 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import { CodeComment, CommentSide, COMMENT_MOST, QUOTE_MOST } from "@kira/board/CodeComments"
 import type { ViewedFile } from "@kira/board/CodeComments"
-import { UNSEEN_WORDS } from "@kira/board/CodeReviews"
-import type { CodeReviewed } from "@kira/board/CodeReviews"
 import type { SessionWork } from "@kira/board/MachineWords"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -29,7 +27,6 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
-import { plural } from "./Plural.ts"
 
 // What people say of the lines a session changed, as its changes page shows it: the comments on
 // some lines with a box to write another (`CodeThread`), and which files are still to be looked at.
@@ -118,43 +115,6 @@ export const saidBy = (people: Parameters<typeof nameOf>[0], comment: CodeCommen
 /** What taking a comment off is called: a person's is deleted, a finding is dismissed. */
 export const removeWord = (comment: CodeComment): "Delete" | "Dismiss" =>
 	comment.review === null ? "Delete" : "Dismiss"
-
-/**
- * How the newest review stands, as the page of the changes says it: null while there is none. Only
- * one that is going keeps another from being asked for.
- */
-export const reviewWords = (review: CodeReviewed | undefined): string | null => {
-	switch (review?.stands._tag) {
-		case undefined: {
-			return null
-		}
-		case "Working": {
-			return "A review is going. What it finds shows here as comments."
-		}
-		case "Found": {
-			const { count } = review.stands
-			return count === 0
-				? "The last review found nothing to change."
-				: `The last review found ${plural(count, "thing")}.`
-		}
-		case "NotStarted": {
-			return "The last review didn't start."
-		}
-		case "Silent": {
-			return "The last review stopped without saying what it found."
-		}
-	}
-}
-
-/** The changed files a review did not look at, each with why; null when it was given them all. */
-export const unseenWords = (review: CodeReviewed | undefined): string | null => {
-	const { files, more } = review?.unseen ?? { files: [], more: 0 }
-	const named = [
-		...files.map(({ path, why }) => `${path} (${UNSEEN_WORDS[why]})`),
-		...(more > 0 ? [`${more} more the code host does not name`] : []),
-	]
-	return named.length === 0 ? null : `The last review did not look at: ${named.join(", ")}.`
-}
 
 /** What became of a comment, in words; nothing for one that only waits to be sent. */
 export const stateWords = (comment: CodeComment): string | null => {
