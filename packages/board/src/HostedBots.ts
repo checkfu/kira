@@ -581,23 +581,22 @@ export const HOST_FORGOT_AGAIN =
 /** Said of a change to a bot its person retired. */
 const RETIRED_FIRST = "It is retired: restore it first."
 
-/**
- * What a bot is told, as a record with history: every change of it (its person's on its page, its
- * own at the door) is a line, and can be put back. Only its person, or the bot acting for them,
- * may change or put it back; the host hears of the change before the bot's next chat (`behind`).
- */
 /** Whether a person who is a member acts on a bot its person has shared with every member. */
 const memberOfShared = (sql: Sql, bot: string, actor: Actor): boolean =>
 	actor.kind === "person" &&
-	rows(
+	any(
 		sql,
-		Schema.Struct({ one: Schema.Number }),
-		`SELECT 1 AS one FROM hosted_bots h JOIN people p ON p.email = ?2
+		`SELECT 1 FROM hosted_bots h JOIN people p ON p.email = ?2
 		WHERE h.bot = ?1 AND h.shared = 1 AND p.state = 'active'`,
 		bot,
 		emailOf(actor.by),
-	).length > 0
+	)
 
+/**
+ * What a bot is told, as a record with history: every change of it (its person's on its page, its
+ * own at the door) is a line, and can be put back. Its person, or the bot acting for them, may change
+ * or put it back, and any member may change the instructions of a bot that is shared; the host hears of the change before the bot's next chat (`behind`).
+ */
 export const hostedBotType = (
 	sql: Sql,
 	/** What ending a bot's access does, and giving it back: the board's, as it reaches other records. */
