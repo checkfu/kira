@@ -17,7 +17,7 @@ export const DUMP_PATH = "/api/dump"
 /** Where backups are left, and nothing else is. */
 const DUMP_PREFIX = "dump/backup-"
 /** Where a backup is left: one object for each time it was asked. */
-export const dumpKey = (at: number) => `${DUMP_PREFIX}${at}.json`
+const dumpKey = (at: number) => `${DUMP_PREFIX}${at}.json`
 const APART = 60_000
 // Which backups are kept goes by when each was left, never by how many came after: at most
 // about 10 + 48 + 30 are kept, whoever asks and however often.
@@ -49,7 +49,7 @@ const TOO_SOON = HttpServerResponse.text("A backup was kept a moment ago", { sta
  * it, so asking again and again pushes out none from before. A key under the prefix that is
  * not a backup's is never deleted.
  */
-export const dumpsToDrop = (keys: ReadonlyArray<string>, now: number): ReadonlyArray<string> => {
+const dumpsToDrop = (keys: ReadonlyArray<string>, now: number): ReadonlyArray<string> => {
 	const newestFirst = keys
 		.flatMap((key) => {
 			const at = leftAt(key)

@@ -84,7 +84,7 @@ interface Waiting {
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 /** A PNG's size, from its header; undefined when the bytes are not a PNG. */
-export const pngSizeOf = (
+const pngSizeOf = (
 	bytes: Uint8Array,
 ): { readonly width: number; readonly height: number } | undefined => {
 	if (bytes.length < 24 || PNG.some((byte, at) => bytes[at] !== byte)) {

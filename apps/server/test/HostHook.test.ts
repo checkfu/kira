@@ -9,7 +9,7 @@ import { createHmac } from "node:crypto"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { LOOK_AT_REST_EVERY, LOOK_AT_WORK_EVERY } from "../src/CodeStandings.ts"
-import { HOST_HOOK_WINDOW, makeHostCall, makeHostHookScreen, publicDoor } from "../src/HostHook.ts"
+import { HOST_HOOK_WINDOW, makeHostCall, makeHostHookScreen } from "../src/HostHook.ts"
 import { answeredBy, builtOf } from "./Calls.ts"
 import { scriptedHost, standingsClocks } from "./host.ts"
 
@@ -275,18 +275,6 @@ describe("how often Kira asks the agent service meanwhile", () => {
 })
 
 describe("a person's press to hear from the agent service", () => {
-	it("registers only at a public address", () => {
-		assert.isUndefined(publicDoor("http://localhost:1337"))
-		assert.isUndefined(publicDoor("https://kira.localhost"))
-		assert.isUndefined(publicDoor("https://127.0.0.1"))
-		assert.isUndefined(publicDoor("http://kira.example.com"))
-		assert.isUndefined(publicDoor("not an address"))
-		assert.strictEqual(
-			publicDoor("https://kira.example.com/anything")?.origin,
-			"https://kira.example.com",
-		)
-	})
-
 	/** The screen's route, with an agent service that records what it was asked and can lack the route. */
 	const screen = (routes = true) => {
 		const board = makeBoard(memory())
@@ -358,17 +346,35 @@ describe("a person's press to hear from the agent service", () => {
 	)
 
 	it.effect(
-		"registers nothing at a local stage, or where the service's release has no webhooks",
+		"registers nothing at a local stage or an address not public, only at a public one, and nothing where the service's release has no webhooks",
 		() =>
 			Effect.gen(function* () {
 				yield* TestClock.setTime(START)
 				const local = screen()
-				assert.strictEqual((yield* local.press("POST", "http://localhost:1337")).status, 409)
+				// a machine's own address, or one that is not https, or none at all, can't be called from the internet
+				for (const door of [
+					"http://localhost:1337",
+					"https://kira.localhost",
+					"https://127.0.0.1",
+					"https://192.168.1.5",
+					"http://kira.example.com",
+					"not an address",
+				]) {
+					assert.strictEqual((yield* local.press("POST", door)).status, 409, door)
+				}
+				assert.deepStrictEqual(local.asked, [])
+				// a public one is called at its own origin, whatever path the press came with
+				assert.strictEqual(
+					(yield* local.press("POST", "https://kira.example.com/anything")).status,
+					200,
+				)
+				assert.deepStrictEqual(local.asked, ["add https://kira.example.com/api/code/github 4"])
+				const fresh = screen()
 				const old = screen(false)
 				assert.strictEqual((yield* old.press("POST", "https://kira.example.com")).status, 409)
-				assert.deepStrictEqual([local.asked, old.asked], [[], []])
+				assert.deepStrictEqual([fresh.asked, old.asked], [[], []])
 				assert.deepStrictEqual(
-					[local.board.hostHook.hearing(), old.board.hostHook.hearing()],
+					[fresh.board.hostHook.hearing(), old.board.hostHook.hearing()],
 					["off", "off"],
 				)
 			}),

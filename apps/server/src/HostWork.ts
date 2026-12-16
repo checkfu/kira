@@ -98,7 +98,7 @@ const headerPath = (line: string): string | null => {
 }
 
 /** Each file's hunks in a unified diff, by its path (the new one, or the old for a removed file). */
-export const hunksByPath = (patch: string): ReadonlyMap<string, ReadonlyArray<Hunk>> => {
+const hunksByPath = (patch: string): ReadonlyMap<string, ReadonlyArray<Hunk>> => {
 	const found = new Map<string, Array<Hunk>>()
 	const lines = patch.split("\n")
 	let path: string | null = null
@@ -175,7 +175,7 @@ const linesOf = (text: string) => {
  * hunks do not stand where they say in that text (it was changed since, or the hunks are not
  * this text's).
  */
-export const undone = (after: string, hunks: ReadonlyArray<Hunk>): string | null => {
+const undone = (after: string, hunks: ReadonlyArray<Hunk>): string | null => {
 	const { lines, eol: afterEol } = linesOf(after)
 	let eol = afterEol
 	// from the last hunk up, so the places of the ones above stay where they were

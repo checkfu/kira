@@ -107,7 +107,7 @@ export const ToolInput = Schema.Struct({
 })
 const decodeToolInput = Schema.decodeUnknownOption(ToolInput)
 
-export const inputLine = (input: unknown): string =>
+const inputLine = (input: unknown): string =>
 	Option.match(decodeToolInput(input), {
 		onNone: () => (input === undefined ? "" : JSON.stringify(input)),
 		onSome: (i) => {
@@ -260,7 +260,7 @@ export const withPictures = (text: string, pictures: number) =>
  * stopped to ask about, the person's answer, and the result of a call they denied. A call that
  * ran unasked, and every event of a host that does not say, has none.
  */
-export const gateOf = (event: typeof StoredEvent.Type, isCall: boolean): CodeGate | null => {
+const gateOf = (event: typeof StoredEvent.Type, isCall: boolean): CodeGate | null => {
 	if (isCall) {
 		return event.evaluated_permission === "ask" ? "asked" : null
 	}

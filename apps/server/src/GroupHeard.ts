@@ -17,7 +17,7 @@ const READ_MOST = "4 seconds"
  * words of the group in a turn it remembers. They are looked for in its own session, since a send
  * that failed leaves a line in the group and reached nobody. 0 when it has had none.
  */
-export const knownUntil = (
+const knownUntil = (
 	/** what was said in its own session; null when that could not be read */
 	own: ReadonlyArray<SessionWords> | null,
 	sent: GroupListener["sent"],
@@ -32,7 +32,7 @@ export const knownUntil = (
 }
 
 /** What was said in the other chats after that moment, in the order it was said. */
-export const saidSince = (
+const saidSince = (
 	others: ReadonlyArray<{
 		readonly name: string
 		readonly outside: boolean

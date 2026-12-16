@@ -11,7 +11,7 @@ import * as ServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { DatabaseSync } from "node:sqlite"
 import { doorMcp } from "../src/DoorTools.ts"
-import { revisionFor, withOlderRevisions } from "../src/McpRevisions.ts"
+import { withOlderRevisions } from "../src/McpRevisions.ts"
 
 // The door answers apps on MCP 2025-11-25 and 2025-06-18 as well as 2026-07-28, and none of them
 // with a session: an older app's initialize, ping and calls, and a 2026 app's calls as before.
@@ -86,11 +86,29 @@ const NOT_JSON = -32_700
 const NOT_ONE_REQUEST = -32_600
 
 describe("the door's older revisions", () => {
-	it("answers the revision asked for, or the newest older one", () => {
-		assert.strictEqual(revisionFor("2025-06-18"), "2025-06-18")
-		assert.strictEqual(revisionFor("2025-11-25"), "2025-11-25")
-		assert.strictEqual(revisionFor("2024-01-01"), "2025-11-25")
-	})
+	it.effect("answers the revision asked for, or the newest older one", () =>
+		Effect.gen(function* () {
+			const { post } = yield* door
+			for (const [asked, answered] of [
+				["2025-06-18", "2025-06-18"],
+				["2025-11-25", "2025-11-25"],
+				["2024-01-01", "2025-11-25"],
+			] as const) {
+				const opened = yield* post({
+					jsonrpc: "2.0",
+					id: 1,
+					method: "initialize",
+					params: {
+						protocolVersion: asked,
+						capabilities: {},
+						clientInfo: { name: "app", version: "1" },
+					},
+				})
+				assert.strictEqual(opened.status, 200, opened.body)
+				assert.strictEqual(JSON.parse(opened.body).result.protocolVersion, answered)
+			}
+		}),
+	)
 
 	it.effect("an older app initializes, lists the tools and calls one, with no session", () =>
 		Effect.gen(function* () {

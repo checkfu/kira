@@ -5,7 +5,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
 import type * as Schema from "effect/Schema"
-import { centsOf, spendsOf } from "../src/AutomationSpend.ts"
+import { spendsOf, spentBy } from "../src/AutomationSpend.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
 
 // What a run spent: an agent step's session as the agent service priced it, and everything the
@@ -53,7 +53,7 @@ describe("what a run spent", () => {
 					next_page: null,
 				},
 			})
-			const spends = yield* spendsOf(checkfu, {
+			const run = {
 				id: "r",
 				status: "succeeded",
 				steps: [
@@ -66,7 +66,8 @@ describe("what a run spent", () => {
 					{ node: "gone", session_id: "gone" },
 					{ node: "post" },
 				],
-			})
+			}
+			const spends = yield* spendsOf(checkfu, run)
 			assert.deepStrictEqual(spends, [
 				{ tokens: 0, micros: 0 },
 				{ tokens: 10_000, micros: 125_000 },
@@ -76,8 +77,18 @@ describe("what a run spent", () => {
 				{ tokens: 0, micros: 0 },
 			])
 			// 16.645 cents: any part of a cent counts as one
-			assert.strictEqual(centsOf(spends), 17)
-			assert.strictEqual(centsOf([]), 0)
+			assert.strictEqual(
+				(yield* spentBy(checkfu, { ...run, working: [] }, (_, micros) => micros)).cents,
+				17,
+			)
+			assert.strictEqual(
+				(yield* spentBy(
+					checkfu,
+					{ id: "none", status: "succeeded", steps: [], working: [] },
+					(_, micros) => micros,
+				)).cents,
+				0,
+			)
 		}),
 	)
 })

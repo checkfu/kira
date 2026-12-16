@@ -9,17 +9,11 @@ import * as Logger from "effect/Logger"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
-import {
-	DAILY_FOR,
-	dumpKey,
-	DUMPS_NEWEST,
-	dumpsToDrop,
-	HOURLY_FOR,
-	keysUnder,
-	makeDumpRoute,
-} from "../src/DumpRoute.ts"
+import { DAILY_FOR, DUMPS_NEWEST, HOURLY_FOR, keysUnder, makeDumpRoute } from "../src/DumpRoute.ts"
 
 const ADA = "ada@example.com"
+/** Where a backup left at this moment is kept in the bucket. */
+const dumpKey = (at: number) => `dump/backup-${at}.json`
 const HOUR = 3_600_000
 const DAY = 86_400_000
 
@@ -125,24 +119,42 @@ describe("the backups a workspace keeps", () => {
 			}),
 	)
 
-	it("orders by when each was left, not by its name", () => {
-		// as text "backup-9" sorts after "backup-10": the newest by time are kept all the same,
-		// and the oldest, the first of its hour and day
-		const keys = Array.from({ length: DUMPS_NEWEST + 2 }, (_, index) => dumpKey(index + 8))
-		assert.deepStrictEqual(dumpsToDrop(keys, 20), [dumpKey(9)])
-	})
+	/** The backups of these moments (ms) that are gone from the bucket once it has kept one more at `now`. */
+	const tidied = (held: ReadonlyArray<number>, now: number) =>
+		Effect.gen(function* () {
+			const kept = new Map(held.map((at) => [dumpKey(at), "{}"] as const))
+			yield* TestClock.setTime(now)
+			assert.strictEqual((yield* makeDumpRoute(makeBoard(memory()), bucketOf(kept))).status, 200)
+			return held.filter((at) => !kept.has(dumpKey(at)))
+		})
+	const MINUTE = 60_000
 
-	it("lets a backup go once it is older than a day's keeping", () => {
-		// two only: both are among the newest, so neither goes
-		assert.deepStrictEqual(dumpsToDrop([dumpKey(0), dumpKey(DAILY_FOR + 1)], DAILY_FOR + 1), [])
-		// ten more push both out of the newest: the old one has aged out, and the other stays as
-		// the first of its hour and day
-		const later = Array.from({ length: DUMPS_NEWEST }, (_, index) => dumpKey(DAILY_FOR + 2 + index))
-		assert.deepStrictEqual(
-			dumpsToDrop([dumpKey(0), dumpKey(DAILY_FOR + 1), ...later], DAILY_FOR + 11),
-			[dumpKey(0)],
-		)
-	})
+	it.effect("orders by when each was left, not by its name", () =>
+		Effect.gen(function* () {
+			// as text "backup-960000" sorts after "backup-1080000": the newest by time are kept all the same,
+			// and the oldest, the first of its hour and day
+			const at = (index: number) => index * 2 * MINUTE
+			const held = Array.from({ length: DUMPS_NEWEST + 1 }, (_, index) => at(index + 8))
+			assert.deepStrictEqual(yield* tidied(held, at(DUMPS_NEWEST + 9)), [at(9)])
+		}),
+	)
+
+	it.effect("lets a backup go once it is older than a day's keeping", () =>
+		Effect.gen(function* () {
+			// two held, and the one kept now: all are among the newest, so none goes
+			assert.deepStrictEqual(yield* tidied([0, DAILY_FOR + MINUTE], DAILY_FOR + 2 * MINUTE), [])
+			// nine more push both out of the newest: the old one has aged out, and the other stays as
+			// the first of its hour and day
+			const later = Array.from(
+				{ length: DUMPS_NEWEST - 1 },
+				(_, index) => DAILY_FOR + (index + 2) * MINUTE,
+			)
+			assert.deepStrictEqual(
+				yield* tidied([0, DAILY_FOR + MINUTE, ...later], DAILY_FOR + (DUMPS_NEWEST + 1) * MINUTE),
+				[0],
+			)
+		}),
+	)
 
 	it.effect("reads every page of a bucket's keys", () =>
 		Effect.gen(function* () {

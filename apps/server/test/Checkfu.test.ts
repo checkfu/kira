@@ -2812,6 +2812,41 @@ describe("the plan tool of a coding session's agent", () => {
 			}),
 	)
 
+	it.effect("shows a tool call's input as its JSON, cut to a length", () =>
+		Effect.gen(function* () {
+			const call = (id: string, input: unknown) => ({
+				id,
+				seq: 1,
+				type: "agent.tool_use",
+				name: "bash",
+				input,
+			})
+			const idle = {
+				id: "s1",
+				seq: 9,
+				type: "session.status_idle",
+				stop_reason: { type: "requires_action", event_ids: ["a", "b", "c", "d"] },
+			}
+			const waiting = yield* client(
+				events(
+					idle,
+					call("a", { command: "ls" }),
+					call("b", "ls -la"),
+					call("c", undefined),
+					call("d", { command: "x".repeat(5000) }),
+				),
+			)
+			const shown = new Map((yield* waiting.asks("sesn_1")).map((each) => [each.id, each.input]))
+			assert.strictEqual(shown.get("a"), '{\n  "command": "ls"\n}')
+			assert.strictEqual(shown.get("b"), "ls -la")
+			assert.strictEqual(shown.get("c"), "")
+			// cut to 2000 characters, the last of them an ellipsis
+			const long = shown.get("d") ?? ""
+			assert.strictEqual(long.length, 2000)
+			assert.isTrue(long.endsWith("…"))
+		}),
+	)
+
 	it.effect(
 		"answers the question with the words given, as the call's result, under a key of its own",
 		() =>
