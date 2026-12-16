@@ -2606,6 +2606,8 @@ const MessageShown = Schema.Struct({
 	sessions: Schema.Array(Id),
 	/** It is pinned to its channel now. */
 	pinned: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** Who pinned it: the address of the person or the id of the bot; left out when it is not pinned. */
+	pinnedBy: Schema.optional(Schema.String),
 })
 
 /** An issue's or project's thread, oldest first. */

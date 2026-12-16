@@ -211,6 +211,7 @@ export const handlers = (
 		return messages.map((message) => ({
 			...message,
 			pinned: pinned.has(message.id),
+			...(pinned.get(message.id) === undefined ? {} : { pinnedBy: pinned.get(message.id) }),
 			sessions: (asked.get(message.id) ?? []).map((each) => each.session),
 			outside: outside.has(message.id),
 			files: files.get(message.id) ?? [],
