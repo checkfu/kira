@@ -71,7 +71,7 @@ export const REACH = {
 	DocSuggestions: "read",
 	CodeList: "read",
 	CodeGet: "read",
-	CodeReviews: "read",
+	SessionPulls: "read",
 	CodeNotes: "read",
 	CodePullComments: "read",
 	Search: "read",

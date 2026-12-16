@@ -11,7 +11,7 @@ import { UiSchema } from "effect/ui"
 import { Schema } from "effect"
 import { GestureSchema } from "./Drag.ts"
 import { Places } from "./ViewKept.ts"
-import { ALIGNMENTS, SPREADS } from "./Align.ts"
+import { ALIGNMENTS, SPREADS, TIDY } from "./Align.ts"
 import { BORDER_SIDES } from "./InspectorBorder.ts"
 import { ORIENTATIONS } from "./Orient.ts"
 import { TOKEN_KINDS } from "@kira/board/TokenKinds"
@@ -124,7 +124,7 @@ export const pageMessages = {
 	/** a drawing's stroke width set in the inspector */
 	Stroked: { width: Schema.String },
 	/** the picked layers lined up on the outermost of them */
-	Aligned: { how: Schema.Literals([...ALIGNMENTS, ...SPREADS]) },
+	Aligned: { how: Schema.Literals([...ALIGNMENTS, ...SPREADS, TIDY]) },
 	/** the pen taken up, or put away */
 	ToggledPen: {},
 	/** I: a color off the screen, for what is selected */

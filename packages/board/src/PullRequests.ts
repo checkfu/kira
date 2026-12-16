@@ -41,10 +41,12 @@ type CheckState = typeof CheckState.Type
 /** The most checks a pull request lists. */
 const CHECKS_SHOWN = 50
 
-/** The checks the code host ran on a pull request's head, and how they stand together. */
+/** How the checks on a pull request's head stand together: failing if any failed, running while any runs, passing once all passed. */
+const ChecksState = Schema.Literals(["passing", "failing", "running"])
+type ChecksState = typeof ChecksState.Type
+
 export const Checks = Schema.Struct({
-	/** failing if any failed, running while any runs, passing once all passed */
-	state: Schema.Literals(["passing", "failing", "running"]),
+	state: ChecksState,
 	/** each by its name, which is the code host's words: from outside */
 	runs: Schema.Array(
 		Schema.Struct({ name: Schema.String, state: CheckState, url: Schema.NullOr(Schema.String) }),
@@ -80,6 +82,17 @@ export const Review = Schema.Struct({
 	fixes: Schema.Array(IssueRef),
 })
 export type Review = typeof Review.Type
+
+/** The open pull request from a session's own branch, as a row of the session says it: where the code host shows it, and how its checks stand. */
+export const SessionPull = Schema.Struct({
+	/** the coding session whose branch it is from */
+	session: Schema.String,
+	number: Schema.Int,
+	url: Schema.String,
+	/** how the checks on its head stand; null before the code host told of any */
+	checks: Schema.NullOr(ChecksState),
+})
+export type SessionPull = typeof SessionPull.Type
 
 /** What the code host said of one check run. Its name is outside text. */
 export interface CheckSeen {
@@ -507,5 +520,27 @@ export const makePullRequests = (
 				`SELECT ${COLUMNS} FROM code_changes WHERE session = ? ORDER BY opened_at DESC, id DESC LIMIT 20`,
 				session,
 			).map(shown),
+
+		/**
+		 * The open pull requests from a session's own branch, newest first, one
+		 * each: what a row of the session says of it. The newest REVIEWS_SHOWN.
+		 */
+		sessionPulls: (): ReadonlyArray<SessionPull> =>
+			rows(
+				sql,
+				Schema.Struct({
+					id: Schema.String,
+					session: Schema.String,
+					number: Schema.Int,
+					url: Schema.String,
+				}),
+				`SELECT id, session, number, url FROM code_changes WHERE state = 'open' AND session IS NOT NULL
+				ORDER BY opened_at DESC, id DESC LIMIT ${REVIEWS_SHOWN}`,
+			).map(({ id, session, number, url }) => ({
+				session,
+				number,
+				url,
+				checks: checksOf(id)?.state ?? null,
+			})),
 	}
 }

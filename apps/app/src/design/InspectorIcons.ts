@@ -17,6 +17,9 @@ export const ALIGN_PATHS = {
 	down: "M4 4h16M4 20h16M7 10h10v4H7z",
 } as const satisfies Record<Alignment | Spread, string>
 
+/** Four boxes set in rows: tidying layers up. */
+export const TIDY_PATH = "M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"
+
 /** Turning and flipping. */
 export const ORIENT_PATHS = {
 	quarter: "M20 12a8 8 0 1 1-2.3-5.7L20 8.5M20 4v4.5h-4.5",

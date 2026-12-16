@@ -172,8 +172,6 @@ export const AppRoute = Route.union(
 			search: { thread: Schema.optional(Schema.String) },
 		}),
 		CodeMachines: Route.make("/code/machines"),
-		/** The open pull requests waiting on a person. */
-		CodeReviews: Route.make("/code/reviews"),
 		// errors from the team's own Workers, and one kind of them
 		Errors: Route.make("/errors"),
 		Deploys: Route.make("/deploys"),
@@ -209,6 +207,8 @@ export const AppRoute = Route.union(
 	},
 	// tables are listed with the docs: the address a person would guess goes there
 	Route.redirect("/tables", () => ({ _tag: "Docs" })),
+	// the reviews page is gone: its address opens Code
+	Route.redirect("/code/reviews", () => ({ _tag: "Code" })),
 	// saved views of issues are listed as dashboards: the address a person would guess goes there
 	Route.redirect("/views", () => ({ _tag: "Dashboards" })),
 	// the list of issues is the first page: the address a person would guess goes to it
@@ -373,7 +373,6 @@ export const channelAtHref = (id: string, message: string) =>
 	`${channelHref(id, message)}#${messageAnchor(message)}`
 
 export const codeMachinesHref = () => AppRoute.CodeMachines.href()
-export const codeReviewsHref = () => AppRoute.CodeReviews.href()
 export const errorsHref = () => AppRoute.Errors.href()
 export const deploysHref = () => AppRoute.Deploys.href()
 export const dashboardsHref = () => AppRoute.Dashboards.href()

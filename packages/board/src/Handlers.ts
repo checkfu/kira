@@ -722,9 +722,9 @@ export const handlers = (
 			acting((actor) => board.codeComments.edit(id, field, was, to, actor, key)),
 		CodeViewed: ({ session, path, mark }) =>
 			acting((actor) => board.codeComments.viewed(session, path, mark, actor)),
-		CodeReviews: (_) =>
+		SessionPulls: (_) =>
 			acting(() => ({
-				open: board.pullRequests.open(),
+				pulls: board.pullRequests.sessionPulls(),
 				seen: board.pullRequests.told(),
 			})),
 		CodeStart: ({ session, key, askedIn }) =>

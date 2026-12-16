@@ -4139,7 +4139,6 @@ describe("a call with a field misnamed or missing", () => {
 			"code",
 			"automation",
 			"mentions",
-			"reviews",
 			"library",
 		]) {
 			assert.include(GET_TAKES, field)

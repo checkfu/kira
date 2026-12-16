@@ -91,7 +91,7 @@ import { fromHtml } from "@kira/board/CanvasHtml"
 import type { Places } from "./ViewKept.ts"
 import { stillOnPage, boardBox } from "./ViewKept.ts"
 import type { Alignment, Spread } from "./Align.ts"
-import { spread, aligned, heldByFrame, HELD_BY_FRAME } from "./Align.ts"
+import { spread, aligned, heldByFrame, tidied, HELD_BY_FRAME, TIDY } from "./Align.ts"
 import { CANVAS_OPS } from "@kira/board/Designs"
 import { KEEP_PROPORTIONS, proportional } from "./Ratio.ts"
 import { wrapped, addFlex, removeFlex } from "./Flex.ts"
@@ -1108,7 +1108,7 @@ export const scopeOf = ($: PageUpdate) => {
 					}))
 				})
 	/** The picked layers lined up by their edges or middles, or spread evenly. */
-	const alignTo = (how: Alignment | Spread) => {
+	const alignTo = (how: Alignment | Spread | typeof TIDY) => {
 		const box = $.model.box
 		if (selected === undefined || box === null || readFile($.queries)?.archived === true) {
 			return $.model
@@ -1126,7 +1126,11 @@ export const scopeOf = ($: PageUpdate) => {
 		})
 		const zoom = $.model.camera.zoom
 		const changes =
-			how === "across" || how === "down" ? spread(picked, how, zoom) : aligned(picked, how, zoom)
+			how === TIDY
+				? tidied(picked, zoom)
+				: how === "across" || how === "down"
+					? spread(picked, how, zoom)
+					: aligned(picked, how, zoom)
 		if (changes.length > 0) {
 			return edit(changes)
 		}
