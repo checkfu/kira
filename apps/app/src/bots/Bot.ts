@@ -79,7 +79,7 @@ import { standingOf } from "./Yours.ts"
 
 // One of a person's bots: start a chat with it, go back to an earlier one, change what it was
 // told, share it with teammates, or retire it. What it changed in Kira is under Sessions, like any
-// bot's. A bot a teammate shares opens here too: to chat with, under whose it is, and not to change.
+// bot's. A bot a teammate shares opens here too: to chat with, under whose it is, and to change what it is told.
 
 /** What a bot's chats have used together, in tokens. */
 /**
@@ -728,7 +728,7 @@ const BotHomeShown = Html.component({
 								.attrs(sx(part.hint))
 								.children(teammate ? `${person}'s · ${standingOf(bot)}` : standingOf(bot)),
 						),
-					!teammate && Look(h, { key: `look:${bot.id}`, props: { bot } }),
+					Look(h, { key: `look:${bot.id}`, props: { bot } }),
 					!teammate &&
 						Button(h, { size: "sm", emphasis: "outline" })
 							.on("click", BotMessage.ClickedRetire())
@@ -740,7 +740,7 @@ const BotHomeShown = Html.component({
 				teammate &&
 					InlineNotice(h, {
 						tone: "info",
-						text: `${person} shares ${bot.name} with you. ${TEAMMATE_TRUST} Its tasks, watches, automations and memory are ${person}'s, and only ${person} changes it.`,
+						text: `${person} shares ${bot.name} with you. ${TEAMMATE_TRUST} Any member may change what it is told and name it; its tasks, watches, automations and memory are ${person}'s.`,
 					}),
 				bot.state === "failed" &&
 					teammate &&
@@ -858,21 +858,20 @@ const BotHomeShown = Html.component({
 				h.section.attrs({ "aria-label": "Instructions", ...sx(styles.section) }).children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it should do"),
 					// typed and not saved: kept for a reload, and asked about before leaving
-					!teammate &&
-						UnsavedText(h, {
-							key: `unsaved:instructions:${bot.id}`,
-							props: {
-								draftKey: unsavedKey(h.queries.me, `bot-instructions:${bot.id}`),
-								saved: bot.instructions,
-								typed: draft,
-								leaving: model.leaving,
-							},
-							onEmit: {
-								Restored: ({ text }) => BotMessage.RestoredInstructions({ text }),
-								KeptEditing: () => BotMessage.KeptEditing(),
-								Left: () => BotMessage.Left(),
-							},
-						}),
+					UnsavedText(h, {
+						key: `unsaved:instructions:${bot.id}`,
+						props: {
+							draftKey: unsavedKey(h.queries.me, `bot-instructions:${bot.id}`),
+							saved: bot.instructions,
+							typed: draft,
+							leaving: model.leaving,
+						},
+						onEmit: {
+							Restored: ({ text }) => BotMessage.RestoredInstructions({ text }),
+							KeptEditing: () => BotMessage.KeptEditing(),
+							Left: () => BotMessage.Left(),
+						},
+					}),
 					draft === null
 						? [
 								h.p
@@ -883,17 +882,16 @@ const BotHomeShown = Html.component({
 											: bot.instructions,
 									),
 								// Change opens the box in the row its Save stands in, Save where Change was
-								!teammate &&
-									submitRow(h, {
-										submit: Button(h, { size: "sm", emphasis: "ghost" })
-											.on("click", BotMessage.ClickedEdit({ instructions: bot.instructions }))
-											.children("Change"),
-										unsaved: CLEAN,
-										letGo: model.letGo,
-										discard: null,
-										undo: BotMessage.UndidDiscard(),
-										style: styles.below,
-									}),
+								submitRow(h, {
+									submit: Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", BotMessage.ClickedEdit({ instructions: bot.instructions }))
+										.children("Change"),
+									unsaved: CLEAN,
+									letGo: model.letGo,
+									discard: null,
+									undo: BotMessage.UndidDiscard(),
+									style: styles.below,
+								}),
 							]
 						: [
 								FormField(h, { id: "bot-instructions", label: "Instructions" }, (attrs) =>
@@ -920,16 +918,14 @@ const BotHomeShown = Html.component({
 							],
 				),
 				// what it is for, and a draft of what it should do that waits for Publish: a shared bot's
-				!teammate &&
-					bot.shared &&
+				bot.shared &&
 					Publish(h, {
 						key: `publish:${bot.id}`,
 						props: { bot: bot.id, name: bot.name, purpose: bot.purpose, draft: bot.draft },
 					}),
 				// the host's models, once it has listed more than one: a change is heard by the host as
 				// instructions are
-				!teammate &&
-					picker !== null &&
+				picker !== null &&
 					h.section
 						.attrs({ "aria-label": "Model", ...sx(styles.section) })
 						.children(
