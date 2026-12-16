@@ -40,10 +40,11 @@ export const keepCommand = (command: string | null) =>
 		// read first: a file that can't be read is not written over
 		yield* keptCommand
 		const to = commandPath()
-		yield* files.makeDirectory(dirname(to), { recursive: true })
+		yield* files.makeDirectory(dirname(to), { recursive: true, mode: 0o700 })
 		yield* files.writeFileString(
 			`${to}.new`,
 			`${JSON.stringify(command === null ? {} : { command }, null, "\t")}\n`,
+			{ mode: 0o600 },
 		)
 		yield* files.rename(`${to}.new`, to)
 	}).pipe(Effect.mapError(notKept))
