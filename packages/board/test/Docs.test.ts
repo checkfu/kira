@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
-import { digestOf } from "../src/Docs.ts"
+import { digestOf, layoutOf, layoutText } from "../src/Docs.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
@@ -689,6 +689,62 @@ describe("a doc's icon and cover", () => {
 		docs.edit("d", "cover", null, "pic", ada(), key())
 		const copy = docs.create({ id: "c", title: "Plan (copy)", copyOf: "d" }, ben(), key())
 		assert.deepStrictEqual([copy.icon, copy.cover], ["🚀", "pic"])
+	})
+})
+
+describe("a doc's layout", () => {
+	it("is narrow and full-size until set, is a line of history like its title, and is undone", () => {
+		const made = withFiles()
+		const layout = () => made.docs.get("d")?.layout
+		assert.deepStrictEqual(layout(), { wide: false, small: false })
+		made.docs.edit("d", "layout", null, layoutText({ wide: true, small: false }), ada(2000), key())
+		assert.deepStrictEqual(layout(), { wide: true, small: false })
+		made.docs.edit(
+			"d",
+			"layout",
+			layoutText({ wide: true, small: false }),
+			layoutText({ wide: true, small: true }),
+			ada(3000),
+			key(),
+		)
+		assert.deepStrictEqual(layout(), { wide: true, small: true })
+		const lines = made.activity("doc", "d").filter((line) => line.field === "layout")
+		assert.strictEqual(lines.length, 2)
+		for (const line of lines.toReversed()) {
+			made.undo(line.seq, ada(4000), key())
+		}
+		assert.deepStrictEqual(layout(), { wide: false, small: false })
+	})
+
+	it("says nothing when both are off, and reads what the column holds with a default for the rest", () => {
+		assert.strictEqual(layoutText({ wide: false, small: false }), null)
+		assert.strictEqual(layoutText({ wide: true, small: false }), '{"wide":true,"small":false}')
+		assert.deepStrictEqual(layoutOf(null), { wide: false, small: false })
+		assert.deepStrictEqual(layoutOf('{"small":true}'), { wide: false, small: true })
+		// words that are not a layout read as none
+		assert.deepStrictEqual(layoutOf("wide"), { wide: false, small: false })
+	})
+
+	it("refuses what is not a layout, and a change made on what was not seen", () => {
+		const { docs } = withFiles()
+		for (const other of ["wide", "{}x", '{"wide":"yes"}', "[1]"]) {
+			assert.strictEqual(
+				tagOf(() => docs.edit("d", "layout", null, other, ada(), key())),
+				"BadInput",
+				other,
+			)
+		}
+		assert.strictEqual(
+			tagOf(() => docs.edit("d", "layout", '{"wide":true,"small":false}', null, ada(), key())),
+			"Changed",
+		)
+	})
+
+	it("goes with a copy of it", () => {
+		const { docs } = withFiles()
+		docs.edit("d", "layout", null, layoutText({ wide: false, small: true }), ada(), key())
+		const copy = docs.create({ id: "c", title: "Plan (copy)", copyOf: "d" }, ben(), key())
+		assert.deepStrictEqual(copy.layout, { wide: false, small: true })
 	})
 })
 

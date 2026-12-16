@@ -76,9 +76,37 @@ const DocFields = {
 	cover: Schema.NullOr(Id),
 	/** a design file's: the mark of the version of its canvas shown (CanvasStore.ts) */
 	canvas: Schema.Int,
+	/** the page's width and text size: `layoutText` */
+	layout: Schema.NullOr(Schema.String),
 }
 
-export const DocField = Schema.Literals(["title", "home", "project", "archived", "icon", "cover"])
+export const DocField = Schema.Literals([
+	"title",
+	"home",
+	"project",
+	"archived",
+	"icon",
+	"cover",
+	"layout",
+])
+
+/** How a doc's page is laid out: across the whole width, and in small text. Both off by default. */
+export const DocLayout = Schema.Struct({ wide: Schema.Boolean, small: Schema.Boolean })
+export type DocLayout = typeof DocLayout.Type
+const NO_LAYOUT: DocLayout = { wide: false, small: false }
+const LayoutJson = Schema.fromJsonString(
+	Schema.Struct({ wide: Schema.optional(Schema.Boolean), small: Schema.optional(Schema.Boolean) }),
+)
+/** A layout as the column keeps it: none when both are off, else one fixed text, so a change names what it saw. */
+export const layoutText = ({ wide, small }: DocLayout): string | null =>
+	wide || small ? `{"wide":${wide},"small":${small}}` : null
+/** What the column holds as a layout; words that are not one read as none. */
+export const layoutOf = (text: string | null): DocLayout => {
+	const decoded = text === null ? undefined : Schema.decodeUnknownOption(LayoutJson)(text)
+	return decoded?._tag === "Some"
+		? { wide: decoded.value.wide ?? false, small: decoded.value.small ?? false }
+		: NO_LAYOUT
+}
 
 /**
  * What a row of docs is: a doc, whose body is text, or a design file, whose body is a canvas
@@ -116,6 +144,8 @@ export const Doc = Schema.Struct({
 	/** The emoji beside its name, and the picture across its top (a file's id). From before they were answered, none. */
 	icon: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	cover: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** From before it was answered, narrow and full-size. */
+	layout: DocLayout.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NO_LAYOUT))),
 	createdBy: Schema.String,
 	archived: Schema.Boolean,
 	/** A doc above it is archived: it is put away with it, and comes back with it. */
@@ -278,6 +308,7 @@ const Count = Schema.Struct({ count: Schema.Int })
 const Look = Schema.Struct({
 	icon: Schema.NullOr(Schema.String),
 	cover: Schema.NullOr(Schema.String),
+	layout: Schema.NullOr(Schema.String),
 })
 
 /** How many levels down a doc sits: 1 at the top or on an issue. Stops at a loop. */
@@ -407,6 +438,13 @@ export const docType = (sql: Sql): RecordType => ({
 			!any(sql, "SELECT 1 FROM projects WHERE id = ? AND (archived = 0 OR ?)", value, back ? 1 : 0)
 		) {
 			throw refusal("NotFound", "There's no such project.")
+		}
+		if (
+			field === "layout" &&
+			typeof value === "string" &&
+			Schema.decodeUnknownOption(LayoutJson)(value)._tag === "None"
+		) {
+			throw refusal("BadInput", "That isn't a page layout.")
 		}
 		// a copy of a doc keeps its cover, so the picture may be another doc's
 		if (
@@ -568,6 +606,7 @@ export const docType = (sql: Sql): RecordType => ({
 const ListedRow = Schema.Struct({ ...DocListed.fields, archived: Flag })
 const DocRow = Schema.Struct({
 	...Doc.mapFields(({ hidden: _, ...fields }) => fields).fields,
+	layout: Schema.NullOr(Schema.String),
 	archived: Flag,
 })
 /** A listed doc's columns, over `docs` and the doc at the top of its tree as `top`. */
@@ -624,7 +663,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 		const [row] = rows(
 			sql,
 			DocRow,
-			`${TREE} SELECT docs.id, docs.kind, docs.canvas, docs.title, docs.body, docs.text, docs.home, top.project, docs.icon, docs.cover,
+			`${TREE} SELECT docs.id, docs.kind, docs.canvas, docs.title, docs.body, docs.text, docs.home, top.project, docs.icon, docs.cover, docs.layout,
 				COALESCE((SELECT seq FROM doc_heads WHERE doc_heads.doc = docs.id), 0) AS edits,
 				docs.created_by AS createdBy, docs.archived, docs.created_at AS createdAt, docs.updated_at AS updatedAt
 			FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top WHERE docs.id = ?`,
@@ -636,6 +675,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 		const above = parentOf(row.home)
 		return {
 			...row,
+			layout: layoutOf(row.layout),
 			archived: row.archived === 1,
 			hidden: above !== null && any(sql, `${TREE} SELECT 1 FROM gone WHERE id = ?`, above),
 		}
@@ -817,7 +857,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 					const [look] =
 						doc.copyOf === undefined
 							? []
-							: rows(sql, Look, "SELECT icon, cover FROM docs WHERE id = ?", doc.copyOf)
+							: rows(sql, Look, "SELECT icon, cover, layout FROM docs WHERE id = ?", doc.copyOf)
 					const fields = {
 						title: doc.title,
 						body,
@@ -825,11 +865,12 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 						project,
 						...(typeof look?.icon === "string" ? { icon: look.icon } : {}),
 						...(typeof look?.cover === "string" ? { cover: look.cover } : {}),
+						...(typeof look?.layout === "string" ? { layout: look.layout } : {}),
 					}
 					type.check?.("project", project)
 					sql.run(
-						`INSERT INTO docs (id, kind, title, body, text, home, project, icon, cover, created_by, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?)`,
+						`INSERT INTO docs (id, kind, title, body, text, home, project, icon, cover, layout, created_by, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?)`,
 						doc.id,
 						kind,
 						doc.title,
@@ -837,6 +878,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 						text,
 						look?.icon ?? null,
 						look?.cover ?? null,
+						look?.layout ?? null,
 						personFor(actor),
 						actor.at,
 						actor.at,
