@@ -128,9 +128,21 @@ export class StartExportImport extends AppCommand.Service<StartExportImport>()(
  * whole lot naming the first bad one. Answers with its words when it refuses.
  */
 export class StartRowsImport extends AppCommand.Service<StartRowsImport>()("kira/StartRowsImport", {
-	args: { table: Schema.String, rows: Schema.Array(Cells) },
-	/** `id`: the import, whose rows an undo can take back; null when it did not begin */
-	success: Schema.Struct({ error: Schema.NullOr(Schema.String), id: Schema.NullOr(Schema.String) }),
+	args: {
+		table: Schema.String,
+		rows: Schema.Array(Cells),
+		/** the name of this import, from an earlier try of these same rows that got no good answer */
+		once: Schema.optional(Schema.String),
+	},
+	/**
+	 * `id`: the import, whose rows an undo can take back; null when it did not begin. `attempt`: the
+	 * name this try went under, to give again with the same rows: the workspace starts one name once
+	 */
+	success: Schema.Struct({
+		error: Schema.NullOr(Schema.String),
+		id: Schema.NullOr(Schema.String),
+		attempt: Schema.String,
+	}),
 	invalidates: () => [ImportsOf],
 }) {
 	static readonly layer = this.toLayer(
@@ -138,33 +150,39 @@ export class StartRowsImport extends AppCommand.Service<StartRowsImport>()("kira
 			const random = yield* SecureRandom.SecureRandom
 			const http = yield* HttpClient.HttpClient
 			const upload = yield* makeUpload
-			return ({ table, rows }) =>
+			const started = (table: string, rows: ReadonlyArray<typeof Cells.Type>, id: string) =>
 				Effect.gen(function* () {
 					const bytes = new TextEncoder().encode(JSON.stringify(rows))
 					const key = yield* upload("rows.json", "application/json", bytes.buffer)
-					const id = (yield* random.uuidV4()).replaceAll("-", "")
 					const answer = yield* http.execute(
 						HttpClientRequest.post("/api/imports/start").pipe(
 							HttpClientRequest.bodyJsonUnsafe({ id, source: "table-rows", key, target: table }),
 						),
 					)
 					if (answer.status < 300) {
-						return { error: null, id }
+						return { error: null, id, attempt: id }
 					}
 					const words = yield* Effect.orElseSucceed(answer.text, () => "")
 					return {
 						error: words.length > 0 && words.length < 300 ? words : "Those rows couldn't go in.",
 						id: null,
+						attempt: id,
 					}
 				}).pipe(
 					Effect.catchTag("Refused", (refused) =>
-						Effect.succeed({ error: refused.message, id: null }),
+						Effect.succeed({ error: refused.message, id: null, attempt: id }),
 					),
 					Effect.orElseSucceed(() => ({
 						error: "Couldn't reach the workspace. Try again.",
 						id: null,
+						attempt: id,
 					})),
 				)
+			return ({ table, rows, once }) =>
+				Effect.gen(function* () {
+					const id = once ?? (yield* random.uuidV4()).replaceAll("-", "")
+					return yield* started(table, rows, id)
+				})
 		}),
 	)
 }
