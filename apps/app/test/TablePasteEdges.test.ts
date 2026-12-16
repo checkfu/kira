@@ -43,28 +43,29 @@ describe("a paste into a table's cells", () => {
 
 	it("takes back the whole paste in one Undo, the words in the row that was there and the rows it made, and brings it back on one Redo", async () => {
 		const board = seeded()
+		// many lines, made in one moment: the more there are, the likelier a wrong order shows
+		const pasted = Array.from({ length: 12 }, (_, at) => `Line ${String(at + 1).padStart(2, "0")}`)
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
-			yield* page.fire(grid, "paste", { text: "First\nSecond\nThird", files: [] })
+			yield* page.fire(grid, "paste", { text: pasted.join("\n"), files: [] })
 			yield* TestHost.settle
 			yield* TestHost.settle
-			assert.deepStrictEqual(names(board), ["First", "Second", "Third"])
-			// a paste is one action: one Undo takes back the words it put in the row that was there and the rows it made
-			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
-			yield* TestHost.settle
-			yield* TestHost.settle
-			assert.deepStrictEqual(names(board), ["Post"])
-			yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
-			yield* page.press("z", { ctrl: true, shift: true })
-			yield* TestHost.settle
-			yield* TestHost.settle
-			// rows made in the same moment come back in either order
-			assert.deepStrictEqual(names(board).map(String).toSorted(byWords), [
-				"First",
-				"Second",
-				"Third",
-			])
+			assert.deepStrictEqual(names(board), pasted)
+			// a paste is one action: one Undo takes back the words it put in the row that was there and the rows it made,
+			// and one Redo brings them back in the order they were pasted: asked over again, as it once went wrong 1 in 3
+			for (let again = 0; again < 6; again += 1) {
+				yield* page.click(HtmlLocator.role("gridcell", { name: /Line 01/u }))
+				yield* page.press("z", { ctrl: true })
+				yield* TestHost.settle
+				yield* TestHost.settle
+				assert.deepStrictEqual(names(board), ["Post"])
+				yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+				yield* page.press("z", { ctrl: true, shift: true })
+				yield* TestHost.settle
+				yield* TestHost.settle
+				assert.deepStrictEqual(names(board), pasted)
+			}
 		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
 	})
 
