@@ -1534,6 +1534,12 @@ const settleCamera = (model: CanvasViewportModel, camera: Camera): Result => ({
 	events: [CanvasViewportEvents.RequestedMoveCamera({ camera })],
 })
 
+/** A gesture that is more than a press: one that moves or draws what it began on. */
+const pastAPress = (gesture: Gesture) =>
+	gesture._tag !== "Idle" &&
+	gesture._tag !== "Pointing" &&
+	!(gesture._tag === "Moving" && !gesture.started)
+
 export const reduce = (
 	props: CanvasViewportProps,
 	model: CanvasViewportModel,
@@ -1543,7 +1549,16 @@ export const reduce = (
 	const left =
 		(message._tag === "PressedPointer" || message._tag === "PressedKey") &&
 		((model.unlocking ?? null) !== null || (model.menuAt ?? null) !== null)
-	const result = step(props, left ? { ...model, unlocking: null, menuAt: null } : model, message)
+	const stepped = step(props, left ? { ...model, unlocking: null, menuAt: null } : model, message)
+	// a drag that began on a shape is not a pick to bring into view: what `show` asks is taken as done
+	// as the drag ends, or the shape would be moved away from under the pointer that just let it go
+	const result =
+		message._tag === "ReleasedPointer" &&
+		pastAPress(model.gesture) &&
+		props.show !== undefined &&
+		props.show !== null
+			? { ...stepped, model: { ...stepped.model, shown: props.show } }
+			: stepped
 	if (
 		message._tag === "PressedPointer" &&
 		message.pen === true &&
@@ -4702,6 +4717,8 @@ export const CanvasViewportLogic = /* @__PURE__ */ CanvasViewportDefinition.logi
 		$.props.show !== undefined &&
 			$.props.show !== null &&
 			$.model.size.w > 0 &&
+			// not while a press is held: the view stays under the pointer through a drag
+			$.model.gesture._tag === "Idle" &&
 			Subscription.make("CanvasViewport.show", $.props.show, () =>
 				Stream.make(CanvasViewportMessage.ChangedShow({ show: $.props.show! })),
 			),
