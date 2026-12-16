@@ -1739,6 +1739,34 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("lists the components, and puts an instance of one on the page from the list", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const list = HtmlLocator.role("region", { name: "Components" })
+			// none yet: no list to look at
+			yield* page.expect(list).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Make component" }))
+			yield* page.expect(list).toExist()
+			yield* page.expect(canvasText("Hello there")).toHaveCount(1)
+			const insert = HtmlLocator.role("button", { name: "Insert Card" })
+			yield* page.click(insert.pipe(Locator.inside(list)))
+			yield* page.expect(canvasText("Hello there")).toHaveCount(2)
+			yield* page.click(insert.pipe(Locator.inside(list)))
+			yield* page.expect(canvasText("Hello there")).toHaveCount(3)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const instances = read(board).filter((each) => each.master === "card" && !each.deleted)
+		assert.strictEqual(instances.length, 2)
+		// each on the page itself, one not on the other
+		assert.isTrue(instances.every((each) => each.parent === null))
+		assert.notStrictEqual(instances[0]?.styles.left, undefined)
+		assert.notStrictEqual(
+			`${instances[0]?.styles.left} ${instances[0]?.styles.top}`,
+			`${instances[1]?.styles.left} ${instances[1]?.styles.top}`,
+		)
+	})
+
 	it("makes a frame a component, puts an instance beside it with its own words, and detaches it", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

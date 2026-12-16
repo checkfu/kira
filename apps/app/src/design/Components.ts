@@ -105,6 +105,64 @@ export const instanced = (
 	]
 }
 
+/** The design's components, in their order. */
+export const componentsOf = (layers: ReadonlyArray<Layer>): ReadonlyArray<Layer> =>
+	live(layers)
+		.filter((layer) => layer.component)
+		.toSorted(byPlace)
+
+/** Whether a layer is the one given or somewhere inside it. */
+const inside = (layers: ReadonlyArray<Layer>, layer: Layer, outer: string): boolean => {
+	const up = (id: string | null, steps: number): boolean =>
+		id !== null &&
+		steps > 0 &&
+		(id === outer || up(layers.find((each) => each.id === id)?.parent ?? null, steps - 1))
+	return up(layer.id, layers.length)
+}
+
+/**
+ * The edit that puts a new instance of a component last in a frame, which lays it out, or else
+ * last on a page at a spot. A component is never put inside itself: its instance goes on the page.
+ */
+export const inserted = (
+	layers: ReadonlyArray<Layer>,
+	component: Layer,
+	fresh: string,
+	where: {
+		readonly page: string
+		/** the canvas point its top left goes at, on the page */
+		readonly spot: { readonly x: number; readonly y: number } | undefined
+		readonly into?: Layer | undefined
+	},
+): ReadonlyArray<Change> => {
+	const into =
+		where.into === undefined || inside(layers, where.into, component.id) ? undefined : where.into
+	const last = live(layers)
+		.filter((layer) =>
+			into === undefined
+				? layer.parent === null && layer.page === where.page
+				: layer.parent === into.id,
+		)
+		.toSorted(byPlace)
+		.at(-1)
+	const styles =
+		into !== undefined || where.spot === undefined
+			? undefined
+			: { left: `${Math.round(where.spot.x)}px`, top: `${Math.round(where.spot.y)}px` }
+	return [
+		{
+			_tag: "AddLayer",
+			layer: fresh,
+			kind: "frame",
+			home: into === undefined ? { page: where.page } : { parent: into.id },
+			place: placeBetween(last?.place ?? "", null),
+			name: component.name === "" ? "Instance" : component.name,
+			...(styles === undefined ? {} : { styles }),
+		},
+		{ _tag: "SetLayer", layer: fresh, slot: "master", value: component.id },
+	]
+}
+
 /**
  * The edit that makes an instance a plain frame again, holding layers of its own: the
  * component's styles it did not set itself, and a copy of each of the component's layers with
