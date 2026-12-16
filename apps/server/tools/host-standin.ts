@@ -352,15 +352,26 @@ const route = async (
 		return ok({ type: "authentication_verified", workspace_id: "standin", key_id: "standin" })
 	}
 	if (method === "GET" && path === "/v1/models") {
+		// two models of the stand-in's own, and one for each provider a key is saved for, so the
+		// pickers show what a saved key pays for with no real keys anywhere
+		const saved = [
+			...new Set([...providerCredentials.values()].map(({ body }) => String(body["provider"]))),
+		]
 		return ok(
-			page(
-				["standin/model-1", "standin/model-2"].map((id) => ({
+			page([
+				...["standin/model-1", "standin/model-2"].map((id) => ({
 					type: "model",
 					id,
 					provider: "standin",
 					display_name: id,
 				})),
-			),
+				...saved.map((provider) => ({
+					type: "model",
+					id: `${provider}/model-1`,
+					provider,
+					display_name: `${provider} model 1`,
+				})),
+			]),
 		)
 	}
 	if (path === "/v1/environments" && method === "GET") {
