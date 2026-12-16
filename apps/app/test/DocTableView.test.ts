@@ -1,11 +1,12 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ToastProvider } from "effect/ui/kit"
 import { DocPage } from "../src/DocPage.ts"
+import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { NowProvider } from "../src/Now.ts"
 import { arrivalOf, AttachEditor } from "../src/ui/uicontext/components/EditorMount.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -70,50 +71,100 @@ const WholeDoc = Html.component({
 		}),
 })
 
+/** The same, with C's New issue beside it, as the shell has it: a key that reaches it opens its dialog. */
+const WholeDocWithC = Html.component({
+	name: "WholeDoc",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								h.div.children(
+									NewIssueKey(h, { key: "new", props: { project: null } }),
+									DocPage(h, { key: "page", props: { id: "doc_a", site: "https://kira.test" } }),
+								),
+						}),
+				}),
+		}),
+})
+
 const bea = (at: number) => person(BEA, at)
 
 /** `rows` rows sized by their place, and a view of those over 1, largest first, with no Note. */
-const launch = (rows: number, more: Parameters<typeof world>[0] = () => {}) =>
-	world((board) => {
-		board.tables.create({ id: "t1", title: "Launch" }, bea(2), "k-t1")
-		board.tables.addField("t1", { id: "f_name", name: "Name", kind: "text" }, bea(3), "k-f1")
-		board.tables.addField("t1", { id: "f_note", name: "Note", kind: "text" }, bea(4), "k-f2")
-		board.tables.addField("t1", { id: "f_size", name: "Size", kind: "number" }, bea(5), "k-f3")
-		for (let at = 1; at <= rows; at++) {
-			board.tables.addRow(
-				{ id: `r${at}`, table: "t1", cells: { f_name: `Row ${at}`, f_size: at } },
-				bea(5 + at),
-				`k-r${at}`,
-			)
-		}
-		const after = 6 + rows
-		board.tables.changeView(
-			"t1",
-			{
-				_tag: "Added",
-				view: "big",
-				as: {
-					name: "Big ones",
-					layout: "grid",
-					order: ["f_size", "f_note"],
-					hidden: ["f_note"],
-					widths: {},
-					filters: [{ id: "one", field: "f_size", op: "gt", value: 1 }],
-					sort: [{ field: "f_size", direction: "desc" }],
-					group: null,
+const launch = (
+	rows: number,
+	more: Parameters<typeof world>[0] = () => {},
+	/** what a new row waits for before the board makes it */
+	rowAdds: Parameters<typeof world>[11] = null,
+) =>
+	world(
+		(board) => {
+			board.tables.create({ id: "t1", title: "Launch" }, bea(2), "k-t1")
+			board.tables.addField("t1", { id: "f_name", name: "Name", kind: "text" }, bea(3), "k-f1")
+			board.tables.addField("t1", { id: "f_note", name: "Note", kind: "text" }, bea(4), "k-f2")
+			board.tables.addField("t1", { id: "f_size", name: "Size", kind: "number" }, bea(5), "k-f3")
+			for (let at = 1; at <= rows; at++) {
+				board.tables.addRow(
+					{ id: `r${at}`, table: "t1", cells: { f_name: `Row ${at}`, f_size: at } },
+					bea(5 + at),
+					`k-r${at}`,
+				)
+			}
+			const after = 6 + rows
+			board.tables.changeView(
+				"t1",
+				{
+					_tag: "Added",
+					view: "big",
+					as: {
+						name: "Big ones",
+						layout: "grid",
+						order: ["f_size", "f_note"],
+						hidden: ["f_note"],
+						widths: {},
+						filters: [{ id: "one", field: "f_size", op: "gt", value: 1 }],
+						sort: [{ field: "f_size", direction: "desc" }],
+						group: null,
+					},
 				},
-			},
-			bea(after),
-			"k-v1",
-		)
-		more(board)
-	})
+				bea(after),
+				"k-v1",
+			)
+			more(board)
+		},
+		[],
+		{ environments: [], vaults: [] },
+		null,
+		[],
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		rowAdds,
+	)
 
 const TEXT = "Before.\n\n[Launch](/table/t1)\n"
-const inADoc = (rows: number) =>
-	launch(rows, (made) => {
-		made.docs.create({ id: "doc_a", title: "Plan", text: TEXT }, bea(rows + 50), "k-d1")
-	})
+const inADoc = (rows: number, rowAdds: Parameters<typeof world>[11] = null) =>
+	launch(
+		rows,
+		(made) => {
+			made.docs.create({ id: "doc_a", title: "Plan", text: TEXT }, bea(rows + 50), "k-d1")
+		},
+		rowAdds,
+	)
 /** The doc open, with its editor live. */
 const opened = Effect.gen(function* () {
 	const page = yield* HtmlPlay.make(WholeDoc, {})
@@ -240,7 +291,8 @@ describe("writing in a table in a doc", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "New" }))
 			yield* TestHost.settle
 			assert.strictEqual(board.tables.get("t1")?.rows, 13)
-			yield* page.expect(HtmlLocator.role("rowheader")).toHaveCount(11)
+			// the grid scrolls to it, so the rows drawn are those at the end: the new row is among them, open
+			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
@@ -266,6 +318,29 @@ describe("writing in a table in a doc", () => {
 			yield* page.submit(editor)
 			yield* TestHost.settle
 			assert.strictEqual(board.tables.get("t1")?.rows, 2)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	// SEEN on live: the row is made after a round trip, and what was typed meanwhile opened New issue
+	it("New, then check and Enter before the row exists: one row named check, no dialog", async () => {
+		const made = Deferred.makeUnsafe<void>()
+		const { board, layer } = inADoc(1, Deferred.await(made))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(WholeDocWithC, {})
+			yield* page.mounted(AttachEditor, { _tag: "Live" })
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "New" }))
+			for (const key of ["c", "h", "e", "c", "k"]) {
+				yield* page.press(key)
+			}
+			yield* page.press("Enter")
+			yield* Deferred.succeed(made, undefined)
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.label("Issue title")).toBeAbsent()
+			assert.strictEqual(board.tables.get("t1")?.rows, 2)
+			assert.isTrue(
+				board.tables.rows("t1", { take: 10 }).rows.some((row) => row.cells["f_name"] === "check"),
+			)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
