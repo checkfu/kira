@@ -1,21 +1,18 @@
 import { makeBoard } from "@kira/board/Board"
 import type { CodeEvent } from "@kira/board/CodeFeed"
-import type { Session } from "@kira/board/Sessions"
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import { Changes } from "../src/bots/Changes.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { PlainWordsDraft } from "../src/PlainWordsDraft.ts"
-import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
 import { hearing } from "./Hearing.ts"
 
-// A bot is drawn by its face wherever it is named: over its answers in a chat, on its days of
-// changes, and beside the choice of the bot that drafts an automation.
+// A bot is drawn by its face wherever it is named: over its answers in a chat, and beside the
+// choice of the bot that drafts an automation.
 
 const MAX = `agent_${"d".repeat(32)}`
 const REX = `agent_${"e".repeat(32)}`
@@ -53,19 +50,6 @@ const event = (seq: number, type: string, more: Partial<CodeEvent> = {}): CodeEv
 })
 
 const got = (e: CodeEvent) => ({ _tag: "Event", event: e }) as const
-
-const SESSION: Session = {
-	bot: MAX,
-	client: "Max",
-	day: "2026-01-01",
-	for: BEA,
-	changes: 2,
-	standing: 2,
-	first: 1,
-	last: 2,
-	reviewed: false,
-	readOutside: null,
-}
 
 const face = (state: string) => Locator.attr("data-state", state)
 
@@ -146,31 +130,6 @@ describe("a bot's face", () => {
 						.expect(Locator.inside(header, Locator.attr("title", "Using the browser")))
 						.toBeAbsent()
 				}),
-			),
-		)
-	})
-
-	// on Bots › Sessions it leads each of its days: BotSessionsList.test.ts, where the list draws its rows
-	it("heads the page of one of its days", () => {
-		const board = boardOf()
-		Effect.runSync(
-			Effect.scoped(
-				Effect.map(
-					HtmlScene.make(Changes, { shows: { _tag: "Session", bot: MAX, day: "2026-01-01" } }),
-					(s) => {
-						s.loaded("me", ME)
-							.loaded("people", [])
-							.loaded("bots", [])
-							.loaded("projects", [])
-							.loaded("hosted", board.hosted.of(BEA))
-							.loaded("shared", [])
-							.loaded("sessions", [SESSION])
-							.loaded("changes", [])
-							.expectMount(DialogFrame({}))
-							.expect(face("idle"))
-							.toHaveCount(1)
-					},
-				),
 			),
 		)
 	})

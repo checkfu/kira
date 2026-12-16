@@ -343,8 +343,6 @@ export const makeCodeSessions = (
 			key: string,
 			/** The message that asked for it: the door's to say, having checked it; never a caller's word. */
 			askedIn: string | null = null,
-			/** The session whose changes it reviews: `review`'s to say, having checked it. */
-			reviews: string | null = null,
 		): CodeSession =>
 			existing(
 				records.once(key, () => {
@@ -381,8 +379,8 @@ export const makeCodeSessions = (
 					const effort = session.effort === undefined ? given.effort : session.effort
 					const base = startFrom(sql, project, session.base)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, planning, ask_only, reviews, spend_limit, effort, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, planning, ask_only, spend_limit, effort, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						personFor(actor),
 						session.title,
@@ -398,7 +396,6 @@ export const makeCodeSessions = (
 						base === undefined ? null : writeBase(base),
 						session.planFirst === true ? 1 : 0,
 						session.askOnly === true ? 1 : 0,
-						reviews,
 						limit,
 						effort,
 						actor.at,
@@ -420,7 +417,6 @@ export const makeCodeSessions = (
 								: { issue: session.issue }),
 							...(asks === "never" ? {} : { asks }),
 							...(base === undefined ? {} : { base: writeBase(base) }),
-							...(reviews === null ? {} : { reviews }),
 							...(limit === null ? {} : { spend_limit: limit }),
 							...(effort === null ? {} : { effort }),
 						},
@@ -458,10 +454,6 @@ export const makeCodeSessions = (
 					}
 					if (first.machine !== null) {
 						throw refusal("BadInput", "A session on a machine can't be forked.")
-					}
-					// a review has tools and rules of its own, which a fork of it would not be held to
-					if (first.reviews !== null) {
-						throw refusal("BadInput", "A review can't be forked. Ask for another one instead.")
 					}
 					if (runIn(first.life) === null) {
 						throw refusal("BadInput", "This session has no run yet. Fork it once a turn has ended.")

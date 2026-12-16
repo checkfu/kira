@@ -11,11 +11,15 @@ export const known: Record<string, string> = {
 	W2: "a picked shape in a frame or over another shape is let go of, and the press starts over",
 	// the group a member belongs to is not known at the press
 	W3: "a picked group is let go of when the drag starts on a member",
-	// the selection's edge bands and corners cover a small shape's own middle, so a press that
-	// means to move it resizes it instead (DOM lines over the shapes, and `handleAt` never shipped)
-	W4: "the handles cover a small or thin shape, so its middle resizes",
-	// every kind must move from its middle once picked: the sweep shares the findings above
-	I5: "a picked shape must move from its middle: the sweep shares W1 and W4",
+	// the selection's edge bands cover the shape's own edge, and a thin shape's middle (DOM lines
+	// over the shapes, and `handleAt` never shipped)
+	W4: "the edge handles cover what is picked, so its inside resizes",
+	// the hit strokes are in world units inside the plane, so they thin out with the zoom
+	W5: "lines and ink thin out with the zoom, and a press beside them misses",
+	// a filled ellipse or diamond is found on its whole box
+	W6: "a filled ellipse or diamond is its box, and its empty corners hide what is under it",
+	// every kind must move from its middle once picked (the sweep shares the findings above)
+	I5: "a picked shape must move from its middle: the sweep shares W1, W4 and W5",
 	// a layer drawn on empty canvas is wrapped in a stacking frame only it fills (#850), so a drag
 	// of it reorders instead of carrying
 	D1: "a layer drawn on empty canvas is wrapped in a frame a drag cannot carry",

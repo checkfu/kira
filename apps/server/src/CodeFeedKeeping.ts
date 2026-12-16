@@ -3,7 +3,6 @@ import { runIn } from "@kira/board/CodeSessions"
 import type { CodeSession, EndedWhy } from "@kira/board/CodeSessions"
 import { PLAN_TOOL, planOf, planProgress } from "@kira/board/CodeFeed"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
-import { REVIEW_TOOL } from "@kira/board/CodeReviews"
 import { limitStopOf } from "@kira/board/SpendLimits"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -11,14 +10,12 @@ import * as Stream from "effect/Stream"
 import { CheckfuError } from "./Checkfu.ts"
 import type { Checkfu } from "./CodeRoutes.ts"
 import { stand, standingAfter } from "./CodeRuns.ts"
-import { settleReview } from "./CodeReviewing.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
-import { recovering } from "./Recover.ts"
 import { keepCosts } from "./SessionCosts.ts"
 
 // What the board keeps as a session's feed goes by: how its agent stands, its turn's end and cost,
-// its plan's progress, a review's findings, a run the host no longer has. It is kept by whoever reads
-// the feed: the workspace's own route, or the server's Worker through the workspace (CodeFeedGate.ts).
+// its plan's progress, a run the host no longer has. It is kept by whoever reads the feed: the
+// workspace's own route, or the server's Worker through the workspace (CodeFeedGate.ts).
 
 /** The host's event that a run is over for good. */
 const TERMINATED = "session.status_terminated"
@@ -116,27 +113,15 @@ export const keepingEnd = (
 /** The host no longer has the run. */
 export const isGone = (error: { readonly _tag: string }) =>
 	error instanceof CheckfuError && (error.status === 404 || error.status === 410)
-
 /**
- * What the board keeps of the feed's own tools: a review's findings, taken as the agent gives its
- * answer; and how far its plan is, the plan's call answered as the feed sees it, so the agent's turn
- * goes on at once.
+ * What the board keeps of the feed's own tools: how far the plan is, the plan's call answered as
+ * the feed sees it, so the agent's turn goes on at once.
  */
 const keepingPlan =
 	(board: Board, checkfu: Checkfu, told: Effect.Effect<void>) =>
 	(id: string, session: CodeSession, run: string, item: CodeFeedItem) => {
 		if (item._tag !== "Event" || item.event.type !== "agent.custom_tool_use") {
 			return Effect.void
-		}
-		// so is a review's answer: its findings are on the changes as it gives them
-		if (session.reviews !== null && item.event.tool === REVIEW_TOOL) {
-			return Effect.flatMap(Clock.currentTimeMillis, (at) =>
-				settleReview(board, checkfu, session, run, at),
-			).pipe(
-				Effect.flatMap((taken) => (taken ? told : Effect.void)),
-				recovering("code: a review's findings could not be taken yet", undefined),
-				Effect.annotateLogs({ session: id }),
-			)
 		}
 		if (item.event.tool !== PLAN_TOOL) {
 			return Effect.void

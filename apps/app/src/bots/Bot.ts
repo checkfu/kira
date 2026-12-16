@@ -72,15 +72,14 @@ import { Tasks } from "./Tasks.ts"
 import { ChatApp } from "./ChatApp.ts"
 import { Memory } from "./Memory.ts"
 import { Publish } from "./Publish.ts"
-import { BotSkills } from "./Skills.ts"
 import { Watches } from "./Watches.ts"
 import { HoldForNewChat } from "./Chat.ts"
 import { standingOf } from "./Yours.ts"
 import { plural } from "../Plural.ts"
 
 // One of a person's bots: start a chat with it, go back to an earlier one, change what it was
-// told, share it with teammates, or retire it. What it changed in Kira is under Sessions, like any
-// bot's. A bot a teammate shares opens here too: to chat with, under whose it is, and to change what it is told.
+// told, share it with teammates, or retire it. A bot a teammate shares opens here too: to chat
+// with, under whose it is, and to change what it is told.
 
 /** What a bot's chats have used together, in tokens. */
 /**
@@ -146,7 +145,7 @@ const BotMessage = UiSchema.TaggedEnum({
 	ClickedOffer: { offered: Schema.Boolean },
 	ClickedShare: { shared: Schema.Boolean },
 	ClickedRetire: {},
-	/** the line under which skills, sharing, memory and the chat app are folded */
+	/** the line under which sharing, memory and the chat app are folded */
 	ToggledMore: {},
 	CanceledRetire: {},
 	ConfirmedRetire: {},
@@ -340,7 +339,7 @@ const BotHomeShown = Html.component({
 		starter: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** how many of its turns could not be stopped when it was last retired here */
 		unstopped: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
-		/** whether what is looked at now and then (skills, sharing, memory, chat app) is shown */
+		/** whether what is looked at now and then (sharing, memory, chat app) is shown */
 		more: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	message: BotMessage,
@@ -1016,7 +1015,7 @@ const BotHomeShown = Html.component({
 								? `More about ${bot.name}: your chat app`
 								: beginning
 									? `More about ${bot.name}: settings, tasks, watches and more`
-									: `More about ${bot.name}: skills, sharing, memory, chat app`,
+									: `More about ${bot.name}: sharing, memory, chat app`,
 						),
 					// each only once asked for: the page is short until then
 					model.more && [
@@ -1025,14 +1024,6 @@ const BotHomeShown = Html.component({
 						beginning && mayDo,
 						beginning && onItsOwn,
 						beginning && whenSays,
-						!teammate &&
-							h.section.attrs({ "aria-label": "Skills", ...sx(styles.section) }).children(
-								h.h2.attrs(sx(styles.sectionTitle)).children("Skills"),
-								BotSkills(h, {
-									key: `skills:${bot.id}`,
-									props: { bot: bot.id, name: bot.name, has: bot.skills },
-								}),
-							),
 						!teammate &&
 							h.section.attrs({ "aria-label": "Sharing", ...sx(styles.section) }).children(
 								h.h2.attrs(sx(styles.sectionTitle)).children("Shared with teammates"),

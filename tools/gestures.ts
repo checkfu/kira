@@ -4,8 +4,7 @@ import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { chromium } from "playwright-core"
 import type { CDPSession, Page } from "playwright-core"
 import { contract, scenes } from "../apps/app/test/gestures/contract.ts"
-import type { Act, Place, Scenario, SceneSeed } from "../apps/app/test/gestures/contract.ts"
-import { atPart } from "../apps/app/test/gestures/contract.ts"
+import type { Act, Part, Place, Scenario, SceneSeed } from "../apps/app/test/gestures/contract.ts"
 import { known } from "../apps/app/test/gestures/known.ts"
 import { LookFailed, staged } from "./Stage.ts"
 import { ZOOM_STEPS } from "../apps/app/src/ui/uicontext/components/canvas/Camera.ts"
@@ -92,6 +91,44 @@ const wanted = (each: Scenario): boolean =>
 	values.grep === "" ||
 	each.name.toLowerCase().includes(values.grep.toLowerCase()) ||
 	each.id.toLowerCase() === values.grep.toLowerCase()
+
+/** Where of a shape's box on the page a part names, in page pixels. */
+const atPart = (b: Box, part: Part): { readonly x: number; readonly y: number } => {
+	const cx = b.x + b.w / 2
+	const cy = b.y + b.h / 2
+	switch (part) {
+		case "middle":
+			return { x: cx, y: cy }
+		case "top":
+		case "inside-top":
+			return { x: cx, y: b.y + 1 }
+		case "bottom":
+		case "inside-bottom":
+			return { x: cx, y: b.y + b.h - 1 }
+		case "left":
+		case "inside-left":
+			return { x: b.x + 1, y: cy }
+		case "right":
+		case "inside-right":
+			return { x: b.x + b.w - 1, y: cy }
+		case "corner-nw":
+			return { x: b.x + 2, y: b.y + 2 }
+		case "corner-ne":
+			return { x: b.x + b.w - 2, y: b.y + 2 }
+		case "corner-se":
+			return { x: b.x + b.w - 2, y: b.y + b.h - 2 }
+		case "corner-sw":
+			return { x: b.x + 2, y: b.y + b.h - 2 }
+		case "beside-left":
+			return { x: b.x - 4, y: cy }
+		case "beside-right":
+			return { x: b.x + b.w + 4, y: cy }
+		case "beside-top":
+			return { x: cx, y: b.y - 4 }
+		case "beside-bottom":
+			return { x: cx, y: b.y + b.h + 4 }
+	}
+}
 
 /**
  * The page read in one go: what is picked, where each shape stands. A shape's box is the union of

@@ -31,7 +31,7 @@ describe("the server's logs", () => {
 				Effect.gen(function* () {
 					yield* Effect.logWarning("code: a feed broke", { session: "code_1", status: 404 })
 					yield* Effect.die(new Error("the store is\nfull")).pipe(
-						recovering("code: a review's findings could not be taken yet", false),
+						recovering("code: the plan could not be answered", false),
 						Effect.annotateLogs({ session: "code_2" }),
 					)
 				}),
@@ -49,7 +49,7 @@ describe("the server's logs", () => {
 				level: "WARN",
 			})
 			assert.include(second, {
-				message: "code: a review's findings could not be taken yet",
+				message: "code: the plan could not be answered",
 				session: "code_2",
 				level: "ERROR",
 			})

@@ -1,8 +1,7 @@
-import type { CodeAsks } from "@kira/board/CodeSessions"
+import type * as Schema from "effect/Schema"
 import { UPLOADS } from "@kira/board/SentWith"
 import { ASK_TOOL, PLAN_TOOL, PROPOSE_PLAN_TOOL } from "@kira/board/CodeFeed"
-import type * as Schema from "effect/Schema"
-import { FINDINGS_SCHEMA, REVIEW_TOOL } from "@kira/board/CodeReviews"
+import type { CodeAsks } from "@kira/board/CodeSessionTypes"
 import { appToolsWords } from "./ToldWith.ts"
 
 /**
@@ -208,34 +207,11 @@ export const askingCodeTools = [
 	planTool,
 	askTool,
 ]
-/**
- * A reviewer's tools, the whole list: the four that read the workspace, and the one it answers with.
- * Everything else of the host's is off by default, including any a later host adds, so it can run,
- * write, send and push nothing. Its agent is made with this list and its session is started with it
- * again, so one changed on the host gives a review no more.
- */
-export const reviewTools = [
-	readingToolset,
-	{
-		type: "custom",
-		name: REVIEW_TOOL,
-		description:
-			"Give what you found in the changes, all at once. Each finding is left as a comment on its line.",
-		input_schema: FINDINGS_SCHEMA,
-	},
-] as const
-export const REVIEW_SYSTEM = [
-	"You review the changes another coding agent made, for a member of a small team, inside Kira's Code.",
-	"You read: you have no shell, and change no files. The changes are in the first message; where there is a repository, read the code around them under /workspace.",
-	"Report only what you are sure enough of to act on. For each, say what goes wrong and when.",
-	`Answer by calling ${REVIEW_TOOL}. Nobody reads findings you only write in your reply.`,
-].join("\n")
-/** What an agent of Kira's Code is made as: to work, by what it stops to ask; or only to review. */
-export type AgentMake = CodeAsks | "review"
+/** What an agent of Kira's Code is made as: to work, or by what it stops to ask. */
+export type AgentMake = CodeAsks
 export const AGENT_NAMES = {
 	never: null,
 	commands_and_files: "asks",
-	review: "review",
 } as const satisfies Readonly<Record<AgentMake, string | null>>
 /** Where on the door a bot that lives in Kira calls, with its key. */
 export const BOT_DOOR_PATH = "/bot/mcp"

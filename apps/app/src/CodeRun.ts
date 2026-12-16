@@ -847,17 +847,6 @@ export class HostWork extends UiHttpApi.QueryService<HostWork>()("kira/HostWork"
 	staleTime: "1 minute",
 }) {}
 
-/** Whether what a session on the agents' host changed can be reviewed now; `rests` as HostWork's. */
-export class HostReview extends UiHttpApi.QueryService<HostReview>()("kira/HostReview", {
-	api: CodeApi,
-	client: CodeClient,
-	group: "session",
-	endpoint: "review",
-	args: { id: Schema.String, rests: Schema.Int },
-	request: ({ id }) => ({ params: { id } }),
-	staleTime: "1 minute",
-}) {}
-
 /** One file's change, from the agents' host or from the session's own machine. */
 const readPatch = (
 	http: HttpClient.HttpClient,
@@ -940,7 +929,6 @@ export const CodeCommands = Layer.mergeAll(
 	AnswerCodePlan.layer,
 	ReadPatch.layer,
 	HostWork.layer.pipe(Layer.provide(CodeClient.layer)),
-	HostReview.layer.pipe(Layer.provide(CodeClient.layer)),
 	SessionPatch.layer,
 	RetryCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 	ForkOffered.layer.pipe(Layer.provide(CodeClient.layer)),

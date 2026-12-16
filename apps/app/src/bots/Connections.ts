@@ -217,7 +217,7 @@ export const Connections = Html.component({
 		named: {},
 		asked: IDLE,
 	}),
-	head: () => [Head.title("Tools from other apps")],
+	head: () => [Head.title("Connectors")],
 	update: ($, message) =>
 		ConnectionsMessage.match(message, {
 			PickedOwner: ({ value }) => $.evolve({ owner: value }),
@@ -626,7 +626,7 @@ export const Connections = Html.component({
 		return Page(
 			h,
 			{
-				trail: [{ label: "Tools from other apps" }],
+				trail: [{ label: "Connectors" }],
 				// an app from the agent service's list; a server by its address is below, for anything else
 				actions: ConnectApp(h, { key: "connect-app" }),
 			},

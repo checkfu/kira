@@ -73,7 +73,7 @@ export const PullRequest = Schema.Struct({
 export type PullRequest = typeof PullRequest.Type
 
 /** How many open pull requests Reviews shows: the newest. */
-export const REVIEWS_SHOWN = 100
+const REVIEWS_SHOWN = 100
 
 /** An open pull request waiting on a person, with the issues it says it fixes. */
 export const Review = Schema.Struct({
