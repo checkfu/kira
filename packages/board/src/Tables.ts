@@ -2785,4 +2785,8 @@ ALTER TABLE projects ADD COLUMN members TEXT;
 	`
 ALTER TABLE issues ADD COLUMN sub_place TEXT;
 `,
+	// how a doc's page is laid out, as the JSON text `layoutText` writes (Docs.ts); null: narrow, full-size
+	`
+ALTER TABLE docs ADD COLUMN layout TEXT;
+`,
 ]
