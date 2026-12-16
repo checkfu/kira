@@ -244,6 +244,7 @@ describe("model keys", () => {
 			const openai = said.providers.find((each) => each.id === "openai")
 			assert.isDefined(openai)
 			assert.strictEqual(openai.state, "key")
+			assert.isDefined(openai.key)
 			assert.strictEqual(openai.key.by, "Ada")
 			const lines = t.history()
 			assert.strictEqual(lines.length, 1)
@@ -284,7 +285,9 @@ describe("model keys", () => {
 			const listed = yield* Schema.decodeUnknownEffect(ModelKeysListed)(
 				JSON.parse((yield* t.call("GET", "/api/models/keys")).said),
 			)
-			assert.strictEqual(listed.providers.find((each) => each.id === "openai").state, "none")
+			const gone = listed.providers.find((each) => each.id === "openai")
+			assert.isDefined(gone)
+			assert.strictEqual(gone.state, "none")
 		}),
 	)
 
@@ -296,7 +299,7 @@ describe("model keys", () => {
 				const put = yield* t.call("PUT", "/api/models/keys/openai", { value: "bad-bad-bad" })
 				assert.strictEqual(put.status, 400)
 				assert.strictEqual(
-					JSON.parse(put.said).error,
+					(yield* Schema.decodeUnknownEffect(SaidError)(JSON.parse(put.said))).error,
 					"OpenAI refused that key. Check it and try again.",
 				)
 				assert.ok(!put.said.includes("bad-bad-bad"), "the service's own words came through")
@@ -371,6 +374,7 @@ describe("model keys", () => {
 				provider: "anthropic",
 				metadata: {},
 				display_name: "Set on the dashboard",
+				base_url: null,
 			})
 			// the one the agent service lists first is not the one a replace touches: Kira's own is
 			yield* t.call("PUT", "/api/models/keys/anthropic", { value: VALUE })
@@ -380,6 +384,7 @@ describe("model keys", () => {
 			const anthropic = listed.providers.find((each) => each.id === "anthropic")
 			assert.isDefined(anthropic)
 			assert.strictEqual(anthropic.state, "key")
+			assert.isDefined(anthropic.key)
 			const mine = anthropic.key.id
 			const again = yield* t.call("PUT", "/api/models/keys/anthropic", { value: NEXT })
 			assert.ok(again.status < 300, `status ${again.status}`)
