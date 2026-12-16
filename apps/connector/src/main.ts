@@ -28,7 +28,7 @@ import type { Core } from "./Core.ts"
 import { makeTyped } from "./Delivering.ts"
 import { foldersPath, keepFolder } from "./Folders.ts"
 import { holding, REDIAL, refusedFirst, SignedOut } from "./Holding.ts"
-import { makeLanding } from "./Landing.ts"
+import { makeLanding, runningHere } from "./Landing.ts"
 import { dial, kiraOf } from "./Line.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
 import { makePlaces } from "./Places.ts"
@@ -119,7 +119,7 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 					shell: [shell, "-l"],
 					arranging,
 					places,
-					landing: makeLanding(places),
+					landing: makeLanding(places, yield* runningHere),
 					agreed: {
 						is: (project, text) => Effect.provideContext(isAgreed(project, text), files),
 					},
