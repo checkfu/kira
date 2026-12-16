@@ -33,6 +33,7 @@ import {
 	walksTo,
 	itemText,
 	MOVE_KEYS,
+	onwardFrom,
 	SnoozeChoice,
 	snoozed,
 } from "./Inbox.core.ts"
@@ -77,7 +78,7 @@ const InboxBrowserMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ToggledSnooze: { item: Schema.String, open: Schema.Boolean },
 	PressedChoiceKey: { item: Schema.String, index: Schema.Number },
 	CompletedFocus: { found: Schema.Boolean },
-	/** a move key pressed outside the list, on a page whose main list it is (`pageKeys`) */
+	/** a move key, or e or z for done and undo, pressed outside the list, on a page whose main list it is (`pageKeys`) */
 	PressedPageKey: { key: Schema.String },
 })
 
@@ -269,6 +270,16 @@ const styles = stylex.create({
 	// the icon button that is on: filled as an open row is
 	sideOn: { backgroundColor: color.selected, color: color.fg },
 	sideOff: { color: { default: color.muted, ":hover": color.fg } },
+	toolMark: {
+		width: 14,
+		height: 14,
+		verticalAlign: "middle",
+		fill: "none",
+		stroke: "currentColor",
+		strokeWidth: 1.8,
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+	},
 	sideIcon: {
 		width: 16,
 		height: 16,
@@ -670,6 +681,12 @@ const handOn = (model: InboxModel) =>
 		? HtmlCommand.focus(Empty, silent)
 		: HtmlCommand.focus(Row.at(model.focus), silent)
 
+/** A row tool's mark, for a column too narrow for the tool's word; its button names it. */
+const toolMark = <M>(h: Html.H<M>, path: string) =>
+	h.svg
+		.attrs({ viewBox: "0 0 24 24", "aria-hidden": "true", ...sx(styles.toolMark) })
+		.children(h.path.attrs({ d: path }))
+
 // The core decides what changes; these run after it, on the Model it returned, and move the browser's
 // focus: to the row moved to, to the neighbour of a row that left (or the empty state), or into the
 // snooze choices.
@@ -748,6 +765,22 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 		PressedPageKey: ($, { key }) => {
 			const rows = shownRows($.props, $.model)
 			const open = rows.findIndex((r) => r.id === $.props.current)
+			// from the open row's own page: done with it, or take the last one back, as in the list
+			if (key === "z") {
+				return $.props.undo === undefined || $.props.undo === null
+					? $.model
+					: $.emit(InboxEvents.RequestedUndo({ id: $.props.undo.id }))
+			}
+			if (key === "e") {
+				const row = rows[open]
+				if (row === undefined || row.fixed === true || !canDone($.props)) {
+					return $.model
+				}
+				const onward = onwardFrom(rows, row.id)
+				return $.evolve({ focus: onward[0] ?? null, snoozing: null }).emit(
+					InboxEvents.RequestedDone({ item: row.id, onward }),
+				)
+			}
 			const to = open === -1 ? undefined : movedTo(rows, open, key)
 			if (to !== undefined && walksTo($.props, to) === "follow") {
 				return $.evolve({ focus: to })
@@ -974,8 +1007,13 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 									: item.fixed !== true &&
 											(props.snoozeChoices ?? []).length > 0 &&
 											PopoverTrigger(h, { target: popoverId, style: styles.tool })
-												.attrs({ tabindex: "-1", title: t(h, "inbox.snoozeS") })
-												.children(t(h, "inbox.snooze")),
+												.attrs({
+													tabindex: "-1",
+													title: t(h, "inbox.snoozeS"),
+													"aria-label": t(h, "inbox.snooze"),
+												})
+												// a narrow column has room for marks, not words: the title keeps its own
+												.children(side ? toolMark(h, iconPaths.clock) : t(h, "inbox.snooze")),
 								canDone(props) &&
 									item.fixed !== true &&
 									h.button
@@ -987,7 +1025,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 											...sx(styles.tool),
 										})
 										.on("click", InboxMessage.ClickedDone({ item: item.id }))
-										.children(t(h, "inbox.done")),
+										.children(side ? toolMark(h, iconPaths.check) : t(h, "inbox.done")),
 							),
 							!side && time,
 							!isSnoozed &&
@@ -1195,7 +1233,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 })
 
 /** the list keys a page's main inbox hears from outside it: those that bring the reader in */
-const PAGE_KEYS = ["j", "k", "ArrowDown", "ArrowUp"] as const
+const PAGE_KEYS = ["j", "k", "ArrowDown", "ArrowUp", "e", "z"] as const
 
 const KEYS = new Set(["ArrowDown", "ArrowUp", "Home", "End", "j", "k", "e", "u", "s", "z"])
 

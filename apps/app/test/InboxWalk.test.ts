@@ -139,6 +139,24 @@ describe("done with the open notice", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	// KIR-666: on the open notice's own page, outside the list, e is done and z takes it back, as in the list
+	it("takes e from the page too, opening the next, and z brings it back", async () => {
+		const { board, layer } = seeded()
+		const id = (channel: string) =>
+			String(board.notices.inbox(BEA).entries.find((entry) => entry.subject === channel)?.id)
+		const [launch, general] = [id("c2"), id("c1")]
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox(launch), {})
+			const url = Effect.map(Effect.service(Router.Router), at)
+			yield* page.press("e")
+			assert.include(yield* url, `/inbox/all/${general}`)
+			assert.isFalse(board.notices.inbox(BEA).entries.some((entry) => entry.subject === "c2"))
+			yield* page.press("z")
+			assert.include(yield* url, `/inbox/all/${launch}`)
+			assert.isTrue(board.notices.inbox(BEA).entries.some((entry) => entry.subject === "c2"))
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	// SEEN by a tester: an approval at the top took every Done back to it, whatever row was open
 	it("goes down the list, and back up only from its end, to what still waits there", () => {
 		const rows = [row("waits", false), row("a", true), row("open", true), row("b", true)]
