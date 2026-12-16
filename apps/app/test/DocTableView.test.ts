@@ -254,6 +254,21 @@ describe("writing in a table in a doc", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	// SEEN on a stage: New, a name and Enter made the row and another empty one (3 became 5)
+	it("New, a name and Enter make exactly one row", async () => {
+		const { board, layer } = inADoc(1)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("button", { name: "New" }))
+			yield* TestHost.settle
+			const editor = HtmlLocator.role("textbox", { name: /Name/u })
+			yield* page.type(editor, "Book the room")
+			yield* page.submit(editor)
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.get("t1")?.rows, 2)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("shows more rows where it is", async () => {
 		const { layer } = inADoc(12)
 		await Effect.gen(function* () {
