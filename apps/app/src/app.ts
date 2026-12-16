@@ -96,6 +96,7 @@ import { ForMembers } from "./Welcome.ts"
 import { UndoKey, undoInside, workspaceUndoOn } from "./UndoKey.ts"
 import { UndoDocToast } from "./doc/Moving.ts"
 import { TriageCount } from "./TriageCount.ts"
+import { ChatDot } from "./ChatDot.ts"
 import { InboxDot } from "./InboxCount.ts"
 import { SessionsMark } from "./SessionsMark.ts"
 import { InboxSidebar } from "./InboxSidebar.ts"
@@ -910,6 +911,8 @@ export const app = createApp({
 														to.icon === "home" ? homeIcon(h) : FrameIcon(h, to.icon, 16),
 														// the inbox's dot sits on its button's corner
 														to.id === "inbox" && InboxDot(h, { key: "inbox-dot" }),
+														// and the chat's, while a channel or a conversation has something new
+														to.id === "chat" && ChatDot(h, { key: "chat-dot" }),
 														// and how many bots wait on the reader, on Bots'
 														to.id === "bots" &&
 															BotsNeedYou(h, {
