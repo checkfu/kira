@@ -3201,16 +3201,17 @@ describe("an automation that runs as someone else", () => {
 			yield* page
 				.expect(Locator.text("Until now it did so as Ben, who is told.", { exact: false }))
 				.toExist()
-			yield* page.expect(HtmlLocator.label("Runs as")).toHaveValue(BOT)
 			assert.deepStrictEqual([board.automations.get("a1")?.live, runsAs()], [1, BEN])
+			// the version names Ben's bot, and a run acts as one person: turning it on as hers is
+			// refused until a draft of hers asks a bot of hers
 			yield* page.click(HtmlLocator.role("button", { name: "Turn it on as mine" }))
-			yield* TestHost.settle
+			// the board's refusal names the step whose bot isn't hers
+			yield* page.expect(Locator.text("Done by:", { exact: false })).toExist()
+			assert.deepStrictEqual([board.automations.get("a1")?.live, runsAs()], [1, BEN])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		assert.deepStrictEqual([board.automations.get("a1")?.live, runsAs()], [2, BEA])
-		assert.strictEqual(board.automations.version("a1", 2)?.definition.bot, BOT)
 	})
 
-	it("with no bot of the reader's that can run it, says so and can't be turned on as theirs", async () => {
+	it("with no bot of hers that can run it, turning it on as hers is refused by its problems", async () => {
 		const { board, layer } = world((made) => {
 			bens(made)
 			made.bots.disconnect(BOT, person(BEA, 6))
@@ -3219,10 +3220,8 @@ describe("an automation that runs as someone else", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: /^Take it over/u }))
-			yield* page
-				.expect(Locator.text("None of your bots can run it now.", { exact: false }))
-				.toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: "Turn it on as mine" })).toBeDisabled()
+			yield* page.click(HtmlLocator.role("button", { name: "Turn it on as mine" }))
+			yield* page.expect(Locator.text("Done by:", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.automations.get("a1")?.live, 1)
 	})
@@ -3326,7 +3325,7 @@ describe("an automation that runs as someone else", () => {
 			board.automations
 				.versions(made[0]?.id ?? "")
 				.map((version) => [version.definition.bot, version.problems.map((problem) => problem.why)]),
-			[["", ["Pick who it runs as."]]],
+			[["", ["Pick which bot it asks."]]],
 		)
 	})
 

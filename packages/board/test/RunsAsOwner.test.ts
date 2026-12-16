@@ -255,10 +255,15 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 					if (got._tag === "Failure" && as.headers[AGENT_HEADER] === undefined) {
 						// the version names Ben's bot for its steps: it is a problem of theirs, not a
 						// refusal to Cara for who she is
-						assert.strictEqual(got.failure.tag, how.problems === true ? "NotAllowedHere" : "NotYours")
+						assert.strictEqual(
+							got.failure.tag,
+							how.problems === true ? "NotAllowedHere" : "NotYours",
+						)
 						assert.match(
 							got.failure.message,
-							how.problems === true ? /Done by: that bot is not the person whose/u : /This version runs as Ben/u,
+							how.problems === true
+								? /Done by: that bot is not the person whose/u
+								: /This version runs as Ben/u,
 						)
 					}
 					assert.deepStrictEqual(stateOf(board), before)
@@ -342,8 +347,10 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 		const shown = digestOf(board, 2)
 		const before = stateOf(board)
 		// Ben's bots are not hers: the version names Rex, so it can't be turned on by her yet
-		assert.throws(() => board.automations.turnOn("a1", 2, shown, {}, person(CARA, 20), "k1"),
-			"A run acts as one person")
+		assert.throws(
+			() => board.automations.turnOn("a1", 2, shown, {}, person(CARA, 20), "k1"),
+			"A run acts as one person",
+		)
 		assert.deepStrictEqual(stateOf(board), before)
 		// hers: a draft of hers whose steps ask her own bot turns on as it stands
 		const hers = board.automations.saveDraft(
@@ -582,10 +589,16 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 		)
 		assert.strictEqual(board.automations.get("c1")?.latest, 1)
 		// a step naming her own bot has no problem; the other still asks his default
-		const named = board.automations.saveDraft("c1", 1, {
-			...DAILY,
-			steps: { ...DAILY.steps, summarize: { ...DAILY.steps.summarize, bot: MIA } },
-		}, person(CARA, 22), "cv2")
+		const named = board.automations.saveDraft(
+			"c1",
+			1,
+			{
+				...DAILY,
+				steps: { ...DAILY.steps, summarize: { ...DAILY.steps.summarize, bot: MIA } },
+			},
+			person(CARA, 22),
+			"cv2",
+		)
 		assert.deepStrictEqual(
 			named.problems.map((each) => each.why),
 			["Done by: that bot is not the person whose this automation is. A run acts as one person."],

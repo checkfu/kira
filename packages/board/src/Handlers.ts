@@ -897,9 +897,7 @@ export const handlers = (
 		AutomationSaveDraft: ({ id, was, definition, key }) =>
 			acting((actor) => board.automations.saveDraft(id, was, definition, actor, key)),
 		AutomationTurnOn: ({ id, was, digest, policies, key, backlog }) =>
-			acting((actor) =>
-				board.automations.turnOn(id, was, digest, policies, actor, key, backlog),
-			),
+			acting((actor) => board.automations.turnOn(id, was, digest, policies, actor, key, backlog)),
 		AutomationTurnOff: ({ id, key }) =>
 			acting((actor) => board.automations.turnOff(id, actor, key)),
 		AutomationHandOver: ({ id, to, key }) =>

@@ -83,7 +83,11 @@ export const makeHostedBots = (
 	}
 	/** The door address a request through the door last said, from the workspace's settings. */
 	const doorSeen = (): string | null =>
-		rows(sql, Schema.Struct({ value: Schema.String }), "SELECT value FROM settings WHERE name = 'door_url'")[0]?.value ?? null
+		rows(
+			sql,
+			Schema.Struct({ value: Schema.String }),
+			"SELECT value FROM settings WHERE name = 'door_url'",
+		)[0]?.value ?? null
 	/** What only a bot's person decides: whether it is shared or offered, and what it may spend. */
 	const PERSON_ONLY: ReadonlyArray<keyof HostedBotChanges> = ["shared", "offered", "limit"]
 	/** The bot to change: its person's, or a shared one any member changes but for what is its person's. */

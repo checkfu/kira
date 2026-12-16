@@ -767,7 +767,10 @@ export const makeAutomationsCore = (
 		)[0]?.value
 
 	/** The person's secrets whose the run is. */
-	const secretsFor = (person: string): SecretOf => (name) => whose.secretOf(person, name)
+	const secretsFor =
+		(person: string): SecretOf =>
+		(name) =>
+			whose.secretOf(person, name)
 
 	/**
 	 * Whether another automation has ever been turned on, which is all a step that runs it asks: Kira
