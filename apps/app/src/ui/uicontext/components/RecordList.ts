@@ -1149,7 +1149,13 @@ const styles = stylex.create({
 		// the row's one bright text, over its dim cells
 		color: color.fg,
 		textDecoration: "none",
-		"::after": { content: '""', position: "absolute", inset: 0 },
+		// a finger's row also takes the 2px of clear border above and below it, so no strip of it is dead
+		"::after": {
+			content: '""',
+			position: "absolute",
+			insetInline: 0,
+			insetBlock: { default: 0, "@media (pointer: coarse)": -2 },
+		},
 		// the link reaches the cell's edges for a finger, without making the line any taller
 		paddingBlock: { default: null, "@media (pointer: coarse)": space.lg },
 		marginBlock: { default: null, "@media (pointer: coarse)": `calc(-1 * ${space.lg})` },
