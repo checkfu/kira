@@ -1,10 +1,10 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { UndoDocToast } from "../src/doc/Moving.ts"
 import { DocsPage } from "../src/DocsPage.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -30,9 +30,11 @@ const List = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () => DocsPage(h, { key: "page", props: { kind: "whiteboard" } }),
+						Toaster(h, {
+							children: [
+								DocsPage(h, { key: "page", props: { kind: "whiteboard" } }),
+								UndoDocToast(h, { key: "undo" }),
+							],
 						}),
 				}),
 		}),
@@ -94,6 +96,11 @@ describe("a whiteboard row's menu", () => {
 				board.whiteboards.read("w").shapes,
 			)
 			assert.strictEqual(board.docs.get("w")?.title, "Launch sketch")
+			// it says so, and Undo puts the copy away again
+			yield* page.expect(Locator.text("Duplicated Launch sketch")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+			assert.strictEqual(board.docs.get(copy?.id ?? "")?.archived, true)
+			assert.strictEqual(board.docs.get("w")?.archived, false)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -154,6 +161,7 @@ describe("a whiteboard in the sidebar", () => {
 					.toSorted(),
 				["Launch sketch", "Launch sketch copy"],
 			)
+			yield* page.expect(Locator.text("Duplicated Launch sketch")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

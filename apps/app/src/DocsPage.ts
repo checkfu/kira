@@ -26,6 +26,7 @@ import { nowOf, nowSource } from "./Now.ts"
 import { AppRoute, tableHref } from "./routes.ts"
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { NewEntry } from "./NewEntry.ts"
+import { copiedDocToast } from "./doc/Moving.ts"
 import { ARCHIVE, DUPLICATE, FILE_ENTRIES, RENAME } from "./FileRowActions.ts"
 import { RenameEvents, RenameFileDialog } from "./RenameFile.ts"
 import { entriesOf, factsOf } from "./doc/Entries.ts"
@@ -39,6 +40,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
@@ -83,6 +85,8 @@ const styles = stylex.create({
 const DocsPageMessage = UiSchema.TaggedEnum({
 	ClickedNew: {},
 	Created: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	/** a copy of a file was made: it opens, and a notice offers Undo */
+	Duplicated: { id: Schema.String, title: Schema.String },
 	/** Docs' page makes tables too, as its sidebar does: a phone's sidebar is put away */
 	ClickedNewTable: {},
 	CreatedTable: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
@@ -222,6 +226,10 @@ export const DocsPage = Html.component({
 					: $.evolve({ making: "ready" }).run(
 							Router.push(AppRoute, KINDS[$.props.kind].route(id)).pipe(Command.asNoop),
 						),
+			Duplicated: ({ id, title }) =>
+				$.evolve({ making: "ready" })
+					.send(ToastProvider, copiedDocToast(id, title))
+					.run(Router.push(AppRoute, KINDS[$.props.kind].route(id)).pipe(Command.asNoop)),
 			ClickedNewTable: () =>
 				$.model.making === "making"
 					? $.model
@@ -258,7 +266,8 @@ export const DocsPage = Html.component({
 							: $.evolve({ error: null, making: "making" }).run(
 									DuplicateFile.make({ id }).pipe(
 										Command.match({
-											onSuccess: (doc) => DocsPageMessage.Created({ id: doc.id, reason: null }),
+											onSuccess: (doc) =>
+												DocsPageMessage.Duplicated({ id: doc.id, title: doc.title }),
 											onFailure: (failure) =>
 												DocsPageMessage.Created({ id: null, reason: failureText(failure) }),
 										}),

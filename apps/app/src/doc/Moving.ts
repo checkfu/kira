@@ -145,6 +145,18 @@ export const archivedDocToast = (id: string, title: string) =>
 		action: { label: "Undo", event: UNDO_ARCHIVE, detail: [id] },
 	})
 
+/** What a press of Undo on a copied file's toast sends. */
+const UNDO_COPY = "doc-copy-undo"
+
+/** The toast once a file has been copied from its row, where Undo puts the copy away again. */
+export const copiedDocToast = (id: string, title: string) =>
+	showToast({
+		id: "doc:copied",
+		title: `Duplicated ${title}`,
+		variant: "success",
+		action: { label: "Undo", event: UNDO_COPY, detail: [id] },
+	})
+
 /** The toast when what was asked of a doc could not be done: what, and the reason. */
 export const notDoneToast = (title: string, reason: string) =>
 	failedToast("doc:not-done", title, reason)
@@ -155,6 +167,7 @@ export const notMovedToast = (reason: string) => notDoneToast("Couldn't move the
 const UndoDocToastMessage = UiSchema.TaggedEnum({
 	PressedMove: { move: Move },
 	PressedArchive: { id: Schema.String },
+	PressedCopy: { id: Schema.String },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
 
@@ -174,6 +187,9 @@ export const UndoDocToast = Html.component({
 				Option.map(readMove(written), (move) => UndoDocToastMessage.PressedMove({ move })),
 			),
 		),
+		onToastAction(UNDO_COPY, ([id]) =>
+			id === undefined ? undefined : UndoDocToastMessage.PressedCopy({ id }),
+		),
 		onToastAction(UNDO_ARCHIVE, ([id]) =>
 			id === undefined ? undefined : UndoDocToastMessage.PressedArchive({ id }),
 		),
@@ -189,6 +205,13 @@ export const UndoDocToast = Html.component({
 			PressedArchive: ({ id }) =>
 				$.set($.model).run(
 					EditDoc.make({ id, field: "archived", was: true, to: false }).pipe(
+						settledAs((reason) => UndoDocToastMessage.Settled({ reason })),
+					),
+				),
+			// the copy is put away, as any file is: its own line in the history, and Restore brings it back
+			PressedCopy: ({ id }) =>
+				$.set($.model).run(
+					EditDoc.make({ id, field: "archived", was: false, to: true }).pipe(
 						settledAs((reason) => UndoDocToastMessage.Settled({ reason })),
 					),
 				),
