@@ -21,6 +21,7 @@ import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { shortMoment } from "./Dates.ts"
+import { plural } from "./Plural.ts"
 
 // The turns of a machine session's agent, for its owner: one of them is picked, so the page shows
 // what it alone changed, and the files can be put back to before it. All of it is read from the
@@ -311,7 +312,7 @@ export const CodeTurns = Html.component({
 						? "Reading what would change on your machine…"
 						: changes === 0
 							? "The files are as they were then already: nothing would change."
-							: `${changes} ${changes === 1 ? "file changes" : "files change"} on your machine. Commits stay, and so does what was pushed. How the files are now is kept first, so you can put them back again.${over ? "" : " Its agent is told."}`,
+							: `${plural(changes, "file changes", "files change")} on your machine. Commits stay, and so does what was pushed. How the files are now is kept first, so you can put them back again.${over ? "" : " Its agent is told."}`,
 				confirmLabel: "Put files back",
 				confirmDisabled: look === undefined || unread || changes === 0 || isBusy(model.asked),
 				onCancel: TurnsMessage.CanceledBack(),

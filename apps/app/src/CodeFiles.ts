@@ -17,6 +17,7 @@ import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { plural } from "./Plural.ts"
 
 // The files of a session on the agents' host, as the host last saved them: a folder at a time, one
 // file to read, and a search. What is saved follows each command, so a sleeping session reads
@@ -341,7 +342,7 @@ export const FolderPage = Html.component({
 				h.p
 					.attrs(sx(styles.note))
 					.children(
-						`${read.hidden} ${read.hidden === 1 ? "file is" : "files are"} not shown: ${read.hidden === 1 ? "its name looks" : "their names look"} like a secret.`,
+						`${plural(read.hidden, "file is", "files are")} not shown: ${read.hidden === 1 ? "its name looks" : "their names look"} like a secret.`,
 					),
 			read.next !== null &&
 				!h.props.shown.includes(read.next) &&

@@ -3,6 +3,7 @@ import { AppCommand } from "../AppCommand.ts"
 import type { Turn } from "../CodeRun.ts"
 import { saveFile } from "../Download.ts"
 import { openedBy } from "../KiraSaid.ts"
+import { plural } from "../Plural.ts"
 
 // A conversation with a bot as one markdown file: what its person said and what the bot said, in
 // order. It is made from what the person's own page already shows, so it asks nothing of the
@@ -53,9 +54,7 @@ export const conversationText = (title: string, bot: string, turns: ReadonlyArra
 				...asked(turn),
 				`## ${bot}`,
 				...turn.items.flatMap((item) => (item._tag === "Text" ? [item.body.trim()] : [])),
-				...(steps === 0
-					? []
-					: [`_It took ${steps} ${steps === 1 ? "step" : "steps"}, not included here._`]),
+				...(steps === 0 ? [] : [`_It took ${plural(steps, "step")}, not included here._`]),
 				...(turn.capped === undefined ? [] : [`_${turn.capped}_`]),
 				...(ended === null ? [] : [`_${ended}_`]),
 			]

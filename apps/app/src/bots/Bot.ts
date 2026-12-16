@@ -76,6 +76,7 @@ import { BotSkills } from "./Skills.ts"
 import { Watches } from "./Watches.ts"
 import { HoldForNewChat } from "./Chat.ts"
 import { standingOf } from "./Yours.ts"
+import { plural } from "../Plural.ts"
 
 // One of a person's bots: start a chat with it, go back to an earlier one, change what it was
 // told, share it with teammates, or retire it. What it changed in Kira is under Sessions, like any
@@ -103,7 +104,7 @@ export const usedWords = (chats: ReadonlyArray<Pick<BotChat, "tokens">>): string
 	const counted = chats.filter((chat) => chat.tokens > 0).length
 	const used = formatTokenCount(usedIn(chats))
 	return counted === chats.length
-		? `Used ${used} tokens in ${counted} ${counted === 1 ? "chat" : "chats"}.`
+		? `Used ${used} tokens in ${plural(counted, "chat")}.`
 		: `Used ${used} tokens, counted in ${counted} of its ${chats.length} chats.`
 }
 

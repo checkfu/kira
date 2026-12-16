@@ -84,6 +84,7 @@ import { PRESS_CONTROLS } from "./ui/uicontext/components/PressControls.ts"
 import { READ_BACK } from "./Archiving.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sendOutcome } from "./bots/Send.ts"
+import { plural } from "./Plural.ts"
 
 // An issue's or project's thread: what people and bots said about it. Replies go one level deep.
 // Who wrote a message can edit its words or retract it; a retracted message keeps its place, and
@@ -1200,10 +1201,7 @@ const ThreadPanelShown = Html.component({
 					h.h2
 						.attrs(sx(styles.head, h.props.lines !== undefined && styles.streamHead))
 						.children(h.props.heading ?? (inDoc ? "Comments" : "Thread")),
-					live > 0 &&
-						h.span
-							.attrs(sx(styles.count))
-							.children(`${live} ${live === 1 ? "message" : "messages"}`),
+					live > 0 && h.span.attrs(sx(styles.count)).children(plural(live, "message")),
 				)
 		/**
 		 * A composer: the thread's own under a record ("thread", a reply once Reply is pressed), a
@@ -1436,7 +1434,7 @@ const ThreadPanelShown = Html.component({
 			if (replies === null) {
 				return null
 			}
-			const count = `${replies.count} ${replies.count === 1 ? "reply" : "replies"}`
+			const count = plural(replies.count, "reply", "replies")
 			const open = replyingTo?.id === first.id
 			return h.button
 				.key(`replies:${first.id}`)
@@ -1603,7 +1601,7 @@ const ThreadPanelShown = Html.component({
 								replyCount > 0 &&
 									h.div
 										.attrs(sx(styles.paneCount))
-										.children(`${replyCount} ${replyCount === 1 ? "reply" : "replies"}`),
+										.children(plural(replyCount, "reply", "replies")),
 								...repliesTo(replyingTo.id).flatMap((reply) => [
 									messageView(h, reply, shown, false, false),
 									reply.alsoInChannel === true &&

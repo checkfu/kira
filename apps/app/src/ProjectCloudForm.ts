@@ -11,6 +11,7 @@ import {
 } from "@kira/board/CloudEnvironment"
 import type { CloudEnvironment, CloudRead } from "@kira/board/CloudEnvironment"
 import { Schema } from "effect"
+import { plural } from "./Plural.ts"
 
 // A project's cloud environment as its form holds it: words in boxes, one package or host a line,
 // turned into the value the board keeps, or into what is wrong in the person's own terms.
@@ -150,7 +151,7 @@ export const cloudSummary = (read: CloudRead, sized = true): string => {
 			const packages = cloud.apt.length + cloud.npm.length + cloud.pip.length
 			const parts = [
 				sized ? cloud.size : null,
-				packages === 0 ? null : `${packages} ${packages === 1 ? "package" : "packages"}`,
+				packages === 0 ? null : plural(packages, "package"),
 				cloud.setup.trim() === "" ? null : "setup script",
 				cloud.network._tag === "Listed" ? "limited network" : null,
 				cloud.browser ? "browser" : null,

@@ -25,6 +25,7 @@ import { color, density, font } from "../ui/uicontext/components/tokens.stylex.t
 import { withoutNote } from "@kira/board/Body"
 import { compared, countsOf } from "@kira/board/VersionDiff"
 import { fullMoment, shortMoment } from "../Dates.ts"
+import { plural } from "../Plural.ts"
 
 // A doc's history, opened from its "…" menu: the edits of its text, who made each, the blocks it
 // added and took out, what undid it. An edit is compared with the text before it or with the text
@@ -114,7 +115,7 @@ export const revertAsks = (edit: TextEdit): boolean =>
 	(edit.added ?? 0) > FEW_BLOCKS ||
 	((edit.added ?? 0) > 0 && (edit.was === null || lengthOf(edit.was) <= 1))
 
-const blocksText = (count: number) => `${count} ${count === 1 ? "block" : "blocks"}`
+const blocksText = (count: number) => plural(count, "block")
 
 /** The blocks an edit added and took out, as "+2 −1 blocks": it names what it counts; nothing where a text isn't kept. */
 const countsText = (edit: TextEdit): string =>
@@ -515,7 +516,7 @@ export const DocHistory = Html.component({
 										.attrs(sx(styles.runLabel))
 										.children(
 											run.kind === "same"
-												? `${run.blocks.length} ${run.blocks.length === 1 ? "block" : "blocks"} the same`
+												? `${plural(run.blocks.length, "block")} the same`
 												: run.kind === "then"
 													? compare?.mode === "edit"
 														? "Taken out"

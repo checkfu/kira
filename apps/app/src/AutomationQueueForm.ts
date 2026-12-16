@@ -5,6 +5,7 @@ import type { Filter } from "@kira/board/Questions"
 import { Schema } from "effect"
 import { PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Issue.ts"
 import { listed } from "./ScheduleWords.ts"
+import { plural } from "./Plural.ts"
 
 // A queue trigger as a person fills it in and reads it: "each issue whose assignee is empty and
 // whose priority is High". The definition's filters are the board's own; here each one is a column,
@@ -349,6 +350,6 @@ export const queueWords = (trigger: Queue, names: QueueNames): string => {
 	}
 	const held = formQueue(trigger)
 	return held === null
-		? `${each}, if it matches ${trigger.filters.length} ${trigger.filters.length === 1 ? "filter" : "filters"}`
+		? `${each}, if it matches ${plural(trigger.filters.length, "filter")}`
 		: `${each}, if ${listed(held.filters.map((filter) => filterWords(filter, names)))}`
 }

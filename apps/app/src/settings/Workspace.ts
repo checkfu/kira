@@ -15,6 +15,7 @@ import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { HearFromHost } from "./HostHook.ts"
 import { failed, header, part, row } from "./parts.ts"
+import { plural } from "../Plural.ts"
 
 /** Why the issue prefix is shown, not offered to change. */
 export const FIXED = "Set when this workspace was started; it cannot be changed."
@@ -32,10 +33,7 @@ const pauseWords = (
 	}
 	const by = pause.by
 	const who = by === me ? "you" : (people.find((person) => person.email === by)?.name ?? by)
-	const stopped =
-		pause.stopped === 0
-			? ""
-			: ` It stopped ${pause.stopped} ${pause.stopped === 1 ? "run" : "runs"}.`
+	const stopped = pause.stopped === 0 ? "" : ` It stopped ${plural(pause.stopped, "run")}.`
 	return `Paused by ${who}. Queued runs wait until it is turned off.${stopped}`
 }
 
