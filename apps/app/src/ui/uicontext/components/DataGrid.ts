@@ -190,6 +190,13 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	/** an ask for `focusRecord` opens its first cell ready to type, as a row just made is */
 	focusEdit: Schema.optional(Schema.Boolean),
 	/**
+	 * Rows the app made from what was pasted past the last row, once they exist: each ask (`asks`
+	 * counts up) puts them on the grid's Undo stack, so Undo takes them back and Redo brings them back.
+	 */
+	madeRows: Schema.optional(
+		Schema.Struct({ asks: Schema.Int, items: Schema.Array(Schema.String) }),
+	),
+	/**
 	 * what the rows picked belong to, such as which rows the page shows: when it changes, nothing
 	 * is picked. Unset, the picking only ends by hand or when an action runs on it
 	 */
@@ -460,6 +467,8 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	},
 	/** the app sent the reader to a row: now, if it is there, else once it is */
 	AskedFocus: { item: Schema.String },
+	/** the app made rows from a paste: Undo takes them back */
+	MadeRows: { items: Schema.Array(Schema.String) },
 	/** the rows changed: a row the app sent the reader to before it was there may be now */
 	CheckedWanted: {},
 	CompletedWaitForPaint: { item: Schema.String, key: Schema.String, retry: Schema.Number },
@@ -2211,13 +2220,15 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			copyable: "",
 		}),
 		onPropsChange: (props, previous) =>
-			props.focusRecord !== undefined && (props.focusAsks ?? 0) !== (previous.focusAsks ?? 0)
-				? DataGridMessage.AskedFocus({ item: props.focusRecord })
-				: props.focusRecord !== undefined && props.records !== previous.records
-					? DataGridMessage.CheckedWanted()
-					: props.selectionScope !== previous.selectionScope
-						? DataGridMessage.ClickedClearSelection()
-						: undefined,
+			props.madeRows !== undefined && props.madeRows.asks !== (previous.madeRows?.asks ?? 0)
+				? DataGridMessage.MadeRows({ items: props.madeRows.items })
+				: props.focusRecord !== undefined && (props.focusAsks ?? 0) !== (previous.focusAsks ?? 0)
+					? DataGridMessage.AskedFocus({ item: props.focusRecord })
+					: props.focusRecord !== undefined && props.records !== previous.records
+						? DataGridMessage.CheckedWanted()
+						: props.selectionScope !== previous.selectionScope
+							? DataGridMessage.ClickedClearSelection()
+							: undefined,
 		subscriptions: ($) => [
 			DataGridAgent($),
 			RefusalToasts(untoasted($.model.pending, $.props.outcomes, $.model.toasted), (requests) =>
@@ -3788,6 +3799,24 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							}
 							return back === undefined ? step : step.run(focusBack)
 						},
+						MadeRows: ({ items }) =>
+							items.length === 0
+								? $.model
+								: $.evolve({
+										// one step of their own, newest: the paste's words in the rows that were there are the next
+										history: (stack) =>
+											[
+												...stack,
+												items.map((item): Change => ({
+													item,
+													key: "",
+													before: null,
+													after: null,
+													made: true,
+												})),
+											].slice(-HISTORY),
+										future: [],
+									}),
 						AskedFocus: ({ item }) => {
 							// a row not laid out yet is asked for again once it is
 							return layout.byId.has(item) ? askFor(item) : $.evolve({ wanted: item })

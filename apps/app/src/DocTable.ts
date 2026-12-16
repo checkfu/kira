@@ -159,7 +159,7 @@ const DocTableMessage = UiSchema.TaggedEnum({
 	AskedRows: {
 		rows: Schema.Array(Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.Unknown }))),
 	},
-	MadeRows: { reason: Schema.NullOr(Schema.String) },
+	MadeRows: { reason: Schema.NullOr(Schema.String), ids: Schema.Array(Schema.String) },
 	MadeRow: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	/** the grid's Undo took back a row it added (`archived`), or Redo brought it back */
 	AskedArchive: { items: Schema.Array(Schema.String), archived: Schema.Boolean },
@@ -263,6 +263,8 @@ export const DocTable = Html.component({
 		focusAsks: Schema.Int,
 		/** the row sent to opens its name ready to type: one just made does, one Enter went down to does not */
 		focusEdit: Schema.Boolean,
+		/** the rows a paste made, for the grid's Undo: each set of them is an ask more */
+		madeRows: Schema.Struct({ asks: Schema.Int, items: Schema.Array(Schema.String) }),
 		name: Naming,
 		column: ColumnFormState,
 		outcomes: Schema.Array(Outcome),
@@ -304,6 +306,7 @@ export const DocTable = Html.component({
 		focus: null,
 		focusAsks: 0,
 		focusEdit: false,
+		madeRows: { asks: 0, items: [] },
 		name: AS_READ,
 		column: SHUT,
 		outcomes: [],
@@ -437,14 +440,18 @@ export const DocTable = Html.component({
 					: $.evolve({ error: made.length < rows.length ? ROWS_TOO_LONG : null }).run(
 							AddRows.make({ table: $.props.table, rows: made }).pipe(
 								Command.match({
-									onSuccess: () => DocTableMessage.MadeRows({ reason: null }),
+									onSuccess: (ids) => DocTableMessage.MadeRows({ reason: null, ids }),
 									onFailure: (failure) =>
-										DocTableMessage.MadeRows({ reason: failureText(failure) }),
+										DocTableMessage.MadeRows({ reason: failureText(failure), ids: [] }),
 								}),
 							),
 						)
 			},
-			MadeRows: ({ reason }) => $.evolve({ error: reason }),
+			MadeRows: ({ reason, ids }) =>
+				$.evolve({
+					error: reason,
+					madeRows: (made) => (ids.length === 0 ? made : { asks: made.asks + 1, items: ids }),
+				}),
 			// Undo took back a row added here, or Redo brought it back; the rows are read again after it
 			AskedArchive: ({ items, archived }) =>
 				$.run(
@@ -783,6 +790,7 @@ export const DocTable = Html.component({
 					...(model.focus === null ? {} : { focusRecord: model.focus }),
 					focusAsks: model.focusAsks,
 					focusEdit: model.focusEdit,
+					madeRows: model.madeRows,
 					empty:
 						view.filters.length > 0 && loaded.items.length > 0
 							? { title: "No rows match this view" }
