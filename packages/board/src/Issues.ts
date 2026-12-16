@@ -109,7 +109,15 @@ export const IssueRef = Schema.Struct({ id: Id, number: Schema.Int, title: Schem
 export type IssueRef = typeof IssueRef.Type
 
 /** A sub-issue as its parent lists it. */
-export const SubIssue = Schema.Struct({ ...IssueRef.fields, status: Status })
+export const SubIssue = Schema.Struct({
+	...IssueRef.fields,
+	status: Status,
+	priority: Priority.pipe(Schema.withDecodingDefaultKey(Effect.succeed("none" as const))),
+	/** The name of who it is assigned to, as people know them. */
+	assigneeName: Schema.NullOr(Schema.String).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
+})
 export type SubIssue = typeof SubIssue.Type
 
 /** An issue as lists show it: no description, and its project's name. */
@@ -1247,7 +1255,9 @@ export const makeIssues = (sql: Sql, records: Records) => {
 			rows(
 				sql,
 				SubIssue,
-				"SELECT id, number, title, status FROM issues WHERE parent = ? AND archived = 0 ORDER BY number",
+				`SELECT issues.id, issues.number, issues.title, issues.status, issues.priority,
+					(SELECT name FROM people WHERE people.email = issues.assignee) AS assigneeName
+				FROM issues WHERE parent = ? AND archived = 0 ORDER BY number`,
 				id,
 			),
 		/**

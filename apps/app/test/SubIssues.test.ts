@@ -47,6 +47,38 @@ const field = HtmlLocator.label("New sub-issue")
 const down = () => Effect.fail(new Refused({ tag: "Unavailable", message: "Not now." }))
 
 describe("an issue's sub-issues", () => {
+	it("each row says how urgent it is and whose, so the list reads without opening them", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k1")
+			board.issues.file(
+				{
+					id: "issue_b",
+					title: "Write the notes",
+					parent: "issue_a",
+					priority: "high",
+					assignee: BEA,
+				},
+				person(BEA, 3),
+				"k2",
+			)
+			board.issues.file(
+				{ id: "issue_c", title: "Cut the tag", parent: "issue_a" },
+				person(BEA, 4),
+				"k3",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.expect(HtmlLocator.role("link", { name: /Write the notes/ })).toExist()
+			const inSubIssues = (name: string) =>
+				Locator.inside(HtmlLocator.role("region", { name: "Sub-issues" }), HtmlLocator.label(name))
+			yield* page.expect(inSubIssues("High")).toHaveCount(1)
+			yield* page.expect(inSubIssues("Bea")).toHaveCount(1)
+			// the row that has neither says nothing of them
+			yield* page.expect(inSubIssues("No priority")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("adds one under the issue, shows it, and keeps the field open for the next", async () => {
 		const { board, layer } = world((board) => {
 			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k1")
