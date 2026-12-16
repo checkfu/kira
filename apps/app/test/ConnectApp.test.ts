@@ -82,7 +82,7 @@ const DETAILS: ReadonlyArray<CatalogDetail> = [
 		url: "https://signs.example/mcp",
 		settings: [],
 		header: null,
-		permissions: null,
+		permissions: "read and write your notes",
 	},
 ]
 
@@ -195,6 +195,13 @@ describe("connecting an app from the list", () => {
 			// what pressing does is said, with no key to ask for
 			yield* page.expect(Locator.text(SIGN_IN_WORDS)).toExist()
 			yield* page.expect(Locator.text("signs in with a key", { exact: false })).toBeAbsent()
+			// what it asks for is the sign-in's, not a key's
+			yield* page
+				.expect(
+					Locator.text("signing in gives access to: read and write your notes", { exact: false }),
+				)
+				.toExist()
+			yield* page.expect(Locator.text("its key needs", { exact: false })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
 		}).pipe(
 			Effect.scoped,
