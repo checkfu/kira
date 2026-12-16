@@ -77,6 +77,23 @@ export default defineConfig({
 			},
 		},
 		{
+			// the dev stand-in for the agent service (never deployed): it reads outside JSON and the process's
+			// own arguments, so what the types cannot know of them is said here rather than coded around
+			files: ["apps/server/tools/**"],
+			rules: {
+				"@typescript-eslint/no-unnecessary-type-assertion": "off",
+				"@typescript-eslint/no-unsafe-argument": "off",
+				"@typescript-eslint/no-unsafe-assignment": "off",
+				"@typescript-eslint/no-unsafe-call": "off",
+				"@typescript-eslint/no-unsafe-member-access": "off",
+				"@typescript-eslint/no-unsafe-return": "off",
+				"@typescript-eslint/no-unsafe-type-assertion": "off",
+				"effecttsgo/prefer-typed-schema-decoder": "off",
+				"quality/no-chained-type-assertions": "off",
+				"quality/no-object-parameters": "off",
+			},
+		},
+		{
 			// a test's small helper stays beside the checks that use it, where it is read
 			files: ["**/test/**"],
 			rules: { "unicorn/consistent-function-scoping": "off" },
