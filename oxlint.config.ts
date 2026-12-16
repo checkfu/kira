@@ -11,6 +11,7 @@ const boardStandsAlone = [
 export default defineConfig({
 	...cloudflare,
 	extends: [effectStrict],
+	ignorePatterns: ["apps/www/.astro/**", "apps/www/dist/**", "apps/www/public/demo/**"],
 	rules: {
 		...cloudflare.rules,
 
@@ -143,6 +144,11 @@ export default defineConfig({
 				"effecttsgo/global-timers": "error",
 				"effecttsgo/process-env": "error",
 			},
+		},
+		{
+			// Astro injects the `Astro` global in component frontmatter
+			files: ["apps/www/**/*.astro"],
+			globals: { Astro: "readonly" },
 		},
 		{
 			// an app imports the core and the shared contract, never another app (Boundaries.test.ts)

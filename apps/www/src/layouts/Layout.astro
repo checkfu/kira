@@ -1,0 +1,56 @@
+---
+interface Props {
+	title?: string
+	description?: string
+}
+
+const {
+	title = "Kira — Own your context",
+	description = "An open-source workspace for small teams and bots, self-hosted in your Cloudflare account.",
+} = Astro.props
+
+const siteUrl = Astro.site ?? new URL("https://kira.io")
+const ogImageUrl = new URL("/og.png", siteUrl).toString()
+const canonicalUrl = new URL(Astro.url.pathname, siteUrl).toString()
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<title>{title}</title>
+		<meta name="description" content={description} />
+		<meta name="theme-color" content="#2563eb" />
+		<link rel="canonical" href={canonicalUrl} />
+		<meta property="og:site_name" content="kira" />
+		<meta property="og:url" content={canonicalUrl} />
+		<meta property="og:title" content={title} />
+		<meta property="og:description" content={description} />
+		<meta property="og:type" content="website" />
+		<meta property="og:image" content={ogImageUrl} />
+		<meta property="og:image:type" content="image/png" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:image:alt" content="Own your context (Your agents will thank you)" />
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:title" content={title} />
+		<meta name="twitter:description" content={description} />
+		<meta name="twitter:image" content={ogImageUrl} />
+		<meta name="twitter:image:alt" content="Own your context (Your agents will thank you)" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=4" />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			href="https://fonts.googleapis.com/css2?family=Cal+Sans&family=Instrument+Sans:wght@400;500;600;700&family=Inter:wght@400..800&family=JetBrains+Mono:wght@400..600&display=swap"
+			rel="stylesheet"
+		/>
+		<style is:inline>
+			@layer kreset;
+		</style>
+		<link rel="stylesheet" href="/demo/kira-app.css?v=3" />
+	</head>
+	<body>
+		<slot />
+	</body>
+</html>

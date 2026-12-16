@@ -1,0 +1,20 @@
+---
+import Layout from "../layouts/Layout.astro"
+import Header from "../components/Header.astro"
+import Hero from "../components/Hero.astro"
+import OwnYourWorkbench from "../components/OwnYourWorkbench.astro"
+import DeploySection from "../components/DeploySection.astro"
+import ClosingCta from "../components/ClosingCta.astro"
+import "../styles/site.css"
+---
+
+<Layout>
+	<Header />
+	<main>
+		<Hero />
+		<OwnYourWorkbench />
+		<DeploySection />
+		<ClosingCta />
+	</main>
+	<script src="../scripts/main.ts"></script>
+</Layout>

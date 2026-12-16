@@ -1,0 +1,68 @@
+---
+const tools = [
+	{ id: "issues", label: "Issues", route: "/issues" },
+	{ id: "docs", label: "Docs", route: "/doc/doc_notes" },
+	{ id: "designs", label: "Designs", route: "/design/doc_design" },
+	{ id: "whiteboards", label: "Whiteboards", route: "/whiteboard/wb_launch" },
+	{ id: "chat", label: "Chat", route: "/chat/c_launch" },
+	{ id: "code", label: "Code", route: "/code/s_fix" },
+	{ id: "automations", label: "Automations", route: "/automations/runs" },
+	{ id: "bots", label: "Bots", route: "/bots/yours" },
+]
+---
+
+<section class="band" id="workspace">
+	<div class="frame-in suite-grid">
+		<div class="suite-rail">
+			<p class="suite-heading">Own your</p>
+			<div class="suite-list" role="tablist" aria-label="Kira tools" aria-orientation="vertical">
+				{
+					tools.map((tool, idx) => (
+						<button
+							type="button"
+							role="tab"
+							class={`suite-item${idx === 0 ? " active" : ""}`}
+							data-suite-id={tool.id}
+							data-suite-route={tool.route}
+							aria-selected={idx === 0 ? "true" : "false"}
+						>
+							{tool.label}
+						</button>
+					))
+				}
+			</div>
+		</div>
+
+		<div class="suite-stage reveal reveal-delay-1" id="suite-stage">
+			<div class="kwin" id="kira-kwin" data-start="/issues" data-theme="light"></div>
+
+			<div class="term mcp-term" id="mcp-terminal">
+				<div class="tbar tbar-drag" id="mcp-drag" title="Drag to move · double-click to reset">
+					<div class="tbar-dots" aria-hidden="true">
+						<span class="tdot tdot-r"></span>
+						<span class="tdot tdot-y"></span>
+						<span class="tdot tdot-g"></span>
+					</div>
+					<div class="tbar-title">
+						<span class="tbar-live" aria-hidden="true"></span>
+						<span id="mtitle">claude — mcp · issues</span>
+					</div>
+					<div class="tbar-grip" aria-hidden="true">
+						<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
+							<circle cx="3.5" cy="3.5" r="1"></circle>
+							<circle cx="8.5" cy="3.5" r="1"></circle>
+							<circle cx="3.5" cy="8.5" r="1"></circle>
+							<circle cx="8.5" cy="8.5" r="1"></circle>
+						</svg>
+					</div>
+				</div>
+				<div class="log mcp-log" id="mlog" aria-live="polite"></div>
+				<button type="button" class="next" id="mnext">
+					<span class="pr">›</span>
+					<span class="cmd" id="mcmd"></span>
+					<span class="term-run" id="mbtn">Search ↵</span>
+				</button>
+			</div>
+		</div>
+	</div>
+</section>
