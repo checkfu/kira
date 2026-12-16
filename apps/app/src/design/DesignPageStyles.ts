@@ -13,6 +13,9 @@ export const styles = stylex.create({
 	// what only a phone says, and what only a wider screen offers
 	phoneOnly: { display: { default: "none", [NARROW]: "block" } },
 	wideOnly: { display: { default: "contents", [NARROW]: "none" } },
+	// a paragraph that is one line of words (its keys inline in it), on a wide screen only: `contents`
+	// would break its words and keys into separate rows of the column it sits in
+	wideText: { display: { default: "block", [NARROW]: "none" } },
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
 	// someone else here, pressed to follow them
 	person: {

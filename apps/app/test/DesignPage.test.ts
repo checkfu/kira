@@ -4161,6 +4161,39 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("names one layer in the panel, and says how many when several are picked", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "a1",
+					_tag: "AddLayer",
+					layer: "sub",
+					kind: "text",
+					home: { parent: "card" },
+					place: "j",
+					content: "Under it",
+				},
+			],
+			person(BEA, 30),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			const name = HtmlLocator.role("textbox", { name: "Name" })
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			// it has no name of its own: its words stand in for one
+			yield* page.expect(name).toHaveAttribute("placeholder", "Hello there")
+			// two layers picked: no one name to show or to type over both
+			yield* page.keydown(canvas, "a", { meta: true, code: "KeyA" })
+			yield* page.expect(canvas).toHaveAttribute("data-also", "sub")
+			yield* page.expect(name).toHaveValue("")
+			yield* page.expect(name).toHaveAttribute("placeholder", "2 layers")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("copies and cuts every layer picked, in their order, and a paste brings them all back", async () => {
 		const { board, layer } = seeded()
 		board.designs.edit(
