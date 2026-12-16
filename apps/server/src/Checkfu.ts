@@ -1068,6 +1068,50 @@ export const makeCheckfu = (
 			json(CatalogEntryRead, HttpClientRequest.get(`/v1/catalog_entries/${encodeURIComponent(id)}`))
 
 		/** Every item of a list, following its pages. */
+		/**
+		 * A list the host gives a page at a time, read from its first page. Each page's items go to
+		 * `onPage` (with how many pages are read), which says whether to read the next one; so every
+		 * read has its own rule for stopping, and none is without one. `more` says the host named
+		 * a page that was not read.
+		 */
+		const pagesOf = <S extends Schema.Top & { readonly DecodingServices: never }>(
+			path: string,
+			item: S,
+			read: {
+				readonly params: Readonly<Record<string, string>>
+				/** params the host takes more than once, such as its `types[]`: each is added as it is */
+				readonly repeated?: ReadonlyArray<readonly [name: string, value: string]>
+				readonly onPage: (items: ReadonlyArray<S["Type"]>, pages: number) => boolean
+			},
+		) =>
+			Effect.gen(function* () {
+				let page: string | null = null
+				let pages = 0
+				let going = true
+				while (going) {
+					pages += 1
+					const request = HttpClientRequest.get(path).pipe(
+						HttpClientRequest.setUrlParams({ ...read.params, limit: "100" }),
+						(r) =>
+							(read.repeated ?? []).reduce(
+								(each, [name, value]) => HttpClientRequest.appendUrlParam(each, name, value),
+								r,
+							),
+						page === null ? (r) => r : HttpClientRequest.setUrlParam("page", page),
+					)
+					const result: {
+						readonly data: ReadonlyArray<S["Type"]>
+						readonly next_page: string | null
+					} = yield* json(Page(item), request)
+					going = read.onPage(result.data, pages)
+					page = result.next_page
+					if (page === null) {
+						going = false
+					}
+				}
+				return { more: page !== null }
+			})
+
 		const all = <S extends Schema.Top & { readonly DecodingServices: never }>(
 			path: string,
 			item: S,
@@ -1075,22 +1119,14 @@ export const makeCheckfu = (
 		) =>
 			Effect.gen(function* () {
 				const items: Array<S["Type"]> = []
-				let page: string | null = null
-				let pages = 0
-				do {
-					pages += 1
-					const request = HttpClientRequest.get(path).pipe(
-						HttpClientRequest.setUrlParams({ ...params, limit: "100" }),
-						page === null ? (r) => r : HttpClientRequest.setUrlParam("page", page),
-					)
-					const result: {
-						readonly data: ReadonlyArray<S["Type"]>
-						readonly next_page: string | null
-					} = yield* json(Page(item), request)
-					items.push(...result.data)
-					page = result.next_page
-				} while (page !== null && pages < PAGES_MOST)
-				if (page !== null) {
+				const { more } = yield* pagesOf(path, item, {
+					params,
+					onPage: (data, pages) => {
+						items.push(...data)
+						return pages < PAGES_MOST
+					},
+				})
+				if (more) {
 					// a host that always names a next page would be read for ever: what was read is
 					// answered, and it is said that there was more
 					yield* Effect.logWarning(
@@ -2002,40 +2038,33 @@ export const makeCheckfu = (
 		): Effect.Effect<ReadonlyArray<TurnCost>, CheckfuError> =>
 			Effect.gen(function* () {
 				const turns = new Map<number, TurnCost>()
-				let page: string | null = null
-				let pages = 0
 				let older = false
-				do {
-					pages += 1
-					const request = HttpClientRequest.get(`/v1/sessions/${session}/usage/requests`).pipe(
-						HttpClientRequest.setUrlParams({ order: "desc", limit: "100" }),
-						page === null ? (r) => r : HttpClientRequest.setUrlParam("page", page),
-					)
-					const receipts: {
-						readonly data: ReadonlyArray<typeof Receipt.Type>
-						readonly next_page: string | null
-					} = yield* json(Page(Receipt), request)
-					for (const { turn, started_at, settled_at, cost } of receipts.data) {
-						if (from !== null && turn < from) {
-							older = true
-						} else {
-							const sum = turns.get(turn)
-							turns.set(turn, {
-								turn,
-								micros:
-									cost.micro_usd === null
-										? (sum?.micros ?? null)
-										: (sum?.micros ?? 0) + Math.round(cost.micro_usd),
-								unpriced: (sum?.unpriced ?? 0) + (cost.micro_usd === null ? 1 : 0),
-								at: Math.max(sum?.at ?? 0, Date.parse(settled_at ?? started_at)),
-							})
+				const { more } = yield* pagesOf(`/v1/sessions/${session}/usage/requests`, Receipt, {
+					params: { order: "desc" },
+					onPage: (receipts, pages) => {
+						for (const { turn, started_at, settled_at, cost } of receipts) {
+							if (from !== null && turn < from) {
+								older = true
+							} else {
+								const sum = turns.get(turn)
+								turns.set(turn, {
+									turn,
+									micros:
+										cost.micro_usd === null
+											? (sum?.micros ?? null)
+											: (sum?.micros ?? 0) + Math.round(cost.micro_usd),
+									unpriced: (sum?.unpriced ?? 0) + (cost.micro_usd === null ? 1 : 0),
+									at: Math.max(sum?.at ?? 0, Date.parse(settled_at ?? started_at)),
+								})
+							}
 						}
-					}
-					page = receipts.next_page
-				} while (page !== null && !older && pages < PAGES_MOST)
+						// newest first: once the turns before `from` are reached, the rest is older still
+						return !older && pages < PAGES_MOST
+					},
+				})
 				const read = [...turns.values()].toSorted((one, other) => one.turn - other.turn)
 				// more than is read at once: the oldest turn read came to at least this
-				return page === null || older
+				return !more || older
 					? read
 					: read.map((turn, at) => (at === 0 ? { ...turn, unpriced: turn.unpriced + 1 } : turn))
 			})
@@ -2163,22 +2192,18 @@ export const makeCheckfu = (
 		const calls = (session: string) =>
 			Effect.gen(function* () {
 				const events: Array<CodeEvent> = []
-				let page: string | null = null
-				do {
-					const request = HttpClientRequest.get(`/v1/sessions/${session}/events`).pipe(
-						HttpClientRequest.setUrlParams({ order: "asc", limit: "100" }),
-						HttpClientRequest.appendUrlParam("types[]", "agent.tool_use"),
-						HttpClientRequest.appendUrlParam("types[]", "agent.tool_result"),
-						page === null ? (r) => r : HttpClientRequest.setUrlParam("page", page),
-					)
-					const result: {
-						readonly data: ReadonlyArray<typeof StoredEvent.Type>
-						readonly next_page: string | null
-					} = yield* json(Page(StoredEvent), request)
-					events.push(...result.data.map(codeEventOf))
-					page = result.next_page
-				} while (page !== null && events.length < CHANGE_EVENTS_READ)
-				return { events, more: page !== null }
+				const { more } = yield* pagesOf(`/v1/sessions/${session}/events`, StoredEvent, {
+					params: { order: "asc" },
+					repeated: [
+						["types[]", "agent.tool_use"],
+						["types[]", "agent.tool_result"],
+					],
+					onPage: (stored) => {
+						events.push(...stored.map(codeEventOf))
+						return events.length < CHANGE_EVENTS_READ
+					},
+				})
+				return { events, more }
 			})
 
 		/**
