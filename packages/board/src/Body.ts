@@ -45,7 +45,8 @@ export interface Item {
 /**
  * One change to one part. `add` makes the item, at the place `after`; `set` changes a part of
  * an item there is. A strict op is refused as Changed when the part no longer holds `before`
- * (an undo, a server's edit); any other applies over what is there: the last writer of a part
+ * (an undo, a server's edit) or when its item is deleted (unless the op is on `deleted`: that
+ * is an undo of the deletion); any other applies over what is there: the last writer of a part
  * wins.
  */
 export interface Op {
@@ -79,7 +80,7 @@ export type Outcome =
 	| "applied"
 	/** an op with this id was applied before: nothing changes */
 	| "nothing"
-	/** a strict op whose `before` is no longer what the part holds */
+	/** a strict op whose `before` is no longer what the part holds, or whose item was deleted */
 	| "Changed"
 	/** not an op this body can take: an item that is not there, one shown added again, a kind changed */
 	| "Refused"
@@ -139,6 +140,12 @@ export const apply = (body: Body, op: Op): Result => {
 	}
 	const was = partOf(item, op.slot)
 	if (op.strict === true && was !== op.before) {
+		return { body, outcome: "Changed" }
+	}
+	// words written strictly into an item someone deleted would be kept in a hidden item while the
+	// writer believed them saved: that is a clash, and the writer keeps them. Taking back the
+	// deletion itself is a strict op on `deleted`, and goes through.
+	if (op.strict === true && item.deleted !== "" && op.slot !== "deleted") {
 		return { body, outcome: "Changed" }
 	}
 	const changed: Item = { ...item, [op.slot]: op.after }
