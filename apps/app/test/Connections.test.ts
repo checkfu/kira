@@ -115,6 +115,21 @@ describe("the connections screen", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says before connecting where a key goes and that it is never shown again", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page
+				.expect(
+					Locator.text("kept on the agent service, sent to that address alone", { exact: false }),
+				)
+				.toExist()
+			yield* page.expect(Locator.text("never shown again", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("connects a server to one of the person's bots, to be checked", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
