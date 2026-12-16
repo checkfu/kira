@@ -962,6 +962,26 @@ describe("a new automation", () => {
 		})
 	})
 
+	// KIR-671: what starts it is found by typing, across the apps and their events
+	it("finds what starts it by typing, and sets the app and event at once", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Find what starts it" }))
+			yield* page.type(HtmlLocator.label("Find what starts it…"), "past its sla")
+			yield* page.click(HtmlLocator.role("menuitem", { name: /An issue is past its SLA/u }))
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [made] = board.automations.list()
+		const trigger = board.automations.version(made?.id ?? "", 1)?.definition.trigger
+		assert.deepStrictEqual(trigger?.kind === "event" && [trigger.on, trigger.when], [
+			"issue",
+			{ kind: "happens", event: "sla_breached" },
+		])
+	})
+
 	// KIR-671: the step list is searched by what a step does, across every app, not walked app by app
 	it("finds a step by typing what it does, across the apps", async () => {
 		const { layer } = world((made) => {

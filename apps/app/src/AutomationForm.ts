@@ -5,7 +5,7 @@ import { pickInChat } from "./AutomationChatPick.ts"
 import { conditionsWithTable, pickTable, tableApart } from "./AutomationRowPick.ts"
 import { conditionWith, newCondition, waitsFor } from "./AutomationConditionForm.ts"
 import { startedWords, subjectWords } from "@kira/board/FieldWords"
-import { isWaiting, pickApp, pickEvent, whenOf } from "./AutomationEventPick.ts"
+import { isWaiting, pickApp, pickEvent, startsPicked, whenOf } from "./AutomationEventPick.ts"
 import { FormWaited, formWaited, WAITED_WRONG, waitedMinutes } from "./AutomationWaited.ts"
 import { EVENT_BESIDES, EventOn } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
@@ -1126,6 +1126,14 @@ export const FormEdit = Schema.Union([
 		/** with a turn to a schedule: the person's own time zone, for one that names none of theirs yet */
 		zone: Schema.optional(Schema.String),
 	}),
+	/**
+	 * What starts it, picked from one list of everything that can: a kind of start, or an event of an
+	 * app (see `startsPicked`). The same as setting the kind, then the app, then the event.
+	 */
+	Schema.TaggedStruct("PickStarts", {
+		value: Schema.String,
+		zone: Schema.optional(Schema.String),
+	}),
 	/** how long a bot's ask goes unanswered before it starts */
 	Schema.TaggedStruct("SetWaited", { waited: FormWaited }),
 	/** the date it waits for: which one, how long from it, on which side, at what time */
@@ -1305,6 +1313,24 @@ const setStep = (step: FormStep, field: (typeof STEP_FIELDS)[number], value: str
 		default:
 			return { ...step, [field]: value }
 	}
+}
+
+// a schedule first picked runs on its person's clock. SEEN: it started on UTC, so "every weekday
+// at 9:00" was not their 9:00, and nothing on a first look said so
+const triggerSet = (
+	trigger: FormTrigger,
+	field: (typeof TRIGGER_FIELDS)[number],
+	value: string,
+	zone: string | undefined,
+): FormTrigger => {
+	const next = setTrigger(trigger, field, value)
+	const theirs =
+		field === "kind" &&
+		(value === "schedule" || value === "date") &&
+		trigger.kind !== value &&
+		zone !== undefined &&
+		next.timezone === BLANK_TRIGGER.timezone
+	return theirs ? { ...next, timezone: zone } : next
 }
 
 const setTrigger = (
@@ -1563,17 +1589,26 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 
 const applied = (form: Form, edit: FormEdit): Form => {
 	switch (edit._tag) {
-		case "SetTrigger": {
-			const trigger = setTrigger(form.trigger, edit.field, edit.value)
-			// a schedule first picked runs on its person's clock. SEEN: it started on UTC, so "every
-			// weekday at 9:00" was not their 9:00, and nothing on a first look said so
-			const theirs =
-				edit.field === "kind" &&
-				(edit.value === "schedule" || edit.value === "date") &&
-				form.trigger.kind !== edit.value &&
-				edit.zone !== undefined &&
-				trigger.timezone === BLANK_TRIGGER.timezone
-			return { ...form, trigger: theirs ? { ...trigger, timezone: edit.zone } : trigger }
+		case "SetTrigger":
+			return {
+				...form,
+				trigger: triggerSet(form.trigger, edit.field, edit.value, edit.zone),
+			}
+		case "PickStarts": {
+			const picked = startsPicked(edit.value)
+			if (picked === undefined) {
+				return form
+			}
+			return {
+				...form,
+				trigger:
+					picked._tag === "Kind"
+						? triggerSet(form.trigger, "kind", picked.kind, edit.zone)
+						: pickEvent(
+								pickApp(triggerSet(form.trigger, "kind", "event", edit.zone), picked.app),
+								picked.event,
+							),
+			}
 		}
 		case "SetDate":
 			return {
