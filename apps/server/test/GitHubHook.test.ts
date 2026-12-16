@@ -1,3 +1,4 @@
+import { EVENT_CATALOG } from "@kira/board/AutomationEvents"
 import { makeBoard } from "@kira/board/Board"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
@@ -443,6 +444,52 @@ describe("the code host's webhook", () => {
 				assert.strictEqual(board.pullRequests.fixing("i1")[0]?.checks?.state, "failing")
 				// signed, but not a check run
 				assert.strictEqual((yield* pullRequest("{}", "c2", "check_run")).status, 400)
+			}),
+	)
+
+	// "When a pull request's check fails, post in #eng": the delivery is what starts it, once, and from
+	// outside: anyone the code host lets write there can cause it
+	it.effect(
+		"starts an automation once for a pull request's check that fails, however often it is delivered",
+		() =>
+			Effect.gen(function* () {
+				const { board, pullRequest } = setUp()
+				const bot = `agent_${"c".repeat(32)}`
+				board.bots.connect(bot, "Claude", person(ADA, 4))
+				const event = EVENT_CATALOG.find((each) => each.id === "pull_request.check_failed")
+				assert.isDefined(event)
+				board.automations.create({ id: "a1", title: "Tell #eng" }, person(ADA, 5), "a1")
+				const saved = board.automations.saveDraft(
+					"a1",
+					0,
+					{
+						trigger: {
+							kind: "event",
+							on: event?.on ?? "",
+							when: event?.when ?? "",
+							conditions: [...(event?.implied ?? [])],
+						},
+						start: "post",
+						steps: { post: { kind: "agent", prompt: "Say so in #eng.", next: null } },
+						bot,
+						budget: 25,
+					},
+					person(ADA, 6),
+					"d1",
+				)
+				assert.deepStrictEqual(saved.problems, [])
+				board.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, 7), "on")
+				board.automations.sent("a1", "aut_1", board.automations.work().send[0]?.digest ?? "")
+				yield* pullRequest(delivery())
+				// passing starts nothing
+				yield* pullRequest(checkRun("success"), "ok", "check_run")
+				assert.strictEqual(board.automations.runs("a1").length, 0)
+				// failing starts one run, marked outside; the same delivery sent again, and the same failure again, none
+				yield* pullRequest(checkRun("failure"), "bad", "check_run")
+				yield* pullRequest(checkRun("failure"), "bad", "check_run")
+				yield* pullRequest(checkRun("failure"), "bad-again", "check_run")
+				assert.strictEqual(board.automations.runs("a1").length, 1)
+				assert.strictEqual(board.automations.runs("a1")[0]?.outside, true)
 			}),
 	)
 
