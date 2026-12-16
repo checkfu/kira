@@ -3,6 +3,8 @@ import { EVENT_RECORDS } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
 import * as stylex from "@stylexjs/stylex"
 import type { RunsAsChoice } from "./RunsAs.ts"
+import { Option, Schema } from "effect"
+import { toolFieldsOf, toolInputText, unfilledOf } from "./AutomationToolForms.ts"
 import { Command } from "effect/ui"
 import type { NewSecret } from "@kira/board/SecretRefs"
 import type { View } from "effect/ui"
@@ -231,6 +233,12 @@ interface BuilderOptions<M> {
 	readonly automations: ReadonlyArray<Pickable>
 	/** the person's secrets, for a web request's headers */
 	readonly secrets: ReadonlyArray<NewSecret>
+	/** the workspace's connections a tool step may call, each with the actions it was confirmed to have */
+	readonly connections: ReadonlyArray<{
+		readonly id: string
+		readonly server: string
+		readonly tools: ReadonlyArray<{ readonly name: string }>
+	}>
 	/** the step a problem is at, to say it there */
 	readonly problem: { readonly step: string | null; readonly why: string } | null
 	/** the steps a version of this draft comes to on the host, with the ones Kira adds; null while it can't be written */
@@ -1155,31 +1163,7 @@ const stepFields = <M>(
 						),
 			]
 		case "tool":
-			return [
-				h.div.attrs(sx(styles.row)).children(
-					h.label.attrs(sx(kit.label, styles.grow)).children(
-						"Connected app",
-						Input(h)
-							.attrs({ placeholder: "filled in at run time" })
-							.value(step.connection)
-							.on("input", ({ value }) => set("connection", value)),
-					),
-					h.label.attrs(sx(kit.label, styles.grow)).children(
-						"Tool",
-						Input(h)
-							.attrs({ placeholder: "filled in at run time" })
-							.value(step.tool)
-							.on("input", ({ value }) => set("tool", value)),
-					),
-				),
-				h.label.attrs(sx(kit.label)).children(
-					"Input, as JSON",
-					Textarea(h, { style: styles.code })
-						.attrs({ spellcheck: "false" })
-						.value(step.input)
-						.on("input", ({ value }) => set("input", value)),
-				),
-			]
+			return toolStepFields(h, options_, step, at, within)
 		case "wait":
 			return waitFields(h, options_, step, at, within)
 		case "end":
@@ -1319,6 +1303,171 @@ const link = <M>(
 			}),
 			!last && h.span.attrs({ "aria-hidden": "true", ...sx(flow.line, flow.short) }),
 		)
+
+/** The action a tool step says: an MCP tool of the connection, or an API operation. */
+type ToolAction =
+	| { readonly _tag: "Mcp"; readonly tool: string; readonly inputSchema: Schema.Json }
+	| { readonly _tag: "Api"; readonly operation: Schema.Json }
+
+/** A tool step's picked action, as the step keeps it; none when it doesn't read as one. */
+const actionPicked = (step: FormStep): ToolAction | undefined => {
+	if (step.action === undefined || step.action === "") {
+		return undefined
+	}
+	const held = Option.getOrUndefined(
+		Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))(step.action),
+	)
+	if (
+		held === undefined ||
+		typeof held !== "object" ||
+		held === null ||
+		(held as { readonly _tag?: unknown })._tag !== "Mcp" ||
+		typeof (held as { readonly tool?: unknown }).tool !== "string"
+	) {
+		return undefined
+	}
+	return held as ToolAction
+}
+
+/** What an action's fields start from: its input schema, or an API operation's own. */
+const actionSchemaOf = (picked: ToolAction): Schema.Json => {
+	if (picked._tag !== "Api") {
+		return typeof picked.inputSchema === "object" && picked.inputSchema !== null
+			? picked.inputSchema
+			: null
+	}
+	const said = picked.operation as { readonly input_schema?: unknown } | null
+	return said !== null && typeof said === "object" && said.input_schema !== undefined
+		? (said.input_schema as Schema.Json)
+		: null
+}
+
+/** A tool step: the connection and the action picked as one, then the action's own fields. */
+const toolStepFields = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+	step: FormStep,
+	at: number,
+	within?: Within,
+) => {
+	const pick = (connection: string, action: Schema.Json | null) =>
+		options_.edit({
+			_tag: "PickToolAction",
+			index: at,
+			...where(within),
+			connection,
+			action,
+		})
+	const fill = (path: string, value: string) =>
+		options_.edit({ _tag: "SetToolField", index: at, ...where(within), path, value })
+	const picked = actionPicked(step)
+	const connection = options_.connections.find((each) => each.id === step.connection)
+	const fields = picked === undefined ? [] : toolFieldsOf(actionSchemaOf(picked))
+	const missing = unfilledOf(step.input, fields)
+	return [
+		h.div.attrs(sx(styles.row)).children(
+			h.label.attrs(sx(kit.label, styles.grow)).children(
+				"Connected app",
+				Select(h, { style: styles.fit })
+					.attrs({ "aria-label": "Connected app" })
+					.on("change", ({ value }) => pick(value, null))
+					.children(
+						options(
+							h,
+							[
+								["", "None yet"] as const,
+								...options_.connections.map((each) => [each.id, each.server] as const),
+							],
+							step.connection,
+						),
+					),
+			),
+			connection !== undefined &&
+				h.label.attrs(sx(kit.label, styles.grow)).children(
+					"Action",
+					Select(h, { style: styles.fit })
+						.attrs({ "aria-label": "Action" })
+						.on("change", ({ value }) =>
+							value === ""
+								? pick(step.connection, null)
+								: pick(step.connection, { _tag: "Mcp", tool: value, inputSchema: {} }),
+						)
+						.children(
+							options(
+								h,
+								[
+									["", "Pick one"] as const,
+									...connection.tools.map((tool) => [tool.name, tool.name] as const),
+								],
+								picked !== undefined && picked._tag === "Mcp" ? picked.tool : "",
+							),
+						),
+				),
+		),
+		// the action's fields, said by its schema; one Kira doesn't hold a schema for keeps the
+		// input as it is written
+		fields.length > 0
+			? fields.map((field) => {
+					const id = `${step.id}:${field.path}`
+					const held = toolInputText(step.input, field) ?? ""
+					return h.div.attrs(sx(styles.row)).children(
+						h.label
+							.attrs({ htmlFor: id, ...sx(kit.label) })
+							.children(fieldWords(field.name) + (field.required ? " *" : "")),
+						field.kind._tag === "Choice" || field.kind._tag === "Yes"
+							? Select(h)
+									.attrs({ id })
+									.on("change", ({ value }) => fill(field.path, value))
+									.children(
+										options(
+											h,
+											[
+												["", field.required ? "Pick one" : "Not set"] as const,
+												...(field.kind._tag === "Yes"
+													? ([["yes", "Yes"], ["no", "No"]] as const)
+													: field.kind.options.map(
+															(each) => [each, fieldWords(each)] as const,
+														)),
+											],
+											held,
+										),
+									)
+							: field.kind._tag === "Long" || field.kind._tag === "Json"
+								? Textarea(h, field.kind._tag === "Json" ? { style: styles.code } : {})
+										.attrs({ id, spellcheck: "false" })
+										.value(held)
+										.on("input", ({ value }) => fill(field.path, value))
+								: Input(h)
+										.attrs({
+											id,
+											spellcheck: "false",
+											...(field.kind._tag === "Number" ? { inputmode: "numeric" } : {}),
+										})
+										.value(held)
+										.on("input", ({ value }) => fill(field.path, value)),
+					)
+				})
+			: h.label.attrs(sx(kit.label)).children(
+					"Input, as JSON",
+					Textarea(h, { style: styles.code })
+						.attrs({ spellcheck: "false" })
+						.value(step.input)
+						.on("input", ({ value }) =>
+							options_.edit({
+								_tag: "SetStep",
+								index: at,
+								...where(within),
+								field: "input",
+								value,
+							}),
+						),
+				),
+		missing.length > 0 &&
+			h.p
+				.attrs(sx(styles.note))
+				.children(`Still to fill in: ${missing.map(fieldWords).join(", ")}.`),
+	]
+}
 
 /** An action in Kira, in a line of words: what it does and what it is about. */
 const actSummary = (step: FormStep): string => {
