@@ -1,4 +1,3 @@
-import { person } from "@kira/board/Values"
 import { assert, describe, it } from "vitest"
 import { inboxItems, rowOf } from "../src/InboxRows.ts"
 import type { InboxNotice } from "@kira/board/Notices"
@@ -20,7 +19,7 @@ const notice = (over: Partial<InboxNotice>): InboxNotice => ({
 	count: 1,
 	by: "ada@example.com",
 	via: null,
-	at: 1_000,
+	at: 1000,
 	excerpt: null,
 	message: null,
 	path: null,
@@ -52,9 +51,9 @@ const row = (over: {
 describe("the rows the inbox holds", () => {
 	it("come in one array, oldest first, whatever kind each is", () => {
 		const items = inboxItems({
-			notices: [notice({ id: 2, at: 3_000, subject: "u" }), notice({ id: 1, at: 2_000 })],
+			notices: [notice({ id: 2, at: 3000, subject: "u" }), notice({ id: 1, at: 2_000 })],
 			waiting: [],
-			asks: [row({ id: "bot-ask:c1", at: new Date(1_500).toISOString() })],
+			asks: [row({ id: "bot-ask:c1", at: new Date(1500).toISOString() })],
 			me: "bea@example.com",
 			actors: [],
 			prefix: "KIR",
@@ -68,36 +67,35 @@ describe("the rows the inbox holds", () => {
 	})
 
 	it("hold only the held approvals that wait on this person's yes", () => {
-		const approvals = (id: string, who: string, askedAt: number): Approval =>
-			({
-				id,
-				bot: `agent_${"b".repeat(32)}`,
-				for: who,
-				client: null,
-				day: "2026-12-16",
-				command: "IssueArchive",
-				why: "It archives an issue.",
-				shown: "IssueArchive\nissue: KIR-1",
-				askedIn: null,
-				state: "asked",
-				askedAt,
-				answeredBy: null,
-				answeredAt: null,
-				result: null,
-			}) as Approval
+		const approvals = (id: string, who: string, askedAt: number): Approval => ({
+			id,
+			bot: `agent_${"b".repeat(32)}`,
+			for: who,
+			client: null,
+			day: "2026-12-16",
+			command: "IssueArchive",
+			why: "It archives an issue.",
+			shown: "IssueArchive\nissue: KIR-1",
+			askedIn: null,
+			state: "asked",
+			askedAt,
+			answeredBy: null,
+			answeredAt: null,
+			result: null,
+		})
 		const items = inboxItems({
 			notices: [],
 			waiting: [
 				{
 					id: "g1",
 					approvals: [
-						approvals("a1", "bea@example.com", 5_000),
-						approvals("a2", "ada@example.com", 5_100),
+						approvals("a1", "bea@example.com", 5000),
+						approvals("a2", "ada@example.com", 5100),
 					],
 				},
 				{
 					id: "g2",
-					approvals: [approvals("a3", "ada@example.com", 6_000)],
+					approvals: [approvals("a3", "ada@example.com", 6000)],
 				},
 			] as Parameters<typeof inboxItems>[0]["waiting"],
 			asks: [],
