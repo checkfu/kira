@@ -164,6 +164,7 @@ const styles = stylex.create({
 		alignItems: "center",
 		gap: space.xs,
 		flexShrink: 0,
+		minBlockSize: { default: null, "@media (pointer: coarse)": density.control },
 		fontSize: font.sm,
 		color: color.muted,
 		textDecoration: { default: "none", ":hover": "underline" },
@@ -172,6 +173,7 @@ const styles = stylex.create({
 	title: {
 		flexGrow: 1,
 		minWidth: 0,
+		minBlockSize: { default: null, "@media (pointer: coarse)": density.control },
 		fontSize: font.sm,
 		fontWeight: 500,
 		textOverflow: "ellipsis",

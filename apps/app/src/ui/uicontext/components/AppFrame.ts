@@ -127,6 +127,9 @@ export const frame = stylex.create({
 		// a finger gets the bar's height to tap
 		display: { default: null, "@media (pointer: coarse)": "inline-block" },
 		lineHeight: { default: null, "@media (pointer: coarse)": density.control },
+		// and as much to the side: padded out and drawn back by the same, so nothing moves
+		paddingInline: { default: null, "@media (pointer: coarse)": 10 },
+		marginInline: { default: null, "@media (pointer: coarse)": -10 },
 	},
 	// one crumb and its separator, on one line; only the current page's label shrinks
 	crumb: {
