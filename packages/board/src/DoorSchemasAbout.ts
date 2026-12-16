@@ -74,4 +74,4 @@ export interface RunsAsLine {
 
 /** What whoami's bots says of what an automation runs as, and AutomationSaveDraft's bot points to. */
 export const ABOUT_RUNS_AS =
-	"The bots of the person you act for that an automation may run as (AutomationSaveDraft's definition.bot): bots that live in Kira first. inKira: it lives in Kira, so an agent step run as it can act in Kira. An app connected from outside Kira doesn't run an automation's steps itself: they run as Kira's own agent, which can't act in Kira. runs: it can run one now (connected, not paused, may change things, and made on the host)."
+	"An automation runs as the person who turns it on; only an agent step names a bot, and that bot must be its owner's. These are the bots of the person you act for that an agent step may name (AutomationSaveDraft's definition.bot, or a step's own bot): bots that live in Kira first. inKira: it lives in Kira, so an agent step run as it can act in Kira. An app connected from outside Kira doesn't run an automation's steps itself: they run as Kira's own agent, which can't act in Kira. runs: it can run one now (connected, not paused, may change things, and made on the host)."

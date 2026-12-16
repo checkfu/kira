@@ -594,7 +594,10 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 			1,
 			{
 				...DAILY,
-				steps: { ...DAILY.steps, summarize: { ...DAILY.steps.summarize, bot: MIA } },
+				steps: {
+					...DAILY.steps,
+					summarize: { kind: "agent", prompt: "Summarize yesterday's issues.", bot: MIA, next: "post" },
+				},
 			},
 			person(CARA, 22),
 			"cv2",
