@@ -26,11 +26,12 @@ import { pickerEmpty, pickerIcon, pickerTrigger } from "./PropertyPickers.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { cleared, failed, IDLE, isSaving, restored, SAVING, SaveField, whyOf } from "./Save.ts"
 import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { Sheet } from "./ui/uicontext/components/Sheet.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
-import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // A project's cloud environment, set in its page: what each session's machine has installed and how
 // it may reach out. Saving asks Kira's server, which makes the agent service's environment first and
@@ -135,8 +136,8 @@ export const ProjectCloud = Html.component({
 	model: Schema.Struct({
 		open: Schema.Boolean,
 		draft: Draft,
-		saving: Schema.Boolean,
-		error: Schema.NullOr(Schema.String),
+		/** the change on its way, and why one was refused */
+		save: SaveField,
 	}),
 	message: CloudMessage,
 	// whether the agent service sets what the form asks of a machine
@@ -146,14 +147,14 @@ export const ProjectCloud = Html.component({
 		models: { query: CodeModels, args: () => ({}) },
 	},
 	// a request that was out is not asked again by Back or a reload: nothing is on its way
-	restore: (model) => ({ ...model, saving: false }),
+	restore: (model) => ({ ...model, save: restored(model.save) }),
 }).make({
-	init: () => ({ open: false, draft: NO_DRAFT, saving: false, error: null }),
+	init: () => ({ open: false, draft: NO_DRAFT, save: IDLE }),
 	update: ($, message) => {
 		const draft = (change: Partial<CloudDraft>) =>
-			$.evolve({ draft: (now) => ({ ...now, ...change }), error: null })
+			$.evolve({ draft: (now) => ({ ...now, ...change }), save: cleared })
 		const save = (cloud: CloudEnvironment | null) =>
-			$.evolve({ saving: true, error: null }).run(
+			$.evolve({ save: SAVING }).run(
 				SaveCloud.make({ id: $.props.id, cloud, was: $.props.stored }).pipe(
 					Command.match({
 						onSuccess: () => CloudMessage.Settled({ error: null }),
@@ -165,13 +166,12 @@ export const ProjectCloud = Html.component({
 			// opened, the form shows what is stored; one that can't be read shows the empty form, and says so
 			ChangedOpen: ({ open }) => {
 				if (!open) {
-					return $.evolve({ open: false, error: null })
+					return $.evolve({ open: false, save: cleared })
 				}
 				const read = cloudOf($.props.stored)
 				return $.evolve({
 					open: true,
-					saving: false,
-					error: null,
+					save: IDLE,
 					draft: read._tag === "Set" ? draftOf(read.stored.cloud) : NO_DRAFT,
 				})
 			},
@@ -180,17 +180,15 @@ export const ProjectCloud = Html.component({
 			PickedNetwork: ({ network }) => draft({ network }),
 			ToggledBrowser: ({ on }) => draft({ browser: on }),
 			ClickedSave: () => {
-				if ($.model.saving) {
+				if (isSaving($.model.save)) {
 					return $.model
 				}
 				const made = cloudFrom($.model.draft)
-				return made._tag === "Invalid" ? $.evolve({ error: made.why }) : save(made.cloud)
+				return made._tag === "Invalid" ? $.evolve({ save: failed(made.why) }) : save(made.cloud)
 			},
-			ClickedRemove: () => ($.model.saving ? $.model : save(null)),
+			ClickedRemove: () => (isSaving($.model.save) ? $.model : save(null)),
 			Settled: ({ error }) =>
-				error === null
-					? $.evolve({ saving: false, open: false, error: null })
-					: $.evolve({ saving: false, error }),
+				error === null ? $.evolve({ save: IDLE, open: false }) : $.evolve({ save: failed(error) }),
 		})
 	},
 	view: (h, model) => {
@@ -199,7 +197,8 @@ export const ProjectCloud = Html.component({
 		const sized = Option.getOrUndefined(AsyncResult.value(h.queries.host))?.machines !== false
 		// an agent service that did not answer is there: only one that is not set up is none
 		const noHost = AsyncResult.isSuccess(h.queries.models) && h.queries.models.value.length === 0
-		const locked = h.props.archived || model.saving
+		const locked = h.props.archived || isSaving(model.save)
+		const why = whyOf(model.save)
 		const area = (
 			label: string,
 			field: "apt" | "npm" | "pip" | "hosts" | "setup",
@@ -335,7 +334,7 @@ export const ProjectCloud = Html.component({
 							}),
 							h.p.attrs(sx(styles.note)).children(BROWSER_NOTE),
 						],
-						model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+						why !== null && InlineNotice(h, { tone: "danger", text: why }),
 					),
 				],
 				footer: [
@@ -348,7 +347,7 @@ export const ProjectCloud = Html.component({
 						.attrs({ "aria-disabled": locked ? "true" : "false" })
 						.on("click", CloudMessage.ClickedSave())
 						.children(
-							model.saving ? "Saving…" : read._tag === "Unreadable" ? "Replace it" : "Save",
+							isSaving(model.save) ? "Saving…" : read._tag === "Unreadable" ? "Replace it" : "Save",
 						),
 				],
 			}),

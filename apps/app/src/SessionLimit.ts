@@ -6,6 +6,7 @@ import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { SendCode } from "./CodeRun.ts"
 import { EditCode, settledAs } from "./Kira.ts"
+import { cleared, failed, IDLE, isSaving, restored, SAVING, SaveField, whyOf } from "./Save.ts"
 import { LIMIT_LABEL, LIMIT_NOTE, limitFrom, limitText, limitWords } from "./SpendWords.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
@@ -73,8 +74,7 @@ export const SessionLimit = Html.component({
 	model: Schema.Struct({
 		/** what is in the field; null before anything is typed */
 		typed: Schema.NullOr(Schema.String),
-		saving: Schema.Boolean,
-		error: Schema.NullOr(Schema.String),
+		save: SaveField,
 	}),
 	message: SessionLimitMessage,
 	events: SessionLimitEvents,
@@ -87,27 +87,27 @@ export const SessionLimit = Html.component({
 		},
 	},
 	// a request that was out is not asked again by Back or a reload: nothing is on its way
-	restore: (model) => ({ ...model, saving: false }),
+	restore: (model) => ({ ...model, save: restored(model.save) }),
 }).make({
-	init: () => ({ typed: null, saving: false, error: null }),
+	init: () => ({ typed: null, save: IDLE }),
 	update: ($, message) => {
 		const { limit, id, stop } = $.props
 		const set = (to: number | null, on: boolean) =>
-			$.evolve({ saving: true, error: null }).run(
+			$.evolve({ save: SAVING }).run(
 				EditCode.make({ id, field: "spend_limit", was: limit, to }).pipe(
 					settledAs((reason) => SessionLimitMessage.Saved({ reason, on })),
 				),
 			)
 		return SessionLimitMessage.match(message, {
-			Typed: ({ text }) => $.evolve({ typed: text, error: null }),
+			Typed: ({ text }) => $.evolve({ typed: text, save: cleared }),
 			Submitted: ({ on }) => {
-				if ($.model.saving) {
+				if (isSaving($.model.save)) {
 					return $.model
 				}
 				const read = limitFrom($.model.typed ?? limitText(on ? raised(limit) : limit))
 				switch (read._tag) {
 					case "Refused": {
-						return $.evolve({ error: read.why })
+						return $.evolve({ save: failed(read.why) })
 					}
 					case "None": {
 						return set(null, on)
@@ -116,20 +116,22 @@ export const SessionLimit = Html.component({
 						// raised to no more than it was, it would stop again before doing anything
 						return on && stop !== null && !letsGoOn(stop, $.props.sent, read.micros)
 							? $.evolve({
-									error: `To carry on, the limit has to be more than ${limitWords($.props.sent ?? 0)}.`,
+									save: failed(
+										`To carry on, the limit has to be more than ${limitWords($.props.sent ?? 0)}.`,
+									),
 								})
 							: set(read.micros, on)
 					}
 				}
 			},
-			ClickedRemove: ({ on }) => ($.model.saving ? $.model : set(null, on)),
-			ClickedCancel: () => $.evolve({ typed: null, error: null }).emit(SessionLimitEvents.Closed()),
+			ClickedRemove: ({ on }) => (isSaving($.model.save) ? $.model : set(null, on)),
+			ClickedCancel: () => $.evolve({ typed: null, save: IDLE }).emit(SessionLimitEvents.Closed()),
 			Saved: ({ reason, on }) => {
 				if (reason !== null) {
-					return $.evolve({ saving: false, error: reason })
+					return $.evolve({ save: failed(reason) })
 				}
 				const waits = AsyncResult.isSuccess($.queries.waiting) && $.queries.waiting.value.length > 0
-				const done = $.evolve({ saving: false, typed: null, error: null })
+				const done = $.evolve({ save: IDLE, typed: null })
 				return on && !waits
 					? done.run(
 							SendCode.make({ id, text: CARRY_ON }).pipe(
@@ -144,13 +146,15 @@ export const SessionLimit = Html.component({
 			WentOn: ({ error }) =>
 				error === null
 					? $.set($.model).emit(SessionLimitEvents.Sent())
-					: $.evolve({ error: `The limit is set, but it was not told to carry on: ${error}` }),
+					: $.evolve({
+							save: failed(`The limit is set, but it was not told to carry on: ${error}`),
+						}),
 		})
 	},
 	view: (h, model) => {
 		const { limit, sent, stop, mine, person, open } = h.props
-		const wrong =
-			model.error === null ? null : InlineNotice(h, { tone: "danger", text: model.error })
+		const why = whyOf(model.save)
+		const wrong = why === null ? null : InlineNotice(h, { tone: "danger", text: why })
 		const field = (value: string) =>
 			h.label.attrs(sx(styles.label)).children(
 				LIMIT_LABEL,
@@ -171,11 +175,11 @@ export const SessionLimit = Html.component({
 							note,
 							h.div.attrs(sx(styles.row)).children(
 								Button(h, { size: "sm", tone: "accent", type: "submit" })
-									.disabled(model.saving)
+									.disabled(isSaving(model.save))
 									.children("Save"),
 								limit !== null &&
 									Button(h, { size: "sm", emphasis: "ghost" })
-										.disabled(model.saving)
+										.disabled(isSaving(model.save))
 										.on("click", SessionLimitMessage.ClickedRemove({ on: false }))
 										.children("Remove the limit"),
 								Button(h, { size: "sm", emphasis: "ghost" })
@@ -219,7 +223,7 @@ export const SessionLimit = Html.component({
 					h.div.attrs(sx(styles.row)).children(
 						stop === "reached" &&
 							Button(h, { size: "sm", tone: "accent", type: "submit" })
-								.disabled(model.saving)
+								.disabled(isSaving(model.save))
 								.children("Raise the limit and carry on"),
 						Button(h, {
 							size: "sm",
@@ -227,7 +231,7 @@ export const SessionLimit = Html.component({
 								? { emphasis: "ghost" as const }
 								: { tone: "accent" as const }),
 						})
-							.disabled(model.saving)
+							.disabled(isSaving(model.save))
 							.on("click", SessionLimitMessage.ClickedRemove({ on: true }))
 							.children("Remove the limit and carry on"),
 					),
