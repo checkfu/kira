@@ -4208,7 +4208,7 @@ describe("a design file's page", () => {
 					home: { parent: "card" },
 					place: "j",
 					content: "Under it",
-					styles: { color: "red" },
+					styles: { color: "red", width: "50px" },
 				},
 			],
 			person(BEA, 30),
@@ -4225,6 +4225,10 @@ describe("a design file's page", () => {
 			yield* page.expect(size).toHaveValue("")
 			yield* page.expect(size).toHaveAttribute("placeholder", "Mixed")
 			yield* page.expect(HtmlLocator.label("Color")).toHaveValue("red")
+			// a size one holds and the other does not says so too, as the field for it
+			yield* page
+				.expect(HtmlLocator.role("textbox", { name: "Width" }))
+				.toHaveAttribute("placeholder", "Mixed")
 			yield* page.change(size, "32px")
 			yield* page.expect(size).toHaveValue("32")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
