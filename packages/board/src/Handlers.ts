@@ -742,7 +742,7 @@ export const handlers = (
 			),
 		ApprovalAnswer: ({ id, yes }) => acting((actor) => door.answer(id, yes, actor)),
 		Sessions: ({ take }) => acting(() => board.sessions.list(take)),
-		SessionChanges: ({ bot, day }) => acting(() => board.sessions.changes(bot, day)),
+		SessionChanges: ({ bot, day }) => acting((actor) => board.sessions.changes(bot, day, actor)),
 		BotTimeline: ({ asked }) => acting((actor) => board.timeline.of(asked, actor)),
 		SessionUndo: ({ bot, day, key }) =>
 			acting((actor) => board.sessions.undo(bot, day, actor, key)),

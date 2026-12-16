@@ -227,11 +227,6 @@ export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyA
 
 /** The channels ?1 may not read: direct conversations they are not in (the rule). */
 const HIDDEN_CHANNELS = `(SELECT id FROM channels WHERE NOT ${readable.channel("channels", "?1")})`
-/**
- * A bot's old memory doc is its person's: a backup of someone else's leaves it, its versions and its
- * lines of history out. True for a doc that is no one's memory, or the backup's own person's.
- */
-const OTHERS_MEMORY = `({id} NOT IN (SELECT id FROM docs WHERE memory_of IS NOT NULL AND memory_of NOT IN (SELECT id FROM bots WHERE owner = ?1)))`
 /** What was said in them. */
 const HIDDEN_MESSAGES = `(SELECT id FROM messages WHERE home_type = 'channel' AND home IN ${HIDDEN_CHANNELS})`
 
@@ -280,9 +275,9 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	bot_groups: "person = ?1",
 	bot_group_members: "grp IN (SELECT id FROM bot_groups WHERE person = ?1)",
 	bot_group_turns: "grp IN (SELECT id FROM bot_groups WHERE person = ?1)",
-	docs: OTHERS_MEMORY.replaceAll("{id}", "docs.id"),
-	doc_versions: OTHERS_MEMORY.replaceAll("{id}", "doc_versions.doc"),
-	changes: `${readable.change("changes", "?1")} AND NOT (changes.type = 'doc' AND ${OTHERS_MEMORY.replaceAll("{id}", "changes.record")} IS NOT TRUE) AND NOT (changes.type = 'skill' AND EXISTS (SELECT 1 FROM skills WHERE skills.id = changes.record AND NOT ${SKILL_SEEN_BY("?1")}))`,
+	docs: readable.memoryDoc("docs.id", "?1"),
+	doc_versions: readable.memoryDoc("doc_versions.doc", "?1"),
+	changes: `${readable.change("changes", "?1")} AND NOT (changes.type = 'doc' AND ${readable.memoryDoc("changes.record", "?1")} IS NOT TRUE) AND NOT (changes.type = 'skill' AND EXISTS (SELECT 1 FROM skills WHERE skills.id = changes.record AND NOT ${SKILL_SEEN_BY("?1")}))`,
 	// comments on what is on a person's machine are theirs
 	code_comments: readable.comment("code_comments", "?1"),
 	// which files someone looked at is their own
