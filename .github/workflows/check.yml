@@ -15,7 +15,7 @@ on:
 # made meanwhile waits for it: a string of merges costs one run after another, and each one answers
 # (cancelled by every merge, none did). Elsewhere a newer push cancels the older run. A commit meant
 # for a deploy is pushed as candidate/<name>: its run is its own, with every part. Work on its way to
-# a merge is pushed as try/<name>: lint and the type checks alone, the parts too heavy for a laptop.
+# a merge is pushed as try/<name>: lint, the type checks, and the tests its change can reach (below).
 concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -25,7 +25,9 @@ permissions:
 
 jobs:
   # Each part on a machine of its own, so one run names every failure and is as long as its
-  # slowest part. Lint and the type check each take most of a machine's memory: lint on the
+  # slowest part. A try/ branch also runs the tests its change reaches, so a pull request cannot
+  # break a test it did not touch: the app's in three shares, the rest in one (tools/changed-tests.sh).
+  # Lint and the type check each take most of a machine's memory: lint on the
   # machine of the others was shut down part way, and took the parts after it along.
   check:
     name: ${{ matrix.part }}
@@ -36,10 +38,13 @@ jobs:
       matrix:
         part: >-
           ${{ fromJSON(startsWith(github.ref, 'refs/heads/try/')
-          && '["lint", "typecheck", "typecheck app"]'
+          && '["lint", "typecheck", "typecheck app", "changed app 1/3", "changed app 2/3", "changed app 3/3", "changed rest"]'
           || '["format", "lint", "typecheck", "typecheck app", "test app", "test the rest"]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # the tests a change reaches are read against where it left main
+          fetch-depth: ${{ startsWith(matrix.part, 'changed') && 0 || 1 }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .node-version
@@ -47,6 +52,24 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+      - if: startsWith(matrix.part, 'changed app')
+        run: tools/changed-tests.sh apps/app "--shard=${MATRIX_PART#changed app }"
+        env:
+          MATRIX_PART: ${{ matrix.part }}
+      # herdr-core as in the full run: the connector's tests need it
+      - if: matrix.part == 'changed rest'
+        run: |
+          curl -fsSL https://releases.herdr.dev/core/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        env:
+          HC_VERSION: 0.1.23
+      - if: matrix.part == 'changed rest'
+        run: |
+          failed=0
+          for part in packages/board apps/server apps/door apps/connector; do
+            tools/changed-tests.sh "$part" || failed=1
+          done
+          exit "$failed"
       - if: matrix.part == 'format'
         run: bun run format:check
       # a branch on its way to a merge: the files it changes, whose lines are its own to mend
