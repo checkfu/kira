@@ -105,7 +105,7 @@ import { AppRoute, numberOfKey, projectTabOf } from "./routes.ts"
 import { RailMore } from "./RailMore.ts"
 import { ON_THE_BAR, SECTIONS } from "./Sections.ts"
 import type { Section } from "./Sections.ts"
-import type { InboxList, InboxOpen } from "./routes.ts"
+import type { InboxOpen } from "./routes.ts"
 
 /** The shell is narrow, below AppShell's NARROW (640px): a drawer and a bottom bar, as its own regions are. */
 const NARROW_SHELL = "@container shell (max-width: 639px)"
@@ -269,7 +269,6 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Settings: "home",
 	SettingsSection: "home",
 	Inbox: "inbox",
-	InboxFilter: "inbox",
 	InboxNotice: "inbox",
 	InboxApproval: "inbox",
 	Docs: "docs",
@@ -360,33 +359,19 @@ export const app = createApp({
 				return InboxPage(h, {
 					fallback: arriving(h),
 					key: "inbox",
-					props: { shows: "all", open: { _tag: "None" }, site },
-				})
-			case "InboxFilter":
-				return InboxPage(h, {
-					fallback: arriving(h),
-					key: "inbox",
-					props: { shows: route.params.filter, open: { _tag: "None" }, site },
+					props: { open: { _tag: "None" }, site },
 				})
 			case "InboxNotice":
 				return InboxPage(h, {
 					fallback: arriving(h),
 					key: "inbox",
-					props: {
-						shows: route.params.filter,
-						open: { _tag: "Notice", id: route.params.notice },
-						site,
-					},
+					props: { open: { _tag: "Notice", id: route.params.notice }, site },
 				})
 			case "InboxApproval":
 				return InboxPage(h, {
 					fallback: arriving(h),
 					key: "inbox",
-					props: {
-						shows: route.params.filter,
-						open: { _tag: "Approval", id: route.params.approval },
-						site,
-					},
+					props: { open: { _tag: "Approval", id: route.params.approval }, site },
 				})
 			case "Triage":
 				return IssuesPage(h, {
@@ -682,10 +667,6 @@ export const app = createApp({
 				: route._tag === "InboxApproval"
 					? { _tag: "Approval", id: route.params.approval }
 					: { _tag: "None" }
-		const shows: InboxList =
-			route._tag === "InboxFilter" || route._tag === "InboxNotice" || route._tag === "InboxApproval"
-				? route.params.filter
-				: "all"
 		/** The open section's sidebar: the shell's own for Home, Inbox and Bots, the section's for the rest. */
 		const sidebarOf = () => {
 			switch (section) {
@@ -782,7 +763,7 @@ export const app = createApp({
 						}),
 					]
 				case "inbox":
-					return [InboxSidebar(h, { key: "inbox-sidebar", props: { shows, open } })]
+					return [InboxSidebar(h, { key: "inbox-sidebar", props: { open } })]
 				case "home":
 					return [
 						sidebarHeading(h, label),

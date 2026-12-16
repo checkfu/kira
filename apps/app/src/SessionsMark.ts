@@ -5,7 +5,7 @@ import type { View } from "effect/ui"
 import { Html, HtmlHead } from "effect/ui/html"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { SHOWN, standingOf } from "./CodeRows.ts"
-import { CodeListed, NotifySettingsOf, PlaySessionSound } from "./Kira.ts"
+import { CodeListed } from "./Kira.ts"
 import type { WorkspaceStatus } from "./ui/uicontext/components/WorkspaceList.ts"
 
 // The browser's tab says how the reader's own coding sessions stand, whatever page is open: one
@@ -83,21 +83,12 @@ const MarkOwner = Html.component({
 	message: SessionsMarkMessage,
 	queries: {
 		sessions: { query: CodeListed, args: () => ({ filter: {}, take: LOOKED_AT }) },
-		notify: { query: NotifySettingsOf, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ heard: null }),
 	update: ($, message) =>
 		SessionsMarkMessage.match(message, {
-			Called: ({ calls }) => {
-				const { heard } = $.model
-				const next = $.evolve({ heard: calls })
-				const on = Option.getOrUndefined(AsyncResult.value($.queries.notify))?.sound === true
-				// what already called when the tab opened is not news
-				return on && heard !== null && calls.some((call) => !heard.includes(call))
-					? next.run(PlaySessionSound.make({}))
-					: next
-			},
+			Called: ({ calls }) => $.evolve({ heard: calls }),
 		}),
 	subscriptions: ($) => {
 		const sessions = Option.getOrUndefined(AsyncResult.value($.queries.sessions))?.entries

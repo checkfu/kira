@@ -4,11 +4,9 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { Avatar, GlyphView } from "./Glyph.ts"
-import { Button, buttonStyle } from "./Button.ts"
+import { buttonStyle } from "./Button.ts"
 import { iconPaths } from "./icons/paths.ts"
-import { Popover, PopoverTrigger } from "./Popover.ts"
 import { inboxRow, inboxVars } from "./inbox.stylex.ts"
-import { Menu } from "./Menu.ts"
 import { only } from "./Emit.ts"
 import { slot } from "./Slot.ts"
 import { RecordKey } from "./RecordMarks.ts"
@@ -16,26 +14,20 @@ import { sx, liveRegion } from "./Sx.ts"
 import { color, corner, density, font, motion, space, stroke, weight } from "./tokens.stylex.ts"
 import { timeText } from "./Activity.ts"
 import { formatTime, relativeTime } from "./domain/Time.ts"
-import { SegmentedControl } from "./SegmentedControl.ts"
 import {
 	actionOf,
 	canDone,
-	canRead,
 	InboxEvents,
 	InboxLogic,
 	InboxMessageFields,
-	InboxView,
 	inboxRows,
 	shownRows,
-	displayEntries,
 	focusedRow,
 	movedTo,
 	walksTo,
 	itemText,
 	MOVE_KEYS,
 	onwardFrom,
-	SnoozeChoice,
-	snoozed,
 } from "./Inbox.core.ts"
 import type { InboxItem, InboxModel, InboxProps } from "./Inbox.core.ts"
 
@@ -45,12 +37,8 @@ export {
 	InboxItem,
 	InboxModel,
 	InboxProps,
-	InboxOrder,
-	InboxView,
-	arrangeRows,
 	inboxRows,
 	shownRows,
-	SnoozeChoice,
 } from "./Inbox.core.ts"
 import { labels, localeOf, timeZoneOf } from "./Locale.ts"
 import { pageKeys } from "./PageKeys.ts"
@@ -60,23 +48,21 @@ const { t } = labels(inboxLabels)
 
 // K-INBOX: the things that changed or wait on the person, each linking to its object. Rows are
 // links (so opening one is a real navigation, middle-click included) in a list with one Tab stop:
-// arrows or j/k move, Enter opens, e marks done, u toggles read, s snoozes. Rows that need the person
-// (an approval, a question, a paused agent) stand out, so an agent waiting is never missed; a row
-// whose matter closed since says so and greys out. Snooze choices come from the app, which owns
-// time zones and working hours.
+// arrows or j/k move, Enter opens, e is Done, z undoes. Rows that need the person (an approval, a
+// question, a paused agent) stand out, so an agent waiting is never missed; a row whose matter
+// closed since says so and greys out; one that only its answer takes away has no Done, and e on it
+// says so where the app can.
 //
 // A row that waits on the person can carry its answers (`actions`: Allow, Deny, Answer), shown as
 // buttons on the row while it's open, so one list serves approvals across sessions: a click reports
 // `RequestedAction { item, action }` and the row's link opens the full card. An agent answers through
 // `ClickedItemAction`, consequential by default, naming the row it applies to.
 //
-// Which rows show and what each key asks for is ./Inbox.core.ts, shared with the terminal and native;
+// What each key asks for is ./Inbox.core.ts, shared with every host;
 // this file draws it in the browser and moves focus.
 
-/** The browser's own messages: the snooze popover, its arrow keys, and focus results. */
+/** The browser's own messages: focus results, and a page's main-list keys. */
 const InboxBrowserMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
-	ToggledSnooze: { item: Schema.String, open: Schema.Boolean },
-	PressedChoiceKey: { item: Schema.String, index: Schema.Number },
 	CompletedFocus: { found: Schema.Boolean },
 	/** a move key, or e or z for done and undo, pressed outside the list, on a page whose main list it is (`pageKeys`) */
 	PressedPageKey: { key: Schema.String },
@@ -85,8 +71,6 @@ const InboxBrowserMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 /** Every message the browser's inbox takes: the core's and its own. */
 export const InboxMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	...InboxMessageFields,
-	ToggledSnooze: { item: Schema.String, open: Schema.Boolean },
-	PressedChoiceKey: { item: Schema.String, index: Schema.Number },
 	CompletedFocus: { found: Schema.Boolean },
 	PressedPageKey: { key: Schema.String },
 })
@@ -99,7 +83,6 @@ const InboxAgent = Agent.contract({
 	label: (_model: InboxModel, props) => props.label,
 	snapshot: {
 		schema: Schema.Struct({
-			view: InboxView,
 			unread: Schema.Number,
 			needsYou: Schema.Number,
 			rows: Schema.Array(
@@ -113,14 +96,12 @@ const InboxAgent = Agent.contract({
 				}),
 			),
 			more: Schema.Number,
-			snoozeChoices: Schema.Array(SnoozeChoice),
 			undo: Schema.NullOr(Schema.String),
 		}),
 		from: (model, props) => {
-			const rows = shownRows(props, model)
-			const live = inboxRows(props.items, "all", props.now)
+			const rows = shownRows(props)
+			const live = inboxRows(props.items)
 			return {
-				view: model.view,
 				unread: live.filter((i) => !i.read).length,
 				needsYou: live.filter((i) => i.needsYou === true && i.closed === undefined).length,
 				rows: rows.slice(0, 15).map((i) => ({
@@ -132,14 +113,12 @@ const InboxAgent = Agent.contract({
 					actions: i.closed === undefined ? (i.actions ?? []).map((a) => a.id) : [],
 				})),
 				more: Math.max(0, rows.length - 15),
-				snoozeChoices: [...(props.snoozeChoices ?? [])],
 				undo: props.undo?.text ?? null,
 			}
 		},
 	},
 	choices: (_model, props) => props.items.map((i) => ({ value: i.id, label: itemText(i) })),
 	actions: {
-		PickedView: { description: "Show all, unread or snoozed rows" },
 		ClickedOpen: {
 			description: "Open a row's object",
 			check: (_model, props, message: { readonly item: string }) =>
@@ -147,25 +126,9 @@ const InboxAgent = Agent.contract({
 					? undefined
 					: `There's no row ${message.item}.`,
 		},
-		ClickedRead: {
-			description: "Mark a row read (true) or unread (false)",
-			enabled: (_model, props) => canRead(props),
-		},
 		ClickedDone: {
 			description: "Mark a row done: it leaves the inbox",
 			enabled: (_model, props) => canDone(props),
-		},
-		ClickedSnooze: {
-			description: "Snooze a row until one of snoozeChoices' until timestamps",
-			enabled: (_model, props) => (props.snoozeChoices ?? []).length > 0,
-			check: (_model, props, message: { readonly until: string }) =>
-				(props.snoozeChoices ?? []).some((c) => c.until === message.until)
-					? undefined
-					: "Pick one of snoozeChoices.",
-		},
-		ClickedMarkAllRead: {
-			description: "Mark every row read",
-			enabled: (_model, props) => canRead(props),
 		},
 		ClickedUndo: {
 			description: "Take back the last change, as the notice that offered it says",
@@ -608,7 +571,6 @@ const styles = stylex.create({
 })
 
 const Row = /* @__PURE__ */ Html.ref("Inbox.row", "a")
-const Choice = /* @__PURE__ */ Html.ref("Inbox.snoozeChoice", "button")
 const Empty = /* @__PURE__ */ Html.ref("Inbox.empty", "div")
 const MARKS = { person: "", agent: "✦", routine: "↻", integration: "⇄", system: "⚙" } as const
 const silent = () => Component.noop
@@ -626,8 +588,7 @@ const toolMark = <M>(h: Html.H<M>, path: string) =>
 		.children(h.path.attrs({ d: path }))
 
 // The core decides what changes; these run after it, on the Model it returned, and move the browser's
-// focus: to the row moved to, to the neighbour of a row that left (or the empty state), or into the
-// snooze choices.
+// focus: to the row moved to, or to the neighbour of a row that left (or the empty state).
 export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 	message: InboxBrowserMessage,
 }).make({
@@ -646,7 +607,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 	update: {
 		PressedKey: ($, { key }) => {
 			const { props, model } = $
-			const rows = shownRows(props, model)
+			const rows = shownRows(props)
 			if (key === "z" || rows.length === 0) {
 				return model
 			}
@@ -659,21 +620,8 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 						)
 					: model
 			}
-			// `free` in the core: such a row stays where it is, and so does focus
-			if (rows.find((r) => r.id === model.focus)?.fixed === true) {
-				return model
-			}
-			if (key === "e") {
-				return canDone(props) ? $.run(handOn($.model)) : model
-			}
-			if (key === "s") {
-				// every row under Snoozed is snoozed, so s woke it; elsewhere it opened the choices
-				if (model.view === "snoozed") {
-					return $.run(handOn($.model))
-				}
-				return model.snoozing !== null && (props.snoozeChoices ?? []).length > 0
-					? $.run(HtmlCommand.focus(Choice.at(`${model.snoozing}:0`), silent))
-					: model
+			if (key === "e" && canDone(props)) {
+				return $.run(handOn($.model))
 			}
 			return model
 		},
@@ -681,27 +629,11 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 			$.props.items.some((i) => i.id === item) && canDone($.props)
 				? $.run(handOn($.model))
 				: $.model,
-		ClickedSnooze: ($, { item, until }) =>
-			$.props.items.some((i) => i.id === item) &&
-			($.props.snoozeChoices ?? []).some((c) => c.until === until)
-				? $.run(handOn($.model))
-				: $.model,
-		ClickedUnsnooze: ($, { item }) =>
-			$.props.items.some((i) => i.id === item) ? $.run(handOn($.model)) : $.model,
-		ToggledSnooze: ($, { item, open }) =>
-			open
-				? $.evolve({ snoozing: item })
-				: $.model.snoozing === item
-					? // closed without a choice (Escape, a click outside): back to the row it came from
-						$.evolve({ snoozing: null }).run(HtmlCommand.focus(Row.at(item), silent))
-					: $.model,
-		PressedChoiceKey: ($, { item, index }) =>
-			$.run(HtmlCommand.focus(Choice.at(`${item}:${index}`), silent)),
 		CompletedFocus: ($) => $.model,
 		// the reader comes into the list at its current row, as if they had tabbed to it; with a row open
 		// beside the list, the key walks from that one: the next or the one before opens in its place
 		PressedPageKey: ($, { key }) => {
-			const rows = shownRows($.props, $.model)
+			const rows = shownRows($.props)
 			const open = rows.findIndex((r) => r.id === $.props.current)
 			// from the open row's own page: done with it, or take the last one back, as in the list
 			if (key === "z") {
@@ -711,11 +643,15 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 			}
 			if (key === "e") {
 				const row = rows[open]
-				if (row === undefined || row.fixed === true || !canDone($.props)) {
+				if (row === undefined || !canDone($.props)) {
 					return $.model
 				}
+				// a question has no Done: the app says so where it can
+				if (row.fixed === true) {
+					return $.emit(InboxEvents.RequestedExplain({ item: row.id }))
+				}
 				const onward = onwardFrom(rows, row.id)
-				return $.evolve({ focus: onward[0] ?? null, snoozing: null }).emit(
+				return $.evolve({ focus: onward[0] ?? null }).emit(
 					InboxEvents.RequestedDone({ item: row.id, onward }),
 				)
 			}
@@ -735,35 +671,13 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 	},
 	view: (h, model) => {
 		const props = h.props
-		const rows = shownRows(props, model)
-		const focusId = rows.some((r) => r.id === model.focus) ? model.focus : (rows[0]?.id ?? null)
-		const unread = inboxRows(props.items, "all", props.now).filter(
-			(i) => !i.read && i.fixed !== true,
-		).length
-		const snoozedCount = inboxRows(props.items, "snoozed", props.now).length
+		const rows = shownRows(props)
+		const focusId = focusedRow(rows, model.focus)
 		const compact = props.density === "compact"
 		const side = props.placement === "side"
 		const empty = props.loading !== true && rows.length === 0
-		// the views, as every list's small segmented row: Snoozed only where rows can be snoozed, or some already are
-		const views: ReadonlyArray<{
-			readonly view: InboxView
-			readonly label: string
-			readonly count: number
-		}> = [
-			{ view: "all", label: t(h, "inbox.all"), count: 0 },
-			{ view: "unread", label: t(h, "inbox.unread"), count: unread },
-			...((props.snoozeChoices ?? []).length > 0 || snoozedCount > 0 || model.view === "snoozed"
-				? [{ view: "snoozed" as const, label: t(h, "inbox.snoozed"), count: snoozedCount }]
-				: []),
-		]
 
 		const rowView = (item: InboxItem) => {
-			const popoverId = h.id("snooze", item.id)
-			const isSnoozed = snoozed(item, props.now)
-			const dot = h.span.attrs({
-				"aria-hidden": "true",
-				...sx(!item.read && styles.unread, side && styles.unreadSide),
-			})
 			// said once, shortly, as chat and an activity line say it; the whole date on hover
 			const time = h.time
 				.attrs({
@@ -773,24 +687,15 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 						{ locale: localeOf(h, props.locale), timeZone: timeZoneOf(h, props.timeZone) },
 						{ dateStyle: "medium", timeStyle: "short" },
 					),
-					...sx(styles.time, side && styles.timeSide, isSnoozed && styles.timeSnoozed),
+					...sx(styles.time, side && styles.timeSide),
 				})
 				.children(
-					isSnoozed && item.snoozedUntil !== undefined
-						? t(h, "inbox.untilTimetext", {
-								timeText: timeText(
-									item.snoozedUntil,
-									undefined,
-									localeOf(h, props.locale),
-									timeZoneOf(h, props.timeZone),
-								),
-							})
-						: relativeTime(
-								item.at,
-								props.now,
-								{ locale: localeOf(h, props.locale), timeZone: timeZoneOf(h, props.timeZone) },
-								"narrow",
-							),
+					relativeTime(
+						item.at,
+						props.now,
+						{ locale: localeOf(h, props.locale), timeZone: timeZoneOf(h, props.timeZone) },
+						"narrow",
+					),
 				)
 			return h.li
 				.key(item.id)
@@ -807,7 +712,6 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 					),
 				)
 				.children(
-					!side && dot,
 					h.span
 						.attrs({ "aria-hidden": "true", ...sx(styles.who) })
 						.children(
@@ -829,11 +733,10 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 									item.needsYou === true && item.closed === undefined
 										? t(h, "inbox.recordNeedsYou", { record })
 										: record
-								const label = t(h, "inbox.recordWhy", {
+								return t(h, "inbox.recordWhy", {
 									record: head,
 									why: item.closed ?? item.summary,
 								})
-								return item.read ? label : t(h, "inbox.recordUnread", { record: label })
 							})(item.prefix === undefined ? item.title : `${item.prefix} ${item.title}`),
 							...sx(styles.link, compact && styles.linkCompact),
 						})
@@ -841,7 +744,6 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 						.on("click", InboxMessage.ClickedOpen({ item: item.id }))
 						.children(
 							h.span.attrs(sx(styles.line)).children(
-								side && !item.read && dot,
 								item.actor !== undefined &&
 									item.glyph !== undefined &&
 									GlyphView(h, item.glyph, 14),
@@ -851,16 +753,12 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 								h.span
 									.attrs({
 										dir: "auto",
-										...sx(
-											styles.title,
-											(item.fixed === true || side) && styles.titleAsks,
-											!item.read && styles.titleUnread,
-										),
+										...sx(styles.title, (item.fixed === true || side) && styles.titleAsks),
 									})
 									.children(item.title),
 							),
 							" ",
-							h.span.attrs(sx(styles.line, isSnoozed && styles.lineWraps)).children(
+							h.span.attrs(sx(styles.line)).children(
 								item.needsYou === true &&
 									item.closed === undefined &&
 									h.span.attrs(sx(styles.needs)).children(t(h, "inbox.needsYou2")),
@@ -922,36 +820,6 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 					!(side && item.fixed === true) &&
 						h.span.attrs(sx(styles.side, side && styles.sideOver)).children(
 							h.span.attrs(sx(styles.tools, side && styles.toolsSide)).children(
-								canRead(props) &&
-									item.fixed !== true &&
-									h.button
-										.attrs({
-											type: "button",
-											tabindex: "-1",
-											"aria-label": item.read
-												? t(h, "inbox.markUnreadTitle", { title: item.title })
-												: t(h, "inbox.markReadTitle", { title: item.title }),
-											title: item.read ? t(h, "inbox.markUnreadU") : t(h, "inbox.markReadU"),
-											...sx(styles.tool),
-										})
-										.on("click", InboxMessage.ClickedRead({ item: item.id, read: !item.read }))
-										.children(item.read ? "●" : "○"),
-								isSnoozed
-									? h.button
-											// a snoozed row's way back, so Tab reaches it (the tools show on focus) as well as s
-											.attrs({ type: "button", title: t(h, "inbox.wakeNowS"), ...sx(styles.tool) })
-											.on("click", InboxMessage.ClickedUnsnooze({ item: item.id }))
-											.children(t(h, "inbox.wake"))
-									: item.fixed !== true &&
-											(props.snoozeChoices ?? []).length > 0 &&
-											PopoverTrigger(h, { target: popoverId, style: styles.tool })
-												.attrs({
-													tabindex: "-1",
-													title: t(h, "inbox.snoozeS"),
-													"aria-label": t(h, "inbox.snooze"),
-												})
-												// a narrow column has room for marks, not words: the title keeps its own
-												.children(side ? toolMark(h, iconPaths.clock) : t(h, "inbox.snooze")),
 								canDone(props) &&
 									item.fixed !== true &&
 									h.button
@@ -966,174 +834,20 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 										.children(side ? toolMark(h, iconPaths.check) : t(h, "inbox.done")),
 							),
 							!side && time,
-							!isSnoozed &&
-								(props.snoozeChoices ?? []).length > 0 &&
-								Popover(h, {
-									id: popoverId,
-									open: model.snoozing === item.id,
-									onToggle: (open) => InboxMessage.ToggledSnooze({ item: item.id, open }),
-									label: t(h, "inbox.snoozeUntil"),
-									children: (props.snoozeChoices ?? []).map((c, i, all) =>
-										h.button
-											.key(c.until)
-											.ref(Choice.at(`${item.id}:${i}`))
-											.attrs({ type: "button", ...sx(styles.choice) })
-											.on("click", InboxMessage.ClickedSnooze({ item: item.id, until: c.until }))
-											// arrows move between the choices; the list's own keys stay out while they're open
-											.on(
-												"keydown",
-												({ key }) => {
-													const to =
-														key === "ArrowDown"
-															? (i + 1) % all.length
-															: key === "ArrowUp"
-																? (i - 1 + all.length) % all.length
-																: key === "Home"
-																	? 0
-																	: key === "End"
-																		? all.length - 1
-																		: undefined
-													return to === undefined
-														? undefined
-														: InboxMessage.PressedChoiceKey({ item: item.id, index: to })
-												},
-												{ preventDefault: true },
-											)
-											.children(
-												c.label,
-												// "Mon 9:00 AM": the label already says which day it is relative to now
-												h.span.attrs(sx(styles.choiceWhen)).children(
-													formatTime(c.until, props, {
-														weekday: "short",
-														hour: "numeric",
-														minute: "2-digit",
-													}),
-												),
-											),
-									),
-								}),
 						),
 				)
 		}
 
-		const display =
-			props.arrange === true &&
-			Menu(h, {
-				key: "display",
-				props: {
-					label: t(h, "inbox.display"),
-					emphasis: "ghost",
-					size: "sm",
-					...(side ? { iconOnly: true, icon: "sliders", quiet: true, align: "end" as const } : {}),
-					entries: displayEntries(model, {
-						ordering: t(h, "inbox.ordering"),
-						newest: t(h, "inbox.newestFirst"),
-						oldest: t(h, "inbox.oldestFirst"),
-						unreadFirst: t(h, "inbox.unreadFirst"),
-					}),
-				},
-				onEmit: only({
-					RequestedPickRadio: ({ value }) =>
-						InboxMessage.PickedOrder({ order: value === "oldest" ? "oldest" : "newest" }),
-					RequestedToggle: ({ checked }) => InboxMessage.ToggledUnreadFirst({ on: checked }),
-				}),
-			})
-		const onlyUnread = model.view === "unread"
-		const onlySnoozed = model.view === "snoozed"
 		const sideHead = () =>
-			h.div.attrs(sx(styles.sideHead)).children(
-				h.h2.attrs(sx(styles.sideName)).children(props.heading ?? props.label),
-				canRead(props) &&
-					Menu(h, {
-						key: "options",
-						props: {
-							label: t(h, "inbox.options", { label: props.label }),
-							iconOnly: true,
-							emphasis: "ghost",
-							size: "sm",
-							quiet: true,
-							entries: [
-								{
-									_tag: "Item",
-									value: "read-all",
-									label: t(h, "inbox.markAllRead"),
-									disabled: unread === 0,
-								},
-							],
-						},
-						onEmit: only({ RequestedPick: () => InboxMessage.ClickedMarkAllRead() }),
-					}),
-				h.div.attrs(sx(styles.sideTools)).children(
-					canRead(props) &&
-						Button(h, {
-							size: "sm",
-							emphasis: "ghost",
-							iconOnly: true,
-							style: onlyUnread ? styles.sideOn : styles.sideOff,
-						})
-							.attrs({
-								"aria-label": t(h, "inbox.onlyUnread"),
-								title: t(h, "inbox.onlyUnread"),
-								"aria-pressed": onlyUnread ? "true" : "false",
-							})
-							.on("click", InboxMessage.PickedView({ view: onlyUnread ? "all" : "unread" }))
-							.children(
-								h.svg
-									.attrs({ viewBox: "0 0 24 24", "aria-hidden": "true", ...sx(styles.sideIcon) })
-									.children(h.path.attrs({ d: iconPaths.mail })),
-							),
-					// what is asleep, and the way to wake it: only where rows can be put to sleep or some are
-					((props.snoozeChoices ?? []).length > 0 || snoozedCount > 0 || onlySnoozed) &&
-						Button(h, {
-							size: "sm",
-							emphasis: "ghost",
-							iconOnly: true,
-							style: onlySnoozed ? styles.sideOn : styles.sideOff,
-						})
-							.attrs({
-								"aria-label": t(h, "inbox.snoozed"),
-								title:
-									snoozedCount === 0
-										? t(h, "inbox.snoozed")
-										: `${t(h, "inbox.snoozed")} (${snoozedCount})`,
-								"aria-pressed": onlySnoozed ? "true" : "false",
-							})
-							.on("click", InboxMessage.PickedView({ view: onlySnoozed ? "all" : "snoozed" }))
-							.children(
-								h.svg
-									.attrs({ viewBox: "0 0 24 24", "aria-hidden": "true", ...sx(styles.sideIcon) })
-									.children(h.path.attrs({ d: iconPaths.clock })),
-							),
-					h.slots.trailing,
-					display,
-				),
-			)
+			h.div
+				.attrs(sx(styles.sideHead))
+				.children(
+					h.h2.attrs(sx(styles.sideName)).children(props.heading ?? props.label),
+					h.div.attrs(sx(styles.sideTools)).children(h.slots.trailing),
+				)
 
 		return h.section.attrs({ "aria-label": props.label, ...sx(styles.root) }).children(
-			side
-				? sideHead()
-				: h.div.attrs(sx(styles.head)).children(
-						SegmentedControl(h, {
-							key: "views",
-							label: t(h, "inbox.labelViews", { label: props.label }),
-							size: "sm",
-							value: model.view,
-							options: views.map(({ view, label, count }) => ({ value: view, label, count })),
-							onChange: (value) =>
-								InboxMessage.PickedView({
-									view: views.find((each) => each.view === value)?.view ?? "all",
-								}),
-						}),
-						h.div.attrs(sx(styles.headAction)).children(
-							unread > 0 &&
-								canRead(props) &&
-								h.button
-									.attrs({ type: "button", ...sx(styles.tab) })
-									.on("click", InboxMessage.ClickedMarkAllRead())
-									.children(t(h, "inbox.markAllRead")),
-							display,
-						),
-					),
+			side ? sideHead() : null,
 			props.loading === true
 				? h.div
 						.attrs({ "aria-busy": "true" })
@@ -1151,18 +865,9 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 				.children(
 					empty
 						? [
-								// the caller's own empty state, when it passes `slots.empty`, replaces this one when
-								// nothing is listed at all; Unread and Snoozed say their own words over a list that isn't
-								h.div.attrs(sx(slot.box)).children(model.view === "all" ? h.slots.empty : null),
-								h.p
-									.attrs(sx(slot.fallback))
-									.children(
-										model.view === "snoozed"
-											? t(h, "inbox.nothingSnoozed")
-											: model.view === "unread"
-												? t(h, "inbox.nothingUnread")
-												: (props.empty ?? t(h, "inbox.youReAllCaught")),
-									),
+								// the caller's own empty state, when it passes `slots.empty`, replaces this one
+								h.div.attrs(sx(slot.box)).children(h.slots.empty),
+								h.p.attrs(sx(slot.fallback)).children(props.empty ?? t(h, "inbox.youReAllCaught")),
 							]
 						: null,
 				),
@@ -1173,8 +878,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 /** the list keys a page's main inbox hears from outside it: those that bring the reader in */
 const PAGE_KEYS = ["j", "k", "ArrowDown", "ArrowUp", "e", "z"] as const
 
-const KEYS = new Set(["ArrowDown", "ArrowUp", "Home", "End", "j", "k", "e", "u", "s", "z"])
-
+const KEYS = new Set(["ArrowDown", "ArrowUp", "Home", "End", "j", "k", "e", "z"])
 const onKey = ({
 	key,
 	ctrl,

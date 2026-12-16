@@ -178,7 +178,7 @@ describe("the list's keys, with focus outside the list", () => {
 	})
 })
 
-/** Bea's inbox beside a sidebar link: a mention in "general", then one in "launch". */
+/** Bea's inbox beside a sidebar link: a mention on "General fixes", then one on "Launch checklist". */
 const InboxWithSidebar = Html.component({
 	name: "InboxWithSidebar",
 	model: Schema.Struct({}),
@@ -198,7 +198,7 @@ const InboxWithSidebar = Html.component({
 							view: () =>
 								h.div.children(
 									h.nav.children(h.a.attrs({ href: "/inbox" }).children("Inbox")),
-									InboxNotices(h, { key: "inbox", props: { shows: "all", open: null } }),
+									InboxNotices(h, { key: "inbox", props: { open: null } }),
 								),
 						}),
 				}),
@@ -211,21 +211,21 @@ const twoNotices = () =>
 		const bea = person(BEA, 2)
 		board.people.invite(ADA, bea)
 		board.people.join(ADA, "Ada", person(ADA, 2))
-		board.channels.create({ id: "c1", title: "general" }, bea, "c1")
-		board.channels.create({ id: "c2", title: "launch" }, bea, "c2")
+		board.issues.file({ id: "c1", title: "General fixes" }, bea, "c1")
+		board.issues.file({ id: "c2", title: "Launch checklist" }, bea, "c2")
 		board.messages.post(
-			{ id: "m1", homeType: "channel", home: "c1", body: `@${BEA} one` },
+			{ id: "m1", homeType: "issue", home: "c1", body: `@${BEA} one` },
 			person(ADA, 3),
 			"m1",
 		)
 		board.messages.post(
-			{ id: "m2", homeType: "channel", home: "c2", body: `@${BEA} two` },
+			{ id: "m2", homeType: "issue", home: "c2", body: `@${BEA} two` },
 			person(ADA, 4),
 			"m2",
 		)
 	})
 
-/** a notice's row, by its channel's name */
+/** a notice's row, by its subject's title */
 const noticeOf = (title: string) =>
 	Locator.make(`the notice of ${title}`, (root) =>
 		Locator.elements(root).filter(
@@ -241,15 +241,15 @@ describe("the inbox's keys, with focus outside the list", () => {
 		const { layer } = twoNotices()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(InboxWithSidebar, {})
-			yield* page.expect(noticeOf("general")).toExist()
+			yield* page.expect(noticeOf("General fixes")).toExist()
 			yield* page.focus(HtmlLocator.role("link", { name: "Inbox" }))
-			// newest first: the first j lands on "launch", the next on "general"
+			// oldest first: the first j comes into the list at "General fixes", the next moves on
 			yield* page.press("j")
-			yield* page.expect(noticeOf("launch")).toBeFocused()
+			yield* page.expect(noticeOf("General fixes")).toBeFocused()
 			yield* page.press("j")
-			yield* page.expect(noticeOf("general")).toBeFocused()
+			yield* page.expect(noticeOf("Launch checklist")).toBeFocused()
 			yield* page.press("k")
-			yield* page.expect(noticeOf("launch")).toBeFocused()
+			yield* page.expect(noticeOf("General fixes")).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

@@ -34,7 +34,7 @@ const TheInbox = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => InboxNotices(h, { key: "inbox", props: { shows: "all", open: null } }),
+							view: () => InboxNotices(h, { key: "inbox", props: { open: null } }),
 						}),
 				}),
 		}),
@@ -45,16 +45,16 @@ describe("an inbox row", () => {
 		const { layer } = world((board) => {
 			board.people.invite(ADA, person(BEA, 1))
 			board.people.join(ADA, "Ada Lovelace", person(ADA, 1))
-			board.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
+			board.issues.file({ id: "t1", title: "Sign-in page" }, person(BEA, 2), "k-t1")
 			board.messages.post(
-				{ id: "m1", homeType: "channel", home: "c1", body: `@${BEA} one` },
+				{ id: "m1", homeType: "issue", home: "t1", body: `@${BEA} one` },
 				person(ADA, 3),
 				"m1",
 			)
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, {})
-			yield* page.expect(HtmlLocator.role("link", { name: /general/u })).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: /Sign-in page/u })).toExist()
 			// the face is drawn beside the row's link, which already says who in its words
 			yield* page.expect(Locator.attr("aria-label", "Ada Lovelace")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)

@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { STANDS_NOW, TOLD_WORDS } from "./CodeTold.ts"
+import { inboxAsksSql, inboxKeeps, inboxKeepsSql } from "./InboxRules.ts"
 import { personOnly } from "./People.ts"
 import { mayReadHome, readable } from "./Channels.ts"
 import { refusal } from "./Refused.ts"
@@ -134,10 +135,15 @@ export const InboxNotice = Schema.Struct({
 	 */
 	reasons: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/**
-	 * When it wakes, if its person put it to sleep: the lists leave it out until then, and its counts
-	 * do not hold it. Something new on its record wakes it early. Null from a server before it.
+	 * When it wakes, if its person put it to sleep: nothing shows it any more, and nothing wakes
+	 * it early. The field stays, for a page from before; the inbox lists a sleeping one as it is.
 	 */
 	snoozedUntil: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/**
+	 * Whether it is a question that stands until it is answered, so it has no Done: it is answered
+	 * on its own card or page. False from a server before it.
+	 */
+	asks: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type InboxNotice = typeof InboxNotice.Type
 
@@ -208,8 +214,7 @@ export const Inbox = Schema.Struct({
 export type Inbox = typeof Inbox.Type
 
 /** Whether a subject's notices are what a bot or a coding session told its person. */
-export const toldByBots = (subjectType: string) =>
-	subjectType === "bot" || subjectType === "code_session"
+const toldByBots = (subjectType: string) => subjectType === "bot" || subjectType === "code_session"
 
 /** The errors clock's actor: the one part of Kira itself whose lines tell people. */
 const ERRORS_CLOCK = "errors"
@@ -264,6 +269,7 @@ const InboxRow = Schema.Struct({
 	reason: Schema.Int,
 	latest: Schema.Int,
 	reasons: Schema.String,
+	asks: Schema.Int,
 })
 
 const BROADCAST = /(?:^|[\s([{"'“‘])@(channel|here)(?![\p{L}\p{N}_@.])/giu
@@ -660,11 +666,10 @@ export const makeNotices = (sql: Sql) => {
 				: {
 						subject: ["doc", suggestion.doc],
 						source: ["suggestion", record],
-						hear: [
-							...followers("doc", suggestion.doc),
-							// the person a bot suggested for decides it, so they hear of it
-							...(suggestion.author === null ? [] : [suggestion.author]),
-						].map((person) => ({ person, reason: "suggested" as const })),
+						hear: (suggestion.author === null ? [] : [suggestion.author]).map((person) => ({
+							person,
+							reason: "suggested" as const,
+						})),
 						own: suggestion.author !== null,
 					}
 		}
@@ -676,18 +681,15 @@ export const makeNotices = (sql: Sql) => {
 				...(typeof line.now === "string" ? { why: line.now } : {}),
 			}
 		}
-		// those put in a project follow it, as its lead does: what happens to it reaches them
+		// those put in a project follow it, as its lead does: what happens to it reaches them.
+		// Being put in is no notice: only being made its lead is (the inbox keeps `added` for it).
 		if (type === "project" && field === "members" && typeof line.now === "string") {
 			const had = typeof line.was === "string" ? line.was.split(" ") : []
 			const coming = line.now.split(" ").filter((each) => !had.includes(each))
 			for (const added of coming) {
 				follow(added, "project", record, line.actor.at, false)
 			}
-			return {
-				subject: ["project", record],
-				source: ["project", record],
-				hear: coming.map((person) => ({ person, reason: "added" as const })),
-			}
+			return undefined
 		}
 		if (type === "project" && field === "created") {
 			follow(personFor(line.actor), "project", record, line.actor.at, false)
@@ -906,10 +908,33 @@ export const makeNotices = (sql: Sql) => {
 		// the words each was told in, when the cause is no message of its own: a doc's line
 		whys: ReadonlyMap<string, string> = new Map(),
 	) => {
-		const hear = JSON.stringify(
-			[...heard].map(([person, reason]) => ({ person, reason, why: whys.get(person) ?? null })),
+		// what the cause is as facts, per person: whether it is kept decides a Done notice comes back
+		const keeps = (person: string, reason: NoticeReason) =>
+			inboxKeeps({
+				subjectType,
+				reason,
+				sourceType: source[0],
+				why: whys.get(person) ?? null,
+				key: null,
+			})
+		const said = [...heard].map(([person, reason]) => ({
+			person,
+			reason,
+			why: whys.get(person) ?? null,
+		}))
+		const of = (kept: boolean) =>
+			JSON.stringify(said.filter((each) => keeps(each.person, each.reason) === kept))
+		// only members hear: bots and strangers are not in people. A cause the inbox doesn't hold
+		// still writes its notice and cause, but wakes nobody: a Done notice stays Done.
+		sql.run(
+			`INSERT INTO notices (person, subject_type, subject, state)
+			SELECT people.email, ?, ?, 'unread' FROM json_each(?) AS j JOIN people ON people.email = j.value ->> 'person' AND people.state = 'active'
+			WHERE true
+			ON CONFLICT (person, subject_type, subject) DO NOTHING`,
+			subjectType,
+			subject,
+			of(false),
 		)
-		// only members hear: bots and strangers are not in people
 		sql.run(
 			`INSERT INTO notices (person, subject_type, subject, state)
 			SELECT people.email, ?, ?, 'unread' FROM json_each(?) AS j JOIN people ON people.email = j.value ->> 'person' AND people.state = 'active'
@@ -917,7 +942,7 @@ export const makeNotices = (sql: Sql) => {
 			ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread', snoozed_until = NULL`,
 			subjectType,
 			subject,
-			hear,
+			of(true),
 		)
 		sql.run(
 			`INSERT INTO notice_causes (notice, seq, reason, source_type, source, live, why)
@@ -927,7 +952,7 @@ export const makeNotices = (sql: Sql) => {
 			seq,
 			source[0],
 			source[1],
-			hear,
+			JSON.stringify(said),
 			subjectType,
 			subject,
 		)
@@ -961,10 +986,19 @@ export const makeNotices = (sql: Sql) => {
 				return
 			}
 			const [subjectType, subject] = notice.subject
+			// a cause the inbox doesn't hold still writes its notice and cause, but wakes nobody:
+			// a Done notice stays Done (InboxRules.ts)
+			const kept = inboxKeeps({
+				subjectType,
+				reason: notice.reason,
+				sourceType: notice.source[0],
+				why: notice.said,
+				key: notice.key,
+			})
 			sql.run(
 				`INSERT INTO notices (person, subject_type, subject, state)
 				SELECT email, ?, ?, 'unread' FROM people WHERE email = ? AND state = 'active'
-				ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread', snoozed_until = NULL`,
+				ON CONFLICT (person, subject_type, subject) ${kept ? "DO UPDATE SET state = 'unread', snoozed_until = NULL" : "DO NOTHING"}`,
 				subjectType,
 				subject,
 				notice.person,
@@ -1117,19 +1151,22 @@ export const makeNotices = (sql: Sql) => {
 		},
 
 		/**
-		 * One person's inbox: their notices that still have a cause standing,
-		 * on an issue or project that isn't archived, newest first; done ones aren't in it.
+		 * One person's inbox: their notices that still have a kept cause standing (InboxRules.ts),
+		 * on a record that isn't archived, oldest first; done ones aren't in it, and one put to
+		 * sleep is listed as it is: the inbox has no sleep.
 		 */
-		inbox: (person: string, reader = person, now = Number.NEGATIVE_INFINITY): Inbox => {
+		inbox: (person: string, reader = person): Inbox => {
 			const entries = rows(
 				sql,
 				InboxRow,
 				`SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject, n.snoozed_until AS snoozedUntil,
 					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, error_groups.title, automations.title, told_by.name, told_sessions.title) AS title, issues.number AS number, docs.kind AS subjectKind, n.state,
 					MIN(${rankOf("c")}) AS reason, ${rankOf("last")} AS latest,
+					EXISTS (SELECT 1 FROM notice_causes AS ask_c
+						WHERE ask_c.notice = n.id AND ask_c.live = 1 AND ${inboxAsksSql("n", "ask_c")}) AS asks,
+					COALESCE(GROUP_CONCAT(DISTINCT ${rankOf("c")}), '') AS reasons,
 					-- what came since its person last read it; never read, all of it
 					SUM(COALESCE(c.at, caused.at, 0) > COALESCE(read_mark.at, -1)) AS count,
-					COALESCE(GROUP_CONCAT(DISTINCT ${rankOf("c")}), '') AS reasons,
 					-- what an automation told them is by Automations, when it told them, in its own words
 					-- and what a bot said on its own is by the bot
 					CASE WHEN last.source_type = 'automation' THEN '${AUTOMATIONS_BY}' WHEN last.source_type IN ('bot_chat', 'bot_task', 'bot_limit', 'bot_left') THEN n.subject WHEN last.source_type = '${CODE_STANDS}' THEN '${CODE_BY}' ELSE COALESCE(latest.on_behalf, latest.by) END AS by,
@@ -1150,7 +1187,7 @@ export const makeNotices = (sql: Sql) => {
 						CASE last.source_type WHEN 'bot_task' THEN '/bots/yours/' || n.subject WHEN 'bot_limit' THEN '/bots/yours/' || n.subject WHEN 'bot_left' THEN '/bots/yours/' || n.subject ELSE '/bots/chats/' || last.source END
 					END AS path
 				FROM notices AS n
-				JOIN notice_causes AS c ON c.notice = n.id AND c.live = 1
+				JOIN notice_causes AS c ON c.notice = n.id AND c.live = 1 AND ${inboxKeepsSql("n", "c")}
 				LEFT JOIN changes AS caused ON caused.seq = c.seq
 				LEFT JOIN read_marks AS read_mark ON read_mark.person = n.person AND read_mark.subject_type = n.subject_type AND read_mark.subject = n.subject
 				LEFT JOIN issues ON n.subject_type = 'issue' AND issues.id = n.subject
@@ -1165,54 +1202,49 @@ export const makeNotices = (sql: Sql) => {
 				LEFT JOIN bots AS subject_bots ON n.subject_type = 'bot' AND subject_bots.id = n.subject
 				-- a session's own notice; a chat with a bot is a session too, and tells through its bot
 				LEFT JOIN code_sessions AS told_sessions ON n.subject_type = 'code_session' AND told_sessions.id = n.subject AND told_sessions.bot IS NULL
-				JOIN notice_causes AS last ON last.notice = n.id AND last.seq = (SELECT MAX(seq) FROM notice_causes WHERE notice = n.id AND live = 1)
+				JOIN notice_causes AS last ON last.notice = n.id AND last.seq = (
+					SELECT MAX(seq) FROM notice_causes
+					WHERE notice = n.id AND live = 1 AND ${inboxKeepsSql("n", "notice_causes")})
 				LEFT JOIN changes AS latest ON latest.seq = last.seq
 				LEFT JOIN messages ON last.source_type = 'message' AND messages.id = last.source
 				LEFT JOIN updates ON last.source_type = 'update' AND updates.id = last.source
 				LEFT JOIN suggestions ON last.source_type = 'suggestion' AND suggestions.id = last.source
 				WHERE n.person = ?1 AND n.state != 'done'
+					-- only what the inbox holds (InboxRules.ts): at least one live kept cause
+					AND EXISTS (
+						SELECT 1 FROM notice_causes AS kept
+						WHERE kept.notice = n.id AND kept.live = 1 AND ${inboxKeepsSql("n", "kept")})
 					-- a direct conversation's notices only while the person may read it
 					AND (channels.id IS NULL OR ${readable.channel("channels", "?2")})
 					AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, error_groups.archived, automations.archived, told_sessions.archived, 1 - subject_bots.connected) = 0
 				GROUP BY n.id
-				ORDER BY last.seq DESC
+				ORDER BY at ASC, n.id ASC
 				LIMIT ${INBOX_TAKE}`,
 				person,
 				reader,
-			)
-				.map((row) => ({
-					...row,
-					kind: "notice" as const,
-					reason: RANK[row.reason] ?? "reply",
-					latest: RANK[row.latest] ?? "reply",
-					reasons: row.reasons
-						.split(",")
-						.filter((rank) => rank !== "")
-						.map(Number)
-						.toSorted((a, b) => a - b)
-						.map((rank) => RANK[rank] ?? "reply"),
-				}))
-				// a notice read before it slept is read while it sleeps, and new when its time has come:
-				// waking is read here, as the time asked
-				.map((entry) =>
-					entry.state === "read" && entry.snoozedUntil !== null && entry.snoozedUntil <= now
-						? { ...entry, state: "unread" as const }
-						: entry,
-				)
-			// a snoozed one holds no count until its time
-			const unread = entries.filter(
-				(entry) =>
-					entry.state === "unread" && (entry.snoozedUntil === null || entry.snoozedUntil <= now),
-			)
+			).map((row) => ({
+				...row,
+				kind: "notice" as const,
+				reason: RANK[row.reason] ?? "reply",
+				latest: RANK[row.latest] ?? "reply",
+				reasons: row.reasons
+					.split(",")
+					.filter((rank) => rank !== "")
+					.map(Number)
+					.toSorted((a, b) => a - b)
+					.map((rank) => RANK[rank] ?? "reply"),
+				asks: row.asks === 1,
+			}))
 			return {
 				entries,
 				// what automations tell is among the entries now; a page from before reads none here
 				automations: [],
 				unread: {
-					all: unread.length,
-					mention: unread.filter((entry) => entry.reasons.includes("mention")).length,
-					assigned: unread.filter((entry) => entry.reasons.includes("assigned")).length,
-					bots: unread.filter((entry) => toldByBots(entry.subjectType)).length,
+					// how many rows there are: the rail's number. Nothing shows read state.
+					all: entries.length,
+					mention: entries.filter((entry) => entry.reasons.includes("mention")).length,
+					assigned: entries.filter((entry) => entry.reasons.includes("assigned")).length,
+					bots: entries.filter((entry) => toldByBots(entry.subjectType)).length,
 				},
 			}
 		},
@@ -1273,7 +1305,7 @@ export const makeNotices = (sql: Sql) => {
 				sql.run(
 					`INSERT INTO notices (person, subject_type, subject, state)
 					SELECT email, 'automation', ?, 'unread' FROM people WHERE email = ? AND state = 'active'
-					ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread', snoozed_until = NULL`,
+					ON CONFLICT (person, subject_type, subject) ${inboxKeeps({ subjectType: "automation", reason: notice.reason, sourceType: "automation", why: notice.why, key: notice.key }) ? "DO UPDATE SET state = 'unread', snoozed_until = NULL" : "DO NOTHING"}`,
 					notice.automation,
 					notice.person,
 				)
@@ -1523,7 +1555,7 @@ export const makeNotices = (sql: Sql) => {
 				sql.run(
 					`INSERT INTO notices (person, subject_type, subject, state)
 					SELECT email, 'issue', ?, 'unread' FROM people WHERE email = ? AND state = 'active'
-					ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread', snoozed_until = NULL`,
+					ON CONFLICT (person, subject_type, subject) ${inboxKeeps({ subjectType: "issue", reason: notice.reason, sourceType: "code_session", why: notice.said, key: notice.key }) ? "DO UPDATE SET state = 'unread', snoozed_until = NULL" : "DO NOTHING"}`,
 					notice.issue,
 					notice.person,
 				)
