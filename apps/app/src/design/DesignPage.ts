@@ -1,24 +1,15 @@
-import { siteOrigin } from "../SiteOrigin.ts"
 import { reworded, RUN_PROPS, sameRuns } from "@kira/board/Runs"
-import type { Rich } from "@kira/board/Runs"
 import { keptDrawn, placeKept } from "../Drawn.ts"
 import { aheadAfter } from "./WordsAhead.ts"
-import { AppCommand } from "../AppCommand.ts"
 import { mixedAcross } from "./MixedAcross.ts"
-import { divided, DrawText, marked, shownAs, typedIn, wordsTypedIn } from "./TextParts.ts"
-import type { TextMark } from "./TextMarks.ts"
+import { shownAs, typedIn, wordsTypedIn } from "./TextParts.ts"
 import { whenHidden } from "../WhenHidden.ts"
 import {
 	anchors,
 	alsoOf,
 	textsPicked,
-	zoomPivot,
-	holderFor,
-	NO_FRAME,
 	PHONE_LOOKS,
 	EMPTY_PASTE,
-	pageTakes,
-	homeFor,
 	AROUND,
 	centredOn,
 	designTrail,
@@ -29,30 +20,21 @@ import {
 	readCanvas,
 	readFile,
 	REFUSED,
-	SCREEN,
-	STARTS,
 	storedAs,
 	textStylesOf,
 	tokensOf,
-	PNG_COPIED,
 	SAVES,
-	saveOf,
 	TOOL_KEYS,
 	typeOf,
 	earlierShown,
-	framedOnView,
 	onAPhone,
-	openedOn,
 	comingOf,
-	frameName,
-	wrapperName,
 	withComing,
-	areAbout,
 } from "./DesignPageRead.ts"
 import type { Change } from "./DesignPageRead.ts"
 import { CanvasPoint, DesignPageMessage } from "./DesignPageMessages.ts"
 import { PanelsAway, panelsAsked } from "./Panels.ts"
-import { fitting, followedNow, isBehind, ledTo, pointsHeard, viewSaid } from "./Follow.ts"
+import { followedNow, isBehind, pointsHeard } from "./Follow.ts"
 import {
 	saidEnded,
 	WORDS_MOST,
@@ -61,14 +43,10 @@ import {
 	wordsSaid,
 	WordsSaying,
 } from "./CursorChat.ts"
-import type { Kind, TabPoint } from "./DesignPageMessages.ts"
 import { styles } from "./DesignPageStyles.ts"
 import { placeBetween } from "@kira/board/Body"
-import { NOT_A_COLOUR, notAColour } from "@kira/board/ColourText"
 import { copiedHtml } from "@kira/board/CopiedWords"
-import type { Size } from "@kira/board/Alone"
 import { ownerOf } from "@kira/board/Instances"
-import { framesOf } from "@kira/board/Looks"
 import {
 	componentsOf,
 	detached,
@@ -80,71 +58,41 @@ import {
 	worded,
 } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
-import { KEEP_PROPORTIONS, proportional } from "./Ratio.ts"
 import { ALIGN_KEYS, boldToggled, heardOnRow, keysOf, textKeyOf, textStyled } from "./Keys.ts"
 import { CANVAS_OPS } from "@kira/board/Designs"
-import type { CanvasOutcome, CanvasVersion } from "@kira/board/Designs"
+import type { CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Mount, Subscription } from "effect/ui"
-import { codeOf, CODE_COPIED } from "./CopyAs.ts"
-import type { Code } from "./CopyAs.ts"
 import { keptSize, looseSize } from "./FixedSize.ts"
 import { ExportRef, ExportSection } from "./ExportSection.ts"
-import type { ExportSetting } from "./ExportSettings.ts"
-import {
-	asRead,
-	baseName,
-	ExportSize,
-	FIRST_EXPORT,
-	formatsFor,
-	namedApart,
-	scaleOf,
-} from "./ExportSettings.ts"
-import type { ExportFile } from "../kira/DesignExport.ts"
+import { asRead, baseName, ExportSize, FIRST_EXPORT, formatsFor } from "./ExportSettings.ts"
 import { CopyText, linkCopied } from "../Clipboard.ts"
 import { designHref } from "../routes.ts"
 import { ShareMenu } from "../ShareMenu.ts"
-import { designLinks, LINK_OF, linkToOf } from "./LinkTo.ts"
-import type { LinkTo } from "./LinkTo.ts"
+import { designLinks, linkToOf } from "./LinkTo.ts"
 import { CopyHtml } from "./CopyHtml.ts"
 import { closeToast, showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
-import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
-import { Effect, Option, Random, Schema, Stream } from "effect"
+import { HtmlCommand, HtmlSubscription } from "effect/ui/html"
+import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	AddPage,
-	CopyLayerPng,
 	DrawLook,
-	ExportLayers,
-	formatsMade,
 	meOf,
-	PasteCanvas,
 	peopleOf,
 	prefixShown,
 	projectsOf,
 	RestoreCanvas,
 	EditCanvas,
-	EditNewLayers,
 	RereadCanvas,
 	failureText,
 	NOTHING_TO_REDO,
-	redoToast,
 	undoChange,
 	undoLastIn,
-	undoToast,
 } from "../Kira.ts"
 import type { UndoSettled } from "../Kira.ts"
 import { afterStep, cleared, NO_STEPS, redoStep, undoStep } from "./Steps.ts"
 import { AgentEdits } from "./AgentEdits.ts"
-import {
-	facing,
-	heard,
-	inFrames,
-	KeepCalmBots,
-	readCalmBots,
-	RINGED_MS,
-	ringed,
-	waited,
-} from "./AtWork.ts"
+import { facing, heard, inFrames, KeepCalmBots, RINGED_MS, ringed, waited } from "./AtWork.ts"
 import { ConnectAgent } from "./ConnectAgent.ts"
 import { QUIET_AFTER_MS } from "@kira/board/AtWork"
 import { BotFace } from "../bots/Face.ts"
@@ -160,7 +108,6 @@ import {
 } from "./SelectionColors.ts"
 import { copiesIn, Drag, dragging, released, saidOf, shownBy, turnBegan } from "./Drag.ts"
 import {
-	leaving,
 	Mode,
 	NEW_PEN,
 	penAway,
@@ -178,51 +125,35 @@ import {
 	partPicked,
 	wordsTyped,
 } from "./Mode.ts"
-import type { Pen, Points } from "./Mode.ts"
-import { closed, openComment, opening, shown, Side, toggled } from "./Side.ts"
+import { closed, shown, Side, toggled } from "./Side.ts"
 import { FileMenu } from "./FileMenu.ts"
 import { ContextMenu, contextMenuClosed } from "../ui/uicontext/components/ContextMenu.ts"
 import { choices, chosen } from "./LayerChoice.ts"
 import { clips, layoutKind } from "./InspectorLayout.ts"
-import { addFlex, keptPlaces, removeFlex, wrapped } from "./Flex.ts"
-import {
-	carriedInto,
-	intoFlow,
-	isAbsolute,
-	laysOut,
-	outOfFlow,
-	placeIn,
-	movedAlong,
-} from "./Flow.ts"
-import type { Slot } from "./Flow.ts"
+import { addFlex, keptPlaces } from "./Flex.ts"
+import { carriedInto, isAbsolute, laysOut, outOfFlow } from "./Flow.ts"
 import { layerEntries, layerPicked } from "./LayerMenu.ts"
-import { Clipped, ReadClipboard, ReadWords } from "./ReadClipboard.ts"
-import { cameWithout, mayHoldLayers, ReadAs, ReadLayers } from "./ReadLayers.ts"
+import { Clipped, ReadWords } from "./ReadClipboard.ts"
+import { cameWithout, ReadAs } from "./ReadLayers.ts"
 import { OpenTab } from "../OpenTab.ts"
-import { after, copiedTo, copiesOf, duplicatesOf, heldIn } from "./Copies.ts"
+import { after, copiedTo, copiesOf, heldIn } from "./Copies.ts"
 import { lockedOn } from "./Unlock.ts"
 import { boxAround, draggedSize, pullsOf, resized, sizedBy, resizedBy, sizeSaid } from "./Resize.ts"
-import type { Found, Began, Sized } from "./Resize.ts"
 import { canTake, beside, inView, nextFrame, others, within, sweptWith } from "./Walk.ts"
-import { KeepDeepPick, readDeepPick } from "./Reach.ts"
+import { KeepDeepPick } from "./Reach.ts"
 import {
 	ACCEPTED_PICTURES,
 	heldPictures,
 	leftBehind,
 	missedWords,
-	nameElsewhere,
 	pictureLayers,
-	picturesElsewhere,
 	PictureSpot,
 	withKept,
 } from "./Pictures.ts"
-import { BringFonts, FontsFrom } from "../kira/DesignFonts.ts"
-import { BringPictures } from "../kira/DesignPictures.ts"
-import type { GivenFile } from "../kira/Messages.ts"
+import { FontsFrom } from "../kira/DesignFonts.ts"
 import { FileTitle, NAME_SHOWN, NameStep, stepNaming } from "./FileTitle.ts"
-import { allFolded, foldToggled, KeepFolds, openedTo, readFolds } from "./Folds.ts"
-import type { Places } from "./ViewKept.ts"
-import { boardBox, KeepPlace, ReadPlaces, stillOnPage } from "./ViewKept.ts"
+import { allFolded, foldToggled, openedTo } from "./Folds.ts"
+import { KeepPlace, ReadPlaces } from "./ViewKept.ts"
 import { ComponentList } from "./ComponentList.ts"
 import { PageList } from "./PageList.ts"
 import { pageAsked, pageBeside, pageCopied, pageEntries, pageMoved, pageOfMenu } from "./Pages.ts"
@@ -239,17 +170,15 @@ import {
 import { describedAs, readTheme, themeCss } from "@kira/board/ThemeCss"
 import { personColor } from "../PersonColor.ts"
 import { TOKEN_NAME } from "@kira/board/Canvas"
-import { fontFaces, fromHtml } from "@kira/board/CanvasHtml"
-import { fontSources } from "@kira/board/FontFile"
-import type { Gesture, Sizing } from "./Layers.ts"
-import { PointAt, Presence } from "../PulseLine.ts"
+import { fontFaces } from "@kira/board/CanvasHtml"
+import { Presence } from "../PulseLine.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { Icon } from "../ui/uicontext/components/whiteboard/icons.ts"
 import { chrome } from "../ui/uicontext/components/whiteboard/chrome.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Kbd } from "../ui/uicontext/components/Kbd.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
-import { fitBounds, stepZoom, zoomAt } from "../ui/uicontext/components/canvas/Camera.ts"
+import { stepZoom, zoomAt } from "../ui/uicontext/components/canvas/Camera.ts"
 import { ZoomControl } from "../ui/uicontext/components/canvas/Zoom.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { NoSuchPage } from "../NoSuchPage.ts"
@@ -264,9 +193,7 @@ import { guidesAfter, guidesOnScreen, Rulers } from "./Rulers.ts"
 import { rulerGuidesIn, rulerGuidesText } from "@kira/board/RulerGuides"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
-import { CLOSE_REACH, drawingOf, framedDrawingOf, penShown } from "./Pen.ts"
-import { aligned, HELD_BY_FRAME, heldByFrame, spread } from "./Align.ts"
-import type { Alignment, Spread } from "./Align.ts"
+import { CLOSE_REACH, penShown } from "./Pen.ts"
 import { ToolStrip } from "./ToolStrip.ts"
 import { CommentBox } from "./CommentBox.ts"
 import { boxPlace, commentAt, commentingAt, placeLeft, spotAt } from "./CommentTool.ts"
@@ -277,22 +204,17 @@ import {
 	KeepPreset,
 	plainFrame,
 	presetNamed,
-	readPreset,
 	sizeWords,
 } from "./FramePresets.ts"
-import type { FrameSize } from "./FramePresets.ts"
 import { covering, cropChanges, cropOf, cutShown, recropped, scaledWith } from "./Crop.ts"
-import { copiedHere, instead, onTop } from "./PasteOn.ts"
-import type { PasteWay } from "./PasteOn.ts"
-import { FAR_NUDGE, KeepFarNudge, NudgeSettings, readFarNudge } from "./Nudge.ts"
+import { FAR_NUDGE, KeepFarNudge, NudgeSettings } from "./Nudge.ts"
 import { guidedFrame, GuideOverlay } from "./GuideOverlay.ts"
-import type { PixelChoice } from "./Pixels.ts"
-import { halved, kept, KeepPixels, PixelGrid, readPixelsOff } from "./Pixels.ts"
-import { askedBy, KeepNumberZoom, lookedOn, readNumberZoom } from "./NumberZoom.ts"
-import { lookSwapped, refitted, standing, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
+import { halved, kept, PixelGrid } from "./Pixels.ts"
+import { askedBy, KeepNumberZoom, lookedOn } from "./NumberZoom.ts"
+import { lookSwapped, refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { pulled, reachOf, squared, turnedPoint } from "./PathHandles.ts"
-import { drawnPoints, endUnder } from "./PenOn.ts"
-import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
+import { endUnder } from "./PenOn.ts"
+import { inDrawing, pathIn, pointsShown, withoutPoint, withPoint } from "./PathEdit.ts"
 import { pictured, readFills, writeFills } from "./Fills.ts"
 import { GradientHandles } from "./GradientHandles.ts"
 import { constrained, constraintOf, shifted } from "./Constraints.ts"
@@ -301,8 +223,8 @@ import { SpacingHandles } from "./SpacingHandles.ts"
 import { oriented } from "./Orient.ts"
 import { coloredBy, PickScreenColor } from "./ScreenColor.ts"
 import { along, framed, TURN_REACH, turned, turnOf } from "./Turn.ts"
-import { arranged, loneFrame, CanvasRef, FIRST_VIEW, Stage } from "./Stage.ts"
-import type { Box, Layer } from "./StageTypes.ts"
+import { arranged, loneFrame, FIRST_VIEW, Stage } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 import { pinched, scrolled } from "./StageReads.ts"
 import { sidesOf, withUnit } from "./Units.ts"
 import {
@@ -318,253 +240,54 @@ import {
 	nextToken,
 	pageOf,
 	pickedHtml,
-	sizedAs,
 	unfilled,
 	writtenBy,
 	gesturedBy,
 	topOf,
 	ungrouped,
-	widened,
 	stays,
 } from "./Layers.ts"
 import { DesignPageSpec, NOT_DRAGGED } from "./DesignPageSpec.ts"
-
-/**
- * A sheet over the canvas ended (the pen's, a path's points): the caret it had goes back to the
- * canvas, whose keys (Enter, Backspace, the arrows) are heard only while it has it.
- */
-/** How long the stacking hint is on screen when nothing puts it away sooner. */
-const HINT_STAYS = "6 seconds"
-
-/** The stacking hint after the next press: no longer said, and remembered as said. */
-const hintRested = (stacking: "saying" | "said" | undefined) =>
-	stacking === undefined ? {} : { stacking: "said" as const }
-
-/** Half of what a new frame is drawn as, to put its middle where the person looks. */
-const AROUND_HALF = { x: 80, y: 80 }
-/** The room a frame made around a shape keeps about it, and half of a shape's starting size. */
-const AROUND_ROOM = 16
-const SHAPE_HALF = { x: 60, y: 60 }
-/** How wide a press on the text tool must be dragged (on the screen) to be a box of its own, not a click. */
-const TEXT_DRAG_LEAST = 24
-const SCREEN_HALF = { x: 195, y: 422 }
-
-/** The picture tool's file input, for ⇧⌘K to open. */
-const PictureInput = Html.ref("DesignPage.picture", "input")
-
-const backToCanvas = () => HtmlCommand.focus(CanvasRef, () => Component.noop)
-
-/**
- * Picks the random part of the ids this page makes for the layers it adds, once as it starts:
- * two pages on one design then never make the same id. A server runs no Command, so the
- * browser picks it; Back, forward and a reload pick it again.
- */
-const PickMint = AppCommand.make("DesignPage.PickMint", {}, () =>
-	Random.nextIntBetween(0, 36 ** 8).pipe(
-		Effect.map((n) => DesignPageMessage.PickedMint({ mint: n.toString(36) })),
-	),
-)
-
-const ReadDeep = AppCommand.make("DesignPage.ReadDeepPick", {}, () =>
-	Effect.map(readDeepPick, (on) => DesignPageMessage.ReadDeepPick({ on })),
-)
-
-const ReadCalm = AppCommand.make("DesignPage.ReadCalmBots", {}, () =>
-	Effect.map(readCalmBots, (on) => DesignPageMessage.ReadCalmBots({ on })),
-)
-
-/** One list, so a design with none folded is seen not to change. */
-const NONE_FOLDED: ReadonlyArray<string> = []
-
-const ReadFolded = AppCommand.make(
-	"DesignPage.ReadFolds",
-	{ args: { design: Schema.String } },
-	({ design }) =>
-		Effect.map(readFolds(design), (folded) => DesignPageMessage.ReadFolds({ folded })),
-)
-
-const ReadPreset = AppCommand.make("DesignPage.ReadPreset", {}, () =>
-	Effect.map(readPreset, (name) => DesignPageMessage.ReadPreset({ name })),
-)
-const ReadDigits = AppCommand.make("DesignPage.ReadNumberZoom", {}, () =>
-	Effect.map(readNumberZoom, (on) => DesignPageMessage.ReadNumberZoom({ on })),
-)
-
-const ReadPixels = AppCommand.make("DesignPage.ReadPixels", {}, () =>
-	Effect.map(readPixelsOff, (off) => DesignPageMessage.ReadPixels({ off })),
-)
-
-const ReadNudge = AppCommand.make("DesignPage.ReadFarNudge", {}, () =>
-	Effect.map(readFarNudge, (px) => DesignPageMessage.ReadFarNudge({ px })),
-)
-
-const ReadFormats = AppCommand.make("DesignPage.ReadFormats", {}, () =>
-	Effect.map(formatsMade, (made) => DesignPageMessage.ReadFormats({ made })),
-)
-
-/** The File menu's choices of how a press picks and how bots are shown, beside the ways to save. */
-const DEEP_PICK = "deep-pick"
-const CALM_BOTS = "calm-bots"
-const NUMBER_ZOOM = "number-zoom"
-const PIXEL_GRID = "pixel-grid"
-const PIXEL_SNAP = "pixel-snap"
-const NUDGE = "nudge-settings"
-const LAYOUT_GUIDES = "layout-guides"
-const RULERS = "rulers"
-const POINTERS = "pointers"
-const PINS = "pins"
-
-/** What a phone's File menu keeps: where a file is saved from, and the bots' motion. The rest is for keys and a pointer. */
-const PHONE_FILE_ROWS: ReadonlySet<string> = new Set([
-	...SAVES.map(({ value }) => value),
+import {
+	HINT_STAYS,
+	hintRested,
+	AROUND_ROOM,
+	PictureInput,
+	backToCanvas,
+	PickMint,
+	ReadDeep,
+	ReadCalm,
+	ReadFolded,
+	ReadPreset,
+	ReadDigits,
+	ReadPixels,
+	ReadNudge,
+	ReadFormats,
+	DEEP_PICK,
 	CALM_BOTS,
-])
-
-/** Why something on the clipboard takes no layer's place. */
-const ONLY_COPIED_HERE = "Only layers copied in this design can replace the ones you picked."
-
-/** The save a menu's pick asks for, if it names one. */
-const exportOf = (value: string) => {
-	if (value === DEEP_PICK) {
-		return DesignPageMessage.ToggledDeepPick()
-	}
-	if (value === NUMBER_ZOOM) {
-		return DesignPageMessage.ToggledNumberZoom()
-	}
-	if (value === PIXEL_GRID || value === PIXEL_SNAP) {
-		return DesignPageMessage.ToggledPixels({ choice: value === PIXEL_GRID ? "grid" : "snap" })
-	}
-	if (value === "hidden" || value === "minimal") {
-		return DesignPageMessage.AskedPanels({ panels: value })
-	}
-	if (value === NUDGE) {
-		return DesignPageMessage.ShownNudge({ open: true })
-	}
-	if (value === LAYOUT_GUIDES) {
-		return DesignPageMessage.ToggledGuides()
-	}
-	if (value === RULERS) {
-		return DesignPageMessage.ToggledRulers()
-	}
-	if (value === POINTERS) {
-		return DesignPageMessage.ToggledPointers()
-	}
-	if (value === PINS) {
-		return DesignPageMessage.ToggledPins()
-	}
-	if (value === CALM_BOTS) {
-		return DesignPageMessage.ToggledCalmBots()
-	}
-	const save = saveOf(value)
-	return save === undefined
-		? undefined
-		: DesignPageMessage.ClickedExport({ as: save.as, scale: save.scale })
-}
-
-/**
- * How long typing in a text pauses before the words it holds are kept, as they are when it is
- * closed: a page left with the caret still in it (a link, Back, a reload) says nothing as it
- * goes, and loses only what was typed in this last moment.
- */
-const KEEP_TYPED_AFTER = "600 millis"
-
-/** Once typing in `layer` pauses on `words`: started over by each key, as the words change. */
-const typingPaused = (layer: string, words: string, runs?: Rich["runs"]) =>
-	Subscription.make("typing-paused", `${layer}:${JSON.stringify(runs ?? [])}:${words}`, () =>
-		Stream.fromEffect(Effect.sleep(KEEP_TYPED_AFTER)).pipe(
-			Stream.map(() => DesignPageMessage.TypingPaused({ layer, words, runs })),
-		),
-	)
-
-/**
- * A size or a color that was dragged, or a text's words typed on the canvas, is drawn, until the
- * board's answer is read, for as long as the layer still holds what it held before. An undo or a
- * redo is what makes a layer hold that again, so a step asked for draws none of them: the canvas
- * is the board's from there. So too the layers on their way (`coming`): after a step, a refusal
- * or a reload, the next add goes by the canvas read.
- */
-/** The toast that says a font is on its way, and how long one may take before it is let go. */
-const FONTS_COMING = "fonts:coming"
-const FONTS_WAIT = 60_000
-
-/**
- * How long an add's answer waits for the canvas to be read again with what it added: until then
- * the layers it added are on their way, and the next add counts them and goes into them.
- */
-const READ_BACK = "5 seconds"
-const TOO_MANY = "That is too many layers to change at once."
-
-/** Said of a layer put down before the design is read: there is no page to put it on yet. */
-const NOT_OPEN_YET = "This design is still opening. Try again in a moment."
-
-/** Whether a text was just added to be written in, and the board has not made it yet. */
-const waitingText = (mode: Mode, layers: ReadonlyArray<{ readonly id: string }>) =>
-	mode._tag === "Typing" && !layers.some((each) => each.id === mode.layer)
-
-// an undo's or a redo's answer, as the page hears it
-const steppedBy = (
-	by: "undo" | "redo",
-	from: number | null,
-	{ reason, left, line, record }: typeof UndoSettled.Type,
-) =>
-	DesignPageMessage.Stepped({
-		by,
-		from,
-		reason,
-		...(left === undefined ? {} : { left }),
-		...(line === undefined ? {} : { line }),
-		...(record === undefined ? {} : { record }),
-	})
-
-/**
- * What a step says, if anything. One that put back all it took on this design says nothing: the
- * canvas shows it. One refused and one that left parts as others made them say so, and so does an
- * undo that reached outside this design, as a server from before the board kept it here may do.
- */
-export const stepToast = (
-	design: string,
-	{
-		by,
-		reason,
-		left,
-		record,
-	}: {
-		readonly by: "undo" | "redo"
-		readonly reason: string | null
-		readonly left?: number | undefined
-		readonly record?: string | undefined
-	},
-) => {
-	const toast = (by === "undo" ? undoToast : redoToast)(reason, left, "part")
-	if (reason !== null || (left ?? 0) > 0) {
-		return Option.some(toast)
-	}
-	return record === undefined || record === design
-		? Option.none()
-		: Option.some({ ...toast, description: "It was a change outside this design." })
-}
-
-// A design file's page: its pages and layers at the left, the canvas, and the selected
-// layer's styles at the right. Every change is sent to the board as ops; the canvas shown is
-// what the board answers.
-
-/** What was sized, as the board keeps it: only what differs from what each layer held. */
-const changesOf = (sized: ReadonlyArray<Sized>) =>
-	sized.flatMap(({ layer, styles, was }) =>
-		Object.entries(styles).flatMap(([prop, value]) =>
-			value === was[prop] ? [] : [{ _tag: "SetStyle" as const, layer, prop, value }],
-		),
-	)
-
-/** Where the pen's next point goes: where it is pressed, or with shift at an eighth of a turn. */
-const penTo = (pen: Pen, at: { readonly x: number; readonly y: number }, shift: boolean) => {
-	const last = pen.points.at(-1)
-	if (last === undefined || !shift) {
-		return at
-	}
-	const by = squared({ x: at.x - last.x, y: at.y - last.y })
-	return { x: last.x + by.x, y: last.y + by.y }
-}
+	NUMBER_ZOOM,
+	PIXEL_GRID,
+	PIXEL_SNAP,
+	NUDGE,
+	LAYOUT_GUIDES,
+	RULERS,
+	POINTERS,
+	PINS,
+	PHONE_FILE_ROWS,
+	ONLY_COPIED_HERE,
+	exportOf,
+	typingPaused,
+	FONTS_COMING,
+	FONTS_WAIT,
+	READ_BACK,
+	TOO_MANY,
+	waitingText,
+	steppedBy,
+	stepToast,
+	changesOf,
+	penTo,
+} from "./DesignPageParts.ts"
+import { scopeOf } from "./DesignPageScope.ts"
 
 const DesignPageMade = DesignPageSpec.make({
 	// this page is on the design for as long as it shows it, and hears who else is
@@ -801,1302 +524,85 @@ const DesignPageMade = DesignPageSpec.make({
 			ReadFormats.make(),
 		),
 	update: ($, message) => {
-		const canvas = readCanvas($.queries)
-		// what names the next layer this page makes: its random part, and one more than it has made
-		const made = ($.model.made ?? 0) + 1
-		const minted = `${$.model.mint ?? canvas?.seq ?? 0}-${made}`
-		const layers = canvas?.layers ?? []
-		const selected = layers.find((layer) => layer.id === $.model.selected)
-		const parentOf = (layer: Layer | undefined) => layers.find((each) => each.id === layer?.parent)
-		/**
-		 * Tells the others where this page points, what it is dragging a layer to, what it shows and
-		 * what is said at the pointer. Off the stage, dragging and saying nothing, it points nowhere.
-		 * What is too long for the room goes unsaid; the point still goes. A view someone else leads
-		 * is not told: two who follow each other would lead each other on without end.
-		 */
-		const tell = (
-			gesture: Gesture | null,
-			aim: { readonly x: number; readonly y: number } | null,
-			words: string | null = wordsSaid($.model.mode),
-		) => {
-			const page = shownPage()
-			const view =
-				$.model.here.length > 1 && follows() === null
-					? viewSaid($.model.camera, $.model.view)
-					: undefined
-			const away = aim === null && gesture === null
-			// words said with the pointer off the stage are said in its middle, as they are typed there
-			const middle = aim === null && words !== null ? middleShown() : null
-			const at = aim ?? middle
-			const point =
-				page === undefined || (away && view === undefined && words === null)
-					? null
-					: {
-							page: page.id,
-							x: at === null ? null : Math.round(at.x),
-							y: at === null ? null : Math.round(at.y),
-							layer: away && words === null ? null : $.model.selected,
-							gesture,
-							...(view === undefined ? {} : { view }),
-							...(words === null ? {} : { words }),
-						}
-			return PointAt.make({
-				id: $.props.id,
-				at: point === null ? null : fitting(point),
-			}).pipe(Command.as(DesignPageMessage.Pointed()))
-		}
-		/** Who leads this page's view now, if anyone. */
-		const follows = () =>
-			followedNow($.model.following, {
-				page: shownPage()?.id ?? null,
-				camera: $.model.camera,
-			})
-		/** The view put where this person leads it, as their page last said; null when no one leads. */
-		const led = (person: string | null, points: ReadonlyArray<typeof TabPoint.Type>) => {
-			if (person === null) {
-				return { following: null }
-			}
-			const here = { page: shownPage()?.id ?? null, camera: $.model.camera }
-			const to = ledTo(points, person, $.model.view)
-			// a page of theirs this one has not read yet is gone to once it is
-			return to === undefined || !(canvas?.pages ?? []).some((each) => each.id === to.page)
-				? { following: { person, ...here } }
-				: {
-						following: { person, ...to },
-						camera: to.camera,
-						page: to.page,
-						...(to.page === here.page ? {} : { selected: null }),
-					}
-		}
-		/** Tells the others a gesture ended, when one was told: the layer goes back to what it holds. */
-		const untold = () => (saidOf($.model.drag) === null ? [] : [tell(null, $.model.aim)])
-		/** a frame, a text or a rectangle: into the selected frame, or beside the selected layer */
-		// a text just added is open to be written in: its words are picked, so the first key
-		// typed takes their place, and the tools' letters are words there
-		const writing = (kind: string, layer: string) =>
-			kind === "text" && leaving($.model.mode) !== "keep-path"
-				? { mode: Mode.Typing({ layer }) }
-				: {}
-		/** a new frame straight on the page shown, picked, and brought into view when it would not be */
-		const frameOnPage = (
-			size: FrameSize,
-			styles_: Readonly<Record<string, string>>,
-			put: { readonly left?: string; readonly top?: string },
-		) => {
-			const page = shownPage()
-			if (page === undefined) {
-				return $.evolve({})
-			}
-			const { tops } = arranged(withComing(layers, $.model.coming ?? []), page.id)
-			const fresh = `added-${minted}-frame`
-			// SEEN, KIR-248: a new frame is a phone's size, 844 tall, and the person clicked
-			// where they looked: its foot ran under the toolbar and off the stage. One that
-			// does not fit what the stage shows is brought in whole, as far as 100%
-			const fitted = () => {
-				const { view, camera } = $.model
-				const left = Number.parseFloat(put.left ?? "")
-				const top = Number.parseFloat(put.top ?? "")
-				if (view === null || Number.isNaN(left) || Number.isNaN(top)) {
-					return {}
-				}
-				const foot = (top + size.height - camera.y) * camera.zoom
-				const edge = (left + size.width - camera.x) * camera.zoom
-				return foot <= view.height - 72 && edge <= view.width && top >= camera.y && left >= camera.x
-					? {}
-					: {
-							camera: fitBounds(
-								{ x: left, y: top, w: size.width, h: size.height },
-								{ w: view.width, h: view.height },
-								{ padding: 72, maxZoom: 1 },
-							),
-						}
-			}
-			return adding([
-				{
-					_tag: "AddLayer",
-					layer: fresh,
-					kind: "frame",
-					home: { page: page.id },
-					place: placeBetween(tops.at(-1)?.place ?? "", null),
-					name: frameName(tops),
-					styles: { ...styles_, ...put },
-				},
-			]).evolve({ selected: fresh, made, ...fitted() })
-		}
-		// what is carried, sized or drawn lands on whole pixels, unless this person would rather not
-		const whole = $.model.pixelsOff?.includes("snap") !== true
-		const farNudge = $.model.farNudge ?? FAR_NUDGE
-		const togglePixels = (choice: PixelChoice) => {
-			const off = $.model.pixelsOff ?? []
-			const on = off.includes(choice)
-			return $.evolve({
-				pixelsOff: on ? off.filter((each) => each !== choice) : [...off, choice],
-			}).run(KeepPixels.make({ choice, on }).pipe(Command.asNoop))
-		}
-		/** The clicks for a text that came to none, with this one. */
-		const refusals = ($.model.refused ?? 0) + 1
-		const addLayer = (
-			kind: typeof Kind.Type,
-			drawn?: {
-				readonly box: Box
-				readonly over: string | null
-				readonly homes?:
-					| ReadonlyArray<{ layer: string; x: number; y: number; slot?: Slot | null | undefined }>
-					| undefined
-			},
-			// what else the page holds once it is added: the tool put down
-			also: { readonly mode?: Mode; readonly marquee?: null } = {},
-		) => {
-			const pages = [...(canvas?.pages ?? [])].sort(byPlace)
-			const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
-			if (page === undefined) {
-				return $.evolve({ error: NOT_OPEN_YET, refused: refusals })
-			}
-			// the canvas as it will be: an add still on its way is counted and gone into as if read
-			const planned = withComing(layers, $.model.coming ?? [])
-			const { tops, inside } = arranged(planned, page.id)
-			const picked = planned.find((layer) => layer.id === $.model.selected)
-			// into the frame picked, or the one under the pointer; on empty canvas, a frame of its own
-			const frame =
-				drawn === undefined
-					? homeFor(planned, picked, $.model.over ?? null)
-					: homeFor(planned, undefined, drawn.over)
-			// SEEN by a new person: a shape's tool made its shape at once, at a size and a place of
-			// its own. Dragged out, it is where and as large as it was dragged; clicked, it is its
-			// starting size around the click. `room` is what a frame made around it keeps about it
-			const zoom = $.model.camera.zoom
-			// a text is dragged out by its width alone (its height is its words'), and a press that
-			// wandered a few pixels is a click: SEEN (KIR-637), a click made a box 48 px wide, and
-			// its words wrapped to three lines
-			const dragged =
-				drawn !== undefined &&
-				(kind === "text"
-					? drawn.box.width >= TEXT_DRAG_LEAST
-					: drawn.box.width >= 4 && drawn.box.height >= 4)
-			// a shape clicked is put around the click; a text's words start where it was clicked
-			const centred = !dragged && kind !== "text"
-			const size =
-				drawn === undefined || !dragged
-					? // a text clicked grows with its words, on one line; dragged, it keeps its width and wraps
-						kind === "text"
-						? { width: "max-content" }
-						: {}
-					: {
-							width: `${Math.round(drawn.box.width / zoom)}px`,
-							// a text's height is its words'
-							...(kind === "text"
-								? {}
-								: {
-										height: `${Math.round(drawn.box.height / zoom)}px`,
-										// and stays as drawn in a frame that has too little room
-										"flex-shrink": "0",
-									}),
-						}
-			const spot = (room: number, half: { x: number; y: number }) =>
-				drawn === undefined
-					? undefined
-					: {
-							left: `${Math.round($.model.camera.x + drawn.box.x / zoom - room - (centred ? half.x : 0))}px`,
-							top: `${Math.round($.model.camera.y + drawn.box.y / zoom - room - (centred ? half.y : 0))}px`,
-						}
-			// SEEN by a new person: what was added on empty canvas appeared at the far top left, not
-			// where they were looking. A new frame is put in the middle of what the stage shows, each
-			// a step from the last so two never hide one another; unmeasured, it waits in the row
-			const inView = (nth: number, half: { x: number; y: number }) => {
-				const { view, camera } = $.model
-				if (view === null) {
-					return undefined
-				}
-				const step = (nth % 8) * 24
-				return {
-					left: `${Math.round(camera.x + view.width / 2 / camera.zoom - half.x + step)}px`,
-					// one taller than what is shown starts just under the top edge, its name in view
-					top: `${Math.round(camera.y + Math.max(48, view.height / 2 - half.y * camera.zoom) / camera.zoom + step)}px`,
-				}
-			}
-			if (frame === undefined && kind !== "frame") {
-				const start = STARTS[kind]
-				const around = `around-${minted}`
-				const fresh = `${around}-${start.kind}`
-				return adding([
-					{
-						_tag: "AddLayer",
-						layer: around,
-						kind: "frame",
-						home: { page: page.id },
-						place: placeBetween(tops.at(-1)?.place ?? "", null),
-						// a frame of its own, named as one: the shape in it keeps the name it was made with
-						name: wrapperName(tops),
-						styles: {
-							...AROUND,
-							...(spot(AROUND_ROOM, SHAPE_HALF) ?? inView(tops.length, AROUND_HALF) ?? {}),
-						},
-					},
-					{
-						_tag: "AddLayer",
-						layer: fresh,
-						kind: start.kind,
-						home: { parent: around },
-						place: placeBetween("", null),
-						...(start.name === "" ? {} : { name: start.name }),
-						content: start.content,
-						styles: { ...start.styles, ...size },
-					},
-				]).evolve({ selected: fresh, made, ...writing(start.kind, fresh), ...also })
-			}
-			if (frame === undefined) {
-				// only a frame sits straight on a page. Drawn, it is plain and as large as it was drawn,
-				// or as the preset last picked; added without a place, it stacks what is added to it
-				// the same way
-				const drew =
-					drawn === undefined
-						? null
-						: dragged
-							? {
-									width: Math.round(drawn.box.width / zoom),
-									height: Math.round(drawn.box.height / zoom),
-								}
-							: presetNamed($.model.preset)
-				return frameOnPage(
-					drew ?? { width: 2 * SCREEN_HALF.x, height: 2 * SCREEN_HALF.y },
-					drew === null ? SCREEN : plainFrame(drew),
-					spot(0, { x: 0, y: 0 }) ?? inView(tops.length, SCREEN_HALF) ?? {},
-				).evolve(also)
-			}
-			const start = STARTS[kind]
-			const fresh = `added-${minted}-${start.kind}`
-			// SEEN by a new person: a shape dragged out over a frame joined the end of its stack, not
-			// where it was dragged. The person said where: it is placed there by its offsets, from
-			// the frame's corner, and the frame is made the origin of them. A frame that lays its
-			// layers out takes it into its flow instead, at the place nearest to where it was drawn
-			const home = drawn?.homes?.find((each) => each.layer === frame)
-			const slot = home?.slot ?? null
-			const within =
-				drawn === undefined || home === undefined || slot !== null
-					? {}
-					: {
-							position: "absolute",
-							left: `${Math.round((drawn.box.x - home.x) / zoom - (centred ? SHAPE_HALF.x : 0))}px`,
-							top: `${Math.round((drawn.box.y - home.y) / zoom - (centred ? SHAPE_HALF.y : 0))}px`,
-						}
-			return adding([
-				{
-					_tag: "AddLayer",
-					layer: fresh,
-					kind: start.kind,
-					home: { parent: frame },
-					place:
-						slot === null
-							? placeBetween(inside(frame).at(-1)?.place ?? "", null)
-							: placeIn(inside(frame), slot),
-					...(start.name === "" ? {} : { name: start.name }),
-					content: start.content,
-					styles: { ...start.styles, ...size, ...within },
-				},
-				...(home === undefined || slot !== null
-					? []
-					: anchors([...planned, { id: fresh, parent: frame, styles: {} }], [fresh])),
-				// SEEN: a layer added to a frame went to the end of its stack, not where the person
-				// was looking, and nothing said why: said as it lands
-			]).evolve({
-				selected: fresh,
-				made,
-				...(home === undefined ? { stacking: $.model.stacking ?? "saying" } : {}),
-				...writing(start.kind, fresh),
-				...also,
-			})
-		}
-		// A tool pressed: taken in hand, to be put down on the canvas; pressed again while in hand
-		// it adds at once, at its starting size, so anything is still made without a pointer
-		// SEEN by a new person: the text tool made its text at once, at a place of its own; their
-		// click to put it where they wanted took its caret away, and the words they typed then
-		// worked the tools' keys. Text is put down as a shape is: where they click, or as wide as
-		// they drag; the tool pressed again adds it at once
-		// SEEN: the text tool pressed twice made two texts. Pressed twice, it is taken in hand and
-		// then adds one
-		const take = (kind: typeof Kind.Type) =>
-			armedOf($.model.mode) === kind
-				? addLayer(kind, undefined, kind === "text" ? {} : { mode: Mode.Idle() })
-				: enter(Mode.Armed({ shape: kind }))
-		// an edit sent, and its answer: refused or not, and the layers it added, if any
-		const editing = (changes: ReadonlyArray<Change>, asked: ReadonlyArray<string>) => {
-			const added = asked.length === 0 ? {} : { added: asked }
-			const answered = {
-				onSuccess: (outcomes: ReadonlyArray<typeof CanvasOutcome.Type>) => {
-					const refused = outcomes.find((outcome) => outcome !== "applied" && outcome !== "nothing")
-					return DesignPageMessage.Edited({
-						reason:
-							refused === undefined ? null : (REFUSED.get(refused) ?? "That could not be done."),
-						...added,
-					})
-				},
-				onFailure: (failure: Parameters<typeof failureText>[0]) =>
-					DesignPageMessage.Edited({ reason: failureText(failure), ...added }),
-			}
-			const edit = { id: $.props.id, changes }
-			// what is about a layer on its way goes after the add that makes it
-			return asked.length > 0 || areAbout(changes, $.model.coming ?? [])
-				? EditNewLayers.make(edit).pipe(Command.match(answered))
-				: EditCanvas.make(edit).pipe(Command.match(answered))
-		}
-		/** the text being typed in, with what it holds as typed so far and the part of it picked */
-		const typedNow = () => typedIn($.model.mode, layers.map(writtenBy($.model.written ?? null)))
-		// type and color go on the words picked, while some are; on a whole text, over its parts' own
-		const edit = (changes: ReadonlyArray<Change>) => {
-			// SEEN: a gradient typed where a color goes was kept as the color's text and drew nothing.
-			// What is no color is not sent: the field keeps what it had, and says why
-			if (
-				changes.some(
-					(change) =>
-						change._tag === "SetStyle" &&
-						change.value !== null &&
-						notAColour(change.prop, change.value),
-				)
-			) {
-				return $.evolve({ error: NOT_A_COLOUR, refusals: ($.model.refusals ?? 0) + 1 })
-			}
-			const typing = typedNow()
-			const { sent, rich } = divided(changes, layers, typing)
-			const next =
-				rich !== null && sent.length === 0
-					? $.evolve({ error: null })
-					: $.evolve({ error: null, steps: cleared }).run(editing(sent, []))
-			return rich === null || typing === null
-				? next
-				: next
-						.evolve({
-							mode: (mode) => wordsTyped(mode, typing.layer.id, rich.content, rich.runs),
-						})
-						.run(DrawText.make({ layer: typing.layer.id, ...rich, part: typing.part }))
-		}
-		/** The names given here a moment ago, so that a button pressed twice gives two. */
-		const given = () => ($.model.given ?? []).map((name) => ({ name }))
-		const taken = () => [...tokensOf(canvas), ...given()]
-		const naming = (changes: ReadonlyArray<Change>) =>
-			edit(changes).evolve({
-				given: [
-					...($.model.given ?? []),
-					...changes.flatMap((change) =>
-						change._tag === "SetToken"
-							? [change.token]
-							: change._tag === "SetTextStyle"
-								? [change.style]
-								: [],
-					),
-				],
-			})
-		/** ⌘B, ⌘I and ⌘U on the words picked, or on the whole text while only the caret is in it. */
-		const mark = (how: TextMark) => {
-			const typing = typedNow()
-			if (typing === null) {
-				return $.model
-			}
-			const [prop, value] = marked(typing, how)
-			return edit([{ _tag: "SetStyle", layer: typing.layer.id, prop, value }])
-		}
-		// layers added: on their way until the answer, which waits for the canvas read to hold them
-		const adding = (changes: ReadonlyArray<Change>) => {
-			const coming = comingOf(changes)
-			const unread = ($.model.coming ?? []).filter(
-				(each) => !layers.some((layer) => layer.id === each.id),
-			)
-			return $.evolve({ error: null, steps: cleared, coming: [...unread, ...coming] }).run(
-				editing(
-					changes,
-					coming.map((each) => each.id),
-				).pipe(Command.afterRefetch(READ_BACK)),
-			)
-		}
-		// the selected layer one step back or forward among the layers beside it
-		// a press picks one layer; with shift it adds to the layers picked, or takes one away
-		// a drawing the pen could have drawn shows its points, to be carried
-		const openPoints = (id: string) => {
-			const layer = layers.find((each) => each.id === id)
-			const read =
-				layer === undefined || layer.kind !== "vector" || layer.locked
-					? undefined
-					: pathIn(layer.content)
-			return read === undefined || readFile($.queries)?.archived === true
-				? $.model
-				: enter(
-						Mode.Editing({
-							points: {
-								layer: id,
-								closed: read.closed,
-								points: [...read.points],
-								held: null,
-								current: null,
-							},
-						}),
-					).evolve({ selected: id, also: { with: id, layers: [] } })
-		}
-		// the points as they are now, written: the path, and the drawing fit around it in place
-		const writePoints = (editing: Points, layer: Layer) => {
-			const shaped = reshaped(layer.content, editing.points, editing.closed)
-			const after = pathIn(shaped.content)
-			const changes = refitted(layer, shaped.content, shaped.box)
-			return (changes.length === 0 ? $.evolve({}) : edit(changes)).evolve({
-				mode:
-					after === undefined
-						? Mode.Idle()
-						: Mode.Editing({ points: { ...editing, points: [...after.points], held: null } }),
-			})
-		}
-		const pick = (layer: string | null, shift: boolean) => {
-			const picked =
-				shift && layer !== null
-					? widened($.model.selected, alsoOf($.model), layer)
-					: { selected: layer, also: [] }
-			return $.evolve({
-				selected: picked.selected,
-				also: { with: picked.selected, layers: [...picked.also] },
-				mode: pointsClosed,
-				picking: null,
-				tint: null,
-				recolor: null,
-				resizing: null,
-				// a pick, on the canvas or in the list, is the press that puts the stacking hint away
-				...hintRested($.model.stacking),
-			})
-		}
-		/** The layers picked as a resize begins: as the stage found them, where they were measured. */
-		const beganWith = (found: ReadonlyArray<Found>): ReadonlyArray<Began> => {
-			const { box, lie, alsoBoxes, camera } = $.model
-			if (selected === undefined || selected.locked || box === null || lie === null) {
-				return []
-			}
-			const { zoom } = camera
-			const also = alsoOf($.model)
-			const middleOf = (at: Box) => ({
-				x: (at.x + at.width / 2) / zoom,
-				y: (at.y + at.height / 2) / zoom,
-			})
-			const lead = found.find((each) => each.layer === selected.id)
-			return [
-				{
-					layer: selected.id,
-					width: lie.width / zoom,
-					height: lie.height / zoom,
-					turn: lead?.turn ?? 0,
-					place: lead?.place ?? null,
-					middle: middleOf(box),
-					lies: lie.turn,
-				},
-				...alsoBoxes.flatMap(({ layer, box: at }) => {
-					const drawn = found.find((each) => each.layer === layer)
-					return drawn === undefined || !also.includes(layer)
-						? []
-						: [{ ...drawn, middle: middleOf(at), lies: drawn.turn }]
-				}),
-			]
-		}
-		/** How large each layer picked is drawn, in the canvas's pixels; none that is locked. */
-		const pickedSizes = () => {
-			const { box, lie, alsoBoxes, camera } = $.model
-			const also = alsoOf($.model)
-			return [
-				...(selected === undefined || (lie ?? box) === null
-					? []
-					: [{ layer: selected.id, ...(lie ?? box ?? { width: 0, height: 0 }) }]),
-				...alsoBoxes.flatMap((each) =>
-					also.includes(each.layer) ? [{ layer: each.layer, ...each.box }] : [],
-				),
-			].map(({ layer, width, height }) => ({
-				layer,
-				width: width / camera.zoom,
-				height: height / camera.zoom,
-			}))
-		}
-		/** Copies made by a carry, added in one edit and picked in place of the layers they are of. */
-		/** The frames folded in the list from now on, kept in this browser when they are others. */
-		const folds = $.model.folded ?? NONE_FOLDED
-		const fold = (folded: ReadonlyArray<string>) =>
-			folded === folds
-				? $.evolve({})
-				: $.evolve({ folded: [...folded] }).run(
-						KeepFolds.make({ design: $.props.id, folded: [...folded] }).pipe(Command.asNoop),
-					)
-		const addCopies = (changes: ReadonlyArray<Change>, copies: ReadonlyArray<string>) => {
-			const [first] = copies
-			return (first === undefined ? $.evolve({}) : adding(changes)).evolve({
-				drag: released,
-				made,
-				...(first === undefined
-					? {}
-					: { selected: first, also: { with: first, layers: copies.slice(1) } }),
-			})
-		}
-		/** Several picked together, the first the one the inspector shows; none changes nothing. */
-		const pickAll = (found: ReadonlyArray<string>) => {
-			const [first] = found
-			return first === undefined
-				? $.evolve({})
-				: $.evolve({
-						selected: first,
-						also: { with: first, layers: found.filter((each) => each !== first) },
-						picking: null,
-						tint: null,
-						recolor: null,
-						resizing: null,
-					})
-		}
-		/** A text opened to be written in, its caret where it was pressed; an archived one is picked. */
-		const openText = (layer: string, at?: { readonly x: number; readonly y: number }) =>
-			readFile($.queries)?.archived === true || !typable(layer)
-				? $.evolve({ selected: ownerOf(layer), refused: refusals })
-				: enter(Mode.Typing(at === undefined ? { layer } : { layer, at })).evolve({
-						selected: ownerOf(layer),
-					})
-		const showPage = (page: string) => $.evolve({ page, selected: null, camera: FIRST_VIEW })
-		/** The layer a menu opens for is picked, unless it is among those picked: it is then for them all. */
-		const menuFor = (layer: string | null) =>
-			(layer !== null && [$.model.selected, ...alsoOf($.model)].includes(layer)
-				? $.evolve({})
-				: pick(layer, false)
-			).evolve({ choice: { menu: $.model.choice?.menu ?? contextMenuClosed, under: [] } })
-		/** What is picked, as the canvas holds it: the selected layer and those beside it. */
-		const pickedLayers = () =>
-			layers.filter((each) => each.id === selected?.id || alsoOf($.model).includes(each.id))
-		/** What is picked in the flow of the selected layer's frame, a place earlier or later there. */
-		const steppedIn = (way: 1 | -1) => {
-			if (selected === undefined || selected.parent === null) {
-				return []
-			}
-			const frame = layers.find((each) => each.id === selected.parent)?.styles ?? {}
-			const back = laysOut(frame) && (frame["flex-direction"] ?? "").endsWith("-reverse")
-			return movedAlong(
-				arranged(layers, selected.page ?? undefined)
-					.inside(selected.parent)
-					.filter((each) => !isAbsolute(each.styles)),
-				pickedLayers().map((each) => each.id),
-				back ? (way === 1 ? -1 : 1) : way,
-			)
-		}
-		/** Every layer picked leaves its frame's flow; when all have, they join it again. */
-		/** Every picked layer sized another way along these axes: one edit. */
-		const sizedTo = (axes: ReadonlyArray<"width" | "height">, as: Sizing) => {
-			const { spots, lie, camera } = $.model
-			const changes = pickedLayers().flatMap((layer) => {
-				const parent = parentOf(layer)
-				const spot = spots.find((each) => each.layer === layer.id)
-				const room = isAbsolute(layer.styles) ? spot?.room : spot?.inner
-				const empty =
-					layer.kind === "frame" &&
-					arranged(layers, layer.page ?? selected?.page ?? undefined)
-						.inside(layer.id)
-						.every((each) => each.hidden)
-				return layer.locked
-					? []
-					: axes.flatMap((axis) =>
-							sizedAs(
-								layer,
-								parent,
-								axis,
-								as,
-								spot?.[axis] ??
-									(layer.id === selected?.id && lie !== null ? lie[axis] / camera.zoom : null),
-								room?.[axis] ?? null,
-								empty,
-							).flatMap(([prop, value]) =>
-								(layer.styles[prop] ?? "") === value
-									? []
-									: [
-											{
-												_tag: "SetStyle" as const,
-												layer: layer.id,
-												prop,
-												value: value === "" ? null : value,
-											},
-										],
-							),
-						)
-			})
-			return changes.length === 0 || readFile($.queries)?.archived === true
-				? $.evolve({})
-				: edit(changes)
-		}
-		const toggleAbsolute = () => {
-			const held = pickedLayers().filter((each) => each.parent !== null && !each.locked)
-			if (held.length === 0 || readFile($.queries)?.archived === true) {
-				return $.model
-			}
-			const { spots } = $.model
-			const going = held.filter((each) => !isAbsolute(each.styles))
-			return edit(
-				going.length === 0
-					? intoFlow(held, spots, (frame) =>
-							arranged(layers, selected?.page ?? undefined).inside(frame),
-						)
-					: [
-							...outOfFlow(going, spots),
-							...anchors(
-								layers,
-								going.map((each) => each.id),
-							),
-						],
-			)
-		}
-		const order = (direction: 1 | -1, end = false) => {
-			if (selected === undefined) {
-				return $.model
-			}
-			const { tops, inside } = arranged(layers, selected.page ?? undefined)
-			const beside = selected.parent === null ? tops : inside(selected.parent)
-			const at = beside.findIndex((each) => each.id === selected.id)
-			const over = beside[at + direction]
-			if (at === -1 || over === undefined) {
-				return $.model
-			}
-			const past = end ? (direction === 1 ? beside.length - 1 : 0) : at + direction
-			const there = beside[past]?.place ?? over.place
-			const place =
-				direction === 1
-					? placeBetween(there, beside[past + 1]?.place ?? null)
-					: placeBetween(beside[past - 1]?.place ?? "", there)
-			const home =
-				selected.parent === null ? { page: selected.page ?? "" } : { parent: selected.parent }
-			return edit([{ _tag: "MoveLayer", layer: selected.id, home, place }])
-		}
-		// the frame a new layer goes in: the selected frame, or the one the selected layer is in
-		const frameOf = () => holderFor(layers, selected)
-		/** Keeps pictures with the design, and puts those kept at the spot once they are. */
-		const bring = (pictures: ReadonlyArray<GivenFile>, spot: PictureSpot) =>
-			readFile($.queries)?.archived === true
-				? $.model
-				: pictures.length === 0
-					? $.evolve({ error: "Only a picture can be put on a canvas." })
-					: $.evolve({ error: null }).run(
-							BringPictures.make({ id: $.props.id, pictures }).pipe(
-								Command.map((brought) => DesignPageMessage.BroughtPictures({ brought, spot })),
-							),
-						)
-		/** Where the middle of what the stage shows is on the page; null before it has said its size. */
-		const middleShown = () => {
-			const { view, camera } = $.model
-			return view === null
-				? null
-				: {
-						x: camera.x + view.width / 2 / camera.zoom,
-						y: camera.y + view.height / 2 / camera.zoom,
-					}
-		}
-		/** Into the frame picked, as any layer goes; with none, in the middle of what the stage shows. */
-		const pictureSpot = (): PictureSpot => {
-			const frame = frameOf()
-			return frame === undefined
-				? PictureSpot.Free({ at: middleShown() })
-				: PictureSpot.Into({ frame })
-		}
-		// HTML drawn at the end of a frame or of the page shown; what it draws is then selected
-		const paste = (home: { readonly parent: string } | { readonly page: string }, html: string) =>
-			$.evolve({ error: null, steps: cleared }).run(pasting(home, html))
-		const pasting = (home: { readonly parent: string } | { readonly page: string }, html: string) =>
-			PasteCanvas.make({ id: $.props.id, home, html }).pipe(
-				Command.match({
-					onSuccess: (done) =>
-						DesignPageMessage.Added({ layer: done.layers[0] ?? null, reason: null }),
-					onFailure: (failure) =>
-						DesignPageMessage.Added({ layer: null, reason: failureText(failure) }),
-				}),
-			)
-		/**
-		 * HTML put where it is asked for. What may hold layers copied in another design app is first
-		 * read for them: they go in the frame picked, else on the page, as frames of their own.
-		 */
-		const pasted = (html: string, near: string | null) => {
-			const picked = frameOf()
-			const page = shownPage()
-			if (
-				!mayHoldLayers(html) ||
-				readFile($.queries)?.archived === true ||
-				(picked === undefined && page === undefined)
-			) {
-				return pastedHtml(html, near)
-			}
-			const home = picked === undefined ? { page: page?.id ?? "" } : { parent: picked }
-			return $.evolve({ error: null }).run(
-				ReadLayers.make({
-					html,
-					page: picked === undefined ? { middle: middleShown() } : null,
-				}).pipe(Command.map((read) => DesignPageMessage.ReadLayers({ html, near, home, read }))),
-			)
-		}
-		/** HTML as it is: in what is picked, else in the frame there, else on the page. */
-		const pastedHtml = (html: string, near: string | null) => {
-			// into what is selected, else into the frame in view: a page itself takes only frames
-			const inView = layers.find(
-				(each) => each.id === near && each.kind === "frame" && !each.deleted && !each.locked,
-			)
-			const frame = frameOf() ?? inView?.id
-			const page = shownPage()
-			if (readFile($.queries)?.archived === true || (frame === undefined && page === undefined)) {
-				return $.model
-			}
-			// no frame to take it: the page takes frames, and for anything else its person is
-			// told what to do, here, in their words
-			if (frame === undefined && !pageTakes(html)) {
-				return $.evolve({ error: NO_FRAME })
-			}
-			const home = frame === undefined ? { page: page?.id ?? "" } : { parent: frame }
-			// its pictures on other sites are kept with the design first: a canvas shows only its own
-			const elsewhere = picturesElsewhere(html)
-			return elsewhere.length === 0
-				? paste(home, html)
-				: $.evolve({ error: null }).run(
-						BringPictures.make({
-							id: $.props.id,
-							pictures: elsewhere.map((uri) => ({ name: nameElsewhere(uri), type: "", uri })),
-						}).pipe(
-							Command.map((brought) => DesignPageMessage.BroughtForPaste({ html, home, brought })),
-						),
-					)
-		}
-		/** Asks the browser for the clipboard, to paste it plainly or in one of the other ways. */
-		const askClipboard = (way: PasteWay | undefined) => {
-			const near = $.model.over ?? null
-			return $.run(
-				ReadClipboard.make().pipe(
-					Command.map((held) =>
-						DesignPageMessage.ReadClipboard({ held, near, ...(way !== undefined && { way }) }),
-					),
-				),
-			)
-		}
-		/** Layers copied here, over themselves or in place of those picked. From elsewhere: as any paste. */
-		const pastedOn = (html: string, near: string | null, way: PasteWay) => {
-			if (readFile($.queries)?.archived === true) {
-				return $.model
-			}
-			const copied = copiedHere(html, $.props.id, layers)
-			const stem = `pasted-${minted}`
-			if (way === "onTop") {
-				const over = copied.length === 0 ? undefined : onTop(layers, copied, shownPage()?.id, stem)
-				return over === undefined ? pasted(html, near) : addCopies(over.changes, over.made)
-			}
-			const picked = new Set([selected?.id, ...alsoOf($.model)])
-			const put = instead(
-				layers,
-				copied,
-				layers.filter((each) => picked.has(each.id)),
-				stem,
-			)
-			return copied.length === 0
-				? said(ONLY_COPIED_HERE)
-				: put.made.length === 0
-					? $.model
-					: addCopies(put.changes, put.made)
-		}
-		/** Something that could not be done, in a toast. */
-		const said = (title: string) =>
-			$.send(ToastProvider, showToast({ id: "design:said", title, variant: "danger" }))
-		// the path drawn, as a drawing in the frame its first point was put in, or in a frame of
-		// its own when that was put where no frame was; the pen is put away
-		const endPen = (closed: boolean) => {
-			const pen = penOf($.model.mode)
-			if (pen === null || pen.points.length < 2) {
-				return $.evolve({ mode: penAway })
-			}
-			if (pen.onto !== undefined) {
-				const { onto } = pen
-				const layer = layers.find((each) => each.id === onto.layer)
-				const read = layer === undefined ? undefined : pathIn(layer.content)
-				if (layer === undefined || read === undefined) {
-					return $.evolve({ mode: penAway })
-				}
-				const points = drawnPoints(pen.points, read.box, onto)
-				const shaped = reshaped(layer.content, points, closed)
-				const changes = refitted(layer, shaped.content, shaped.box)
-				return (changes.length === 0 ? $.evolve({}) : edit(changes)).evolve({
-					selected: layer.id,
-					mode: penAway,
-				})
-			}
-			if (pen.frame === null) {
-				const page = shownPage()
-				if (page === undefined) {
-					return $.evolve({ mode: penAway })
-				}
-				// a change of the page's own, as any paste is: nothing is left to redo
-				return paste({ page: page.id }, framedDrawingOf(pen.points, closed, "Path")).evolve({
-					mode: penAway,
-				})
-			}
-			// One edit, so one undo takes all of it back: the drawing, read as the board reads it, and
-			// with it the frame made the origin of what is placed in it by offsets, when it was not.
-			const held = pen.frame
-			const frame = layers.find((each) => each.id === held.id)
-			const read = fromHtml(drawingOf(pen.points, closed, held))
-			const [drawing] = typeof read === "string" ? [] : read.layers
-			if (drawing === undefined) {
-				return $.evolve({ mode: penAway })
-			}
-			const { inside } = arranged(layers, frame?.page ?? undefined)
-			const fresh = `added-${minted}-${drawing.kind}`
-			return edit([
-				...(frame !== undefined && (frame.styles.position ?? "static") === "static"
-					? [{ _tag: "SetStyle" as const, layer: frame.id, prop: "position", value: "relative" }]
-					: []),
-				{
-					_tag: "AddLayer",
-					layer: fresh,
-					kind: drawing.kind,
-					home: { parent: held.id },
-					place: placeBetween(inside(held.id).at(-1)?.place ?? "", null),
-					name: drawing.name,
-					content: drawing.content,
-					styles: Object.fromEntries(drawing.styles),
-				},
-			]).evolve({ selected: fresh, made, mode: penAway })
-		}
-		// another use of the canvas starts: what the one left holds is kept or let go as
-		// `leaving` says, in this one place
-		const enter = (next: Mode) => {
-			if (leaving($.model.mode) === "keep-path") {
-				return endPen(false).evolve({ mode: next })
-			}
-			// a text left before it was open says nothing as it goes: the words typed for it are kept here
-			const { mode: left, held } = $.model
-			const text =
-				((left._tag === "Typing" && left.words === undefined) || left._tag === "Ending") &&
-				held.trim() !== ""
-					? withComing(layers, $.model.coming ?? []).find((each) => each.id === left.layer)
-					: undefined
-			return text === undefined
-				? $.evolve({ mode: next })
-				: edit(wordsTypedIn(text, { content: held })).evolve({
-						mode: next,
-						held: "",
-						written: {
-							layer: text.id,
-							content: held,
-							runs: undefined,
-							was: text.content,
-							wasRuns: text.runs,
-						},
-					})
-		}
-		const shownPage = () => pageShown(canvas?.pages ?? [], $.model.page)
-		/**
-		 * The camera as the first measure leaves it. It waits for the places this browser kept; then a
-		 * page the person left somewhere is put back there (never somewhere with nothing of the page
-		 * in it), and any other is brought in to the stage as before.
-		 */
-		const framedAs = (places: Places | undefined, view: NonNullable<(typeof $.model)["view"]>) => {
-			if (places === undefined && $.model.framing === "waiting") {
-				return {}
-			}
-			const all = openedOn(view)
-			const page = shownPage()?.id
-			const place = page === undefined ? undefined : places?.[page]
-			if (
-				$.model.framing === "waiting" &&
-				place !== undefined &&
-				all !== null &&
-				stillOnPage(place, boardBox($.model.camera, all), view)
-			) {
-				return { camera: place, framing: "done" as const, fitted: FIRST_VIEW }
-			}
-			const framed = framedOnView($.model.camera, $.model.framing, all, view, FIRST_VIEW)
-			return { ...framed, ...(framed.framing === $.model.framing ? {} : { fitted: framed.camera }) }
-		}
-		// The selected layer, or everything on the page, brought to fill the stage.
-		const fit = (whole: boolean) => {
-			const { view, camera, box } = $.model
-			const fitted = whole || selected === undefined ? view?.all : box
-			if (view === null || fitted === null || fitted === undefined) {
-				return $.evolve({})
-			}
-			return $.evolve({
-				camera: fitBounds(
-					{
-						x: fitted.x / camera.zoom + camera.x,
-						y: fitted.y / camera.zoom + camera.y,
-						w: fitted.width / camera.zoom,
-						h: fitted.height / camera.zoom,
-					},
-					{ w: view.width, h: view.height },
-					{ padding: 48, maxZoom: whole ? 1 : 2 },
-				),
-			})
-		}
-		// to a level, about the middle of what is picked or of the stage: your place is kept
-		const zoomTo = (level: number) => {
-			const { view, box, camera, alsoBoxes } = $.model
-			const also = new Set(alsoOf($.model))
-			const picked =
-				selected === undefined || box === null
-					? []
-					: [box, ...alsoBoxes.flatMap((each) => (also.has(each.layer) ? [each.box] : []))]
-			return $.evolve({ camera: zoomAt(camera, zoomPivot(view, picked), level) })
-		}
-		// one step in or out, or to 100%
-		const zoom = (direction: 1 | -1 | 0) =>
-			zoomTo(direction === 0 ? 1 : stepZoom($.model.camera.zoom, direction))
-		// a copy of the selected layer beside it, with what is in it
-		// the layers picked beside the selected one, in their order, drawn again after them
-		const duplicate = () => {
-			if (selected === undefined) {
-				return $.model
-			}
-			const picked = new Set([selected.id, ...alsoOf($.model)])
-			// an instance duplicated is another instance, with its own look and words
-			if (picked.size === 1 && selected.master !== null) {
-				const fresh = `${selected.id}-i${minted}`
-				return edit(instanced(layers, selected, fresh)).evolve({ selected: fresh, made })
-			}
-			const beside = layers
-				.filter(
-					(each) =>
-						picked.has(each.id) &&
-						!each.deleted &&
-						each.parent === selected.parent &&
-						each.page === selected.page,
-				)
-				.toSorted(byPlace)
-			if (beside.length === 0 || readFile($.queries)?.archived === true) {
-				return $.model
-			}
-			const { changes, made: copies } = duplicatesOf(layers, beside, `copy-${minted}`)
-			return addCopies(changes, copies)
-		}
-		// the layers picked, put in a new frame where the first of them stood
-		/** Every layer picked given the styles `of` says for it; "" clears one. */
-		const restyledAll = (of: (layer: Layer) => ReadonlyArray<readonly [string, string]>) =>
-			selected === undefined
-				? []
-				: [selected.id, ...alsoOf($.model)].flatMap((id) => {
-						const layer = layers.find((each) => each.id === id)
-						return (layer === undefined ? [] : of(layer)).map(([prop, value]) => ({
-							_tag: "SetStyle" as const,
-							layer: id,
-							prop,
-							value: value === "" ? null : value,
-						}))
-					})
-		/** The picked layers lined up by their edges or middles, or spread evenly. */
-		const alignTo = (how: Alignment | Spread) => {
-			const box = $.model.box
-			if (selected === undefined || box === null || readFile($.queries)?.archived === true) {
-				return $.model
-			}
-			const drawnAt = new Map([
-				[selected.id, box],
-				...$.model.alsoBoxes.map(({ layer, box: at }) => [layer, at] as const),
-			])
-			const picked = [selected.id, ...alsoOf($.model)].flatMap((id) => {
-				const layer = layers.find((each) => each.id === id)
-				const at = drawnAt.get(id)
-				return layer === undefined || at === undefined
-					? []
-					: [{ id, box: at, styles: layer.styles, locked: layer.locked }]
-			})
-			const zoom = $.model.camera.zoom
-			const changes =
-				how === "across" || how === "down" ? spread(picked, how, zoom) : aligned(picked, how, zoom)
-			if (changes.length > 0) {
-				return edit(changes)
-			}
-			// nothing to move: said when that is because their frame lays them out
-			return heldByFrame(picked, how) ? $.evolve({ error: HELD_BY_FRAME }) : $.model
-		}
-		/** One edit, unless it is more than a canvas takes at once: then it says so. */
-		const atOnce = (changes: ReadonlyArray<Change>) =>
-			changes.length > CANVAS_OPS
-				? said(TOO_MANY)
-				: changes.some((change) => change._tag === "AddLayer")
-					? adding(changes)
-					: edit(changes)
-		/** The one frame picked, with what it holds, when its layout may be changed. */
-		const flexible = () =>
-			selected !== undefined &&
-			alsoOf($.model).length === 0 &&
-			selected.kind === "frame" &&
-			selected.master === null &&
-			!selected.locked &&
-			readFile($.queries)?.archived !== true
-				? {
-						frame: selected,
-						held: arranged(layers, selected.page ?? undefined).inside(selected.id),
-					}
-				: undefined
-		/**
-		 * With Keep proportions on and one layer picked, the other side that a width or a height
-		 * typed or scrubbed takes along, so the layer keeps its shape.
-		 */
-		const alongside = (props: ReadonlyArray<string>, value: string) => {
-			const [only] = props
-			return selected !== undefined &&
-				alsoOf($.model).length === 0 &&
-				props.length === 1 &&
-				(only === "width" || only === "height") &&
-				($.model.eachSide ?? []).includes(KEEP_PROPORTIONS)
-				? proportional(selected.styles, only, value)
-				: undefined
-		}
-		/** The selected frame becomes a component to use again, or stops being one. */
-		const toggleComponent = () =>
-			selected === undefined || selected.kind !== "frame" || readFile($.queries)?.archived === true
-				? $.model
-				: edit([
-						{
-							_tag: "SetLayer",
-							layer: selected.id,
-							slot: "component",
-							value: selected.component ? "" : "1",
-						},
-					])
-		/** A frame is put around what is picked: laying it out, or leaving each layer where it is. */
-		const wrap = (flex: boolean) => {
-			if (selected === undefined || readFile($.queries)?.archived === true) {
-				return $.model
-			}
-			const id = `frame-${minted}`
-			const changes = wrapped(layers, [selected.id, ...alsoOf($.model)], $.model.spots, {
-				id,
-				flex,
-			})
-			return changes.length === 0
-				? $.model
-				: atOnce([
-						...changes,
-						...(changes.some(
-							(change) => change._tag === "AddLayer" && change.styles?.["position"] === "absolute",
-						)
-							? anchors(layers, [selected.id])
-							: []),
-					]).evolve({
-						selected: id,
-						also: { with: null, layers: [] },
-						made,
-					})
-		}
-		/** A frame that lays nothing out starts to; anything else goes in a new frame that does. */
-		const flexed = () => {
-			const on = flexible()
-			return on === undefined || laysOut(on.frame.styles)
-				? wrap(true)
-				: atOnce(addFlex(on.frame, on.held, $.model.within ?? null))
-		}
-		const unflexed = () => {
-			const on = flexible()
-			return on === undefined || !laysOut(on.frame.styles)
-				? $.model
-				: atOnce(removeFlex(on.frame, on.held, $.model.within ?? null))
-		}
-		// a text the canvas draws may be typed in: one kept, or one of the texts an instance gives words
-		const typable = (id: string) => {
-			const instance = layers.find((each) => each.id === ownerOf(id))
-			return (
-				id === ownerOf(id) ||
-				textsOf(layers, instance?.master ?? "").some((text) => text.id === keptPart(id))
-			)
-		}
-		// the copied look on every layer picked, as one edit: what it did not have goes
-		const pasteStyles = () => {
-			const copied = $.model.copiedStyles
-			if (selected === undefined || copied === null) {
-				return $.model
-			}
-			const picked = [selected.id, ...alsoOf($.model)].flatMap((id) => {
-				const layer = layers.find((each) => each.id === id)
-				return layer === undefined || layer.locked ? [] : [layer]
-			})
-			const ops = picked.flatMap((layer) => [
-				...Object.keys(layer.styles)
-					.filter((prop) => !(prop in copied))
-					.map((prop) => ({ _tag: "SetStyle" as const, layer: layer.id, prop, value: null })),
-				...Object.entries(copied)
-					.filter(([prop, value]) => layer.styles[prop] !== value)
-					.map(([prop, value]) => ({ _tag: "SetStyle" as const, layer: layer.id, prop, value })),
-			])
-			return ops.length === 0 ? $.model : edit(ops)
-		}
-		// every layer picked goes in one edit, but not a locked one
-		const removePicked = () => {
-			const gone =
-				selected === undefined
-					? []
-					: [selected.id, ...alsoOf($.model)].filter(
-							(id) => layers.find((each) => each.id === id)?.locked === false,
-						)
-			return gone.length === 0
-				? $.model
-				: edit(
-						gone.map((id) => ({
-							_tag: "SetLayer" as const,
-							layer: id,
-							slot: "deleted" as const,
-							value: "1",
-						})),
-					).evolve({ selected: null })
-		}
-		// a comment opened: its layer selected and its page shown; opened again, it is let go
-		const opened = (id: string) => {
-			const thread = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
-			const spot = thread.find((message) => message.id === id)?.spot
-			const layer = layers.find((each) => each.id === spot?.item && !each.deleted)
-			// its layer is gone: the page it was pinned on is shown, where its pin still is
-			const open = openComment($.model.side)
-			if (layer === undefined && spot?.place !== undefined && open !== id) {
-				return $.evolve({
-					side: opening(id),
-					selected: null,
-					page: spot.place.page,
-					camera: centredOn($.model.camera, $.model.view, spot.place),
-				})
-			}
-			return layer === undefined || open === id
-				? $.evolve({ side: closed })
-				: $.evolve({
-						side: opening(id),
-						selected: layer.id,
-						page: pageOf(layers, layer) ?? $.model.page,
-						picking: null,
-						tint: null,
-						recolor: null,
-						resizing: null,
-					})
-		}
-		// the selected layer at the size it is drawn at, whatever the zoom; none before it is drawn
-		// With nothing picked, a page of one frame saves that frame: the stage reads where it is
-		// drawn (KIR-252: Save as was off until a frame was picked, on a page of one)
-		const lone = selected === undefined ? loneFrame(layers, shownPage()?.id) : undefined
-		// every layer picked, the selected one first: a page of one frame is that frame with none
-		const drawnNow = () => {
-			const { box, camera, loneBox, alsoBoxes } = $.model
-			const also = new Set(alsoOf($.model))
-			const found =
-				selected === undefined
-					? lone === undefined || loneBox === undefined || loneBox === null
-						? []
-						: [{ layer: lone, box: loneBox }]
-					: box === null
-						? []
-						: [
-								{ layer: selected, box },
-								...alsoBoxes.flatMap((each) => {
-									const layer = layers.find((one) => one.id === each.layer)
-									return layer === undefined || !also.has(each.layer)
-										? []
-										: [{ layer, box: each.box }]
-								}),
-							]
-			return found.map(({ layer, box: at }) => ({
-				layer,
-				x: at.x,
-				y: at.y,
-				width: at.width / camera.zoom,
-				height: at.height / camera.zoom,
-			}))
-		}
-		const carriedFonts = () => fontSources(fontsOf(canvas))
-		const bringingFonts = (from: FontsFrom, texts: ReadonlyArray<string>) =>
-			BringFonts.make({ id: $.props.id, from }).pipe(
-				Command.map((brought) => DesignPageMessage.BroughtFonts({ brought, texts })),
-			)
-		// a picture is cut from the whole frame its layer is in, which gives it its place and type
-		const framesHtml = (layer: string) => framesOf(engineCanvas(canvas), [layer]).html
-		const takenPicture = () => {
-			const [first] = drawnNow()
-			return first === undefined
-				? undefined
-				: {
-						html: framesHtml(first.layer.id),
-						layer: first.layer.id,
-						width: first.width,
-						height: first.height,
-						fonts: carriedFonts(),
-					}
-		}
-		const save = (name: string, files: ReadonlyArray<ExportFile>) =>
-			files.length === 0
-				? $.model
-				: $.evolve({ error: null }).run(
-						ExportLayers.make({
-							name: baseName(name),
-							files: namedApart(files),
-							fonts: carriedFonts(),
-						}).pipe(Command.map((saved) => DesignPageMessage.Exported({ saved }))),
-					)
-		// its size as the browser laid it out, which the one picked is read with; the box the stage
-		// measured is in whole pixels of the screen, so words given it could break a line early
-		const laidOut = (layer: string, box: Size): Size => {
-			const read = (side: "width" | "height") =>
-				layer === selected?.id ? Number.parseFloat($.model.computed[side] ?? "") : Number.NaN
-			const [width, height] = [read("width"), read("height")]
-			return width > 0 && height > 0 ? { width, height } : box
-		}
-		// each layer picked, each way asked: an SVG only of a drawing, which is its own markup
-		const saveAs = (settings: ReadonlyArray<ExportSetting>) => {
-			const drawn = drawnNow()
-			const [first] = drawn
-			return first === undefined
-				? $.model
-				: save(
-						first.layer.name,
-						drawn.flatMap(({ layer, width, height }) => {
-							const formats = formatsFor(layer.kind, $.model.formats ?? [])
-							return settings.flatMap((setting): ReadonlyArray<ExportFile> => {
-								const html =
-									setting.as === "svg"
-										? standing(layer.content, { width, height })
-										: setting.as === "html"
-											? aloneHtml(
-													engineCanvas(canvas),
-													layer.id,
-													laidOut(layer.id, { width, height }),
-												)
-											: framesHtml(layer.id)
-								return html === undefined || !formats.includes(setting.as)
-									? []
-									: [
-											{
-												name: `${baseName(layer.name)}${setting.suffix}`,
-												as: setting.as,
-												scale: scaleOf(setting.size, { width, height }),
-												pages: [{ html, layer: layer.id, width, height }],
-											},
-										]
-							})
-						}),
-					)
-		}
-		const copyPng = () => {
-			const picture = takenPicture()
-			return picture === undefined
-				? $.model
-				: $.run(
-						CopyLayerPng.make(picture).pipe(
-							Command.map((how) =>
-								DesignPageMessage.CopySettled({
-									title: PNG_COPIED[how],
-									copied: how === "copied",
-								}),
-							),
-						),
-					)
-		}
-		// a link to the file, the page shown or the layer picked: with no layer picked, the page's
-		const copyLinkTo = (of: LinkTo) => {
-			const page = shownPage()?.id
-			const asked = of === "layer" && selected === undefined ? "page" : of
-			return $.run(
-				CopyText.make({
-					text: designHref($.props.id, {
-						...(asked === "file" || page === undefined ? {} : { page }),
-						...(asked === "layer" && selected !== undefined ? { layer: selected.id } : {}),
-					}),
-					here: true,
-					title: linkCopied(LINK_OF[asked]),
-				}),
-			)
-		}
-		const copyCode = (as: Code) => {
-			const drawn = engineCanvas(canvas)
-			const layer = selected === undefined ? undefined : drawn.layers.get(selected.id)
-			const text = layer === undefined ? undefined : codeOf(drawn, layer, as, siteOrigin())
-			return text === undefined ? $.model : $.run(CopyText.make({ text, title: CODE_COPIED[as] }))
-		}
+		const {
+			canvas,
+			made,
+			minted,
+			layers,
+			selected,
+			parentOf,
+			tell,
+			follows,
+			led,
+			untold,
+			frameOnPage,
+			whole,
+			farNudge,
+			togglePixels,
+			addLayer,
+			take,
+			typedNow,
+			edit,
+			given,
+			taken,
+			naming,
+			mark,
+			adding,
+			openPoints,
+			writePoints,
+			pick,
+			beganWith,
+			pickedSizes,
+			folds,
+			fold,
+			addCopies,
+			pickAll,
+			openText,
+			showPage,
+			menuFor,
+			pickedLayers,
+			steppedIn,
+			sizedTo,
+			toggleAbsolute,
+			order,
+			bring,
+			pictureSpot,
+			paste,
+			pasted,
+			pastedHtml,
+			askClipboard,
+			pastedOn,
+			said,
+			endPen,
+			enter,
+			shownPage,
+			framedAs,
+			fit,
+			zoomTo,
+			zoom,
+			duplicate,
+			restyledAll,
+			alignTo,
+			atOnce,
+			flexible,
+			alongside,
+			toggleComponent,
+			wrap,
+			flexed,
+			unflexed,
+			pasteStyles,
+			removePicked,
+			opened,
+			drawnNow,
+			bringingFonts,
+			framesHtml,
+			save,
+			saveAs,
+			copyPng,
+			copyLinkTo,
+			copyCode,
+		} = scopeOf($, message)
+
 		return DesignPageMessage.match(message, {
 			Pasted: ({ html, near }) => pasted(html, near),
 			BroughtForPaste: ({ html, home, brought }) => {
