@@ -101,6 +101,7 @@ import {
 	NONE_IN_EDITOR,
 	refusalToasts,
 	shortcutTargets,
+	extendsSelection,
 	someoneElses,
 	untoasted,
 	usableShortcuts,
@@ -2881,8 +2882,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							})
 							.on("focusin", RecordListMessage.FocusedCell({ item: item.id, key: TITLE }))
 							// Shift+click on a row extends the selection to it, as it does on its checkbox
-							.on("click", ({ shift }) =>
-								shift && selectable
+							.on("click", (click) =>
+								extendsSelection(click, selectable)
 									? RecordListMessage.ClickedSelect({ item: item.id, shift: true })
 									: RecordListMessage.ClickedCell({ item: item.id, key: TITLE }),
 							)
@@ -2948,7 +2949,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 													dir: "auto",
 													...sx(styles.titleText),
 												})
-												.on("click", RecordListMessage.FollowedTitle({ item: item.id }))
+												.on("click", (click) =>
+													extendsSelection(click, selectable)
+														? RecordListMessage.ClickedSelect({ item: item.id, shift: true })
+														: RecordListMessage.FollowedTitle({ item: item.id }),
+												)
 												.children(item.title),
 								),
 								item.busy !== undefined && BusyMark(h, item.busy),
