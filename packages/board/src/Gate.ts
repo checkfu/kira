@@ -73,7 +73,6 @@ export const REACH = {
 	CodeGet: "read",
 	SessionPulls: "read",
 	CodeNotes: "read",
-	CodePullComments: "read",
 	Search: "read",
 	Refusals: "read",
 	Sessions: "read",

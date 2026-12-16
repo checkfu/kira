@@ -148,7 +148,6 @@ import { FORK_FROM_HERE, ForkDialog, ForkEvents } from "./CodeFork.ts"
 import { firstAsked, carriedFrom, carryOnOf } from "./CodeCarryOn.ts"
 import { turnNote } from "./TurnNotes.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
-import { PullComments } from "./PullComments.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
 import { MachineComposer } from "./MachineComposer.ts"
@@ -1317,21 +1316,6 @@ export const CodeSessionPage = Html.component({
 						changed,
 						pulls: detail?.pullRequests ?? [],
 					})
-		// what was written on its pull request, beside its checks
-		const written = () =>
-			PullComments(h, {
-				key: `pull-comments:${h.props.id}`,
-				props: {
-					session: h.props.id,
-					sends: mineToAnswer && !onMachine && !ended && run === "running",
-					onMachine,
-					tells: project?.review_tells ?? null,
-					listening:
-						project === undefined
-							? null
-							: { project: project.id, bots: project.review_bots ?? null },
-				},
-			})
 		/** what its machine is at for its owner, or did and this page doesn't show yet */
 		const onItsMachine = landingBy(model.action)
 		const toPull = pushableToPull(card)
@@ -1931,7 +1915,6 @@ export const CodeSessionPage = Html.component({
 							),
 						// its pull request's checks, as on the host's panel from its feed
 						!onMachine && pull !== undefined && PullRequestChecks(h, pull),
-						pull !== undefined && written(),
 						// with room to read: its files at the side, old beside new
 						work._tag === "files" &&
 							h.div.children(
@@ -1970,7 +1953,6 @@ export const CodeSessionPage = Html.component({
 									changes.more ? " There are more changes than shown." : "",
 								),
 						pull !== undefined && PullRequestChecks(h, pull),
-						pull !== undefined && written(),
 						changes.files.length > 0 &&
 							ChangedFiles(h, {
 								key: `changes:${h.props.id}`,

@@ -689,14 +689,10 @@ export const handlers = (
 					pullRequests: board.pullRequests.ofSession(id),
 					waitsForSlot: board.code.waitsForSlot(id, actor.at),
 					// what it was sent from its pull request is from outside too
-					outside: [
-						...board.outside("code_session", id),
-						...(board.pullComments.reached(id) ? ["pull_request"] : []),
-					],
+					outside: [...board.outside("code_session", id)],
 				}
 			}),
 		CodeNotes: ({ session }) => acting((actor) => board.codeComments.of(session, actor)),
-		CodePullComments: ({ session }) => acting((actor) => board.pullComments.of(session, actor.at)),
 		CodeCommentAdd: ({ comment, key }) =>
 			acting((actor) => board.codeComments.add(comment, actor, key)),
 		CodeCommentEdit: ({ id, field, was, to, key }) =>
