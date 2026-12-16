@@ -154,7 +154,7 @@ import {
 	unsent,
 } from "./Sync.ts"
 import { ArchivedBanner } from "../ArchivedBanner.ts"
-import { whenHidden } from "../WhenHidden.ts"
+import { whenHidden, whenLeaving } from "../WhenHidden.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Editor } from "../ui/uicontext/components/Editor.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -327,6 +327,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	LeftEditor: {},
 	/** the page was hidden: the text and the title go at once, as a hidden page may be discarded */
 	PageHidden: {},
+	/** the page is closing or being left (`pagehide`, `beforeunload`): the same, as it may never be hidden first */
+	PageLeaving: {},
 	Leaving: { attempt: Router.Attempt },
 	/** the untouched doc was removed on the way out, or kept: the move goes on */
 	Discarded: { attempt: Router.Attempt },
@@ -918,6 +920,8 @@ export const DocBody = Html.component({
 			// and at once when the reader looks away or closes the page, the title too
 			// (the page hidden is also the last moment before it closes)
 			(typed || $.model.title?._tag === "Typing") && whenHidden(DocBodyMessage.PageHidden()),
+			(typed || $.model.title?._tag === "Typing") &&
+				whenLeaving("doc-page-leaving", DocBodyMessage.PageLeaving()),
 			// a move to another page waits until the text is kept
 			// (words that wait on a choice hold it too: leaving is the one way they can still go)
 			// and so does one left untouched, while it is removed
@@ -1077,6 +1081,11 @@ export const DocBody = Html.component({
 							}),
 						),
 					}
+		}
+		/** The text as leaving the editor sends it, and a title being typed as a pause sends it. */
+		const sentAtOnce = () => {
+			const title = $.model.title?._tag === "Typing" ? titleSave($.model.title.words, true) : null
+			return title === null ? save() : save().evolve(title.fields).run(title.call)
 		}
 		/** Sends a file up, saying how far it has got as it goes. */
 		const sent = ({ block, name, type, preview }: Upload) =>
@@ -1295,10 +1304,9 @@ export const DocBody = Html.component({
 				}),
 			ClosedFind: () => $.evolve({ find: { ...$.model.find, open: false } }),
 			// the text as leaving the editor sends it, and a title being typed as a pause sends it
-			PageHidden: () => {
-				const title = $.model.title?._tag === "Typing" ? titleSave($.model.title.words, true) : null
-				return title === null ? save() : save().evolve(title.fields).run(title.call)
-			},
+			PageHidden: () => sentAtOnce(),
+			// the page was left before it was hidden: the same send
+			PageLeaving: () => sentAtOnce(),
 			ChoseWords: ({ range }) => {
 				const spot = spotOf($.model.blocks, range)
 				// the block's item, when the board has it: a block just typed has none yet
