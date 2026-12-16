@@ -338,37 +338,37 @@ const YoursShown = Html.component({
 						}),
 					),
 					// what it should do and what it runs on are said here, and changed later on its page
-						FormField(
-							h,
-							{
-								id: "bot-instructions",
-								label: "What it should do",
-								// a sentence, so under the field: a hint is a short note at the end of the label's line
-								description:
-									"How it should help you, what to watch, how to sound. It acts in Kira as you, and you can change this later.",
-							},
-							(attrs) =>
-								Textarea(h, { size: "sm" })
-									.attrs({
-										...attrs,
-										rows: "5",
-										maxLength: String(BOT_INSTRUCTIONS_MOST),
-										placeholder:
-											"Every morning, tell me what's due this week and what's stuck. Keep my issues tidy: close duplicates, ask before anything big.",
-									})
-									.value(model.instructions)
-									.on("input", ({ value }) => YoursMessage.TypedInstructions({ value })),
-						),
-						// drawn only when there is a choice: with one model, nothing to pick, and it is named
-						picker,
-						picker === null &&
-							usual !== undefined &&
-							h.p.attrs(sx(part.hint, styles.said)).children(`Runs on ${usual.name}.`),
-						// what it costs, in the words an automation's run says it in: no price is known here
-						models.length > 0 &&
-							h.p
-								.attrs(sx(part.hint, styles.said))
-								.children("Each chat is paid for by this workspace."),
+					FormField(
+						h,
+						{
+							id: "bot-instructions",
+							label: "What it should do",
+							// a sentence, so under the field: a hint is a short note at the end of the label's line
+							description:
+								"How it should help you, what to watch, how to sound. It acts in Kira as you, and you can change this later.",
+						},
+						(attrs) =>
+							Textarea(h, { size: "sm" })
+								.attrs({
+									...attrs,
+									rows: "5",
+									maxLength: String(BOT_INSTRUCTIONS_MOST),
+									placeholder:
+										"Every morning, tell me what's due this week and what's stuck. Keep my issues tidy: close duplicates, ask before anything big.",
+								})
+								.value(model.instructions)
+								.on("input", ({ value }) => YoursMessage.TypedInstructions({ value })),
+					),
+					// drawn only when there is a choice: with one model, nothing to pick, and it is named
+					picker,
+					picker === null &&
+						usual !== undefined &&
+						h.p.attrs(sx(part.hint, styles.said)).children(`Runs on ${usual.name}.`),
+					// what it costs, in the words an automation's run says it in: no price is known here
+					models.length > 0 &&
+						h.p
+							.attrs(sx(part.hint, styles.said))
+							.children("Each chat is paid for by this workspace."),
 					// what it may do in Kira: on, it acts as you; off, it only reads and posts messages
 					FormField(
 						h,
