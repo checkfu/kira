@@ -268,6 +268,8 @@ const NEWEST: Key = { expr: "number", desc: true }
  * project, leaves the column alone and shows none, and undoing brings it back.
  */
 const MILESTONE_NOW = `(SELECT milestones.id FROM milestones WHERE milestones.id = issues.milestone AND milestones.archived = 0 AND milestones.project IS issues.project)`
+/** The milestone column an issue holds, whether or not it reads as its milestone. */
+const LeftMilestone = Schema.Struct({ milestone: Schema.String })
 const ORDER_KEYS: Readonly<Record<IssueOrder, ReadonlyArray<Key>>> = {
 	newest: [NEWEST],
 	oldest: [{ expr: "number" }],
@@ -1145,12 +1147,26 @@ export const makeIssues = (sql: Sql, records: Records) => {
 				records.once(key, () => {
 					// a milestone is of the issue's own project, and live; the column a milestone left behind
 					// (archived, or of a project the issue has left) is cleared first, so what the screen
-					// showed as none is what it is told is there
+					// showed as none is what it is told is there. The clear is a change of its own, taken
+					// along: undoing it gives back the milestone the move or the archive left
 					if (field === "milestone") {
-						sql.run(
-							`UPDATE issues SET milestone = NULL WHERE id = ? AND milestone IS NOT NULL AND ${MILESTONE_NOW} IS NULL`,
+						const [left] = rows(
+							sql,
+							LeftMilestone,
+							`SELECT milestone FROM issues WHERE id = ? AND milestone IS NOT NULL AND ${MILESTONE_NOW} IS NULL`,
 							id,
 						)
+						if (left !== undefined) {
+							records.edit(
+								"issue",
+								id,
+								"milestone",
+								left.milestone,
+								null,
+								actor,
+								`${key}${TAKEN_ALONG}milestone`,
+							)
+						}
 						if (
 							to !== null &&
 							!any(
