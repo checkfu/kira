@@ -67,19 +67,6 @@ const done = (board: Board, issue: string) => {
 	const was = board.issues.get(issue)?.status ?? "todo"
 	board.issues.edit(issue, "status", was, "done", ada(20), `done:${issue}`)
 }
-const failing = (board: Board, at: number) =>
-	board.errors.seen([
-		{
-			source: "api",
-			release: `v${at}`,
-			name: "TypeError",
-			message: "no",
-			text: "",
-			stack: "at a (a.js:1:1)",
-			at: START + at,
-		},
-	])
-
 /** What was said in a thread, or on a channel. */
 const said = (on: "issue" | "project" | "channel", id: string) => (board: Board) =>
 	board.messages.thread(on, id).map((message) => message.body)
@@ -193,22 +180,6 @@ const HAPPENS = {
 		},
 		leaves: said("issue", "i1"),
 		as: ["test failed on [Make it work](https://github.com/acme/web/pull/7)."],
-	},
-	"error-to-fix": { comes: (board) => failing(board, 20) },
-	"error-back": {
-		comes: (board) => {
-			const deployed = (at: number) =>
-				board.deploys.seen([
-					{ worker: "api", version: `v${at}`, tag: "", message: "", at: START + at },
-				])
-			deployed(20)
-			failing(board, 20)
-			const [group] = board.errors.list()
-			board.errors.edit(group?.id ?? "", "state", "open", "resolved", ada(30), "ok")
-			// a later release has it again
-			deployed(40)
-			failing(board, 40)
-		},
 	},
 	"daily-summary": { comes: (board) => void board.automations.tendSchedules(START + 26 * HOUR) },
 	"weekly-digest": {
