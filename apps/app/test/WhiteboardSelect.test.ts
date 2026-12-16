@@ -169,7 +169,7 @@ describe("an empty shape on a whiteboard", () => {
 
 	it("is picked from the inside with a color or words, and is dragged by its middle once picked", () => {
 		const colored = board([...boxes, { ...round, ...filled }])
-		colored.click(300, 350, "round")
+		colored.click(300, 350)
 		assert.deepStrictEqual(colored.state().selection, ["round"])
 		const words = shape("words", 250, 240, 100, 24, {
 			kind: "text",
@@ -178,7 +178,7 @@ describe("an empty shape on a whiteboard", () => {
 			strokes: [],
 		})
 		const worded = board([...scene, words])
-		worded.click(300, 350, "round")
+		worded.click(300, 350)
 		assert.deepStrictEqual(worded.state().selection, ["round"])
 		const made = board()
 		made.click(102, 250)

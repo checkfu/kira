@@ -33,6 +33,7 @@ const opened = (shapes: ReadonlyArray<Shape>) =>
 	Effect.gen(function* () {
 		const page = yield* HtmlPlay.make(Board, {
 			id: "w",
+			label: "",
 			shapes,
 			mark: 1,
 			sending: false,
@@ -119,19 +120,19 @@ describe("the eraser", () => {
 					board.gesture(),
 				).values(),
 			].map((each) => [each.id, each.opacity])
-		const over = (x: number, target: string | null, alt = false) =>
-			board.send({ _tag: "MovedPointer", x, y: 150, target, pressed: true, ...keys, alt })
+		const over = (x: number, alt = false) =>
+			board.send({ _tag: "MovedPointer", x, y: 150, pressed: true, ...keys, alt })
 		board.send({ _tag: "PressedPointer", ...press() })
 		assert.deepStrictEqual(faint(), [["a", 0.2]])
 		// a group is faint by what is in it
-		over(250, "b")
+		over(250)
 		assert.deepStrictEqual(faint(), [
 			["a", 0.2],
 			["b", 0.1],
 		])
 		// off it first: with Alt held, the way back over it would give it back as well
-		over(150, null)
-		over(50, "a", true)
+		over(150)
+		over(50, true)
 		assert.deepStrictEqual(faint(), [["b", 0.1]])
 		board.send({ _tag: "ReleasedPointer", x: 50, y: 150, ...keys, alt: true })
 		assert.deepStrictEqual(

@@ -156,7 +156,7 @@ describe("a line put down point by point", () => {
 	it("keeps to steps of 15 degrees with Shift", () => {
 		const made = worked([], "line", [])
 		made.click([100, 100])
-		made.click([200, 124], null, { ...keys, shift: true })
+		made.click([200, 124], { ...keys, shift: true })
 		made.press("Enter")
 		const [, end] = run(made.shapes(), made.first())
 		assert.deepStrictEqual(end, [199, 127])

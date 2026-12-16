@@ -2,6 +2,7 @@ import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
 import { actorOf } from "../src/Bots.ts"
 import { isRefused } from "../src/Refused.ts"
+import type { HostedBot } from "../src/HostedBots.ts"
 import { memory } from "./sqlite.ts"
 import { person } from "../src/Values.ts"
 import { assert, describe, it } from "vitest"
@@ -68,11 +69,11 @@ describe("the bot Kira makes for a person with none", () => {
 })
 
 /** What a board call refused, when it refused it. */
-const refused = (ask: () => unknown): { readonly tag: string } | undefined => {
+const refused = (ask: () => HostedBot): { readonly tag: string } | undefined => {
 	try {
 		ask()
 		return undefined
-	} catch (thrown) {
-		return isRefused(thrown) ? thrown : undefined
+	} catch (error) {
+		return isRefused(error) ? error : undefined
 	}
 }

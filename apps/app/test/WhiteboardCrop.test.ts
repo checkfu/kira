@@ -32,12 +32,8 @@ const at = { button: 0, clicks: 1, label: false, ...keys }
 const opened = (shape: Shape = picture) => {
 	const board = worked([shape], "select", ["p"])
 	board.press("Enter")
-	const drag = (
-		handle: string | null,
-		from: readonly [number, number],
-		to: readonly [number, number],
-	) => {
-		board.send({ _tag: "PressedPointer", x: from[0], y: from[1], handle, ...at })
+	const drag = (from: readonly [number, number], to: readonly [number, number]) => {
+		board.send({ _tag: "PressedPointer", x: from[0], y: from[1], ...at })
 		board.send({
 			_tag: "MovedPointer",
 			x: to[0],
@@ -56,31 +52,31 @@ describe("cropping a picture", () => {
 	it("takes in a side, gives it back, and stops at the picture's edge", () => {
 		const board = opened()
 		assert.strictEqual(board.gesture()._tag, "Cropping")
-		assert.deepStrictEqual(board.drag("e", [300, 150], [250, 150]), {
+		assert.deepStrictEqual(board.drag([300, 150], [250, 150]), {
 			box: [100, 100, 150, 100],
 			crop: [0, 0, 0.75, 1],
 		})
-		assert.deepStrictEqual(board.drag("nw", [100, 100], [150, 125]), {
+		assert.deepStrictEqual(board.drag([100, 100], [150, 125]), {
 			box: [150, 125, 100, 75],
 			crop: [0.25, 0.25, 0.5, 0.75],
 		})
 		// the picture has not moved: what is left of it is where it was
 		assert.deepStrictEqual(wholeOf(board.first()), { x: 100, y: 100, w: 200, h: 100 })
-		assert.deepStrictEqual(board.drag("nw", [150, 125], [-900, -900]), {
+		assert.deepStrictEqual(board.drag([150, 125], [-900, -900]), {
 			box: [100, 100, 150, 100],
 			crop: [0, 0, 0.75, 1],
 		})
 		// never to nothing
-		assert.deepStrictEqual(board.drag("e", [250, 150], [-900, 150]).box, [100, 100, 10, 100])
+		assert.deepStrictEqual(board.drag([250, 150], [-900, 150]).box, [100, 100, 10, 100])
 	})
 
 	it("moves the picture under what shows, no further than its edges", () => {
 		const board = opened({ ...picture, w: 100, crop: { x: 0.25, y: 0, w: 0.5, h: 1 } })
-		assert.deepStrictEqual(board.drag(null, [150, 150], [130, 150]), {
+		assert.deepStrictEqual(board.drag([150, 150], [130, 150]), {
 			box: [100, 100, 100, 100],
 			crop: [0.35, 0, 0.5, 1],
 		})
-		assert.deepStrictEqual(board.drag(null, [150, 150], [900, 900]).crop, [0, 0, 0.5, 1])
+		assert.deepStrictEqual(board.drag([150, 150], [900, 900]).crop, [0, 0, 0.5, 1])
 	})
 
 	it("holds the rest still when the picture is turned", () => {
@@ -112,7 +108,7 @@ describe("cropping a picture", () => {
 
 	it("is one step to undo, and sizing keeps the part", () => {
 		const board = opened()
-		board.drag("e", [300, 150], [250, 150])
+		board.drag([300, 150], [250, 150])
 		board.undo()
 		assert.isUndefined(board.first().crop)
 		const cropped = worked([{ ...picture, crop: { x: 0.5, y: 0, w: 0.5, h: 1 } }], "select", ["p"])

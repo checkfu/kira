@@ -156,7 +156,7 @@ const ROWS = {
 	Views: { none: "saved views of issues" },
 	IssueTemplates: { none: "issue templates" },
 	NotificationsGet: { none: "the caller's settings" },
-	InboxRead: { ask: (api, as) => api.InboxRead(undefined, as), bobSees: true },
+	InboxRead: { none: "the caller's notices: nothing of a conversation is kept (InboxRules.ts)" },
 	Following: { ask: (api, as) => api.Following({ type: "channel", id: "dm1" }, as) },
 	Thread: {
 		ask: (api, as) => api.Thread({ homeType: "channel", home: "dm1" }, as),
@@ -236,6 +236,7 @@ const ROWS = {
 	HostedBots: { none: "bots" },
 	HostedBotsShared: { none: "bots" },
 	HostedBotMake: { none: "bots" },
+	HostedBotEnsureDefault: { none: "bots" },
 	HostedBotEdit: { none: "bots" },
 	HostedBotCopy: { none: "bots" },
 	BotNoteProposals: {
@@ -636,36 +637,8 @@ describe("direct conversations", () => {
 		assert.lengthOf(board.messages.find(SECRET, 50, BOB), 2)
 		assert.isNotEmpty(tells(board.backup()))
 		assert.isNotEmpty(tells(board.backup(BOB)))
-		assert.deepStrictEqual(
-			board.notices.inbox(BOB).entries.map((each) => [each.subject, each.reason]),
-			[["dm1", "direct"]],
-		)
-	})
-
-	it("tells nobody who muted it, whatever is said in it, and the others still", () => {
-		const { board } = world()
-		board.channels.mute("dm1", true, person(BOB, 20))
-		board.messages.post(
-			{ id: "said9", homeType: "channel", home: "dm1", body: "After the mute" },
-			person(ADA, 21),
-			"m9",
-		)
-		board.messages.post(
-			{ id: "said10", homeType: "channel", home: "dm1", body: "From Bob" },
-			person(BOB, 22),
-			"m10",
-		)
-		const counts = (email: string) =>
-			board.notices.inbox(email).entries.find((each) => each.subject === "dm1")?.count ?? 0
-		const before = counts(BOB)
-		board.messages.post(
-			{ id: "said11", homeType: "channel", home: "dm1", body: "Once more" },
-			person(ADA, 23),
-			"m11",
-		)
-		assert.strictEqual(counts(BOB), before)
-		// Ada did not mute it: Bob's words tell her
-		assert.isAbove(counts(ADA), 0)
+		// the inbox keeps nothing of a conversation (InboxRules.ts): Bob reads it in the channel itself
+		assert.deepStrictEqual(board.notices.inbox(BOB).entries, [])
 	})
 
 	it("one for each set of people, fixed, and one's own is one's notes", () => {

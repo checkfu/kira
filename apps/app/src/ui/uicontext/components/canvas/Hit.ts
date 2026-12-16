@@ -10,6 +10,7 @@ import {
 	rotatePoint,
 } from "./Geometry.ts"
 import type { Box, Point } from "./Geometry.ts"
+import { insideRing, isLoop, lineThrough } from "./Line.ts"
 import { hitsOutlines, outlinesOf } from "./Path.ts"
 import { ancestorsOf, connectorRoute, isConnector, isHidden, isLocked, boundsOf } from "./Scene.ts"
 import type { HandleName, SceneIndex, Shape } from "./Scene.ts"
@@ -392,7 +393,7 @@ export const handleAt = (
 	rotation: number,
 	screen: Point,
 	options: HandleOptions,
-): HandleName | "rotate" | null => {
+): HandleName | "rotate" | "link" | null => {
 	const reach = options.reach ?? 6
 	const at = handlePoints(camera, b, rotation)
 	const near = (p: Point, r: number) => Math.hypot(screen.x - p.x, screen.y - p.y) <= r

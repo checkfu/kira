@@ -258,9 +258,9 @@ describe("words typed into a shape", () => {
 
 describe("a shape pulled shorter than its words", () => {
 	it("stops at them while dragged and once let go, the far side where it was", () => {
-		for (const [handle, from, by] of [
-			["s", 200, -80],
-			["n", 100, 60],
+		for (const [from, by] of [
+			[200, -80],
+			[100, 60],
 		] as const) {
 			const made = worked([holder("rect"), words("One\nTwo\nThree")])
 			const bottom = 200
@@ -270,20 +270,19 @@ describe("a shape pulled shorter than its words", () => {
 				y: from,
 				button: 0,
 				clicks: 1,
-				handle,
 				...keys,
 			})
-			const to = { x: 180, y: from + by, target: null }
+			const to = { x: 180, y: from + by }
 			made.send({ _tag: "MovedPointer", ...to, pressed: true, ...keys })
 			const least = 3 * 26 + LABEL_PADDING * 2
 			const during = find(made.shown(), "a")
 			made.send({ _tag: "ReleasedPointer", ...to, ...keys })
 			const after = find(made.shapes(), "a")
 			for (const each of [during, after]) {
-				assert.strictEqual(each.h, least, handle)
-				assert.strictEqual(handle === "n" ? each.y + each.h : each.y, handle === "n" ? bottom : 100)
+				assert.strictEqual(each.h, least, `from ${from}`)
+				assert.strictEqual(from === 100 ? each.y + each.h : each.y, from === 100 ? bottom : 100)
 			}
-			assert.strictEqual(room(made.shapes()).above, LABEL_PADDING, handle)
+			assert.strictEqual(room(made.shapes()).above, LABEL_PADDING, `from ${from}`)
 		}
 	})
 })

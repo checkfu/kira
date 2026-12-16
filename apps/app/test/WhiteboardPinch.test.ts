@@ -1,6 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { pinchBetween } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
-import { handlesShown } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
+import { handlesShown, pinchBetween } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
 import { aim } from "../src/ui/uicontext/components/canvas/Hit.ts"
 import { indexScene } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"

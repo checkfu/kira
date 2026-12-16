@@ -1,19 +1,17 @@
-import type { Json } from "@kira/board/Json"
-import { Console, Effect } from "effect"
+import { Console, Effect, Schema } from "effect"
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { chromium } from "playwright-core"
 import type { CDPSession, Page } from "playwright-core"
-import { contract, scenes } from "../apps/app/test/gestures/contract.ts"
-import type { Act, Part, Place, Scenario, SceneSeed } from "../apps/app/test/gestures/contract.ts"
+import { atPart, contract, scenes } from "../apps/app/test/gestures/contract.ts"
+import type { Place, Scenario, SceneSeed } from "../apps/app/test/gestures/contract.ts"
 import { known } from "../apps/app/test/gestures/known.ts"
 import { LookFailed, staged } from "./Stage.ts"
 import { ZOOM_STEPS } from "../apps/app/src/ui/uicontext/components/canvas/Camera.ts"
 import { fromHtml } from "@kira/board/CanvasHtml"
 import { FIRST_PAGE } from "@kira/board/CanvasStore"
-import { makeBoard } from "@kira/board/Board"
-import { bea, BEA } from "../apps/app/scenes/scene.ts"
+import { Shape as BoardShape } from "@kira/board/Whiteboards"
+import { bea } from "../apps/app/scenes/scene.ts"
 import type { Scene } from "../apps/app/scenes/scene.ts"
-import { memory } from "../packages/board/test/sqlite.ts"
 import { mkdirSync } from "node:fs"
 import { parseArgs } from "node:util"
 
@@ -52,13 +50,13 @@ interface Snapshot {
 	readonly boxes: Readonly<Record<string, Box>>
 }
 
+/** A scene's shapes as the board takes them: each a plain record of JSON. */
+const toBoardShapes = Schema.decodeUnknownSync(Schema.Array(BoardShape))
+
 /** A scenario's own file on the board, seeded with its scene and nothing else. */
 const asScene = (id: string, seed: SceneSeed, title: string): Scene => {
 	// the board takes shapes by name: only what is there counts, and nothing left undefined
-	const shapes =
-		seed.app === "board"
-			? (JSON.parse(JSON.stringify(seed.shapes)) as Array<Record<string, Json>>)
-			: []
+	const shapes = seed.app === "board" ? toBoardShapes(structuredClone(seed.shapes)) : []
 	return {
 		path: seed.app === "board" ? `/whiteboard/${id}` : `/design/${id}`,
 		seed: (board) => {
@@ -91,44 +89,6 @@ const wanted = (each: Scenario): boolean =>
 	values.grep === "" ||
 	each.name.toLowerCase().includes(values.grep.toLowerCase()) ||
 	each.id.toLowerCase() === values.grep.toLowerCase()
-
-/** Where of a shape's box on the page a part names, in page pixels. */
-const atPart = (b: Box, part: Part): { readonly x: number; readonly y: number } => {
-	const cx = b.x + b.w / 2
-	const cy = b.y + b.h / 2
-	switch (part) {
-		case "middle":
-			return { x: cx, y: cy }
-		case "top":
-		case "inside-top":
-			return { x: cx, y: b.y + 1 }
-		case "bottom":
-		case "inside-bottom":
-			return { x: cx, y: b.y + b.h - 1 }
-		case "left":
-		case "inside-left":
-			return { x: b.x + 1, y: cy }
-		case "right":
-		case "inside-right":
-			return { x: b.x + b.w - 1, y: cy }
-		case "corner-nw":
-			return { x: b.x + 2, y: b.y + 2 }
-		case "corner-ne":
-			return { x: b.x + b.w - 2, y: b.y + 2 }
-		case "corner-se":
-			return { x: b.x + b.w - 2, y: b.y + b.h - 2 }
-		case "corner-sw":
-			return { x: b.x + 2, y: b.y + b.h - 2 }
-		case "beside-left":
-			return { x: b.x - 4, y: cy }
-		case "beside-right":
-			return { x: b.x + b.w + 4, y: cy }
-		case "beside-top":
-			return { x: cx, y: b.y - 4 }
-		case "beside-bottom":
-			return { x: cx, y: b.y + b.h + 4 }
-	}
-}
 
 /**
  * The page read in one go: what is picked, where each shape stands. A shape's box is the union of
@@ -180,9 +140,9 @@ const slug = (name: string) =>
 		.slice(0, 60)
 
 /** The steps the zoom buttons take from 100% to the zoom a scenario asks for. */
-const zoomClicks = (zoom: number): ReadonlyArray<string> => {
+const zoomClicks = (zoom: (typeof ZOOM_STEPS)[number]): ReadonlyArray<string> => {
 	const from = ZOOM_STEPS.indexOf(1)
-	const to = ZOOM_STEPS.findIndex((step) => step === zoom)
+	const to = ZOOM_STEPS.indexOf(zoom)
 	if (from < 0 || to < 0) {
 		throw new Error(`The zoom ${zoom} is not one the buttons step through`)
 	}
@@ -198,10 +158,8 @@ const run = async (kits: {
 }): Promise<Run> => {
 	const { page, touch, address, doc, scenario } = kits
 	const attribute = scenario.app === "board" ? "shape" : "layer"
-	const seedIds =
-		scenario.app === "board"
-			? (scenes[scenario.scene] as Extract<SceneSeed, { app: "board" }>).shapes.map((s) => s.id)
-			: []
+	const seed = scenes[scenario.scene]
+	const seedIds = seed?.app === "board" ? seed.shapes.map((s) => s.id) : []
 	await page.goto(`${address}/${scenario.app === "board" ? "whiteboard" : "design"}/${doc}`, {
 		waitUntil: "domcontentloaded",
 	})
@@ -345,10 +303,11 @@ const run = async (kits: {
 					await page.waitForTimeout(SETTLE)
 					// what the draw made is what the board picked with it
 					const made = (await readSnapshot(page, attribute)).picked
-					if (made.length === 0) {
+					const namedIt = made.at(-1)
+					if (namedIt === undefined) {
 						throw new Error(`The draw of ${act.name} picked nothing`)
 					}
-					named[act.name] = made.at(-1)!
+					named[act.name] = namedIt
 					break
 				}
 			}
@@ -366,7 +325,7 @@ const run = async (kits: {
 		}
 	}, doc)
 
-	const wrong: string[] = []
+	const wrong: Array<string> = []
 	if (scenario.expect.picked !== undefined) {
 		const said = [...scenario.expect.picked].sort()
 		const got = [...after.picked].sort()
@@ -431,21 +390,23 @@ const main = Effect.gen(function* () {
 		yield* Console.log(USAGE)
 		return
 	}
-	const boardSeeds = plan.map((each, i) => ({
-		scenario: each,
-		doc: `look_g_${String(i).padStart(3, "0")}`,
-		seed: scenes[each.scene],
-	}))
-	const missing = boardSeeds.filter((each) => each.seed === undefined).map((each) => each.scene)
+	const missing = plan.filter((each) => scenes[each.scene] === undefined).map((each) => each.scene)
 	if (missing.length > 0) {
 		return yield* new LookFailed({ message: `No scene named ${missing.join(", ")}` })
 	}
+	const boardSeeds = plan.flatMap((each, i) => {
+		const seed = scenes[each.scene]
+		// the check above refused the run if any scene a scenario names was missing
+		return seed === undefined
+			? []
+			: [{ scenario: each, doc: `look_g_${String(i).padStart(3, "0")}`, seed }]
+	})
 	mkdirSync(OUT, { recursive: true })
 	// the stage, the browser and the tab live as long as the run does
 	yield* Effect.gen(function* () {
 		const address = yield* staged(
 			"gestures",
-			boardSeeds.map((each) => asScene(each.doc, each.seed!, each.scenario.name)),
+			boardSeeds.map((each) => asScene(each.doc, each.seed, each.scenario.name)),
 		)
 		const app = yield* Effect.acquireRelease(
 			Effect.tryPromise({
@@ -453,7 +414,14 @@ const main = Effect.gen(function* () {
 				catch: (error) =>
 					new LookFailed({ message: `The browser did not start: ${String(error)}` }),
 			}),
-			(opened) => Effect.ignore(Effect.tryPromise(() => opened.close())),
+			(opened) =>
+				Effect.ignore(
+					Effect.tryPromise({
+						try: () => opened.close(),
+						catch: (error) =>
+							new LookFailed({ message: `The browser did not close: ${String(error)}` }),
+					}),
+				),
 		)
 		const context = yield* Effect.tryPromise({
 			try: () => app.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true }),
@@ -463,7 +431,7 @@ const main = Effect.gen(function* () {
 			try: () => context.newPage(),
 			catch: (error) => new LookFailed({ message: `The tab did not open: ${String(error)}` }),
 		})
-		const broken: string[] = []
+		const broken: Array<string> = []
 		page.on("pageerror", (error) => broken.push(`the page threw: ${error.message}`))
 		const touch = yield* Effect.tryPromise({
 			try: () => context.newCDPSession(page),
@@ -502,7 +470,7 @@ const main = Effect.gen(function* () {
 		}
 		const failed = runs.filter((each) => !each.run.ok)
 		const unlisted = failed.filter((each) => known[each.scenario.id] === undefined)
-		const passing = new Set(runs.filter((each) => each.run.ok).map((each) => each.scenario.id))
+		const passing = new Set(runs.flatMap((each) => (each.run.ok ? [each.scenario.id] : [])))
 		const fixed = Object.keys(known).filter(
 			(id) => passing.has(id) && boardSeeds.some((each) => each.scenario.id === id),
 		)

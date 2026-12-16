@@ -1,3 +1,4 @@
+import type { ZOOM_STEPS } from "../../src/ui/uicontext/components/canvas/Camera.ts"
 import type { Shape } from "../../src/ui/uicontext/components/canvas/Scene.ts"
 
 // The gesture contract: what a press, a click or a drag does on the whiteboard and on the design
@@ -50,7 +51,7 @@ export type Act =
 	/** take a tool up, by its `data-tool` */
 	| { readonly act: "tool"; readonly tool: string }
 	/** set the zoom by stepping the zoom buttons from 100% */
-	| { readonly act: "zoom"; readonly zoom: number }
+	| { readonly act: "zoom"; readonly zoom: (typeof ZOOM_STEPS)[number] }
 	/** drag one place out as the tool in hand draws; names what it makes */
 	| { readonly act: "draw"; readonly from: Place; readonly to: Place; readonly name: string }
 	| { readonly act: "press"; readonly at: Place }
@@ -134,7 +135,7 @@ const SIZES: ReadonlyArray<readonly [number, number, string]> = [
 	[24, 24, "24×24"],
 ]
 
-const ZOOMS: ReadonlyArray<readonly [number, string]> = [
+const ZOOMS: ReadonlyArray<readonly [(typeof ZOOM_STEPS)[number], string]> = [
 	[0.25, "25%"],
 	[1, "100%"],
 	[4, "400%"],
@@ -226,7 +227,7 @@ const OVER_SCENE: SceneSeed = {
 const CARD =
 	"display:flex;flex-direction:column;row-gap:12px;padding:24px;background-color:#ffffff;width:320px"
 
-const DESIGN_SCENES: Record<string, SceneSeed> = {
+const DESIGN_SCENES = {
 	"design-empty": { app: "design", html: "" },
 	"design-card": {
 		app: "design",
@@ -236,38 +237,40 @@ const DESIGN_SCENES: Record<string, SceneSeed> = {
 		app: "design",
 		html: `<div data-name="Page" style="position:relative;width:480px;height:320px;background-color:#f4f4f5"><div data-name="divider" style="position:absolute;left:40px;top:150px;width:200px;height:2px;background-color:#d4d4d8"></div></div>`,
 	},
-}
+} satisfies Record<string, SceneSeed>
 
-const scenarios: Scenario[] = []
+const scenarios: Array<Scenario> = []
 
 // W1: an empty shape is picked from its middle, and a press-drag there moves it.
 for (const [word, kind] of BARES) {
-	for (const [w, h, size] of SIZES) {
+	for (const [w, , size] of SIZES) {
 		for (const [zoom, said] of ZOOMS) {
-			scenarios.push({
-				id: "W1",
-				name: `an empty ${word} ${size} at ${said} is picked and moved by a drag from its middle`,
-				app: "board",
-				scene: `${kind}-${w}`,
-				pointer: "mouse",
-				acts: [
-					{ act: "zoom", zoom },
-					{ act: "drag", from: { shape: kind, part: "middle" }, by: [40, 20] },
-				],
-				expect: { picked: [kind], moved: [{ shape: kind, by: [40, 20] }] },
-			})
-			scenarios.push({
-				id: "W1",
-				name: `an empty ${word} ${size} at ${said} is picked by a click on its middle`,
-				app: "board",
-				scene: `${kind}-${w}`,
-				pointer: "mouse",
-				acts: [
-					{ act: "zoom", zoom },
-					{ act: "click", at: { shape: kind, part: "middle" } },
-				],
-				expect: { picked: [kind] },
-			})
+			scenarios.push(
+				{
+					id: "W1",
+					name: `an empty ${word} ${size} at ${said} is picked and moved by a drag from its middle`,
+					app: "board",
+					scene: `${kind}-${w}`,
+					pointer: "mouse",
+					acts: [
+						{ act: "zoom", zoom },
+						{ act: "drag", from: { shape: kind, part: "middle" }, by: [40, 20] },
+					],
+					expect: { picked: [kind], moved: [{ shape: kind, by: [40, 20] }] },
+				},
+				{
+					id: "W1",
+					name: `an empty ${word} ${size} at ${said} is picked by a click on its middle`,
+					app: "board",
+					scene: `${kind}-${w}`,
+					pointer: "mouse",
+					acts: [
+						{ act: "zoom", zoom },
+						{ act: "click", at: { shape: kind, part: "middle" } },
+					],
+					expect: { picked: [kind] },
+				},
+			)
 		}
 	}
 }
@@ -285,77 +288,77 @@ for (const [word, kind] of BARES) {
 }
 
 // W2: what is picked moves from its middle, in a frame and over another shape.
-scenarios.push({
-	id: "W2",
-	name: "an empty box picked inside a frame is dragged by its middle",
-	app: "board",
-	scene: "frame",
-	pointer: "mouse",
-	acts: [
-		{ act: "click", at: { shape: "in-bare", part: "left" } },
-		{ act: "drag", from: { shape: "in-bare", part: "middle" }, by: [40, 20] },
-	],
-	expect: { picked: ["in-bare"], moved: [{ shape: "in-bare", by: [40, 20] }] },
-})
-scenarios.push({
-	id: "W2",
-	name: "a picked empty box over a sticky moves, not the sticky",
-	app: "board",
-	scene: "over",
-	pointer: "mouse",
-	acts: [
-		{ act: "click", at: { shape: "over", part: "left" } },
-		{ act: "drag", from: { shape: "over", part: "middle" }, by: [40, 20] },
-	],
-	expect: { picked: ["over"], moved: [{ shape: "over", by: [40, 20] }] },
-})
-
-// W3: a group picked stays picked, and moves from a member's middle.
-scenarios.push({
-	id: "W3",
-	name: "a group of empty boxes, picked, is dragged from a member's middle",
-	app: "board",
-	scene: "group",
-	pointer: "mouse",
-	acts: [
-		{ act: "click", at: { shape: "one", part: "left" } },
-		{ act: "drag", from: { shape: "two", part: "middle" }, by: [40, 20] },
-	],
-	expect: {
-		picked: ["held"],
-		moved: [
-			{ shape: "one", by: [40, 20] },
-			{ shape: "two", by: [40, 20] },
-			{ shape: "three", by: [40, 20] },
+scenarios.push(
+	{
+		id: "W2",
+		name: "an empty box picked inside a frame is dragged by its middle",
+		app: "board",
+		scene: "frame",
+		pointer: "mouse",
+		acts: [
+			{ act: "click", at: { shape: "in-bare", part: "left" } },
+			{ act: "drag", from: { shape: "in-bare", part: "middle" }, by: [40, 20] },
 		],
+		expect: { picked: ["in-bare"], moved: [{ shape: "in-bare", by: [40, 20] }] },
 	},
-})
-
-// W4: the line an empty box was picked by moves it; a thin box moves from its middle.
-scenarios.push({
-	id: "W4",
-	name: "an empty box picked by its line is moved by a drag from just inside its top edge",
-	app: "board",
-	scene: "rect-200",
-	pointer: "mouse",
-	acts: [
-		{ act: "click", at: { shape: "rect", part: "top" } },
-		{ act: "drag", from: { shape: "rect", part: "inside-top" }, by: [40, 20] },
-	],
-	expect: { picked: ["rect"], moved: [{ shape: "rect", by: [40, 20] }] },
-})
-scenarios.push({
-	id: "W4",
-	name: "a 6px-tall box, picked, is moved from its middle, not resized",
-	app: "board",
-	scene: "thin",
-	pointer: "mouse",
-	acts: [
-		{ act: "click", at: { shape: "thin", part: "middle" } },
-		{ act: "drag", from: { shape: "thin", part: "middle" }, by: [40, 20] },
-	],
-	expect: { picked: ["thin"], moved: [{ shape: "thin", by: [40, 20] }] },
-})
+	{
+		id: "W2",
+		name: "a picked empty box over a sticky moves, not the sticky",
+		app: "board",
+		scene: "over",
+		pointer: "mouse",
+		acts: [
+			{ act: "click", at: { shape: "over", part: "left" } },
+			{ act: "drag", from: { shape: "over", part: "middle" }, by: [40, 20] },
+		],
+		expect: { picked: ["over"], moved: [{ shape: "over", by: [40, 20] }] },
+	},
+	// W3: a group picked stays picked, and moves from a member's middle.
+	{
+		id: "W3",
+		name: "a group of empty boxes, picked, is dragged from a member's middle",
+		app: "board",
+		scene: "group",
+		pointer: "mouse",
+		acts: [
+			{ act: "click", at: { shape: "one", part: "left" } },
+			{ act: "drag", from: { shape: "two", part: "middle" }, by: [40, 20] },
+		],
+		expect: {
+			picked: ["held"],
+			moved: [
+				{ shape: "one", by: [40, 20] },
+				{ shape: "two", by: [40, 20] },
+				{ shape: "three", by: [40, 20] },
+			],
+		},
+	},
+	// W4: the line an empty box was picked by moves it; a thin box moves from its middle.
+	{
+		id: "W4",
+		name: "an empty box picked by its line is moved by a drag from just inside its top edge",
+		app: "board",
+		scene: "rect-200",
+		pointer: "mouse",
+		acts: [
+			{ act: "click", at: { shape: "rect", part: "top" } },
+			{ act: "drag", from: { shape: "rect", part: "inside-top" }, by: [40, 20] },
+		],
+		expect: { picked: ["rect"], moved: [{ shape: "rect", by: [40, 20] }] },
+	},
+	{
+		id: "W4",
+		name: "a 6px-tall box, picked, is moved from its middle, not resized",
+		app: "board",
+		scene: "thin",
+		pointer: "mouse",
+		acts: [
+			{ act: "click", at: { shape: "thin", part: "middle" } },
+			{ act: "drag", from: { shape: "thin", part: "middle" }, by: [40, 20] },
+		],
+		expect: { picked: ["thin"], moved: [{ shape: "thin", by: [40, 20] }] },
+	},
+)
 
 // W5: lines and ink are picked from beside them at any zoom.
 for (const [id, word] of [
@@ -393,7 +396,7 @@ for (const word of ["diamond", "ellipse"]) {
 // I5: what is picked moves from its middle, by the drag and only by it — every kind, every size,
 // every zoom of the sweep.
 for (const each of KINDS) {
-	for (const [w, h, size] of SIZES) {
+	for (const [w, , size] of SIZES) {
 		for (const [zoom, said] of ZOOMS) {
 			scenarios.push({
 				id: "I5",
@@ -435,32 +438,37 @@ for (const [tool, word] of [
 }
 
 // D3: a drag in a frame that lays its layers out says where it will drop, from the first move.
-scenarios.push({
-	id: "D3",
-	name: "dragging a text in a stacking card shows its drop mark from the first move",
-	app: "design",
-	scene: "design-card",
-	pointer: "mouse",
-	acts: [{ act: "drag", from: { shape: "first", part: "middle" }, by: [0, 30] }],
-	expect: { mark: true, excused: ["first"] },
-})
-
-// D4: a thin layer is carried, not resized.
-scenarios.push({
-	id: "D4",
-	name: "a 2px divider is moved, not resized",
-	app: "design",
-	scene: "design-divider",
-	pointer: "mouse",
-	acts: [
-		{ act: "click", at: { shape: "divider", part: "middle" } },
-		{ act: "drag", from: { shape: "divider", part: "middle" }, by: [40, 0] },
-	],
-	expect: { picked: ["divider"], moved: [{ shape: "divider", by: [40, 0] }] },
-})
+scenarios.push(
+	{
+		id: "D3",
+		name: "dragging a text in a stacking card shows its drop mark from the first move",
+		app: "design",
+		scene: "design-card",
+		pointer: "mouse",
+		acts: [{ act: "drag", from: { shape: "first", part: "middle" }, by: [0, 30] }],
+		expect: { mark: true, excused: ["first"] },
+	},
+	// D4: a thin layer is carried, not resized.
+	{
+		id: "D4",
+		name: "a 2px divider is moved, not resized",
+		app: "design",
+		scene: "design-divider",
+		pointer: "mouse",
+		acts: [
+			{ act: "click", at: { shape: "divider", part: "middle" } },
+			{ act: "drag", from: { shape: "divider", part: "middle" }, by: [40, 0] },
+		],
+		expect: { picked: ["divider"], moved: [{ shape: "divider", by: [40, 0] }] },
+	},
+)
 
 /** The scenes the scenarios name, each seeded fresh for its scenario. */
-export const scenes: Record<string, SceneSeed> = {
+export interface Scenes {
+	readonly [scene: string]: SceneSeed
+}
+
+export const scenes: Scenes = {
 	...DESIGN_SCENES,
 	frame: FRAME_SCENE,
 	group: GROUP_SCENE,
@@ -474,3 +482,43 @@ export const scenes: Record<string, SceneSeed> = {
 }
 
 export const contract: ReadonlyArray<Scenario> = scenarios
+
+export type Box = { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+
+/** Where of a shape's box on the page a part names, in page pixels. */
+export const atPart = (b: Box, part: Part): Spot => {
+	const cx = b.x + b.w / 2
+	const cy = b.y + b.h / 2
+	switch (part) {
+		case "middle":
+			return { x: cx, y: cy }
+		case "top":
+		case "inside-top":
+			return { x: cx, y: b.y + 1 }
+		case "bottom":
+		case "inside-bottom":
+			return { x: cx, y: b.y + b.h - 1 }
+		case "left":
+		case "inside-left":
+			return { x: b.x + 1, y: cy }
+		case "right":
+		case "inside-right":
+			return { x: b.x + b.w - 1, y: cy }
+		case "corner-nw":
+			return { x: b.x + 2, y: b.y + 2 }
+		case "corner-ne":
+			return { x: b.x + b.w - 2, y: b.y + 2 }
+		case "corner-se":
+			return { x: b.x + b.w - 2, y: b.y + b.h - 2 }
+		case "corner-sw":
+			return { x: b.x + 2, y: b.y + b.h - 2 }
+		case "beside-left":
+			return { x: b.x - 4, y: cy }
+		case "beside-right":
+			return { x: b.x + b.w + 4, y: cy }
+		case "beside-top":
+			return { x: cx, y: b.y - 4 }
+		case "beside-bottom":
+			return { x: cx, y: b.y + b.h + 4 }
+	}
+}

@@ -10,37 +10,7 @@ import { board } from "./gestures/reducer.ts"
 // geometry disagreeing, which is a bug either way; what is listed in known.ts is a finding whose
 // fix has yet to land.
 
-const keys = { shift: false, alt: false, mod: false }
-const SIZE = { w: 1280, h: 800 }
-
-const model = (zoom: number): CanvasViewportModel => ({
-	camera: { x: 0, y: 0, zoom },
-	size: SIZE,
-	gesture: { _tag: "Idle" },
-	hover: null,
-	pointer: null,
-	space: false,
-	alt: false,
-	scope: null,
-	editing: null,
-	draft: "",
-	holdDraft: false,
-	revealed: null,
-	pendingReveal: null,
-	trail: [],
-	nonce: "t",
-	counter: 0,
-})
-
-/** A shape's box on the screen, from the world and the camera. */
-const onScreen = (s: Shape, camera: CanvasViewportModel["camera"]) => ({
-	x: (s.x - camera.x) * camera.zoom,
-	y: (s.y - camera.y) * camera.zoom,
-	w: s.w * camera.zoom,
-	h: s.h * camera.zoom,
-})
-
-const check = (scenario: Scenario): string[] => {
+const check = (scenario: Scenario): Array<string> => {
 	const seed = scenes[scenario.scene]
 	if (seed === undefined || seed.app !== "board") {
 		throw new Error(`The scene ${scenario.scene} is not a whiteboard`)
@@ -52,7 +22,7 @@ const check = (scenario: Scenario): string[] => {
 		made.act(act)
 	}
 	const after = made.after()
-	const wrong: string[] = []
+	const wrong: Array<string> = []
 	if (scenario.expect.picked !== undefined) {
 		const said = [...scenario.expect.picked].sort()
 		const got = made.picked()
@@ -96,7 +66,7 @@ const check = (scenario: Scenario): string[] => {
 
 describe("the gesture contract, by the reducer alone", () => {
 	// what is listed in known.ts may fail here, until its fix lands; what is not listed may not
-	const held: Record<string, { readonly failed: number; readonly passed: number }> = {}
+	const held: Record<string, { failed: number; passed: number }> = {}
 	for (const scenario of contract) {
 		if (scenario.app !== "board") {
 			continue

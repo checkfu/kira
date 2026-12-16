@@ -57,18 +57,16 @@ const rested: CanvasViewportModel = {
 }
 const keys = { shift: false, alt: false, mod: false }
 const at = (x: number, y: number) => ({ x, y, ...keys })
-/** A drag with a tool or on a handle: the scene after it. */
+/** A drag: the shapes after it. */
 const dragged = (
 	props: CanvasViewportProps,
 	from: readonly [number, number],
 	to: readonly [number, number],
-	handle: string | null = null,
 ) => {
 	const pressed = reduce(props, rested, {
 		_tag: "PressedPointer",
 		button: 0,
 		clicks: 1,
-		handle,
 		...at(...from),
 	}).model
 	const moved = reduce(props, pressed, {
@@ -150,9 +148,7 @@ describe("a whiteboard", () => {
 			tool: "select",
 			sketch: true,
 		}
-		const tied = dragged(props, [294, 50], [350, 350], "end-to", "c").find(
-			(each) => each.id === "arrow",
-		)
+		const tied = dragged(props, [294, 50], [350, 350]).find((each) => each.id === "arrow")
 		assert.strictEqual(tied?.to?.shape, "c")
 	})
 })

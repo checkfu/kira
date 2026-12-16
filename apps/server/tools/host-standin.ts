@@ -1066,57 +1066,63 @@ const agentOf = (id: string): Json => {
 		: agentJson(held)
 }
 
-export const startStandin = (port: number): Promise<http.Server> =>
-	new Promise((done) => {
-		const server = http
-			.createServer(async (req, res) => {
-				const url = new URL(req.url ?? "/", "http://standin")
-				const chunks: Array<Buffer> = []
-				for await (const chunk of req) {
-					chunks.push(chunk as Buffer)
-				}
-				const text = Buffer.concat(chunks).toString("utf8")
-				let body: { readonly [key: string]: Json } = {}
-				try {
-					body = text === "" ? {} : (JSON.parse(text) as { readonly [key: string]: Json })
-				} catch {
-					// not JSON (a file upload): nothing of it is read
-				}
-				const method = req.method ?? "GET"
-				// the stand-in app that signs people in, beside the agent service's own calls
-				if (standinApp(method, url, `http://${req.headers.host ?? "localhost"}`, res)) {
-					return
-				}
-				let reply: Reply | "streamed"
-				try {
-					reply = await route(method, url, body, res)
-				} catch (error) {
-					process.stdout.write(`FAILED ${method} ${url.pathname}: ${String(error)}\n`)
-					res.writeHead(500, { "content-type": "application/json" })
-					res.end(
-						JSON.stringify({
-							type: "error",
-							error: { type: "api_error", message: "The stand-in failed on this call." },
-						}),
-					)
-					return
-				}
-				if (reply === "streamed") {
-					return
-				}
-				if (reply.status === 404 && !/not found/iu.test(JSON.stringify(reply.body))) {
-					process.stdout.write(`UNSCRIPTED ${method} ${url.pathname}\n`)
-				}
-				if (reply.status < 300) {
-					check(method.toLowerCase(), url.pathname, reply.body)
-				}
-				res.writeHead(reply.status, { "content-type": "application/json" })
-				res.end(JSON.stringify(reply.body))
-			})
-			.listen(port, () => {
-				done(server)
-			})
-	})
+/** One request the stand-in answers: what of the body it reads, and what it notes of its reply. */
+const serve = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
+	const url = new URL(req.url ?? "/", "http://standin")
+	const chunks: Array<Buffer> = []
+	for await (const chunk of req) {
+		chunks.push(chunk as Buffer)
+	}
+	const text = Buffer.concat(chunks).toString("utf8")
+	let body: { readonly [key: string]: Json } = {}
+	try {
+		body = text === "" ? {} : (JSON.parse(text) as { readonly [key: string]: Json })
+	} catch {
+		// not JSON (a file upload): nothing of it is read
+	}
+	const method = req.method ?? "GET"
+	// the stand-in app that signs people in, beside the agent service's own calls
+	if (standinApp(method, url, `http://${req.headers.host ?? "localhost"}`, res)) {
+		return
+	}
+	let reply: Reply | "streamed"
+	try {
+		reply = await route(method, url, body, res)
+	} catch (error) {
+		process.stdout.write(`FAILED ${method} ${url.pathname}: ${String(error)}\n`)
+		res.writeHead(500, { "content-type": "application/json" })
+		res.end(
+			JSON.stringify({
+				type: "error",
+				error: { type: "api_error", message: "The stand-in failed on this call." },
+			}),
+		)
+		return
+	}
+	if (reply === "streamed") {
+		return
+	}
+	if (reply.status === 404 && !/not found/iu.test(JSON.stringify(reply.body))) {
+		process.stdout.write(`UNSCRIPTED ${method} ${url.pathname}\n`)
+	}
+	if (reply.status < 300) {
+		check(method.toLowerCase(), url.pathname, reply.body)
+	}
+	res.writeHead(reply.status, { "content-type": "application/json" })
+	res.end(JSON.stringify(reply.body))
+}
+
+export const startStandin = (port: number): Promise<http.Server> => {
+	const { promise, resolve } = Promise.withResolvers<http.Server>()
+	const server = http
+		.createServer((req, res) => {
+			void serve(req, res)
+		})
+		.listen(port, () => {
+			resolve(server)
+		})
+	return promise
+}
 
 process.on("uncaughtException", (error) => {
 	process.stdout.write(`STAYING UP after an uncaught error: ${String(error)}\n`)

@@ -1,4 +1,3 @@
-import { ConnectApp } from "./ConnectApp.ts"
 import { ConnectionKey } from "./ConnectionKey.ts"
 import { ConnectionSignIn } from "./ConnectionSignIn.ts"
 import { unseenWritten } from "@kira/board/Approvals"
@@ -628,7 +627,6 @@ export const Connections = Html.component({
 			{
 				trail: [{ label: "Connectors" }],
 				// an app from the agent service's list; a server by its address is below, for anything else
-				actions: ConnectApp(h, { key: "connect-app" }),
 			},
 			PageColumn(
 				h,

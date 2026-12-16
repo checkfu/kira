@@ -153,7 +153,7 @@ export class EnsureDefaultHostedBot extends AppCommand.Service<EnsureDefaultHost
 	},
 ) {
 	static readonly layer = this.toLayer(
-		withClient((client) => () => UiRpc.wrap(client.HostedBotEnsureDefault({}))),
+		withClient((client) => () => UiRpc.wrap(client.HostedBotEnsureDefault())),
 	)
 }
 
@@ -644,6 +644,7 @@ export const HostedBotsData = together(
 	held(MakeHostedBot),
 	held(EnsureDefaultHostedBot),
 	refreshed(BotChatCosts),
+	refreshed(BotSpend),
 	refreshed(BotChatsMine),
 	refreshed(BotChatHandoffs),
 	held(MakeHostedBot),

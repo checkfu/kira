@@ -1,5 +1,6 @@
 import type { CatalogDetail, CatalogList } from "@kira/board/Catalog"
 import { person } from "@kira/board/Values"
+import { ToastProvider } from "effect/ui/kit"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -28,7 +29,11 @@ const Stage = Html.component({
 	view: (h) =>
 		LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
-			view: () => Connections(h, { key: "connectors" }),
+			view: () =>
+				ToastProvider(h, {
+					props: {},
+					view: () => Connections(h, { key: "connectors" }),
+				}),
 		}),
 })
 

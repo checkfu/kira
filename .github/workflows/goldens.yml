@@ -5,6 +5,12 @@ name: goldens
 # by hand on any branch. No part of `check`, and no deploy waits for it.
 on:
   workflow_dispatch:
+    inputs:
+      # keep what this run takes: when the runner's letters moved and the pictures follow
+      update:
+        description: Take the pictures anew and push them
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -22,7 +28,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   goldens:
@@ -36,14 +42,25 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
-      - run: bun install --frozen-lockfile
-      # what differs is also the run's note, read without opening the log
       - shell: bash
         run: |
-          if ! bun run goldens 2>&1 | tee goldens.log; then
+          KEEP=""
+          if [ "${{ inputs.update }}" = "true" ]; then
+            KEEP="--update"
+          fi
+          if ! bun run goldens $KEEP 2>&1 | tee goldens.log; then
             echo "::error::$(grep -v '% of' goldens.log | tail -n 30 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
             exit 1
           fi
+      # an update run pushes the pictures it took, as the tool's own `--update` means
+      - if: success() && inputs.update
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add apps/app/scenes/goldens
+          git diff --cached --quiet || git commit -m "The kept canvas pictures follow the runner's letters"
+          git push
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
