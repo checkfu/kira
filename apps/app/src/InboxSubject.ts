@@ -70,7 +70,7 @@ export const InboxSubject = Html.component({
 	name: "InboxSubject",
 	props: Schema.Struct({
 		notice: Schema.String,
-		shows: Schema.Literals(["all", "mentions", "assigned"]),
+		shows: Schema.Literals(["all", "mentions", "assigned", "bots"]),
 		/** this site's address, for a doc's links to its own issues and docs */
 		site: Schema.String,
 	}),

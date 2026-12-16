@@ -67,10 +67,13 @@ export const AppRoute = Route.union(
 		}),
 		Inbox: Route.make("/inbox"),
 		InboxFilter: Route.make("/inbox/:filter", {
-			params: { filter: Schema.Literals(["mentions", "assigned", "approvals"]) },
+			params: { filter: Schema.Literals(["mentions", "assigned", "bots", "approvals"]) },
 		}),
 		InboxNotice: Route.make("/inbox/:filter/:notice", {
-			params: { filter: Schema.Literals(["all", "mentions", "assigned"]), notice: Schema.String },
+			params: {
+				filter: Schema.Literals(["all", "mentions", "assigned", "bots"]),
+				notice: Schema.String,
+			},
 		}),
 		// a held command open beside the inbox, or beside its Approvals alone
 		InboxApproval: Route.make("/inbox/:filter/approval/:approval", {
@@ -473,7 +476,7 @@ export const codeInProjectHref = (project: string) =>
 	AppRoute.CodeInProject.href({ params: { project } })
 
 /** Which rows the inbox shows: all of them, or one reason's. */
-export type InboxShows = "all" | "mentions" | "assigned"
+export type InboxShows = "all" | "mentions" | "assigned" | "bots"
 /** The inbox's lists: those rows, or the held commands waiting for a person's yes. */
 export type InboxList = InboxShows | "approvals"
 

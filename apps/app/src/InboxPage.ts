@@ -65,7 +65,7 @@ const InboxPageMessage = UiSchema.TaggedEnum({
 export const InboxPage = Html.component({
 	name: "InboxPage",
 	props: Schema.Struct({
-		shows: Schema.Literals(["all", "mentions", "assigned", "approvals"]),
+		shows: Schema.Literals(["all", "mentions", "assigned", "bots", "approvals"]),
 		open: InboxOpen,
 		/** this site's address, for a doc's links to its own issues and docs */
 		site: Schema.String,
