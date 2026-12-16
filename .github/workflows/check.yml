@@ -35,7 +35,10 @@ jobs:
   # server's, and the door's with the connector's. A change in the board reaches most of the
   # server's tests, so no one job is left holding every package's.
   # Lint and the type check each take most of a machine's memory: lint on the
-  # machine of the others was shut down part way, and took the parts after it along.
+  # machine of the others was shut down part way, and took the parts after it along. The full run's
+  # lint is cut into three machines of about a minute and a half each, as tools/parts.ts names its
+  # parts: the app's, the app's tests, and the rest. A part of one machine never shares it with
+  # another, so the memory each reports is its own.
   check:
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest
@@ -46,7 +49,7 @@ jobs:
         part: >-
           ${{ fromJSON(github.event_name == 'pull_request'
           && '["lint", "typecheck", "typecheck app", "changed app 1/3", "changed app 2/3", "changed app 3/3", "changed board 1/2", "changed board 2/2", "changed server", "changed connector door"]'
-          || '["format", "lint", "typecheck", "typecheck app", "test app 1/4", "test app 2/4", "test app 3/4", "test app 4/4", "test board 1/2", "test board 2/2", "test server", "test connector door"]') }}
+          || '["format", "lint", "lint app", "lint tests", "typecheck", "typecheck app", "test app 1/4", "test app 2/4", "test app 3/4", "test app 4/4", "test board 1/2", "test board 2/2", "test server", "test connector door"]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -101,7 +104,11 @@ jobs:
       # A part at a time, each within 8 GB and three minutes (tools/parts.ts): the check that an
       # agent's machine can still run it
       - if: matrix.part == 'lint' && github.event_name != 'pull_request'
-        run: bun run lint --budget
+        run: bun run lint packages server door connector kit rest --budget
+      - if: startsWith(matrix.part, 'lint ')
+        run: bun run lint "${MATRIX_PART#lint }" --budget
+        env:
+          MATRIX_PART: ${{ matrix.part }}
       - if: matrix.part == 'typecheck'
         run: |
           set -o pipefail
