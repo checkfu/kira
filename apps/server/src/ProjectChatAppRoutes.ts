@@ -7,7 +7,6 @@ import { SecretValue } from "@kira/board/SecretRefs"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
-import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { HttpApiBuilder } from "effect/http-api"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServer from "effect/http/HttpServer"
@@ -18,8 +17,9 @@ import { ProjectChatAppApi } from "@kira/wire/ChatAppApi"
 import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import { signingOf } from "./ChatAppRoutes.ts"
-import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
-import { answeringFault } from "./Recover.ts"
+import type { makeCheckfu } from "./Checkfu.ts"
+import { answeringWith, shown, unlinked } from "./RouteAnswers.ts"
+import type { Answer } from "./RouteAnswers.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
 
@@ -66,35 +66,12 @@ const Given = Schema.Struct({
 const UNREAD =
 	"That isn't a link. Give the chat app, the app's ID, the workspace's ID, your own private conversation's ID, the bot's token and the app's signing secret."
 
-const unkept = (failed: CheckfuError): Answered =>
-	new Answered({
-		status: 502,
-		message:
-			failed.status >= 400 && failed.status < 500
-				? `The agent service wouldn't link it (${failed.status}).`
-				: `The agent service couldn't be reached (${failed.status}), so nothing was linked: try again.`,
-	})
-
-type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, HttpServerRequest>
-
-const shown = (body: unknown, status = 200) =>
-	HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } })
-
 /** What the part of a route's path must look like: a path that does not is not this file's. */
 const OfProject = Schema.Struct({
 	id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,200}$/u)),
 })
 
-/** What a route answers with: a refusal in its words, any other fault plainly. */
-const answering = (answer: Answer) =>
-	answer.pipe(
-		Effect.catchTag("Answered", (refused) =>
-			Effect.succeed(
-				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-			),
-		),
-		answeringFault("chat app: linking failed", "Kira couldn't link that."),
-	)
+const answering = answeringWith("chat app: linking failed", "Kira couldn't link that.")
 const ofProject = (answer: (id: string) => Answer) =>
 	partsOf(OfProject).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
 
@@ -179,7 +156,7 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 						"This project's cloud settings can't be read, so no session could start on them.",
 				})
 			}
-			const entry = yield* Effect.mapError(service.catalogEntry(body.app), unkept)
+			const entry = yield* Effect.mapError(service.catalogEntry(body.app), unlinked)
 			const credential = entry.kinds.includes("channel")
 				? entry.api?.credentials.find((each) => each.checkable)
 				: undefined
@@ -189,7 +166,7 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 					message: "The agent service can't link that app from here.",
 				})
 			}
-			const model = (yield* Effect.mapError(service.models, unkept))[0]
+			const model = (yield* Effect.mapError(service.models, unlinked))[0]
 			if (model === undefined) {
 				return yield* new Answered({
 					status: 409,
@@ -200,7 +177,7 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 			// the member's own vault for this project: the app's token goes there and nowhere else's
 			const vault = yield* Effect.mapError(
 				service.memberVault(id, digestOf(emailOf(actor.by))),
-				unkept,
+				unlinked,
 			)
 			const pressedAt = yield* Clock.currentTimeMillis
 			const kept = yield* Effect.mapError(
@@ -214,7 +191,7 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 					},
 					Redacted.make(body.token),
 				),
-				unkept,
+				unlinked,
 			)
 			const bound = yield* Effect.mapError(
 				service.bindProjectChannel({
@@ -234,7 +211,7 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 				// the project's agent can't be made on the host: said, with nothing bound
 				(failed) =>
 					failed._tag === "CheckfuError"
-						? unkept(failed)
+						? unlinked(failed)
 						: new Answered({
 								status: 409,
 								message:
@@ -280,7 +257,7 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 			const service = yield* host
 			const link = board.projectChat.of(id, actor.by)
 			if (link !== undefined) {
-				yield* Effect.mapError(service.revokeChannel(link.id), unkept)
+				yield* Effect.mapError(service.revokeChannel(link.id), unlinked)
 				yield* askBoard(() => board.projectChat.revoked(link.id, actor.at))
 			}
 			return shown(linkOf(id, actor.by))
