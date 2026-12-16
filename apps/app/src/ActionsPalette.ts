@@ -21,6 +21,7 @@ import { PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Issue.ts"
 import { delegateField, issueFields, personGlyph, issueKeyFor } from "./fields.ts"
 import type { Project } from "./Project.ts"
 import { projectRing } from "./Project.ts"
+import { plural } from "./Plural.ts"
 
 export const PaletteStep = Schema.Literals([
 	"commands",
@@ -439,7 +440,7 @@ export const ActionsPalette = <M>(
 ) => {
 	const shown = shownEntries(entries, state.query)
 	const highlight = Math.min(state.highlight, Math.max(0, shown.length - 1))
-	const count = `${state.items.length} ${state.items.length === 1 ? "issue" : "issues"}`
+	const count = plural(state.items.length, "issue")
 	const listId = h.id("palette")
 	const keys = (press: KeyPress) => {
 		const { key } = press

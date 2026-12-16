@@ -25,6 +25,7 @@ import { Select } from "./ui/uicontext/components/FormControls.ts"
 import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { plural } from "./Plural.ts"
 
 // The built-in rules for issues nobody touches, each with how long it waits, which statuses it is
 // for, and how many issues it would change now. Nothing is changed until that number was seen and
@@ -68,7 +69,7 @@ export const staleItems = (set: ReadonlyArray<StaleSet>): ReadonlyArray<Item> =>
 			note:
 				projects === 0
 					? staleWords(rule, does)
-					: `${staleWords(rule, does)}, and differs in ${projects} ${projects === 1 ? "project" : "projects"}`,
+					: `${staleWords(rule, does)}, and differs in ${plural(projects, "project")}`,
 			href: builtInRulesHref(),
 			values: {
 				starts: "date",
@@ -106,7 +107,7 @@ const StaleCount = Html.component({
 				many !== undefined
 					? many === 0
 						? `Nothing to ${verb} now.`
-						: `${many} ${many === 1 ? "issue" : "issues"} to ${verb} now.`
+						: `${plural(many, "issue")} to ${verb} now.`
 					: AsyncResult.isFailure(count)
 						? `How many it would ${verb} couldn't be read.`
 						: "Counting…",

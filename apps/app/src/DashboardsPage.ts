@@ -26,6 +26,7 @@ import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { plural } from "./Plural.ts"
 
 // Views: the workspace's saved views of its issue lists, and its dashboards, two pills of one page.
 // A saved view is a list as its reader left it, kept under a name; one saved from a list's Views
@@ -49,7 +50,7 @@ const itemOf = (dashboard: Dashboard): Item => ({
 	note: dashboard.description,
 	href: AppRoute.Dashboard.href({ params: { id: dashboard.id } }),
 	values: {
-		charts: `${dashboard.charts.length} ${dashboard.charts.length === 1 ? "chart" : "charts"}`,
+		charts: plural(dashboard.charts.length, "chart"),
 	},
 })
 

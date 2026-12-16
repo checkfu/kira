@@ -54,6 +54,7 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { notRead, part } from "./parts.ts"
+import { plural } from "../Plural.ts"
 
 // What a bot does when someone says something: each time a person's message in a channel says
 // the phrase, a new chat starts with the watch's words and what was said, and its person hears
@@ -426,9 +427,7 @@ export const Watches = Html.component({
 															? `When a message says "${watch.phrase}"`
 															: `When ${watch.phrase.charAt(0).toLowerCase()}${watch.phrase.slice(1)}${watch.filters.length > 0 ? ` (${watch.filters.join(", ")})` : ""}`,
 														watch.paused ? " · paused" : "",
-														watch.runs > 0
-															? ` · ran ${watch.runs} ${watch.runs === 1 ? "time" : "times"}`
-															: "",
+														watch.runs > 0 ? ` · ran ${plural(watch.runs, "time")}` : "",
 														watch.runsIn === "chat"
 															? " · in chats of its own"
 															: " · in your conversation",

@@ -154,6 +154,7 @@ import {
 	takingOverMeans,
 	triggerWords,
 } from "./AutomationPageWords.ts"
+import { plural } from "./Plural.ts"
 
 // One automation: whether it is on, its newest version (the trigger, each step, and anything
 // that keeps it from being turned on), and turning that version on. A person turns on exactly
@@ -2191,7 +2192,7 @@ export const AutomationPage = Html.component({
 																	.filter((problem) => problem.step === null)
 																	.map((problem) => problem.why)
 																	.join(" ") ||
-																`${latest.problems.length} ${latest.problems.length === 1 ? "step needs" : "steps need"} fixing.`
+																`${plural(latest.problems.length, "step needs", "steps need")} fixing.`
 															}`,
 														}),
 													// one saved while there still were: its problems were found then, and none was
@@ -2700,7 +2701,7 @@ export const AutomationPage = Html.component({
 										h.p
 											.attrs(sx(styles.state))
 											.children(
-												`${matching} ${matching === 1 ? "record matches" : "records match"} its queue now.${matching > queueMostOf(latest.definition) ? ` That is more than ${queueMostOf(latest.definition)}, so only new ones are worked unless you say so.` : ""}`,
+												`${plural(matching, "record matches", "records match")} its queue now.${matching > queueMostOf(latest.definition) ? ` That is more than ${queueMostOf(latest.definition)}, so only new ones are worked unless you say so.` : ""}`,
 											),
 										Button(h, {
 											size: "sm",

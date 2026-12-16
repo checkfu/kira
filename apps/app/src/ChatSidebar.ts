@@ -63,6 +63,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { plural } from "./Plural.ts"
 
 // Chat's sidebar: the channels by name, each with how much is new to the reader, a field to make
 // one; the reader's direct conversations, named by who else is in them, and a field to start one;
@@ -744,7 +745,7 @@ export const ChatSidebar = Html.component({
 									? h.span
 											.attrs({
 												role: "status",
-												"aria-label": `${channel.mentions} ${channel.mentions === 1 ? "mention" : "mentions"}`,
+												"aria-label": plural(channel.mentions, "mention"),
 												...sx(styles.count, styles.calls),
 											})
 											.children(String(channel.mentions))

@@ -76,6 +76,7 @@ import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { plural } from "./Plural.ts"
 
 // A session's changes over the whole page: its files at the side, and the one being read beside
 // them, its old text next to its new. On a phone the two take turns: the files, then the file
@@ -565,7 +566,7 @@ export const CodeChangesPage = Html.component({
 			const { folder, name } = pathParts(file.path)
 			const on = file.path === shown?.path
 			const said = notes.comments.filter((comment) => comment.path === file.path).length
-			const saidWords = said === 0 ? "" : `${said} ${said === 1 ? "comment" : "comments"}`
+			const saidWords = said === 0 ? "" : plural(said, "comment")
 			const button = Button(h, {
 				size: "sm",
 				emphasis: "ghost",
@@ -683,9 +684,7 @@ export const CodeChangesPage = Html.component({
 					PopoverTrigger(h, {
 						target: COMMENTS,
 						style: buttonStyle({ size: "sm", emphasis: "ghost" }),
-					}).children(
-						`${notes.comments.length} ${notes.comments.length === 1 ? "comment" : "comments"}`,
-					),
+					}).children(plural(notes.comments.length, "comment")),
 					Popover(h, {
 						id: COMMENTS,
 						open: model.listing,
@@ -703,9 +702,7 @@ export const CodeChangesPage = Html.component({
 						: Button(h, { size: "sm", tone: "accent" })
 								.disabled(busy)
 								.on("click", Message.ClickedSend({ comments: waiting.map(({ id }) => id) }))
-								.children(
-									`Send ${waiting.length} ${waiting.length === 1 ? "comment" : "comments"} to the agent`,
-								)),
+								.children(`Send ${plural(waiting.length, "comment")} to the agent`)),
 				offer?._tag === "Unreadable" && h.span.attrs(sx(styles.said)).children(offer.why),
 				offer?._tag === "Offered" &&
 					Button(h, { size: "sm" })
@@ -741,7 +738,7 @@ export const CodeChangesPage = Html.component({
 							h.span
 								.attrs(sx(styles.said))
 								.children(
-									`${unknown} ${unknown === 1 ? "was" : "were"} sent without word of arriving. Look at what the agent was told.`,
+									`${plural(unknown, "was", "were")} sent without word of arriving. Look at what the agent was told.`,
 								),
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.on("click", Message.ClickedArrived({ arrived: true }))

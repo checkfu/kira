@@ -14,6 +14,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { BotFace } from "./Face.ts"
 import { part } from "./parts.ts"
 import { quiet } from "../QuietRow.ts"
+import { plural } from "../Plural.ts"
 
 // Bots teammates offer as templates: a copy is a bot of your own with the same name, instructions,
 // tasks and watches. Nothing of the teammate's bot comes with it: not its memory, its chats, or
@@ -41,12 +42,8 @@ const noteOf = (template: BotTemplateWhole): string => {
 /** What a copy comes with, in a few words. */
 const comesWith = (template: BotTemplateWhole): string => {
 	const parts = [
-		template.tasks.length > 0
-			? `${template.tasks.length} ${template.tasks.length === 1 ? "task" : "tasks"}`
-			: "",
-		template.watches.length > 0
-			? `${template.watches.length} ${template.watches.length === 1 ? "watch" : "watches"}`
-			: "",
+		template.tasks.length > 0 ? plural(template.tasks.length, "task") : "",
+		template.watches.length > 0 ? plural(template.watches.length, "watch", "watches") : "",
 	].filter((each) => each !== "")
 	return parts.length === 0 ? "" : ` · with ${parts.join(" and ")}`
 }

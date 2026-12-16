@@ -14,6 +14,7 @@ import { FormField, Select } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font, weight } from "../ui/uicontext/components/tokens.stylex.ts"
 import { fullMoment } from "../Dates.ts"
+import { plural } from "../Plural.ts"
 
 // What the Bots app's screens share: their look, and how they name a session.
 
@@ -215,7 +216,7 @@ export const countsOf = (session: Pick<Session, "changes" | "standing">) => {
 export const AS_YOU_MEANS =
 	"It can do what you can in Kira, as far as its switches allow, except what only a person does: invite or remove people, change bots, delete for good, or undo. Each change it makes is recorded as made by it for you, and listed under Sessions, where you can undo it."
 
-export const changes = (n: number) => `${n} ${n === 1 ? "change" : "changes"}`
+export const changes = (n: number) => plural(n, "change")
 
 /**
  * A bot by its id, with what its face is drawn from: one of the reader's own or shared bots, with
