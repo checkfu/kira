@@ -4214,3 +4214,62 @@ describe("a call with a field misnamed or missing", () => {
 		}
 	})
 })
+
+describe("issue templates at the door", () => {
+	it("an agent keeps one as a member does, finds it in a search, removes it, and an undo brings it back", () => {
+		const { act, search, board, call } = door()
+		act({ command: "LabelCreate", input: { name: "bug" }, key: "l" }, call)
+		const kept = act(
+			{
+				command: "IssueTemplateSave",
+				input: {
+					name: "Bug report",
+					title: "Bug: ",
+					description: "What happened?",
+					priority: "high",
+					estimate: 2,
+					labels: ["bug"],
+				},
+				key: "t",
+			},
+			call,
+		)
+		assert.match(kept.done ?? "", /Bug report/u)
+		const [template] = board.issueTemplates.of()
+		assert.strictEqual(template?.priority, "high")
+		assert.strictEqual(template?.labels?.length, 1)
+		// found by words in its name, and with no words, as a first page of words only
+		const found = search({ text: "bug" }, call).templates
+		assert.deepStrictEqual(
+			found.map((hit) => [hit.name, hit.priority, hit.estimate, hit.labels]),
+			[["Bug report", "high", 2, ["bug"]]],
+		)
+		assert.strictEqual(search({ text: "zebra" }, call).templates.length, 0)
+		assert.strictEqual(search({}, call).templates.length, 1)
+		// not on a later page, nor when the question is about issues
+		assert.strictEqual(search({ status: "open" }, call).templates.length, 0)
+		// removed by name; then it is not listed, and the line it left is undone
+		act({ command: "IssueTemplateRemove", input: { template: "bug report" }, key: "r" }, call)
+		assert.strictEqual(search({ text: "bug" }, call).templates.length, 0)
+		const line = board.history("template", template?.id ?? "").at(-1)
+		act({ command: "Undo", input: { change: line?.seq ?? 0 }, key: "u" }, call)
+		assert.strictEqual(search({ text: "bug" }, call).templates.length, 1)
+	})
+
+	it("a name that is no template's, or that two share, is refused with what to do", () => {
+		const { act, call } = door()
+		assert.strictEqual(
+			tagOf(() =>
+				act({ command: "IssueTemplateRemove", input: { template: "nope" }, key: "r" }, call),
+			),
+			"NotFound",
+		)
+		act({ command: "IssueTemplateSave", input: { name: "Same" }, key: "a" }, call)
+		act({ command: "IssueTemplateSave", input: { name: "Same" }, key: "b" }, call)
+		const twice = refusedBy(() =>
+			act({ command: "IssueTemplateRemove", input: { template: "Same" }, key: "r2" }, call),
+		)
+		assert.strictEqual(twice?.tag, "BadInput")
+		assert.match(twice?.message ?? "", /template_/u)
+	})
+})
