@@ -885,7 +885,8 @@ export const makePlaces = (machine: Machine) => {
 							path: record.path,
 							branch: record.branch,
 							base: record.base,
-							copy: (names: string | null) => copyIgnored(run, record.top, record.path, names),
+							copy: (names: string | null) =>
+								copyIgnored(run, machine.files, record.top, record.path, names),
 						},
 			),
 
