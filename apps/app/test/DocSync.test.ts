@@ -437,6 +437,50 @@ describe("a doc whose page is hidden", () => {
 	})
 })
 
+// A tab that closes or navigates away can be gone before the page is ever marked hidden: the
+// page's own leaving events are heard too, so the text is sent on them as well.
+describe("a doc whose page is leaving", () => {
+	for (const kind of ["pagehide", "beforeunload"]) {
+		it(`sends its text at once on ${kind}, before the pause that would send it`, async () => {
+			const { board, layer } = seeded()
+			const held = heldOf(board)
+			await withClosingPage((_closing, fire) =>
+				Effect.gen(function* () {
+					yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
+					yield* TestHost.settle
+					assert.strictEqual(board.docs.get("d")?.text, "One.\n\nTwo.\n")
+					fire(kind)
+					yield* TestHost.settle
+					assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo.\n")
+				}),
+			).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+				Effect.runPromise,
+			)
+		})
+	}
+
+	it("sends its title at once on pagehide, before the pause that would send it", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		await withClosingPage((_closing, fire) =>
+			Effect.gen(function* () {
+				const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One."))
+				yield* page.type(HtmlLocator.label("Title"), "Plan, renamed")
+				assert.strictEqual(board.docs.get("d")?.title, "Plan")
+				fire("pagehide")
+				yield* TestHost.settle
+				assert.strictEqual(board.docs.get("d")?.title, "Plan, renamed")
+			}),
+		).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+})
+
 describe("a doc's save, said under the text", () => {
 	// SEEN on live: "Not saved yet" showed while typing, then went with no word that it was saved
 	it("says Saved, dim, for a moment after the save lands, then nothing", async () => {
