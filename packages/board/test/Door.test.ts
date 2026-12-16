@@ -109,6 +109,16 @@ describe("the door", () => {
 		assert.include(does, "0 stops every run")
 	})
 
+	// "For each of red, green, blue, post a message" was drafted as three separate steps, not one loop
+	it("tells a bot drafting an automation to use one loop step for a step that is done for each of several things", () => {
+		const does = Acts.AutomationSaveDraft.does
+		assert.include(does, '{kind:"loop", items, max, each, next}')
+		assert.include(does, "not one step for each thing")
+		assert.include(does, "{{trigger.item}}")
+		// a fixed list is made first, by a format step, since the list is one value and nothing around it
+		assert.include(does, '["red","green","blue"]')
+	})
+
 	it("makes a project's milestones, puts an issue in one by name, and shows both", () => {
 		const { board, call, act, get } = door()
 		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 1), "k0")
