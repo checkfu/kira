@@ -78,6 +78,8 @@ import {
 	VERSION,
 	VersionRow,
 	automationOf,
+	SELECT_WITH_LIVE_ON,
+	RowWithLiveOn,
 	automationsActor,
 	canonicalText,
 	chainTo,
@@ -101,7 +103,9 @@ export const makeAutomationsCore = (
 	},
 ) => {
 	const read = (id: string): Automation | undefined =>
-		rows(sql, Row, `${SELECT} WHERE id = ?`, id).map(automationOf)[0]
+		rows(sql, RowWithLiveOn, `${SELECT_WITH_LIVE_ON} WHERE id = ?`, id).map((row) =>
+			automationOf(row),
+		)[0]
 
 	const existing = (id: string): Automation => {
 		const found = read(id)

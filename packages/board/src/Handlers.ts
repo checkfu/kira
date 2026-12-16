@@ -839,27 +839,6 @@ export const handlers = (
 		ViewShare: ({ id, shared }) => acting((actor) => board.views.share(id, shared, actor)),
 		ViewEdit: ({ id, field, was, now, key }) =>
 			acting((actor) => board.views.change(id, field, was, now, actor, key)),
-		ErrorList: ({ state }) => acting((actor) => board.errors.list(state, actor.at)),
-		ErrorGet: ({ id }) =>
-			acting((actor) => {
-				const group = board.errors.get(id)
-				if (group === undefined) {
-					throw refusal("NotFound")
-				}
-				const issue = group.issue === null ? undefined : board.issues.get(group.issue)
-				return {
-					group,
-					samples: board.errors.samples(id),
-					counts: board.errors.counts(id, actor.at).map((each) => ({
-						...each,
-						deploy: board.deploys.ofVersion(group.source, each.release)?.number ?? null,
-					})),
-					issue:
-						issue === undefined || issue.archived
-							? null
-							: { number: issue.number, title: issue.title, status: issue.status },
-				}
-			}),
 		DashboardList: ({ archived }) => acting(() => board.dashboards.list(archived === true)),
 		DashboardGet: ({ id }) =>
 			acting((actor) => {
@@ -1007,10 +986,6 @@ export const handlers = (
 				}),
 			),
 		QuestionAsk: ({ question }) => acting((actor) => board.ask(question, actor.at)),
-		DeployList: ({ worker }) => acting(() => board.deploys.list(worker)),
-		ErrorEdit: ({ id, field, was, to, key }) =>
-			acting((actor) => board.errors.edit(id, field, was, to, actor, key)),
-		ErrorLink: ({ id, issue }) => acting((actor) => board.errors.link(id, issue, actor)),
 		RowsOpen: (_) => acting((actor) => board.tables.openFor(personFor(actor))),
 		TableList: ({ project, archived, inDocs }) =>
 			acting(() => board.tables.list(project, archived === true, inDocs === true)),

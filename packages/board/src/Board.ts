@@ -84,8 +84,6 @@ import { makeEmoji } from "./Emoji.ts"
 import { makeStars } from "./Stars.ts"
 import { makeWhiteboardItems } from "./WhiteboardItems.ts"
 import { makeDataTables, rowType, tableType } from "./DataTables.ts"
-import { errorType, makeErrors } from "./Errors.ts"
-import { deployType, makeDeploys } from "./Deploys.ts"
 import { makeModelKeys, modelKeyType } from "./ModelKeys.ts"
 import {
 	automationRunType,
@@ -450,8 +448,6 @@ export const makeBoard = (
 			templateType(sql),
 			tableType(sql),
 			rowType(sql),
-			errorType(sql),
-			deployType(),
 			dashboardType(),
 			automationType(sql),
 			automationRunType(),
@@ -570,7 +566,6 @@ export const makeBoard = (
 	const views = makeViews(sql, records)
 	const issueTemplates = makeIssueTemplates(sql, records)
 	const tables = makeDataTables(sql, records)
-	const deploys = makeDeploys(sql, records)
 	const dashboards = makeDashboards(sql, records)
 	const skills = makeSkills(sql, records)
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
@@ -664,28 +659,6 @@ export const makeBoard = (
 		automations.happened(it)
 		watches.happened(it)
 	}
-	const errors = makeErrors(
-		sql,
-		records,
-		{
-			file: issues.file,
-			post: messages.post,
-			isOpen: (id) => {
-				const issue = issues.get(id)
-				return (
-					issue !== undefined &&
-					!issue.archived &&
-					issue.status !== "done" &&
-					issue.status !== "canceled" &&
-					issue.status !== "duplicate"
-				)
-			},
-		},
-		{
-			numberOf: (worker, version) => deploys.ofVersion(worker, version)?.number,
-			firstAfter: (worker, at) => deploys.firstAfter(worker, at),
-		},
-	)
 	// an emoji writes no change line: the pulse is moved and the thread's pages nudged by hand
 	const emoji = makeEmoji(sql, (home) => {
 		nudged.add(home)
@@ -1553,8 +1526,6 @@ export const makeBoard = (
 		views,
 		issueTemplates,
 		tables,
-		errors,
-		deploys,
 		dashboards,
 		automations,
 		secrets,

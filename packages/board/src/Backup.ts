@@ -68,10 +68,7 @@ export const TABLES = [
 	"whiteboard_items",
 	"data_tables",
 	"data_rows",
-	"error_groups",
-	"error_counts",
-	"error_samples",
-	"deploys",
+	"hosted_bot_defaults",
 	"dashboards",
 	"automations",
 	"automation_versions",
@@ -140,6 +137,22 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "a search index: the database rebuilds it as the rows it reads go in",
 	})),
 	{ table: "migrations", why: "which changes to the tables have run: the database's own count" },
+	{
+		table: "error_groups",
+		why: "the errors of before: nothing writes here any more, and the tables stay for the rows they hold",
+	},
+	{
+		table: "error_counts",
+		why: "the errors of before: nothing writes here any more, and the tables stay for the rows they hold",
+	},
+	{
+		table: "error_samples",
+		why: "the errors of before: nothing writes here any more, and the tables stay for the rows they hold",
+	},
+	{
+		table: "deploys",
+		why: "the deploys of before: nothing writes here any more, and the tables stay for the rows they hold",
+	},
 	{ table: "sqlite_sequence", why: "the database's own counters" },
 	{ table: "amended", why: "retry bookkeeping for a field's current run of saves, not content" },
 	{ table: "approvals", why: "a held command waiting for a yes: not history" },
@@ -425,10 +438,16 @@ const putIn = (sql: Sql, tables: Backup["tables"]) => {
 export const restore = (sql: Sql, from: Backup): void =>
 	sql.atomically(() => {
 		mustBeEmpty(sql)
-		const { step } = from
+		// tables this version leaves out (the errors and deploys of before) stay in the backup only:
+		// what they held is read by no screen now, and their rows go in nowhere
+		const { step, tables: allTables } = from
+		const leftOut = new Set(LEFT_OUT.map(({ table }) => table))
+		const tables = Object.fromEntries(
+			Object.entries(allTables).filter(([table]) => !leftOut.has(table)),
+		)
 		if (step === undefined) {
 			// its age isn't known: today's names, in the order their rows may go in
-			const tables = renamed(from)
+			const renamedTables = renamed({ ...from, tables })
 			const order = new Map<string, number>(TABLES.map((table, at) => [table, at]))
 			putIn(
 				sql,
@@ -450,6 +469,6 @@ export const restore = (sql: Sql, from: Backup): void =>
 		if (step < MIGRATIONS.length) {
 			tablesAsOf(sql, step)
 		}
-		putIn(sql, from.tables)
+		putIn(sql, tables)
 		migrate(sql, MIGRATIONS)
 	})

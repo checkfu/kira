@@ -5,7 +5,6 @@ import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import type { Command } from "../src/DoorSchemas.ts"
 import { fingerprintOf } from "../src/ErrorPrints.ts"
-import { groupIdOf } from "../src/Errors.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -48,17 +47,6 @@ interface Case {
 	readonly change: (made: World) => void
 }
 
-const SEEN = {
-	source: "api",
-	release: "v1",
-	name: "TypeError",
-	message: "Cannot read 'id' of user",
-	stack: "TypeError: x\n    at loadUser (src/users.ts:41:12)",
-	text: "GET /users",
-	at: NOW,
-} as const
-const GROUP = groupIdOf("api", fingerprintOf(SEEN))
-
 const CASES: ReadonlyArray<Case> = [
 	{
 		name: "WorkOffer",
@@ -81,25 +69,6 @@ const CASES: ReadonlyArray<Case> = [
 		change: ({ board }) => {
 			const [card] = board.botSuggestions.of(MAX, ada(NOW + 1))
 			board.botSuggestions.answer(card?.id ?? "", "add", ada(NOW + 1))
-		},
-	},
-	{
-		name: "ErrorLinkIssue",
-		call: ({ board, act }) => {
-			board.errors.seen([SEEN])
-			return act("ErrorLinkIssue", { error: GROUP, issue: "KIR-1" }, "l1")
-		},
-		// KIR-1 was closed and another issue linked in its place
-		change: ({ board, act }) => {
-			board.issues.edit(
-				"i1",
-				"status",
-				board.issues.get("i1")?.status ?? "todo",
-				"done",
-				ada(NOW + 2),
-				"close",
-			)
-			assert.isTrue(Result.isSuccess(act("ErrorLinkIssue", { error: GROUP, issue: "KIR-2" }, "l2")))
 		},
 	},
 	{
