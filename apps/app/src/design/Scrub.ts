@@ -31,6 +31,14 @@ export const scrubbed = (written: string, travel: number, fast: boolean): string
 }
 
 /**
+ * The field a caption changes: the input of the label that holds it. The caption sits in a slot
+ * of the field's frame, a level below the label, not beside the input.
+ */
+export const fieldOf = <Input>(caption: {
+	closest: (selector: string) => { querySelector: (selector: string) => Input | null } | null
+}): Input | null => caption.closest("label")?.querySelector("input") ?? null
+
+/**
  * A field's caption dragged sideways changes its number: the field's value when the press began,
  * moved a step for each pixel (ten with shift), shown while dragged and kept when let go. A value
  * that is not one number with a unit is left alone.
@@ -40,10 +48,10 @@ export const Scrub = Mount.makeStream("DesignInspector.Scrub", {}, (node: HTMLEl
 		Effect.acquireRelease(
 			Effect.sync(() => {
 				let press: { x: number; from: string; last: string | undefined } | null = null
-				const field = () => node.parentElement?.querySelector("input")
+				const field = () => fieldOf(node)
 				const onDown = (event: PointerEvent) => {
 					const input = field()
-					if (event.button !== 0 || input === null || input === undefined || input.disabled) {
+					if (event.button !== 0 || input === null || input.disabled) {
 						return
 					}
 					if (scrubbed(input.value, 0, false) === undefined) {
