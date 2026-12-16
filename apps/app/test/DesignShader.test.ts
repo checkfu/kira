@@ -1,4 +1,4 @@
-import { layerHtml } from "@kira/board/CanvasHtml"
+import { fromHtml, layerHtml } from "@kira/board/CanvasHtml"
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { EFFECTS, FIRST_SHADER, shaderIn, shaderText } from "@kira/board/Shader"
 import { person } from "@kira/board/Values"
@@ -133,6 +133,48 @@ describe("a shader on a design", () => {
 			withShots(html, () => undefined),
 			html,
 		)
+	})
+
+	it("is a shader again when the saved file is read back, whether saved as its picture or as its gradient", () => {
+		const { board } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o3",
+					_tag: "AddLayer",
+					layer: "glow",
+					kind: "shader",
+					home: { parent: "card" },
+					place: "i",
+					content: shaderText(FIRST_SHADER),
+					styles: { width: "200px", height: "80px" },
+				},
+			],
+			person(BEA, 5),
+		)
+		const canvas = board.designs.canvas("f")
+		const glow = canvas.layers.get("glow")
+		assert.isDefined(glow)
+		const html = layerHtml(canvas, glow)
+		const saved = [
+			withShots(html, () => "data:image/png;base64,AA"),
+			withShots(html, () => undefined),
+		]
+		for (const written of saved) {
+			const read = fromHtml(written)
+			assert.isObject(read)
+			const [only] = typeof read === "string" ? [] : read.layers
+			assert.strictEqual(only?.kind, "shader")
+			assert.deepStrictEqual(shaderIn(only?.content ?? ""), FIRST_SHADER)
+			// its size comes back, and the picture it was saved as is no fill of its own
+			const styles = new Map(only?.styles ?? [])
+			assert.strictEqual(styles.get("width"), "200px")
+			assert.strictEqual(styles.get("height"), "80px")
+			assert.isFalse(styles.has("background-image"))
+			assert.deepStrictEqual([...styles.keys()].sort(), ["height", "width"])
+		}
 	})
 
 	it("is painted as finely as it is seen, to a limit", () => {
