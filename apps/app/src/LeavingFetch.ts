@@ -1,5 +1,6 @@
 import { Effect } from "effect"
 import { FetchHttpClient, HttpClient } from "effect/http"
+import { pageIsLeaving } from "./WhenHidden.ts"
 
 // The page hidden is the last moment a request can count on: a closed tab ends the page, and a
 // request still on its way goes with it, so the last words typed were lost. A request sent while
@@ -29,7 +30,7 @@ export const leavingFetch =
 			: base(input, init)
 	}
 
-const hiddenNow = () => globalThis.document?.visibilityState === "hidden"
+const hiddenNow = () => globalThis.document?.visibilityState === "hidden" || pageIsLeaving()
 
 const outlivingFetch = leavingFetch((input, init) => globalThis.fetch(input, init), hiddenNow)
 

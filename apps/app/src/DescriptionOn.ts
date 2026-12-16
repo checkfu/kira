@@ -42,7 +42,7 @@ import {
 	saveAtMost,
 	savedFades,
 } from "./SaveAfterPause.ts"
-import { whenHidden } from "./WhenHidden.ts"
+import { whenHidden, whenLeaving } from "./WhenHidden.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -123,6 +123,8 @@ const DescriptionMessage = UiSchema.TaggedEnum({
 	AgainDue: {},
 	/** the page was hidden with writes on their way: what is typed over them goes now, whatever is waiting */
 	HiddenWhileSaving: {},
+	/** the page says it is going (closed, reloaded, left): what the box holds goes now, to outlive it */
+	PageLeaving: {},
 	/** the person is known: the words kept for this record, if any, are read */
 	KeyKnown: {},
 	/** words kept in this tab from before a reload, that the board never took */
@@ -399,6 +401,9 @@ const DescriptionShown = Html.component({
 				saveAtMost("description-save-at-most", SAVE_AT_MOST, () => DescriptionMessage.SaveDue()),
 			// and at once when the reader looks away or closes the page
 			save._tag === "Dirty" && waiting && whenHidden(DescriptionMessage.SaveDue()),
+			// and the page closed or reloaded says so with no hide before it: the box's words go then too
+			heldOf(save) !== null &&
+				whenLeaving("description-page-leaving", DescriptionMessage.PageLeaving()),
 			// a write that may be tried again goes by itself, over what the board holds by then
 			save._tag === "Failed" &&
 				save.again &&
@@ -663,6 +668,16 @@ const DescriptionShown = Html.component({
 					.run(...keeping(""))
 			},
 			HiddenWhileSaving: () => pipeline($.model.leaving, true),
+			PageLeaving: () => {
+				const save = $.model.save
+				if (save._tag === "Saving") {
+					return pipeline($.model.leaving, true)
+				}
+				return (save._tag === "Dirty" || save._tag === "Failed") &&
+					!metOthers(save, $.props.text, $.model.mine)
+					? sendHeld(save, $.model.leaving)
+					: $.evolve({})
+			},
 			AgainDue: () => {
 				const save = $.model.save
 				return save._tag === "Failed" && save.again && !metOthers(save, $.props.text, $.model.mine)

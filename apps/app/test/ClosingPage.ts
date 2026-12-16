@@ -13,22 +13,31 @@ type Window = {
  * tab is closed: it says whether the page asked to be kept open.
  */
 export const withClosingPage = <A, E, R>(
-	run: (closing: () => boolean) => Effect.Effect<A, E, R>,
+	run: (
+		closing: () => boolean,
+		/** the page's other leaving events, `pagehide` among them, with no prompt */
+		fire: (kind: string) => void,
+	) => Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> =>
 	Effect.acquireUseRelease(
 		Effect.sync(() => {
 			const page: Window = globalThis
 			const asked = new Set<Asking>()
+			const heard = new Map<string, Set<Asking>>()
 			const had = { add: page.addEventListener, remove: page.removeEventListener }
 			page.addEventListener = (kind, listener) => {
 				if (kind === "beforeunload") {
 					asked.add(listener)
 				}
+				const set = heard.get(kind) ?? new Set<Asking>()
+				set.add(listener)
+				heard.set(kind, set)
 			}
 			page.removeEventListener = (kind, listener) => {
 				if (kind === "beforeunload") {
 					asked.delete(listener)
 				}
+				heard.get(kind)?.delete(listener)
 			}
 			const closing = () => {
 				let prevented = false
@@ -41,9 +50,14 @@ export const withClosingPage = <A, E, R>(
 				}
 				return prevented
 			}
-			return { had, closing }
+			const fire = (kind: string) => {
+				for (const listener of heard.get(kind) ?? []) {
+					listener({ preventDefault: () => undefined })
+				}
+			}
+			return { had, closing, fire }
 		}),
-		({ closing }) => run(closing),
+		({ closing, fire }) => run(closing, fire),
 		({ had }) =>
 			Effect.sync(() => {
 				const page: Window = globalThis
