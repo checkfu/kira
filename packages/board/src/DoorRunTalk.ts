@@ -1,0 +1,298 @@
+import { handoffChatId } from "./BotHandoffs.ts"
+import { shortOf } from "./BotTasks.ts"
+import { Acts, decode } from "./DoorSchemas.ts"
+import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
+import { refusal } from "./Refused.ts"
+import { personFor } from "./Values.ts"
+import { shapeSaid, titleOfPrompt } from "./DoorRunCore.ts"
+import type { DoorCore } from "./DoorRunCore.ts"
+
+type TalkCommand = Extract<
+	Command,
+	| "MessagePost"
+	| "CodeSay"
+	| "CodeStart"
+	| "MessageEdit"
+	| "Propose"
+	| "Handoff"
+	| "ErrorLinkIssue"
+	| "SecretAsk"
+>
+
+/** The door's talk commands. */
+export const makeTalkActs = (core: DoorCore) => {
+	const {
+		board,
+		findChannel,
+		findDoc,
+		findIssue,
+		findProject,
+		issue,
+		labelOf,
+		machineFor,
+		onHost,
+	} = core
+	return (command: TalkCommand, input: unknown, call: DoorCall, key: string): Done => {
+		switch (command) {
+			case "MessagePost": {
+				const given = decode(Acts.MessagePost.input, input)
+				const home =
+					given.issue !== undefined
+						? { homeType: "issue" as const, issue: findIssue(given.issue) }
+						: given.project !== undefined
+							? { homeType: "project" as const, project: findProject(given.project) }
+							: given.channel !== undefined
+								? { homeType: "channel" as const, channel: findChannel(given.channel, call) }
+								: given.doc !== undefined
+									? { homeType: "doc" as const, doc: findDoc(given.doc) }
+									: undefined
+				if (home === undefined) {
+					throw refusal(
+						"BadInput",
+						"Give the issue's key, the project's name, the channel's name or the doc's id to post in.",
+					)
+				}
+				if (given.quote !== undefined && (home.homeType !== "doc" || given.replyTo !== undefined)) {
+					throw refusal("BadInput", "quote is for a new comment on a doc.")
+				}
+				// a comment on a design is about a layer, and one on a whiteboard about a shape: what
+				// that is called, or says, is what the comment quotes
+				if (
+					given.layer !== undefined &&
+					(home.homeType !== "doc" || home.doc.kind === "doc" || given.replyTo !== undefined)
+				) {
+					throw refusal("BadInput", "layer is for a new comment on a design or a whiteboard.")
+				}
+				const said =
+					home.homeType !== "doc" || given.layer === undefined
+						? undefined
+						: home.doc.kind === "whiteboard"
+							? shapeSaid(
+									board.whiteboards.shape(home.doc.id, given.layer),
+									labelOf(home.doc.id, given.layer),
+								)
+							: board.designs.layerSaid(home.doc.id, given.layer)
+				if (given.layer !== undefined && said === undefined) {
+					throw refusal(
+						"NotFound",
+						home.homeType === "doc" && home.doc.kind === "whiteboard"
+							? "There is no shape like that on this whiteboard. Read it with get: each shape has an id."
+							: "There is no layer like that in this design. Read it with get: data-layer is a layer's id.",
+					)
+				}
+				// where the quoted words are in the doc's text: its blocks are set apart by blank lines
+				const found =
+					home.homeType === "doc" && given.quote !== undefined && given.layer === undefined
+						? home.doc.text.indexOf(given.quote)
+						: undefined
+				if (found !== undefined && found < 0) {
+					throw refusal(
+						"BadInput",
+						"Those words are not in the doc. Copy quote exactly from its text, within one paragraph.",
+					)
+				}
+				board.messages.post(
+					{
+						id: call.newId("message"),
+						homeType: home.homeType,
+						home:
+							home.homeType === "issue"
+								? home.issue.id
+								: home.homeType === "project"
+									? home.project.id
+									: home.homeType === "doc"
+										? home.doc.id
+										: home.channel.id,
+						body: given.body.trim(),
+						...(given.layer === undefined || said === undefined
+							? {}
+							: { spot: { quote: (given.quote ?? said).slice(0, 500), at: 0, item: given.layer } }),
+						...(home.homeType !== "doc" || given.quote === undefined || found === undefined
+							? {}
+							: {
+									spot: {
+										quote: given.quote,
+										at: home.doc.text.slice(0, found).split(/\n\s*\n/u).length - 1,
+									},
+								}),
+						...(given.replyTo === undefined ? {} : { parent: given.replyTo }),
+					},
+					call.actor,
+					key,
+				)
+				if (home.homeType === "channel") {
+					return { done: `Posted in # ${home.channel.title}` }
+				}
+				if (home.homeType === "doc") {
+					return { done: `Commented on ${home.doc.title}`, doc: home.doc.id }
+				}
+				return home.homeType === "issue"
+					? issue(home.issue.number, "Posted on")
+					: { done: `Posted on ${home.project.title}`, project: home.project.id }
+			}
+			case "CodeSay": {
+				// from the agent, or from what its person said yes to; checked again, as things may have moved since
+				const given = decode(Acts.CodeSay.input, input)
+				const session = board.code.say(
+					given.code,
+					{ id: call.newId("say"), text: given.text },
+					call.actor,
+					key,
+				)
+				return {
+					done: `Said it to "${session.title}" on Kira's host: ${call.link(`/code/${session.id}`)}`,
+				}
+			}
+			case "CodeStart": {
+				// from the agent, or from what a person said yes to (there the machine is named by its id)
+				const given = decode(Acts.CodeStart.input, input)
+				const project = given.project === undefined ? null : findProject(given.project).id
+				// checked when it was asked (Door.ts); a message retracted since still asked it, a purged one did not
+				const askedIn =
+					given.askedIn !== undefined && board.messages.get(given.askedIn) !== undefined
+						? given.askedIn
+						: null
+				// asked again in the thread of a session it started for this person: that one is still at it
+				const sitting = board.code.seated(call.actor, askedIn)
+				if (sitting !== undefined) {
+					return {
+						done: `Already working on this thread's ask in "${sitting.title}": ${call.link(`/code/${sitting.id}`)}. Say more to it with CodeSay; once it ends, asking here starts another.`,
+					}
+				}
+				// asked of the finders, which refuse what does not go together: the host, or a machine's tool
+				const tool = onHost(given)
+				if (tool === null) {
+					// whoever holds the board asks the host for its run, as for one started on a screen
+					const hostedSession = board.code.host(
+						{
+							id: call.newId("code"),
+							title: given.title ?? titleOfPrompt(given.prompt),
+							project,
+							prompt: given.prompt,
+							...(given.model === undefined ? {} : { model: given.model }),
+							...(given.issue === undefined ? {} : { issue: findIssue(given.issue).id }),
+						},
+						call.actor,
+						key,
+						askedIn,
+					)
+					// a bot that lives in Kira hears in its chat when the session stops, and tells its person
+					if (call.actor.for !== null && board.hosted.get(call.actor.by) !== undefined) {
+						board.tasks.followCode(hostedSession.id, call.actor.by, call.actor.for, call.actor.at)
+					}
+					return {
+						done: `Started "${hostedSession.title}" on Kira's host: ${call.link(`/code/${hostedSession.id}`)}`,
+					}
+				}
+				const machine = machineFor(personFor(call.actor), given.machine)
+				const session = board.code.start(
+					{
+						id: call.newId("code"),
+						title: given.title ?? titleOfPrompt(given.prompt),
+						project,
+						machine: machine.id,
+						harness: tool,
+						prompt: given.prompt,
+					},
+					call.actor,
+					key,
+					askedIn,
+				)
+				return {
+					done: `Started "${session.title}" on ${machine.name}: ${call.link(`/code/${session.id}`)}`,
+				}
+			}
+			case "MessageEdit": {
+				const given = decode(Acts.MessageEdit.input, input)
+				const message = board.messages.get(given.message)
+				if (message === undefined) {
+					throw refusal(
+						"NotFound",
+						"There is no message with that id. get shows a thread's messages.",
+					)
+				}
+				board.messages.edit(
+					message.id,
+					"body",
+					given.was ?? message.body,
+					given.body.trim(),
+					call.actor,
+					key,
+				)
+				const home = message.homeType === "issue" ? board.issues.get(message.home) : undefined
+				return home === undefined
+					? { done: "Edited the message" }
+					: issue(home.number, "Edited a message on")
+			}
+			case "Propose": {
+				const given = decode(Acts.Propose.input, input)
+				if (call.actor.for === null) {
+					throw refusal("NotYours", "A bot proposes a note from a teammate's conversation.")
+				}
+				board.noteProposals.propose(
+					{ id: `prop_${shortOf(key)}`, bot: call.actor.by, path: given.path, text: given.text },
+					call.actor.for,
+					call.actor.at,
+				)
+				return {
+					done: "Proposed: it waits for the bot's person to read and add. Tell your teammate it is not kept until then.",
+				}
+			}
+			case "Handoff": {
+				const given = decode(Acts.Handoff.input, input)
+				if (call.actor.for === null) {
+					throw refusal("NotYours", "A bot hands work on for its person.")
+				}
+				// in a group a hand-off is only a suggestion: the person's yes sends it, whatever the trust
+				if (given.group !== undefined) {
+					board.botGroups.offer(given.group, call.actor.by, given.bot, given.what, call.actor)
+					return {
+						done: "Suggested it. Nothing is sent to that bot until your person says yes in the group.",
+					}
+				}
+				// the chat is named by the key: the same key again is the hand-off there is
+				const handed = board.handoffs.start(
+					handoffChatId(key),
+					call.actor.by,
+					call.actor.for,
+					given.bot,
+					given.what,
+					call.actor.at,
+				)
+				return {
+					done: `Handed the work to ${handed.name}. It does it in a chat of its own, and you are told here when it stops: tell your person what came of it.`,
+				}
+			}
+			case "ErrorLinkIssue": {
+				const given = decode(Acts.ErrorLinkIssue.input, input)
+				const listed = findIssue(given.issue)
+				board.errors.link(given.error, listed.id, call.actor, key)
+				return issue(listed.number, "Linked an error to")
+			}
+			case "SecretAsk": {
+				const given = decode(Acts.SecretAsk.input, input)
+				const asked = board.secretAsks.ask(
+					{
+						id: call.newId("ask"),
+						secret: {
+							name: given.name,
+							site: given.site ?? "",
+							header: given.header,
+							before: given.before ?? "",
+						},
+						why: given.why,
+						...(given.connection === undefined ? {} : { connection: given.connection }),
+					},
+					call.actor.by,
+					call.actor,
+				)
+				return {
+					done:
+						"saved" in asked
+							? `${given.name} is already saved: use it as {{secrets.${given.name}}} in an automation's web step.`
+							: `Asked your person for ${asked.ask.name}: they see a card in this chat saying it goes to ${asked.ask.site} in the ${asked.ask.header} header. You are told here when they save or decline. Wait for that; you never see the value.`,
+				}
+			}
+		}
+	}
+}

@@ -1,0 +1,301 @@
+import type { Edit } from "./Body.ts"
+import { linksOwn, wasOwn } from "./DocLinks.ts"
+import { digestOf, marked } from "./Docs.ts"
+import { Acts, decode } from "./DoorSchemas.ts"
+import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
+import { refusal } from "./Refused.ts"
+import type { Proposed } from "./Suggestions.ts"
+import type { DoorCore } from "./DoorRunCore.ts"
+
+type DocsCommand = Extract<
+	Command,
+	| "DocCreate"
+	| "TableCreate"
+	| "TableAddColumn"
+	| "TableArchive"
+	| "TableRestore"
+	| "RowAdd"
+	| "RowSet"
+	| "RowArchive"
+	| "RowRestore"
+	| "DocWrite"
+	| "DocEditBlocks"
+	| "DocSuggest"
+	| "SuggestionReject"
+	| "SuggestionWithdraw"
+	| "DocRename"
+	| "DocMove"
+	| "DocSetProject"
+	| "DocArchive"
+	| "DocRestore"
+	| "LinkAttach"
+	| "LinkDetach"
+>
+
+/** The door's docs commands. */
+export const makeDocsActs = (core: DoorCore) => {
+	const { board, findDoc, findIssue, findProject, homeOfDoc, issue, tables } = core
+	return (command: DocsCommand, input: unknown, call: DoorCall, key: string): Done => {
+		switch (command) {
+			case "DocCreate": {
+				const given = decode(Acts.DocCreate.input, input)
+				const places = [given.project, given.issue, given.under].filter(
+					(place) => place !== undefined,
+				)
+				if (places.length > 1) {
+					throw refusal(
+						"BadInput",
+						"A doc goes in a project, on an issue or under a doc: name one.",
+					)
+				}
+				// a marked session starts it empty, and its text waits as a suggestion for a person
+				// the doc keeps this app's addresses as paths
+				const markdown = linksOwn(given.markdown ?? "", call.link)
+				const held = marked(call.actor) ? markdown : ""
+				const created = board.docs.create(
+					{
+						id: call.newId("doc"),
+						title: given.title,
+						text: held === "" ? markdown : "",
+						home: homeOfDoc(given),
+						project: given.project === undefined ? null : findProject(given.project).id,
+					},
+					call.actor,
+					key,
+				)
+				if (held.trim() === "") {
+					return { done: `Started the doc ${given.title}`, doc: created.id }
+				}
+				const suggestion = board.suggestions.suggest(
+					{
+						id: `suggestion_${digestOf(key)}`,
+						doc: created.id,
+						summary: given.title,
+						edits: [{ _tag: "Insert", markdown: held, after: null }],
+					},
+					call.actor,
+				)
+				return {
+					done: `Started the doc ${given.title} empty: your session is marked, so its text is ${suggestion.id}, for a person to take or leave.`,
+					doc: created.id,
+				}
+			}
+			case "TableCreate":
+				return tables.create(decode(Acts.TableCreate.input, input), call, key)
+			case "TableAddColumn":
+				return tables.addColumn(decode(Acts.TableAddColumn.input, input), call, key)
+			case "TableArchive":
+			case "TableRestore":
+				return tables.archiveTable(
+					decode(Acts[command].input, input).table,
+					command === "TableArchive",
+					call,
+					key,
+				)
+			case "RowAdd":
+				return tables.addRows(decode(Acts.RowAdd.input, input), call, key)
+			case "RowSet":
+				return tables.setCells(decode(Acts.RowSet.input, input), call, key)
+			case "RowArchive":
+			case "RowRestore":
+				return tables.archive(
+					decode(Acts[command].input, input).row,
+					command === "RowArchive",
+					call,
+					key,
+				)
+			case "DocWrite": {
+				const given = decode(Acts.DocWrite.input, input)
+				// an agent that writes its old memory doc, as it did, keeps the text as its note memory.md
+				if (board.docs.memoryBot(given.doc) !== null) {
+					if (board.docs.memoryBot(given.doc) !== call.actor.by) {
+						throw refusal("NotFound", "That isn't here. It may have been removed.")
+					}
+					board.botNotes.rememberOver(given.markdown, given.base, call.actor)
+					return { done: "Kept in your memory" }
+				}
+				const doc = findDoc(given.doc)
+				if (doc.body !== given.base) {
+					throw refusal(
+						"Changed",
+						`The doc changed since you read it, so nothing was written. Its base is now ${doc.body}: read it again with get, then write.`,
+					)
+				}
+				const saved = board.docs.save(
+					doc.id,
+					given.base,
+					linksOwn(given.markdown, call.link),
+					call.actor,
+					key,
+				)
+				return {
+					done: saved.body === doc.body ? `${doc.title} already reads so` : `Wrote ${doc.title}`,
+					doc: doc.id,
+				}
+			}
+			case "DocEditBlocks": {
+				const given = decode(Acts.DocEditBlocks.input, input)
+				const doc = findDoc(given.doc)
+				const edited = board.docs.editBlocks(
+					doc.id,
+					given.edits.map((edit): Edit =>
+						"replace" in edit
+							? {
+									_tag: "Replace",
+									block: edit.replace,
+									markdown: linksOwn(edit.markdown, call.link),
+									was: wasOwn(edit.was, call.link),
+								}
+							: "insert" in edit
+								? { _tag: "Insert", markdown: linksOwn(edit.insert, call.link), after: edit.after }
+								: "delete" in edit
+									? { _tag: "Delete", block: edit.delete, was: wasOwn(edit.was, call.link) }
+									: { _tag: "Move", block: edit.move, after: edit.after },
+					),
+					call.actor,
+					key,
+				)
+				return {
+					done:
+						edited.doc.body === doc.body
+							? `${doc.title} already reads so`
+							: `Edited ${given.edits.length} ${given.edits.length === 1 ? "block" : "blocks"} of ${doc.title}`,
+					doc: doc.id,
+					made: edited.made,
+				}
+			}
+			case "DocSuggest": {
+				const given = decode(Acts.DocSuggest.input, input)
+				const doc = findDoc(given.doc)
+				// its id follows the key, so the same key again answers the suggestion there is
+				const suggestion = board.suggestions.suggest(
+					{
+						id: `suggestion_${digestOf(key)}`,
+						doc: doc.id,
+						summary: given.summary,
+						edits: given.edits.map((edit): Proposed => {
+							return "replace" in edit
+								? {
+										_tag: "Replace",
+										block: edit.replace,
+										markdown: linksOwn(edit.markdown, call.link),
+										was: wasOwn(edit.was, call.link),
+									}
+								: "insert" in edit
+									? {
+											_tag: "Insert",
+											markdown: linksOwn(edit.insert, call.link),
+											after: edit.after,
+										}
+									: { _tag: "Delete", block: edit.delete, was: wasOwn(edit.was, call.link) }
+						}),
+					},
+					call.actor,
+				)
+				const count = suggestion.hunks.length
+				return {
+					done: `Suggested ${count} ${count === 1 ? "change" : "changes"} to ${doc.title} as ${suggestion.id}. Nothing in the doc changed: a person takes or leaves each one.`,
+					doc: doc.id,
+				}
+			}
+			case "SuggestionReject": {
+				const given = decode(Acts.SuggestionReject.input, input)
+				const suggestion = board.suggestions.reject(given.suggestion, given.hunk - 1, call.actor)
+				return { done: `Took back change ${given.hunk} of ${suggestion.id}`, doc: suggestion.doc }
+			}
+			case "SuggestionWithdraw": {
+				const given = decode(Acts.SuggestionWithdraw.input, input)
+				const suggestion = board.suggestions.withdraw(given.suggestion, call.actor)
+				return { done: `Withdrew ${suggestion.id}`, doc: suggestion.doc }
+			}
+			case "DocRename": {
+				const given = decode(Acts.DocRename.input, input)
+				const doc = findDoc(given.doc)
+				board.docs.edit(doc.id, "title", doc.title, given.title, call.actor, key)
+				return { done: `Renamed ${doc.title} to ${given.title}`, doc: doc.id }
+			}
+			case "DocMove": {
+				const given = decode(Acts.DocMove.input, input)
+				const places = [given.issue, given.under, given.top].filter((place) => place !== undefined)
+				if (places.length !== 1) {
+					throw refusal("BadInput", "Name one place: an issue, a doc to go under, or top: true.")
+				}
+				const doc = findDoc(given.doc)
+				const to = homeOfDoc(given)
+				if (to !== doc.home) {
+					board.docs.edit(doc.id, "home", doc.home, to, call.actor, key)
+				}
+				return { done: `Moved ${doc.title}`, doc: doc.id }
+			}
+			case "DocSetProject": {
+				const given = decode(Acts.DocSetProject.input, input)
+				const doc = findDoc(given.doc)
+				const to = given.project === null ? null : findProject(given.project).id
+				if (doc.home !== null) {
+					throw refusal(
+						"BadInput",
+						"Only a doc at the top names a project. Move it to the top first.",
+					)
+				}
+				if (to !== doc.project) {
+					board.docs.edit(doc.id, "project", doc.project, to, call.actor, key)
+				}
+				return {
+					done:
+						given.project === null
+							? `Took ${doc.title} out of its project`
+							: `Put ${doc.title} in ${given.project}`,
+					doc: doc.id,
+				}
+			}
+			case "DocArchive":
+			case "DocRestore": {
+				const given = decode(Acts[command].input, input)
+				const doc = findDoc(given.doc)
+				const archive = command === "DocArchive"
+				board.docs.edit(doc.id, "archived", !archive, archive, call.actor, key)
+				return { done: `${archive ? "Archived" : "Restored"} ${doc.title}`, doc: doc.id }
+			}
+			case "LinkAttach":
+			case "LinkDetach": {
+				const given = decode(Acts[command].input, input)
+				const home =
+					given.issue !== undefined
+						? { homeType: "issue" as const, issue: findIssue(given.issue) }
+						: given.project !== undefined
+							? { homeType: "project" as const, project: findProject(given.project) }
+							: undefined
+				if (home === undefined) {
+					throw refusal("BadInput", "Give the issue's key or the project's name.")
+				}
+				const id = home.homeType === "issue" ? home.issue.id : home.project.id
+				if (command === "LinkAttach") {
+					const title = "title" in given ? given.title?.trim() : undefined
+					board.attachments.attach(
+						{
+							id: call.newId("attachment"),
+							homeType: home.homeType,
+							home: id,
+							address: given.address,
+							title: title === undefined || title === "" ? given.address.slice(0, 300) : title,
+						},
+						call.actor,
+						key,
+					)
+				} else {
+					const attached = board.attachments
+						.of(home.homeType, id)
+						.find((each) => each.address === given.address)
+					if (attached === undefined) {
+						throw refusal("NotFound", "That address isn't attached here. get lists what is.")
+					}
+					board.attachments.edit(attached.id, false, true, call.actor, key)
+				}
+				const did = command === "LinkAttach" ? "Attached a link to" : "Detached a link from"
+				return home.homeType === "issue"
+					? issue(home.issue.number, did)
+					: { done: `${did} ${home.project.title}`, project: home.project.id }
+			}
+		}
+	}
+}
