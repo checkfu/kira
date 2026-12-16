@@ -2,6 +2,7 @@ import { assert, describe, it } from "vitest"
 import { asEdited } from "../src/doc/Items.ts"
 import { namedMentions, readMentions, writtenMentions } from "../src/doc/Mentions.ts"
 import { fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
+import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
 
 // A doc keeps a mention as the member's email; the editor holds it as one mention, drawn by name.
 
@@ -170,5 +171,54 @@ describe("an issue named in a doc's text", () => {
 			"See [the bug](/issue/KIR-2) and [KIR-3](https://elsewhere.example/issue/KIR-3).",
 		)
 		assert.isFalse(others[0]?.content.some((inline) => inline.mention !== undefined))
+	})
+})
+
+describe("a date named in a doc's text", () => {
+	const said =
+		"Due [@Dec 16](/date/2026-12-16), then [@Dec 17, 3:00 PM](/date/2026-12-17T23:00:00.000Z).\n"
+
+	it("is kept as a link to its day or instant, read back as a date, and written back the same", () => {
+		const blocks = readMentions(fromMarkdown(said))
+		const dates = blocks[0]?.content.flatMap((inline) =>
+			inline.mention === undefined ? [] : [inline.mention],
+		)
+		// no address of its own: a chip drawn as a date, not a link to a page that is not there
+		assert.deepStrictEqual(dates, [
+			{ kind: "date", id: "2026-12-16", label: "Dec 16" },
+			{ kind: "date", id: "2026-12-17T23:00:00.000Z", label: "Dec 17, 3:00 PM" },
+		])
+		assert.strictEqual(toMarkdown(writtenMentions(blocks)).trim(), said.trim())
+	})
+
+	it("is written as that link when the editor makes it, and drawn by the words it was made with", () => {
+		const made: Block = {
+			id: "b1",
+			type: "paragraph",
+			content: [
+				{ text: "Due " },
+				{ text: "Dec 16", mention: { kind: "date", id: "2026-12-16", label: "Dec 16" } },
+			],
+		}
+		assert.strictEqual(
+			toMarkdown(writtenMentions([made])).trim(),
+			"Due [@Dec 16](/date/2026-12-16)",
+		)
+		assert.deepStrictEqual(namedMentions([made], []), [made])
+	})
+
+	it("leaves a link that only looks like one, and code, as it was", () => {
+		for (const text of [
+			"[@Soon](/date/soon)",
+			"[Dec 16](/date/2026-12-16)",
+			"[@Dec 16](https://elsewhere.example/date/2026-12-16)",
+			"`[@Dec 16](/date/2026-12-16)`",
+		]) {
+			const blocks = read(text)
+			assert.isFalse(
+				blocks[0]?.content.some((inline) => inline.mention !== undefined),
+				text,
+			)
+		}
 	})
 })
