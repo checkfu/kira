@@ -161,3 +161,71 @@ describe("a channel's pages", () => {
 		)
 	})
 })
+
+describe("a reply sent also to the channel", () => {
+	const ada = (at: number) => person(ADA, at)
+
+	it("is among the channel's own messages, marked as a reply, and the thread keeps it", () => {
+		const { board } = watched()
+		const post = (
+			id: string,
+			at: number,
+			extra: { parent?: string; alsoInChannel?: boolean } = {},
+		) =>
+			board.messages.post({ id, homeType: "channel", home: "c1", body: id, ...extra }, ada(at), id)
+		post("first", 10)
+		post("quiet", 11, { parent: "first" })
+		const loud = post("loud", 12, { parent: "first", alsoInChannel: true })
+		assert.isTrue(loud.alsoInChannel)
+		post("last", 13)
+		const page = board.messages.page("c1", NEWEST, "older", null)
+		// a quiet reply stays in its thread; the one sent also to the channel is among the rest
+		assert.deepStrictEqual(
+			page.messages.map((message) => message.id),
+			["last", "loud", "first"],
+		)
+		assert.strictEqual(page.messages.find((message) => message.id === "loud")?.parent, "first")
+		// the thread still has both, and counts both
+		assert.deepStrictEqual(
+			board.messages.withReplies("first").map((message) => message.id),
+			["first", "quiet", "loud"],
+		)
+		assert.strictEqual(board.messages.repliesTo(["first"]).get("first")?.count, 2)
+	})
+
+	it("is only for a reply in a channel", () => {
+		const { board } = watched()
+		board.messages.post({ id: "a", homeType: "channel", home: "c1", body: "a" }, ada(10), "a")
+		assert.throws(() =>
+			board.messages.post(
+				{ id: "b", homeType: "channel", home: "c1", body: "b", alsoInChannel: true },
+				ada(11),
+				"b",
+			),
+		)
+	})
+
+	it("is found by every page, going each way, in its place among the rest", () => {
+		const { board, sql } = watched()
+		board.messages.post({ id: "m0", homeType: "channel", home: "c1", body: "m0" }, ada(1), "m0")
+		for (let at = 1; at <= 120; at++) {
+			board.messages.post(
+				{
+					id: `r${String(at).padStart(3, "0")}`,
+					homeType: "channel",
+					home: "c1",
+					body: "r",
+					parent: "m0",
+					alsoInChannel: at % 2 === 0,
+				},
+				ada(at + 1),
+				`r${at}`,
+			)
+		}
+		const older = pages(board, NEWEST, "older").flat()
+		assert.lengthOf(older, 61)
+		assert.strictEqual(older[0], "r120")
+		assert.strictEqual(older.at(-1), "m0")
+		assert.isAbove(sql.all("SELECT 1 FROM messages").length, 120)
+	})
+})

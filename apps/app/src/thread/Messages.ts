@@ -100,6 +100,8 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	/** a doc's comment thread settled, or opened again */
 	ClickedResolve: { id: Schema.String, resolved: Schema.Boolean },
 	ToggledResolved: {},
+	/** the thread's reply box is ticked to send to the channel too, or not */
+	ToggledAlso: { on: Schema.Boolean },
 	/** which threads to show: those open, those settled, or all */
 	PickedShowing: { showing: Showing },
 	/** typed in the search over them */
