@@ -503,7 +503,9 @@ export const messageView = (
 										keyRuns(message.body, prefix).some(({ key }) => key) && styles.keyed,
 									),
 								)
-								.children(Said(h, message.body, { people, key: message.id, prefix })),
+								.children(
+									Said(h, message.body, { people, key: message.id, prefix, broadcasts: inChannel }),
+								),
 				!message.archived && filesView(h, message.id, message.files ?? []),
 				// what came of asking here: the Code sessions started from this message, as they stand now
 				!message.archived &&
@@ -574,7 +576,7 @@ export const messageView = (
 										"click",
 										ThreadMessage.ClickedEdit({
 											id: message.id,
-											body: typedMentions(message.body, people),
+											body: typedMentions(message.body, people, inChannel),
 										}),
 									)
 									.children("Edit"),

@@ -75,6 +75,58 @@ describe("mentions", () => {
 	})
 })
 
+describe("calling a whole channel", () => {
+	it("is offered in a channel, under Everyone, and nowhere else", () => {
+		assert.deepStrictEqual(mentionablesOf(named, true).slice(-2), [
+			{ id: "channel", name: "channel", kind: "system" },
+			{ id: "here", name: "here", kind: "system" },
+		])
+		assert.deepStrictEqual(mentionablesOf(named, true).slice(0, -2), mentionablesOf(named))
+		assert.deepStrictEqual(
+			mentionablesOf(named, true)
+				.slice(-2)
+				.map((actor) => personOffered(actor)),
+			[
+				{
+					id: "channel",
+					group: "Everyone",
+					label: "channel",
+					detail: "Every member",
+					figure: { _tag: "Face", agent: false },
+					text: "@channel",
+				},
+				{
+					id: "here",
+					group: "Everyone",
+					label: "here",
+					detail: "Talking here today",
+					figure: { _tag: "Face", agent: false },
+					text: "@here",
+				},
+			],
+		)
+	})
+
+	it("is stored as the word and shown as a mention, in a channel", () => {
+		const stored = storedMentions("@here and @Bob: @channel", mentionablesOf(named, true))
+		assert.strictEqual(stored, `@here and @${BOB.email}: @channel`)
+		assert.deepStrictEqual(mentionRuns("hi @channel, @here", named, true), [
+			{ _tag: "Text", text: "hi " },
+			{ _tag: "Mention", name: "channel", email: "channel" },
+			{ _tag: "Text", text: ", " },
+			{ _tag: "Mention", name: "here", email: "here" },
+		])
+		// elsewhere they are words, and a longer word or an address is no call
+		assert.deepStrictEqual(mentionRuns("hi @channel", named), [
+			{ _tag: "Text", text: "hi @channel" },
+		])
+		assert.deepStrictEqual(mentionRuns("@channels a@here.example @hereafter", named, true), [
+			{ _tag: "Text", text: "@channels a@here.example @hereafter" },
+		])
+		assert.strictEqual(typedMentions("hi @channel", named, true), "hi @channel")
+	})
+})
+
 describe("a name being typed", () => {
 	const names = ["Ada", "Ada Lovelace", "Check build"]
 	const query = (draft: string) => namingAt(draft, null, names)?.query ?? null
