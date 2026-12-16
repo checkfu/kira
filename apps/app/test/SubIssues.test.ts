@@ -6,7 +6,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { notFiled } from "../src/issue/SubIssues.ts"
+import { notFiled, SUB_DRAG } from "../src/issue/SubIssues.ts"
 import { IssuePage } from "../src/IssuePage.ts"
 import { FileIssue } from "../src/Kira.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -67,6 +67,40 @@ describe("an issue's sub-issues", () => {
 			)
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Done" }))
 			assert.strictEqual(board.issues.get("issue_b")?.status, "done")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("move a sub-issue by dragging its row onto another: above the middle puts it before, below, after", async () => {
+		const { board, layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k1")
+			for (const [n, title] of ["First", "Second", "Third"].entries()) {
+				board.issues.file(
+					{ id: `s${n}`, title, parent: "issue_a" },
+					person(BEA, 3 + n),
+					`k${3 + n}`,
+				)
+			}
+		})
+		const order = () => board.issues.subIssuesOf("issue_a").map((sub) => sub.title)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			const row = (title: string) =>
+				Locator.inside(
+					HtmlLocator.role("region", { name: "Sub-issues" }),
+					HtmlLocator.role("link", { name: new RegExp(title, "u") }),
+				)
+			const dropOn = (title: string, id: string, y: number) =>
+				page.drop(row(title), { data: { [SUB_DRAG]: id }, y, height: 20 })
+			yield* page.expect(row("Third")).toExist()
+			// Third onto the top half of First: before it
+			yield* dropOn("First", "s2", 4)
+			assert.deepStrictEqual(order(), ["Third", "First", "Second"])
+			// Third onto the bottom half of Second: after it
+			yield* dropOn("Second", "s2", 16)
+			assert.deepStrictEqual(order(), ["First", "Second", "Third"])
+			// onto itself, or a thing that is not a sub-issue's row: nothing
+			yield* dropOn("Third", "s2", 4)
+			assert.deepStrictEqual(order(), ["First", "Second", "Third"])
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
