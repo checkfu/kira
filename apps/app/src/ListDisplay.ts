@@ -58,7 +58,7 @@ const groupField = (grouping: IssueGroup): string =>
 export const shownOf = (
 	grouping: ViewGrouping | null,
 	ordering: ViewOrdering | null,
-	display: Pick<ViewDisplay, "subGrouping" | "emptyGroups"> = PLAIN_DISPLAY,
+	display: Pick<ViewDisplay, "subGrouping" | "emptyGroups" | "subIssues"> = PLAIN_DISPLAY,
 ) => ({
 	groupBy: grouping === "none" ? null : groupField(grouping ?? "status"),
 	// a second grouping inside each group, and the groups that have no rows drawn all the same
@@ -69,6 +69,8 @@ export const shownOf = (
 		? {}
 		: { subGroupBy: groupField(display.subGrouping) }),
 	...(display.emptyGroups ? { emptyGroups: true } : {}),
+	// a sub-issue listed sits under its parent, where the parent is listed too
+	...(display.subIssues ? { subItems: "parent" } : {}),
 	// newest, oldest, last updated and due are the board's order as it came; priority is sorted
 	// again as rows move
 	sort:

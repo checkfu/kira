@@ -10,6 +10,9 @@ export const KIRA_WORDS = {
 	"workspaceList.whose": "Show",
 	"workspaceList.whoseMine": "My sessions",
 	"workspaceList.whoseEveryone": "Everyone’s sessions",
+	// a list's nested rows are issues' sub-issues, the only ones a record list nests
+	"recordList.hideSubItems": "Hide sub-issues ({count})",
+	"recordList.showSubItems": "Show sub-issues ({count})",
 	// a table's columns are called columns in its every menu
 	"table.hideField": "Hide column",
 	"environmentPicker.environment": "Project",
