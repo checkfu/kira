@@ -1,0 +1,374 @@
+import { DRAWN_APART, TAKEN } from "./Canvas.ts"
+import type { Canvas, Layer, Op, PartOverride } from "./Canvas.ts"
+import type { Run } from "./Runs.ts"
+import { drawnLayers, ownerOf, pathOf, withWords, wordsOf } from "./Instances.ts"
+
+// The edits a person or an agent makes to an instance and what its component draws, as the
+// canvas's ops. Pure: the caller runs them as one edit, all or nothing. The design page and the
+// door share these, so what a change means never depends on who asks.
+//
+// A part is a layer drawn inside an instance: its id is the instance's, the drawn-apart mark and
+// the path of the component's layer (`inst~frame~label`, its path `frame~label`). A change to it
+// is the instance's own, so the component still flows everywhere else.
+
+type Change = Op
+
+/**
+ * The properties that say where a layer sits, not what it is: an instance keeps them when what
+ * it changes of its component is put back (Reset instance), and they are never pushed to the
+ * component, since where an instance stands is the instance's own.
+ */
+export const PLACEMENT: ReadonlySet<string> = new Set([
+	"position",
+	"left",
+	"top",
+	"right",
+	"bottom",
+	"inset",
+	"z-index",
+	"margin",
+	"margin-top",
+	"margin-right",
+	"margin-bottom",
+	"margin-left",
+	"flex",
+	"flex-grow",
+	"flex-shrink",
+	"flex-basis",
+	"align-self",
+	"justify-self",
+	"order",
+	"grid-column",
+	"grid-column-start",
+	"grid-column-end",
+	"grid-row",
+	"grid-row-start",
+	"grid-row-end",
+	"grid-area",
+])
+
+/** One style on a kept layer, or on a part drawn in an instance. */
+export const restyled = (id: string, prop: string, value: string | null): ReadonlyArray<Change> =>
+	id === ownerOf(id)
+		? [{ _tag: "SetStyle", id: `style:${id}:${prop}`, layer: id, prop, value }]
+		: [
+				{
+					_tag: "SetPartStyle",
+					id: `part-style:${id}:${prop}`,
+					layer: ownerOf(id),
+					part: pathOf(id, ownerOf(id)),
+					prop,
+					value,
+				},
+			]
+
+/**
+ * The edits that give a text its words: its own if kept, the instance's change to it if drawn.
+ * Words the instance held the old way (in its content) leave in the same edit, so one place
+ * says what the instance holds.
+ */
+export const reworded = (
+	canvas: Canvas,
+	id: string,
+	words: string,
+	runs?: ReadonlyArray<Run>,
+): ReadonlyArray<Change> => {
+	if (id === ownerOf(id)) {
+		return [
+			{
+				_tag: "SetLayer",
+				id: `content:${id}`,
+				layer: id,
+				slot: "content",
+				value: words,
+				...(runs !== undefined && { runs }),
+			},
+		]
+	}
+	const instance = ownerOf(id)
+	const path = pathOf(id, instance)
+	const ops: Array<Change> = [
+		{
+			_tag: "SetPartLayer",
+			id: `part-content:${id}`,
+			layer: instance,
+			part: path,
+			slot: "content",
+			value: words,
+			...(runs !== undefined && { runs }),
+		},
+	]
+	const held = canvas.layers.get(instance)
+	const text = path.split(DRAWN_APART).at(-1) ?? path
+	if (held !== undefined && wordsOf(held.content).has(text)) {
+		ops.push({
+			_tag: "SetLayer",
+			id: `content:${instance}:${text}`,
+			layer: instance,
+			slot: "content",
+			value: withWords(held.content, text, null),
+		})
+	}
+	return ops
+}
+
+/** A layer kept or drawn, shown or hidden again. */
+export const hiddenSet = (id: string, hidden: boolean): ReadonlyArray<Change> =>
+	id === ownerOf(id)
+		? [
+				{
+					_tag: "SetLayer",
+					id: `hidden:${id}`,
+					layer: id,
+					slot: "hidden",
+					value: hidden ? "1" : "",
+				},
+			]
+		: [
+				{
+					_tag: "SetPartLayer",
+					id: `part-hidden:${id}`,
+					layer: ownerOf(id),
+					part: pathOf(id, ownerOf(id)),
+					slot: "hidden",
+					value: hidden ? "1" : "",
+				},
+			]
+
+/** Every change an instance holds for one part, as the ops that take each back. */
+const partOff = (instance: string, path: string, change: PartOverride): Array<Change> => {
+	const ops: Array<Change> = []
+	for (const prop of change.styles?.keys() ?? []) {
+		ops.push({
+			_tag: "SetPartStyle",
+			id: `off:${instance}:${path}:${prop}`,
+			layer: instance,
+			part: path,
+			prop,
+			value: null,
+		})
+	}
+	if (change.content !== undefined) {
+		ops.push({
+			_tag: "SetPartLayer",
+			id: `off:${instance}:${path}:content`,
+			layer: instance,
+			part: path,
+			slot: "content",
+			value: null,
+		})
+	}
+	if (change.hidden !== undefined) {
+		ops.push({
+			_tag: "SetPartLayer",
+			id: `off:${instance}:${path}:hidden`,
+			layer: instance,
+			part: path,
+			slot: "hidden",
+			value: null,
+		})
+	}
+	if (change.master !== undefined) {
+		ops.push({
+			_tag: "SetPartLayer",
+			id: `off:${instance}:${path}:master`,
+			layer: instance,
+			part: path,
+			slot: "master",
+			value: null,
+		})
+	}
+	return ops
+}
+
+/** The instance with nothing it changed of its component's layers, and none of its own words. */
+export const resetInstance = (canvas: Canvas, instance: string): ReadonlyArray<Change> => {
+	const held = canvas.layers.get(instance)
+	if (held === undefined || held.master === null) {
+		return []
+	}
+	const ops: Array<Change> = []
+	for (const [path, change] of held.parts) {
+		ops.push(...partOff(instance, path, change))
+	}
+	// its own look stays but for where it sits: that is the instance's, not the component's
+	for (const prop of held.styles.keys()) {
+		if (!PLACEMENT.has(prop)) {
+			ops.push({
+				_tag: "SetStyle",
+				id: `reset:${instance}:${prop}`,
+				layer: instance,
+				prop,
+				value: null,
+			})
+		}
+	}
+	// words held the old way are nothing of its own any more
+	if (wordsOf(held.content).size > 0) {
+		ops.push({
+			_tag: "SetLayer",
+			id: `reset:${instance}:content`,
+			layer: instance,
+			slot: "content",
+			value: "",
+		})
+	}
+	return ops
+}
+
+/** What one instance change says, as it is written into a copy's parts. */
+const changeOps = (instance: string, part: string, change: PartOverride): Array<Change> => {
+	const ops: Array<Change> = []
+	for (const [prop, value] of change.styles ?? []) {
+		ops.push({
+			_tag: "SetPartStyle",
+			id: `part:${instance}:${part}:${prop}`,
+			layer: instance,
+			part,
+			prop,
+			value,
+		})
+	}
+	if (change.content !== undefined) {
+		ops.push({
+			_tag: "SetPartLayer",
+			id: `part:${instance}:${part}:content`,
+			layer: instance,
+			part,
+			slot: "content",
+			value: change.content,
+			...(change.runs !== undefined && { runs: change.runs }),
+		})
+	}
+	if (change.hidden !== undefined) {
+		ops.push({
+			_tag: "SetPartLayer",
+			id: `part:${instance}:${part}:hidden`,
+			layer: instance,
+			part,
+			slot: "hidden",
+			value: change.hidden ? "1" : "",
+		})
+	}
+	if (change.master !== undefined) {
+		ops.push({
+			_tag: "SetPartLayer",
+			id: `part:${instance}:${part}:master`,
+			layer: instance,
+			part,
+			slot: "master",
+			value: change.master,
+		})
+	}
+	return ops
+}
+
+/**
+ * The edit that makes an instance a plain frame that looks exactly as it did: what its component
+ * draws is kept as layers of its own, with the instance's changes drawn in. An instance inside it
+ * stays an instance, with what the outer one changed of it as its own. `stem` names the new
+ * layers: it must be new to the file.
+ */
+export const detached = (canvas: Canvas, instance: string, stem: string): ReadonlyArray<Change> => {
+	const held = canvas.layers.get(instance)
+	if (held === undefined || held.master === null) {
+		return []
+	}
+	const all = drawnLayers<ReadonlyMap<string, string>, Layer>(
+		[...canvas.layers.values()],
+		(component, own) => new Map([...component, ...own]),
+		(under, change) => {
+			const drawn =
+				change === undefined ? new Map(under) : new Map([...under, ...Object.entries(change)])
+			for (const [prop, value] of drawn) {
+				if (value === TAKEN) {
+					drawn.delete(prop)
+				}
+			}
+			return drawn
+		},
+	)
+	const insideOf = new Map<string, Array<Layer>>()
+	for (const layer of all) {
+		if (layer.parent !== null) {
+			insideOf.set(layer.parent, [...(insideOf.get(layer.parent) ?? []), layer])
+		}
+	}
+	const ops: Array<Change> = []
+	const made = new Map<string, string>([[instance, instance]])
+	let count = 0
+	const copy = (at: string): void => {
+		for (const layer of insideOf.get(at) ?? []) {
+			const id = `${stem}${count}`
+			count += 1
+			made.set(layer.id, id)
+			ops.push({
+				_tag: "AddLayer",
+				id: `add:${id}`,
+				layer: id,
+				kind: layer.kind,
+				home: { parent: made.get(layer.parent ?? "") ?? instance },
+				place: layer.place,
+				name: layer.name,
+				content: layer.content,
+				...(layer.runs !== undefined && { runs: layer.runs }),
+				styles: Object.fromEntries(layer.styles),
+			})
+			if (layer.master !== null) {
+				// an instance inside stays one, drawn as it is drawn; what the outer changed of it is its own
+				ops.push({
+					_tag: "SetLayer",
+					id: `master:${id}`,
+					layer: id,
+					slot: "master",
+					value: layer.master,
+				})
+				const prefix = `${layer.id}${DRAWN_APART}`
+				for (const [path, change] of held.parts) {
+					if (path.startsWith(prefix)) {
+						ops.push(...changeOps(id, path.slice(prefix.length), change))
+					}
+				}
+			}
+			copy(layer.id)
+		}
+	}
+	copy(instance)
+	// the instance itself: nothing it changes of its component any more, then no component
+	const plain: Array<Change> = []
+	for (const [path, change] of held.parts) {
+		plain.push(...partOff(instance, path, change))
+	}
+	plain.push({
+		_tag: "SetLayer",
+		id: `master:${instance}`,
+		layer: instance,
+		slot: "master",
+		value: "",
+	})
+	if (wordsOf(held.content).size > 0) {
+		plain.push({
+			_tag: "SetLayer",
+			id: `content:${instance}`,
+			layer: instance,
+			slot: "content",
+			value: "",
+		})
+	}
+	// its look on the canvas that the component's gave it, it now holds itself
+	const asDrawn = all.find((each) => each.id === instance)
+	if (asDrawn !== undefined) {
+		for (const [prop, value] of asDrawn.styles) {
+			if (!held.styles.has(prop)) {
+				plain.push({
+					_tag: "SetStyle",
+					id: `style:${instance}:${prop}`,
+					layer: instance,
+					prop,
+					value,
+				})
+			}
+		}
+	}
+	return [...plain, ...ops]
+}

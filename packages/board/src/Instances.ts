@@ -1,15 +1,17 @@
 import { Option, Schema } from "effect"
-import { DRAWN_APART } from "./Canvas.ts"
-import type { Canvas, Layer } from "./Canvas.ts"
+import { DRAWN_APART, TAKEN } from "./Canvas.ts"
+import type { Writable } from "./Canvas.ts"
+import type { Canvas, Layer, PartOverride } from "./Canvas.ts"
 import type { Run } from "./Runs.ts"
 
 // How an instance is drawn: as its component's layers, copied into it.
 //
 // An instance keeps no layers of its own. It is drawn with the component's styles under its
 // own, so it follows the component until it sets a property itself, and with the component's
-// layers copied in, each under an id made of the instance's and its own. A text takes the
-// instance's words for it when the instance has some. An instance inside a component is drawn
-// the same way, as deep as INSTANCE_DEPTH; the engine refuses one that would draw itself.
+// layers copied in, each under an id made of the instance's and its own (`frame~label`). What
+// the instance changes of a layer its component draws (a `PartOverride`, held by path) is drawn
+// over the layer's own, and what its component's instances draw is drawn the same way, as deep
+// as INSTANCE_DEPTH; the engine refuses one that would draw itself.
 //
 // The board writes HTML from what this draws, and a screen draws its canvas from it, so the two
 // always agree on what an instance looks like.
@@ -24,8 +26,11 @@ interface Drawable<Styles> {
 	/** how parts of a text's words are drawn: an instance's own words for it are drawn plain */
 	readonly runs?: ReadonlyArray<Run> | undefined
 	readonly deleted: boolean
+	readonly hidden: boolean
 	readonly component: boolean
 	readonly master: string | null
+	readonly parts?: Parts | undefined
+	readonly given?: Given | undefined
 	readonly styles: Styles
 }
 
@@ -38,6 +43,10 @@ export const drawnId = (instance: string, layer: string): string =>
 
 /** The layer kept on the canvas that a drawn id stands for: the outermost instance it is drawn in. */
 export const ownerOf = (id: string): string => id.split(DRAWN_APART)[0] ?? id
+
+/** The path of a component's layer inside an instance: the drawn id without the instance. */
+export const pathOf = (id: string, instance: string): string =>
+	id.startsWith(`${instance}${DRAWN_APART}`) ? id.slice(instance.length + DRAWN_APART.length) : id
 
 const readWords = Schema.decodeOption(
 	Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
@@ -68,12 +77,147 @@ export const withWords = (content: string, text: string, words: string | null): 
 }
 
 /**
+ * What an instance's changes are held as: the board keeps maps, the wire says records, and a
+ * drawing reads both. One change's own styles and values are held the same two ways.
+ */
+export type Parts = ReadonlyMap<string, PartOverride> | Readonly<Record<string, PartOverrideLike>>
+export type Given = ReadonlyMap<string, string> | Readonly<Record<string, string>>
+type PartOverrideLike = {
+	styles?: ReadonlyMap<string, string> | Readonly<Record<string, string>> | undefined
+	content?: string | undefined
+	runs?: ReadonlyArray<Run> | undefined
+	hidden?: boolean | undefined
+	master?: string | undefined
+	given?: ReadonlyMap<string, string> | Readonly<Record<string, string>> | undefined
+}
+
+/** The change an instance holds at a path, by the path, from a map or a record. */
+const changeAt = (parts: Parts | undefined, path: string): PartOverrideLike | undefined =>
+	parts === undefined
+		? undefined
+		: parts instanceof Map
+			? parts.get(path)
+			: (parts as Readonly<Record<string, PartOverrideLike>>)[path]
+
+/** A change's own styles as entries, from a map or a record. */
+const stylesOf = (change: PartOverrideLike | undefined): ReadonlyArray<readonly [string, string]> =>
+	change?.styles === undefined
+		? []
+		: change.styles instanceof Map
+			? [...change.styles]
+			: Object.entries(change.styles)
+
+/** A change's own values as entries, from a map or a record. */
+const givenOf = (change: PartOverrideLike | undefined): ReadonlyArray<readonly [string, string]> =>
+	change?.given === undefined
+		? []
+		: change.given instanceof Map
+			? [...change.given]
+			: Object.entries(change.given)
+
+/** Whose changes are in scope while a drawing walks down through instances: theirs, under what. */
+interface Scope {
+	/** the drawn id of the instance the changes belong to, with the apart mark */
+	readonly from: string
+	readonly parts: Parts
+}
+
+/**
+ * Every change in scope for a layer at a path: the instance in it first, the instances around
+ * it over them, so what the outer one says of the same property is what is drawn.
+ */
+const mergedPart = (scopes: ReadonlyArray<Scope>, path: string): PartOverride | undefined => {
+	let styles: Record<string, string> | undefined
+	let content: string | undefined
+	let runs: ReadonlyArray<Run> | undefined
+	let hidden: boolean | undefined
+	let master: string | undefined
+	let given: ReadonlyMap<string, string> | undefined
+	for (const { from, parts } of scopes) {
+		const one = path.startsWith(from) ? changeAt(parts, path.slice(from.length)) : undefined
+		if (one === undefined) {
+			continue
+		}
+		styles =
+			one.styles === undefined && styles === undefined
+				? undefined
+				: { ...(styles ?? {}), ...Object.fromEntries(stylesOf(one)) }
+		if (one.content !== undefined) {
+			content = one.content
+		}
+		if (one.runs !== undefined) {
+			runs = one.runs
+		}
+		if (one.hidden !== undefined) {
+			hidden = one.hidden
+		}
+		if (one.master !== undefined) {
+			master = one.master
+		}
+		if (one.given !== undefined) {
+			given = new Map([...(given ?? []), ...givenOf(one)])
+		}
+	}
+	if (
+		styles === undefined &&
+		content === undefined &&
+		runs === undefined &&
+		hidden === undefined &&
+		master === undefined &&
+		given === undefined
+	) {
+		return undefined
+	}
+	const made: Writable<PartOverride> = {}
+	if (styles !== undefined) {
+		made.styles = new Map(Object.entries(styles))
+	}
+	if (content !== undefined) {
+		made.content = content
+	}
+	if (runs !== undefined) {
+		made.runs = runs
+	}
+	if (hidden !== undefined) {
+		made.hidden = hidden
+	}
+	if (master !== undefined) {
+		made.master = master
+	}
+	if (given !== undefined) {
+		made.given = given
+	}
+	return made
+}
+
+/** The component a layer at a path is drawn as, once every instance's swap in scope is over it. */
+const drawnMaster = (
+	scopes: ReadonlyArray<Scope>,
+	path: string,
+	base: string | null,
+): string | null => {
+	let master = base
+	for (const { from, parts } of scopes) {
+		const swap = path.startsWith(from)
+			? changeAt(parts, path.slice(from.length))?.master
+			: undefined
+		if (swap !== undefined) {
+			master = swap
+		}
+	}
+	return master
+}
+
+/**
  * The layers as they are drawn: each instance with its component's styles under its own, and
- * the component's layers copied into it. `over` lays an instance's styles over its component's.
+ * the component's layers copied into it, each under the changes its instance holds for its
+ * path. `over` lays a layer's own styles over what it is drawn as; `withPart` lays one part's
+ * changes over the layer's own, a `TAKEN` value taking what was there away.
  */
 export const drawnLayers = <S, L extends Drawable<S>>(
 	layers: ReadonlyArray<L>,
-	over: (component: S, own: S) => S,
+	over: (under: S, over: S) => S,
+	withPart: (under: S, change: Readonly<Record<string, string>> | undefined) => S,
 ): ReadonlyArray<L> => {
 	const byId = new Map(layers.map((layer) => [layer.id, layer]))
 	const inside = new Map<string, Array<L>>()
@@ -84,39 +228,83 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 	}
 	const live = (id: string | null) => {
 		const layer = id === null ? undefined : byId.get(id)
-		return layer === undefined || layer.deleted ? undefined : layer
+		// a component taken off is no master: what drew as it draws plain (Canvas.ts refuses a
+		// new instance of one), so its instances are drawn as empty frames
+		return layer === undefined || layer.deleted || !layer.component ? undefined : layer
 	}
 	const drawn: Array<L> = []
-	// `instance` as it is drawn; its component's layers go into it, named after it
+	// the component's layers go into the instance, named after it, each under its changes
+	const walk = (
+		instance: L,
+		frame: L,
+		under: string,
+		scopes: ReadonlyArray<Scope>,
+		depth: number,
+		through: ReadonlySet<string>,
+	): void => {
+		for (const layer of inside.get(frame.id) ?? []) {
+			const here = `${under}${DRAWN_APART}${layer.id}`
+			const part = mergedPart(scopes, here)
+			const own = wordsOf(instance.content).get(layer.id)
+			const master = live(drawnMaster(scopes, here, layer.master))
+			const each: L = {
+				...layer,
+				id: here,
+				parent: under,
+				page: null,
+				component: false,
+				hidden: layer.hidden || (part?.hidden ?? false),
+				...(part?.content !== undefined
+					? {
+							content: part.content,
+							...(part.runs !== undefined ? { runs: part.runs } : { runs: undefined }),
+						}
+					: own !== undefined
+						? { content: own, runs: undefined }
+						: {}),
+				styles: withPart(layer.styles, Object.fromEntries(stylesOf(part))),
+				...(master !== undefined
+					? {
+							given: new Map([
+								...(layer.given === undefined
+									? []
+									: layer.given instanceof Map
+										? layer.given
+										: Object.entries(layer.given)),
+								...givenOf(part),
+							]),
+						}
+					: {}),
+			}
+			drawn.push(each)
+			if (master === undefined) {
+				walk(instance, layer, here, scopes, depth, through)
+			} else if (depth < INSTANCE_DEPTH && !through.has(master.id)) {
+				// an instance in the component is drawn the same way, its master's layers into it
+				walk(
+					each,
+					master,
+					here,
+					[{ from: `${here}${DRAWN_APART}`, parts: layer.parts ?? new Map() }, ...scopes],
+					depth + 1,
+					new Set(through).add(master.id),
+				)
+			}
+		}
+	}
 	const fill = (instance: L, depth: number, through: ReadonlySet<string>): void => {
 		const component = live(instance.master)
 		if (component === undefined || depth > INSTANCE_DEPTH || through.has(component.id)) {
 			return
 		}
-		const words = wordsOf(instance.content)
-		const now = new Set(through).add(component.id)
-		const copy = (from: string, into: string): void => {
-			for (const layer of inside.get(from) ?? []) {
-				const own = layer.kind === "text" ? words.get(layer.id) : undefined
-				const master = live(layer.master)
-				const each: L = {
-					...layer,
-					id: drawnId(into, layer.id),
-					parent: into,
-					page: null,
-					component: false,
-					...(own !== undefined && { content: own, runs: undefined }),
-					styles: master === undefined ? layer.styles : over(master.styles, layer.styles),
-				}
-				drawn.push(each)
-				if (layer.master === null) {
-					copy(layer.id, each.id)
-				} else {
-					fill(each, depth + 1, now)
-				}
-			}
-		}
-		copy(component.id, instance.id)
+		walk(
+			instance,
+			component,
+			instance.id,
+			[{ from: `${instance.id}${DRAWN_APART}`, parts: instance.parts ?? new Map() }],
+			depth,
+			new Set(through).add(component.id),
+		)
 	}
 	for (const layer of layers) {
 		const component = layer.deleted ? undefined : live(layer.master)
@@ -138,6 +326,16 @@ export const drawnCanvas = (canvas: Canvas): Canvas => ({
 		drawnLayers<ReadonlyMap<string, string>, Layer>(
 			[...canvas.layers.values()],
 			(component, own) => new Map([...component, ...own]),
+			(under, change) => {
+				const drawn =
+					change === undefined ? new Map(under) : new Map([...under, ...Object.entries(change)])
+				for (const [prop, value] of drawn) {
+					if (value === TAKEN) {
+						drawn.delete(prop)
+					}
+				}
+				return drawn
+			},
 		).map((layer) => [layer.id, layer]),
 	),
 })

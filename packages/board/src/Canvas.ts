@@ -53,6 +53,37 @@ export interface Page {
 	readonly guides?: string | undefined
 }
 
+/**
+ * The value an override writes to take a property away: the component's own is not drawn. CSS
+ * never has an empty value, so nothing else writes one, and only an override may hold it.
+ */
+export const TAKEN = ""
+
+/** What one instance changes of one layer its component draws, held by that layer's path. */
+export interface PartOverride {
+	/** the properties it sets, `TAKEN` taking one away */
+	readonly styles?: ReadonlyMap<string, string>
+	/** its words, or an image's file address */
+	readonly content?: string
+	/** the parts of its words drawn differently, with `content` */
+	readonly runs?: ReadonlyArray<Run>
+	/** kept, and not drawn */
+	readonly hidden?: boolean
+	/** drawn as this component instead, when the layer is an instance */
+	readonly master?: string
+	/** its values for its component's props, by prop id */
+	readonly given?: ReadonlyMap<string, string>
+}
+
+/** The same, with what may be written: made again piece by piece. */
+export type Writable<Value> = { -readonly [K in keyof Value]: Value[K] }
+
+/** An empty set of part changes: a layer holds one only while an instance changes something. */
+export const noParts: ReadonlyMap<string, PartOverride> = new Map()
+
+/** An instance's values for its component's props, while it has none. */
+export const noGiven: ReadonlyMap<string, string> = new Map()
+
 export interface Layer {
 	readonly id: string
 	readonly kind: LayerKind
@@ -77,6 +108,10 @@ export interface Layer {
 	readonly component: boolean
 	/** for an instance, the component it is drawn as; null for every other layer */
 	readonly master: string | null
+	/** for an instance, what it changes of each layer its component draws, by that layer's path */
+	readonly parts: ReadonlyMap<string, PartOverride>
+	/** for an instance, its values for its component's props, by prop id (Props.ts keeps them) */
+	readonly given: ReadonlyMap<string, string>
 	/** one value per CSS property, longhand only */
 	readonly styles: ReadonlyMap<string, string>
 	/** a text's text style, by name: its five longhands are written through into `styles` */
@@ -240,6 +275,48 @@ export type Op =
 	  } & Strict<string | null>)
 	| ({
 			readonly id: string
+			readonly _tag: "SetPartStyle"
+			readonly layer: string
+			/** the layer of the instance's component this changes, as it is drawn: its path from the instance */
+			readonly part: string
+			readonly prop: string
+			/** null takes the change off; `TAKEN` takes the component's own away */
+			readonly value: string | null
+	  } & Strict<string | null>)
+	| ({
+			readonly id: string
+			readonly _tag: "SetPartLayer"
+			readonly layer: string
+			readonly part: string
+			readonly slot: "content" | "hidden" | "master"
+			/** null takes the change off; content is words, hidden is "1" or "", master a component's id */
+			readonly value: string | null
+			/** with a part's content, the parts of its words drawn differently */
+			readonly runs?: ReadonlyArray<Run> | undefined
+			/** with `strict`, the runs it had */
+			readonly beforeRuns?: ReadonlyArray<Run> | undefined
+	  } & Strict<string | null>)
+	| ({
+			readonly id: string
+			readonly _tag: "SetLayer"
+			readonly layer: string
+			readonly slot: "name" | "content" | "master" | "textStyle" | "link" | "guides" | FlagSlot
+			readonly value: string
+			/** with a text's content, the parts of it drawn differently; left out, none are any more */
+			readonly runs?: ReadonlyArray<Run> | undefined
+			/** with `strict`, the runs it had; left out, they are not looked at */
+			readonly beforeRuns?: ReadonlyArray<Run> | undefined
+	  } & Strict<string>)
+	| ({
+			readonly id: string
+			readonly _tag: "SetStyle"
+			readonly layer: string
+			readonly prop: string
+			/** null takes the property off */
+			readonly value: string | null
+	  } & Strict<string | null>)
+	| ({
+			readonly id: string
 			readonly _tag: "SetToken"
 			readonly token: string
 			/** null deletes the token */
@@ -267,6 +344,10 @@ export type Op =
 	  } & Strict<TextStyleValue | null>)
 
 export type Refusal =
+	/** only an instance holds changes to what its component draws, or prop values */
+	| "NotAnInstance"
+	/** the instance's component does not draw a layer at that path any more */
+	| "NotAPart"
 	/** the page or layer it names is not there */
 	| "NotThere"
 	/** a page or layer with that id is there already */
@@ -289,6 +370,10 @@ export type Refusal =
 	| "NotAComponent"
 	/** an instance holds no layers of its own: it is drawn as its component */
 	| "InInstance"
+	/** an instance cannot be a component, nor a component an instance */
+	| "ComponentInInstance"
+	/** a component with live instances cannot stop being one: detach them first */
+	| "HasInstances"
 
 export type Outcome =
 	/** the part changed */
@@ -632,6 +717,23 @@ const withLayer = (canvas: Canvas, id: string, layer: Layer): Canvas => ({
 	seen: new Set(canvas.seen).add(id),
 })
 
+/** The instance with one part's change: gone again when it holds nothing, so the map stays small. */
+const withParts = (
+	canvas: Canvas,
+	id: string,
+	instance: Layer,
+	part: string,
+	change: PartOverride | undefined,
+): Canvas => {
+	const parts = new Map(instance.parts)
+	if (change === undefined) {
+		parts.delete(part)
+	} else {
+		parts.set(part, change)
+	}
+	return withLayer(canvas, id, { ...instance, parts })
+}
+
 const withPage = (canvas: Canvas, id: string, page: Page): Canvas => ({
 	...canvas,
 	pages: new Map(canvas.pages).set(page.id, page),
@@ -655,6 +757,96 @@ const insideOf = (canvas: Canvas): ReadonlyMap<string, ReadonlyArray<Layer>> => 
 		}
 	}
 	return inside
+}
+
+/** Where an instance's changes are held while a path is walked: whose they are, and under what. */
+interface Scope {
+	/** the drawn id of the instance the changes belong to, with the apart mark */
+	readonly from: string
+	readonly parts: ReadonlyMap<string, PartOverride>
+}
+
+/** The component a layer at a path is drawn as, once every instance's swap in scope is over it. */
+const drawnMaster = (
+	scopes: ReadonlyArray<Scope>,
+	path: string,
+	base: string | null,
+): string | null => {
+	let master = base
+	for (const { from, parts } of scopes) {
+		const swap = path.startsWith(from) ? parts.get(path.slice(from.length))?.master : undefined
+		if (swap !== undefined) {
+			master = swap
+		}
+	}
+	return master
+}
+
+/** The live component a layer draws as; undefined when it draws plain, or as nothing. */
+const liveMaster = (canvas: Canvas, layer: Layer): Layer | undefined => {
+	const component = layer.master === null ? undefined : canvas.layers.get(layer.master)
+	return component !== undefined && !component.deleted && component.component
+		? component
+		: undefined
+}
+
+/**
+ * The layer of an instance's component a part path names, as the instance draws it: `frame~label`
+ * is the label under the component's frame, and through an instance in the component too, drawn
+ * as a swap may say. Undefined when nothing is drawn at that path any more.
+ */
+export const partAt = (
+	canvas: Canvas,
+	instance: Layer,
+	path: string,
+): { readonly layer: Layer; readonly drawn: string } | undefined => {
+	const component = liveMaster(canvas, instance)
+	if (component === undefined) {
+		return undefined
+	}
+	const inside = insideOf(canvas)
+	const steps = path === "" ? [] : path.split(DRAWN_APART)
+	const walk = (
+		frame: Layer,
+		drawn: string,
+		scopes: ReadonlyArray<Scope>,
+		at: ReadonlyArray<string>,
+	): { readonly layer: Layer; readonly drawn: string } | undefined => {
+		const [step, ...rest] = at
+		if (step === undefined) {
+			return undefined
+		}
+		const layer = (inside.get(frame.id) ?? []).find((each) => each.id === step)
+		if (layer === undefined) {
+			return undefined
+		}
+		const here = `${drawn}${DRAWN_APART}${step}`
+		if (rest.length === 0) {
+			return { layer, drawn: here }
+		}
+		if (layer.master === null) {
+			// a plain frame of the component: what is in it is drawn as it is
+			return walk(layer, here, scopes, rest)
+		}
+		// an instance in the component: drawn as its master, as the instance may have swapped it
+		const as = drawnMaster(scopes, here, layer.master)
+		const drawnAs = as === null ? undefined : canvas.layers.get(as)
+		if (drawnAs === undefined || drawnAs.deleted || !drawnAs.component) {
+			return undefined
+		}
+		return walk(
+			drawnAs,
+			here,
+			[{ from: `${here}${DRAWN_APART}`, parts: layer.parts }, ...scopes],
+			rest,
+		)
+	}
+	return walk(
+		component,
+		instance.id,
+		[{ from: `${instance.id}${DRAWN_APART}`, parts: instance.parts }],
+		steps,
+	)
 }
 
 /** Whether drawing an instance would come back to it or to what holds it: drawing it would never end. */
@@ -685,6 +877,12 @@ const drawsItself = (
 		seen.add(at)
 		if (each.master !== null) {
 			next.push(each.master)
+		}
+		// an instance's swaps are drawing too: a swap back to what holds it never ends either
+		for (const part of each.parts.values()) {
+			if (part.master !== undefined) {
+				next.push(part.master)
+			}
 		}
 		next.push(...(inside.get(at) ?? []).map((child) => child.id))
 	}
@@ -741,6 +939,9 @@ const masterRefused = (canvas: Canvas, layer: Layer, master: string): Refusal | 
 	const component = canvas.layers.get(master)
 	if (layer.kind !== "frame") {
 		return "NotAFrame"
+	}
+	if (layer.component) {
+		return "ComponentInInstance"
 	}
 	if (component === undefined || component.deleted) {
 		return "NotThere"
@@ -918,6 +1119,8 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					locked: false,
 					component: false,
 					master: null,
+					parts: noParts,
+					given: noGiven,
 					styles: new Map(styles),
 				}),
 			)
@@ -983,6 +1186,17 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				}
 				if (slot === "component" && value && layer.kind !== "frame") {
 					return refuse("NotAFrame")
+				}
+				if (slot === "component" && value && layer.master !== null) {
+					return refuse("ComponentInInstance")
+				}
+				if (slot === "component" && value === false) {
+					const used = [...canvas.layers.values()].some(
+						(each) => !each.deleted && each.master === layer.id,
+					)
+					if (used) {
+						return refuse("HasInstances")
+					}
 				}
 				const changed = withLayer(canvas, op.id, { ...layer, [slot]: value })
 				if (slot !== "deleted" || value) {
@@ -1059,6 +1273,140 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 						}),
 					)
 				: refuse("BadStyle")
+		}
+		case "SetPartStyle":
+		case "SetPartLayer": {
+			const instance = canvas.layers.get(op.layer)
+			if (instance === undefined || instance.deleted || instance.master === null) {
+				return refuse("NotAnInstance")
+			}
+			const at = partAt(canvas, instance, op.part)
+			if (at === undefined) {
+				return refuse("NotAPart")
+			}
+			const was = instance.parts.get(op.part)
+			const wasSlot =
+				op._tag === "SetPartStyle"
+					? (was?.styles?.get(op.prop) ?? null)
+					: op.slot === "content"
+						? (was?.content ?? null)
+						: op.slot === "hidden"
+							? was?.hidden === undefined
+								? null
+								: was.hidden
+									? "1"
+									: ""
+							: (was?.master ?? null)
+			if (op._tag === "SetPartLayer" && op.slot === "content" && op.beforeRuns !== undefined) {
+				if (!sameRuns(op.beforeRuns, was?.runs)) {
+					return refuse("Changed")
+				}
+			}
+			if (op.strict === true && wasSlot !== (op.before ?? null)) {
+				return refuse("Changed")
+			}
+			// a change that nothing says any more leaves, so the map stays small
+			const made = (change: Writable<PartOverride>): PartOverride | undefined => {
+				const next: Writable<PartOverride> = {}
+				if (change.styles !== undefined && change.styles.size > 0) {
+					next.styles = change.styles
+				}
+				if (change.content !== undefined) {
+					next.content = change.content
+				}
+				if (change.runs !== undefined) {
+					next.runs = change.runs
+				}
+				if (change.hidden !== undefined) {
+					next.hidden = change.hidden
+				}
+				if (change.master !== undefined) {
+					next.master = change.master
+				}
+				if (change.given !== undefined && change.given.size > 0) {
+					next.given = change.given
+				}
+				return next.styles === undefined &&
+					next.content === undefined &&
+					next.runs === undefined &&
+					next.hidden === undefined &&
+					next.master === undefined &&
+					next.given === undefined
+					? undefined
+					: next
+			}
+			if (op._tag === "SetPartStyle") {
+				if (op.value !== null && op.value !== TAKEN && !checkStyle(op.prop, op.value, mayLoad)) {
+					return refuse(notAColour(op.prop, op.value) ? "NotAColour" : "BadStyle")
+				}
+				const styles = new Map(was?.styles ?? [])
+				if (op.value === null) {
+					styles.delete(op.prop)
+				} else {
+					styles.set(op.prop, op.value)
+				}
+				const change: Writable<PartOverride> = { ...was }
+				if (styles.size === 0) {
+					delete change.styles
+				} else {
+					change.styles = styles
+				}
+				return applied(withParts(canvas, op.id, instance, op.part, made(change)))
+			}
+			if (op.slot === "content") {
+				if (op.value !== null && !holdsContent(at.layer.kind, op.value)) {
+					return refuse("BadValue")
+				}
+				const runs = op.runs ?? []
+				if (runs.length > 0 && at.layer.kind !== "text") {
+					return refuse("BadKind")
+				}
+				if (!checkRuns(op.value ?? "", runs)) {
+					return refuse("BadStyle")
+				}
+				const change: Writable<PartOverride> = { ...was }
+				if (op.value === null) {
+					delete change.content
+					delete change.runs
+				} else {
+					change.content = op.value
+					if (runs.length === 0) {
+						delete change.runs
+					} else {
+						change.runs = runs
+					}
+				}
+				return applied(withParts(canvas, op.id, instance, op.part, made(change)))
+			}
+			if (op.slot === "hidden") {
+				const value = op.value === null ? undefined : flag(op.value)
+				if (op.value !== null && value === undefined) {
+					return refuse("BadValue")
+				}
+				const change: Writable<PartOverride> = { ...was }
+				if (value === undefined) {
+					delete change.hidden
+				} else {
+					change.hidden = value
+				}
+				return applied(withParts(canvas, op.id, instance, op.part, made(change)))
+			}
+			// a swap: null takes it back; a component's id draws the part as it from now on
+			if (op.value !== null) {
+				if (op.value === "") {
+					return refuse("BadValue")
+				}
+				const as = canvas.layers.get(op.value)
+				if (as === undefined || as.deleted || !as.component || as.kind !== "frame") {
+					return refuse("NotAComponent")
+				}
+				const change: Writable<PartOverride> = { ...was, master: op.value }
+				const swapped = withParts(canvas, op.id, instance, op.part, made(change))
+				return anyDrawsItself(swapped, instance.id) ? refuse("InsideItself") : applied(swapped)
+			}
+			const change: Writable<PartOverride> = { ...was }
+			delete change.master
+			return applied(withParts(canvas, op.id, instance, op.part, made(change)))
 		}
 		case "SetStyle": {
 			const layer = canvas.layers.get(op.layer)

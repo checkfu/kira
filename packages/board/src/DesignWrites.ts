@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { placeBetween } from "./Body.ts"
-import { fontsOf, layersIn, pagesOf, textStylesOf, tokensOf } from "./Canvas.ts"
+import { DRAWN_APART, fontsOf, layersIn, pagesOf, textStylesOf, tokensOf } from "./Canvas.ts"
+import { hiddenSet, reworded, restyled } from "./InstanceEdits.ts"
 import type { Canvas, Home, Layer, Op } from "./Canvas.ts"
 import { readStyles, readWords } from "./CanvasHtml.ts"
 import { refusal } from "./Refused.ts"
@@ -41,7 +42,7 @@ const PARTS = {
 	instanceOf: Schema.optional(
 		Schema.NullOr(Schema.String).annotate({
 			description:
-				"Makes this frame, which must hold no layers, an instance of the component with this data-layer id; null makes it a plain frame again",
+				"Makes this frame, which must hold no layers, an instance of the component with this data-layer id; null makes it an empty plain frame (to keep what an instance shows, copy the frame and change the copy instead)",
 		}),
 	),
 	textStyle: Schema.optional(
@@ -73,9 +74,64 @@ const flag = (value: boolean | undefined) => (value === undefined ? undefined : 
 /** A part that null takes off: the canvas writes that as no words. */
 const orNone = (value: string | null | undefined) => (value === null ? "" : value)
 
-/** One layer's change as ops. Refused when a style is not allowed, or it changes nothing. */
-export const changeOps = (change: LayerChange, stem: string): ReadonlyArray<Op> => {
+/**
+ * One layer's change as ops. Refused when a style is not allowed, or it changes nothing. A layer
+ * named by a drawn id (`inst~frame~label`) is a part of an instance: its styles, words and
+ * hiding become that instance's changes to what its component draws (InstanceEdits), with the
+ * canvas read for the words the instance held the old way.
+ */
+export const changeOps = (
+	change: LayerChange,
+	stem: string,
+	canvas?: Canvas,
+): ReadonlyArray<Op> => {
 	const { layer } = change
+	if (layer.includes(DRAWN_APART)) {
+		const ops: Array<Op> = []
+		for (const [prop, value] of Object.entries(change.styles ?? {})) {
+			ops.push(...restyled(layer, prop, value).map((op) => ({ ...op, id: `${stem}${op.id}` })))
+		}
+		if (change.text !== undefined) {
+			if (canvas === undefined) {
+				throw refusal(
+					"BadInput",
+					`The layer ${layer} is drawn in an instance: say the instance's data-layer id to change its words.`,
+				)
+			}
+			const words = readWords(change.text)
+			if (words.left.length > 0) {
+				throw refusal(
+					"BadInput",
+					`Not allowed on the layer ${layer}, so nothing was changed: ${words.left.join("; ")}.`,
+				)
+			}
+			ops.push(
+				...reworded(canvas, layer, words.content, words.runs).map((op) => ({
+					...op,
+					id: `${stem}${op.id}`,
+				})),
+			)
+		}
+		if (change.hidden !== undefined) {
+			ops.push(...hiddenSet(layer, change.hidden).map((op) => ({ ...op, id: `${stem}${op.id}` })))
+		}
+		const kept = ["name", "component", "instanceOf", "textStyle", "linkTo", "locked"] as const
+		for (const field of kept) {
+			if (change[field] !== undefined) {
+				throw refusal(
+					"BadInput",
+					`The layer ${layer} is drawn in an instance: ${field} is the component's, not this instance's. Detach the instance to rearrange it.`,
+				)
+			}
+		}
+		if (ops.length === 0) {
+			throw refusal(
+				"BadInput",
+				"Give styles, text or hidden to change of a layer drawn in an instance.",
+			)
+		}
+		return ops
+	}
 	const styles = Object.entries(change.styles ?? {})
 	const read = readStyles(
 		styles.flatMap(([prop, value]) => (value === null ? [] : [`${prop}: ${value}`])).join("; "),
@@ -188,6 +244,50 @@ export const copyOps = (
 		for (const slot of ["hidden", "locked"] as const) {
 			if (layer[slot]) {
 				set(slot, "1")
+			}
+		}
+		// an instance's changes to what its component draws go with it, each its own op
+		for (const [path, change] of layer.parts) {
+			for (const [prop, value] of change.styles ?? []) {
+				ops.push({
+					_tag: "SetPartStyle",
+					id: `part:${id}:${path}:${prop}`,
+					layer: id,
+					part: path,
+					prop,
+					value,
+				})
+			}
+			if (change.content !== undefined) {
+				ops.push({
+					_tag: "SetPartLayer",
+					id: `part:${id}:${path}:content`,
+					layer: id,
+					part: path,
+					slot: "content",
+					value: change.content,
+					...(change.runs !== undefined && { runs: change.runs }),
+				})
+			}
+			if (change.hidden !== undefined) {
+				ops.push({
+					_tag: "SetPartLayer",
+					id: `part:${id}:${path}:hidden`,
+					layer: id,
+					part: path,
+					slot: "hidden",
+					value: change.hidden ? "1" : "",
+				})
+			}
+			if (change.master !== undefined) {
+				ops.push({
+					_tag: "SetPartLayer",
+					id: `part:${id}:${path}:master`,
+					layer: id,
+					part: path,
+					slot: "master",
+					value: change.master,
+				})
 			}
 		}
 		for (const each of layersIn(canvas, { parent: layer.id })) {
@@ -348,6 +448,52 @@ export const wholeCanvasOps = (from: Canvas, into: Canvas, stem: string): Readon
 		}
 		if (layer.guides !== null) {
 			set(layer, "guides", layer.guides)
+		}
+	}
+	// an instance's changes to what its component draws, once every master is set
+	for (const layer of shown) {
+		for (const [path, change] of layer.parts) {
+			for (const [prop, value] of change.styles ?? []) {
+				ops.push({
+					_tag: "SetPartStyle",
+					id: `${stem}part:${layer.id}:${path}:${prop}`,
+					layer: layer.id,
+					part: path,
+					prop,
+					value,
+				})
+			}
+			if (change.content !== undefined) {
+				ops.push({
+					_tag: "SetPartLayer",
+					id: `${stem}part:${layer.id}:${path}:content`,
+					layer: layer.id,
+					part: path,
+					slot: "content",
+					value: change.content,
+					...(change.runs !== undefined && { runs: change.runs }),
+				})
+			}
+			if (change.hidden !== undefined) {
+				ops.push({
+					_tag: "SetPartLayer",
+					id: `${stem}part:${layer.id}:${path}:hidden`,
+					layer: layer.id,
+					part: path,
+					slot: "hidden",
+					value: change.hidden ? "1" : "",
+				})
+			}
+			if (change.master !== undefined && here.has(change.master)) {
+				ops.push({
+					_tag: "SetPartLayer",
+					id: `${stem}part:${layer.id}:${path}:master`,
+					layer: layer.id,
+					part: path,
+					slot: "master",
+					value: change.master,
+				})
+			}
 		}
 	}
 	return ops

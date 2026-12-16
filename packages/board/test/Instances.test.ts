@@ -184,4 +184,58 @@ describe("a component's instances", () => {
 		}).canvas
 		assert.isFalse(drawnCanvas(gone).layers.has("use~label"))
 	})
+
+	it("refuses an instance made a component, a component made an instance, and a taken one", () => {
+		// an instance cannot be a component, whatever frame it is
+		assert.strictEqual(
+			outcome(instanced, {
+				id: "a",
+				_tag: "SetLayer",
+				layer: "use",
+				slot: "component",
+				value: "1",
+			}),
+			"ComponentInInstance",
+		)
+		// nor a component an instance of another, nor of itself
+		assert.strictEqual(outcome(made, set("button", "screen")), "ComponentInInstance")
+		assert.strictEqual(outcome(made, set("button", "button")), "ComponentInInstance")
+		// a component with a live instance is not unmade while the instance draws it
+		assert.strictEqual(
+			outcome(instanced, {
+				id: "b",
+				_tag: "SetLayer",
+				layer: "button",
+				slot: "component",
+				value: "",
+			}),
+			"HasInstances",
+		)
+		// with the instance detached first, it is unmade as before
+		assert.deepStrictEqual(
+			applyAll(instanced, [
+				set("use", ""),
+				{ id: "c", _tag: "SetLayer", layer: "button", slot: "component", value: "" },
+			]).outcomes,
+			["applied", "applied"],
+		)
+	})
+
+	it("draws the instances of a component that is no longer one as empty frames", () => {
+		// the flag and the master are both there, as a file changed before this was refused holds
+		const component = instanced.layers.get("button")
+		const taken: Canvas =
+			component === undefined
+				? instanced
+				: {
+						...instanced,
+						layers: new Map(instanced.layers).set("button", { ...component, component: false }),
+					}
+		const drawn = drawnCanvas(taken).layers
+		assert.strictEqual(drawn.get("use")?.master, "button")
+		// drawn plain: the component's label is not in it
+		assert.isUndefined(drawn.get("use~label"))
+		// and a new instance of it is refused, as of any layer that is not a component
+		assert.strictEqual(outcome(taken, set("screen", "button")), "NotAComponent")
+	})
 })

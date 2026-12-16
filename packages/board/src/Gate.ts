@@ -151,6 +151,8 @@ export const REACH = {
 			"DesignChange",
 			"DesignDuplicate",
 			"DesignRemove",
+			"DesignDetach",
+			"DesignResetInstance",
 			"DesignMove",
 			"DesignAddPage",
 			"DesignRenamePage",

@@ -79,6 +79,8 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	DesignChange: ["Changing a design", "Changed a design"],
 	DesignDuplicate: ["Copying a layer of a design", "Copied a layer of a design"],
 	DesignRemove: ["Removing from a design", "Removed from a design"],
+	DesignDetach: ["Detaching an instance", "Detached an instance"],
+	DesignResetInstance: ["Resetting an instance", "Reset an instance"],
 	DesignMove: ["Moving things in a design", "Moved things in a design"],
 	DesignAddPage: ["Adding a page to a design", "Added a page to a design"],
 	DesignRenamePage: ["Renaming a design's page", "Renamed a design's page"],

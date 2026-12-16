@@ -434,6 +434,7 @@ export const SidePanel = <M, R = never>(
 									"aria-pressed": layer.id === options.selected ? "true" : "false",
 									"data-row": layer.id,
 									"data-kind": layer.kind,
+									"data-instance": layer.master === null ? undefined : "",
 									...sx(panel.row, panel.treeRow, panel.inLine, layer.hidden && panel.faded),
 								})
 								.on("click", ({ shift }) => to.picked(layer.id, shift))

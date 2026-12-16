@@ -88,8 +88,19 @@ describe("the design's right-click menu", () => {
 
 	it("offers what fits the layer, and dims what does nothing to it", () => {
 		const instance = labels(on({ ...card, master: "other" }))
-		assert.includeMembers(instance, ["Create instance", "Detach", "Go to component"])
+		assert.includeMembers(instance, ["Create instance", "Detach instance", "Go to component"])
 		assert.notInclude(instance, "Make component")
+		assert.notInclude(instance, "Detach")
+		// the component item shows the key that does it, and that key is ⌥⌘K
+		const component = items(on(card)).find(
+			(entry) => entry._tag === "Item" && entry.label === "Make component",
+		)
+		const shown = component?._tag === "Item" ? component.shortcut : undefined
+		assert.strictEqual(shown, "mod+alt+k")
+		assert.deepStrictEqual(picked("Make component", on(card)), {
+			_tag: "PressedStageKey",
+			...pressOf("toggleComponent"),
+		})
 		assert.include(labels(on({ ...card, hidden: true, locked: true })), "Show")
 		// its picture is kept here; one at another address is not opened from the menu
 		const image = { ...card, kind: "image" as const }

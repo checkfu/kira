@@ -2793,4 +2793,11 @@ ALTER TABLE docs ADD COLUMN layout TEXT;
 	`
 ALTER TABLE doc_ops ADD COLUMN seen TEXT;
 `,
+	// Components: what an instance changes of the layers its component draws (Parts.ts), and
+	// its values for the component's props, each by the path or prop's id, as the JSON text
+	// PartChanges and Given write (Instances.ts, Canvas.ts)
+	`
+ALTER TABLE design_layers ADD COLUMN parts TEXT;
+ALTER TABLE design_layers ADD COLUMN given TEXT;
+`,
 ]

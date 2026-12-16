@@ -95,6 +95,7 @@ const sequence = (seed: number, length = 60): ReadonlyArray<Op> => {
 					},
 				]
 			: []
+	let mastered: string | undefined
 	for (let index = 0; index < length; index += 1) {
 		const id = `${seed}:${index}`
 		const roll = next()
@@ -135,12 +136,29 @@ const sequence = (seed: number, length = 60): ReadonlyArray<Op> => {
 		} else if (roll < 0.82) {
 			// components, and instances of them: the layers name each other
 			const component = next() < 0.4
+			const layer = pick(LAYERS)
+			const value = component ? pick(["", "1", "1"]) : pick(["", ...LAYERS])
+			if (!component && value !== "") {
+				mastered = value
+				// the component is made one first, half the time: its instances then have a master
+				if (next() < 0.5) {
+					ops.push({
+						id: `${id}c`,
+						_tag: "SetLayer",
+						layer: value,
+						slot: "component",
+						value: "1",
+					})
+				}
+			}
 			ops.push({
 				id,
 				_tag: "SetLayer",
-				layer: pick(LAYERS),
+				// the layer an instance names is unmade sometimes: that is refused while it is used
+				layer:
+					component && value === "" && mastered !== undefined && next() < 0.5 ? mastered : layer,
 				slot: component ? "component" : "master",
-				value: component ? pick(["", "1", "1"]) : pick(["", ...LAYERS]),
+				value,
 			})
 		} else {
 			ops.push({
@@ -267,6 +285,16 @@ describe("the canvas engine's rules", () => {
 			const drawn = drawnLayers<ReadonlyMap<string, string>, Layer>(
 				[...canvas.layers.values()],
 				(component, own) => new Map([...component, ...own]),
+				(under, change) => {
+					const drawn =
+						change === undefined ? new Map(under) : new Map([...under, ...Object.entries(change)])
+					for (const [prop, value] of drawn) {
+						if (value === "") {
+							drawn.delete(prop)
+						}
+					}
+					return drawn
+				},
 			)
 			assert.strictEqual(new Set(drawn.map((layer) => layer.id)).size, drawn.length, `seed ${seed}`)
 			for (const layer of drawn) {
@@ -291,6 +319,13 @@ describe("the canvas engine's rules", () => {
 			}
 		})
 	})
+	it("NoLayerIsBoth: no layer is a component and an instance at once", () => {
+		everyCanvas((canvas, seed) => {
+			for (const layer of canvas.layers.values()) {
+				assert.isTrue(!(layer.component && layer.master !== null), `seed ${seed}: ${layer.id}`)
+			}
+		})
+	})
 
 	it("the generated sequences reach every outcome, so the rules above were really tried", () => {
 		const outcomes = new Set(SEEDS.flatMap((seed) => walk(seed).map((step) => step.outcome)))
@@ -308,6 +343,8 @@ describe("the canvas engine's rules", () => {
 			"BadValue",
 			"NotAComponent",
 			"InInstance",
+			"ComponentInInstance",
+			"HasInstances",
 		]) {
 			assert.isTrue(outcomes.has(outcome), `no sequence was ever ${outcome}`)
 		}
