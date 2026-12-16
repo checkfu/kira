@@ -35,6 +35,7 @@ const COUNTED = new Map<string, LimitName>([
 	["POST /oauth/token", "CALL_LIMIT"],
 	["POST /dump", "CALL_LIMIT"],
 	["POST /seed", "CALL_LIMIT"],
+	["POST /rewind", "CALL_LIMIT"],
 ])
 
 /** The limit a call counts against, if any. */
