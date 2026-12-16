@@ -9,6 +9,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
 import { Answered } from "./Answered.ts"
+import { chatFeedMatters } from "./BotFeedKeeping.ts"
 import { feedBody } from "./Checkfu.ts"
 import { feedMatters, isGone } from "./CodeFeedKeeping.ts"
 import type { Decided, GateUnanswered } from "./FileGate.ts"
@@ -16,12 +17,14 @@ import { answeringFault } from "./Recover.ts"
 
 /**
  *   GET /api/code/sessions/:id/feed?after=   a session's feed (server-sent events), to a member
+ *   GET /api/bots/chats/:id/feed?after=      a bot chat's feed, to its person
  *
- * The workspace says whether the member may follow it and which run (CodeFeedGate.ts). The Worker
- * then follows the host's stream itself and carries it on, so the workspace is not held awake while
- * anyone watches. What the board keeps of the feed (how its agent stands, its plan, a review's
- * findings, a run the host no longer has) is sent back to it, an item at a time, and only the items
- * that say something: a feed is mostly words the board does not keep.
+ * The workspace says whether the member may follow it and which run (CodeFeedGate.ts, BotFeedGate.ts).
+ * The Worker then follows the host's stream itself and carries it on, so the workspace is not held
+ * awake while anyone watches. What the board keeps of the feed (how its agent stands, its plan, a
+ * review's findings, a run the host no longer has) is sent back to it, an item at a time, and only
+ * the items that say something: a feed is mostly words the board does not keep. This is the one way
+ * a feed is followed.
  */
 
 /** What the feed routes ask of the workspace. */
@@ -37,6 +40,16 @@ export interface FeedGate {
 	readonly gone: (id: string) => Effect.Effect<void, GateUnanswered>
 }
 
+/** One kind of feed: where its route is, who the workspace asks, and which of its items matter. */
+export interface FeedKind {
+	/** its path, the first group of which is the id */
+	readonly path: RegExp
+	/** whose feed it is, as the log says it */
+	readonly whose: string
+	readonly gate: FeedGate
+	readonly matters: (item: CodeFeedItem) => boolean
+}
+
 /** The host's stream of a run's events, after one. */
 export interface FeedHost<E> {
 	readonly follow: (
@@ -45,21 +58,31 @@ export interface FeedHost<E> {
 	) => Stream.Stream<CodeFeedItem, E & { readonly _tag: string }>
 }
 
-const FEED_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/feed$/u
+/** The routes of the feeds of Code's sessions and of a bot's chats. */
+export const feedKinds = (code: FeedGate, bots: FeedGate): ReadonlyArray<FeedKind> => [
+	{
+		path: /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/feed$/u,
+		whose: "code: the feed",
+		gate: code,
+		matters: feedMatters,
+	},
+	{
+		path: /^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/feed$/u,
+		whose: "bots: the feed",
+		gate: bots,
+		matters: chatFeedMatters,
+	},
+]
 
 /** A word of the feed's own, for the log: what was kept is the workspace's. */
 const told = (what: string, id: string) =>
 	Effect.catchCause((cause: unknown) => Effect.logWarning(what, { session: id, cause }))
 
-export const makeFeedRoutes = <E, RO = never>(
-	gate: FeedGate,
-	host: FeedHost<E>,
-	/** Answers instead when the workspace could not be asked, before anything was streamed. */
-	otherwise: (
-		why: GateUnanswered,
-	) => Effect.Effect<HttpServerResponse.HttpServerResponse, never, RO> = Effect.die,
-) => {
-	const feed = (id: string) =>
+/** What is answered while the workspace is from before it could be asked this: a deploy under way. */
+const UPDATING = "Kira is being updated. Try again in a moment."
+
+export const makeFeedRoutes = <E>(kinds: ReadonlyArray<FeedKind>, host: FeedHost<E>) => {
+	const feed = ({ whose, gate, matters }: FeedKind, id: string) =>
 		Effect.gen(function* () {
 			const request = yield* HttpServerRequest
 			const caller = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
@@ -78,17 +101,19 @@ export const makeFeedRoutes = <E, RO = never>(
 			const after = Number(new URL(request.url, "http://kira").searchParams.get("after") ?? "0")
 			return HttpServerResponse.stream(
 				feedBody(
-					"code: the feed",
+					whose,
 					id,
 					host.follow(run, Number.isSafeInteger(after) ? after : 0).pipe(
 						Stream.tap((item) =>
-							feedMatters(item)
-								? gate.saw(id, item).pipe(told("code: a feed's item could not be kept", id))
+							matters(item)
+								? gate.saw(id, item).pipe(told(`${whose}: an item could not be kept`, id))
 								: Effect.void,
 						),
 						Stream.tapError((error) =>
 							isGone(error)
-								? gate.gone(id).pipe(told("code: a run gone from the host could not be kept", id))
+								? gate
+										.gone(id)
+										.pipe(told(`${whose}: a run gone from the host could not be kept`, id))
 								: Effect.void,
 						),
 					),
@@ -103,11 +128,14 @@ export const makeFeedRoutes = <E, RO = never>(
 	return {
 		/** Answers a feed route, or None when the path is not one. */
 		route: (path: string, method: string) => {
-			const [, id] = FEED_ROUTE.exec(path) ?? []
-			return id === undefined || method !== "GET"
-				? Option.none()
-				: Option.some(
-						feed(id).pipe(
+			if (method !== "GET") {
+				return Option.none()
+			}
+			for (const kind of kinds) {
+				const [, id] = kind.path.exec(path) ?? []
+				if (id !== undefined) {
+					return Option.some(
+						feed(kind, id).pipe(
 							Effect.catchTags({
 								Answered: (refused) =>
 									Effect.succeed(
@@ -116,11 +144,20 @@ export const makeFeedRoutes = <E, RO = never>(
 											{ status: refused.status },
 										),
 									),
-								GateUnanswered: otherwise,
+								GateUnanswered: (why) =>
+									Effect.logWarning(
+										`${kind.whose}: the workspace could not be asked`,
+										why.cause,
+									).pipe(
+										Effect.as(HttpServerResponse.jsonUnsafe({ error: UPDATING }, { status: 503 })),
+									),
 							}),
-							answeringFault("code: the feed failed", "Code couldn't do that.", { method, path }),
+							answeringFault(`${kind.whose} failed`, "Kira couldn't do that.", { method, path }),
 						),
 					)
+				}
+			}
+			return Option.none()
 		},
 	}
 }

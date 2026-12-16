@@ -1,5 +1,7 @@
 import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import type * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Option from "effect/Option"
 import * as Scope from "effect/Scope"
 import type { Calls } from "../src/RouteCalls.ts"
 
@@ -14,3 +16,27 @@ export const answeredBy = (calls: Calls, request: Request) =>
 		HttpServerRequest.HttpServerRequest,
 		HttpServerRequest.fromWeb(request),
 	)
+
+/**
+ * A route file's calls with the server's Worker's feed routes in front of them, as KiraServer puts
+ * them: a feed is answered there, and anything else is the route file's.
+ */
+export const withFeeds = (
+	calls: Calls,
+	feeds: {
+		readonly route: (
+			path: string,
+			method: string,
+		) => Option.Option<
+			Effect.Effect<
+				HttpServerResponse.HttpServerResponse,
+				never,
+				HttpServerRequest.HttpServerRequest
+			>
+		>
+	},
+): Calls =>
+	Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => {
+		const found = feeds.route(new URL(request.url, "http://kira").pathname, request.method)
+		return Option.isSome(found) ? Effect.asSome(found.value) : calls
+	})
