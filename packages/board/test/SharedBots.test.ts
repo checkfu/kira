@@ -409,6 +409,8 @@ const ROWS = {
 		expect: "answered",
 	},
 	RowSet: { input: (made) => ({ row: made.row, set: { Name: "Theirs" } }), expect: "answered" },
+	TableArchive: { input: (made) => ({ table: made.table }), expect: "answered" },
+	TableRestore: { input: (made) => ({ table: made.table }), expect: "answered" },
 	RowArchive: { input: (made) => ({ row: made.row }), expect: "answered" },
 	RowRestore: { input: (made) => ({ row: made.row }), expect: "answered" },
 	DesignCreate: { input: () => ({ title: "Ben's screen" }), expect: "answered" },

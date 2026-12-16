@@ -583,6 +583,14 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 				rows: [row.id],
 			}
 		},
+		archiveTable: (id: string, archive: boolean, call: DoorCall, key: string): Done => {
+			const table = findTable(id)
+			board.tables.edit(table.id, "archived", !archive, archive, call.actor, key)
+			return {
+				done: `${archive ? "Archived" : "Restored"} the table ${table.title}`,
+				table: table.id,
+			}
+		},
 		archive: (id: string, archive: boolean, call: DoorCall, key: string): Done => {
 			const { row, table } = findRow(id)
 			board.tables.editRow(row.id, "archived", !archive, archive, call.actor, key)

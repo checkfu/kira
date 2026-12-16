@@ -66,6 +66,8 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	TableAddColumn: ["Adding a column to a table", "Added a column to a table"],
 	RowAdd: ["Adding rows to a table", "Added rows to a table"],
 	RowSet: ["Changing a row's cells", "Changed a row's cells"],
+	TableArchive: ["Archiving a table", "Archived a table"],
+	TableRestore: ["Restoring a table", "Restored a table"],
 	RowArchive: ["Archiving a row", "Archived a row"],
 	RowRestore: ["Restoring a row", "Restored a row"],
 	DesignCreate: ["Making a design", "Made a design"],

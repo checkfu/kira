@@ -965,6 +965,14 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 				return tables.create(decode(Acts.TableCreate.input, input), call, key)
 			case "TableAddColumn":
 				return tables.addColumn(decode(Acts.TableAddColumn.input, input), call, key)
+			case "TableArchive":
+			case "TableRestore":
+				return tables.archiveTable(
+					decode(Acts[command].input, input).table,
+					command === "TableArchive",
+					call,
+					key,
+				)
 			case "RowAdd":
 				return tables.addRows(decode(Acts.RowAdd.input, input), call, key)
 			case "RowSet":
