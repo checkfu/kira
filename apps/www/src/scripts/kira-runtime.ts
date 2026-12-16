@@ -31,7 +31,7 @@ const BY_ARIA_LABEL = new Map<string, string>([
 
 const SIZES = {
 	wide: [1180, 740] as const,
-	narrow: [390, 760] as const,
+	narrow: [390, 480] as const,
 }
 
 const isElement = (value: unknown): value is Element =>
@@ -57,7 +57,7 @@ export const loadScreens = (): Promise<ScreenMap> => {
 		return cachedScreens
 	}
 	cachedScreens = (async () => {
-		const response = await fetch("/demo/screens.bin?v=6")
+		const response = await fetch("/demo/screens.bin?v=7")
 		if (!response.ok) {
 			throw new Error(`Failed to load demo screens (${response.status})`)
 		}
@@ -171,7 +171,12 @@ export const mountKiraWindow = (
 				? "narrow"
 				: "wide"
 		const [width, height] = SIZES[currentSize]
-		const scale = view.clientWidth > 0 ? Math.min(1, view.clientWidth / width) : 1
+		const scale =
+			view.clientWidth > 0
+				? currentSize === "narrow"
+					? view.clientWidth / width
+					: Math.min(1, view.clientWidth / width)
+				: 1
 		screen.style.width = `${width}px`
 		screen.style.height = `${height}px`
 		screen.style.transform = `scale(${scale})`

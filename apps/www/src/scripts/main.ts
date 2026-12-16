@@ -386,12 +386,15 @@ const flashKira = (): void => {
 
 const suiteItems = [...document.querySelectorAll<HTMLButtonElement>("[data-suite-id]")]
 
-const syncSuiteRail = (route: string): void => {
+const syncSuiteRail = (route: string, scrollTab = false): void => {
 	const toolId = routeToToolId(route)
 	for (const item of suiteItems) {
 		const active = item.dataset.suiteId === toolId
 		item.classList.toggle("active", active)
 		item.setAttribute("aria-selected", active ? "true" : "false")
+		if (active && scrollTab && window.matchMedia("(max-width: 960px)").matches) {
+			item.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" })
+		}
 	}
 	onAppChanged?.(toolId)
 }
@@ -399,7 +402,7 @@ const syncSuiteRail = (route: string): void => {
 const activateSuiteItem = (button: HTMLButtonElement): void => {
 	const route = button.dataset.suiteRoute ?? "/issues"
 	kiraCtrl?.show(route, false, false)
-	syncSuiteRail(route)
+	syncSuiteRail(route, true)
 }
 
 const initSuiteRail = (): void => {
