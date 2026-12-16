@@ -1580,6 +1580,22 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			),
 		// where focus is, for the row under the mouse: every element's focus passes the window first
 		// (capture), losing it leaves the page itself, and a press starts over (a click on the page)
+		// ⌘K with rows selected asks for the actions on them, as the bar's first action does. It is heard
+		// ahead of the shell's Search (capture, and it keeps the press): with none selected it is Search's
+		$.props.pageKeys === true &&
+			$.model.selected.length > 0 &&
+			($.props.actions ?? []).length > 0 &&
+			HtmlSubscription.shortcuts(
+				[
+					{
+						key: "k",
+						mod: true,
+						whileTyping: true,
+						message: RecordListMessage.ClickedAction({ action: $.props.actions?.[0]?.id ?? "" }),
+					},
+				],
+				{ capture: true },
+			),
 		$.props.pageKeys === true &&
 			HtmlSubscription.onWindow("focus", () => RecordListMessage.MovedFocus({ to: "elsewhere" }), {
 				capture: true,
