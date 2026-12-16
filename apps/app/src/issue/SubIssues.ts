@@ -31,6 +31,8 @@ const SubIssuesMessage = UiSchema.TaggedEnum({
 	Settled: { title: Schema.String, reason: Schema.NullOr(Schema.String) },
 	/** a status picked in a row's menu */
 	PickedStatus: { id: Schema.String, number: Schema.Int, was: Status, to: Schema.String },
+	/** a row dropped on another: before it, or after it when dropped on its lower half */
+	Dropped: { id: Schema.String, on: Schema.String, after: Schema.Boolean },
 	/** Alt and an arrow on a row: it goes a place up or down among its siblings */
 	Moved: { id: Schema.String, by: Schema.Literals([1, -1]) },
 	/** a change made from a row has its answer: done, or why not */
@@ -38,6 +40,9 @@ const SubIssuesMessage = UiSchema.TaggedEnum({
 })
 
 const Field = Html.ref("SubIssues.field", "input")
+
+/** What a row being dragged carries: its issue's id. */
+export const SUB_DRAG = "application/x-kira-sub-issue"
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 6, fontSize: font.base },
@@ -126,6 +131,21 @@ export const SubIssues = Html.component({
 					),
 				)
 			},
+			Dropped: ({ id, on, after }) => {
+				const list = $.props.subIssues
+				const at = list.findIndex((sub) => sub.id === on)
+				if (at < 0 || id === on) {
+					return $.model
+				}
+				const before = after ? (list[at + 1]?.id ?? null) : on
+				return before === id
+					? $.model
+					: $.evolve({ error: null }).run(
+							ReorderIssue.make({ id, before, under: $.props.parent }).pipe(
+								settledAs((reason) => SubIssuesMessage.Changed({ reason })),
+							),
+						)
+			},
 			Changed: ({ reason }) => $.evolve({ error: reason }),
 			// not filed: the title is back in the field, to send again. A next title already being
 			// typed is left alone, and the line names the one that was not filed
@@ -172,69 +192,82 @@ export const SubIssues = Html.component({
 				const glyph = glyphOf("status", sub.status)
 				const statuses = issueFields.find((f) => f.key === "status")?.options ?? []
 				const urgency = sub.priority === "none" ? undefined : glyphOf("priority", sub.priority)
-				return h.div
-					.key(sub.id)
-					.attrs(sx(styles.row))
-					.children(
-						glyph === undefined
-							? null
-							: archived
-								? GlyphView(h, glyph, 14)
-								: Menu(h, {
-										key: `status:${sub.id}`,
-										props: {
-											label: statuses.find((o) => o.value === sub.status)?.label ?? sub.status,
-											names: "Status",
-											iconOnly: true,
-											glyph,
-											emphasis: "ghost",
-											size: "xs",
-											closeOnPick: true,
-											entries: [
-												{
-													_tag: "Radio",
-													group: "status",
-													value: sub.status,
-													options: statuses.map((option) => ({
-														value: option.value,
-														label: option.label,
-														...(option.glyph === undefined ? {} : { glyph: option.glyph }),
-													})),
-												},
-											],
-										},
-										onEmit: only({
-											RequestedPickRadio: ({ value }) =>
-												SubIssuesMessage.PickedStatus({
-													id: sub.id,
-													number: sub.number,
-													was: sub.status,
-													to: value,
-												}),
-										}),
+				const row = h.div.key(sub.id).attrs(sx(styles.row))
+				return (
+					archived
+						? row
+						: row
+								.draggable({ [SUB_DRAG]: sub.id })
+								.dropTarget({ accepts: [SUB_DRAG], dropEffect: "move" })
+								.on("drop", ({ data, y, height }) =>
+									data[SUB_DRAG] === undefined
+										? undefined
+										: SubIssuesMessage.Dropped({
+												id: data[SUB_DRAG],
+												on: sub.id,
+												after: y > height / 2,
+											}),
+								)
+				).children(
+					glyph === undefined
+						? null
+						: archived
+							? GlyphView(h, glyph, 14)
+							: Menu(h, {
+									key: `status:${sub.id}`,
+									props: {
+										label: statuses.find((o) => o.value === sub.status)?.label ?? sub.status,
+										names: "Status",
+										iconOnly: true,
+										glyph,
+										emphasis: "ghost",
+										size: "xs",
+										closeOnPick: true,
+										entries: [
+											{
+												_tag: "Radio",
+												group: "status",
+												value: sub.status,
+												options: statuses.map((option) => ({
+													value: option.value,
+													label: option.label,
+													...(option.glyph === undefined ? {} : { glyph: option.glyph }),
+												})),
+											},
+										],
+									},
+									onEmit: only({
+										RequestedPickRadio: ({ value }) =>
+											SubIssuesMessage.PickedStatus({
+												id: sub.id,
+												number: sub.number,
+												was: sub.status,
+												to: value,
+											}),
 									}),
-						h.a
-							.attrs({ href: issueHref(prefix, sub), ...sx(styles.link) })
-							// Alt and an arrow move the row among its siblings; the focus stays on it
-							.on("keydown", ({ key, alt }) =>
-								alt && (key === "ArrowUp" || key === "ArrowDown")
-									? SubIssuesMessage.Moved({ id: sub.id, by: key === "ArrowUp" ? -1 : 1 })
-									: undefined,
-							)
-							.children(
-								RecordKey(h, issueKey(prefix, sub)),
-								" ",
-								h.span.attrs(sx(styles.title)).children(sub.title),
-							),
-						h.span
-							.attrs(sx(styles.facts))
-							.children(
-								urgency === undefined ? null : GlyphView(h, urgency, 14),
-								sub.assigneeName === null
-									? null
-									: Avatar(h, { id: sub.assigneeName, name: sub.assigneeName }, 16),
-							),
-					)
+								}),
+					h.a
+						.attrs({ href: issueHref(prefix, sub), ...sx(styles.link) })
+						// Alt and an arrow move the row among its siblings; the focus stays on it
+						.on("keydown", ({ key, alt }) =>
+							alt && (key === "ArrowUp" || key === "ArrowDown")
+								? SubIssuesMessage.Moved({ id: sub.id, by: key === "ArrowUp" ? -1 : 1 })
+								: undefined,
+						)
+						.children(
+							RecordKey(h, issueKey(prefix, sub)),
+							" ",
+							h.span.attrs(sx(styles.title)).children(sub.title),
+						),
+					h.span
+						.attrs(sx(styles.facts))
+						.children(
+							urgency === undefined ? null : GlyphView(h, urgency, 14),
+							sub.assigneeName === null
+								? null
+								: Avatar(h, { id: sub.assigneeName, name: sub.assigneeName }, 16),
+						),
+				)
 			}),
 			!archived &&
 				adding &&
