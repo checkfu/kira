@@ -58,11 +58,12 @@ describe("a paste on a whiteboard", () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {
 			const frame = { ...box("f", 400), kind: "frame" as const, w: 300, h: 300 }
-			const page = yield* opened([box("a", 0, filled), frame])
+			// the box is clear of the look beside the board: a pick of one under it moves the view
+			const page = yield* opened([box("a", 300, filled), frame])
 			const shapes = () => page.root.model()?.canvas.shapes
-			yield* page.mounted(Track, point(50, 150, "a"))
-			yield* page.mounted(Track, { _tag: "PressedPointer", ...press("a") })
-			yield* page.mounted(Track, { _tag: "ReleasedPointer", x: 50, y: 150, target: "a", ...keys })
+			yield* page.mounted(Track, point(350, 150, "a"))
+			yield* page.mounted(Track, { _tag: "PressedPointer", ...press("a", 350) })
+			yield* page.mounted(Track, { _tag: "ReleasedPointer", x: 350, y: 150, target: "a", ...keys })
 			yield* page.mounted(Track, key("c"))
 			yield* page.mounted(Track, point(300, 500))
 			yield* page.mounted(Track, key("v"))
@@ -73,7 +74,7 @@ describe("a paste on a whiteboard", () => {
 			// off the canvas: where it was copied from, stepped aside
 			yield* page.mounted(Track, { _tag: "LeftViewport" })
 			yield* page.mounted(Track, key("v"))
-			assert.deepStrictEqual(last(shapes()), [10, 110, null])
+			assert.deepStrictEqual(last(shapes()), [310, 110, null])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -95,8 +96,8 @@ describe("a paste on a whiteboard", () => {
 	})
 })
 
-const press = (target: string) => ({
-	x: 50,
+const press = (target: string, x = 50) => ({
+	x,
 	y: 150,
 	target,
 	button: 0,

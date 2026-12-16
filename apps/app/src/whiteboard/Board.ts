@@ -360,6 +360,8 @@ export const Board = Html.component({
 		look: Schema.optional(Schema.Array(LookPick)),
 		/** how many times a pick changed what is picked: the canvas brings each pick clear of the look once */
 		picks: Schema.Int,
+		/** whether the selection is of what was just made (drawn, pasted, copied), not a pick of shapes already there */
+		made: Schema.Boolean,
 		/** how many times each color key was pressed, for the look's panel to open its colors */
 		asked: Schema.Struct({ stroke: Schema.Int, background: Schema.Int }),
 		/** the line last asked to be opened, and how many times one was: the canvas acts on each once */
@@ -402,6 +404,7 @@ export const Board = Html.component({
 		picture: Picture.None(),
 		menu: contextMenuClosed,
 		picks: 0,
+		made: false,
 		asked: { stroke: 0, background: 0 },
 		editLine: null,
 		crop: null,
@@ -483,7 +486,15 @@ export const Board = Html.component({
 			const moved =
 				canvas.selection.length !== m.canvas.selection.length ||
 				canvas.selection.some((id, at) => id !== m.canvas.selection[at])
-			const kept = $.evolve({ ...more, canvas, ...(moved && { picks: m.picks + 1 }) })
+			// a selection holding a shape that was not there is of what the person just made: drawn,
+			// pasted or copied; it is where it was put and not brought clear of the look
+			const made = canvas.selection.some((id) => !m.canvas.shapes.some((each) => each.id === id))
+
+			const kept = $.evolve({
+				...more,
+				canvas,
+				...(moved && { picks: m.picks + 1, made }),
+			})
 			const next = moved ? kept.emit(BoardEvents.Selected({ ids: [...canvas.selection] })) : kept
 			return changes.length === 0
 				? next
@@ -1041,7 +1052,11 @@ export const Board = Html.component({
 											zoomSide: m.zen ? "none" : "start",
 											zoomTo: m.zoomTo,
 											// what is picked is brought clear of the look beside the board
-											show: clearOfLook(lookBeside, locked ? [] : m.canvas.selection, m.picks),
+											show: clearOfLook(
+												lookBeside,
+												locked || m.made ? [] : m.canvas.selection,
+												m.picks,
+											),
 											...(m.finding.open && {
 												show: found === undefined ? null : `${found}:${m.finding.ask}`,
 												marks: matches.map((id) => ({
