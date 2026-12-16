@@ -2148,21 +2148,9 @@ export const AutomationPage = Html.component({
 						? [
 								RunsPart(h, {
 									form: written.form,
-									bots: choices,
-									botsHref: botsYoursHref(),
 									channels: openChannels(
 										Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
 									),
-									heldBot:
-										latest === undefined
-											? undefined
-											: {
-													id: latest.definition.bot,
-													name: runsAsWords(actors, latest.definition.bot),
-												},
-									readingBots:
-										AsyncResult.isInitial(h.queries.bots) ||
-										AsyncResult.isInitial(h.queries.hosted),
 									edit: (edit) => AutomationPageMessage.EditedForm({ edit }),
 								}),
 								h.div.attrs(sx(styles.actions)).children(

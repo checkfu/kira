@@ -428,7 +428,7 @@ export type Policies = typeof Policies.Type
 export const NO_BOT = "Pick who it runs as."
 
 /** What an agent step that names no bot, on an automation with no default, says at its step. */
-export const NO_STEP_BOT = "Pick which bot it asks."
+const NO_STEP_BOT = "Pick which bot it asks."
 
 /** Why a version's bot can't run it, said of that bot by name, with what its person can do. */
 const BOT_CANNOT: Readonly<Record<CannotRun, (name: string) => string>> = {

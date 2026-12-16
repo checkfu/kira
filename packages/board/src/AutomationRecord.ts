@@ -325,7 +325,7 @@ export const ASKS: ReadonlySet<Happening> = new Set(["asked_approval", "approval
 export const triesAsWords = (name: string): string =>
 	`This version runs as ${name}, who hasn't turned it on: only ${name} can try it. To try it yourself, save it as a draft that runs as a bot of yours.`
 /** Why a version of someone else's is not turned on as it is: it would act and spend as them. */
-export const turnsOnAsWords = (name: string): string =>
+const turnsOnAsWords = (name: string): string =>
 	`This version runs as ${name}. Turn it on with a bot of yours: it then acts and spends as you.`
 /** Why a failed run is not gone on with once the automation is someone else's. */
 export const ranAsWords = (name: string): string =>
