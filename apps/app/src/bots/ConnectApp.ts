@@ -440,7 +440,11 @@ export const ConnectApp = Html.component({
 									detail.permissions !== null &&
 										h.p
 											.attrs(sx(styles.note))
-											.children(`The app says its key needs: ${detail.permissions}`),
+											.children(
+												detail.how === "sign_in"
+													? `The app says signing in gives access to: ${detail.permissions}`
+													: `The app says its key needs: ${detail.permissions}`,
+											),
 									h.p.attrs(sx(styles.note)).children(APP_WRITES_NOTE),
 									failed === null
 										? h.div.attrs({ hidden: "" })
