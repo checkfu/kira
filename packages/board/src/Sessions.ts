@@ -424,7 +424,6 @@ export const makeSessions = (sql: Sql, records: Records) => {
 			)
 		},
 
-
 		/**
 		 * What a session changed, in the order it did, each line with the issue or
 		 * project it is on, and whether it still stands.

@@ -79,7 +79,9 @@ const heldWords = (hosted: boolean) => {
 	for (let n = 1; n <= 21; n += 1) {
 		act({ command: "IssueFile", input: { title: `Issue ${n}` }, key: `f${n}` }, asking)
 	}
-	return refusedBy(() => act({ command: "UndoSession", input: {}, key: "u" }, asking))?.message ?? ""
+	return (
+		refusedBy(() => act({ command: "UndoSession", input: {}, key: "u" }, asking))?.message ?? ""
+	)
 }
 
 /** The id of the approval a held command asks for. */
@@ -1049,7 +1051,9 @@ describe("the door", () => {
 		const { act, board, call } = door()
 		for (let n = 1; n <= 25; n += 1) {
 			assert.strictEqual(
-				tagOf(() => act({ command: "IssueFile", input: { title: `Issue ${n}` }, key: `f${n}` }, call)),
+				tagOf(() =>
+					act({ command: "IssueFile", input: { title: `Issue ${n}` }, key: `f${n}` }, call),
+				),
 				"answered",
 				String(n),
 			)
