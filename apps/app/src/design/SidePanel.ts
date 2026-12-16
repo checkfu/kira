@@ -63,13 +63,19 @@ const shownOrder = (
 	return tops.toReversed().flatMap(walk)
 }
 
-const ICON_OF = {
-	frame: "panel",
-	text: "type",
-	image: "image",
-	vector: "pencil",
-	shader: "sparkle",
-} as const
+/** The icon of a kind of layer; a kind this page was not made to know is drawn as a plain box. */
+const kindIcon = (kind: string) =>
+	kind === "frame"
+		? "panel"
+		: kind === "text"
+			? "type"
+			: kind === "image"
+				? "image"
+				: kind === "vector"
+					? "pencil"
+					: kind === "shader"
+						? "sparkle"
+						: "square"
 
 /**
  * A layer's icon in the list. A rectangle and an ellipse are frames, but bare ones: nothing in
@@ -80,7 +86,7 @@ export const iconOf = (
 	holds: boolean,
 ): "panel" | "type" | "image" | "pencil" | "sparkle" | "square" | "circle" =>
 	layer.kind !== "frame" || holds || (layer.styles["display"] ?? "") !== ""
-		? ICON_OF[layer.kind]
+		? kindIcon(layer.kind)
 		: layer.styles["border-top-left-radius"] === "50%"
 			? "circle"
 			: "square"

@@ -26,6 +26,7 @@ import { touch } from "../ui/uicontext/components/Touch.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
 import { pinchBetween } from "../ui/uicontext/components/canvas/Viewport.core.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { KINDS } from "@kira/board/Canvas"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { dragMount } from "../ui/uicontext/components/canvas/Drag.ts"
 import type { DragPoint } from "../ui/uicontext/components/canvas/Drag.ts"
@@ -2311,7 +2312,25 @@ const styles = stylex.create({
 		minWidth: 24,
 		minHeight: 24,
 	},
+	// a layer of a kind this page was not made to know: a box that says so, until it is reloaded
+	unknown: {
+		display: "grid",
+		placeItems: "center",
+		padding: 8,
+		minWidth: 120,
+		minHeight: 48,
+		boxSizing: "border-box",
+		color: color.muted,
+		fontSize: font.sm,
+		textAlign: "center",
+	},
 })
+
+/** The kinds of layer this page draws; any other word is a kind a newer writer made. */
+const KNOWN: ReadonlySet<string> = new Set(KINDS)
+
+/** What a layer of a kind this page does not know says, in its place. */
+export const UNKNOWN_KIND = "Reload to see this layer"
 
 const byPlace = (one: Layer, other: Layer) =>
 	one.place < other.place ? -1 : one.place > other.place ? 1 : one.id < other.id ? -1 : 1
@@ -2512,7 +2531,9 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 					? (layer.guides ?? undefined)
 					: undefined,
 			...sx(
-				(layer.kind === "image" || layer.kind === "vector") && styles.placeholder,
+				(layer.kind === "image" || layer.kind === "vector" || !KNOWN.has(layer.kind)) &&
+					styles.placeholder,
+				!KNOWN.has(layer.kind) && styles.unknown,
 				layer.kind === "frame" && styles.frame,
 				layer.id === selected && styles.picked,
 			),
@@ -2592,6 +2613,10 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							})
 							.style(styled(layer))
 					: element.attrs({ role: "img", "aria-label": layer.name }).style(styled(layer)).children()
+			default:
+				// SEEN as a risk: a page from before a deploy could not read a design that held a new
+				// kind. The layer is kept as it is, drawn as a box that says so, and written back unchanged
+				return element.style(styled(layer)).children(UNKNOWN_KIND)
 		}
 	}
 	return (

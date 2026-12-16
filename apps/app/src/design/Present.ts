@@ -61,10 +61,12 @@ export const presented = (html: string, faces = "", page: PresentedPage = {}) =>
 		(tokens.length === 0
 			? ""
 			: `:root{${tokens.map((token) => `--${token.name}:${token.value}`).join(";")}}`) +
-		`html,body{margin:0}body{background:${own === "" ? "#0b0b0c" : own};display:flex;justify-content:center;` +
+		`html,body{margin:0}body{background:${own === "" ? "#0b0b0c" : own};display:flex;justify-content:safe center;` +
 		`align-items:flex-start;padding:40px 16px;min-height:100vh;` +
 		// words with no font of their own read as they do on the canvas
 		`${DRAWN_WORDS}}` +
+		// a frame wider than the screen keeps its width and is scrolled across, not squeezed out of its layout
+		`body>*{flex-shrink:0}` +
 		`${DRAWN_RULES}[data-link]{cursor:pointer}${faces}` +
 		`</style></head><body>${html}</body></html>`
 	)

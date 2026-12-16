@@ -4969,6 +4969,14 @@ describe("a design file's page", () => {
 		assert.include(presented("<div></div>"), "[data-link]{cursor:pointer}")
 	})
 
+	// SEEN in the walk at 390: a frame wider than the phone was squeezed, and its layers with it
+	it("keeps a frame's width, scrolled across where it is wider than the screen, never squeezed", () => {
+		const page = presented("<div></div>")
+		assert.include(page, "body>*{flex-shrink:0}")
+		// centered while it fits, from the start when it does not, so its left edge can be reached
+		assert.include(page, "justify-content:safe center")
+	})
+
 	it("presents on the page's own color, with the file's tokens where the color names one", () => {
 		assert.include(presented("<div></div>"), "body{background:#0b0b0c;")
 		const colored = presented("<div></div>", "", { background: "#112233", tokens: [] })

@@ -84,13 +84,17 @@ export interface ZoomControlOptions<M> {
 	readonly onZoomOut: M
 	readonly onZoomIn: M
 	readonly onPick: (value: string) => M
+	/** a screen with no keyboard (a phone): the menu does not name keys it cannot press */
+	readonly noKeys?: boolean | undefined
 	/** a press on the level goes to 100%, and it has no menu: for an app whose own menu has the rest */
 	readonly levelResets?: boolean | undefined
 }
 
 /** A canvas's zoom: −, the level with its menu, +. */
-export const ZoomControl = <M>(h: Html.H<M>, options: ZoomControlOptions<M>) =>
-	h.div
+export const ZoomControl = <M>(h: Html.H<M>, options: ZoomControlOptions<M>) => {
+	/** a menu item's key, where there is a keyboard to press it on */
+	const keyed = (shortcut: string) => (options.noKeys === true ? {} : { shortcut })
+	return h.div
 		.key("zoom")
 		.attrs({ role: "group", "aria-label": t(h, "viewport.zoom"), ...sx(styles.zoom) })
 		.children(
@@ -129,26 +133,26 @@ export const ZoomControl = <M>(h: Html.H<M>, options: ZoomControlOptions<M>) =>
 											_tag: "Item",
 											value: "in",
 											label: t(h, "viewport.zoomIn"),
-											shortcut: "mod+=",
+											...keyed("mod+="),
 										},
 										{
 											_tag: "Item",
 											value: "out",
 											label: t(h, "viewport.zoomOut"),
-											shortcut: "mod+-",
+											...keyed("mod+-"),
 										},
 										{ _tag: "Separator" },
 										{
 											_tag: "Item",
 											value: "fit",
 											label: t(h, "viewport.zoomToFit"),
-											shortcut: "shift+1",
+											...keyed("shift+1"),
 										},
 										{
 											_tag: "Item",
 											value: "selection",
 											label: t(h, "viewport.zoomToSelection"),
-											shortcut: "shift+2",
+											...keyed("shift+2"),
 											disabled: !options.selection,
 										},
 										{ _tag: "Separator" },
@@ -159,7 +163,7 @@ export const ZoomControl = <M>(h: Html.H<M>, options: ZoomControlOptions<M>) =>
 											label: "100%",
 											...(options.actualSizeKey === null
 												? {}
-												: { shortcut: options.actualSizeKey ?? "shift+0" }),
+												: keyed(options.actualSizeKey ?? "shift+0")),
 										},
 										{ _tag: "Item", value: "2", label: "200%" },
 										...(options.grid !== undefined
@@ -171,7 +175,7 @@ export const ZoomControl = <M>(h: Html.H<M>, options: ZoomControlOptions<M>) =>
 														label: options.grid.shown
 															? t(h, "viewport.hideGrid")
 															: t(h, "viewport.showGrid"),
-														shortcut: "mod+'",
+														...keyed("mod+'"),
 													},
 												]
 											: []),
@@ -191,3 +195,4 @@ export const ZoomControl = <M>(h: Html.H<M>, options: ZoomControlOptions<M>) =>
 				.on("click", options.onZoomIn)
 				.children("+"),
 		)
+}

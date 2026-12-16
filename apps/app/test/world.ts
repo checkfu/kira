@@ -97,7 +97,8 @@ export const world = (
 	/** What a write of a table's cells waits for before the board takes it, as `designEdits`: a test writes again meanwhile. */
 	cellWrites: Effect.Effect<void> | null = null,
 ) => {
-	const board = makeBoard(memory())
+	const sql = memory()
+	const board = makeBoard(sql)
 	board.people.join(BEA, "Bea", person(BEA, 1))
 	seed(board)
 	const moved = Effect.runSync(PubSub.unbounded<number>())
@@ -282,7 +283,7 @@ export const world = (
 	)
 	const points = (id: string, point: Pointed) => PubSub.publish(pointed, { here: id, ...point })
 	const work = (said: BotAtWork) => PubSub.publish(worked, said)
-	return { board, layer, pulse, here, points, sent, nudge, work, seated }
+	return { board, sql, layer, pulse, here, points, sent, nudge, work, seated }
 }
 
 /**
