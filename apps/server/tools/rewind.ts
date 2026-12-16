@@ -1,10 +1,7 @@
 // The command line for RewindStep.ts: `bun apps/server/tools/rewind.ts --help`.
-import { execFileSync } from "node:child_process"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
 import process from "node:process"
 import { parseArgs } from "node:util"
+import { cfBucket, rewindWorld } from "./CfWorld.ts"
 import { requestOf, rewind } from "./RewindStep.ts"
 
 const { values } = parseArgs({
@@ -35,29 +32,5 @@ if ("problem" in request) {
 	process.exit(2)
 }
 const door = values.door.replace(/\/+$/, "")
-const bucket = values.bucket
-const cf = values.cf
-const done = await rewind(request.ask, {
-	put: async (key, text) => {
-		const folder = mkdtempSync(join(tmpdir(), "rewind-"))
-		try {
-			const file = join(folder, "ask.json")
-			writeFileSync(file, text)
-			execFileSync(cf, ["r2", "objects", "put", key, "--bucket-name", bucket, "--file", file], {
-				stdio: ["ignore", "ignore", "inherit"],
-			})
-		} finally {
-			rmSync(folder, { recursive: true, force: true })
-		}
-	},
-	ask: async () => {
-		const response = await fetch(`${door}/rewind`, { method: "POST" })
-		return { status: response.status, text: await response.text() }
-	},
-	pause: (ms) =>
-		new Promise((resolve) => {
-			setTimeout(resolve, ms)
-		}),
-	say: (line) => void process.stdout.write(`${line}\n`),
-})
+const done = await rewind(request.ask, rewindWorld(cfBucket(values.cf, values.bucket), door))
 process.exit(done ? 0 : 1)
