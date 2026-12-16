@@ -128,7 +128,7 @@ const APP_MCP_STEPS: ReadonlyMap<ToolId, ReadonlyArray<McpStep>> = new Map([
 				call: {
 					fn: "read",
 					args: '{ doc: "Self-hosting guide" }',
-					lines: [["ok", "✓ Self-hosting guide · bun run deploy --stage live_you"]],
+					lines: [["ok", "✓ Self-hosting guide · bun run deploy"]],
 				},
 				go: "/doc/doc_runbook",
 				after: false,
@@ -670,7 +670,7 @@ const DEPLOY_STEPS: ReadonlyArray<
 	["git clone https://github.com/checkfu/kira && cd kira", [["d", "Cloning into 'kira'…"]]],
 	["bun install", [["d", "382 packages installed"]]],
 	[
-		"bun run deploy --stage live_you",
+		"bun run deploy",
 		[
 			["d", "Signing in to Cloudflare…"],
 			["", "[KiraServer] created"],
