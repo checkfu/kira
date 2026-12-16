@@ -173,13 +173,14 @@ export class SeeThread extends AppCommand.Service<SeeThread>()("kira/SeeThread",
 export class MarkUnseen extends AppCommand.Service<MarkUnseen>()("kira/MarkUnseen", {
 	args: { channel: Schema.String, message: Schema.String },
 	success: Schema.Void,
+	error: Failure,
 	invalidates: () => [Channels, InboxOf],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
 			const client = yield* KiraClient
 			return ({ channel, message }: { readonly channel: string; readonly message: string }) =>
-				Effect.ignore(client.ChannelUnseen({ id: channel, message }))
+				Effect.asVoid(UiRpc.wrap(client.ChannelUnseen({ id: channel, message })))
 		}),
 	)
 }
