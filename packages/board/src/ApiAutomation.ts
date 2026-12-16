@@ -85,10 +85,6 @@ export class AutomationGet extends Rpc.make("AutomationGet", {
 		 * before this was sent
 		 */
 		runsAs: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-		/** the person its newest version would, turned on as it is; null as above */
-		draftRunsAs: Schema.NullOr(Schema.String).pipe(
-			Schema.withDecodingDefaultKey(Effect.succeed(null)),
-		),
 		/** cents its runs made since the first of this month, UTC, have spent */
 		spentMonth: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	}),
@@ -240,8 +236,6 @@ export class AutomationTurnOn extends Rpc.make("AutomationTurnOn", {
 		key: Key,
 		/** A queue: work what it matches already too, or only new matches. Unsaid, it works them up to the waiting cap's worth. */
 		backlog: Schema.optional(Backlog),
-		/** a bot of the person's own, for a version that runs as someone else: it runs as them then */
-		as: Schema.optional(Schema.String),
 	},
 	success: Automation,
 	error: Refused,

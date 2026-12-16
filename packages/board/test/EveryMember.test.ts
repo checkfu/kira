@@ -657,17 +657,13 @@ const RESTRICTED = {
 		count: 1,
 		why: "not a rule about members: a machine connecting before anyone has claimed the workspace is told to claim it first, and keeps its grant (#2790); there are no members yet",
 	},
-	"packages/board/src/AutomationsCore.ts": {
-		count: 3,
-		why: "an automation runs as a person: turning it on, handing it over, and running it as a bot are that person's or the bot's person's; Automations.test.ts",
-	},
 	"packages/board/src/AutomationsDefinitions.ts": {
 		count: 3,
-		why: "an automation runs as a person: turning it on, handing it over, and running it as a bot are that person's or the bot's person's; Automations.test.ts",
+		why: "a person turns an automation on, hands it over, and asks the door for its runs; RunsAsOwner.test.ts",
 	},
 	"packages/board/src/AutomationsRuns.ts": {
 		count: 5,
-		why: "an automation runs as a person: turning it on, handing it over, and running it as a bot are that person's or the bot's person's; Automations.test.ts",
+		why: "a person runs an automation by hand, answers its step, and asks again; RunsAsOwner.test.ts",
 	},
 	"packages/board/src/AutomationSecrets.ts": {
 		count: 3,
@@ -766,7 +762,7 @@ const RESTRICTED = {
 		why: "a bot that lives here is its person's; sharing it lets teammates chat with it, never change it; HostedBots.test.ts, SharedBots.test.ts",
 	},
 	"packages/board/src/HostedBots.ts": {
-		count: 14,
+		count: 15,
 		why: "a bot that lives here is its person's; sharing it lets teammates chat with it, never change it; HostedBots.test.ts, SharedBots.test.ts",
 	},
 	"packages/board/src/Imports.ts": {

@@ -52,8 +52,8 @@ export const makeAutomationSecrets = (
 			FROM automations
 			JOIN automation_versions AS version ON version.automation = automations.id
 				AND version.number IN (automations.live, automations.latest)
-			JOIN bots ON bots.id = json_extract(version.definition, '$.bot')
-			WHERE automations.archived = 0 AND lower(bots.owner) = ?
+			WHERE automations.archived = 0
+				AND lower(COALESCE(automations.turned_on_by, automations.created_by)) = ?
 				AND instr(version.definition, 'secrets.') > 0
 			ORDER BY automations.title, automations.id`,
 			owner,

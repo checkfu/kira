@@ -876,7 +876,6 @@ export const handlers = (
 					offWhy: board.automations.offWhy(id),
 					remadeAt: board.automations.remadeAt(id),
 					runsAs: board.automations.runsAs(automation),
-					draftRunsAs: board.automations.draftRunsAs(automation),
 					spentMonth: board.automations.spentMonth(id, actor.at),
 				}
 			}),
@@ -886,9 +885,9 @@ export const handlers = (
 			acting((actor) => board.automations.edit(id, field, was, to, actor, key)),
 		AutomationSaveDraft: ({ id, was, definition, key }) =>
 			acting((actor) => board.automations.saveDraft(id, was, definition, actor, key)),
-		AutomationTurnOn: ({ id, was, digest, policies, key, backlog, as }) =>
+		AutomationTurnOn: ({ id, was, digest, policies, key, backlog }) =>
 			acting((actor) =>
-				board.automations.turnOn(id, was, digest, policies, actor, key, backlog, as),
+				board.automations.turnOn(id, was, digest, policies, actor, key, backlog),
 			),
 		AutomationTurnOff: ({ id, key }) =>
 			acting((actor) => board.automations.turnOff(id, actor, key)),
