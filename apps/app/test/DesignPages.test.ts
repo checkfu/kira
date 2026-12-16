@@ -69,6 +69,17 @@ describe("a design's pages", () => {
 		assert.isFalse(changes.some((each) => each._tag === "SetPage"))
 	})
 
+	it("are copied with their ruler guides", () => {
+		const ruled = { id: "a", name: "A", place: "a", guides: '{"x":[10],"y":[]}' }
+		const { page, changes } = pageCopied([ruled], [], ruled, "x")
+		assert.deepStrictEqual(changes[1], {
+			_tag: "SetPage",
+			page,
+			slot: "guides",
+			value: '{"x":[10],"y":[]}',
+		})
+	})
+
 	it("are copied with their background", () => {
 		const painted = { id: "a", name: "A", place: "a", background: "#112233" }
 		const { page, changes } = pageCopied([painted], [], painted, "x")

@@ -292,7 +292,8 @@ import { ThreadPanel } from "../ThreadPanel.ts"
 import { fontChanges, fontKindOf, fontsOf, fontStack } from "./Fonts.ts"
 import { Inspector, shared } from "./Inspector.ts"
 import { PanelTop } from "./PanelTop.ts"
-import { Rulers } from "./Rulers.ts"
+import { guidesAfter, guidesOnScreen, Rulers } from "./Rulers.ts"
+import { rulerGuidesIn, rulerGuidesText } from "@kira/board/RulerGuides"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { CLOSE_REACH, drawingOf, framedDrawingOf, penShown } from "./Pen.ts"
@@ -687,6 +688,16 @@ const DesignPageMade = Html.component({
 		guidesHidden: Schema.optional(Schema.Boolean),
 		/** whether the rulers are drawn along the stage's top and left edges */
 		rulers: Schema.optional(Schema.Boolean),
+		/** the guide being dragged: where it stood (none for a new one), and where it is now (none over a ruler) */
+		guiding: Schema.optional(
+			Schema.NullOr(
+				Schema.Struct({
+					axis: Schema.Literals(["x", "y"]),
+					was: Schema.NullOr(Schema.Finite),
+					at: Schema.NullOr(Schema.Finite),
+				}),
+			),
+		),
 		/**
 		 * What is being sized by a handle, or was last: how each layer was when it began, and what
 		 * each is drawn with without being kept, for as long as it still holds what it held then.
@@ -2833,7 +2844,32 @@ const DesignPageMade = Html.component({
 			MeasuredLone: ({ box }) => $.evolve({ loneBox: box }),
 			MeasuredGuided: ({ box }) => $.evolve({ guidedBox: box }),
 			ToggledGuides: () => $.evolve({ guidesHidden: $.model.guidesHidden !== true }),
-			ToggledRulers: () => $.evolve({ rulers: $.model.rulers !== true }),
+			ToggledRulers: () => $.evolve({ rulers: $.model.rulers !== true, guiding: null }),
+			DraggedGuide: ({ axis, was, local, live }) => {
+				const { camera } = $.model
+				const at =
+					local === null
+						? null
+						: Math.round((axis === "x" ? camera.x : camera.y) + local / camera.zoom)
+				if (live) {
+					return $.evolve({ guiding: { axis, was, at } })
+				}
+				const page = shownPage()
+				const held = rulerGuidesIn(page?.guides)
+				const next = guidesAfter(held, { axis, was, at })
+				return page === undefined ||
+					readFile($.queries)?.archived === true ||
+					rulerGuidesText(next) === rulerGuidesText(held)
+					? $.evolve({ guiding: null })
+					: edit([
+							{
+								_tag: "SetPage",
+								page: page.id,
+								slot: "guides",
+								value: rulerGuidesText(next),
+							},
+						]).evolve({ guiding: null })
+			},
 			ToggledPointers: () => $.evolve({ pointersHidden: $.model.pointersHidden !== true }),
 			ToggledPins: () => $.evolve({ pinsHidden: $.model.pinsHidden !== true }),
 			GuidesSet: ({ text }) =>
@@ -5553,6 +5589,15 @@ const DesignPageMade = Html.component({
 															: null,
 													guided: guided?.id ?? null,
 													guidesHidden: model.guidesHidden === true,
+													// layers meet the guides dragged out of the rulers, while they are shown
+													...(model.rulers === true
+														? {
+																snapGuides: guidesOnScreen(
+																	rulerGuidesIn(page?.guides),
+																	model.camera,
+																),
+															}
+														: {}),
 													theirs: new Map([
 														...ringed(working, model.calm === true),
 														...model.points.flatMap(
@@ -5597,7 +5642,13 @@ const DesignPageMade = Html.component({
 												}),
 												model.pixelsOff?.includes("grid") !== true && PixelGrid(h, model.camera),
 												model.rulers === true &&
-													Rulers(h, { camera: model.camera, view: model.view }),
+													Rulers(h, {
+														camera: model.camera,
+														view: model.view,
+														guides: rulerGuidesIn(page?.guides),
+														guiding: model.guiding ?? null,
+														to: (dragged) => DesignPageMessage.DraggedGuide(dragged),
+													}),
 												// the space between a flex frame's layers and inside its edges, to drag
 												SpacingHandles(h, {
 													zones:

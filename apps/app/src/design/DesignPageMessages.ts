@@ -73,6 +73,13 @@ export const pageMessages = {
 	/** the layout guides are hidden, or shown again */
 	ToggledGuides: {},
 	ToggledRulers: {},
+	/** a guide dragged from a ruler, or one of the page's moved: where it is now (none over a ruler), and whether it is still held */
+	DraggedGuide: {
+		axis: Schema.Literals(["x", "y"]),
+		was: Schema.NullOr(Schema.Finite),
+		local: Schema.NullOr(Schema.Finite),
+		live: Schema.Boolean,
+	},
 	ToggledPointers: {},
 	ToggledPins: {},
 	/** the selected frame's layout guides are these, as the text a layer keeps them in; "" for none */
