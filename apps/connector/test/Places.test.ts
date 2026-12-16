@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process"
 import {
 	chmodSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -534,6 +535,22 @@ describe("the files git ignores that a worktree starts with", () => {
 			// they are no work of the session's: one that did nothing is still cleared
 			expect((yield* makePlaces(here).settle("code_a"))?._tag).toBe("Cleared")
 			expect(existsSync(join(repo, ".env"))).toBe(true)
+		}),
+	)
+
+	it.effect("are never written over a file the worktree has, nor through a link in its place", () =>
+		Effect.gen(function* () {
+			const { repo } = ignoring(".env*")
+			put(repo, ".env", "from the folder")
+			put(repo, ".env.run", "from the folder")
+			const places = makePlaces(here)
+			const { cwd } = yield* places.house("code_a", repo)
+			put(cwd, ".env", "the worktree's own")
+			symlinkSync(join(repo, ".env"), join(cwd, ".env.run"))
+			yield* (yield* places.made("code_a"))?.copy(null) ?? Effect.succeed([])
+			expect(readFileSync(join(cwd, ".env"), "utf8")).toBe("the worktree's own")
+			expect(lstatSync(join(cwd, ".env.run")).isSymbolicLink()).toBe(true)
+			expect(readFileSync(join(repo, ".env.run"), "utf8")).toBe("from the folder")
 		}),
 	)
 
