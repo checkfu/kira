@@ -16,7 +16,7 @@ import {
 	TablesOf,
 	SaveAutomationDraft,
 } from "./Kira.ts"
-import { Definition, Trigger } from "@kira/board/Automations"
+import { Definition, NODES_MOST_NEAR, nodeCountOf, Trigger } from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
@@ -484,6 +484,12 @@ export const AutomationNewPage = Html.component({
 		const unbuildable = model.draft._tag === "Unbuildable" ? model.draft : null
 		const failed = failureOf(model.asked)
 		const unwritten = shown !== null && failed !== null ? definitionOf(shown) : null
+		// the steps a version of this draft comes to on the host, said once it nears the most
+		const written = shown !== null ? definitionOf(shown) : null
+		const nodes =
+			written !== null && "definition" in written
+				? nodeCountOf(written.definition, () => true)
+				: null
 		const busy = isBusy(model.asked)
 		const made = model.made._tag === "Made"
 		// what is typed once its save is sent would be in no version: it is not taken

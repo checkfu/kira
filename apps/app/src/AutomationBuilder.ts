@@ -1,4 +1,4 @@
-import { an } from "@kira/board/Automations"
+import { an, NODES_MOST, NODES_MOST_NEAR } from "@kira/board/Automations"
 import { EVENT_RECORDS } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
 import * as stylex from "@stylexjs/stylex"
@@ -233,6 +233,8 @@ interface BuilderOptions<M> {
 	readonly secrets: ReadonlyArray<NewSecret>
 	/** the step a problem is at, to say it there */
 	readonly problem: { readonly step: string | null; readonly why: string } | null
+	/** the steps a version of this draft comes to on the host, with the ones Kira adds; null while it can't be written */
+	readonly nodes: number | null
 	readonly edit: (edit: FormEdit) => M
 	/** the mount that hears a step dragged to another place in its list: the page's own, from `stepDrag` */
 	readonly drag: StepDragMount<M>
@@ -1287,6 +1289,12 @@ const link = <M>(
 					icon: "+",
 					size: "sm",
 					emphasis: "outline",
+					...(options_.nodes !== null && options_.nodes >= NODES_MOST
+						? {
+								disabled: true,
+								title: `It comes to ${options_.nodes} steps with the ones Kira adds, and the agent service takes at most ${NODES_MOST}.`,
+							}
+						: {}),
 					entries: stepEntries(last),
 					// by what a step does, across every app: the list is long, and walked app by app
 					search: {
