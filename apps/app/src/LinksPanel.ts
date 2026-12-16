@@ -4,7 +4,11 @@ import * as stylex from "@stylexjs/stylex"
 import type { LinkShown, NewLink } from "@kira/board/Links"
 import type { IssueRef } from "@kira/board/Issues"
 import { Button } from "./ui/uicontext/components/Button.ts"
-import { ChoicePicker, choicePickerStyle } from "./ui/uicontext/components/ChoicePicker.ts"
+import {
+	ChoicePicker,
+	choicePickerStyle,
+	digitPick,
+} from "./ui/uicontext/components/ChoicePicker.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { QuietAction, quiet } from "./QuietRow.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -160,7 +164,11 @@ export const LinksPanel = <M>(
 		},
 		onEmit: only({
 			RequestedClose: () => messages.closed,
-			RequestedQuery: ({ query: typed }) => messages.typed(typed),
+			// in the menu of ways a digit picks the way it is drawn beside; among issues it is searched for
+			RequestedQuery: ({ query: typed }) => {
+				const way = choosing ? digitPick(items, ":none", state?.query ?? "", typed) : undefined
+				return way === undefined ? messages.typed(typed) : messages.picked(way)
+			},
 			Picked: ({ value }) => messages.picked(value),
 		}),
 		view: (menu) =>
