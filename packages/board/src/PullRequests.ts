@@ -192,8 +192,6 @@ export const makePullRequests = (
 		readonly beat: () => void
 		/** Tells automations of what happened to a pull request. */
 		readonly happened: (it: Happened) => void
-		/** A check on a pull request's head came to stand another way. */
-		readonly checked: (change: string, at: number) => void
 	},
 ) => {
 	const read = (id: string) =>
@@ -451,7 +449,6 @@ export const makePullRequests = (
 							at,
 							{ check: name, check_url: onGitHub(given.url) },
 						)
-						board.checked(change.id, at)
 					}
 				}
 				if (changes.length > 0) {

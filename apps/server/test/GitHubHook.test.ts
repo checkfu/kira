@@ -128,16 +128,16 @@ const wrote = (over: Wrote) => {
 }
 
 const CODE = "code_1"
-/** A session's pull request is open: what is written on it is kept. */
+/** A session's pull request is open: deliveries about it are taken, and change nothing. */
 const withSession = Effect.gen(function* () {
 	const made = setUp()
-	const { board, pullRequest } = made
+	const { pullRequest } = made
+	const board = made.board
 	board.code.host({ id: CODE, title: "Go", prompt: "Build it", issue: "i1" }, person(ADA, 4), "c1")
 	yield* pullRequest(delivery().replace('"feature"', `"kira/${CODE}"`))
 	let count = 0
 	return {
 		...made,
-		comments: () => board.pullComments.of(CODE, 10).comments,
 		/** Delivered, under an id of its own unless one is given. */
 		says: (over: Wrote, id?: string) => {
 			count += 1
@@ -493,65 +493,27 @@ describe("the code host's webhook", () => {
 			}),
 	)
 
-	it.effect("keeps a review, a comment on a line and a comment, each as what it is", () =>
+	it.effect("takes what was written on a pull request, and changes nothing", () =>
 		Effect.gen(function* () {
-			const { says, comments } = yield* withSession
+			const { says } = yield* withSession
 			for (const event of [
 				"pull_request_review",
 				"pull_request_review_comment",
 				"issue_comment",
 			] as const) {
 				const action = event === "pull_request_review" ? "submitted" : "created"
-				assert.strictEqual((yield* says({ event, action })).status, 202)
+				assert.strictEqual((yield* says({ event, action })).status, 200)
 			}
-			assert.deepStrictEqual(
-				comments()
-					.map((each) => [each.id, each.verdict, each.path, each.line])
-					.toSorted((one, two) => String(one[0]).localeCompare(String(two[0]))),
-				[
-					["acme/web#7/comment:1", null, null, null],
-					["acme/web#7/line:1", null, "src/app.ts", 12],
-					["acme/web#7/review:1", "changes_requested", null, null],
-				],
+			// the same delivery again was taken before
+			assert.strictEqual(
+				(yield* says({ event: "issue_comment", action: "created" }, "w1")).status,
+				202,
 			)
 		}),
 	)
-
-	it.effect("keeps one once, replayed or delivered anew, and follows its edit and deletion", () =>
+	it.effect("takes one unsigned in, on a plain issue, or that it can't read, for nothing", () =>
 		Effect.gen(function* () {
-			const { says, comments } = yield* withSession
-			const event = "issue_comment" as const
-			yield* says({ event, action: "created" }, "same")
-			const replay = yield* says({ event, action: "created" }, "same")
-			assert.strictEqual(replay.status, 202)
-			yield* says({ event, action: "created" })
-			assert.strictEqual(comments().length, 1)
-			yield* says({ event, action: "edited", body: "Never mind the name." })
-			assert.strictEqual(comments()[0]?.body, "Never mind the name.")
-			yield* says({ event, action: "deleted" })
-			assert.deepStrictEqual(comments(), [])
-		}),
-	)
-
-	it.effect("says who wrote it: its author, a member, a bot, or anyone else", () =>
-		Effect.gen(function* () {
-			const { says, comments } = yield* withSession
-			const event = "issue_comment" as const
-			const action = "created"
-			yield* says({ event, action, id: 1, login: "OctoCat", association: "OWNER" })
-			yield* says({ event, action, id: 2, association: "COLLABORATOR" })
-			yield* says({ event, action, id: 3, login: "lint[bot]", type: "Bot", association: "NONE" })
-			yield* says({ event, action, id: 4, association: "CONTRIBUTOR" })
-			assert.deepStrictEqual(
-				Object.fromEntries(comments().map((each) => [each.id.split(":")[1], each.writer])),
-				{ 1: "author", 2: "member", 3: "bot", 4: "other" },
-			)
-		}),
-	)
-
-	it.effect("reads nothing of one unsigned, on a plain issue, or that it can't read", () =>
-		Effect.gen(function* () {
-			const { send, pullRequest, says, comments } = yield* withSession
+			const { send, pullRequest, says } = yield* withSession
 			const event = "issue_comment" as const
 			const unsigned = yield* send(wrote({ event, action: "created" }), {
 				"x-github-event": event,
@@ -559,9 +521,9 @@ describe("the code host's webhook", () => {
 				"x-hub-signature-256": signed(wrote({ event, action: "created" }), "another secret"),
 			})
 			assert.strictEqual(unsigned.status, 401)
-			assert.strictEqual((yield* says({ event, action: "created", issue: true })).status, 202)
-			assert.strictEqual((yield* pullRequest("{}", "u2", "pull_request_review")).status, 400)
-			assert.deepStrictEqual(comments(), [])
+			// on a plain issue, or not readable as a comment: taken, and nothing else
+			assert.strictEqual((yield* says({ event, action: "created", issue: true })).status, 200)
+			assert.strictEqual((yield* pullRequest("{}", "u2", "pull_request_review")).status, 200)
 		}),
 	)
 })
