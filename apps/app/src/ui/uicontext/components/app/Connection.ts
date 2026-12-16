@@ -4,6 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Layer, Schema } from "effect"
 import { Socket } from "effect/socket"
 import { sx, liveRegion } from "../Sx.ts"
+import { toastVars } from "../toast.stylex.ts"
 import { color, corner, font, space, family } from "../tokens.stylex.ts"
 
 // The app's link to its server, and whether the browser is online.
@@ -80,6 +81,8 @@ const styles = stylex.create({
 		left: "50%",
 		transform: "translateX(-50%)",
 		zIndex: 10,
+		// on a phone the bottom bar is there: it rises above it as the toasts do
+		translate: { default: null, "@media (max-width: 639px)": `0 calc(${toastVars.lift} * -1)` },
 		paddingBlock: space.sm,
 		paddingInline: space.lg,
 		borderRadius: corner.pill,
@@ -97,5 +100,9 @@ export const ConnectionNotice = <M>(
 	words = "You're offline. Changes will be sent when you reconnect.",
 ) =>
 	h.div
-		.attrs({ role: "status", ...sx(liveRegion.quiet, styles.notice) })
+		.attrs({
+			role: "status",
+			"data-toast-lifted": "",
+			...sx(liveRegion.quiet, styles.notice),
+		})
 		.children(status === "offline" ? words : null)
