@@ -274,40 +274,6 @@ export const hunks = (lines: ReadonlyArray<DiffLine>, context = 3): ReadonlyArra
 export const Decision = /* @__PURE__ */ Schema.Literals(["accepted", "rejected"])
 export type Decision = typeof Decision.Type
 
-/**
- * The text after the decisions: accepted hunks take the new lines, rejected ones keep the old. Hunks
- * with no decision take `undecided` (default: the new lines).
- */
-export const applyDecisions = (
-	before: string,
-	after: string,
-	decisions: Readonly<Record<string, Decision>>,
-	undecided: Decision = "accepted",
-	context = 3,
-) => {
-	const lines = diffLines(before, after)
-	const owner = new Map<DiffLine, string>()
-	for (const hunk of hunks(lines, context)) {
-		for (const line of hunk.lines) {
-			owner.set(line, hunk.key)
-		}
-	}
-	const out: Array<string> = []
-	for (const line of lines) {
-		const text = line.text + (line.terminator ?? "")
-		if (line.op === "equal") {
-			out.push(text)
-			continue
-		}
-		const key = owner.get(line)
-		const take = (key === undefined ? undefined : decisions[key]) ?? undecided
-		if ((line.op === "insert") === (take === "accepted")) {
-			out.push(text)
-		}
-	}
-	return out.join("")
-}
-
 export const DiffSide = /* @__PURE__ */ Schema.Literals(["before", "after"])
 export type DiffSide = typeof DiffSide.Type
 
@@ -404,35 +370,4 @@ export const textFingerprint = (text: string): string => {
 		hash = Math.imul(hash, 0x01_00_01_93)
 	}
 	return `${text.length.toString(36)}-${(hash >>> 0).toString(36)}`
-}
-
-/**
- * Each marked file's state from the reviewer's marks (path → fingerprint of what they saw): viewed while the
- * file reads the same, changed once it doesn't. Unmarked files are left out.
- */
-export const viewedStates = (
-	marks: Readonly<Record<string, string>>,
-	files: ReadonlyArray<{ readonly path: string; readonly after: string }>,
-): Record<string, ViewedState> =>
-	Object.fromEntries(
-		files.flatMap((f) =>
-			marks[f.path] === undefined
-				? []
-				: [[f.path, marks[f.path] === textFingerprint(f.after) ? "viewed" : "changed"] as const],
-		),
-	)
-
-/** Where a change starts in the after text, 1-based: its first added line, or the line after the first removal. 1 when nothing changed. */
-export const firstChangedLine = (lines: ReadonlyArray<DiffLine>): number => {
-	let last = 0
-	for (const line of lines) {
-		if (line.op === "insert") {
-			return line.after ?? last + 1
-		}
-		if (line.op === "delete") {
-			return last + 1
-		}
-		last = line.after ?? last
-	}
-	return 1
 }

@@ -135,23 +135,6 @@ export const formatBytes = (bytes: number, locale?: string): string => {
 	return `${new Intl.NumberFormat(locale, { maximumFractionDigits: value < 10 ? 1 : 0 }).format(value)} ${units[unit]}`
 }
 
-/** "12 s left", "3 min left", "about 2 h left". */
-export const formatTimeLeft = (
-	seconds: number,
-	words: UploadWords = englishUploadWords(),
-): string => {
-	if (!Number.isFinite(seconds) || seconds < 0) {
-		return ""
-	}
-	if (seconds < 60) {
-		return words.say("upload.secondsLeft", { n: Math.max(1, Math.ceil(seconds)) })
-	}
-	if (seconds < 3600) {
-		return words.say("upload.minutesLeft", { n: Math.ceil(seconds / 60) })
-	}
-	return words.say("upload.hoursLeft", { n: Math.round(seconds / 3600) })
-}
-
 const extensionOf = (name: string) => {
 	const dot = name.lastIndexOf(".")
 	return dot <= 0 ? "" : name.slice(dot).toLowerCase()
@@ -332,36 +315,4 @@ export const checkFiles = <
 		})
 	}
 	return { accepted, refused }
-}
-
-/** The line over a queue: "3 of 5 uploaded · 12.4 MB of 31 MB", or "5 uploaded · 31 MB" once all are done. */
-export const uploadTotals = (
-	items: ReadonlyArray<UploadItem>,
-	locale?: string,
-	words: UploadWords = englishUploadWords(locale),
-) => {
-	const done = items.filter((i) => uploadStatus(i) === "done").length
-	const failed = items.filter((i) => uploadStatus(i) === "failed").length
-	const total = items.reduce((sum, i) => sum + Math.max(0, i.size), 0)
-	const loaded = items.reduce((sum, i) => sum + uploadFraction(i) * Math.max(0, i.size), 0)
-	const summary =
-		done === items.length
-			? words.say("upload.allUploaded", {
-					done: formatNumber(done, locale),
-					total: formatBytes(total, locale),
-				})
-			: words.say("upload.someUploaded", {
-					done: formatNumber(done, locale),
-					count: formatNumber(items.length, locale),
-					loaded: formatBytes(loaded, locale),
-					total: formatBytes(total, locale),
-				})
-	return {
-		done,
-		failed,
-		total,
-		loaded,
-		fraction: total === 0 ? (done === items.length ? 1 : 0) : loaded / total,
-		summary,
-	}
 }

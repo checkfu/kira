@@ -294,40 +294,6 @@ export const hunks = (lines: ReadonlyArray<DiffLine>, context = 3): ReadonlyArra
 export const Decision = Schema.Literals(["accepted", "rejected"])
 export type Decision = typeof Decision.Type
 
-/**
- * The text after the decisions: accepted hunks take the new lines, rejected ones keep the old. Hunks
- * with no decision take `undecided` (default: the new lines).
- */
-export const applyDecisions = (
-	before: string,
-	after: string,
-	decisions: Readonly<Record<string, Decision>>,
-	undecided: Decision = "accepted",
-	context = 3,
-) => {
-	const lines = diffLines(before, after)
-	const owner = new Map<DiffLine, string>()
-	for (const hunk of hunks(lines, context)) {
-		for (const line of hunk.lines) {
-			owner.set(line, hunk.key)
-		}
-	}
-	const out: Array<string> = []
-	for (const line of lines) {
-		const text = line.text + (line.terminator ?? "")
-		if (line.op === "equal") {
-			out.push(text)
-			continue
-		}
-		const key = owner.get(line)
-		const take = (key === undefined ? undefined : decisions[key]) ?? undecided
-		if ((line.op === "insert") === (take === "accepted")) {
-			out.push(text)
-		}
-	}
-	return out.join("")
-}
-
 // ---------------------------------------------------------------------------
 // Views
 // ---------------------------------------------------------------------------

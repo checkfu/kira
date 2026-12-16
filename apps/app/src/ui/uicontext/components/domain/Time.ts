@@ -40,24 +40,6 @@ export const formatTime = (
 	}).format(date)
 }
 
-/** Two instants as one span, sharing what they share: "2:00 – 3:30 PM", "Nov 3 – 5". */
-export const formatTimeRange = (
-	start: string | number | Date,
-	end: string | number | Date,
-	format: TimeFormat = {},
-	options: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" },
-) => {
-	const from = new Date(start)
-	const to = new Date(end)
-	if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
-		return ""
-	}
-	return dateFormat(format.locale, {
-		...options,
-		...(format.timeZone === undefined ? {} : { timeZone: format.timeZone }),
-	}).formatRange(from, to)
-}
-
 /** The reader's time zone: "Europe/Berlin". */
 export const readerTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -142,85 +124,6 @@ const calendarDay = (date: Date, timeZone: string | undefined) => {
 	}
 }
 
-/**
- * When something last happened, as a list of conversations says it: the time for today
- * ("7:34 PM"), "Yesterday", the weekday within the week ("Tuesday"), then the date ("Nov 12").
- * Relative to `now`, an ISO timestamp the app keeps, so a view never reads the clock.
- */
-export const formatStamp = (iso: string, now: string, format: TimeFormat = {}) => {
-	const date = new Date(iso)
-	const today = new Date(now)
-	if (Number.isNaN(date.getTime()) || Number.isNaN(today.getTime())) {
-		return iso
-	}
-	const zone = format.timeZone === undefined ? {} : { timeZone: format.timeZone }
-	const then = calendarDay(date, format.timeZone)
-	const current = calendarDay(today, format.timeZone)
-	const days = current.day - then.day
-	if (days <= 0) {
-		return new Intl.DateTimeFormat(format.locale, { timeStyle: "short", ...zone }).format(date)
-	}
-	if (days === 1) {
-		const word = new Intl.RelativeTimeFormat(format.locale, { numeric: "auto" }).format(-1, "day")
-		return word.charAt(0).toLocaleUpperCase(format.locale) + word.slice(1)
-	}
-	if (days < 7) {
-		return new Intl.DateTimeFormat(format.locale, { weekday: "long", ...zone }).format(date)
-	}
-	return new Intl.DateTimeFormat(format.locale, {
-		month: "short",
-		day: "numeric",
-		...(then.year === current.year ? {} : { year: "numeric" }),
-		...zone,
-	}).format(date)
-}
-
-/**
- * How long ago, in a sidebar's few characters: "now", "20m", "2h", "3d", "2w", then the date
- * ("Oct 3") after four weeks. A time in the future reads "now".
- */
-export const formatAge = (iso: string, now: string, format: TimeFormat = {}) => {
-	const ms = Date.parse(now) - Date.parse(iso)
-	if (Number.isNaN(ms)) {
-		return iso
-	}
-	const minutes = Math.floor(ms / 60_000)
-	if (minutes < 1) {
-		return "now"
-	}
-	if (minutes < 60) {
-		return `${minutes}m`
-	}
-	const hours = Math.floor(minutes / 60)
-	if (hours < 24) {
-		return `${hours}h`
-	}
-	const days = Math.floor(hours / 24)
-	if (days < 7) {
-		return `${days}d`
-	}
-	if (days < 28) {
-		return `${Math.floor(days / 7)}w`
-	}
-	return formatTime(iso, format, { month: "short", day: "numeric" })
-}
-
-/** A date and time for a run or a schedule: "Mon, Nov 30, 9:00 AM". Set `year` where calendar years must differ, `zone` to name the time zone. */
-export const formatDateTime = (
-	iso: string,
-	where: TimeFormat,
-	options?: { readonly zone?: boolean; readonly year?: boolean },
-) =>
-	formatTime(iso, where, {
-		weekday: "short",
-		month: "short",
-		day: "numeric",
-		...(options?.year === true ? { year: "numeric" } : {}),
-		hour: "numeric",
-		minute: "2-digit",
-		...(options?.zone === true ? { timeZoneName: "short" } : {}),
-	})
-
 const unitFormats = new Map<string, Intl.NumberFormat>()
 const unit = (
 	value: number,
@@ -240,26 +143,6 @@ const unit = (
 		unitFormats.set(key, format)
 	}
 	return format.format(value)
-}
-
-/** A length of time: "1.2 sec", "3 min 4 sec", "1 hr 2 min". */
-export const formatDuration = (ms: number, locale?: string) => {
-	const seconds = ms / 1000
-	if (seconds < 60) {
-		return unit(seconds, "second", locale, seconds < 10 ? 1 : 0)
-	}
-	const minutes = Math.floor(seconds / 60)
-	if (minutes < 60) {
-		const rest = Math.round(seconds - minutes * 60)
-		return rest === 0
-			? unit(minutes, "minute", locale)
-			: `${unit(minutes, "minute", locale)} ${unit(rest, "second", locale)}`
-	}
-	const hours = Math.floor(minutes / 60)
-	const rest = minutes - hours * 60
-	return rest === 0
-		? unit(hours, "hour", locale)
-		: `${unit(hours, "hour", locale)} ${unit(rest, "minute", locale)}`
 }
 
 /** "2.4s", "1m 12s": how long a call took. */

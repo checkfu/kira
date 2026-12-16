@@ -35,9 +35,6 @@ export const PropertyKind = /* @__PURE__ */ Schema.Literals([
 ])
 export type PropertyKind = typeof PropertyKind.Type
 
-/** Every field kind, in the order a field editor offers them. */
-export const fieldKinds: ReadonlyArray<PropertyKind> = PropertyKind.literals
-
 /** Kinds whose values the app computes: never edited by a person, and they can fail. */
 export const isComputedKind = (kind: PropertyKind) => kind === "rollup" || kind === "formula"
 
@@ -502,19 +499,6 @@ export const encodeView = (view: View): string => {
 	}
 	return Schema.encodeSync(ViewJson)(canonical as View)
 }
-
-/** The view `encodeView` wrote, or null when the text isn't one. */
-export const decodeView = (text: string): View | null => {
-	try {
-		return Schema.decodeSync(ViewJson)(text)
-	} catch {
-		return null
-	}
-}
-
-/** Whether two views show the same records the same way: a saved view's "unsaved changes". */
-export const sameView = (a: ViewInput, b: ViewInput): boolean =>
-	encodeView(viewOf(a)) === encodeView(viewOf(b))
 
 /** The fields a view shows, in its order, without its hidden ones. */
 export const visibleFields = <F extends { readonly key: string }>(

@@ -33,8 +33,6 @@ export const aiInputMaxBytes: Readonly<Record<AiInputKind, number>> = {
 }
 /** How many go with one ask. */
 export const AI_INPUTS_MAX = 4
-/** A voice note stops on its own after this long, so a forgotten one ends. */
-export const VOICE_NOTE_MAX_SECONDS = 5 * 60
 
 const IMAGE_TYPES: ReadonlyArray<string> = ["image/png", "image/jpeg", "image/gif", "image/webp"]
 const AUDIO_TYPES: ReadonlyArray<string> = [
@@ -79,13 +77,6 @@ export const kindOfType = (type: string, name = ""): AiInputKind | null => {
 				? "audio"
 				: null
 }
-
-/** What a file picker should offer: pictures and PDFs, and voice notes when they're taken. */
-export const aiInputAccept = (audio: boolean): ReadonlyArray<string> => [
-	...IMAGE_TYPES,
-	"application/pdf",
-	...(audio ? AUDIO_TYPES : []),
-]
 
 /** Why a file can't go to the AI, before it's sent anywhere: the kind of problem, or null. */
 export type AiInputProblem = "type" | "empty" | "size" | "count"
