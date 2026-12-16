@@ -5,7 +5,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { CONSTRAINTS, constraintOf, readOffset } from "./Constraints.ts"
 import type { Axis, Constraint } from "./Constraints.ts"
 import { styles } from "./InspectorStyles.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // Where a layer at an absolute position is, and what it keeps to when its frame changes size, each
 // way: the offsets shown are the ones it is placed by, so a layer kept to the right has its right.

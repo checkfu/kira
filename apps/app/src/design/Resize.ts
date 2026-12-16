@@ -3,7 +3,7 @@ import { constraintOf, heldStill, shifted } from "./Constraints.ts"
 import type { Axis } from "./Constraints.ts"
 import { keptSize } from "./FixedSize.ts"
 import { isAbsolute } from "./Flow.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 import { kept } from "./Pixels.ts"
 import { along } from "./Turn.ts"
 

@@ -15,7 +15,7 @@ import { IconButton, Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
 import { carriedOfKind, FIRST_SHADOW, readShadows, reshaped, writeShadows } from "./Shadow.ts"
 import type { ShadowProp } from "./Shadow.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // What is drawn around, inside and over a layer: its shadows, its filters and how it blends.
 

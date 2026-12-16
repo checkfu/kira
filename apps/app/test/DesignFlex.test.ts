@@ -2,7 +2,7 @@ import { assert, describe, it } from "vitest"
 import { addFlex, keptPlaces, layoutOf, removeFlex, wrapped } from "../src/design/Flex.ts"
 import type { Holding, Spot } from "../src/design/Flow.ts"
 import { cellOf, cellStyles, layoutKind } from "../src/design/InspectorLayout.ts"
-import type { Layer } from "../src/design/Stage.ts"
+import type { Layer } from "../src/design/StageTypes.ts"
 
 // A frame that starts to lay its layers out, or stops, looks as it did; so do layers put in one.
 

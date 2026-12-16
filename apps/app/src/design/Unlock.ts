@@ -1,5 +1,5 @@
 import { arranged } from "./Stage.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 /** The layers of a page that are locked, those inside its frames too: what unlocking all frees. */
 export const lockedOn = (

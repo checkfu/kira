@@ -6,7 +6,7 @@ import { colorFromScreen } from "../ui/uicontext/components/canvas/Eyedropper.ts
 import { lookOf, withLook } from "./Drawing.ts"
 import { paintedOver, readFills, writeFills } from "./Fills.ts"
 import type { Change } from "./DesignPageRead.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // The canvas's I: a color picked off the screen, put on what is selected.
 

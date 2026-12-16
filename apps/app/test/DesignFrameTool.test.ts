@@ -14,7 +14,7 @@ import {
 	presetOf,
 	presetsFound,
 } from "../src/design/FramePresets.ts"
-import { Track } from "../src/design/Stage.ts"
+import { Track } from "../src/design/StageTrack.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"

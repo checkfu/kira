@@ -2,7 +2,7 @@ import { assert, describe, it } from "vitest"
 import type { Guide } from "@kira/board/LayerGuides"
 import { copiesOf } from "../src/design/Copies.ts"
 import { comingOf } from "../src/design/DesignPageRead.ts"
-import type { Layer } from "../src/design/Stage.ts"
+import type { Layer } from "../src/design/StageTypes.ts"
 import { guidedFrame } from "../src/design/GuideOverlay.ts"
 import { guideLines, guideTracks, newGuide, withField } from "../src/design/Guides.ts"
 

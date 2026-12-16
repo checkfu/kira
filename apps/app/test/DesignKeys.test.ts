@@ -18,7 +18,7 @@ import {
 } from "../src/design/Keys.ts"
 import type { Pressed } from "../src/design/Keys.ts"
 import { GuideDrag } from "../src/design/GuideDrag.ts"
-import { Track } from "../src/design/Stage.ts"
+import { Track } from "../src/design/StageTrack.ts"
 import { inView } from "../src/design/Walk.ts"
 import { NowProvider } from "../src/Now.ts"
 import { AppShell } from "../src/ui/uicontext/components/AppShell.ts"

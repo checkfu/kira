@@ -5,7 +5,7 @@ import type { Holding, Spot } from "./Flow.ts"
 import { grouped, sizingOf } from "./Layers.ts"
 import { mainAxisOf } from "./FixedSize.ts"
 import { constraintOf } from "./Constraints.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // Making a frame lay its layers out, and undoing it: each keeps the look. Turned on, the direction,
 // the gaps and the padding are read from where the layers sit. Turned off, each layer stays where

@@ -2,7 +2,7 @@ import { placeBetween } from "@kira/board/Body"
 import type { CanvasChange } from "@kira/board/Designs"
 import { pixels, pullsOf, resized } from "./Resize.ts"
 import type { Began, Edge, Sized } from "./Resize.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 import { along } from "./Turn.ts"
 
 // Cropping a picture: a handle pulled with ⌘ held cuts the picture where it would have sized it.

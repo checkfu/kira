@@ -1,5 +1,5 @@
 import { isAbsolute } from "./Flow.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // A size fixed on a layer its frame lays out is the size it is drawn. A flex frame with too little
 // room shrinks its layers along its main axis whatever width they say, unless they say not to.

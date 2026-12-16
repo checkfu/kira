@@ -1,7 +1,7 @@
 import { Effect, Schema, Stream } from "effect"
 import { Mount } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 import { around } from "./Walk.ts"
 
 // The frames folded in the list of layers: what is in one is not listed until it is opened. Kept

@@ -3,7 +3,7 @@ import { DesignPageMessage } from "./DesignPageMessages.ts"
 import { laysOut } from "./Flow.ts"
 import { keysOf, pressOf } from "./Keys.ts"
 import type { DesignAction } from "./Keys.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // The design's right-click menu, on the canvas and on the list's rows: for the layers picked, or
 // for the canvas when none are. What has a key sends that key, so the two do the same, and shows

@@ -8,7 +8,7 @@ import { InspectorList } from "./InspectorList.ts"
 import type { ListRow } from "./InspectorList.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // A frame's layout guides: columns, rows or a square grid drawn over it while it is designed, met by
 // what is carried or sized in it, and in no export. Each is a row; the section has a "+" for one more.

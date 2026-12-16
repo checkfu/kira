@@ -37,7 +37,7 @@ import { ALIGN_PATHS, InspectorIcon, ORIENT_PATHS, REVERSE_PATH } from "./Inspec
 import { InspectorList } from "./InspectorList.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // The Fill section: what the layer is painted with, as a list with the one on top first. What a
 // fill is and how it is kept is Fills.ts; this draws the list and says what was asked of it.

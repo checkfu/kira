@@ -2,8 +2,9 @@ import { assert, describe, it } from "vitest"
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { stays } from "../src/design/Layers.ts"
 import { iconOf } from "../src/design/SidePanel.ts"
-import { aimedWhere, onNothing, pinched, unscrolled } from "../src/design/Stage.ts"
-import type { Layer } from "../src/design/Stage.ts"
+import { aimedWhere } from "../src/design/StageTypes.ts"
+import { onNothing, pinched, unscrolled } from "../src/design/StageReads.ts"
+import type { Layer } from "../src/design/StageTypes.ts"
 
 // What a layer carried on the canvas and let go over another asks.
 

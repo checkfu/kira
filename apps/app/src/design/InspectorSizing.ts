@@ -7,7 +7,7 @@ import type { Sizing } from "./Layers.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
 import { styles } from "./InspectorStyles.ts"
 import type { Tokening } from "./InspectorTokens.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // A layer's width or height: its number, and beside it how it comes by it. One that fits what is in
 // it or fills its frame has no number of its own, so the one it is drawn at is shown greyed; typing
