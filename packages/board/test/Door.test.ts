@@ -737,6 +737,11 @@ describe("the door", () => {
 			bots: [{ id: CLAUDE, name: "Claude", inKira: false, runs: true }],
 		})
 		assert.strictEqual(describe().commands.length, COMMANDS.length)
+		// the commands are the ones in Acts, in its order: a command added there is described
+		assert.deepStrictEqual(
+			describe().commands.map((command) => command.name),
+			Object.keys(Acts),
+		)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {
