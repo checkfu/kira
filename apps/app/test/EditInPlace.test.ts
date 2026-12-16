@@ -85,11 +85,12 @@ describe("a message edited in place", () => {
 		const asked: Array<string> = []
 		const answer = Deferred.makeUnsafe<void, Refused>()
 		// the board takes the rewrite, but the answer is lost on the way back
+		type Edit = Parameters<typeof board.messages.edit>
 		const handler = (call: {
-			readonly id: string
-			readonly field: "body" | "archived"
-			readonly was: string | boolean
-			readonly to: string | boolean
+			readonly id: Edit[0]
+			readonly field: Edit[1]
+			readonly was: Edit[2]
+			readonly to: Edit[3]
 		}) =>
 			Effect.gen(function* () {
 				asked.push(String(call.to))
@@ -102,7 +103,7 @@ describe("a message edited in place", () => {
 					`edit:${asked.length}`,
 				)
 				yield* Deferred.await(answer)
-				return yield* Effect.fail(new Refused({ tag: "Unavailable", message: "Lost." }))
+				return yield* new Refused({ tag: "Unavailable", message: "Lost." })
 			})
 		const services = Layer.merge(layer, EditMessage.toLayer(Effect.succeed(handler)))
 		await Effect.gen(function* () {
