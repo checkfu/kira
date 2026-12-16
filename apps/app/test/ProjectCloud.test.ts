@@ -1,4 +1,5 @@
 import { NO_CLOUD } from "@kira/board/CloudEnvironment"
+import { NO_HOST } from "@kira/board/CodeSessions"
 import type { CloudEnvironment } from "@kira/board/CloudEnvironment"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -38,9 +39,11 @@ const Stage = (stored: string | null, picked = false) =>
 const saving = (
 	sent: Array<{ cloud: CloudEnvironment | null; was: string | null }>,
 	refuse: string | null = null,
+	/** the models the agent service runs: none is a workspace with no agent service */
+	models: ReadonlyArray<string> = ["a-model"],
 ) =>
 	Layer.merge(
-		world().layer,
+		world(undefined, models).layer,
 		SaveCloud.toLayer(
 			Effect.succeed(({ cloud, was }) =>
 				refuse === null ? Effect.sync(() => void sent.push({ cloud, was })) : Effect.fail(refuse),
@@ -128,6 +131,22 @@ describe("a project's cloud environment, in its page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
 		}).pipe(Effect.scoped, Effect.provide(saving(sent)), Effect.runPromise)
 		assert.deepStrictEqual(sent, [{ cloud: { ...NO_CLOUD, browser: true }, was: null }])
+	})
+
+	it("says there is no agent service where there is none, and offers no browser for it", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage(null), {})
+			yield* page.click(open)
+			yield* page.expect(Locator.text(NO_HOST, { exact: false })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("checkbox", { name: "A browser on the machine" }))
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(saving([], null, [])), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage(null), {})
+			yield* page.click(open)
+			yield* page.expect(Locator.text(NO_HOST, { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(saving([])), Effect.runPromise)
 	})
 
 	it("shows the switch on when it is stored on, and sends it off when turned off", async () => {

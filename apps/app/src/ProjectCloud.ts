@@ -1,4 +1,5 @@
 import { CloudEnvironment, cloudOf, CloudSize } from "@kira/board/CloudEnvironment"
+import { NO_HOST } from "@kira/board/CodeSessions"
 import { Effect, Layer, Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { HttpClient, HttpClientRequest } from "effect/http"
@@ -7,7 +8,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AppCommand } from "./AppCommand.ts"
-import { call } from "./CodeRun.ts"
+import { call, CodeModels } from "./CodeRun.ts"
 import { ProjectGet, Projects } from "./Kira.ts"
 import {
 	BROWSER_NOTE,
@@ -138,7 +139,11 @@ export const ProjectCloud = Html.component({
 	}),
 	message: CloudMessage,
 	// whether the agent service sets what the form asks of a machine
-	queries: { host: { query: HostHookOf, args: () => ({}) } },
+	queries: {
+		host: { query: HostHookOf, args: () => ({}) },
+		// none are run where no agent service is set up
+		models: { query: CodeModels, args: () => ({}) },
+	},
 	// a request that was out is not asked again by Back or a reload: nothing is on its way
 	restore: (model) => ({ ...model, saving: false }),
 }).make({
@@ -191,6 +196,8 @@ export const ProjectCloud = Html.component({
 		const read = cloudOf(h.props.stored)
 		// not asked yet, or no answer: as a current service, and its answer to a save says otherwise
 		const sized = Option.getOrUndefined(AsyncResult.value(h.queries.host))?.machines !== false
+		// an agent service that did not answer is there: only one that is not set up is none
+		const noHost = AsyncResult.isSuccess(h.queries.models) && h.queries.models.value.length === 0
 		const locked = h.props.archived || model.saving
 		const area = (
 			label: string,
@@ -240,6 +247,7 @@ export const ProjectCloud = Html.component({
 				onOpenChange: (open) => CloudMessage.ChangedOpen({ open }),
 				children: [
 					h.div.attrs(sx(styles.form)).children(
+						noHost && h.p.attrs({ role: "status", ...sx(styles.warn) }).children(NO_HOST),
 						h.props.picked === true &&
 							h.p.attrs({ role: "status", ...sx(styles.warn) }).children(PICKED_NOTE),
 						read._tag === "Unreadable" &&
@@ -316,14 +324,17 @@ export const ProjectCloud = Html.component({
 											"No wildcards. Add github.com for a session to pull and push its repository.",
 										),
 								),
-						Checkbox(h, {
-							key: "browser",
-							checked: model.draft.browser,
-							label: "A browser on the machine",
-							disabled: locked,
-							onToggle: (on) => CloudMessage.ToggledBrowser({ on }),
-						}),
-						h.p.attrs(sx(styles.note)).children(BROWSER_NOTE),
+						// a browser is the agent service's to give
+						!noHost && [
+							Checkbox(h, {
+								key: "browser",
+								checked: model.draft.browser,
+								label: "A browser on the machine",
+								disabled: locked,
+								onToggle: (on) => CloudMessage.ToggledBrowser({ on }),
+							}),
+							h.p.attrs(sx(styles.note)).children(BROWSER_NOTE),
+						],
 						model.error !== null &&
 							h.p.attrs({ role: "alert", ...sx(styles.warn) }).children(model.error),
 					),

@@ -73,6 +73,7 @@ import { makeProjectChatAppRoutes } from "./ProjectChatAppRoutes.ts"
 import { makeConnectionKeyRoutes } from "./ConnectionKeyRoutes.ts"
 import { makeBotGroupRoutes } from "./BotGroupRoutes.ts"
 import { makeCatalogRoutes } from "./CatalogRoutes.ts"
+import { noHostAnswer } from "./NoHostRoutes.ts"
 import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
@@ -756,6 +757,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						// workspace that has no host from a host that could not be reached
 						if (code === undefined && path === "/api/code/models" && request.method === "GET") {
 							return HttpServerResponse.jsonUnsafe({ models: [] })
+						}
+						// any other call of Code that needs one is answered as there being none, not as a 404
+						const noHost = code === undefined ? noHostAnswer(path) : undefined
+						if (noHost !== undefined) {
+							return noHost
 						}
 						const seen = yield* lookCalls
 						if (Option.isSome(seen)) {
