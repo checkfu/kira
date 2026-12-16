@@ -668,6 +668,14 @@ export const makeNotices = (sql: Sql) => {
 				...(typeof line.now === "string" ? { why: line.now } : {}),
 			}
 		}
+		// those put in a project follow it, as its lead does: what happens to it reaches them
+		if (type === "project" && field === "members" && typeof line.now === "string") {
+			const had = typeof line.was === "string" ? line.was.split(" ") : []
+			for (const added of line.now.split(" ").filter((each) => !had.includes(each))) {
+				follow(added, "project", record, line.actor.at, false)
+			}
+			return undefined
+		}
 		if (type === "project" && field === "created") {
 			follow(personFor(line.actor), "project", record, line.actor.at, false)
 			const lead = one(
