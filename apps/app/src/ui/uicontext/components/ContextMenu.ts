@@ -102,7 +102,7 @@ export type ContextMenuArea = <B extends View.PartTarget<"div">>(
 	style?: Style,
 ) => ReturnType<B["attr"]>
 
-export interface ContextMenuOptions<M, C extends View.Content<M, any>> {
+export interface ContextMenuOptions<M, C extends View.Content<M, unknown>> {
 	/** Names the menu among others in the same view; needed for more than one. */
 	readonly key?: string
 	/** Whether it's open, for which area, and which submenu: the app keeps it. */
@@ -123,7 +123,7 @@ export interface ContextMenuOptions<M, C extends View.Content<M, any>> {
 }
 
 /** A right-click menu over the areas `view` marks. */
-export const ContextMenu = <M, C extends View.Content<M, any>>(
+export const ContextMenu = <M, C extends View.Content<M, unknown>>(
 	h: Html.H<M>,
 	options: ContextMenuOptions<M, C>,
 ) => {

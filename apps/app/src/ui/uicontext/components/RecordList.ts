@@ -9,7 +9,7 @@ import { buttonStyle } from "./Button.ts"
 import { Value, viewOf, visibleFields } from "./domain/Record.ts"
 import type { Item, Property, PropertyKind } from "./domain/Record.ts"
 import { GlyphView } from "./Glyph.ts"
-import { groupValue, sortedDropValues } from "./domain/RecordQuery.ts"
+import { groupValue, isList, sortedDropValues } from "./domain/RecordQuery.ts"
 import {
 	createIn,
 	foldKey,
@@ -1922,7 +1922,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					rows,
 					(item) => {
 						const current = shownValue(model, props, item, key)
-						const list = Array.isArray(current) ? current.filter((v) => v !== value) : []
+						const list = isList(current) ? current.filter((v) => v !== value) : []
 						return adding ? [...list, value] : list
 					},
 					false,
