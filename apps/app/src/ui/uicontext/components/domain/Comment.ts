@@ -48,22 +48,6 @@ export const EditorComment = /* @__PURE__ */ Schema.Struct({
 })
 export type EditorComment = typeof EditorComment.Type
 
-/** The picker's choices: a short, calm set that covers what a team says with a reaction. */
-export const REACTION_CHOICES = [
-	"👍",
-	"❤️",
-	"🎉",
-	"👀",
-	"✅",
-	"🙏",
-	"😄",
-	"🚀",
-	"🔥",
-	"💯",
-	"🤔",
-	"👎",
-] as const
-
 /** The reactions after the reader toggles `emoji`: the pure update an app applies optimistically. */
 export const toggleReaction = (
 	reactions: ReadonlyArray<Reaction>,
