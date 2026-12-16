@@ -5,7 +5,6 @@ import type { EndedWhy } from "./CodeSessions.ts"
 import type { Condition, ConditionValue, Operator } from "./Conditions.ts"
 import { OPERATOR_WORDS, operatorOf, OPERATORS_FOR, valueOf, WAS } from "./Conditions.ts"
 import type { DocKind } from "./Docs.ts"
-import type { ErrorState } from "./Errors.ts"
 import type { Status } from "./Issues.ts"
 import type { HomeType } from "./Messages.ts"
 import type { ProjectStatus } from "./Projects.ts"
@@ -58,12 +57,6 @@ const DOC_KIND_WORDS = {
 	design: "Design",
 	whiteboard: "Whiteboard",
 } as const satisfies Readonly<Record<DocKind, string>>
-
-const ERROR_STATE_WORDS = {
-	open: "Open",
-	resolved: "Resolved",
-	ignored: "Ignored",
-} as const satisfies Readonly<Record<ErrorState, string>>
 
 const PULL_REQUEST_WORDS = {
 	open: "Open",
@@ -292,27 +285,9 @@ export const FIELDS: Readonly<Record<EventOn, ReadonlyArray<FieldWords>>> = {
 		kept("opened_at", "Time opened", MOMENT),
 		...ITS_OWN,
 	],
-	error: [
-		TITLE,
-		offered("source", "Source", TEXT),
-		offered("state", "State", choice(ERROR_STATE_WORDS)),
-		PROJECT,
-		offered("assignee", "Assignee", named("person", "no one")),
-		offered("first_release", "First release", TEXT),
-		offered("last_release", "Last release", TEXT),
-		ARCHIVED,
-		...ITS_OWN,
-	],
-	deploy: [
-		offered("worker", "Worker", TEXT),
-		offered("version", "Version", TEXT),
-		offered("tag", "Tag", TEXT),
-		offered("message", "Message", TEXT),
-		offered("sha", "Commit", TEXT),
-		offered("current", "Running now", FLAG),
-		kept("first_seen", "Time first seen", MOMENT),
-		...ITS_OWN,
-	],
+	// the triggers of before: no product offers them, and an automation on one stands as removed
+	error: [TITLE, PROJECT, ARCHIVED, ...ITS_OWN],
+	deploy: [TITLE, ...ITS_OWN],
 	// the bot itself is what is asked first: which one
 	bot: [
 		offered("id", "Name", named("bot")),

@@ -9,14 +9,7 @@ import type { DoorCore } from "./DoorRunCore.ts"
 
 type TalkCommand = Extract<
 	Command,
-	| "MessagePost"
-	| "CodeSay"
-	| "CodeStart"
-	| "MessageEdit"
-	| "Propose"
-	| "Handoff"
-	| "ErrorLinkIssue"
-	| "SecretAsk"
+	"MessagePost" | "CodeSay" | "CodeStart" | "MessageEdit" | "Propose" | "Handoff" | "SecretAsk"
 >
 
 /** The door's talk commands. */
@@ -262,12 +255,6 @@ export const makeTalkActs = (core: DoorCore) => {
 				return {
 					done: `Handed the work to ${handed.name}. It does it in a chat of its own, and you are told here when it stops: tell your person what came of it.`,
 				}
-			}
-			case "ErrorLinkIssue": {
-				const given = decode(Acts.ErrorLinkIssue.input, input)
-				const listed = findIssue(given.issue)
-				board.errors.link(given.error, listed.id, call.actor, key)
-				return issue(listed.number, "Linked an error to")
 			}
 			case "SecretAsk": {
 				const given = decode(Acts.SecretAsk.input, input)

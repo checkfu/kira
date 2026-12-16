@@ -2808,4 +2808,17 @@ CREATE TABLE model_keys (
 	`
 CREATE TABLE hosted_bot_defaults (person TEXT PRIMARY KEY, bot TEXT NOT NULL);
 `,
+	// whether a project is a Code workspace: pasted from a repository URL (Projects.ts). A project
+	// that had both a repository and issues stays visible in Issues; the backfill marks one by its
+	// repository alone as a Code workspace
+	`
+ALTER TABLE projects ADD COLUMN code INTEGER NOT NULL DEFAULT 0;
+UPDATE projects SET code = 1 WHERE repo IS NOT NULL AND id NOT IN
+	(SELECT DISTINCT project FROM issues WHERE project IS NOT NULL);
+`,
+	// a connection is one of two kinds: an MCP server named by its tools, or an API app held by
+	// the agent service's vault (a kind column; "mcp" for the rows it had before)
+	`ALTER TABLE connections ADD COLUMN kind TEXT NOT NULL DEFAULT 'mcp';`,
+	`ALTER TABLE connections ADD COLUMN catalog_id TEXT;`,
+	`ALTER TABLE connections ADD COLUMN credential_id TEXT;`,
 ]

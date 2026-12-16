@@ -126,6 +126,72 @@ export const STANDINGS = [
 ] as const
 export type Standing = (typeof STANDINGS)[number]
 
+/** The four ways a sidebar row says how a session stands. */
+const DISPLAY_STATES = ["working", "needs_you", "unseen", "error"] as const
+type DisplayState = (typeof DISPLAY_STATES)[number]
+
+/** Every standing, said as one of the four ways a sidebar row shows it. */
+const DISPLAY_STATE_OF: Readonly<Record<Standing, DisplayState>> = {
+	queued: "working",
+	starting: "working",
+	not_started: "error",
+	working: "working",
+	needs_you: "needs_you",
+	waits_on_them: "working",
+	asks_permission: "needs_you",
+	has_question: "needs_you",
+	asks_sign_in: "needs_you",
+	awaits_permission: "working",
+	awaits_answer: "working",
+	awaits_sign_in: "working",
+	turn_done: "working",
+	turn_over: "working",
+	hit_error: "error",
+	runs: "working",
+	ready_for_you: "needs_you",
+	at_rest: "working",
+	asleep: "working",
+	asleep_theirs: "working",
+	terminal_open: "working",
+	finished: "unseen",
+	failed: "error",
+	timed_out: "error",
+	at_budget: "error",
+	refused: "error",
+	stopped: "unseen",
+	unanswered: "unseen",
+	ended: "unseen",
+	pull_request: "unseen",
+	checks_passed: "unseen",
+	checks_running: "working",
+	checks_failed: "error",
+}
+
+/** A display state as the list's own status. */
+const STATE_STATUS: Record<DisplayState, WorkspaceStatus> = {
+	working: "running",
+	needs_you: "waiting",
+	unseen: "idle",
+	error: "failed",
+}
+
+/**
+ * A session as a sidebar row: a status dot and its title, nothing more. `theirs`: someone
+ * else's, so its finished-but-unread mark is not the reader's to see.
+ */
+export const sidebarRowOf = (
+	session: CodeSessionListed,
+	standing: Standing,
+	theirs = false,
+): WorkspaceRow => ({
+	id: session.id,
+	title: session.title || "Session",
+	branch: "",
+	href: codeSessionHref(session.id),
+	status: STATE_STATUS[DISPLAY_STATE_OF[standing]],
+	...(theirs === false && isOver(session.life) && !session.reviewed ? { unread: true } : {}),
+})
+
 /** The mark a row carries (its tone follows from the mark) and the words beside it. */
 type Shown = Readonly<Record<Standing, { readonly status: WorkspaceStatus; readonly word: string }>>
 

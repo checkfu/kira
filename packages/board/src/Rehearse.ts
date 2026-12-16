@@ -123,7 +123,6 @@ const heldBy = (sql: Sql) => ({
 		"SELECT id, person FROM bot_tasks",
 	),
 	connections: idsOf(sql, "connections"),
-	errors: idsOf(sql, "error_groups"),
 	dashboards: idsOf(sql, "dashboards"),
 	automations: idsOf(sql, "automations"),
 	tables: idsOf(sql, "data_tables"),
@@ -493,13 +492,6 @@ const readsOf = (
 		WhiteboardItems: [one("", api.WhiteboardItems(undefined, who))],
 		Views: [one("", api.Views(undefined, who))],
 		IssueTemplates: [one("", api.IssueTemplates(undefined, who))],
-		ErrorList: [one("", api.ErrorList({}, who))],
-		ErrorGet: each(
-			held.errors,
-			(id) => `error_groups ${id}`,
-			(id) => api.ErrorGet({ id }, who),
-		),
-		DeployList: [one("", api.DeployList({}, who))],
 		DashboardList: [
 			{
 				of: "every dashboard, archived too",

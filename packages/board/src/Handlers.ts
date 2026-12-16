@@ -262,6 +262,15 @@ export const handlers = (
 	 * the call's failure, anything else a defect. Whether a read that cannot be answered is Unavailable,
 	 * and a refusal noted in the gate's log, is the gate's, once, by the call's name.
 	 */
+	// the door says its own address on every request it brings: the workspace keeps the last,
+	// so an automation with no bot of its own has an address to reach Kira by
+	const seenDoor = (headers: Headers.Headers): void => {
+		const url = Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER))
+		if (url !== null) {
+			board.hosted.seenDoor(url)
+		}
+	}
+
 	const acting = <A>(work: (actor: Actor) => A) =>
 		Effect.flatMap(caller, (actor) => asking(() => work(actor)))
 	const answers = Api.of({
@@ -269,8 +278,9 @@ export const handlers = (
 		// Unavailable, which the screen words and tries again, where a throw here failed the
 		// first call every page makes.
 		Me: (_, { headers }) =>
-			Effect.flatMap(Effect.zip(signedIn(headers), Clock.currentTimeMillis), ([email, at]) =>
-				unavailable("Me")(
+			Effect.flatMap(Effect.zip(signedIn(headers), Clock.currentTimeMillis), ([email, at]) => {
+				seenDoor(headers)
+				return unavailable("Me")(
 					asking(() => ({
 						email,
 						// a name only once they have joined: an invited person's row holds their address as a
@@ -282,8 +292,8 @@ export const handlers = (
 						mayJoin: board.people.mayJoin(email, at),
 						claiming: board.people.claiming(),
 					})),
-				),
-			),
+				)
+			}),
 		Join: ({ name, prefix }, { headers }) =>
 			Effect.gen(function* () {
 				const email = yield* signedIn(headers)
@@ -752,7 +762,7 @@ export const handlers = (
 			),
 		ApprovalAnswer: ({ id, yes }) => acting((actor) => door.answer(id, yes, actor)),
 		Sessions: ({ take }) => acting(() => board.sessions.list(take)),
-		SessionChanges: ({ bot, day }) => acting(() => board.sessions.changes(bot, day)),
+		SessionChanges: ({ bot, day }) => acting((actor) => board.sessions.changes(bot, day, actor)),
 		BotTimeline: ({ asked }) => acting((actor) => board.timeline.of(asked, actor)),
 		SessionUndo: ({ bot, day, key }) =>
 			acting((actor) => board.sessions.undo(bot, day, actor, key)),
@@ -849,27 +859,6 @@ export const handlers = (
 		ViewShare: ({ id, shared }) => acting((actor) => board.views.share(id, shared, actor)),
 		ViewEdit: ({ id, field, was, now, key }) =>
 			acting((actor) => board.views.change(id, field, was, now, actor, key)),
-		ErrorList: ({ state }) => acting((actor) => board.errors.list(state, actor.at)),
-		ErrorGet: ({ id }) =>
-			acting((actor) => {
-				const group = board.errors.get(id)
-				if (group === undefined) {
-					throw refusal("NotFound")
-				}
-				const issue = group.issue === null ? undefined : board.issues.get(group.issue)
-				return {
-					group,
-					samples: board.errors.samples(id),
-					counts: board.errors.counts(id, actor.at).map((each) => ({
-						...each,
-						deploy: board.deploys.ofVersion(group.source, each.release)?.number ?? null,
-					})),
-					issue:
-						issue === undefined || issue.archived
-							? null
-							: { number: issue.number, title: issue.title, status: issue.status },
-				}
-			}),
 		DashboardList: ({ archived }) => acting(() => board.dashboards.list(archived === true)),
 		DashboardGet: ({ id }) =>
 			acting((actor) => {
@@ -907,7 +896,6 @@ export const handlers = (
 					offWhy: board.automations.offWhy(id),
 					remadeAt: board.automations.remadeAt(id),
 					runsAs: board.automations.runsAs(automation),
-					draftRunsAs: board.automations.draftRunsAs(automation),
 					spentMonth: board.automations.spentMonth(id, actor.at),
 				}
 			}),
@@ -917,10 +905,8 @@ export const handlers = (
 			acting((actor) => board.automations.edit(id, field, was, to, actor, key)),
 		AutomationSaveDraft: ({ id, was, definition, key }) =>
 			acting((actor) => board.automations.saveDraft(id, was, definition, actor, key)),
-		AutomationTurnOn: ({ id, was, digest, policies, key, backlog, as }) =>
-			acting((actor) =>
-				board.automations.turnOn(id, was, digest, policies, actor, key, backlog, as),
-			),
+		AutomationTurnOn: ({ id, was, digest, policies, key, backlog }) =>
+			acting((actor) => board.automations.turnOn(id, was, digest, policies, actor, key, backlog)),
 		AutomationTurnOff: ({ id, key }) =>
 			acting((actor) => board.automations.turnOff(id, actor, key)),
 		AutomationHandOver: ({ id, to, key }) =>
@@ -1017,10 +1003,6 @@ export const handlers = (
 				}),
 			),
 		QuestionAsk: ({ question }) => acting((actor) => board.ask(question, actor.at)),
-		DeployList: ({ worker }) => acting(() => board.deploys.list(worker)),
-		ErrorEdit: ({ id, field, was, to, key }) =>
-			acting((actor) => board.errors.edit(id, field, was, to, actor, key)),
-		ErrorLink: ({ id, issue }) => acting((actor) => board.errors.link(id, issue, actor)),
 		RowsOpen: (_) => acting((actor) => board.tables.openFor(personFor(actor))),
 		TableList: ({ project, archived, inDocs }) =>
 			acting(() => board.tables.list(project, archived === true, inDocs === true)),

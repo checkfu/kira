@@ -59,12 +59,14 @@ export const keepAgreed = (project: string, text: ProjectText) =>
 		const files = yield* FileSystem.FileSystem
 		const agreed = yield* readAgreed
 		const to = agreedPath()
-		yield* files.makeDirectory(dirname(to), { recursive: true })
+		yield* files.makeDirectory(dirname(to), { recursive: true, mode: 0o700 })
 		yield* files.writeFileString(
 			to,
 			`${JSON.stringify({ ...agreed, [keyOf(project, text)]: hashOf(project, text) }, null, "\t")}\n`,
 			{ mode: 0o600 },
 		)
+		// in place, so a file kept by an older connector is taken to the owner's alone here
+		yield* files.chmod(to, 0o600)
 	}).pipe(Effect.mapError(() => new FoldersError({ message: `Could not write ${agreedPath()}` })))
 
 export const isArchiveAgreed = (project: string, script: string) =>

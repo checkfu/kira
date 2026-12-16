@@ -461,15 +461,8 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			return true
 		}
 		const attempt = attemptOf(board, session.id)
-		// the project, then the issue it was started from, as the board stands now
-		const brief = [
-			briefOf(board, session.project, session.id, session.mode === "only_asks"),
-			session.issue === null
-				? ""
-				: (board.code.issueBrief(session.issue, session.owner)?.text ?? ""),
-		]
-			.filter((part) => part !== "")
-			.join("\n\n")
+		// the project's brief, as the board stands now; an issue id of before builds nothing
+		const brief = briefOf(board, session.project, session.id, session.mode === "only_asks")
 		const project = session.project === null ? undefined : board.projects.get(session.project)
 		const repo = project?.repo ?? null
 		// someone else's code (a fork's) is given nothing of the project: not its secrets, not its

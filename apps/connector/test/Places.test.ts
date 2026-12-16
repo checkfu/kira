@@ -159,6 +159,7 @@ describe("where a session starts from", () => {
 			expect(readFileSync(join(worktreesPath(), "code_a.json"), "utf8")).toContain(
 				"origin_unreachable",
 			)
+			expect(statSync(join(worktreesPath(), "code_a.json")).mode & 0o777).toBe(0o600)
 		}),
 	)
 

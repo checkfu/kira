@@ -146,6 +146,7 @@ export {
 	TeamCodeSessions,
 	CodeListed,
 	SessionPulls,
+	CodeProjects,
 	EditCode,
 	CodeData,
 } from "./kira/Code.ts"

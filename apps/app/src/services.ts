@@ -57,7 +57,6 @@ import { PointAt, Presence, Pulses } from "./PulseLine.ts"
 import { GetDoor } from "./settings/Door.ts"
 import { KeepDisplay, ReadDisplay } from "./DisplayKept.ts"
 import { KeepDiffLayout } from "./CodeDiffLayout.ts"
-import { KeepAsks } from "./AsksKept.ts"
 import { KeepFold, KeepTab, ReadFavorites } from "./FavoritesKept.ts"
 import { KeepFolds } from "./doc/Folds.ts"
 import { KeepDetailsOpen } from "./doc/DetailsOpen.ts"
@@ -73,7 +72,6 @@ const KeptLayers = Layer.mergeAll(
 	ReadEnter.layer,
 	KeepEnter.layer,
 	KeepDiffLayout.layer,
-	KeepAsks.layer,
 	ReadFavorites.layer,
 	KeepFold.layer,
 	KeepTab.layer,

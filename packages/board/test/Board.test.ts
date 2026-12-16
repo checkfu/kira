@@ -1938,13 +1938,13 @@ describe("a bot's session", () => {
 			],
 		)
 		assert.deepStrictEqual(
-			sessions.changes(CLAUDE_ID, "2026-12-10").map((line) => [line.record, line.field]),
+			sessions.changes(CLAUDE_ID, "2026-12-10", ada()).map((line) => [line.record, line.field]),
 			[
 				["a", "created"],
 				["a", "title"],
 			],
 		)
-		refused("BadInput", () => sessions.changes(CLAUDE_ID, "yesterday"))
+		refused("BadInput", () => sessions.changes(CLAUDE_ID, "yesterday", ada()))
 		// a day on which it was handed outside text says so, by the record's name
 		assert.deepStrictEqual(
 			sessions.list(10).map((s) => s.readOutside),
@@ -1954,6 +1954,42 @@ describe("a bot's session", () => {
 		assert.deepStrictEqual(
 			sessions.list(10).map((s) => s.readOutside),
 			[null, "KIR-3"],
+		)
+	})
+	it("holds back the lines of history its reader may not read, as a backup does", () => {
+		const BOB = "bob@example.com"
+		const sql = memory()
+		const made = makeBoard(sql)
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.people.invite(BOB, person(ADA, 1))
+		made.people.join(BOB, "Bob", person(BOB, 1))
+		made.bots.connect(CLAUDE_ID, "Claude", ada(2))
+		made.docs.remember(CLAUDE_ID, "Claude", 3)
+		made.issues.file({ id: "a", title: "First" }, bot(D1 + 20), "k2")
+		// what the bot wrote its memory doc before it kept notes: the doc was its person's, and so were its lines
+		const memoryDoc = `memory_${CLAUDE_ID.replace(/^agent_/u, "")}`
+		sql.run(
+			`INSERT INTO changes (key, type, record, field, was, now, by, kind, on_behalf, door, at, undoes, outside)
+			 VALUES ('memory, from before', 'doc', ?, 'body', '"She likes tea."', '"She likes coffee."', ?, 'agent', NULL, 'mcp', ?, NULL, 0)`,
+			memoryDoc,
+			CLAUDE_ID,
+			D1 + 10,
+		)
+		const day = "2026-12-10"
+		assert.deepStrictEqual(
+			made.sessions
+				.changes(CLAUDE_ID, day, person(BOB, D1 + 30))
+				.map((line) => [line.record, line.field]),
+			[["a", "created"]],
+		)
+		assert.deepStrictEqual(
+			made.sessions
+				.changes(CLAUDE_ID, day, person(ADA, D1 + 30))
+				.map((line) => [line.record, line.field]),
+			[
+				["a", "created"],
+				[memoryDoc, "body"],
+			],
 		)
 	})
 
@@ -1967,7 +2003,7 @@ describe("a bot's session", () => {
 			"m1",
 		)
 		assert.deepStrictEqual(
-			made.sessions.changes(CLAUDE_ID, "2026-12-10").map((line) => [line.type, line.home]),
+			made.sessions.changes(CLAUDE_ID, "2026-12-10", ada()).map((line) => [line.type, line.home]),
 			[
 				["project", { type: "project", id: "p", number: null, title: "Launch", kind: "project" }],
 				["issue", { type: "issue", id: "a", number: 1, title: "First", kind: "issue" }],
@@ -1975,9 +2011,9 @@ describe("a bot's session", () => {
 			],
 		)
 		// put back by Ada: the line stays in the session, no longer standing
-		made.undo(made.sessions.changes(CLAUDE_ID, "2026-12-10")[2]?.seq ?? 0, ada(D1 + 4), "u1")
+		made.undo(made.sessions.changes(CLAUDE_ID, "2026-12-10", ada())[2]?.seq ?? 0, ada(D1 + 4), "u1")
 		assert.deepStrictEqual(
-			made.sessions.changes(CLAUDE_ID, "2026-12-10").map((line) => line.standing),
+			made.sessions.changes(CLAUDE_ID, "2026-12-10", ada()).map((line) => line.standing),
 			[true, true, false],
 		)
 	})

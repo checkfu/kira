@@ -22,16 +22,7 @@ import { SessionTerminal } from "./CodeTerminals.ts"
 import { Contact, SeenContact } from "./Contacts.ts"
 import { Cost } from "./Costs.ts"
 import { RowFound } from "./DataTables.ts"
-import { Deploy } from "./Deploys.ts"
 import { DocListed } from "./Docs.ts"
-import {
-	ErrorField,
-	ErrorGroup,
-	ErrorListed,
-	ErrorSample,
-	ErrorState,
-	ReleaseCount,
-} from "./Errors.ts"
 import { GoBackLine } from "./GoBack.ts"
 import { HookHeard } from "./HookEvents.ts"
 import { Import, PeopleMatches } from "./Imports.ts"
@@ -650,59 +641,6 @@ export class IssueTemplateArchive extends Rpc.make("IssueTemplateArchive", {
 	error: Refused,
 }) {}
 
-/** Error groups in one state, the most lately seen first: the open ones by default. */
-export class ErrorList extends Rpc.make("ErrorList", {
-	payload: { state: Schema.optional(ErrorState) },
-	success: Schema.Array(ErrorListed),
-	error: Refused,
-}) {}
-
-/** One error group, with its samples (outside text, scrubbed) and its counts by release. */
-export class ErrorGet extends Rpc.make("ErrorGet", {
-	payload: { id: Id },
-	success: Schema.Struct({
-		group: ErrorGroup,
-		samples: Schema.Array(ErrorSample),
-		/** each with the deploy its release was, by number, when Kira saw it serve */
-		counts: Schema.Array(
-			Schema.Struct({
-				...ReleaseCount.fields,
-				// an answer from a server not yet on this version has none
-				deploy: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-			}),
-		),
-		/** the issue the board filed for it, while it stands; none from a server before it */
-		issue: Schema.NullOr(
-			Schema.Struct({ number: Schema.Int, title: Schema.String, status: Schema.String }),
-		).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	}),
-	error: Refused,
-}) {}
-
-/** Assigns an error group, puts it in a project, resolves, ignores or opens it, or archives it. */
-export class ErrorEdit extends Rpc.make("ErrorEdit", {
-	payload: { id: Id, field: ErrorField, was: Value, to: Value, key: Key },
-	success: ErrorGroup,
-	error: Refused,
-}) {}
-
-/**
- * Says an issue is the one filed for an error group: Kira watches its fix, and resolves the group once
- * it holds. A group keeps one open issue, so one that has it is refused.
- */
-export class ErrorLink extends Rpc.make("ErrorLink", {
-	payload: { id: Id, issue: Id },
-	success: Schema.Void,
-	error: Refused,
-}) {}
-
-/** The deploys of the team's Workers, newest first: of one Worker, or of all. */
-export class DeployList extends Rpc.make("DeployList", {
-	payload: { worker: Schema.optional(Schema.String) },
-	success: Schema.Array(Deploy),
-	error: Refused,
-}) {}
-
 /** Joins two records; linking them the same way again turns that link back on. */
 export class LinkSet extends Rpc.make("LinkSet", {
 	payload: { link: NewLink, key: Key },
@@ -794,11 +732,6 @@ export const WorkCalls = RpcGroup.make(
 	ViewDelete,
 	ViewShare,
 	ViewEdit,
-	ErrorList,
-	ErrorGet,
-	ErrorEdit,
-	ErrorLink,
-	DeployList,
 	Contacts,
 	ContactMirror,
 	ContactEdit,

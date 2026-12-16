@@ -215,7 +215,7 @@ describe("comments on a doc", () => {
 		assert.strictEqual(made.messages.get("m1")?.resolved, false)
 	})
 
-	it("tells who follows the doc's thread and whom it names, as an issue's thread does", () => {
+	it("tells whom the doc's thread names, and no more its followers", () => {
 		const made = board()
 		made.messages.post(
 			{ id: "m1", homeType: "doc", home: "d", body: "Why second?", spot: SPOT },
@@ -234,17 +234,13 @@ describe("comments on a doc", () => {
 			[told?.subjectType, told?.subject, told?.title, told?.reason],
 			["doc", "d", "Plan", "mention"],
 		)
-		// Ben replies and follows; Ada, who follows, hears his reply
+		// Ben replies and follows; a reply lists no row now: Ada hears nothing of it
 		made.messages.post(
 			{ id: "m3", homeType: "doc", home: "d", parent: "m1", body: "Here." },
 			ben(2200),
 			key(),
 		)
-		const [heard] = made.notices.inbox(ADA).entries
-		assert.deepStrictEqual(
-			[heard?.subjectType, heard?.subject, heard?.reason],
-			["doc", "d", "reply"],
-		)
+		assert.deepStrictEqual(made.notices.inbox(ADA).entries, [])
 		// settling a thread tells nobody
 		const before = made.notices.inbox(ADA).entries.length
 		made.messages.edit("m1", "resolved", false, true, ben(2300), key())

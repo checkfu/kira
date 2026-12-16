@@ -680,41 +680,6 @@ export const ChannelInFull = Schema.Struct({
 
 export type ChannelInFull = typeof ChannelInFull.Type
 
-/** One release's count of an error group, as get shows it. */
-const ErrorRelease = Schema.Struct({
-	release: Schema.String,
-	count: Schema.Int,
-	lastDay: Schema.Int,
-})
-
-/**
- * An error group as get shows it: how it stands and how many times it was seen in each release,
- * the latest first. What a release shows of a group after its fix is how a fix is judged: a count
- * of none in the release that has it, long enough after its deploy, is the evidence.
- */
-export const ErrorInFull = Schema.Struct({
-	id: Schema.String,
-	/** the Worker it came from */
-	source: Schema.String,
-	title: Schema.String,
-	state: Schema.Literals(["open", "resolved", "ignored"]),
-	/** how it was resolved: by a person's hand, or as quiet after a deploy */
-	how: Schema.NullOr(Schema.Literals(["hand", "quiet"])),
-	firstRelease: Schema.String,
-	lastRelease: Schema.String,
-	resolvedRelease: Schema.NullOr(Schema.String),
-	/** how many times it has opened: 1 when first seen */
-	opened: Schema.Int,
-	/** the issue filed for it, by key, if one was */
-	issue: Schema.NullOr(Schema.String),
-	releases: Schema.Array(ErrorRelease),
-	url: Schema.String,
-	/** its title comes from an error's own message: words from outside */
-	outside: Schema.Boolean,
-})
-
-export type ErrorInFull = typeof ErrorInFull.Type
-
 /** An automation as get shows it: on or off, and its newest version, to save the next from. */
 export const AutomationInFull = Schema.Struct({
 	id: Schema.String,

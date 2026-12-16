@@ -196,24 +196,6 @@ describe("what happens in Code and starts an automation", () => {
 		assert.strictEqual(started(made), 0)
 	})
 
-	it("starts from a new deploy, and from a new kind of error", () => {
-		const deployed = listening("deploy.created")
-		deployed.deploys.seen([
-			{ worker: "api", version: "v1", tag: "", message: "", at: 20 },
-			{ worker: "api", version: "v1", tag: "", message: "", at: 21 },
-		])
-		assert.strictEqual(started(deployed), 1)
-		assert.deepInclude(input(deployed), { type: "deploy", worker: "api", version: "v1" })
-
-		const broken = listening("error.created")
-		const seen = { source: "api", release: "v1", name: "TypeError", message: "no", text: "" }
-		broken.errors.seen([
-			{ ...seen, stack: "at a (a.js:1:1)", at: 20 },
-			{ ...seen, stack: "at a (a.js:1:1)", at: 21 },
-		])
-		assert.strictEqual(started(broken), 1)
-	})
-
 	it("can't be turned on to wait for what never happens to a thing", () => {
 		const made = board()
 		made.automations.create({ id: "a1", title: "Listens" }, ada(4), "a1")

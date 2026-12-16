@@ -1,9 +1,6 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { STANDS_NOW, TOLD_WORDS } from "../src/CodeTold.ts"
-import { fingerprintOf } from "../src/ErrorPrints.ts"
-import { groupIdOf } from "../src/Errors.ts"
-import type { Seen } from "../src/Errors.ts"
 import { makeBoard } from "../src/Board.ts"
 import { inboxAsks, inboxAsksSql, inboxKeeps, inboxKeepsSql } from "../src/InboxRules.ts"
 import type { CauseFacts } from "../src/InboxRules.ts"
@@ -19,7 +16,6 @@ const ada = (at = 1000): Actor => person(ADA, at)
 const ben = (at = 1000): Actor => person(BEN, at)
 const cy = (at = 1000): Actor => person(CY, at)
 const adasClaude: Actor = { by: "agent_claude", kind: "agent", for: ADA, door: "mcp", at: 2000 }
-const errorsClock: Actor = { by: "errors", kind: "system", for: null, door: "system", at: 9000 }
 const key = (() => {
 	let keys = 0
 	return () => `k${++keys}`
@@ -58,17 +54,6 @@ const botsOf = () => {
 	made.hosted.make({ id: BOT, name: "Claude", emoji: "🤖", instructions: "" }, ada(2), null)
 	return made
 }
-
-const seen = (more: Partial<Seen> = {}): Seen => ({
-	source: "api",
-	release: "v1",
-	name: "TypeError",
-	message: "Cannot read 'id' of user",
-	stack: "TypeError: x\n    at loadUser (src/users.ts:41:12)",
-	text: "GET /users",
-	at: 9000,
-	...more,
-})
 
 describe("what the inbox holds", () => {
 	it("decides the same in words and in SQL, for every kind of cause", () => {
@@ -290,16 +275,6 @@ describe("what the inbox holds", () => {
 		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		made.issues.edit("t", "assignee", null, BEN, ada(), key())
 		assert.strictEqual(made.notices.inbox(BEN).entries[0]?.reason, "assigned")
-	})
-
-	it("lists an error that came back to whoever has it", () => {
-		const made = board()
-		const id = groupIdOf("api", fingerprintOf(seen()))
-		made.errors.seen([seen()])
-		made.errors.edit(id, "assignee", null, BEN, ada(), key())
-		made.errors.edit(id, "state", "open", "resolved", ada(), key())
-		made.errors.edit(id, "state", "resolved", "open", errorsClock, key())
-		assert.strictEqual(made.notices.inbox(BEN).entries[0]?.reason, "regressed")
 	})
 
 	it("lists that an automation turned itself off", () => {

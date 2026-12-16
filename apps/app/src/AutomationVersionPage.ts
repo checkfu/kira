@@ -340,7 +340,7 @@ export const AutomationVersionPage = Html.component({
 				words: startsWords(definition.trigger),
 				icon: triggerIcon(definition.trigger.kind),
 			},
-			{ label: "Runs as", words: `Runs as ${runsAsWords(actors, definition.bot)}`, icon: "bot" },
+			{ label: "Asks", words: `Asks ${runsAsWords(actors, definition.bot)}`, icon: "bot" },
 			{ label: "Budget", words: `At most ${money(definition.budget)} a run`, icon: "cube" },
 		]
 		return Page(

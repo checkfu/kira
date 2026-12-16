@@ -110,7 +110,6 @@ const PARAMS: Partial<Record<Tag, Record<string, string>>> = {
 	Design: { id: "f1" },
 	Whiteboard: { id: "w1" },
 	CodeInProject: { project: "p1" },
-	CodeFromIssue: { key: "KIR-1" },
 	CodeAfter: { id: "code_one" },
 	Channel: { id: "c1" },
 	Dashboard: { id: "dash_1" },

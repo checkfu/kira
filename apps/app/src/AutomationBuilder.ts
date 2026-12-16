@@ -1,9 +1,8 @@
-import { an } from "@kira/board/Automations"
+import { an, NODES_MOST, NODES_MOST_NEAR } from "@kira/board/Automations"
 import { EVENT_RECORDS } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
 import * as stylex from "@stylexjs/stylex"
 import type { RunsAsChoice } from "./RunsAs.ts"
-import { runsAsOptions } from "./RunsAsOptions.ts"
 import { Command } from "effect/ui"
 import type { NewSecret } from "@kira/board/SecretRefs"
 import type { View } from "effect/ui"
@@ -234,6 +233,8 @@ interface BuilderOptions<M> {
 	readonly secrets: ReadonlyArray<NewSecret>
 	/** the step a problem is at, to say it there */
 	readonly problem: { readonly step: string | null; readonly why: string } | null
+	/** the steps a version of this draft comes to on the host, with the ones Kira adds; null while it can't be written */
+	readonly nodes: number | null
 	readonly edit: (edit: FormEdit) => M
 	/** the mount that hears a step dragged to another place in its list: the page's own, from `stepDrag` */
 	readonly drag: StepDragMount<M>
@@ -250,14 +251,7 @@ interface BuilderOptions<M> {
 /** What the fields of each run take: the draft they edit, and where a person makes a bot. */
 interface RunsOptions<M> {
 	readonly form: Form
-	readonly bots: ReadonlyArray<RunsAsChoice>
-	/** where a person makes a bot, when none of theirs can run one */
-	readonly botsHref: string
 	readonly channels: ReadonlyArray<{ readonly id: string; readonly name: string }>
-	/** the bot it runs as already, named: one of someone else's may stay, for them to turn on */
-	readonly heldBot?: { readonly id: string; readonly name: string } | undefined
-	/** the person's bots are not read yet: none is said to be unable to run one until they are */
-	readonly readingBots?: boolean
 	readonly edit: (edit: FormEdit) => M
 }
 
@@ -1295,6 +1289,12 @@ const link = <M>(
 					icon: "+",
 					size: "sm",
 					emphasis: "outline",
+					...(options_.nodes !== null && options_.nodes >= NODES_MOST
+						? {
+								disabled: true,
+								title: `It comes to ${options_.nodes} steps with the ones Kira adds, and the agent service takes at most ${NODES_MOST}.`,
+							}
+						: {}),
 					entries: stepEntries(last),
 					// by what a step does, across every app: the list is long, and walked app by app
 					search: {
@@ -1608,37 +1608,11 @@ const pathPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M,
 /** The fields of each run: who it acts as, what it may spend, and how it tells and paces itself. */
 export const RunsPart = <M>(h: Html.H<M>, options_: RunsOptions<M>): View.Content<M> => {
 	const { form } = options_
-	const set = (field: "bot" | "budget" | "errorLimit", value: string) =>
+	const set = (field: "budget" | "errorLimit", value: string) =>
 		options_.edit({ _tag: "Set", field, value })
-	// only what can run one now is offered. The one a draft already names stays listed, saying so,
-	// when it no longer can: a select that showed another would lie about what is saved
-	const usable = options_.bots.filter((bot) => bot.runs)
-	const named = options_.bots.find((bot) => bot.id === form.bot)
-	const held =
-		form.bot === ""
-			? usable.length === 0
-				? [["", "No bot can run it"] as const]
-				: [["", "Pick a bot"] as const]
-			: named === undefined
-				? // named in words, never by its id: an id says nothing to a person
-					[
-						[
-							form.bot,
-							options_.heldBot?.id === form.bot ? options_.heldBot.name : "A bot that isn't yours",
-						] as const,
-					]
-				: named.runs
-					? []
-					: [[form.bot, `${named.name} (can't run it now)`] as const]
 	return h.fieldset.attrs(sx(styles.part)).children(
 		h.legend.attrs(sx(styles.legend)).children("Each run"),
 		h.div.attrs(sx(styles.runs)).children(
-			h.label.attrs(sx(kit.label, styles.cell)).children(
-				"Runs as",
-				Select(h)
-					.on("change", ({ value }) => set("bot", value))
-					.children(options(h, held, form.bot), runsAsOptions(h, usable, form.bot)),
-			),
 			h.label.attrs(sx(kit.label, styles.cell)).children(
 				"Spends at most, in dollars",
 				Input(h)
@@ -1664,17 +1638,6 @@ export const RunsPart = <M>(h: Html.H<M>, options_: RunsOptions<M>): View.Conten
 				set: (field, value) => options_.edit({ _tag: "Set", field, value }),
 			}),
 		),
-		// said before the save: a draft with no bot that can run it could never be tried
-		usable.length === 0 &&
-			(options_.readingBots === true
-				? h.p.attrs({ role: "status", ...sx(styles.note) }).children("Loading your bots…")
-				: h.p
-						.attrs({ role: "status", ...sx(styles.note) })
-						.children(
-							"None of your bots can run an automation now: each is paused, signed out, still being made, or may only read. ",
-							h.a.attrs({ href: options_.botsHref }).children("Make or resume one under Bots"),
-							", then pick it here.",
-						)),
 		form.budget.trim() !== "" &&
 			Number(form.budget.replace(/^\$/u, "")) === 0 &&
 			h.p
