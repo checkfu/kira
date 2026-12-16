@@ -822,7 +822,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					fileWriting: fileGate.writing,
 					fileArrived: fileGate.arrived,
 					admitMachine: (machine: string, owner: string, name: string) =>
-						Effect.map(Clock.currentTimeMillis, (at) => gate.admit(machine, owner, name, at)),
+						Effect.map(Clock.currentTimeMillis, (at) =>
+							gate.admit(machine, owner, name, at)
+								? ("admitted" as const)
+								: gate.unclaimed()
+									? ("unclaimed" as const)
+									: ("ended" as const),
+						),
 					/** A machine's line came up: a reading, so a beat, and open pages are told. */
 					lineOpened: () => Effect.andThen(Effect.sync(board.beat), tell),
 					// A page says only where it is; anything else is dropped unread.

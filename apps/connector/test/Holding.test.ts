@@ -11,7 +11,7 @@ import * as TestClock from "effect/testing/TestClock"
 import { execFileSync } from "node:child_process"
 import { connectCore, CoreError } from "../src/Core.ts"
 import type { Core } from "../src/Core.ts"
-import { holding, REDIAL, SignedOut } from "../src/Holding.ts"
+import { holding, REDIAL, refusedFirst, SignedOut } from "../src/Holding.ts"
 import { installed, ownCore } from "./ownCore.ts"
 
 // What ends one try and what ends them all.
@@ -21,6 +21,30 @@ afterAll(stopCore)
 
 const again = Schedule.spaced("10 millis")
 const silent = () => Effect.void
+
+describe("what Kira's first answer to a try says of it", () => {
+	const said = (status: number | undefined) => ({
+		_tag: "KiraError" as const,
+		message: "Kira answered 403: Sign in to Kira once to claim this workspace, then connect again.",
+		...(status === undefined ? {} : { status }),
+	})
+
+	it("ends all tries for a sign-in that is over, and only for that", () => {
+		assert.instanceOf(refusedFirst(said(401), "Signed out"), SignedOut)
+		assert.strictEqual(refusedFirst(said(401), "Signed out")?.message, "Signed out")
+	})
+
+	it("says why a try was refused for a reason that may pass, and tries again, like a workspace not yet claimed", () => {
+		const refused = refusedFirst(said(403), "Signed out")
+		assert.notStrictEqual(refused?._tag, "SignedOut")
+		assert.include(refused?.message ?? "", "claim this workspace")
+	})
+
+	it("lets the try go on for an answer that was not heard or says nothing of it", () => {
+		assert.isUndefined(refusedFirst(said(undefined), "Signed out"))
+		assert.isUndefined(refusedFirst(said(500), "Signed out"))
+	})
+})
 
 describe("holding the line", () => {
 	it.live(
