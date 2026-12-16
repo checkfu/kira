@@ -44,7 +44,6 @@ import type { BotChat, BotChatField, HostedBot } from "./HostedBots.ts"
 import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
 import { makeBuiltInRules } from "./BuiltInRules.ts"
 import { makeHookEvents } from "./HookEvents.ts"
-import { makePullComments } from "./PullComments.ts"
 import { makePullRequests } from "./PullRequests.ts"
 import { makeStaleRules } from "./StaleRules.ts"
 import { makeSlas } from "./Slas.ts"
@@ -1139,15 +1138,8 @@ export const makeBoard = (
 		ruleDoes: rules.does,
 		beat: () => records.beat(),
 		happened: (it) => hear(() => happenedBoth(it)),
-		checked: (change, at) => pullComments.checked(change, at),
 	})
 	const hookEvents = makeHookEvents(sql)
-	const pullComments = makePullComments(sql, {
-		sessionOf: code.get,
-		projectOf: (id) => projects.get(id),
-		checksOf: pullRequests.checksOf,
-		beat: () => records.beat(),
-	})
 	const imports = makeImports(sql)
 	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
 	const setPrefix = (to: string) => {
@@ -1393,7 +1385,6 @@ export const makeBoard = (
 		milestones,
 		codeComments,
 		hookEvents,
-		pullComments,
 		codeWaiting: {
 			...codeWaiting,
 			/** Sent, taken back or let go by hand: what a bot's limit left waiting may be dealt with. */

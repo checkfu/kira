@@ -56,7 +56,6 @@ import { SessionShown, SessionWork } from "./MachineWords.ts"
 import { MessageFound } from "./Messages.ts"
 import { Milestone, MilestoneField, MilestoneListed, NewMilestone } from "./Milestones.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
-import { PullCommentsRead } from "./PullComments.ts"
 import { PullRequest, SessionPull } from "./PullRequests.ts"
 import { Refused } from "./Refused.ts"
 import { Repeating } from "./Repeats.ts"
@@ -273,16 +272,6 @@ export class SessionPulls extends Rpc.make("SessionPulls", {
 export class CodeNotes extends Rpc.make("CodeNotes", {
 	payload: { session: Id },
 	success: NotesOnCode,
-	error: Refused,
-}) {}
-
-/**
- * What people and bots wrote on a session's pull requests at the code host, oldest first, and
- * whether Kira sent the session all it may by itself today. Every word is from outside.
- */
-export class CodePullComments extends Rpc.make("CodePullComments", {
-	payload: { session: Id },
-	success: PullCommentsRead,
 	error: Refused,
 }) {}
 
@@ -780,7 +769,6 @@ export const WorkCalls = RpcGroup.make(
 	MilestoneCreate,
 	MilestoneEdit,
 	CodeNotes,
-	CodePullComments,
 	CodeCommentAdd,
 	CodeCommentEdit,
 	CodeViewed,
