@@ -97,9 +97,9 @@ describe("a whiteboard's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	// the header's buttons stand as close as a design's: nothing waits between File and Comments,
-	// and the saving sign, empty at rest, is first in the row, where its words grow away from them
-	it("keeps File and Comments side by side, the saving sign before them", async () => {
+	// the header's buttons stand as close as a design's: nothing waits between Share, File and
+	// Comments, and the saving sign, empty at rest, is first in the row, where its words grow away
+	it("keeps Share, File and Comments side by side, the saving sign before them", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
@@ -113,7 +113,7 @@ describe("a whiteboard's page", () => {
 				(row?.children ?? [])
 					.filter((each) => each.attrs?.["hidden"] === undefined)
 					.map((each) => (each.attrs?.["role"] === "status" ? "status" : Locator.textOf(each))),
-				["status", "File", "Comments"],
+				["status", "Share", "File", "Comments"],
 			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

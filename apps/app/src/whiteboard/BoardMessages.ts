@@ -201,7 +201,7 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	/** the board refused a step of this person's: the canvas shows the board's scene */
 	Refused: {},
 	/** a shape was asked for from outside: it is picked */
-	Shown: { id: Schema.String },
+	Shown: { ids: Schema.Array(Schema.String) },
 })
 
 export const BoardEvents = UiSchema.TaggedEnum({
@@ -220,8 +220,8 @@ export const BoardEvents = UiSchema.TaggedEnum({
 	Noted: { ok: Schema.Boolean, title: Schema.String },
 	/** the shapes picked changed */
 	Selected: { ids: Schema.Array(Schema.String) },
-	/** the address that opens the board at this shape was asked for */
-	AskedShapeLink: { shape: Schema.String },
+	/** the address that opens the board at the shapes picked was asked for: the board's own with none */
+	AskedLink: { shapes: Schema.Array(Schema.String) },
 	/** a comment's pin was pressed */
 	OpenedPin: { id: Schema.String },
 	/** one step of this person's, as the changes that make it on the board */

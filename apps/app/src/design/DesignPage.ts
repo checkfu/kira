@@ -112,8 +112,9 @@ import {
 import type { ExportFile } from "../kira/DesignExport.ts"
 import { CopyText, linkCopied } from "../Clipboard.ts"
 import { designHref } from "../routes.ts"
-import { LINK_OF, ShareMenu } from "./ShareMenu.ts"
-import type { LinkTo } from "./ShareMenu.ts"
+import { ShareMenu } from "../ShareMenu.ts"
+import { designLinks, LINK_OF, linkToOf } from "./LinkTo.ts"
+import type { LinkTo } from "./LinkTo.ts"
 import { CopyHtml } from "./CopyHtml.ts"
 import { closeToast, showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
@@ -4153,7 +4154,10 @@ const DesignPageMade = Html.component({
 			},
 			// the empty page's own offer: a frame at once, in the middle of what is shown
 			ClickedAddFirst: () => addLayer("frame", undefined, { mode: Mode.Idle() }),
-			ClickedShareLink: ({ of }) => copyLinkTo(of),
+			ClickedShareLink: ({ value }) => {
+				const of = linkToOf(value)
+				return of === undefined ? $.model : copyLinkTo(of)
+			},
 			ClickedCopyLink: () =>
 				$.run(
 					CopyText.make({
@@ -5230,8 +5234,8 @@ const DesignPageMade = Html.component({
 						!locked &&
 						ShareMenu(h, {
 							key: `share:${file.id}`,
-							props: { layerOff: selected === undefined },
-							onEmit: (event) => DesignPageMessage.ClickedShareLink({ of: event.of }),
+							props: { rows: designLinks(selected !== undefined) },
+							onEmit: (event) => DesignPageMessage.ClickedShareLink({ value: event.value }),
 						}),
 					file !== undefined &&
 						!locked &&

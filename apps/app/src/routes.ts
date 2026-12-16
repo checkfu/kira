@@ -150,7 +150,7 @@ export const AppRoute = Route.union(
 			search: { page: Schema.optional(Schema.String), layer: Schema.optional(Schema.String) },
 		}),
 		Whiteboards: Route.make("/whiteboards"),
-		// shape: one shape on the board, picked and brought into view as it opens
+		// shape: the shapes on the board to pick, their ids joined by commas; the first is brought into view as it opens
 		Whiteboard: Route.make("/whiteboard/:id", {
 			params: { id: Schema.String },
 			search: { shape: Schema.optional(Schema.String) },
@@ -330,8 +330,12 @@ export const designHref = (
 
 export const whiteboardsHref = () => AppRoute.Whiteboards.href()
 
-export const whiteboardHref = (id: string, shape?: string) =>
-	AppRoute.Whiteboard.href({ params: { id }, search: shape === undefined ? {} : { shape } })
+/** A whiteboard's address, naming the shapes to pick as it opens: none for the board itself. */
+export const whiteboardHref = (id: string, shapes: ReadonlyArray<string> = []) =>
+	AppRoute.Whiteboard.href({
+		params: { id },
+		search: shapes.length === 0 ? {} : { shape: shapes.join(",") },
+	})
 
 export const codeHref = () => AppRoute.Code.href()
 
