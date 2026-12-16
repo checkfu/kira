@@ -37,31 +37,33 @@ const markBack = () => {
 	leaving = false
 }
 
+/** Hears the page going until the returned function is called, and tells `emit` each time. */
+const listenForLeaving = (emit: () => void): (() => void) => {
+	const goes = () => {
+		markLeaving()
+		emit()
+	}
+	const asked = () => {
+		goes()
+		// a prompt answered with "stay" leaves the page where it was
+		setTimeout(markBack, STAY_AFTER)
+	}
+	globalThis.addEventListener?.("pagehide", goes)
+	globalThis.addEventListener?.("beforeunload", asked)
+	globalThis.addEventListener?.("pageshow", markBack)
+	return () => {
+		globalThis.removeEventListener?.("pagehide", goes)
+		globalThis.removeEventListener?.("beforeunload", asked)
+		globalThis.removeEventListener?.("pageshow", markBack)
+	}
+}
+
 /** Sends `message` when the page says it is going, and marks it as leaving while it is. */
 export const whenLeaving = <Msg>(name: string, message: Msg): Subscription.Subscription<Msg> =>
 	Subscription.make(name, "page", () =>
 		Stream.callback<Msg>((queue) =>
 			Effect.acquireRelease(
-				Effect.sync(() => {
-					const goes = () => {
-						markLeaving()
-						Queue.offerUnsafe(queue, message)
-					}
-					const asked = () => {
-						goes()
-						// a prompt answered with "stay" leaves the page where it was
-						setTimeout(markBack, STAY_AFTER)
-					}
-					const back = markBack
-					globalThis.addEventListener?.("pagehide", goes)
-					globalThis.addEventListener?.("beforeunload", asked)
-					globalThis.addEventListener?.("pageshow", back)
-					return () => {
-						globalThis.removeEventListener?.("pagehide", goes)
-						globalThis.removeEventListener?.("beforeunload", asked)
-						globalThis.removeEventListener?.("pageshow", back)
-					}
-				}),
+				Effect.sync(() => listenForLeaving(() => Queue.offerUnsafe(queue, message))),
 				(stop) => Effect.sync(stop),
 			),
 		),
