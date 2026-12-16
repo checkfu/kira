@@ -9,7 +9,7 @@ import {
 	offeredIn,
 } from "./Naming.ts"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import { Command, Component, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
@@ -20,15 +20,17 @@ import {
 	Docs,
 	EditIssue,
 	EditProject,
+	failureText,
 	FilesOf,
 	GetMe,
 	Issues,
 	People,
 	peopleOf,
 	Projects,
-	settledAs,
 } from "./Kira.ts"
+import type { Failure } from "./kira/Client.ts"
 import { ReadMarkdown } from "./ReadMarkdown.ts"
+import { KeepDraft, keptDraftLayer, ReadDraft } from "./ui/uicontext/components/KeptDraft.ts"
 import { record } from "./RecordPage.ts"
 import {
 	leavePrompt,
@@ -111,8 +113,18 @@ const DescriptionMessage = UiSchema.TaggedEnum({
 	/** the words kept changed under what was typed: the reader's go in their place, or are let go */
 	KeptMine: {},
 	TookTheirs: {},
-	/** the board's answer to what was sent: null when it was kept, else why not */
-	Settled: { reason: Schema.NullOr(Schema.String) },
+	/**
+	 * the board's answer to what was sent: null when it was kept, else why not. `again` says the
+	 * write may be tried again as it is: its answer was lost on the way (it may or may not have
+	 * been kept), or the board held other words than the write was made over.
+	 */
+	Settled: { reason: Schema.NullOr(Schema.String), again: Schema.Boolean },
+	/** a refused write that may be tried again waited long enough: it goes again, over what the board holds */
+	AgainDue: {},
+	/** the person is known: the words kept for this record, if any, are read */
+	KeyKnown: {},
+	/** words kept in this tab from before a reload, that the board never took */
+	Recalled: { text: Schema.String },
 	ClickedRetry: {},
 	/** "Saved" has been said long enough */
 	SavedFaded: {},
@@ -172,6 +184,8 @@ const Save = Schema.Union([
 		typed: Schema.String,
 		from: Schema.String,
 		reason: Schema.String,
+		/** the write may be tried again as it is: it goes by itself, a little later */
+		again: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 ])
 type Save = typeof Save.Type
@@ -198,8 +212,12 @@ const heldOf = (save: Save): string | null => {
  * Someone else changed the description while this reader was typing in it: what they typed was
  * typed over words that are no longer the ones kept. Writing it would replace the other's whole.
  */
-export const metOthers = (save: Save, kept: string): boolean =>
-	(save._tag === "Dirty" || save._tag === "Failed") && save.from !== kept && save.typed !== kept
+export const metOthers = (save: Save, kept: string, mine: ReadonlyArray<string> = []): boolean =>
+	(save._tag === "Dirty" || save._tag === "Failed") &&
+	save.from !== kept &&
+	save.typed !== kept &&
+	// words this page wrote itself, whose answer was lost, are not another's
+	!mine.includes(kept)
 
 /** Said while the reader's words and someone else's newer ones are both there. */
 export const DESCRIPTION_MET =
@@ -238,8 +256,28 @@ const markKeys = HtmlKeyboard.shortcuts(
 )
 
 /** The write of a record's description, from the one the reader saw to what they typed. */
+/** What is said of words kept in this tab that the board never took. */
+const NEVER_KEPT = "These words were not saved before this page was closed."
+
+/** The words kept in this tab under `key`, as a message. */
+const recall = (key: string) =>
+	ReadDraft.make({ key }).pipe(Command.map((text) => DescriptionMessage.Recalled({ text })))
+
+/** How long a write that may be tried again waits, and how many times it is tried by itself. */
+const RETRY_AFTER = 2000
+const RETRIES_MOST = 8
+
 const write = (home: DescribedRecord, was: string, to: string) => {
-	const settled = settledAs((reason) => DescriptionMessage.Settled({ reason }))
+	const settled = Command.match({
+		onSuccess: () => DescriptionMessage.Settled({ reason: null, again: false }),
+		onFailure: (failure: typeof Failure.Type) =>
+			DescriptionMessage.Settled({
+				reason: failureText(failure),
+				// a board that could not be reached may have kept it; one that held other words than
+				// the write was made over may be holding this page's own earlier words
+				again: failure._tag !== "Refused" || failure.tag === "Changed",
+			}),
+	})
 	return home._tag === "Issue"
 		? EditIssue.make({ id: home.id, number: home.number, field: "description", was, to }).pipe(
 				settled,
@@ -255,7 +293,7 @@ const write = (home: DescribedRecord, was: string, to: string) => {
  * that fails leaves the words in the field, with why and Retry. A picture pasted or dropped while
  * editing is stored with the record's files and named in the text at the caret.
  */
-export const DescriptionOn = Html.component({
+const DescriptionShown = Html.component({
 	name: "DescriptionOn",
 	props: Schema.Struct({
 		home: DescribedRecord,
@@ -269,6 +307,8 @@ export const DescriptionOn = Html.component({
 		starts: Schema.optional(Schema.Int),
 		/** the record is archived: its description is drawn, and nothing starts editing it or adds to it */
 		readOnly: Schema.optional(Schema.Boolean),
+		/** where words the board refused are kept in this tab, for a reload (see Drafts.ts); none until the person is known */
+		draftKey: Schema.optional(Schema.String),
 	}),
 	// a page kept in the browser's history by an earlier build has none of these: read, nothing typed
 	model: Schema.Struct({
@@ -279,6 +319,10 @@ export const DescriptionOn = Html.component({
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),
 		),
 		menu: NameMenu.pipe(Schema.withDecodingDefaultKey(Effect.succeed(OFFERED_FIRST))),
+		/** the words this page has sent since it was last clean: the board holding one is this page's own doing */
+		mine: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		/** how many times a refused write has been tried again by itself since one was kept */
+		retries: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	}),
 	message: DescriptionMessage,
 	queries: {
@@ -307,12 +351,26 @@ export const DescriptionOn = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ field: READING, save: CLEAN, leaving: null, menu: OFFERED_FIRST }),
+	init: ($) => {
+		const first = {
+			field: READING,
+			save: CLEAN,
+			leaving: null,
+			menu: OFFERED_FIRST,
+			mine: [],
+			retries: 0,
+		} as const
+		return $.props.draftKey === undefined ? first : $.set(first).run(recall($.props.draftKey))
+	},
 	onPropsChange: (props, previous) =>
-		(props.starts ?? 0) !== (previous.starts ?? 0) ? DescriptionMessage.Started() : undefined,
+		(props.starts ?? 0) !== (previous.starts ?? 0)
+			? DescriptionMessage.Started()
+			: props.draftKey !== previous.draftKey && props.draftKey !== undefined
+				? DescriptionMessage.KeyKnown()
+				: undefined,
 	subscriptions: ($) => {
 		const save = $.model.save
-		const waiting = !metOthers(save, $.props.text)
+		const waiting = !metOthers(save, $.props.text, $.model.mine)
 		// words typed over a write on its way: they go on their own clock, not when it is answered
 		const behind =
 			save._tag === "Saving" && save.typed !== null && save.typed !== save.sent ? save.typed : null
@@ -335,6 +393,16 @@ export const DescriptionOn = Html.component({
 				saveAtMost("description-save-at-most", SAVE_AT_MOST, () => DescriptionMessage.SaveDue()),
 			// and at once when the reader looks away or closes the page
 			save._tag === "Dirty" && waiting && whenHidden(DescriptionMessage.SaveDue()),
+			// a write that may be tried again goes by itself, over what the board holds by then
+			save._tag === "Failed" &&
+				save.again &&
+				waiting &&
+				$.model.retries < RETRIES_MOST &&
+				Subscription.make(`description-again:${$.model.retries}`, "", () =>
+					Stream.fromEffect(Effect.sleep(`${RETRY_AFTER} millis`)).pipe(
+						Stream.map(() => DescriptionMessage.AgainDue()),
+					),
+				),
 			// a move to another page waits until the words are kept
 			(save._tag === "Dirty" || save._tag === "Saving") &&
 				Router.blocked(`description:${$.props.home.id}`, (attempt) =>
@@ -354,6 +422,9 @@ export const DescriptionOn = Html.component({
 				: $.evolve({ leaving: null }).run(
 						Router.Retry.make({ attempt: leaving }).pipe(Command.asNoop),
 					)
+		/** Keeps these words in this tab for a reload, or lets them go (none): nothing before the person is known. */
+		const keeping = (text: string) =>
+			$.props.draftKey === undefined ? [] : [KeepDraft.make({ key: $.props.draftKey, text })]
 		/**
 		 * Sends what the reader holds, typed or refused; `leaving` is a move that waits on it. One
 		 * write at a time: words typed while one is on its way go after it. Nothing held, or the
@@ -369,6 +440,7 @@ export const DescriptionOn = Html.component({
 				: $.evolve({
 						save: { _tag: "Saving", sent: change, from: held.from, typed: null, waiting: 1 },
 						leaving,
+						mine: [...$.model.mine, change],
 					}).run(write($.props.home, $.props.text, change))
 		}
 		/**
@@ -389,6 +461,7 @@ export const DescriptionOn = Html.component({
 				: stay
 						.evolve({
 							save: { ...save, sent: change, typed: null, waiting: save.waiting + 1 },
+							mine: [...$.model.mine, change],
 						})
 						.run(write($.props.home, save.sent, change))
 		}
@@ -423,14 +496,20 @@ export const DescriptionOn = Html.component({
 				return $.evolve({ field, save: { ...save, typed } })
 			}
 			const from = save._tag === "Dirty" || save._tag === "Failed" ? save.from : $.props.text
-			return $.evolve({
+			const next = $.evolve({
 				field,
 				save: typed === $.props.text ? CLEAN : { _tag: "Dirty", typed, from },
 			})
+			// words that were refused are kept in this tab as they change, until they are kept by the board
+			return save._tag === "Failed"
+				? next.run(...keeping(typed === $.props.text ? "" : typed))
+				: next
 		}
 		/** Typing paused, the field was left, or the page hidden: words typed go, unless they met another's. */
 		const flush = () =>
-			$.model.save._tag === "Dirty" && !metOthers($.model.save, $.props.text) ? send() : pipeline()
+			$.model.save._tag === "Dirty" && !metOthers($.model.save, $.props.text, $.model.mine)
+				? send()
+				: pipeline()
 		// an archived record's description takes no edit: nothing opens it, types in it or adds to it
 		if ($.props.readOnly === true && EDITS.has(message._tag)) {
 			return $.evolve({})
@@ -493,28 +572,55 @@ export const DescriptionOn = Html.component({
 				if (tidy === held || tidy === null) {
 					return flush().evolve({ field: READING })
 				}
-				return save._tag === "Dirty" && !metOthers(save, $.props.text)
+				return save._tag === "Dirty" && !metOthers(save, $.props.text, $.model.mine)
 					? sendHeld({ typed: tidy, from: save.from }, $.model.leaving).evolve({ field: READING })
 					: typedTo(tidy, null).evolve({ field: READING })
 			},
 			SaveDue: () => flush(),
 			// words that met another's hold the move until the reader chooses
 			Leaving: ({ attempt }) =>
-				metOthers($.model.save, $.props.text) ? $.evolve({ leaving: attempt }) : send(attempt),
+				metOthers($.model.save, $.props.text, $.model.mine)
+					? $.evolve({ leaving: attempt })
+					: send(attempt),
 			KeptMine: () => send(),
 			ClickedRetry: () => send(),
-			TookTheirs: () => goOn($.model.leaving).evolve({ save: CLEAN, field: READING }),
-			Settled: ({ reason }) => {
+			TookTheirs: () =>
+				goOn($.model.leaving)
+					.evolve({ save: CLEAN, field: READING })
+					.run(...keeping("")),
+			KeyKnown: () =>
+				$.props.draftKey === undefined ? $.evolve({}) : $.evolve({}).run(recall($.props.draftKey)),
+			// only into a field nothing was typed in, and only words that differ from the description kept
+			Recalled: ({ text }) =>
+				$.model.save._tag !== "Clean" || text === "" || text === $.props.text
+					? $.evolve({})
+					: $.evolve({
+							save: {
+								_tag: "Failed",
+								typed: text,
+								from: $.props.text,
+								reason: NEVER_KEPT,
+								again: false,
+							},
+						}),
+			Settled: ({ reason, again }) => {
 				const save = $.model.save
 				if (save._tag !== "Saving") {
 					return $.evolve({})
 				}
-				// not kept: the words stay, with why, and the move waits no more
+				// not kept: the words stay, with why, and the move waits no more. A write that may be tried
+				// again is, a little later, over what the board holds by then
 				if (reason !== null) {
 					return $.evolve({
-						save: { _tag: "Failed", typed: save.typed ?? save.sent, from: save.from, reason },
+						save: {
+							_tag: "Failed",
+							typed: save.typed ?? save.sent,
+							from: save.from,
+							reason,
+							again,
+						},
 						leaving: null,
-					})
+					}).run(...keeping(save.typed ?? save.sent))
 				}
 				// others are still on their way: this is one of them answered
 				if (save.waiting > 1) {
@@ -522,11 +628,22 @@ export const DescriptionOn = Html.component({
 				}
 				// kept, with more typed meanwhile: that goes now, over what was just kept
 				if (save.typed !== null && save.typed !== save.sent) {
-					return sendHeld({ typed: save.typed, from: save.sent }, $.model.leaving)
+					return sendHeld({ typed: save.typed, from: save.sent }, $.model.leaving).evolve({
+						retries: 0,
+					})
 				}
-				return goOn($.model.leaving).evolve({ save: { _tag: "Saved" } })
+				return goOn($.model.leaving)
+					.evolve({ save: { _tag: "Saved" }, retries: 0 })
+					.run(...keeping(""))
 			},
-			SavedFaded: () => ($.model.save._tag === "Saved" ? $.evolve({ save: CLEAN }) : $.evolve({})),
+			AgainDue: () => {
+				const save = $.model.save
+				return save._tag === "Failed" && save.again && !metOthers(save, $.props.text, $.model.mine)
+					? sendHeld(save, $.model.leaving).evolve({ retries: $.model.retries + 1 })
+					: $.evolve({})
+			},
+			SavedFaded: () =>
+				$.model.save._tag === "Saved" ? $.evolve({ save: CLEAN, mine: [] }) : $.evolve({}),
 			// pictures pasted while editing are named at the caret at once, as lines that say they
 			// are uploading
 			Adding: ({ request, pictures }) => {
@@ -558,7 +675,7 @@ export const DescriptionOn = Html.component({
 	view: (h, model) => {
 		const save = model.save
 		const shown = heldOf(save) ?? h.props.text
-		const met = metOthers(save, h.props.text)
+		const met = metOthers(save, h.props.text, model.mine)
 		const files = Option.getOrElse(
 			AsyncResult.value(h.queries.files),
 			(): ReadonlyArray<File> => [],
@@ -748,3 +865,5 @@ export const DescriptionOn = Html.component({
 		)
 	},
 })
+
+export const DescriptionOn = DescriptionShown.pipe(Component.provide(keptDraftLayer))
