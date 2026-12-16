@@ -26,6 +26,8 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	Sent: {
 		text: Schema.String,
 		request: Schema.String,
+		/** the message's own name, the same for every send of the same words after one that got no answer */
+		id: Schema.optional(Schema.String),
 		files: Schema.Array(Schema.String),
 		/** the composer's mode: "agent" also tells the session the reply is under */
 		mode: Schema.NullOr(Schema.String),

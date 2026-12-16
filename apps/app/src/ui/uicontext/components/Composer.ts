@@ -133,6 +133,11 @@ export const ComposerEvents = UiSchema.TaggedEnum({
 		mode: Schema.NullOr(Schema.String),
 		queued: Schema.Boolean,
 		request: Schema.optional(Schema.String),
+		/**
+		 * Names the message, not the attempt: the same through every send of the same words after one
+		 * that did not get an answer, so the app can make them one message. A `request` is each send's.
+		 */
+		id: Schema.optional(Schema.String),
 		/** who the message mentions by "@Name", from `mentionables` */
 		mentions: Schema.optional(Schema.Array(Actor)),
 		/** the attached files, by the ids `Attached.added` gave their `File`s */
@@ -625,6 +630,8 @@ const Send = Schema.Union([
 		files: Schema.Array(ComposerFile),
 		// a page kept by an earlier build has none queued
 		queued: Schema.Array(Queued).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		/** the message's own name (see `Sent.id`); a page kept by an earlier build has none: its request */
+		id: Schema.optional(Schema.String),
 	}),
 	Schema.TaggedStruct("PutBack", { why: Schema.String }),
 	Schema.TaggedStruct("Offered", {
@@ -666,6 +673,17 @@ const ComposerModel = Schema.Struct({
 			sequence: Schema.Number,
 			// a page kept by an earlier build has none: nothing is on its way
 			send: Send.pipe(Schema.withDecodingDefaultKey(Effect.succeed(IDLE))),
+			/**
+			 * The latest send that got no answer it could take as taken, alone: its message's name, words
+			 * and files. The same words and files sent again are that message, not a second one.
+			 */
+			again: Schema.optional(
+				Schema.Struct({
+					id: Schema.String,
+					words: Schema.String,
+					files: Schema.Array(Schema.String),
+				}),
+			),
 		}),
 	),
 })
@@ -904,6 +922,14 @@ const dispatched = (
 	busy: boolean,
 ) => {
 	const request = `${submission.nonce}.${submission.sequence}`
+	// the same words and files as the last send that got no answer: that message, named as it was
+	const again = submission.again
+	const id =
+		again !== undefined &&
+		again.words === message.words.trim() &&
+		again.files.join() === message.files.map((file) => file.id).join()
+			? again.id
+			: request
 	return {
 		submission: {
 			...submission,
@@ -914,9 +940,10 @@ const dispatched = (
 				words: message.words,
 				files: message.files,
 				queued,
+				id,
 			},
 		},
-		sent: { ...sentOf(message, busy), request },
+		sent: { ...sentOf(message, busy), request, id },
 	}
 }
 
@@ -1607,18 +1634,33 @@ const ComposerShown = Html.component({
 			if (why === null) {
 				const [first, ...rest] = sent.queued
 				if (first === undefined) {
-					return $.evolve({ submission: { ...submission, send: IDLE } })
+					return $.evolve({ submission: { ...submission, send: IDLE, again: undefined } })
 				}
-				const go = dispatched(submission, first, rest, $.props.busy === true)
+				const go = dispatched(
+					{ ...submission, again: undefined },
+					first,
+					rest,
+					$.props.busy === true,
+				)
 				return $.evolve({ submission: go.submission }).emit(ComposerEvents.Sent(go.sent))
 			}
 			// refused: it and all queued behind it, in order; back in the box if nothing was written
 			// since, else offered beside what was
 			const back = joined([sent, ...sent.queued])
+			// alone, the message may have been taken: its words sent again are the same message
+			const again =
+				sent.queued.length === 0
+					? {
+							id: sent.id ?? sent.request,
+							words: sent.words.trim(),
+							files: sent.files.map((file) => file.id),
+						}
+					: undefined
 			if (hasContent($.model)) {
 				return $.evolve({
 					submission: {
 						...submission,
+						again,
 						send: { _tag: "Offered", words: back.words, files: back.files, why },
 					},
 				})
@@ -1627,7 +1669,7 @@ const ComposerShown = Html.component({
 				draft: back.words,
 				caret: null,
 				files: back.files,
-				submission: { ...submission, send: { _tag: "PutBack", why } },
+				submission: { ...submission, again, send: { _tag: "PutBack", why } },
 			})
 				.emit(ComposerEvents.Drafted({ text: back.words }))
 				.run(...kept($.props, back.words))

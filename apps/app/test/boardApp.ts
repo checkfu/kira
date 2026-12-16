@@ -84,18 +84,31 @@ export type Held = Effect.Effect<void, Refused>
  * The actor header is what the gate adds to every call for the person signed in. With `held`, a
  * message posted (MessagePost) waits for it before the board takes it.
  */
-export const clientOver = (board: Board, held: Held | null = null) =>
+export const clientOver = (
+	board: Board,
+	held: Held | null = null,
+	/**
+	 * What a message posted answers with after the board has taken it: failing with a refusal, the
+	 * answer is lost on its way back, and the page is told the post failed though the board has it.
+	 */
+	lost: Held | null = null,
+) =>
 	Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
 		Layer.provide(
 			served(
 				Effect.sync(() => {
 					const answers = handlers(board, PLAIN_HEADERS)
-					return held === null
+					return held === null && lost === null
 						? answers
 						: {
 								...answers,
 								MessagePost: (...args: Parameters<typeof answers.MessagePost>) =>
-									Effect.andThen(held, answers.MessagePost(...args)),
+									Effect.tap(
+										held === null
+											? answers.MessagePost(...args)
+											: Effect.andThen(held, answers.MessagePost(...args)),
+										() => lost ?? Effect.void,
+									),
 							}
 				}),
 			),
@@ -203,18 +216,21 @@ export const appLayer = (
 	{
 		board = seeded(),
 		held = null,
+		lost = null,
 		heard = [],
 		history,
 	}: {
 		readonly board?: Board
 		readonly held?: Held | null
+		/** the answer to a message posted is lost after the board took it: see `clientOver` */
+		readonly lost?: Held | null
 		/** where the words sent to the agents' host are put */
 		readonly heard?: Array<string>
 		/** the browser's history, when a test reads what is written to it */
 		readonly history?: ReturnType<typeof Router.memoryHistory>
 	} = {},
 ) =>
-	servicesOver(clientOver(board, held)).pipe(
+	servicesOver(clientOver(board, held, lost)).pipe(
 		Layer.provide(Layer.succeed(FetchHttpClient.Fetch, serverOver(board, held, heard))),
 		Layer.provideMerge(FollowLink.layer),
 		Layer.provideMerge(BackOr.layer),
