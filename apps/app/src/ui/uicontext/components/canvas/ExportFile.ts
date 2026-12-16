@@ -18,7 +18,6 @@ const saveBlob = (blob: Blob, file: string) => {
 }
 
 export type ExportFormat = "png" | "jpeg" | "webp" | "svg" | "pdf"
-export const exportFormats: ReadonlyArray<ExportFormat> = ["png", "jpeg", "webp", "svg", "pdf"]
 /** The file extension a format saves with. */
 export const extensionOf = (format: ExportFormat) => (format === "jpeg" ? "jpg" : format)
 

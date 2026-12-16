@@ -1377,7 +1377,6 @@ export const scalePath = (path: VectorPath, kx: number, ky: number): VectorPath 
 		...(n.out && { out: { x: n.out.x * kx, y: n.out.y * ky } }),
 	})),
 })
-export const kindName = (kind: ShapeKind) => kindNames[kind]
 
 /** "Rectangle 4": the next free numbered name for a kind. */
 /** A text layer's name from what it says: its first line, cut short. */

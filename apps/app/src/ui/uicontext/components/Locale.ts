@@ -113,10 +113,6 @@ export const localeOf = ((from: object, own: string | undefined) =>
 export const timeZoneOf = ((from: object, own: string | undefined) =>
 	own ?? localeRead(from)?.timeZone) as Fallback
 
-/** The currency amounts show in: the piece's own, else the provider's. */
-export const currencyOf = ((from: object, own: string | undefined) =>
-	own ?? localeRead(from)?.currency) as Fallback
-
 const filled = new WeakMap<object, { readonly key: string; readonly props: object }>()
 
 /**

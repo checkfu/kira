@@ -57,12 +57,6 @@ export const ToastPost = /* @__PURE__ */ Schema.Struct({
 })
 export type ToastPost = typeof ToastPost.Type
 
-/** The next post after `post`, showing `toast`. */
-export const postToast = (post: ToastPost | null, toast: ToastInput): ToastPost => ({
-	n: (post?.n ?? 0) + 1,
-	toast,
-})
-
 /** The message that shows a toast: `$.send(ToastProvider, showToast({ ... }))`. */
 export const showToast = (input: ToastInput) => ({
 	_tag: "RequestedAdd" as const,

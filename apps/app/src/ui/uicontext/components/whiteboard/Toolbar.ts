@@ -45,9 +45,6 @@ export const extraTools: ReadonlyArray<BoardTool> = [
 	{ tool: "laser", label: "Laser", icon: "laser", key: "k" },
 ]
 
-/** The tool a digit picks. */
-export const toolForDigit = (digit: string) => boardTools.find((t) => t.digit === digit)?.tool
-
 /** On a phone: the tools that stay in the bar, the last giving its place to one picked from More. */
 const phoneTools: ReadonlyArray<CanvasTool> = ["select", "pen", "sticky", "rect", "arrow"]
 

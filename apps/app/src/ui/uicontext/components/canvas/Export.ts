@@ -497,17 +497,6 @@ export const exportBounds = (
 }
 
 /**
- * The top-level shapes a file's cover shows: all of them, but a stray one left far from the rest
- * (`mainCluster`), which would shrink the rest to a speck. Undefined when it would show all.
- */
-export const coverIds = (shapes: ReadonlyArray<Shape>): ReadonlyArray<string> | undefined => {
-	const index = indexScene(shapes)
-	const roots = (index.children.get(null) ?? []).filter((s) => !isHidden(index, s))
-	const kept = mainCluster(roots.map((s) => boundsOf(index, s)))
-	return kept.length === roots.length ? undefined : kept.map((i) => roots[i]!.id)
-}
-
-/**
  * The shapes as an SVG document. `ids` exports just those shapes (and what's inside them); left out,
  * the whole scene. Returns null for nothing to export.
  */
@@ -556,18 +545,3 @@ export const svgDataUrl = (svg: string) =>
 	`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 
 const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-
-/** `svg` as a base64 data URL: a file a phone's share sheet can send, to save or open elsewhere. */
-export const svgFileUrl = (svg: string) => {
-	const bytes = new TextEncoder().encode(svg)
-	let out = ""
-	for (let i = 0; i < bytes.length; i += 3) {
-		const n = (bytes[i]! << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0)
-		out +=
-			BASE64[n >> 18]! +
-			BASE64[(n >> 12) & 63]! +
-			(i + 1 < bytes.length ? BASE64[(n >> 6) & 63]! : "=") +
-			(i + 2 < bytes.length ? BASE64[n & 63]! : "=")
-	}
-	return `data:image/svg+xml;base64,${out}`
-}

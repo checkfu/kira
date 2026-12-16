@@ -4244,10 +4244,6 @@ export const framePresets = [
 	{ value: "slide", label: "Slide 16:9", w: 1920, h: 1080 },
 ] as const
 
-/** A size preset's name in the reader's language: "Phone", or "Telefon" under German labels. */
-export const framePresetLabel = (from: object, preset: (typeof framePresets)[number]) =>
-	t(from, `viewport.device.${preset.value}`)
-
 export {
 	CanvasMode,
 	CanvasPeer,

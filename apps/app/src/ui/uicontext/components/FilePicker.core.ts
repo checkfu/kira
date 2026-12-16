@@ -271,14 +271,6 @@ export interface SampleFile {
 	readonly height?: number
 }
 
-/** A sample file holding `bytes`, for `sampleFilePicker`: a zip, a document. */
-export const sampleBytesFile = (name: string, type: string, bytes: Uint8Array): SampleFile => ({
-	name,
-	type,
-	size: bytes.length,
-	uri: `data:${type};base64,${toBase64(bytes)}`,
-})
-
 /** A sample file holding `text`, for `sampleFilePicker`. */
 export const sampleTextFile = (name: string, type: string, text: string): SampleFile => ({
 	name,
@@ -456,26 +448,4 @@ const FilePickerDefinition = /* @__PURE__ */ Component.define({
 	events: FilePickerEvents,
 	reads: { locale: localeSource, theme: themeSource },
 	restore: false,
-})
-
-/**
- * A button that opens the picker and emits `Picked` with what the person chose. While the picker is
- * open the button waits; a failure says why under it until the next press. Cancelling does nothing.
- */
-export const FilePickerLogic = /* @__PURE__ */ FilePickerDefinition.logic({
-	init: () => ({ picking: false, failed: null }),
-	update: ($, message) =>
-		FilePickerMessage.match(message, {
-			PressedPick: () =>
-				$.model.picking || $.props.disabledReason !== undefined
-					? $.model
-					: $.evolve({ picking: true, failed: null }).run(pickCommand($.props)),
-			PickedFiles: ({ files }) =>
-				files.length === 0
-					? $.evolve({ picking: false })
-					: $.evolve({ picking: false }).emit(FilePickerEvents.Picked({ files })),
-			FailedPick: ({ reason, file }) =>
-				$.evolve({ picking: false, failed: file === undefined ? { reason } : { reason, file } }),
-			PressedDismiss: () => $.evolve({ failed: null }),
-		}),
 })

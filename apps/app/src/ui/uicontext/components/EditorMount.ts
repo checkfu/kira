@@ -1525,14 +1525,6 @@ export const stopsAtTable = (type: string, key: HeldKey | null, mod: boolean): b
 
 const unsent = new WeakMap<Element, () => ReadonlyArray<Block> | null>()
 
-/**
- * The blocks an editor holds that it reported and hasn't had back as `blocks` yet: typing its
- * component may never see when the page leaves first. Null when there's none, or the editor uses
- * `sync`. A page saving as the person leaves reads it from the element with `data-editor`.
- */
-export const unsentBlocks = (root: Element): ReadonlyArray<Block> | null =>
-	unsent.get(root)?.() ?? null
-
 /** How many blocks a long page draws before it shows, and then in each step until all are drawn. */
 const FIRST_BLOCKS = 150
 const MORE_BLOCKS = 1000
