@@ -316,6 +316,19 @@ const styles = stylex.create({
 		userSelect: "none",
 		overflow: "hidden",
 	},
+	// the same text again over the field, for the formatting bar to hang from the words selected: the
+	// words are invisible, the bar is not, and it takes presses though the words do not
+	overlay: {
+		...mirrorText,
+		gridRow: "1",
+		gridColumn: "1",
+		color: "transparent",
+		pointerEvents: "none",
+		userSelect: "none",
+		overflow: "visible",
+		zIndex: 1,
+	},
+	selectionAnchor: { position: "relative" },
 	chip: {
 		borderRadius: corner.tag,
 		backgroundColor: `color-mix(in srgb, ${color.info} 13%, transparent)`,
@@ -2111,17 +2124,38 @@ const ComposerShown = Html.component({
 						model.selectedTo !== null &&
 						model.selectedTo !== undefined &&
 						!blocked &&
-						h.div.key("format").children(
-							FormatBar(h, {
-								label: "Format",
-								onPress: (kind) =>
-									ComposerMessage.Formatted({
-										kind,
-										from: model.caret ?? 0,
-										to: model.selectedTo ?? 0,
-									}),
-							}),
-						),
+						h.div
+							.key("format")
+							.attrs(sx(styles.overlay))
+							.children(
+								h.span
+									.key("before")
+									.attrs({ "aria-hidden": "true", "data-format-before": "" })
+									.children(model.draft.slice(0, model.caret)),
+								// the bar is over the words it is for, where they are set in the text
+								h.span
+									.key("anchor")
+									.attrs({ "data-format-anchor": "", ...sx(styles.selectionAnchor) })
+									.children(
+										FormatBar(h, {
+											label: "Format",
+											onPress: (kind) =>
+												ComposerMessage.Formatted({
+													kind,
+													from: model.caret ?? 0,
+													to: model.selectedTo ?? 0,
+												}),
+										}),
+										h.span
+											.key("selected")
+											.attrs({ "aria-hidden": "true", "data-format-selected": "" })
+											.children(model.draft.slice(model.caret, model.selectedTo)),
+									),
+								h.span
+									.key("after")
+									.attrs({ "aria-hidden": "true" })
+									.children(model.draft.slice(model.selectedTo), "​"),
+							),
 					hasChips &&
 						h.div
 							.key("mirror")
