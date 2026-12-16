@@ -363,7 +363,7 @@ export const runsAs = (definition: string) =>
 const secretsOf = (definition: string) =>
 	`COALESCE((SELECT '|secrets:' || group_concat(kept.pair, ',') FROM (
 		SELECT secret.name || '=' || secret.credential AS pair FROM automation_secrets AS secret
-		WHERE secret.owner = (SELECT lower(owner) FROM bots WHERE id = json_extract(${definition}, '$.bot'))
+		WHERE secret.owner = lower(COALESCE(automations.turned_on_by, automations.created_by))
 			AND instr(${definition}, 'secrets.' || secret.name) > 0
 		ORDER BY secret.name) AS kept), '')`
 const LIVE =
@@ -371,8 +371,9 @@ const LIVE =
 /**
  * How Kira writes what it sends. Raise it when the same version would be written another way, and
  * every automation that is on is sent again. 2: an act step's headers got through the door.
+ * 3: an automation's secrets are its owner's, not its bot's owner's.
  */
-const WRITTEN = "|written:2"
+const WRITTEN = "|written:3"
 export const SENT = `(automations.live_digest || '|' || automations.policies || ${runsAs(LIVE)} || ${secretsOf(LIVE)} || '${WRITTEN}')`
 
 /** The pause as Workspace settings shows it. */

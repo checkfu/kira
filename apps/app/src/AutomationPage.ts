@@ -353,8 +353,7 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	PickedPolicy: { step: Schema.String, policy: Policy },
 	ClickedTurnOn: { backlog: Schema.NullOr(Backlog) },
 	/** it ran as someone else until now: yes to its acting and spending as the reader, on this bot */
-	ConfirmedTakeOver: { as: Schema.NullOr(Schema.String) },
-	PickedTakeOverBot: { bot: Schema.String },
+	ConfirmedTakeOver: {},
 	CanceledTakeOver: {},
 	/** turning it on came back: Run now, just shown, waits a moment before a press */
 	TurnedOn: { error: Schema.NullOr(Schema.String) },
@@ -640,11 +639,7 @@ export const AutomationPage = Html.component({
 		 * the bot picked for it (null for the first that can); null when nothing is asked
 		 */
 		taking: Schema.NullOr(
-			Schema.Struct({
-				backlog: Schema.NullOr(Backlog),
-				thenRun: Schema.Boolean,
-				bot: Schema.NullOr(Schema.String),
-			}),
+			Schema.Struct({ backlog: Schema.NullOr(Backlog), thenRun: Schema.Boolean }),
 		).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** Run now on one that is off: asked about, then turning it on to run it */
 		runAsk: RunAsk.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NOT_ASKING))),
@@ -820,18 +815,14 @@ export const AutomationPage = Html.component({
 			 * asked for by Run now, it is run once it is on.
 			 */
 			const me = Option.getOrUndefined(AsyncResult.value($.queries.me))?.email.toLowerCase()
-			const turnOn = (
-				backlog: Backlog | null,
-				thenRun: boolean,
-				yes?: { readonly as: string | null },
-			) => {
+			const turnOn = (backlog: Backlog | null, thenRun: boolean) => {
 				const latest = detail?.automation
 				// someone else's until now: what it means is asked first, once
-				if (yes === undefined && detail !== undefined && takingOf(detail, me) !== null) {
+				if (detail !== undefined && takingOf(detail, me) !== null && $.model.taking === null) {
 					return $.evolve({
 						picker: null,
 						runAsk: NOT_ASKING,
-						taking: { backlog, thenRun, bot: null },
+						taking: { backlog, thenRun },
 					})
 				}
 				const to = latest === undefined ? null : archivingTo($.model.turning, latest.id, true)
@@ -852,7 +843,6 @@ export const AutomationPage = Html.component({
 						digest: latest.latestDigest,
 						policies: $.model.picked,
 						...(backlog === null ? {} : { backlog }),
-						...(yes === undefined || yes.as === null ? {} : { as: yes.as }),
 					}).pipe(
 						finished((error) => AutomationPageMessage.TurnedOn({ error })),
 						// with the page read on, so Run now shows with its hold, never after it ran out
@@ -877,12 +867,10 @@ export const AutomationPage = Html.component({
 				PickedPolicy: ({ step, policy }) =>
 					$.evolve({ picked: { ...$.model.picked, [step]: policy } }),
 				ClickedTurnOn: ({ backlog }) => turnOn(backlog, false),
-				ConfirmedTakeOver: ({ as }) =>
+				ConfirmedTakeOver: () =>
 					$.model.taking === null
 						? $.model
-						: turnOn($.model.taking.backlog, $.model.taking.thenRun, { as }),
-				PickedTakeOverBot: ({ bot }) =>
-					$.model.taking === null ? $.model : $.evolve({ taking: { ...$.model.taking, bot } }),
+						: turnOn($.model.taking.backlog, $.model.taking.thenRun),
 				CanceledTakeOver: () => $.evolve({ taking: null }),
 				// on, and asked to run by Run now: its run is asked for at once, Run now held all the same
 				TurnedOn: ({ error }) =>
@@ -1393,10 +1381,8 @@ export const AutomationPage = Html.component({
 			// a draft, runs it, stops it or puts it away; turned on by someone else, it is theirs
 			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email.toLowerCase()
 			const mine = detail.runsAs !== null && me === detail.runsAs.toLowerCase()
-			// a version that is not on is tried by the person it would run as. A server from before says
-			// only who the automation runs as, which was the same person then
-			const draftIs = detail.draftRunsAs ?? detail.runsAs
-			const drafts = draftIs !== null && me === draftIs.toLowerCase()
+			// a draft runs as its owner, as the automation does
+			const drafts = mine
 			// archived, it is read: only Restore and Duplicate act on it
 			const writes = !detail.automation.archived
 			const takes = takingOf(detail, me)
@@ -1435,9 +1421,6 @@ export const AutomationPage = Html.component({
 				hosted,
 			)
 			const firstBot = firstRunsAs(choices)
-			const runnable = choices.filter((bot) => bot.runs)
-			// the bot it would run as once the reader turns it on: the one picked, else their first
-			const takingBot = model.taking?.bot ?? firstBot
 			const opened = opening(
 				latest === undefined ? STARTER(firstBot) : latest.definition,
 				latest?.number ?? 0,
@@ -2165,21 +2148,9 @@ export const AutomationPage = Html.component({
 						? [
 								RunsPart(h, {
 									form: written.form,
-									bots: choices,
-									botsHref: botsYoursHref(),
 									channels: openChannels(
 										Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
 									),
-									heldBot:
-										latest === undefined
-											? undefined
-											: {
-													id: latest.definition.bot,
-													name: runsAsWords(actors, latest.definition.bot),
-												},
-									readingBots:
-										AsyncResult.isInitial(h.queries.bots) ||
-										AsyncResult.isInitial(h.queries.hosted),
 									edit: (edit) => AutomationPageMessage.EditedForm({ edit }),
 								}),
 								h.div.attrs(sx(styles.actions)).children(
@@ -2357,15 +2328,6 @@ export const AutomationPage = Html.component({
 								.children(
 									`Runs as ${nameOf(actors, detail.runsAs)}, whoever runs it: it acts and spends as them. Turn it on yourself to make it yours.`,
 								),
-						// and, for that person, a draft someone else saved to run as themselves
-						mine &&
-							!drafts &&
-							draftIs !== null &&
-							h.p
-								.attrs(sx(styles.note))
-								.children(
-									`Version ${automation.latest} would run as ${nameOf(actors, draftIs)}. Until it is turned on, it runs as you.`,
-								),
 						automation.description !== "" &&
 							h.p.attrs(sx(styles.note)).children(automation.description),
 					],
@@ -2430,47 +2392,10 @@ export const AutomationPage = Html.component({
 								),
 								...(model.taking?.thenRun === true ? [STAYS_ON] : []),
 							].join(" "),
-							body:
-								takes?.picks !== true
-									? []
-									: [
-											runnable.length > 0
-												? FormField(h, { id: "take-over-bot", label: "Runs as" }, (attrs) =>
-														Select(h, { size: "sm" })
-															.attrs(attrs)
-															.value(takingBot)
-															.on("change", ({ value }) =>
-																AutomationPageMessage.PickedTakeOverBot({ bot: value }),
-															)
-															.children(
-																runnable.map((bot) =>
-																	h.option
-																		.key(bot.id)
-																		.attrs({
-																			value: bot.id,
-																			selected: bot.id === takingBot ? "" : undefined,
-																		})
-																		.children(bot.name),
-																),
-															),
-													)
-												: h.p
-														.attrs(sx(styles.note))
-														.children(
-															"None of your bots can run it now. ",
-															h.a
-																.attrs({ href: botsYoursHref() })
-																.children("Make or resume one under Bots"),
-															", then turn it on.",
-														),
-										],
-							confirmDisabled: takes?.picks === true && takingBot === "",
 							confirmLabel:
 								model.taking?.thenRun === true ? "Turn on and run" : "Turn it on as mine",
 							onCancel: AutomationPageMessage.CanceledTakeOver(),
-							onConfirm: AutomationPageMessage.ConfirmedTakeOver({
-								as: takes?.picks === true ? takingBot : null,
-							}),
+							onConfirm: AutomationPageMessage.ConfirmedTakeOver(),
 						}),
 						ConfirmDialog(h, {
 							key: "archive-automation",

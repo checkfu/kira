@@ -76,7 +76,7 @@ describe("a draft that names no bot", () => {
 		const saved = made.automations.saveDraft("a1", 0, { ...morning, bot: "" }, ada(11), "d1")
 		assert.deepStrictEqual(
 			saved.problems.map((problem) => [problem.step, problem.why]),
-			[[null, "Pick who it runs as."]],
+			[["summarize", "Pick which bot it asks."]],
 		)
 		refused("NotAllowedHere", () =>
 			made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on"),
@@ -354,22 +354,28 @@ describe("automations", () => {
 		made.bots.set(BOT, "paused", true, ada(13))
 		assert.deepStrictEqual(whys("d2", 14), [
 			"Claude is paused, so it can't run this. Resume it, or pick another under Runs as.",
+			"Done by: Claude is paused, so it can't run this. Resume it, or pick another under Runs as.",
 		])
 		made.bots.set(BOT, "paused", false, ada(15))
 		made.bots.set(BOT, "mayWrite", false, ada(16))
 		assert.deepStrictEqual(whys("d3", 17), [
 			"Claude may only read, so it can't run this. Let it change things, or pick another under Runs as.",
+			"Done by: Claude may only read, so it can't run this. Let it change things, or pick another under Runs as.",
 		])
 		made.bots.set(BOT, "mayWrite", true, ada(18))
 		made.bots.disconnect(BOT, ada(19))
 		assert.deepStrictEqual(whys("d4", 20), [
 			"Claude's sign-in has ended, so it can't run this. Pick another under Runs as, or connect it again.",
+			"Done by: Claude's sign-in has ended, so it can't run this. Pick another under Runs as, or connect it again.",
 		])
 		assert.deepStrictEqual(
 			made.automations
 				.saveDraft("a1", 4, { ...morning, bot: `agent_${"9".repeat(32)}` }, ada(21), "d5")
 				.problems.map((problem) => problem.why),
-			["Its bot isn't one this workspace has. Pick one under Runs as."],
+			[
+				"Its bot isn't one this workspace has. Pick one under Runs as.",
+				"Done by: Its bot isn't one this workspace has. Pick one under Runs as.",
+			],
 		)
 	})
 

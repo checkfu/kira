@@ -50,9 +50,8 @@ export const automationsRuns = (core: AutomationsCore) => {
 		read,
 		existing,
 		tooled,
-		versionRunsAs,
+		checked,
 		runsAsPerson,
-		mustTryAs,
 		version,
 		cannotStart,
 		admit,
@@ -175,9 +174,6 @@ export const automationsRuns = (core: AutomationsCore) => {
 				personOnly("RunDry", actor)
 			}
 			const asked = dry ? version(id, how.version ?? existing(id).live ?? 0) : undefined
-			if (asked !== undefined) {
-				mustTryAs(existing(id), asked, actor)
-			}
 			if (paused()) {
 				throw refusal("NotAllowedHere", PAUSED)
 			}
@@ -192,6 +188,14 @@ export const automationsRuns = (core: AutomationsCore) => {
 				}
 				if (named.problems.length > 0) {
 					throw refusal("NotAllowedHere", "Fix its problems to try it.")
+				}
+				// a try runs as the automation's owner: what its steps ask must be theirs
+				const mine = checked(id, named.definition, runsAsPerson(automation))
+				if (mine.length > 0) {
+					throw refusal(
+						"NotAllowedHere",
+						mine.map(({ step, why }) => (step === null ? why : `${step}: ${why}`)).join(" "),
+					)
 				}
 			}
 			const tried = asked?.definition
@@ -222,9 +226,6 @@ export const automationsRuns = (core: AutomationsCore) => {
 					key: `manual:${key}`,
 					cause: { kind: "manual" },
 					outside: actor.outside === true || given?.outside === true,
-					...(asked === undefined || asked.number === existing(id).live
-						? {}
-						: { forPerson: versionRunsAs(asked) }),
 					by: { actor, key },
 					dry,
 					...(how.version === undefined ? {} : { version: how.version }),
@@ -551,7 +552,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 				throw refusal("NotFound")
 			}
 			const automation = existing(before.automation)
-			const forPerson = goesOnFor(before, actor)
+			const forPerson = goesOnFor(before)
 			if (before.state !== "ended") {
 				throw refusal("NotAllowedHere", "Wait for it to end, then run it again.")
 			}
@@ -596,7 +597,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 					if (failed === undefined) {
 						throw refusal("NotFound")
 					}
-					const forPerson = goesOnFor(failed, actor)
+					const forPerson = goesOnFor(failed)
 					if (emailOf(failed.forPerson) !== forPerson) {
 						throw refusal("NotAllowedHere", ranAsWords(whose.nameOf(emailOf(failed.forPerson))))
 					}
@@ -740,8 +741,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 							stopped.length > 0
 								? { problems: stopped }
 								: graphOf(definition, turnedOnOnce, tooled(definition, policies), {
-										// the bot's person alone: with no such person, no secret
-										secretOf: secretsFor(definition, ""),
+										secretOf: secretsFor(runsAsPerson(existing(twin.id))),
 									}),
 					}
 				})
