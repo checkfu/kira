@@ -193,9 +193,19 @@ export const Inbox = Schema.Struct({
 		Schema.withDecodingDefaultKey(Effect.succeed([])),
 	),
 	/** Unread rows, for the rail's dot and the sidebar's filters. */
-	unread: Schema.Struct({ all: Schema.Int, mention: Schema.Int, assigned: Schema.Int }),
+	unread: Schema.Struct({
+		all: Schema.Int,
+		mention: Schema.Int,
+		assigned: Schema.Int,
+		/** what bots and sessions told them; 0 from a server before it */
+		bots: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+	}),
 })
 export type Inbox = typeof Inbox.Type
+
+/** Whether a subject's notices are what a bot or a coding session told its person. */
+export const toldByBots = (subjectType: string) =>
+	subjectType === "bot" || subjectType === "code_session"
 
 /** The errors clock's actor: the one part of Kira itself whose lines tell people. */
 const ERRORS_CLOCK = "errors"
@@ -1148,6 +1158,7 @@ export const makeNotices = (sql: Sql) => {
 					all: unread.length,
 					mention: unread.filter((entry) => entry.reasons.includes("mention")).length,
 					assigned: unread.filter((entry) => entry.reasons.includes("assigned")).length,
+					bots: unread.filter((entry) => toldByBots(entry.subjectType)).length,
 				},
 			}
 		},

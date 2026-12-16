@@ -39,8 +39,10 @@ const styles = stylex.create({
 	},
 })
 
-const unreadOf = (inbox: Inbox | undefined, which: "all" | "mention" | "assigned" = "all") =>
-	inbox?.unread[which] ?? 0
+const unreadOf = (
+	inbox: Inbox | undefined,
+	which: "all" | "mention" | "assigned" | "bots" = "all",
+) => inbox?.unread[which] ?? 0
 
 /** Held commands still waiting for a yes, as many as the inbox has rows of them: they need someone as much as an unread mention. */
 const waitingOf = (approvals: ReadonlyArray<Approval> | undefined) =>
@@ -49,7 +51,9 @@ const waitingOf = (approvals: ReadonlyArray<Approval> | undefined) =>
 /** How many notices are unread, beside an inbox link; nothing when none are. */
 export const InboxCount = Html.component({
 	name: "InboxCount",
-	props: Schema.Struct({ which: Schema.Literals(["all", "mention", "assigned", "approvals"]) }),
+	props: Schema.Struct({
+		which: Schema.Literals(["all", "mention", "assigned", "bots", "approvals"]),
+	}),
 	model: Schema.Struct({}),
 	message: Schema.Never,
 	queries: {

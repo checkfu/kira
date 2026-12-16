@@ -14,11 +14,12 @@ const LINKS: ReadonlyArray<{
 	readonly list: InboxList
 	readonly name: string
 	readonly icon: Parameters<typeof FrameIcon>[1]
-	readonly which: "all" | "mention" | "assigned" | "approvals"
+	readonly which: "all" | "mention" | "assigned" | "bots" | "approvals"
 }> = [
 	{ list: "all", name: "All", icon: "inbox", which: "all" },
 	{ list: "mentions", name: "Mentions", icon: "chat", which: "mention" },
 	{ list: "assigned", name: "Assigned", icon: "person", which: "assigned" },
+	{ list: "bots", name: "Bots", icon: "bot", which: "bots" },
 	{ list: "approvals", name: "Approvals", icon: "check", which: "approvals" },
 ]
 
@@ -34,7 +35,7 @@ const InboxSidebarMessage = UiSchema.TaggedEnum({
 export const InboxSidebar = Html.component({
 	name: "InboxSidebar",
 	props: Schema.Struct({
-		shows: Schema.Literals(["all", "mentions", "assigned", "approvals"]),
+		shows: Schema.Literals(["all", "mentions", "assigned", "bots", "approvals"]),
 		open: InboxOpen,
 	}),
 	model: Schema.Struct({ narrow: Schema.Boolean }),

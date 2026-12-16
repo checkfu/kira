@@ -3,7 +3,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { INBOX_NEXT, inboxNextHref } from "./EmptyNext.ts"
 import { ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
-import { isNoticeReason, isSubjectType } from "@kira/board/Notices"
+import { isNoticeReason, isSubjectType, toldByBots } from "@kira/board/Notices"
 import type { InboxNotice } from "@kira/board/Notices"
 import { askedTogether, groupOf, waitingIn } from "@kira/board/ApprovalGroups"
 import type { Waiting } from "@kira/board/ApprovalGroups"
@@ -111,6 +111,7 @@ const LISTS: ReadonlyArray<{ readonly list: InboxList; readonly name: string }> 
 	{ list: "all", name: "All" },
 	{ list: "mentions", name: "Mentions" },
 	{ list: "assigned", name: "Assigned" },
+	{ list: "bots", name: "Bots" },
 	{ list: "approvals", name: "Approvals" },
 ]
 
@@ -182,9 +183,12 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
  * any of whose reasons is theirs. A server from before names the strongest reason only.
  */
 export const inTab = (
-	shows: "all" | "mentions" | "assigned" | "approvals",
-	notice: Pick<InboxNotice, "reason" | "reasons">,
+	shows: "all" | "mentions" | "assigned" | "bots" | "approvals",
+	notice: Pick<InboxNotice, "reason" | "reasons" | "subjectType">,
 ) => {
+	if (shows === "bots") {
+		return toldByBots(notice.subjectType)
+	}
 	const reason = shows === "mentions" ? "mention" : "assigned"
 	return shows === "all" || notice.reasons.includes(reason) || notice.reason === reason
 }
@@ -313,7 +317,7 @@ const InboxNoticesMessage = UiSchema.TaggedEnum({
 	/** walked to by j or k, a held command: it opens, and stays until it is answered */
 	WalkedToApproval: { href: Schema.String },
 	/** a list picked in the filter menu: its own address opens */
-	PickedList: { list: Schema.Literals(["all", "mentions", "assigned", "approvals"]) },
+	PickedList: { list: Schema.Literals(["all", "mentions", "assigned", "bots", "approvals"]) },
 	Read: { items: Schema.Array(Schema.String), read: Schema.Boolean },
 	/** done, with what it was before and what it is called: what Undo needs and what its bar says */
 	Done: {
@@ -400,7 +404,7 @@ export const InboxNotices = Html.component({
 	// the shell's clock: this screen says how long ago things were
 	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({
-		shows: Schema.Literals(["all", "mentions", "assigned", "approvals"]),
+		shows: Schema.Literals(["all", "mentions", "assigned", "bots", "approvals"]),
 		open: Schema.NullOr(Schema.String),
 		/**
 		 * "beside": in the sidebar, where the page beside it says what an inbox with nothing in it has
@@ -625,6 +629,7 @@ export const InboxNotices = Html.component({
 			all: (inbox?.unread.all ?? 0) + waiting.length + askRows.length,
 			mentions: inbox?.unread.mention ?? 0,
 			assigned: inbox?.unread.assigned ?? 0,
+			bots: inbox?.unread.bots ?? 0,
 			approvals: waiting.length + askRows.length,
 		}
 		// beside the open page, that page has the empty words: the column leaves them to it
