@@ -9,11 +9,11 @@ import {
 	holdingOf,
 	intoOf,
 	isFreeform,
-	Slot,
 	slotIn,
 	slotMark,
 	spotOf,
 } from "./Flow.ts"
+import type { Slot } from "./Flow.ts"
 import { encloses, holdsLayers, sweepable, sweepHome } from "./Sweep.ts"
 import type { SweepHome } from "./Sweep.ts"
 import { computedOf } from "./Computed.ts"
@@ -27,7 +27,8 @@ import { heldPictures, pastedHtml, pastesPictures } from "./Pictures.ts"
 import { doublePressed, layersAt, layersUnder, pickedOn, pressed } from "./Reach.ts"
 import type { Measure } from "./Measure.ts"
 import type { Guide } from "./Snap.ts"
-import { StageMessage, Box, aimedWhere } from "./StageTypes.ts"
+import { StageMessage, aimedWhere } from "./StageTypes.ts"
+import type { Box } from "./StageTypes.ts"
 import {
 	isElement,
 	EDGES,
@@ -37,12 +38,10 @@ import {
 	onCanvasAt,
 	placedAt,
 	snapsIn,
-	type Pulled,
 	MODIFIERS,
 	withKeys,
 	DRAG_START,
 	middleOf,
-	shown,
 	homesOf,
 	spotOnPage,
 	POINT_GAP,
@@ -50,6 +49,7 @@ import {
 	onGesture,
 	onScrolled,
 } from "./StageReads.ts"
+import type { Pulled } from "./StageReads.ts"
 
 /** The stage's own gestures and readings: what it says as it is used and drawn. */
 export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
