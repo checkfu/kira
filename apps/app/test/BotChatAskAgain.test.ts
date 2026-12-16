@@ -4,7 +4,7 @@ import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { Command } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
-import { describe, it } from "vitest"
+import { assert, describe, it } from "vitest"
 import { SendToBot } from "../src/bots/Chat.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -53,6 +53,34 @@ const chatOf = () => {
 	return board
 }
 
+/** The words the page gives its composer to take in, if any: read from the view it drew. */
+const givenToBox = (view: unknown): { id: string; text: string } | null => {
+	const seen = new Set<unknown>()
+	const walk = (node: unknown): { id: string; text: string } | null => {
+		if (node === null || typeof node !== "object" || seen.has(node)) {
+			return null
+		}
+		seen.add(node)
+		if ("_tag" in node && node._tag === "Child" && "props" in node) {
+			const props: unknown = node.props
+			if (props !== null && typeof props === "object" && "given" in props) {
+				const given: unknown = props.given
+				if (given !== null && typeof given === "object" && "id" in given && "text" in given) {
+					return { id: String(given.id), text: String(given.text) }
+				}
+			}
+		}
+		for (const value of Object.values(node)) {
+			const found = walk(value)
+			if (found !== null) {
+				return found
+			}
+		}
+		return null
+	}
+	return walk(view)
+}
+
 const button = (name: string) => HtmlLocator.role("button", { name })
 const sent = Command.match({ onSuccess: () => "sent", onFailure: (_: string) => "failed" })
 
@@ -97,9 +125,13 @@ describe("a finished answer", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					scene(s)
-						.click(button("Edit and send again"))
-						.expect(HtmlLocator.label("Message Max"))
-						.toHaveValue("What is due?")
+					assert.isNull(givenToBox(s.view))
+					s.click(button("Edit and send again"))
+					assert.strictEqual(givenToBox(s.view)?.text, "What is due?")
+					// pressed again, the words go in again, under a name of their own
+					const first = givenToBox(s.view)?.id
+					s.click(button("Edit and send again"))
+					assert.notStrictEqual(givenToBox(s.view)?.id, first)
 				}),
 			),
 		)
