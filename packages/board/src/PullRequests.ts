@@ -23,7 +23,7 @@ import type { Actor, Change } from "./Values.ts"
 export const GITHUB = "github"
 
 /** Who writes what the code host said: the host itself, never a person or a bot. */
-export const githubActor = (at: number): Actor => ({
+const githubActor = (at: number): Actor => ({
 	by: GITHUB,
 	kind: "system",
 	for: null,
@@ -35,11 +35,11 @@ export const PullRequestState = Schema.Literals(["open", "merged", "closed"])
 export type PullRequestState = typeof PullRequestState.Type
 
 /** How one check on a pull request's head stands. */
-export const CheckState = Schema.Literals(["passed", "failed", "running"])
-export type CheckState = typeof CheckState.Type
+const CheckState = Schema.Literals(["passed", "failed", "running"])
+type CheckState = typeof CheckState.Type
 
 /** The most checks a pull request lists. */
-export const CHECKS_SHOWN = 50
+const CHECKS_SHOWN = 50
 
 /** The checks the code host ran on a pull request's head, and how they stand together. */
 export const Checks = Schema.Struct({

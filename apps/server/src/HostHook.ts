@@ -37,12 +37,11 @@ import { memberCalling } from "./Callers.ts"
  */
 
 /** The most a call from the agent service may weigh. */
-export const HOST_HOOK_MOST = 64 * 1024
+const HOST_HOOK_MOST = 64 * 1024
 /** How far a call's time may be from ours before it is taken for a replay, in seconds. */
 export const HOST_HOOK_WINDOW = 300
 
 const SCREEN_PATH = "/api/code/host-hook"
-export { SCREEN_PATH as HOST_HOOK_SCREEN_PATH }
 
 /** The parts of a call Kira reads: that it is an event, which, and what it is about. */
 const Event = Schema.Struct({
@@ -70,7 +69,7 @@ const bytesOfBase64 = (text: string): Uint8Array<ArrayBuffer> | undefined => {
  * replaced) checks by Web Crypto's verify, which compares in constant time, and its time is inside
  * the window. Anything unreadable is not signed.
  */
-export const signedByHost = (
+const signedByHost = (
 	secret: string,
 	body: Uint8Array<ArrayBuffer>,
 	given: {

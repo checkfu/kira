@@ -142,7 +142,7 @@ const Amendable = Schema.Struct({
  * record, and what is a person's own (their notices, their views) lives outside history. A type
  * that says more is refused when the board is made (Boundaries.test.ts plants one).
  */
-export const RECORD_TYPE_SAYS: ReadonlySet<string> = new Set([
+const RECORD_TYPE_SAYS: ReadonlySet<string> = new Set([
 	"name",
 	"table",
 	"key",

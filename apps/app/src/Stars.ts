@@ -22,7 +22,7 @@ import { failedToast } from "./Toasts.ts"
 export const starredOf = (stars: AsyncResult.AsyncResult<ReadonlyArray<Starred>, unknown>) =>
 	Option.getOrElse(AsyncResult.value(stars), (): ReadonlyArray<Starred> => [])
 
-export const StarButtonMessage = UiSchema.TaggedEnum({
+const StarButtonMessage = UiSchema.TaggedEnum({
 	Clicked: { on: Schema.Boolean },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })

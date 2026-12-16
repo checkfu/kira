@@ -43,7 +43,7 @@ export const halved = <P extends { readonly x: number; readonly y: number }>(
 }
 
 /** How near the canvas is looked at before its pixels are drawn: 600%. */
-export const GRID_FROM = 6
+const GRID_FROM = 6
 
 const styles = stylex.create({
 	grid: { position: "absolute", inset: 0, pointerEvents: "none" },

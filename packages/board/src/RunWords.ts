@@ -18,7 +18,7 @@ export const PORTS_EACH = 10
  * Where the app says it answers: this computer and a port, and nothing after them. The rest of such an
  * address may hold a way in, so it stays on the machine.
  */
-export const LocalAddress = Schema.String.check(
+const LocalAddress = Schema.String.check(
 	Schema.isPattern(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/u),
 )
 

@@ -26,7 +26,7 @@ export interface RanStep {
 	readonly error?: unknown
 }
 
-export type Resumed = { readonly graph: Graph } | { readonly why: string }
+type Resumed = { readonly graph: Graph } | { readonly why: string }
 
 /** Each way on from a step, by the name the agent service calls it. */
 const waysOf = (node: Node): ReadonlyMap<string, Json> =>

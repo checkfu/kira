@@ -74,7 +74,7 @@ const fieldsFor = (runs: ReadonlyArray<RunListed>): ReadonlyArray<Property> => [
 ]
 
 /** Where a run is, in words: queued, running, waiting at a step, or how it ended. */
-export const runState = (run: RunListed): string =>
+const runState = (run: RunListed): string =>
 	run.state === "ended"
 		? run.endedHow === null
 			? "Ended"
@@ -109,7 +109,7 @@ const itemOf = (run: RunListed, now: number | null): Item => ({
 	},
 })
 
-export const RunsMessage = UiSchema.TaggedEnum({
+const RunsMessage = UiSchema.TaggedEnum({
 	OpenedFilter: {},
 	OpenedField: { field: RunField },
 	ClosedFilter: {},

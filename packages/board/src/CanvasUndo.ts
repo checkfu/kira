@@ -350,7 +350,7 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 }
 
 /** An edit undone over later ones: the canvas it leaves, and how many parts went back or stayed. */
-export interface UndoneOver {
+interface UndoneOver {
 	readonly canvas: Canvas
 	readonly putBack: number
 	readonly leftAlone: number

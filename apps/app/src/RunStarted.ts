@@ -95,7 +95,7 @@ const RecordBody = Schema.fromJsonString(
 )
 type RecordBody = typeof RecordBody.Type
 
-export interface StartedSaid {
+interface StartedSaid {
 	/** what kind of thing it is: "Issue", "Row in Orders" */
 	readonly what: string
 	readonly name: string

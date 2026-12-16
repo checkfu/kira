@@ -233,8 +233,8 @@ export const DIRECT_ARCHIVED = archivedWords("conversation")
  * A channel's listener, as its Details name it: words a stranger reads, not the code's name. Its
  * one hint, under the choice, says what one does whether one is set or not.
  */
-export const ANSWERS_HERE = "Bot that answers here"
-export const ANSWERS_HINT = "A bot set here reads each message and may answer."
+const ANSWERS_HERE = "Bot that answers here"
+const ANSWERS_HINT = "A bot set here reads each message and may answer."
 
 /** The channel's name field, in its details: Rename in More opens them with the caret here. */
 const NameField = Html.ref("ChatPage.channelTitle", "input")

@@ -45,7 +45,7 @@ export const totalOf = (counts: Counts): number | undefined => {
 		: Object.values(byStatus).reduce((sum, count) => sum + count, 0)
 }
 
-export type ProjectsResult = Loaded<ReadonlyArray<ProjectListed>>
+type ProjectsResult = Loaded<ReadonlyArray<ProjectListed>>
 
 /** Every project, archived ones too. */
 export const projectsOf = (projects: ProjectsResult): ReadonlyArray<ShownProject> =>
@@ -80,7 +80,7 @@ export const meOf = (me: MeResult): Person | undefined =>
 		({ email, name }) => ({ email, name }),
 	)
 
-export type PeopleResult = Loaded<ReadonlyArray<Person>>
+type PeopleResult = Loaded<ReadonlyArray<Person>>
 
 export const peopleOf = (people: PeopleResult): ReadonlyArray<Person> =>
 	valueOr(people, [], (all) => all.toSorted((a, b) => a.name.localeCompare(b.name)))
@@ -96,7 +96,7 @@ export interface BotChoice {
 	readonly emoji?: string | undefined
 }
 
-export type BotsResult = Loaded<ReadonlyArray<BotChoice>>
+type BotsResult = Loaded<ReadonlyArray<BotChoice>>
 
 /**
  * The signed-in person's bots, connected ones first. With the ones made in Kira (`hosted`), each of

@@ -142,7 +142,7 @@ const DescriptionField = Html.ref("NewProject.description", "textarea")
  */
 export const toProjectDescription = () => HtmlCommand.focus(DescriptionField, () => Component.noop)
 
-export interface ProjectDraftMessages<M> {
+interface ProjectDraftMessages<M> {
 	readonly opened: (open: boolean) => M
 	readonly typedTitle: (title: string) => M
 	readonly typedDescription: (description: string) => M

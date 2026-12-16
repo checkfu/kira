@@ -14,7 +14,7 @@ import * as Schema from "effect/Schema"
 export const SCRIPT_MOST = 8000
 /** The most files a project names, and how long one name may be. */
 export const COPIES_MOST = 50
-export const COPY_MOST = 200
+const COPY_MOST = 200
 /** The most of what a script wrote that leaves the machine: its end, in characters. */
 export const OUTPUT_MOST = 20_000
 /** How many copied files are named; the rest are counted. */

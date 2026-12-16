@@ -190,7 +190,7 @@ const valuePart = <M>(
 }
 
 /** Which list an edit is of: the conditions that all hold, or the "Any of these" group. */
-export interface ConditionGroup {
+interface ConditionGroup {
 	readonly group?: "any"
 }
 

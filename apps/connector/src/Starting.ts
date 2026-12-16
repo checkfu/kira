@@ -13,7 +13,7 @@ export const COMMANDS: ReadonlyArray<readonly [string, ReadonlyArray<string>]> =
 ]
 
 /** Where a tool of its owner's own finds the person's first words: in its environment, for its command line to use. */
-export const PROMPT_VARIABLE = "KIRA_PROMPT"
+const PROMPT_VARIABLE = "KIRA_PROMPT"
 
 /** A tool of its owner's own is its command line run by the shell, in the session's worktree. */
 export const otherArgv = (command: string): ReadonlyArray<string> => ["sh", "-c", command]

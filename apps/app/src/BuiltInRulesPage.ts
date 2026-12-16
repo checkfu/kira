@@ -49,7 +49,7 @@ const styles = stylex.create({
 })
 
 /** Each rule by the moment it waits for, as its row and its line in the list say it. */
-export const RULE_WORDS: Readonly<Record<BuiltInRule, string>> = {
+const RULE_WORDS: Readonly<Record<BuiltInRule, string>> = {
 	pr_opened: "A pull request opens",
 	pr_ready: "A pull request is ready for review",
 	pr_merged: "A pull request merges",
@@ -57,7 +57,7 @@ export const RULE_WORDS: Readonly<Record<BuiltInRule, string>> = {
 }
 
 /** What a rule does, in words: "Moves the issues it fixes to In Review". */
-export const doesWords = (does: RuleDoes): string =>
+const doesWords = (does: RuleDoes): string =>
 	does._tag === "Off" ? "Does nothing" : `Moves the issues it fixes to ${statusLabel[does.to]}`
 
 /** The built-in rules as the automations list shows them, after the ones people made. */

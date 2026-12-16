@@ -30,16 +30,16 @@ export const GroupId = Schema.String.check(Schema.isPattern(/^group_[0-9a-z]{8,6
 export const GROUP_MEMBERS_LEAST = 2
 export const GROUP_MEMBERS_MOST = 6
 /** How many live groups one person keeps. */
-export const GROUPS_A_PERSON = 20
+const GROUPS_A_PERSON = 20
 /** How many messages may wait in one group for its bots to finish: as many as one chat holds. */
-export const GROUP_WAITING_MOST = WAITING_MOST
+const GROUP_WAITING_MOST = WAITING_MOST
 /** How many suggestions may wait for a yes in one group. */
-export const PASSES_WAITING_MOST = 6
+const PASSES_WAITING_MOST = 6
 export const GROUP_TITLE_MOST = 80
 /** The longest a bot's note on a suggestion may be. */
-export const PASS_NOTE_MOST = 2000
+const PASS_NOTE_MOST = 2000
 
-export const GroupTitle = Schema.String.check(
+const GroupTitle = Schema.String.check(
 	Schema.isTrimmed(),
 	Schema.isMinLength(1),
 	Schema.isMaxLength(GROUP_TITLE_MOST),
@@ -63,12 +63,12 @@ export const GroupField = Schema.Literals(["title", "lead", "archived"])
 export type GroupField = typeof GroupField.Type
 
 /** A bot in a group, with the chat it talks in once it has been spoken to. */
-export const GroupMember = Schema.Struct({
+const GroupMember = Schema.Struct({
 	bot: BotId,
 	position: Schema.Int,
 	chat: Schema.NullOr(Schema.String),
 })
-export type GroupMember = typeof GroupMember.Type
+type GroupMember = typeof GroupMember.Type
 
 export const BotGroup = Schema.Struct({
 	id: GroupId,
@@ -164,7 +164,7 @@ export const GroupView = Schema.Struct({
 export type GroupView = typeof GroupView.Type
 
 /** A message that waited, now to go: which turn it is, and the name it is sent under, so it arrives once. */
-export type GroupClaimed =
+type GroupClaimed =
 	| Extract<GroupSend, { readonly _tag: "Start" }>
 	| (Extract<GroupSend, { readonly _tag: "Send" }> & {
 			readonly seq: number

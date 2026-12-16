@@ -173,7 +173,7 @@ export const failureOf = (status: number, text: string): CheckfuError =>
 	})
 
 /** What a failed answer was, as far as Kira acts on it. */
-export type HostSaid =
+type HostSaid =
 	/**
 	 * it knows no agent, vault or automation of this id: "Agent agent_… not found." An automation
 	 * archived there is said the same way: it runs no more, and one is made in its place
@@ -292,7 +292,7 @@ export const passedOn = (error: CheckfuError) =>
  * read whole, to finish it. No tighter than the 45 seconds the longest callers (starting a run,
  * making a bot) already allowed themselves; it is here so every other call has a limit too.
  */
-export const HOST_ANSWERS_WITHIN = "45 seconds"
+const HOST_ANSWERS_WITHIN = "45 seconds"
 
 /**
  * How often a request is sent again when the host was not reached, was busy (429) or failed for a
@@ -742,7 +742,7 @@ export interface AgentBudget {
 }
 
 /** How a budget stands on the host: its limit, what is spent of it this month, and whether it still holds. */
-export interface BudgetRead {
+interface BudgetRead {
 	readonly budget: string
 	readonly limit: number
 	readonly spent: number
@@ -787,7 +787,7 @@ export interface HostTurn {
 }
 
 /** How a turn that ended with the host's `retries_exhausted` ended: at its cap, or in error. */
-export interface CapRead {
+interface CapRead {
 	/** the turn ended by the host's own limit of tool calls or time, which a person need not see */
 	readonly capped: boolean
 	/** how many turns in a row, newest first, Kira carried on without a person's message */
@@ -922,7 +922,7 @@ export const hostSettings = Effect.gen(function* () {
 		key: Option.filter(key, (value) => Redacted.value(value).trim() !== ""),
 	})
 })
-export type HostSettings = { readonly url: string; readonly key: Redacted.Redacted }
+type HostSettings = { readonly url: string; readonly key: Redacted.Redacted }
 
 /** `client`: how the host is reached; the network's, unless a test stands in for the host. */
 /** The routes a host's release has, as last read, and when; null before the first, or when it failed. */
@@ -3862,7 +3862,7 @@ export type Checkfu = Effect.Success<ReturnType<typeof makeCheckfu>>
 
 /** One feed item as a server-sent event. */
 const encodeItem = Schema.encodeSync(Schema.fromJsonString(CodeFeedItem))
-export const sseOf = (item: CodeFeedItem) =>
+const sseOf = (item: CodeFeedItem) =>
 	Sse.encoder.write({
 		_tag: "Event",
 		event: item._tag,

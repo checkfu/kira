@@ -29,7 +29,7 @@ export const TrackerTeam = Schema.Struct({
 })
 export type TrackerTeam = typeof TrackerTeam.Type
 
-export const TrackerProject = Schema.Struct({
+const TrackerProject = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	description: Schema.String,
@@ -40,10 +40,10 @@ export const TrackerProject = Schema.Struct({
 	/** The initiatives it was part of there: their names go at the end of its description. */
 	initiatives: Schema.optionalKey(Schema.Array(Schema.String)),
 })
-export type TrackerProject = typeof TrackerProject.Type
+type TrackerProject = typeof TrackerProject.Type
 
 /** Where an issue stands, by its status's group in the source. */
-export const TrackerGroup = Schema.Literals([
+const TrackerGroup = Schema.Literals([
 	"triage",
 	"backlog",
 	"unstarted",
@@ -83,7 +83,7 @@ export const TrackerComment = Schema.Struct({
 })
 export type TrackerComment = typeof TrackerComment.Type
 
-export const TrackerRelation = Schema.Struct({
+const TrackerRelation = Schema.Struct({
 	id: Schema.String,
 	kind: Schema.Literals(["blocks", "duplicate"]),
 	/** The issue that blocks, or the duplicate. */
@@ -91,7 +91,7 @@ export const TrackerRelation = Schema.Struct({
 	/** The issue it blocks, or the original. */
 	to: Schema.String,
 })
-export type TrackerRelation = typeof TrackerRelation.Type
+type TrackerRelation = typeof TrackerRelation.Type
 
 /** A page of writing in the source: a project's, an issue's, or nobody's. */
 export const TrackerDocument = Schema.Struct({
@@ -178,7 +178,7 @@ const PRIORITY_OF: ReadonlyMap<number, Priority> = new Map([
 const titleOf = (text: string) => text.trim().slice(0, 256) || "Untitled"
 
 /** What one page did: how many records came in, and how many were left out, by why. */
-export interface PageDone {
+interface PageDone {
 	readonly added: number
 	readonly skipped: number
 }

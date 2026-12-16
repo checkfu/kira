@@ -20,9 +20,9 @@ import { refusal } from "./Refused.ts"
 /** The most layers one read asks about, or a search answers. */
 export const READ_LAYERS = 100
 /** The most lines a layer's outline runs to. */
-export const READ_LINES = 1000
+const READ_LINES = 1000
 /** The most computed properties one read asks for. */
-export const READ_STYLES = 40
+const READ_STYLES = 40
 /** How many of a text's words a layer's line shows. */
 const TEXT_SHOWN = 200
 
@@ -234,7 +234,7 @@ const pageName = (drawn: Canvas, id: string): string =>
 	drawn.pages.get(pageOf(drawn, id) ?? "")?.name ?? ""
 
 /** What the layers asked about are, and the ids that are no layer's. */
-export interface LayersInfo {
+interface LayersInfo {
 	readonly layers: ReadonlyArray<LayerInfo>
 	readonly missing: ReadonlyArray<string>
 }

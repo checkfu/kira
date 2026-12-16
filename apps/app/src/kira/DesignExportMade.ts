@@ -77,11 +77,7 @@ const asPicture = (
  * nothing: the stored files it shows, those of the design's fonts it names, and the app's own
  * fonts its words are in. A file that cannot be read is left out.
  */
-export const carriedBy = (
-	http: HttpClient.HttpClient,
-	html: string,
-	fonts: ReadonlyArray<FontSource>,
-) => {
+const carriedBy = (http: HttpClient.HttpClient, html: string, fonts: ReadonlyArray<FontSource>) => {
 	const dataOf = (src: string, kind?: string) =>
 		http.get(src).pipe(
 			Effect.flatMap(HttpClientResponse.filterStatusOk),

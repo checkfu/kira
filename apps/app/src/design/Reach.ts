@@ -13,7 +13,7 @@ export interface Reached {
 }
 
 /** What is picked now: the selected layer and those beside it, and the layers that hold the first. */
-export interface PickedNow {
+interface PickedNow {
 	readonly layers: ReadonlyArray<string>
 	readonly above: ReadonlyArray<string>
 }

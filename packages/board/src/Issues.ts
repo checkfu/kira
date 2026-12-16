@@ -46,7 +46,7 @@ export const Estimate = Schema.Literals(ESTIMATES)
 export type Estimate = typeof Estimate.Type
 
 /** What an issue's fields may be changed to, one at a time. */
-export const IssueFields = {
+const IssueFields = {
 	title: Title,
 	description: Description,
 	status: Status,
@@ -683,7 +683,7 @@ const whereOf = (filter: IssueFilter, prefix: string) => {
 }
 
 /** How deep sub-issues go: an issue and four levels below it. */
-export const LEVELS = 5
+const LEVELS = 5
 
 const Level = Schema.Struct({ id: Schema.String, level: Schema.Int })
 /** The issue and every issue above it, nearest first, with how far up each is. */
@@ -728,7 +728,7 @@ const topOf = (sql: Sql, id: string) => {
  * Whether `child` (and what is below it) may go under `parent`: the parent is
  * here and not archived, isn't the child or below it, and the levels fit.
  */
-export const checkParent = (sql: Sql, child: string | null, parent: string) => {
+const checkParent = (sql: Sql, child: string | null, parent: string) => {
 	if (!any(sql, "SELECT 1 FROM issues WHERE id = ? AND archived = 0", parent)) {
 		throw refusal("NotFound", "There is no issue like that to put this under.")
 	}
@@ -743,7 +743,7 @@ export const checkParent = (sql: Sql, child: string | null, parent: string) => {
 }
 
 /** The project an issue under `parent` shows: its top issue's. */
-export const projectUnder = (sql: Sql, parent: string) => topOf(sql, parent)?.project ?? null
+const projectUnder = (sql: Sql, parent: string) => topOf(sql, parent)?.project ?? null
 
 /** Why an issue can't be given the duplicate status alone: the words for a status change, an undo and an import. */
 export const DUPLICATE_NEEDS_ORIGINAL =

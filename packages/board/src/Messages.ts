@@ -11,7 +11,7 @@ import { Id, ownWork, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /** What a message says: never empty. */
-export const MessageBody = Schema.String.check(
+const MessageBody = Schema.String.check(
 	Schema.isTrimmed(),
 	Schema.isMinLength(1),
 	Schema.isMaxLength(100_000),
@@ -27,11 +27,11 @@ export const SETTLED_IN: ReadonlyArray<string> = ["doc", "issue"]
 /** What may change on a message, one field at a time. */
 /** A message's words as stored: empty only when it was posted with a file. */
 const MessageWords = Schema.String.check(Schema.isTrimmed(), Schema.isMaxLength(100_000))
-export const MessageFields = { body: MessageBody, resolved: Schema.Boolean }
+const MessageFields = { body: MessageBody, resolved: Schema.Boolean }
 export const MessageField = Schema.Literals(["body", "archived", "resolved"])
 
 /** How far from a page's corner a pin may be, either way, in the page's pixels. */
-export const PLANE_REACH = 1_000_000
+const PLANE_REACH = 1_000_000
 const PlaneNumber = Schema.Finite.check(
 	Schema.isBetween({ minimum: -PLANE_REACH, maximum: PLANE_REACH }),
 )
@@ -121,7 +121,7 @@ export type PageWay = typeof PageWay.Type
 export const MESSAGES_A_PAGE = 50
 
 /** One page: its messages going out from its edge, and the edge of the page after it that way, if any. */
-export interface MessagePage {
+interface MessagePage {
 	readonly messages: ReadonlyArray<Message>
 	readonly next: Edge | null
 }

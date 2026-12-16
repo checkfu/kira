@@ -25,8 +25,8 @@ import { plural } from "./Plural.ts"
 // it out, and the panel says how many.
 
 /** Whose saved files: a coding session's, or a person's conversation with a bot. */
-export const SavedKind = Schema.Literals(["code", "bot"])
-export type SavedKind = typeof SavedKind.Type
+const SavedKind = Schema.Literals(["code", "bot"])
+type SavedKind = typeof SavedKind.Type
 
 /**
  * What the agents' host can answer, as its release says: a page offers Files only where they can be
@@ -117,11 +117,11 @@ export class FoundIn extends Query.Service<FoundIn>()("kira/FoundIn", {
 }
 
 /** What the panel says under its name: where the files are from, and what it leaves out. */
-export const FILES_NOTE =
+const FILES_NOTE =
 	"As of its last save: the agent service saves a session's files after each command, so this reads without waking it. Files whose names look like secrets are not shown."
 
 /** The same of a bot's conversation. */
-export const BOT_FILES_NOTE =
+const BOT_FILES_NOTE =
 	"As of its last save: the agent service saves this conversation's files after each command, so reading them doesn't wake the bot. Files whose names look like secrets are not shown."
 
 /** What is said in place of a file's text when there is none to draw. */
@@ -227,13 +227,13 @@ const styles = stylex.create({
 })
 
 /** What a page of a folder tells the panel. */
-export const FilesEvents = UiSchema.TaggedEnum({
+const FilesEvents = UiSchema.TaggedEnum({
 	OpenedFolder: { path: Schema.String },
 	OpenedFile: { path: Schema.String },
 	/** the next page of the folder was asked for: the panel adds it below */
 	ShowedMore: { cursor: Schema.String },
 })
-export type FilesEvents = typeof FilesEvents.Type
+type FilesEvents = typeof FilesEvents.Type
 
 const FolderPageMessage = UiSchema.TaggedEnum({
 	Pressed: { event: FilesEvents },
@@ -247,7 +247,7 @@ const entryWords = (entry: FolderEntry): string =>
 			: `${entry.name}, ${bytesWords(entry.size)}`
 
 /** One page of one folder: its entries, which open or read, and Show more where another page follows. */
-export const FolderPage = Html.component({
+const FolderPage = Html.component({
 	name: "FolderPage",
 	props: Schema.Struct({
 		kind: SavedKind,
@@ -357,7 +357,7 @@ export const FolderPage = Html.component({
 })
 
 /** One file read from the last save: its text, or the words for why there is none. */
-export const FileView = Html.component({
+const FileView = Html.component({
 	name: "FileView",
 	props: Schema.Struct({ kind: SavedKind, session: Schema.String, path: Schema.String }),
 	model: Schema.Struct({}),
@@ -395,7 +395,7 @@ const SearchResultsMessage = UiSchema.TaggedEnum({ Pressed: { path: Schema.Strin
 const SearchEvents = UiSchema.TaggedEnum({ Opened: { path: Schema.String } })
 
 /** The lines of the saved files that hold the text asked for: each opens its file. */
-export const SearchResults = Html.component({
+const SearchResults = Html.component({
 	name: "SearchResults",
 	props: Schema.Struct({ kind: SavedKind, session: Schema.String, query: Schema.String }),
 	model: Schema.Struct({}),

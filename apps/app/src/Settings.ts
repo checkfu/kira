@@ -113,7 +113,7 @@ const Came = Schema.Literals(["Rail", "Linked", "Landed"])
  */
 export const SETTINGS_KEYS = { keys: ["mod+,"], does: "Open Settings" } as const
 
-export const SettingsMessage = UiSchema.TaggedEnum({
+const SettingsMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
 	/** ⌘, from any page: Settings, open where it was last */
 	PressedKey: {},

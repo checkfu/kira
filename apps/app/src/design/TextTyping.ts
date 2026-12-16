@@ -11,7 +11,7 @@ import type { TextMark } from "./TextMarks.ts"
  * to the inspector to style that part. The part is shown as picked meanwhile, and the typing ends
  * once the caret, or a press, goes anywhere else.
  */
-export interface TypingTo {
+interface TypingTo {
 	readonly closed: (rich: Rich) => void
 	readonly typed: (rich: Rich) => void
 	readonly picked: (part: Part) => void

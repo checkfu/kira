@@ -104,7 +104,7 @@ const styles = stylex.create({
 })
 
 /** Which files were copied, in words: their names, never what they hold. Null for none. */
-export const copiedWords = ({ names, count }: { names: ReadonlyArray<string>; count: number }) => {
+const copiedWords = ({ names, count }: { names: ReadonlyArray<string>; count: number }) => {
 	if (count === 0) {
 		return null
 	}
@@ -113,7 +113,7 @@ export const copiedWords = ({ names, count }: { names: ReadonlyArray<string>; co
 }
 
 /** How it went, or stands, in words. */
-export const setupWords = (state: SetupState, machine: string, yours: boolean): string => {
+const setupWords = (state: SetupState, machine: string, yours: boolean): string => {
 	switch (state._tag) {
 		case "Asks": {
 			return yours

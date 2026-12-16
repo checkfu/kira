@@ -324,7 +324,7 @@ const ProposedPlan = Schema.Struct({ plan: Schema.String })
 const readProposed = Schema.decodeUnknownOption(Schema.fromJsonString(ProposedPlan))
 
 /** The most characters of a proposed plan that are drawn. */
-export const PLAN_WORDS_MOST = 12_000
+const PLAN_WORDS_MOST = 12_000
 
 /** A proposed plan as its card draws it, from the call's input as text: the agent's words, cut to length. */
 export const proposedPlanOf = (input: string): string | undefined => {
@@ -348,10 +348,10 @@ export type QuestionAsked = typeof QuestionAsked.Type
 const readQuestion = Schema.decodeUnknownOption(Schema.fromJsonString(QuestionAsked))
 
 /** The most characters of a question, and of one choice, that are drawn. */
-export const QUESTION_WORDS_MOST = 2000
-export const CHOICE_WORDS_MOST = 200
+const QUESTION_WORDS_MOST = 2000
+const CHOICE_WORDS_MOST = 200
 /** The most choices drawn. */
-export const CHOICES_MOST = 12
+const CHOICES_MOST = 12
 
 const cut = (text: string, most: number) =>
 	text.length > most ? `${text.slice(0, most - 1)}…` : text
@@ -381,7 +381,7 @@ export const questionOf = (input: string): QuestionAsked | undefined => {
 export const QUESTION_SKIPPED = "Skipped: see the next message"
 
 /** The tool an agent drives its browser with, and the one it asks its person to take the browser over with. */
-export const BROWSER_TOOL = "browser"
+const BROWSER_TOOL = "browser"
 export const HANDOFF_TOOL = "request_browser_handoff"
 
 /** The agent's calls of these tools: not what came back of them, which can carry the tool's name. */

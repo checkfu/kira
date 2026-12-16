@@ -43,8 +43,8 @@ export const START_FILES_KEPT = 24 * 60 * 60 * 1000
  * Where a file given to a session waits for its start: on the agents' host, for a session there, or
  * in Kira's own bucket, for one on a machine, which fetches it.
  */
-export const FileKept = Schema.Literals(["host", "kira"])
-export type FileKept = typeof FileKept.Type
+const FileKept = Schema.Literals(["host", "kira"])
+type FileKept = typeof FileKept.Type
 /**
  * The files whose session will not take them any more: it never began. One in Kira's bucket is also
  * over once its machine has started the session, and has it, or could not.
@@ -120,7 +120,7 @@ export const branchOf = (session: string): string => `kira/${session}`
 export const CodeModel = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 
 /** The host's run of a session: one session is one run. */
-export const HostedRun = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
+const HostedRun = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 
 /** Why the host did not start a run: it said no, or it could not be reached in time. */
 /**
@@ -133,7 +133,7 @@ export type HostedStartFailed = typeof HostedStartFailed.Type
 export { TerminalAddress }
 
 /** What the owner may change, one field at a time. */
-export const CodeSessionFields = {
+const CodeSessionFields = {
 	title: CodeTitle,
 	project: Schema.NullOr(Id),
 }
@@ -731,7 +731,7 @@ interface Steered {
 }
 
 /** A changed file its person may read, and the machine to ask for it. */
-export interface PatchOf {
+interface PatchOf {
 	readonly machine: string
 	readonly file: WorkFile
 }

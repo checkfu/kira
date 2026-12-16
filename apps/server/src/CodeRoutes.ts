@@ -147,7 +147,7 @@ export const WAITED_ITS_TURN =
 	"The agent service can't steer a turn yet, so your message waits for its turn to end."
 
 /** What Kira says where a fork would begin with none of the turns it was made from. */
-export const CANT_FORK = "The agent service can't fork a session yet: it needs a newer release."
+const CANT_FORK = "The agent service can't fork a session yet: it needs a newer release."
 
 const ForkRequest = Schema.Struct({
 	/** the new session's id, as the page chose it */
@@ -172,7 +172,7 @@ const cannotDo = ({ why }: { readonly why: string }) => new Answered({ status: 4
 const FilesBackUndo = Schema.Struct({ key: FilesBackRequest.fields.key })
 
 /** What Kira says to someone who writes to a session the host no longer has. */
-export const GONE_FROM_THE_HOST =
+const GONE_FROM_THE_HOST =
 	"The agent service no longer has this session, so your message did not go. Carry on in a new session."
 
 /** What the parts of a Code route's path must look like: one that does not is not Code's path. */

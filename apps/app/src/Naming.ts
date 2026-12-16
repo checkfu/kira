@@ -69,7 +69,7 @@ const answers = (key: string, issue: IssueListed, query: string) =>
 	`${key} ${issue.title}`.toLowerCase().includes(query.toLowerCase())
 
 /** A record the letters typed name, as a picker of records shows it. */
-export interface RecordNamed {
+interface RecordNamed {
 	readonly type: "issue" | "doc" | "project"
 	readonly id: string
 	/** an issue's key; what words that link to it say */

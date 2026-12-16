@@ -19,7 +19,7 @@ import { issueKey } from "./Issue.ts"
 import type { PickerMessages, PickerState } from "./IssuePickers.ts"
 
 /** What a link is, read from this issue: the three ways to add one. */
-export type LinkWay = "blocks" | "blocked_by" | "relates"
+type LinkWay = "blocks" | "blocked_by" | "relates"
 
 const WAYS: ReadonlyArray<{ readonly way: LinkWay; readonly label: string }> = [
 	{ way: "blocked_by", label: "Blocked by" },

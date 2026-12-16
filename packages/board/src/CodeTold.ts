@@ -91,7 +91,7 @@ export const standOf = (
  * - `closed_waiting`: its terminal on a machine closed while its agent waited on its person.
  * - `not_started`: it could not get its run, or its terminal.
  */
-export const TOLDS = [
+const TOLDS = [
 	"ready",
 	"needs_you",
 	"at_limit",
@@ -259,7 +259,7 @@ export const happensOf = (was: Stand, now: Stand): ReadonlyArray<Happening> => {
 }
 
 /** A sentence for each thing a person is told. */
-export type ToldWords = Readonly<Record<Told, string>>
+type ToldWords = Readonly<Record<Told, string>>
 
 /** What is said, in the words Code's list says how a session stands. */
 export const TOLD_WORDS: ToldWords = {

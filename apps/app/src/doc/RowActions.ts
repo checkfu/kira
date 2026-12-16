@@ -36,7 +36,7 @@ const DocRowActionsMessage = UiSchema.TaggedEnum({
 })
 
 /** What the list is asked to do with the doc. */
-export const DocRowActionsEvents = UiSchema.TaggedEnum({
+const DocRowActionsEvents = UiSchema.TaggedEnum({
 	AskedNewInside: {},
 	AskedCopyLink: {},
 	AskedArchive: {},

@@ -9,7 +9,7 @@ import type { Sql } from "./Sql.ts"
 /** The most lines of history one answer looks through: past it, reading the table is no dearer. */
 export const LINES_LOOKED_AT = 500
 /** The most rows one answer brings: a page's worth. */
-export const ROWS_MOVED_AT_MOST = 200
+const ROWS_MOVED_AT_MOST = 200
 
 const Line = Schema.Struct({ type: Schema.String, record: Schema.String, field: Schema.String })
 

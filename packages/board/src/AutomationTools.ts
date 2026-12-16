@@ -10,7 +10,7 @@ import { isRecord } from "./JsonValues.ts"
 type Json = Schema.Json
 
 /** What stands for a connection's server in a tool node's target: this and the connection's id. */
-export const TOOL_SERVER_AT = "kira-tool-server:"
+const TOOL_SERVER_AT = "kira-tool-server:"
 /** What stands for the bot's vault, and for the credential in it, until the runner puts them in. */
 export const TOOL_VAULT_AT = "kira-tool-vault"
 export const TOOL_CREDENTIAL_AT = "kira-tool-credential"

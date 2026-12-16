@@ -29,7 +29,7 @@ const wholeSeconds = (text: string): number | undefined => {
 }
 
 /** A wait as a person writes it: a number, and what it counts. */
-export interface WaitParts {
+interface WaitParts {
 	readonly amount: string
 	readonly unit: WaitUnit
 }

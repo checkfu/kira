@@ -46,7 +46,7 @@ export const PLAN_VERSION = "2"
  * The agent's question to its person. Kira does not answer it by itself: the call waits, and its
  * person's answer (or a message sent instead, which skips it) is its result.
  */
-export const askTool = {
+const askTool = {
 	type: "custom",
 	name: ASK_TOOL,
 	description:
@@ -65,7 +65,7 @@ export const askTool = {
 		required: ["question"],
 	},
 } as const
-export const planTool = {
+const planTool = {
 	type: "custom",
 	name: PLAN_TOOL,
 	description:
@@ -154,7 +154,7 @@ export const AFTER_A_YES =
  * The agent's plan, for a session started to plan first: it waits on its person's yes before it changes
  * anything, and the answer is the call's result.
  */
-export const proposePlanTool = {
+const proposePlanTool = {
 	type: "custom",
 	name: PROPOSE_PLAN_TOOL,
 	description: `Propose the plan for this work and wait: your person approves it, approves it with changes, or turns it down. You can only read and search until they approve; do not try to change anything. Write the plan in markdown, as the steps you mean to take and why. ${AFTER_A_YES}`,
@@ -179,7 +179,7 @@ export const planApprovedBy = (name: string): string =>
  * host adds. It replaces the agent's whole list for the session, and is given back by `restoreTools`
  * once the plan is approved.
  */
-export const readingToolset = {
+const readingToolset = {
 	type: "agent_toolset",
 	default_config: { enabled: false },
 	configs: (["read", "ls", "find", "grep"] as const).map((name) => ({ name, enabled: true })),
@@ -309,7 +309,7 @@ export interface AppTools {
  * What a bot is told of its connected apps. Their tools are deferred: a listing of an app's namespace
  * is empty until tool search loads them, which a model has read as the tool being missing.
  */
-export const appsWords = (apps: ReadonlyArray<AppTools>): ReadonlyArray<string> => {
+const appsWords = (apps: ReadonlyArray<AppTools>): ReadonlyArray<string> => {
 	const named = apps.flatMap((app) => app.tools.map((tool) => `mcp__${app.name}__${tool.name}`))
 	return named.length === 0 ? [] : [appToolsWords(named)]
 }

@@ -43,7 +43,7 @@ export const withSteps = (
 }
 
 /** Where a step is: the list that holds it and its place there. */
-export interface Located {
+interface Located {
 	readonly within: Within | undefined
 	readonly index: number
 }

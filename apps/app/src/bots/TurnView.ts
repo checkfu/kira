@@ -93,7 +93,7 @@ const madeCards = <M>(h: Html.H<M>, key: string, made: ReadonlyArray<Made>) =>
 	made.length === 0 ? null : MadeCards(h, { key, props: { made } })
 
 /** Who answers: the bot, and its name where more than one may. */
-export interface Answerer {
+interface Answerer {
 	readonly bot: Faced
 	readonly name?: string | undefined
 }
@@ -110,7 +110,7 @@ type TextItem = Extract<Turn["items"][number], { readonly _tag: "Text" }>
 type ToolsItem = Extract<Turn["items"][number], { readonly _tag: "Tools" }>
 
 /** A turn with all it shows: who answers, what its groups of calls say, and what each made in Kira. */
-export interface ShownTurn {
+interface ShownTurn {
 	readonly id: string
 	readonly turn: Turn
 	readonly cost: Cost | null
@@ -199,7 +199,7 @@ export const openingLabel = (opening: Opening): string =>
  * What a person may do with the words that began their last turn: send them again, or change them
  * first. The same functions each time, so a turn is not drawn again for them.
  */
-export interface TurnMoves<M> {
+interface TurnMoves<M> {
 	readonly again: (words: string) => M
 	readonly edit: (words: string) => M
 	/** the turn's answer, to be quoted in a reply */

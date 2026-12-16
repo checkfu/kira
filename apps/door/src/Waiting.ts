@@ -38,7 +38,7 @@ export type Waiting = typeof Waiting.Type
 const decodeWaiting = Schema.decodeOption(Schema.fromJsonString(Waiting))
 
 /** Ten minutes, the library's own limit for a consent handle. */
-export const WAITING_SECONDS = 600
+const WAITING_SECONDS = 600
 
 export const waitingKey = (id: string) => `kira:waiting:${id}`
 

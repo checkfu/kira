@@ -75,6 +75,9 @@ jobs:
           exit "$failed"
       - if: matrix.part == 'format'
         run: bun run format:check
+      # an export no other file names: dropped, or the code with it (tools/exports.ts)
+      - if: matrix.part == 'lint'
+        run: bun tools/exports.ts
       # a branch on its way to a merge: the files it changes, whose lines are its own to mend
       - if: matrix.part == 'lint' && github.event_name == 'pull_request'
         env:

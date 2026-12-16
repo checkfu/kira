@@ -177,7 +177,7 @@ export const linkWords = (
 }
 
 export const WRONG_TOKEN = "A token is 8 characters or more, with no spaces."
-export const WRONG_APP = "Pick the chat app your team uses."
+const WRONG_APP = "Pick the chat app your team uses."
 export const WRONG_ID =
 	"The app's ID, the workspace's ID and your conversation's ID are letters, numbers, dots, dashes or underscores."
 

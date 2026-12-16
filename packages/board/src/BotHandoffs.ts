@@ -25,7 +25,7 @@ export const HANDOFF_WORDS_MOST = BOT_MESSAGE_MOST
 export const handoffChatId = (key: string) => `chat_${shortOf(key)}h`
 
 /** What the other bot is told: Kira says it, not its person, and says whose bot handed it. */
-export const handoffPrompt = (from: string, what: string) =>
+const handoffPrompt = (from: string, what: string) =>
 	[
 		`Kira here, not your person: ${from}, another of your person's bots, hands you this work. Do it, and say in a few lines what came of it: your last words go back to ${from}, which tells your person.`,
 		"",

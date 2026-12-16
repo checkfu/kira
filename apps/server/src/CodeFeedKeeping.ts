@@ -40,7 +40,7 @@ export const feedMatters = (item: CodeFeedItem) =>
  * the board is told when the host says the run is over, by its event or by no longer having the run.
  * `told` runs after, so open pages read their lists again. Whoever reads the feed, the board keeps it.
  */
-export const keepingOf = (
+const keepingOf = (
 	board: Board,
 	told: Effect.Effect<void> = Effect.void,
 	/** the session's agent came to rest, by the host's word: what waits for it can go */
@@ -122,7 +122,7 @@ export const isGone = (error: { readonly _tag: string }) =>
  * answer; and how far its plan is, the plan's call answered as the feed sees it, so the agent's turn
  * goes on at once.
  */
-export const keepingPlan =
+const keepingPlan =
 	(board: Board, checkfu: Checkfu, told: Effect.Effect<void>) =>
 	(id: string, session: CodeSession, run: string, item: CodeFeedItem) => {
 		if (item._tag !== "Event" || item.event.type !== "agent.custom_tool_use") {

@@ -6,7 +6,7 @@ import { Schema } from "effect"
 // be is narrow, and it can never look like an option.
 
 /** The longest branch name taken. */
-export const REF_NAME_MOST = 200
+const REF_NAME_MOST = 200
 
 /**
  * What git itself refuses in a branch name (`git check-ref-format --branch`): control characters

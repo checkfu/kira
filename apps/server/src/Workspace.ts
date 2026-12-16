@@ -97,7 +97,7 @@ import { recovering } from "./Recover.ts"
 /** Where files' bytes are kept. It has no public address: only the server and its workspace read it. */
 export const Files = Cloudflare.R2.Bucket("Files")
 
-export const RPC_PATH = "/api/rpc"
+const RPC_PATH = "/api/rpc"
 export const MCP_PATH = "/mcp"
 export const LIVE_PATH = "/api/live"
 export { CONNECT_PATH } from "./ConnectRoute.ts"

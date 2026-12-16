@@ -22,7 +22,7 @@ const Outside = Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,40}$/u))
 const OutsideId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9._-]{1,120}$/u))
 
 /** The bridge, as the actor of what it writes. */
-export const BRIDGE = "bridge"
+const BRIDGE = "bridge"
 const bridged = (at: number): Actor => ({
 	by: BRIDGE,
 	kind: "system",

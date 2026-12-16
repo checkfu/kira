@@ -46,11 +46,11 @@ export const archivedShown = (archiving: Archiving, id: string, read: boolean): 
  * `OnItsWay` with the records sent, which the page leaves out from the press until it has read
  * them again. Another archive meanwhile sends nothing.
  */
-export const ArchivingMany = Schema.Union([
+const ArchivingMany = Schema.Union([
 	Schema.TaggedStruct("AsRead", {}),
 	Schema.TaggedStruct("OnItsWay", { ids: Schema.Array(Schema.String) }),
 ])
-export type ArchivingMany = typeof ArchivingMany.Type
+type ArchivingMany = typeof ArchivingMany.Type
 
 /** A page's model field for `ArchivingMany`: a page kept by an earlier build has none. */
 export const ArchivingManyField = ArchivingMany.pipe(

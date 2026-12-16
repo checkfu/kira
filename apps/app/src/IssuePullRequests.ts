@@ -15,11 +15,11 @@ const styles = stylex.create({
 })
 
 /** How a pull request stands, in a word. */
-export const pullRequestWords = (state: PullRequest["state"]): string =>
+const pullRequestWords = (state: PullRequest["state"]): string =>
 	state === "merged" ? "merged" : state === "closed" ? "closed" : "open"
 
 /** How its checks stand, in words: "checks failing"; nothing before the code host told of one. */
-export const checksWords = (pull: PullRequest): string | undefined =>
+const checksWords = (pull: PullRequest): string | undefined =>
 	pull.checks === null ? undefined : `checks ${pull.checks.state}`
 
 /** A pull request and its checks, as a row or a chip says them: "open, checks passing". */

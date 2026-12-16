@@ -133,7 +133,7 @@ export const restoreIssue = (
 		to: false,
 	}).pipe(settled(request))
 
-export const ISSUE_FIELDS = [
+const ISSUE_FIELDS = [
 	"title",
 	"status",
 	"priority",
@@ -147,7 +147,7 @@ export const ISSUE_FIELDS = [
 	"milestone",
 ] as const
 
-export const PROJECT_FIELDS = [
+const PROJECT_FIELDS = [
 	"title",
 	"status",
 	"priority",

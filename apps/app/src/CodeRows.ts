@@ -180,7 +180,7 @@ export type Stands = Pick<CodeSessionListed, "life" | "endedWhy"> & {
 }
 
 /** An open pull request from a session's branch, as far as a row says it: how its checks stand. */
-export interface OpenPull {
+interface OpenPull {
 	readonly checks: { readonly state: "passing" | "failing" | "running" } | null
 }
 
@@ -337,7 +337,7 @@ export const standingOf = (
  * - `done`: it ended, and was looked over or has nothing to look over.
  * - `team`: someone else's that waits on its own person, or rests: nothing in it is the reader's.
  */
-export const STATUS_GROUPS = ["needs", "working", "review", "asleep", "done", "team"] as const
+const STATUS_GROUPS = ["needs", "working", "review", "asleep", "done", "team"] as const
 export type StatusGroup = (typeof STATUS_GROUPS)[number]
 
 /** The group of each standing as the reader's own; `groupOf` sends what is someone else's to `team`. */
@@ -464,7 +464,7 @@ export const runsOn = (session: CodeSessionListed, machines: Named = []): string
  * How far its agent's plan is, after the words for how the session stands: "Working · 3 of 7". Said
  * while the session is not over; a session with no plan says what it did before.
  */
-export const withPlan = (
+const withPlan = (
 	session: Pick<CodeSessionListed, "life" | "planDone" | "planAll">,
 	words: string,
 ): string =>

@@ -53,7 +53,7 @@ const MONTHS = [1, 2, 3, 6, 9, 12, 18, 24] as const
 const long = (months: number): string => (months === 1 ? "1 month" : `${months} months`)
 
 /** What a rule does, in words: "Closes issues in Backlog and Todo untouched for 6 months". */
-export const staleWords = (rule: StaleRule, does: StaleDoes): string =>
+const staleWords = (rule: StaleRule, does: StaleDoes): string =>
 	does._tag === "Off"
 		? "Does nothing"
 		: `${VERBS[rule]} issues in ${listed(does.statuses.map((status) => statusLabel[status]))} untouched for ${long(does.months)}`

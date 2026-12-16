@@ -15,10 +15,10 @@ import type { Sql } from "./Sql.ts"
 export const SIGN_IN_WAITS = 10 * 60 * 1000
 
 /** A state this version does not know is read as still waiting: it comes to read as not finished, never as an error. */
-export const SignInState = Schema.Literals(["waiting", "connected", "refused"]).pipe(
+const SignInState = Schema.Literals(["waiting", "connected", "refused"]).pipe(
 	Schema.catchDecoding(() => Effect.succeedSome("waiting" as const)),
 )
-export type SignInState = typeof SignInState.Type
+type SignInState = typeof SignInState.Type
 
 export const SignIn = Schema.Struct({
 	id: Schema.String,
@@ -40,7 +40,7 @@ export const SignIn = Schema.Struct({
 export type SignIn = typeof SignIn.Type
 
 /** How an attempt reads now: its state, or that it was never finished. */
-export type SignInStanding = "none" | "waiting" | "connected" | "refused" | "abandoned"
+type SignInStanding = "none" | "waiting" | "connected" | "refused" | "abandoned"
 
 /** The words for each standing, said to the person where the connection is. */
 export const SIGN_IN_WORDS: Readonly<Record<SignInStanding, string>> = {

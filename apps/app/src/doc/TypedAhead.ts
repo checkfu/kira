@@ -7,14 +7,14 @@ import { Context } from "effect"
 // puts it in the title. This is the hand-off: one field at a time, held for the doc that is on its way.
 
 /** The field the typing lands in while the doc is on its way: a text field, so shortcuts leave it be. */
-export interface Catcher {
+interface Catcher {
 	/** what has been typed in it */
 	readonly value: () => string
 	/** takes it away */
 	readonly remove: () => void
 }
 
-export interface TypedAheadShape {
+interface TypedAheadShape {
 	/** Takes the focus into a field of its own now; null where there is no page to hold one. */
 	readonly begin: () => Catcher | null
 	/** The doc is made: its page, once it opens, takes what was typed with `take`. */

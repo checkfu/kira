@@ -13,9 +13,9 @@ import type { Actor } from "./Values.ts"
 // until a person saved it.
 
 /** SKILLS_MOST: the most skills a workspace keeps, drafts among them. */
-export const SKILLS_MOST = 500
+const SKILLS_MOST = 500
 /** DRAFTS_MOST: the most drafts that wait for a person. */
-export const DRAFTS_MOST = 50
+const DRAFTS_MOST = 50
 /** A_BOT_MOST: the most skills one bot has: the agent service takes no more. */
 export const A_BOT_MOST = 16
 /** SKILL_TEXT_MOST: the longest a skill's instructions are, in characters. */
@@ -89,7 +89,7 @@ export const SkillIds = Schema.Array(Id).check(
 export type SkillIds = typeof SkillIds.Type
 const SkillIdsJson = Schema.fromJsonString(SkillIds)
 /** A bot's skills as its row keeps them, in one spelling, and read back: none for a row it can't read. */
-export const skillIdsText = (ids: SkillIds): string => JSON.stringify([...ids].sort())
+const skillIdsText = (ids: SkillIds): string => JSON.stringify([...ids].sort())
 export const skillIdsOf = (text: string): SkillIds => {
 	const read = Schema.decodeOption(SkillIdsJson)(text)
 	return read._tag === "Some" ? read.value : []

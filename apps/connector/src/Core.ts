@@ -88,13 +88,13 @@ export type Terminal = typeof Terminal.Type
  * A change to a terminal, as the core tells it: `created`, `status`, `title`, `finished`,
  * `removed`; or `missed`, of no terminal, when this reader fell behind and changes were lost.
  */
-export const CoreEvent = Schema.Struct({
+const CoreEvent = Schema.Struct({
 	seq: Schema.Finite,
 	type: Schema.String,
 	terminal: Schema.optionalKey(Schema.String),
 	data: Schema.optionalKey(Schema.Unknown),
 })
-export type CoreEvent = typeof CoreEvent.Type
+type CoreEvent = typeof CoreEvent.Type
 
 const Message = Schema.fromJsonString(
 	Schema.Struct({

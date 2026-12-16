@@ -11,7 +11,7 @@ export const RepeatedIssue = Schema.Struct({ id: Schema.String, title: Schema.St
 export type RepeatedIssue = typeof RepeatedIssue.Type
 
 /** Where asks go, and who hears them: one for the whole app. */
-export interface RepeatAsksShape {
+interface RepeatAsksShape {
 	readonly ask: (issue: RepeatedIssue) => void
 	readonly listen: (listener: (issue: RepeatedIssue) => void) => () => void
 }
@@ -33,7 +33,7 @@ const makeAsks = (): RepeatAsksShape => {
 	}
 }
 
-export const RepeatAsks: Context.Reference<RepeatAsksShape> = Context.Reference<RepeatAsksShape>(
+const RepeatAsks: Context.Reference<RepeatAsksShape> = Context.Reference<RepeatAsksShape>(
 	"kira/RepeatAsks",
 	{ defaultValue: makeAsks },
 )

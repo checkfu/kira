@@ -15,7 +15,7 @@ import { personFor } from "./Values.ts"
 // as it is given (apps/server, AutomationSecretRoutes) and can't be read back.
 
 /** The most secrets a person keeps. */
-export const SECRETS_MOST = 50
+const SECRETS_MOST = 50
 
 const Row = Schema.Struct({
 	...NewSecret.fields,

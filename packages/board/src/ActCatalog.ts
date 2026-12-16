@@ -23,7 +23,7 @@ export const CATALOG_APPS = [
 export type CatalogAppKey = (typeof CATALOG_APPS)[number]["key"]
 
 /** One action: the command it runs, the app it belongs to, and its name. */
-export interface CatalogAction {
+interface CatalogAction {
 	readonly command: Command
 	readonly app: CatalogAppKey
 	/** as the picker lists it: "Create issue" */

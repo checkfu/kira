@@ -20,7 +20,7 @@ export interface Differs {
 	readonly now: string | null
 }
 
-export interface StepDiffers {
+interface StepDiffers {
 	readonly name: string
 	/** what it is called, as the version that has it says */
 	readonly called: string
@@ -36,7 +36,7 @@ export interface VersionDiffers {
 }
 
 /** How the parts that are not a step are said, by the page that knows names. */
-export interface DefinitionWords {
+interface DefinitionWords {
 	readonly trigger: (trigger: Definition["trigger"]) => string
 	readonly bot: (bot: string) => string
 	readonly money: (cents: number) => string

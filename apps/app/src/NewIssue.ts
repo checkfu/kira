@@ -421,7 +421,7 @@ export const caretInDescription = (caret: number) =>
 	HtmlCommand.select(DescriptionField, () => Component.noop, { start: caret })
 
 /** What the dialog reads: what its description names, and the issues its parent search found. */
-export interface NewIssueReads extends NamingReads {
+interface NewIssueReads extends NamingReads {
 	readonly candidates: IssuePages
 	/** the workspace's templates, read while the dialog is open */
 	readonly templates: Loaded<ReadonlyArray<IssueTemplate>>
@@ -446,7 +446,7 @@ export const parentChoices = (reads: {
 export const dueOn = (draft: Draft, day: Day | null): Draft =>
 	draft._tag === "Writing" ? { ...draft, due: day } : draft
 
-export interface DraftMessages<M> {
+interface DraftMessages<M> {
 	readonly opened: (open: boolean) => M
 	readonly typedTitle: (title: string) => M
 	/** typed, with the caret after it; null where it is not known */
@@ -536,7 +536,7 @@ export const pick = (
 }
 
 /** What the workspace has now, for a template to be held to: a project or label that has gone is left off. */
-export interface TemplateLive {
+interface TemplateLive {
 	readonly projects: ReadonlyArray<Project>
 	readonly labels: ReadonlyArray<Label>
 }
@@ -545,11 +545,7 @@ export interface TemplateLive {
  * The draft with a template's fields filled in: what the template says, and nothing it leaves out.
  * A project or label it names that is gone since is left off, as is one archived.
  */
-export const usingTemplate = (
-	draft: Writing,
-	template: IssueTemplate,
-	live: TemplateLive,
-): Writing => ({
+const usingTemplate = (draft: Writing, template: IssueTemplate, live: TemplateLive): Writing => ({
 	...draft,
 	title: template.title ?? draft.title,
 	description: template.description ?? draft.description,
@@ -573,7 +569,7 @@ export const usingTemplate = (
 })
 
 /** A template made of the form as it stands, named by its title. */
-export const templateOfDraft = (draft: Writing) => ({
+const templateOfDraft = (draft: Writing) => ({
 	name: draft.title.trim(),
 	title: draft.title,
 	...(draft.description === "" ? {} : { description: draft.description }),

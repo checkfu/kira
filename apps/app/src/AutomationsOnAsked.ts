@@ -13,7 +13,7 @@ export const OnRecord = Schema.Struct({ on: RunOn, record: Schema.String })
 export type OnRecord = typeof OnRecord.Type
 
 /** Where asks go, and who hears them: one for the whole app. */
-export interface AutomationsOnAsksShape {
+interface AutomationsOnAsksShape {
 	readonly ask: (of: OnRecord) => void
 	readonly listen: (listener: (of: OnRecord) => void) => () => void
 }
@@ -35,7 +35,7 @@ const makeAsks = (): AutomationsOnAsksShape => {
 	}
 }
 
-export const AutomationsOnAsks: Context.Reference<AutomationsOnAsksShape> =
+const AutomationsOnAsks: Context.Reference<AutomationsOnAsksShape> =
 	Context.Reference<AutomationsOnAsksShape>("kira/AutomationsOnAsks", { defaultValue: makeAsks })
 
 /** Ask for a record's automations to be shown. */

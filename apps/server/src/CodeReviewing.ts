@@ -52,7 +52,7 @@ interface DiffLine {
 }
 
 /** What a reviewer is shown of a file's change: its lines, with a gap where unchanged ones are left out. */
-export type ShownChange = ReadonlyArray<DiffLine | { readonly _tag: "Gap" }>
+type ShownChange = ReadonlyArray<DiffLine | { readonly _tag: "Gap" }>
 
 /** Every line of both texts, in order, each marked as kept, added or removed. */
 const marked = (before: ReadonlyArray<string>, after: ReadonlyArray<string>) => {

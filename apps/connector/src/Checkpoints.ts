@@ -33,7 +33,7 @@ interface Tree {
  * - `put_back`: the files as they were when some were put back, so that can be taken back too.
  */
 export type Why = "turn" | "put_back"
-export interface Checkpoint {
+interface Checkpoint {
 	readonly number: number
 	/** when it was made, in milliseconds */
 	readonly at: number

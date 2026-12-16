@@ -11,7 +11,7 @@ import { Option, Schema, SchemaAST } from "effect"
 // the text, so whatever a person fills in and whatever they write as text are one thing.
 
 /** What a field is, so a person fills it in with the right control. */
-export type ActFieldKind =
+type ActFieldKind =
 	| { readonly _tag: "Text" }
 	| { readonly _tag: "Long" }
 	| { readonly _tag: "Number" }
@@ -20,7 +20,7 @@ export type ActFieldKind =
 	| { readonly _tag: "List" }
 
 /** One field of a command's input. */
-export interface ActField {
+interface ActField {
 	readonly name: string
 	/** the field may be left out */
 	readonly optional: boolean
@@ -192,7 +192,7 @@ export const inputForCommand = (input: string, command: string): string => {
 export const inputOf = (text: string): Readonly<Record<string, Schema.Json>> => objectOf(text) ?? {}
 
 /** What a field is picked from by name, when it names one of the workspace's things. */
-export type ActPicks = "person" | "project" | "channel" | "label"
+type ActPicks = "person" | "project" | "channel" | "label"
 
 const PICKED: ReadonlyMap<string, ActPicks> = new Map([
 	["assignee", "person"],

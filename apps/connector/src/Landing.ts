@@ -121,7 +121,7 @@ interface NotSaid {
 }
 
 /** The repository's default branch, as its remote says. */
-export const defaultIn = (symref: string): string | undefined =>
+const defaultIn = (symref: string): string | undefined =>
 	/^ref: refs\/heads\/(\S+)\tHEAD$/mu.exec(symref)?.[1]
 
 const PULL = /https:\/\/\S+\/pull\/\d+/u

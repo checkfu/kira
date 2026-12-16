@@ -18,7 +18,7 @@ const styles = stylex.create({
 	shown: { display: "inline-flex", marginInlineStart: "auto", flexShrink: 0, color: color.muted },
 })
 
-export interface PageListTo<M> {
+interface PageListTo<M> {
 	readonly added: () => M
 	readonly picked: (page: string) => M
 	/** a page's name is to be typed over; null when that is given up */

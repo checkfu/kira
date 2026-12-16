@@ -11,10 +11,10 @@ import type { HostRun } from "./HostWork.ts"
 // host's own saves: the page asks before it offers it, and the same reading is what is then done.
 
 export const STOP_IT_FIRST = "A turn is still going. Stop it first, then put the files back."
-export const CANT_PUT_BACK = "The agent service can't put files back yet: it needs a newer release."
+const CANT_PUT_BACK = "The agent service can't put files back yet: it needs a newer release."
 export const NOTHING_BEFORE =
 	"Nothing was saved before this turn, so there is nothing to go back to."
-export const NOTHING_CHANGED = "The files are already as they were before this turn."
+const NOTHING_CHANGED = "The files are already as they were before this turn."
 export const NO_SUCH_TURN = "The agent service no longer has this turn."
 export const CANT_UNDO = "This can't be undone any more: the session has gone on from these files."
 

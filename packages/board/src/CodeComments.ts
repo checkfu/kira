@@ -34,7 +34,7 @@ export const SENT_MOST = 16_000
 
 const Path = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024))
 const Line = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
-export const CommentText = Schema.String.check(
+const CommentText = Schema.String.check(
 	Schema.isTrimmed(),
 	Schema.isMinLength(1),
 	Schema.isMaxLength(COMMENT_MOST),
@@ -43,7 +43,7 @@ export const CommentText = Schema.String.check(
 export const CommentSide = Schema.Literals(["before", "after"])
 
 /** What a comment is on: some lines of a file, or the file. Only a review's finding is on a file. */
-export const CommentOn = Schema.Literals(["lines", "file"])
+const CommentOn = Schema.Literals(["lines", "file"])
 /** FILE_LINE: how a comment on a file is kept where its lines would be: no line has this number. */
 const FILE_LINE = 0
 
@@ -170,9 +170,7 @@ const quoteKept = (quoted: string) =>
 		: { quoted, cut: 0 }
 
 /** Where a comment is, in words: "src/a.ts, lines 3 to 5 of the old version"; a file's, its path. */
-export const commentPlace = (
-	comment: Pick<CodeComment, "path" | "on" | "side" | "from" | "to">,
-): string =>
+const commentPlace = (comment: Pick<CodeComment, "path" | "on" | "side" | "from" | "to">): string =>
 	comment.on === "file"
 		? comment.path
 		: `${comment.path}, ${
@@ -261,7 +259,7 @@ export const codeCommentType = (sql: Sql): RecordType => ({
 })
 
 /** Comments on their way: the name the host knows the batch by, and which they are. */
-export interface CommentBatch {
+interface CommentBatch {
 	readonly batch: string
 	readonly text: string
 }

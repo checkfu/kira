@@ -25,7 +25,7 @@ export const STALE_STATUSES: Readonly<Record<StaleRule, ReadonlyArray<Status>>> 
 }
 
 /** The longest a rule waits, in months. */
-export const MONTHS_MOST = 60
+const MONTHS_MOST = 60
 
 /** What a rule does: nothing, or acts on issues in these statuses untouched for so many months. */
 export const StaleAfter = Schema.TaggedStruct("After", {

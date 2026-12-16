@@ -15,7 +15,7 @@ import type { Run } from "./Runs.ts"
 // always agree on what an instance looks like.
 
 /** What drawing needs of a layer: the board's layers and a screen's both have it. */
-export interface Drawable<Styles> {
+interface Drawable<Styles> {
 	readonly id: string
 	readonly kind: string
 	readonly parent: string | null
@@ -30,7 +30,7 @@ export interface Drawable<Styles> {
 }
 
 /** How deep instances inside components are drawn. */
-export const INSTANCE_DEPTH = 8
+const INSTANCE_DEPTH = 8
 
 /** The id a component's layer is drawn under inside an instance. */
 export const drawnId = (instance: string, layer: string): string =>

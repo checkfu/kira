@@ -33,7 +33,7 @@ const AGENT = "agent:"
 export const SETUP_TAB = "setup:"
 
 /** What a terminal's tab says: its name, and what it is at when that is something to know. */
-export const tabWords = ({
+const tabWords = ({
 	title,
 	state,
 	closing,
@@ -97,7 +97,7 @@ const MachineTerminalsMessage = UiSchema.TaggedEnum({
 })
 
 /** What its page hears: which terminal to show; null is the session's agent's. */
-export const MachineTerminalsEvents = UiSchema.TaggedEnum({
+const MachineTerminalsEvents = UiSchema.TaggedEnum({
 	Picked: { terminal: Schema.NullOr(Schema.String) },
 })
 

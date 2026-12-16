@@ -37,7 +37,7 @@ export class BotLibraryOf extends UiHttpApi.QueryService<BotLibraryOf>()("kira/B
 }) {}
 
 /** What the panel says under its name. */
-export const LIBRARY_NOTE =
+const LIBRARY_NOTE =
 	"Every file the bot saved for you as an output, in this conversation and your earlier ones with it. Newest first, ten conversations at a time. Archived conversations are not included."
 
 const styles = stylex.create({

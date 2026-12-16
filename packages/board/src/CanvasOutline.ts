@@ -15,7 +15,7 @@ import type { Canvas, Layer } from "./Canvas.ts"
 const WORDS_SHOWN = 40
 
 /** How deep an outline goes when it is not told. */
-export const OUTLINE_DEPTH = 3
+const OUTLINE_DEPTH = 3
 
 /** Every layer inside a frame, however deep, counted. */
 const inside = (canvas: Canvas, layer: Layer): number =>
@@ -63,7 +63,7 @@ const write = (
 }
 
 /** How many lines an outline of one page runs to; past them it says how many were left out. */
-export const OUTLINE_LINES = 200
+const OUTLINE_LINES = 200
 
 /**
  * A page's layers as an outline, `depth` frames deep: at least the frames on the page. At most

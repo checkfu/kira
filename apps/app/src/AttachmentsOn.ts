@@ -24,7 +24,7 @@ const styles = stylex.create({
 })
 
 /** What an address is called when no title is given: its last path part, or its host. */
-export const titleOfAddress = (address: string) => {
+const titleOfAddress = (address: string) => {
 	const url = new URL(address)
 	const last = url.pathname.split("/").findLast((part) => part !== "")
 	return last === undefined ? url.hostname : decodeURIComponent(last)

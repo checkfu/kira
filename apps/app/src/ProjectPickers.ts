@@ -56,7 +56,7 @@ export const leadField = (people: ReadonlyArray<Person>): Property => ({
 })
 
 /** The people in a project beside its lead, as its field: one is added from the people, and picked again to leave. */
-export const membersField = (people: ReadonlyArray<Person>): Property => ({
+const membersField = (people: ReadonlyArray<Person>): Property => ({
 	...assigneeField(people),
 	key: "members",
 	label: "Members",
@@ -70,7 +70,7 @@ const decodePriority = Schema.decodeUnknownOption(
 )
 
 /** The host's environments, as a project's field: none is Kira's own. */
-export const environmentField = (environments: ReadonlyArray<HostThing>): Property => ({
+const environmentField = (environments: ReadonlyArray<HostThing>): Property => ({
 	key: "environment",
 	label: "Code runs on",
 	kind: "select",
@@ -79,7 +79,7 @@ export const environmentField = (environments: ReadonlyArray<HostThing>): Proper
 })
 
 /** The host's vaults, as a project's field: the secrets its sessions get. */
-export const vaultsField = (vaults: ReadonlyArray<HostThing>): Property => ({
+const vaultsField = (vaults: ReadonlyArray<HostThing>): Property => ({
 	key: "vaults",
 	label: "Passwords and keys",
 	kind: "multiSelect",
@@ -88,8 +88,8 @@ export const vaultsField = (vaults: ReadonlyArray<HostThing>): Property => ({
 })
 
 /** The hours a coding session may work, as a project's field: none picked is the standard hour. */
-export const SESSION_HOURS_CHOICES = [1, 2, 4, 8, 24, 72] as const
-export const hoursWords = (hours: number): string =>
+const SESSION_HOURS_CHOICES = [1, 2, 4, 8, 24, 72] as const
+const hoursWords = (hours: number): string =>
 	hours % 24 === 0 && hours >= 24
 		? `${hours / 24} ${hours === 24 ? "day" : "days"}`
 		: plural(hours, "hour")
@@ -130,7 +130,7 @@ export const mergeMethodField: Property = {
 }
 
 /** The bots a project listens to, as its field: one is added from what it wrote, and picked here to take it away. */
-export const reviewBotsField = (bots: ReadonlyArray<string>): Property => ({
+const reviewBotsField = (bots: ReadonlyArray<string>): Property => ({
 	key: "review_bots",
 	label: "Bots it listens to",
 	kind: "multiSelect",
@@ -196,7 +196,7 @@ export const pickedProjectChange = (
 	return undefined
 }
 
-export interface ProjectPickerMessages<M> extends PickerMessages<ProjectPickerKey, M> {
+interface ProjectPickerMessages<M> extends PickerMessages<ProjectPickerKey, M> {
 	readonly dated: (key: "start" | "target", day: Day | null) => M
 }
 

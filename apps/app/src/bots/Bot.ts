@@ -88,7 +88,7 @@ import { plural } from "../Plural.ts"
  * teammate's key no trust (Bots.ts, `admit`), so what the bot writes there is marked as from
  * outside, and the issues it files wait in triage.
  */
-export const TEAMMATE_TRUST =
+const TEAMMATE_TRUST =
 	"In a teammate's conversation the bot acts for that teammate, what it writes is marked as from outside, and its new issues go to triage, whatever its owner set."
 
 const usedIn = (chats: ReadonlyArray<Pick<BotChat, "tokens">>): number =>

@@ -88,7 +88,7 @@ const put = (saves: ReadonlyArray<Held>, held: Held): ReadonlyArray<Held> => [
 ]
 
 /** What is said of a step refused on a whiteboard nobody is looking at. */
-export const refusedWords = (title: string, reason: string) =>
+const refusedWords = (title: string, reason: string) =>
 	`"${title}" could not save a change. ${reason}`
 
 export const SaverOwner = Html.component({

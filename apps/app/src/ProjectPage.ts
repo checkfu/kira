@@ -122,7 +122,7 @@ const OpenPicker = Schema.NullOr(
 )
 type OpenPicker = typeof OpenPicker.Type
 
-export const ProjectPageMessage = UiSchema.TaggedEnum({
+const ProjectPageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
 	/** Enter in the name: a name has one line, and the description is next */
@@ -161,7 +161,7 @@ type ProjectPageMessage = typeof ProjectPageMessage.Type
 const otherDay = { start: "target", target: "start" } as const
 
 /** What the page says when a picked day took the other date along to it. */
-export const tookAlongSaid = (field: "start" | "target", day: Day) =>
+const tookAlongSaid = (field: "start" | "target", day: Day) =>
 	`${field === "start" ? "Start date" : "Target date"} moved to ${dayLabel(day)} so the project doesn't end before it starts.`
 
 /** A page too narrow for its properties beside it. */
@@ -214,7 +214,7 @@ const RepoRow = Schema.Literals(["row", "editing"])
 const RepoField = Html.ref("ProjectPage.repo", "input")
 
 /** A repository's address as its row shows it: without the scheme every one of them has. */
-export const repoWords = (repo: string) => repo.replace(/^https?:\/\//u, "")
+const repoWords = (repo: string) => repo.replace(/^https?:\/\//u, "")
 
 // a page too narrow for a column of properties, as the record layout has it
 const NARROW_PAGE = "@container page (max-width: 759px)"
@@ -342,7 +342,7 @@ export const TIME_LIMIT_NOTE =
 export const REVIEW_TELLS_NOTE = `Kira sends a session's agent what members of the repository write on its pull request, and the checks that failed: at most one message every ${APART / 60_000} minutes and ${TELLS_A_DAY} a day, each of which can cost its owner money. What the pull request's own author writes waits for a press.`
 
 /** What its repository's webhook doesn't send Kira, and what to do about it; null when it sends it all. */
-export const hookWords = (heard: HookHeard | undefined): string | null => {
+const hookWords = (heard: HookHeard | undefined): string | null => {
 	if (heard === undefined || heard._tag === "All") {
 		return null
 	}

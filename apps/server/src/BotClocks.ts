@@ -40,7 +40,7 @@ const CODE_SAID_MOST = 2000
  * turn ended, with its last words if it said any; or it stopped to ask for a yes, which nobody
  * on Kira's host is there to give, and was stopped. `what` is the tool it wanted the yes for.
  */
-export type CodeStopped =
+type CodeStopped =
 	| { readonly _tag: "Failed"; readonly failure: string }
 	| { readonly _tag: "Said"; readonly said: string | null }
 	| { readonly _tag: "Asked"; readonly what: string | null }
@@ -63,7 +63,7 @@ const handedBackText = (to: string, person: string, how: CodeStopped): string =>
 		.filter((line) => line !== "")
 		.join("\n\n")
 
-export const codeStoppedText = (
+const codeStoppedText = (
 	follow: {
 		readonly code: string
 		readonly title: string
@@ -93,7 +93,7 @@ export const codeStoppedText = (
 				.join("\n\n")
 
 /** The line a conversation shows for it: who stopped, and the first line of what they said. */
-export const codeStoppedNote = (
+const codeStoppedNote = (
 	follow: { readonly title: string; readonly handedTo?: string | null },
 	how: CodeStopped,
 ): KnownNote => {

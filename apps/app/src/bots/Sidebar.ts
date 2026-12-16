@@ -251,7 +251,7 @@ const isUnread = (chat: BotChat) =>
 	typeof chat.unreadAt === "number" && chatLifeOf(chat)._tag === "Resting"
 
 /** A bot in the sidebar, by the name it is listed under. */
-export interface BotNamed {
+interface BotNamed {
 	readonly listed: BotListed
 	readonly title: string
 }
@@ -271,7 +271,7 @@ export const botGroups = (
 	].filter((group) => group.bots.length > 0)
 
 /** A session that waits on its person, other than the conversation the bot's row opens. */
-export const askingElsewhere = ({ sessions, doing }: BotListed): BotChat | undefined =>
+const askingElsewhere = ({ sessions, doing }: BotListed): BotChat | undefined =>
 	doing._tag === "NeedsYou" &&
 	!sessions.some((chat) => chat.main === true && chatLifeOf(chat)._tag === "Waiting")
 		? sessions.find((chat) => chatLifeOf(chat)._tag === "Waiting")

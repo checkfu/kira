@@ -1,4 +1,4 @@
-export type ScreenMap = ReadonlyMap<string, string>
+type ScreenMap = ReadonlyMap<string, string>
 
 export interface KiraController {
 	readonly show: (route: string, after?: boolean, reset?: boolean) => void

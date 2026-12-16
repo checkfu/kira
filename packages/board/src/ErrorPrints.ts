@@ -7,7 +7,7 @@ import { digestOf } from "./Docs.ts"
 // plain identifier, and the function it was thrown in.
 
 /** One error as the collector saw it. */
-export interface SeenError {
+interface SeenError {
 	/** the Worker it came from, by script name */
 	readonly source: string
 	readonly name: string

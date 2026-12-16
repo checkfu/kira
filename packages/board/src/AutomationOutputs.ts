@@ -22,7 +22,7 @@ const Row = Schema.Struct({
 })
 
 /** One visit of a step: what it gave back, when, and whether it failed; open while it waits. */
-export interface StepOutput {
+interface StepOutput {
 	readonly step: string
 	readonly visit: number
 	/** its output as JSON text, or null; cut at OUTPUT_MOST */
@@ -166,4 +166,4 @@ export const makeStepOutputs = (sql: Sql) => {
 				.at(0),
 	}
 }
-export type StepOutputs = ReturnType<typeof makeStepOutputs>
+type StepOutputs = ReturnType<typeof makeStepOutputs>

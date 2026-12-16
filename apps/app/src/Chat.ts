@@ -115,7 +115,7 @@ export class MuteChannel extends AppCommand.Service<MuteChannel>()("kira/MuteCha
  * over what is new stays at), the furthest their mark has been in the visit (`peak`), and whether
  * they moved it back themselves (`held`): then the page leaves it where they put it.
  */
-export interface Visit {
+interface Visit {
 	readonly channel: string
 	readonly at: number | null
 	readonly peak: number | null

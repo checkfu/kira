@@ -6,7 +6,7 @@ import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /** A person's name as the workspace shows it. */
-export const PersonName = Schema.String.check(
+const PersonName = Schema.String.check(
 	Schema.isTrimmed(),
 	Schema.isMinLength(1),
 	Schema.isMaxLength(100),
@@ -16,8 +16,8 @@ export const PersonName = Schema.String.check(
  * Where a person is: a member, invited and yet to sign in, or removed. A
  * removed person keeps their name in history and can be invited again.
  */
-export const PersonState = Schema.Literals(["active", "invited", "removed"])
-export type PersonState = typeof PersonState.Type
+const PersonState = Schema.Literals(["active", "invited", "removed"])
+type PersonState = typeof PersonState.Type
 
 /** How long an invitation waits for its person to sign in. */
 export const INVITE_LASTS = 7 * 86_400_000
@@ -47,7 +47,7 @@ export type PersonLife =
 	| { readonly _tag: "Invited"; readonly by: string | null; readonly until: number }
 	| { readonly _tag: "Removed" }
 
-export const personLifeOf = (
+const personLifeOf = (
 	person: Pick<Person, "state" | "joinedAt" | "invitedBy" | "invitedAt">,
 	at: number,
 ): PersonLife => {

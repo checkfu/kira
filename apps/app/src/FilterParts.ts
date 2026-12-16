@@ -144,7 +144,7 @@ const styles = stylex.create({
 })
 
 /** One field the list is narrowed by, as its chip says it. */
-export interface FilterChip<K extends string, M = never, R = never> {
+interface FilterChip<K extends string, M = never, R = never> {
 	readonly key: K
 	readonly label: string
 	readonly icon: IconName

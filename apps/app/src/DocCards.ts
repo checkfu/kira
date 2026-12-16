@@ -282,7 +282,7 @@ export interface CardRow {
 }
 
 /** An issue as its card shows it. */
-export interface CardIssue {
+interface CardIssue {
 	readonly number: number
 	readonly key: string
 	readonly title: string
@@ -299,7 +299,7 @@ const TO = "status:"
  * What an issue's card offers: "Set status", and once that is pressed (`open`), the statuses
  * it could have instead. A duplicate is marked on the issue's own page, where its original is named.
  */
-export const cardActions = (status: Status, open: boolean) =>
+const cardActions = (status: Status, open: boolean) =>
 	open
 		? STATUSES.filter((each) => each !== status && each !== "duplicate").map((each) => ({
 				id: `${TO}${each}`,
@@ -338,7 +338,7 @@ export const cardFileOf = (block: Block, origin: string): string | undefined => 
 }
 
 /** Another doc as its card shows it. */
-export interface CardDoc {
+interface CardDoc {
 	readonly title: string
 	/** its project's name, when it has one */
 	readonly detail?: string

@@ -20,7 +20,7 @@ import type { Actor } from "./Values.ts"
 /** WAITING_MOST: the most messages a session holds waiting. */
 export const WAITING_MOST = 8
 /** WAITING_TEXT_MOST: the longest a waiting message may be: as long as one sent at once. */
-export const WAITING_TEXT_MOST = 16_000
+const WAITING_TEXT_MOST = 16_000
 /**
  * UNSURE_AFTER: how long a message claimed with no word of its end is on its way, in ms; then it is
  * not known. Longer than a machine is given to answer (SAY_WAIT in apps/server/src/Machine.ts).
@@ -38,8 +38,8 @@ export type WaitingHeld = typeof WaitingHeld.Type
  * Where a message is: `Waiting` for the agent to rest; `Offline`, written while its machine
  * was away, or for an agent that is gone, and its owner's to send; `Sending`, claimed, and if it stays so, maybe sent.
  */
-export const WaitingState = Schema.Literals(["Waiting", "Offline", "Sending"])
-export type WaitingState = typeof WaitingState.Type
+const WaitingState = Schema.Literals(["Waiting", "Offline", "Sending"])
+type WaitingState = typeof WaitingState.Type
 
 export const WaitingMessage = Schema.Struct({
 	id: Id,
@@ -56,14 +56,14 @@ export const WaitingMessage = Schema.Struct({
 })
 export type WaitingMessage = typeof WaitingMessage.Type
 
-export const NewWaiting = Schema.Struct({
+const NewWaiting = Schema.Struct({
 	id: Id,
 	session: Id,
 	text: Schema.String,
 	held: Schema.optional(WaitingHeld),
 	attached: Schema.optional(SentFiles),
 })
-export type NewWaiting = typeof NewWaiting.Type
+type NewWaiting = typeof NewWaiting.Type
 
 const Row = Schema.Struct({
 	id: Id,

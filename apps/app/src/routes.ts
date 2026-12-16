@@ -491,9 +491,6 @@ export const codeFromIssueHref = (key: string) => AppRoute.CodeFromIssue.href({ 
 /** Code's start, carrying on the session with this id. */
 export const codeAfterHref = (id: string) => AppRoute.CodeAfter.href({ params: { id } })
 
-export const codeInProjectHref = (project: string) =>
-	AppRoute.CodeInProject.href({ params: { project } })
-
 /** Which rows the inbox shows: all of them, or one reason's. */
 export type InboxShows = "all" | "mentions" | "assigned" | "bots"
 /** The inbox's lists: those rows, or the held commands waiting for a person's yes. */

@@ -73,7 +73,7 @@ const decodePriority = Schema.decodeUnknownOption(Priority)
  * two stand apart: a bot does the work for whoever the issue belongs to, so naming one, or taking
  * it off, leaves the assignee as they are.
  */
-export type AssignPick =
+type AssignPick =
 	| { readonly _tag: "Person"; readonly email: string }
 	| { readonly _tag: "Nobody" }
 	| { readonly _tag: "Bot"; readonly id: string }
@@ -163,7 +163,7 @@ const ON_ITS_WAY = ":label-on-its-way"
  * the name typed, in the colour the fewest labels have; a blank name makes nothing, and neither
  * does a second name while one is on its way.
  */
-export type LabelPick =
+type LabelPick =
 	| { readonly _tag: "Toggled"; readonly to: ReadonlyArray<string> }
 	| { readonly _tag: "Make"; readonly label: LabelToMake }
 	| { readonly _tag: "Nothing" }

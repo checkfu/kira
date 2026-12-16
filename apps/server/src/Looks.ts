@@ -34,12 +34,12 @@ import type { Seat } from "./Room.ts"
  */
 
 /** How long one page has to draw a look before another is asked. */
-export const LOOK_WAITS = "10 seconds"
+const LOOK_WAITS = "10 seconds"
 /** How many pages are asked for one look. */
-export const PAGES_ASKED = 3
+const PAGES_ASKED = 3
 /** How long a page has to say what is selected, and how many pages are asked it. */
-export const SELECTION_WAITS = "3 seconds"
-export const SELECTIONS_ASKED = 20
+const SELECTION_WAITS = "3 seconds"
+const SELECTIONS_ASKED = 20
 
 const NOBODY =
 	"Nobody has this design open, and an open page is what draws it. Ask a person to open it, then try again, or read the design's html."

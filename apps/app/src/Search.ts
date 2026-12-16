@@ -92,7 +92,7 @@ import { AskPageAct } from "./PageActs.ts"
 import { SHOWN, standingOf } from "./CodeRows.ts"
 import { failedToast } from "./Toasts.ts"
 
-export const SearchMessage = UiSchema.TaggedEnum({
+const SearchMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
 	Typed: { query: Schema.String },
 	Submitted: {},

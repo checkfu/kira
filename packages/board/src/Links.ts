@@ -10,8 +10,8 @@ import type { Actor, Change } from "./Values.ts"
  * What a link says. `blocks`: an issue that must be done before another.
  * `refs`: a loose pointer between two records, the same read from either end.
  */
-export const LinkKind = Schema.Literals(["blocks", "refs"])
-export type LinkKind = typeof LinkKind.Type
+const LinkKind = Schema.Literals(["blocks", "refs"])
+type LinkKind = typeof LinkKind.Type
 
 /** The records a link may join. */
 export const LinkEndType = Schema.Literals(["issue", "project"])
@@ -70,7 +70,7 @@ const normal = (link: NewLink): NewLink =>
  * may share an id), so linking the same two records the same way again finds
  * the one row and turns it back on.
  */
-export const linkId = (link: NewLink) => {
+const linkId = (link: NewLink) => {
 	const { sourceType, source, kind, targetType, target } = normal(link)
 	return `${sourceType}:${source}>${kind}>${targetType}:${target}`
 }

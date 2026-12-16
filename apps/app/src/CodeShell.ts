@@ -34,7 +34,7 @@ export const ShellEntry = Schema.Struct({
 export type ShellEntry = typeof ShellEntry.Type
 
 /** The most of one command's output the panel draws: past it, the end is cut and says so. */
-export const OUTPUT_SHOWN = 20_000
+const OUTPUT_SHOWN = 20_000
 
 /** Each command of the session's turns, in order. */
 export const shellOf = (turns: ReadonlyArray<Turn>): ReadonlyArray<ShellEntry> =>
@@ -84,15 +84,15 @@ export const shellFiltered = (
 }
 
 /** What the panel says over its list: what it is, and that nothing can be typed in it. */
-export const SHELL_NOTE =
+const SHELL_NOTE =
 	"Every command its agent ran, in order, with what each printed. This is a record: a session on the agents' host has no terminal to type in."
 
 /** The same of a bot's conversation. */
-export const BOT_SHELL_NOTE =
+const BOT_SHELL_NOTE =
 	"Every command the bot ran in this conversation, in order, with what each printed. This is a record: a person can't type commands here."
 
 /** Said in place of what a command printed, where nothing was received. */
-export const noOutputWords = (entry: Pick<ShellEntry, "notRun" | "running">): string =>
+const noOutputWords = (entry: Pick<ShellEntry, "notRun" | "running">): string =>
 	entry.notRun
 		? "It did not run, so it printed nothing."
 		: entry.running
@@ -160,7 +160,7 @@ const styles = stylex.create({
 })
 
 /** What the panel tells the page: which turn to bring into view. */
-export const ShellEvents = UiSchema.TaggedEnum({ Jumped: { turn: Schema.String } })
+const ShellEvents = UiSchema.TaggedEnum({ Jumped: { turn: Schema.String } })
 
 const ShellMessage = UiSchema.TaggedEnum({
 	TypedText: { text: Schema.String },

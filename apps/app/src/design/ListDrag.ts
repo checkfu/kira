@@ -3,7 +3,7 @@ import { Mount } from "effect/ui"
 import { elementOf } from "./Targets.ts"
 
 /** A row of a short list carried to another's place: both by where they are, from the top. */
-export interface ListDrop {
+interface ListDrop {
 	readonly from: number
 	readonly to: number
 }

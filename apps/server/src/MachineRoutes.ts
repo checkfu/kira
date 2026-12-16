@@ -200,7 +200,7 @@ const asked = <A>(work: () => A) =>
 	})
 
 /** What the routes need of the bucket: to keep a text or a file under a key, read it back, and delete it. */
-export interface ShownBucket<E, R, BodyE> {
+interface ShownBucket<E, R, BodyE> {
 	readonly put: (key: string, kept: string | Uint8Array) => Effect.Effect<unknown, E, R>
 	readonly get: (
 		key: string,
@@ -211,7 +211,7 @@ const SHOWN_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/shown$/u
 const PATCH_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/patch$/u
 
 /** Asks a machine's own object for one changed file of a session. */
-export type AskPatch = (machine: string, session: string, path: string) => Effect.Effect<PatchAsked>
+type AskPatch = (machine: string, session: string, path: string) => Effect.Effect<PatchAsked>
 
 /** What a machine that never answers is taken for: one built before it could be asked. */
 export const PATCH_UNANSWERED =
@@ -320,7 +320,7 @@ const FILE_KINDS = {
 const UPDATE_TO_SEND = "Update the connector on this machine to send messages from here."
 
 /** Why a message did not reach an agent, in words; null when it did, or is held for it. */
-export const sayRefused = (asked: SayAsked): string | null => {
+const sayRefused = (asked: SayAsked): string | null => {
 	switch (asked._tag) {
 		case "Offline": {
 			return "Its machine is not connected right now, so this was not sent."
@@ -368,7 +368,7 @@ const turnedAway = (asked: SayAsked): boolean =>
 	(asked._tag === "Answered" && asked.outcome !== "failed")
 
 /** Why a stop did not stop it, in words; null when it did. */
-export const stopRefused = (asked: StopAsked): string | null => {
+const stopRefused = (asked: StopAsked): string | null => {
 	switch (asked._tag) {
 		case "Offline": {
 			return "Its machine is not connected right now, so nothing was stopped."
@@ -496,7 +496,7 @@ const arrangedOf = (asked: ArrangeAnswer): Effect.Effect<Arranged, Answered> => 
 }
 
 /** What a page is answered for a file: what the machine said, or why it said nothing. */
-export const patchAnswered = (asked: PatchAsked): FilePatch =>
+const patchAnswered = (asked: PatchAsked): FilePatch =>
 	asked._tag === "Answered"
 		? asked.patch
 		: { _tag: "Failed", why: asked._tag === "Offline" ? PATCH_OFFLINE : PATCH_UNANSWERED }

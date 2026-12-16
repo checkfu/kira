@@ -10,7 +10,7 @@ import type { SheetName } from "./Sheets.ts"
 // The board's main menu, at its top left: what is done with the whole board, and how its person
 // likes every board. The right-click menu (BoardMenu.ts) is for what is picked.
 
-export interface OnMainMenu {
+interface OnMainMenu {
 	readonly choices: Choices
 	/** a tool stays picked after drawing with it */
 	readonly toolLocked: boolean

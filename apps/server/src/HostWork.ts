@@ -50,13 +50,13 @@ export const HostFile = Schema.Struct({
 export type HostFile = typeof HostFile.Type
 
 /** One entry of a folder of the session's saved workspace, as the host lists it. */
-export const HostEntry = Schema.Struct({
+const HostEntry = Schema.Struct({
 	type: Schema.Literals(["file", "directory", "symlink"]),
 	name: Schema.String,
 	path: Schema.String,
 	size: Schema.NullOr(Schema.Int),
 })
-export type HostEntry = typeof HostEntry.Type
+type HostEntry = typeof HostEntry.Type
 /** A page of a folder: its entries by name, and the cursor for the next page. */
 export const HostFolder = Schema.Struct({
 	data: Schema.Array(HostEntry),

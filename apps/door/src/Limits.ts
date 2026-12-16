@@ -25,7 +25,7 @@ export const LIMITS = {
 	/** Deliveries from other services, which come in bursts from few addresses. */
 	HOOK_LIMIT: { namespaceId: 5_470_003, simple: { limit: 600, period: 60 } },
 } as const
-export type LimitName = keyof typeof LIMITS
+type LimitName = keyof typeof LIMITS
 /** Where a limit's binding is missing, nothing is counted by it. */
 export type Limiters = { readonly [Name in LimitName]?: Limiter }
 

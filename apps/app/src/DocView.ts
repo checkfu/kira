@@ -32,7 +32,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 // open the list itself. A view the reader can't see (someone's own, not shared) says so.
 
 /** How many rows a doc shows: the rest are a click away, on the list. */
-export const ROWS_SHOWN = 10
+const ROWS_SHOWN = 10
 
 const styles = stylex.create({
 	root: {

@@ -65,7 +65,7 @@ const McpMessage = UiSchema.TaggedEnum({
 })
 
 /** The reader followed a link out of Settings: it steps aside for the page behind. */
-export const McpEvents = UiSchema.TaggedEnum({ Left: {} })
+const McpEvents = UiSchema.TaggedEnum({ Left: {} })
 
 /** Where a bot connects to this workspace, and the command that connects one. */
 export const Mcp = Html.component({

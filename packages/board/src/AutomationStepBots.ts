@@ -5,7 +5,7 @@ import type { Definition } from "./Automations.ts"
 // runner replaces as it sends, as an action's address is (AutomationActWire.ts).
 
 /** What stands for a step's bot in the graph: this and the bot's id. */
-export const STEP_BOT_AT = "kira-step-bot:"
+const STEP_BOT_AT = "kira-step-bot:"
 
 /** The placeholder naming a bot. */
 export const stepBotAt = (bot: string) => `${STEP_BOT_AT}${bot}`

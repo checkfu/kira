@@ -12,7 +12,7 @@ import { elementOf } from "./Targets.ts"
 // carried along it, and one carried away from it, or deleted, is gone.
 
 /** What the bar tells the inspector. */
-export type BarSaid =
+type BarSaid =
 	/** a press on the bar between its knobs: a stop there */
 	| { readonly _tag: "Added"; readonly at: number }
 	/** a knob pressed and let go where it was: its color is to be edited */

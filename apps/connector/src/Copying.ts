@@ -15,7 +15,7 @@ const { basename, dirname, join, sep } = paths
 // hold is never read here, logged or sent.
 
 /** The file in a repository's folder that names what is copied, as .gitignore names what is ignored. */
-export const INCLUDE_FILE = ".worktreeinclude"
+const INCLUDE_FILE = ".worktreeinclude"
 /** The most files copied: past this, what it names is more than a worktree should start with. */
 const COPIED_MOST = 20_000
 

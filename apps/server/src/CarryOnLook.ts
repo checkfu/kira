@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect"
 import type { CheckfuError, HostTurn, makeCheckfu } from "./Checkfu.ts"
 
 /** What carrying on found: the turn did not end at the cap, it was carried on, or it was carried on as often as it is. */
-export type CarryingOn = "not" | "carried" | "limit"
+type CarryingOn = "not" | "carried" | "limit"
 
 type Host = Pick<Effect.Success<ReturnType<typeof makeCheckfu>>, "capRead" | "carryOn">
 

@@ -103,7 +103,7 @@ export const dataOf = (url: string, kind?: string) =>
  * and when it is drawn onto a PNG, which sees none of the page's. A font that can't be read is
  * left out: the drawing falls back to the next in its stack.
  */
-export const withFonts = (svg: string): Effect.Effect<string> =>
+const withFonts = (svg: string): Effect.Effect<string> =>
 	Effect.suspend(() =>
 		Effect.forEach(
 			facesFor(svg, facesHere()),

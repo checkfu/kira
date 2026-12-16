@@ -38,7 +38,7 @@ const SessionLimitMessage = UiSchema.TaggedEnum({
 })
 
 /** What the page hears: the field is done with; something was sent, so what waits is read again. */
-export const SessionLimitEvents = UiSchema.TaggedEnum({ Closed: {}, Sent: {} })
+const SessionLimitEvents = UiSchema.TaggedEnum({ Closed: {}, Sent: {} })
 
 const styles = stylex.create({
 	box: {

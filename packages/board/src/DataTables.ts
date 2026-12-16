@@ -39,18 +39,18 @@ export { FieldId, FIELDS_A_TABLE }
 // stands.
 
 /** The most rows one table has, archived ones counted. */
-export const ROWS_A_TABLE = 50_000
+const ROWS_A_TABLE = 50_000
 /** The most characters in a text cell. */
 export const CELL_TEXT = 10_000
 /** The most cells one write sets. */
-export const CELLS_A_WRITE = 50
+const CELLS_A_WRITE = 50
 /** The most characters a row's cells take together, as stored. */
-export const CELLS_A_ROW = 200_000
+const CELLS_A_ROW = 200_000
 /** The most rows an import writes in one go. */
 export const ROWS_A_BATCH = 1000
 
 /** The most choices a field offers. */
-export const CHOICES_A_FIELD = 100
+const CHOICES_A_FIELD = 100
 
 /** The kinds every page and every board has known from the start. */
 const FirstKind = Schema.Literals(["text", "number", "date", "choice", "status", "person", "link"])
@@ -147,8 +147,8 @@ const EMAIL = /^[^\s@?&]+@[^\s@?&]+\.[^\s@?&]+$/u
 const PHONE = /^\+?[\d\s().-]{5,}$/u
 
 /** The kinds that open something: a page, a new message, a call. */
-export const LINKED_KINDS = ["url", "email", "phone"] as const
-export type LinkedKind = (typeof LINKED_KINDS)[number]
+const LINKED_KINDS = ["url", "email", "phone"] as const
+type LinkedKind = (typeof LINKED_KINDS)[number]
 export const isLinkedKind = (kind: FieldKind | undefined): kind is LinkedKind =>
 	LINKED_KINDS.some((each) => each === kind)
 
@@ -214,7 +214,7 @@ export const TableField = KeptField.pipe(
 export type TableField = typeof TableField.Type
 
 /** What a link cell points at: a record, by its type and id. Read later, gone means gone. */
-export const LinkType = Schema.Literals(["issue", "project", "doc", "row", "table"])
+const LinkType = Schema.Literals(["issue", "project", "doc", "row", "table"])
 export const Link = Schema.Struct({ type: LinkType, id: Id })
 
 type Link = typeof Link.Type
@@ -401,7 +401,7 @@ const wordsOf = (asked: string): ReadonlyArray<string> =>
 export const ROW_CARDS_A_READ = 50
 
 /** The most rows one person's open work lists. */
-export const ROWS_OPEN_SHOWN = 200
+const ROWS_OPEN_SHOWN = 200
 
 export const NewTable = Schema.Struct({
 	id: Id,

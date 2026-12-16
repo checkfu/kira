@@ -92,7 +92,7 @@ export interface Filtered {
 }
 
 /** A filter that holds no row back, and what its pill says of it. */
-export interface SkippedFilter {
+interface SkippedFilter {
 	readonly id: string
 	readonly label: string
 	readonly why: string

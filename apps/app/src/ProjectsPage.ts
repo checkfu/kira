@@ -99,7 +99,7 @@ const listedUnder = (tab: Tab, project: Pick<Project, "archived" | "status">): b
 		? project.archived
 		: !project.archived && (tab === "all" || projectGroup(project.status) === tab)
 
-export const ProjectsPageMessage = UiSchema.TaggedEnum({
+const ProjectsPageMessage = UiSchema.TaggedEnum({
 	ChoseTab: { tab: TabSchema },
 	ChangedComposer: { open: Schema.Boolean },
 	/** The progress read so far stops short of the list. */

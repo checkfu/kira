@@ -307,7 +307,7 @@ export const editedQueue = (queue: FormQueue, edit: QueueEdit): FormQueue => {
 }
 
 /** Who and what a filter's ids are, by name. */
-export interface QueueNames {
+interface QueueNames {
 	readonly person: (id: string) => string
 	readonly project: (id: string) => string
 }

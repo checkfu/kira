@@ -46,7 +46,7 @@ const MembersMessage = UiSchema.TaggedEnum({
 type MembersMessage = typeof MembersMessage.Type
 
 /** The reader followed a link out of Settings: it steps aside for the page behind. */
-export const MembersEvents = UiSchema.TaggedEnum({ Left: {} })
+const MembersEvents = UiSchema.TaggedEnum({ Left: {} })
 
 /** A refused invitation, said for this screen: an address that's already a member reads as that. */
 const inviteRefusal = (failure: Parameters<typeof failureText>[0]) =>
@@ -73,7 +73,7 @@ export const INVITE_NEXT =
 	"Kira sends no email. Send them this workspace's address; they join by signing in there with the email invited, within 7 days."
 
 /** What stops when someone is removed, by name: the automations that act as them. */
-export const stoppingWords = (automations: ReadonlyArray<{ readonly title: string }>): string =>
+const stoppingWords = (automations: ReadonlyArray<{ readonly title: string }>): string =>
 	automations.length === 1
 		? `${automations[0]?.title ?? "One automation"} runs as them and turns off. It stays off until someone takes it over with a bot of their own.`
 		: `${automations.length} automations run as them and turn off: ${automations.map(({ title }) => title).join(", ")}. Each stays off until someone takes it over with a bot of their own.`

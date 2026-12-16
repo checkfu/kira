@@ -77,7 +77,7 @@ const CommentBoxMessage = UiSchema.TaggedEnum({
 	Named: { query: Schema.NullOr(Schema.String) },
 })
 
-export const CommentBoxEvents = UiSchema.TaggedEnum({
+const CommentBoxEvents = UiSchema.TaggedEnum({
 	/** the comment is in the thread, or the person no longer wants to write it: the box is done */
 	Closed: {},
 })

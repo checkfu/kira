@@ -42,7 +42,7 @@ const styles = stylex.create({
 })
 
 /** What a press of the strip's tools is about: the tool in hand is one of these. */
-export type InHand = "move" | "pan" | "comment" | "pen" | Shape
+type InHand = "move" | "pan" | "comment" | "pen" | Shape
 
 export const ToolStrip = <M>(
 	h: Html.H<M>,

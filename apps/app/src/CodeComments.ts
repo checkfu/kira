@@ -108,7 +108,7 @@ export const onWords = (comment: CodeComment): string =>
 	comment.on === "file" ? "the whole file" : linesWords(comment)
 
 /** "line 3", "lines 3 to 5, old version". */
-export const linesWords = ({ side, from, to }: Omit<Place, "path">): string =>
+const linesWords = ({ side, from, to }: Omit<Place, "path">): string =>
 	`${from === to ? `line ${from}` : `lines ${from} to ${to}`}${side === "before" ? ", old version" : ""}`
 
 /** Who said it: a review's finding is the reviewer's, whoever asked for the review. */
@@ -228,7 +228,7 @@ const ThreadMessage = UiSchema.TaggedEnum({
 	Deleted: { reason: Schema.NullOr(Schema.String) },
 })
 
-export const CodeThreadEvents = UiSchema.TaggedEnum({
+const CodeThreadEvents = UiSchema.TaggedEnum({
 	/** the words of a new comment so far, kept by the page so that looking elsewhere loses none */
 	Wrote: { text: Schema.String },
 	Closed: {},

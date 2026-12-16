@@ -18,9 +18,9 @@ import type { Actor } from "./Values.ts"
 /** The most hunks one suggestion holds. */
 export const HUNKS_LIMIT = 60
 
-export const HunkAction = Schema.Literals(["replace", "insert", "delete"])
-export const HunkState = Schema.Literals(["open", "accepted", "rejected"])
-export const SuggestionState = Schema.Literals(["open", "settled", "withdrawn"])
+const HunkAction = Schema.Literals(["replace", "insert", "delete"])
+const HunkState = Schema.Literals(["open", "accepted", "rejected"])
+const SuggestionState = Schema.Literals(["open", "settled", "withdrawn"])
 
 /** One change a suggestion proposes, to one block. */
 export const Hunk = Schema.Struct({
@@ -68,7 +68,7 @@ export const ProposedEdit = Schema.Union([
 	Schema.TaggedStruct("Delete", { block: Schema.String, was: Schema.optional(Markdown) }),
 ])
 
-export interface NewSuggestion {
+interface NewSuggestion {
 	readonly id: string
 	readonly doc: string
 	readonly summary: string

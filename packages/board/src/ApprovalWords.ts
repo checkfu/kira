@@ -179,7 +179,7 @@ export const askedFor = ({ command, shown }: Pick<Approval, "command" | "shown">
 }
 
 /** An open ask as a reader who isn't at the inbox is told of it. */
-export interface AskTold {
+interface AskTold {
 	readonly asked: string
 	readonly may_answer: string
 }

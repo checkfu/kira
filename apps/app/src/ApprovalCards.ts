@@ -254,7 +254,7 @@ export const cameTogether = (
 }
 
 /** What a bot is told once, when its person answered many of its requests together. */
-export const answerAllWords = (asked: ReadonlyArray<HeldCommand>, yes: boolean, said: string) => {
+const answerAllWords = (asked: ReadonlyArray<HeldCommand>, yes: boolean, said: string) => {
 	const what = `all ${asked.length} requests (${askedTogether(asked)})`
 	return yes
 		? `I approved ${what}. ${said} Carry on from there.`
@@ -290,7 +290,7 @@ const ApprovalCardsMessage = UiSchema.TaggedEnum({
 	ToggledEach: { group: Schema.String },
 })
 
-export const ApprovalCardsEvents = UiSchema.TaggedEnum({
+const ApprovalCardsEvents = UiSchema.TaggedEnum({
 	/** A chat's card was answered: what its bot should be told, for the chat to say to it. */
 	Answered: { tell: Schema.String },
 	/** One card alone (`only`), or one of a group's (`together`), was answered: what came of it, for the page that holds it to say. */

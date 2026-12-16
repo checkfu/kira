@@ -36,7 +36,7 @@ const styles = stylex.create({
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 })
 
-export interface RuleTestOptions<M> {
+interface RuleTestOptions<M> {
 	readonly test: RuleTest
 	/** the step it is on, by its name in words */
 	readonly of: string

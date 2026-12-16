@@ -46,7 +46,7 @@ export const keptFolders = Effect.gen(function* () {
 }).pipe(Effect.mapError(notKept))
 
 /** The folders kept. None kept, or a file that cannot be read as them, is none. */
-export const readFolders = Effect.orElseSucceed(keptFolders, (): Folders => ({}))
+const readFolders = Effect.orElseSucceed(keptFolders, (): Folders => ({}))
 
 /** Writes them whole beside the file first, so one cut off on the way leaves the file as it was. */
 const writeFolders = (folders: Folders) =>

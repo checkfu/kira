@@ -6,7 +6,7 @@ import { side } from "./SideRows.ts"
 // The design's components, listed under its pages: pressed, one puts a new instance of it on the
 // page, or in the frame picked.
 
-export interface ComponentListTo<M> {
+interface ComponentListTo<M> {
 	readonly inserted: (component: string) => M
 }
 

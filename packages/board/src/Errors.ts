@@ -24,13 +24,13 @@ export const KEPT = 30 * 24 * 60 * 60_000
 export const SAMPLES_A_RELEASE = 5
 /** New groups a source may open in a minute, and in a day; the rest go to its overflow group. */
 export const NEW_A_MINUTE = 20
-export const NEW_A_DAY = 200
+const NEW_A_DAY = 200
 /** The most errors one hand-over may carry. */
 export const SEEN_AT_ONCE = 500
 
 /** A spike: at least this many in a window, and this many times the group's usual window. */
-export const SPIKE_LEAST = 10
-export const SPIKE_TIMES = 5
+const SPIKE_LEAST = 10
+const SPIKE_TIMES = 5
 /** Issues the board files for spikes in a day; past that a spike is only a line on its group. */
 export const FILED_A_DAY = 10
 
@@ -38,7 +38,7 @@ const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
 
 /** Who writes what the collector saw: the board itself, never a person or a bot. */
-export const errorsActor = (at: number): Actor => ({
+const errorsActor = (at: number): Actor => ({
 	by: "errors",
 	kind: "system",
 	for: null,
@@ -49,7 +49,7 @@ export const errorsActor = (at: number): Actor => ({
 export const ErrorState = Schema.Literals(["open", "resolved", "ignored"])
 export type ErrorState = typeof ErrorState.Type
 /** How a group was resolved: by a person's hand, or as quiet after a deploy. */
-export const ResolvedHow = Schema.Literals(["hand", "quiet"])
+const ResolvedHow = Schema.Literals(["hand", "quiet"])
 
 const short = (most: number) => Schema.String.check(Schema.isMaxLength(most))
 
@@ -257,7 +257,7 @@ export interface Tended {
 export const issueIdOf = (group: string, opened: number) => `iss_${group}_${opened}`
 
 /** What the board knows of a Worker's deploys, for releases to be compared and quiet watched. */
-export interface Releases {
+interface Releases {
 	/** a release's place among its Worker's deploys; undefined for one Kira never saw serve */
 	readonly numberOf: (worker: string, version: string) => number | undefined
 	/** the Worker's first deploy first seen after then */
@@ -268,11 +268,11 @@ export interface Releases {
 }
 
 /** Quiet: the group's usual rate would have shown this many in this long, and none came. */
-export const QUIET_LEAST = 5
-export const QUIET_WINDOW = 30 * 60_000
+const QUIET_LEAST = 5
+const QUIET_WINDOW = 30 * 60_000
 /** A rarer group waits this many of its usual gaps, and at most this long. */
-export const QUIET_GAPS = 3
-export const QUIET_MOST = 7 * 24 * 60 * 60_000
+const QUIET_GAPS = 3
+const QUIET_MOST = 7 * 24 * 60 * 60_000
 
 export const makeErrors = (sql: Sql, records: Records, filing: Filing, releases: Releases) => {
 	/** Whether a release came after the one a group was resolved in, by its Worker's deploys. */

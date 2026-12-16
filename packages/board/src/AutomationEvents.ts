@@ -54,7 +54,7 @@ export const Happening = Schema.Literals([
 ])
 export type Happening = typeof Happening.Type
 
-export interface EventRecord {
+interface EventRecord {
 	/** The type of its lines in history. Designs and whiteboards are docs of a kind. */
 	readonly type: string
 	readonly table: string

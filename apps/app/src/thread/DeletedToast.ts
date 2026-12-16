@@ -15,7 +15,7 @@ export const deletedToast = (homeType: string, home: string, id: string) =>
 	})
 
 /** The id of a message an Undo names, when it was deleted in this thread; none for another's. */
-export const deletedHere = (
+const deletedHere = (
 	detail: ReadonlyArray<string>,
 	homeType: string,
 	home: string,

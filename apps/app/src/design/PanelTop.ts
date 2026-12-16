@@ -33,7 +33,7 @@ const styles = stylex.create({
 })
 
 /** A choice shown with a check mark: on or off, as a pick turns it over. */
-export interface PanelToggle {
+interface PanelToggle {
 	readonly value: string
 	readonly label: string
 	readonly checked: boolean

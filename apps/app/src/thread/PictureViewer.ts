@@ -13,11 +13,11 @@ import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
  * Which posted picture is being looked at: none, or one of a message's pictures by its place
  * among them (as `picturesOf` lists them).
  */
-export const Viewing = Schema.Union([
+const Viewing = Schema.Union([
 	Schema.TaggedStruct("Closed", {}),
 	Schema.TaggedStruct("Open", { message: Schema.String, index: Schema.Int }),
 ])
-export type Viewing = typeof Viewing.Type
+type Viewing = typeof Viewing.Type
 
 export const CLOSED: Viewing = { _tag: "Closed" }
 

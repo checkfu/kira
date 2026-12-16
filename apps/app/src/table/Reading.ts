@@ -8,7 +8,7 @@ import type { Query } from "effect/ui"
 export const READ_AT_ONCE = 5000
 
 /** One list of rows as read: the live ones, or the archived. */
-export interface RowsRead {
+interface RowsRead {
 	readonly read: number
 	/** how many the table has, by its first page; null from a board that doesn't say */
 	readonly total: number | null

@@ -80,10 +80,10 @@ export const saidOf = (said: string): string => {
 	const characters = Array.from(said)
 	return characters.length <= SAID_MOST ? said : `…${characters.slice(-(SAID_MOST - 1)).join("")}`
 }
-export const ChannelName = Schema.String.annotate({
+const ChannelName = Schema.String.annotate({
 	description: 'A channel\'s name, with or without its "#": "general"',
 })
-export const DelegateName = Schema.NullOr(Schema.String).annotate({
+const DelegateName = Schema.NullOr(Schema.String).annotate({
 	description:
 		'"me" (this agent), an agent\'s id, or its name among connected agents; null for none',
 })
@@ -97,7 +97,7 @@ export const isCalendarDay = (text: string) => {
 	const date = new Date(`${text}T00:00:00Z`)
 	return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text)
 }
-export const DayText = Schema.String.check(
+const DayText = Schema.String.check(
 	Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u),
 	Schema.makeFilter((text) => isCalendarDay(text) || "Expected a day the calendar has"),
 ).annotate({ description: "A day, such as 2027-03-31" })
@@ -251,7 +251,7 @@ export const outsideField = {
 }
 
 export const THREAD_SHOWN = 50
-export const threadFields = {
+const threadFields = {
 	thread: Schema.Array(ThreadMessage).annotate({
 		description: `What people and agents said about it, oldest first: the newest ${THREAD_SHOWN} at most`,
 	}),
@@ -272,7 +272,7 @@ export const LinkLine = Schema.Struct({
 })
 export type LinkLine = typeof LinkLine.Type
 
-export const linksField = {
+const linksField = {
 	links: Schema.Array(LinkLine).annotate({
 		description: "What it blocks, what blocks it, and what it relates to",
 	}),
@@ -363,7 +363,7 @@ export const DocBlock = Schema.Struct({
 export type DocBlock = typeof DocBlock.Type
 
 /** A suggestion still open on a doc: changes held for a person to take or leave. */
-export const DocSuggestion = Schema.Struct({
+const DocSuggestion = Schema.Struct({
 	id: Schema.String,
 	summary: Schema.String,
 	by: Schema.String.annotate({ description: "Who suggested it" }),
@@ -382,7 +382,7 @@ export const DocSuggestion = Schema.Struct({
 		}),
 	),
 })
-export type DocSuggestion = typeof DocSuggestion.Type
+type DocSuggestion = typeof DocSuggestion.Type
 
 /** A doc in full: what get answers with. */
 export const DocInFull = Schema.Struct({
@@ -671,7 +671,7 @@ export const ChannelHit = Schema.Struct({
 })
 export type ChannelHit = typeof ChannelHit.Type
 
-export const DocId = Schema.String.annotate({
+const DocId = Schema.String.annotate({
 	description: "A doc's id, as search and get show it",
 })
 
@@ -691,7 +691,7 @@ export const ChannelInFull = Schema.Struct({
 export type ChannelInFull = typeof ChannelInFull.Type
 
 /** One release's count of an error group, as get shows it. */
-export const ErrorRelease = Schema.Struct({
+const ErrorRelease = Schema.Struct({
 	release: Schema.String,
 	count: Schema.Int,
 	lastDay: Schema.Int,
@@ -838,7 +838,7 @@ export const CodeInFull = Schema.Struct({
 export type CodeInFull = typeof CodeInFull.Type
 
 /** A step of a project, and how far along it is. */
-export const MilestoneLine = Schema.Struct({
+const MilestoneLine = Schema.Struct({
 	name: Schema.String,
 	target: Schema.NullOr(Schema.String).annotate({
 		description: "The day it should be done, such as 2027-03-31, or null",
@@ -847,7 +847,7 @@ export const MilestoneLine = Schema.Struct({
 		description: "Its issues that are done, and all of them",
 	}),
 })
-export type MilestoneLine = typeof MilestoneLine.Type
+type MilestoneLine = typeof MilestoneLine.Type
 
 export const ProjectInFull = Schema.Struct({
 	...ProjectSummary.fields,
@@ -975,7 +975,7 @@ export const ABOUT_RUNS_AS =
  * An automation's definition as the door takes it: its `bot` may be left out, and is then the one
  * its newest version runs as, or before the first the one a new draft starts as on its page.
  */
-export const DoorDefinition = Schema.Struct({
+const DoorDefinition = Schema.Struct({
 	...Definition.fields,
 	bot: Schema.optional(
 		Definition.fields.bot.annotate({

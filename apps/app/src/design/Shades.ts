@@ -163,7 +163,7 @@ export const partsOf = (color: string): ReadonlyArray<number> =>
 	[1, 3, 5].map((at) => Number.parseInt(color.slice(at, at + 2), 16) / 255)
 
 /** What is painted: the layer's size in its own pixels, how finely, and how far it has moved. */
-export interface Shot {
+interface Shot {
 	readonly width: number
 	readonly height: number
 	readonly density: number
@@ -254,7 +254,7 @@ const STILL_AT = 12
 const EVERY = 33
 
 /** A shader as a picture's address, for where a layer is saved; none where it cannot be painted. */
-export const shotOf = (
+const shotOf = (
 	document: Document,
 	content: string,
 	size: { readonly width: number; readonly height: number },

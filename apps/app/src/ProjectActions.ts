@@ -15,7 +15,7 @@ import { failedToast } from "./Toasts.ts"
 // link, then More with Follow and Archive (or Restore), as every record's bar has it. A
 // refusal is said in a toast, as the star's own is.
 
-export const ProjectActionsMessage = UiSchema.TaggedEnum({
+const ProjectActionsMessage = UiSchema.TaggedEnum({
 	ClickedArchive: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })

@@ -47,7 +47,7 @@ const styles = stylex.create({
 })
 
 /** What an inbox with nothing open says: how many notifications are unread. */
-export const unreadWords = (unread: number) =>
+const unreadWords = (unread: number) =>
 	unread === 0
 		? "No unread notifications"
 		: `${unread} unread ${unread === 1 ? "notification" : "notifications"}`

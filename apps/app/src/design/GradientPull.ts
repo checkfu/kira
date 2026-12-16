@@ -36,7 +36,7 @@ const PULLS = ["start", "end", "center", "radius-x", "radius-y", "reach", "angle
 export const pullOf = (name: string | undefined): Pull | undefined =>
 	name !== undefined && isStop(name) ? name : PULLS.find((pull) => pull === name)
 
-export interface Handles {
+interface Handles {
 	/** what is drawn between the handles */
 	readonly lines: ReadonlyArray<{ readonly from: Point; readonly to: Point }>
 	readonly ellipse: { readonly center: Point; readonly radius: Point } | null

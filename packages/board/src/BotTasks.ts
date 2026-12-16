@@ -61,7 +61,7 @@ const timeOf = (at: number, timezone: string): string => {
 }
 
 /** The shortest a task waits between two times: anything sooner is refused. */
-export const TASK_EVERY_LEAST = 5 * 60_000
+const TASK_EVERY_LEAST = 5 * 60_000
 /** A schedule with one time of day: what a main bot's check-in is held to (BotSuggestions.ts). */
 const ONCE_A_DAY = /^\d{1,2}\s+\d{1,2}\s/u
 /** How many tasks a bot keeps for its person. */
@@ -164,7 +164,7 @@ export const waitingWords = (what: string | null, count: number, name: string) =
 	`${name} is waiting for your yes${what === null ? "" : ` to use ${what.slice(0, 40)}`}${count > 1 ? `, and ${count - 1} more` : ""}. Open the chat to allow or deny; it waits ${ASK_WAIT / 60_000} minutes.`
 
 /** What its person reads once nobody answered: what was not done, so they can ask again. */
-export const unansweredWords = (what: string | null, count: number) =>
+const unansweredWords = (what: string | null, count: number) =>
 	`Stopped: nobody answered in ${ASK_WAIT / 60_000} minutes, so it did not ${what === null ? "do what it asked to" : `use ${what.slice(0, 40)}`}${count > 1 ? ` (nor ${count - 1} other ${count === 2 ? "call" : "calls"})` : ""}. Open the chat and ask it again to go on.`
 
 /** Whether a run was stopped short: it asked for what nobody could give, kept hitting the cap, or went unanswered. */
@@ -231,10 +231,10 @@ export type TaskHappened = (
 ) => void
 
 /** How many of a task's latest runs its history shows. */
-export const TASK_RUNS_SHOWN = 10
+const TASK_RUNS_SHOWN = 10
 
 /** A coding session a bot started, that it waits on: told in its chat when the session stops. */
-export interface CodeFollow {
+interface CodeFollow {
 	readonly code: string
 	readonly chat: string
 	/** the chat's run, where the bot is told */
@@ -266,7 +266,7 @@ const CodeFollowRow = Schema.Struct({
 })
 
 /** A chat started by a task, with its run on the host, whose bot's answer its person hasn't heard. */
-export interface UnheardChat {
+interface UnheardChat {
 	readonly chat: string
 	readonly run: string
 	readonly startedAt: number

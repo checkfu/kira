@@ -75,7 +75,7 @@ export const chosenText = (chosen: ViewChosen): string =>
 		),
 	})
 
-export const ViewTab = Schema.Literals(["all", "active", "backlog"])
+const ViewTab = Schema.Literals(["all", "active", "backlog"])
 // How a list is laid out: the table is IssueLayouts.ts.
 export { ViewLayout } from "./IssueLayouts.ts"
 // What a list's rows are grouped by: null is the list's own (by status). The table is IssueGroups.ts.

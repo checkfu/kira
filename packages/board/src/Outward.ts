@@ -38,7 +38,7 @@ export const answer = (policy: OutwardPolicy, marked: boolean): Answer => {
 }
 
 /** The kinds of outward action, each named where it goes out. */
-export type OutwardKind =
+type OutwardKind =
 	/** a call to an outside tool */
 	| "call"
 	/** a push, a rewind, or opening, closing, reopening, readying or drafting a pull request */

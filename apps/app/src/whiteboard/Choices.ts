@@ -7,8 +7,8 @@ import { MarqueeTakes } from "../ui/uicontext/components/canvas/Hit.ts"
 // browser that refuses storage, or one that kept nothing, starts with `FIRST`.
 
 /** Pen mode: not offered until a stylus is used on this machine, then on until it is put off. */
-export const PenMode = Schema.Literals(["unseen", "on", "off"])
-export type PenMode = typeof PenMode.Type
+const PenMode = Schema.Literals(["unseen", "on", "off"])
+type PenMode = typeof PenMode.Type
 
 export const Choices = Schema.Struct({
 	/** the grid is drawn under the board; a plain sheet until asked for */

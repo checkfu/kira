@@ -25,7 +25,7 @@ const MoveToMessage = UiSchema.TaggedEnum({
 	Closed: {},
 })
 
-export const MoveToEvents = UiSchema.TaggedEnum({
+const MoveToEvents = UiSchema.TaggedEnum({
 	/** where it goes: under a doc ("doc:<id>"), or to the top */
 	Placed: { home: Schema.NullOr(Schema.String) },
 	/** nothing was picked, or where it already is */

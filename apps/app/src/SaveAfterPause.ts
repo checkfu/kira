@@ -25,7 +25,7 @@ export const NOT_SAVED = "Not saved yet"
 export const SAVING = "Saving…"
 
 /** How long "Saved" is said, in milliseconds. */
-export const SAVED_FOR = 2000
+const SAVED_FOR = 2000
 
 /**
  * Once typing pauses on `words`: one wait, started over by each key, as the words change. `name`

@@ -12,7 +12,7 @@ import { personFor } from "./Values.ts"
 // and pinning again brings the same one back.
 
 /** The most a channel keeps pinned at once. */
-export const PINS_MOST = 50
+const PINS_MOST = 50
 
 export const Pin = Schema.Struct({
 	id: Schema.String,
@@ -40,7 +40,7 @@ const PinnedRow = Schema.Struct({ message: Schema.String, by: Schema.String })
 const COLUMNS = "id, channel, message, by, archived, updated_at AS at"
 
 /** A message's pin, by its own id: one for each message, however often it is pinned and taken off. */
-export const pinIdOf = (message: string) => `pin_${message}`
+const pinIdOf = (message: string) => `pin_${message}`
 
 export const pinType = (sql: Sql): RecordType => ({
 	name: "pin",
