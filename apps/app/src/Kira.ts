@@ -20,7 +20,6 @@ import { IssueTemplatesData } from "./kira/IssueTemplates.ts"
 import { ViewsData } from "./kira/Views.ts"
 import { TablesData } from "./kira/Tables.ts"
 import { ConnectionsData } from "./kira/Connections.ts"
-import { ErrorsData } from "./kira/Errors.ts"
 import { DashboardsData } from "./kira/Dashboards.ts"
 import { SkillsData } from "./kira/Skills.ts"
 import { AutomationsData } from "./kira/Automations.ts"
@@ -320,15 +319,6 @@ export {
 	ConnectionsData,
 } from "./kira/Connections.ts"
 export {
-	ErrorsOf,
-	ErrorOf,
-	DeploysOf,
-	SetErrorState,
-	AssignError,
-	LinkError,
-	ErrorsData,
-} from "./kira/Errors.ts"
-export {
 	ArchiveSkill,
 	GiveSkills,
 	MakeSkill,
@@ -473,7 +463,6 @@ const everything = together(
 	ViewsData,
 	IssueTemplatesData,
 	TablesData,
-	ErrorsData,
 	SkillsData,
 	DashboardsData,
 	AutomationsData,
