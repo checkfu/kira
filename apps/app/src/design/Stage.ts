@@ -7,7 +7,7 @@ import { TEXT_MARKS } from "./TextMarks.ts"
 import { runAttrs } from "./TextDom.ts"
 import { hearTyping, leaveText } from "./TextTyping.ts"
 import type { CanvasEdited } from "@kira/board/Designs"
-import { Effect, Queue, Schema, Stream } from "effect"
+import { Effect, Option, Queue, Schema, Stream } from "effect"
 import { Mount, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -362,6 +362,19 @@ export const stageMessages = {
 /** A path being drawn with the pen, in the stage's own pixels: what the pen's sheet shows. */
 const StageMessage = UiSchema.TaggedEnum(stageMessages)
 
+const SnapGuides = Schema.fromJsonString(
+	Schema.Struct({ xs: Schema.Array(Schema.Finite), ys: Schema.Array(Schema.Finite) }),
+)
+
+/** The ruler guides the stage says it shows, in its pixels; none where it says nothing. */
+const snapGuidesIn = (written: string | null) =>
+	written === null
+		? { xs: [], ys: [] }
+		: Option.getOrElse(Schema.decodeOption(SnapGuides)(written), () => ({
+				xs: [],
+				ys: [],
+			}))
+
 /**
  * What a layer may snap to: its frame's edges and center, and those of the layers beside it,
  * all where they are drawn now, in the pixels of `stage`. A frame on the page snaps to nothing.
@@ -377,9 +390,20 @@ const snapsIn = (stage: Element, layer: Element) => {
 			height: rect.height,
 		}
 	}
+	// the guides dragged out of the rulers, where they stand on the stage
+	const ruled = snapGuidesIn(stage.getAttribute("data-snap-guides"))
 	const frame = layer.parentElement?.closest("[data-layer]")
 	if (frame === null || frame === undefined) {
-		return null
+		// a layer on the page meets only the guides: with none shown, it snaps to nothing
+		return ruled.xs.length === 0 && ruled.ys.length === 0
+			? null
+			: {
+					box: boxOf(layer),
+					frame: { x: 0, y: 0, width: origin.width, height: origin.height },
+					beside: [],
+					xs: ruled.xs,
+					ys: ruled.ys,
+				}
 	}
 	const beside = [...frame.children].flatMap((each) =>
 		each !== layer && each.hasAttribute("data-layer") ? [boxOf(each)] : [],
@@ -396,8 +420,8 @@ const snapsIn = (stage: Element, layer: Element) => {
 		box: boxOf(layer),
 		frame: boxOf(frame),
 		beside,
-		xs: [...lines.flatMap((each) => each.xs), ...guides.xs],
-		ys: [...lines.flatMap((each) => each.ys), ...guides.ys],
+		xs: [...lines.flatMap((each) => each.xs), ...guides.xs, ...ruled.xs],
+		ys: [...lines.flatMap((each) => each.ys), ...guides.ys, ...ruled.ys],
 	}
 }
 
@@ -1220,8 +1244,9 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 							// a frame on the canvas itself is carried too: the canvas stacks nothing
 							// (asked first: a frame's label is itself placed by offsets, over its frame)
 							from: onCanvasAt(layer) ?? placedAt(layer),
+							// (a frame on the canvas meets only the guides dragged out of the rulers)
 							snap:
-								layer === null || onCanvasAt(layer) !== null || placedAt(layer) === null
+								layer === null || (onCanvasAt(layer) === null && placedAt(layer) === null)
 									? null
 									: snapsOf(layer),
 							over: frameUnder(event, layer),
@@ -2427,6 +2452,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly lone?: string | null
 		/** the frame whose layout guides are shown: measured where it is drawn */
 		readonly guided?: string | null
+		/** the page's ruler guides, where they stand on the stage: what is carried or sized meets them */
+		readonly snapGuides?: { readonly xs: ReadonlyArray<number>; readonly ys: ReadonlyArray<number> }
 		/** the layout guides are hidden: no frame offers them to what is carried */
 		readonly guidesHidden?: boolean
 		/** the design is archived: it is looked at, and no text of it opens */
@@ -2638,6 +2665,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				"data-lone": options.lone ?? undefined,
 				"data-guided": options.guided ?? undefined,
 				"data-zoom": String(camera.zoom),
+				"data-snap-guides":
+					options.snapGuides === undefined ? undefined : JSON.stringify(options.snapGuides),
 				"data-background": options.background ?? "",
 				"data-html": options.html ?? undefined,
 				"data-talked": options.talked.map((each) => each.layer).join(" ") || undefined,

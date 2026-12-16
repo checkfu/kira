@@ -23,6 +23,7 @@ const PageRow = Schema.Struct({
 	place: Schema.String,
 	deleted: Flag,
 	background: Schema.NullOr(Schema.String),
+	guides: Schema.NullOr(Schema.String),
 	seq: Schema.Int,
 })
 const LayerRow = Schema.Struct({
@@ -76,7 +77,7 @@ export const pagesOf = (sql: Sql, file: string, after: number) =>
 	rows(
 		sql,
 		PageRow,
-		"SELECT page AS id, name, place, deleted, background, seq FROM design_pages WHERE file = ? AND seq > ?",
+		"SELECT page AS id, name, place, deleted, background, ruler_guides AS guides, seq FROM design_pages WHERE file = ? AND seq > ?",
 		file,
 		after,
 	)
@@ -123,10 +124,17 @@ export const textStylesOf = (sql: Sql, file: string, after: number) =>
 
 export const canvasOf = (sql: Sql, file: string): Canvas => ({
 	pages: new Map(
-		pagesOf(sql, file, 0).map(({ seq: _, deleted, background, ...page }): [string, Page] => [
-			page.id,
-			{ ...page, deleted: deleted === 1, ...(background === null ? {} : { background }) },
-		]),
+		pagesOf(sql, file, 0).map(
+			({ seq: _, deleted, background, guides, ...page }): [string, Page] => [
+				page.id,
+				{
+					...page,
+					deleted: deleted === 1,
+					...(background === null ? {} : { background }),
+					...(guides === null ? {} : { guides }),
+				},
+			],
+		),
 	),
 	layers: new Map(
 		layersOf(sql, file, 0).map(
@@ -168,15 +176,17 @@ export const canvasOf = (sql: Sql, file: string): Canvas => ({
 
 const writePage = (sql: Sql, file: string, page: Page, seq: number) =>
 	sql.run(
-		`INSERT INTO design_pages (file, page, name, place, deleted, background, seq) VALUES (?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO design_pages (file, page, name, place, deleted, background, ruler_guides, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (file, page) DO UPDATE SET name = excluded.name, place = excluded.place,
-			deleted = excluded.deleted, background = excluded.background, seq = excluded.seq`,
+			deleted = excluded.deleted, background = excluded.background,
+			ruler_guides = excluded.ruler_guides, seq = excluded.seq`,
 		file,
 		page.id,
 		page.name,
 		page.place,
 		page.deleted ? 1 : 0,
 		page.background ?? null,
+		page.guides ?? null,
 		seq,
 	)
 
@@ -290,6 +300,8 @@ const Version = Schema.fromJsonString(
 				deleted: Schema.Boolean,
 				// versions kept before pages had a background hold none
 				background: Schema.optional(Schema.String),
+				// and those kept before ruler guides hold none of those
+				guides: Schema.optional(Schema.String),
 			}),
 		),
 		layers: Schema.Array(
@@ -443,7 +455,8 @@ const samePage = (one: Page, other: Page): boolean =>
 	one.name === other.name &&
 	one.place === other.place &&
 	one.deleted === other.deleted &&
-	(one.background ?? "") === (other.background ?? "")
+	(one.background ?? "") === (other.background ?? "") &&
+	(one.guides ?? "") === (other.guides ?? "")
 
 const sameLayer = (one: Layer, other: Layer): boolean =>
 	one.page === other.page &&

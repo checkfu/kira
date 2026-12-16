@@ -15,6 +15,7 @@ interface Page {
 	readonly name: string
 	readonly place: string
 	readonly background?: string | undefined
+	readonly guides?: string | undefined
 }
 
 const NAME_LIMIT = 256
@@ -89,6 +90,17 @@ export const pageCopied = (
 							page: id,
 							slot: "background" as const,
 							value: page.background,
+						},
+					]),
+			// and has the same ruler guides
+			...(page.guides === undefined || page.guides === ""
+				? []
+				: [
+						{
+							_tag: "SetPage" as const,
+							page: id,
+							slot: "guides" as const,
+							value: page.guides,
 						},
 					]),
 			...changes.map((change) =>

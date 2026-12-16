@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { majorStep, rulerTicks } from "../src/design/Rulers.ts"
+import { guidesAfter, guidesOnScreen, majorStep, rulerTicks } from "../src/design/Rulers.ts"
 
 // The rulers' ticks: a label at a round number of the canvas's own pixels, whatever the zoom, and
 // small ticks between while there is room for them.
@@ -58,5 +58,53 @@ describe("a ruler's ticks", () => {
 			near.filter((tick) => tick.label !== null).map((tick) => tick.label),
 			["0", "2", "4"],
 		)
+	})
+})
+
+// The guides dragged out of the rulers: where a drag leaves them, and where they are on the stage.
+
+describe("ruler guides", () => {
+	const some = { x: [100, 300], y: [50] }
+
+	it("adds one where a drag from a ruler is let go, in order and once", () => {
+		assert.deepStrictEqual(guidesAfter(some, { axis: "x", was: null, at: 200 }), {
+			x: [100, 200, 300],
+			y: [50],
+		})
+		assert.deepStrictEqual(guidesAfter(some, { axis: "y", was: null, at: 10 }), {
+			x: [100, 300],
+			y: [10, 50],
+		})
+		// one already there is not doubled
+		assert.deepStrictEqual(guidesAfter(some, { axis: "x", was: null, at: 100 }), some)
+	})
+
+	it("moves one that was dragged, and takes it away when it is let go over a ruler", () => {
+		assert.deepStrictEqual(guidesAfter(some, { axis: "x", was: 100, at: 400 }), {
+			x: [300, 400],
+			y: [50],
+		})
+		assert.deepStrictEqual(guidesAfter(some, { axis: "x", was: 100, at: null }), {
+			x: [300],
+			y: [50],
+		})
+		// a drag from a ruler let go over it makes none
+		assert.deepStrictEqual(guidesAfter(some, { axis: "y", was: null, at: null }), some)
+		// moved onto another, they are one
+		assert.deepStrictEqual(guidesAfter(some, { axis: "x", was: 100, at: 300 }), {
+			x: [300],
+			y: [50],
+		})
+	})
+
+	it("keeps at most as many as a page holds, dropping what a drag would add past them", () => {
+		const full = { x: Array.from({ length: 100 }, (_, at) => at), y: [] }
+		assert.strictEqual(guidesAfter(full, { axis: "x", was: null, at: 500 }).x.length, 100)
+		assert.strictEqual(guidesAfter(full, { axis: "y", was: null, at: 500 }).y.length, 1)
+	})
+
+	it("finds where they are on the stage, as the camera shows the page", () => {
+		const camera = { x: 100, y: 0, zoom: 2 }
+		assert.deepStrictEqual(guidesOnScreen(some, camera), { xs: [0, 400], ys: [100] })
 	})
 })
