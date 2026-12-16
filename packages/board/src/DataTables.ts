@@ -1393,7 +1393,8 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 		},
 
 		/**
-		 * A table's rows a page at a time, oldest first: after the last one a page held, as its
+		 * A table's rows a page at a time, oldest first, and in the order they were made where they
+		 * were made in one moment (a paste's lines): after the last one a page held, as its
 		 * cursor `created_at:id`. Archived ones only when asked for.
 		 */
 		rows: (
@@ -1416,8 +1417,8 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 				sql,
 				RowRow,
 				`SELECT ${ROW_COLUMNS} FROM data_rows
-				WHERE table_id = ? AND archived = ? ${page.after === undefined ? "" : "AND (created_at > ? OR (created_at = ? AND id > ?))"}
-				ORDER BY created_at, id LIMIT ?`,
+				WHERE table_id = ? AND archived = ? ${page.after === undefined ? "" : "AND (created_at > ? OR (created_at = ? AND rowid > (SELECT rowid FROM data_rows WHERE id = ?)))"}
+				ORDER BY created_at, rowid LIMIT ?`,
 				tableId,
 				page.archived === true ? 1 : 0,
 				...(page.after === undefined ? [] : [at ?? 0, at ?? 0, after ?? ""]),
