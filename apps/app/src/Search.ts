@@ -7,6 +7,7 @@ import type { Found } from "@kira/board/Api"
 import { branchOf } from "@kira/board/CodeSessions"
 import { markedParts } from "@kira/board/DocLine"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
+import type { SessionPull } from "@kira/board/PullRequests"
 import type { BotChat, HostedBot } from "@kira/board/HostedBots"
 import { namesAnIssueHere, numberIn } from "@kira/board/Issues"
 import {
@@ -33,7 +34,7 @@ import { issueKey } from "./Issue.ts"
 import {
 	BotChatsMine,
 	Channels,
-	CodeReviews,
+	SessionPulls,
 	CreateDoc,
 	Everything,
 	failureText,
@@ -654,26 +655,23 @@ const namedOf = (queries: {
 	readonly tables: Read<Named["tables"]>
 	readonly channels: Read<Named["channels"]>
 	readonly sessions: Read<ReadonlyArray<CodeSessionListed>>
-	readonly reviews: Read<{
-		readonly open: ReadonlyArray<{
-			readonly pullRequest: { readonly session: string | null; readonly number: number }
-		}>
-	}>
+	readonly pulls: Read<{ readonly pulls: ReadonlyArray<SessionPull>; readonly seen: number }>
 	readonly bots: Read<ReadonlyArray<HostedBot>>
 	readonly shared: Read<ReadonlyArray<HostedBot>>
 	readonly chats: Read<ReadonlyArray<BotChat>>
 }): Named => {
 	const listed = <A>(read: Read<ReadonlyArray<A>>) =>
 		Option.getOrElse(AsyncResult.value(read), (): ReadonlyArray<A> => [])
-	const open = Option.getOrUndefined(AsyncResult.value(queries.reviews))?.open ?? []
+	const open =
+		Option.getOrUndefined(AsyncResult.value(queries.pulls))?.pulls ??
+		([] as ReadonlyArray<SessionPull>)
 	const chats = listed(queries.chats)
 	return {
 		tables: listed(queries.tables),
 		channels: listed(queries.channels),
 		sessions: listed(queries.sessions).map((session) => ({
 			...session,
-			pull:
-				open.find((each) => each.pullRequest.session === session.id)?.pullRequest.number ?? null,
+			pull: open.find((each) => each.session === session.id)?.number ?? null,
 		})),
 		bots: [...listed(queries.bots), ...listed(queries.shared)].map(({ id, name }) => ({
 			id,
@@ -886,7 +884,7 @@ const SearchShown = Html.component({
 		tables: { query: TablesOf, args: ({ model }) => (model.open ? { archived: true } : undefined) },
 		// coding sessions and bots, found by name here: the board's search reads neither
 		sessions: { query: TeamCodeSessions, args: ({ model }) => (model.open ? {} : undefined) },
-		reviews: { query: CodeReviews, args: ({ model }) => (model.open ? {} : undefined) },
+		pulls: { query: SessionPulls, args: ({ model }) => (model.open ? {} : undefined) },
 		bots: { query: HostedBots, args: ({ model }) => (model.open ? {} : undefined) },
 		shared: { query: HostedBotsShared, args: ({ model }) => (model.open ? {} : undefined) },
 		chats: { query: BotChatsMine, args: ({ model }) => (model.open ? {} : undefined) },

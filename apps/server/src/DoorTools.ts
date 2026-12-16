@@ -17,7 +17,6 @@ import {
 	CodeInFull,
 	MentionsRead,
 	LibraryRead,
-	ReviewsRead,
 	ProjectInFull,
 	MessageHit,
 	ProjectSummary,
@@ -256,18 +255,12 @@ const PICTURE_BYTES_SHOWN = 3_000_000
 
 const Get = Tool.make("get", {
 	description:
-		"Read one issue in full by its key, one project by its name, one channel by its name, or one doc by its id; or, with mentions: true, the messages that name you; or, with reviews: true, the open pull requests waiting on a person; or, with library: true, the items of the whiteboard library. A doc (by its id): its text as markdown, and the base DocWrite takes. A design (a doc too): its pages as html; with read, only a part of it (an overview, what a person has selected, one layer, where something is used); with picture, what a layer looks like, to check what you drew. A channel: its topic and what was said in it. An issue: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (progress among them), description, issues, activity, links and thread.",
+		"Read one issue in full by its key, one project by its name, one channel by its name, or one doc by its id; or, with mentions: true, the messages that name you; or, with library: true, the items of the whiteboard library. A doc (by its id): its text as markdown, and the base DocWrite takes. A design (a doc too): its pages as html; with read, only a part of it (an overview, what a person has selected, one layer, where something is used); with picture, what a layer looks like, to check what you drew. A channel: its topic and what was said in it. An issue: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (progress among them), description, issues, activity, links and thread.",
 	parameters: Schema.Struct({
 		mentions: Schema.optional(
 			Schema.Boolean.annotate({
 				description:
 					"true reads the messages that name you and you have not read, oldest first, 20 at most, and marks them read",
-			}),
-		),
-		reviews: Schema.optional(
-			Schema.Boolean.annotate({
-				description:
-					"true reads the open pull requests waiting on a person, newest first, with their checks and the issues each fixes",
 			}),
 		),
 		library: Schema.optional(
@@ -370,7 +363,6 @@ const Get = Tool.make("get", {
 		error: Schema.optional(ErrorInFull),
 		template: Schema.optional(TemplateHit),
 		mentions: Schema.optional(MentionsRead),
-		reviews: Schema.optional(ReviewsRead),
 		library: Schema.optional(LibraryRead),
 		picture: Schema.optional(PictureShown),
 		board: Schema.optional(BoardShown),

@@ -32,7 +32,7 @@ describe("Code's home", () => {
 				.loaded("models", ["sonnet"])
 				.loaded("machines", [])
 				.loaded("me", { email: "bea@example.com", name: "Bea", prefix: "KIR" })
-				.loaded("reviews", { open: [], seen: 0 })
+				.loaded("pulls", { pulls: [], seen: 0 })
 				.childEmit(StartSession, "start", StartSessionEvents.Started({ id: "code_1" }))
 				.expectExact(
 					Router.push(AppRoute, AppRoute.CodeSession({ params: { id: "code_1" } })).pipe(
@@ -50,7 +50,7 @@ describe("Code's home", () => {
 				.loaded("models", ["sonnet"])
 				.loaded("machines", [])
 				.loaded("me", { email: "bea@example.com", name: "Bea", prefix: "KIR" })
-				.loaded("reviews", { open: [], seen: 0 })
+				.loaded("pulls", { pulls: [], seen: 0 })
 				.expect(HtmlLocator.role("heading", { name: "New session", level: 1 }))
 				.toExist()
 				.expect(HtmlLocator.role("heading", { name: "What should we build?", level: 2 }))
@@ -65,7 +65,7 @@ describe("Code's home", () => {
 				.loaded("models", ["sonnet"])
 				.loaded("machines", [])
 				.loaded("me", { email: "bea@example.com", name: "Bea", prefix: "KIR" })
-				.loaded("reviews", { open: [], seen: 0 })
+				.loaded("pulls", { pulls: [], seen: 0 })
 				.expect(Locator.text("What should we build?"))
 				.toExist()
 				.childEmit(StartSession, "start", StartSessionEvents.PickedProject({ project: "p1" }))

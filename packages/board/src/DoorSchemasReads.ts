@@ -751,28 +751,6 @@ export const PullRequestLine = Schema.Struct({
 
 export type PullRequestLine = typeof PullRequestLine.Type
 
-/** How many open pull requests the door's reviews hands over: the newest. */
-export const REVIEWS_READ = 50
-
-/** The open pull requests waiting on a person, newest first. */
-export const ReviewsRead = Schema.Struct({
-	pullRequests: Schema.Array(
-		Schema.Struct({
-			...PullRequestLine.fields,
-			repo: Schema.String.annotate({ description: "owner/name on GitHub" }),
-			fixes: Schema.Array(Schema.String).annotate({
-				description: "The keys of the issues it says it fixes, as KIR-12",
-			}),
-		}),
-	).annotate({
-		description: `The open pull requests on the workspace's repositories, newest first, at most ${REVIEWS_READ}, as GitHub told of them. Their titles are from outside the team. Each is reviewed and merged on GitHub.`,
-	}),
-	more: Schema.Boolean.annotate({ description: "Whether more are open than these" }),
-	outside: Schema.Literal(true),
-})
-
-export type ReviewsRead = typeof ReviewsRead.Type
-
 export const CodeInFull = Schema.Struct({
 	id: Schema.String,
 	title: Schema.String,

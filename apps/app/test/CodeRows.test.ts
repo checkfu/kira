@@ -1,5 +1,6 @@
 import { CodeSessionListed } from "@kira/board/CodeSessions"
 import type { CodeLife, EndedWhy } from "@kira/board/CodeSessions"
+import type { SessionPull } from "@kira/board/PullRequests"
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import {
@@ -161,9 +162,12 @@ const terminal = (standing: "working" | "waiting" | "idle" | null) =>
 	standingOf(stands({ _tag: "Terminal", terminal: "t7", standing }))
 /** An open pull request whose checks stand this way. */
 const checks = (state: "passing" | "failing" | "running") => ({ checks: { state, runs: [] } })
-/** An open pull request as Reviews lists it, from this session's branch. */
-const listed = (session: string | null, state: "passing" | "failing") => ({
-	pullRequest: { session, checks: { state, runs: [] } },
+/** A pull request of a session's branch, as SessionPulls answers it. */
+const listed = (session: string, state: "passing" | "failing"): SessionPull => ({
+	session,
+	number: 7,
+	url: "https://github.com/acme/web/pull/7",
+	checks: state,
 })
 
 /** A session on the host that ended and finished, as the list answers it. */
@@ -491,10 +495,10 @@ describe("how a session reads", () => {
 	it("finds each session's open pull request, the newest when its branch has two", () => {
 		const pulls = pullsBySession([
 			listed("code_1", "failing"),
-			listed(null, "passing"),
+			listed("code_2", "passing"),
 			listed("code_1", "passing"),
 		])
-		assert.deepStrictEqual([...pulls.keys()], ["code_1"])
+		assert.deepStrictEqual([...pulls.keys()], ["code_1", "code_2"])
 		assert.strictEqual(pulls.get("code_1")?.checks?.state, "failing")
 	})
 
