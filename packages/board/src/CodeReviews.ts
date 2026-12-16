@@ -4,7 +4,7 @@ import { Schema } from "effect"
 // a review of a session's changes, a feature Kira has taken away; the column stays for the rows
 // that have it, and so does the longest it may be.
 
-export const REVIEW_LOOKS_MOST = 4000
+const REVIEW_LOOKS_MOST = 4000
 export const ReviewLooks = Schema.String.check(
 	Schema.isTrimmed(),
 	Schema.isMinLength(1),
