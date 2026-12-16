@@ -1,0 +1,221 @@
+import { FormDate } from "./AutomationDateForm.ts"
+import { FormQueue } from "./AutomationQueueForm.ts"
+import { WaitUnit } from "./AutomationWait.ts"
+import { FormWaited, formWaited } from "./AutomationWaited.ts"
+import { HeaderRow } from "./WebHeadersForm.ts"
+import { EventOn } from "@kira/board/AutomationEvents"
+import { RunOn } from "@kira/board/AutomationHere"
+import { EventValue, Retries } from "@kira/board/Automations"
+import { OPERATORS } from "@kira/board/Conditions"
+import { RuleTest } from "@kira/board/RuleTests"
+import { Effect, Schema } from "effect"
+
+/** The kinds of step the form writes: each goes on to the one after it. */
+export const FORM_KINDS = [
+	"agent",
+	"tool",
+	"web",
+	"code",
+	"wait",
+	"end",
+	"act",
+	"if",
+	"decide",
+	"approve",
+	"loop",
+	"sub",
+	"transform",
+	"filter",
+	"parallel",
+] as const
+
+export type FormKind = (typeof FORM_KINDS)[number]
+
+/** The kinds a person adds here. A tool step needs a connected app, which Kira doesn't hold yet. */
+export const ADDABLE: ReadonlyArray<FormKind> = [
+	"agent",
+	"web",
+	"code",
+	"wait",
+	"if",
+	"decide",
+	"approve",
+	"loop",
+	"sub",
+	"transform",
+	"filter",
+	"parallel",
+	"end",
+]
+
+/** How each kind is called where a person picks one. */
+export const KIND_WORDS = {
+	agent: "Bot",
+	tool: "Tool in a connected app",
+	web: "Web request",
+	code: "Code",
+	wait: "Wait",
+	end: "End",
+	act: "Action in Kira",
+	if: "If",
+	decide: "Decide",
+	approve: "Approval",
+	loop: "Loop",
+	sub: "Run another automation",
+	transform: "Format",
+	filter: "Filter",
+	parallel: "At once",
+} as const satisfies Record<FormKind, string>
+
+export const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const
+
+const ToolRef = Schema.Struct({ connection: Schema.String, tool: Schema.String })
+
+/** One step: every kind's fields, as typed; only its own kind's are written. */
+export const FormStep = Schema.Struct({
+	id: Schema.String,
+	kind: Schema.Literals(FORM_KINDS),
+	/** agent */
+	prompt: Schema.String,
+	/** web; an empty body is none */
+	method: Schema.Literals(METHODS),
+	url: Schema.String,
+	headers: Schema.Array(HeaderRow).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	body: Schema.String,
+	/** code; its tools are kept as they are */
+	script: Schema.String,
+	tools: Schema.Array(ToolRef),
+	/** tool; an empty connection or tool is one filled in at run time; input as JSON text */
+	connection: Schema.String,
+	tool: Schema.String,
+	input: Schema.String,
+	/** wait, in seconds as typed */
+	seconds: Schema.String,
+	/** wait: the unit its person says it in; left out, the largest that fits */
+	unit: Schema.optional(WaitUnit),
+	/** end; empty is none */
+	result: Schema.String,
+	/** act: the door's command, and its input as JSON text in `input` */
+	command: Schema.optional(Schema.String),
+	/** decide: the question a model answers; approve: what the person is asked */
+	question: Schema.optional(Schema.String),
+	message: Schema.optional(Schema.String),
+	/** loop: the list it goes through, and the most items it takes, as typed */
+	items: Schema.optional(Schema.String),
+	max: Schema.optional(Schema.String),
+	/** sub: the automation it runs, by id */
+	automation: Schema.optional(Schema.String),
+	/** transform (Format): what it makes, text or JSON, with `{{path | formatter}}` in it */
+	template: Schema.optional(Schema.String),
+	/** agent: the bot that does it, when not the automation's own; empty or none is its own */
+	bot: Schema.optional(Schema.String),
+	/** web or act: how it is tried again; kept as it was read */
+	retries: Schema.optional(Retries),
+})
+
+export type FormStep = typeof FormStep.Type
+
+/**
+ * A path a step may take: the steps one of its branches holds. A branch belongs to the step named
+ * `owner`; its place among that step's branches is its place here. An if's are its rules in order,
+ * then Otherwise; a decide's, its answers; an approval's, Yes then No; a loop's, For each; a step
+ * that can fail may hold If it fails. It either ends the run or goes on after its owner.
+ */
+export const FormBranch = Schema.Struct({
+	owner: Schema.String,
+	/** an if's rule or a decide's answer as typed; the rest are named by what they are */
+	label: Schema.String,
+	/** an if's rule as a comparison, when it is one; its label then says it in words */
+	test: Schema.optional(RuleTest),
+	rejoins: Schema.Boolean,
+	steps: Schema.Array(FormStep),
+})
+
+export type FormBranch = typeof FormBranch.Type
+
+/** Which list of steps a change is to: the form's own path, or one of a step's branches. */
+export const Within = Schema.Struct({ owner: Schema.String, branch: Schema.Int })
+
+export type Within = typeof Within.Type
+
+export const TRIGGER_KINDS = [
+	"manual",
+	"schedule",
+	"event",
+	"date",
+	"queue",
+	"webhook",
+	"email",
+] as const
+
+const WHEN = ["any", "created", "changed", "happens"] as const
+
+const OPS = OPERATORS
+
+/** A condition: the field, how it's compared, and the value, kept as its type. */
+export const FormCondition = Schema.Struct({
+	field: Schema.String,
+	op: Schema.Literals(OPS),
+	value: EventValue,
+})
+
+export type FormCondition = typeof FormCondition.Type
+
+export const FormTrigger = Schema.Struct({
+	kind: Schema.Literals(TRIGGER_KINDS),
+	/** by hand: the type of record it is run on; null for one that takes none */
+	runOn: Schema.NullOr(RunOn).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	cron: Schema.String,
+	timezone: Schema.String,
+	on: EventOn,
+	/** the project it's in, by id; empty is any */
+	project: Schema.String,
+	when: Schema.Literals(WHEN),
+	/** for "changed": the one field; empty for any */
+	whenField: Schema.String,
+	/** for a bot's ask that nobody answers: how long it has waited */
+	waited: FormWaited.pipe(Schema.withDecodingDefaultKey(Effect.sync(() => formWaited()))),
+	/** a row's: the table it is in, by id; empty is any. Saved as a condition (AutomationRowPick.ts) */
+	table: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+	conditions: Schema.Array(FormCondition),
+	/** "Any of these": one of them must hold besides every condition above; none from before it */
+	any: Schema.Array(FormCondition).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** date: which one it waits for, and how long from it */
+	date: FormDate,
+	/** queue: which records, and what each must be */
+	queue: FormQueue,
+})
+
+export type FormTrigger = typeof FormTrigger.Type
+
+export const Form = Schema.Struct({
+	trigger: FormTrigger,
+	steps: Schema.Array(FormStep),
+	/** the branches of every step, those of steps inside branches too; left out, none */
+	branches: Schema.optional(Schema.Array(FormBranch)),
+	/** a sample of what a webhook or an email delivers, to pick its fields from; it is not saved with the steps */
+	sample: Schema.optional(Schema.String),
+	/** the last step moved, and the step it stood before, so one press can put it back; not saved */
+	moved: Schema.optional(
+		Schema.Struct({ step: Schema.String, before: Schema.NullOr(Schema.String) }),
+	),
+	/** what each step gave back in the last test, as JSON text by the step's id, to pick its fields from; not saved with the steps */
+	outputs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+	/** where the caret is in the text field a person last used: what fills in goes there */
+	caret: Schema.optional(Schema.Struct({ field: Schema.String, at: Schema.Int })),
+	bot: Schema.String,
+	/** dollars, as typed */
+	budget: Schema.String,
+	/** failed runs in a row that turn it off, as typed; empty for the usual */
+	errorLimit: Schema.String,
+	/** the ends of a run that are told, as their names with commas between; left out, the usual */
+	tells: Schema.optional(Schema.String),
+	/** the channel they are told in, by its id; left out or empty, the inbox */
+	tellsIn: Schema.optional(Schema.String),
+	/** how many runs go at once, how many may wait, and what becomes of one that comes while it is busy; left out, the usual */
+	atOnce: Schema.optional(Schema.String),
+	queueMost: Schema.optional(Schema.String),
+	whenBusy: Schema.optional(Schema.String),
+})
+
+export type Form = typeof Form.Type
