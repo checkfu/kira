@@ -51,7 +51,14 @@ const DOCS: ReadonlyArray<DocListed> = [
 ]
 
 /** What a doc's answer has beyond its listing. */
-const moved = { canvas: 0, body: "now", edits: 0, text: "", hidden: false }
+const moved = {
+	canvas: 0,
+	body: "now",
+	edits: 0,
+	text: "",
+	hidden: false,
+	layout: { wide: false, small: false },
+}
 
 const asked = Command.match({ onSuccess: () => null, onFailure: () => null })
 const scene = (
