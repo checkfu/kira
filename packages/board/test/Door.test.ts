@@ -9,7 +9,7 @@ import { NO_HOST, SENT_TO_HOST } from "../src/CodeSessions.ts"
 import { memoryId } from "../src/Docs.ts"
 import { answering, HELD_UNREADABLE, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
-import { person } from "../src/Values.ts"
+import { dayOf, person } from "../src/Values.ts"
 import { RefusalTag, refusal } from "../src/Refused.ts"
 import { memory } from "./sqlite.ts"
 import { GET_TAKES } from "../src/DoorRead.ts"
@@ -46,6 +46,22 @@ const refusedBy = (work: () => void) => {
 		: undefined
 }
 /** The answer, or the refusal's tag. */
+let heldCount = 0
+/** A command held for a person's yes, as the door holds one: the approvals' own story, whatever held it. */
+const askHeld = (board: ReturnType<typeof makeBoard>, call: DoorCall, title: string): string =>
+	board.approvals.ask(
+		{
+			id: `approval_${(heldCount += 1)}`,
+			bot: call.actor.by,
+			for: call.actor.for ?? "",
+			day: dayOf(call.actor.at),
+			why: "Held for a test.",
+			held: { command: "IssueFile", input: JSON.stringify({ title }), key: title },
+			shown: `IssueFile\ntitle: ${title}`,
+		},
+		call.actor.at,
+	).id
+
 const tagOf = (work: () => void) => {
 	const result = answering(work)
 	return Result.isFailure(result) ? result.failure.refused : "answered"
@@ -59,13 +75,11 @@ const heldWords = (hosted: boolean) => {
 		board.hosted.make({ id: max, name: "Max", emoji: "🦊", instructions: "" }, person(ADA, 2), null)
 	}
 	const asking: DoorCall = hosted ? { ...call, actor: { ...call.actor, by: max } } : call
-	for (let n = 1; n <= 20; n += 1) {
+	// an undo of more than 20 of its changes today is what waits for a yes
+	for (let n = 1; n <= 21; n += 1) {
 		act({ command: "IssueFile", input: { title: `Issue ${n}` }, key: `f${n}` }, asking)
 	}
-	return (
-		refusedBy(() => act({ command: "IssueFile", input: { title: "Issue 21" }, key: "f21" }, asking))
-			?.message ?? ""
-	)
+	return refusedBy(() => act({ command: "UndoSession", input: {}, key: "u" }, asking))?.message ?? ""
 }
 
 /** The id of the approval a held command asks for. */
@@ -1031,67 +1045,32 @@ describe("the door", () => {
 		)
 	})
 
-	it("holds an agent's 21st new issue of the day for a person's yes, and runs it once after it", () => {
-		const { act, answer, board, call } = door()
-		const file = (n: number) =>
-			tagOf(() => act({ command: "IssueFile", input: { title: `Issue ${n}` }, key: `f${n}` }, call))
-		for (let n = 1; n <= 20; n += 1) {
-			assert.strictEqual(file(n), "answered")
+	it("an agent files and archives as many issues as it likes in a day: nothing waits", () => {
+		const { act, board, call } = door()
+		for (let n = 1; n <= 25; n += 1) {
+			assert.strictEqual(
+				tagOf(() => act({ command: "IssueFile", input: { title: `Issue ${n}` }, key: `f${n}` }, call)),
+				"answered",
+				String(n),
+			)
 		}
-		// the 21st waits; so does anything else that makes or archives, but not an edit
-		assert.strictEqual(file(21), "NeedsApproval")
-		assert.strictEqual(
-			tagOf(() =>
-				act({ command: "IssueRename", input: { issue: "KIR-1", title: "Still fine" } }, call),
-			),
-			"answered",
-		)
-		assert.strictEqual(board.issues.list({}, { take: 50 }).entries.length, 20)
-		// asked again, it is the same question
-		assert.strictEqual(file(21), "NeedsApproval")
-		const [asked] = board.approvals.open(call.actor.at)
-		assert.strictEqual(board.approvals.open(call.actor.at).length, 1)
-		assert.strictEqual(asked?.shown, "IssueFile\ntitle: Issue 21")
-		// only a person answers
-		assert.strictEqual(
-			tagOf(() => answer(asked?.id ?? "", true, call.actor)),
-			"PeopleOnly",
-		)
-		const settled = answer(asked?.id ?? "", true, person(ADA, call.actor.at + 5))
-		assert.deepStrictEqual([settled.state, settled.answeredBy], ["used", ADA])
-		const made = board.issues.list({ text: "Issue 21" }, { take: 5 }).entries
-		assert.strictEqual(made.length, 1)
-		// it ran as the agent, for Ada
-		assert.deepStrictEqual(
-			board.activity("issue", made[0]?.id ?? "").map((line) => [line.by, line.for, line.door]),
-			[[CLAUDE, ADA, "mcp"]],
-		)
-		// answered once: a second answer is refused, and the agent's retry of that key makes nothing new
-		assert.strictEqual(
-			tagOf(() => answer(asked?.id ?? "", true, person(ADA, 9))),
-			"Changed",
-		)
-		assert.strictEqual(file(21), "answered")
-		assert.strictEqual(board.issues.list({}, { take: 50 }).entries.length, 21)
-		// the yes allows 20 more: the next 19 run, then it waits again
-		for (let n = 22; n <= 40; n += 1) {
-			assert.strictEqual(file(n), "answered", String(n))
+		for (let n = 1; n <= 21; n += 1) {
+			assert.strictEqual(
+				tagOf(() => act({ command: "IssueArchive", input: { issue: `KIR-${n}` } }, call)),
+				"answered",
+				String(n),
+			)
 		}
-		assert.strictEqual(file(41), "NeedsApproval")
+		assert.strictEqual(board.issues.list({}, { take: 50 }).entries.length, 4)
+		assert.deepStrictEqual(board.approvals.open(call.actor.at), [])
 	})
 
 	it("story 56: a question from Ada's agent waits for every member, and Bob's yes settles it for Ada too", () => {
-		const { act, answer, board, call } = door()
+		const { answer, board, call } = door()
 		const BOB = "bob@example.com"
 		board.people.invite(BOB, person(ADA, 3))
 		board.people.join(BOB, "Bob", person(BOB, 4))
-		for (let n = 1; n <= 20; n += 1) {
-			act({ command: "IssueFile", input: { title: `Issue ${n}` }, key: `f${n}` }, call)
-		}
-		assert.strictEqual(
-			tagOf(() => act({ command: "IssueFile", input: { title: "Issue 21" }, key: "f21" }, call)),
-			"NeedsApproval",
-		)
+		askHeld(board, call, "Issue 21")
 		// one list of waiting questions, the same for whoever reads it; the card says whose agent asks
 		const [asked] = board.approvals.open(call.actor.at)
 		assert.deepStrictEqual([asked?.bot, asked?.for], [CLAUDE, ADA])
@@ -1107,12 +1086,11 @@ describe("the door", () => {
 	})
 
 	it("a no, a day's wait or a disconnect drops a held command, and its words are erased", () => {
-		const { act, answer, board, call } = door()
-		for (let n = 1; n <= 20; n += 1) {
-			act({ command: "IssueFile", input: { title: `Issue ${n}` }, key: `f${n}` }, call)
+		const { answer, board, call } = door()
+		const hold = (title: string) => {
+			askHeld(board, call, title)
+			return "NeedsApproval"
 		}
-		const hold = (title: string) =>
-			tagOf(() => act({ command: "IssueFile", input: { title }, key: title }, call))
 		const held = () =>
 			JSON.stringify(board.backup()) + JSON.stringify(board.approvals.list(call.actor.at, 50))
 		assert.strictEqual(hold("hunter2 one"), "NeedsApproval")
@@ -1142,17 +1120,8 @@ describe("the door", () => {
 	})
 
 	it("settles a held command this version can no longer read as failed, on a yes, and runs nothing", () => {
-		const { act, answer, board, sql, call } = door()
-		for (let n = 1; n <= 20; n += 1) {
-			act({ command: "IssueFile", input: { title: `Issue ${n}` }, key: `f${n}` }, call)
-		}
-		const hold = (title: string) => {
-			assert.strictEqual(
-				tagOf(() => act({ command: "IssueFile", input: { title }, key: title }, call)),
-				"NeedsApproval",
-			)
-			return board.approvals.open(call.actor.at).at(-1)?.id ?? ""
-		}
+		const { answer, board, sql, call } = door()
+		const hold = (title: string) => askHeld(board, call, title)
 		const yes = (id: string) => answer(id, true, person(ADA, call.actor.at + 1))
 		// held under a name this version does not know, as after a rename
 		const renamed = hold("From before")
@@ -1164,42 +1133,17 @@ describe("the door", () => {
 		sql.run('UPDATE approvals SET input = \'{"title": "Cut\' WHERE id = ?', broken)
 		assert.strictEqual(yes(broken).state, "failed")
 		// neither ran, and nothing waits any more
-		assert.strictEqual(board.issues.list({}, { take: 50 }).entries.length, 20)
+		assert.strictEqual(board.issues.list({}, { take: 50 }).entries.length, 0)
 		assert.deepStrictEqual(board.approvals.open(call.actor.at + 2), [])
 	})
 
-	it("holds a batch that would pass the day's allowance as one question, and runs all of it on a yes", () => {
-		const { actMany, answer, board, call } = door()
-		// 20 in a day is within the allowance
+	it("runs a batch of new issues at once however many the agent made today", () => {
+		const { actMany, board, call } = door()
 		assert.strictEqual(actMany(batch(1, 20), call).length, 20)
-		// 30 more is not: nothing runs, and one question is asked for all 30
-		assert.strictEqual(
-			tagOf(() => actMany(batch(21, 30), call)),
-			"NeedsApproval",
-		)
-		assert.strictEqual(
-			tagOf(() => actMany(batch(21, 30), call)),
-			"NeedsApproval",
-		)
-		assert.strictEqual(board.issues.counts({})["backlog"], 20)
-		const open = board.approvals.open(call.actor.at)
-		assert.strictEqual(open.length, 1)
-		assert.isTrue(
-			open[0]?.shown.startsWith("IssueFile\ntitle: Issue 21\n\nIssueFile\ntitle: Issue 22"),
-		)
-		const settled = answer(open[0]?.id ?? "", true, person(ADA, call.actor.at + 1))
-		assert.deepStrictEqual([settled.state, settled.result], ["used", "Ran 30 of 30 commands."])
-		// the 30 run as the agent, which its person doesn't trust: they land in triage
+		assert.strictEqual(actMany(batch(21, 30), call).length, 30)
 		const counts = board.issues.counts({})
 		assert.strictEqual((counts["backlog"] ?? 0) + (counts["triage"] ?? 0), 50)
-		// a batch of edits is never held
-		assert.strictEqual(
-			actMany(
-				{ commands: [{ command: "IssueRename", input: { issue: "KIR-1", title: "Edited" } }] },
-				call,
-			).length,
-			1,
-		)
+		assert.deepStrictEqual(board.approvals.open(call.actor.at), [])
 	})
 
 	it("a read-only agent reads and posts messages, and changes nothing else", () => {
@@ -3581,11 +3525,9 @@ describe("the door", () => {
 	})
 
 	it("approvals lists what this session holds for a yes, and nothing of another session's", () => {
-		const { act, approvals, call } = door()
+		const { approvals, board, call } = door()
 		assert.deepStrictEqual(approvals(call), [])
-		for (let n = 1; n <= 21; n += 1) {
-			tagOf(() => act({ command: "IssueFile", input: { title: `Issue ${n}` }, key: `f${n}` }, call))
-		}
+		askHeld(board, call, "Issue 21")
 		const [held] = approvals(call)
 		assert.strictEqual(held?.state, "asked")
 		assert.strictEqual(held?.shown, "IssueFile\ntitle: Issue 21")
@@ -4115,20 +4057,6 @@ describe("saying something more to a hosted session", () => {
 		)
 		// nothing at all
 		assert.strictEqual(refusedFor(withSession(), "")?.tag, "BadInput")
-	})
-
-	it("does not ride in a batch that waits for anyone's yes", () => {
-		const { actMany, board, call } = withSession()
-		const files = Array.from({ length: 21 }, (_, n) => ({
-			command: "IssueFile" as const,
-			input: { title: `Issue ${n}` },
-			key: `f${n}`,
-		}))
-		assert.include(
-			refusedBy(() => actMany({ commands: [...files, say()] }, call))?.message ?? "",
-			"CodeStart, CodeSay and InstructionsSet wait for their own person's",
-		)
-		assert.deepStrictEqual(board.code.unsaid(10), [])
 	})
 
 	it("reads its turn and its agent's latest reply from the host, as outside words, at most 4,000 characters", () => {
