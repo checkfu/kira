@@ -22,7 +22,7 @@ import { COMPATIBILITY_DATE } from "./CompatibilityDate.ts"
 import { jsonLogs } from "./Logs.ts"
 import { GateUnanswered } from "./FileGate.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
-import { nameIn } from "./MachineRoutes.ts"
+import { nameIn, UNCLAIMED } from "./MachineRoutes.ts"
 import { KiraServer } from "./Server.ts"
 import { CONNECT_PATH, Files, MCP_PATH, pathOf, workspace } from "./Workspace.ts"
 
@@ -128,11 +128,14 @@ export default KiraServer.make(
 					if (caller === undefined || machine === undefined) {
 						return refused(401, "Signed out")
 					}
-					if (
-						!(yield* board()
-							.admitMachine(machine, caller, nameIn(request.headers))
-							.pipe(Effect.orDie))
-					) {
+					const admitted = yield* board()
+						.admitMachine(machine, caller, nameIn(request.headers))
+						.pipe(Effect.orDie)
+					if (admitted === "unclaimed") {
+						// no sign-in has ended: the door keeps its grant, so it connects once the workspace is started
+						return HttpServerResponse.jsonUnsafe({ error: UNCLAIMED }, { status: 403 })
+					}
+					if (admitted === "ended") {
 						// its sign-in has ended: the door's worker ends its grant on this answer
 						return HttpServerResponse.jsonUnsafe(
 							{ error: "This machine is no longer connected to Kira" },

@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect"
 import * as Duration from "effect/Duration"
 import * as Schedule from "effect/Schedule"
 import type * as Scope from "effect/Scope"
+import type { KiraError } from "./Bridge.ts"
 import type { CoreError } from "./Core.ts"
 import type { LineEnded } from "./Line.ts"
 
@@ -12,6 +13,21 @@ import type { LineEnded } from "./Line.ts"
 
 /** This machine's sign-in is over: dialing again cannot help. */
 export class SignedOut extends Data.TaggedError("SignedOut")<{ readonly message: string }> {}
+
+/**
+ * What a first call Kira refused means for this try: a sign-in that is over (401) ends them all; one
+ * Kira refused for a reason that may pass (403: a workspace nobody has started yet, say) says why and
+ * is made again; an answer not heard, or any other, leaves the try to go on.
+ */
+export const refusedFirst = (
+	failure: KiraError,
+	signedOut: string,
+): SignedOut | KiraError | undefined =>
+	failure.status === 401
+		? new SignedOut({ message: signedOut })
+		: failure.status === 403
+			? failure
+			: undefined
 
 /** The line went too soon to be counted as one that held: the next try waits longer. */
 export class Dropped extends Data.TaggedError("Dropped")<{ readonly message: string }> {}

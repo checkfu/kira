@@ -27,7 +27,7 @@ import { connectCore } from "./Core.ts"
 import type { Core } from "./Core.ts"
 import { makeTyped } from "./Delivering.ts"
 import { foldersPath, keepFolder } from "./Folders.ts"
-import { holding, REDIAL, SignedOut } from "./Holding.ts"
+import { holding, REDIAL, refusedFirst, SignedOut } from "./Holding.ts"
 import { makeLanding } from "./Landing.ts"
 import { dial, kiraOf } from "./Line.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
@@ -104,8 +104,11 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 				const kira = kiraOf(signedIn)
 				// Kira answers 401 once this machine was disconnected there
 				const asked = yield* Effect.result(kira.sessions)
-				if (Result.isFailure(asked) && asked.failure.status === 401) {
-					return yield* new SignedOut({ message: SIGNED_OUT })
+				const refused = Result.isFailure(asked)
+					? refusedFirst(asked.failure, SIGNED_OUT)
+					: undefined
+				if (refused !== undefined) {
+					return yield* Effect.fail(refused)
 				}
 				const shell = yield* Effect.orElseSucceed(Config.String("SHELL"), () => "/bin/sh")
 				const arranging = yield* makeArranging({ start: cwd, usual })

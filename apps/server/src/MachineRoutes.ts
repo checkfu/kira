@@ -159,6 +159,9 @@ const gated = <A>(work: () => A): Gated<A> => {
 	}
 }
 
+/** What a machine is told when it is signed in before anyone has started the workspace. */
+export const UNCLAIMED = "Sign in to Kira once to claim this workspace, then connect again."
+
 /** What the machine called itself when it signed in, as the door passes it on. */
 export const nameIn = (headers: Headers.Headers) => {
 	const sent = Option.getOrElse(Headers.get(headers, MACHINE_NAME_HEADER), () => "")
@@ -546,7 +549,17 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	 * the first time: only for a member, and never again once revoked.
 	 */
 	const admitted = (machine: string, owner: string, name: string, at: number) => {
-		const actor = board.bots.admit(owner, null, "screen", at)
+		const actor = (() => {
+			try {
+				return board.bots.admit(owner, null, "screen", at)
+			} catch (error) {
+				// a machine that is signed in before anyone has started the workspace is told to, not that it is a stranger
+				if (isRefused(error) && error.tag === "NotAMember" && board.people.claiming()) {
+					throw refusal("NotAMember", UNCLAIMED)
+				}
+				throw error
+			}
+		})()
 		try {
 			board.machines.get(machine, actor)
 		} catch (error) {
@@ -1607,6 +1620,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					: (board.codeScriptRuns.reach(session, terminal, actor) ??
 							board.codeTerminals.reach(terminal, session, actor))
 			}),
+		/** Nobody has started this workspace yet: a machine signed in now is not yet one of Kira's to refuse. */
+		unclaimed: (): boolean => board.people.claiming(),
 		/** Whether this is still the machine its sign-in was for. Marks it seen. */
 		admit: (machine: string, owner: string, name: string, at: number): boolean => {
 			try {
