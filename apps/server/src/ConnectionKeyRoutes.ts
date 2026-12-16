@@ -52,12 +52,18 @@ const Given = Schema.Struct({
 const UNREAD =
 	"That can't be a key. Its value is 8 characters or more with no spaces, and a header is a name such as X-Api-Key."
 
-const unkept = (failed: CheckfuError): Answered =>
+/** The agent service's own reason, kept short: said beside what Kira could not do for it. */
+const reasonOf = (failed: CheckfuError): string => {
+	const said = failed.message.trim().replaceAll(/\s+/gu, " ").slice(0, 200)
+	return said === "" ? "" : ` It said: ${said}`
+}
+
+export const unkept = (failed: CheckfuError): Answered =>
 	new Answered({
 		status: 502,
 		message:
 			failed.status >= 400 && failed.status < 500
-				? `The agent service wouldn't keep it (${failed.status}).`
+				? `The agent service refused it (${failed.status}).${reasonOf(failed)}`
 				: `The agent service couldn't be reached (${failed.status}), so nothing was saved: try again.`,
 	})
 

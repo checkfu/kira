@@ -2,6 +2,7 @@ import { SecretValue } from "@kira/board/SecretRefs"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
+import { CodeHostFailed } from "@kira/wire/CodeApi"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiHttpApi, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -188,9 +189,13 @@ export const ConnectionKey = Html.component({
 		}),
 	view: (h, model) => {
 		const key = Option.getOrNull(AsyncResult.value(h.queries.key))
-		// not its person's, or no host to keep one: nothing is offered
+		// not its person's, or no host to keep one: nothing is offered. The agent service refusing to say is
+		// said, with its reason, where the card would be
 		if (key === null) {
-			return h.div.attrs({ hidden: "" })
+			const refused = Option.getOrUndefined(AsyncResult.error(h.queries.key))
+			return Schema.is(CodeHostFailed)(refused)
+				? h.p.attrs({ role: "status", ...sx(styles.note) }).children(refused.error)
+				: h.div.attrs({ hidden: "" })
 		}
 		const busy = isBusy(model.asked)
 		const failed = failureOf(model.asked)

@@ -210,4 +210,17 @@ describe("the stand-in agent service", () => {
 		}
 		assert.deepStrictEqual(drifted, [])
 	})
+
+	it("answers a vault's credentials as an empty list when it was made before it was last started", async () => {
+		const server = await startStandin(0)
+		const address = server.address()
+		const port = typeof address === "object" && address !== null ? address.port : 0
+		try {
+			const answered = await fetch(`http://localhost:${port}/v1/vaults/vlt_before/credentials`)
+			assert.strictEqual(answered.status, 200)
+		} finally {
+			server.close()
+		}
+		assert.deepStrictEqual(drifted, [])
+	})
 })

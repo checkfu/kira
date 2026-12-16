@@ -1,3 +1,4 @@
+import { CodeHostFailed } from "@kira/wire/CodeApi"
 import { Effect, Layer, Redacted, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -128,5 +129,29 @@ describe("a connection's key", () => {
 			Effect.provide(Layer.provideMerge(layer, world().layer)),
 			Effect.runPromise,
 		)
+	})
+})
+
+describe("a connection's key the agent service refused to read", () => {
+	it("says the agent service refused, with its reason, where the card would be", async () => {
+		const layer = Layer.provideMerge(
+			ConnectionKeyOf.toLayer(
+				Effect.succeed(() =>
+					Effect.fail(
+						new CodeHostFailed({
+							error: "The agent service refused it (404). It said: The vault was not found.",
+						}),
+					),
+				),
+			),
+			world().layer,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page
+				.expect(Locator.text("The agent service refused it (404)", { exact: false }))
+				.toExist()
+			yield* page.expect(Locator.text("The vault was not found", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
