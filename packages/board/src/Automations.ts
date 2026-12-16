@@ -1,59 +1,22 @@
 import { STEP_HELD, stepAskPrefix } from "./Approvals.ts"
 import { mayReadHome, readable } from "./Channels.ts"
 import type { CannotRun } from "./Bots.ts"
-import { OutwardPolicy, startingPolicy, strictest } from "./Outward.ts"
+import type { OutwardPolicy } from "./Outward.ts"
+import { strictest } from "./Outward.ts"
 import { Effect, Schema } from "effect"
-import {
-	canHappen,
-	EVENT_FACTS,
-	EVENT_RECORDS,
-	EventOn,
-	Happening,
-	heardOn,
-	isOn,
-	NEW_EVENT_FIELDS,
-} from "./AutomationEvents.ts"
-import {
-	comeBetween,
-	DATE_TRIGGER,
-	dateKey,
-	dateProblems,
-	DATES_EVERY,
-	DATES_FROM,
-	nextCome,
-} from "./AutomationDates.ts"
+import type { Happening } from "./AutomationEvents.ts"
+import { EVENT_FACTS, EVENT_RECORDS, EventOn, heardOn, isOn } from "./AutomationEvents.ts"
+import { comeBetween, dateKey, DATES_EVERY, DATES_FROM, nextCome } from "./AutomationDates.ts"
 import { changedInput, inputWords } from "./AutomationFill.ts"
-import { couldHold, RunOn, watchesInside } from "./AutomationHere.ts"
-import type { AutomationsOnRecord } from "./AutomationHere.ts"
+import { couldHold, watchesInside } from "./AutomationHere.ts"
+import type { AutomationsOnRecord, RunOn } from "./AutomationHere.ts"
 import { graphOf } from "./AutomationGraph.ts"
 import { localSafe, needsHostAt, needsHostWords } from "./AutomationLocal.ts"
 import { localStep, makeStepOutputs } from "./AutomationOutputs.ts"
-import { arriving, PACE_FIELDS, queueMostOf, ROOM } from "./AutomationPace.ts"
-import {
-	END_REASON,
-	endMessage,
-	endWords,
-	Notify,
-	NOTIFY_USUAL,
-	WAITING_LONG,
-} from "./AutomationTells.ts"
-import type { Translated } from "./AutomationGraph.ts"
-import {
-	aboutChange,
-	BY_FIELDS,
-	Condition,
-	holdsCondition,
-	listOf,
-	OPERATOR_WORDS,
-	fits,
-	operatorOf,
-	valueOf,
-	WAS,
-} from "./Conditions.ts"
-import { isZone, nextSlot, parseCron } from "./Cron.ts"
-import { formatProblemsOf } from "./AutomationFormat.ts"
-import { parallelProblems } from "./AutomationParallel.ts"
-import { RuleTest, testProblem } from "./RuleTests.ts"
+import { arriving, queueMostOf, ROOM } from "./AutomationPace.ts"
+import { END_REASON, endMessage, endWords, NOTIFY_USUAL, WAITING_LONG } from "./AutomationTells.ts"
+import { aboutChange, listOf } from "./Conditions.ts"
+import { nextSlot, parseCron } from "./Cron.ts"
 import { digestOf } from "./Docs.ts"
 import { afterRules, rulesKept } from "./TriageOrder.ts"
 import { prefixHere } from "./Issues.ts"
@@ -66,1589 +29,179 @@ import { waitingKey } from "./Notices.ts"
 import { withMessageFacts, withNewMentions } from "./ChatEvents.ts"
 import { fieldsOf } from "./DataTables.ts"
 import { cellFields, cellsMoved, cellsNamed, columnIn, columnsInWords } from "./RowEvents.ts"
-import type { ColumnWords } from "./RowEvents.ts"
-import { fieldAsked, subjectWords } from "./FieldWords.ts"
-import { stillToGive } from "./UnpickedConditions.ts"
-import { nextWaited, WAITED_USUAL, Waited, waitedBetween } from "./ApprovalsWaiting.ts"
+import { nextWaited, WAITED_USUAL, waitedBetween } from "./ApprovalsWaiting.ts"
 import type { NewMessage } from "./Messages.ts"
 import type { Approval, Approvals } from "./Approvals.ts"
 import type { Records, RecordType } from "./Records.ts"
-import { isRefused, refusal } from "./Refused.ts"
+import { refusal } from "./Refused.ts"
 import { REMADE_AGAIN_AFTER } from "./HostedBots.ts"
-import { columnsIn, compileIds, Filter, RECORD_VIEWS, RecordView } from "./Questions.ts"
+import type { RecordView } from "./Questions.ts"
+import { columnsIn, compileIds, RECORD_VIEWS } from "./Questions.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Description, Id, Title, dayOf, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import { firstSavedOutside } from "./VersionWords.ts"
-import { secretProblems } from "./SecretRefs.ts"
 import type { HeldSecret, SecretOf } from "./SecretRefs.ts"
-import { credentialWritten, WebHeaders, writtenOutWords } from "./WebHeaders.ts"
+import { credentialWritten, writtenOutWords } from "./WebHeaders.ts"
+export {
+	CONDITIONS_MOST,
+	Definition,
+	ERROR_LIMIT,
+	EVENT_TEXT_MOST,
+	EventCondition,
+	EventValue,
+	EventWhen,
+	FILTERED,
+	LOOP_MOST,
+	NO_APPS,
+	NO_BOT,
+	Policies,
+	Policy,
+	Problem,
+	Retries,
+	STEPS_MOST,
+	STEPS_RUN,
+	Step,
+	StepId,
+	Trigger,
+	TriggerKind,
+	WAIT_MOST,
+	allConditionsOf,
+	an,
+	conditionsOf,
+	filteredAt,
+	holds,
+	holdsAll,
+	outwardOf,
+	problemsOf,
+	startingPolicies,
+	startsNothing,
+	startsOn,
+} from "./AutomationDefinition.ts"
+export type { Checking, EventRow, StepKind } from "./AutomationDefinition.ts"
+export {
+	AGAIN,
+	Admitted,
+	AutomationRun,
+	BODY_SAME_WITHIN,
+	Backlog,
+	CHAIN_MOST,
+	Cause,
+	Delivery,
+	DryStep,
+	EVENT_FIELDS,
+	EndedHow,
+	HOOK_OVERLAP,
+	QUEUE_EVERY,
+	RETRY,
+	RunListed,
+	RunRead,
+	STEP_HELD,
+	STOPS_AFTER,
+	StartedWith,
+	TRIGGER_KEPT,
+	TRY_KEPT,
+	TraceStep,
+	TriggerKept,
+	automationRunType,
+	isGoing,
+	runLifeOf,
+	upTo,
+} from "./AutomationRunTypes.ts"
+export type {
+	Happened,
+	Pause,
+	Resumes,
+	RunLife,
+	Traced,
+	Trigger_,
+	Work,
+} from "./AutomationRunTypes.ts"
+import {
+	ERROR_LIMIT,
+	EVENT_TEXT_MOST,
+	BY_HAND,
+	SAMPLES_READ,
+	conditionsOf,
+	allConditionsOf,
+	asKept,
+	holdsAll,
+	ofRecordOnly,
+	startsOn,
+	TriggerKind,
+	Definition,
+	Problem,
+	Policies,
+	filteredAt,
+	an,
+	tableAsked,
+	problemsOf,
+	outwardOf,
+	startingPolicies,
+} from "./AutomationDefinition.ts"
+import type { EventCondition, Trigger, EventRow } from "./AutomationDefinition.ts"
+import {
+	CHAIN_MOST,
+	TRIGGER_KEPT,
+	BODY_SAME_WITHIN,
+	KeptOutcome,
+	EndedHow,
+	TriggerKept,
+	STOPS_AFTER,
+	upTo,
+	readsOutside,
+	RunRow,
+	RunFound,
+	runFrom,
+	RUN,
+	runsAs,
+	SENT,
+	PAUSED_SETTING,
+	PAUSED_BY,
+	PAUSED_AT,
+	PAUSED,
+	DRY,
+	ONLY,
+	QUEUE,
+	QUEUE_EVERY,
+	CHILD,
+	TRY_KEPT,
+	ACTED,
+	RETRY,
+	RESUMES,
+	ofNext,
+	SENT_NEXT,
+	AGAIN,
+	hadFrom,
+	HOOK_OVERLAP,
+	runLifeOf,
+	isGoing,
+	LifeRow,
+	EVENT_FIELDS,
+	LATEST_FROM,
+} from "./AutomationRunTypes.ts"
+import type {
+	Delivery,
+	Admitted,
+	DryStep,
+	AutomationRun,
+	RunRead,
+	RunListed,
+	Backlog,
+	Happened,
+	Trigger_,
+	Traced,
+	Pause,
+	RunLife,
+	Work,
+} from "./AutomationRunTypes.ts"
 
 // Automations: a trigger and steps that Checkfu runs, while Kira keeps the record and decides.
 // An automation is a record at the top of the workspace (it may name a project). What it does
 // is a version: one value kept by its digest. Every save makes a new draft, and nothing live
 // changes until a person turns the version they were shown on. Runs, triggers and Checkfu's copy
 // come in their own parts; here are the record, its versions, and on and off.
-
-/** The most steps one automation holds. */
-export const STEPS_MOST = 100
-/** The most items a loop goes through. */
-export const LOOP_MOST = 50
-/** The longest a wait step waits, in seconds: a week. */
-export const WAIT_MOST = 7 * 24 * 60 * 60
-/** How many failed runs in a row turn an automation off, unless its version says. */
-export const ERROR_LIMIT = 3
-/** The longest text a step holds: a prompt, a script, a template. */
-const STEP_TEXT = 20_000
-
-const Text = Schema.String.check(Schema.isMaxLength(STEP_TEXT))
-
-/** A step's name in its automation: what other steps go to. */
-export const StepId = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_]{0,39}$/u))
-/** Where a step goes next; null ends that branch. */
-const Next = Schema.NullOr(StepId)
-
-/** A tool in a connected app: both named outright, so the yes is for something known. */
-const ToolRef = Schema.Struct({ connection: Schema.String, tool: Schema.String })
-
-/**
- * How a request is tried again when it fails, before the step's failed path is taken: `times`
- * more tries after the first, a pause of `backoffSeconds` between them. The agent service takes at
- * most three attempts of a request, so at most two more. A retry sends the same request with the
- * same change key, so one that went already is not done twice by a receiver that honours it.
- */
-export const Retries = Schema.Struct({
-	times: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2 })),
-	backoffSeconds: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 30 })),
-})
-export type Retries = typeof Retries.Type
-
-export const Step = Schema.Union([
-	/**
-	 * A session of the automation's bot, or of `bot` when it names another of the same person's:
-	 * it works, then the run goes on with its summary.
-	 */
-	Schema.Struct({
-		kind: Schema.Literal("agent"),
-		prompt: Text,
-		bot: Schema.optional(Schema.String),
-		next: Next,
-	}),
-	/**
-	 * An action in a connected app. Its connection and tool are named outright; null is one left
-	 * to be filled in at run time, which is a problem. Only its input may be filled in then.
-	 */
-	Schema.Struct({
-		kind: Schema.Literal("tool"),
-		connection: Schema.NullOr(Schema.String),
-		tool: Schema.NullOr(Schema.String),
-		input: Schema.Json,
-		next: Next,
-		failed: Schema.optional(Next),
-	}),
-	/**
-	 * A command of the door, run as the automation's bot for the run's person, with no model: its
-	 * `input` is the command's own, and may hold templates. Which commands, and whether the input
-	 * fits, are checked at save (AutomationActs.ts).
-	 */
-	Schema.Struct({
-		kind: Schema.Literal("act"),
-		command: Schema.String,
-		input: Schema.Json,
-		retries: Schema.optional(Retries),
-		next: Next,
-		failed: Schema.optional(Next),
-	}),
-	/** A web request. Its host is named outright; only the path, headers and body may be filled in. */
-	Schema.Struct({
-		kind: Schema.Literal("web"),
-		method: Schema.Literals(["GET", "POST", "PUT", "PATCH", "DELETE"]),
-		url: Text,
-		headers: Schema.optional(WebHeaders),
-		body: Schema.optional(Text),
-		retries: Schema.optional(Retries),
-		next: Next,
-		failed: Schema.optional(Next),
-	}),
-	/** Code with no network: it reaches out only through the tools it names. */
-	Schema.Struct({
-		kind: Schema.Literal("code"),
-		script: Text,
-		tools: Schema.Array(ToolRef),
-		next: Next,
-		failed: Schema.optional(Next),
-	}),
-	/** Paths by rule: the first whose rule holds, else `otherwise`. */
-	Schema.Struct({
-		kind: Schema.Literal("if"),
-		// `when` is the text a person reads; with a `test` the rule is that comparison, and `when` says it
-		rules: Schema.Array(Schema.Struct({ when: Text, next: Next, test: Schema.optional(RuleTest) })),
-		otherwise: Next,
-		/**
-		 * A filter, "only continue if": its one rule's test holds and the run goes on, or the run ends
-		 * as done, filtered out. It has no Otherwise.
-		 */
-		filter: Schema.optional(Schema.Literal(true)),
-	}),
-	/** Paths by a model's judgment: a question and a step for each answer. */
-	Schema.Struct({
-		kind: Schema.Literal("decide"),
-		question: Text,
-		paths: Schema.Record(Schema.String, Next),
-	}),
-	/**
-	 * Format: makes text, or JSON when the template is JSON, from what the run holds. A `{{path}}` may
-	 * be followed by formatters: `{{trigger.body.title | trim | truncate:60}}` (AutomationFormat.ts).
-	 */
-	Schema.Struct({ kind: Schema.Literal("transform"), template: Text, next: Next }),
-	/** One step for each item of a list, at most fifty. */
-	Schema.Struct({
-		kind: Schema.Literal("loop"),
-		items: Text,
-		max: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: LOOP_MOST })),
-		each: StepId,
-		next: Next,
-	}),
-	/** A delay. */
-	Schema.Struct({
-		kind: Schema.Literal("wait"),
-		seconds: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: WAIT_MOST })),
-		next: Next,
-	}),
-	/** A yes or no from the person the run acts as. */
-	Schema.Struct({ kind: Schema.Literal("approve"), message: Text, yes: Next, no: Next }),
-	/** Another automation, run as a step. */
-	Schema.Struct({ kind: Schema.Literal("sub"), automation: Id, next: Next }),
-	/** Branches at once, then on together. */
-	Schema.Struct({ kind: Schema.Literal("parallel"), branches: Schema.Array(StepId), next: Next }),
-	/** The end, with what the run answers. */
-	Schema.Struct({ kind: Schema.Literal("end"), result: Schema.optional(Text) }),
-])
-export type Step = typeof Step.Type
-export type StepKind = Step["kind"]
-
-/** The steps Checkfu runs today: a draft with any other cannot be turned on. */
-export const STEPS_RUN: ReadonlySet<StepKind> = new Set<StepKind>([
-	"agent",
-	"act",
-	"tool",
-	"web",
-	"code",
-	"if",
-	"decide",
-	"loop",
-	"wait",
-	"approve",
-	"sub",
-	"parallel",
-	"transform",
-	"end",
-])
-
-/** A record's field an event trigger names. */
-const FieldName = Schema.String.check(Schema.isMaxLength(64))
-
-/** A value a field is compared with. */
-export const EventValue = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean, Schema.Null])
-
-/**
- * Which change to a record starts an event trigger's run: its being made, a later change (to one
- * field, or to any), or either; or something that happens to it and is no change of a field, such
- * as a coding session ending. Absent, its being made or changed: what every one saved before meant.
- */
-export const EventWhen = Schema.Union([
-	Schema.Struct({ kind: Schema.Literal("created") }),
-	Schema.Struct({ kind: Schema.Literal("changed"), field: Schema.optional(FieldName) }),
-	Schema.Struct({ kind: Schema.Literal("any") }),
-	Schema.Struct({
-		kind: Schema.Literal("happens"),
-		event: Happening,
-		/** for a bot's ask that nobody answers: how many minutes it has waited; left out, an hour */
-		after: Schema.optional(Waited),
-	}),
-])
-export type EventWhen = typeof EventWhen.Type
-
-/**
- * A condition on the record as it is after the change (see Conditions.ts for every operator): a
- * field is a value, or a list it keeps has, or hasn't, one; `was.<field>` is the record as it was
- * before, and `by` and `by_kind` are who made the change. An issue's labels hold label ids: a label's name is taken when it is saved
- * and kept as its id.
- */
-export const EventCondition = Condition
-export type EventCondition = Condition
-
-/** The most conditions an event trigger holds. */
-export const CONDITIONS_MOST = 20
-
-/** The longest text of a record an event run is given; past it, it is cut. */
-export const EVENT_TEXT_MOST = 4000
-/** What `trigger.body.change` says of a record an automation was run on by hand. */
-const BY_HAND = "run by hand"
-/** The newest records looked through for one that would start a try. */
-const SAMPLES_READ = 50
-
-/** Every condition of an event trigger: its fields, each as "is", then its conditions. */
-export const conditionsOf = (trigger: {
-	readonly fields?: Readonly<Record<string, typeof EventValue.Type>> | undefined
-	readonly conditions?: ReadonlyArray<EventCondition> | undefined
-}): ReadonlyArray<EventCondition> => [
-	...Object.entries(trigger.fields ?? {}).map(([field, is]) => ({ field, is })),
-	...(trigger.conditions ?? []),
-]
-
-/** What a trigger judges a record by: every condition, and a group of which one must hold. */
-interface Conditioned {
-	readonly fields?: Readonly<Record<string, typeof EventValue.Type>> | undefined
-	readonly conditions?: ReadonlyArray<EventCondition> | undefined
-	readonly any?: ReadonlyArray<EventCondition> | undefined
-}
-
-/** Every condition of a trigger and of its "any of these" group, to be checked as written. */
-export const allConditionsOf = (trigger: Conditioned): ReadonlyArray<EventCondition> => [
-	...conditionsOf(trigger),
-	...(trigger.any ?? []),
-]
-
-/** A record's row as an event trigger reads it: each field's text, number or nothing. */
-export type EventRow = Readonly<Record<string, string | number | null>>
-
-/** A field's value as a change line gives it, as its row keeps it: a list as its JSON. */
-const asKept = (value: unknown): string | number | null =>
-	typeof value === "string" || typeof value === "number" || value === null
-		? value
-		: typeof value === "boolean"
-			? value
-				? 1
-				: 0
-			: JSON.stringify(value)
-
-/**
- * Whether a record, as it is after a change, holds a condition; `was` is the record as it was, for a
- * `was.<field>` condition. A yes or no is kept as 1 or 0.
- */
-export const holds = (
-	record: EventRow | undefined,
-	condition: EventCondition,
-	was?: EventRow,
-): boolean => holdsCondition(record, condition, was)
-
-/**
- * Whether a record, as it is after a change, holds what a trigger asks: every one of its conditions,
- * and, when it names an "any of these" group, at least one of that group.
- */
-export const holdsAll = (
-	trigger: Conditioned,
-	record: EventRow | undefined,
-	was?: EventRow,
-): boolean =>
-	conditionsOf(trigger).every((condition) => holds(record, condition, was)) &&
-	(trigger.any === undefined ||
-		trigger.any.length === 0 ||
-		trigger.any.some((condition) => holds(record, condition, was)))
-
-/** The trigger's conditions that a stored record can answer, leaving what a change or an event says. */
-const ofRecordOnly = (
-	trigger: Conditioned,
-	says: (field: string) => boolean,
-): Pick<Conditioned, "conditions" | "any"> => ({
-	conditions: conditionsOf(trigger).filter(({ field }) => !says(field)),
-	any: (trigger.any ?? []).filter(({ field }) => !says(field)),
-})
-
-/**
- * Whether a change of this field ("created" for a record being made) is one that starts its run.
- * With none said, any change does, as every trigger saved before this.
- */
-export const startsOn = (when: EventWhen | undefined, field: string): boolean => {
-	switch (when?.kind ?? "any") {
-		case "any":
-			return true
-		case "created":
-			return field === "created"
-		case "changed":
-			return (
-				field !== "created" &&
-				(when?.kind !== "changed" || when.field === undefined || when.field === field)
-			)
-		// told as it happens (see `happened`), never as a line of history
-		case "happens":
-			return false
-	}
-}
-
-/** What starts a run. */
-export const Trigger = Schema.Union([
-	/**
-	 * By hand: the caller picks the key. With `on`, it is run on a record of that type, from the
-	 * record's own menu, and its run is given that record as `trigger.body`.
-	 */
-	Schema.Struct({ kind: Schema.Literal("manual"), on: Schema.optional(RunOn) }),
-	/** On a schedule: a cron line in a time zone. Missed slots are never caught up. */
-	Schema.Struct({
-		kind: Schema.Literal("schedule"),
-		cron: Schema.String.check(Schema.isMaxLength(100)),
-		timezone: Schema.String.check(Schema.isMaxLength(64)),
-	}),
-	/**
-	 * Something happening in Kira: a change of one kind to a type of record, maybe in a project,
-	 * holding its conditions after it. `fields` are conditions of "is", as written before
-	 * `conditions` were.
-	 */
-	Schema.Struct({
-		kind: Schema.Literal("event"),
-		on: EventOn,
-		project: Schema.optional(Id),
-		when: Schema.optional(EventWhen),
-		fields: Schema.optional(Schema.Record(Schema.String, EventValue)),
-		conditions: Schema.optional(
-			Schema.Array(EventCondition).check(Schema.isMaxLength(CONDITIONS_MOST)),
-		),
-		/** "Any of these": with it, one of these must hold besides every condition above. */
-		any: Schema.optional(Schema.Array(EventCondition).check(Schema.isMaxLength(CONDITIONS_MOST))),
-	}),
-	/**
-	 * A queue: the records a lake view's filters match. It is asked again at most once a minute
-	 * after a change to a type of record it names, and each record newly matching starts one run,
-	 * once.
-	 */
-	Schema.Struct({
-		kind: Schema.Literal("queue"),
-		view: RecordView,
-		filters: Schema.Array(Filter).check(Schema.isMaxLength(10)),
-		on: Schema.Array(
-			Schema.Literals(["issue", "project", "doc", "row", "message", "code_session"]),
-		).check(Schema.isMinLength(1)),
-	}),
-	/**
-	 * A date a record holds, or so long before or after it: each record of the type, maybe in a
-	 * project, holding its conditions when that moment comes, starts one run. A date moved starts
-	 * another at its new moment; one unmoved never does again.
-	 */
-	Schema.Struct({
-		...DATE_TRIGGER,
-		project: Schema.optional(Id),
-		conditions: Schema.optional(
-			Schema.Array(EventCondition).check(Schema.isMaxLength(CONDITIONS_MOST)),
-		),
-		/** "Any of these": with it, one of these must hold besides every condition above. */
-		any: Schema.optional(Schema.Array(EventCondition).check(Schema.isMaxLength(CONDITIONS_MOST))),
-	}),
-	/** A webhook: an address holding a long random secret. */
-	Schema.Struct({ kind: Schema.Literal("webhook") }),
-	/** An email to an address made for it. */
-	Schema.Struct({ kind: Schema.Literal("email") }),
-])
-export type Trigger = typeof Trigger.Type
-
-/** A trigger's kind alone, as each kind of `Trigger` names itself. */
-export const TriggerKind = Schema.Union(Trigger.members.map((member) => member.fields.kind))
-export type TriggerKind = typeof TriggerKind.Type
-
-/** What an automation does: one version of it. */
-export const Definition = Schema.Struct({
-	trigger: Trigger,
-	start: StepId,
-	steps: Schema.Record(StepId, Step),
-	/**
-	 * The bot whose connections its steps use, and whose sessions its agent steps are. A draft may
-	 * leave it empty while nobody has picked one (a workspace with no bot yet): it saves, and says
-	 * "Pick who it runs as" as its one problem, which keeps it from being turned on.
-	 */
-	bot: Schema.String.check(Schema.isMaxLength(200)),
-	/** The most one run may spend, in cents. */
-	budget: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-	/** How many failed runs in a row turn it off. */
-	errorLimit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20 }))),
-	/** Which ends of its runs are told, and where; left out, as NOTIFY_USUAL. */
-	notify: Schema.optional(Notify),
-	...PACE_FIELDS,
-})
-export type Definition = typeof Definition.Type
-
-/** Why a draft cannot be turned on, at a step or on the whole. */
-export const Problem = Schema.Struct({ step: Schema.NullOr(Schema.String), why: Schema.String })
-export type Problem = typeof Problem.Type
-
-/** A step that reaches outside: what its yes is for. */
-const OUTWARD: ReadonlySet<StepKind> = new Set<StepKind>(["tool", "web", "code"])
-
-/** The policy a person picked for each outward step when they turned a version on (Outward.ts). */
-export const Policy = OutwardPolicy
-export const Policies = Schema.Record(StepId, Policy)
-export type Policies = typeof Policies.Type
-
-/** What a draft with no bot says: the one thing to fix before it can be turned on. */
-export const NO_BOT = "Pick who it runs as."
-
-/** Why a version's bot can't run it, said of that bot by name, with what its person can do. */
-const BOT_CANNOT: Readonly<Record<CannotRun, (name: string) => string>> = {
-	Unknown: () => "Its bot isn't one this workspace has. Pick one under Runs as.",
-	Disconnected: (name) =>
-		`${name}'s sign-in has ended, so it can't run this. Pick another under Runs as, or connect it again.`,
-	Paused: (name) =>
-		`${name} is paused, so it can't run this. Resume it, or pick another under Runs as.`,
-	ReadOnly: (name) =>
-		`${name} may only read, so it can't run this. Let it change things, or pick another under Runs as.`,
-}
-
-/**
- * What a run that a filter stopped says of itself, in the reason kept with it: this and the step's
- * name. It is a run that is done, not one that failed.
- */
-export const FILTERED = "filtered:"
-
-/** The filter that stopped a run, from the reason kept with it; none for any other. */
-export const filteredAt = (why: string | null): string | null =>
-	why !== null && why.startsWith(FILTERED) ? why.slice(FILTERED.length) : null
-
-/** A step's places to go next. */
-const exitsOf = (step: Step): ReadonlyArray<string | null> => {
-	switch (step.kind) {
-		case "if":
-			return [...step.rules.map((rule) => rule.next), step.otherwise]
-		case "decide":
-			return Object.values(step.paths)
-		case "approve":
-			return [step.yes, step.no]
-		case "loop":
-			return [step.each, step.next]
-		case "parallel":
-			return [...step.branches, step.next]
-		case "end":
-			return []
-		case "tool":
-		case "web":
-		case "code":
-		case "act":
-			return [step.next, step.failed ?? null]
-		default:
-			return [step.next]
-	}
-}
-
-/**
- * A URL's host, when it is named outright: https, a plain host (letters, digits, dots, dashes) with
- * a port if it has one, then a path, a query, a fragment or nothing, and nothing filled in before
- * that. A sign-in written before the host, a backslash or a host that runs on is not named: the
- * address would read as one host and go to another.
- */
-const hostOf = (url: string): string | null => {
-	const found = /^https:\/\/([\p{L}\p{N}.-]+(?::\d{1,5})?)(?:[/?#]|$)/u.exec(url)
-	const port = found?.[1]?.split(":")[1]
-	return found === null || (port !== undefined && Number(port) > 65_535) ? null : (found[1] ?? null)
-}
-
-const RESERVED_V4: ReadonlyArray<readonly [number, number, number]> = [
-	// [first octet, first of the second octet's range, last of it]: the ranges the agent service never calls
-	[0, 0, 255],
-	[10, 0, 255],
-	[100, 64, 127],
-	[127, 0, 255],
-	[169, 254, 254],
-	[172, 16, 31],
-	[192, 168, 168],
-	[198, 18, 19],
-]
-
-/**
- * Whether the agent service would call a host: a name with a dot that is not local, an address
- * that is not private, loopback, carrier-grade, test or multicast. Its own rule (WebhookUrl.ts), as far as a
- * host written outright can be told by its words; a host it refuses fails every run, with no word at save.
- */
-const publicHost = (host: string): boolean => {
-	const name = (host.split(":")[0] ?? "").toLowerCase().replace(/\.+$/u, "")
-	if (
-		name === "" ||
-		name === "localhost" ||
-		!name.includes(".") ||
-		[".localhost", ".local", ".internal", ".arpa"].some((ending) => name.endsWith(ending))
-	) {
-		return false
-	}
-	const octets = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u.exec(name)
-	if (octets === null) {
-		return true
-	}
-	const [first = 0, second = 0, third = 0] = octets.slice(1).map(Number)
-	return !(
-		first >= 224 ||
-		RESERVED_V4.some(([one, from, to]) => first === one && second >= from && second <= to) ||
-		(first === 192 && second === 0 && (third === 0 || third === 2)) ||
-		(first === 198 && second === 51 && third === 100) ||
-		(first === 203 && second === 0 && third === 113)
-	)
-}
-
-/** What the board knows that a definition is checked against. */
-export interface Checking {
-	/** Whether this bot is connected and may act. */
-	/** Why its bot can't run it now, and the bot's name; null when it can. */
-	readonly botCannot: (bot: string) => { readonly why: CannotRun; readonly name: string } | null
-	/** Whose a bot is, as an email; none for one this workspace doesn't have. Absent, not asked. */
-	readonly botOwner?: (bot: string) => string | undefined
-	/** Whether this automation stands, for a sub step. */
-	readonly automationStands: (id: string) => boolean
-	/** Whether another automation was ever turned on, for a step that runs it; absent, not asked. */
-	readonly turnedOnOnce?: (id: string) => boolean
-	/** The automation being checked: a sub step may not run itself. */
-	readonly self: string
-	/**
-	 * What a record of this type keeps in this field, for an event trigger's values: nothing, a
-	 * list (one value is never equal to it), one value of words, or a number. Absent, not asked.
-	 */
-	readonly fieldOf?: (
-		type: string,
-		field: string,
-		/** the table a row's trigger names, whose columns its cells are */
-		table?: string,
-	) => "none" | "list" | "value" | "number"
-	/** A table's columns in words, for what a condition on a row's cell compares with; absent, not asked. */
-	readonly columnsOf?: (table: string) => ReadonlyArray<ColumnWords>
-	/** Whether a label of this id stands, for a condition on an issue's labels; absent, not asked. */
-	readonly labelStands?: (id: string) => boolean
-	/** Why an act step's input does not fit its command, or null; absent, not asked. */
-	readonly actProblem?: (command: string, input: unknown) => string | null
-	/** Why a tool step can't run, or null; absent, a tool step is a problem. */
-	readonly toolProblem?: (
-		bot: string,
-		connection: string | null,
-		tool: string | null,
-		input: unknown,
-	) => string | null
-	/** Whether a channel of this id stands and is everyone's, to tell how runs end; absent, not asked. */
-	readonly channelOpen?: (id: string) => boolean
-	/** A secret of the person it runs as, by its name; absent, not asked. */
-	readonly secretOf?: SecretOf
-}
-
-/** A record type with its article: "an issue", "a doc". */
-export const an = (noun: string): string => `${/^[aeiou]/u.test(noun) ? "an" : "a"} ${noun}`
-
-/** Why nothing starts an automation that listens for what Kira no longer has; undefined for others. */
-export const startsNothing = (trigger: Trigger): string | undefined => {
-	if (trigger.kind !== "event") {
-		return undefined
-	}
-	const { retired, noun } = EVENT_RECORDS[trigger.on]
-	return retired === true
-		? `It waits for ${an(noun)}, and Kira has none any more, so nothing starts it. Pick another event.`
-		: undefined
-}
-
-/** Why a step that calls a connected app can't run, and what does the same in Kira. */
-export const NO_APPS =
-	"Kira holds no connected apps yet, so it can't run. For something in Kira, such as posting a message or changing an issue, have an agent step do it: its bot acts in Kira."
-
-/**
- * Why a draft cannot be turned on: a step of a kind that doesn't run, a tool or host left to be
- * filled in at run time, a step that goes nowhere that is one, a sub step of itself, a bot that
- * cannot act. None is a draft that can. Connections and the tools each allows are checked here
- * once the board holds them.
- */
-/** The one table a row's trigger is about: its cells are that table's columns. */
-const tableAsked = (trigger: Conditioned): string | undefined =>
-	conditionsOf(trigger).flatMap((condition) =>
-		condition.field === "table_id" && "is" in condition && typeof condition.is === "string"
-			? [condition.is]
-			: [],
-	)[0]
-
-/** Why an event trigger would never start: a field its record doesn't have, or a condition of the wrong kind for what is kept there. */
-const eventProblems = (
-	trigger: Pick<
-		Extract<Trigger, { readonly kind: "event" }>,
-		"on" | "when" | "fields" | "conditions" | "any"
-	>,
-	checking: Checking,
-	/** a date's trigger is not a change: nothing says what a record was or who made it */
-	byDate = false,
-): ReadonlyArray<Problem> => {
-	const { fieldOf, labelStands } = checking
-	if (fieldOf === undefined) {
-		return []
-	}
-	const { on } = trigger
-	const { noun } = EVENT_RECORDS[on]
-	const problems: Array<Problem> = []
-	const never = (why: string) => problems.push({ step: null, why })
-	const table = on === "row" ? tableAsked(trigger) : undefined
-	const cells = [
-		...(trigger.when?.kind === "changed" ? [trigger.when.field ?? ""] : []),
-		...allConditionsOf(trigger).map(({ field }) =>
-			field.startsWith(WAS) ? field.slice(WAS.length) : field,
-		),
-	].filter((field) => columnIn(field) !== undefined)
-	if (on === "row" && cells.length > 0 && table === undefined) {
-		never(
-			`Its trigger asks about ${cells[0]}, a column, but not of which table: add a condition that table_id is the table's id.`,
-		)
-		return problems
-	}
-	if (trigger.when?.kind === "happens") {
-		if (!canHappen(on, trigger.when.event)) {
-			never(`It waits for ${an(noun)} to be "${trigger.when.event}", which never happens to one.`)
-		} else if (trigger.when.after !== undefined && trigger.when.event !== "approval_waiting") {
-			never(
-				`It says how long to wait, but "${trigger.when.event}" starts it at once: only approval_waiting waits.`,
-			)
-		}
-	} else if (EVENT_RECORDS[on].happensOnly === true) {
-		never(
-			`Kira keeps no history of ${an(noun)}, so say what happens to it: when {kind:"happens", event}.`,
-		)
-	}
-	if (trigger.when?.kind === "changed" && trigger.when.field !== undefined) {
-		const changing = trigger.when.field
-		// what is worked out from a record is no field of it, so nothing says when it changes
-		if (fieldOf(on, changing, table) === "none" || EVENT_FACTS[on]?.[changing] !== undefined) {
-			never(`It starts when ${trigger.when.field} changes, which isn't a field ${an(noun)} has.`)
-		}
-	}
-	const columns = table === undefined ? [] : (checking.columnsOf?.(table) ?? [])
-	for (const condition of allConditionsOf(trigger)) {
-		const { field } = condition
-		const operator = operatorOf(condition)
-		const { holds } = fieldAsked(on, field, columns).words
-		const waits = stillToGive(holds, operator, valueOf(condition))
-		const words = OPERATOR_WORDS[operator]
-		// what it was before is a column of the same record; who made the change is words
-		const column = field.startsWith(WAS) ? field.slice(WAS.length) : field
-		const kept = BY_FIELDS.has(field)
-			? "value"
-			: column !== field && EVENT_FACTS[on]?.[column] !== undefined
-				? "none"
-				: fieldOf(on, column, table)
-		if (byDate && aboutChange(field)) {
-			never(
-				`Its trigger asks about ${field}, but a date is not a change: nothing says what it was or who made it, so it never starts.`,
-			)
-		} else if (kept === "none") {
-			never(
-				`Its trigger asks for ${field}, which isn't a field ${an(noun)} has, so it never starts.`,
-			)
-		} else if (kept === "list" && operator === "is") {
-			never(
-				`Its trigger compares ${field} with one value, but ${an(noun)} keeps a list there, so it never starts: ask whether it has the value.`,
-			)
-		} else if (kept !== "list" && (operator === "has" || operator === "hasNot")) {
-			never(
-				`Its trigger asks whether ${field} has a value, but ${an(noun)} keeps one value there: ask whether it is the value.`,
-			)
-		} else if (!fits(kept === "list" ? "list" : kept === "number" ? "number" : "text", operator)) {
-			never(
-				kept === "list"
-					? `Its trigger asks whether ${field} ${words}, but ${an(noun)} keeps a list there, so it never starts: ask whether it has the value, or is empty.`
-					: kept === "number"
-						? `Its trigger asks whether ${field} ${words}, but that is a number: ask whether it is, is more than, or is less than a number.`
-						: `Its trigger asks whether ${field} ${words}, but that is words, not a number: ask whether it is, contains or starts with the words.`,
-			)
-		} else if (waits !== undefined) {
-			never(
-				`Its trigger asks about ${subjectWords(on, field, columns)} and compares it with nothing: ${waits}, or take the condition out.`,
-			)
-		} else if (on === "issue" && field === "labels" && labelStands !== undefined) {
-			const label =
-				"has" in condition ? condition.has : "hasNot" in condition ? condition.hasNot : ""
-			if (label !== "" && !labelStands(label)) {
-				never(`No label is called "${label}".`)
-			}
-		}
-	}
-	return problems
-}
-
-/** The most a decision's question may be: the agent service's own. */
-const QUESTION_MOST = 4096
-
-export const problemsOf = (definition: Definition, checking: Checking): ReadonlyArray<Problem> => {
-	const problems: Array<Problem> = []
-	const names = Object.keys(definition.steps)
-	if (names.length === 0) {
-		problems.push({ step: null, why: "It has no steps." })
-	}
-	if (names.length > STEPS_MOST) {
-		problems.push({ step: null, why: `It has more than ${STEPS_MOST} steps.` })
-	}
-	if (definition.steps[definition.start] === undefined) {
-		problems.push({ step: null, why: `It starts at ${definition.start}, which isn't a step.` })
-	}
-	if (definition.trigger.kind === "schedule") {
-		if (parseCron(definition.trigger.cron) === undefined) {
-			problems.push({ step: null, why: "Its schedule isn't a cron line of five fields." })
-		}
-		if (!isZone(definition.trigger.timezone)) {
-			problems.push({ step: null, why: "Its schedule's time zone isn't one." })
-		}
-	}
-	if (definition.trigger.kind === "queue") {
-		try {
-			compileIds(definition.trigger.view, definition.trigger.filters, 0)
-		} catch (error) {
-			problems.push({
-				step: null,
-				why: isRefused(error) ? `Its queue: ${error.message}` : "Its queue can't be asked.",
-			})
-		}
-	}
-	if (definition.trigger.kind === "event") {
-		const why = startsNothing(definition.trigger)
-		if (why !== undefined) {
-			problems.push({ step: null, why })
-		}
-		problems.push(...eventProblems(definition.trigger, checking))
-	}
-	if (
-		definition.notify?.to.kind === "channel" &&
-		checking.channelOpen?.(definition.notify.to.channel) === false
-	) {
-		problems.push({
-			step: null,
-			why: "The channel it tells how its runs end isn't one everyone reads. Pick another, or the inbox.",
-		})
-	}
-	if (definition.trigger.kind === "date") {
-		const { on, conditions, any } = definition.trigger
-		problems.push(
-			...dateProblems(definition.trigger).map((why) => ({ step: null, why })),
-			...eventProblems({ on, conditions, any }, checking, true),
-		)
-	}
-	problems.push(...parallelProblems(definition), ...formatProblemsOf(definition))
-	if (checking.secretOf !== undefined) {
-		problems.push(...secretProblems(definition.steps, checking.secretOf))
-	}
-	if (definition.bot === "") {
-		problems.push({ step: null, why: NO_BOT })
-	} else {
-		const cannot = checking.botCannot(definition.bot)
-		if (cannot !== null) {
-			problems.push({ step: null, why: BOT_CANNOT[cannot.why](cannot.name) })
-		}
-	}
-	for (const [name, step] of Object.entries(definition.steps)) {
-		if (!STEPS_RUN.has(step.kind)) {
-			problems.push({ step: name, why: `A ${step.kind} step can't run yet.` })
-		}
-		for (const exit of exitsOf(step)) {
-			if (exit !== null && definition.steps[exit] === undefined) {
-				problems.push({ step: name, why: `It goes to ${exit}, which isn't a step.` })
-			}
-		}
-		if (step.kind === "agent" && step.bot !== undefined && step.bot !== definition.bot) {
-			// each bot a step names is held to what the automation's own is: it exists, may act, and
-			// is the same person's, since a run acts as one person
-			const cannot = checking.botCannot(step.bot)
-			const owner = checking.botOwner?.(step.bot)
-			const own = checking.botOwner?.(definition.bot)
-			if (cannot !== null) {
-				problems.push({ step: name, why: `Done by: ${BOT_CANNOT[cannot.why](cannot.name)}` })
-			} else if (owner !== undefined && own !== undefined && owner !== own) {
-				problems.push({
-					step: name,
-					why: "Done by: that bot is not the same person's as the one this automation runs as. A run acts as one person.",
-				})
-			}
-		}
-		// SEEN: a draft with a tool step was offered to turn on and failed its every run
-		if (step.kind === "tool") {
-			const why =
-				checking.toolProblem === undefined
-					? `A tool step calls a connected app: ${NO_APPS}`
-					: checking.toolProblem(definition.bot, step.connection, step.tool, step.input)
-			if (why !== null) {
-				problems.push({ step: name, why })
-			}
-		}
-		// a step left blank saves and turns on, and then fails every run, or is refused when it is sent
-		if (step.kind === "agent" && step.prompt.trim() === "") {
-			problems.push({ step: name, why: "It has no words for the bot: write what it is to do." })
-		}
-		if (step.kind === "code" && step.script.trim() === "") {
-			problems.push({ step: name, why: "Its code is empty." })
-		}
-		if (step.kind === "decide" && step.question.length > QUESTION_MOST) {
-			problems.push({
-				step: name,
-				why: `Its question is over ${QUESTION_MOST} characters: the agent service reads no more.`,
-			})
-		}
-		if (step.kind === "code" && step.tools.length > 0) {
-			problems.push({ step: name, why: `Its code calls tools in connected apps: ${NO_APPS}` })
-		}
-		if (step.kind === "if" && step.filter === true) {
-			if (step.rules.length !== 1 || step.rules[0]?.test === undefined) {
-				problems.push({ step: name, why: "A filter has one rule, and it is a comparison." })
-			}
-			if (step.otherwise !== null) {
-				problems.push({
-					step: name,
-					why: "A filter ends the run, filtered out, when its comparison does not hold: it has no Otherwise.",
-				})
-			}
-		}
-		if (step.kind === "if") {
-			for (const rule of step.rules) {
-				const why = rule.test === undefined ? null : testProblem(rule.test)
-				if (why !== null) {
-					problems.push({ step: name, why })
-				}
-			}
-		}
-		if (step.kind === "web" && hostOf(step.url) === null) {
-			problems.push({
-				step: name,
-				why: "Its host is left to be filled in at run time, or isn't https: name it.",
-			})
-		}
-		const named = step.kind === "web" ? hostOf(step.url) : null
-		if (named !== null && !publicHost(named)) {
-			problems.push({
-				step: name,
-				why: "Its host isn't a public one: the agent service calls only public https addresses, never localhost, a local name or a private address.",
-			})
-		}
-		if (step.kind === "web" && step.url.includes("#")) {
-			problems.push({
-				step: name,
-				why: "Its address has a # in it: the agent service refuses one with a fragment. Leave it out.",
-			})
-		}
-		// the agent service tries a request again only when it is a GET or HEAD (or a tool declared
-		// safe to repeat): it refuses a graph that asks it of any other, so it is said here, not there
-		if (
-			(step.kind === "act" || (step.kind === "web" && step.method !== "GET")) &&
-			step.retries !== undefined
-		) {
-			problems.push({
-				step: name,
-				why:
-					step.kind === "act"
-						? "An action can't be tried again yet: the agent service retries only GET requests. Take the retries off, or take the failure down its failed path."
-						: `A ${step.method} request can't be tried again: the agent service retries only GET requests. Take the retries off.`,
-			})
-		}
-		if (step.kind === "act") {
-			const why = checking.actProblem?.(step.command, step.input) ?? null
-			if (why !== null) {
-				problems.push({ step: name, why })
-			}
-		}
-		if (step.kind === "sub") {
-			if (step.automation === checking.self) {
-				problems.push({ step: name, why: "It runs itself." })
-			} else if (!checking.automationStands(step.automation)) {
-				problems.push({ step: name, why: "It runs an automation that isn't here." })
-			}
-		}
-	}
-	return [...problems, ...unsendableOf(definition, checking, problems)]
-}
-
-/**
- * What would stop this flow being sent to the agent service, for the steps nothing is said of yet:
- * a person hears it as they save, not once they turn it on. A flow Kira runs itself is never sent.
- */
-const unsendableOf = (
-	definition: Definition,
-	checking: Checking,
-	said: ReadonlyArray<Problem>,
-): ReadonlyArray<Problem> => {
-	if (definition.steps[definition.start] === undefined || localSafe(definition)) {
-		return []
-	}
-	const made = graphOf(
-		definition,
-		checking.turnedOnOnce ?? (() => true),
-		startingPolicies(definition),
-		checking.secretOf === undefined ? { dry: true } : { secretOf: checking.secretOf },
-	)
-	const steps = new Set(said.map(({ step }) => step))
-	return "graph" in made
-		? []
-		: made.problems.filter(({ step }) => step === null || !steps.has(step))
-}
-
-/**
- * Each outward step of a definition, with which of its inputs are fixed and which are filled in
- * at run time: what the turn-on screen shows, and what its policy starts as.
- */
-export const outwardOf = (
-	definition: Definition,
-): ReadonlyArray<{ readonly step: string; readonly kind: StepKind; readonly fixed: boolean }> =>
-	Object.entries(definition.steps).flatMap(([step, value]) => {
-		if (!OUTWARD.has(value.kind)) {
-			return []
-		}
-		const text = JSON.stringify(value)
-		return [{ step, kind: value.kind, fixed: !text.includes("{{") }]
-	})
-
-/** The policies a version starts with: always for a step with fixed inputs, ask unless marked for the rest. */
-export const startingPolicies = (definition: Definition): Policies =>
-	Object.fromEntries(
-		outwardOf(definition).map((each) => [each.step, startingPolicy("step", each)] as const),
-	)
-
-/** How deep a chain goes: a run started by a run started by a run, and no further. */
-export const CHAIN_MOST = 3
-/** How long a trigger's key is kept, so a repeat delivery is dropped: thirty days. */
-export const TRIGGER_KEPT = 30 * 24 * 60 * 60 * 1000
-/** How long the same body again is the same delivery, a sender's retry. After it, the same body is news. */
-export const BODY_SAME_WITHIN = 10 * 60 * 1000
-
-/** A webhook delivery or an email as it is known: by the sender's own key (an email's Message-ID), or by the digest of what it carried. */
-export const Delivery = Schema.Union([
-	Schema.TaggedStruct("Named", { key: Schema.String }),
-	Schema.TaggedStruct("Carried", { digest: Schema.String }),
-])
-export type Delivery = typeof Delivery.Type
-
-/** What started a run. */
-export const Cause = Schema.Union([
-	/** Run by hand by a person, or by a bot for its person. */
-	Schema.Struct({ kind: Schema.Literal("manual") }),
-	/** A schedule's slot, as a moment. */
-	Schema.Struct({ kind: Schema.Literal("schedule"), slot: Schema.Int }),
-	/** A change in Kira: which record, and which of its fields. */
-	Schema.Struct({
-		kind: Schema.Literal("event"),
-		type: Schema.String,
-		record: Schema.String,
-		field: Schema.String,
-	}),
-	/** A date a record holds that came, or the moment so long from it: which record and date. */
-	Schema.Struct({
-		kind: Schema.Literal("date"),
-		type: Schema.String,
-		record: Schema.String,
-		field: Schema.String,
-	}),
-	/** A webhook delivery. */
-	Schema.Struct({ kind: Schema.Literal("webhook") }),
-	/** An email to its address. */
-	Schema.Struct({ kind: Schema.Literal("email") }),
-	/** Something an earlier run did. */
-	Schema.Struct({ kind: Schema.Literal("run"), run: Schema.String }),
-])
-export type Cause = typeof Cause.Type
-
-/** What became of a trigger: a run, dropped and why, skipped, a repeat, or nothing while off. */
-export const Admitted = Schema.Union([
-	Schema.Struct({ outcome: Schema.Literal("admitted"), run: Schema.String }),
-	Schema.Struct({ outcome: Schema.Literal("dropped"), why: Schema.String }),
-	Schema.Struct({ outcome: Schema.Literal("skipped") }),
-	Schema.Struct({ outcome: Schema.Literal("repeat") }),
-	Schema.Struct({ outcome: Schema.Literal("off") }),
-])
-export type Admitted = typeof Admitted.Type
-
-/** What became of a trigger that was kept: one that repeats, or meets an automation that is off, is not. */
-const KeptOutcome = Schema.Literals(["admitted", "dropped", "skipped"])
-
-/** How a run ended. Over its budget counts as failed. */
-export const EndedHow = Schema.Literals(["done", "failed", "stopped", "over_budget"])
-export type EndedHow = typeof EndedHow.Type
-
-/** A trigger as kept: its key and what became of it. */
-export const TriggerKept = Schema.Struct({
-	key: Schema.String,
-	outcome: KeptOutcome,
-	why: Schema.NullOr(Schema.String),
-	run: Schema.NullOr(Schema.String),
-	at: Schema.Int,
-})
-export type TriggerKept = typeof TriggerKept.Type
-
-/** Something that happened, as whoever saw it tells automations (see `happened`). */
-export interface Happened {
-	readonly on: EventOn
-	readonly record: string
-	readonly event: Happening
-	/** What tells this time from another of the same: said twice with one key, it is one. */
-	readonly key: string
-	/** What it says beside the record. */
-	readonly about?: EventRow
-	/** Where it happened, when that is not the record: its project and its link are that one's. */
-	readonly within?: { readonly type: "message"; readonly record: string }
-	readonly actor: Actor
-}
-
-/** A trigger to admit: its key, its cause, and what came before it. */
-export interface Trigger_ {
-	readonly key: string
-	readonly cause: Cause
-	/** Its cause came from outside: a webhook, an email, an outside record, a marked run. */
-	readonly outside: boolean
-	/** For a run started by a run: the automations before it, nearest last. */
-	readonly before?: ReadonlyArray<string>
-	/** A try of a version that is not live: whom that one runs as. Otherwise, whom the live one does. */
-	readonly forPerson?: string
-	/** A smaller budget for this run; never more than the version's. A retry keeps the one it had. */
-	readonly budget?: number
-	/** What was delivered with it, as JSON: a webhook's body. */
-	readonly input?: string
-	/** A dry run: every outward step says what it would have sent instead of sending it. */
-	readonly dry?: boolean
-	/** The version it runs, when not the live one: a draft, run dry. */
-	readonly version?: number
-	/** A test: the step it stops after. */
-	readonly only?: string
-	/** A person's command that made it, as a retry is: its first line is theirs, under their key. */
-	readonly by?: { readonly actor: Actor; readonly key: string }
-	/** A delivery run again, by a person: its schedule slot was taken by the run before it. */
-	readonly again?: boolean
-	/**
-	 * A key that is the same delivery only this long: an older trigger under it keeps its row,
-	 * under a key of its own.
-	 */
-	readonly sameWithin?: number
-}
-
-/**
- * The kinds of step a test may stop after: those with one way on. A step that chooses a way (if,
- * decide, approve), holds others (loop, at once), runs another automation, or ends the run is
- * tested by trying the whole draft.
- */
-export const STOPS_AFTER: ReadonlySet<Step["kind"]> = new Set([
-	"agent",
-	"act",
-	"tool",
-	"web",
-	"code",
-	"transform",
-	"wait",
-])
-
-/**
- * A definition that stops after one step: that step's ways on are closed, and everything before
- * it is as it was, so the step is given what the steps before it really gave. What no step leads
- * to any more is left out: SEEN, the host refuses a workflow with a step nothing leads to.
- */
-export const upTo = (definition: Definition, step: string): Definition => {
-	const at = definition.steps[step]
-	if (at === undefined || !STOPS_AFTER.has(at.kind) || !("next" in at)) {
-		return definition
-	}
-	const cut: Definition["steps"] = {
-		...definition.steps,
-		[step]: { ...at, next: null, ...("failed" in at ? { failed: null } : {}) },
-	}
-	const reached = new Set<string>()
-	const walk = [definition.start]
-	for (let name = walk.pop(); name !== undefined; name = walk.pop()) {
-		const here = cut[name]
-		if (here !== undefined && !reached.has(name)) {
-			reached.add(name)
-			walk.push(...exitsOf(here).filter((next) => next !== null))
-		}
-	}
-	return {
-		...definition,
-		steps: Object.fromEntries(Object.entries(cut).filter(([name]) => reached.has(name))),
-	}
-}
-
-/**
- * Whether a version reaches outside content on its own: a web request does, and so does a tool of a
- * connection that may bring words from outside (a person says it does not, or it does: the default).
- */
-const readsOutside = (
-	definition: Definition,
-	bringsOutside: (connection: string) => boolean,
-): boolean =>
-	Object.values(definition.steps).some(
-		(step) =>
-			step.kind === "web" ||
-			(step.kind === "tool" && (step.connection === null || bringsOutside(step.connection))),
-	)
-
-/**
- * One step of a run as a person reads it: what went wrong there and what it gave back, as Checkfu
- * ran it, and what the step is, as its version wrote it. Checkfu keeps no step's filled-in input:
- * `written` is the step before anything was filled in, `filled` the same filled in by Kira, and
- * the page says which it shows.
- */
-export const TraceStep = Schema.Struct({
-	step: Schema.String,
-	failed: Schema.NullOr(Schema.String),
-	output: Schema.NullOr(Schema.Json),
-	/** which kind of step it is; null for one Kira put in (a yes before an outward step) */
-	kind: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	/** the step as its version wrote it, as text: its `{{…}}` are not filled in */
-	written: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	/** the same with what Kira holds filled in, credentials hidden; null when nothing was */
-	filled: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	/** false for a step of the version this run never came to */
-	reached: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
-	/** how long it took, where Checkfu timed it */
-	tookMs: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	/** the tokens its model read and wrote, where it used one */
-	tokens: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	/** what that cost, in millionths of a dollar */
-	micros: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	/** the way out it took, as Checkfu names it */
-	went: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	/** what kind of failure it was, in Checkfu's word, where it says */
-	failedAs: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	/** the loop or at-once step it stands inside; null on the run's own path */
-	within: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	/** which of its loop's items this time was for, from 1, of how many; null outside a loop */
-	item: Schema.NullOr(Schema.Struct({ at: Schema.Int, of: Schema.Int })).pipe(
-		Schema.withDecodingDefaultKey(Effect.succeed(null)),
-	),
-})
-export type TraceStep = typeof TraceStep.Type
-
-/** A run to read the steps of: its run on Checkfu, the version it ran, and what started it. */
-export interface Traced {
-	/** its run on Checkfu; none for a run Kira ran itself, whose steps are in `ran` */
-	readonly checkfuRun: string | null
-	/** the steps of a run Kira ran itself, from its own table; null for one on Checkfu */
-	readonly ran: ReadonlyArray<TraceStep> | null
-	readonly definition: Definition | null
-	readonly run: AutomationRun
-	/** the body it started with, as kept: a webhook's, an event's, a person's; null with none */
-	readonly input: string | null
-}
-
-/** What one outward step of a dry run would have done. */
-export const DryStep = Schema.Struct({ step: Schema.String, would: Schema.Json })
-export type DryStep = typeof DryStep.Type
-
-export const AutomationRun = Schema.Struct({
-	id: Schema.String,
-	automation: Id,
-	number: Schema.Int,
-	version: Schema.Int,
-	cause: Cause,
-	triggerKey: Schema.String,
-	forPerson: Schema.String,
-	outside: Schema.Boolean,
-	/** A dry run: its outward steps said what they would have sent; it counts toward no errors. */
-	dry: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-	/** A dry run's answer: what each outward step would have sent, as Checkfu gave it back. */
-	result: Schema.NullOr(Schema.Array(DryStep)).pipe(
-		Schema.withDecodingDefaultKey(Effect.succeed(null)),
-	),
-	/** The step a test of a draft stops after; null for a run of the whole of it. */
-	only: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	budget: Schema.Int,
-	spent: Schema.Int,
-	depth: Schema.Int,
-	state: Schema.Literals(["queued", "running", "waiting", "ended"]),
-	endedHow: Schema.NullOr(EndedHow),
-	/** Why it failed, in words, when it did and Kira could tell. */
-	why: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	createdAt: Schema.Int,
-	startedAt: Schema.NullOr(Schema.Int),
-	endedAt: Schema.NullOr(Schema.Int),
-	/** Kira ran its steps itself, without the agent service: `why` is in Kira's own plain words. */
-	inKira: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-})
-export type AutomationRun = typeof AutomationRun.Type
-
-/** A run as a record: nothing about it is edited, only facts the server learns. */
-export const automationRunType = (): RecordType => ({
-	name: "automation_run",
-	table: "automation_runs",
-	fields: {},
-	facts: ["state", "ended_how", "spent", "checkfu_run", "waiting_on", "stop_by"],
-})
-
-/** What a run started with, as its page shows it; `theirs`, from a server before every member read it. */
-export const StartedWith = Schema.Union([
-	Schema.Struct({ kind: Schema.Literal("input"), words: Schema.String }),
-	Schema.Struct({ kind: Schema.Literal("nothing") }),
-	Schema.Struct({ kind: Schema.Literal("theirs") }),
-])
-export type StartedWith = typeof StartedWith.Type
-
-/** One run with what it started with. */
-export const RunRead = Schema.Struct({
-	run: AutomationRun,
-	started: StartedWith,
-	/** It was stopped here, and the agent service has not stopped it yet: it may still be spending. */
-	stillOnHost: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-})
-export type RunRead = typeof RunRead.Type
-
-/** A run as the workspace's runs list it: with its automation's title, and what it waits on. */
-export const RunListed = Schema.Struct({
-	...AutomationRun.fields,
-	title: Schema.String,
-	/** the step it waits at, while it waits */
-	waitingOn: Schema.NullOr(Schema.String),
-})
-export type RunListed = typeof RunListed.Type
-
-const RunRow = Schema.Struct({
-	...AutomationRun.fields,
-	cause: Schema.fromJsonString(Cause),
-	outside: Flag,
-	dry: Flag,
-	inKira: Flag,
-	result: Schema.NullOr(Schema.fromJsonString(Schema.Array(DryStep))),
-})
-/** A run as the list reads it, with the keys it is ordered by: the next page starts after them. */
-const RunFound = Schema.Struct({
-	...RunRow.fields,
-	title: Schema.String,
-	waitingOn: Schema.NullOr(Schema.String),
-	endedRank: Schema.Int,
-	whenRank: Schema.Int,
-})
-/** A run as its row holds it, its flags as yes or no. */
-const runFrom = (row: typeof RunRow.Type): AutomationRun => ({
-	...row,
-	outside: row.outside === 1,
-	dry: row.dry === 1,
-	inKira: row.inKira === 1,
-})
-/** Whether Kira ran a run's steps itself: it started, and has no run on the host. */
-const IN_KIRA = "(started_at IS NOT NULL AND checkfu_run IS NULL) AS inKira"
-const RUN = `SELECT id, automation, number, version, cause, trigger_key AS triggerKey, for_person AS forPerson,
-	outside, dry, result, only_step AS only, budget, spent, depth, state, ended_how AS endedHow, why,
-	created_at AS createdAt, started_at AS startedAt, ended_at AS endedAt, ${IN_KIRA} FROM automation_runs`
-
-/**
- * What Checkfu holds of an automation, as one value: the live version's digest and the policies it
- * was turned on with, since a yes asked for is part of the workflow.
- */
-/**
- * The agent on Checkfu a version's agent steps run as, as part of what was sent: "|" and its bot's
- * own agent once a bot that lives in Kira has one there; nothing for a bot that connects from
- * outside, whose steps run as Kira's own agent. A twin sent before its bot had one is sent again.
- */
-const runsAs = (definition: string) =>
-	`COALESCE('|' || (SELECT agent FROM hosted_bots WHERE bot = json_extract(${definition}, '$.bot')
-		AND agent IS NOT NULL AND vault IS NOT NULL), '')
-		|| COALESCE((SELECT group_concat(hosted_bots.agent || '@' || hosted_bots.updated_at, ',') FROM json_each(${definition}, '$.steps') AS step
-			JOIN hosted_bots ON hosted_bots.bot = json_extract(step.value, '$.bot')
-				AND hosted_bots.agent IS NOT NULL AND hosted_bots.vault IS NOT NULL
-			WHERE json_extract(step.value, '$.kind') = 'agent'
-				AND json_extract(step.value, '$.bot') IS NOT json_extract(${definition}, '$.bot')), '')
-		|| COALESCE((SELECT group_concat(link.id || ':' || link.state || ':' || link.owner || ':'
-				|| COALESCE(tool.policy, '-') || ':' || COALESCE(tool.archived, '-'), ',')
-			FROM json_each(${definition}, '$.steps') AS call
-			JOIN connections AS link ON link.id = json_extract(call.value, '$.connection')
-			LEFT JOIN connection_tools AS tool ON tool.connection = link.id
-				AND tool.name = json_extract(call.value, '$.tool')
-			WHERE json_extract(call.value, '$.kind') = 'tool'), '')`
-/**
- * Where the agent service keeps each secret a version names: part of what was sent, so one added
- * again or taken away sends the version again. Nothing for a version that names none.
- */
-const secretsOf = (definition: string) =>
-	`COALESCE((SELECT '|secrets:' || group_concat(kept.pair, ',') FROM (
-		SELECT secret.name || '=' || secret.credential AS pair FROM automation_secrets AS secret
-		WHERE secret.owner = (SELECT lower(owner) FROM bots WHERE id = json_extract(${definition}, '$.bot'))
-			AND instr(${definition}, 'secrets.' || secret.name) > 0
-		ORDER BY secret.name) AS kept), '')`
-const LIVE =
-	"(SELECT live.definition FROM automation_versions AS live WHERE live.automation = automations.id AND live.number = automations.live)"
-/**
- * How Kira writes what it sends. Raise it when the same version would be written another way, and
- * every automation that is on is sent again. 2: an act step's headers got through the door.
- */
-const WRITTEN = "|written:2"
-const SENT = `(automations.live_digest || '|' || automations.policies || ${runsAs(LIVE)} || ${secretsOf(LIVE)} || '${WRITTEN}')`
-
-/** The pause as Workspace settings shows it. */
-export interface Pause {
-	readonly paused: boolean
-	readonly by: string | null
-	readonly at: number | null
-	readonly stopped: number
-}
-
-/** Where the pause switch is kept, and what a run by hand is told while it is on. */
-const PAUSED_SETTING = "automations_paused"
-/** Who last paused or let them go again, and when. */
-const PAUSED_BY = "automations_paused_by"
-const PAUSED_AT = "automations_paused_at"
-const PAUSED = "Automations are paused in Workspace settings."
-/** After a version's digest: what the dry twin holds is that version's dry graph. */
-const DRY = "|dry"
-/** What a test adds to what its dry twin holds: the step the run stops after. `run` is the run. */
-const ONLY = `COALESCE('|only:' || run.only_step, '')`
-/** Turning on a queue: work what matches already too, or only what matches from now. */
-export const Backlog = Schema.Literals(["work", "only_new"])
-export type Backlog = typeof Backlog.Type
-
-/** A queue's trigger key, before the record it matched. */
-const QUEUE = "queue:"
-/** How often a queue may be asked: once a minute. */
-export const QUEUE_EVERY = 60_000
-/** A child run's trigger key, before its parent run, step and visit. */
-const CHILD = "run:"
-/** How long the dry copy of a try that failed is kept on the agent service, for its retry. */
-export const TRY_KEPT = 24 * 60 * 60_000
-/** A run an act step started: its key is the change key the request carried. */
-const ACTED = "act:"
-/** A retry's trigger key, before the run it retries: what the runner knows it by. */
-export const RETRY = "retry:"
-/**
- * What a retry adds to what its automation's copy holds: a retry is sent the workflow with what the
- * run it retries had done kept (AutomationResume.ts), for that one run. `run` is the run.
- */
-const RESUMES = `CASE WHEN run.trigger_key LIKE '${RETRY}%' THEN '|' || run.trigger_key ELSE '' END`
-/** Something of the run an automation starts next on its live copy; null when none waits to. */
-const ofNext = (what: string) =>
-	`(SELECT ${what} FROM automation_runs AS run
-		LEFT JOIN automation_runs AS was ON run.trigger_key = '${RETRY}' || was.id
-		WHERE run.automation = automations.id AND run.state = 'queued' AND run.dry = 0
-			AND run.version = automations.live AND ${ROOM}
-		ORDER BY run.created_at, run.id LIMIT 1)`
-const SENT_NEXT = `(${SENT} || COALESCE(${ofNext(RESUMES)}, ''))`
-/** How the key of a run again begins: the run it was, then the caller's key, so it can be done twice. */
-export const AGAIN = "again:"
-
-/** The run a person had this one from, by a retry or by running it again; undefined for one of its own. */
-const hadFrom = (run: AutomationRun): string | undefined => {
-	const key = run.triggerKey
-	return key.startsWith(RETRY)
-		? key.slice(RETRY.length)
-		: key.startsWith(AGAIN)
-			? key.slice(AGAIN.length).split(":")[0]
-			: undefined
-}
-
-/** The UTC day a moment falls on. */
-
-/** What an approval holds when a run's step waits for it: the yes or no goes to the run. */
-export { STEP_HELD }
-
-/** How long an address just replaced still works, so a sender being changed drops nothing. */
-export const HOOK_OVERLAP = 10 * 60 * 1000
-
-/**
- * Where a run is, each state its own variant, read off its columns here and nowhere else.
- *
- * - Queued: admitted, not yet taken by Checkfu.
- * - Running, or Waiting at a step (`on`) for a person or a time.
- * - Stopping: a person stopped it while it was going; Checkfu is being told, and it ends stopped.
- * - Ended, and how. A run that ended keeps who stopped it, but it is over: it reads Ended.
- */
-export type RunLife =
-	| { readonly _tag: "Queued" }
-	| { readonly _tag: "Running" }
-	| { readonly _tag: "Waiting"; readonly on: string | null }
-	| { readonly _tag: "Stopping"; readonly by: string }
-	| { readonly _tag: "Ended"; readonly how: string | null }
-
-export const runLifeOf = (row: {
-	readonly state: AutomationRun["state"]
-	readonly endedHow: string | null
-	readonly waitingOn: string | null
-	readonly stopBy: string | null
-}): RunLife => {
-	if (row.state === "ended") {
-		return { _tag: "Ended", how: row.endedHow }
-	}
-	if (row.state === "queued") {
-		return { _tag: "Queued" }
-	}
-	if (row.stopBy !== null) {
-		return { _tag: "Stopping", by: row.stopBy }
-	}
-	return row.state === "waiting" ? { _tag: "Waiting", on: row.waitingOn } : { _tag: "Running" }
-}
-
-/** Whether a run is with Checkfu: taken, and not over. */
-export const isGoing = (life: RunLife): boolean =>
-	life._tag === "Running" || life._tag === "Waiting" || life._tag === "Stopping"
-
-const LifeRow = Schema.Struct({
-	state: AutomationRun.fields.state,
-	endedHow: Schema.NullOr(EndedHow),
-	waitingOn: Schema.NullOr(Schema.String),
-	stopBy: Schema.NullOr(Schema.String),
-})
-
-/** A retry about to start, and the run it goes on from, as Checkfu knows it. */
-export interface Resumes {
-	readonly run: string
-	readonly from: string
-	/**
-	 * The run whose change keys it asks under, so that nothing done is done again: the first of the
-	 * runs it retries, back to where the version changed. In another version a step of the same name
-	 * may be another action, which must not be taken as done.
-	 */
-	readonly keyedAs: string
-}
-
-/** What the runner has to do: see `work`. */
-export interface Work {
-	readonly send: ReadonlyArray<{
-		readonly id: string
-		/** the bot its agent steps are sessions of */
-		readonly bot: string
-		readonly title: string
-		readonly digest: string
-		readonly checkfuId: string | null
-		/** how many copies of it were let go before: the next one's key says so */
-		readonly copiesGone: number
-		readonly translated: Translated
-		/** the run it starts next, when that is a retry: what it goes on from is put in what is sent */
-		readonly resumes: Resumes | null
-	}>
-	/**
-	 * Dry twins to send: the dry graph of the version an automation's next run tries. A graph Checkfu
-	 * cannot run ends that run as failed, counted toward nothing.
-	 */
-	readonly drySend: ReadonlyArray<{
-		readonly id: string
-		readonly bot: string
-		readonly run: string
-		readonly title: string
-		readonly digest: string
-		readonly checkfuId: string | null
-		/** how many copies of it were let go before: the next one's key says so */
-		readonly copiesGone: number
-		readonly translated: Translated
-		readonly resumes: Resumes | null
-	}>
-	readonly start: ReadonlyArray<{
-		readonly run: AutomationRun
-		readonly checkfuId: string
-		/** what a webhook delivered, as JSON */
-		readonly input: string | null
-	}>
-	/**
-	 * Runs of automations whose steps all need no agent service, which Kira runs itself: queued
-	 * ones to start (`fresh`), and the ones going or waiting. Never in `start` or `follow`.
-	 */
-	readonly local: ReadonlyArray<{
-		readonly run: AutomationRun
-		readonly definition: Definition
-		/** what a webhook delivered, as JSON */
-		readonly input: string | null
-		/** queued: to be started now */
-		readonly fresh: boolean
-		/** the automation is on, or the run is a try */
-		readonly on: boolean
-		/** a person asked it to stop */
-		readonly stopBy: string | null
-	}>
-	/** Automations are paused: runs going are stopped, and none starts. */
-	readonly paused: boolean
-	/** Who paused them: each run stopped by the pause is recorded as stopped for them. */
-	readonly pausedBy: string | null
-	readonly follow: ReadonlyArray<{
-		readonly run: string
-		readonly checkfuRun: string
-		readonly budget: number
-		readonly on: boolean
-		/** a person asked it to stop: it is cancelled, and ends stopped for them */
-		readonly stopBy: string | null
-	}>
-	/** Runs that are over here and still going on the host, which failed to stop them: asked again. */
-	readonly unstopped: ReadonlyArray<{
-		readonly run: string
-		readonly checkfuRun: string
-		/** when the host first would not stop it */
-		readonly since: number
-	}>
-}
-
-/**
- * The fields of each record an event run is given: what a person would name, as its page and the
- * door show it. Listed, not left out, so a column added later stays Kira's own until it is named
- * here. SEEN: an issue's whole row led with original, status_before, archived_with, old_key,
- * counter and two ranks.
- */
-export const EVENT_FIELDS: ReadonlyMap<string, ReadonlySet<string>> = new Map<
-	string,
-	ReadonlySet<string>
->([
-	...NEW_EVENT_FIELDS,
-	[
-		"issue",
-		new Set([
-			"id",
-			"number",
-			"title",
-			"description",
-			"status",
-			"priority",
-			"assignee",
-			"project",
-			"parent",
-			"delegate",
-			"due",
-			"estimate",
-			"archived",
-			"created_at",
-			"updated_at",
-		]),
-	],
-	[
-		"project",
-		new Set([
-			"id",
-			"title",
-			"description",
-			"status",
-			"priority",
-			"lead",
-			"start",
-			"target",
-			"repo",
-			"archived",
-			"created_at",
-			"updated_at",
-		]),
-	],
-	[
-		"doc",
-		new Set([
-			"id",
-			"title",
-			"text",
-			"kind",
-			"home",
-			"project",
-			"created_by",
-			"archived",
-			"created_at",
-			"updated_at",
-		]),
-	],
-	[
-		"row",
-		new Set([
-			"id",
-			"table_id",
-			"cells",
-			"assignee",
-			"created_by",
-			"archived",
-			"created_at",
-			"updated_at",
-		]),
-	],
-	[
-		"message",
-		new Set([
-			"id",
-			"home_type",
-			"home",
-			"parent",
-			"author",
-			"by",
-			"body",
-			"resolved",
-			"archived",
-			"created_at",
-			"updated_at",
-		]),
-	],
-])
-
-/** How far back the latest missed slot is looked for first: two days, then from the last one taken. */
-const LATEST_FROM = 2 * 24 * 60 * 60 * 1000
 
 /** Who admits triggers and queues runs: Kira itself. */
 export const AUTOMATIONS = "automations"
