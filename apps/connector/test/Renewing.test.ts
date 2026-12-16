@@ -1,4 +1,5 @@
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest"
+import { NodeServices } from "@effect/platform-node"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
@@ -102,7 +103,7 @@ describe("a token that runs out while the line is up", () => {
 			assert.strictEqual(state.renewed, 1)
 			const kept = yield* readKept
 			assert.strictEqual(kept._tag === "Some" ? kept.value.refresh : null, "refresh-1")
-		}),
+		}).pipe(Effect.provide(NodeServices.layer)),
 	)
 
 	it.live("says the sign-in is over when the door will not renew it", () =>
@@ -115,7 +116,7 @@ describe("a token that runs out while the line is up", () => {
 			assert.strictEqual((yield* Effect.flip(kira.sessions)).status, 401)
 			// what ends the line, so the next try says it and stops
 			assert.strictEqual((yield* Effect.flip(kira.refused)).status, 401)
-		}),
+		}).pipe(Effect.provide(NodeServices.layer)),
 	)
 
 	it.live("goes on with a renewal whose caller was stopped, as its refresh token is spent", () =>
@@ -134,6 +135,6 @@ describe("a token that runs out while the line is up", () => {
 			held.resolve()
 			yield* kira.sessions
 			assert.strictEqual(state.renewed, 1)
-		}),
+		}).pipe(Effect.provide(NodeServices.layer)),
 	)
 })
