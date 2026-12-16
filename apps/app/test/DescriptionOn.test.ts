@@ -1,7 +1,7 @@
 import { person } from "@kira/board/Values"
 import type { Board } from "@kira/board/Board"
 import { Clock, Effect, Layer, Option, Schema } from "effect"
-import { Command, UiSchema } from "effect/ui"
+import { Command, UiRpc, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { AsyncResult } from "effect/reactivity"
@@ -10,7 +10,9 @@ import { withClosingPage } from "./ClosingPage.ts"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DESCRIPTION_MET, DescriptionOn } from "../src/DescriptionOn.ts"
-import { EditIssue, IssueGet } from "../src/Kira.ts"
+import { keptAs } from "../src/Drafts.ts"
+import { EditIssue, GetMe, IssueGet } from "../src/Kira.ts"
+import { Refused } from "@kira/board/Refused"
 import { filePickerLayer } from "../src/ui/uicontext/components/FilePicker.core.ts"
 import { BEA, world } from "./world.ts"
 
@@ -31,7 +33,10 @@ const Stage = Html.component({
 	name: "Stage",
 	model: Schema.Struct({}),
 	message: StageMessage,
-	queries: { detail: { query: IssueGet, args: () => ({ number: 1 }) } },
+	queries: {
+		detail: { query: IssueGet, args: () => ({ number: 1 }) },
+		me: { query: GetMe, args: () => ({}) },
+	},
 }).make({
 	init: () => ({}),
 	update: ($, message) =>
@@ -61,7 +66,11 @@ const Stage = Html.component({
 					h.output.attrs({ "aria-label": "Kept" }).children(textOf(h.queries.detail)),
 					DescriptionOn(h, {
 						key: "description",
-						props: { home: { _tag: "Issue", id: "i1", number: 1 }, text: textOf(h.queries.detail) },
+						props: {
+							home: { _tag: "Issue", id: "i1", number: 1 },
+							text: textOf(h.queries.detail),
+							...keptAs(h.queries.me, "description:issue:i1"),
+						},
 					}),
 				),
 })
@@ -408,6 +417,152 @@ describe("a description", () => {
 				Effect.provide(Layer.merge(services(layer), slow.layer)),
 				Effect.runPromise,
 			)
+		})
+	})
+
+	// SEEN by a tester: the board took a write and its answer was lost on the way. The page called
+	// the write failed, the next one was refused as someone else's change (it was this page's own),
+	// and after a reload most of the words were gone
+	describe("with the answer to one write lost on the way", () => {
+		/** Each write is answered quickly, but the third one's answer never comes: `after` the board took it, or `before`. */
+		const dropping = (board: Board, when: "after" | "before") => {
+			const sent: Array<string> = []
+			const layer = EditIssue.toLayer(
+				Effect.succeed(({ id, field, was, to }) =>
+					Effect.gen(function* () {
+						sent.push(String(to))
+						const nth = sent.length
+						const key = `drop:${nth}`
+						yield* Effect.sleep("200 millis")
+						if (nth === 3 && when === "before") {
+							return yield* new UiRpc.UiRpcError({ kind: "TransportError" })
+						}
+						const done = board.issues.edit(id, field, was, to, person(BEA, 60), key)
+						return nth === 3 && when === "after"
+							? yield* new UiRpc.UiRpcError({ kind: "TransportError" })
+							: done
+					}),
+				),
+			)
+			return { sent, layer }
+		}
+
+		const typedThrough = (when: "after" | "before") => async () => {
+			const { board, layer } = made("Old words")
+			const drop = dropping(board, when)
+			await Effect.gen(function* () {
+				const page = yield* opened
+				yield* page.click(read)
+				// a key every half second for ten seconds, a write about each second
+				for (let at = 1; at <= 20; at += 1) {
+					yield* page.type(field, `Typed on, word ${at}`)
+					yield* TestClock.adjust("500 millis")
+					yield* TestHost.settle
+				}
+				// and a while after, for whatever the page does by itself
+				for (let second = 0; second < 12; second += 1) {
+					yield* TestClock.adjust("1 second")
+					yield* TestHost.settle
+				}
+				// every word is on the board, and the page never took its own words for another's
+				assert.strictEqual(
+					board.issues.get("i1")?.description,
+					"Typed on, word 20",
+					JSON.stringify(drop.sent),
+				)
+				yield* page.expect(Locator.text(DESCRIPTION_MET)).toBeAbsent()
+				yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+				yield* page.expect(Locator.text("Saving…")).toBeAbsent()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(services(layer), drop.layer)),
+				Effect.runPromise,
+			)
+		}
+
+		it(
+			"keeps every word when the board took the write and the answer was lost",
+			typedThrough("after"),
+		)
+		it("keeps every word when the board never got the write", typedThrough("before"))
+	})
+
+	// SEEN by a tester: after the board refused a write, a reload left most of the words gone
+	describe("words the board refused", () => {
+		const KeptJson = Schema.fromJsonString(Schema.Struct({ text: Schema.String }))
+		/** The tab's session storage, as a browser has it, for as long as `run` takes. */
+		const withStorage = <A, E, R>(
+			kept: Map<string, string>,
+			run: Effect.Effect<A, E, R>,
+		): Effect.Effect<A, E, R> =>
+			Effect.acquireUseRelease(
+				Effect.sync(() => {
+					const had = Reflect.getOwnPropertyDescriptor(globalThis, "sessionStorage")
+					Object.defineProperty(globalThis, "sessionStorage", {
+						configurable: true,
+						value: {
+							getItem: (key: string) => kept.get(key) ?? null,
+							setItem: (key: string, value: string) => void kept.set(key, value),
+							removeItem: (key: string) => void kept.delete(key),
+						},
+					})
+					return had
+				}),
+				() => run,
+				(had) =>
+					Effect.sync(() => {
+						if (had === undefined) {
+							Reflect.deleteProperty(globalThis, "sessionStorage")
+						} else {
+							Object.defineProperty(globalThis, "sessionStorage", had)
+						}
+					}),
+			)
+		const refusing = EditIssue.toLayer(
+			Effect.succeed(() => Effect.fail(new Refused({ tag: "Unavailable", message: "Not now." }))),
+		)
+
+		it("are kept in the tab, and come back in the field, unsaved, after a reload", async () => {
+			const kept = new Map<string, string>()
+			const { board, layer } = made("Old words")
+			await withStorage(
+				kept,
+				Effect.gen(function* () {
+					const page = yield* opened
+					yield* page.click(read)
+					yield* page.type(field, "Words the board refused")
+					yield* TestClock.adjust("2 seconds")
+					yield* TestHost.settle
+					yield* page.expect(Locator.text("Retry")).toExist()
+					// a moment for the keeping, as for any draft
+					yield* TestClock.adjust("1 second")
+					yield* TestHost.settle
+					assert.deepStrictEqual(
+						[...kept.values()].map((value) => Schema.decodeSync(KeptJson)(value).text),
+						["Words the board refused"],
+					)
+				}).pipe(Effect.scoped, Effect.provide(Layer.merge(services(layer), refusing))),
+			).pipe(Effect.runPromise)
+			assert.strictEqual(board.issues.get("i1")?.description, "Old words")
+			// a reload: a new page over the same tab and the same board
+			const again = made("Old words")
+			await withStorage(
+				kept,
+				Effect.gen(function* () {
+					const page = yield* opened
+					yield* TestClock.adjust("1 second")
+					yield* TestHost.settle
+					yield* page.expect(field).toHaveValue("Words the board refused")
+					yield* page.expect(Locator.text("Retry")).toExist()
+					// Retry writes them, and what was kept is let go
+					yield* page.click(Locator.text("Retry"))
+					yield* TestHost.settle
+					assert.strictEqual(again.board.issues.get("i1")?.description, "Words the board refused")
+					yield* TestClock.adjust("1 second")
+					yield* TestHost.settle
+					assert.deepStrictEqual([...kept.keys()], [])
+				}).pipe(Effect.scoped, Effect.provide(services(again.layer))),
+			).pipe(Effect.runPromise)
 		})
 	})
 
