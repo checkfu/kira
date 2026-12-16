@@ -113,15 +113,6 @@ const HEX = /^#[0-9a-f]{6}$/iu
 
 export { contrastRatio }
 
-const LIGHT_TEXT = "#ffffff"
-const DARK_TEXT = colorValues.fg.light
-
-/** The text color that reads best on `background`: white or near-black. */
-export const textOn = (background: string): string =>
-	contrastRatio(LIGHT_TEXT, background) >= contrastRatio(DARK_TEXT, background)
-		? LIGHT_TEXT
-		: DARK_TEXT
-
 const surfaces = ["app", "panel", "raised", "overlay", "hover", "selected"] as const
 
 const touchRoles: ReadonlySet<string> = new Set(["control", "field", "menuRow", "navRow", "row"])

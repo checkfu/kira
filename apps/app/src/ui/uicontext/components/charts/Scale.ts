@@ -75,28 +75,6 @@ export const bands = (n: number, r0: number, r1: number, gap = 0.3) => {
 	}
 }
 
-/** The index of the value in sorted `xs` nearest to `x`. -1 for an empty list. */
-export const nearestIndex = (xs: ArrayLike<number>, x: number): number => {
-	const n = xs.length
-	if (n === 0) {
-		return -1
-	}
-	let lo = 0
-	let hi = n - 1
-	while (lo < hi) {
-		const mid = (lo + hi) >> 1
-		if ((xs[mid] ?? 0) < x) {
-			lo = mid + 1
-		} else {
-			hi = mid
-		}
-	}
-	if (lo > 0 && Math.abs((xs[lo - 1] ?? 0) - x) <= Math.abs((xs[lo] ?? 0) - x)) {
-		return lo - 1
-	}
-	return lo
-}
-
 /**
  * The indices worth drawing when there are more points than pixels: per pixel column, the first,
  * the lowest, the highest and the last point, so spikes and dips survive and the line looks the same

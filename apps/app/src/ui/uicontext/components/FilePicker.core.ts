@@ -1,8 +1,6 @@
-import { Command, Component, UiSchema } from "effect/ui"
+import { Command, UiSchema } from "effect/ui"
 import { Effect, Layer, Schema } from "effect"
 import { matchesType } from "./domain/Upload.ts"
-import { localeSource } from "./locale/key.ts"
-import { themeSource } from "./theme/key.ts"
 
 // File Picker: choosing files and photos on a phone, on any host. The system's pickers live in the
 // app's native modules, so picking is a Command service, `PickFiles`, and the app gives it a source:
@@ -271,14 +269,6 @@ export interface SampleFile {
 	readonly height?: number
 }
 
-/** A sample file holding `bytes`, for `sampleFilePicker`: a zip, a document. */
-export const sampleBytesFile = (name: string, type: string, bytes: Uint8Array): SampleFile => ({
-	name,
-	type,
-	size: bytes.length,
-	uri: `data:${type};base64,${toBase64(bytes)}`,
-})
-
 /** A sample file holding `text`, for `sampleFilePicker`. */
 export const sampleTextFile = (name: string, type: string, text: string): SampleFile => ({
 	name,
@@ -447,35 +437,3 @@ export const pickCommand = (props: FilePickerProps) =>
 				FilePickerMessage.FailedPick(file === undefined ? { reason } : { reason, file }),
 		}),
 	)
-
-const FilePickerDefinition = /* @__PURE__ */ Component.define({
-	name: "FilePicker",
-	props: FilePickerProps,
-	model: FilePickerModel,
-	message: FilePickerMessage,
-	events: FilePickerEvents,
-	reads: { locale: localeSource, theme: themeSource },
-	restore: false,
-})
-
-/**
- * A button that opens the picker and emits `Picked` with what the person chose. While the picker is
- * open the button waits; a failure says why under it until the next press. Cancelling does nothing.
- */
-export const FilePickerLogic = /* @__PURE__ */ FilePickerDefinition.logic({
-	init: () => ({ picking: false, failed: null }),
-	update: ($, message) =>
-		FilePickerMessage.match(message, {
-			PressedPick: () =>
-				$.model.picking || $.props.disabledReason !== undefined
-					? $.model
-					: $.evolve({ picking: true, failed: null }).run(pickCommand($.props)),
-			PickedFiles: ({ files }) =>
-				files.length === 0
-					? $.evolve({ picking: false })
-					: $.evolve({ picking: false }).emit(FilePickerEvents.Picked({ files })),
-			FailedPick: ({ reason, file }) =>
-				$.evolve({ picking: false, failed: file === undefined ? { reason } : { reason, file } }),
-			PressedDismiss: () => $.evolve({ failed: null }),
-		}),
-})

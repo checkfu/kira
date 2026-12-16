@@ -23,12 +23,6 @@ export const DirectionKey = /* @__PURE__ */ Component.sharedKey({
 /** The `reads` entry for the nearest `ReadingDirectionProvider`, if any: `reads: { direction: directionSource }`. */
 export const directionSource = { provider: DirectionKey, optional: true } as const
 
-/** The direction a piece follows: its provider's, else its locale's, else left to right. */
-export const readingDirection = (reads: {
-	readonly direction?: Direction | undefined
-	readonly locale?: { readonly direction: Direction } | undefined
-}): Direction => reads.direction ?? reads.locale?.direction ?? "ltr"
-
 /**
  * The arrow in reading order: in right-to-left text Left and Right trade places, so a handler written
  * for "ArrowRight is next" holds in both directions. Other keys pass through.

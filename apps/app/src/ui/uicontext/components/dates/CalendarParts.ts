@@ -427,14 +427,6 @@ export const calendarIconPath =
 	"M5 2.5v2M11 2.5v2M2.75 6.5h10.5M3.75 3.5h8.5a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-8.5a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z"
 export const chevronPath = { previous: "M10 3.5 5.5 8l4.5 4.5", next: "M6 3.5 10.5 8 6 12.5" }
 
-/** Focuses the element with this id, such as a field inside a child component. */
-const FocusById = Command.make("DatePicker/FocusById", { args: { id: Schema.String } }, ({ id }) =>
-	Effect.sync(() => {
-		document.getElementById(id)?.focus()
-	}),
-)
-export const focusById = (id: string) => FocusById.make({ id }).pipe(Command.asNoop)
-
 /**
  * Gives focus back to a picker's own control, the one with `data-field-control` set to `field`:
  * a trigger look's button, or the first control of a field. Run when its popover closes from a

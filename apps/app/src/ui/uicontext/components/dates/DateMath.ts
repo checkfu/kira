@@ -145,11 +145,7 @@ export const addMonths = (iso: IsoDate, months: number): IsoDate => {
 
 export const addYears = (iso: IsoDate, years: number) => addMonths(iso, years * 12)
 
-/** Negative when `a` comes first. ISO days sort as text. */
-export const compareDates = (a: IsoDate, b: IsoDate) => (a < b ? -1 : a > b ? 1 : 0)
-
 export const minDate = (a: IsoDate, b: IsoDate) => (a <= b ? a : b)
-export const maxDate = (a: IsoDate, b: IsoDate) => (a >= b ? a : b)
 
 /** The day, moved inside `min` and `max` when they're given. */
 export const clampDate = (iso: IsoDate, min?: IsoDate | null, max?: IsoDate | null): IsoDate => {
@@ -180,10 +176,6 @@ export const endOfQuarter = (iso: IsoDate) => endOfMonth(addMonths(startOfQuarte
 
 /** Days from `start` to `end`, both counted: one for a single day. */
 export const daysBetween = (range: DateRange) => epochDay(range.end) - epochDay(range.start) + 1
-
-/** The range with its ends in order. */
-export const orderRange = (a: IsoDate, b: IsoDate): DateRange =>
-	a <= b ? { start: a, end: b } : { start: b, end: a }
 
 // ── Rules ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -417,12 +409,6 @@ export const formatTimeOfDay = (iso: IsoTime, locale?: string, hour12?: boolean)
 		timeZone: "UTC",
 		...(hour12 === undefined ? {} : { hour12 }),
 	}).format(minutesOf(iso) * 60_000)
-
-/** Every `step` minutes from midnight: the choices of a time list. */
-export const timeSlots = (step: number): ReadonlyArray<IsoTime> => {
-	const size = Math.max(1, Math.min(720, Math.round(step)))
-	return Array.from({ length: Math.ceil(1440 / size) }, (_, i) => timeOfMinutes(i * size))
-}
 
 // ── Parsing ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -688,66 +674,6 @@ const withPeriod = (hour: number, minute: number, period: string | undefined): I
 	return isoTimeOf((hour % 12) + (pm ? 12 : 0), minute)
 }
 
-/**
- * A day and an optional time from one phrase: "tomorrow 3pm", "next fri at 9:30", "Mar 5 14:00",
- * "2026-03-05T14:00". The time is null when the phrase names only a day.
- */
-export const parseDateTime = (
-	input: string,
-	context: ParseContext = {},
-): { readonly date: IsoDate; readonly time: IsoTime | null } | null => {
-	const text = normalize(input)
-	const iso = /^(\d{4}-\d{2}-\d{2})[t ](\d{2}:\d{2})/u.exec(text)
-	if (iso !== null && isIsoDate(iso[1]) && isIsoTime(iso[2])) {
-		return { date: iso[1], time: iso[2] }
-	}
-	const whole = parseDate(text, context)
-	if (whole !== null) {
-		return { date: whole, time: null }
-	}
-	const words = text.split(" ")
-	// the time is the last word or two ("3 pm"), after an optional "at"
-	for (const take of [2, 1]) {
-		if (words.length <= take) {
-			continue
-		}
-		const time = parseTime(words.slice(-take).join(" "))
-		if (time === null) {
-			continue
-		}
-		const rest = words
-			.slice(0, -take)
-			.filter((w, i, all) => !(w === "at" && i === all.length - 1))
-			.join(" ")
-			.replace(/,$/u, "")
-		const date = parseDate(rest, context)
-		if (date !== null) {
-			return { date, time }
-		}
-	}
-	// or the first word or two: "3pm tomorrow"
-	for (const take of [2, 1]) {
-		if (words.length <= take) {
-			continue
-		}
-		const time = parseTime(words.slice(0, take).join(" "))
-		if (time === null) {
-			continue
-		}
-		const date = parseDate(words.slice(take).join(" ").replace(/^on /u, ""), context)
-		if (date !== null) {
-			return { date, time }
-		}
-	}
-	if (context.today !== undefined) {
-		const time = parseTime(text.replace(/^at /u, ""))
-		if (time !== null && !/^\d{1,2}$/u.test(text)) {
-			return { date: context.today, time }
-		}
-	}
-	return null
-}
-
 // ── Ranges ───────────────────────────────────────────────────────────────────────────────────────
 
 export const RangePresetId = /* @__PURE__ */ Schema.Literals([
@@ -800,27 +726,6 @@ export const presetOf = (range: DateRange | null, today: IsoDate): RangePreset |
 		? undefined
 		: rangePresets(today).find((p) => p.range.start === range.start && p.range.end === range.end)
 
-/**
- * The period to compare a range with: the one just before it, as long. Whole months compare with
- * the month before, and a month so far with the same days of the month before.
- */
-export const previousPeriod = (range: DateRange): DateRange => {
-	const start = partsOf(range.start)!
-	if (start.day === 1) {
-		const priorStart = addMonths(range.start, -1)
-		if (range.end === endOfMonth(range.end) && startOfMonth(range.end) === range.start) {
-			return { start: priorStart, end: endOfMonth(priorStart) }
-		}
-		const months =
-			(partsOf(range.end)!.year - start.year) * 12 + partsOf(range.end)!.month - start.month
-		if (months === 0) {
-			return { start: priorStart, end: minDate(addMonths(range.end, -1), endOfMonth(priorStart)) }
-		}
-	}
-	const length = daysBetween(range)
-	return { start: addDays(range.start, -length), end: addDays(range.start, -1) }
-}
-
 // ── Time zones ───────────────────────────────────────────────────────────────────────────────────
 
 /** Every IANA zone this browser knows, or a short list where it can't say. */
@@ -842,16 +747,6 @@ export const timeZoneIds = (): ReadonlyArray<TimeZoneId> => {
 					"Australia/Sydney",
 				]
 	return list.includes("UTC") ? list : [...list, "UTC"]
-}
-
-/** The zone is one Intl can format in. */
-export const isTimeZone = (zone: string) => {
-	try {
-		formatter("en-US", { timeZone: zone })
-		return true
-	} catch {
-		return false
-	}
 }
 
 /** Minutes the zone is ahead of UTC at the instant: 60 for Berlin in winter, -300 for New York. */
@@ -910,41 +805,6 @@ export const zoneName = (
 		.formatToParts(epochMillis)
 		.find((p) => p.type === "timeZoneName")?.value ?? zone
 
-/** Milliseconds since 1970 of an ISO instant, or null. */
-export const instantMillis = (iso: string | null | undefined): number | null => {
-	if (iso === null || iso === undefined) {
-		return null
-	}
-	const m =
-		/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?(Z|[+-]\d{2}:?\d{2})?$/u.exec(
-			iso,
-		)
-	if (m === null) {
-		return null
-	}
-	const day = isoOf(Number(m[1]), Number(m[2]), Number(m[3]))
-	if (day === null) {
-		return null
-	}
-	const offset =
-		m[8] === undefined || m[8] === "Z"
-			? 0
-			: (m[8].startsWith("-") ? -1 : 1) * (Number(m[8].slice(1, 3)) * 60 + Number(m[8].slice(-2)))
-	return (
-		utcMillis(day) +
-		((Number(m[4] ?? 0) * 60 + Number(m[5] ?? 0) - offset) * 60 + Number(m[6] ?? 0)) * 1000 +
-		Number((m[7] ?? "0").padEnd(3, "0"))
-	)
-}
-
-/** The ISO instant, "2026-12-04T08:30:00.000Z". */
-export const isoInstant = (epochMillis: number) => {
-	const day = Math.floor(epochMillis / 86_400_000)
-	const ms = epochMillis - day * 86_400_000
-	const seconds = Math.floor(ms / 1000)
-	return `${fromEpochDay(day)}T${pad(Math.floor(seconds / 3600))}:${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}.${pad(ms % 1000, 3)}Z`
-}
-
 /** The wall-clock day and time in `zone` at the instant. */
 export const wallTime = (
 	epochMillis: number,
@@ -954,31 +814,6 @@ export const wallTime = (
 	const day = Math.floor(local / 86_400_000)
 	const minutes = Math.floor((local - day * 86_400_000) / 60_000)
 	return { date: fromEpochDay(day), time: timeOfMinutes(minutes) }
-}
-
-/**
- * The instant a wall-clock time names in `zone`. A time the clocks skip (2:30 on the spring-forward
- * night) moves forward by the gap, and a time that happens twice (1:30 on the fall-back night) is
- * the first of the two; `gap` and `repeated` say which happened so the form can tell the person.
- */
-export const zonedInstant = (
-	date: IsoDate,
-	time: IsoTime,
-	zone: TimeZoneId,
-): { readonly epochMillis: number; readonly gap: boolean; readonly repeated: boolean } => {
-	const wall = utcMillis(date) + minutesOf(time) * 60_000
-	const before = zoneOffset(zone, wall - 86_400_000 / 2)
-	const after = zoneOffset(zone, wall + 86_400_000 / 2)
-	const candidates = [...new Set([before, after])].flatMap((offset) => {
-		const t = wall - offset * 60_000
-		const back = wallTime(t, zone)
-		return back.date === date && back.time === time ? [t] : []
-	})
-	if (candidates.length === 0) {
-		// in the gap: the clocks jumped from `before` to `after`, so the same instant as the earlier offset
-		return { epochMillis: wall - before * 60_000, gap: true, repeated: false }
-	}
-	return { epochMillis: Math.min(...candidates), gap: false, repeated: candidates.length > 1 }
 }
 
 export interface ZoneOption {
@@ -992,94 +827,6 @@ export interface ZoneOption {
 	readonly name: string
 	/** "CET", or "GMT+1" where the locale has no abbreviation */
 	readonly abbreviation: string
-}
-
-const zoneOptions = new Map<string, ReadonlyArray<ZoneOption>>()
-
-/** Every zone, described at the instant (offsets change with daylight saving), west to east. */
-export const describeZones = (epochMillis: number, locale?: string): ReadonlyArray<ZoneOption> => {
-	// offsets only change at whole hours, so the hour is enough of a key
-	const key = `${Math.floor(epochMillis / 3_600_000)}|${locale ?? ""}`
-	const cached = zoneOptions.get(key)
-	if (cached !== undefined) {
-		return cached
-	}
-	const options = timeZoneIds()
-		.map((zone): ZoneOption => {
-			const offset = zoneOffset(zone, epochMillis)
-			return {
-				zone,
-				...zoneCity(zone),
-				offset,
-				offsetLabel: formatOffset(offset),
-				name: zoneName(zone, epochMillis, locale),
-				abbreviation: zoneName(zone, epochMillis, "en-US", "short"),
-			}
-		})
-		.sort((a, b) => a.offset - b.offset || a.city.localeCompare(b.city))
-	zoneOptions.set(key, options)
-	return options
-}
-
-/** One zone's description at the instant. */
-export const describeZone = (
-	zone: TimeZoneId,
-	epochMillis: number,
-	locale?: string,
-): ZoneOption => {
-	const offset = zoneOffset(zone, epochMillis)
-	return {
-		zone,
-		...zoneCity(zone),
-		offset,
-		offsetLabel: formatOffset(offset),
-		name: zoneName(zone, epochMillis, locale),
-		abbreviation: zoneName(zone, epochMillis, "en-US", "short"),
-	}
-}
-
-/**
- * The zones that match what a person typed: a city ("berlin", "new york"), a region, a zone name
- * ("pacific"), an abbreviation ("CET", "PST") or an offset ("+5:30", "utc-3", "gmt+1"). Closer
- * matches first: a city that starts with the text, then a word that does, then the rest.
- */
-export const searchZones = (
-	options: ReadonlyArray<ZoneOption>,
-	query: string,
-): ReadonlyArray<ZoneOption> => {
-	const q = strip(normalize(query)).replaceAll("_", " ")
-	if (q === "") {
-		return options
-	}
-	const offset = /^(?:utc|gmt)?\s?([+\-−])\s?(\d{1,2})(?::?(\d{2}))?$/u.exec(q)
-	if (offset !== null) {
-		const minutes = (offset[1] === "+" ? 1 : -1) * (Number(offset[2]) * 60 + Number(offset[3] ?? 0))
-		return options.filter((o) => o.offset === minutes)
-	}
-	if (q === "utc" || q === "gmt") {
-		return options.filter((o) => o.offset === 0)
-	}
-	const scored = options.flatMap((o) => {
-		const city = strip(o.city.toLocaleLowerCase())
-		const fields = [
-			city,
-			strip(o.region.toLocaleLowerCase()),
-			strip(o.name.toLocaleLowerCase()),
-			o.abbreviation.toLocaleLowerCase(),
-			o.zone.toLocaleLowerCase().replaceAll("_", " "),
-		]
-		const score = city.startsWith(q)
-			? 0
-			: o.abbreviation.toLocaleLowerCase() === q
-				? 1
-				: fields.some((f) => f.split(/[\s/]/u).some((w) => w.startsWith(q)))
-					? 2
-					: fields.some((f) => f.includes(q))
-						? 3
-						: -1
-		return score === -1 ? [] : [{ o, score }]
-	})
-	return scored.sort((a, b) => a.score - b.score).map(({ o }) => o)
 }
 
 /** The days of `month` in weeks starting on `first`, with null before the 1st and after the last. */

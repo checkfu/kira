@@ -419,14 +419,6 @@ const hasMark = (inline: Inline, mark: Mark) => (inline.marks ?? []).includes(ma
 export const isPerson = (mention: MentionRef) =>
 	mention.kind === "person" || mention.kind === "agent" || mention.kind === "user"
 
-/** A mention as plain text reads: "@Ana Ruiz", "@Dec 11", "@Dec 9, 9:00 AM ⏰", "📄 Expense policy". */
-export const mentionText = (mention: MentionRef) =>
-	isPerson(mention) || mention.kind === "date"
-		? `@${mention.label}`
-		: mention.kind === "reminder"
-			? `@${mention.label} ⏰`
-			: `${mention.icon === undefined ? "" : `${mention.icon} `}${mention.label}`
-
 export const isTextBlock = (block: Block) =>
 	block.type !== "divider" &&
 	block.type !== "embed" &&
@@ -544,42 +536,6 @@ export const ordered = (
 
 export const isCollapsed = (range: Range) =>
 	range.anchor.block === range.focus.block && range.anchor.offset === range.focus.offset
-
-/** The selected text, blocks joined by new lines. */
-/**
- * A comment's range after the text around it was edited: where `quote` still is. The range itself while it
- * still reads `quote`; else the place in its block (then anywhere) where `quote` is, nearest the old start.
- */
-export const followQuote = (blocks: ReadonlyArray<Block>, range: Range, quote: string): Range => {
-	if (quote === "" || textIn(blocks, range) === quote) {
-		return range
-	}
-	const near = range.anchor.offset
-	const home = indexOf(blocks, range.anchor.block)
-	const order = blocks
-		.map((_, i) => i)
-		.sort((a, b) => (a === home ? -1 : b === home ? 1 : Math.abs(a - home) - Math.abs(b - home)))
-	for (const index of order) {
-		const block = blocks[index]!
-		if (!isTextBlock(block)) {
-			continue
-		}
-		const text = plainText(block.content)
-		let best = -1
-		for (let at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1)) {
-			if (best < 0 || Math.abs(at - near) < Math.abs(best - near)) {
-				best = at
-			}
-		}
-		if (best >= 0) {
-			return {
-				anchor: { block: block.id, offset: best },
-				focus: { block: block.id, offset: best + quote.length },
-			}
-		}
-	}
-	return range
-}
 
 export const textIn = (blocks: ReadonlyArray<Block>, range: Range) => {
 	const { from, to } = ordered(blocks, range)
@@ -1609,25 +1565,6 @@ export const toInlineMath = (
 		caret: { block: block.id, offset: from.offset + 1 },
 	}
 }
-
-/** Replaces the LaTeX of the inline equation with this id (`undefined` finds none). */
-export const editInlineMath = (
-	blocks: ReadonlyArray<Block>,
-	id: string,
-	source: string,
-): ReadonlyArray<Block> =>
-	blocks.map((block) =>
-		block.content.some((i) => isMath(i.mention) && i.mention?.id === id)
-			? {
-					...block,
-					content: block.content.map((i) =>
-						isMath(i.mention) && i.mention?.id === id
-							? { text: source, mention: mathMention(source, id) }
-							: i,
-					),
-				}
-			: block,
-	)
 
 /** Only web and mail links, and links within the app. */
 export const safeHref = (href: string): string | undefined => {
@@ -4428,21 +4365,6 @@ export const dropBeside = (
 	])
 }
 
-/** Takes the run `id` is in out of columns: its blocks stack, first column first. */
-export const unstackColumns = (blocks: ReadonlyArray<Block>, id: string): ReadonlyArray<Block> => {
-	const run = columnRunOf(blocks, id)
-	if (run === undefined) {
-		return blocks
-	}
-	return blocks.map((block, index) => {
-		if (index < run.start || index >= run.end) {
-			return block
-		}
-		const { column: _, ...rest } = block
-		return rest
-	})
-}
-
 /**
  * New blocks between two blocks of the same run (pasted, or put in by the app) join the column of
  * the block before them, so a run never splits around them.
@@ -4564,12 +4486,6 @@ export const syncedRuns = (blocks: ReadonlyArray<Block>): ReadonlyArray<SyncedRu
 	return runs
 }
 
-/** Each synced block's own blocks, by its id: what a page saves of them. */
-export const syncedContents = (
-	blocks: ReadonlyArray<Block>,
-): Readonly<Record<string, ReadonlyArray<Block>>> =>
-	Object.fromEntries(syncedRuns(blocks).map((r) => [r.id, blocks.slice(r.start, r.end)]))
-
 /** A page with each synced block it holds as `contents` has it now; one `contents` lacks stays as it is. */
 export const withSynced = (
 	blocks: ReadonlyArray<Block>,
@@ -4625,17 +4541,6 @@ export const colorBlocks = (
 }
 
 /**
- * Puts a database block for a collection at `at`: in place of an empty line, or just after it. The
- * caret goes to the line after the database.
- */
-export const insertDatabase = (
-	blocks: ReadonlyArray<Block>,
-	at: string,
-	collection: Embed,
-	makeId: MakeId = newBlockId,
-): Edit => insertCard(blocks, at, "database", collection, makeId)
-
-/**
  * Puts an embed block (a file, a web bookmark, a linked object) at `at`: in place of an empty line,
  * or just after it. The caret goes to the line after it.
  */
@@ -4645,33 +4550,6 @@ export const insertEmbed = (
 	embed: Embed,
 	makeId: MakeId = newBlockId,
 ): Edit => insertCard(blocks, at, "embed", embed, makeId)
-
-/**
- * Puts copies of `inserted` (a synced block, a template's lines) at `at`, with new ids: in place of
- * an empty line, or just after it, and a line after them for the caret.
- */
-export const insertBlocks = (
-	blocks: ReadonlyArray<Block>,
-	at: string,
-	inserted: ReadonlyArray<Block>,
-	makeId: MakeId = newBlockId,
-): Edit => {
-	const index = indexOf(blocks, at)
-	const block = blocks[index]
-	const copies = inserted.map((b) => ({ ...b, id: makeId() }))
-	const after = inColumnOf(block, paragraph(makeId()))
-	const empty = block !== undefined && isTextBlock(block) && contentLength(block.content) === 0
-	const cut = block === undefined ? blocks.length : empty ? index : index + 1
-	return {
-		blocks: [
-			...blocks.slice(0, cut),
-			...copies,
-			after,
-			...blocks.slice(block === undefined ? blocks.length : index + 1),
-		],
-		caret: { block: after.id, offset: 0 },
-	}
-}
 
 const insertCard = (
 	blocks: ReadonlyArray<Block>,
@@ -4918,27 +4796,3 @@ export const blockPrint = (block: Block): string => {
 	return made
 }
 const prints = new WeakMap<Block, string>()
-
-/**
- * The document as saved, with this client's own saves taken back out, for `mergeBlocks` to merge as
- * the other people's side. A block saved as a version this client sent (`sent`, by `blockPrint`) is
- * the person's own: what they hold now stands for it, or the base's version when they've removed it
- * since, so the removal stands. Without this, a line typed, saved and then deleted would come back
- * as if someone else had written it.
- */
-export const othersIn = (
-	saved: ReadonlyArray<Block>,
-	mine: ReadonlyArray<Block>,
-	base: ReadonlyArray<Block>,
-	sent: ReadonlySet<string>,
-): ReadonlyArray<Block> => {
-	const ours = new Map(mine.map((b) => [b.id, b] as const))
-	const was = new Map(base.map((b) => [b.id, b] as const))
-	return saved.flatMap((b) => {
-		if (!sent.has(blockPrint(b))) {
-			return [b]
-		}
-		const stand = ours.get(b.id) ?? was.get(b.id)
-		return stand === undefined ? [] : [stand]
-	})
-}
