@@ -3,6 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { InboxNotices } from "../src/InboxNotices.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -52,6 +53,21 @@ const mentioned = () =>
 	})
 
 const row = HtmlLocator.role("link", { name: /general/u })
+
+describe("a row's tools beside the list", () => {
+	// SEEN at 1440: three worded tools took the row's room on hover and left "KIR-4" of a title; in the
+	// narrow column they are marks, named for those who cannot see them
+	it("are marks, not words, so a title keeps its room", async () => {
+		const { layer } = mentioned()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, {})
+			yield* page.expect(HtmlLocator.role("button", { name: /^Done: general/u })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: /Snooze/u })).toExist()
+			yield* page.expect(Locator.text("Done")).toBeAbsent()
+			yield* page.expect(Locator.text("Snooze")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
 
 describe("snoozing a notice", () => {
 	it("takes it out of the list until woken, from the Snoozed list", async () => {

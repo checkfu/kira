@@ -270,6 +270,16 @@ const styles = stylex.create({
 	// the icon button that is on: filled as an open row is
 	sideOn: { backgroundColor: color.selected, color: color.fg },
 	sideOff: { color: { default: color.muted, ":hover": color.fg } },
+	toolMark: {
+		width: 14,
+		height: 14,
+		verticalAlign: "middle",
+		fill: "none",
+		stroke: "currentColor",
+		strokeWidth: 1.8,
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+	},
 	sideIcon: {
 		width: 16,
 		height: 16,
@@ -671,6 +681,12 @@ const handOn = (model: InboxModel) =>
 		? HtmlCommand.focus(Empty, silent)
 		: HtmlCommand.focus(Row.at(model.focus), silent)
 
+/** A row tool's mark, for a column too narrow for the tool's word; its button names it. */
+const toolMark = <M>(h: Html.H<M>, path: string) =>
+	h.svg
+		.attrs({ viewBox: "0 0 24 24", "aria-hidden": "true", ...sx(styles.toolMark) })
+		.children(h.path.attrs({ d: path }))
+
 // The core decides what changes; these run after it, on the Model it returned, and move the browser's
 // focus: to the row moved to, to the neighbour of a row that left (or the empty state), or into the
 // snooze choices.
@@ -991,8 +1007,13 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 									: item.fixed !== true &&
 											(props.snoozeChoices ?? []).length > 0 &&
 											PopoverTrigger(h, { target: popoverId, style: styles.tool })
-												.attrs({ tabindex: "-1", title: t(h, "inbox.snoozeS") })
-												.children(t(h, "inbox.snooze")),
+												.attrs({
+													tabindex: "-1",
+													title: t(h, "inbox.snoozeS"),
+													"aria-label": t(h, "inbox.snooze"),
+												})
+												// a narrow column has room for marks, not words: the title keeps its own
+												.children(side ? toolMark(h, iconPaths.clock) : t(h, "inbox.snooze")),
 								canDone(props) &&
 									item.fixed !== true &&
 									h.button
@@ -1004,7 +1025,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 											...sx(styles.tool),
 										})
 										.on("click", InboxMessage.ClickedDone({ item: item.id }))
-										.children(t(h, "inbox.done")),
+										.children(side ? toolMark(h, iconPaths.check) : t(h, "inbox.done")),
 							),
 							!side && time,
 							!isSnoozed &&
