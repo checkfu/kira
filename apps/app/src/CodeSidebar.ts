@@ -19,17 +19,9 @@ import {
 	Projects,
 	TeamCodeSessions,
 } from "./Kira.ts"
-import { AppRoute, codeHref, codeMachinesHref, deploysHref, errorsHref } from "./routes.ts"
+import { AppRoute, codeHref, codeMachinesHref } from "./routes.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
-import {
-	Shelf,
-	shelfShown,
-	sidebarHeading,
-	sidebarIcon,
-	sidebarLink,
-	sidebarShelf,
-	toggledShelf,
-} from "./Sidebar.ts"
+import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { ArchiveConfirm, closesWhenArchived } from "./MachineTerminals.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -81,8 +73,6 @@ const CodeSidebarMessage = UiSchema.TaggedEnum({
 	CanceledArchive: {},
 	Archived: { reason: Schema.NullOr(Schema.String) },
 	ChangedDisplay: { display: WorkspaceDisplay },
-	/** Operator's name pressed: its pages shown, or folded away */
-	ToggledOperator: {},
 })
 
 const go = (route: typeof AppRoute.Type) => Router.push(AppRoute, route).pipe(Command.asNoop)
@@ -95,10 +85,6 @@ export const CodeSidebar = Html.component({
 		current: Schema.NullOr(Schema.String),
 		home: Schema.Boolean,
 		machines: Schema.Boolean,
-		/** on the errors, or one of them */
-		errors: Schema.optional(Schema.Boolean),
-		/** on the deploys */
-		deploys: Schema.optional(Schema.Boolean),
 	}),
 	model: Schema.Struct({
 		collapsed: Schema.Array(Schema.String),
@@ -109,11 +95,6 @@ export const CodeSidebar = Html.component({
 		),
 		/** whose sessions show, and whether working ones fold: the Display menu's */
 		display: WorkspaceDisplay,
-		/**
-		 * Operator as its person last set it: null until they press it. A sidebar kept in the
-		 * browser's history by an earlier build has none: as if never pressed
-		 */
-		operator: Schema.NullOr(Shelf).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	message: CodeSidebarMessage,
 	queries: {
@@ -132,7 +113,6 @@ export const CodeSidebar = Html.component({
 		error: null,
 		archiving: null,
 		display: { ...DISPLAY, whose: "everyone" },
-		operator: null,
 	}),
 	update: ($, message) => {
 		const archive = (id: string) =>
@@ -145,12 +125,6 @@ export const CodeSidebar = Html.component({
 				),
 			)
 		return CodeSidebarMessage.match(message, {
-			ToggledOperator: () =>
-				$.evolve({
-					operator: toggledShelf(
-						shelfShown($.model.operator, $.props.errors === true || $.props.deploys === true),
-					),
-				}),
 			ToggledGroup: ({ group, collapsed: asked }) => {
 				// the Ended group is closed until opened: listed, it is open
 				const collapsed = group === ENDED ? !asked : asked
@@ -381,28 +355,6 @@ export const CodeSidebar = Html.component({
 				machines,
 				onCancel: CodeSidebarMessage.CanceledArchive(),
 				onConfirm: CodeSidebarMessage.ConfirmedArchive(),
-			}),
-			// what the workspace's operator reads, not every member: folded until wanted
-			sidebarShelf(h, {
-				name: "Operator",
-				shelf: shelfShown(model.operator, h.props.errors === true || h.props.deploys === true),
-				onToggle: CodeSidebarMessage.ToggledOperator(),
-				rows: [
-					{
-						id: "errors",
-						title: "Errors",
-						href: errorsHref(),
-						current: h.props.errors === true,
-						mark: sidebarIcon(h, "alert"),
-					},
-					{
-						id: "deploys",
-						title: "Deploys",
-						href: deploysHref(),
-						current: h.props.deploys === true,
-						mark: sidebarIcon(h, "upload"),
-					},
-				],
 			}),
 		)
 	},

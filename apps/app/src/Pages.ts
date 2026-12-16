@@ -79,15 +79,6 @@ export const CodeMachinesPage = lazyPage("CodeMachinesPage", () =>
 export const CodeChangesPage = lazyPage("CodeChangesPage", () =>
 	import("./CodeChangesPage.ts").then((module) => module.CodeChangesPage),
 )
-export const ErrorPage = lazyPage("ErrorPage", () =>
-	import("./ErrorPage.ts").then((module) => module.ErrorPage),
-)
-export const ErrorsPage = lazyPage("ErrorsPage", () =>
-	import("./ErrorsPage.ts").then((module) => module.ErrorsPage),
-)
-export const DeploysPage = lazyPage("DeploysPage", () =>
-	import("./DeploysPage.ts").then((module) => module.DeploysPage),
-)
 export const DashboardsPage = lazyPage("DashboardsPage", () =>
 	import("./DashboardsPage.ts").then((module) => module.DashboardsPage),
 )

@@ -32,16 +32,12 @@ import {
 	CodeFromMessage,
 	CodeHome,
 	CodeMachinesPage,
-	CodeReviewsPage,
 	CodeSessionPage,
 	DashboardPage,
 	DashboardsPage,
-	DeploysPage,
 	DesignPage,
 	DocPage,
 	DocsPage,
-	ErrorPage,
-	ErrorsPage,
 	InboxPage,
 	IssuePage,
 	ProjectDocs,
@@ -50,8 +46,8 @@ import {
 	TablePage,
 	ThreadsPage,
 	WhiteboardPage,
+	Skills,
 	Yours,
-	BotsLanding,
 	channelProps,
 	docProps,
 	issueProps,
@@ -290,9 +286,6 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	CodeSession: "code",
 	CodeChanges: "code",
 	CodeMachines: "code",
-	CodeReviews: "code",
-	Errors: "code",
-	Deploys: "code",
 	Dashboards: "home",
 	Automations: "automations",
 	AutomationRuns: "automations",
@@ -302,10 +295,12 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	AutomationRun: "automations",
 	AutomationVersion: "automations",
 	Dashboard: "home",
-	Error: "code",
 	Bots: "bots",
+	BotSession: "bots",
+	BotsRefused: "bots",
 	BotsChanges: "bots",
-	BotsConnectors: "bots",
+	BotsConnected: "bots",
+	BotsConnections: "bots",
 	BotsImport: "bots",
 	BotsRun: "bots",
 	BotsYours: "bots",
@@ -313,6 +308,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	HostedBotActivity: "bots",
 	BotChat: "bots",
 	BotsGroups: "bots",
+	BotsSkills: "bots",
 	BotGroup: "bots",
 }
 
@@ -554,20 +550,8 @@ export const app = createApp({
 					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
-			case "Deploys":
-				return DeploysPage(h, { fallback: arriving(h), key: "deploys", props: {} })
-			case "Errors":
-				return ErrorsPage(h, { fallback: arriving(h), key: "errors", props: {} })
-			case "Error":
-				return ErrorPage(h, {
-					fallback: arriving(h),
-					key: AppRoute.printPath(route),
-					props: { id: route.params.id },
-				})
 			case "CodeMachines":
 				return CodeMachinesPage(h, { fallback: arriving(h), key: "code-machines", props: {} })
-			case "CodeReviews":
-				return CodeReviewsPage(h, { fallback: arriving(h), key: "code-reviews", props: {} })
 			case "CodeChanges":
 				return CodeChangesPage(h, {
 					fallback: arriving(h),
@@ -581,8 +565,21 @@ export const app = createApp({
 					props: { id: route.params.id },
 				})
 			case "Bots":
-				// the landing opens the person's newest conversation, or makes them a bot of their own
-				return BotsLanding(h, { fallback: arriving(h), key: "bots-landing" })
+				return BotsPage(h, {
+					fallback: arriving(h),
+					key: "bots",
+					props: { shows: { _tag: "Sessions" } },
+				})
+			case "BotSession":
+				return BotsPage(h, {
+					fallback: arriving(h),
+					key: "bots",
+					props: {
+						shows: { _tag: "Session", bot: route.params.bot, day: route.params.day },
+					},
+				})
+			case "BotsYours":
+				return Yours(h, { fallback: arriving(h), key: "bots-yours" })
 			case "HostedBot":
 				// asked for a name that can't be a bot's, its reads throw and the page stops
 				return Schema.is(BotId)(route.params.id)
@@ -594,6 +591,8 @@ export const app = createApp({
 					: NoSuchPage(h, { key: "no-such-bot", props: { what: "bot" } })
 			case "BotsGroups":
 				return BotGroups(h, { fallback: arriving(h), key: "bots-groups" })
+			case "BotsSkills":
+				return Skills(h, { fallback: arriving(h), key: "bots-skills" })
 			case "BotGroup":
 				return BotGroupPage(h, {
 					fallback: arriving(h),
@@ -615,6 +614,12 @@ export const app = createApp({
 					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
+			case "BotsRefused":
+				return BotsPage(h, {
+					fallback: arriving(h),
+					key: "bots",
+					props: { shows: { _tag: "Refused" } },
+				})
 			case "BotsChanges":
 				return BotsPage(h, {
 					fallback: arriving(h),
@@ -623,11 +628,17 @@ export const app = createApp({
 						shows: { _tag: "Changes", by: route.params.by, from: route.params.from },
 					},
 				})
-			case "BotsConnectors":
+			case "BotsConnected":
 				return BotsPage(h, {
 					fallback: arriving(h),
 					key: "bots",
-					props: { shows: { _tag: "Connectors" } },
+					props: { shows: { _tag: "Connected" } },
+				})
+			case "BotsConnections":
+				return BotsPage(h, {
+					fallback: arriving(h),
+					key: "bots",
+					props: { shows: { _tag: "Connections" } },
 				})
 			case "BotsImport":
 				return BotsPage(h, {
@@ -686,9 +697,6 @@ export const app = createApp({
 									route._tag === "CodeFromIssue" ||
 									route._tag === "CodeAfter",
 								machines: route._tag === "CodeMachines",
-								reviews: route._tag === "CodeReviews",
-								errors: route._tag === "Errors" || route._tag === "Error",
-								deploys: route._tag === "Deploys",
 							},
 						}),
 					]
@@ -752,13 +760,21 @@ export const app = createApp({
 							props: {
 								...botOpen(route),
 								page:
-									route._tag === "Bots" || route._tag === "BotsYours"
+									route._tag === "BotsYours"
 										? "new"
-										: route._tag === "BotsConnectors"
-											? "connectors"
-											: route._tag === "BotsGroups" || route._tag === "BotGroup"
-												? "groups"
-												: null,
+										: route._tag === "Bots" || route._tag === "BotSession"
+											? "changes"
+											: route._tag === "BotsRefused"
+												? "refused"
+												: route._tag === "BotsConnected"
+													? "connected"
+													: route._tag === "BotsConnections"
+														? "connections"
+														: route._tag === "BotsGroups" || route._tag === "BotGroup"
+															? "groups"
+															: route._tag === "BotsSkills"
+																? "skills"
+																: null,
 							},
 						}),
 					]
