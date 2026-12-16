@@ -66,7 +66,7 @@ import { readerTimeZone } from "./ui/uicontext/components/domain/Time.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { record } from "./RecordPage.ts"
-import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A new automation, before it is one: its name and its first draft, written in the builder or by a
 // bot from plain words. Nothing is made until it is saved, or a bot is asked to draft it, so one
@@ -89,6 +89,7 @@ const styles = stylex.create({
 	name: {
 		borderStyle: "none",
 		boxShadow: "none",
+		minBlockSize: { default: null, "@media (pointer: coarse)": density.control },
 		"::placeholder": { color: color.muted },
 	},
 	actions: { display: "flex", gap: space.sm },

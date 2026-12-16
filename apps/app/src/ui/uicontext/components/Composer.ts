@@ -11,6 +11,7 @@ import { InlineNotice } from "./InlineNotice.ts"
 import { Kbd } from "./Kbd.ts"
 import { sx } from "./Sx.ts"
 import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
+import { touchArea } from "./touch.stylex.ts"
 import { emojiMatches, emojiQuery, insertEmoji } from "./Emoji.ts"
 import { Format, FormatBar, formatOfKey, formatSelection } from "./FormatBar.ts"
 import { KeepDraft, keptDraftLayer, ReadDraft } from "./KeptDraft.ts"
@@ -498,6 +499,13 @@ const styles = stylex.create({
 		cursor: "pointer",
 		outline: { default: "none", ":focus-within": `2px solid ${color.focusRing}` },
 		outlineOffset: 2,
+		// a finger gets 44px around it
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: touchArea.reach,
+			insetBlock: touchArea.reach,
+		},
 	},
 	// the mic is a button where attach is a label: the same round icon at rest, with none of a button's own border, and a ring only for the keyboard
 	dictate: {
