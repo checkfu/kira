@@ -22,7 +22,7 @@ import { COMPATIBILITY_DATE } from "./CompatibilityDate.ts"
 import { jsonLogs } from "./Logs.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { GateUnanswered } from "./FileGate.ts"
-import { makeFeedRoutes } from "./FeedRoutes.ts"
+import { feedKinds, makeFeedRoutes } from "./FeedRoutes.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import { nameIn, UNCLAIMED } from "./MachineRoutes.ts"
 import { KiraServer } from "./Server.ts"
@@ -88,8 +88,11 @@ export default KiraServer.make(
 				),
 		)
 		/**
-		 * A session's feed is followed here, on the host's own stream: the workspace says who may and
-		 * which run, and is told only of what the board keeps of it. Without a host there is no feed.
+		 * A feed, of a session or a bot's chat, is followed here, on the host's own stream: the
+		 * workspace says who may and which run, and is told only of what the board keeps of it. The
+		 * settings are read here as the workspace reads them: every setting a Worker's init reads is
+		 * bound to the Worker, and the workspace's object is a part of this one. Without a host there
+		 * is no feed, and the workspace says so in words.
 		 */
 		const settings = yield* Effect.orDie(hostSettings)
 		const host = Option.isSome(settings) ? yield* makeCheckfu(settings.value) : undefined
@@ -97,23 +100,19 @@ export default KiraServer.make(
 			host === undefined
 				? undefined
 				: makeFeedRoutes(
-						{
-							opening: (id, caller) => board().feedOpening(id, caller).pipe(asking),
-							saw: (id, item) => board().feedSaw(id, item).pipe(asking),
-							gone: (id) => board().feedGone(id).pipe(asking),
-						},
+						feedKinds(
+							{
+								opening: (id, caller) => board().feedOpening(id, caller).pipe(asking),
+								saw: (id, item) => board().feedSaw(id, item).pipe(asking),
+								gone: (id) => board().feedGone(id).pipe(asking),
+							},
+							{
+								opening: (id, caller) => board().botFeedOpening(id, caller).pipe(asking),
+								saw: (id, item) => board().botFeedSaw(id, item).pipe(asking),
+								gone: () => Effect.void,
+							},
+						),
 						{ follow: host.follow },
-						// for minutes after a deploy the workspace may still be the one from before it
-						({ cause }) =>
-							Effect.logWarning(
-								"feed: the workspace could not be asked, so it answers itself",
-								cause,
-							).pipe(
-								Effect.andThen(
-									Effect.flatMap(HttpServerRequest, (request) => board().fetch(request)),
-								),
-								Effect.orDie,
-							),
 					)
 		return {
 			// errors Kira's collector took from Workers' traces, for the workspace to group

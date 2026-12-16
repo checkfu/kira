@@ -11,8 +11,11 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { memory } from "../../../packages/board/test/sqlite.ts"
+import { makeBotFeedGate } from "../src/BotFeedGate.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf, makeBotRoutes } from "../src/BotRoutes.ts"
-import { answeredBy, builtOf } from "./Calls.ts"
+import type { Checkfu } from "../src/BotRoutes.ts"
+import { feedKinds, makeFeedRoutes } from "../src/FeedRoutes.ts"
+import { answeredBy, builtOf, withFeeds } from "./Calls.ts"
 import { sendNext } from "../src/CodeWaitingSend.ts"
 import { SAID_PICTURE_MOST, SAID_PICTURES_MOST } from "@kira/wire/Machine"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
@@ -81,99 +84,111 @@ const setUp = () => {
 	const cantStop = new Set<string>()
 	/** the runs the host has forgotten: it answers nothing of them */
 	const forgotten = new Set<string>()
-	const routes = builtOf(
-		makeBotRoutes(board, {
-			workspaceFolder: (run, path) =>
-				Effect.sync(() => {
-					savedAsked.push(`${run} folder ${path}`)
-					return path === "/"
-						? Option.some({
-								data: [
-									{ type: "file" as const, name: "notes.md", path: "/notes.md", size: 5 },
-									{ type: "file" as const, name: ".env", path: "/.env", size: 9 },
-								],
-								next_page: null,
-							})
-						: Option.none()
-				}),
-			workspaceFile: (run, path) =>
-				Effect.sync(() => {
-					savedAsked.push(`${run} file ${path}`)
-					return Option.some({ encoding: "utf8" as const, content: "hello" })
-				}),
-			workspaceSearch: (run, query) =>
-				Effect.suspend(() => {
-					savedAsked.push(`${run} search ${query}`)
-					return query === "down"
-						? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
-						: Effect.succeed({
-								matches: [{ path: "/notes.md", line: 1, text: "hello" }],
-								truncated: false,
-							})
-				}),
-			used: () => Effect.succeed(0),
-			turnCosts: () => Effect.succeed(costs),
-			outputs: () => Effect.succeed(left),
-			outputHistory: (run, page) =>
-				Effect.suspend(() => {
-					const saves = history.get(`${run}${page === null ? "" : `@${page}`}`)
-					return saves === undefined
-						? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
-						: Effect.succeed(saves)
-				}),
-			fileBytes: (file) =>
-				Effect.succeed(Stream.make(new TextEncoder().encode(`bytes of ${file}`))),
-			attach: (run, file, folder) =>
-				Effect.sync(() => {
-					attached.push({ run, name: file.name, type: file.type, size: file.bytes.length })
-					return {
-						file: `file_${attached.length}`,
-						mount: `${folder}/${file.name}`,
-						path: `/mnt/session/uploads/${folder}/${file.name}`,
-					}
-				}),
-			follow: () => Stream.fromIterable(feed),
-			attachedFile: (run, path) =>
-				Effect.succeed(
-					run === "sesn_1" && path.startsWith("/mnt/session/uploads/a/")
-						? Option.some("file_sent1")
-						: Option.none(),
-				),
-			message: (run, text, pictures = [], once, mode, withIt) =>
-				Effect.sync(() => {
-					sent.push({
-						run,
-						text,
-						pictures,
-						...(once === undefined ? {} : { once }),
-						...(mode === undefined ? {} : { mode }),
-						...(withIt === undefined ? {} : { with: withIt }),
-					})
-					return "asked" as const
-				}),
-			interrupt: (run) =>
-				Effect.suspend(() => {
-					stopped.push(run)
-					return cantStop.has(run)
-						? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
-						: Effect.void
-				}),
-			liveView: (run) =>
-				Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),
-			// the host holds the run for one yes: the bot's request to have its browser taken over
-			asks: (run) =>
-				forgotten.has(run)
-					? Effect.fail(new CheckfuError({ status: 404, message: "No such session" }))
-					: Effect.succeed(held.map(({ id, tool }) => ({ id, tool, input: "{}" }))),
-			confirm: (run, ask, allow, why) =>
-				Effect.sync(() => {
-					confirmed.push({ run, ask, allow, why })
-					held.splice(
-						held.findIndex((each) => each.id === ask),
-						1,
-					)
-				}),
-		}),
+	const checkfu: Checkfu = {
+		workspaceFolder: (run, path) =>
+			Effect.sync(() => {
+				savedAsked.push(`${run} folder ${path}`)
+				return path === "/"
+					? Option.some({
+							data: [
+								{ type: "file" as const, name: "notes.md", path: "/notes.md", size: 5 },
+								{ type: "file" as const, name: ".env", path: "/.env", size: 9 },
+							],
+							next_page: null,
+						})
+					: Option.none()
+			}),
+		workspaceFile: (run, path) =>
+			Effect.sync(() => {
+				savedAsked.push(`${run} file ${path}`)
+				return Option.some({ encoding: "utf8" as const, content: "hello" })
+			}),
+		workspaceSearch: (run, query) =>
+			Effect.suspend(() => {
+				savedAsked.push(`${run} search ${query}`)
+				return query === "down"
+					? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
+					: Effect.succeed({
+							matches: [{ path: "/notes.md", line: 1, text: "hello" }],
+							truncated: false,
+						})
+			}),
+		used: () => Effect.succeed(0),
+		turnCosts: () => Effect.succeed(costs),
+		outputs: () => Effect.succeed(left),
+		outputHistory: (run, page) =>
+			Effect.suspend(() => {
+				const saves = history.get(`${run}${page === null ? "" : `@${page}`}`)
+				return saves === undefined
+					? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
+					: Effect.succeed(saves)
+			}),
+		fileBytes: (file) => Effect.succeed(Stream.make(new TextEncoder().encode(`bytes of ${file}`))),
+		attach: (run, file, folder) =>
+			Effect.sync(() => {
+				attached.push({ run, name: file.name, type: file.type, size: file.bytes.length })
+				return {
+					file: `file_${attached.length}`,
+					mount: `${folder}/${file.name}`,
+					path: `/mnt/session/uploads/${folder}/${file.name}`,
+				}
+			}),
+		follow: () => Stream.fromIterable(feed),
+		attachedFile: (run, path) =>
+			Effect.succeed(
+				run === "sesn_1" && path.startsWith("/mnt/session/uploads/a/")
+					? Option.some("file_sent1")
+					: Option.none(),
+			),
+		message: (run, text, pictures = [], once, mode, withIt) =>
+			Effect.sync(() => {
+				sent.push({
+					run,
+					text,
+					pictures,
+					...(once === undefined ? {} : { once }),
+					...(mode === undefined ? {} : { mode }),
+					...(withIt === undefined ? {} : { with: withIt }),
+				})
+				return "asked" as const
+			}),
+		interrupt: (run) =>
+			Effect.suspend(() => {
+				stopped.push(run)
+				return cantStop.has(run)
+					? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
+					: Effect.void
+			}),
+		liveView: (run) =>
+			Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),
+		// the host holds the run for one yes: the bot's request to have its browser taken over
+		asks: (run) =>
+			forgotten.has(run)
+				? Effect.fail(new CheckfuError({ status: 404, message: "No such session" }))
+				: Effect.succeed(held.map(({ id, tool }) => ({ id, tool, input: "{}" }))),
+		confirm: (run, ask, allow, why) =>
+			Effect.sync(() => {
+				confirmed.push({ run, ask, allow, why })
+				held.splice(
+					held.findIndex((each) => each.id === ask),
+					1,
+				)
+			}),
+	}
+	/** a chat's feed is the Worker's: the workspace is asked at its gate, and told what it keeps */
+	const routes = withFeeds(
+		builtOf(makeBotRoutes(board, checkfu)),
+		makeFeedRoutes(
+			feedKinds(
+				{
+					opening: () => Effect.die("no session's feed is followed here"),
+					saw: () => Effect.die("no session's feed is followed here"),
+					gone: () => Effect.void,
+				},
+				makeBotFeedGate(board, checkfu, Effect.void),
+			),
+			{ follow: checkfu.follow },
+		),
 	)
 	/** The status a route answers a caller with, and what it said. */
 	const answer = (who: string, path: string, body: unknown) =>
@@ -295,6 +310,20 @@ describe("what a chat's turn cost", () => {
 			yield* Effect.promise(() => HttpServerResponse.toWeb(response, { context }).text())
 			assert.deepStrictEqual(board.costs.of(CHAT), { _tag: "AtLeast", micros: 120_000 })
 			assert.strictEqual(board.botBudgets.nextLook(), SETTLED_AFTER)
+		}),
+	)
+
+	it.effect("is a chat's person's alone to follow, and signed-out callers are told so", () =>
+		Effect.gen(function* () {
+			const { routes } = setUp()
+			const status = (headers: Record<string, string>) =>
+				Effect.map(
+					answeredBy(routes, new Request(`http://kira/api/bots/chats/${CHAT}/feed`, { headers })),
+					Option.match({ onNone: () => 0, onSome: (response) => response.status }),
+				)
+			assert.strictEqual(yield* status({ [ACTOR_HEADER]: BEN }), 404)
+			assert.strictEqual(yield* status({}), 401)
+			assert.strictEqual(yield* status({ [ACTOR_HEADER]: ADA }), 200)
 		}),
 	)
 })

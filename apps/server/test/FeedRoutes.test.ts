@@ -15,7 +15,8 @@ import { makeFeedOpening } from "../src/CodeFeedGate.ts"
 import { feedMatters } from "../src/CodeFeedKeeping.ts"
 import { GateUnanswered } from "../src/FileGate.ts"
 import type { Decided } from "../src/FileGate.ts"
-import { makeFeedRoutes } from "../src/FeedRoutes.ts"
+import { feedKinds, makeFeedRoutes } from "../src/FeedRoutes.ts"
+import { chatFeedMatters } from "../src/BotFeedKeeping.ts"
 import type { FeedGate } from "../src/FeedRoutes.ts"
 
 const ADA = "ada@example.com"
@@ -67,6 +68,10 @@ const gateOf = (opened: Decided<{ readonly run: string | null }>) => {
 	return { gate, asked }
 }
 
+/** The feeds' routes with a gate for the sessions' and none for the chats'. */
+const sessionsOf = (gate: FeedGate, host: Parameters<typeof makeFeedRoutes>[1]) =>
+	makeFeedRoutes(feedKinds(gate, gateOf({ ok: true, value: { run: null } }).gate), host)
+
 const get = (
 	routes: {
 		readonly route: (
@@ -105,7 +110,7 @@ describe("a session's feed, followed by the server's Worker", () => {
 		Effect.gen(function* () {
 			const { gate, asked } = gateOf({ ok: true, value: { run: "cf_1" } })
 			const followed: Array<string> = []
-			const routes = makeFeedRoutes(gate, {
+			const routes = sessionsOf(gate, {
 				follow: (run, after) => {
 					followed.push(`${run} after ${after}`)
 					return Stream.fromIterable([
@@ -139,7 +144,7 @@ describe("a session's feed, followed by the server's Worker", () => {
 		() =>
 			Effect.gen(function* () {
 				const { gate, asked } = gateOf({ ok: true, value: { run: "cf_1" } })
-				const routes = makeFeedRoutes(gate, {
+				const routes = sessionsOf(gate, {
 					follow: () => Stream.fail(new CheckfuError({ status: 404, message: "gone" })),
 				})
 				const answer = yield* get(routes, `/api/code/sessions/${SESSION}/feed`, ADA)
@@ -151,7 +156,7 @@ describe("a session's feed, followed by the server's Worker", () => {
 	it.effect("does not tell it of a host that is only down", () =>
 		Effect.gen(function* () {
 			const { gate, asked } = gateOf({ ok: true, value: { run: "cf_1" } })
-			const routes = makeFeedRoutes(gate, {
+			const routes = sessionsOf(gate, {
 				follow: () => Stream.fail(new CheckfuError({ status: 503, message: "down" })),
 			})
 			yield* get(routes, `/api/code/sessions/${SESSION}/feed`, ADA)
@@ -163,7 +168,7 @@ describe("a session's feed, followed by the server's Worker", () => {
 		Effect.gen(function* () {
 			const none = gateOf({ ok: true, value: { run: null } })
 			const hostAsked: Array<string> = []
-			const routes = makeFeedRoutes(none.gate, {
+			const routes = sessionsOf(none.gate, {
 				follow: (run) => {
 					hostAsked.push(run)
 					return Stream.empty
@@ -177,33 +182,64 @@ describe("a session's feed, followed by the server's Worker", () => {
 		}),
 	)
 
-	it.effect("answers as the workspace refuses, and answers itself when it can't be asked", () =>
+	it.effect("answers as the workspace refuses, and in words when it can't be asked", () =>
 		Effect.gen(function* () {
 			const refused = gateOf({ ok: false, status: 404, message: "No such session" })
-			const routes = makeFeedRoutes(refused.gate, { follow: () => Stream.empty })
+			const routes = sessionsOf(refused.gate, { follow: () => Stream.empty })
 			const answer = yield* get(routes, `/api/code/sessions/${SESSION}/feed`, ADA)
 			assert.deepStrictEqual(
 				[answer.status, JSON.parse(answer.text)],
 				[404, { error: "No such session" }],
 			)
-			const deaf = makeFeedRoutes(
+			// a workspace from before it could be asked this: a word, not the feed from another way
+			const deaf = sessionsOf(
 				{
 					opening: () => Effect.fail(new GateUnanswered({ cause: "asleep" })),
 					saw: () => Effect.void,
 					gone: () => Effect.void,
 				},
 				{ follow: () => Stream.empty },
-				() => Effect.succeed(HttpServerResponse.text("the workspace itself", { status: 200 })),
 			)
-			assert.strictEqual(
-				(yield* get(deaf, `/api/code/sessions/${SESSION}/feed`, ADA)).text,
-				"the workspace itself",
-			)
+			const waiting = yield* get(deaf, `/api/code/sessions/${SESSION}/feed`, ADA)
+			assert.strictEqual(waiting.status, 503)
+			assert.include(waiting.text, "being updated")
 		}),
 	)
 
+	it.effect(
+		"follows a bot chat's feed through its own gate, telling it only of how the bot stands",
+		() =>
+			Effect.gen(function* () {
+				const chats = gateOf({ ok: true, value: { run: "sesn_1" } })
+				const routes = makeFeedRoutes(
+					feedKinds(gateOf({ ok: true, value: { run: null } }).gate, chats.gate),
+					{
+						follow: () =>
+							Stream.fromIterable([
+								event(1, "agent.message"),
+								event(2, "agent.custom_tool_use", "update_plan"),
+								event(3, "session.status_idle"),
+								event(4, "session.status_terminated"),
+							]),
+					},
+				)
+				const answer = yield* get(routes, "/api/bots/chats/chat_00000001/feed", ADA)
+				assert.strictEqual(answer.status, 200)
+				assert.deepStrictEqual(chats.asked, [
+					`opening chat_00000001 ${ADA}`,
+					"saw chat_00000001 session.status_idle",
+				])
+			}),
+	)
+
+	it("keeps of a chat's feed only how its bot stands", () => {
+		assert.isFalse(chatFeedMatters(preview("e1")))
+		assert.isFalse(chatFeedMatters(event(1, "agent.custom_tool_use", "update_plan")))
+		assert.isTrue(chatFeedMatters(event(2, "session.status_idle")))
+	})
+
 	it("leaves other paths and methods alone", () => {
-		const routes = makeFeedRoutes(gateOf({ ok: true, value: { run: null } }).gate, {
+		const routes = sessionsOf(gateOf({ ok: true, value: { run: null } }).gate, {
 			follow: () => Stream.empty,
 		})
 		assert.isTrue(Option.isNone(routes.route(`/api/code/sessions/${SESSION}/messages`, "GET")))
