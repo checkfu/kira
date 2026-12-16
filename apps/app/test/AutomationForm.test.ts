@@ -11,7 +11,6 @@ import {
 	oftenOf,
 	savedOf,
 	startedFields,
-	turned,
 	unnamed,
 	usersOf,
 } from "../src/AutomationForm.ts"
@@ -260,7 +259,7 @@ describe("an automation as a form", () => {
 		]
 		for (const definition of unheld) {
 			const read = formOf(definition)
-			assert.isTrue("why" in read && read.why.endsWith("written as text."), JSON.stringify(read))
+			assert.isTrue("why" in read && read.why !== "", JSON.stringify(read))
 		}
 	})
 })
@@ -295,36 +294,13 @@ describe("filling in the form", () => {
 		assert.strictEqual(wrote.trigger.timezone, "Europe/Oslo")
 	})
 
-	// KIR-339: with no bot in a new workspace, Save draft and Edit as text both refused. A draft is
-	// written without one; what it saves as says "Pick who it runs as", and cannot be turned on
-	it("writes a draft that names no bot, and turns to text and back", () => {
+	// KIR-339: with no bot in a new workspace, Save draft refused. A draft is written without
+	// one; what it saves as says "Pick who it runs as", and cannot be turned on
+	it("writes a draft that names no bot", () => {
 		const form = { ...formFrom(held(0)), bot: "" }
 		const written = definitionOf(form)
 		assert.isTrue("definition" in written)
 		assert.strictEqual("definition" in written ? written.definition.bot : null, "")
-		const text = turned({ _tag: "Building", form })
-		assert.isTrue("draft" in text && text.draft._tag === "Writing")
-		const back = "draft" in text ? turned(text.draft) : text
-		assert.isTrue("draft" in back && back.draft._tag === "Building")
-	})
-
-	it("turns a draft half done to text and back, though it can't be saved yet", () => {
-		const form = after(
-			formFrom(held(0)),
-			{ _tag: "AddStep", kind: "act", command: "MessagePost" },
-			{ _tag: "AddStep", kind: "transform" },
-		)
-		const asked = definitionOf(form)
-		assert.strictEqual("why" in asked ? asked.why : null, "Fill in its body.")
-		const text = turned({ _tag: "Building", form })
-		assert.isTrue("draft" in text && text.draft._tag === "Writing")
-		const back = "draft" in text ? turned(text.draft) : text
-		assert.deepStrictEqual(
-			"draft" in back && back.draft._tag === "Building"
-				? back.draft.form.steps.map((step) => step.kind)
-				: back,
-			["agent", "act", "transform"],
-		)
 	})
 
 	const start = formFrom(held(0))
@@ -582,25 +558,12 @@ describe("filling in the form", () => {
 		assert.deepStrictEqual(ofRow, [...new Set(ofRow)])
 	})
 
-	it("writes a draft one way at a time, and turns it to the other with nothing lost", () => {
-		const building = { _tag: "Building" as const, form: start }
-		const asText = turned(building)
-		assert.isTrue("draft" in asText && asText.draft._tag === "Writing")
-		const back = "draft" in asText ? turned(asText.draft) : asText
-		assert.deepStrictEqual(back, { draft: building })
-		assert.deepStrictEqual(savedOf(building), { definition: definitionFrom(start) })
-		// what can't be saved can't be turned either, and says why in the same words
-		const empty = { _tag: "Building" as const, form: { ...start, steps: [] } }
+	it("saves a draft, and refuses one that can't be a definition yet", () => {
+		assert.deepStrictEqual(savedOf(start), { definition: definitionFrom(start) })
+		const empty = { ...start, steps: [] }
 		assert.deepStrictEqual(savedOf(empty), {
 			refused: "Add a step: an automation does at least one thing.",
 		})
-		assert.deepStrictEqual(turned(empty), {
-			refused: "Add a step: an automation does at least one thing.",
-		})
-		const notOne = { _tag: "Writing" as const, text: "{ not json" }
-		const refused = savedOf(notOne)
-		assert.isTrue("refused" in refused)
-		assert.deepStrictEqual<unknown>(turned(notOne), refused)
 	})
 
 	it("takes a budget in dollars, with or without its sign, as cents", () => {

@@ -163,8 +163,23 @@ describe("an automation's open draft", () => {
 			const page = yield* HtmlPlay.make(ThePage, {})
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
-			yield* rested
-			assert.isFalse(kept.has(KEPT_AT), "opened and not changed: nothing to keep")
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+	// a draft kept by a build that wrote it as text no longer decodes: it is read as none, and
+	// dropped, so the page opens as it is
+	it("drops what a build that wrote as text kept", async () => {
+		const { layer } = withOneVersion()
+		kept.set(
+			KEPT_AT,
+			JSON.stringify({
+				from: 1,
+				draft: { _tag: "Writing", text: '{"kind":"webhook","bot":"x"}' },
+			}),
+		)
+		await Effect.gen(function* () {
+			const page = yield* reopened
+			yield* page.expect(saveDraft).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "More" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 })

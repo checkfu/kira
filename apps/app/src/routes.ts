@@ -122,11 +122,13 @@ export const AppRoute = Route.union(
 		}),
 		/** A new automation, begun as a copy of this one's newest draft. */
 		AutomationCopy: Route.make("/automations/copy/:id", { params: { id: Schema.String } }),
-		// `?drafting=<chat>`: just made by asking a bot to draft it, in that chat. The page says the
-		// bot is at work until a version is saved, then drops it from the address
+		// `?tab=` is the page's part: what it does (build, the default), its runs, its versions, or
+		// its settings (each run's bot and budget, its secrets, who it belongs to)
 		Automation: Route.make("/automation/:id", {
 			params: { id: Schema.String },
-			search: { drafting: Schema.optional(Schema.String) },
+			search: {
+				tab: Schema.optional(Schema.Literals(["build", "runs", "versions", "settings"])),
+			},
 		}),
 		/** One of its runs, by its number: what started it, its steps, and running it again. */
 		AutomationRun: Route.make("/automation/:id/run/:number", {
@@ -402,9 +404,9 @@ export const automationHref = (id: string) => AppRoute.Automation.href({ params:
 /** One of its runs, by its number. */
 export const automationRunHref = (id: string, number: number | string) =>
 	AppRoute.AutomationRun.href({ params: { id, number: String(number) } })
-/** One just made by asking a bot to draft it, in chat `chat`: its page says the bot is at work. */
-export const automationDraftingHref = (id: string, chat: string) =>
-	AppRoute.Automation.href({ params: { id }, search: { drafting: chat } })
+/** One of the automation page's parts, by `?tab=`: without it the page is its build. */
+export const automationTabHref = (id: string, tab: "runs" | "versions" | "settings") =>
+	AppRoute.Automation.href({ params: { id }, search: { tab } })
 
 /** A machine on the machines page: an address to link and to talk about. */
 export const machineHref = (id: string) => `${codeMachinesHref()}#${id}`

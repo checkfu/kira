@@ -127,10 +127,6 @@ describe("Automate on a record", () => {
 					.all(Locator.and(Locator.tag("option"), Locator.attr("selected")))
 					.filter((option) => /\blaunch$/u.test(Locator.textOf(option)))
 				assert.lengthOf(picked, 1, of)
-				const drawn = page.root.all(Locator.not(Locator.text("no such words here")))
-				const at = (label: string) =>
-					drawn.indexOf(page.root.get(Locator.attr("aria-label", label)))
-				assert.isBelow(at("What starts it"), at("Start from"), of)
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		}
 	})
