@@ -2780,4 +2780,9 @@ ALTER TABLE notices ADD COLUMN snoozed_until INTEGER;
 	`
 ALTER TABLE projects ADD COLUMN members TEXT;
 `,
+	// a parent's sub-issues in the order people put them in, apart from `place`, the order in All:
+	// null until one of its parent's children is moved (Issues.ts reorder)
+	`
+ALTER TABLE issues ADD COLUMN sub_place TEXT;
+`,
 ]

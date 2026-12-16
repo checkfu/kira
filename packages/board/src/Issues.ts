@@ -1022,6 +1022,52 @@ export const makeIssues = (sql: Sql, records: Records) => {
 	}
 	const nextNumber = (): number => takeNumber(sql, ISSUE_COUNTER)
 
+	/**
+	 * Puts a sub-issue before another of the same parent (null: last), in the parents' own order:
+	 * `sub_place`, which no other list reads. Where one of the children has none yet, all take one,
+	 * in the order they stand. Only the moved one's place is written otherwise.
+	 */
+	const reorderUnder = (id: string, before: string | null, under: string): Issue => {
+		existing(under)
+		const among = (child: string) => existing(child).parent === under
+		if (!among(id) || (before !== null && !among(before))) {
+			throw refusal("BadInput", "A sub-issue is put among the sub-issues of its own issue.")
+		}
+		if (before === id) {
+			return existing(id)
+		}
+		sql.atomically(() => {
+			const stand = () =>
+				rows(
+					sql,
+					IdPlaceRow,
+					"SELECT id, sub_place AS place FROM issues WHERE parent = ? AND archived = 0 ORDER BY (sub_place IS NULL), sub_place, number",
+					under,
+				)
+			const first = stand()
+			if (first.some((each) => each.place === null)) {
+				// odd numbers in base 36, as wide as the last, as the shared order is first given
+				const width = (2 * first.length + 1).toString(36).length
+				first.forEach((each, index) =>
+					sql.run(
+						"UPDATE issues SET sub_place = ? WHERE id = ?",
+						(2 * index + 1).toString(36).padStart(width, "0"),
+						each.id,
+					),
+				)
+			}
+			const others = stand().filter((each) => each.id !== id)
+			const at = before === null ? others.length : others.findIndex((each) => each.id === before)
+			sql.run(
+				"UPDATE issues SET sub_place = ? WHERE id = ?",
+				placeBetween(others[at - 1]?.place ?? "", others[at]?.place ?? null),
+				id,
+			)
+		})
+		records.beat()
+		return existing(id)
+	}
+
 	return {
 		/**
 		 * Files an issue with the next number, in the status asked for: everyone here, a
@@ -1041,10 +1087,14 @@ export const makeIssues = (sql: Sql, records: Records) => {
 		 * Puts an issue before another in the manual order everyone shares (null: last). It gets a
 		 * place between its new neighbours'; where a neighbour has none yet, every issue takes one,
 		 * spread evenly in the order they stand, first. Kept apart from history: it is one order, not a
-		 * change anyone's activity is about, and the pulse moves so every screen reads again.
+		 * change anyone's activity is about, and the pulse moves so every screen reads again. With
+		 * `under`, among that issue's sub-issues instead, in their own order, which All never sees.
 		 */
-		reorder: (id: string, before: string | null): Issue => {
+		reorder: (id: string, before: string | null, under?: string): Issue => {
 			existing(id)
+			if (under !== undefined) {
+				return reorderUnder(id, before, under)
+			}
 			if (before !== null) {
 				existing(before)
 			}
@@ -1232,6 +1282,10 @@ export const makeIssues = (sql: Sql, records: Records) => {
 						}
 					}
 					records.edit("issue", id, field, was, to, actor, key)
+					// under another issue it stands last, not where it stood among the first one's
+					if (field === "parent") {
+						sql.run("UPDATE issues SET sub_place = NULL WHERE id = ?", id)
+					}
 					return id
 				}),
 			),
@@ -1250,14 +1304,14 @@ export const makeIssues = (sql: Sql, records: Records) => {
 		},
 
 		get: (id: string) => read(id),
-		/** The issue's own sub-issues, archived ones left out, in the order they were filed. */
+		/** The issue's own sub-issues, archived ones left out, in the order they were put in, else filed. */
 		subIssuesOf: (id: string): ReadonlyArray<SubIssue> =>
 			rows(
 				sql,
 				SubIssue,
 				`SELECT issues.id, issues.number, issues.title, issues.status, issues.priority,
 					(SELECT name FROM people WHERE people.email = issues.assignee) AS assigneeName
-				FROM issues WHERE parent = ? AND archived = 0 ORDER BY number`,
+				FROM issues WHERE parent = ? AND archived = 0 ORDER BY (sub_place IS NULL), sub_place, number`,
 				id,
 			),
 		/**
