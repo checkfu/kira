@@ -1906,7 +1906,11 @@ const ComposerShown = Html.component({
 			// a message on its way is not echoed here, so its words show once, where the thread puts
 			// them when it lands; that it is on its way is said beside Send. Those sent after it wait
 			// here, in the order they will go, with their words
-			...(send?._tag === "Sending" ? send.queued : []).map((queued, index) =>
+			// written offline, the first waits too, and is listed first: it is not on its way yet
+			...(send?._tag === "Sending"
+				? [...(send.waiting === true ? [send] : []), ...send.queued]
+				: []
+			).map((queued, index) =>
 				h.div
 					.key(`queued:${index}`)
 					.attrs(sx(styles.onItsWay))
