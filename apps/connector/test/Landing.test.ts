@@ -73,7 +73,7 @@ const scratch = (
 		const asked: Array<ReadonlyArray<string>> = []
 		const landing = makeLanding(places, (program, at, args) =>
 			program === "git"
-				? runHere(program, at, args)
+				? Effect.provide(runHere(program, at, args), NodeServices.layer)
 				: Effect.sync(() => {
 						asked.push(args)
 						const [first, second] = args
