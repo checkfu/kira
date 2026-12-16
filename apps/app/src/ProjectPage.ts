@@ -7,7 +7,6 @@ import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DocsOn } from "./DocsOn.ts"
 import { HOOK_EVENTS } from "@kira/board/HookEvents"
 import type { HookHeard } from "@kira/board/HookEvents"
-import { APART, TELLS_A_DAY } from "@kira/board/PullComments"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
@@ -36,7 +35,6 @@ import {
 	leadField,
 	mergeMethodField,
 	projectStatusField,
-	reviewTellsField,
 	sessionHoursField,
 } from "./ProjectPickers.ts"
 import { activityLines } from "./ActivityFeed.ts"
@@ -338,8 +336,6 @@ const linksOf = (detail: Detail): ReadonlyArray<LinkShown> =>
 export const TIME_LIMIT_NOTE =
 	"A session is ended at this limit, as it stands when it is looked at: a shorter one can end a long run at once."
 
-export const REVIEW_TELLS_NOTE = `Kira sends a session's agent what members of the repository write on its pull request, and the checks that failed: at most one message every ${APART / 60_000} minutes and ${TELLS_A_DAY} a day, each of which can cost its owner money. What the pull request's own author writes waits for a press.`
-
 /** What its repository's webhook doesn't send Kira, and what to do about it; null when it sends it all. */
 const hookWords = (heard: HookHeard | undefined): string | null => {
 	if (heard === undefined || heard._tag === "All") {
@@ -359,7 +355,6 @@ export const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Prop
 	{ key: "target", label: "Target date", kind: "date" },
 	{ key: "repo", label: "Repository", kind: "url" },
 	sessionHoursField,
-	reviewTellsField,
 	mergeMethodField,
 ]
 
@@ -539,7 +534,6 @@ export const ProjectPage = Html.component({
 					$.model.picker?.key ?? null,
 					value,
 					shown()?.vaults ?? null,
-					shown()?.review_bots ?? null,
 					shown()?.members ?? null,
 				)
 				return change === undefined ? $.evolve({ picker: null }) : save(change)
@@ -1055,8 +1049,6 @@ const projectView = (
 						environment: project.environment,
 						vaults: project.vaults,
 						sessionHours: project.session_hours ?? null,
-						reviewTells: project.review_tells ?? null,
-						reviewBots: project.review_bots ?? null,
 						mergeMethod: project.merge_method ?? null,
 						environments: host.environments,
 						vaultsToPick: host.vaults,
@@ -1066,10 +1058,6 @@ const projectView = (
 			host !== undefined &&
 				project.repo !== null &&
 				h.p.attrs(sx(styles.limitNote)).children(TIME_LIMIT_NOTE),
-			host !== undefined &&
-				project.repo !== null &&
-				project.review_tells === "agent" &&
-				h.p.attrs(sx(styles.limitNote)).children(REVIEW_TELLS_NOTE),
 			// said whichever it does: what never comes is neither sent nor shown
 			host !== undefined &&
 				project.repo !== null &&

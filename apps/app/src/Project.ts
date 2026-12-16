@@ -28,8 +28,6 @@ export interface ProjectChange {
 	readonly environment?: string | null
 	readonly vaults?: string | null
 	readonly session_hours?: number | null
-	readonly review_tells?: "agent" | null
-	readonly review_bots?: string | null
 	readonly merge_method?: MergeMethod | null
 	readonly review_looks?: string | null
 	readonly spend_limit?: number | null
