@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Chosen, filterOf, keptBy } from "./FilterBar.ts"
-import { issueFields } from "./fields.ts"
+import { statusGlyph } from "./fields.ts"
 import { issueHref } from "./routes.ts"
 import {
 	GetMe,
@@ -90,11 +90,6 @@ const styles = stylex.create({
 		textDecoration: { default: "none", ":hover": "underline" },
 	},
 })
-
-const statusGlyph = (status: string) =>
-	issueFields
-		.find((field) => field.key === "status")
-		?.options?.find((option) => option.value === status)?.glyph
 
 /** The saved view a block names, once the views are read. */
 const savedOf = (
