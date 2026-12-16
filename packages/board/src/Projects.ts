@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { isCloudText } from "./CloudEnvironment.ts"
 import { TAKEN_ALONG } from "./Records.ts"
 import type { RecordType, Records } from "./Records.ts"
@@ -233,6 +233,8 @@ export const Project = Schema.Struct({
 	/** absent from a server from before they could be set: no limit, and the model's own */
 	spend_limit: Schema.optional(Schema.NullOr(SpendLimit)),
 	effort: Schema.optional(Schema.NullOr(CodeEffort)),
+	/** whether this project is a Code workspace: absent from a server from before they were, none */
+	code: Schema.optional(Schema.Boolean).pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -269,6 +271,8 @@ export type ProjectListed = typeof ProjectListed.Type
 export const ProjectFilter = Schema.Struct({
 	/** Archived projects too. */
 	archived: Schema.optional(Schema.Boolean),
+	/** Only Code workspaces (true), or only the projects Issues shows (false). Absent: both. */
+	code: Schema.optional(Schema.Boolean),
 	/** The whole name, whatever its case, or the id. */
 	name: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
 	/** Words of the name. */
@@ -289,8 +293,13 @@ export const NewProject = Schema.Struct({
 })
 export type NewProject = typeof NewProject.Type
 
-const Row = Schema.Struct({ ...Project.fields, delete_branch: Flag, archived: Flag })
-const ListedRow = Schema.Struct({ ...ProjectListed.fields, archived: Flag })
+const Row = Schema.Struct({
+	...Project.fields,
+	delete_branch: Flag,
+	archived: Flag,
+	code: Flag,
+})
+const ListedRow = Schema.Struct({ ...ProjectListed.fields, archived: Flag, code: Flag })
 
 /** The person who made a project: who made it, or the person an agent made it for. */
 const makerOf = (sql: Sql, id: string): string | null =>
@@ -386,7 +395,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, members, start, target, repo, environment, vaults, session_hours, prompts, cloud, setup_script, copy_files, run_script, run_alone, merge_method, base_branch, archive_script, delete_branch, review_looks, spend_limit, effort, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, members, start, target, repo, environment, vaults, session_hours, prompts, cloud, setup_script, copy_files, run_script, run_alone, merge_method, base_branch, archive_script, delete_branch, review_looks, spend_limit, effort, code, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined
@@ -396,6 +405,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 					members: present(row.members),
 					delete_branch: row.delete_branch === 1,
 					archived: row.archived === 1,
+					code: row.code === 1,
 				}
 	}
 	/**
@@ -562,6 +572,10 @@ export const makeProjects = (sql: Sql, records: Records) => {
 			if (filter.archived !== true) {
 				where.push("projects.archived = 0")
 			}
+			if (filter.code !== undefined) {
+				where.push("projects.code = ?")
+				binds.push(filter.code ? 1 : 0)
+			}
 			if (filter.name !== undefined) {
 				where.push("(projects.id = ? OR projects.name = ?)")
 				binds.push(filter.name, filter.name.trim().toLowerCase())
@@ -586,7 +600,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 			const listed = rows(
 				sql,
 				ListedRow,
-				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, members, start, target, repo, environment, vaults, session_hours, merge_method, projects.spend_limit, projects.effort,
+				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, members, start, target, repo, environment, vaults, session_hours, merge_method, projects.spend_limit, projects.effort, projects.code,
 					projects.archived, projects.created_at AS createdAt, projects.updated_at AS updatedAt,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status NOT IN ('canceled', 'duplicate')) AS issues,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status = 'done') AS done
@@ -602,6 +616,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 					...row,
 					members: present(row.members),
 					archived: row.archived === 1,
+					code: row.code === 1,
 					health: null,
 				})),
 				cursor:

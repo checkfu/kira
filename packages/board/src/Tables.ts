@@ -2808,4 +2808,12 @@ CREATE TABLE model_keys (
 	`
 CREATE TABLE hosted_bot_defaults (person TEXT PRIMARY KEY, bot TEXT NOT NULL);
 `,
+	// whether a project is a Code workspace: pasted from a repository URL (Projects.ts). A project
+	// that had both a repository and issues stays visible in Issues; the backfill marks one by its
+	// repository alone as a Code workspace
+	`
+ALTER TABLE projects ADD COLUMN code INTEGER NOT NULL DEFAULT 0;
+UPDATE projects SET code = 1 WHERE repo IS NOT NULL AND id NOT IN
+	(SELECT DISTINCT project FROM issues WHERE project IS NOT NULL);
+`,
 ]

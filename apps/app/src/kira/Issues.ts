@@ -106,7 +106,7 @@ export class Projects extends Query.Service<Projects>()("kira/Projects", {
 			(client) => () =>
 				allPages((after) =>
 					client.ProjectList({
-						filter: { archived: true },
+						filter: { archived: true, code: false },
 						take: ALL_A_PAGE,
 						...(after === undefined ? {} : { after }),
 					}),

@@ -10,13 +10,13 @@ import { DISPLAY, groupOf, pullsBySession, rowOf, standingOf } from "./CodeRows.
 import type { StatusGroup } from "./CodeRows.ts"
 import {
 	SessionPulls,
+	CodeProjects,
 	EditCode,
 	failureText,
 	GetMe,
 	liveProjectsOf,
 	People,
 	Machines,
-	Projects,
 	TeamCodeSessions,
 } from "./Kira.ts"
 import { AppRoute, codeHref, codeMachinesHref } from "./routes.ts"
@@ -101,7 +101,7 @@ export const CodeSidebar = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		sessions: { query: TeamCodeSessions, args: () => ({}) },
-		projects: { query: Projects, args: () => ({}) },
+		projects: { query: CodeProjects, args: () => ({}) },
 		// the names of the machines sessions run on, for their rows
 		machines: { query: Machines, args: () => ({}) },
 		// the open pull requests from sessions' branches, for their rows
