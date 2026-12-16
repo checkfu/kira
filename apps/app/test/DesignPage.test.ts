@@ -1216,6 +1216,19 @@ describe("a design file's page", () => {
 		)
 	})
 
+	it("carries the value a caption's drag starts from, as the layer keeps it, unit and all", async () => {
+		// SEEN in a browser: a width of 140 dragged by 40 went to 1: the drag read the field's
+		// text, 140 without its px, as a number between nothing and one
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			const size = HtmlLocator.role("region", { name: "Layout" })
+			yield* page.change(Locator.inside(size, HtmlLocator.label("Width", { exact: true })), "140")
+			yield* page.expect(Locator.inside(size, Locator.attr("data-from", "140px"))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("keeps a layer's proportions as a side is scrubbed, as when it is typed", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

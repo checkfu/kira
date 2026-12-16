@@ -82,6 +82,7 @@ export const SizeField = <M>(
 								: h.span
 										.attrs({
 											title: "Drag sideways to change",
+											"data-from": value,
 											...sx(styles.scrub, styles.inFrame),
 										})
 										.onMount(scrub(({ value: to, live }) => options.scrubbed(to, live)))

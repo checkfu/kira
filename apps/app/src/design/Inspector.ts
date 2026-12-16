@@ -474,6 +474,7 @@ export const Inspector = <M, R>(
 								: h.span
 										.attrs({
 											title: "Drag sideways to change",
+											"data-from": value,
 											...sx(styles.scrub, styles.inFrame),
 										})
 										.onMount(scrub(({ value, live }) => to.tinted(props, value, live)))
