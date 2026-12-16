@@ -255,6 +255,10 @@ const ChatMessage = UiSchema.TaggedEnum({
 		),
 	},
 	RequestedStop: {},
+	/** Ask again pressed: the words that began the last turn go as a new message */
+	AskedAgain: { text: Schema.String },
+	/** Edit pressed: the words that began the last turn are put in the box, to change and send */
+	Edited: { text: Schema.String },
 	/** the bot is told its person's answer to what it held: not the composer's message */
 	ToldAnswer: { text: Schema.String },
 	/** a waiting message was taken back: its words go back in the box */
