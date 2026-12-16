@@ -10,6 +10,7 @@ import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { TablePage } from "../src/TablePage.ts"
 import { OVERTAKEN, wasOf } from "../src/table/Cells.ts"
+import { ARCHIVED_UNDER_EDIT } from "../src/ui/uicontext/components/DataGrid.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -151,6 +152,8 @@ describe("what a write says the cell held", () => {
 })
 
 describe("a row someone else archives while a cell of it is being typed in", () => {
+	const STAYS = `${ARCHIVED_UNDER_EDIT} Your words are still here: copy them.`
+
 	it("stays on the page with its editor and the words typed", async () => {
 		const { board, layer, pulse } = launch()
 		await Effect.gen(function* () {
@@ -171,6 +174,30 @@ describe("a row someone else archives while a cell of it is being typed in", () 
 			yield* page.submit(editor)
 			yield* page.expect(editor).toHaveValue("57")
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	it("says at once why its row moved, before anything is sent", async () => {
+		const { board, layer, pulse } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("gridcell", { name: /^3$/u }))
+			yield* page.press("Enter")
+			const editor = HtmlLocator.role("textbox", { name: /Size/u })
+			yield* page.type(editor, "57")
+			yield* page.expect(Locator.text(STAYS)).toBeAbsent()
+			board.tables.editRow("r1", "archived", false, true, person(BEA, 30), "k-arch")
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			// nothing pressed: the words are in the editor, and the line says the row is gone
+			yield* page.expect(editor).toHaveValue("57")
+			yield* page.expect(Locator.text(STAYS)).toExist()
+			// and once the editor is shut it is gone
+			yield* page.press("Escape")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(STAYS)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
