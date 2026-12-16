@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { POINTS_A_SECOND, SAID_LIMIT } from "@kira/board/LiveLine"
-import { freeTab, makeRoom, nudgeOf, saidOf, toldOf } from "../src/Room.ts"
+import { freeTab, makeRoom, saidOf, toldOf } from "../src/Room.ts"
 import type { Seat, Sitter } from "../src/Room.ts"
 
 // Who is here, on the sockets open pages already hold. Nothing of it is kept anywhere.
@@ -327,11 +327,15 @@ describe("a message saved in a thread", () => {
 			nowhere: nowhere.heard.length,
 		}
 		room.nudge(DOC)
-		assert.deepStrictEqual(ada.heard.slice(before.ada), [nudgeOf(DOC)])
-		assert.deepStrictEqual(ben.heard.slice(before.ben), [nudgeOf(DOC)])
+		assert.deepStrictEqual(ada.heard.slice(before.ada), [
+			JSON.stringify({ here: DOC, thread: DOC }),
+		])
+		assert.deepStrictEqual(ben.heard.slice(before.ben), [
+			JSON.stringify({ here: DOC, thread: DOC }),
+		])
 		assert.strictEqual(cy.heard.length, before.cy)
 		assert.strictEqual(nowhere.heard.length, before.nowhere)
-		assert.deepStrictEqual(JSON.parse(nudgeOf(DOC)), { here: DOC, thread: DOC })
+		assert.deepStrictEqual(JSON.parse(ada.heard.at(-1) ?? ""), { here: DOC, thread: DOC })
 	})
 
 	it("nudges nobody who may no longer read the home, though still seated", () => {

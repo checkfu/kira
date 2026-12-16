@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { TrackerChatMessage } from "@kira/board/TrackerImport"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
-import { chatSource, emojiOf, markdownOf, messageIdOf } from "../src/ChatExport.ts"
+import { chatSource, emojiOf } from "../src/ChatExport.ts"
 import { everyPage, uploadOf, zipOf } from "./zipOf.ts"
 
 // A chat workspace's export, read: people, conversations and their messages.
@@ -113,7 +113,8 @@ describe("a chat export", () => {
 			Effect.gen(function* () {
 				const { source } = yield* sourceOf(EXPORT)
 				const messages = yield* readMessages((yield* everyPage(source, "messages")).flat())
-				const first = messageIdOf("C1", "1704200000.000100")
+				// a message is named by its conversation and its time, the dot taken out
+				const first = "C1-1704200000000100"
 				assert.deepStrictEqual(
 					messages.map((each) => [
 						each.id,
@@ -191,21 +192,38 @@ describe("a chat export", () => {
 		}),
 	)
 
-	it("writes the export's markup as Markdown", () => {
-		const people = new Map([["U1", "Ada"]])
-		const channels = new Map([["C9", "random"]])
-		assert.strictEqual(
-			markdownOf(
-				"<@U1> <@U7|kim> <#C9> <!here> <mailto:a@b.c|a@b.c> <https://x.test>",
-				people,
-				channels,
-			),
-			"@Ada @kim #random @here a@b.c https://x.test",
-		)
-		assert.strictEqual(
-			markdownOf("<https://x.test|a [b]>", people, channels),
-			"[a b](https://x.test)",
-		)
+	it.effect("writes the export's markup as Markdown", () =>
+		Effect.gen(function* () {
+			const { source } = yield* sourceOf([
+				json("Team export/users.json", [{ id: "U1", name: "ada", real_name: "Ada" }]),
+				json("Team export/channels.json", [
+					{ id: "C1", name: "general", created: 1, members: ["U1"] },
+					{ id: "C9", name: "random", created: 1, members: ["U1"] },
+				]),
+				json("Team export/general/2024-01-01.json", [
+					{
+						type: "message",
+						user: "U1",
+						text: "<@U1> <@U7|kim> <#C9> <!here> <mailto:a@b.c|a@b.c> <https://x.test>",
+						ts: "1704200000.000100",
+					},
+					{
+						type: "message",
+						user: "U1",
+						text: "<https://x.test|a [b]>",
+						ts: "1704200001.000100",
+					},
+				]),
+			])
+			const messages = yield* readMessages((yield* everyPage(source, "messages")).flat())
+			assert.deepStrictEqual(
+				messages.map((each) => each.body),
+				["@Ada @kim #random @here a@b.c https://x.test", "[a b](https://x.test)"],
+			)
+		}),
+	)
+
+	it("names a reaction's emoji, and none that isn't one", () => {
 		assert.strictEqual(emojiOf("tada"), "🎉")
 		assert.isUndefined(emojiOf("party_parrot"))
 	})

@@ -14,7 +14,7 @@ import * as Stream from "effect/Stream"
 import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
 import { DoorTools, doorHandlers } from "../src/DoorTools.ts"
-import { makeLooks, pngSizeOf } from "../src/Looks.ts"
+import { makeLooks } from "../src/Looks.ts"
 import type { Seat } from "../src/Room.ts"
 import { answeredBy, builtOf } from "./Calls.ts"
 
@@ -123,12 +123,6 @@ const boardShown = (answer: Answer) =>
 const settle = Effect.forEach(Array.from({ length: 20 }), () => Effect.yieldNow, { discard: true })
 
 describe("an agent's look at a design", () => {
-	it("reads a PNG's size from its header, and takes nothing else for one", () => {
-		assert.deepStrictEqual(pngSizeOf(png(780, 1688)), { width: 780, height: 1688 })
-		assert.isUndefined(pngSizeOf(new Uint8Array(40)))
-		assert.isUndefined(pngSizeOf(png(1, 1).slice(0, 12)))
-	})
-
 	it.effect(
 		"is drawn by a page that has it open: the agent is shown the picture and its size",
 		() =>
@@ -152,6 +146,12 @@ describe("an agent's look at a design", () => {
 					(yield* send("PUT", `${path}?scale=2`, ADA, new Uint8Array(40))).status,
 					400,
 				)
+				// a PNG's size is read from its header: a header cut short, or no scale with it, is not a picture
+				assert.strictEqual(
+					(yield* send("PUT", `${path}?scale=2`, ADA, png(1, 1).slice(0, 12))).status,
+					400,
+				)
+				assert.strictEqual((yield* send("PUT", path, ADA, png(780, 200))).status, 400)
 				assert.strictEqual(
 					(yield* send("PUT", `${path}?scale=2`, ADA, new Uint8Array(LOOK_BYTES + 1))).status,
 					413,

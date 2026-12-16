@@ -335,7 +335,7 @@ export const briefOf = (
  * reached, when it may have made the run anyway) is one run. Only after
  * Checkfu said no does a start get a new key, so it is tried afresh.
  */
-export const attemptOf = (board: Board, session: string): string => {
+const attemptOf = (board: Board, session: string): string => {
 	const refusals = board
 		.history("code_session", session)
 		.filter((line) => line.field === "failure" && line.now === "refused").length
@@ -360,7 +360,7 @@ class SettingsGone extends Schema.TaggedError<SettingsGone, { readonly brand: un
  * 429), a 5xx, and a 404 that is not in the host's words, which is some other address answering
  * where the host should be.
  */
-export const startFailureOf = (failure: {
+const startFailureOf = (failure: {
 	readonly _tag: string
 	readonly status?: number
 	readonly note?: HostNote

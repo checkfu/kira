@@ -82,7 +82,7 @@ export const saidOf = (
  * What the pages on a thread's home are sent when a message there is saved: the home, and that
  * its thread changed. No words of the message: the pages read their thread again at once.
  */
-export const nudgeOf = (here: string): string => JSON.stringify({ here, thread: here })
+const nudgeOf = (here: string): string => JSON.stringify({ here, thread: here })
 
 /** What the pages on a record are told: the record, and each person there once. */
 export const toldOf = (here: string, people: ReadonlyArray<string>): string =>

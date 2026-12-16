@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { CheckfuError, codeEventOf } from "../src/Checkfu.ts"
 import type { SessionWords } from "../src/Checkfu.ts"
-import { groupHeard, knownUntil, saidSince } from "../src/GroupHeard.ts"
+import { groupHeard } from "../src/GroupHeard.ts"
 import { TOLD, toldWith } from "../src/ToldWith.ts"
 import type { GroupWords, Told } from "../src/ToldWith.ts"
 
@@ -93,48 +93,125 @@ describe("what Kira tells a bot beside a message", () => {
 })
 
 describe("what was said in a group since a bot last spoke", () => {
-	it("begins after the last words it was sent and remembers, on the agent service's clock", () => {
-		const own = [said("person", "one", 100), said("bot", "yes", 110), said("person", "two", 200)]
-		const sent = [
-			{ text: "one", at: 901 },
-			{ text: "two", at: 902 },
-		]
-		assert.strictEqual(knownUntil(own, sent), 200)
-		assert.strictEqual(knownUntil(own, []), 0)
-		// a send that failed is in the group and not in its session: it was told nothing then
-		assert.strictEqual(knownUntil(own, [...sent, { text: "three", at: 999 }]), 200)
-		// its session can't be read: when Kira sent the last is the next best
-		assert.strictEqual(knownUntil(null, sent), 902)
-		// the turn it was sent in was dropped, and what it was told with it
-		const lost = [said("person", "one", 100), said("person", "two", 200, true)]
-		assert.strictEqual(knownUntil(lost, sent), 100)
-	})
+	const ADA = "ada@example.com"
+	const [MAX, SAM, ZOE] = [
+		`agent_${"a".repeat(32)}`,
+		`agent_${"b".repeat(32)}`,
+		`agent_${"c".repeat(32)}`,
+	]
+	const group3 = () => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		for (const [id, name] of [
+			[MAX, "Max"],
+			[SAM, "Sam"],
+			[ZOE, "Zoe"],
+		] as const) {
+			board.hosted.make({ id, name, emoji: "🦊", instructions: "" }, person(ADA, 2), null)
+			board.bots.set(id, "trusted", true, person(ADA, 3))
+		}
+		return board
+	}
+	/** What Sam is told of Max's chat, when his own session holds `own` (null: it can't be read), the group sent `sent`. */
+	const toldOf = (
+		own: ReadonlyArray<SessionWords> | null,
+		sent: ReadonlyArray<{ readonly text: string; readonly at: number }>,
+		max: ReadonlyArray<SessionWords>,
+	) =>
+		Effect.gen(function* () {
+			const host = {
+				words: (run: string) =>
+					run === "own"
+						? own === null
+							? Effect.fail(new CheckfuError({ status: 503, message: "down" }))
+							: Effect.succeed(own)
+						: Effect.succeed(max),
+			}
+			const heard = yield* groupHeard(
+				group3(),
+				host,
+				{ bot: SAM, run: "own", sent, others: [{ bot: MAX, name: "Max", run: "max" }] },
+				ADA,
+				1000,
+			)
+			return heard.flatMap((each) =>
+				each._tag === "GroupSaid" ? each.words.map((w) => w.text) : [],
+			)
+		})
 
-	it("is in the order it was said across the others, and holds nothing Kira wrote", () => {
-		const words = saidSince(
-			[
+	it.effect(
+		"begins after the last words it was sent and remembers, on the agent service's clock",
+		() =>
+			Effect.gen(function* () {
+				const own = [
+					said("person", "one", 100),
+					said("bot", "yes", 110),
+					said("person", "two", 200),
+				]
+				const sent = [
+					{ text: "one", at: 901 },
+					{ text: "two", at: 902 },
+				]
+				const max = [said("bot", "early", 150), said("bot", "late", 250)]
+				assert.deepStrictEqual(yield* toldOf(own, sent, max), ["late"])
+				// it has had none of the group's words: all that was said is news
+				assert.deepStrictEqual(yield* toldOf([], [], max), ["early", "late"])
+				// a send that failed is in the group and not in its session: it was told nothing then
+				assert.deepStrictEqual(yield* toldOf(own, [...sent, { text: "three", at: 999 }], max), [
+					"late",
+				])
+				// its session can't be read: when Kira sent the last is the next best
+				assert.deepStrictEqual(
+					yield* toldOf(null, sent, [said("bot", "before", 900), said("bot", "after", 905)]),
+					["after"],
+				)
+				// the turn it was sent in was dropped, and what it was told with it
+				const lost = [said("person", "one", 100), said("person", "two", 200, true)]
+				assert.deepStrictEqual(yield* toldOf(lost, sent, max), ["early", "late"])
+			}),
+	)
+
+	it.effect("is in the order it was said across the others, and holds nothing Kira wrote", () =>
+		Effect.gen(function* () {
+			const board = group3()
+			// Max may hold words from outside, Zoe not
+			board.bots.mark(MAX, 1000, "a web page")
+			const words = {
+				max: [said("person", "a", 10), said("person", "b", 30), said("bot", "c", 40)],
+				zoe: [said("kira", "Kira here", 34), said("bot", "d", 35)],
+			}
+			const host = {
+				words: (run: string) =>
+					Effect.succeed(
+						run === "own" ? [said("person", "known", 20)] : run === "max" ? words.max : words.zoe,
+					),
+			}
+			const heard = yield* groupHeard(
+				board,
+				host,
 				{
-					name: "Max",
-					outside: true,
-					words: [said("person", "a", 10), said("person", "b", 30), said("bot", "c", 40)],
+					bot: SAM,
+					run: "own",
+					sent: [{ text: "known", at: 5 }],
+					others: [
+						{ bot: MAX, name: "Max", run: "max" },
+						{ bot: ZOE, name: "Zoe", run: "zoe" },
+					],
 				},
-				{
-					name: "Zoe",
-					outside: false,
-					words: [said("kira", "Kira here", 34), said("bot", "d", 35)],
-				},
-			],
-			20,
-		)
-		assert.deepStrictEqual(
-			words.map((each) => [each.by, each.to, each.text, each.outside]),
-			[
-				["Your person", "Max", "b", false],
-				["Zoe", null, "d", false],
-				["Max", null, "c", true],
-			],
-		)
-	})
+				ADA,
+				1000,
+			)
+			const said3 = heard.flatMap((each) => (each._tag === "GroupSaid" ? each.words : []))
+			assert.deepStrictEqual(
+				said3.map((each) => [each.by, each.to, each.text, each.outside]),
+				[
+					["Your person", "Max", "b", false],
+					["Zoe", null, "d", false],
+					["Max", null, "c", true],
+				],
+			)
+		}),
+	)
 
 	it.effect(
 		"marks the bot's day when some of it may be from outside, and names one it can't read",

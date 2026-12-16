@@ -6,8 +6,6 @@ import {
 	changeOf,
 	codeEventOf,
 	DENY_REASON_SHOWN,
-	gateOf,
-	inputLine,
 	readStreamData,
 	StoredEvent,
 	textOf,
@@ -21,6 +19,14 @@ import * as Whole from "../src/Checkfu.ts"
 
 const stored = (fields: Partial<typeof StoredEvent.Encoded>) =>
 	Schema.decodeSync(StoredEvent)({ id: "evt_1", seq: 1, type: "agent.message", ...fields })
+
+/** The line a tool call with this input is shown as in the feed. */
+const inputLine = (input: unknown) =>
+	codeEventOf(stored({ type: "agent.tool_use", name: "bash", input })).text
+
+/** Where the feed carries an event's gate: none where it has none. */
+const gateOf = (fields: Partial<typeof StoredEvent.Encoded>) =>
+	codeEventOf(stored(fields)).gate ?? null
 
 describe("a tool call's input, said in a line", () => {
 	it("is its command (a list joined by spaces), else its path, pattern, query or address", () => {
@@ -92,24 +98,15 @@ describe("words said in a session", () => {
 
 describe("where a tool call stands with its person's yes", () => {
 	it("is asked on a call that stopped to ask, and none on one that ran unasked", () => {
-		assert.strictEqual(gateOf(stored({ evaluated_permission: "ask" }), true), "asked")
-		assert.isNull(gateOf(stored({ evaluated_permission: "allow" }), true))
+		assert.strictEqual(gateOf({ type: "agent.tool_use", evaluated_permission: "ask" }), "asked")
+		assert.isNull(gateOf({ type: "agent.mcp_tool_use", evaluated_permission: "allow" }))
 	})
 
 	it("is allowed or denied on the person's answer, and denied on a result that never ran", () => {
-		assert.strictEqual(
-			gateOf(stored({ type: "user.tool_confirmation", result: "allow" }), false),
-			"allowed",
-		)
-		assert.strictEqual(
-			gateOf(stored({ type: "user.tool_confirmation", result: "deny" }), false),
-			"denied",
-		)
-		assert.strictEqual(
-			gateOf(stored({ type: "agent.tool_result", rejected: "blocked" }), false),
-			"denied",
-		)
-		assert.isNull(gateOf(stored({ type: "agent.tool_result" }), false))
+		assert.strictEqual(gateOf({ type: "user.tool_confirmation", result: "allow" }), "allowed")
+		assert.strictEqual(gateOf({ type: "user.tool_confirmation", result: "deny" }), "denied")
+		assert.strictEqual(gateOf({ type: "agent.tool_result", rejected: "blocked" }), "denied")
+		assert.isNull(gateOf({ type: "agent.tool_result" }))
 	})
 })
 
