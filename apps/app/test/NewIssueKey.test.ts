@@ -78,6 +78,23 @@ describe("C, from any page", () => {
 		)
 	})
 
+	// SEEN on live: Discard closed the dialog, and the same title came back the next time C opened it
+	it("Discard lets what was written go, so the next C opens an empty one", async () => {
+		const { layer, board } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(null), {})
+			const title = HtmlLocator.label("Issue title")
+			yield* page.press("c")
+			yield* page.type(title, "Fix the login")
+			yield* page.click(HtmlLocator.role("button", { name: "Discard" }))
+			yield* page.expect(title).toBeAbsent()
+			yield* TestHost.settle
+			yield* page.press("c")
+			yield* page.expect(title).toHaveValue("")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.isUndefined(board.issues.byNumber(1))
+	})
+
 	// SEEN: Enter in the title filed the issue at once, with no description, and the description
 	// typed next went to the list behind as shortcut keys. One rule with an issue's own page
 	it("Enter in the title goes on to the description, and Cmd+Enter files from there", async () => {
