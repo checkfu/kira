@@ -1271,6 +1271,19 @@ export const footerState = (state: Turn["state"]): "running" | "done" | "stopped
 /** The kinds of call whose target is one file's path. */
 const FILE_KINDS: ReadonlySet<ToolCallKind> = new Set(["read", "edit", "create"])
 
+/** The agent service's tool that runs a script of the agent's, in which its other tools are called. */
+const CODE_TOOL = /^codemode$/iu
+/** The most of a script a command shows. */
+const CODE_SHOWN = 4000
+const readCode = Schema.decodeUnknownOption(
+	Schema.fromJsonString(Schema.Struct({ code: Schema.String })),
+)
+/** The script a code call carries, from its input as the feed has it; null when it holds none. */
+const codeOf = (text: string): string | null => {
+	const read = readCode(text)
+	return read._tag === "Some" && read.value.code.trim() !== "" ? read.value.code : null
+}
+
 const kindOf = (name: string | null, kind: string | null): ToolCallKind => {
 	const n = (name ?? "").toLowerCase()
 	if (/bash|shell|exec|run|terminal|command/u.test(n)) {
@@ -1703,13 +1716,16 @@ export const turnsOf = (
 					called.set(turn.id, event.tool)
 				}
 				const went = stateOf(event)
-				const kind = kindOf(event.tool, event.kind)
+				// the code tool runs commands inside a script of its own: the script is the command it ran
+				const code = event.tool !== null && CODE_TOOL.test(event.tool) ? codeOf(event.text) : null
+				const kind = code === null ? kindOf(event.tool, event.kind) : "run"
 				// a file it read or wrote, from the repository's top; a command stays as it ran
-				const target = FILE_KINDS.has(kind) ? pathIn(event.text, root) : event.text
+				const target = code ?? (FILE_KINDS.has(kind) ? pathIn(event.text, root) : event.text)
+				const most = code === null ? 400 : CODE_SHOWN
 				const call: ToolCall = {
 					id: event.id,
 					kind,
-					target: target.length > 400 ? `${target.slice(0, 399)}…` : target,
+					target: target.length > most ? `${target.slice(0, most - 1)}…` : target,
 					...callWent(went, event),
 					...(kind === "other" &&
 					event.tool !== null &&
