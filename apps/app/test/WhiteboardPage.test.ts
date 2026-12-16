@@ -1,5 +1,5 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -10,6 +10,7 @@ import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Track } from "../src/ui/uicontext/components/canvas/Viewport.ts"
+import { lookCovers } from "../src/whiteboard/LookRoom.ts"
 import { NOWHERE, sayingOf } from "../src/whiteboard/Peers.ts"
 import { WhiteboardSaver } from "../src/whiteboard/Saver.ts"
 import { ReadView, restoredView } from "../src/whiteboard/ViewKept.ts"
@@ -477,6 +478,41 @@ describe("the others on a whiteboard", () => {
 			yield* page.expect(face).toBeAbsent()
 			// whoever is here is told of this page each time that changes
 			assert.isAbove(sent.filter((each) => each.here === "w").length, 1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+/** What a page tells others of its view: the part of the board on its screen, x first. */
+const Told = Schema.Struct({ view: Schema.optional(Schema.Array(Schema.Finite)) })
+
+describe("a look beside the board", () => {
+	it("brings what is picked out from under it, so it is seen beside it", async () => {
+		// SEEN: a shape at the board's left edge was picked, and the look then covered it
+		const { layer, here, sent } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Ship it")).toExist()
+			yield* here("w", [BEA, "ada@example.com"])
+			yield* TestHost.settle
+			yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 800, h: 600 })
+			yield* TestHost.settle
+			const viewX = () =>
+				Option.getOrUndefined(Schema.decodeUnknownOption(Told)(sent.at(-1)?.at))?.view?.[0]
+			// the board is moved so the text is by the left edge, where the look would cover it
+			yield* page.mounted(Track, { _tag: "ScrolledWheel", x: 0, y: 0, dx: 400, dy: 0, zoom: false })
+			yield* TestHost.settle
+			assert.isBelow(40 - (viewX() ?? 0), lookCovers(true))
+			yield* page.mounted(Track, {
+				_tag: "PressedKey",
+				key: "a",
+				repeat: false,
+				shift: false,
+				alt: false,
+				mod: true,
+			})
+			yield* TestHost.settle
+			// the text starts 40 in, the view at its own size: it is on the screen past the look
+			assert.isAtLeast(40 - (viewX() ?? 0), lookCovers(true))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

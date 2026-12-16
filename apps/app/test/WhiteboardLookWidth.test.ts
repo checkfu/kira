@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { assert, describe, it } from "vitest"
+import { LOOK_WIDTH } from "../src/whiteboard/LookRoom.ts"
 
 // The whiteboard's look panel says its wide width in two files: the panel's own style, and the
 // board's style that is laid over it (the board needs the property to let a phone's sheet span the
@@ -20,5 +21,7 @@ describe("the whiteboard's look panel", () => {
 		assert.isDefined(panel, "the panel's width is no longer where this test reads it")
 		assert.isDefined(look, "the board's width for the look is no longer where this test reads it")
 		assert.strictEqual(look, panel)
+		// and the room the board keeps clear of it, when what is picked is brought out from under it
+		assert.strictEqual(String(LOOK_WIDTH), panel)
 	})
 })

@@ -61,6 +61,7 @@ import {
 	styleRows,
 	styleTargets,
 } from "../ui/uicontext/components/whiteboard/style.ts"
+import { clearOfLook, lookCovers } from "./LookRoom.ts"
 import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import {
 	BoardToolbar,
@@ -357,6 +358,8 @@ export const Board = Html.component({
 		picture: Picture,
 		/** the look copied with Mod+Alt+C, as the panel's picks that give it: Mod+Alt+V puts it on */
 		look: Schema.optional(Schema.Array(LookPick)),
+		/** how many times a pick changed what is picked: the canvas brings each pick clear of the look once */
+		picks: Schema.Int,
 		/** how many times each color key was pressed, for the look's panel to open its colors */
 		asked: Schema.Struct({ stroke: Schema.Int, background: Schema.Int }),
 		/** the line last asked to be opened, and how many times one was: the canvas acts on each once */
@@ -398,6 +401,7 @@ export const Board = Html.component({
 		background: named(props.background),
 		picture: Picture.None(),
 		menu: contextMenuClosed,
+		picks: 0,
 		asked: { stroke: 0, background: 0 },
 		editLine: null,
 		crop: null,
@@ -479,7 +483,7 @@ export const Board = Html.component({
 			const moved =
 				canvas.selection.length !== m.canvas.selection.length ||
 				canvas.selection.some((id, at) => id !== m.canvas.selection[at])
-			const kept = $.evolve({ ...more, canvas })
+			const kept = $.evolve({ ...more, canvas, ...(moved && { picks: m.picks + 1 }) })
 			const next = moved ? kept.emit(BoardEvents.Selected({ ids: [...canvas.selection] })) : kept
 			return changes.length === 0
 				? next
@@ -937,6 +941,14 @@ export const Board = Html.component({
 		// opacity, its order and its actions (Ungroup among them) are there
 		const styled = tool === "select" && selected.length > 0
 		const sheetOpen = m.screen._tag === "Phone" && styled && m.screen.look === "open"
+		// a wide screen keeps the look beside the board, for what is picked or what the tool will
+		// draw; a phone's never covers the board: it is a sheet its person opens
+		const lookShown =
+			!locked &&
+			!m.zen &&
+			(rows.any || styled) &&
+			(phone ? sheetOpen : tool === "select" ? selected.length > 0 : DRAWS.has(tool))
+		const lookBeside = lookShown && !phone
 		const onMenu = {
 			shapes: m.canvas.shapes,
 			selection: locked ? [] : m.canvas.selection,
@@ -1028,6 +1040,8 @@ export const Board = Html.component({
 											narrowZoom: { above: 80 },
 											zoomSide: m.zen ? "none" : "start",
 											zoomTo: m.zoomTo,
+											// what is picked is brought clear of the look beside the board
+											show: clearOfLook(lookBeside, locked ? [] : m.canvas.selection, m.picks),
 											...(m.finding.open && {
 												show: found === undefined ? null : `${found}:${m.finding.ask}`,
 												marks: matches.map((id) => ({
@@ -1042,7 +1056,7 @@ export const Board = Html.component({
 											snapChoice: true,
 											minimap: false,
 											// the bars float over the board: fitting keeps clear of them
-											insets: { top: 64, bottom: 60, left: 12, right: 12 },
+											insets: { top: 64, bottom: 60, left: lookCovers(lookBeside), right: 12 },
 											idPrefix: h.props.prefix,
 										},
 										onEmit: (event) => BoardMessage.RequestedCanvas({ event }),
@@ -1175,16 +1189,7 @@ export const Board = Html.component({
 							}),
 						style: styles.tools,
 					}),
-				!locked &&
-					!m.zen &&
-					(rows.any || styled) &&
-					// a wide screen keeps the look beside the board, for what is picked or what the tool
-					// will draw; a phone's never covers the board: it is a sheet its person opens
-					(m.screen._tag === "Phone"
-						? sheetOpen
-						: tool === "select"
-							? selected.length > 0
-							: DRAWS.has(tool)) &&
+				lookShown &&
 					h.div.attrs(sx(styles.lookRoom)).children(
 						BoardStylePanel(h, {
 							value: styleOf(m.style, selected, reached),
