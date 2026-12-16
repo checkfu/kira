@@ -72,6 +72,30 @@ export const presented = (html: string, faces = "", page: PresentedPage = {}) =>
 	)
 }
 
+/** What the presented page leaves round its frame: its padding, `40px 16px`, in both. */
+const PAGE_ENDS = 80
+const PAGE_SIDES = 32
+
+/** The most a frame is raised to fill the window. */
+const MOST_RAISED = 4
+
+/**
+ * The scale a frame of `frame`'s size is shown at in a window with `room` for it: one that fits is
+ * raised until a side meets the window, one wider than it comes down to its width, and one taller
+ * than it, but not wider, stays as drawn and is scrolled down.
+ */
+export const presentScale = (
+	frame: { readonly w: number; readonly h: number },
+	room: { readonly w: number; readonly h: number },
+) => {
+	if (frame.w <= 0 || frame.h <= 0 || room.w <= 0 || room.h <= 0) {
+		return 1
+	}
+	const across = room.w / frame.w
+	const fits = frame.w <= room.w && frame.h <= room.h
+	return fits ? Math.min(MOST_RAISED, across, room.h / frame.h) : Math.min(1, across)
+}
+
 /** What a person did inside the frame shown: pressed a linked layer, or a key. */
 export type Inside =
 	| { readonly _tag: "Followed"; readonly frame: string }
@@ -110,6 +134,21 @@ const ListenInside = Mount.makeStream("Present.ListenInside", {}, (node: HTMLIFr
 						Queue.offerUnsafe(queue, { _tag: "Followed", frame })
 					}
 				}
+				/** The frame at the scale `presentScale` gives it for the room the window leaves, kept as the window is resized. */
+				const fit = () => {
+					const shown = inside?.body.firstElementChild
+					// an element of the frame's own document is not an `HTMLElement` of this one
+					const own = inside?.defaultView?.HTMLElement
+					if (own === undefined || !(shown instanceof own)) {
+						return
+					}
+					shown.style.zoom = ""
+					const scale = presentScale(
+						{ w: shown.offsetWidth, h: shown.offsetHeight },
+						{ w: node.clientWidth - PAGE_SIDES, h: node.clientHeight - PAGE_ENDS },
+					)
+					shown.style.zoom = scale === 1 ? "" : String(scale)
+				}
 				const listen = () => {
 					inside?.removeEventListener("click", onClick)
 					inside?.removeEventListener("keydown", onKey)
@@ -122,11 +161,14 @@ const ListenInside = Mount.makeStream("Present.ListenInside", {}, (node: HTMLIFr
 					}
 					inside?.addEventListener("click", onClick)
 					inside?.addEventListener("keydown", onKey)
+					fit()
 				}
 				node.addEventListener("load", listen)
+				window.addEventListener("resize", fit)
 				listen()
 				return () => {
 					node.removeEventListener("load", listen)
+					window.removeEventListener("resize", fit)
 					inside?.removeEventListener("click", onClick)
 					inside?.removeEventListener("keydown", onKey)
 				}

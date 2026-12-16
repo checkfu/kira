@@ -5585,7 +5585,7 @@ const DesignPageMade = Html.component({
 														// changes nothing
 														!locked &&
 															h.p
-																.attrs(sx(styles.wideOnly, styles.emptyHint))
+																.attrs(sx(styles.wideText, styles.emptyHint))
 																.children(
 																	"Press ",
 																	Kbd(h, "F", { size: "sm" }),
@@ -5599,7 +5599,7 @@ const DesignPageMade = Html.component({
 																),
 														!locked &&
 															h.p
-																.attrs(sx(styles.wideOnly, styles.emptyHint))
+																.attrs(sx(styles.wideText, styles.emptyHint))
 																.children(EMPTY_PASTE),
 														// a phone looks, presents and comments: what it would add has nowhere to be styled
 														!locked &&
