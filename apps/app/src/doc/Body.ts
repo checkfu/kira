@@ -1777,6 +1777,7 @@ export const DocBody = Html.component({
 		// its actions sit at the end of the page's bar, as an issue's and a project's do
 		// the others who have this doc open, by name; this person's own tabs are not others
 		const mine = meOf(h.queries.me)?.email
+		const now = nowOf(h)
 		const others = model.here
 			.filter((email) => email !== mine)
 			.map((email) => ({
@@ -2143,9 +2144,9 @@ export const DocBody = Html.component({
 					mentions: !props.archived,
 					// @ also reads a date in plain words ("friday", "dec 25"), from the minute it is now; a doc
 					// keeps it as a link to its day (Mentions.ts)
-					...(nowOf(h) === null
+					...(now === null
 						? {}
-						: { dates: { now: new Date(Math.floor(nowOf(h) / 60_000) * 60_000).toISOString() } }),
+						: { dates: { now: new Date(Math.floor(now / 60_000) * 60_000).toISOString() } }),
 					// while the issues for what was typed are on their way, the menu says so, not "No results"
 					mentionsLoading:
 						model.mentionQuery.trim() !== "" &&
