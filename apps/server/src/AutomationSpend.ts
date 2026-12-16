@@ -104,8 +104,7 @@ export const spendsOf = (
 const CENT = 10_000
 
 /** A run's whole spend in cents, as its budget is: any part of a cent counts as one. */
-const centsOf = (spends: ReadonlyArray<Spend>): number =>
-	Math.ceil(sum(spends).micros / CENT)
+const centsOf = (spends: ReadonlyArray<Spend>): number => Math.ceil(sum(spends).micros / CENT)
 
 /** A session still at work, and what it spent so far. */
 export interface Worked extends OfRun {
