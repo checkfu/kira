@@ -34,12 +34,17 @@ export const listToolbar = stylex.create({
 		minWidth: 0,
 		marginInlineStart: "auto",
 	},
-	// A narrow frame: one row, the tabs then Filter and Display as icons. It does not wrap: the
-	// tabs give way first, and past their least they scroll sideways in their own box, never the page
-	barNarrow: { flexWrap: "nowrap", columnGap: 4, paddingInline: 8 },
+	// A narrow frame: the tabs then Filter and Display as icons, on one row when they fit. When the
+	// tabs and the icons do not share a line, the icons drop under them (so the first tab is never
+	// cut off at the start of a row that opened scrolled); past even that the tabs scroll sideways in
+	// their own box, never the page
+	barNarrow: { flexWrap: "wrap", columnGap: 4, paddingInline: 8 },
 	startNarrow: {
 		flexShrink: 1,
 		overflowX: "auto",
+		// a box that scrolls clips what reaches past it: on a touch screen it is as tall as the taps
+		// its tabs take, so a tab's reach (44px) is not cut to its look (28px)
+		minBlockSize: { default: null, "@media (pointer: coarse)": density.control },
 		overscrollBehaviorX: "contain",
 		scrollbarWidth: "none",
 	},

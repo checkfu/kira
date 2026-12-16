@@ -29,6 +29,7 @@ import { MarkUnseen } from "./Chat.ts"
 import { CopyText, linkCopied } from "./Clipboard.ts"
 import { AppRoute, atMessage, messageAnchor, messageLinkPath } from "./routes.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { touch } from "./ui/uicontext/components/Touch.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { mentionablesOf, storedMentions, typedMentions } from "./Mentions.ts"
@@ -1396,7 +1397,7 @@ const ThreadPanelShown = Html.component({
 					type: "button",
 					"aria-label": `${count} to ${nameOf(actors, first.author)}'s message`,
 					"aria-pressed": open ? "true" : "false",
-					...sx(styles.threadRow, open && styles.threadRowOpen),
+					...sx(touch.target, styles.threadRow, open && styles.threadRowOpen),
 				})
 				.on("click", ThreadMessage.ClickedReply({ id: first.id }))
 				.children(

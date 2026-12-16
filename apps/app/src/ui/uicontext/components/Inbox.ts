@@ -305,7 +305,8 @@ const styles = stylex.create({
 	rowSide: {
 		gridTemplateColumns: {
 			default: "28px minmax(0, 1fr)",
-			"@media (pointer: coarse)": "28px minmax(0, 1fr)",
+			// a finger has no hover to bring the tools: they keep the column they take beside the words
+			"@media (pointer: coarse)": "28px minmax(0, 1fr) auto",
 		},
 		columnGap: space.md,
 		minHeight: 52,
@@ -320,7 +321,7 @@ const styles = stylex.create({
 				"@media (hover: hover) and (pointer: fine)": "28px minmax(0, 1fr) auto",
 			},
 			":focus-within": "28px minmax(0, 1fr) auto",
-			"@media (pointer: coarse)": "28px minmax(0, 1fr)",
+			"@media (pointer: coarse)": "28px minmax(0, 1fr) auto",
 		},
 	},
 	rowCompact: { minHeight: `calc(${density.row} + 4px)` },
@@ -461,7 +462,7 @@ const styles = stylex.create({
 				"@media (hover: hover) and (pointer: fine)": "3",
 			},
 			[stylex.when.ancestor(":focus-within", inboxRow)]: "3",
-			"@media (pointer: coarse)": "2",
+			"@media (pointer: coarse)": "3",
 		},
 		gridRow: {
 			default: "auto",
@@ -470,8 +471,14 @@ const styles = stylex.create({
 				"@media (hover: hover) and (pointer: fine)": "1",
 			},
 			[stylex.when.ancestor(":focus-within", inboxRow)]: "1",
-			"@media (pointer: coarse)": "3",
+			"@media (pointer: coarse)": "1",
 		},
+		// beside the words, as on a desktop row, not a line of their own under them: a notification is
+		// one unit with its Done
+		flexDirection: "row",
+		justifyContent: "flex-end",
+		paddingBottom: 0,
+		height: "auto",
 	},
 	toolsSide: {
 		position: {
