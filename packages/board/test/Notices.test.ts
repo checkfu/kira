@@ -175,7 +175,7 @@ describe("notices", () => {
 		made.issues.edit("t", "assignee", null, BEN, ada(), key())
 		const inbox = inboxOf(made, BEN)
 		assert.deepStrictEqual(inbox.entries[0]?.reasons, ["mention", "assigned"])
-		assert.deepStrictEqual(inbox.unread, { all: 1, mention: 1, assigned: 1 })
+		assert.deepStrictEqual(inbox.unread, { all: 1, mention: 1, assigned: 1, bots: 0 })
 	})
 
 	it("naming someone in an issue's description tells them once; who was named already hears nothing", () => {
