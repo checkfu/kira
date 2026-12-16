@@ -478,7 +478,9 @@ export const InboxNotices = Html.component({
 			},
 			// a second done replaces the first: the bar offers back the last one only
 			Done: ({ item, was, title, from }) => {
-				const done = $.set({ last: { _tag: "Done", item, was, title, href: from?.href ?? null } })
+				const done = $.evolve({
+					last: { _tag: "Done", item, was, title, href: from?.href ?? null },
+				})
 					.send(ToastProvider, showToast(doneToast(item, title)))
 					.run(mark(item, "done"))
 				if (from === null) {
@@ -497,7 +499,7 @@ export const InboxNotices = Html.component({
 					return $.model
 				}
 				// taken back by the notice's Undo or by z: the notice that offered it goes
-				const back = $.set({ last: { _tag: "None" } })
+				const back = $.evolve({ last: { _tag: "None" } })
 					.send(ToastProvider, closeToast(DONE_TOAST))
 					.run(mark(item, last.was))
 				return last.href === null ? back : back.run(follow(last.href))
