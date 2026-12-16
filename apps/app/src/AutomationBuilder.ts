@@ -248,7 +248,7 @@ interface BuilderOptions<M> {
 }
 
 /** What the fields of each run take: the draft they edit, and where a person makes a bot. */
-export interface RunsOptions<M> {
+interface RunsOptions<M> {
 	readonly form: Form
 	readonly bots: ReadonlyArray<RunsAsChoice>
 	/** where a person makes a bot, when none of theirs can run one */
