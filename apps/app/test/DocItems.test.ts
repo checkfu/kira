@@ -19,6 +19,7 @@ import {
 	sentOf,
 	tookOf,
 	wanted,
+	withStableIds,
 } from "../src/doc/Items.ts"
 import type { Held, Told } from "../src/doc/Items.ts"
 import { fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
@@ -190,6 +191,30 @@ describe("a doc's items and the editor's blocks", () => {
 		const refused = applyAll(theirs, ops)
 		assert.deepStrictEqual(refused.outcomes, ["Changed"])
 		assert.strictEqual(textOf(refused.body), "One.\n\nTwo, reworded.\n\nThree.\n")
+	})
+
+	it("gives the same unsent words the same op ids when they are worked out again, and other words, or another count, others", () => {
+		const body = boardOf("One.\n\nTwo.\n")
+		const held = heldOf(body)
+		const page = drawn(held.items)
+		const sendOf = (words: string, seq = 1) =>
+			withStableIds(
+				seq,
+				opsFor(
+					held,
+					wanted(
+						page.blocks.map((block, at) => (at === 0 ? retyped(block, words) : block)),
+						page.owners,
+						held,
+					),
+					ids(`fresh${words}${seq}:`),
+				),
+			).map((op) => op.id)
+		assert.isAbove(sendOf("One, typed.").length, 0)
+		assert.deepStrictEqual(sendOf("One, typed."), sendOf("One, typed."))
+		assert.notDeepEqual(sendOf("One, typed."), sendOf("One, more."))
+		assert.notDeepEqual(sendOf("One, typed."), sendOf("One, typed.", 2))
+		assert.strictEqual(new Set(sendOf("One, typed.")).size, sendOf("One, typed.").length)
 	})
 
 	it("a moved block moves its item and no other", () => {
