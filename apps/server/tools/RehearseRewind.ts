@@ -16,7 +16,7 @@ import { rewind } from "./RewindStep.ts"
 import type { RewindWorld } from "./RewindStep.ts"
 
 /** An object of the JSON the door speaks. */
-export type Fields = Readonly<Record<string, typeof Schema.Json.Type>>
+export type Fields = Readonly<Record<string, Schema.Json>>
 const Fields = Schema.Record(Schema.String, Schema.Json)
 
 /** What a tool call answered: whether it was done, and what it said. */
