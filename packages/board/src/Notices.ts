@@ -247,6 +247,22 @@ const InboxRow = Schema.Struct({
 	reasons: Schema.String,
 })
 
+const BROADCAST = /(?:^|[\s([{"'“‘])@(channel|here)(?![\p{L}\p{N}_@.])/giu
+
+/** How long ago someone spoke in a channel for "@here" to still reach them. */
+const HERE_FOR = 86_400_000
+
+/**
+ * Whom a channel's message calls to all at once: "@channel" every member, "@here" those who have
+ * lately been talking there. The widest of the two it holds; none for neither.
+ */
+export const broadcastOf = (body: string): "channel" | "here" | null => {
+	const called = new Set(
+		Array.from(body.matchAll(BROADCAST), (match) => (match[1] ?? "").toLowerCase()),
+	)
+	return called.has("channel") ? "channel" : called.has("here") ? "here" : null
+}
+
 /** Whether a message names a person the way the editor writes it: "@ada@example.com". */
 export const namesAPerson = (body: string): boolean => body.match(MENTION) !== null
 
@@ -440,14 +456,33 @@ export const makeNotices = (sql: Sql) => {
 						? []
 						: followers("message", top).filter((person) => !muted.has(person))
 				follow(message.author, "message", top, line.actor.at, true)
+				const called = broadcastOf(message.body)
+				const everyone = members().map((member) => member.email)
+				const calledIn =
+					called === "channel"
+						? everyone
+						: called === "here"
+							? rows(
+									sql,
+									Person,
+									`SELECT DISTINCT author AS person FROM messages
+									WHERE home_type = 'channel' AND home = ? AND archived = 0 AND created_at > ?`,
+									message.home,
+									line.actor.at - HERE_FOR,
+								)
+									.map((row) => row.person)
+									.filter((person) => everyone.includes(person))
+							: []
 				return {
 					subject: ["channel", message.home],
 					source: ["message", record],
 					hear: [
-						...mentionsIn(message.body, members()).map((person) => ({
-							person,
-							reason: "mention" as const,
-						})),
+						...[...new Set([...mentionsIn(message.body, members()), ...calledIn])].map(
+							(person) => ({
+								person,
+								reason: "mention" as const,
+							}),
+						),
 						...heard.map((person) => ({ person, reason: "reply" as const })),
 					],
 				}

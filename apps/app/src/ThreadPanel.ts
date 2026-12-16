@@ -1013,7 +1013,10 @@ const ThreadPanelShown = Html.component({
 				return last === undefined
 					? $.model
 					: $.evolve({
-							editing: editingOf(last.id, typedMentions(last.body, namedIn($.queries))),
+							editing: editingOf(
+								last.id,
+								typedMentions(last.body, namedIn($.queries), $.props.homeType === "channel"),
+							),
 							error: null,
 						})
 			},
@@ -1029,13 +1032,23 @@ const ThreadPanelShown = Html.component({
 			MovedEditCaret: ({ caret }) =>
 				$.evolve({ editing: (editing) => (editing === null ? null : { ...editing, caret }) }),
 			MovedEditName: ({ by }) => {
-				const count = offeredTo($.queries, namedIn($.queries), $.model.editing).length
+				const count = offeredTo(
+					$.queries,
+					namedIn($.queries),
+					$.model.editing,
+					$.props.homeType === "channel",
+				).length
 				return $.evolve({
 					editing: (editing) => (editing === null ? null : movedIn(editing, by, count)),
 				})
 			},
 			PickedEditName: ({ index }) => {
-				const taken = offeredTo($.queries, namedIn($.queries), $.model.editing)[index]
+				const taken = offeredTo(
+					$.queries,
+					namedIn($.queries),
+					$.model.editing,
+					$.props.homeType === "channel",
+				)[index]
 				if (taken === undefined || $.model.editing === null) {
 					return $.model
 				}
@@ -1053,7 +1066,7 @@ const ThreadPanelShown = Html.component({
 				// names typed back as the emails they mention, as the composer sends them
 				const to = storedMentions(
 					$.model.editing?.body.trim() ?? "",
-					mentionablesOf(namedIn($.queries)),
+					mentionablesOf(namedIn($.queries), $.props.homeType === "channel"),
 				)
 				const editing = $.model.editing
 				if (editing === null || editing.sending === true) {
@@ -1144,7 +1157,12 @@ const ThreadPanelShown = Html.component({
 			people: namedIn(h.queries),
 			me: me?.email,
 			editing: model.editing,
-			offered: offeredTo(h.queries, namedIn(h.queries), model.editing),
+			offered: offeredTo(
+				h.queries,
+				namedIn(h.queries),
+				model.editing,
+				h.props.homeType === "channel",
+			),
 			prefix: prefixShown(h.queries.me),
 			picking: model.picking,
 			homeArchived: h.props.archived,
@@ -1246,7 +1264,7 @@ const ThreadPanelShown = Html.component({
 					// an archived record's thread is read, and its composer says why it takes nothing
 					...(h.props.archived ? { disabledReason: archivedWords(archivedWhat(h.props)) } : {}),
 					hints: false,
-					mentionables: mentionablesOf(namedIn(h.queries)),
+					mentionables: mentionablesOf(namedIn(h.queries), chat),
 					// and the issues, docs and projects "@" and "#" name
 					names: {
 						query,

@@ -52,8 +52,8 @@ export interface Speaker {
 }
 
 /** The stored message with each mention of a known person set aside, and those mentions in order. */
-export const setAside = (body: string, people: ReadonlyArray<Speaker>) => {
-	const runs = mentionRuns(body, people)
+export const setAside = (body: string, people: ReadonlyArray<Speaker>, broadcasts = false) => {
+	const runs = mentionRuns(body, people, broadcasts)
 	const mentions = runs.flatMap((run) => (run._tag === "Mention" ? [run] : []))
 	let at = -1
 	const text = runs
@@ -77,9 +77,11 @@ export const Said = <M>(
 		readonly key: string
 		/** the workspace's issue prefix, for its keys as links */
 		readonly prefix: string
+		/** in a channel, "@channel" and "@here" are drawn as mentions */
+		readonly broadcasts?: boolean
 	},
 ) => {
-	const { text, mentions } = setAside(body, options.people)
+	const { text, mentions } = setAside(body, options.people, options.broadcasts === true)
 	let piece = 0
 	let faces = 0
 	const words = (value: string) =>
