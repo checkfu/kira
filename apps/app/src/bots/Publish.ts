@@ -133,6 +133,13 @@ export const Publish = Html.component({
 									.children("Discard draft"),
 							),
 					),
+			// before any edit there is no draft to show: said where it will be, so sharing shows what it does
+			h.props.draft === null &&
+				h.p
+					.attrs(sx(part.hint))
+					.children(
+						`Teammates read its published instructions. A change you make to them waits here as a draft, with Publish and Discard, until you publish it.`,
+					),
 			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 		)
 	},

@@ -1082,12 +1082,13 @@ const BotHomeShown = Html.component({
 								),
 							),
 						!teammate &&
-							h.section
-								.attrs({ "aria-label": "Memory", ...sx(styles.section) })
-								.children(
-									h.h2.attrs(sx(styles.sectionTitle)).children("What it remembers"),
-									Memory(h, { key: `memory:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
-								),
+							h.section.attrs({ "aria-label": "Memory", ...sx(styles.section) }).children(
+								h.h2.attrs(sx(styles.sectionTitle)).children("What it remembers"),
+								Memory(h, {
+									key: `memory:${bot.id}`,
+									props: { bot: bot.id, name: bot.name, shared: bot.shared },
+								}),
+							),
 						// a member's own private conversation in the team's chat app: theirs, owner or teammate
 						h.section.attrs({ "aria-label": "Chat app", ...sx(styles.section) }).children(
 							h.h2.attrs(sx(styles.sectionTitle)).children("In your team's chat app"),

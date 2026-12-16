@@ -30,6 +30,30 @@ const BrowseStage = Html.component({
 	view: (h) => Browse(h, { key: "browse", props: {} }),
 })
 
+const NoDraftStage = Html.component({
+	name: "NoDraftStage",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		Publish(h, {
+			key: "publish",
+			props: { bot: MAX, name: "Max", purpose: "Reviews pull requests.", draft: null },
+		}),
+})
+
+const SharedMemoryStage = Html.component({
+	name: "SharedMemoryStage",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => Memory(h, { key: "memory", props: { bot: MAX, name: "Max", shared: true } }),
+})
+
 const PublishStage = Html.component({
 	name: "PublishStage",
 	model: Schema.Struct({}),
@@ -147,5 +171,22 @@ describe("a bot a person shares", () => {
 			held?.botNotes.list(MAX, BEA).map((note) => note.path),
 			["review.md"],
 		)
+	})
+
+	it("says where the instructions and the notes of a shared bot wait for its owner, before any does", async () => {
+		const { layer } = world((made) => seed(made, BEA), ["anthropic/model-1"])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(NoDraftStage, {})
+			yield* page
+				.expect(Locator.text("Teammates read its published instructions", { exact: false }))
+				.toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Publish" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SharedMemoryStage, {})
+			yield* page
+				.expect(Locator.text("a teammate's conversation suggests a note", { exact: false }))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
