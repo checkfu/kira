@@ -43,7 +43,12 @@ const Stage = Html.component({
 })
 
 /** What the server says of the link, what it was sent, and what it answers a send with. */
-const server = (answers: { state: LinkState; error?: string | null }) => {
+const server = (answers: {
+	state: LinkState
+	error?: string | null
+	/** the chat apps the agent service lists: by default one */
+	apps?: ReadonlyArray<{ readonly id: string; readonly name: string }>
+}) => {
 	const sent: Array<{
 		readonly where: string
 		readonly app: string
@@ -57,7 +62,9 @@ const server = (answers: { state: LinkState; error?: string | null }) => {
 	const layer = Layer.mergeAll(
 		ChatAppOf.toLayer(Effect.succeed(() => Effect.succeed(answers.state))),
 		ChatAppsOf.toLayer(
-			Effect.succeed(() => Effect.succeed({ apps: [{ id: "chatapp", name: "Chat App" }] })),
+			Effect.succeed(() =>
+				Effect.succeed({ apps: answers.apps ?? [{ id: "chatapp", name: "Chat App" }] }),
+			),
 		),
 		LinkChatApp.toLayer(
 			Effect.succeed((given) =>
@@ -104,6 +111,27 @@ describe("a member's chat app linked to a bot", () => {
 		assert.include(linkWords(linked, "Max"), "Last message from the app: ")
 		assert.notInclude(linkWords(none, "Max"), "Last message")
 		assert.include(linkWords(none, "Max"), "made once by someone on your team")
+	})
+
+	it("says no chat app is set up, and where to set one up, when the agent service lists none", async () => {
+		const { layer } = server({ state: none, apps: [] })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page.click(button("Link my chat"))
+			yield* page
+				.expect(Locator.text("The agent service lists no chat app yet", { exact: false }))
+				.toExist()
+			yield* page
+				.expect(Locator.text("someone on your team adds one there", { exact: false }))
+				.toExist()
+			// a form that cannot be sent is not offered to fill
+			yield* page.expect(HtmlLocator.label("Bot token")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(layer, world().layer)),
+			Effect.runPromise,
+		)
 	})
 
 	it("is linked with the bot's id and the member's own conversation, and keeps neither secret on the page", async () => {
