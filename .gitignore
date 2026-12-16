@@ -5,6 +5,7 @@ node_modules/
 .env.*
 !.env.example
 dist/
+.astro/
 .claude/worktrees/
 .vitest/
 .look/
