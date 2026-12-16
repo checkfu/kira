@@ -51,6 +51,7 @@ const NOTHING = {
 	outside: [],
 	labels: [],
 	creator: [],
+	member: [],
 	milestone: [],
 	due: [],
 	created: [],

@@ -161,6 +161,7 @@ export const PROJECT_FIELDS = [
 	"review_bots",
 	"merge_method",
 	"lead",
+	"members",
 ] as const
 
 /**
