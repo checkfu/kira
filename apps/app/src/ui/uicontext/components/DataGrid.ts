@@ -1452,7 +1452,12 @@ const styles = stylex.create({
 	}),
 	footerTools: { display: "flex", gap: space.xs, marginInlineStart: "auto" },
 	footerButton: {
-		height: `calc(${density.control} - 8px)`,
+		// a finger gets the control's whole size
+		height: {
+			default: `calc(${density.control} - 8px)`,
+			"@media (pointer: coarse)": density.control,
+		},
+		minWidth: { default: null, "@media (pointer: coarse)": density.control },
 		paddingInline: space.sm,
 		borderWidth: 0,
 		borderRadius: corner.tag,

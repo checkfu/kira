@@ -108,7 +108,13 @@ const styles = stylex.create({
 		alignSelf: "start",
 	},
 	// in the page's bar, at its end
-	toolbar: { display: "flex", alignItems: "center", gap: 6 },
+	// where a finger is the pointer the round buttons are 44px apart (28px and the touch area's reach
+	// of 8px each side), so no two take each other's taps
+	toolbar: {
+		display: "flex",
+		alignItems: "center",
+		gap: { default: 6, "@media (pointer: coarse)": 16 },
+	},
 	onAccent: { color: color.accent },
 	// a starred record's star is yellow, filled
 	onWarning: { color: choice.yellow },

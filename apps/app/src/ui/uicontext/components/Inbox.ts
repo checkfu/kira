@@ -370,7 +370,13 @@ const styles = stylex.create({
 		fontWeight: weight.medium,
 		overflow: "hidden",
 		textOverflow: "ellipsis",
-		whiteSpace: "nowrap",
+		// where a finger is the pointer the tools take a column beside the words, so the title has
+		// less width: it gets a second line before it is cut
+		display: { default: null, "@media (pointer: coarse)": "-webkit-box" },
+		whiteSpace: { default: "nowrap", "@media (pointer: coarse)": "normal" },
+		WebkitBoxOrient: { default: null, "@media (pointer: coarse)": "vertical" },
+		WebkitLineClamp: { default: null, "@media (pointer: coarse)": 2 },
+		overflowWrap: { default: null, "@media (pointer: coarse)": "anywhere" },
 	},
 	// what waits for an answer says all it asks: a second line before it is cut
 	titleAsks: {

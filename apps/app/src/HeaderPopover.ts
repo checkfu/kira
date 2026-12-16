@@ -12,8 +12,8 @@ const NARROW = "@media (max-width: 639px)"
 
 export const headerPopover = stylex.create({
 	// the button one opens under, the size of a header's round buttons as other pages draw theirs,
-	// with no ring at rest. Drawn 28px, a finger gets 44px up and down, and across as far as half the
-	// toolbar's 6px gap: no two take each other's taps, and they leave the channel's name its room
+	// with no ring at rest. Drawn 28px, a finger gets 44px around it, as a record's round buttons do
+	// (the toolbar is 16px apart where a finger is the pointer, so no two take each other's taps)
 	button: {
 		width: 28,
 		height: 28,
@@ -25,8 +25,7 @@ export const headerPopover = stylex.create({
 		"::after": {
 			content: touchArea.content,
 			position: "absolute",
-			// from inside the button's own 1px border
-			insetInline: -4,
+			insetInline: touchArea.reach,
 			insetBlock: touchArea.reach,
 		},
 	},
