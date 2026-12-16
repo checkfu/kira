@@ -108,6 +108,7 @@ const toolOf = (picked: MachineHarness, offered: ReadonlyArray<MachineHarness>) 
 const styles = stylex.create({
 	// its pickers go to a second line where there is no room for them, as on a phone: never under Send
 	where: {
+		alignItems: "center",
 		display: "inline-flex",
 		gap: 2,
 	},
@@ -119,6 +120,7 @@ const styles = stylex.create({
 		minWidth: 0,
 	},
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
+	whyNot: { fontSize: font.sm, color: color.muted, marginInlineStart: space.sm },
 	nowhere: { display: "flex", flexDirection: "column", gap: space.md, alignItems: "flex-start" },
 	shared: { marginBlockStart: space.sm, paddingInline: space.sm, fontSize: font.meta },
 	// the line to know is the handle of the rest, so nothing moves from under the pointer as it opens
@@ -185,6 +187,12 @@ const WhereToggle = <M>(
 			: online.length === 0
 				? "Your machine is offline."
 				: undefined
+	const localNote =
+		options.machines.length === 0
+			? "Needs a connected machine"
+			: online.length === 0
+				? "Machine offline"
+				: undefined
 	return h.span.attrs(sx(styles.where)).children(
 		h.button
 			.attrs({
@@ -209,6 +217,8 @@ const WhereToggle = <M>(
 				}
 			})
 			.children("Local"),
+		// the reason Local is off, in view and not only on hover
+		localNote !== undefined && h.span.attrs(sx(styles.whyNot)).children(localNote),
 		local &&
 			online.length > 1 &&
 			Menu(h, {

@@ -1224,8 +1224,12 @@ const IssuesPageShown = Html.component({
 						removed: (field) => IssuesPageMessage.RemovedFilter({ field }),
 					},
 				}),
-				// narrow, the saved views' menu is its icon alone, here
-				h.props.list !== "triage" && model.narrow && inProject === null && savedViews(),
+				// narrow, a saved view's menu is its icon alone, here; the other lists have no Views menu
+				h.props.list !== "triage" &&
+					model.narrow &&
+					inProject === null &&
+					h.props.view !== undefined &&
+					savedViews(),
 				// Display: the layout first, then grouping (a board's columns are its groups), the
 				// order and the properties each row shows
 				h.props.list !== "triage" &&
@@ -1368,7 +1372,7 @@ const IssuesPageShown = Html.component({
 												tab: TABS.find((each) => each.tab === value)?.tab ?? "all",
 											}),
 									}),
-							!model.narrow && savedViews(),
+							!model.narrow && h.props.view !== undefined && savedViews(),
 						),
 					toolbarEnd,
 				),

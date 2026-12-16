@@ -5,10 +5,8 @@ import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuesPage } from "../src/IssuesPage.ts"
-import { roundButton, toolbarTrigger } from "../src/ListToolbar.ts"
+import { roundButton } from "../src/ListToolbar.ts"
 import { NowProvider } from "../src/Now.ts"
-import { buttonStyle } from "../src/ui/uicontext/components/Button.ts"
-import { menuTriggerStyle } from "../src/ui/uicontext/components/Menu.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { sx } from "../src/ui/uicontext/components/Sx.ts"
 import { touch } from "../src/ui/uicontext/components/Touch.ts"
@@ -16,8 +14,8 @@ import { KIRA_WORDS } from "../src/words.ts"
 import { StageMessage, world } from "./world.ts"
 
 // SEEN: in the list's toolbar Views and Display were bright 14px buttons and Filter a dim 13px
-// one of its own, so one strip spoke in several voices. The three are now the same trigger; then
-// all three were bright at rest. With no filter and no saved view set, each is dim at rest.
+// one of its own, so one strip spoke in several voices. Filter and Display are now the same round
+// button; Views left the plain list for the sidebar.
 
 /** The issue list as the shell draws it, at a wide window. */
 const AllIssues = Html.component({
@@ -48,15 +46,6 @@ const AllIssues = Html.component({
 
 const classesOf = (node: Locator.Node) => new Set(String(node.attrs?.["class"] ?? "").split(/\s+/u))
 
-/** The classes the one toolbar trigger carries at rest, with nothing set: its size, and dim. */
-const rest = toolbarTrigger(false)
-const trigger = String(
-	sx(...buttonStyle({ size: rest.size, emphasis: rest.emphasis }), menuTriggerStyle.quiet).class ??
-		"",
-)
-	.split(/\s+/u)
-	.filter((one) => one !== "")
-
 /** The toolbar's button named `name`: by its words, or by its name where it is a mark alone. */
 const buttonOf = (name: string) =>
 	Locator.make(`the ${name} button`, (root) =>
@@ -73,13 +62,14 @@ const round = String(sx(roundButton.base).class ?? "")
 	.filter((one) => one !== "")
 
 describe("the issue list's toolbar", () => {
-	it("draws Views as the one quiet trigger, and Filter and Display as the same round button", async () => {
-		assert.isAbove(trigger.length, 0)
+	it("draws Filter and Display as the same round button, and no Views trigger of its own", async () => {
 		assert.isAbove(round.length, 0)
 		const found = new Map<string, Locator.Node>()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(AllIssues, {})
-			for (const name of ["Views", "Filter", "Display"]) {
+			// Views are opened from the sidebar: a plain list has no menu of them
+			yield* page.expect(buttonOf("Views")).toHaveCount(0)
+			for (const name of ["Filter", "Display"]) {
 				yield* page
 					.expect(
 						Locator.make(`the ${name} trigger`, (root) => {
@@ -91,16 +81,14 @@ describe("the issue list's toolbar", () => {
 					.toHaveCount(1)
 			}
 		}).pipe(Effect.scoped, Effect.provide(world(() => {}).layer), Effect.runPromise)
-		const named = ["Views", "Filter", "Display"].map((name) => {
+		const named = ["Filter", "Display"].map((name) => {
 			const node = found.get(name)
-			const wanted = name === "Views" ? trigger : round
 			return {
 				name,
-				missing: node === undefined ? wanted : wanted.filter((one) => !classesOf(node).has(one)),
+				missing: node === undefined ? round : round.filter((one) => !classesOf(node).has(one)),
 			}
 		})
 		assert.deepEqual(named, [
-			{ name: "Views", missing: [] },
 			{ name: "Filter", missing: [] },
 			{ name: "Display", missing: [] },
 		])

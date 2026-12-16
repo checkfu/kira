@@ -105,7 +105,7 @@ describe("dashboards", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, {})
 			yield* page.expect(Locator.text("No saved views yet")).toExist()
-			yield* page.expect(Locator.text("Save view", { exact: false })).toExist()
+			yield* page.expect(Locator.text("press Save", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(empty.layer), Effect.runPromise)
 		const { layer } = world((board) => {
 			board.views.save(

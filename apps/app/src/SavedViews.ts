@@ -52,8 +52,9 @@ import { failedToast } from "./Toasts.ts"
 
 // Saved views: a list as its reader left it (the tab, the filters, the layout), kept under a
 // name. They are the reader's own until they share one: then every member sees it and may change
-// it. The list's toolbar has one "Views" menu: the saved views of this list, "Save view" for how
-// the list stands now, and on a saved view's page saving its changes, Rename, Share and Delete.
+// it. Views are listed in the sidebar, and a filtered list has a Save button in its filter bar for
+// how it stands now. On a saved view's own page the toolbar has a "Views" menu: save its changes,
+// Rename, Share and Delete.
 // A saved view has its own address, /view/:id.
 
 const styles = stylex.create({

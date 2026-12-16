@@ -320,7 +320,7 @@ const issuePage = <M>(h: Parameters<typeof IssuePage>[0] & Html.H<M>, key: strin
 export const app = createApp({
 	name: "Kira",
 	routes: AppRoute,
-	title: (title) => `${title} · Kira`,
+	title: (title) => `${title} · kira`,
 	theme: createAppTheme({
 		accent: "light-dark(#2563eb, #4f8ff7)",
 		accentFg: "#ffffff",
@@ -775,7 +775,7 @@ export const app = createApp({
 						sidebarLink(h, {
 							href: AppRoute.Dashboards.href(),
 							current: route._tag === "Dashboards" || route._tag === "Dashboard",
-							icon: "chart",
+							icon: "layers",
 							label: "Views",
 						}),
 						SavedViewLinks(h, {
@@ -803,7 +803,7 @@ export const app = createApp({
 									key: "shell",
 									props: {
 										label,
-										title: "Kira",
+										title: "kira",
 										storageKey: "kira",
 										// the sidebar's heading lines up with the rail and the page title; ⌘B still hides it
 										sidebarToggle: false,

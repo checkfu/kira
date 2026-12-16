@@ -210,7 +210,7 @@ const escape = (value: string) => value.replaceAll(/[&<>"']/gu, (c) => `&#${c.ch
 
 const page = (status: number, message: string) =>
 	new Response(
-		`<!doctype html><meta charset="utf-8"><title>Kira</title><p>${escape(message)}</p>`,
+		`<!doctype html><meta charset="utf-8"><title>kira</title><p>${escape(message)}</p>`,
 		{
 			status,
 			headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },

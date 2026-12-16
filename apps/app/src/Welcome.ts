@@ -16,6 +16,14 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { FileField } from "./ui/uicontext/components/upload/FileField.ts"
 
+/** A first name to offer from an address: "vivian.huang@x.com" is "Vivian Huang". */
+const nameFromEmail = (email: string): string =>
+	(email.split("@")[0] ?? "")
+		.split(/[._-]+/)
+		.filter((word) => word !== "")
+		.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+		.join(" ")
+
 // Welcome: the screen someone the gate let in sees until they join. They join under a name, or,
 // while the workspace holds nothing yet, bring a backup in first: a backup is refused once anyone
 // has joined, so this is the one place to restore one (how a workspace moves to a new home).
@@ -144,7 +152,7 @@ export const Welcome = Html.component({
 				}),
 			ClickedJoin: () => {
 				const me = Option.getOrUndefined(AsyncResult.value($.queries.whoami))
-				const name = ($.model.name ?? me?.email.split("@")[0] ?? "").trim()
+				const name = ($.model.name ?? nameFromEmail(me?.email ?? "")).trim()
 				// only the claimer sends one: the board refuses a prefix from anyone else
 				const prefix =
 					me !== undefined && standingOf(me)._tag === "Claiming"
@@ -196,26 +204,26 @@ export const Welcome = Html.component({
 					h.section
 						.attrs({ "aria-label": "Not invited", ...sx(styles.card) })
 						.children(
-							h.h1.attrs(sx(styles.heading)).children("Welcome to Kira"),
+							h.h1.attrs(sx(styles.heading)).children("Welcome to kira"),
 							h.p
 								.attrs(sx(styles.hint))
 								.children(`You're signed in as ${me.email}. ${REFUSALS.NotInvited}`),
 						),
 				)
 		}
-		const name = model.name ?? me.email.split("@")[0] ?? ""
+		const name = model.name ?? nameFromEmail(me.email)
 		const claiming = standing._tag === "Claiming"
 		return h.div.attrs(sx(styles.cover)).children(
 			h.form
 				.attrs({ "aria-label": "Join", ...sx(styles.card) })
 				.on("submit", () => WelcomeMessage.ClickedJoin(), { preventDefault: true })
 				.children(
-					h.h1.attrs(sx(styles.heading)).children("Welcome to Kira"),
+					h.h1.attrs(sx(styles.heading)).children("Welcome to kira"),
 					h.p
 						.attrs(sx(styles.hint))
 						.children(
 							claiming
-								? `You're signed in as ${me.email}, and the first here: you start this workspace. Pick the name others will see, and the letters before each issue's number.`
+								? `You're signed in as ${me.email}, and you are the first person here, so you start this workspace. Pick the name others will see, and the letters before each issue's number (as in KIR-12).`
 								: `You're signed in as ${me.email}. Pick the name others will see.`,
 						),
 					h.label.attrs(sx(styles.field)).children(
