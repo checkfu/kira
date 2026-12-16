@@ -15,16 +15,18 @@ import {
 	ARCHIVE_MEANS,
 	ARCHIVED_SAYS,
 	AutomationPage,
+	STAYS_ON,
+	TEST_WITHOUT_TURNING_ON,
+	stillTrue,
+	wouldWords,
+} from "../src/AutomationPage.ts"
+import {
 	causeWords,
 	EMAIL_STARTS_NOTHING,
 	newerSaved,
-	STAYS_ON,
-	TEST_WITHOUT_TURNING_ON,
 	stepWords,
-	stillTrue,
 	triggerWords,
-	wouldWords,
-} from "../src/AutomationPage.ts"
+} from "../src/AutomationPageWords.ts"
 import { cronWords } from "../src/ScheduleWords.ts"
 import { hookAddress, MakeAutomationHook } from "../src/kira/Automations.ts"
 import { GetDoor } from "../src/settings/Door.ts"
