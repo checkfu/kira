@@ -144,6 +144,12 @@ const DOOR_CASES: ReadonlyArray<DoorCase> = [
 		after: (w) => w.adaDoes("DocArchive", { doc: "doc_1" }, "pre"),
 	},
 	{ command: "Undo", input: (w) => ({ change: lastChange(w) }) },
+	{ command: "IssueTemplateSave", input: () => ({ name: "Bug report", priority: "high" }) },
+	{
+		command: "IssueTemplateRemove",
+		input: () => ({ template: "Bug report" }),
+		after: (w) => w.adaDoes("IssueTemplateSave", { name: "Bug report" }, "pre"),
+	},
 	{ command: "MilestoneCreate", input: () => ({ project: "Apollo", name: "Gamma" }) },
 	{
 		command: "MilestoneEdit",

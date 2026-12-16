@@ -28,6 +28,7 @@ import type {
 	HostReading,
 	PictureAsked,
 	RowsWanted,
+	TemplateHit,
 	WhereItIs,
 } from "./DoorSchemas.ts"
 import {
@@ -55,6 +56,8 @@ export * from "./DoorSchemas.ts"
 const DOCS_FOUND = 20
 /** The most channels one search answers, as many as the projects it answers. */
 const CHANNELS_FOUND = 50
+/** The most templates one search lists: a workspace keeps no more. */
+const TEMPLATES_FOUND = 30
 
 /** The answer to a key that ran before: nothing new runs. */
 const again = (where: WhereItIs): Done =>
@@ -160,6 +163,48 @@ export const makeDoor = (board: Board, hosted = false) => {
 		findDoc,
 	} = finders
 	const tables = makeDoorTables(board, finders)
+	/**
+	 * The live templates whose names hold the words, or every one with no words, each as a new issue
+	 * starts from it: labels and project by name. Words an untrusted agent wrote are marked outside.
+	 */
+	const templatesFound = (words: string): ReadonlyArray<TemplateHit> =>
+		board.issueTemplates
+			.of()
+			.filter((template) => template.name.toLowerCase().includes(words.toLowerCase()))
+			.slice(0, TEMPLATES_FOUND)
+			.map(
+				({
+					id,
+					name,
+					title,
+					description,
+					status,
+					priority,
+					estimate,
+					labels,
+					assignee,
+					project,
+				}) => {
+					const outside = board.outside("template", id)
+					return {
+						id,
+						name,
+						...(title === undefined ? {} : { title }),
+						...(description === undefined ? {} : { description }),
+						...(status === undefined ? {} : { status }),
+						...(priority === undefined ? {} : { priority }),
+						...(estimate === undefined ? {} : { estimate }),
+						labels: (labels ?? []).flatMap((label) => board.labels.get(label)?.name ?? []),
+						...(assignee === undefined ? {} : { assignee }),
+						...(project === undefined
+							? {}
+							: {
+									project: project === null ? null : (board.projects.get(project)?.title ?? null),
+								}),
+						...(outside.length === 0 ? {} : { outside }),
+					}
+				},
+			)
 	const { run } = makeDoorRun(board, finders, tables)
 	const {
 		summaryOf,
@@ -891,23 +936,31 @@ export const makeDoor = (board: Board, hosted = false) => {
 					url: call.link(`/${doc.kind}/${doc.id}`),
 				})),
 				tables: onlyWords ? tables.found(words, given.archived === true, call) : [],
+				// the workspace's issue templates whose names hold the words, or all with none
+				templates: onlyWords ? templatesFound(words) : [],
 			}
 			// a list shows titles and the found messages' words: only those can hand over outside text
 			const outsideIssue = entries.find((issue) => shownOutside("issue", issue.id, "title"))
 			const outsideMessage = messages.find((message) => shownOutside("message", message.id, "body"))
 			const outsideDoc = docs.find((doc) => shownOutside("doc", doc.id, "title"))
 			const outsideTable = answer.tables.find((table) => table.outside !== undefined)
+			const outsideTemplate = answer.templates.find((template) => template.outside !== undefined)
 			return handing(
 				call,
 				outsideIssue === undefined
-					? (outsideMessage?.in ?? outsideDoc?.title ?? outsideTable?.title ?? "a search")
+					? (outsideMessage?.in ??
+							outsideDoc?.title ??
+							outsideTable?.title ??
+							outsideTemplate?.name ??
+							"a search")
 					: keyOf(outsideIssue.number),
 				answer,
 				() =>
 					outsideIssue !== undefined ||
 					outsideMessage !== undefined ||
 					outsideDoc !== undefined ||
-					outsideTable !== undefined,
+					outsideTable !== undefined ||
+					outsideTemplate !== undefined,
 			)
 		},
 

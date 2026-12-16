@@ -87,46 +87,9 @@ const COLUMNS = "id, name, fields, created_by AS createdBy, created_at AS create
  * any may add or remove, as the workspace is open; so may an agent acting for a member. Making
  * one and removing one are lines of history, and a removal is undone.
  */
-export const makeIssueTemplates = (sql: Sql, records: Records) => ({
-	/** Keeps a template. Sent again with the same key or id, it changes nothing. */
-	save: (template: NewIssueTemplate, actor: Actor, key: string): void => {
-		records.once(key, () => {
-			if (any(sql, "SELECT 1 FROM issue_templates WHERE id = ?", template.id)) {
-				return template.id
-			}
-			if (full(sql)) {
-				throw tooMany()
-			}
-			const { id, name, ...fields } = template
-			sql.run(
-				"INSERT INTO issue_templates (id, name, fields, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-				id,
-				name,
-				JSON.stringify(fields),
-				actor.by,
-				actor.at,
-				actor.at,
-			)
-			records.created("template", id, { name }, actor, key)
-			return id
-		})
-	},
-	/** Removes a template: any member's, since the list is the workspace's. An undo brings it back. */
-	remove: (id: string, actor: Actor, key: string): void => {
-		records.once(key, () => {
-			records.edit("template", id, "archived", false, true, actor, key)
-			return id
-		})
-	},
-	/** Brings a removed template back, if the workspace has room for it. */
-	restore: (id: string, actor: Actor, key: string): void => {
-		records.once(key, () => {
-			records.edit("template", id, "archived", true, false, actor, key)
-			return id
-		})
-	},
+export const makeIssueTemplates = (sql: Sql, records: Records) => {
 	/** The templates not removed, oldest first. A row that can't be read is left out. */
-	of: (): ReadonlyArray<IssueTemplate> =>
+	const of = (): ReadonlyArray<IssueTemplate> =>
 		rows(
 			sql,
 			Row,
@@ -144,5 +107,54 @@ export const makeIssueTemplates = (sql: Sql, records: Records) => ({
 						},
 					]
 				: []
-		}),
-})
+		})
+	return {
+		/** Keeps a template. Sent again with the same key or id, it changes nothing. */
+		save: (template: NewIssueTemplate, actor: Actor, key: string): void => {
+			records.once(key, () => {
+				if (any(sql, "SELECT 1 FROM issue_templates WHERE id = ?", template.id)) {
+					return template.id
+				}
+				if (full(sql)) {
+					throw tooMany()
+				}
+				const { id, name, ...fields } = template
+				sql.run(
+					"INSERT INTO issue_templates (id, name, fields, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+					id,
+					name,
+					JSON.stringify(fields),
+					actor.by,
+					actor.at,
+					actor.at,
+				)
+				records.created("template", id, { name }, actor, key)
+				return id
+			})
+		},
+		/** Removes a template: any member's, since the list is the workspace's. An undo brings it back. */
+		remove: (id: string, actor: Actor, key: string): void => {
+			records.once(key, () => {
+				records.edit("template", id, "archived", false, true, actor, key)
+				return id
+			})
+		},
+		/** Brings a removed template back, if the workspace has room for it. */
+		restore: (id: string, actor: Actor, key: string): void => {
+			records.once(key, () => {
+				records.edit("template", id, "archived", true, false, actor, key)
+				return id
+			})
+		},
+		/** The live templates that a text names: its id, or its name whatever its case. */
+		named: (text: string): ReadonlyArray<IssueTemplate> => {
+			const wanted = text.trim().toLowerCase()
+			const live = of()
+			const byId = live.filter((template) => template.id === text.trim())
+			return byId.length > 0
+				? byId
+				: live.filter((template) => template.name.toLowerCase() === wanted)
+		},
+		of,
+	}
+}
