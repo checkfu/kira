@@ -1276,7 +1276,7 @@ const link = <M>(
 					...(options_.nodes !== null && options_.nodes >= NODES_MOST
 						? {
 								disabled: true,
-								title: `It comes to ${options_.nodes} steps with the ones Kira adds, and the agent service takes at most ${NODES_MOST}.`,
+								hint: `It comes to ${options_.nodes} steps with the ones Kira adds, and the agent service takes at most ${NODES_MOST}.`,
 							}
 						: {}),
 					entries: stepEntries(last),
@@ -1424,10 +1424,11 @@ const toolStepFields = <M>(
 											[
 												["", field.required ? "Pick one" : "Not set"] as const,
 												...(field.kind._tag === "Yes"
-													? ([["yes", "Yes"], ["no", "No"]] as const)
-													: field.kind.options.map(
-															(each) => [each, fieldWords(each)] as const,
-														)),
+													? ([
+															["yes", "Yes"],
+															["no", "No"],
+														] as const)
+													: field.kind.options.map((each) => [each, fieldWords(each)] as const)),
 											],
 											held,
 										),
@@ -1737,6 +1738,12 @@ const pathPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M,
 				})
 				.children(triggerPart(h, options_), listPart(h, options_)),
 		),
+		// the draft's live count of its nodes, said once it nears the most the agent service takes
+		options_.nodes !== null &&
+			options_.nodes >= NODES_MOST_NEAR &&
+			h.p
+				.attrs({ role: "status", ...sx(styles.note) })
+				.children(`${options_.nodes} of ${NODES_MOST}`),
 		// the open step's settings, over the page's end, the path still beside them
 		Sheet(h, {
 			key: "step-settings",
