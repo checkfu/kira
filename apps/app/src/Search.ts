@@ -86,6 +86,7 @@ import { NotLoaded } from "./NotLoaded.ts"
 import { commandsMatching } from "./PaletteCommands.ts"
 import { AskAutomationsOn, OnRecord } from "./AutomationsOnAsked.ts"
 import { AskNewIssue } from "./NewIssueAsked.ts"
+import { AskRelation } from "./RelationAsked.ts"
 import type { ActsHere, ShellCommand } from "./PaletteCommands.ts"
 import { AskPageAct } from "./PageActs.ts"
 import { SHOWN, standingOf } from "./CodeRows.ts"
@@ -775,8 +776,7 @@ const shellShown = (
 	query: string,
 	record: OnRecord | null,
 	here: ActsHere | null,
-): ReadonlyArray<ShellCommand> =>
-	step === "commands" ? commandsMatching(query, record !== null, here) : []
+): ReadonlyArray<ShellCommand> => (step === "commands" ? commandsMatching(query, record, here) : [])
 
 /** The record the page is of: the one its address holds, or the open issue once it is read. */
 const recordHere = (
@@ -996,6 +996,9 @@ const SearchShown = Html.component({
 				// the section's keys hear it, and do it as the key does
 				case "Act":
 					return away.run(Command.asNoop(AskPageAct.make({ act: command.does.act })))
+				// the issue's menu of ways to link opens
+				case "Relation":
+					return away.run(Command.asNoop(AskRelation.make({})))
 				// the page's New issue opens and takes the focus
 				case "NewIssue":
 					return away.run(Command.asNoop(AskNewIssue.make({})))

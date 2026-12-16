@@ -267,10 +267,36 @@ export const NONE = ":none"
 /** How many rows from the end the reader is when the list asks the app for more. */
 const MORE_WITHIN = 40
 
-/** The action a single key runs, if one claims it. */
-const actionFor = (actions: ReadonlyArray<ItemAction> | undefined, key: string) =>
-	key.length === 1
-		? actions?.find((a) => a.key !== undefined && a.key.toLowerCase() === key.toLowerCase())
+/** The key of an action's key or chord, in lower case: "mod+shift+u" is "u". */
+const letterOf = (key: string) => key.toLowerCase().split("+").pop() ?? ""
+
+/**
+ * The action a key runs, if one claims it: a single key (`e`) with no modifier, or a chord
+ * (`mod+shift+u`) with exactly the modifiers it names. Shift is read as pressed for a letter only
+ * when the chord names it, so a capital letter alone is not a chord.
+ */
+const actionFor = (
+	actions: ReadonlyArray<ItemAction> | undefined,
+	press: {
+		readonly key: string
+		readonly shift: boolean
+		readonly alt: boolean
+		readonly mod: boolean
+	},
+) =>
+	press.key.length === 1
+		? actions?.find((a) => {
+				if (a.key === undefined) {
+					return false
+				}
+				const parts = a.key.toLowerCase().split("+")
+				return (
+					letterOf(a.key) === press.key.toLowerCase() &&
+					parts.includes("mod") === press.mod &&
+					parts.includes("shift") === press.shift &&
+					parts.includes("alt") === press.alt
+				)
+			})
 		: undefined
 
 const effectiveFocus = (
@@ -2065,7 +2091,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 									)
 					}
 				}
-				const keyed = mod || alt || shift || onGroup ? undefined : actionFor(props.actions, key)
+				const keyed = onGroup ? undefined : actionFor(props.actions, { key, shift, alt, mod })
 				if (keyed !== undefined && entry._tag === "Row") {
 					return $.emit(
 						RecordListEvents.RequestedAction({
@@ -2407,7 +2433,14 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			...HANDLED,
 			...collectionKeys(shortcuts),
 			...(props.actions ?? []).flatMap((a) =>
-				a.key === undefined ? [] : [a.key.toLowerCase(), a.key.toUpperCase()],
+				a.key === undefined ? [] : [letterOf(a.key), letterOf(a.key).toUpperCase()],
+			),
+		])
+		// with ⌘ or Ctrl, only a letter the list answers is its own: the rest are the browser's
+		const modLetters = new Set([
+			...MOD_LETTERS,
+			...(props.actions ?? []).flatMap((a) =>
+				a.key?.toLowerCase().startsWith("mod+") === true ? [letterOf(a.key)] : [],
 			),
 		])
 		const listKeys = ({
@@ -2425,7 +2458,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			readonly meta: boolean
 			readonly editable: boolean
 		}) =>
-			!editable && handled.has(key) && !someoneElses({ key, ctrl, meta }, MOD_LETTERS)
+			!editable && handled.has(key) && !someoneElses({ key, ctrl, meta }, modLetters)
 				? RecordListMessage.PressedKey({ key, shift, alt, mod: ctrl || meta })
 				: undefined
 		const editingProperty =
@@ -2501,14 +2534,16 @@ export const RecordList = /* @__PURE__ */ Html.component({
 													},
 												]
 									}),
-						actions: (props.actions ?? []).map((a) => ({
-							key: a.id,
-							label: a.label,
-							tone: a.tone,
-							shortcut: a.key,
-							hint: a.hint,
-							onPress: RecordListMessage.ClickedAction({ action: a.id }),
-						})),
+						actions: (props.actions ?? [])
+							.filter((a) => a.keyOnly !== true)
+							.map((a) => ({
+								key: a.id,
+								label: a.label,
+								tone: a.tone,
+								shortcut: a.key,
+								hint: a.hint,
+								onPress: RecordListMessage.ClickedAction({ action: a.id }),
+							})),
 						// a bar without its fields has its actions alone: the menu is on the rows
 						...(props.menu === undefined || props.barFields === false || selection[0] === undefined
 							? {}
