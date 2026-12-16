@@ -7,6 +7,7 @@ import {
 	toMarkdown as textOf,
 } from "@kira/board/Body"
 import type { Body } from "@kira/board/Body"
+import { digestOf } from "@kira/board/TextDigest"
 import { assert, describe, it } from "vitest"
 import {
 	drawn,
@@ -154,6 +155,41 @@ describe("a doc's items and the editor's blocks", () => {
 			[[shown(body)[1]?.id, "deleted", "1"]],
 		)
 		assert.strictEqual(text, "One.\n\nThree.\n")
+	})
+
+	it("a removed block's delete names the words its reader saw, and the board holds it to them", () => {
+		const body = boardOf("One.\n\nTwo.\n\nThree.\n")
+		const held = heldOf(body)
+		const page = drawn(held.items)
+		const two = held.items[1]
+		const ops = opsFor(
+			held,
+			wanted(
+				page.blocks.filter((_, index) => index !== 1),
+				page.owners,
+				held,
+			),
+			ids("op"),
+		)
+		assert.strictEqual(ops.length, 1)
+		assert.isTrue(ops[0]?.strict === true)
+		assert.strictEqual(ops[0]?.seen, digestOf(two?.content ?? ""))
+		// the words are as the reader saw them: the delete goes through
+		assert.strictEqual(applyAll(body, ops).outcomes[0], "applied")
+		// someone changed them since the page read them: their words are not deleted unseen
+		const theirs = applyAll(body, [
+			{
+				id: "theirs",
+				item: two?.id ?? "",
+				action: "set",
+				slot: "content",
+				before: two?.content ?? "",
+				after: "Two, reworded.",
+			},
+		]).body
+		const refused = applyAll(theirs, ops)
+		assert.deepStrictEqual(refused.outcomes, ["Changed"])
+		assert.strictEqual(textOf(refused.body), "One.\n\nTwo, reworded.\n\nThree.\n")
 	})
 
 	it("a moved block moves its item and no other", () => {

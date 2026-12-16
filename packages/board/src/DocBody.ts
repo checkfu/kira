@@ -44,6 +44,7 @@ const OpRow = Schema.Struct({
 	kind: Schema.NullOr(Schema.String),
 	strict: Schema.Literals([0, 1]),
 	was: Schema.NullOr(Schema.String),
+	seen: Schema.NullOr(Schema.String),
 })
 
 /** The most ops one sitting holds: the next edit starts a new line of history. */
@@ -64,14 +65,15 @@ const logOf = (sql: Sql, doc: string): ReadonlyArray<Applied> =>
 	rows(
 		sql,
 		OpRow,
-		`SELECT id, item, action, slot, before, after, kind, strict, was
+		`SELECT id, item, action, slot, before, after, kind, strict, was, seen
 		FROM doc_ops WHERE doc = ? ORDER BY rowid`,
 		doc,
-	).map(({ was, kind, strict, ...op }) => ({
+	).map(({ was, kind, strict, seen, ...op }) => ({
 		op: {
 			...op,
 			...(kind === null ? {} : { kind }),
 			...(strict === 1 ? { strict: true } : {}),
+			...(seen === null ? {} : { seen }),
 		},
 		was,
 	}))
@@ -102,8 +104,8 @@ const write = (sql: Sql, doc: string, before: Body, after: Body, seq: number) =>
 	}
 	for (const { op, was } of after.log.slice(before.log.length)) {
 		sql.run(
-			`INSERT INTO doc_ops (doc, id, item, action, slot, before, after, kind, strict, was, seq)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO doc_ops (doc, id, item, action, slot, before, after, kind, strict, was, seen, seq)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			doc,
 			op.id,
 			op.item,
@@ -114,6 +116,7 @@ const write = (sql: Sql, doc: string, before: Body, after: Body, seq: number) =>
 			op.kind ?? null,
 			op.strict === true ? 1 : 0,
 			was,
+			op.seen ?? null,
 			seq,
 		)
 	}
