@@ -14,7 +14,7 @@ import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { containing, prefixHere } from "./Issues.ts"
-import { Id, Kind, ownWork, Title } from "./Values.ts"
+import { Id, Kind, ownWork, Title, personFor } from "./Values.ts"
 import { compared, countsOf } from "./VersionDiff.ts"
 import type { Actor } from "./Values.ts"
 
@@ -663,7 +663,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			doc,
 			digest,
 			text,
-			actor.for ?? actor.by,
+			personFor(actor),
 			actor.at,
 		)
 		return digest
@@ -837,7 +837,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 						text,
 						look?.icon ?? null,
 						look?.cover ?? null,
-						actor.for ?? actor.by,
+						personFor(actor),
 						actor.at,
 						actor.at,
 					)

@@ -8,6 +8,7 @@ import type { Connection } from "./Connections.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
+import { personFor } from "./Values.ts"
 
 // A bot asking its person for a secret: the key to a service it needs, which only the person can
 // give. The ask is words (what it is called, where it would be sent, how, and why the bot wants
@@ -97,7 +98,7 @@ export const makeSecretAsks = (
 	/** An ask of this person's, open; or why not. */
 	const ownOpen = (id: string, actor: Actor) => {
 		const found = open(id)
-		if (found === undefined || found.person !== emailOf(actor.for ?? actor.by)) {
+		if (found === undefined || found.person !== emailOf(personFor(actor))) {
 			throw refusal("NotFound", "There's no such open request for a secret.")
 		}
 		if (actor.kind !== "person") {
@@ -206,7 +207,7 @@ export const makeSecretAsks = (
 				sql,
 				Row,
 				`${SELECT} WHERE person = ? AND bot = ? AND ended_at IS NULL ORDER BY asked_at, id`,
-				emailOf(actor.for ?? actor.by),
+				emailOf(personFor(actor)),
 				bot,
 			).map(shown),
 

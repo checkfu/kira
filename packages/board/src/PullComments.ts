@@ -12,6 +12,7 @@ import type { KnownNote } from "./SentWith.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
+import { personFor } from "./Values.ts"
 
 // What people and bots write on a pull request at the code host, and how it comes back to the
 // session whose branch it is. All of it is from outside: its writer is whoever the code host let
@@ -469,7 +470,7 @@ export const makePullComments = (
 		 */
 		claim: (session: string, ids: ReadonlyArray<string>, actor: Actor): PullBatch | undefined =>
 			sql.atomically(() => {
-				if (board.sessionOf(session)?.owner !== (actor.for ?? actor.by)) {
+				if (board.sessionOf(session)?.owner !== personFor(actor)) {
 					throw refusal("NotFound")
 				}
 				const asked = new Set(ids)

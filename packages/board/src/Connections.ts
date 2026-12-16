@@ -6,7 +6,7 @@ import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
-import { Id } from "./Values.ts"
+import { Id, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 // A connection is one outside server an agent was given, with its tools. The credential lives in
@@ -135,7 +135,7 @@ const digestOfFound = (found: ReadonlyArray<FoundTool>) =>
  * again or disconnect it, and grant a standing approval on it.
  */
 export const yoursAlone = (sql: Sql, ownAccount: unknown, actor: Actor) => {
-	if (typeof ownAccount === "string" && (actor.for ?? actor.by) !== ownAccount) {
+	if (typeof ownAccount === "string" && personFor(actor) !== ownAccount) {
 		// whose it is, by the name they go by here
 		const name =
 			rows(
@@ -281,7 +281,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 		if (owner === WORKSPACE) {
 			return
 		}
-		if (!any(sql, "SELECT 1 FROM bots WHERE id = ? AND owner = ?", owner, actor.for ?? actor.by)) {
+		if (!any(sql, "SELECT 1 FROM bots WHERE id = ? AND owner = ?", owner, personFor(actor))) {
 			throw refusal("NotFound", "Give a connection to one of your own agents.")
 		}
 	}
@@ -319,7 +319,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 						if (
 							connection.ownAccount !== undefined &&
 							connection.ownAccount !== null &&
-							connection.ownAccount !== (actor.for ?? actor.by)
+							connection.ownAccount !== personFor(actor)
 						) {
 							throw refusal("NotYourAccount", "Only you can say an account is your own.")
 						}

@@ -14,7 +14,6 @@ import { emailOf, personOnly } from "./People.ts"
 import { NO_HOST, pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
 import { vaultsOf } from "./Projects.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
-import { dayOf as utcDayOf } from "./Sessions.ts"
 import { namedIssue, OPEN } from "./Issues.ts"
 import type { Status } from "./Issues.ts"
 import type { Actor } from "./Values.ts"
@@ -49,6 +48,7 @@ import { makeDoorFinders } from "./DoorFinders.ts"
 import { makeDoorRun } from "./DoorRun.ts"
 import { makeDoorTables } from "./DoorTables.ts"
 import { makeDoorRead, projectSummaryOf } from "./DoorRead.ts"
+import { dayOf as utcDayOf, personFor } from "./Values.ts"
 export * from "./DoorSchemas.ts"
 
 /** How many docs a search lists. */
@@ -740,7 +740,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		},
 
 		whoami: (call: DoorCall) => {
-			const person = call.actor.for ?? call.actor.by
+			const person = personFor(call.actor)
 			// a shared bot's notes are its person's: in a teammate's chat it brings none of them
 			const kept = board.hosted.teammate(call.actor.by, person) ? null : keptFor(call)
 			return {
@@ -1095,7 +1095,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 							// as its person's
 							if (
 								PERSONS_ONLY.has(given.command) &&
-								board.hosted.teammate(call.actor.by, call.actor.for ?? call.actor.by)
+								board.hosted.teammate(call.actor.by, personFor(call.actor))
 							) {
 								throw refusal(
 									"NotYours",

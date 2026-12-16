@@ -5,6 +5,7 @@ import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
+import { personFor } from "./Values.ts"
 
 // A pin keeps a message in view in its channel. Anyone in the channel pins and unpins; each is a line
 // of history, undone like any change. A pin is one record for a message: taking it off archives it,
@@ -115,7 +116,7 @@ export const makePins = (
 				if (said === undefined || said.homeType !== "channel") {
 					throw refusal("NotFound", "There's no such message in a channel.")
 				}
-				channels.readableBy(said.home, actor.for ?? actor.by)
+				channels.readableBy(said.home, personFor(actor))
 				const id = pinIdOf(message)
 				const had = rowOf(id)
 				if (!on) {

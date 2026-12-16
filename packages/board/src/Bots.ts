@@ -4,7 +4,7 @@ import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
-import { Email } from "./Values.ts"
+import { Email, dayOf } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /** An external bot's id, made when its person allows it on the consent page. */
@@ -157,9 +157,6 @@ export const MAY_ACT_NOW = (of?: string): string => {
 	const column = of === undefined ? "" : `${of}.`
 	return `${column}connected = 1 AND ${column}paused = 0`
 }
-
-/** The UTC day a moment falls on: a bot's session is one such day. */
-const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10)
 
 export const makeBots = (
 	sql: Sql,

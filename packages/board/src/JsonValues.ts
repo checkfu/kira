@@ -12,3 +12,6 @@ export const isList = (value: Schema.Json | undefined): value is ReadonlyArray<S
 export const isRecord = (
 	value: Schema.Json | undefined,
 ): value is { readonly [key: string]: Schema.Json } => Predicate.isObject(value)
+
+/** A JSON value as a record: the value itself when it is one, and an empty record when not. */
+export const recordOf = (value: Schema.Json | undefined) => (isRecord(value) ? value : {})

@@ -10,6 +10,7 @@ import { refusal } from "./Refused.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
+import { personFor } from "./Values.ts"
 
 // What a bot that lives in Kira suggests to its person, as a card in their conversation: a task it
 // would do on its own, or an issue it would take. A suggestion changes nothing, and nothing of it
@@ -146,7 +147,7 @@ export const makeBotSuggestions = (
 	}
 	const owns = (bot: string, actor: Actor): string => {
 		const found = hosted.get(bot)
-		const person = emailOf(actor.for ?? actor.by)
+		const person = emailOf(personFor(actor))
 		if (found === undefined || found.owner !== person) {
 			throw refusal("NotFound")
 		}

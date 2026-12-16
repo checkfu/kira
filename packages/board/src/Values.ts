@@ -90,6 +90,15 @@ export const person = (email: string, at: number, door: Actor["door"] = "screen"
 	at,
 })
 
+/** The day a moment falls on, in UTC. */
+export const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10)
+
+/** The person an actor acts for: the one it stands in for, or itself when it is a person. */
+export const personFor = (actor: {
+	readonly by: string
+	readonly for?: string | null | undefined
+}): string => actor.for ?? actor.by
+
 /** The automation run a change was made in, as a line names it: the automation's title, and the run's number. */
 export const ViaRun = Schema.Struct({
 	id: Schema.String,

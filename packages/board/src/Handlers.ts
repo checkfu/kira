@@ -33,6 +33,7 @@ import type { Refused } from "./Refused.ts"
 import type { Message } from "./Messages.ts"
 import type { Actor } from "./Values.ts"
 import { NO_HOST } from "./CodeSessions.ts"
+import { personFor } from "./Values.ts"
 
 /**
  * The headers that say who is calling. Only the server may set them, and a
@@ -306,14 +307,14 @@ export const handlers = (
 		Bots: (_) =>
 			acting((actor) =>
 				board.bots
-					.of(actor.for ?? actor.by)
+					.of(personFor(actor))
 					.map((bot) => ({ ...bot, memory: board.docs.memory(bot.id)?.id ?? null })),
 			),
 		BotNames: (_) => acting(() => board.bots.names()),
 		BotDisconnect: ({ id }) => acting((actor) => board.disconnectBot(id, actor)),
 		Pulse: (_) => acting(() => board.pulse()),
-		HostedBots: (_) => acting((actor) => board.hosted.of(actor.for ?? actor.by)),
-		HostedBotsShared: (_) => acting((actor) => board.hosted.sharedWith(actor.for ?? actor.by)),
+		HostedBots: (_) => acting((actor) => board.hosted.of(personFor(actor))),
+		HostedBotsShared: (_) => acting((actor) => board.hosted.sharedWith(personFor(actor))),
 		// a bot is refused as a bot first; a person, where there is no host to make it on
 		HostedBotMake: ({ bot }, { headers }) =>
 			acting((actor) => {
@@ -347,12 +348,12 @@ export const handlers = (
 				board.hosted.own(id, actor)
 				return board.disconnectBot(id, actor)
 			}),
-		HostedBotsRetired: (_) => acting((actor) => board.hosted.retired(actor.for ?? actor.by)),
+		HostedBotsRetired: (_) => acting((actor) => board.hosted.retired(personFor(actor))),
 		HostedBotRestore: ({ id }) => acting((actor) => board.restoreBot(id, actor)),
 		HostedBotDelete: ({ id }) => acting((actor) => board.deleteBot(id, actor)),
 		HostedBotRetry: ({ id }) => acting((actor) => board.hosted.retry(id, actor)),
-		BotChatsMine: (_) => acting((actor) => board.hosted.chatsOf(actor.for ?? actor.by)),
-		BotChats: ({ bot }) => acting((actor) => board.hosted.chats(bot, actor.for ?? actor.by)),
+		BotChatsMine: (_) => acting((actor) => board.hosted.chatsOf(personFor(actor))),
+		BotChats: ({ bot }) => acting((actor) => board.hosted.chats(bot, personFor(actor))),
 		BotChatGet: ({ id }) => acting((actor) => board.hosted.readChat(id, actor)),
 		BotChatCosts: ({ id }) =>
 			acting((actor) => {
@@ -362,7 +363,7 @@ export const handlers = (
 		BotSpend: ({ bot }) =>
 			acting((actor) => {
 				const { owner, shared } = found(board.hosted.get(bot))
-				const own = owner === emailOf(actor.for ?? actor.by)
+				const own = owner === emailOf(personFor(actor))
 				if (!own && !shared) {
 					throw refusal("NotFound")
 				}
@@ -393,7 +394,7 @@ export const handlers = (
 				}
 				return board.hosted.startChat(chat, actor)
 			}),
-		BotTasks: ({ bot }) => acting((actor) => board.tasks.of(bot, actor.for ?? actor.by)),
+		BotTasks: ({ bot }) => acting((actor) => board.tasks.of(bot, personFor(actor))),
 		BotTaskAdd: ({ task }) => acting((actor) => board.tasks.add(task, actor)),
 		BotTaskEdit: ({ id, edit }) => acting((actor) => board.tasks.edit(id, edit, actor)),
 		BotTaskRun: ({ id }) =>
@@ -406,7 +407,7 @@ export const handlers = (
 		BotTaskRuns: ({ id }) => acting((actor) => board.tasks.history(id, actor)),
 		BotNotes: ({ bot }) =>
 			acting((actor) => {
-				const person = actor.for ?? actor.by
+				const person = personFor(actor)
 				const notes = board.botNotes.list(bot, person)
 				// its old memory doc held words that are in no note: too long to be one, or not moved yet
 				const unmoved =
@@ -416,7 +417,7 @@ export const handlers = (
 				return { notes, unmoved }
 			}),
 		BotNoteGet: ({ bot, path }) =>
-			acting((actor) => board.botNotes.get(bot, actor.for ?? actor.by, path) ?? null),
+			acting((actor) => board.botNotes.get(bot, personFor(actor), path) ?? null),
 		BotNoteHistory: ({ bot, path }) => acting((actor) => board.botNotes.history(bot, path, actor)),
 		BotNoteSave: ({ bot, path, text, base }) =>
 			acting((actor) => board.botNotes.save(bot, path, text, base, actor)),
@@ -430,11 +431,10 @@ export const handlers = (
 		BotCheckIn: ({ bot }) => acting((actor) => board.botSuggestions.checkIn(bot, actor)),
 		BotCheckInSet: ({ bot, on, timezone }) =>
 			acting((actor) => board.botSuggestions.setCheckIn(bot, on, timezone, actor)),
-		SkillList: ({ archived }) =>
-			acting((actor) => board.skills.list(archived, actor.for ?? actor.by)),
+		SkillList: ({ archived }) => acting((actor) => board.skills.list(archived, personFor(actor))),
 		SkillGet: ({ id }) =>
 			acting((actor) => {
-				const skill = board.skills.seenBy(id, actor.for ?? actor.by)
+				const skill = board.skills.seenBy(id, personFor(actor))
 				if (skill === undefined) {
 					throw refusal("NotFound")
 				}
@@ -458,7 +458,7 @@ export const handlers = (
 		BotTemplates: (_) =>
 			acting((actor) => {
 				const names = new Map(board.people.list().map((each) => [each.email, each.name]))
-				return board.hosted.templates(actor.for ?? actor.by).map((template) => ({
+				return board.hosted.templates(personFor(actor)).map((template) => ({
 					...template,
 					byName: names.get(template.by) ?? template.by,
 					tasks: board
@@ -469,7 +469,7 @@ export const handlers = (
 						.watches.map(({ prompt, phrase }) => ({ prompt, phrase })),
 				}))
 			}),
-		BotWatches: ({ bot }) => acting((actor) => board.watches.of(bot, actor.for ?? actor.by)),
+		BotWatches: ({ bot }) => acting((actor) => board.watches.of(bot, personFor(actor))),
 		BotWatchAdd: ({ watch }) => acting((actor) => board.watches.add(watch, actor)),
 		BotWatchAddress: ({ id }) =>
 			Effect.flatMap(newHookSecret, ({ secret, digest }) =>
@@ -485,7 +485,7 @@ export const handlers = (
 		BotChatEdit: ({ id, field, was, to, key }) =>
 			acting((actor) => board.editChat(id, field, was, to, actor, key)),
 		BotChatSeen: ({ id, at }) => acting((actor) => board.hosted.seen(id, at, actor)),
-		BotsMuted: (_) => acting((actor) => board.hosted.muted(actor.for ?? actor.by)),
+		BotsMuted: (_) => acting((actor) => board.hosted.muted(personFor(actor))),
 		BotMute: ({ id, on }) => acting((actor) => board.hosted.mute(id, on, actor)),
 		BotChatRetry: ({ id }) => acting((actor) => board.hosted.retryChat(id, actor)),
 
@@ -614,8 +614,7 @@ export const handlers = (
 		DesignPaste: ({ id, home, html, key }) =>
 			acting((actor) => board.designs.paste(id, home, html, actor, key)),
 		DesignVersions: ({ id }) => acting(() => board.designs.history(id)),
-		DesignAgentEdits: ({ id }) =>
-			acting((actor) => board.designs.agentEdits(id, actor.for ?? actor.by)),
+		DesignAgentEdits: ({ id }) => acting((actor) => board.designs.agentEdits(id, personFor(actor))),
 		DesignAgentEditsSeen: ({ id, at }) =>
 			acting((actor) => board.designs.agentEditsSeen(id, at, actor)),
 		DesignRestore: ({ id, mark, key }) =>
@@ -649,7 +648,7 @@ export const handlers = (
 		CodeList: ({ filter, after, take }) =>
 			acting((actor) => {
 				const page = board.code.list(
-					filter.everyone === true ? null : (actor.for ?? actor.by),
+					filter.everyone === true ? null : personFor(actor),
 					filter,
 					{ take, ...(after === undefined ? {} : { after }) },
 					actor.at,
@@ -833,8 +832,8 @@ export const handlers = (
 			}),
 		ProjectChannels: ({ project }) =>
 			acting((actor) => board.channels.of(project, board.readerOf(actor))),
-		Stars: (_) => acting((actor) => board.stars.of(actor.for ?? actor.by)),
-		Views: (_) => acting((actor) => board.views.of(actor.for ?? actor.by)),
+		Stars: (_) => acting((actor) => board.stars.of(personFor(actor))),
+		Views: (_) => acting((actor) => board.views.of(personFor(actor))),
 		ViewSave: ({ view }) => acting((actor) => board.views.save(view, actor)),
 		ViewRename: ({ id, name }) => acting((actor) => board.views.rename(id, name, actor)),
 		ViewDelete: ({ id }) => acting((actor) => board.views.remove(id, actor)),
@@ -1013,7 +1012,7 @@ export const handlers = (
 		ErrorEdit: ({ id, field, was, to, key }) =>
 			acting((actor) => board.errors.edit(id, field, was, to, actor, key)),
 		ErrorLink: ({ id, issue }) => acting((actor) => board.errors.link(id, issue, actor)),
-		RowsOpen: (_) => acting((actor) => board.tables.openFor(actor.for ?? actor.by)),
+		RowsOpen: (_) => acting((actor) => board.tables.openFor(personFor(actor))),
 		TableList: ({ project, archived, inDocs }) =>
 			acting(() => board.tables.list(project, archived === true, inDocs === true)),
 		TableGet: ({ id }) =>
@@ -1077,17 +1076,17 @@ export const handlers = (
 			),
 		MachineRename: ({ id, name }) => acting((actor) => board.machines.rename(id, name, actor)),
 		MachineRevoke: ({ id }) => acting((actor) => board.machines.revoke(id, actor)),
-		NotificationsGet: (_) => acting((actor) => board.notices.settings(actor.for ?? actor.by)),
+		NotificationsGet: (_) => acting((actor) => board.notices.settings(personFor(actor))),
 		NotificationsSet: (settings) => acting((actor) => board.notices.setSettings(settings, actor)),
 		InboxRead: (_) =>
-			acting((actor) => board.notices.inbox(actor.for ?? actor.by, board.readerOf(actor))),
+			acting((actor) => board.notices.inbox(personFor(actor), board.readerOf(actor))),
 		AutomationNoticeMark: ({ id, state }) =>
 			acting((actor) => board.notices.markFromAutomation(id, state, actor)),
 		NoticeMark: ({ id, state }) => acting((actor) => board.notices.mark(id, state, actor)),
 		Following: ({ type, id }) =>
 			acting((actor) => {
 				inReach(type, id, actor)
-				return board.notices.following(actor.for ?? actor.by, type, id)
+				return board.notices.following(personFor(actor), type, id)
 			}),
 		ThreadSeen: ({ type, id }) =>
 			acting((actor) => {
