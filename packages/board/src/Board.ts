@@ -41,7 +41,6 @@ import { makeHostHook } from "./HostHook.ts"
 import { makeSkills, skillType } from "./Skills.ts"
 import { hostedBotType, makeHostedBots } from "./HostedBots.ts"
 import type { BotChat, BotChatField, HostedBot } from "./HostedBots.ts"
-import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
 import { makeBuiltInRules } from "./BuiltInRules.ts"
 import { makeHookEvents } from "./HookEvents.ts"
 import { makePullRequests } from "./PullRequests.ts"
@@ -774,17 +773,6 @@ export const makeBoard = (
 	/** Who wrote a message or started something, as the app names them. */
 	const nameOf = (author: string): string =>
 		people.everyone(0).find((each) => each.email === author)?.name || author
-	/** What a session started from an issue is told of it; see CodeIssue.ts. */
-	const issueBrief = (issue: Issue, startedBy: string) =>
-		issueBriefOf({
-			issue,
-			key: `${prefix()}-${issue.number}`,
-			thread: messages.thread("issue", issue.id).filter((message) => !message.archived),
-			startedBy,
-			nameOf,
-			outsideFields: records.outside("issue", issue.id),
-			outsideAmong: (ids) => records.outsideAmong("message", ids),
-		})
 	/** Who starts a session asked for in a message: marked outside where the message's words are. */
 	const asking = (actor: Actor, askedIn: string | null): Actor =>
 		askedIn !== null && records.outsideAmong("message", [askedIn]).has(askedIn)
@@ -824,30 +812,8 @@ export const makeBoard = (
 		askedIn: string | null = null,
 	): CodeSession =>
 		sql.atomically(() => {
-			if (
-				session.issue === undefined ||
-				session.issue === null ||
-				code.get(session.id) !== undefined
-			) {
-				return code.start(session, asking(actor, askedIn), key, askedIn)
-			}
-			const { issue, project } = standingIssue(session.issue, session.project)
-			const brief = issueBrief(issue, nameOf(personFor(actor)))
-			const asked = (session.prompt ?? "").trim()
-			const made = code.start(
-				{
-					...session,
-					project,
-					prompt: asked === "" ? brief.text : `${brief.text}\n\n${asked}`,
-				},
-				brief.outside ? { ...actor, outside: true } : asking(actor, askedIn),
-				key,
-				askedIn,
-			)
-			if (NOT_STARTED.includes(issue.status)) {
-				issues.edit(issue.id, "status", issue.status, "in_progress", actor, `${key}:issue`)
-			}
-			return made
+			// an issue id of before is kept on the session, and nothing is built from it
+			return code.start(session, asking(actor, askedIn), key, askedIn)
 		})
 	/**
 	 * Starts a session on the agents' host. One started from an issue works on a
@@ -863,25 +829,8 @@ export const makeBoard = (
 		askedIn: string | null = null,
 	): CodeSession =>
 		sql.atomically(() => {
-			if (
-				session.issue === undefined ||
-				session.issue === null ||
-				code.get(session.id) !== undefined
-			) {
-				return code.host(session, asking(actor, askedIn), key, askedIn)
-			}
-			const { issue, project } = standingIssue(session.issue, session.project)
-			const brief = issueBrief(issue, nameOf(personFor(actor)))
-			const made = code.host(
-				{ ...session, project },
-				brief.outside ? { ...actor, outside: true } : asking(actor, askedIn),
-				key,
-				askedIn,
-			)
-			if (NOT_STARTED.includes(issue.status)) {
-				issues.edit(issue.id, "status", issue.status, "in_progress", actor, `${key}:issue`)
-			}
-			return made
+			// an issue id of before is kept on the session, and nothing is built from it
+			return code.host(session, asking(actor, askedIn), key, askedIn)
 		})
 	/**
 	 * Makes a session from a turn of another (see CodeSessions.ts). What the first was told from
@@ -924,6 +873,10 @@ export const makeBoard = (
 	const delegated = (issue: Issue, bot: string, actor: Actor, key: string): void => {
 		if (actor.kind !== "person" || !livesHere(bot) || sessionsOn(issue.id).length > 0) {
 			return
+		}
+		// the delegation moves the issue on, as its starter's own change
+		if (issue.status === "triage" || issue.status === "backlog" || issue.status === "todo") {
+			issues.edit(issue.id, "status", issue.status, "in_progress", actor, `${key}:issue`)
 		}
 		const told = hosted.get(bot)
 		const name = told?.name ?? "The bot"
@@ -1349,11 +1302,6 @@ export const makeBoard = (
 					codeWaiting.noGoAhead(id, ask)
 					return code.planTurnedDown(id, at)
 				}),
-			/** What a session on this issue is told of it, as the board stands now; see CodeIssue.ts. */
-			issueBrief: (issue: string, startedBy: string) => {
-				const found = issues.get(issue)
-				return found === undefined ? undefined : issueBrief(found, nameOf(startedBy))
-			},
 		},
 		messages,
 		channels,

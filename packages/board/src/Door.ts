@@ -324,9 +324,6 @@ export const makeDoor = (board: Board, hosted = false) => {
 					: issue === undefined || issue.project === null
 						? undefined
 						: board.projects.get(issue.project)
-			// what the session would be told of its issue may carry words from outside: then a person says yes
-			const issueOutside =
-				issue !== undefined && board.code.issueBrief(issue.id, actor.for)?.outside === true
 			if (given.askedIn !== undefined) {
 				// the board's own check, not the agent's word: a standing message that names this agent
 				const asking = board.messages.get(given.askedIn)
@@ -344,7 +341,6 @@ export const makeDoor = (board: Board, hosted = false) => {
 				board.bots.get(actor.by)?.trusted === true &&
 				actor.untrusted !== true &&
 				actor.outside !== true &&
-				!issueOutside &&
 				started < CODE_STARTS
 			) {
 				return
@@ -384,11 +380,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 								]
 							: [`Machine: ${machine.name}`, `Tool: ${tool ?? ""}`, `Folder: the machine's own`]),
 						...(project === undefined ? [] : [`Project: ${project.title}`]),
-						...(issue === undefined
-							? []
-							: [
-									`Issue: ${keyOf(issue.number)} ${issue.title}${issueOutside ? " (its words include some from outside)" : ""}`,
-								]),
+						...(issue === undefined ? [] : [`Issue: ${keyOf(issue.number)} ${issue.title}`]),
 						"",
 						given.prompt,
 					].join("\n"),

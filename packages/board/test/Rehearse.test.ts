@@ -109,18 +109,13 @@ describe("a deploy rehearsed against a backup", () => {
 			// and the inbox that was read held the notice of a task that stopped by itself
 			const copy = makeBoard(memory())
 			copy.restore(made.backup())
-			// and of an issue's session that did not start, in its own words
+			// the notice of an issue's session that did not start is of a cause the inbox no
+			// longer keeps: its row restores, and its entry does not list
 			assert.deepStrictEqual(
 				copy.notices
 					.inbox(ADA)
-					.entries.map((entry) => `${entry.subjectType} ${entry.path} ${entry.reason}`)
-					.toSorted((a, b) => a.localeCompare(b)),
-				[`bot /bots/yours/${MAX} bot_said`, "issue null status"],
-			)
-			assert.isTrue(
-				copy.notices
-					.inbox(ADA)
-					.entries.some((entry) => (entry.excerpt ?? "").startsWith("No session started for Max")),
+					.entries.map((entry) => `${entry.subjectType} ${entry.path} ${entry.reason}`),
+				[`bot /bots/yours/${MAX} bot_said`],
 			)
 			// each record was read by itself, beside the lists
 			assert.isAbove(reads, 60)
