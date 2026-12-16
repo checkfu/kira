@@ -60,7 +60,7 @@ const started = (stage: string, standin: boolean) =>
 			yield* service.all.pipe(
 				Stream.decodeText(),
 				Stream.runForEach((text) =>
-					Ref.updateAndGet(said, (before) => (before + text).slice(-4_000)).pipe(
+					Ref.updateAndGet(said, (before) => (before + text).slice(-4000)).pipe(
 						Effect.flatMap((all) =>
 							all.includes("agent-service stand-in on")
 								? Deferred.succeed(up, undefined)
