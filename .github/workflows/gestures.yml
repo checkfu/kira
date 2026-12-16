@@ -1,0 +1,49 @@
+name: gestures
+
+# The gesture contract replayed by a real pointer in a real browser, on a stage started on the
+# runner: what a press, a click or a drag does, on the whiteboard and on the design. It runs when a
+# change could move what a pointer lands on, and fails on any failure the suite does not list in
+# test/gestures/known.ts.
+on:
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - "apps/app/src/ui/uicontext/components/canvas/**"
+      - "apps/app/src/whiteboard/**"
+      - "apps/app/src/design/**"
+      - "apps/app/test/gestures/**"
+      - "tools/gestures.ts"
+
+concurrency:
+  group: gestures-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gestures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: |
+          if ! bun run gestures 2>&1 | tee gestures.log; then
+            echo "::error::$(tail -n 30 gestures.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          fi
+        shell: bash
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: gestures
+          path: .look/gestures
+          include-hidden-files: true
+          if-no-files-found: ignore
