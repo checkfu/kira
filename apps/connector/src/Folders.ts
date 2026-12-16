@@ -2,8 +2,10 @@ import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Schema from "effect/Schema"
-import { dirname, join } from "node:path"
+import { paths } from "./Paths.ts"
 import { keptPath } from "./SignIn.ts"
+
+const { dirname, join } = paths
 
 /**
  * The folders this machine keeps for projects: a project's sessions start

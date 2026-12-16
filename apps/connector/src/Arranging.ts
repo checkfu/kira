@@ -12,12 +12,14 @@ import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Semaphore from "effect/Semaphore"
 import { homedir } from "node:os"
-import { delimiter, join, resolve } from "node:path"
+import { PATH_DELIMITER, paths } from "./Paths.ts"
 import { dropFolder, folderOf, keepFolder, keptFolders } from "./Folders.ts"
 import type { FoldersError } from "./Folders.ts"
 import { keepModel, keptModels, readModels } from "./Models.ts"
 import { git } from "./Places.ts"
 import type { Git } from "./Places.ts"
+
+const { join, resolve } = paths
 
 /**
  * This machine's setup, read and changed from Kira by its owner: the folder each project's sessions
@@ -89,10 +91,12 @@ export const makeArranging = (options: ArrangingOptions) =>
 
 		const isInstalled = (program: string) =>
 			Effect.map(
-				Effect.forEach((options.path ?? process.env["PATH"] ?? "").split(delimiter), (folder) =>
-					folder === ""
-						? Effect.succeed(false)
-						: Effect.orElseSucceed(files.exists(join(folder, program)), () => false),
+				Effect.forEach(
+					(options.path ?? process.env["PATH"] ?? "").split(PATH_DELIMITER),
+					(folder) =>
+						folder === ""
+							? Effect.succeed(false)
+							: Effect.orElseSucceed(files.exists(join(folder, program)), () => false),
 				),
 				(found) => found.includes(true),
 			)

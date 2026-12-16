@@ -15,7 +15,7 @@ import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import * as Result from "effect/Result"
 import type { WebSocketConstructor } from "effect/socket/Socket"
 import * as Terminal from "effect/Terminal"
-import { resolve } from "node:path"
+import { paths } from "./Paths.ts"
 import { isAgreed, isArchiveAgreed, keepAgreed } from "./Agreed.ts"
 import { allowing } from "./Allowing.ts"
 import { makeArchiveScripts } from "./ArchiveScripts.ts"
@@ -34,6 +34,8 @@ import { makePictures, picturesPath } from "./Pictures.ts"
 import { makePlaces } from "./Places.ts"
 import { keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
+
+const { resolve } = paths
 
 /**
  * The Kira connector: the small program a person runs on a computer to let
