@@ -425,6 +425,8 @@ describe("a project's page", () => {
 					),
 				)
 				.toExist()
+			// SEEN at 390 by the tester: no label said what the block was
+			yield* page.expect(HtmlLocator.role("heading", { name: "Settings" })).toExist()
 			// SEEN at 390: these rows and notes pushed the issues and the progress below the first screen.
 			// They are a box of their own, which a narrow page puts after everything else; the project's
 			// own properties are not in it

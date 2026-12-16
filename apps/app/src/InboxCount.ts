@@ -68,6 +68,7 @@ export const InboxCount = Html.component({
 					Option.getOrElse(AsyncResult.value(read), () => []),
 				),
 				Option.getOrUndefined(AsyncResult.value(h.queries.chats)),
+				Option.getOrUndefined(AsyncResult.value(h.queries.groups))?.groups,
 			)
 		const unread =
 			h.props.which === "approvals"
