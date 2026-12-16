@@ -125,6 +125,8 @@ const NOT_MOVES = {
 	toolsTold:
 		"what a conversation was told of its bot's tools: where the chat stands is not changed",
 	nudge: "what the bot's agent should hold moved: nothing of a chat",
+	doorSeen: "a read: the door address any request through the door last said",
+	seenDoor: "the workspace's door address, kept in its settings: nothing of a bot or a chat",
 } as const
 type Unplaced = Exclude<keyof Board["hosted"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>
 const EVERY_METHOD: [Unplaced] extends [never] ? true : Unplaced = true

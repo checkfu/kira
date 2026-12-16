@@ -465,7 +465,6 @@ const ROWS = {
 	AutomationNoticeMark: { none: "the caller's own notices" },
 	FollowSet: { ask: (api, as) => api.FollowSet({ type: "channel", id: "dm1", on: true }, as) },
 	CodeEdit: { none: "sessions" },
-	CodeReviewAsk: { none: "starts a session on another's changes" },
 	CodeCommentAdd: { none: "writes a comment on a session's lines" },
 	CodeCommentEdit: { none: "changes or deletes a comment on a session's lines" },
 	CodeViewed: { none: "a person's own mark on a session's file" },
