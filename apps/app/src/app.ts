@@ -29,6 +29,7 @@ import {
 	CodeAfter,
 	CodeChangesPage,
 	CodeFromMessage,
+	CodeNewPage,
 	CodeHome,
 	CodeMachinesPage,
 	CodeSessionPage,
@@ -280,6 +281,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Code: "code",
 	CodeInProject: "code",
 	CodeFromMessage: "code",
+	CodeNew: "code",
 	CodeAfter: "code",
 	CodeSession: "code",
 	CodeChanges: "code",
@@ -451,6 +453,8 @@ export const app = createApp({
 					key: "code",
 					props: { project: null, from: null },
 				})
+			case "CodeNew":
+				return CodeNewPage(h, { fallback: arriving(h), key: "code-new", props: {} })
 			case "CodeFromMessage":
 				return CodeFromMessage(h, {
 					fallback: arriving(h),
