@@ -3481,6 +3481,32 @@ describe("How a hosted session's work lands", () => {
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Open it yourself on acme/web" }))
 				.toHaveAttribute("href", "https://github.com/acme/web/compare/kira/code_one?expand=1")
+			// the next step has a place of its own, so that on a phone the title keeps its line: End
+			// session stays with the title, and the panels' buttons are their own row
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("group", { name: "Next step" }),
+						HtmlLocator.role("button", { name: "Open a pull request" }),
+					),
+				)
+				.toExist()
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("group", { name: "Next step" }),
+						HtmlLocator.role("button", { name: "End session" }),
+					),
+				)
+				.toBeAbsent()
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("group", { name: "Panels" }),
+						HtmlLocator.role("button", { name: /^Changes/u }),
+					),
+				)
+				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Open a pull request" }))
 			assert.deepStrictEqual(
 				posted.map((each) => each.id),

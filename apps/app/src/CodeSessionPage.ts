@@ -12,7 +12,7 @@ import { SessionRestore } from "./SessionRestore.ts"
 import { costWhy, costWords } from "./CostWords.ts"
 import { SessionLimit } from "./SessionLimit.ts"
 import { limitWords } from "./SpendWords.ts"
-import { factLook } from "./HeaderFacts.ts"
+import { factLink, factLook, factWords } from "./HeaderFacts.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import {
 	HOSTED_SLOTS,
@@ -530,11 +530,17 @@ const styles = stylex.create({
 		minWidth: 0,
 		// on a phone it takes its line's room, up to End session
 		flexGrow: { default: 0, [STACKED_HEADER]: 1 },
+		// its width comes from what is left, never from its words: a long title leaves the next step its own line
+		flexBasis: { default: "auto", [NARROW_SHELL]: 0 },
+		// its line is as tall as the header's one line, its words in the middle of it, whatever stands under it
+		lineHeight: { default: null, [NARROW_SHELL]: "43px" },
 	},
 	// the title's line and the facts' line: one row with the header on a wide screen, their own
 	// lines on a phone, where the facts wrap from the left edge in the order they are written
 	titleLine: {
 		display: { default: "contents", [STACKED_HEADER]: "flex" },
+		// the next step, when it is there, goes to a line under the title
+		flexWrap: { default: "nowrap", [NARROW_SHELL]: "wrap" },
 		// in line with the sidebar's heading, as every page's title is
 		minHeight: { default: null, [STACKED_HEADER]: 43 },
 		alignItems: "center",
@@ -555,7 +561,26 @@ const styles = stylex.create({
 	// at the left edge
 	push: { flexGrow: 1, display: { default: "block", [STACKED_HEADER]: "none" } },
 	// on a phone the panels' buttons start a line of their own under the facts
-	panels: { display: { default: "none", [NARROW_SHELL]: "block" }, flexBasis: "100%" },
+	// (their text, not their edge, lines up with the facts above: the button's own padding is let out)
+	panels: {
+		display: { default: "contents", [NARROW_SHELL]: "flex" },
+		flexWrap: "wrap",
+		alignItems: "center",
+		columnGap: space.sm,
+		flexBasis: "100%",
+		marginInlineStart: { default: 0, [NARROW_SHELL]: `calc(${space.md} * -1)` },
+	},
+	// the next step: beside the title on a wide screen; on a phone, a line of its own, so the title's
+	// line keeps its room
+	landing: {
+		display: { default: "contents", [NARROW_SHELL]: "flex" },
+		alignItems: "center",
+		flexBasis: "100%",
+		minWidth: 0,
+		// after End session, which stays at the title's end
+		order: { default: 0, [NARROW_SHELL]: 1 },
+		paddingBlockEnd: { default: 0, [NARROW_SHELL]: space.xs },
+	},
 	// a phone has no room for it here, and each turn's footer names it
 	model: { display: { default: "inline-flex", [NARROW_SHELL]: "none" } },
 	// the cost, where pressing it sets a limit: the same chip, as a button
@@ -1623,60 +1648,68 @@ export const CodeSessionPage = Html.component({
 					h.div.attrs(sx(styles.titleLine)).children(
 						ShowSidebarButton(h),
 						h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
-						// the one next step on its way to merged
-						step._tag === "Pull" &&
-							Button(h, { size: "sm", emphasis: "solid", style: styles.end })
-								.on("click", CodeSessionMessage.AskedAgent({ text: step.text }))
-								.children("Open a pull request"),
-						// its machine runs git and gh itself: said while it does, then gone
-						// a session that started from a pull request of its own repository pushes onto
-						// that one's branch: no second pull request is opened for what is open
-						step._tag === "Push" &&
-							toPull !== null &&
-							!(model.action._tag === "Landed" && onItsMachine === "push") &&
-							Button(h, {
-								size: "sm",
-								emphasis: "solid",
-								style: styles.end,
-							})
-								.disabled(onItsMachine !== null)
-								.on("click", CodeSessionMessage.ClickedPushToPull())
-								.children(
-									onItsMachine === null ? `Push to pull request #${toPull.number}` : "Pushing it…",
-								),
-						step._tag === "Push" &&
-							toPull === null &&
-							!(model.action._tag === "Landed" && onItsMachine === "push") &&
-							Button(h, {
-								size: "sm",
-								emphasis: "solid",
-								style: styles.end,
-							})
-								.disabled(onItsMachine !== null)
-								.on("click", CodeSessionMessage.ClickedPush())
-								.children(onItsMachine === null ? "Open a pull request" : "Opening it…"),
-						step._tag === "Checks" &&
-							Button(h, { size: "sm", emphasis: "solid", style: styles.end })
-								.on("click", CodeSessionMessage.AskedAgent({ text: step.text }))
-								.children("Fix the checks"),
-						step._tag === "Merge" &&
-							!(model.action._tag === "Landed" && onItsMachine === "merge") &&
-							Button(h, {
-								size: "sm",
-								emphasis: "solid",
-								style: styles.end,
-							})
-								.disabled(model.action._tag === "Landing")
-								.on("click", CodeSessionMessage.ClickedMerge({ pull: step.pull.id }))
-								.children(model.action._tag === "Landing" ? "Merging…" : "Merge"),
-						step._tag === "LookedOver" &&
-							Button(h, { size: "sm", emphasis: "solid", style: styles.end })
-								.on("click", CodeSessionMessage.ClickedReviewed({ to: true }))
-								.children("Mark reviewed"),
-						step._tag === "Archive" &&
-							Button(h, { size: "sm", style: styles.end })
-								.on("click", CodeSessionMessage.ClickedArchive())
-								.children("Archive session"),
+						// the one next step on its way to merged: on a phone, a line of its own under the
+						// title, so the title keeps the width
+						h.div
+							.attrs({ role: "group", "aria-label": "Next step", ...sx(styles.landing) })
+							.children(
+								// the one next step on its way to merged
+								step._tag === "Pull" &&
+									Button(h, { size: "sm", emphasis: "solid", style: styles.end })
+										.on("click", CodeSessionMessage.AskedAgent({ text: step.text }))
+										.children("Open a pull request"),
+								// its machine runs git and gh itself: said while it does, then gone
+								// a session that started from a pull request of its own repository pushes onto
+								// that one's branch: no second pull request is opened for what is open
+								step._tag === "Push" &&
+									toPull !== null &&
+									!(model.action._tag === "Landed" && onItsMachine === "push") &&
+									Button(h, {
+										size: "sm",
+										emphasis: "solid",
+										style: styles.end,
+									})
+										.disabled(onItsMachine !== null)
+										.on("click", CodeSessionMessage.ClickedPushToPull())
+										.children(
+											onItsMachine === null
+												? `Push to pull request #${toPull.number}`
+												: "Pushing it…",
+										),
+								step._tag === "Push" &&
+									toPull === null &&
+									!(model.action._tag === "Landed" && onItsMachine === "push") &&
+									Button(h, {
+										size: "sm",
+										emphasis: "solid",
+										style: styles.end,
+									})
+										.disabled(onItsMachine !== null)
+										.on("click", CodeSessionMessage.ClickedPush())
+										.children(onItsMachine === null ? "Open a pull request" : "Opening it…"),
+								step._tag === "Checks" &&
+									Button(h, { size: "sm", emphasis: "solid", style: styles.end })
+										.on("click", CodeSessionMessage.AskedAgent({ text: step.text }))
+										.children("Fix the checks"),
+								step._tag === "Merge" &&
+									!(model.action._tag === "Landed" && onItsMachine === "merge") &&
+									Button(h, {
+										size: "sm",
+										emphasis: "solid",
+										style: styles.end,
+									})
+										.disabled(model.action._tag === "Landing")
+										.on("click", CodeSessionMessage.ClickedMerge({ pull: step.pull.id }))
+										.children(model.action._tag === "Landing" ? "Merging…" : "Merge"),
+								step._tag === "LookedOver" &&
+									Button(h, { size: "sm", emphasis: "solid", style: styles.end })
+										.on("click", CodeSessionMessage.ClickedReviewed({ to: true }))
+										.children("Mark reviewed"),
+								step._tag === "Archive" &&
+									Button(h, { size: "sm", style: styles.end })
+										.on("click", CodeSessionMessage.ClickedArchive())
+										.children("Archive session"),
+							),
 						// its owner ends it for good: its run on the host, or its terminal on their machine
 						card !== undefined &&
 							((card.owner === me?.email && !card.archived && isLive(card.life)) || steers) &&
@@ -1692,8 +1725,11 @@ export const CodeSessionPage = Html.component({
 					h.div.attrs(sx(styles.factsLine)).children(
 						project !== undefined &&
 							h.a
-								.attrs({ href: projectHref(project.id), ...sx(...factLook()) })
-								.children(FrameIcon(h, "cube", 12), project.title),
+								.attrs({ href: projectHref(project.id), ...sx(...factLink()) })
+								.children(
+									FrameIcon(h, "cube", 12),
+									h.span.attrs(sx(factWords)).children(project.title),
+								),
 						where !== null &&
 							h.a
 								.attrs({
@@ -1702,7 +1738,7 @@ export const CodeSessionPage = Html.component({
 									rel: "noopener noreferrer",
 									"aria-label": `Works in ${where.repo}, on its own branch ${where.branch}, on GitHub`,
 									title: `${where.repo}, branch ${where.branch}`,
-									...sx(...factLook(styles.where)),
+									...sx(...factLink(styles.where)),
 								})
 								.children(
 									FrameIcon(h, "branch", 12),
@@ -1728,9 +1764,12 @@ export const CodeSessionPage = Html.component({
 								.attrs({
 									href: issueHref(prefix, worksOn),
 									"aria-label": `Works on ${issueKey(prefix, worksOn)} ${worksOn.title}`,
-									...sx(...factLook()),
+									...sx(...factLink()),
 								})
-								.children(FrameIcon(h, "issues", 12), issueKey(prefix, worksOn)),
+								.children(
+									FrameIcon(h, "issues", 12),
+									h.span.attrs(sx(factWords)).children(issueKey(prefix, worksOn)),
+								),
 						// the session it was made from, and stays apart from
 						card !== undefined &&
 							card.forked !== null &&
@@ -1738,7 +1777,7 @@ export const CodeSessionPage = Html.component({
 								.attrs({
 									href: codeSessionHref(card.forked.session),
 									title: forkedFrom,
-									...sx(...factLook(styles.otherSession)),
+									...sx(...factLink(styles.otherSession)),
 								})
 								.children(
 									FrameIcon(h, "branch", 12),
@@ -1750,7 +1789,7 @@ export const CodeSessionPage = Html.component({
 								.attrs({
 									href: codeSessionHref(earlier.id),
 									title: `Carries on from ${earlier.title}`,
-									...sx(...factLook(styles.otherSession)),
+									...sx(...factLink(styles.otherSession)),
 								})
 								.children(
 									FrameIcon(h, "thread", 12),
@@ -1765,9 +1804,12 @@ export const CodeSessionPage = Html.component({
 									"aria-label": `Pull request #${pull.number}, ${pullStanding(pull)}, on GitHub`,
 									title: pull.title,
 									"data-outside": "",
-									...sx(...factLook()),
+									...sx(...factLink()),
 								})
-								.children(FrameIcon(h, "branch", 12), `#${pull.number} ${pullStanding(pull)}`),
+								.children(
+									FrameIcon(h, "branch", 12),
+									h.span.attrs(sx(factWords)).children(`#${pull.number} ${pullStanding(pull)}`),
+								),
 						// it was told words from outside: what it did is read with that in mind
 						detail !== undefined &&
 							detail.outside.length > 0 &&
@@ -1837,49 +1879,52 @@ export const CodeSessionPage = Html.component({
 						card !== undefined &&
 							card.machine !== null &&
 							RunsOnMachine(h, { key: "where", props: { machine: card.machine } }),
-						card !== undefined && h.span.attrs(sx(styles.panels)),
-						browserInUse &&
-							(mineToAnswer
-								? Button(h, { size: "sm", emphasis: "ghost" })
-										.attrs({ "aria-pressed": browserOpen ? "true" : "false" })
-										.on("click", CodeSessionMessage.ToggledBrowser())
-										.children("Browser")
-								: h.span
-										.attrs({
-											title: "Only its person can watch or take over the browser",
-											...sx(...factLook()),
-										})
-										.children("Its browser is in use")),
-						agentPlan !== null &&
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ "aria-pressed": progressOpen ? "true" : "false" })
-								.on("click", CodeSessionMessage.ToggledProgress())
-								.children(`Progress, ${planProgress(agentPlan).done} of ${agentPlan.length}`),
+						// what it opens beside it; on a phone, their own line, their words in line with the facts'
 						card !== undefined &&
-							!onMachine &&
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ "aria-pressed": shellOpen ? "true" : "false" })
-								.on("click", CodeSessionMessage.ToggledShell())
-								.children("Shell"),
-						card !== undefined &&
-							!onMachine &&
-							FilesButton(h, {
-								key: "files-button",
-								props: { open: filesOpen },
-								onEmit: () => CodeSessionMessage.ToggledFiles(),
-							}),
-						changesOffered &&
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ "aria-pressed": changesOpen ? "true" : "false" })
-								.on("click", CodeSessionMessage.ToggledChanges())
-								.children(
-									changed === 0
-										? "Changes"
-										: [
-												`Changes, ${changed} ${changed === 1 ? "file" : "files"}`,
-												WorkLines(h, total),
-											],
-								),
+							h.div.attrs({ role: "group", "aria-label": "Panels", ...sx(styles.panels) }).children(
+								browserInUse &&
+									(mineToAnswer
+										? Button(h, { size: "sm", emphasis: "ghost" })
+												.attrs({ "aria-pressed": browserOpen ? "true" : "false" })
+												.on("click", CodeSessionMessage.ToggledBrowser())
+												.children("Browser")
+										: h.span
+												.attrs({
+													title: "Only its person can watch or take over the browser",
+													...sx(...factLook()),
+												})
+												.children("Its browser is in use")),
+								agentPlan !== null &&
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ "aria-pressed": progressOpen ? "true" : "false" })
+										.on("click", CodeSessionMessage.ToggledProgress())
+										.children(`Progress, ${planProgress(agentPlan).done} of ${agentPlan.length}`),
+								card !== undefined &&
+									!onMachine &&
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ "aria-pressed": shellOpen ? "true" : "false" })
+										.on("click", CodeSessionMessage.ToggledShell())
+										.children("Shell"),
+								card !== undefined &&
+									!onMachine &&
+									FilesButton(h, {
+										key: "files-button",
+										props: { open: filesOpen },
+										onEmit: () => CodeSessionMessage.ToggledFiles(),
+									}),
+								changesOffered &&
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ "aria-pressed": changesOpen ? "true" : "false" })
+										.on("click", CodeSessionMessage.ToggledChanges())
+										.children(
+											changed === 0
+												? "Changes"
+												: [
+														`Changes, ${changed} ${changed === 1 ? "file" : "files"}`,
+														WorkLines(h, total),
+													],
+										),
+							),
 					),
 				),
 				ConfirmDialog(h, {
