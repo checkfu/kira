@@ -7,7 +7,7 @@ import { mayReadHome, readable } from "./Channels.ts"
 import { namesPath } from "./DocLinks.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
-import { Id, ownWork } from "./Values.ts"
+import { Id, ownWork, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /** What a message says: never empty. */
@@ -268,7 +268,7 @@ export const writerOrTheirPerson = (record: Row, actor: Actor, what: string) => 
 		{ by: String(record["by"]), for: String(record["author"]) },
 		{
 			...actor,
-			for: actor.for ?? actor.by,
+			for: personFor(actor),
 		},
 	)
 	const theirs = actor.kind === "person" && record["author"] === actor.by
@@ -289,7 +289,7 @@ const writtenBy = (record: Row, actor: Actor, field: string) => {
 			{ by: String(record["by"]), for: String(record["author"]) },
 			{
 				...actor,
-				for: actor.for ?? actor.by,
+				for: personFor(actor),
 			},
 		)
 	) {
@@ -479,7 +479,7 @@ export const makeMessages = (sql: Sql, records: Records) => {
 							"This channel is mirrored from outside: only its bridge posts here. Reply in a thread.",
 						)
 					}
-					const author = actor.for ?? actor.by
+					const author = personFor(actor)
 					sql.run(
 						`INSERT INTO messages (id, home_type, home, parent, author, by, body, spot_quote, spot_at, spot_item, spot_page, spot_x, spot_y, created_at, updated_at)
 						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

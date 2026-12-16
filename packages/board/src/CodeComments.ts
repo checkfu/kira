@@ -7,7 +7,7 @@ import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
-import { Id } from "./Values.ts"
+import { Id, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 // What people say of a session's changes, line by line, and which of its files each has looked at.
@@ -209,7 +209,7 @@ export const commentsMessage = (
 
 /** Whether a person reads a session's changes, and so writes on them. */
 const readsChanges = (session: Pick<CodeSession, "machine" | "owner">, actor: Actor): boolean =>
-	session.machine === null || session.owner === (actor.for ?? actor.by)
+	session.machine === null || session.owner === personFor(actor)
 
 const ON_A_MACHINE = "Only the person whose session this is comments on files on their machine."
 
@@ -219,7 +219,7 @@ export const codeCommentType = (sql: Sql): RecordType => ({
 	fields: { text: CommentText },
 	// its words are its writer's, as a message's are; deleting one, or bringing it back, is anyone's
 	mayChange: (comment, actor, field) => {
-		const reader = actor.for ?? actor.by
+		const reader = personFor(actor)
 		if (
 			!any(
 				sql,
@@ -367,7 +367,7 @@ export const makeCodeComments = (
 						quoted,
 						cut,
 						comment.text,
-						actor.for ?? actor.by,
+						personFor(actor),
 						actor.at,
 						actor.at,
 					)

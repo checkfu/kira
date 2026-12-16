@@ -25,7 +25,7 @@ import { startFrom, StartFrom } from "./StartFrom.ts"
 import { keepWith, KeptWith, KeptWithColumn, SentFiles } from "./SentWith.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
-import { Email, Id } from "./Values.ts"
+import { Email, Id, personFor } from "./Values.ts"
 import type { Actor, Page } from "./Values.ts"
 
 /** What a session is called: its first words, until someone renames it. */
@@ -867,9 +867,6 @@ const RUNS_ON_THE_HOST = `bot IS NULL AND machine IS NULL AND checkfu IS NOT NUL
 /** When such a run is due, in SQL: since its row last moved, by how it stands. */
 const DUE_SQL = `updated_at + CASE state WHEN 'waiting' THEN ${DEADLINES.waiting.after} WHEN 'idle' THEN ${DEADLINES.idle.after} ELSE COALESCE((SELECT session_hours FROM projects WHERE projects.id = code_sessions.project), 1) * ${HOUR} END`
 
-/** Whom a change is for: the person, or the person an agent acts for. */
-const personOf = (actor: Actor): string => actor.for ?? actor.by
-
 /**
  * A session's seat, when a bot started it from a message: that bot, the thread the message is in
  * (its first message), and the person it is for. Null for a person's own, and for one asked in no
@@ -894,7 +891,7 @@ const seatOf = (
 
 /** Only the person who started a session, or an agent acting for them, may change it. */
 const ownedBy = (owner: Value, actor: Actor) => {
-	if (owner !== personOf(actor)) {
+	if (owner !== personFor(actor)) {
 		throw refusal("NotYours")
 	}
 }
@@ -1143,7 +1140,7 @@ export const makeCodeSessions = (
 			ORDER BY created_at DESC, id DESC LIMIT 1`,
 			seat.thread,
 			seat.askedBy,
-			personOf(actor),
+			personFor(actor),
 		)
 		return found === undefined ? undefined : read(found.id)
 	}
@@ -1162,7 +1159,7 @@ export const makeCodeSessions = (
 	 */
 	const sayable = (id: string, actor: Actor): void => {
 		const found = existing(id)
-		if (found.owner !== personOf(actor)) {
+		if (found.owner !== personFor(actor)) {
 			throw refusal(
 				"NotYours",
 				"Only the person who started this session, or their bots, say anything to it.",
@@ -1244,7 +1241,7 @@ export const makeCodeSessions = (
 					// a person's own machine; or, for an agent, a standing machine of the person it acts for
 					const mine =
 						actor.kind === "agent"
-							? machines.of(personOf(actor)).some((machine) => machine.id === session.machine)
+							? machines.of(personFor(actor)).some((machine) => machine.id === session.machine)
 							: machines.open(session.machine, actor).steer
 					if (!mine) {
 						throw refusal("NotYours", "A session runs on your own machine, not someone else's.")
@@ -1269,7 +1266,7 @@ export const makeCodeSessions = (
 						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						// an agent's session is its person's: it runs on their machine, with their tools
-						personOf(actor),
+						personFor(actor),
 						session.title,
 						prompt,
 						project,
@@ -1356,7 +1353,7 @@ export const makeCodeSessions = (
 						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, planning, ask_only, reviews, spend_limit, effort, created_at, updated_at)
 						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
-						personOf(actor),
+						personFor(actor),
 						session.title,
 						session.prompt,
 						project,
@@ -1517,7 +1514,7 @@ export const makeCodeSessions = (
 						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, checkfu, created_at, updated_at)
 						VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
 						session.id,
-						personOf(actor),
+						personFor(actor),
 						session.title,
 						session.project,
 						HOSTED_HARNESS,
@@ -1565,7 +1562,7 @@ export const makeCodeSessions = (
 				if (read(input.session) !== undefined) {
 					throw refusal("BadInput", "That session has begun: send the file in it.")
 				}
-				const person = personOf(actor)
+				const person = personFor(actor)
 				const [{ held = 0 } = {}] = rows(
 					sql,
 					Schema.Struct({ held: Schema.Int }),

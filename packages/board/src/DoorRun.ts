@@ -28,7 +28,7 @@ import type { Issue } from "./Issues.ts"
 import { labelIdsText } from "./Labels.ts"
 import { refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
-import { dayOf as utcDayOf, undoLines } from "./Sessions.ts"
+import { undoLines } from "./Sessions.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
 import type { DoorTables } from "./DoorTables.ts"
 import { ADDED_WITH } from "./Records.ts"
@@ -38,6 +38,7 @@ import { shortOf } from "./BotTasks.ts"
 import type { Command, LinkWord, DoorCall, Done, RunsAsLine } from "./DoorSchemas.ts"
 import { Acts, dayOf, decode } from "./DoorSchemas.ts"
 import { linksOwn, wasOwn } from "./DocLinks.ts"
+import { dayOf as utcDayOf, personFor } from "./Values.ts"
 
 /** A session's title when the agent gave none: the prompt's first line. */
 const titleOfPrompt = (prompt: string): string => {
@@ -754,7 +755,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 						done: `Started "${hostedSession.title}" on Kira's host: ${call.link(`/code/${hostedSession.id}`)}`,
 					}
 				}
-				const machine = machineFor(call.actor.for ?? call.actor.by, given.machine)
+				const machine = machineFor(personFor(call.actor), given.machine)
 				const session = board.code.start(
 					{
 						id: call.newId("code"),
@@ -1940,7 +1941,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 			}
 			case "AutomationSaveDraft": {
 				const given = decode(Acts.AutomationSaveDraft.input, input)
-				const person = call.actor.for ?? call.actor.by
+				const person = personFor(call.actor)
 				const choices = runsAsOf(person)
 				// left out: the bot its newest version runs as, or the one a new draft starts as on its page
 				const automation = board.automations.get(given.automation)

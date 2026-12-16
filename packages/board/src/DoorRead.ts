@@ -10,7 +10,7 @@ import { copiesOutside } from "./Repeats.ts"
 import type { IssueListed } from "./Issues.ts"
 import type { Change } from "./Values.ts"
 import type { HomeType } from "./Messages.ts"
-import { systemName } from "./Values.ts"
+import { personFor, systemName } from "./Values.ts"
 import type {
 	DocBlock,
 	ActivityLine,
@@ -132,7 +132,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			if (line.kind === "system") {
 				return systemName(line.by)
 			}
-			const person = names.get(line.for ?? line.by) ?? line.for ?? line.by
+			const person = names.get(personFor(line)) ?? personFor(line)
 			const via = line.kind === "agent" ? board.botName(line.by) : undefined
 			return via === undefined ? person : `${person} via ${via}`
 		}

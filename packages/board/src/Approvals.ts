@@ -4,6 +4,7 @@ import { emailOf } from "./People.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
+import { personFor } from "./Values.ts"
 
 /** How long a question waits for its answer. */
 export const APPROVAL_LASTS = 86_400_000
@@ -154,7 +155,7 @@ export const isTheirsAlone = (approval: Pick<Approval, "command">): boolean =>
  * shows can be their input word for word; every other is every member's.
  */
 export const personsOwn = (approval: Approval, actor: Pick<Actor, "by" | "for">): boolean =>
-	!isTheirsAlone(approval) || emailOf(approval.for) === emailOf(actor.for ?? actor.by)
+	!isTheirsAlone(approval) || emailOf(approval.for) === emailOf(personFor(actor))
 
 /** A held command, as the door runs it after the yes. */
 export interface Held {

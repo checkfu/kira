@@ -140,7 +140,7 @@ import type { Issue, IssueToFile } from "./Issues.ts"
 import { holdsEachWord, inSearchOrder, SEARCH_READS } from "./SearchOrder.ts"
 
 export { FIRST_PREFIX } from "./Values.ts"
-import { FIRST_PREFIX, person } from "./Values.ts"
+import { FIRST_PREFIX, person, personFor } from "./Values.ts"
 
 /**
  * A workspace: everything it holds, in one SQLite database.
@@ -852,7 +852,7 @@ export const makeBoard = (
 				return code.start(session, asking(actor, askedIn), key, askedIn)
 			}
 			const { issue, project } = standingIssue(session.issue, session.project)
-			const brief = issueBrief(issue, nameOf(actor.for ?? actor.by))
+			const brief = issueBrief(issue, nameOf(personFor(actor)))
 			const asked = (session.prompt ?? "").trim()
 			const made = code.start(
 				{
@@ -891,7 +891,7 @@ export const makeBoard = (
 				return code.host(session, asking(actor, askedIn), key, askedIn)
 			}
 			const { issue, project } = standingIssue(session.issue, session.project)
-			const brief = issueBrief(issue, nameOf(actor.for ?? actor.by))
+			const brief = issueBrief(issue, nameOf(personFor(actor)))
 			const made = code.host(
 				{ ...session, project },
 				brief.outside ? { ...actor, outside: true } : asking(actor, askedIn),
@@ -1806,7 +1806,7 @@ export const makeBoard = (
 		 */
 		copyBot: (from: string, id: string, zone: string, actor: Actor, door: string | null) =>
 			sql.atomically(() => {
-				const template = hosted.templates(actor.for ?? actor.by).find((each) => each.id === from)
+				const template = hosted.templates(personFor(actor)).find((each) => each.id === from)
 				if (template === undefined) {
 					throw refusal("NotFound", "That isn't offered as a template.")
 				}

@@ -14,7 +14,7 @@ import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
-import { Day, Description, Email, FIRST_PREFIX, Id, Priority, Title } from "./Values.ts"
+import { Day, Description, Email, FIRST_PREFIX, Id, Priority, Title, personFor } from "./Values.ts"
 import type { Actor, Page } from "./Values.ts"
 
 export const Status = Schema.Literals([
@@ -1169,15 +1169,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 					// Delegating an issue nobody is assigned: whoever delegates takes it on, as a
 					// change of its own first, so undoing the delegation leaves them responsible.
 					if (field === "delegate" && to !== null && existing(id).assignee === null) {
-						records.edit(
-							"issue",
-							id,
-							"assignee",
-							null,
-							actor.for ?? actor.by,
-							actor,
-							`${key}:assignee`,
-						)
+						records.edit("issue", id, "assignee", null, personFor(actor), actor, `${key}:assignee`)
 					}
 					// A sub-issue shows its top issue's project: one put under an issue of another project
 					// moves there, as a change of its own first, so history says so and undo puts it back.

@@ -5,7 +5,7 @@ import { refusal } from "./Refused.ts"
 import { MAY_ACT_NOW } from "./Bots.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
-import { Description, Id } from "./Values.ts"
+import { Description, Id, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /**
@@ -250,7 +250,7 @@ export const readerOf = (sql: Sql, actor: Actor): string =>
 		? `run:${actor.run}`
 		: actor.kind === "agent" && any(sql, "SELECT 1 FROM hosted_bots WHERE bot = ?", actor.by)
 			? actor.by
-			: (actor.for ?? actor.by)
+			: personFor(actor)
 
 /** The most people one direct conversation holds, its starter among them. */
 export const DIRECT_MOST = 9

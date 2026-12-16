@@ -1,6 +1,6 @@
 import type { Graph } from "./AutomationGraph.ts"
 import type { Problem } from "./Automations.ts"
-import { isList, isRecord } from "./JsonValues.ts"
+import { isList, isRecord, recordOf } from "./JsonValues.ts"
 import type { Schema } from "effect"
 
 // What the agent service refuses a workflow for, asked of one before it is sent. It says no to the
@@ -37,7 +37,6 @@ const NUMERIC: ReadonlySet<Json> = new Set(["gt", "gte", "lt", "lte"])
 /** The step a node was made for: Kira puts its own beside a step, each named for it. */
 export const stepOfNode = (node: string): string => node.replace(/__[a-z]+$/u, "")
 
-const recordOf = (value: Json | undefined) => (isRecord(value) ? value : {})
 const listOf = (value: Json | undefined) => (isList(value) ? value : [])
 const names = (values: ReadonlyArray<Json | undefined>) =>
 	values.filter((value) => typeof value === "string")

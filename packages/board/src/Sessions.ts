@@ -6,16 +6,13 @@ import type { Records } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { any, rows, tryOut } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
-import { Change, Door as DoorName, Id } from "./Values.ts"
+import { Change, Door as DoorName, Id, dayOf, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 const DAY = 86_400_000
 
 /** A day, as "2026-12-11", in UTC. */
 export const Day = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u))
-
-/** The day a moment falls on, in UTC. */
-export const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10)
 
 /** Whether words name a day: written as one, and in the calendar. */
 export const isDay = (day: string): boolean =>
@@ -486,7 +483,7 @@ export const makeSessions = (sql: Sql, records: Records) => {
 				bot,
 				start / DAY,
 				last.at,
-				actor.for ?? actor.by,
+				personFor(actor),
 				actor.at,
 			)
 		},

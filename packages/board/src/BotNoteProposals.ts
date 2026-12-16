@@ -6,6 +6,7 @@ import { refusal } from "./Refused.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
+import { personFor } from "./Values.ts"
 
 // A note a shared bot proposes for its own memory, from a teammate's conversation with it. The
 // teammate says yes to it first, seeing the whole text and who will read it (what is private to a
@@ -45,7 +46,7 @@ export const makeNoteProposals = (
 		)[0]
 	const ownerOnly = (bot: string, actor: Actor): string => {
 		const owner = ownerOf(bot)
-		if (owner === undefined || emailOf(owner) !== emailOf(actor.for ?? actor.by)) {
+		if (owner === undefined || emailOf(owner) !== emailOf(personFor(actor))) {
 			throw refusal("NotFound", "There are no notes here.")
 		}
 		return emailOf(owner)
@@ -133,8 +134,7 @@ export const makeNoteProposals = (
 				ownerOnly(found.bot, actor)
 				let kept: string | null = null
 				if (add) {
-					const taken = (path: string) =>
-						notes.get(found.bot, actor.for ?? actor.by, path) !== undefined
+					const taken = (path: string) => notes.get(found.bot, personFor(actor), path) !== undefined
 					const stem = found.path.replace(/\.[^./]*$/u, "")
 					const ext = found.path.slice(stem.length)
 					let path = found.path
