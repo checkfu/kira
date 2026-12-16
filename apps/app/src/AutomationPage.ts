@@ -1,5 +1,3 @@
-import { actWords } from "@kira/board/ActCatalog"
-import { isRecord } from "@kira/board/JsonValues"
 import { keptDrawn } from "./Drawn.ts"
 import { PageLoading } from "./PageLoading.ts"
 import { flow, triggerIcon } from "./AutomationFlow.ts"
@@ -7,7 +5,7 @@ import { atOnceWords } from "./AutomationPaceFields.ts"
 import { turnedAway, TurnedAwayList } from "./AutomationTurnedAway.ts"
 import { VersionFlow } from "./AutomationVersionFlow.ts"
 import { BotFace } from "./bots/Face.ts"
-import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
+import { ArchivedBanner } from "./ArchivedBanner.ts"
 import * as stylex from "@stylexjs/stylex"
 import { firstRunsAs, runsAsChoices } from "./RunsAs.ts"
 import { openChannels } from "./AutomationTells.ts"
@@ -38,17 +36,10 @@ import {
 	TurnOnAutomation,
 } from "./Kira.ts"
 import { AskedSaid, BUSY, ended, IDLE, isBusy, withoutFailure } from "./Asked.ts"
-import type {
-	Automation,
-	AutomationVersion,
-	AutomationRun,
-	Definition,
-} from "@kira/board/Automations"
+import type { AutomationVersion, AutomationRun, Definition } from "@kira/board/Automations"
 import { nameIn, namesFrom, columnsFor, docsNamed } from "./AutomationNames.ts"
 import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
-import { chatLifeOf } from "@kira/board/HostedBots"
-import type { BotChat } from "@kira/board/HostedBots"
-import { Backlog, HOOK_OVERLAP, startsNothing, STOPS_AFTER, upTo } from "@kira/board/Automations"
+import { Backlog, startsNothing, STOPS_AFTER, upTo } from "@kira/board/Automations"
 import { atOnceOf, queueMostOf } from "@kira/board/AutomationPace"
 import { needsHostAt } from "@kira/board/AutomationLocal"
 import { Clock, Effect, Option, Schema, Stream } from "effect"
@@ -62,10 +53,8 @@ import { AutomationHandOver } from "./AutomationHandOver.ts"
 import {
 	ENDED,
 	goesOn,
-	madeFrom,
 	numberOf,
 	runsAsWords,
-	standing,
 	standingWords,
 	ringOf,
 	retrySendsAgain,
@@ -155,6 +144,26 @@ import {
 	triggerWords,
 } from "./AutomationPageWords.ts"
 import { plural } from "./Plural.ts"
+import {
+	ARCHIVE_MEANS,
+	NOT_DRAFTING,
+	STAYS_ON,
+	TEST_TO_HERE,
+	TEST_WITHOUT_TURNING_ON,
+	TRY_SENDS,
+	TRY_THINKS,
+	draftingHint,
+	draftingOf,
+	draftingTitle,
+	keptOpenDraftFrom,
+	keptOpenDraftText,
+	keptPlace,
+	madeFromWords,
+	newAddressMeans,
+	standingRing,
+	testSpends,
+	wouldWords,
+} from "./AutomationPageWording.ts"
 
 // One automation: whether it is on, its newest version (the trigger, each step, and anything
 // that keeps it from being turned on), and turning that version on. A person turns on exactly
@@ -445,94 +454,9 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	KeepOpenDraft: {},
 })
 
-/**
- * An open draft as the tab keeps it while it holds changes: where it started and what it holds. A
- * reload brings it back, until it is saved, discarded or left on purpose.
- */
-const KeptOpenDraft = Schema.Struct({
-	from: Schema.Int,
-	draft: Schema.Union([Building, Writing]),
-})
-const keptOpenDraftText = Schema.encodeSync(Schema.fromJsonString(KeptOpenDraft))
-const keptOpenDraftFrom = Schema.decodeUnknownOption(Schema.fromJsonString(KeptOpenDraft))
-/** Where the person's open draft of an automation is kept in the tab. */
-const keptPlace = (id: string) => `automation-draft:${id}`
-
 /** Discard, and its Undo: the two messages that leave Undo where it is (every other lets it go). */
 const undoesOrDiscards = (message: typeof AutomationPageMessage.Type) =>
 	message._tag === "ClosedEditor" || message._tag === "UndidDiscard"
-
-/**
- * A bot asked to draft it, as the chat the address names stands: at work on it, stopped to wait
- * for its person, or never started, and why. None with no such chat of the reader's, or once it
- * rests: its draft shows as a version, or the chat says why there is none.
- */
-export type Drafting =
-	| { readonly _tag: "None" }
-	| { readonly _tag: "Drafting"; readonly bot: string; readonly chat: string }
-	| { readonly _tag: "Waiting"; readonly bot: string; readonly chat: string }
-	| {
-			readonly _tag: "DidNotStart"
-			readonly bot: string
-			readonly chat: string
-			readonly why: string
-	  }
-
-const NOT_DRAFTING: Drafting = { _tag: "None" }
-
-/** How the chat drafting it stands, as its page says it. */
-const draftingOf = (chat: BotChat | undefined): Drafting => {
-	if (chat === undefined) {
-		return NOT_DRAFTING
-	}
-	const life = chatLifeOf(chat)
-	switch (life._tag) {
-		case "Starting":
-		case "Working": {
-			return { _tag: "Drafting", bot: chat.bot, chat: chat.id }
-		}
-		case "Waiting": {
-			return { _tag: "Waiting", bot: chat.bot, chat: chat.id }
-		}
-		case "NotStarted": {
-			return { _tag: "DidNotStart", bot: chat.bot, chat: chat.id, why: life.why }
-		}
-		case "Resting": {
-			return NOT_DRAFTING
-		}
-	}
-}
-
-type AskedToDraft = Exclude<Drafting, { readonly _tag: "None" }>
-
-/** What the page says of a bot asked to draft it, by the bot's name. */
-const draftingTitle = (drafting: AskedToDraft, bot: string): string => {
-	switch (drafting._tag) {
-		case "Drafting": {
-			return `${bot} is drafting it…`
-		}
-		case "Waiting": {
-			return `${bot} is waiting for you`
-		}
-		case "DidNotStart": {
-			return `${bot}'s chat didn't start`
-		}
-	}
-}
-
-const draftingHint = (drafting: AskedToDraft): string => {
-	switch (drafting._tag) {
-		case "Drafting": {
-			return "The draft shows here as a new version when it's saved. Nothing runs until a person turns a version on."
-		}
-		case "Waiting": {
-			return "It needs you in the chat before it saves a draft. Nothing runs until a person turns a version on."
-		}
-		case "DidNotStart": {
-			return drafting.why
-		}
-	}
-}
 
 /** Asks for a run of one that is on, now, and says what came of it. */
 const runNow = (id: string) =>
@@ -599,50 +523,8 @@ const titleKey = ({ key, composing }: { readonly key: string; readonly composing
 				? AutomationPageMessage.EscapedTitle()
 				: undefined
 
-/** How long the address before keeps working once a new one is made, as the board keeps it. */
-const OVERLAP_MINUTES = HOOK_OVERLAP / 60_000
-
-/**
- * What making a new webhook address does to the one before, asked before it is made: the board
- * keeps only a digest, so an address shown here is never shown again.
- */
-const newAddressMeans = (shown: boolean) =>
-	shown
-		? `The address shown now won't be shown again. It keeps working for ${OVERLAP_MINUTES} minutes after the new one is made, then stops.`
-		: `If it has an address already, that one keeps working for ${OVERLAP_MINUTES} minutes after the new one is made, then stops. Whatever sends to it needs the new one.`
-
-/** What an automation that is off says of trying it: a step at a time, without turning it on. */
-export const TEST_WITHOUT_TURNING_ON = "Test to here on a step tries it without turning it on."
-
-/** What Run now on one that is off does after its run, asked before it is turned on. */
-export const STAYS_ON = "It stays on after this run, until it is turned off here."
-
-/** What archiving an automation does, asked before it is done. */
-export const ARCHIVE_MEANS =
-	"It is turned off and moves from the automations list to Archived, so nothing starts it again. Its versions and runs are kept, and it can be restored."
-
-/** What an archived one's page says above its title, beside Restore. */
-export const ARCHIVED_SAYS = archivedWords("automation")
-
-/** What a test of a draft up to one step is, on the button that starts one. */
-const TEST_TO_HERE =
-	"Runs this version from its start and stops after this step. It sends nothing outside Kira."
-
-/** What a test that reaches a bot step costs, said before it runs. */
-const testSpends = (step: string, budget: number) =>
-	`This runs the version from its start and stops after ${step}. Its bot steps act in Kira as its bot and spend model time on this workspace's key, up to this automation's ${money(budget)} a run. It sends nothing outside Kira.`
-
 /** No draft is being written. */
 const CLOSED = { _tag: "Closed" as const }
-
-/** What a try is, beside the button that starts one. */
-const TRY_SENDS = "A try sends nothing outside Kira."
-const TRY_THINKS =
-	"A try sends nothing outside Kira. Its bot steps still act in Kira as its bot, and spend model time."
-
-/** Where an automation stands, as the mark before its state. */
-const standingRing = (automation: Automation): Glyph =>
-	ringOf(standing(automation)._tag, standingWords(automation))
 
 /** Why a run failed, under its line; its Details are opened there, so they are above the run's link. */
 const RunWhy = <M>(h: Html.H<M>, failed: RunFailed) =>
@@ -672,48 +554,6 @@ export const runRing = (
 		default:
 			return { _tag: "Ring", color: statusColor.backlog, progress: 0, dashed: true, label }
 	}
-}
-
-/**
- * What an action would have done, in a line: what it does, then each field its words leave out.
- * SEEN: a try said {"command":"MessagePost","input":{"channel":"general","body":"Hello"}}
- */
-const wouldAct = (command: string, input: Schema.Json): string => {
-	const said = actWords(command, input)
-	const rest = isRecord(input)
-		? Object.entries(input).flatMap(([field, value]) => {
-				const text = typeof value === "string" ? value : JSON.stringify(value)
-				return said.includes(text) ? [] : [`${field} ${text}`]
-			})
-		: []
-	return rest.length === 0 ? said : `${said} (${rest.join(", ")})`
-}
-
-/** What a try's step would have done, in a line: "POST https://hooks.example.com/x". */
-export const wouldWords = (would: Schema.Json): string => {
-	if (typeof would === "string") {
-		return `would run ${would}`
-	}
-	if (isRecord(would) && typeof would["command"] === "string") {
-		return wouldAct(would["command"], would["input"] ?? null)
-	}
-	if (
-		typeof would === "object" &&
-		would !== null &&
-		"url" in would &&
-		typeof would["url"] === "string"
-	) {
-		const method =
-			"method" in would && typeof would["method"] === "string" ? would["method"] : "GET"
-		return `${method} ${would["url"]}`
-	}
-	return JSON.stringify(would)
-}
-
-/** A run made from another says which: "Retry of #3 · ", "#3 again · ". */
-const madeFromWords = (triggerKey: string) => {
-	const from = madeFrom(triggerKey)
-	return from === null ? "" : `${from.words} · `
 }
 
 /**
