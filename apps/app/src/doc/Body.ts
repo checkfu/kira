@@ -131,6 +131,7 @@ import {
 	merged,
 	orderAgreed,
 	opsFor,
+	withStableIds,
 	ownersOf,
 	redrawn,
 	Sent,
@@ -1031,7 +1032,8 @@ export const DocBody = Html.component({
 				return base.evolve({ leaving: null })
 			}
 			const want = wanted(withoutUploads($.model.blocks), $.model.owners, held)
-			const ops = opsFor(held, want, newBlockId)
+			// ids from the ops themselves: the same words sent again after a lost answer are the same ops
+			const ops = withStableIds(held.seq, opsFor(held, want, newBlockId))
 			const owners = ownersOf(want)
 			if (ops.length === 0) {
 				return letGo({ sync: moved(sync, { _tag: "NothingToSend" }), owners })

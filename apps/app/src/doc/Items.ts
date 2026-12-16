@@ -157,6 +157,29 @@ export const wanted = (
 const isList = (kind: string | undefined) => kind === "listItem"
 
 /**
+ * The ops with ids that come from what each says and the edit count they are sent from. The same
+ * unsent words, sent again after the board's answer was lost on the way back, are the same ops
+ * with the same ids: the board knows it has them, and says so, where ops with new ids would be
+ * taken for a second change to words that already moved (a clash that is nobody's).
+ */
+export const withStableIds = (seq: number, ops: ReadonlyArray<Op>): ReadonlyArray<Op> =>
+	ops.map((op) => ({
+		...op,
+		id: `s${seq}:${digestOf(
+			[
+				op.item,
+				op.action,
+				op.slot,
+				op.before ?? "",
+				op.after,
+				op.kind ?? "",
+				op.strict === true,
+				op.seen ?? "",
+			].join("\u0000"),
+		)}`,
+	}))
+
+/**
  * The ops that make the board's items say what the editor says: new items added between
  * their neighbours, changed words set, items the editor no longer has marked deleted, and an
  * item that changed its place among the others moved. Items the editor did not touch get no
