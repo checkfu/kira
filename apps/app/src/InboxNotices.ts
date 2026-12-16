@@ -41,6 +41,7 @@ import { NotLoaded } from "./NotLoaded.ts"
 import { HeldCall } from "@kira/wire/BotApi"
 import { ReadBotAsks } from "./bots/Asks.ts"
 import { BOT_WAITS, botAskRows, isBotAskRow, waitingOn } from "./InboxBots.ts"
+import { snoozeChoicesAt } from "./InboxSnooze.ts"
 import { ConnectionsOf } from "./kira/Connections.ts"
 import { channelTitle } from "./Chat.ts"
 import { askerOf, saidOf, theirsAlone } from "./ApprovalCards.ts"
@@ -238,6 +239,9 @@ const rowOf = (
 						: { detail: saidIn(notice.excerpt, actors) }),
 				}),
 		...(issue ? { prefix: `${prefix}-${notice.number}` } : {}),
+		...(notice.snoozedUntil === null
+			? {}
+			: { snoozedUntil: new Date(notice.snoozedUntil).toISOString() }),
 		actor: actorOf(notice, actors),
 		...(row === undefined ? {} : { prefix: row.tableTitle }),
 		// it opens beside the inbox, at the message behind it; the panel links to its own page. A kind
@@ -316,9 +320,13 @@ const InboxNoticesMessage = UiSchema.TaggedEnum({
 		item: Schema.String,
 		was: Schema.Literals(["read", "unread"]),
 		title: Schema.String,
+		/** put to sleep until this time (ms) rather than done, called by these words: Undo wakes it */
+		sleeps: Schema.optional(Schema.Struct({ until: Schema.Int, said: Schema.String })),
 		/** the open notice was done with: where it was open, and what opens in its place */
 		from: Schema.NullOr(Schema.Struct({ href: Schema.String, next: Schema.NullOr(Next) })),
 	},
+	/** a snoozed notice woken by hand: it is back in the list, unread */
+	Woken: { item: Schema.String },
 	/** the bar's Undo (or Z), for the notice the bar names */
 	Undone: { item: Schema.String },
 	/** conversations of bots that wait on their person, each as it stood when it was last read */
@@ -340,6 +348,8 @@ const LastDone = Schema.Union([
 		title: Schema.String,
 		/** where it was open beside the list, for Undo to open it again; null when it was not */
 		href: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** set when it was put to sleep rather than done: the choice's words, for what the bar says */
+		slept: Schema.optional(Schema.String),
 	}),
 ])
 
@@ -355,6 +365,8 @@ export const INBOX_SETUP: Pick<
 	label: "Inbox",
 	placement: "side",
 	arrange: true,
+	// the choices are times to come, so the page gives its own as it draws; these say a notice can sleep
+	snoozeChoices: snoozeChoicesAt(0),
 	undoes: true,
 }
 
@@ -365,11 +377,12 @@ const UNDO_DONE = "inbox:undo-done"
 /** How long it stays, as long as the pointer or focus is not on it. */
 const DONE_TOAST_TIME = 6000
 
-/** What a notice marked done says, with Undo: the list never holds space for it. */
-const doneToast = (item: string, title: string) =>
+/** What a notice marked done, or put to sleep, says, with Undo: the list never holds space for it. */
+const doneToast = (item: string, title: string, slept?: string) =>
 	({
 		id: DONE_TOAST,
-		title: `Done: ${title}`,
+		title:
+			slept === undefined ? `Done: ${title}` : `Snoozed until ${slept.toLowerCase()}: ${title}`,
 		timeout: DONE_TOAST_TIME,
 		action: { label: "Undo", event: UNDO_DONE, detail: [item] },
 	}) as const
@@ -465,8 +478,12 @@ export const InboxNotices = Html.component({
 	},
 	update: ($, message) => {
 		const marked = settledAs((reason) => InboxNoticesMessage.Marked({ reason }))
-		const mark = (item: string, state: "read" | "unread" | "done") =>
-			MarkNotice.make({ id: Number(item), state }).pipe(marked)
+		const mark = (item: string, state: "read" | "unread" | "done", until?: number | null) =>
+			MarkNotice.make({
+				id: Number(item),
+				state,
+				...(until === undefined ? {} : { until }),
+			}).pipe(marked)
 		return InboxNoticesMessage.match(message, {
 			// the row is a link: the page it names opens on its own
 			Opened: ({ item }) => $.run(mark(item, "read")),
@@ -478,12 +495,20 @@ export const InboxNotices = Html.component({
 				return first === undefined ? $.model : $.run(first, ...rest)
 			},
 			// a second done replaces the first: the bar offers back the last one only
-			Done: ({ item, was, title, from }) => {
+			Done: ({ item, was, title, from, sleeps }) => {
 				const done = $.evolve({
-					last: { _tag: "Done", item, was, title, href: from?.href ?? null },
+					last: {
+						_tag: "Done",
+						item,
+						was,
+						title,
+						href: from?.href ?? null,
+						...(sleeps === undefined ? {} : { slept: sleeps.said }),
+					},
 				})
-					.send(ToastProvider, showToast(doneToast(item, title)))
-					.run(mark(item, "done"))
+					.send(ToastProvider, showToast(doneToast(item, title, sleeps?.said)))
+					// asleep, it stays unread: it comes back as new
+					.run(sleeps === undefined ? mark(item, "done") : mark(item, "unread", sleeps.until))
 				if (from === null) {
 					return done
 				}
@@ -493,6 +518,7 @@ export const InboxNotices = Html.component({
 				const opened = done.run(follow(next?.href ?? inboxHref($.props.shows)))
 				return next?._tag === "Notice" ? opened.run(mark(next.item, "read")) : opened
 			},
+			Woken: ({ item }) => $.run(mark(item, "unread", null)),
 			// only the notice the bar names; asked for another (a bar that has since changed), nothing
 			Undone: ({ item }) => {
 				const { last } = $.model
@@ -502,7 +528,8 @@ export const InboxNotices = Html.component({
 				// taken back by the notice's Undo or by z: the notice that offered it goes
 				const back = $.evolve({ last: { _tag: "None" } })
 					.send(ToastProvider, closeToast(DONE_TOAST))
-					.run(mark(item, last.was))
+					// a sleep taken back wakes it, as it was
+					.run(mark(item, last.was, last.slept === undefined ? undefined : null))
 				return last.href === null ? back : back.run(follow(last.href))
 			},
 			Asking: ({ chats }) => {
@@ -614,6 +641,7 @@ export const InboxNotices = Html.component({
 			key: "inbox",
 			props: {
 				...INBOX_SETUP,
+				...(now === null ? {} : { snoozeChoices: snoozeChoicesAt(now) }),
 				...(shows === "all"
 					? {}
 					: { heading: LISTS.find(({ list }) => list === shows)?.name ?? "Inbox" }),
@@ -656,6 +684,22 @@ export const InboxNotices = Html.component({
 						title: notice === undefined ? "a notice" : titled(notice).title,
 						from: href === undefined ? null : { href, next: nextOf(onward) },
 					})
+				},
+				RequestedSnooze: ({ item, until }) => {
+					const notice = shown.find((entry) => String(entry.id) === item)
+					const title = notice === undefined ? "a notice" : titled(notice).title
+					// asked to sleep: Done's own way out of the list, with what it was and how to wake it
+					if (until !== null && now !== null) {
+						const choice = snoozeChoicesAt(now).find((each) => each.until === until)
+						return InboxNoticesMessage.Done({
+							item,
+							was: notice?.state === "unread" ? "unread" : "read",
+							title,
+							sleeps: { until: new Date(until).getTime(), said: choice?.label ?? "later" },
+							from: null,
+						})
+					}
+					return InboxNoticesMessage.Woken({ item })
 				},
 				RequestedUndo: ({ id }) => InboxNoticesMessage.Undone({ item: id }),
 			}),
