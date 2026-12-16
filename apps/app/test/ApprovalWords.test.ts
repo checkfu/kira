@@ -2,7 +2,7 @@ import { answering, makeDoor } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/Door"
 import { HOLDABLE, MANY_HELD, shownOf } from "@kira/board/Approvals"
 import type { Approval } from "@kira/board/Approvals"
-import { person } from "@kira/board/Values"
+import { dayOf, person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
@@ -70,18 +70,18 @@ const held = () =>
 			link: (path) => `https://app.example${path}`,
 			newId: (type) => `${type}_${(ids += 1)}`,
 		}
-		for (let n = 1; n <= 20; n += 1) {
-			door.act({ command: "IssueFile", input: { title: `Issue ${n}` }, key: `f${n}` }, call)
-		}
-		answering(() =>
-			door.act(
-				{
-					command: "IssueFile",
-					input: { title: "Fix the login page", project: "Launch", priority: "high" },
-					key: "f21",
-				},
-				call,
-			),
+		const filed = { title: "Fix the login page", project: "Launch", priority: "high" }
+		board.approvals.ask(
+			{
+				id: "approval_file",
+				bot: CLAUDE,
+				for: BEA,
+				day: dayOf(call.actor.at),
+				why: "It waits.",
+				held: { command: "IssueFile", input: JSON.stringify(filed), key: "f21" },
+				shown: shownOf("IssueFile", filed),
+			},
+			call.actor.at,
 		)
 		answering(() =>
 			door.act(

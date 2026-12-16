@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs"
-import { answering, makeDoor } from "@kira/board/Door"
-import type { DoorCall } from "@kira/board/Door"
-import { person } from "@kira/board/Values"
+import { shownOf } from "@kira/board/Approvals"
+import { dayOf, person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -36,22 +35,23 @@ const TheCards = Html.component({
 		}),
 })
 
-/** A board whose bot, acting for Bea, holds a 21st new issue of the day. */
+/** A board whose bot, acting for Bea, holds a new issue for a person's yes. */
 const held = () =>
 	world((board) => {
 		board.bots.connect(CLAUDE, "Claude", person(BEA, 1))
-		const door = makeDoor(board, true)
-		let ids = 0
-		const call: DoorCall = {
-			actor: { by: CLAUDE, kind: "agent", for: BEA, door: "mcp", at: Date.now() },
-			link: (path) => `https://app.example${path}`,
-			newId: (type) => `${type}_${(ids += 1)}`,
-		}
-		for (let n = 1; n <= 20; n += 1) {
-			door.act({ command: "IssueFile", input: { title: `Issue ${n}` }, key: `f${n}` }, call)
-		}
-		answering(() =>
-			door.act({ command: "IssueFile", input: { title: "Fix the login page" }, key: "f21" }, call),
+		const at = Date.now()
+		const filed = { title: "Fix the login page" }
+		board.approvals.ask(
+			{
+				id: "approval_file",
+				bot: CLAUDE,
+				for: BEA,
+				day: dayOf(at),
+				why: "It waits.",
+				held: { command: "IssueFile", input: JSON.stringify(filed), key: "f21" },
+				shown: shownOf("IssueFile", filed),
+			},
+			at,
 		)
 	})
 
