@@ -55,6 +55,7 @@ export type DesignAction =
 	| "togglePixelGrid"
 	| "togglePixelSnap"
 	| "toggleGuides"
+	| "toggleRulers"
 	| "togglePointers"
 	| "zoomIn"
 	| "zoomOut"
@@ -827,6 +828,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		action: "toggleGuides",
 		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "KeyG",
 	},
+	{
+		keys: "shift+r",
+		label: "Show or hide the rulers",
+		action: "toggleRulers",
+		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "KeyR",
+	},
 	{ keys: "c", label: "Comment: click a layer, or any point of the page" },
 	{
 		keys: "h",
@@ -925,6 +932,7 @@ const VIEWING: ReadonlySet<DesignAction | undefined> = new Set<DesignAction | un
 	"togglePixelGrid",
 	"togglePixelSnap",
 	"toggleGuides",
+	"toggleRulers",
 	"togglePointers",
 	"showDesign",
 	"showTheme",
