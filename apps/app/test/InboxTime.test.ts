@@ -32,7 +32,7 @@ const TheInbox = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => InboxNotices(h, { key: "inbox", props: { shows: "all", open: null } }),
+							view: () => InboxNotices(h, { key: "inbox", props: { open: null } }),
 						}),
 				}),
 		}),
@@ -49,9 +49,9 @@ describe("an inbox row's time", () => {
 			const bea = person(BEA, 2)
 			board.people.invite("ada@example.com", bea)
 			board.people.join("ada@example.com", "Ada", person("ada@example.com", 2))
-			board.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			board.issues.file({ id: "t1", title: "Launch tasks" }, bea, "k-t1")
 			board.messages.post(
-				{ id: "m1", homeType: "channel", home: "c1", body: `Look at this @${BEA}` },
+				{ id: "m1", homeType: "issue", home: "t1", body: `Look at this @${BEA}` },
 				person("ada@example.com", Date.UTC(2020, 5, 15, 12)),
 				"m1",
 			)

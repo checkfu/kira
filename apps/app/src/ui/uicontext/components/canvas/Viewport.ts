@@ -32,7 +32,7 @@ import { canvasColor } from "./canvas.stylex.ts"
 import { boardCss, defaultInk, defaultSticky, inkOn, toCss } from "./Color.ts"
 import { box, boxFromPoints, center, inkPath, intersects, round, union } from "./Geometry.ts"
 import type { Box, Point } from "./Geometry.ts"
-import { cornersOnScreen, handlePoints, turnPoint, shapesIn } from "./Hit.ts"
+import { cornersOnScreen, handleAt, handlePoints, turnPoint, shapesIn } from "./Hit.ts"
 import { spacingBar, spacingLabel, spacingTargets, spacingValue, spacingZones } from "./Spacing.ts"
 import { GRID_COLOR, GRID_FILL_OPACITY, GRID_LINE_OPACITY, gridPaths } from "./LayoutGrid.ts"
 import { dropGuide, guideOnScreen, markLabel, RULER, rulerMarks, rulerStep } from "./Rulers.ts"
@@ -87,7 +87,7 @@ import {
 	pinchBetween,
 	previewOf,
 	showsTextBar,
-	touchedHandle,
+	handlesShown,
 	visiblePaints,
 	wireOnScreen,
 	withWordsFont,
@@ -321,11 +321,6 @@ const onControls = (event: Event) =>
 const pressureOf = (event: PointerEvent) =>
 	event.pointerType === "pen" && event.pressure > 0 ? { pressure: event.pressure } : {}
 
-const targetOf = (event: Event) => {
-	const el = (event.target as Element | null)?.closest?.("[data-shape]")
-	return el === null || el === undefined ? null : el.getAttribute("data-shape")
-}
-
 const modifiersOf = (event: MouseEvent | KeyboardEvent) => ({
 	shift: event.shiftKey,
 	alt: event.altKey,
@@ -381,8 +376,8 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							offer(
 								CanvasViewportMessage.MovedPointer({
 									...local(e),
-									target: pressed === null ? targetOf(e) : hitAt(e),
 									pressed: pressed !== null,
+									...(e.pointerType === "touch" && { touch: true }),
 									...pressureOf(e),
 									...modifiersOf(e),
 								}),
@@ -405,13 +400,6 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						if (frame === 0) {
 							frame = requestAnimationFrame(flush)
 						}
-					}
-					// while captured, the event target is the viewport: find what's under the pointer instead
-					const hitAt = (e: PointerEvent) => {
-						const el = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-shape]")
-						return el === null || el === undefined || !node.contains(el)
-							? null
-							: el.getAttribute("data-shape")
 					}
 					let minimap: Element | null = null
 					let lastPress = { x: 0, y: 0, t: -Infinity, n: 0 }
@@ -442,14 +430,16 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						holding = null
 					}
 					const hold = (e: PointerEvent) => {
-						const target = targetOf(e)
+						const at = local(e)
 						letGo()
 						holding = {
 							x: e.clientX,
 							y: e.clientY,
 							timer: window.setTimeout(() => {
 								holding = null
-								offer(CanvasViewportMessage.OpenedMenu({ target, mod: false, held: true }))
+								offer(
+									CanvasViewportMessage.OpenedMenu({ x: at.x, y: at.y, mod: false, held: true }),
+								)
 							}, HOLD),
 						}
 					}
@@ -457,15 +447,6 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						letGo()
 						fingers.delete(e.pointerId)
 					}
-					const handlesOnScreen = () =>
-						[...node.querySelectorAll("[data-handle]")].map((each) => {
-							const rect = each.getBoundingClientRect()
-							return {
-								name: each.getAttribute("data-handle") ?? "",
-								x: rect.left + rect.width / 2,
-								y: rect.top + rect.height / 2,
-							}
-						})
 					const down = (e: PointerEvent) => {
 						if (e.pointerType === "touch" && pressed !== null && pressedBy === "pen") {
 							e.preventDefault()
@@ -517,9 +498,11 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						// a Mac's Control click is its right click, and the browser opens the menu for it
 						const control = e.button === 0 && e.ctrlKey && isMac()
 						if (e.button === 2 || control) {
+							const at = local(e)
 							offer(
 								CanvasViewportMessage.OpenedMenu({
-									target: targetOf(e),
+									x: at.x,
+									y: at.y,
 									mod: e.metaKey || (e.ctrlKey && !control),
 								}),
 							)
@@ -534,16 +517,6 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						pressed = e.pointerId
 						pressedBy = e.pointerType
 						node.setPointerCapture(e.pointerId)
-						const under =
-							(e.target as Element | null)
-								?.closest?.("[data-handle]")
-								?.getAttribute("data-handle") ?? null
-						// a finger takes the corner it is nearest to, though it missed the corner's few pixels
-						const handle =
-							e.pointerType === "touch"
-								? touchedHandle({ x: e.clientX, y: e.clientY }, under, handlesOnScreen())
-								: under
-						const label = ((e.target as Element | null)?.closest?.("[data-label]") ?? null) !== null
 						// pointer events carry no click count: a press near the last one, soon after, counts up
 						const near =
 							Math.hypot(e.clientX - lastPress.x, e.clientY - lastPress.y) < 6 &&
@@ -559,9 +532,6 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 								...local(e),
 								button: e.button,
 								clicks: lastPress.n,
-								target: targetOf(e),
-								handle,
-								label,
 								...(e.pointerType === "touch" && { touch: true }),
 								...(e.pointerType === "pen" && { pen: true }),
 								...pressureOf(e),
@@ -617,7 +587,6 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						offer(
 							CanvasViewportMessage.ReleasedPointer({
 								...local(e),
-								target: hitAt(e),
 								...modifiersOf(e),
 							}),
 						)
@@ -921,7 +890,6 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						offer(
 							CanvasViewportMessage.MovedPointer({
 								...local(lastMove),
-								target: hitAt(lastMove),
 								pressed: true,
 								...modifiersOf(e),
 							}),
@@ -1050,8 +1018,8 @@ const styles = stylex.create({
 		textAlign: "center",
 	},
 	svg: { position: "absolute", overflow: "visible", pointerEvents: "none" },
-	hit: { pointerEvents: "stroke" },
-	hitFill: { pointerEvents: "fill" },
+	hit: { pointerEvents: "none" },
+	hitFill: { pointerEvents: "none" },
 	// canvas coordinates run left to right in every direction
 	shapeSvg: {
 		position: "absolute",
@@ -1062,7 +1030,7 @@ const styles = stylex.create({
 		overflow: "visible",
 		pointerEvents: "none",
 	},
-	labelHit: { fill: "transparent", pointerEvents: "all" },
+	labelHit: { fill: "transparent", pointerEvents: "none" },
 	labelText: { pointerEvents: "all", userSelect: "none" },
 	// a followed view glides between the positions it's told, as the person's cursor does
 	// a steady glide timed to how often positions arrive, not a UI duration
@@ -1085,7 +1053,6 @@ const styles = stylex.create({
 		borderRadius: `calc(${corner.tag} - 2px)`,
 	},
 	image: { backgroundSize: "cover", backgroundPosition: "center" },
-	// the whole of a picture under the part of it that shows
 	whole: { position: "absolute" },
 	// and around that part while it is being cropped: faint, over what else is there
 	around: { position: "absolute", opacity: 0.35, pointerEvents: "none" },
@@ -1108,10 +1075,10 @@ const styles = stylex.create({
 		overflow: "visible",
 		pointerEvents: "none",
 	},
-	handle: { pointerEvents: "all" },
+	handle: { pointerEvents: "none" },
 	endHandle: { cursor: "move" },
-	guideX: { pointerEvents: "stroke", cursor: "ew-resize" },
-	guideY: { pointerEvents: "stroke", cursor: "ns-resize" },
+	guideX: { pointerEvents: "none" },
+	guideY: { pointerEvents: "none" },
 	ruler: {
 		position: "absolute",
 		overflow: "hidden",
@@ -1174,12 +1141,8 @@ const styles = stylex.create({
 		textOverflow: "ellipsis",
 		fontSize: font.xs,
 		lineHeight: leading.body,
-		color: {
-			default: canvasColor.frameLabel,
-			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg },
-		},
-		pointerEvents: "auto",
-		cursor: "default",
+		color: canvasColor.frameLabel,
+		pointerEvents: "none",
 	},
 	// BOARD_FRAME.name, written out: a style is read before any module runs
 	labelBoard: {
@@ -1614,9 +1577,45 @@ const cursorFor = (props: CanvasViewportProps, model: CanvasViewportModel) => {
 	if (props.tool !== "select" && props.tool !== "laser") {
 		return styles.cross
 	}
+	// the cursor says what a press here would take hold of: the same handles the press would
+	if (
+		props.tool === "select" &&
+		model.gesture._tag === "Idle" &&
+		model.pointer !== null &&
+		props.selection.length > 0
+	) {
+		const screen = {
+			x: (model.pointer.x - model.camera.x) * model.camera.zoom,
+			y: (model.pointer.y - model.camera.y) * model.camera.zoom,
+		}
+		const handles = handlesShown(indexScene(props.shapes), model.camera, props, model)
+		const on =
+			handles === null
+				? null
+				: handles.line.ends !== null || handles.line.points.length > 0
+					? "move"
+					: handles.box === null
+						? null
+						: handleAt(model.camera, handles.box.b, handles.box.rotation, screen, {
+								resizable: handles.box.resizable,
+								rotatable: handles.box.rotatable,
+								reach: 6,
+							})
+		if (on === "rotate") {
+			return handleStyles.rotate
+		}
+		if (on === "link") {
+			return handleStyles.link
+		}
+		if (on === "move") {
+			return styles.endHandle
+		}
+		if (on !== null) {
+			return handleStyles[on]
+		}
+	}
 	return styles.select
 }
-
 const connectorPath = (a: Point, b: Point, route: Shape["route"]) => {
 	if (route === "elbow") {
 		if (Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)) {
@@ -3316,13 +3315,15 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 								gesture._tag !== "Marquee" &&
 								h.g
 									.key("sel")
-									.attrs(
-										sx(
+									.attrs({
+										// what is picked now, for the gesture suite and whoever reads the page
+										"data-selection": selection.join(" ") || undefined,
+										...sx(
 											selectionShape?.kind === "component" || selectionShape?.kind === "instance"
 												? overlayTone.component
 												: overlayTone.selection,
 										),
-									)
+									})
 									.children(
 										singleConnector
 											? (() => {

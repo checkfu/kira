@@ -67,18 +67,12 @@ export const AppRoute = Route.union(
 			},
 		}),
 		Inbox: Route.make("/inbox"),
-		InboxFilter: Route.make("/inbox/:filter", {
-			params: { filter: Schema.Literals(["mentions", "assigned", "bots", "approvals"]) },
+		// a notice's record, or a held command, open beside the list
+		InboxNotice: Route.make("/inbox/notice/:notice", {
+			params: { notice: Schema.String },
 		}),
-		InboxNotice: Route.make("/inbox/:filter/:notice", {
-			params: {
-				filter: Schema.Literals(["all", "mentions", "assigned", "bots"]),
-				notice: Schema.String,
-			},
-		}),
-		// a held command open beside the inbox, or beside its Approvals alone
-		InboxApproval: Route.make("/inbox/:filter/approval/:approval", {
-			params: { filter: Schema.Literals(["all", "approvals"]), approval: Schema.String },
+		InboxApproval: Route.make("/inbox/approval/:approval", {
+			params: { approval: Schema.String },
 		}),
 		Triage: Route.make("/triage"),
 		Issue: Route.make("/issue/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
@@ -172,29 +166,20 @@ export const AppRoute = Route.union(
 			search: { thread: Schema.optional(Schema.String) },
 		}),
 		CodeMachines: Route.make("/code/machines"),
-		// errors from the team's own Workers, and one kind of them
-		Errors: Route.make("/errors"),
-		Deploys: Route.make("/deploys"),
 		Dashboards: Route.make("/dashboards"),
 		Dashboard: Route.make("/dashboard/:id", { params: { id: Schema.String } }),
-		Error: Route.make("/error/:id", { params: { id: Schema.String } }),
 		CodeSession: Route.make("/code/:id", { params: { id: Schema.String } }),
 		/** What a session changed, over the whole page. */
 		CodeChanges: Route.make("/code/:id/changes", { params: { id: Schema.String } }),
 		Bots: Route.make("/bots"),
-		BotSession: Route.make("/bots/session/:bot/:day", {
-			params: { bot: Schema.String, day: Schema.String },
-		}),
 		BotsChanges: Route.make("/bots/changes/:by/:from", {
 			params: { by: Schema.String, from: Schema.FiniteFromString },
 		}),
 		BotsImport: Route.make("/bots/import/:id", { params: { id: Schema.String } }),
 		/** What one run of an automation changed. */
 		BotsRun: Route.make("/bots/run/:id", { params: { id: Schema.String } }),
-		BotsRefused: Route.make("/bots/refused"),
-		BotsConnected: Route.make("/bots/connected"),
 		// the outside servers a person gave their bots, and the tools on each
-		BotsConnections: Route.make("/bots/connections"),
+		BotsConnectors: Route.make("/bots/connectors"),
 		// the bots that live in Kira: a person's own, one of them, and a chat with one
 		BotsYours: Route.make("/bots/yours"),
 		HostedBot: Route.make("/bots/yours/:id", { params: { id: Schema.String } }),
@@ -204,8 +189,6 @@ export const AppRoute = Route.union(
 		BotChat: Route.make("/bots/chats/:id", { params: { id: ChatId } }),
 		// a person's groups of their own bots, and one of them
 		BotsGroups: Route.make("/bots/groups"),
-		// how jobs are done, written once for any bot
-		BotsSkills: Route.make("/bots/skills"),
 		BotGroup: Route.make("/bots/groups/:id", { params: { id: Schema.String } }),
 		// Settings is a dialog over the home list; these give it an address to link to and reload
 		Settings: Route.make("/settings"),
@@ -216,23 +199,48 @@ export const AppRoute = Route.union(
 	Route.redirect("/tables", () => ({ _tag: "Docs" })),
 	// the reviews page is gone: its address opens Code
 	Route.redirect("/code/reviews", () => ({ _tag: "Code" })),
+	// the errors and the deploys are no pages of Code's: their addresses open Code
+	Route.redirect("/errors", () => ({ _tag: "Code" })),
+	Route.redirect("/deploys", () => ({ _tag: "Code" })),
+	Route.redirect("/error/:id", () => ({ _tag: "Code" })),
 	// saved views of issues are listed as dashboards: the address a person would guess goes there
 	Route.redirect("/views", () => ({ _tag: "Dashboards" })),
 	// the list of issues is the first page: the address a person would guess goes to it
 	Route.redirect("/issues", () => ({ _tag: "Issues", search: {} })),
 	// links from when bots were called agents: each goes to the same page under /bots
 	Route.redirect("/agents", () => ({ _tag: "Bots" })),
-	Route.redirect("/agents/refused", () => ({ _tag: "BotsRefused" })),
-	Route.redirect("/agents/connected", () => ({ _tag: "BotsConnected" })),
-	Route.redirect("/agents/session/:bot/:day", ({ bot, day }) => ({
-		_tag: "BotSession",
-		params: { bot, day },
-	})),
 	Route.redirect("/agents/changes/:by/:from", ({ by, from }) => ({
 		_tag: "BotsChanges",
 		params: { by, from: Number(from) },
 	})),
 	Route.redirect("/agents/import/:id", ({ id }) => ({ _tag: "BotsImport", params: { id } })),
+	// the inbox's lists are one now: the addresses its filters had go there, and what was open
+	// beside them opens beside it as it did
+	Route.redirect("/inbox/:filter", () => ({ _tag: "Inbox" })),
+	Route.redirect("/inbox/:filter/:notice", ({ notice }) => ({
+		_tag: "InboxNotice",
+		params: { notice },
+	})),
+	Route.redirect("/inbox/:filter/approval/:approval", ({ approval }) => ({
+		_tag: "InboxApproval",
+		params: { approval },
+	})),
+	// pages gone from Bots: a day of changes is under Bots again, the rest have another home
+	Route.redirect("/bots/session/:bot/:day", () => ({ _tag: "Bots" })),
+	Route.redirect("/agents/session/:bot/:day", () => ({ _tag: "Bots" })),
+	Route.redirect("/bots/refused", () => ({ _tag: "Bots" })),
+	Route.redirect("/agents/refused", () => ({ _tag: "Bots" })),
+	Route.redirect("/bots/skills", () => ({ _tag: "Bots" })),
+	Route.redirect("/bots/connected", () => ({
+		_tag: "SettingsSection",
+		params: { section: "mcp" },
+	})),
+	Route.redirect("/agents/connected", () => ({
+		_tag: "SettingsSection",
+		params: { section: "mcp" },
+	})),
+	// the connectors page has its own word now
+	Route.redirect("/bots/connections", () => ({ _tag: "BotsConnectors" })),
 )
 
 const slugOf = (title: string) =>
@@ -370,8 +378,6 @@ export const channelAtHref = (id: string, message: string) =>
 	`${channelHref(id, message)}#${messageAnchor(message)}`
 
 export const codeMachinesHref = () => AppRoute.CodeMachines.href()
-export const errorsHref = () => AppRoute.Errors.href()
-export const deploysHref = () => AppRoute.Deploys.href()
 export const dashboardsHref = () => AppRoute.Dashboards.href()
 export const automationsHref = () => AppRoute.Automations.href()
 /** The automations that are turned on, failing or not. */
@@ -399,7 +405,6 @@ export const automationRunHref = (id: string, number: number | string) =>
 /** One just made by asking a bot to draft it, in chat `chat`: its page says the bot is at work. */
 export const automationDraftingHref = (id: string, chat: string) =>
 	AppRoute.Automation.href({ params: { id }, search: { drafting: chat } })
-export const errorHref = (id: string) => AppRoute.Error.href({ params: { id } })
 
 /** A machine on the machines page: an address to link and to talk about. */
 export const machineHref = (id: string) => `${codeMachinesHref()}#${id}`
@@ -447,8 +452,6 @@ export const placeRoute = (prefix: string, record: Placed) => {
 			return AppRoute.Automation({ params: { id: record.id } })
 		case "code_session":
 			return AppRoute.CodeSession({ params: { id: record.id } })
-		case "error":
-			return AppRoute.Error({ params: { id: record.id } })
 		default:
 			return undefined
 	}
@@ -490,16 +493,8 @@ export const codeFromIssueHref = (key: string) => AppRoute.CodeFromIssue.href({ 
 /** Code's start, carrying on the session with this id. */
 export const codeAfterHref = (id: string) => AppRoute.CodeAfter.href({ params: { id } })
 
-/** Which rows the inbox shows: all of them, or one reason's. */
-export type InboxShows = "all" | "mentions" | "assigned" | "bots"
-/** The inbox's lists: those rows, or the held commands waiting for a person's yes. */
-export type InboxList = InboxShows | "approvals"
-
-/** The inbox showing these rows. */
-export const inboxHref = (shows: InboxList) =>
-	AppRoute.print(
-		shows === "all" ? AppRoute.Inbox() : AppRoute.InboxFilter({ params: { filter: shows } }),
-	)
+/** The inbox itself. */
+export const inboxHref = () => AppRoute.print(AppRoute.Inbox())
 
 /** What is open beside the inbox's list: nothing, a notice's record, or a held command to answer. */
 export const InboxOpen = Schema.Union([
@@ -510,12 +505,11 @@ export const InboxOpen = Schema.Union([
 export type InboxOpen = typeof InboxOpen.Type
 
 /** A held command open beside the inbox, which keeps showing the same rows. */
-export const approvalHref = (shows: "all" | "approvals", approval: string) =>
-	AppRoute.InboxApproval.href({ params: { filter: shows, approval } })
+export const approvalHref = (approval: string) =>
+	AppRoute.InboxApproval.href({ params: { approval } })
 
 /** A notice open beside the inbox, which keeps showing the same rows. */
-export const noticeHref = (shows: InboxShows, notice: string) =>
-	AppRoute.InboxNotice.href({ params: { filter: shows, notice } })
+export const noticeHref = (notice: string) => AppRoute.InboxNotice.href({ params: { notice } })
 
 /** Everything one person or bot changed since a moment, that still stands. */
 /** What an import brought in that still stands, to undo it all. */
@@ -527,10 +521,6 @@ export const runChangesHref = (run: string) => AppRoute.BotsRun.href({ params: {
 export const changesSinceHref = (by: string, from: number) =>
 	AppRoute.BotsChanges.href({ params: { by, from } })
 
-/** One bot's session: what it changed in a day. */
-export const botSessionHref = (bot: string, day: string) =>
-	AppRoute.BotSession.href({ params: { bot, day } })
-
 /** The caller's own bots that live in Kira. */
 export const botsYoursHref = () => AppRoute.BotsYours.href()
 
@@ -539,9 +529,6 @@ export const hostedBotHref = (id: string) => AppRoute.HostedBot.href({ params: {
 
 /** The caller's groups of their own bots. */
 export const botsGroupsHref = () => AppRoute.BotsGroups.href()
-
-/** The workspace's skills. */
-export const botsSkillsHref = () => AppRoute.print(AppRoute.BotsSkills())
 
 /** One group of bots. */
 export const botGroupHref = (id: string) => AppRoute.BotGroup.href({ params: { id } })

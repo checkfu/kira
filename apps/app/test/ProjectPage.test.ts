@@ -7,7 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { automateHref, inProject } from "../src/AutomateLink.ts"
-import { NOT_A_REPO, ProjectPage, REVIEW_TELLS_NOTE, TIME_LIMIT_NOTE } from "../src/ProjectPage.ts"
+import { NOT_A_REPO, ProjectPage, TIME_LIMIT_NOTE } from "../src/ProjectPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -123,28 +123,6 @@ describe("a project's page", () => {
 			yield* page.expect(heading("Saved prompts")).toBeAbsent()
 			assert.isNull(board.projects.get("p1")?.prompts)
 			yield* page.expect(Locator.text("changed the saved prompts")).toExist()
-		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
-	})
-
-	it("keeps what its reviews look for, in its people's words", async () => {
-		const { board, layer } = world((made) => {
-			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
-		})
-		const button = (name: string) => HtmlLocator.role("button", { name })
-		const words = HtmlLocator.role("textbox", { name: "What to look for in review" })
-		const held = () => board.projects.get("p1")?.review_looks
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheProject, {})
-			yield* page.click(button("Say what to look for in review"))
-			yield* page.type(words, " No password is logged. ")
-			yield* page.click(button("Save"))
-			yield* page.expect(heading("What to look for in review")).toExist()
-			yield* page.expect(words).toBeAbsent()
-			assert.strictEqual(held(), "No password is logged.")
-			yield* page.click(button("Remove what to look for in review"))
-			yield* page.expect(heading("What to look for in review")).toBeAbsent()
-			assert.isNull(held())
-			yield* page.expect(Locator.text("changed what to look for in review")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
@@ -460,11 +438,6 @@ describe("a project's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Time limit: 8 hours" })).toExist()
 			// what it means is said under it
 			yield* page.expect(Locator.text(TIME_LIMIT_NOTE)).toExist()
-			// what is written on its pull requests is its person's to send, until the project says else
-			yield* page.expect(Locator.text(REVIEW_TELLS_NOTE)).toBeAbsent()
-			yield* page.click(HtmlLocator.role("button", { name: "Reviews and failed checks: Ask me" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Tell the agent" }))
-			yield* page.expect(Locator.text(REVIEW_TELLS_NOTE)).toExist()
 			// what never comes from its repository is said, with where to tick it
 			yield* page
 				.expect(Locator.text("Kira hasn't heard these events from this repository yet"))
@@ -478,10 +451,9 @@ describe("a project's page", () => {
 				hosted.board.projects.get("p1")?.environment,
 				hosted.board.projects.get("p1")?.vaults,
 				hosted.board.projects.get("p1")?.session_hours,
-				hosted.board.projects.get("p1")?.review_tells,
 				hosted.board.projects.get("p1")?.merge_method,
 			],
-			["env_node", "vault_gh", 8, "agent", "rebase"],
+			["env_node", "vault_gh", 8, "rebase"],
 		)
 		// no host: neither is offered
 		await Effect.gen(function* () {

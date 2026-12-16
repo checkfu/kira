@@ -61,15 +61,13 @@ const drawn = (tool: "rect" | "diamond" | "ellipse") => {
 		drawStyle: boardStyle,
 		idPrefix: "t",
 	}
-	const at = { target: null, ...keys }
+	const at = { ...keys }
 	const pressed = reduce(props, rested, {
 		_tag: "PressedPointer",
 		x: 0,
 		y: 0,
 		button: 0,
 		clicks: 1,
-		handle: null,
-		label: false,
 		...at,
 	}).model
 	const dragged = reduce(props, pressed, {

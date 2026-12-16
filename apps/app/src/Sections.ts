@@ -31,14 +31,14 @@ export const SECTIONS: ReadonlyArray<{
 	readonly icon: "home" | FrameIconName
 }> = [
 	{ id: "home", label: "Home", href: AppRoute.Issues.href(), icon: "home" },
-	{ id: "inbox", label: "Inbox", href: inboxHref("all"), icon: "inbox" },
+	{ id: "inbox", label: "Inbox", href: inboxHref(), icon: "inbox" },
 	{ id: "docs", label: "Docs", href: docsHref(), icon: "doc" },
 	{ id: "designs", label: "Designs", href: designsHref(), icon: "palette" },
 	{ id: "whiteboards", label: "Whiteboards", href: whiteboardsHref(), icon: "shapes" },
 	{ id: "chat", label: "Chat", href: chatHref(), icon: "chat" },
 	{ id: "code", label: "Code", href: codeHref(), icon: "terminal" },
 	{ id: "automations", label: "Automations", href: automationsHref(), icon: "flow" },
-	{ id: "bots", label: "Bots", href: AppRoute.BotsYours.href(), icon: "bot" },
+	{ id: "bots", label: "Bots", href: AppRoute.Bots.href(), icon: "bot" },
 ]
 
 /**

@@ -689,23 +689,10 @@ export const handlers = (
 					pullRequests: board.pullRequests.ofSession(id),
 					waitsForSlot: board.code.waitsForSlot(id, actor.at),
 					// what it was sent from its pull request is from outside too
-					outside: [
-						...board.outside("code_session", id),
-						...(board.pullComments.reached(id) ? ["pull_request"] : []),
-					],
+					outside: [...board.outside("code_session", id)],
 				}
 			}),
-		CodeNotes: ({ session }) =>
-			acting((actor) => ({
-				...board.codeComments.of(session, actor),
-				reviews: board.codeReviews.of(session),
-			})),
-		CodeReviewAsk: ({ session, review, key }) =>
-			Effect.andThen(
-				hosting,
-				acting((actor) => board.codeReviews.ask(session, review, actor, key)),
-			),
-		CodePullComments: ({ session }) => acting((actor) => board.pullComments.of(session, actor.at)),
+		CodeNotes: ({ session }) => acting((actor) => board.codeComments.of(session, actor)),
 		CodeCommentAdd: ({ comment, key }) =>
 			acting((actor) => board.codeComments.add(comment, actor, key)),
 		CodeCommentEdit: ({ id, field, was, to, key }) =>
@@ -1091,7 +1078,7 @@ export const handlers = (
 		NotificationsGet: (_) => acting((actor) => board.notices.settings(personFor(actor))),
 		NotificationsSet: (settings) => acting((actor) => board.notices.setSettings(settings, actor)),
 		InboxRead: (_) =>
-			acting((actor) => board.notices.inbox(personFor(actor), board.readerOf(actor), actor.at)),
+			acting((actor) => board.notices.inbox(personFor(actor), board.readerOf(actor))),
 		AutomationNoticeMark: ({ id, state }) =>
 			acting((actor) => board.notices.markFromAutomation(id, state, actor)),
 		NoticeMark: ({ id, state, until }) =>

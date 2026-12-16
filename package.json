@@ -26,6 +26,7 @@
 		"destroy": "env -u npm_execpath node node_modules/alchemy/bin/cli.js destroy",
 		"typecheck": "bun tools/parts.ts types",
 		"look": "node tools/look.ts",
+		"gestures": "node tools/gestures.ts",
 		"goldens": "node tools/goldens.ts",
 		"lives": "node tools/lives.ts",
 		"lint": "bun tools/parts.ts lint",

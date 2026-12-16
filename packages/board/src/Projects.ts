@@ -95,34 +95,11 @@ const CloudFieldText = Schema.String.check(
 	Schema.makeFilter((text: string) => isCloudText(text) || "That cloud environment can't be read."),
 )
 
-/** What a project does when a review asks for changes or checks fail; null is to ask its session's owner. */
 /** A project whose app is run once at a time on a machine. */
 const RunAlone = Schema.Literals(["yes"])
 
-const ReviewTells = Schema.Literals(["agent"])
-
-const BOT_NAME = String.raw`[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?`
-/** The bots a project listens to: their names at the code host, a space between each, none twice. */
-const ReviewBots = Schema.String.check(
-	Schema.isPattern(new RegExp(`^${BOT_NAME}( ${BOT_NAME}){0,9}$`, "u")),
-	Schema.makeFilter((bots: string) => {
-		const names = bots.toLowerCase().split(" ")
-		return new Set(names).size === names.length
-	}),
-)
-
-/** The bots a project listens to, as a list. */
-export const reviewBotsOf = (bots: string | null | undefined): ReadonlyArray<string> =>
-	bots === null || bots === undefined ? [] : bots.split(" ")
-
 /** When Kira writes to a project's sessions by itself, and how their work is merged: people alone set these. */
-const PEOPLE_FIELDS: ReadonlySet<string> = new Set([
-	"review_tells",
-	"review_bots",
-	"merge_method",
-	"spend_limit",
-	"effort",
-])
+const PEOPLE_FIELDS: ReadonlySet<string> = new Set(["merge_method", "spend_limit", "effort"])
 
 /** How many hours a coding session of a project may work before it is ended: one unless set. */
 export const SESSION_HOURS_DEFAULT = 1
@@ -172,8 +149,6 @@ const ProjectFields = {
 	 * set to a value by anyone: a field is set only to text that reads.
 	 */
 	cloud: Schema.NullOr(CloudFieldText),
-	review_tells: Schema.NullOr(ReviewTells),
-	review_bots: Schema.NullOr(ReviewBots),
 	/** what makes a new worktree of its repository ready on a person's machine: see SetupWords.ts */
 	setup_script: Schema.NullOr(SetupScript),
 	copy_files: Schema.NullOr(CopyFiles),
@@ -209,8 +184,6 @@ export const ProjectField = Schema.Literals([
 	"session_hours",
 	"prompts",
 	"cloud",
-	"review_tells",
-	"review_bots",
 	"setup_script",
 	"copy_files",
 	"run_script",
@@ -244,8 +217,6 @@ export const Project = Schema.Struct({
 	/** absent from a server from before projects had members: none */
 	members: Schema.optional(Schema.NullOr(Members)),
 	/** absent from a server from before they were settings: it asks, and listens to no bot */
-	review_tells: Schema.optional(Schema.NullOr(ReviewTells)),
-	review_bots: Schema.optional(Schema.NullOr(ReviewBots)),
 	/** absent from a server from before they could be set: none */
 	setup_script: Schema.optional(Schema.NullOr(Schema.String)),
 	copy_files: Schema.optional(Schema.NullOr(Schema.String)),
@@ -415,7 +386,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, members, start, target, repo, environment, vaults, session_hours, prompts, cloud, review_tells, review_bots, setup_script, copy_files, run_script, run_alone, merge_method, base_branch, archive_script, delete_branch, review_looks, spend_limit, effort, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, members, start, target, repo, environment, vaults, session_hours, prompts, cloud, setup_script, copy_files, run_script, run_alone, merge_method, base_branch, archive_script, delete_branch, review_looks, spend_limit, effort, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined
@@ -615,7 +586,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 			const listed = rows(
 				sql,
 				ListedRow,
-				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, members, start, target, repo, environment, vaults, session_hours, review_tells, review_bots, merge_method, projects.spend_limit, projects.effort,
+				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, members, start, target, repo, environment, vaults, session_hours, merge_method, projects.spend_limit, projects.effort,
 					projects.archived, projects.created_at AS createdAt, projects.updated_at AS updatedAt,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status NOT IN ('canceled', 'duplicate')) AS issues,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status = 'done') AS done

@@ -92,9 +92,8 @@ type Tag = keyof typeof AppRoute.routes
  * params only take certain words must be named, which the test below checks.
  */
 const PARAMS: Partial<Record<Tag, Record<string, string>>> = {
-	InboxFilter: { filter: "mentions" },
-	InboxNotice: { filter: "all", notice: "unknown" },
-	InboxApproval: { filter: "all", approval: "unknown" },
+	InboxNotice: { notice: "unknown" },
+	InboxApproval: { approval: "unknown" },
 	Issue: { key: "KIR-1", slug: "ship-it" },
 	IssueByKey: { key: "KIR-1" },
 	OldIssue: { key: "KIR-1", slug: "ship-it" },
@@ -116,7 +115,6 @@ const PARAMS: Partial<Record<Tag, Record<string, string>>> = {
 	Channel: { id: "c1" },
 	Dashboard: { id: "dash_1" },
 	CodeSession: { id: "code_one" },
-	BotSession: { bot: BOT, day: "2026-12-14" },
 	BotsChanges: { by: BOT, from: "0" },
 	HostedBot: { id: BOT },
 	HostedBotActivity: { id: BOT },

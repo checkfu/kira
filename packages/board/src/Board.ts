@@ -6,7 +6,6 @@ import { makeCodeScriptRuns } from "./CodeScriptRuns.ts"
 import { makeCodeSetup } from "./CodeSetup.ts"
 import { makeCodeTerminals } from "./CodeTerminals.ts"
 import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
-import { makeCodeReviews } from "./CodeReviews.ts"
 import { makeCodeWaiting } from "./CodeWaiting.ts"
 import { makeCosts } from "./Costs.ts"
 import { makeRunSpends } from "./RunSpends.ts"
@@ -45,7 +44,6 @@ import type { BotChat, BotChatField, HostedBot } from "./HostedBots.ts"
 import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
 import { makeBuiltInRules } from "./BuiltInRules.ts"
 import { makeHookEvents } from "./HookEvents.ts"
-import { makePullComments } from "./PullComments.ts"
 import { makePullRequests } from "./PullRequests.ts"
 import { makeStaleRules } from "./StaleRules.ts"
 import { makeSlas } from "./Slas.ts"
@@ -537,7 +535,6 @@ export const makeBoard = (
 		},
 	)
 	const codeComments = makeCodeComments(sql, records, code.get)
-	const codeReviews = makeCodeReviews(sql, code, projects)
 	// a bot's chat is a session too: what is written to it while its bot works waits the same way
 	const codeWaiting = makeCodeWaiting(sql, (id) => {
 		const chat = code.get(id) === undefined ? hosted.chat(id) : undefined
@@ -1144,15 +1141,8 @@ export const makeBoard = (
 		ruleDoes: rules.does,
 		beat: () => records.beat(),
 		happened: (it) => hear(() => happenedBoth(it)),
-		checked: (change, at) => pullComments.checked(change, at),
 	})
 	const hookEvents = makeHookEvents(sql)
-	const pullComments = makePullComments(sql, {
-		sessionOf: code.get,
-		projectOf: (id) => projects.get(id),
-		checksOf: pullRequests.checksOf,
-		beat: () => records.beat(),
-	})
 	const imports = makeImports(sql)
 	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
 	const setPrefix = (to: string) => {
@@ -1398,8 +1388,6 @@ export const makeBoard = (
 		milestones,
 		codeComments,
 		hookEvents,
-		codeReviews,
-		pullComments,
 		codeWaiting: {
 			...codeWaiting,
 			/** Sent, taken back or let go by hand: what a bot's limit left waiting may be dealt with. */

@@ -440,4 +440,20 @@ describe("an answer from the version before", () => {
 		// and so its call reads as one that runs, as it always did
 		assert.strictEqual(callStates([event])(event)._tag, "Running")
 	})
+
+	it("reads a review's answer from before the reviewer, as the plain tool call it says it is", () => {
+		const event = Schema.decodeSync(CodeEvent)({
+			seq: 1,
+			id: "e1",
+			type: "agent.custom_tool_use",
+			at: "",
+			text: '{"findings":[]}',
+			tool: "report_review",
+			toolId: "sevt_1",
+			kind: "other",
+			isError: false,
+			tokens: 0,
+		})
+		assert.strictEqual(event.tool, "report_review")
+	})
 })

@@ -79,7 +79,7 @@ export const Notifications = Html.component({
 			...header(
 				h,
 				"Notifications",
-				"How Kira tells you something needs you while you're elsewhere.",
+				"How Kira tells you something is waiting on you while you're elsewhere.",
 			),
 			h.div.attrs(sx(part.card)).children(
 				row(
@@ -96,17 +96,15 @@ export const Notifications = Html.component({
 				),
 				row(
 					h,
-					"Session sound",
+					"Sound",
 					h.span
 						.attrs(sx(part.hint, part.hintWrap))
-						.children(
-							"A short sound when one of your coding sessions comes to rest or asks you something, while Kira is open in a tab.",
-						),
+						.children("Play a sound when something new is waiting on you"),
 					Switch(h, {
 						key: "notify-sound",
 						checked: settings?.sound === true,
 						disabled: settings === undefined,
-						ariaLabel: "Session sound",
+						ariaLabel: "Sound",
 						onToggle: (to) => NotificationsMessage.ToggledSound({ on: to }),
 					}),
 				),

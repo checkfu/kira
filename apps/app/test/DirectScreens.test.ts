@@ -426,16 +426,19 @@ describe("Chat's own page on a phone", () => {
 })
 
 describe("a direct conversation elsewhere", () => {
-	it("Bea's inbox says who wrote to her, and names the conversation by them", async () => {
-		const { layer } = seeded()
+	it("Bea's inbox lists nothing of what Sam wrote, and chat keeps its own count of it", async () => {
+		const { layer, board } = seeded()
 		const TheInbox = staged("TheInbox", (h) =>
-			InboxNotices(h, { key: "page", props: { shows: "all", open: null } }),
+			InboxNotices(h, { key: "page", props: { open: null } }),
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, {})
-			yield* page.expect(Locator.text("Sam wrote to you")).toExist()
+			yield* page.expect(Locator.text("Sam wrote to you")).toBeAbsent()
+			// neither conversation is named there, by id or by who is in it
 			yield* page.expect(Locator.text(OURS)).toBeAbsent()
-			yield* page.expect(Locator.text("must not read")).toBeAbsent()
+			yield* page.expect(Locator.text("Sam")).toBeAbsent()
+			// what Sam wrote still counts in the conversation itself, not in the inbox
+			assert.strictEqual(board.channels.list(BEA).find((each) => each.id === OURS)?.unread, 1)
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),

@@ -43,7 +43,7 @@ import { IssueCounts, IssueGet, Issues } from "./kira/Issues.ts"
 import { Failure, problemOf } from "./kira/Client.ts"
 import { CodeGet } from "./kira/Code.ts"
 import { Commit, Doubt, PullNow } from "@kira/board/PullMerge"
-import { CodeNotesOf, PullCommentsOf } from "./kira/CodeNotes.ts"
+import { CodeNotesOf } from "./kira/CodeNotes.ts"
 import { picturesOf } from "./bots/Pictures.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
 
@@ -276,45 +276,6 @@ export class SendComments extends AppCommand.Service<SendComments>()("kira/SendC
 						)
 						.pipe(
 							Effect.mapError(() => "Couldn't reach the server. Send them again to be sure."),
-							Effect.flatMap((response) =>
-								response.status < 300
-									? Effect.void
-									: Effect.flatMap(problemOf(response), (said) =>
-											Effect.fail(said ?? `The server answered ${response.status}.`),
-										),
-							),
-						),
-		),
-	)
-}
-
-/**
- * Send what was written on a session's pull request to its agent. One whose arrival is not known is
- * sent again under its own name, so pressing twice says nothing twice.
- */
-export class SendPullComments extends AppCommand.Service<SendPullComments>()(
-	"kira/SendPullComments",
-	{
-		args: { id: Schema.String, comments: Schema.Array(Schema.String) },
-		success: Schema.Void,
-		/** the server's words for why not */
-		error: Schema.String,
-		invalidates: () => [PullCommentsOf],
-	},
-) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id, comments }) =>
-					http
-						.execute(
-							HttpClientRequest.post(`/api/code/sessions/${id}/reviews`).pipe(
-								HttpClientRequest.bodyJsonUnsafe({ ids: comments }),
-							),
-						)
-						.pipe(
-							Effect.mapError(() => "Couldn't reach the server. Sending it again is safe."),
 							Effect.flatMap((response) =>
 								response.status < 300
 									? Effect.void
@@ -847,17 +808,6 @@ export class HostWork extends UiHttpApi.QueryService<HostWork>()("kira/HostWork"
 	staleTime: "1 minute",
 }) {}
 
-/** Whether what a session on the agents' host changed can be reviewed now; `rests` as HostWork's. */
-export class HostReview extends UiHttpApi.QueryService<HostReview>()("kira/HostReview", {
-	api: CodeApi,
-	client: CodeClient,
-	group: "session",
-	endpoint: "review",
-	args: { id: Schema.String, rests: Schema.Int },
-	request: ({ id }) => ({ params: { id } }),
-	staleTime: "1 minute",
-}) {}
-
 /** One file's change, from the agents' host or from the session's own machine. */
 const readPatch = (
 	http: HttpClient.HttpClient,
@@ -926,7 +876,6 @@ export class SessionPatch extends Query.Service<SessionPatch>()("kira/SessionPat
 export const CodeCommands = Layer.mergeAll(
 	SendCode.layer,
 	SendComments.layer,
-	SendPullComments.layer,
 	LookAtPull.layer,
 	MergePull.layer,
 	PushWork.layer,
@@ -940,7 +889,6 @@ export const CodeCommands = Layer.mergeAll(
 	AnswerCodePlan.layer,
 	ReadPatch.layer,
 	HostWork.layer.pipe(Layer.provide(CodeClient.layer)),
-	HostReview.layer.pipe(Layer.provide(CodeClient.layer)),
 	SessionPatch.layer,
 	RetryCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 	ForkOffered.layer.pipe(Layer.provide(CodeClient.layer)),

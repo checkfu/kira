@@ -79,15 +79,6 @@ export const CodeMachinesPage = lazyPage("CodeMachinesPage", () =>
 export const CodeChangesPage = lazyPage("CodeChangesPage", () =>
 	import("./CodeChangesPage.ts").then((module) => module.CodeChangesPage),
 )
-export const ErrorPage = lazyPage("ErrorPage", () =>
-	import("./ErrorPage.ts").then((module) => module.ErrorPage),
-)
-export const ErrorsPage = lazyPage("ErrorsPage", () =>
-	import("./ErrorsPage.ts").then((module) => module.ErrorsPage),
-)
-export const DeploysPage = lazyPage("DeploysPage", () =>
-	import("./DeploysPage.ts").then((module) => module.DeploysPage),
-)
 export const DashboardsPage = lazyPage("DashboardsPage", () =>
 	import("./DashboardsPage.ts").then((module) => module.DashboardsPage),
 )
@@ -109,6 +100,9 @@ export const BotChatPage = lazyPage("BotChatPage", () =>
 export const Yours = lazyPage("Yours", () =>
 	import("./bots/Yours.ts").then((module) => module.Yours),
 )
+export const BotsLanding = lazyPage("BotsLanding", () =>
+	import("./bots/Landing.ts").then((module) => module.Landing),
+)
 export const BotsPage = lazyPage("BotsPage", () =>
 	import("./BotsPage.ts").then((module) => module.BotsPage),
 )
@@ -125,9 +119,6 @@ export const IssuePage = lazyPage("IssuePage", () =>
 
 export const BotActivity = lazyPage("BotActivity", () =>
 	import("./bots/Activity.ts").then((module) => module.BotActivity),
-)
-export const Skills = lazyPage("Skills", () =>
-	import("./bots/Skills.ts").then((module) => module.Skills),
 )
 export const BotGroups = lazyPage("BotGroups", () =>
 	import("./bots/Groups.ts").then((module) => module.BotGroups),

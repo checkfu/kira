@@ -73,7 +73,7 @@ export const PullRequest = Schema.Struct({
 export type PullRequest = typeof PullRequest.Type
 
 /** How many open pull requests Reviews shows: the newest. */
-export const REVIEWS_SHOWN = 100
+const REVIEWS_SHOWN = 100
 
 /** An open pull request waiting on a person, with the issues it says it fixes. */
 export const Review = Schema.Struct({
@@ -192,8 +192,6 @@ export const makePullRequests = (
 		readonly beat: () => void
 		/** Tells automations of what happened to a pull request. */
 		readonly happened: (it: Happened) => void
-		/** A check on a pull request's head came to stand another way. */
-		readonly checked: (change: string, at: number) => void
 	},
 ) => {
 	const read = (id: string) =>
@@ -451,7 +449,6 @@ export const makePullRequests = (
 							at,
 							{ check: name, check_url: onGitHub(given.url) },
 						)
-						board.checked(change.id, at)
 					}
 				}
 				if (changes.length > 0) {

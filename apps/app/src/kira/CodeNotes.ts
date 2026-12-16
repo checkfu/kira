@@ -1,12 +1,10 @@
 import { Api } from "@kira/board/Api"
 import { CodeComment, CodeCommentField, NewCodeComment } from "@kira/board/CodeComments"
-import { CodeSession } from "@kira/board/CodeSessions"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
 import { Effect } from "effect"
 import { UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
-import { CodeListed, CodeSessions, TeamCodeSessions } from "./Code.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 // What people say of a session's changes, and which of its files the reader looked at. Sending the
@@ -17,14 +15,6 @@ export class CodeNotesOf extends UiRpc.QueryService<CodeNotesOf>()("kira/CodeNot
 	group: Api,
 	client: KiraClient,
 	tag: "CodeNotes",
-	staleTime: "1 minute",
-}) {}
-
-/** What people and bots wrote on a session's pull requests at the code host: all of it from outside. */
-export class PullCommentsOf extends UiRpc.QueryService<PullCommentsOf>()("kira/PullCommentsOf", {
-	group: Api,
-	client: KiraClient,
-	tag: "CodePullComments",
 	staleTime: "1 minute",
 }) {}
 
@@ -44,25 +34,6 @@ export class AddCodeComment extends AppCommand.Service<AddCodeComment>()("kira/A
 						return yield* UiRpc.wrap(
 							keyed((key) => client.CodeCommentAdd({ comment: { id, ...comment }, key })),
 						)
-					}),
-		),
-	)
-}
-
-/** Asks for a review of a session's changes: a second session, the caller's own, that only reads. */
-export class AskCodeReview extends AppCommand.Service<AskCodeReview>()("kira/AskCodeReview", {
-	args: { session: Id },
-	success: CodeSession,
-	error: Failure,
-	invalidates: () => [CodeNotesOf, CodeSessions, TeamCodeSessions, CodeListed],
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client, keyed, newId) =>
-				({ session }) =>
-					Effect.gen(function* () {
-						const review = yield* newId("code")
-						return yield* UiRpc.wrap(keyed((key) => client.CodeReviewAsk({ session, review, key })))
 					}),
 		),
 	)
@@ -95,10 +66,8 @@ export class SetCodeViewed extends UiRpc.CommandService<SetCodeViewed>()("kira/S
 export const CodeNotesData = together(
 	// read again by a refresh
 	refreshed(CodeNotesOf),
-	refreshed(PullCommentsOf),
 	// the rest: commands
 	held(AddCodeComment),
-	held(AskCodeReview),
 	held(EditCodeComment),
 	held(SetCodeViewed),
 )

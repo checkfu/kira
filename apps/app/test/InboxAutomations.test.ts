@@ -30,7 +30,7 @@ const TheInbox = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => InboxNotices(h, { key: "inbox", props: { shows: "all", open: null } }),
+							view: () => InboxNotices(h, { key: "inbox", props: { open: null } }),
 						}),
 				}),
 		}),
@@ -58,29 +58,6 @@ describe("an automation's notice in the inbox", () => {
 				.expect(HtmlLocator.role("link", { name: /Morning summary/u }))
 				.toHaveAttribute("href", "/automation/a1")
 			assert.strictEqual(board.notices.inbox(BEA).unread.all, 1)
-		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
-	})
-
-	it("links to the run when it tells of one", async () => {
-		const { layer } = world((made) => {
-			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
-			made.notices.fromAutomation(
-				{
-					person: BEA,
-					automation: "a1",
-					run: "a1.3",
-					reason: "run_failed",
-					why: "Run 3 failed.",
-					key: "end:a1.3:told",
-				},
-				4,
-			)
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheInbox, {})
-			yield* page
-				.expect(HtmlLocator.role("link", { name: /Morning summary/u }))
-				.toHaveAttribute("href", "/automation/a1/run/3")
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })

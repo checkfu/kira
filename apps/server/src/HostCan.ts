@@ -128,7 +128,7 @@ export const releaseOf = (document: typeof OpenApi.Type): HostRelease => {
 export const takesBudgets = ({ routes }: Pick<HostRelease, "routes">): boolean =>
 	routes.has("post /v1/budgets")
 
-/** The call a session's Changes and its reviews are read with. */
+/** The call a session's Changes are read with. */
 export const RUN_DIFF = "/v1/sessions/{session_id}/runs/{run_id}/diff"
 /** The call a session's Files panel is read with. */
 const SAVED_FILES = "/v1/sessions/{session_id}/workspace/files"
@@ -149,7 +149,7 @@ export const lacksOf = ({ routes, can }: HostRelease): ReadonlyArray<string> => 
 	...(can.whileRunning
 		? []
 		: ["A message sent while an agent works is read when its turn is over, not at once."]),
-	...(routes.has(`get ${RUN_DIFF}`) ? [] : ["A hosted session's changes can't be reviewed."]),
+	...(routes.has(`get ${RUN_DIFF}`) ? [] : ["A hosted session's changes can't be read."]),
 	...(routes.has(`get ${SAVED_FILES}`) ? [] : ["A hosted session's files can't be opened."]),
 	...(routes.has(`post ${RESTORE}`)
 		? []

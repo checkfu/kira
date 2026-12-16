@@ -423,7 +423,6 @@ const calls = (host: Checkfu) =>
 			}),
 			host.start({ ...started, asks: "commands_and_files", browser: true }),
 			host.start({ ...started, repo: "https://github.com/acme/api", askOnly: true }),
-			host.start({ ...started, repo: "https://github.com/acme/api", review: true }),
 		],
 		models: [host.models],
 		modelKeys: [host.modelKeys],

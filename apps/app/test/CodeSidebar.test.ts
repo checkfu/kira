@@ -7,7 +7,6 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DISPLAY } from "../src/CodeRows.ts"
 import { CodeSidebar } from "../src/CodeSidebar.ts"
-import { OPEN } from "../src/Sidebar.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -413,69 +412,16 @@ describe("Code's sidebar grouped by status", () => {
 	})
 })
 
-/** The sidebar with Errors the page open. */
-const OnErrors = Html.component({
-	name: "OnErrors",
-	model: Schema.Struct({}),
-	message: StageMessage,
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		LocaleProvider(h, {
-			props: { locale: "en", labels: KIRA_WORDS },
-			view: () =>
-				NowProvider(h, {
-					key: "now",
-					view: () =>
-						CodeSidebar(h, {
-							key: "sidebar",
-							props: { current: null, home: false, machines: false, errors: true },
-						}),
-				}),
-		}),
-})
-
-describe("Code's sidebar's Operator group", () => {
-	const operator = HtmlLocator.role("button", { name: "Operator" })
-	const errors = HtmlLocator.role("link", { name: "Errors" })
-	const deploys = HtmlLocator.role("link", { name: "Deploys" })
-
-	it("reads a sidebar an earlier build kept, with no Operator in it, as never pressed", () => {
-		const { operator: _, ...kept } = Schema.encodeSync(CodeSidebar.model)({
+describe("Code's sidebar's saved state", () => {
+	it("reads one an earlier build kept, with Operator in it, without it", () => {
+		const read = Schema.decodeSync(CodeSidebar.model)({
 			collapsed: ["Ended"],
 			error: null,
 			archiving: null,
 			display: { ...DISPLAY, whose: "everyone" },
-			operator: OPEN,
+			operator: "shown",
 		})
-		const read = Schema.decodeUnknownSync(CodeSidebar.model)(kept)
-		assert.isNull(read.operator)
 		assert.deepStrictEqual(read.collapsed, ["Ended"])
-	})
-
-	it("is folded at the foot until pressed, with Errors and Deploys inside", async () => {
-		const { layer } = world(() => {})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Sidebar, {})
-			yield* page.expect(operator).toHaveAttribute("aria-expanded", "false")
-			// with no sessions it holds rows only: the Code home says what starting one takes
-			yield* page.expect(Locator.text("No sessions yet", { exact: false })).toBeAbsent()
-			yield* page.expect(errors).toBeAbsent()
-			yield* page.expect(deploys).toBeAbsent()
-			yield* page.click(operator)
-			yield* page.expect(errors).toHaveAttribute("href", "/errors")
-			yield* page.expect(deploys).toHaveAttribute("href", "/deploys")
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
-	it("is open while one of its pages is the one open", async () => {
-		const { layer } = world(() => {})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(OnErrors, {})
-			yield* page.expect(operator).toHaveAttribute("aria-expanded", "true")
-			yield* page.expect(errors).toHaveAttribute("aria-current", "page")
-			yield* page.expect(deploys).toExist()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual("operator" in read, false)
 	})
 })

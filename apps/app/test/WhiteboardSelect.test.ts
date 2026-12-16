@@ -2,7 +2,7 @@ import { Effect } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { aimedAt } from "../src/ui/uicontext/components/canvas/Hit.ts"
+import { aim } from "../src/ui/uicontext/components/canvas/Hit.ts"
 import type { MarqueeTakes } from "../src/ui/uicontext/components/canvas/Hit.ts"
 import { indexScene } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
@@ -92,36 +92,31 @@ const board = (
 			state = answerCanvas(state, event, "t")
 		}
 	}
-	// `seen`: the shape the browser finds under the pointer, the one drawn on top
-	const press = (x: number, y: number, seen: string | null, clicks = 1, touch = false) =>
+	const press = (x: number, y: number, clicks = 1, touch = false) =>
 		send({
 			_tag: "PressedPointer",
 			x,
 			y,
 			button: 0,
 			clicks,
-			target: seen,
-			handle: null,
-			label: false,
 			...(touch && { touch }),
 			...keys,
 		})
-	const move = (x: number, y: number, seen: string | null, pressed = true) =>
-		send({ _tag: "MovedPointer", x, y, target: seen, pressed, ...keys })
-	const release = (x: number, y: number, seen: string | null) =>
-		send({ _tag: "ReleasedPointer", x, y, target: seen, ...keys })
+	const move = (x: number, y: number, pressed = true) =>
+		send({ _tag: "MovedPointer", x, y, pressed, ...keys })
+	const release = (x: number, y: number) => send({ _tag: "ReleasedPointer", x, y, ...keys })
 	return {
 		send,
 		move,
-		click: (x: number, y: number, seen: string | null, clicks = 1, touch = false) => {
-			press(x, y, seen, clicks, touch)
-			release(x, y, seen)
+		click: (x: number, y: number, clicks = 1, touch = false) => {
+			press(x, y, clicks, touch)
+			release(x, y)
 		},
-		drag: (from: readonly [number, number], to: readonly [number, number], seen: string | null) => {
-			press(...from, seen)
-			move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, seen)
-			move(...to, seen)
-			release(...to, seen)
+		drag: (from: readonly [number, number], to: readonly [number, number]) => {
+			press(...from)
+			move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2)
+			move(...to)
+			release(...to)
 		},
 		state: () => state,
 		model: () => model,
@@ -129,32 +124,46 @@ const board = (
 }
 
 const on = (more: Partial<Shape>, x: number, y: number) =>
-	aimedAt(indexScene([{ ...round, ...more }]), "round", { x, y }, { zoom: 1, picked: [] }) ===
-	"round"
+	aim(
+		indexScene([{ ...round, ...more }]),
+		{ x: 0, y: 0, zoom: 1 },
+		{ x, y },
+		{
+			tool: "select",
+			fine: true,
+			selection: [],
+			scope: null,
+			deep: false,
+			sketch: true,
+			edit: true,
+			double: false,
+			handles: null,
+		},
+	)._tag === "Shape"
 
 describe("an empty shape on a whiteboard", () => {
 	it("is looked through, to the box inside it", () => {
 		const made = board()
-		made.move(180, 180, "round", false)
+		made.move(180, 180, false)
 		assert.strictEqual(made.model().hover, "a")
-		made.click(180, 180, "round")
+		made.click(180, 180)
 		assert.deepStrictEqual(made.state().selection, ["a"])
 		// where it holds nothing, nothing is picked
-		made.click(300, 350, "round")
+		made.click(300, 350)
 		assert.deepStrictEqual(made.state().selection, [])
 	})
 
 	it("is picked by its edge, from just beside it too, and further with a finger", () => {
 		const made = board()
-		made.click(102, 250, "round")
+		made.click(102, 250)
 		assert.deepStrictEqual(made.state().selection, ["round"])
-		made.click(700, 700, null)
-		made.click(97, 250, null)
+		made.click(700, 700)
+		made.click(97, 250)
 		assert.deepStrictEqual(made.state().selection, ["round"])
-		made.click(700, 700, null)
-		made.click(110, 250, "round")
+		made.click(700, 700)
+		made.click(110, 250)
 		assert.deepStrictEqual(made.state().selection, [])
-		made.click(110, 250, "round", 1, true)
+		made.click(110, 250, 1, true)
 		assert.deepStrictEqual(made.state().selection, ["round"])
 	})
 
@@ -172,16 +181,16 @@ describe("an empty shape on a whiteboard", () => {
 		worded.click(300, 350, "round")
 		assert.deepStrictEqual(worded.state().selection, ["round"])
 		const made = board()
-		made.click(102, 250, "round")
-		made.drag([300, 350], [350, 380], "round")
+		made.click(102, 250)
+		made.drag([300, 350], [350, 380])
 		const moved = made.state().shapes.find((each) => each.id === "round")
 		assert.deepStrictEqual([moved?.x, moved?.y], [150, 130])
 	})
 
 	it("starts its words with a double-click inside it", () => {
 		const made = board()
-		made.click(300, 350, "round")
-		made.click(300, 350, "round", 2)
+		made.click(300, 350)
+		made.click(300, 350, 2)
 		const added = made.state().shapes.find((each) => each.kind === "text")
 		assert.strictEqual(added?.parent, "round")
 		assert.strictEqual(made.model().editing, added?.id)
@@ -189,8 +198,8 @@ describe("an empty shape on a whiteboard", () => {
 
 	it("opens the menu for what is under it", () => {
 		const made = board()
-		made.move(180, 180, "round", false)
-		made.send({ _tag: "OpenedMenu", target: "round", mod: false })
+		made.move(180, 180, false)
+		made.send({ _tag: "OpenedMenu", x: 180, y: 180, mod: false })
 		assert.deepStrictEqual(made.state().selection, ["a"])
 	})
 
@@ -253,16 +262,16 @@ describe("a choice in the board's menu", () => {
 describe("a drag over the board", () => {
 	it("selects what it goes round, and not what it only touches", () => {
 		const made = board()
-		made.drag([130, 130], [330, 230], "round")
+		made.drag([130, 130], [330, 230])
 		assert.deepStrictEqual(made.state().selection, ["a", "b"])
-		made.click(700, 700, null)
-		made.drag([130, 130], [280, 230], "round")
+		made.click(700, 700)
+		made.drag([130, 130], [280, 230])
 		assert.deepStrictEqual(made.state().selection, ["a"])
 	})
 
 	it("selects whatever it touches when asked to", () => {
 		const made = board(scene, "touched")
-		made.drag([130, 130], [280, 230], "round")
+		made.drag([130, 130], [280, 230])
 		assert.deepStrictEqual(made.state().selection, ["a", "b", "round"])
 	})
 

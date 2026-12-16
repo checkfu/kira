@@ -10,7 +10,6 @@ import { channelTitle } from "./Chat.ts"
 import { RowPage } from "./RowPage.ts"
 import { ProjectPage } from "./ProjectPage.ts"
 import { DocPage } from "./DocPage.ts"
-import { ErrorPage } from "./ErrorPage.ts"
 import { AppRoute, atMessage, channelAtHref, channelHref, inboxHref, placeHref } from "./routes.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
@@ -70,7 +69,6 @@ export const InboxSubject = Html.component({
 	name: "InboxSubject",
 	props: Schema.Struct({
 		notice: Schema.String,
-		shows: Schema.Literals(["all", "mentions", "assigned", "bots"]),
 		/** this site's address, for a doc's links to its own issues and docs */
 		site: Schema.String,
 	}),
@@ -99,15 +97,7 @@ export const InboxSubject = Html.component({
 	init: () => ({}),
 	update: ($, message) =>
 		InboxSubjectMessage.match(message, {
-			PressedClose: () =>
-				$.run(
-					Router.push(
-						AppRoute,
-						$.props.shows === "all"
-							? AppRoute.Inbox()
-							: AppRoute.InboxFilter({ params: { filter: $.props.shows } }),
-					).pipe(Command.asNoop),
-				),
+			PressedClose: () => $.run(Router.push(AppRoute, AppRoute.Inbox()).pipe(Command.asNoop)),
 		}),
 	subscriptions: () => [pageKeys([{ key: "Escape", message: InboxSubjectMessage.PressedClose() }])],
 	view: (h) => {
@@ -164,7 +154,8 @@ export const InboxSubject = Html.component({
 						props: { number: about.number, beside: true },
 					})
 				case "error":
-					return ErrorPage(h, { key: `inbox-error:${about.subject}`, props: { id: about.subject } })
+					// the errors this notice was about aren't shown any more
+					return barred(h.p.children("The errors behind this notice aren't shown any more."))
 				case "doc":
 					return DocPage(h, {
 						key: `inbox-doc:${about.subject}`,
@@ -219,7 +210,7 @@ export const InboxSubject = Html.component({
 		return BesideProvider(h, {
 			key: "beside",
 			props: {
-				back: { href: inboxHref(h.props.shows), label: "Back to Inbox" },
+				back: { href: inboxHref(), label: "Back to Inbox" },
 				own: href ?? null,
 			},
 			view: () =>

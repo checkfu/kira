@@ -16,7 +16,7 @@ import { sentFile } from "./SentFiles.ts"
 import { givenFile, typeOfBytes } from "./UploadedFiles.ts"
 import { hostSaid, passedOn } from "./Checkfu.ts"
 import { SecureRandom } from "effect/crypto"
-import { sendComments, sendPullComments, turnedAway } from "./CommentSending.ts"
+import { sendComments, turnedAway } from "./CommentSending.ts"
 import { isGone } from "./CodeFeedKeeping.ts"
 import { stand } from "./CodeRuns.ts"
 import { sendOne } from "./CodeWaitingSend.ts"
@@ -32,7 +32,6 @@ import type { CheckfuError, makeCheckfu, Picture } from "./Checkfu.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import { answeringFault, recovering } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
-import { reviewOffer } from "./CodeReviewing.ts"
 import { changeIn, diffsOf } from "./HostChanges.ts"
 import { savedFiles } from "./SavedFiles.ts"
 import {
@@ -48,7 +47,6 @@ import { runGoing, TURN_GOING, workOf } from "./HostWork.ts"
 import { memberCalling } from "./Callers.ts"
 import { ASK_TOOL, PROPOSE_PLAN_TOOL, QUESTION_SKIPPED } from "@kira/board/CodeFeed"
 import { cloudOf, CloudEnvironment, CloudText, configOf } from "@kira/board/CloudEnvironment"
-import type { ReviewOffer } from "@kira/board/CodeReviews"
 import { HELD_AT_LIMIT, LIMIT_STOPPED } from "@kira/board/SpendLimits"
 import { filesBackIn } from "@kira/board/FilesBack"
 import type { FilesBack, FilesBackDone, FilesBackOffer } from "@kira/board/FilesBack"
@@ -67,7 +65,6 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
  *   POST /api/code/sessions/:id/messages   { text, pictures? }: pictures as for a bot's chat
  *   POST /api/code/sessions/:id/uploads    a file (name in x-file-name) for a session that has not begun: kept on the host for its start → { name, path }
  *   POST /api/code/sessions/:id/comments   { ids, settle? }: sends those comments on its changes to its agent
- *   POST /api/code/sessions/:id/reviews    { ids }: sends those comments on its pull request to its agent
  *   GET  /api/code/sessions/:id/merge?pull=…   that pull request as the code host says it stands now → PullNow
  *   POST /api/code/sessions/:id/merge      { pull, head, anyway? }: its owner merges it at that commit, by its agent
  *   POST /api/code/sessions/:id/interrupt
@@ -81,9 +78,7 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
  *   POST /api/code/sessions/:id/files-back/undo  { key }: its owner undoes the last time, until a turn has begun since → FilesBackDone
  *   GET  /api/code/sessions/:id/work       what its runs changed in its workspace → SessionWork
  *   GET  /api/code/sessions/:id/attached?path=…   a file its owner sent with a message, to open
- *   GET  /api/code/sessions/:id/review     whether its changes can be reviewed now → ReviewOffer
  *   GET  /api/code/sessions/:id/work/file?path=…   one file's change over the session → FilePatch
- *
  * A session is its owner's alone: anyone else's is not found. Starting a
  * session and starting it again are commands on the board (see CodeRuns).
  */
@@ -210,7 +205,7 @@ const AnswerRequest = Schema.Struct({
 })
 
 /** An answer read from the host for one page: kept by no cache. */
-const unkept = (body: SessionWork | FilePatch | ReviewOffer | FilesBackOffer) =>
+const unkept = (body: SessionWork | FilePatch | FilesBackOffer) =>
 	HttpServerResponse.jsonUnsafe(body, { headers: { "cache-control": "private, no-store" } })
 
 type Answer = Effect.Effect<
@@ -335,16 +330,6 @@ export const makeCodeRoutes = (
 			.handle("forkOffered", ({ params }) => declared(forkOffered(params.id)))
 			.handle("filesBack", ({ params, query }) =>
 				Effect.andThen(unkeptAnswer, declared(filesBackOffer(params.id, query.turn))),
-			)
-			.handle("review", ({ params }) =>
-				Effect.andThen(
-					unkeptAnswer,
-					declared(
-						Effect.flatMap(hostRunOf(params.id), (run) =>
-							reviewOffer(board, checkfu, params.id, run),
-						),
-					),
-				),
 			),
 	)
 	/**
@@ -526,13 +511,6 @@ export const makeCodeRoutes = (
 		Effect.gen(function* () {
 			const run = yield* Effect.flatMap(sessionOf(id), heardRun)
 			return yield* sendComments(board, id, saying(id, run))
-		}).pipe(Effect.ensuring(told))
-	/** Its owner sends what was written on its pull request to its agent: it waits its turn there. */
-	const reviews = (id: string): Answer =>
-		Effect.gen(function* () {
-			const actor = yield* caller
-			const run = yield* Effect.flatMap(sessionOf(id), heardRun)
-			return yield* sendPullComments(board, id, actor, saying(id, run, "queue"))
 		}).pipe(Effect.ensuring(told))
 	const mergeLook = (id: string): Answer =>
 		Effect.map(merging.look(sessionOf(id)), (now) =>
@@ -977,7 +955,6 @@ export const makeCodeRoutes = (
 		HttpRouter.add("POST", `${SESSION}/browser`, ofSession(browser)),
 		HttpRouter.add("POST", `${SESSION}/messages`, ofSession(message)),
 		HttpRouter.add("POST", `${SESSION}/comments`, ofSession(comments)),
-		HttpRouter.add("POST", `${SESSION}/reviews`, ofSession(reviews)),
 		HttpRouter.add("GET", `${SESSION}/merge`, ofSession(mergeLook)),
 		HttpRouter.add("POST", `${SESSION}/merge`, ofSession(merge)),
 		HttpRouter.add("POST", `${SESSION}/interrupt`, ofSession(interrupt)),

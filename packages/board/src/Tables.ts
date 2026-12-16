@@ -2803,4 +2803,9 @@ CREATE TABLE model_keys (
 	updated_at INTEGER NOT NULL
 ) STRICT;
 `,
+	// the bot Kira made for a person the first time they opened Bots with none of their own: one
+	// each, so retiring it keeps it retired and it is never made again (HostedBots.ts)
+	`
+CREATE TABLE hosted_bot_defaults (person TEXT PRIMARY KEY, bot TEXT NOT NULL);
+`,
 ]
