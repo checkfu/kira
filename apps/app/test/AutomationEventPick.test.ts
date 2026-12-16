@@ -378,7 +378,8 @@ describe("picking what starts an automation from one list", () => {
 			entry._tag === "Submenu" ? entry.entries : [entry],
 		)
 		const found = all.find((entry) => "label" in entry && entry.label === label)
-		return found !== undefined && "value" in found ? found.value : assert.fail(`no ${label}`)
+		const value = found !== undefined && "value" in found ? found.value : null
+		return value ?? assert.fail(`no ${label}`)
 	}
 
 	it("lists the kinds, then each app with its events", () => {
