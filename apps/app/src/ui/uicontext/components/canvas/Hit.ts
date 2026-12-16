@@ -11,9 +11,10 @@ import {
 } from "./Geometry.ts"
 import type { Box, Point } from "./Geometry.ts"
 import { hitsOutlines, outlinesOf } from "./Path.ts"
-import { insideRing, isLoop, lineThrough } from "./Line.ts"
 import { ancestorsOf, connectorRoute, isConnector, isHidden, isLocked, boundsOf } from "./Scene.ts"
 import type { HandleName, SceneIndex, Shape } from "./Scene.ts"
+import type { SpacingHandle } from "./Spacing.ts"
+import type { CanvasTool } from "./Viewport.core.ts"
 
 // What a point on the canvas lands on, from the scene alone: the shape under a pointer or a finger,
 // the selection handle under it, and what a marquee takes. No host is involved, so the browser, a
@@ -210,49 +211,6 @@ export const shapeAt = (index: SceneIndex, point: Point, options: HitOptions): s
 		return null
 	}
 	return visit(null)
-}
-
-/**
- * What a pointer is on, given the shape the browser found under it: the inside of a shape with no
- * color and no words is looked through, to what it goes round; its line is found from just beside
- * it. With nothing under it a shape already picked still counts, so it can be dragged by its middle.
- * A frame's line is found from beside it too (`onFrame`).
- */
-export const aimedAt = (
-	index: SceneIndex,
-	seen: string | null,
-	point: Point,
-	options: HitOptions & { readonly picked: ReadonlyArray<string> },
-): string | null => {
-	const shape = seen === null ? undefined : index.byId.get(seen)
-	if (
-		shape !== undefined &&
-		(!isBare(index, shape) || onOutline(index, shape, point, (options.slop ?? 4) / options.zoom))
-	) {
-		return seen
-	}
-	const under = shapeAt(index, point, { ...options, outline: true })
-	if (shape !== undefined) {
-		return under ?? (options.picked.includes(shape.id) ? shape.id : null)
-	}
-	const found = under === null ? undefined : index.byId.get(under)
-	return found !== undefined && (isBare(index, found) || isBoard(found)) ? found.id : seen
-}
-
-/** Whether a point is on a frame's line: it picks the frame, where the room inside it picks nothing. */
-export const onFrame = (
-	index: SceneIndex,
-	id: string | null,
-	point: Point,
-	options: HitOptions,
-): boolean => {
-	const shape = id === null ? undefined : index.byId.get(id)
-	return (
-		shape !== undefined &&
-		isBoard(shape) &&
-		!isLocked(index, shape) &&
-		onOutline(index, shape, point, (options.slop ?? 4) / options.zoom)
-	)
 }
 
 /** How near a shape a design's arrow attaches to it, in screen pixels: it need not land inside. */
@@ -484,6 +442,244 @@ export const handleAt = (
 		})
 		if (turn !== undefined) {
 			return "rotate"
+		}
+	}
+	return null
+}
+// ——— What a press lands on ———
+
+/** How far a press reaches, in screen pixels, the same at every zoom: a mouse or a pen less, a finger more. */
+export const HIT = 6
+export const HIT_COARSE = 12
+
+/** The handles a press can take hold of, by the names they are drawn with. */
+export type PressedHandle =
+	| HandleName
+	| "rotate"
+	| "link"
+	| SpacingHandle
+	| `point-${number}`
+	| `mid-${number}`
+	| "end-from"
+	| "end-to"
+
+/** The handles a selection shows, said from the scene: what is drawn is what a press takes. */
+export interface SelectionHandles {
+	/** the box whose corners, edges and turn are drawn, turned as drawn; none while a line is in hand */
+	readonly box: {
+		readonly b: Box
+		readonly rotation: number
+		readonly resizable: boolean
+		readonly rotatable: boolean
+	} | null
+	/** the prototype's link, where it is drawn */
+	readonly link: Point | null
+	/** the paddings and gaps a drag sets, each with the middle of its bar and which way it runs */
+	readonly spacing: ReadonlyArray<{
+		readonly handle: SpacingHandle
+		readonly at: Point
+		readonly axis: "h" | "v"
+	}>
+	/** the line in hand: its points (a line being edited), the middles of its runs, and its ends */
+	readonly line: {
+		readonly points: ReadonlyArray<Point>
+		readonly mids: ReadonlyArray<{ readonly run: number; readonly at: Point }>
+		readonly ends: readonly [Point, Point] | null
+	}
+}
+
+/** What a press at a screen point lands on. One decider for every path that asks: a press, a hover, a menu, an eraser, an arrow's end (I6). */
+export type Aim =
+	| { readonly _tag: "Handle"; readonly handle: PressedHandle }
+	| { readonly _tag: "Selection"; readonly ids: ReadonlyArray<string> }
+	| {
+			readonly _tag: "Shape"
+			readonly id: string
+			readonly carry: boolean
+			readonly title: boolean
+			readonly leaf: string
+	  }
+	| { readonly _tag: "Container"; readonly id: string; readonly scope: string | null }
+	| { readonly _tag: "Canvas"; readonly scope: string | null; readonly leaf: string | null }
+
+export interface AimInput {
+	readonly tool: CanvasTool
+	/** a mouse or a pen reaches `HIT`, a finger `HIT_COARSE` */
+	readonly fine: boolean
+	readonly selection: ReadonlyArray<string>
+	readonly scope: string | null
+	/** Mod, or whoever looks closely: what is under is picked, not what holds it */
+	readonly deep: boolean
+	/** a whiteboard looks through an empty shape's middle, and takes a frame by its line */
+	readonly sketch: boolean
+	readonly edit: boolean
+	/** the second press of a double, which opens what it is on */
+	readonly double: boolean
+	/** the handles drawn over the scene, or none for the tools that draw */
+	readonly handles: SelectionHandles | null
+}
+
+/** The deepest shape whose whole box covers the point: the empty shape the browser would have found, whose middle is looked through. */
+export const bareAt = (index: SceneIndex, point: Point): Shape | null => {
+	const visit = (parent: string | null): Shape | null => {
+		const kids = index.children.get(parent) ?? []
+		for (let i = kids.length - 1; i >= 0; i--) {
+			const shape = kids[i]!
+			if (shape.hidden === true) {
+				continue
+			}
+			const inner = visit(shape.id)
+			if (inner !== null) {
+				return inner
+			}
+			if (
+				isBare(index, shape) &&
+				containsPoint({ x: shape.x, y: shape.y, w: shape.w, h: shape.h }, point) &&
+				!clippedAt(index, shape, point)
+			) {
+				return shape
+			}
+		}
+		return null
+	}
+	return visit(null)
+}
+
+/** Where a frame's name is written, on screen: a press there picks the frame, as the words do. */
+export const frameTitleAt = (index: SceneIndex, camera: Camera, screen: Point): string | null => {
+	const tops = index.children.get(null) ?? []
+	for (let i = tops.length - 1; i >= 0; i--) {
+		const f = tops[i]!
+		if (!((f.kind === "frame" || f.kind === "component") && f.hidden !== true)) {
+			continue
+		}
+		// too narrow a frame writes its name nowhere, and a name as wide as the frame
+		const wide = Math.max(24, f.w * camera.zoom)
+		if (f.w * camera.zoom < 24) {
+			continue
+		}
+		const at = toScreen(camera, { x: f.x, y: f.y })
+		if (screen.x >= at.x && screen.x <= at.x + wide && screen.y >= at.y - 20 && screen.y <= at.y) {
+			return f.id
+		}
+	}
+	return null
+}
+
+/**
+ * What a press at a screen point is on, from the scene alone: the handles drawn over it, then the
+ * frame's name, then shapes by their geometry — an empty shape by its line, its middle looked
+ * through to what it holds, and, when nothing is there but empty middles, the bare shape the
+ * browser would have said, picked when it is already in the selection or opened by a double press.
+ */
+export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: AimInput): Aim => {
+	const slop = (input.fine ? HIT : HIT_COARSE) / camera.zoom
+	const world = toWorld(camera, screen)
+	const h = input.handles
+	if (h !== null) {
+		const on = handlesAt(h, camera, screen, input.fine)
+		if (on !== null) {
+			return { _tag: "Handle", handle: on }
+		}
+	}
+	if (input.tool === "select" || input.tool === "comment") {
+		const title = frameTitleAt(index, camera, screen)
+		if (title !== null) {
+			return { _tag: "Shape", id: title, carry: true, title: true, leaf: title }
+		}
+	}
+	const found = shapeAt(index, world, { zoom: camera.zoom, slop, outline: input.sketch })
+	if (found !== null) {
+		const shape = index.byId.get(found)!
+		// a frame is its line: the room inside it marquees, taken up by nothing
+		if (input.sketch && isBoard(shape) && onOutline(index, shape, world, slop)) {
+			return { _tag: "Shape", id: found, carry: true, title: false, leaf: found }
+		}
+		const root = pickTarget(index, found, input.scope, input.deep)
+		if (root === null) {
+			return {
+				_tag: "Canvas",
+				scope: input.sketch && isBoard(shape) && !isLocked(index, shape) ? found : input.scope,
+				leaf: found,
+			}
+		}
+		return { _tag: "Shape", id: root, carry: true, title: false, leaf: found }
+	}
+	const seen = bareAt(index, world)
+	if (seen !== null) {
+		const picked = input.tool === "select" && input.selection.includes(seen.id)
+		if (picked || input.double) {
+			const root = pickTarget(index, seen.id, input.scope, input.deep) ?? seen.id
+			return { _tag: "Shape", id: root, carry: true, title: false, leaf: seen.id }
+		}
+	}
+	return { _tag: "Canvas", scope: input.scope, leaf: null }
+}
+
+/** The handle a press on the screen takes, in the order they are drawn: a line's points over its middles over its ends, a box's corners over its edges, the link over them all, and the frame's paddings and gaps under the box. */
+const handlesAt = (
+	h: SelectionHandles,
+	camera: Camera,
+	screen: Point,
+	fine: boolean,
+): PressedHandle | null => {
+	const near = (p: Point, r: number) => Math.hypot(screen.x - p.x, screen.y - p.y) <= r
+	const inRect = (p: Point, across: number, along: number) =>
+		Math.abs(screen.x - p.x) <= across && Math.abs(screen.y - p.y) <= along
+	// a line being edited: its points are drawn over its middles
+	if (h.line.points.length > 0) {
+		const point = h.line.points.findIndex((p) => near(p, 5))
+		if (point >= 0) {
+			return `point-${point}`
+		}
+		const mid = h.line.mids.find(({ at }) => near(at, 9))
+		if (mid !== undefined) {
+			return `mid-${mid.run}`
+		}
+		return null
+	}
+	if (h.line.ends !== null) {
+		const end = h.line.ends.findIndex((p) => near(p, 4.5))
+		if (end >= 0) {
+			return end === 0 ? "end-from" : "end-to"
+		}
+		const mid = h.line.mids.find(({ at }) => near(at, 9))
+		if (mid !== undefined) {
+			return `mid-${mid.run}`
+		}
+	}
+	// a finger takes the corner it is nearest to, though more than one is within its reach
+	if (!fine && h.box !== null) {
+		const at = handlePoints(camera, h.box.b, h.box.rotation)
+		const corner = (["nw", "ne", "se", "sw"] as const)
+			.flatMap((name) => {
+				const far = Math.hypot(screen.x - at[name].x, screen.y - at[name].y)
+				return far <= 14 ? [{ name, far }] : []
+			})
+			.sort((a, b) => a.far - b.far)[0]
+		if (corner !== undefined) {
+			return corner.name
+		}
+	}
+	if (h.box !== null) {
+		const on = handleAt(camera, h.box.b, h.box.rotation, screen, {
+			resizable: h.box.resizable,
+			rotatable: h.box.rotatable,
+			// how far from a handle still grabs it: a mouse's few pixels, a finger's more
+			reach: fine ? 6 : 14,
+		})
+		if (on !== null) {
+			return on
+		}
+	}
+	if (h.link !== null && near(h.link, 8)) {
+		return "link"
+	}
+	for (const each of h.spacing) {
+		const across = each.axis === "v" ? 6 : 12
+		const along = each.axis === "v" ? 12 : 6
+		if (inRect(each.at, across, along)) {
+			return each.handle
 		}
 	}
 	return null

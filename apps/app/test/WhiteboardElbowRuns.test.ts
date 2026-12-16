@@ -69,11 +69,8 @@ const moved = (made: Made, id: string, by: readonly [number, number]) => {
 		_tag: "PressedPointer",
 		x: at[0],
 		y: at[1],
-		target: id,
 		button: 0,
 		clicks: 1,
-		handle: null,
-		label: false,
 		shift: false,
 		alt: false,
 		mod: false,
@@ -83,7 +80,6 @@ const moved = (made: Made, id: string, by: readonly [number, number]) => {
 			_tag: "MovedPointer",
 			x: at[0] + by[0],
 			y: at[1] + by[1],
-			target: id,
 			pressed: true,
 			shift: false,
 			alt: false,
@@ -94,7 +90,6 @@ const moved = (made: Made, id: string, by: readonly [number, number]) => {
 		_tag: "ReleasedPointer",
 		x: at[0] + by[0],
 		y: at[1] + by[1],
-		target: id,
 		shift: false,
 		alt: false,
 		mod: false,
@@ -167,7 +162,7 @@ describe("an elbow's run", () => {
 		const made = board()
 		const free = way(made)
 		pulled(made, 1, [60, 0])
-		made.doubled(middle(made, 1), null, undefined, "mid-1")
+		made.doubled(middle(made, 1))
 		assert.deepStrictEqual(way(made), free)
 		assert.deepStrictEqual(arrow(made).points ?? [], [])
 		assert.strictEqual(made.editing(), null)
@@ -179,7 +174,7 @@ describe("an elbow's run", () => {
 		const held = way(made)
 		pulled(made, 0, [0, -120])
 		assert.strictEqual(way(made).length, 6)
-		made.doubled(middle(made, 2), null, undefined, "mid-2")
+		made.doubled(middle(made, 2))
 		assert.deepStrictEqual(way(made), held)
 	})
 
@@ -189,13 +184,13 @@ describe("an elbow's run", () => {
 			const free = way(made)
 			pulled(made, run, [0, run === 0 ? -120 : 120])
 			assert.strictEqual(way(made).length, 6)
-			made.doubled(middle(made, 2), null, undefined, "mid-2")
+			made.doubled(middle(made, 2))
 			assert.deepStrictEqual(way(made), free)
 		}
 		const flat = board([400, 0])
 		const free = way(flat)
 		pulled(flat, 0, [0, 90])
-		flat.doubled(middle(flat, 2), null, undefined, "mid-2")
+		flat.doubled(middle(flat, 2))
 		assert.deepStrictEqual(way(flat), free)
 	})
 
@@ -203,7 +198,7 @@ describe("an elbow's run", () => {
 		const made = board()
 		pulled(made, 1, [60, 0])
 		const held = way(made)
-		made.doubled(middle(made, 0), null, undefined, "mid-0")
+		made.doubled(middle(made, 0))
 		assert.deepStrictEqual(way(made), held)
 	})
 
@@ -217,7 +212,7 @@ describe("an elbow's run", () => {
 			way(made).map(([x]) => x),
 			[50, 310, 310, 450],
 		)
-		made.doubled(middle(made, 1), null, undefined, "mid-1")
+		made.doubled(middle(made, 1))
 		assert.deepStrictEqual(way(made), before)
 	})
 
@@ -230,14 +225,14 @@ describe("an elbow's run", () => {
 
 	it("is as it was when its middle is only pressed", () => {
 		const made = board()
-		made.pull("mid-1", middle(made, 1), middle(made, 1))
+		made.pull(middle(made, 1), middle(made, 1))
 		assert.isUndefined(arrow(made).points)
 	})
 
 	it("is not moved on a locked arrow", () => {
 		const made = board([400, 200], { locked: true })
 		const before = way(made)
-		made.pull("mid-1", [250, 150], [320, 150])
+		made.pull([250, 150], [320, 150])
 		assert.deepStrictEqual(way(made), before)
 	})
 
