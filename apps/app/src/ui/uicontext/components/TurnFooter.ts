@@ -229,7 +229,12 @@ const thumb = <M>(
 		)
 }
 
-const action = <M>(h: Html.H<M>, icon: "quote" | "branch" | "undo" | "refresh" | "pencil", label: string, message: M) =>
+const action = <M>(
+	h: Html.H<M>,
+	icon: "quote" | "branch" | "undo" | "refresh" | "pencil",
+	label: string,
+	message: M,
+) =>
 	h.button
 		.key(icon)
 		.attrs({ type: "button", "aria-label": label, title: label, ...sx(styles.thumb) })
