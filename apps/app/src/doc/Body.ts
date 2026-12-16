@@ -65,7 +65,7 @@ import { AUTOMATE, changeOf, openAutomate } from "../AutomateLink.ts"
 import { AskAutomationsOn, RUN_AUTOMATION } from "../AutomationsOnAsked.ts"
 import { AppRoute, docHref, docsHref, projectHref, tableHref } from "../routes.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
-import { BodyEdited } from "@kira/board/Docs"
+import { BodyEdited, DocLayout, layoutText } from "@kira/board/Docs"
 import {
 	Block,
 	fromMarkdown,
@@ -350,6 +350,10 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	/** the header's comment button: the comments part opens for a first comment, or closes */
 	ClickedComment: {},
 	ClickedArchive: {},
+	/** Full width or Small text turned on or off in More */
+	ToggledLayout: { part: Schema.Literals(["wide", "small"]), on: Schema.Boolean },
+	/** the change to the layout is made, or the board's reason it is not */
+	LayoutSettled: { reason: Schema.NullOr(Schema.String) },
 	ClickedRestore: {},
 	/** the board answered the page's archive or restore, and the page has read the doc again */
 	ArchiveAnswered: { reason: Schema.NullOr(Schema.String) },
@@ -469,6 +473,13 @@ const MORE = {
 	automate: { _tag: "Item" as const, ...AUTOMATE },
 	archive: { _tag: "Item" as const, value: "archive", label: "Archive doc" },
 }
+/** The two page settings in More: one value each, a check box that says whether it is on. */
+const LAYOUT_PARTS = [
+	{ part: "wide", label: "Full width" },
+	{ part: "small", label: "Small text" },
+] as const
+const NO_LAYOUT = { wide: false, small: false }
+const layoutPart = (value: string) => LAYOUT_PARTS.find(({ part }) => part === value)?.part
 const moreMessage = (value: string) =>
 	value === MORE.inside.value
 		? DocBodyMessage.ClickedNewInside()
@@ -610,6 +621,8 @@ export const DocBody = Html.component({
 		/** the emoji over its title and the id of the picture across its top; none when left out */
 		icon: Schema.optional(Schema.NullOr(Schema.String)),
 		cover: Schema.optional(Schema.NullOr(Schema.String)),
+		/** its width and text size; narrow and full-size when left out */
+		layout: Schema.optional(DocLayout),
 		/** how many times the board's text has changed: it only goes up (Docs.ts, `edits`) */
 		edits: Schema.optional(Schema.Int),
 		archived: Schema.Boolean,
@@ -1552,6 +1565,29 @@ export const DocBody = Html.component({
 			TitleRead: ({ title }) => $.evolve({ titleSent: (sent) => (sent === title ? null : sent) }),
 			// archived at once, and the reader stays: the page says so and offers Restore, as an issue's does
 			ClickedArchive: () => archive(true),
+			ToggledLayout: ({ part, on }) => {
+				const now = $.props.layout ?? NO_LAYOUT
+				return $.run(
+					EditDoc.make({
+						id: $.props.id,
+						field: "layout",
+						was: layoutText(now),
+						to: layoutText({ ...now, [part]: on }),
+					}).pipe(settledAs((reason) => DocBodyMessage.LayoutSettled({ reason }))),
+				)
+			},
+			LayoutSettled: ({ reason }) =>
+				reason === null
+					? $.model
+					: $.send(
+							ToastProvider,
+							showToast({
+								id: "doc:layout",
+								title: "Couldn't change the page",
+								description: reason,
+								variant: "danger",
+							}),
+						),
 			ClickedRunAutomation: () =>
 				$.run(Command.asNoop(AskAutomationsOn.make({ of: { on: "doc", record: $.props.id } }))),
 			ClickedAutomate: () => $.run(openAutomate(changeOf("doc", $.props.id))),
@@ -1786,13 +1822,28 @@ export const DocBody = Html.component({
 												MORE.move,
 												MORE.history,
 												{ _tag: "Separator" as const },
+												...LAYOUT_PARTS.map(({ part, label }) => ({
+													_tag: "Checkbox" as const,
+													value: part,
+													label,
+													checked: (props.layout ?? NO_LAYOUT)[part],
+												})),
+												{ _tag: "Separator" as const },
 												MORE.run,
 												MORE.automate,
 												{ _tag: "Separator" as const },
 												MORE.archive,
 											],
 								},
-								onEmit: only({ RequestedPick: ({ value }) => moreMessage(value) }),
+								onEmit: only({
+									RequestedPick: ({ value }) => moreMessage(value),
+									RequestedToggle: ({ value, checked }) => {
+										const part = layoutPart(value)
+										return part === undefined
+											? undefined
+											: DocBodyMessage.ToggledLayout({ part, on: checked })
+									},
+								}),
 							}),
 				),
 		])
@@ -2373,6 +2424,8 @@ export const DocBody = Html.component({
 				main: body,
 				side,
 				asked: model.details ? "open" : "closed",
+				wide: (props.layout ?? NO_LAYOUT).wide,
+				small: (props.layout ?? NO_LAYOUT).small,
 				readOnly: props.archived,
 			}),
 		)

@@ -69,6 +69,8 @@ export const NameFirst = Mount.make(
 export const TITLE_PX = 24
 export const BODY_HEADINGS = { h1: "1.375em", h2: "1.2em", h3: "1.075em" } as const
 const underTitle = stylex.createTheme(editor, BODY_HEADINGS)
+/** a doc set to Small text: its body a size down, the headings stepping from it */
+const smallUnderTitle = stylex.createTheme(editor, { ...BODY_HEADINGS, body: "14px" })
 
 const NARROW_PAGE = "@container page (max-width: 759px)"
 
@@ -98,6 +100,12 @@ const styles = stylex.create({
 	centred: {
 		gridTemplateColumns: { default: "minmax(0, 720px)", [NARROW_PAGE]: "minmax(0, 1fr)" },
 	},
+	// a doc set to Full width: the reading column takes what the properties leave
+	wide: {
+		gridTemplateColumns: { default: "minmax(0, 1fr) 240px", [NARROW_PAGE]: "minmax(0, 1fr)" },
+		justifyContent: "stretch",
+	},
+	wideCentred: { gridTemplateColumns: "minmax(0, 1fr)" },
 	// a picture across the top: the whole page's width, over whatever columns there are
 	covered: { gridTemplateRows: { default: "auto 1fr", [NARROW_PAGE]: "auto auto 1fr" } },
 	cover: { gridColumn: "1 / -1", marginInline: { default: -56, [NARROW_PAGE]: 0 } },
@@ -146,6 +154,8 @@ const styles = stylex.create({
 	mainIssue: { paddingBlock: { default: "40px 64px", [NARROW_PAGE]: "24px 24px" } },
 	mainProject: { paddingBlock: { default: "40px 64px", [NARROW_PAGE]: "24px 24px" } },
 	column: { maxWidth: 720, display: "flex", flexDirection: "column", gap: 20 },
+	// a doc set to the page's whole width
+	columnWide: { maxWidth: "none" },
 	side: { paddingInline: { default: 0, [NARROW_PAGE]: 8 } },
 	sideIssue: { paddingBlock: { default: "44px 0", [NARROW_PAGE]: "0 32px" } },
 	sideProject: { paddingBlock: { default: "40px 0", [NARROW_PAGE]: "0 32px" } },
@@ -338,6 +348,10 @@ export const RecordLayout = <
 		 * the page; open, the side stays in view beside it. Left out, the side is always there.
 		 */
 		readonly asked?: "open" | "closed"
+		/** The text across the page's whole width, not a column's: a doc set to Full width. */
+		readonly wide?: boolean
+		/** Its text a size smaller: a doc set to Small text. */
+		readonly small?: boolean
 		/**
 		 * An archived record: its properties are drawn as they are and take no change, in a
 		 * disabled fieldset, so every picker in it reads and none opens.
@@ -355,7 +369,13 @@ export const RecordLayout = <
 		)
 		.children(
 			h.div
-				.attrs(sx(styles.column, underTitle))
+				.attrs(
+					sx(
+						styles.column,
+						options.wide === true && styles.columnWide,
+						options.small === true ? smallUnderTitle : underTitle,
+					),
+				)
 				.children(
 					...(split || options.banner === undefined ? [] : [options.banner]),
 					...options.main,
@@ -405,6 +425,8 @@ export const RecordLayout = <
 				styles.layout,
 				split && (apart ? styles.splitSetup : styles.split),
 				options.asked === "closed" && styles.centred,
+				options.wide === true && styles.wide,
+				options.wide === true && options.asked === "closed" && styles.wideCentred,
 				covered && styles.covered,
 			),
 		)
@@ -414,7 +436,9 @@ export const RecordLayout = <
 				h.div
 					.attrs(sx(styles.main, styles.head))
 					.children(
-						h.div.attrs(sx(styles.column)).children(options.banner ?? false, ...options.head),
+						h.div
+							.attrs(sx(styles.column, options.wide === true && styles.columnWide))
+							.children(options.banner ?? false, ...options.head),
 					),
 			// with a head, the properties come before the rest in reading order too: a narrow page
 			// shows them there, and a reader or the Tab key meets them where they are seen

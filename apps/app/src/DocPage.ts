@@ -134,6 +134,7 @@ export const DocPage = Html.component({
 					title: doc.title,
 					icon: doc.icon,
 					cover: doc.cover,
+					layout: doc.layout,
 					text: doc.text,
 					body: doc.body,
 					edits: doc.edits,
