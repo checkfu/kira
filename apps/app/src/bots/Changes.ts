@@ -1,5 +1,4 @@
 import { an } from "@kira/board/Automations"
-import { BotId } from "@kira/board/Bots"
 import { UndoRun } from "@kira/board/Sessions"
 import type { SessionLine, UndoGroup } from "@kira/board/Sessions"
 import { Option, Schema } from "effect"
@@ -18,22 +17,15 @@ import {
 	failureText,
 	GetMe,
 	GroupChangesOf,
-	HostedBots,
-	HostedBotsShared,
 	nameOf,
 	People,
 	peopleOf,
 	PlanGroupUndo,
-	PlanSessionUndo,
 	prefixShown,
 	Projects,
 	projectsOf,
-	ReviewSession,
-	SessionChangesOf,
-	SessionsOf,
 	UndoChange,
 	UndoGroupRun,
-	UndoSession,
 } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { projectFields } from "../ProjectPage.ts"
@@ -42,21 +34,15 @@ import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Badge } from "../ui/uicontext/components/Badge.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
-import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
-import { changes, countsOf, facedBot, loading, part, sessionName, sinceText } from "./parts.ts"
-import { BotFace } from "./Face.ts"
+import { changes, loading, part, sinceText } from "./parts.ts"
 import { plural } from "../Plural.ts"
 
-// A list of changes that can be put back: one bot's session on a day, everything one person
-// or bot changed since a moment, or everything an import brought in. Every change is under
-// the issue or project it is on, with Undo for one and Undo all for what still stands.
+// A list of changes that can be put back: everything one person or bot changed since a moment,
+// everything an import brought in, or everything one run of an automation changed. Every change is
+// under the issue or project it is on, with Undo for one and Undo all for what still stands.
 
-export const SessionShown = Schema.TaggedStruct("Session", {
-	bot: Schema.String,
-	day: Schema.String,
-})
 /** everything one person or bot changed since a moment that still stands */
 export const ChangesShown = Schema.TaggedStruct("Changes", {
 	by: Schema.String,
@@ -66,7 +52,7 @@ export const ChangesShown = Schema.TaggedStruct("Changes", {
 export const ImportShown = Schema.TaggedStruct("Import", { id: Schema.String })
 /** everything one run of an automation changed that still stands */
 export const RunShown = Schema.TaggedStruct("Run", { id: Schema.String })
-const ChangesShows = Schema.Union([SessionShown, ChangesShown, ImportShown, RunShown])
+const ChangesShows = Schema.Union([ChangesShown, ImportShown, RunShown])
 type ChangesShows = typeof ChangesShows.Type
 
 const ChangesMessage = UiSchema.TaggedEnum({
@@ -78,7 +64,6 @@ const ChangesMessage = UiSchema.TaggedEnum({
 	/** a group undo ran: its key lets it be undone in turn */
 	RanGroup: { run: UndoRun, key: Schema.String },
 	ClickedUndoThatUndo: {},
-	ClickedReviewed: { on: Schema.Boolean },
 	CanceledUndoAll: {},
 	ConfirmedUndoAll: {},
 	Settled: { title: Schema.String, failed: Schema.Boolean },
@@ -88,7 +73,7 @@ const ChangesMessage = UiSchema.TaggedEnum({
  * The group a page undoes: an import, an automation's run, or who and since when, until never, so
  * the page's question stays the same as it reads again.
  */
-const groupOf = (shows: GroupShown): UndoGroup => {
+const groupOf = (shows: ChangesShows): UndoGroup => {
 	switch (shows._tag) {
 		case "Import":
 			return { import: shows.id }
@@ -100,7 +85,7 @@ const groupOf = (shows: GroupShown): UndoGroup => {
 }
 
 /** What a group page says it lists, and what it says when nothing of it stands. */
-const groupWords = (shows: GroupShown, who: string) => {
+const groupWords = (shows: ChangesShows, who: string) => {
 	switch (shows._tag) {
 		case "Import":
 			return {
@@ -117,11 +102,6 @@ const groupWords = (shows: GroupShown, who: string) => {
 			}
 	}
 }
-
-/** The pages that show a group's changes. */
-type GroupShown = Extract<ChangesShows, { readonly _tag: "Changes" | "Import" | "Run" }>
-
-const isGroup = (shows: ChangesShows): shows is GroupShown => shows._tag !== "Session"
 
 /** The records a person archives and restores, by type, as a line names them; a doc by its kind. */
 const ARCHIVED_WHAT = {
@@ -326,29 +306,14 @@ export const Changes = Html.component({
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
-		sessions: { query: SessionsOf, args: () => ({ take: 100 }) },
-		// a session's bot, for its face: asked only on a session's page
-		hosted: {
-			query: HostedBots,
-			args: ({ props }) => (props.shows._tag === "Session" ? {} : undefined),
-		},
-		shared: {
-			query: HostedBotsShared,
-			args: ({ props }) => (props.shows._tag === "Session" ? {} : undefined),
-		},
-		changes: {
-			query: SessionChangesOf,
-			args: ({ props }) =>
-				props.shows._tag === "Session" ? { bot: props.shows.bot, day: props.shows.day } : undefined,
-		},
 		group: {
 			query: GroupChangesOf,
-			args: ({ props }) => (isGroup(props.shows) ? { group: groupOf(props.shows) } : undefined),
+			args: ({ props }) => ({ group: groupOf(props.shows) }),
 		},
 	},
 }).make({
 	init: () => ({ undo: CLOSED }),
-	head: ({ props, queries }) => {
+	head: ({ props }) => {
 		const shows = props.shows
 		if (shows._tag === "Changes") {
 			return [Head.title(`Changes since ${sinceText(shows.from)}`)]
@@ -356,13 +321,7 @@ export const Changes = Html.component({
 		if (shows._tag === "Import") {
 			return [Head.title("What an import brought in")]
 		}
-		if (shows._tag === "Run") {
-			return [Head.title("What a run changed")]
-		}
-		const session = Option.getOrUndefined(AsyncResult.value(queries.sessions))?.find(
-			(each) => each.bot === shows.bot && each.day === shows.day,
-		)
-		return [Head.title(`${session?.client ?? "Session"} · ${shows.day}`)]
+		return [Head.title("What a run changed")]
 	},
 	update: ($, message) => {
 		const undo = $.model.undo
@@ -370,11 +329,6 @@ export const Changes = Html.component({
 		/** a run's answer: how each line ended, unless a new preview is open, which stays */
 		const ran = (run: UndoRun, undone: string | null) =>
 			$.evolve({ undo: previewing ? undo : { _tag: "Ran", run, undone } })
-		const settled = Command.match({
-			onSuccess: (run: UndoRun) => ChangesMessage.Ran({ run }),
-			onFailure: (failure: Parameters<typeof failureText>[0]) =>
-				ChangesMessage.Settled({ title: failureText(failure), failed: true }),
-		})
 		return ChangesMessage.match(message, {
 			ClickedUndo: ({ seq }) =>
 				$.run(
@@ -387,18 +341,14 @@ export const Changes = Html.component({
 					),
 				),
 			ClickedUndoAll: () => {
-				const shows = $.props.shows
 				const planned = Command.match({
 					onSuccess: (plan: UndoRun) => ChangesMessage.Planned({ plan }),
 					onFailure: (failure: Parameters<typeof failureText>[0]) =>
 						ChangesMessage.Settled({ title: failureText(failure), failed: true }),
 				})
-				const opening = $.evolve({ undo: { _tag: "Planning" } })
-				return shows._tag === "Session"
-					? opening.run(PlanSessionUndo.make({ bot: shows.bot, day: shows.day }).pipe(planned))
-					: isGroup(shows)
-						? opening.run(PlanGroupUndo.make({ group: groupOf(shows) }).pipe(planned))
-						: $.model
+				return $.evolve({ undo: { _tag: "Planning" } }).run(
+					PlanGroupUndo.make({ group: groupOf($.props.shows) }).pipe(planned),
+				)
 			},
 			// a plan that comes back after the preview closed is dropped with it
 			Planned: ({ plan }) =>
@@ -443,45 +393,21 @@ export const Changes = Html.component({
 								}),
 							),
 						),
-			ClickedReviewed: ({ on }) => {
-				const shows = $.props.shows
-				return shows._tag !== "Session"
-					? $.model
-					: $.run(
-							ReviewSession.make({ bot: BotId.make(shows.bot), day: shows.day, on }).pipe(
-								Command.match({
-									onSuccess: () =>
-										ChangesMessage.Settled({
-											title: on ? "Marked reviewed." : "Marked not reviewed.",
-											failed: false,
-										}),
-									onFailure: (failure) =>
-										ChangesMessage.Settled({ title: failureText(failure), failed: true }),
-								}),
-							),
-						)
-			},
 			CanceledUndoAll: () => (previewing ? $.evolve({ undo: CLOSED }) : $.model),
 			ConfirmedUndoAll: () => {
-				const shows = $.props.shows
 				// only a preview with its plan can be confirmed: its button is off until then
 				if (undo._tag !== "Planned") {
 					return $.model
 				}
-				const closing = $.evolve({ undo: CLOSED })
-				return shows._tag === "Session"
-					? closing.run(UndoSession.make({ bot: shows.bot, day: shows.day }).pipe(settled))
-					: isGroup(shows)
-						? closing.run(
-								UndoGroupRun.make({ group: groupOf(shows) }).pipe(
-									Command.match({
-										onSuccess: ({ run, key }) => ChangesMessage.RanGroup({ run, key }),
-										onFailure: (failure) =>
-											ChangesMessage.Settled({ title: failureText(failure), failed: true }),
-									}),
-								),
-							)
-						: closing
+				return $.evolve({ undo: CLOSED }).run(
+					UndoGroupRun.make({ group: groupOf($.props.shows) }).pipe(
+						Command.match({
+							onSuccess: ({ run, key }) => ChangesMessage.RanGroup({ run, key }),
+							onFailure: (failure) =>
+								ChangesMessage.Settled({ title: failureText(failure), failed: true }),
+						}),
+					),
+				)
 			},
 			Settled: ({ title, failed }) =>
 				$.send(
@@ -495,12 +421,6 @@ export const Changes = Html.component({
 		const now = nowOf(h)
 		const people = peopleOf(h.queries.people)
 		const actors = actorsOf(h.queries.people, h.queries.bots)
-		const sessions = Option.getOrUndefined(AsyncResult.value(h.queries.sessions))
-		const sessionsHref = AppRoute.Bots.href()
-		const session =
-			shows._tag === "Session"
-				? sessions?.find((each) => each.bot === shows.bot && each.day === shows.day)
-				: undefined
 		const who = shows._tag === "Changes" ? nameOf(actors, shows.by) : ""
 		const ranAs =
 			shows._tag === "Run"
@@ -511,19 +431,11 @@ export const Changes = Html.component({
 				? `${who} since ${sinceText(shows.from)}`
 				: shows._tag === "Import"
 					? "What an import brought in"
-					: shows._tag === "Run"
-						? ranAs === undefined
-							? "What a run changed"
-							: `What ${ranAs.title}, run ${ranAs.number} changed`
-						: // a session's day is cut at UTC, not the reader's midnight: the title says so
-							session === undefined
-							? `${shows.day} (UTC)`
-							: `${sessionName(session, actors)} · ${shows.day} (UTC)`
+					: ranAs === undefined
+						? "What a run changed"
+						: `What ${ranAs.title}, run ${ranAs.number} changed`
 		const preview = previewOf(model.undo)
-		const read = isGroup(shows) ? h.queries.group : h.queries.changes
-		const lines = Option.getOrUndefined(AsyncResult.value(read))
-		// a day this bot changed nothing: an address kept or typed, as the list never offers one
-		const nothing = shows._tag === "Session" && session === undefined && lines?.length === 0
+		const lines = Option.getOrUndefined(AsyncResult.value(h.queries.group))
 		const prefix = prefixShown(h.queries.me)
 		const issueRecord: Described = {
 			what: "issue",
@@ -555,98 +467,58 @@ export const Changes = Html.component({
 		}
 		return Page(
 			h,
-			{ trail: [{ label: "Sessions", href: sessionsHref }, { label: title }] },
+			{ trail: [{ label: "Bots", href: AppRoute.Bots.href() }, { label: title }] },
 			PageColumn(
 				h,
 				{ style: part.body },
-				isGroup(shows) &&
-					h.div.attrs(sx(part.head)).children(
-						h.p
-							.attrs(sx(part.lede, part.lineText))
-							.children(
-								`${groupWords(shows, who).lists} that still stands${lines === undefined ? "" : `: ${changes(lines.length)}`}. Undo all puts back each, newest first; a change someone has made since is left as it is.`,
-							),
-						// the spans count back from the shared time: offered once it has been read
-						...(shows._tag !== "Changes" || now === null
-							? []
-							: (
-									[
-										["Last hour", HOUR],
-										["Last day", DAY],
-										["Last week", 7 * DAY],
-									] as const
-								).map(([label, span]) =>
-									ButtonLink(h, changesSinceHref(shows.by, now - span), {
-										size: "sm",
-										emphasis: "ghost",
-									}).children(label),
-								)),
-						model.undo._tag === "Ran" &&
-							model.undo.undone !== null &&
-							Button(h, { size: "sm", emphasis: "outline" })
-								.on("click", ChangesMessage.ClickedUndoThatUndo())
-								.children("Undo that undo"),
-						lines !== undefined &&
-							lines.length > 0 &&
-							Button(h, { size: "sm", emphasis: "outline" })
-								.on("click", ChangesMessage.ClickedUndoAll())
-								.children(`Undo all ${lines.length}`),
-					),
-				shows._tag === "Session" &&
-					!nothing &&
-					h.div.attrs(sx(part.head)).children(
-						// the bot whose day this is, by its face, as everywhere else
-						BotFace(h, {
-							bot: facedBot(shows.bot, [
-								...Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []),
-								...Option.getOrElse(AsyncResult.value(h.queries.shared), () => []),
-							]),
-							size: "md",
-						}),
-						h.p
-							.attrs(sx(part.lede, part.lineText))
-							.children(
-								session === undefined
-									? "Everything this bot changed that day."
-									: `${countsOf(session)}. Undo all puts back what still stands; a change someone has made since is left as it is.`,
-							),
-						session !== undefined &&
-							Button(h, { size: "sm", emphasis: session.reviewed ? "ghost" : "outline" })
-								.attrs({ "aria-pressed": session.reviewed ? "true" : "false" })
-								.on("click", ChangesMessage.ClickedReviewed({ on: !session.reviewed }))
-								.children(session.reviewed ? "Reviewed" : "Mark reviewed"),
-						session !== undefined &&
-							session.standing > 0 &&
-							Button(h, { size: "sm", emphasis: "outline" })
-								.on("click", ChangesMessage.ClickedUndoAll())
-								.children(`Undo all ${session.standing}`),
-					),
+				h.div.attrs(sx(part.head)).children(
+					h.p
+						.attrs(sx(part.lede, part.lineText))
+						.children(
+							`${groupWords(shows, who).lists} that still stands${lines === undefined ? "" : `: ${changes(lines.length)}`}. Undo all puts back each, newest first; a change someone has made since is left as it is.`,
+						),
+					// the spans count back from the shared time: offered once it has been read
+					...(shows._tag !== "Changes" || now === null
+						? []
+						: (
+								[
+									["Last hour", HOUR],
+									["Last day", DAY],
+									["Last week", 7 * DAY],
+								] as const
+							).map(([label, span]) =>
+								ButtonLink(h, changesSinceHref(shows.by, now - span), {
+									size: "sm",
+									emphasis: "ghost",
+								}).children(label),
+							)),
+					model.undo._tag === "Ran" &&
+						model.undo.undone !== null &&
+						Button(h, { size: "sm", emphasis: "outline" })
+							.on("click", ChangesMessage.ClickedUndoThatUndo())
+							.children("Undo that undo"),
+					lines !== undefined &&
+						lines.length > 0 &&
+						Button(h, { size: "sm", emphasis: "outline" })
+							.on("click", ChangesMessage.ClickedUndoAll())
+							.children(`Undo all ${lines.length}`),
+				),
 				lines === undefined
-					? loading(h, read)
-					: nothing
-						? EmptyState(h, {
-								title: "No changes that day",
-								hint: "What a bot changes shows on the day it changed it, by UTC.",
-								actions: ButtonLink(h, sessionsHref, { size: "sm" }).children("All sessions"),
-							})
-						: lines.length === 0
-							? h.p
-									.attrs(sx(part.empty))
+					? loading(h, h.queries.group)
+					: lines.length === 0
+						? h.p.attrs(sx(part.empty)).children(groupWords(shows, who).none)
+						: groupsOf(lines).map((group, index) =>
+								h.section
+									.key(String(index))
+									.attrs(sx(part.group))
 									.children(
-										isGroup(shows) ? groupWords(shows, who).none : "This session changed nothing.",
-									)
-							: groupsOf(lines).map((group, index) =>
-									h.section
-										.key(String(index))
-										.attrs(sx(part.group))
-										.children(
-											homeHeading(h, group, prefix),
-											h.ul.attrs(sx(part.list)).children(group.lines.map(lineView)),
-										),
-								),
+										homeHeading(h, group, prefix),
+										h.ul.attrs(sx(part.list)).children(group.lines.map(lineView)),
+									),
+							),
 			),
 			ConfirmDialog(h, {
-				key: "undo-session",
+				key: "undo-group",
 				open: preview.open,
 				title: `Undo all from ${title}?`,
 				description: preview.says,

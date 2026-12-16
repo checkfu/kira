@@ -329,6 +329,16 @@ export const handlers = (
 					Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER)),
 				)
 			}),
+		HostedBotEnsureDefault: (_, { headers }) =>
+			acting((actor) => {
+				if (!hosted) {
+					throw refusal("Unavailable", NO_HOST)
+				}
+				return board.hosted.ensureDefault(
+					actor,
+					Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER)),
+				)
+			}),
 		HostedBotCopy: ({ from, id, zone }, { headers }) =>
 			acting((actor) => {
 				personOnly("MakeBot", actor)
@@ -695,16 +705,7 @@ export const handlers = (
 					],
 				}
 			}),
-		CodeNotes: ({ session }) =>
-			acting((actor) => ({
-				...board.codeComments.of(session, actor),
-				reviews: board.codeReviews.of(session),
-			})),
-		CodeReviewAsk: ({ session, review, key }) =>
-			Effect.andThen(
-				hosting,
-				acting((actor) => board.codeReviews.ask(session, review, actor, key)),
-			),
+		CodeNotes: ({ session }) => acting((actor) => board.codeComments.of(session, actor)),
 		CodePullComments: ({ session }) => acting((actor) => board.pullComments.of(session, actor.at)),
 		CodeCommentAdd: ({ comment, key }) =>
 			acting((actor) => board.codeComments.add(comment, actor, key)),

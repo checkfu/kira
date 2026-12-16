@@ -589,9 +589,6 @@ describe("a press on a shape beside the look", () => {
 				y,
 				button: 0,
 				clicks: 1,
-				target: "n1",
-				handle: null,
-				label: false,
 				...mods,
 			})
 			yield* TestHost.settle
@@ -601,14 +598,13 @@ describe("a press on a shape beside the look", () => {
 					_tag: "MovedPointer",
 					x: x + (by * step) / 4,
 					y,
-					target: "n1",
 					pressed: true,
 					...mods,
 				})
 			}
 			yield* TestHost.settle
 			const draggedAt = view()
-			yield* page.mounted(Track, { _tag: "ReleasedPointer", x: x + by, y, target: "n1", ...mods })
+			yield* page.mounted(Track, { _tag: "ReleasedPointer", x: x + by, y, ...mods })
 			yield* TestHost.settle
 			return {
 				start,

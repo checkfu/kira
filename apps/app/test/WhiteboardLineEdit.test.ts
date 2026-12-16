@@ -49,7 +49,7 @@ const run = (made: Made) => {
 
 const opened = (shapes: ReadonlyArray<Shape> = [line()]) => {
 	const made = worked(shapes, "select", [])
-	made.doubled([200, 100], "l")
+	made.doubled([200, 100])
 	return made
 }
 
@@ -61,7 +61,7 @@ const START = [
 
 const twice = (shape: Shape, mod = false) => {
 	const made = worked([shape], "select", [])
-	made.doubled([200, 100], "l", { ...keys, mod })
+	made.doubled([200, 100], { ...keys, mod })
 	made.press("Escape")
 	made.doubled([200, 100], null, { ...keys, mod }, "mid-0")
 	return made
@@ -71,7 +71,7 @@ describe("a line's points", () => {
 	it("open with a double press on a line, with Mod on an arrow, and with Mod+Enter on either", () => {
 		assert.strictEqual(opened().gesture()._tag, "LineEditing")
 		const arrow = worked([line({ kind: "arrow" })], "select", ["l"])
-		arrow.doubled([200, 100], "l", { ...keys, mod: true })
+		arrow.doubled([200, 100], { ...keys, mod: true })
 		assert.strictEqual(arrow.gesture()._tag, "LineEditing")
 		arrow.press("Escape")
 		assert.strictEqual(arrow.gesture()._tag, "Idle")
@@ -93,7 +93,7 @@ describe("a line's points", () => {
 
 	it("move where they are dragged, shown on the way, as one step with the line still open", () => {
 		const made = opened()
-		const shown = made.pull("point-1", [300, 100], [350, 60])
+		const shown = made.pull([300, 100], [350, 60])
 		const moved = [
 			[100, 100],
 			[350, 60],
@@ -108,9 +108,9 @@ describe("a line's points", () => {
 
 	it("move together when several are picked with Shift", () => {
 		const made = opened()
-		made.pull("point-0", [100, 100], [100, 100])
-		made.pull("point-1", [300, 100], [300, 100], { ...keys, shift: true })
-		made.pull("point-1", [300, 100], [310, 130])
+		made.pull([100, 100], [100, 100])
+		made.pull([300, 100], [300, 100], { ...keys, shift: true })
+		made.pull([300, 100], [310, 130])
 		assert.deepStrictEqual(run(made), [
 			[110, 130],
 			[310, 130],
@@ -120,7 +120,7 @@ describe("a line's points", () => {
 
 	it("are added by a press with Alt on the middle handle too, which lies on the line", () => {
 		const made = opened()
-		made.pull("mid-0", [200, 100], [200, 100], { ...keys, alt: true })
+		made.pull([200, 100], [200, 100], { ...keys, alt: true })
 		assert.deepStrictEqual(run(made), [
 			[100, 100],
 			[200, 100],
@@ -131,34 +131,34 @@ describe("a line's points", () => {
 
 	it("are added by pulling the middle of a run, and with Alt on the line", () => {
 		const made = opened()
-		made.pull("mid-0", [200, 100], [200, 40])
+		made.pull([200, 100], [200, 40])
 		assert.deepStrictEqual(run(made), [
 			[100, 100],
 			[200, 40],
 			[300, 100],
 			[300, 300],
 		])
-		made.pull(null, [300, 200], [300, 200], { ...keys, alt: true })
+		made.pull([300, 200], [300, 200], { ...keys, alt: true })
 		assert.deepStrictEqual(run(made).at(-2), [300, 200])
 		assert.strictEqual(run(made).length, 5)
 	})
 
 	it("are taken away with Delete, never below two", () => {
 		const made = opened()
-		made.pull("point-1", [300, 100], [300, 100])
+		made.pull([300, 100], [300, 100])
 		made.press("Delete")
 		assert.deepStrictEqual(run(made), [
 			[100, 100],
 			[300, 300],
 		])
-		made.pull("point-0", [100, 100], [100, 100])
+		made.pull([100, 100], [100, 100])
 		made.press("Backspace")
 		assert.strictEqual(run(made).length, 2)
 	})
 
 	it("close with a press on the empty board, and stay open with one on the line", () => {
 		const made = opened()
-		made.click([150, 100], "l")
+		made.click([150, 100])
 		assert.strictEqual(made.gesture()._tag, "LineEditing")
 		made.click([700, 700])
 		assert.strictEqual(made.gesture()._tag, "Idle")
@@ -167,12 +167,12 @@ describe("a line's points", () => {
 	it("leave an end on its shape, until that end itself is dragged off", () => {
 		const tied = line({ to: { x: 450, y: 300, shape: "b" } })
 		const made = opened([box, tied])
-		made.pull("point-1", [300, 100], [320, 80])
+		made.pull([300, 100], [320, 80])
 		const now = () => made.shapes().find((each) => each.id === "l")
 		assert.strictEqual(now()?.to?.shape, "b")
-		made.pull("point-2", [394, 270], [350, 500])
+		made.pull([394, 270], [350, 500])
 		assert.deepStrictEqual(now()?.to, { x: 350, y: 500 })
-		made.pull("point-2", [350, 500], [450, 300], keys, "b")
+		made.pull([350, 500], [450, 300])
 		assert.strictEqual(now()?.to?.shape, "b")
 	})
 })
@@ -182,9 +182,9 @@ describe("a picked line that is not open", () => {
 		const { points: _, ...straight } = line()
 		const made = worked([straight], "select", ["l"])
 		assert.deepStrictEqual(middles(indexScene([straight]), straight), [{ x: 200, y: 200 }])
-		made.pull("mid-0", [200, 200], [200, 200])
+		made.pull([200, 200], [200, 200])
 		assert.strictEqual(run(made).length, 2)
-		made.pull("mid-0", [200, 200], [260, 140])
+		made.pull([200, 200], [260, 140])
 		assert.deepStrictEqual(run(made), [
 			[100, 100],
 			[260, 140],
@@ -208,7 +208,7 @@ const ring = () =>
 describe("a closed line", () => {
 	it("keeps its start and its end together", () => {
 		const made = ring()
-		made.pull("point-0", [100, 100], [80, 90])
+		made.pull([100, 100], [80, 90])
 		assert.isTrue(isLoop(made.first()))
 		assert.deepStrictEqual(run(made)[0], [80, 90])
 		assert.deepStrictEqual(run(made).at(-1), [80, 90])
@@ -217,7 +217,7 @@ describe("a closed line", () => {
 	it("keeps them together when the end is dragged with the line only picked", () => {
 		const made = ring()
 		made.press("Escape")
-		made.pull("end-to", [100, 100], [60, 80])
+		made.pull([100, 100], [60, 80])
 		assert.deepStrictEqual(run(made), [
 			[60, 80],
 			[300, 100],
@@ -228,7 +228,7 @@ describe("a closed line", () => {
 
 	it("opens when it is left with two points", () => {
 		const made = ring()
-		made.pull("point-2", [300, 300], [300, 300])
+		made.pull([300, 300], [300, 300])
 		made.press("Delete")
 		assert.isFalse(isLoop(made.first()))
 		assert.deepStrictEqual(run(made), [

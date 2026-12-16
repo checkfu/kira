@@ -636,10 +636,6 @@ export const CodeSession = Schema.Struct({
 	place: Schema.NullOr(SessionPlace).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** What it stops to ask its person before; "never" from before it could ask. */
 	asks: CodeAsks.pipe(Schema.withDecodingDefaultKey(Effect.succeed("never" as const))),
-	/** The session whose changes it reviews, for one that is a review (CodeReviews.ts); null otherwise. */
-	reviews: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	/** How many findings a review gave; null until it has, and for one that is not a review. */
-	reviewFound: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** The most it may spend on the host, in millionths of a dollar; null for no limit (SpendLimits.ts). */
 	spend_limit: Schema.NullOr(SpendLimit).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** How hard its agent thinks, set as it starts; null for the model's own. A level added since reads as none. */

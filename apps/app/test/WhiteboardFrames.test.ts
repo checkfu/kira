@@ -57,47 +57,38 @@ const board = (shapes: ReadonlyArray<Shape> = []) => {
 			state = answerCanvas(state, event, "t")
 		}
 	}
-	/** a press, a drag and a let go: on a shape, on a frame's title (`label`), or on the bare board */
-	const drag = (
-		from: readonly [number, number],
-		to: readonly [number, number],
-		on: { readonly target: string | null; readonly label: boolean; readonly handle: string | null },
-	) => {
+	/** a press, a drag and a let go */
+	const drag = (from: readonly [number, number], to: readonly [number, number]) => {
 		send({
 			_tag: "PressedPointer",
 			x: from[0],
 			y: from[1],
 			button: 0,
 			clicks: 1,
-			target: on.target,
-			handle: on.handle,
-			label: on.label,
 			...keys,
 		})
 		send({
 			_tag: "MovedPointer",
 			x: (from[0] + to[0]) / 2,
 			y: (from[1] + to[1]) / 2,
-			target: on.target,
 			pressed: true,
 			...keys,
 		})
-		send({ _tag: "MovedPointer", x: to[0], y: to[1], target: on.target, pressed: true, ...keys })
-		send({ _tag: "ReleasedPointer", x: to[0], y: to[1], target: on.target, ...keys })
+		send({ _tag: "MovedPointer", x: to[0], y: to[1], pressed: true, ...keys })
+		send({ _tag: "ReleasedPointer", x: to[0], y: to[1], ...keys })
 	}
 	return {
 		tool: (tool: CanvasTool) => {
 			state = { ...state, tool }
 		},
-		draw: (from: readonly [number, number], to: readonly [number, number]) =>
-			drag(from, to, { target: null, label: false, handle: null }),
+		draw: (from: readonly [number, number], to: readonly [number, number]) => drag(from, to),
 		/** a drag over a shape, as the eraser is dragged */
 		over: (id: string | null, from: readonly [number, number], to: readonly [number, number]) =>
-			drag(from, to, { target: id, label: false, handle: null }),
+			drag(from, to),
 		byTitle: (id: string, from: readonly [number, number], to: readonly [number, number]) =>
-			drag(from, to, { target: id, label: true, handle: null }),
+			drag(from, to),
 		pull: (handle: string, from: readonly [number, number], to: readonly [number, number]) =>
-			drag(from, to, { target: null, label: false, handle }),
+			drag(from, to),
 		/** a double-click on a frame's title */
 		titleTwice: (id: string, at: readonly [number, number]) => {
 			for (const clicks of [1, 2]) {
@@ -107,12 +98,9 @@ const board = (shapes: ReadonlyArray<Shape> = []) => {
 					y: at[1],
 					button: 0,
 					clicks,
-					target: id,
-					handle: null,
-					label: true,
 					...keys,
 				})
-				send({ _tag: "ReleasedPointer", x: at[0], y: at[1], target: id, ...keys })
+				send({ _tag: "ReleasedPointer", x: at[0], y: at[1], ...keys })
 			}
 		},
 		send,
@@ -227,7 +215,7 @@ describe("a frame on a whiteboard", () => {
 	it("is resized by a handle, as a box is", () => {
 		const { it, frame } = framed()
 		it.tool("select")
-		it.pull("se", [400, 300], [500, 360])
+		it.pull([400, 300], [500, 360])
 		const now = named(it.shapes(), frame)
 		assert.deepStrictEqual([now?.x, now?.y, now?.w, now?.h], [100, 100, 400, 260])
 	})
@@ -296,17 +284,13 @@ describe("a design file's frame", () => {
 				y: 100,
 				button: 0,
 				clicks: 1,
-				target: null,
-				handle: null,
-				label: false,
 				...keys,
 			},
-			{ _tag: "MovedPointer", x: 400, y: 300, target: null, pressed: true, ...keys },
-			{ _tag: "ReleasedPointer", x: 400, y: 300, target: null, ...keys },
+			{ _tag: "MovedPointer", x: 400, y: 300, pressed: true, ...keys },
+			{ _tag: "ReleasedPointer", x: 400, y: 300, ...keys },
 		] satisfies ReadonlyArray<CanvasViewportMessage>) {
 			const result = reduce(
 				{
-					label: "File",
 					shapes: state.shapes,
 					selection: state.selection,
 					tool: "frame",

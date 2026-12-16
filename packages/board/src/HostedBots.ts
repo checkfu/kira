@@ -160,6 +160,53 @@ export const makeHostedBots = (
 		return { chat: found, bot }
 	}
 
+	/** Makes a bot for the member who asks, on a screen. See `make` below for what it answers. */
+	const makeBot = (input: NewHostedBot, actor: Actor, door: string | null): HostedBot =>
+		sql.atomically(() => {
+			personOnly("MakeBot", actor)
+			if (!Schema.is(NewHostedBot)(input)) {
+				throw refusal("BadInput")
+			}
+			const before = row(input.id)
+			if (before !== undefined) {
+				if (before.owner !== emailOf(actor.by)) {
+					throw refusal("NotYours")
+				}
+				return shownBot(before)
+			}
+			if (bots.get(input.id) !== undefined) {
+				throw refusal("IdTaken")
+			}
+			if (!people.has(actor.by)) {
+				throw refusal("NotAMember")
+			}
+			sql.run(
+				"INSERT INTO bots (id, client, owner, connected, connected_at, may_write, trusted) VALUES (?, ?, ?, 1, ?, ?, 1)",
+				input.id,
+				input.name,
+				emailOf(actor.by),
+				actor.at,
+				input.mayWrite === false ? 0 : 1,
+			)
+			sql.run(
+				`INSERT INTO hosted_bots (bot, name, emoji, instructions, model, door, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+				input.id,
+				input.name,
+				input.emoji,
+				input.instructions,
+				input.model ?? null,
+				door,
+				actor.at,
+				actor.at,
+			)
+			const made = get(input.id)
+			if (made === undefined) {
+				throw refusal("NotFound")
+			}
+			return made
+		})
+
 	return {
 		get,
 
@@ -171,46 +218,54 @@ export const makeHostedBots = (
 		 * with the bot; someone else's id is refused. It may change things and is trusted, as a bot
 		 * its person wrote the instructions for: its person can change either, like any bot's.
 		 */
-		make: (input: NewHostedBot, actor: Actor, door: string | null): HostedBot =>
+		make: makeBot,
+
+		/**
+		 * The bot of their own to open when a person lands in Bots with none: the first they have,
+		 * else Kira — one made for them, once, so retiring it keeps it retired. Where there is no
+		 * host to make it on, refused as the server refuses a bot made there.
+		 */
+		ensureDefault: (actor: Actor, door: string | null): HostedBot =>
 			sql.atomically(() => {
 				personOnly("MakeBot", actor)
-				if (!Schema.is(NewHostedBot)(input)) {
-					throw refusal("BadInput")
+				const person = emailOf(actor.by)
+				const own = rows(
+					sql,
+					BotRow,
+					`${BOT_SELECT} WHERE b.owner = ? AND b.connected = 1 ORDER BY h.created_at DESC, h.bot`,
+					person,
+				)
+				if (own.length > 0) {
+					return shownBot(own[0]!)
 				}
-				const before = row(input.id)
-				if (before !== undefined) {
-					if (before.owner !== emailOf(actor.by)) {
-						throw refusal("NotYours")
+				const known = rows(
+					sql,
+					Schema.Struct({ bot: Schema.String }),
+					"SELECT bot FROM hosted_bot_defaults WHERE person = ?",
+					person,
+				)[0]?.bot
+				if (known !== undefined) {
+					// their Kira, living or retired: never a second one
+					const found = get(known)
+					if (found !== undefined) {
+						return found
 					}
-					return shownBot(before)
+					throw refusal("DefaultRetired")
 				}
-				if (bots.get(input.id) !== undefined) {
-					throw refusal("IdTaken")
-				}
-				if (!people.has(actor.by)) {
-					throw refusal("NotAMember")
-				}
-				sql.run(
-					"INSERT INTO bots (id, client, owner, connected, connected_at, may_write, trusted) VALUES (?, ?, ?, 1, ?, ?, 1)",
-					input.id,
-					input.name,
-					emailOf(actor.by),
-					actor.at,
-					input.mayWrite === false ? 0 : 1,
-				)
-				sql.run(
-					`INSERT INTO hosted_bots (bot, name, emoji, instructions, model, door, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-					input.id,
-					input.name,
-					input.emoji,
-					input.instructions,
-					input.model ?? null,
+				const id = BotId.make(`agent_${crypto.randomUUID().replaceAll("-", "")}`)
+				makeBot(
+					{
+						id,
+						name: "Kira",
+						emoji: "drop-blue",
+						instructions:
+							"You are Kira, this workspace's assistant. Keep answers short, ask before you change anything, and say what you did.",
+					},
+					actor,
 					door,
-					actor.at,
-					actor.at,
 				)
-				const made = get(input.id)
+				sql.run("INSERT INTO hosted_bot_defaults (person, bot) VALUES (?, ?)", person, id)
+				const made = get(id)
 				if (made === undefined) {
 					throw refusal("NotFound")
 				}

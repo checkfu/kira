@@ -46,7 +46,6 @@ const page = () => {
 				.loaded("people", [])
 				.loaded("bots", [])
 				.loaded("projects", [])
-				.loaded("sessions", [])
 				.loaded("group", lines)
 				.expectMount(DialogFrame({})),
 		}),
@@ -223,7 +222,6 @@ describe("what a run of an automation changed", () => {
 						.loaded("people", [])
 						.loaded("bots", [])
 						.loaded("projects", [])
-						.loaded("sessions", [])
 						.loaded("group", lines)
 						.expectMount(DialogFrame({}))
 						.expect(Locator.text("What Triage, run 1 changed"))

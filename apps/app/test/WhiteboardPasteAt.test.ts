@@ -24,8 +24,8 @@ const box = (id: string, x: number, more: Partial<Shape> = {}): Shape => ({
 	...more,
 })
 const filled = { fills: [{ id: "f", color: "#FFC9C9" }] }
-const point = (x: number, y: number, target: string | null = null) =>
-	({ _tag: "MovedPointer", x, y, target, pressed: false, ...keys }) as const
+const point = (x: number, y: number) =>
+	({ _tag: "MovedPointer", x, y, pressed: false, ...keys }) as const
 const key = (name: string) =>
 	({ _tag: "PressedKey", key: name, repeat: false, ...keys, mod: true }) as const
 
@@ -33,7 +33,6 @@ const opened = (shapes: ReadonlyArray<Shape>) =>
 	Effect.gen(function* () {
 		const page = yield* HtmlPlay.make(Board, {
 			id: "w",
-			label: "Board",
 			shapes,
 			mark: 1,
 			sending: false,
@@ -61,14 +60,14 @@ describe("a paste on a whiteboard", () => {
 			// the box is clear of the look beside the board: a pick of one under it moves the view
 			const page = yield* opened([box("a", 300, filled), frame])
 			const shapes = () => page.root.model()?.canvas.shapes
-			yield* page.mounted(Track, point(350, 150, "a"))
-			yield* page.mounted(Track, { _tag: "PressedPointer", ...press("a", 350) })
-			yield* page.mounted(Track, { _tag: "ReleasedPointer", x: 350, y: 150, target: "a", ...keys })
+			yield* page.mounted(Track, point(350, 150))
+			yield* page.mounted(Track, { _tag: "PressedPointer", ...press(350) })
+			yield* page.mounted(Track, { _tag: "ReleasedPointer", x: 350, y: 150, ...keys })
 			yield* page.mounted(Track, key("c"))
 			yield* page.mounted(Track, point(300, 500))
 			yield* page.mounted(Track, key("v"))
 			assert.deepStrictEqual(last(shapes()), [250, 450, null])
-			yield* page.mounted(Track, point(600, 300, "f"))
+			yield* page.mounted(Track, point(600, 300))
 			yield* page.mounted(Track, key("v"))
 			assert.deepStrictEqual(last(shapes()), [550, 250, "f"])
 			// off the canvas: where it was copied from, stepped aside
@@ -81,7 +80,7 @@ describe("a paste on a whiteboard", () => {
 	it("from the menu goes where that was opened, and follows the board when it is scrolled", () => {
 		const board = worked([], "select", [])
 		board.send(point(300, 200))
-		board.send({ _tag: "OpenedMenu", target: null, mod: false })
+		board.send({ _tag: "OpenedMenu", x: 300, y: 200, mod: false })
 		board.send({ _tag: "LeftViewport" })
 		board.send({ _tag: "AskedPaste", what: { _tag: "Text", text: "Hi" }, menu: true })
 		const { x, y, w, h } = board.first()
@@ -96,14 +95,11 @@ describe("a paste on a whiteboard", () => {
 	})
 })
 
-const press = (target: string, x = 50) => ({
+const press = (x = 50) => ({
 	x,
 	y: 150,
-	target,
 	button: 0,
 	clicks: 1,
-	handle: null,
-	label: false,
 	...keys,
 })
 
@@ -125,7 +121,7 @@ describe("the eraser", () => {
 			].map((each) => [each.id, each.opacity])
 		const over = (x: number, target: string | null, alt = false) =>
 			board.send({ _tag: "MovedPointer", x, y: 150, target, pressed: true, ...keys, alt })
-		board.send({ _tag: "PressedPointer", ...press("a") })
+		board.send({ _tag: "PressedPointer", ...press() })
 		assert.deepStrictEqual(faint(), [["a", 0.2]])
 		// a group is faint by what is in it
 		over(250, "b")
@@ -137,7 +133,7 @@ describe("the eraser", () => {
 		over(150, null)
 		over(50, "a", true)
 		assert.deepStrictEqual(faint(), [["b", 0.1]])
-		board.send({ _tag: "ReleasedPointer", x: 50, y: 150, target: "a", ...keys, alt: true })
+		board.send({ _tag: "ReleasedPointer", x: 50, y: 150, ...keys, alt: true })
 		assert.deepStrictEqual(
 			board.shapes().map((each) => each.id),
 			["a"],
@@ -148,7 +144,7 @@ describe("the eraser", () => {
 		// SEEN in a browser: a quick stroke went through a box's two sides and left it
 		const shapes = [box("a", 0), box("b", 300, filled), box("c", 600)]
 		const board = worked(shapes, "eraser", [])
-		board.pull(null, [-40, 150], [580, 150])
+		board.pull([-40, 150], [580, 150])
 		assert.deepStrictEqual(
 			board.shapes().map((each) => each.id),
 			["c"],

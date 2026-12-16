@@ -5,20 +5,21 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { ConnectApp, CatalogEntryOf, CatalogOf, SIGN_IN_WORDS } from "../src/bots/ConnectApp.ts"
+import { CatalogEntryOf, CatalogOf, SIGN_IN_WORDS } from "../src/bots/ConnectApp.ts"
 import { BeginSignIn } from "../src/bots/ConnectionSignIn.ts"
+import { Connections } from "../src/bots/Connections.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// Connecting an app from the agent service's list: what each line says of how it signs in, what is
-// offered and what is not, and the connection the choice makes. The names are made up: the list is
-// the service's, never ours.
+// The connectors page: the wall of apps the agent service knows, the tile for a server by its
+// address, and what connecting one needs. The names are made up: the list is the service's, never
+// ours.
 
 const BOT = `agent_${"c".repeat(32)}`
 
 const Stage = Html.component({
-	name: "ConnectAppStage",
+	name: "ConnectWallStage",
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -27,7 +28,7 @@ const Stage = Html.component({
 	view: (h) =>
 		LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
-			view: () => ConnectApp(h, { key: "connect-app" }),
+			view: () => Connections(h, { key: "connectors" }),
 		}),
 })
 
@@ -107,34 +108,37 @@ const serving = <A, E>(
 		),
 	)
 
-const open = HtmlLocator.role("button", { name: "Connect an app" })
+const wallStage = HtmlLocator.role("list", { name: "Apps" })
 
-describe("connecting an app from the list", () => {
-	it("says how each app signs in before anyone picks it, and offers only what Kira can connect", async () => {
+describe("the wall of apps on the connectors page", () => {
+	it("renders the catalogue's rows as tiles, saying how each signs in, and offers only what Kira can connect", async () => {
 		const { layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.click(open)
 			yield* page.expect(HtmlLocator.role("button", { name: "Keyed App, Key" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Open App, No sign-in" })).toExist()
-			yield* page.expect(Locator.text("Sign-in", { exact: false })).toExist()
-			yield* page.expect(Locator.text("Other setup", { exact: false })).toExist()
-			// one that signs in with an account is chosen like the others
 			yield* page.expect(HtmlLocator.role("button", { name: "Signing App, Sign-in" })).toExist()
 			// the one Kira can't set up says why, and is a line of text, not a button
 			yield* page.expect(Locator.text("needs a setup Kira can't do", { exact: false })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Odd App, Other setup" })).toBeAbsent()
-			yield* page.expect(HtmlLocator.role("button", { name: "Keyed App, Key" })).toExist()
-			yield* page.expect(Locator.text("asks you first", { exact: false })).toExist()
+			// the server by its address stands first, whatever the list holds
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Add a server by its address" }))
+				.toExist()
+			// its kinds are chips over the wall
+			yield* page.expect(HtmlLocator.role("button", { name: "made-up" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(serving(layer, LIST)), Effect.runPromise)
 	})
 
-	it("searches by what is typed, and pages through the service's list", async () => {
+	it("narrows the wall by a kind's chip, and by what is typed, asking the service for each search", async () => {
 		const asked: Array<{ query: string; page: string | null }> = []
 		const { layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.click(open)
+			yield* page.click(HtmlLocator.role("button", { name: "made-up" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Open App, No sign-in" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Keyed App, Key" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "All" }))
 			yield* page.type(HtmlLocator.label("Search apps"), "keyed")
 			yield* page.submit(HtmlLocator.role("search", { name: "Find an app" }))
 		}).pipe(Effect.scoped, Effect.provide(serving(layer, LIST, asked)), Effect.runPromise)
@@ -144,14 +148,15 @@ describe("connecting an app from the list", () => {
 		])
 	})
 
-	it("says so when the agent service has no list of apps, and points to the address form", async () => {
+	it("says so when the agent service has no list of apps, and the wall holds the custom tile alone", async () => {
 		const { layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.click(open)
 			yield* page
 				.expect(Locator.text("The agent service has no list of apps", { exact: false }))
 				.toExist()
+			yield* page.expect(Locator.inside(wallStage, HtmlLocator.role("listitem"))).toHaveCount(1)
+			yield* page.expect(HtmlLocator.role("button", { name: "Keyed App, Key" })).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(serving(layer, { _tag: "Unavailable" })),
@@ -159,11 +164,22 @@ describe("connecting an app from the list", () => {
 		)
 	})
 
-	it("makes the connection for a key app from its address and settings, and tells where its key goes", async () => {
+	it("refuses a server whose address is not an https one, and makes none", async () => {
 		const { board, layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.click(open)
+			yield* page.click(HtmlLocator.role("button", { name: "Add a server by its address" }))
+			yield* page.type(HtmlLocator.label("Server address"), "http://tools.example.com/mcp")
+			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
+			yield* page.expect(Locator.text("isn't an https one")).toExist()
+			assert.deepStrictEqual(board.connections.list(), [])
+		}).pipe(Effect.scoped, Effect.provide(serving(layer, LIST)), Effect.runPromise)
+	})
+
+	it("makes the connection for a key app from its address and settings, for the bot the wall is about", async () => {
+		const { board, layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Keyed App, Key" }))
 			yield* page.expect(Locator.text("the X-Keyed header", { exact: false })).toExist()
 			yield* page.expect(Locator.text("read only is enough", { exact: false })).toExist()
@@ -190,7 +206,6 @@ describe("connecting an app from the list", () => {
 		const went: Array<string> = []
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.click(open)
 			yield* page.click(HtmlLocator.role("button", { name: "Signing App, Sign-in" }))
 			// what pressing does is said, with no key to ask for
 			yield* page.expect(Locator.text(SIGN_IN_WORDS)).toExist()
@@ -236,10 +251,10 @@ describe("connecting an app from the list", () => {
 		const went: Array<string> = []
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.click(open)
 			yield* page.click(HtmlLocator.role("button", { name: "Signing App, Sign-in" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
 			yield* page.expect(Locator.text("Not yet.")).toExist()
+			// the sheet stayed open, and the same press begins it again
 			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
 		}).pipe(
 			Effect.scoped,
@@ -265,13 +280,10 @@ describe("connecting an app from the list", () => {
 		const { board, layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.click(open)
 			yield* page.click(HtmlLocator.role("button", { name: "Signing App, Sign-in" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
 			yield* page.expect(Locator.text("Connecting…")).toExist()
-			// back to the list, and the same app again, while the first is still on its way
-			yield* page.click(HtmlLocator.role("button", { name: "Back to the list" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Signing App, Sign-in" }))
+			// pressed again while it is on its way: the same one, never a second
 			yield* page.click(HtmlLocator.role("button", { name: "Connecting…" }))
 		}).pipe(
 			Effect.scoped,
@@ -288,7 +300,6 @@ describe("connecting an app from the list", () => {
 		const { board, layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.click(open)
 			yield* page.click(HtmlLocator.role("button", { name: "Open App, No sign-in" }))
 			yield* page.expect(Locator.text("signs in with a key", { exact: false })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))

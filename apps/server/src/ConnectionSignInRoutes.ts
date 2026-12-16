@@ -147,8 +147,8 @@ const ofConnection = ofConnectionWith(answering)
 const answeringPage = answeringPageWith(
 	"connections: a sign-in failed",
 	"Kira couldn't finish that sign-in.",
-	"/bots/connections",
-	"Tools from other apps",
+	"/bots/connectors",
+	"Connectors",
 )
 
 export const makeConnectionSignInRoutes = (

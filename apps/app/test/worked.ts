@@ -89,21 +89,15 @@ export const worked = (
 		/** What a key asks the app for. */
 		events: (key: string, held: typeof keys = keys) =>
 			reduce(props(), model, { _tag: "PressedKey", key, repeat: false, ...held }).events,
-		/** A press and a release at each place in turn, on `target`. */
-		click: (
-			at: readonly [number, number],
-			target: string | null = null,
-			held: typeof keys = keys,
-		) => {
-			const here = { x: at[0], y: at[1], target }
+		/** A press and a release at each place in turn. */
+		click: (at: readonly [number, number], held: typeof keys = keys) => {
+			const here = { x: at[0], y: at[1] }
 			send({ _tag: "MovedPointer", ...here, pressed: false, ...held })
 			send({
 				_tag: "PressedPointer",
 				...here,
 				button: 0,
 				clicks: 1,
-				handle: null,
-				label: false,
 				...held,
 			})
 			send({ _tag: "ReleasedPointer", ...here, ...held })
@@ -113,34 +107,25 @@ export const worked = (
 		camera: () => model.camera,
 		hover: () => model.hover,
 		selection: () => state.selection,
-		/** Two presses at one place on `target`, the second the double one. */
-		doubled: (
-			at: readonly [number, number],
-			target: string | null = null,
-			held: typeof keys = keys,
-			handle: string | null = null,
-		) => {
-			const here = { x: at[0], y: at[1], target }
+		/** Two presses at one place, the second the double one. */
+		doubled: (at: readonly [number, number], held: typeof keys = keys) => {
+			const here = { x: at[0], y: at[1] }
 			for (const clicks of [1, 2]) {
 				send({
 					_tag: "PressedPointer",
 					...here,
 					button: 0,
 					clicks,
-					handle,
-					label: false,
 					...held,
 				})
 				send({ _tag: "ReleasedPointer", ...here, ...held })
 			}
 		},
-		/** Presses at one point and lets go at another; gives what was shown just before. */
+		/** Presses a handle of what is picked and lets go at another place; gives what was shown just before. */
 		pull: (
-			handle: string | null,
 			from: readonly [number, number],
 			to: readonly [number, number],
 			held: typeof keys = keys,
-			onto: string | null = null,
 		) => {
 			send({
 				_tag: "PressedPointer",
@@ -148,12 +133,9 @@ export const worked = (
 				y: from[1],
 				button: 0,
 				clicks: 1,
-				target: null,
-				handle,
-				label: false,
 				...held,
 			})
-			const at = { x: to[0], y: to[1], target: onto }
+			const at = { x: to[0], y: to[1] }
 			send({ _tag: "MovedPointer", ...at, pressed: true, ...held })
 			const shown = previewOf(props(), indexScene(state.shapes), model.gesture)
 			send({ _tag: "ReleasedPointer", ...at, ...held })
