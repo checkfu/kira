@@ -120,7 +120,6 @@ describe("starting a session", () => {
 						project: null,
 						model: "sonnet",
 						askedIn: null,
-						issue: null,
 						// a person's first session asks before it runs commands or changes files
 						asks: "commands_and_files",
 					}).pipe(answered),
@@ -182,7 +181,6 @@ describe("starting a session", () => {
 						project: null,
 						model: "sonnet",
 						askedIn: null,
-						issue: null,
 					}).pipe(answered),
 				)
 				.resolve(HostCode, { id: "code_2" })
@@ -208,7 +206,6 @@ describe("starting a session", () => {
 						project: null,
 						model: "sonnet",
 						askedIn: null,
-						issue: null,
 					}).pipe(answered),
 				)
 				.resolve(HostCode, { id: "code_3" })
@@ -339,50 +336,6 @@ describe("starting a session", () => {
 		})
 	})
 
-	it("from an issue, with no host and a machine, starts there and tells the board which issue", () => {
-		Effect.runSync(
-			Effect.scoped(
-				Effect.map(
-					HtmlScene.make(StartSession, {
-						project: null,
-						from: null,
-						issue: { id: "i1", key: "KIR-1", title: "Login fails", path: "/issue/KIR-1" },
-					}),
-					(s) => {
-						s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-							.loaded("machines", [machine(STUDIO, "Studio", BEA)])
-							.loaded("projects", [])
-							.loaded("models", [])
-							.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-							.loaded("setup", SET_UP)
-							.mounted(ReadAsks, NEVER_CHOSEN)
-							// no host is no reason to say a session from an issue cannot run
-							.expect(HtmlLocator.role("status"))
-							.toBeAbsent()
-							.childEmit(Composer, "start", {
-								_tag: "Sent",
-								text: "Start with the form",
-								mode: null,
-								queued: false,
-							})
-							.expectExact(
-								StartCode.make({
-									prompt: "Start with the form",
-									project: null,
-									machine: STUDIO,
-									harness: "claude-code",
-									askedIn: null,
-									issue: "i1",
-								}).pipe(answered),
-							)
-							.resolve(StartCode, { id: "code_1" })
-							.emitted(StartSessionEvents.Started({ id: "code_1" }))
-					},
-				),
-			),
-		)
-	})
-
 	it("on the host, gives the files picked to the session before it, then starts it under the id they were given for", () => {
 		const file = new File(["spec"], "spec.pdf", { type: "application/pdf" })
 		const attached = { id: "f1", name: "spec.pdf", type: "application/pdf", size: 4, preview: null }
@@ -438,7 +391,6 @@ describe("starting a session", () => {
 						project: null,
 						model: "sonnet",
 						askedIn: null,
-						issue: null,
 						asks: "commands_and_files",
 					}).pipe(answered),
 				)
@@ -551,7 +503,6 @@ describe("starting a session", () => {
 						project: null,
 						model: "sonnet",
 						askedIn: null,
-						issue: null,
 						asks: "commands_and_files",
 						planFirst: true,
 					}).pipe(answered),
@@ -583,7 +534,6 @@ describe("starting a session", () => {
 						project: null,
 						model: "sonnet",
 						askedIn: null,
-						issue: null,
 						asks: "commands_and_files",
 						askOnly: true,
 					}).pipe(answered),
@@ -609,7 +559,6 @@ describe("starting a session", () => {
 			prompt: "Fix it",
 			model: "sonnet",
 			askedIn: null,
-			issue: null,
 			asks: "commands_and_files",
 		} as const
 		const on = (
@@ -885,7 +834,6 @@ describe("starting a session from a branch or a pull request", () => {
 						project: "p1",
 						model: "sonnet",
 						askedIn: null,
-						issue: null,
 						asks: "commands_and_files",
 						base: { kind: "branch", name: "release/2" },
 					}).pipe(answered),
@@ -908,7 +856,6 @@ describe("starting a session from a branch or a pull request", () => {
 						project: "p1",
 						model: "sonnet",
 						askedIn: null,
-						issue: null,
 						asks: "commands_and_files",
 						base: { kind: "pull", number: 12 },
 					}).pipe(answered),

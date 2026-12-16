@@ -44,7 +44,7 @@ describe("an automation whose trigger the product no longer has", () => {
 			digest,
 		)
 		const read = made.automations.get("a1")
-		assert.equal(read?.standing._tag, "TriggerRemoved")
+		assert.equal(read?.standing?._tag, "TriggerRemoved")
 	})
 
 	it("decides from what its live version's trigger is on", () => {

@@ -416,17 +416,6 @@ export const StartFrom = Schema.Struct({
 })
 export type StartFrom = typeof StartFrom.Type
 
-/** The issue a session is started from: it works on it, and is told it. */
-export const StartIssue = Schema.Struct({
-	id: Schema.String,
-	/** KIR-12 */
-	key: Schema.String,
-	title: Schema.String,
-	/** the issue's page, for a link back to it */
-	path: Schema.String,
-})
-export type StartIssue = typeof StartIssue.Type
-
 /** The session a new one carries on: what was asked, on which model, and what the new one is told of it. */
 export const StartAfter = Schema.Struct({
 	id: Schema.String,
@@ -621,8 +610,6 @@ export const StartSession = Html.component({
 		project: Schema.NullOr(Schema.String),
 		/** The message it starts from, when it does: its words are what is asked first. */
 		from: Schema.NullOr(StartFrom),
-		/** The issue it works on, when it is started from one: it runs where it is picked, told the issue. */
-		issue: Schema.optional(Schema.NullOr(StartIssue)),
 		/** The session it carries on, when it does: it runs on the host, as that one did, told of it. */
 		after: Schema.optional(Schema.NullOr(StartAfter)),
 		/** Words the box starts with, for its person to change: never sent by themselves. */
@@ -703,7 +690,6 @@ export const StartSession = Html.component({
 				model: string,
 				attached: ReadonlyArray<SentFile> = [],
 			) => {
-				const issue = $.props.issue ?? null
 				const after = $.props.after ?? null
 				const spend =
 					$.model.spend === null ? ({ _tag: "AsItsProject" } as const) : limitFrom($.model.spend)
@@ -716,7 +702,6 @@ export const StartSession = Html.component({
 					project: $.props.project,
 					model,
 					askedIn: $.props.from?.id ?? null,
-					issue: issue?.id ?? null,
 					...(asksOf($.model.asks) ? { asks: "commands_and_files" as const } : {}),
 					// a session that carries another on goes on from where it was: no plan to ask for first
 					...($.model.way === "plan" && after === null ? { planFirst: true } : {}),
@@ -734,7 +719,6 @@ export const StartSession = Html.component({
 			}
 			// the session on a person's own machine, on the tool picked there
 			const machineStart = (id: string | undefined, text: string, machine: string) => {
-				const issue = $.props.issue ?? null
 				return StartCode.make({
 					...(id === undefined ? {} : { id }),
 					prompt: text,
@@ -742,7 +726,6 @@ export const StartSession = Html.component({
 					machine,
 					harness: toolOf($.model.harness, toolsOn($.queries.setup)),
 					askedIn: $.props.from?.id ?? null,
-					...(issue === null ? {} : { issue: issue.id }),
 					...startOf($.props.project, $.queries.projects, $.model.startFrom),
 				})
 			}
@@ -795,8 +778,7 @@ export const StartSession = Html.component({
 					const picked = files.flatMap(
 						(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
 					)
-					// one that carries a session on runs where that one did, on the host; a session from an
-					// issue runs where it is picked, and is told the issue either way
+					// one that carries a session on runs where that one did, on the host
 					if (after !== null || hosted($.model.where, models)) {
 						const spend = limitFrom($.model.spend ?? "")
 						if (spend._tag === "Refused") {
@@ -901,7 +883,6 @@ export const StartSession = Html.component({
 					service: { connected: false, canKeepKeys: false },
 					providers: [],
 				})).service.connected
-			const issue = h.props.issue ?? null
 			const after = h.props.after ?? null
 			const onHost = after !== null || hosted(model.where, models)
 			const machine = onHost ? null : machineOf(mine, model.where)
@@ -1002,17 +983,6 @@ export const StartSession = Html.component({
 									: h.a.attrs({ href: from.path, ...sx(styles.fromLink) }).children(from.words),
 								". The session will show under that message.",
 							),
-					// what it works on, and what that does
-					issue !== null &&
-						h.p
-							.attrs(sx(styles.note, styles.from))
-							.children(
-								"Works on ",
-								h.a
-									.attrs({ href: issue.path, ...sx(styles.fromLink) })
-									.children(`${issue.key} ${issue.title}`),
-								". It is told the issue and the latest of its thread, and the issue moves to In progress if it has not started.",
-							),
 					// which session it carries on, and what the new one is told
 					after !== null &&
 						h.p.attrs(sx(styles.note, styles.from)).children(
@@ -1042,11 +1012,9 @@ export const StartSession = Html.component({
 									? {}
 									: { initialDraft: after.asked }
 								: from === null
-									? issue === null
-										? h.props.draft === undefined
-											? {}
-											: { initialDraft: h.props.draft }
-										: { initialDraft: `Work on ${issue.key}: ${issue.title}` }
+									? h.props.draft === undefined
+										? {}
+										: { initialDraft: h.props.draft }
 									: { initialDraft: from.body }),
 						},
 						onEmit: (event) =>
