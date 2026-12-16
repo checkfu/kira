@@ -313,9 +313,8 @@ describe("a table's page", () => {
 		assert.strictEqual(board.tables.row("r1")?.cells["f_name"], "Write the launch post")
 	})
 
-	// SEEN: on the last row "Acme", Enter, "Birch", Enter ended as one row, "Birch": Enter saved and
-	// stayed, and the next word replaced the first without a sign
-	it("Enter on the last row's name saves it and makes the next row, so a list is typed down", async () => {
+	// SEEN on a stage: New row, a name, Enter saved it and made another empty row (260 became 262)
+	it("Enter on the last row's name saves it and stays: only New row makes a row", async () => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
@@ -326,8 +325,23 @@ describe("a table's page", () => {
 			yield* page.submit(editor)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const rows = board.tables.rows("t1", { take: 10 }).rows
+		assert.strictEqual(rows.length, 1)
+		assert.strictEqual(rows[0]?.cells["f_name"], "Write the notes")
+	})
+
+	it("New row, a name and Enter make exactly one row", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("button", { name: "New row" }))
+			const editor = HtmlLocator.role("textbox", { name: /Name/u })
+			yield* page.type(editor, "Book the room")
+			yield* page.submit(editor)
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const rows = board.tables.rows("t1", { take: 10 }).rows
 		assert.strictEqual(rows.length, 2)
-		assert.isTrue(rows.some((row) => row.cells["f_name"] === "Write the notes"))
+		assert.isTrue(rows.some((row) => row.cells["f_name"] === "Book the room"))
 	})
 
 	// SEEN: every New table pressed and left stayed in the sidebar as "Untitled table"
