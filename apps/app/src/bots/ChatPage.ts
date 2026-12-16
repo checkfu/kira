@@ -276,6 +276,10 @@ const ChatMessage = UiSchema.TaggedEnum({
 	/** a bot is asked to join this conversation: the chat grows into a group of theirs */
 	OpenedAddBot: { open: Schema.Boolean },
 	ClickedAddBot: { bot: Schema.String },
+	/** the group made of this chat: the person is taken to it */
+	MadeGroup: { id: Schema.String },
+	/** the group was refused: said in place */
+	NotMade: { reason: Schema.String },
 	ClickedWatch: {},
 	ClickedHideBrowser: {},
 	/** its person took the browser over, answering the bot's request for it */
@@ -578,17 +582,15 @@ export const BotChatPage = Html.component({
 						chats: [chat.id],
 					}).pipe(
 						Command.match({
-							onSuccess: (id: string) =>
-								$.run(
-									Router.replace(AppRoute, AppRoute.BotGroup({ params: { id } })).pipe(
-										Command.asNoop,
-									),
-								),
-							onFailure: (reason: string) => $.evolve({ error: reason }),
+							onSuccess: (id: string) => ChatMessage.MadeGroup({ id }),
+							onFailure: (reason: string) => ChatMessage.NotMade({ reason }),
 						}),
 					),
 				)
 			},
+			NotMade: ({ reason }) => $.evolve({ error: reason }),
+			MadeGroup: ({ id }) =>
+				$.run(Router.replace(AppRoute, AppRoute.BotGroup({ params: { id } })).pipe(Command.asNoop)),
 			ClickedWatch: () => $.evolve({ watching: true }),
 			ClickedHideBrowser: () => $.evolve({ watching: false }),
 			// taking it over shows it, and the person has it until they answer
@@ -697,6 +699,10 @@ export const BotChatPage = Html.component({
 		// a bot asked to join: this conversation grows into a group of theirs, words kept here
 		const joiners = Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).filter(
 			(each) => each.state !== "failed" && each.id !== chat.bot,
+		)
+		// a group is of the person's own bots: a teammate's shared bot's conversation grows none
+		const ownConversation = Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).some(
+			(each) => each.id === chat.bot,
 		)
 		// a row, not a dialog: the page's archive ask keeps the frame of its own
 		const addBot = h.div.attrs(sx(styles.tools)).children(
@@ -827,7 +833,7 @@ export const BotChatPage = Html.component({
 								: state,
 					),
 				h.div.attrs(sx(styles.tools)).children(
-					chat.main === true && !model.narrow && addBot,
+					chat.main === true && ownConversation && !model.narrow && addBot,
 					browserShown &&
 						!model.narrow &&
 						Button(h, { size: "sm", emphasis: "ghost" })

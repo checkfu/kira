@@ -975,6 +975,52 @@ describe("a bot's agent and its connections", () => {
 		})
 
 	it.effect(
+		"holds a workspace connection the person's bot takes, with its tools, beside none of the others",
+		() =>
+			Effect.gen(function* () {
+				const { tend, land, apps, creds, board } = yield* connected()
+				// the workspace's own: the same server, working and confirmed, taken by Max
+				board.connections.start(
+					{ id: "c-ws", owner: "workspace", server: `${SERVER}-ws` },
+					person(ADA, 13),
+					"k-ws",
+				)
+				board.connections.checked("c-ws", { attempt: 1, ok: true, tools: [SEARCH] }, 14)
+				const was = board.connections.get("c-ws")?.foundDigest ?? ""
+				board.connections.confirm("c-ws", was, ["search"], person(ADA, 15), "k-ws-confirm")
+				// another of the workspace's, not taken: none of it reaches the agent
+				board.connections.start(
+					{ id: "c-else", owner: "workspace", server: `${SERVER}-else` },
+					person(ADA, 16),
+					"k-else",
+				)
+				board.connections.attach("c-ws", MAX, true, person(ADA, 17), "k-take")
+				creds.push(KEY, {
+					...KEY,
+					id: "cred_2",
+					auth: { type: "static_secret", scope: { match: "exact", targets: [`${SERVER}-ws`] } },
+				})
+				yield* tend
+				yield* land
+				// its own, and the taken one; the workspace's untaken one is held by no agent
+				assert.deepStrictEqual((apps[0]?.connections ?? []).map((held) => held.url).sort(), [
+					SERVER,
+					`${SERVER}-ws`,
+				])
+				const taken = (apps[0]?.connections ?? []).find((held) => held.url === `${SERVER}-ws`)
+				assert.deepStrictEqual(taken?.tools, [{ name: "search", ask: false }])
+				// let go by its person: the agent is told without it
+				board.connections.attach("c-ws", MAX, false, person(ADA, 18), "k-let-go")
+				yield* tend
+				yield* land
+				assert.deepStrictEqual(
+					apps.at(-1)?.connections.map((held) => held.url),
+					[SERVER],
+				)
+			}),
+	)
+
+	it.effect(
 		"holds a working connection only once a key stands for it, with a tool that sends asking first",
 		() =>
 			Effect.gen(function* () {

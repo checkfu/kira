@@ -422,6 +422,14 @@ const readsOf = (
 			(id) => `channels ${id}`,
 			(id) => api.ChannelGet({ id }, who),
 		),
+		ConversationsOpened: [
+			{
+				of: "where the caller last was",
+				call: Effect.map(api.ConversationsOpened(undefined, who), (opened) => [
+					opened.map((row) => `${row.conversation} at ${row.at}`).join(", "),
+				]),
+			},
+		],
 		Connections: [
 			{
 				of: "every connection",

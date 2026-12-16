@@ -231,8 +231,6 @@ describe("a group's page", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(PageStage, {})
-			if (process.env.PROBE) {
-			}
 			for (const [name, words, answer] of [
 				[/To Max: Plan the week/u, "Plan the week", "Monday first."],
 				[/To Sam: What is the budget/u, "What is the budget?", "Ten thousand."],

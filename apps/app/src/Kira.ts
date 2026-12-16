@@ -308,6 +308,7 @@ export {
 } from "./kira/Tables.ts"
 export {
 	ConnectionsOf,
+	ConnectionAttach,
 	StartConnection,
 	ConfirmTools,
 	NameTool,
@@ -385,6 +386,7 @@ export {
 	HostedBotsShared,
 	BotChats,
 	BotChatsMine,
+	ConversationsOpenedOf,
 	BotChatGet,
 	BotChatHandoffs,
 	BotChatCosts,

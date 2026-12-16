@@ -21,6 +21,7 @@ import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 // for a call whose words may be from outside.
 
 const StandingMessage = UiSchema.TaggedEnum({
+	PickedTaker: { value: Schema.String },
 	PickedTool: { value: Schema.String },
 	TypedFixed: { value: Schema.String },
 	TypedUses: { value: Schema.String },
@@ -90,9 +91,15 @@ export const StandingList = Html.component({
 		bot: Schema.String,
 		/** the listed tools a person could let run without asking: those set to ask */
 		tools: Schema.Array(Schema.String),
+		/** the workspace connection's takers, when the standing is one bot's of many: picked here */
+		takers: Schema.optional(
+			Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+		),
 	}),
 	model: Schema.Struct({
 		tool: Schema.String,
+		/** the bot the standing is for, when the connection is the workspace's */
+		taker: Schema.String,
 		fixed: Schema.String,
 		uses: Schema.String,
 		days: Schema.String,
@@ -104,9 +111,10 @@ export const StandingList = Html.component({
 		standings: { query: StandingsOf, args: ({ props }) => ({ connection: props.connection }) },
 	},
 }).make({
-	init: () => ({ tool: "", fixed: "", uses: "10", days: "7", asked: IDLE }),
+	init: () => ({ tool: "", taker: "", fixed: "", uses: "10", days: "7", asked: IDLE }),
 	update: ($, message) =>
 		StandingMessage.match(message, {
+			PickedTaker: ({ value }) => $.evolve({ taker: value }),
 			PickedTool: ({ value }) => $.evolve({ tool: value }),
 			TypedFixed: ({ value }) => $.evolve({ fixed: value }),
 			TypedUses: ({ value }) => $.evolve({ uses: value }),
@@ -131,7 +139,13 @@ export const StandingList = Html.component({
 					: $.evolve({ asked: BUSY }).run(
 							GrantStanding.make({
 								connection: $.props.connection,
-								bot: $.props.bot,
+								// a workspace connection's standing names the bot picked for it
+								bot:
+									$.props.takers === undefined
+										? $.props.bot
+										: $.model.taker === ""
+											? ($.props.takers[0]?.id ?? "")
+											: $.model.taker,
 								tool,
 								fixed,
 								uses,
@@ -163,6 +177,8 @@ export const StandingList = Html.component({
 	view: (h, model) => {
 		const standings = Option.getOrElse(AsyncResult.value(h.queries.standings), () => [])
 		const tool = model.tool === "" ? (h.props.tools[0] ?? "") : model.tool
+		const takers = h.props.takers
+		const taker = model.taker === "" ? (takers?.[0]?.id ?? "") : model.taker
 		return h.div.attrs({ "aria-label": "Standing approvals", ...sx(styles.root) }).children(
 			h.h3.attrs(sx(styles.title)).children("Without asking"),
 			standings.length === 0
@@ -189,12 +205,39 @@ export const StandingList = Html.component({
 								),
 						),
 					),
-			h.props.tools.length === 0
+			h.props.tools.length === 0 || (takers !== undefined && takers.length === 0)
 				? h.div.attrs({ hidden: "" })
 				: h.form
 						.attrs({ "aria-label": "Let it run without asking", ...sx(styles.form) })
 						.on("submit", StandingMessage.ClickedGrant({ tool }))
 						.children(
+							takers !== undefined &&
+								(takers.length === 0
+									? h.p
+											.attrs(sx(styles.note))
+											.children(
+												"No bot of yours takes this connection: take it on a bot's page first.",
+											)
+									: FormField(
+											h,
+											{ id: `standing-bot-${h.props.connection}`, label: "Bot" },
+											(attrs) =>
+												Select(h, { size: "sm" })
+													.attrs(attrs)
+													.value(taker)
+													.on("change", ({ value }) => StandingMessage.PickedTaker({ value }))
+													.children(
+														takers.map((each) =>
+															h.option
+																.key(each.id)
+																.attrs({
+																	value: each.id,
+																	selected: each.id === taker ? "" : undefined,
+																})
+																.children(each.name),
+														),
+													),
+										)),
 							FormField(h, { id: `standing-tool-${h.props.connection}`, label: "Tool" }, (attrs) =>
 								Select(h, { size: "sm" })
 									.attrs(attrs)

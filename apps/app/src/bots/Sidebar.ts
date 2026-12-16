@@ -13,7 +13,7 @@ import type { Standing } from "../CodeRows.ts"
 import { mutedMark } from "../ChannelMark.ts"
 import { BotChatsMine, BotsMuted, HostedBots, HostedBotsShared, MuteBot, People } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
-import { AppRoute, botChatHref, botGroupHref } from "../routes.ts"
+import { AppRoute, botChatHref, botGroupHref, hostedBotHref } from "../routes.ts"
 import { keptDrawn } from "../Drawn.ts"
 import { sidebar, sidebarHeading, sidebarLink } from "../Sidebar.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
@@ -483,10 +483,16 @@ export const BotsSidebar = Html.component({
 						.children(opts.muted ? mutedMark(h) : FrameIcon(h, "bell", 13)),
 			)
 
-		// the conversations: a bot's, then several bots', newest first
+		// the conversations: a bot's, then several bots', newest first. A chat a group took as a
+		// member's own is that conversation's lane, not one of its own: it is left out here.
+		const taken = new Set(
+			(listed?.groups ?? []).flatMap((group) =>
+				group.members.flatMap((member) => (member.chat === null ? [] : [member.chat])),
+			),
+		)
 		const conversations = [
 			...chats
-				.filter((chat) => chat.main === true)
+				.filter((chat) => chat.main === true && !taken.has(chat.id))
 				.map((chat) => {
 					const one = listedBots.get(chat.bot)
 					const under = one === undefined ? undefined : elsewhere(one)
@@ -510,8 +516,10 @@ export const BotsSidebar = Html.component({
 											title,
 											one.preview,
 											{
-												unread: isUnread(chat),
-												tone: one.tone === "needs" || one.tone === "bad" ? one.tone : undefined,
+												// the bot's, mute-aware: a conversation's own unread word, or
+												// another chat's that shows as the way in under the row
+												unread: one.unread,
+												...(one.tone === "needs" || one.tone === "bad" ? { tone: one.tone } : {}),
 												muteBot: one.bot.id,
 												muted: one.muted,
 											},
@@ -529,6 +537,43 @@ export const BotsSidebar = Html.component({
 															? "The session that waits"
 															: "The session to read"),
 												),
+									],
+					}
+				}),
+			// a bot with no conversation of its own yet is still a way in: its row opens its page,
+			// and says as any conversation's row does when it has something unread to read
+			...bots
+				.filter((bot) => !chats.some((chat) => chat.main === true && chat.bot === bot.id))
+				.map((bot) => {
+					const one = listedBots.get(bot.id)
+					const under = one === undefined ? undefined : elsewhere(one)
+					return {
+						key: `bot:${bot.id}`,
+						at: one?.at ?? 0,
+						row: () =>
+							one === undefined
+								? []
+								: [
+										row(
+											{ href: hostedBotHref(bot.id), current: h.props.bot === bot.id },
+											facesOf(one),
+											one.bot.name,
+											one.preview,
+											{
+												unread: one.unread,
+												...(one.tone === "needs" || one.tone === "bad" ? { tone: one.tone } : {}),
+												muteBot: one.bot.id,
+												muted: one.muted,
+											},
+										),
+										under !== undefined &&
+											h.a
+												.attrs({
+													href: botChatHref(under.id),
+													"aria-current": h.props.chat === under.id ? "page" : undefined,
+													...sx(styles.asking, h.props.chat === under.id && sidebar.current),
+												})
+												.children(under.title ?? "The session to read"),
 									],
 					}
 				}),

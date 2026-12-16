@@ -1,6 +1,7 @@
 import { person } from "@kira/board/Values"
+import type { BotChat, HostedBot } from "@kira/board/HostedBots"
 import type { Board } from "@kira/board/Board"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { assert, describe, it } from "vitest"
@@ -90,8 +91,10 @@ describe("the Bots sidebar's conversations", () => {
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /^Max/u }))
 				.toHaveAttribute("href", `/bots/chats/${MAIN}`)
-			// a bot of theirs with no conversation yet is not listed
-			yield* page.expect(HtmlLocator.role("link", { name: /No chats yet/u })).toHaveCount(0)
+			// a bot of theirs with no conversation yet is still a way in: its row opens its page
+			yield* page
+				.expect(HtmlLocator.role("link", { name: /No chats yet/u }))
+				.toHaveAttribute("href", `/bots/yours/${OWL}`)
 			// no page here says Group: the word is the conversations'
 			yield* page.expect(HtmlLocator.role("link", { name: "Groups" })).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -169,11 +172,7 @@ describe("the Bots sidebar's new conversation", () => {
 			yield* page.type(name, "Planning")
 			yield* page.expect(HtmlLocator.role("button", { name: "Begin together" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Begin together" }))
-		}).pipe(
-			Effect.scoped,
-			Effect.provide(Layer.mergeAll(layer, makesGroups(board))),
-			Effect.runPromise,
-		)
+		}).pipe(Effect.scoped, Effect.provide([layer, makesGroups(board)]), Effect.runPromise)
 		// the group is made, of the bots chosen, and listed
 		const madeGroups = board.botGroups.list(person(BEA, 20))
 		assert.deepStrictEqual(
@@ -192,23 +191,33 @@ describe("what a conversation's row says", () => {
 		model: null,
 		owner: BEA,
 		mayWrite: true,
-	} as HostedBot
-	const chat = (title: string, over: Partial<BotChat> = {}): BotChat =>
-		({
-			id: `chat_${title}`,
-			bot: MAX,
-			person: BEA,
-			title,
-			createdAt: 1,
-			updatedAt: 2,
-			main: false,
-			run: "run_1",
-			failure: null,
-			standing: null,
-			unreadAt: null,
-			tokens: 0,
-			...over,
-		}) as BotChat
+		state: "ready",
+		offered: false,
+		failure: null,
+		behind: false,
+		createdAt: 1,
+		paused: false,
+		shared: false,
+		remadeAt: null,
+		purpose: "",
+		draft: null,
+		skills: [],
+	}
+	const chat = (title: string, over: Partial<BotChat> = {}): BotChat => ({
+		id: `chat_${title}`,
+		bot: MAX,
+		person: BEA,
+		title,
+		createdAt: 1,
+		updatedAt: 2,
+		main: false,
+		run: "run_1",
+		failure: null,
+		standing: null,
+		unreadAt: null,
+		tokens: 0,
+		...over,
+	})
 
 	it("says first what needs its person, then what it is doing, then what it last did", () => {
 		const [listed] = botsListed([BOT], [])
@@ -217,7 +226,7 @@ describe("what a conversation's row says", () => {
 		assert.strictEqual(working?.preview, "Working")
 		const [waiting] = botsListed([BOT], [chat("a", { run: "r1", standing: "waiting" })])
 		assert.strictEqual(waiting?.tone, "needs")
-		const [failed] = botsListed([{ ...BOT, state: "failed" } as HostedBot], [chat("a")])
+		const [failed] = botsListed([{ ...BOT, state: "failed" }], [chat("a")])
 		assert.strictEqual(failed?.tone, "bad")
 	})
 

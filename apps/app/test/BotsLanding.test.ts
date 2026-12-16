@@ -67,6 +67,32 @@ describe("the Bots landing", () => {
 		}).pipe(Effect.scoped, Effect.provide(appLayer("/bots", { board, history })), Effect.runPromise)
 	})
 
+	it("lands in the group whose lane the newest chat is, never the lane alone", async () => {
+		const board = beas()
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 2), null)
+		board.hosted.make({ id: SAM, name: "Sam", emoji: "🦉", instructions: "" }, person(BEA, 3), null)
+		board.hosted.startChat(
+			{ id: `chat_${"1".repeat(32)}`, bot: MAX, text: "Kept", main: true },
+			person(BEA, 5),
+		)
+		board.botGroups.create(
+			{
+				id: `group_${"1".repeat(24)}`,
+				title: "Planning",
+				bots: [MAX, SAM],
+				lead: MAX,
+				chats: [`chat_${"1".repeat(32)}`],
+			},
+			person(BEA, 9),
+			"k-g1",
+		)
+		const history = Router.memoryHistory("/bots")
+		await Effect.gen(function* () {
+			yield* opened
+			assert.strictEqual(history.current().url, `/bots/groups/group_${"1".repeat(24)}`)
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/bots", { board, history })), Effect.runPromise)
+	})
+
 	it("lands in the newest group when it is newer than any chat", async () => {
 		const board = beas()
 		for (const [id, name] of [

@@ -1,8 +1,11 @@
-import type { CatalogRow } from "@kira/board/Catalog"
-import type { Connection, FoundTool, Tool } from "@kira/board/Connections"
-import { canConnect, HOW_WORDS, isHttpsAddress, whyNot } from "@kira/board/Catalog"
-import { OutwardPolicy, POLICY_WORDS } from "@kira/board/Outward"
+import { ConnectionKey } from "./ConnectionKey.ts"
+import { ConnectionSignIn } from "./ConnectionSignIn.ts"
 import { unseenWritten } from "@kira/board/Approvals"
+import { plural } from "../Plural.ts"
+import { WORKSPACE } from "@kira/board/Connections"
+import { isHttpsAddress } from "@kira/board/Catalog"
+import type { Connection, FoundTool, Tool } from "@kira/board/Connections"
+import { OutwardPolicy, POLICY_WORDS } from "@kira/board/Outward"
 import {
 	Asked,
 	askedAtRest,
@@ -20,7 +23,6 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	Bots,
-	HostedBots,
 	ConfirmTools,
 	ConnectionsOf,
 	DisconnectTool,
@@ -35,7 +37,6 @@ import {
 import type { Failure } from "../kira/Client.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
-import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { Badge } from "../ui/uicontext/components/Badge.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
@@ -43,36 +44,30 @@ import { only } from "../ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Sheet } from "../ui/uicontext/components/Sheet.ts"
-import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { peopleOf } from "../kira/Selectors.ts"
+import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { loading, part } from "./parts.ts"
-import { runsAsChoices } from "../RunsAs.ts"
-import { runsAsOptions } from "../RunsAsOptions.ts"
 import { StandingList } from "./StandingList.ts"
-import { ConnectionKey } from "./ConnectionKey.ts"
-import { ConnectionSignIn } from "./ConnectionSignIn.ts"
-import { CatalogOf, ConnectForm } from "./ConnectApp.ts"
+import { ConnectForm } from "./ConnectApp.ts"
+import { AppWall, hostOf, logo } from "./AppWall.ts"
 
-// Connectors: the outside apps a person gave their bots. The page asks first which bot the wall is
-// about — connections are given to one bot each — then shows what that bot is already connected to,
-// and a wall of the apps the agent service knows, with a tile for any other server by its address.
-// A tile opens what connecting it needs; a connected card opens its tools, and what each may do.
+// Connectors: the outside apps the workspace gives its bots. Connecting asks no bot: what is
+// connected here is the workspace's, and a bot takes the ones it uses on its page. A bot's own
+// connection from before is here to read, marked as its own, with a press that connects the same
+// server for the workspace. The wall lists the apps the agent service knows, with a tile for any
+// other server by its address; a tile opens what connecting it needs, a card its tools.
 
 const ConnectionsMessage = UiSchema.TaggedEnum({
-	PickedBot: { value: Schema.String },
 	Chose: { id: Schema.String },
-	TypedSearch: { value: Schema.String },
-	SubmittedSearch: {},
-	ClickedNext: { page: Schema.String },
-	ClickedPrevious: {},
-	PickedCategory: { value: Schema.String },
 	TypedServer: { value: Schema.String },
 	ToggledOutside: { on: Schema.Boolean },
 	ToggledOwn: { on: Schema.Boolean },
-	ClickedConnect: { owner: Schema.String, me: Schema.NullOr(Schema.String) },
+	ClickedConnect: { me: Schema.NullOr(Schema.String) },
+	/** one of a bot's own is connected the same way for the workspace */
+	ClickedForWorkspace: { connection: Schema.String },
 	ToggledTool: { connection: Schema.String, tool: Schema.String, on: Schema.Boolean },
 	/** what is typed to narrow a long list of found tools */
 	TypedFilter: { connection: Schema.String, value: Schema.String },
@@ -123,6 +118,23 @@ const styles = stylex.create({
 		cursor: "pointer",
 	},
 	cardHead: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 },
+	cardSide: { display: "flex", alignItems: "center", gap: 8 },
+	account: {
+		display: "flex",
+		alignItems: "center",
+		gap: 4,
+		fontSize: font.sm,
+		color: color.muted,
+		whiteSpace: "nowrap",
+	},
+	ownMark: {
+		fontSize: font.sm,
+		color: color.muted,
+		whiteSpace: "nowrap",
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		maxWidth: 160,
+	},
 	server: { fontSize: font.sm, fontWeight: 600, color: color.fg, overflowWrap: "anywhere" },
 	// the wall of apps: square tiles in a grid that wraps
 	wall: {
@@ -278,37 +290,12 @@ const settled = Command.match({
 		ConnectionsMessage.Settled({ error: failureText(failure), connected: false }),
 })
 
-/** The host a connection's server is at, for its logo. */
-const hostOf = (server: string): string | undefined => {
-	try {
-		return new URL(server).hostname
-	} catch {
-		return undefined
-	}
-}
-
-/** An app's face: its logo, fetched by this server from the app's own site, or its initials. */
-const logo = <M>(h: Html.H<M>, id: string, name: string, host: string | undefined, size = 28) =>
-	Avatar(
-		h,
-		{ id, name, app: true, ...(host === undefined ? {} : { image: `/api/logo/${host}` }) },
-		size,
-	)
-
 export const Connections = Html.component({
 	name: "BotConnections",
 	reads: { locale: localeSource },
 	model: Schema.Struct({
-		/** the bot the wall and the cards are about */
-		bot: Schema.String,
 		/** a tile or card chosen: an app of the catalogue, "custom", or a connection whose drawer is open */
 		chosen: Schema.String,
-		/** what is typed in the wall's search box, and what was last searched */
-		typed: Schema.String,
-		query: Schema.String,
-		category: Schema.String,
-		/** the pages gone through, the last being the one shown; null is the first */
-		pages: Schema.Array(Schema.NullOr(Schema.String)),
 		server: Schema.String,
 		bringsOutside: Schema.Boolean,
 		/** whether it is the person's own account: their mailbox, their calendar */
@@ -329,21 +316,10 @@ export const Connections = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		connections: { query: ConnectionsOf, args: () => ({}) },
-		// the bots made here, to name each as the automation builder does
-		hosted: { query: HostedBots, args: () => ({}) },
-		wall: {
-			query: CatalogOf,
-			args: ({ model }) => ({ query: model.query, page: model.pages.at(-1) ?? null }),
-		},
 	},
 }).make({
 	init: () => ({
-		bot: "",
 		chosen: "",
-		typed: "",
-		query: "",
-		category: "",
-		pages: [null],
 		server: "",
 		bringsOutside: true,
 		own: false,
@@ -355,20 +331,13 @@ export const Connections = Html.component({
 	head: () => [Head.title("Connectors")],
 	update: ($, message) =>
 		ConnectionsMessage.match(message, {
-			PickedBot: ({ value }) => $.evolve({ bot: value }),
 			Chose: ({ id }) => $.evolve({ chosen: id, asked: withoutFailure($.model.asked) }),
-			TypedSearch: ({ value }) => $.evolve({ typed: value }),
-			SubmittedSearch: () => $.evolve({ query: $.model.typed.trim(), pages: [null] }),
-			ClickedNext: ({ page }) => $.evolve({ pages: [...$.model.pages, page] }),
-			ClickedPrevious: () =>
-				$.evolve({ pages: $.model.pages.length > 1 ? $.model.pages.slice(0, -1) : $.model.pages }),
-			PickedCategory: ({ value }) => $.evolve({ category: value }),
 			TypedServer: ({ value }) => $.evolve({ server: value }),
 			ToggledOutside: ({ on }) => $.evolve({ bringsOutside: on }),
 			ToggledOwn: ({ on }) => $.evolve({ own: on }),
-			ClickedConnect: ({ owner, me }) => {
+			ClickedConnect: ({ me }) => {
 				const server = $.model.server.trim()
-				if (isBusy($.model.asked) || owner === "" || server === "") {
+				if (isBusy($.model.asked) || server === "") {
 					return $.model
 				}
 				if (!isHttpsAddress(server)) {
@@ -378,10 +347,33 @@ export const Connections = Html.component({
 				}
 				return $.evolve({ asked: BUSY }).run(
 					StartConnection.make({
-						owner,
+						// the workspace's connection: a bot takes the ones it uses on its page
+						owner: WORKSPACE,
 						server,
 						bringsOutside: $.model.bringsOutside,
 						ownAccount: $.model.own ? me : null,
+					}).pipe(
+						Command.match({
+							onSuccess: () => ConnectionsMessage.Settled({ error: null, connected: true }),
+							onFailure: (failure: typeof Failure.Type) =>
+								ConnectionsMessage.Settled({ error: failureText(failure), connected: false }),
+						}),
+					),
+				)
+			},
+			ClickedForWorkspace: ({ connection }) => {
+				const at = Option.getOrUndefined(AsyncResult.value($.queries.connections))?.find(
+					(each) => each.id === connection,
+				)
+				if (at === undefined || isBusy($.model.asked)) {
+					return $.model
+				}
+				return $.evolve({ asked: BUSY }).run(
+					StartConnection.make({
+						owner: WORKSPACE,
+						server: at.server,
+						bringsOutside: at.bringsOutside,
+						ownAccount: null,
 					}).pipe(
 						Command.match({
 							onSuccess: () => ConnectionsMessage.Settled({ error: null, connected: true }),
@@ -478,17 +470,8 @@ export const Connections = Html.component({
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const mine = bots.filter((bot) => bot.owner === me?.email && bot.connected)
-		// the wall is about one bot: the one chosen, else the one most recently connected to, else the first
-		const chosenBot =
-			model.bot !== "" && mine.some((bot) => bot.id === model.bot)
-				? model.bot
-				: (Option.getOrUndefined(AsyncResult.value(h.queries.connections))?.find(
-						(each) => each.owner === mine[0]?.id,
-					)?.owner ??
-					mine[0]?.id ??
-					"")
 		const nameOfOwner = (owner: string) =>
-			owner === "workspace"
+			owner === WORKSPACE
 				? "The workspace"
 				: (bots.find((bot) => bot.id === owner)?.client ?? "A bot")
 		// a disconnected one is gone, and its key with it: the list is what can still be used
@@ -501,96 +484,70 @@ export const Connections = Html.component({
 			ownAccount === me?.email
 				? " · your own account"
 				: ` · ${people.find((person) => person.email === ownAccount)?.name ?? "someone else"}'s own account`
+		/** The account a connection runs under, as the wall's card says it. */
+		const accountWords = (connection: Connection) =>
+			connection.ownAccount === null
+				? "Team account"
+				: connection.ownAccount === me?.email
+					? "Your account"
+					: `${personName(connection.ownAccount)}'s account`
 		const personName = (email: string) =>
 			people.find((one) => one.email === email)?.name ?? "A teammate"
-		const wall = Option.getOrUndefined(AsyncResult.value(h.queries.wall))
-		// named and grouped as the automation builder's "Runs as" is: its own bots, then connected apps
-		const ownChoices = runsAsChoices(
-			mine,
-			Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []),
-		)
-		const rows =
-			wall === undefined || wall._tag !== "Listed"
-				? []
-				: model.category === ""
-					? wall.rows
-					: wall.rows.filter((row) => row.categories.includes(model.category))
-		const categories =
-			wall === undefined || wall._tag !== "Listed"
-				? []
-				: [...new Set(wall.rows.flatMap((row) => row.categories))].sort()
 		const chosenApp = model.chosen !== "" && model.chosen !== "custom" ? model.chosen : ""
 		const drawer = connections?.find((each) => each.id === model.chosen)
-		const owner = chosenBot
-		// a teammate's connection: read here, changed by them in Settings
-		const teammates =
-			connections?.filter((each) => !mine.some((bot) => bot.id === each.owner)) ?? []
+		// the workspace's connections, and the ones a bot was given before: theirs to change here,
+		// a teammate's to read
+		const workspaceOnes = connections?.filter((each) => each.owner === WORKSPACE) ?? []
+		const botsOwn = connections?.filter((each) => each.owner !== WORKSPACE) ?? []
+		// a teammate's bot's own: read here, changed by them
+		const notMine = (connection: { readonly owner: string }) =>
+			!mine.some((bot) => bot.id === connection.owner)
 
 		/** A connected server's card: its logo, its name, how it stands. The drawer holds its tools. */
-		const card = (connection: Connection) => {
+		const card = (connection: Connection, ownWordsOf?: string) => {
 			const pill = STATE_PILL[connection.state]
 			const host = hostOf(connection.server)
 			return h.li.key(connection.id).children(
 				h.button
 					.attrs({
 						type: "button",
-						"aria-label": `${connection.server}, ${pill.words}`,
+						"aria-label": `${connection.server}, ${pill.words}${ownWordsOf ?? ""}`,
 						"aria-haspopup": "dialog",
 						...sx(styles.card),
 					})
 					.on("click", ConnectionsMessage.Chose({ id: connection.id }))
 					.children(
-						h.span
-							.attrs(sx(styles.cardHead))
-							.children(
-								logo(h, connection.id, connection.server, host),
+						h.span.attrs(sx(styles.cardHead)).children(
+							logo(h, connection.id, connection.server, host),
+							h.span.attrs(sx(styles.cardSide)).children(
 								h.span.attrs(sx(styles.server)).children(connection.server),
+								// whose account it runs under: a person's own, with their face, or the team's
+								h.span
+									.attrs(sx(styles.account))
+									.children(
+										connection.ownAccount !== null &&
+											Avatar(
+												h,
+												{ id: connection.ownAccount, name: personName(connection.ownAccount) },
+												14,
+											),
+										accountWords(connection),
+									),
 							),
-						Badge(h, { size: "sm", tone: pill.tone, emphasis: "soft" }).children(pill.words),
+						),
+						h.span.attrs(sx(styles.cardSide)).children(
+							ownWordsOf !== undefined && h.span.attrs(sx(styles.ownMark)).children(ownWordsOf),
+							// which bots take it: named in its drawer
+							connection.owner === WORKSPACE &&
+								connection.attached.length > 0 &&
+								h.span
+									.attrs(sx(styles.ownMark))
+									.children(`Used by ${plural(connection.attached.length, "bot")}`),
+							Badge(h, { size: "sm", tone: pill.tone, emphasis: "soft" }).children(pill.words),
+						),
 					),
 			)
 		}
-		/** One app's tile of the wall. */
-		const tileOf = (app: CatalogRow) => {
-			const off = app.how !== null && !canConnect(app.how)
-			const kind = [app.domain, ...app.categories].find((one) => one !== null && one !== "")
-			const inside = [
-				logo(h, app.id, app.name, app.domain ?? undefined, 40),
-				h.span.attrs(sx(styles.tileName)).children(app.name),
-				h.span.attrs(sx(styles.tileKind)).children(off ? (whyNot(app.how) ?? "") : (kind ?? "")),
-			]
-			return h.li.key(app.id).children(
-				off
-					? h.div
-							.attrs({ title: whyNot(app.how) ?? "", ...sx(styles.tile, styles.tileOff) })
-							.children(inside)
-					: h.button
-							.attrs({
-								type: "button",
-								"aria-label": `${app.name}${app.how === null ? "" : `, ${HOW_WORDS[app.how]}`}`,
-								"aria-haspopup": "dialog",
-								...sx(styles.tile),
-							})
-							.on("click", ConnectionsMessage.Chose({ id: app.id }))
-							.children(inside),
-			)
-		}
-
-		const customTile = h.li.key(":custom").children(
-			h.button
-				.attrs({
-					type: "button",
-					"aria-label": "Add a server by its address",
-					"aria-haspopup": "dialog",
-					...sx(styles.tile),
-				})
-				.on("click", ConnectionsMessage.Chose({ id: "custom" }))
-				.children(
-					h.span.attrs(sx(styles.tileName)).children("+ Add custom MCP"),
-					h.span.attrs(sx(styles.tileKind)).children("any server"),
-				),
-		)
-
 		/** A connection's tools and choices, as the drawer holds them. */
 		const detail = (connection: Connection) => {
 			const out = new Set(model.leftOut[connection.id] ?? [])
@@ -600,6 +557,25 @@ export const Connections = Html.component({
 				connection.why === null
 					? h.div.attrs({ hidden: "" })
 					: InlineNotice(h, { tone: "warning", text: connection.why }),
+				// whose it runs under, said first; the workspace's own add their own words
+				h.p
+					.attrs(sx(styles.hint))
+					.children(
+						connection.signedInBy === null
+							? accountWords(connection)
+							: `Connected as ${personName(connection.signedInBy)} · ${accountWords(connection)}`,
+						connection.owner === WORKSPACE ? " · every bot in the workspace can use this." : "",
+					),
+				// the bots that take it, by name: what a card's Used-by count opens
+				connection.owner === WORKSPACE && connection.attached.length > 0
+					? h.p
+							.attrs(sx(styles.hint))
+							.children(
+								`Used by ${connection.attached
+									.map((id) => bots.find((each) => each.id === id)?.client ?? "a bot")
+									.join(", ")}.`,
+							)
+					: h.div.attrs({ hidden: "" }),
 				// a bot's key for its server: given here, kept on the agent service, never shown again
 				connection.owner === "workspace"
 					? h.div.attrs({ hidden: "" })
@@ -759,9 +735,31 @@ export const Connections = Html.component({
 								tools: connection.tools
 									.filter((tool) => tool.policy === "ask" || tool.policy === "each")
 									.map((tool) => tool.name),
+								// the workspace's connection: the standing names one bot of the person's
+								// that takes it, picked here; a bot's own names that bot
+								...(connection.owner === WORKSPACE
+									? {
+											takers: connection.attached
+												.flatMap((id) => {
+													const bot = bots.find((each) => each.id === id)
+													return bot === undefined ? [] : [{ id, name: bot.client }]
+												})
+												.filter((each) => mine.some((own) => own.id === each.id)),
+										}
+									: {}),
 							},
 						})
 					: h.div.attrs({ hidden: "" }),
+				// a bot's own connection connects again as the workspace's: the same server, its
+				// tools to read and confirm afresh
+				connection.owner === WORKSPACE || theirs || connection.state === "disconnected"
+					? h.div.attrs({ hidden: "" })
+					: h.div.attrs(sx(styles.actions)).children(
+							Button(h, { size: "sm" })
+								.attrs({ disabled: busy ? "" : undefined })
+								.on("click", ConnectionsMessage.ClickedForWorkspace({ connection: connection.id }))
+								.children("Connect for the workspace"),
+						),
 				connection.state === "disconnected" || theirs
 					? h.div.attrs({ hidden: "" })
 					: h.div.attrs(sx(styles.actions)).children(
@@ -796,24 +794,13 @@ export const Connections = Html.component({
 		/** The form for a server by its address, as the custom tile's sheet holds it. */
 		const form = h.form
 			.attrs({ "aria-label": "Connect a server", ...sx(styles.form) })
-			.on("submit", ConnectionsMessage.ClickedConnect({ owner, me: me?.email ?? null }))
+			.on("submit", ConnectionsMessage.ClickedConnect({ me: me?.email ?? null }))
 			.children(
 				h.p
 					.attrs(sx(styles.warn))
 					.children(
-						"Calendars, inboxes and trackers carry text written by people outside Kira. Connecting a server to a bot shares its tools with everyone who can talk to that bot.",
+						"Calendars, inboxes and trackers carry text written by people outside Kira. Connecting a server shares its tools with the bots that take it: you say which on each bot's page. Every bot in the workspace can use this.",
 					),
-				mine.length === 0
-					? h.p
-							.attrs(sx(styles.warn))
-							.children("Connect or make a bot first: a server is given to a bot.")
-					: FormField(h, { id: "connection-owner", label: "Bot" }, (attrs) =>
-							Select(h, { size: "sm" })
-								.attrs(attrs)
-								.value(owner)
-								.on("change", ({ value }) => ConnectionsMessage.PickedBot({ value }))
-								.children(runsAsOptions(h, ownChoices, owner)),
-						),
 				FormField(h, { id: "connection-server", label: "Server address" }, (attrs) =>
 					Input(h, { size: "sm" })
 						.attrs({ ...attrs, type: "url", placeholder: "https://tools.example.com/mcp" })
@@ -847,50 +834,48 @@ export const Connections = Html.component({
 					Button(h, { size: "sm" })
 						.attrs({
 							type: "submit",
-							disabled: busy || mine.length === 0 || model.server.trim() === "" ? "" : undefined,
+							disabled: busy || model.server.trim() === "" ? "" : undefined,
 						})
 						.children("Connect"),
 				),
 			)
 
-		/** A kind's chip, lit while it is the one the wall is narrowed to. */
-		const chip = (on: boolean) => sx(styles.chip, on && styles.chipOn)
-
 		return Page(
 			h,
-			{ trail: [{ label: "Connectors" }] },
+			{
+				trail: [{ label: "Connectors" }],
+				// an app from the agent service's list; a server by its address is below, for anything else
+			},
 			PageColumn(
 				h,
 				{ style: part.body },
-				h.p.attrs(sx(styles.lede)).children("Let your bots use other apps."),
-				mine.length === 0
-					? h.p
-							.attrs(sx(styles.warn))
-							.children("Connect or make a bot first: an app is given to a bot.")
-					: FormField(h, { id: "connectors-bot", label: "Bot" }, (attrs) =>
-							Select(h, { size: "sm" })
-								.attrs(attrs)
-								.value(chosenBot)
-								.on("change", ({ value }) => ConnectionsMessage.PickedBot({ value }))
-								.children(runsAsOptions(h, ownChoices, chosenBot)),
-						),
+				h.p
+					.attrs(sx(styles.lede))
+					.children(
+						"Let your bots use other apps. What is connected here is the workspace's: each bot takes the ones it uses on its page.",
+					),
 				h.h2.attrs(sx(styles.section)).children("Connected"),
 				connections === undefined
 					? loading(h, h.queries.connections)
 					: h.div.attrs(sx(styles.body)).children(
-							connections.filter((each) => each.owner === chosenBot).length === 0
-								? h.p.attrs(sx(styles.note)).children("Nothing is connected to this bot yet.")
+							workspaceOnes.length === 0
+								? h.p.attrs(sx(styles.note)).children("Nothing is connected yet.")
 								: h.ul
 										.attrs({ "aria-label": "Connected", ...sx(styles.cards) })
-										.children(connections.filter((each) => each.owner === chosenBot).map(card)),
-							// a teammate's connection is theirs to change: it is here to read, in a drawer of its own
-							...(teammates.length > 0
+										.children(workspaceOnes.map((each) => card(each))),
+							// a connection given to a bot from before is that bot's own: read here, with a
+							// press that connects the same server for the workspace
+							...(botsOwn.length > 0
 								? [
-										h.h3.key(":shared").attrs(sx(styles.section)).children("Teammates' bots"),
+										h.h3.key(":bots-own").attrs(sx(styles.section)).children("Bots' own"),
 										h.ul
-											.key(":shared-list")
-											.attrs({ "aria-label": "Teammates' bots", ...sx(styles.cards) })
-											.children(teammates.map(card)),
+											.key(":bots-own-list")
+											.attrs({ "aria-label": "Bots' own", ...sx(styles.cards) })
+											.children(
+												botsOwn.map((each) =>
+													card(each, notMine(each) ? nameOfOwner(each.owner) : "this bot's own"),
+												),
+											),
 									]
 								: []),
 						),
@@ -898,63 +883,12 @@ export const Connections = Html.component({
 				failed === null
 					? h.div.attrs({ hidden: "" })
 					: InlineNotice(h, { tone: "danger", text: failed }),
-				h.form
-					.attrs({ "aria-label": "Find an app", role: "search" })
-					.on("submit", ConnectionsMessage.SubmittedSearch())
-					.children(
-						Input(h, { size: "sm" })
-							.attrs({ "aria-label": "Search apps", type: "search", placeholder: "Search by name" })
-							.value(model.typed)
-							.on("input", ({ value }) => ConnectionsMessage.TypedSearch({ value })),
-					),
-				categories.length > 0 &&
-					h.div.attrs({ role: "group", "aria-label": "Kinds", ...sx(styles.chips) }).children(
-						h.button
-							.key(":all")
-							.attrs({ type: "button", ...chip(model.category === "") })
-							.on("click", ConnectionsMessage.PickedCategory({ value: "" }))
-							.children("All"),
-						categories.map((one) =>
-							h.button
-								.key(one)
-								.attrs({ type: "button", ...chip(model.category === one) })
-								.on("click", ConnectionsMessage.PickedCategory({ value: one }))
-								.children(one),
-						),
-					),
-				// the wall: every app the service lists, and first the tile for a server by its address,
-				// which stands however the list stands
-				h.ul
-					.attrs({ "aria-label": "Apps", ...sx(styles.wall) })
-					.children([
-						customTile,
-						...(wall === undefined ? [] : wall._tag === "Listed" ? rows.map(tileOf) : []),
-					]),
-				wall === undefined
-					? AsyncResult.isFailure(h.queries.wall)
-						? h.p.attrs(sx(styles.note)).children("The list couldn't be read just now; try again.")
-						: SkeletonList(h, { label: "Reading the apps", shape: "rows" })
-					: wall._tag === "Unavailable"
-						? h.p
-								.attrs(sx(styles.note))
-								.children(
-									"The agent service has no list of apps, so connect a server by its address.",
-								)
-						: rows.length === 0
-							? h.p.attrs(sx(styles.note)).children("No app matches that.")
-							: h.div.attrs({ hidden: "" }),
-				wall !== undefined &&
-					wall._tag === "Listed" &&
-					h.div.attrs(sx(styles.actions)).children(
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ "aria-disabled": model.pages.length > 1 ? "false" : "true" })
-							.on("click", ConnectionsMessage.ClickedPrevious())
-							.children("Previous"),
-						wall.next !== null &&
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", ConnectionsMessage.ClickedNext({ page: wall.next }))
-								.children("Next"),
-					),
+				// the wall: every app the service lists, and first the tile for a server by its
+				// address, which stands however the list stands
+				AppWall(h, {
+					key: "connectors-wall",
+					onEmit: only({ Picked: ({ id }) => ConnectionsMessage.Chose({ id }) }),
+				}),
 			),
 			Sheet(h, {
 				key: "connect-custom",

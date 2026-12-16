@@ -39,7 +39,10 @@ const stage = (open: string | null) =>
 						key: "now",
 						view: () =>
 							h.div.children(
-								BotsSidebar(h, { key: "sidebar", props: { bot: null, chat: open, page: null } }),
+								BotsSidebar(h, {
+									key: "sidebar",
+									props: { bot: null, chat: open, group: null, page: null },
+								}),
 								BotsNeedYou(h, { key: "count", props: { open } }),
 							),
 					}),

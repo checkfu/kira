@@ -289,6 +289,73 @@ describe("connections", () => {
 		assert.strictEqual(board.connections.list(WORKSPACE).length, 1)
 	})
 
+	it("a bot takes a workspace connection's tools, its person's alone, at the agent's limit", () => {
+		const board = setUp()
+		// the workspace's connection: any person gives it, and a bot of theirs takes it
+		board.connections.start(
+			{ id: "c-ws", owner: WORKSPACE, server: SERVER },
+			person(ADA, 10),
+			"k-ws",
+		)
+		// Bea has no bot of her own here: she takes none
+		assert.strictEqual(
+			refusedOf(() =>
+				board.connections.attach("c-ws", AGENT, true, person(BEA, 11), "k-attach-bea"),
+			),
+			"NotFound",
+		)
+		board.connections.attach("c-ws", AGENT, true, person(ADA, 12), "k-attach")
+		assert.deepStrictEqual(
+			board.connections.listForBot(AGENT).map((each) => each.id),
+			["c-ws"],
+		)
+		// taking it again changes nothing; letting it go removes it
+		board.connections.attach("c-ws", AGENT, true, person(ADA, 13), "k-again")
+		assert.deepStrictEqual(board.connections.get("c-ws")?.attached, [AGENT])
+		board.connections.attach("c-ws", AGENT, false, person(ADA, 14), "k-detach")
+		assert.deepStrictEqual(
+			[board.connections.get("c-ws")?.attached, board.connections.listForBot(AGENT).length],
+			[[], 0],
+		)
+		// one given to a bot is that bot's own: the workspace's bots take none of it
+		board.connections.start({ id: "c-own", owner: AGENT, server: SERVER }, person(ADA, 15), "k-own")
+		assert.strictEqual(
+			refusedOf(() =>
+				board.connections.attach("c-own", AGENT, true, person(ADA, 16), "k-own-attach"),
+			),
+			"NotAllowedHere",
+		)
+		// an agent holds at most nineteen, taken and given together: the bot's own one and
+		for (let index = 0; index < CONNECTIONS_MOST - 2; index += 1) {
+			board.connections.start(
+				{ id: `c${index}`, owner: WORKSPACE, server: SERVER },
+				person(ADA, 17 + index),
+				`k-ws${index}`,
+			)
+			board.connections.attach(`c${index}`, AGENT, true, person(ADA, 47 + index), `k-a${index}`)
+		}
+		// taking the first one again comes to nineteen, so one more is refused
+		board.connections.attach("c-ws", AGENT, true, person(ADA, 90), "k-full")
+		board.connections.start(
+			{ id: "c-more", owner: WORKSPACE, server: SERVER },
+			person(ADA, 91),
+			"k-more",
+		)
+		assert.strictEqual(
+			refusedOf(() => board.connections.attach("c-more", AGENT, true, person(ADA, 92), "k-over")),
+			"NotAllowedHere",
+		)
+		// a bot deleted for good takes nothing any more: what is its own alone stays with it
+		board.connections.detachBot(AGENT, person(ADA, 94), "k-gone")
+		assert.deepStrictEqual(
+			[
+				board.connections.get("c-more")?.attached,
+				board.connections.listForBot(AGENT).map((each) => each.id),
+			],
+			[[], ["c-own"]],
+		)
+	})
+
 	it("history holds no secret: only what the record shows", () => {
 		const board = working()
 		const lines = JSON.stringify(board.history("connection", "c1"))

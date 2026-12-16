@@ -31,12 +31,15 @@ const made = (board: Board, id: string) =>
 	board.botGroups.create({ id, title: "Planning", bots: [MAX, SAM], lead: MAX }, ada(3), `k-${id}`)
 
 /** What a board call refused, when it refused it. */
-const refused = (ask: () => unknown): { readonly tag: string } | undefined => {
+const refusedOf = (ask: () => void): string | undefined => {
 	try {
 		ask()
-		return undefined
-	} catch (thrown) {
-		return isRefused(thrown) ? thrown : undefined
+		return "ran"
+	} catch (error) {
+		if (isRefused(error)) {
+			return error.tag
+		}
+		throw error
 	}
 }
 
@@ -58,7 +61,7 @@ describe("a group's roster", () => {
 		assert.strictEqual(group.members[0]?.chat, `chat_${"1".repeat(32)}`)
 		assert.strictEqual(group.members[1]?.chat, null)
 		// one conversation in one group: naming it again, for its own bot, is not one
-		const again = refused(() =>
+		const again = refusedOf(() =>
 			board.botGroups.create(
 				{
 					id: "group_wrong1",
@@ -71,9 +74,9 @@ describe("a group's roster", () => {
 				"k-g2",
 			),
 		)
-		assert.strictEqual(again?.tag, "BadInput")
+		assert.strictEqual(again, "BadInput")
 		// a chat of Max's, named for Sam: not one
-		const other = refused(() =>
+		const other = refusedOf(() =>
 			board.botGroups.create(
 				{
 					id: "group_wrong2",
@@ -86,7 +89,7 @@ describe("a group's roster", () => {
 				"k-g3",
 			),
 		)
-		assert.strictEqual(other?.tag, "BadInput")
+		assert.strictEqual(other, "BadInput")
 	})
 
 	it("adds and removes a member, within two to six, and the lead follows", () => {
@@ -98,8 +101,8 @@ describe("a group's roster", () => {
 			[MAX, SAM, REX],
 		)
 		// already in
-		const again = refused(() => board.botGroups.addMember(group.id, REX, ada(5), "k-add2"))
-		assert.strictEqual(again?.tag, "BadInput")
+		const again = refusedOf(() => board.botGroups.addMember(group.id, REX, ada(5), "k-add2"))
+		assert.strictEqual(again, "BadInput")
 		// the lead leaves: the first left leads
 		const less = board.botGroups.removeMember(group.id, MAX, ada(6), "k-rem")
 		assert.deepStrictEqual(
@@ -116,7 +119,7 @@ describe("a group's roster", () => {
 		const read = board.botGroups.get(group.id)
 		assert.strictEqual(read?.archived, true)
 		// and a put-away group takes no more
-		const closed = refused(() => board.botGroups.addMember(group.id, MAX, ada(8), "k-add3"))
-		assert.strictEqual(closed?.tag, "Archived")
+		const closed = refusedOf(() => board.botGroups.addMember(group.id, MAX, ada(8), "k-add3"))
+		assert.strictEqual(closed, "Archived")
 	})
 })

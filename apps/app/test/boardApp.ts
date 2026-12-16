@@ -1,4 +1,5 @@
 import { Api } from "@kira/board/Api"
+import { NewBotGroup } from "@kira/board/BotGroups"
 import { makeBoard } from "@kira/board/Board"
 import { MachineHarness } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
@@ -172,6 +173,13 @@ const ImportAsked = Schema.Struct({
 const WordsAsked = Schema.Struct({ text: Schema.String })
 
 /** A request's JSON body, as the schema reads it. */
+/** What a page sends to make a group, and to add a member: the board's schemas, as the door's are. */
+const GroupAsked = Schema.Struct({
+	...NewBotGroup.fields,
+	key: Schema.String,
+})
+const MemberAsked = Schema.Struct({ bot: Schema.String, key: Schema.String })
+
 const bodyOf = async <S extends Schema.Top & { readonly DecodingServices: never }>(
 	schema: S,
 	body: BodyInit | null | undefined,
@@ -239,7 +247,7 @@ export const serverOver =
 		if (joined !== null && init?.method === "POST") {
 			const given = await bodyOf(MemberAsked, init.body)
 			const actor = bea(1)
-			board.botGroups.addMember(joined[1]!, given.bot, actor, given.key)
+			board.botGroups.addMember(joined[1] ?? "", given.bot, actor, given.key)
 			return Response.json({}, { status: 202 })
 		}
 		if (TO_THE_HOST.test(url.pathname) && init?.method === "POST") {

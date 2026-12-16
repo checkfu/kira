@@ -132,7 +132,11 @@ const PageMessage = UiSchema.TaggedEnum({
 	/** a bot is asked to join, or is taken out: kept as the roster's change */
 	OpenedAddBot: { open: Schema.Boolean },
 	ClickedAddBot: { bot: Schema.String, key: Schema.String },
+	/** the bot asked for joined: the picker closes */
+	Joined: {},
 	ClickedRemoveBot: { bot: Schema.String, key: Schema.String },
+	/** one bot was left: the person is taken to its conversation, the group put away */
+	LeftAlone: { chat: Schema.NullOr(Schema.String), bot: Schema.String },
 	Settled: { error: Schema.NullOr(Schema.String) },
 })
 
@@ -206,31 +210,37 @@ export const BotGroupPage = Html.component({
 				$.evolve({ asked: BUSY }).run(
 					AddGroupMember.make({ id: $.props.id, bot }).pipe(
 						Command.match({
-							onSuccess: () => $.evolve({ adding: false, asked: ended(null) }),
+							onSuccess: () => PageMessage.Joined(),
 							onFailure: (error: string) => PageMessage.Settled({ error }),
 						}),
 					),
 				),
+			Joined: () => $.evolve({ adding: false, asked: ended(null) }),
 			ClickedRemoveBot: ({ bot, key }) =>
 				$.evolve({ asked: BUSY }).run(
 					RemoveGroupMember.make({ id: $.props.id, bot }).pipe(
 						Command.match({
 							onSuccess: () => {
-								// one bot left: the group is put away, and the person goes to its chat
+								// read before the change: the roster it had. One bot left, the group is put
+								// away, and the person goes to that bot's conversation; more stay here.
 								const group = Option.getOrUndefined(AsyncResult.value($.queries.group))
 								const left = group?.members.find((member) => member.bot !== bot)
-								return left?.chat != null
-									? $.run(
-											Router.replace(
-												AppRoute,
-												AppRoute.BotChat({ params: { id: left.chat } }),
-											).pipe(Command.asNoop),
-										)
+								return (group?.members.length ?? 0) - 1 <= 1 && left !== undefined
+									? PageMessage.LeftAlone({ chat: left.chat, bot: left.bot })
 									: PageMessage.Settled({ error: null })
 							},
 							onFailure: (error: string) => PageMessage.Settled({ error }),
 						}),
 					),
+				),
+			LeftAlone: ({ chat, bot }) =>
+				$.run(
+					Router.replace(
+						AppRoute,
+						chat === null
+							? AppRoute.HostedBot({ params: { id: bot } })
+							: AppRoute.BotChat({ params: { id: chat } }),
+					).pipe(Command.asNoop),
 				),
 			Settled: ({ error }) => $.evolve({ asked: error === null ? IDLE : ended(error) }),
 		}),

@@ -357,12 +357,11 @@ export const botGroupType = (sql: Sql): RecordType => ({
 		}
 		kept.forEach((bot, position) => {
 			sql.run(
-				`INSERT INTO bot_group_members (grp, bot, position, chat) VALUES (?, ?, ?, ?)
+				`INSERT INTO bot_group_members (grp, bot, position, chat) VALUES (?, ?, ?, NULL)
 				ON CONFLICT(grp, bot) DO UPDATE SET position = excluded.position`,
 				id,
 				bot,
 				position,
-				chatIdOf(id, position),
 			)
 		})
 	},
@@ -376,15 +375,19 @@ const groupOfChat = (sql: Sql, chat: string): string | undefined =>
 		chat,
 	)[0]?.grp
 
-/** The chat a group's member works in: named by the group and its place in it. */
-const chatIdOf = (id: string, position: number) =>
-	`chat_g${id.slice("group_".length).slice(-40)}${position.toString(36)}`
+/** The chat a group's member works in: named by the group and the bot, whose places change. */
+const chatIdOf = (id: string, bot: string) =>
+	`chat_g${id.slice("group_".length).slice(-16)}${bot.slice(-16)}`
 
 export const makeBotGroups = (
 	sql: Sql,
 	records: Records,
 	hosted: HostedBots,
 	atLimit: (bot: string, reader: string, now: number) => AtLimit | null,
+	/** Where the person last was: a group read or written in marks it (Opened.ts). */
+	opened: { mark: (person: string, conversation: string, at: number) => void } = {
+		mark: () => undefined,
+	},
 ) => {
 	const membersOf = (id: string) =>
 		rows(
@@ -543,7 +546,7 @@ export const makeBotGroups = (
 		if (existing !== undefined) {
 			return { _tag: "Send", chat: existing.id, bot, text, note }
 		}
-		const chat = chatIdOf(group.id, member.position)
+		const chat = chatIdOf(group.id, member.bot)
 		hosted.startChat({ id: chat, bot, text }, actor)
 		keepWith(sql, chat, {
 			about: framing(
@@ -709,6 +712,10 @@ export const makeBotGroups = (
 		/** A group of this person's as its page shows it. */
 		view: (id: string, actor: Actor): GroupView => {
 			const group = mine(id, actor)
+			// the person was in this conversation: reading one is having it open (Opened.ts)
+			if (actor.kind === "person") {
+				opened.mark(actor.by, id, actor.at)
+			}
 			return {
 				...listed(group),
 				archived: group.archived,
@@ -894,6 +901,10 @@ export const makeBotGroups = (
 		): GroupSend =>
 			sql.atomically(() => {
 				const { group, said, bot } = addressed(id, text, actor, to)
+				// written in: the person was in this conversation (Opened.ts)
+				if (actor.kind === "person") {
+					opened.mark(actor.by, id, actor.at)
+				}
 				return keep(group, bot, said, actor, told, { kind: "said", fromBot: null, state: "sent" })
 			}),
 

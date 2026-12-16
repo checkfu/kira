@@ -61,10 +61,10 @@ export class MakeGroup extends AppCommand.Service<MakeGroup>()("kira/MakeGroup",
 				lead,
 				chats,
 			}: {
-				title: string
-				bots: ReadonlyArray<string>
-				lead: string
-				chats: ReadonlyArray<string> | undefined
+				readonly title: string
+				readonly bots: ReadonlyArray<string>
+				readonly lead: string
+				readonly chats?: ReadonlyArray<string> | undefined
 			}) =>
 				Effect.gen(function* () {
 					const id = `group_${(yield* random.ulid).toLowerCase()}`
@@ -90,19 +90,22 @@ export class AddGroupMember extends AppCommand.Service<AddGroupMember>()("kira/A
 	invalidates: ({ id }) => [GroupOf.entry({ id }), GroupsOf],
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id, bot }) =>
-					call(
+		Effect.gen(function* () {
+			const http = yield* HttpClient.HttpClient
+			const random = yield* SecureRandom.SecureRandom
+			return ({ id, bot }) =>
+				Effect.gen(function* () {
+					const key = yield* random.uuidV4()
+					return yield* call(
 						http,
 						HttpClientRequest.post(ONE(id) + "/members").pipe(
-							HttpClientRequest.bodyJsonUnsafe({ bot }),
+							HttpClientRequest.bodyJsonUnsafe({ bot, key }),
 						),
 						Schema.Unknown,
-					),
-		),
-	)
+					)
+				})
+		}),
+	).pipe(Layer.provide(SecureRandom.layerWebCrypto))
 }
 
 /** Takes a bot out of the person's group. */
@@ -116,17 +119,22 @@ export class RemoveGroupMember extends AppCommand.Service<RemoveGroupMember>()(
 	},
 ) {
 	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id, bot }) =>
-					call(
+		Effect.gen(function* () {
+			const http = yield* HttpClient.HttpClient
+			const random = yield* SecureRandom.SecureRandom
+			return ({ id, bot }) =>
+				Effect.gen(function* () {
+					const key = yield* random.uuidV4()
+					return yield* call(
 						http,
-						HttpClientRequest.delete(ONE(id) + `/members/${encodeURIComponent(bot)}`),
+						HttpClientRequest.delete(ONE(id) + `/members/${encodeURIComponent(bot)}`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({ key }),
+						),
 						Schema.Unknown,
-					),
-		),
-	)
+					)
+				})
+		}),
+	).pipe(Layer.provide(SecureRandom.layerWebCrypto))
 }
 
 /** Writes to the group: to the bot chosen, or the one the words name, or the lead. */

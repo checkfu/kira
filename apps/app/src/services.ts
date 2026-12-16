@@ -14,9 +14,11 @@ import { SaveCloud } from "./ProjectCloud.ts"
 import { CatalogEntryOf, CatalogOf } from "./bots/ConnectApp.ts"
 import {
 	AddGroupMember,
+	AnswerPass,
 	GroupOf,
 	GroupsOf,
 	MakeGroup,
+	PutAwayGroup,
 	RemoveGroupMember,
 	TakeBackFromGroup,
 	SayToGroup,
@@ -130,6 +132,8 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		AddGroupMember.layer,
 		RemoveGroupMember.layer,
 		TakeBackFromGroup.layer,
+		AnswerPass.layer,
+		PutAwayGroup.layer,
 		// the apps a bot can be connected to: the agent service's own list, read through the server
 		CatalogOf.layer.pipe(Layer.provide(CatalogClient.layer)),
 		CatalogEntryOf.layer,
