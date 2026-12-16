@@ -39,7 +39,6 @@ import {
 	automationsArchivedHref,
 	automationNewHref,
 	automationsHref,
-	botChatHref,
 } from "../src/routes.ts"
 import { DISCARDED } from "../src/UnsavedText.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"

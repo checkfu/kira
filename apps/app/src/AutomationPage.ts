@@ -36,8 +36,7 @@ import {
 	TurnOnAutomation,
 } from "./Kira.ts"
 import { AskedSaid, BUSY, ended, IDLE, isBusy, withoutFailure } from "./Asked.ts"
-import type { AutomationVersion, AutomationRun } from "@kira/board/Automations"
-import { Definition } from "@kira/board/Automations"
+import { Definition, type AutomationRun, type AutomationVersion } from "@kira/board/Automations"
 import { nameIn, namesFrom, columnsFor, docsNamed } from "./AutomationNames.ts"
 import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
 import { Backlog, startsNothing, STOPS_AFTER, upTo } from "@kira/board/Automations"
@@ -104,7 +103,7 @@ import {
 	botsYoursHref,
 } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
-import { Button, ButtonLabel, ButtonLink } from "./ui/uicontext/components/Button.ts"
+import { Button, ButtonLabel } from "./ui/uicontext/components/Button.ts"
 import { archivingTo, ArchivingField, AS_READ, READ_BACK } from "./Archiving.ts"
 import { AutomationSecretsSection } from "./AutomationSecretsSection.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
@@ -1338,12 +1337,14 @@ export const AutomationPage = Html.component({
 				KeepOpenDraft: () =>
 					keptKey === null || !$.model.changed || $.model.draft._tag === "Closed"
 						? $.model
-						: $.run(
-								KeepDraft.make({
-									key: keptKey,
-									text: keptOpenDraftText({ from: $.model.from, draft: $.model.draft }),
-								}),
-							),
+						: $.model.draft._tag !== "Building"
+							? $.model
+							: $.run(
+									KeepDraft.make({
+										key: keptKey,
+										text: keptOpenDraftText({ from: $.model.from, draft: $.model.draft }),
+									}),
+								),
 			})
 			// Undo after Discard lasts until the person does anything else here: then it is gone, so it
 			// never brings a draft back into a page that has moved on
