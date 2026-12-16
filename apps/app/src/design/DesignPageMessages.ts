@@ -309,6 +309,9 @@ export const pageMessages = {
 	InsertedInstance: { component: Schema.String },
 	WentToComponent: {},
 	Detached: {},
+	/** the component picked has instances: stopping is asked about, and confirmed here */
+	ConfirmedStopComponent: {},
+	CanceledStopComponent: {},
 	Worded: { text: Schema.String, words: Schema.String },
 	/** font files were picked, to be read, stored and carried */
 	PickedFonts: { files: Schema.Array(Schema.instanceOf(globalThis.File)) },

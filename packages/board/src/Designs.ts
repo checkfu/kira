@@ -202,6 +202,8 @@ export const CanvasOutcome = Schema.Literals([
 	"BadImage",
 	"NotAComponent",
 	"InInstance",
+	"ComponentInInstance",
+	"HasInstances",
 ])
 
 const PageTold = Schema.Struct({
@@ -513,11 +515,12 @@ const WHY: ReadonlyMap<string, string> = new Map([
 		"An image or a font shows a file attached to this design: /api/files/ and the file's id.",
 	],
 	["InsideItself", "A layer cannot go inside itself, nor an instance draw itself."],
-	["NotAComponent", "An instance is of a component: a frame made one, that is still there."],
 	[
 		"InInstance",
 		"An instance holds no layers of its own: change its component, or the instance's own styles and words.",
 	],
+	["ComponentInInstance", "An instance cannot be a component, nor a component an instance."],
+	["HasInstances", "Instances use this component: detach them first."],
 ])
 
 /** Why an edit was refused, in words for whoever made it. */

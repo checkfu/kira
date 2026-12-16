@@ -97,6 +97,7 @@ import { CommentBox } from "./CommentBox.ts"
 import { boxPlace, commentingAt, spotAt } from "./CommentTool.ts"
 import { FramePresets, presetNamed, sizeWords } from "./FramePresets.ts"
 import { FAR_NUDGE, NudgeSettings } from "./Nudge.ts"
+import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { guidedFrame, GuideOverlay } from "./GuideOverlay.ts"
 import { PixelGrid } from "./Pixels.ts"
 import { pointsShown } from "./PathEdit.ts"
@@ -931,6 +932,17 @@ const DesignPageMade = DesignPageSpec.make({
 								far: model.farNudge ?? FAR_NUDGE,
 								set: (px) => DesignPageMessage.SetFarNudge({ px }),
 								closed: DesignPageMessage.ShownNudge({ open: false }),
+							}),
+						model.stopComponent === true &&
+							ConfirmDialog(h, {
+								key: "stop-component",
+								open: true,
+								title: `Stop ${selected?.name || "this frame"} being a component?`,
+								description:
+									"Every instance of it becomes a plain frame that looks the same and no longer follows it.",
+								confirmLabel: "Detach them and stop",
+								onCancel: DesignPageMessage.CanceledStopComponent(),
+								onConfirm: DesignPageMessage.ConfirmedStopComponent(),
 							}),
 						presentingFrame !== undefined &&
 							Present(h, {

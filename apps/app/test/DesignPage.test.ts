@@ -249,7 +249,7 @@ const held = (
 	kind: "frame" | "text",
 	parent: string | null,
 	styles: Readonly<Record<string, string>> = {},
-) => ({ id, kind, parent, styles, deleted: false })
+) => ({ id, kind, parent, styles, deleted: false, master: null })
 
 /** Each side of a box's property, with one value. */
 const four = (prefix: string, suffix: string, value: string) =>
@@ -1801,7 +1801,7 @@ describe("a design file's page", () => {
 			// and another from the instance itself, with no going back to the component for it
 			yield* page.click(HtmlLocator.role("button", { name: "Create another" }))
 			yield* page.expect(canvasText("Hi again")).toHaveCount(3)
-			yield* page.click(HtmlLocator.role("button", { name: "Detach" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Detach instance" }))
 			yield* page.expect(Locator.text("Make component")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const layers = read(board)
@@ -1818,6 +1818,61 @@ describe("a design file's page", () => {
 		const copy = layers.find((each) => each.parent === instance?.id && !each.deleted)
 		assert.strictEqual(copy?.content, "Hi again")
 		assert.deepStrictEqual(copy?.styles, { color: "red", "font-size": "20px" })
+	})
+
+	it("asks before a component with instances stops being one, and detaches them all on a yes", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Make component" }))
+			const insert = HtmlLocator.role("button", { name: "Insert Card" })
+			yield* page.click(
+				insert.pipe(Locator.inside(HtmlLocator.role("region", { name: "Components" }))),
+			)
+			// the component picked again, stopping is asked about while an instance draws it
+			yield* page.click(HtmlLocator.role("button", { name: "Go to component" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Stop being a component" }))
+			const dialog = HtmlLocator.role("dialog", { name: "Stop Card being a component?" })
+			yield* page.expect(dialog).toExist()
+			// no is first: nothing has changed
+			yield* page.click(Locator.inside(dialog, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* page.expect(dialog).toBeAbsent()
+			assert.strictEqual(read(board).find((each) => each.id === "card")?.component, true)
+			// yes: the instance is a plain frame that looks the same, and the card is plain too
+			yield* page.click(HtmlLocator.role("button", { name: "Stop being a component" }))
+			yield* page.expect(dialog).toExist()
+			yield* page.click(
+				Locator.inside(dialog, HtmlLocator.role("button", { name: "Detach them and stop" })),
+			)
+			yield* page.expect(Locator.text("Make component")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const layers = read(board)
+		assert.strictEqual(layers.find((each) => each.id === "card")?.component, false)
+		const instances = layers.filter((each) => each.master === "card" && !each.deleted)
+		assert.deepStrictEqual(instances, [])
+		// the instance went, and a plain frame with the card's look is there in its place
+		// the instance itself went plain, keeping its id: the card's look and a copy of its text
+		const plain = layers.find(
+			(each) => each.master === null && each.id !== "card" && each.name === "Card",
+		)
+		assert.isDefined(plain)
+		assert.deepStrictEqual(plain?.styles, {
+			display: "flex",
+			"background-color": "#ffffff",
+			left: "8px",
+			top: "16px",
+		})
+		const copy = layers.find((each) => each.parent === plain?.id && !each.deleted)
+		assert.strictEqual(copy?.content, "Hello there")
+		// one undo puts it back: the same frame draws the card again, holding nothing of its own
+		const line = board.history("doc", "f").findLast((each) => each.field === "canvas")
+		board.undo(line?.seq ?? 0, person(BEA, 7), "k-stop-undo")
+		const again = read(board)
+		assert.strictEqual(again.find((each) => each.id === "card")?.component, true)
+		const instanced = again.find((each) => each.id === plain?.id)
+		assert.strictEqual(instanced?.master, "card")
+		assert.isUndefined(again.find((each) => each.parent === plain?.id && !each.deleted))
 	})
 
 	it("makes a layer fill its frame, then fit its words, then as wide as is typed", async () => {

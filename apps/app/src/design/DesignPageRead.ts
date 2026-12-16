@@ -25,7 +25,7 @@ export type Change = typeof CanvasChange.Type
 type StyleChange = Extract<Change, { readonly _tag: "SetStyle" }>
 
 /** What of a layer says whether it holds others. */
-type Held = Pick<Layer, "id" | "kind" | "parent" | "styles" | "deleted">
+type Held = Pick<Layer, "id" | "kind" | "parent" | "styles" | "deleted" | "master">
 
 /**
  * The frame a new layer goes in. A selected frame takes it when it is one that holds layers:
@@ -42,6 +42,7 @@ export const holderFor = (
 	}
 	const holds =
 		selected.kind === "frame" &&
+		selected.master === null &&
 		(selected.parent === null ||
 			(selected.styles["display"] ?? "") !== "" ||
 			layers.some((each) => each.parent === selected.id && !each.deleted))
@@ -668,6 +669,11 @@ export const REFUSED: ReadonlyMap<string, string> = new Map([
 	["NotAColour", NOT_A_COLOUR],
 	["NotThere", "That layer is gone."],
 	["Changed", "Someone changed that first. Try again."],
+	["InsideItself", "A layer can't go inside itself, nor an instance draw itself."],
+	["NotAComponent", "An instance is of a component: a frame made one, still there."],
+	["InInstance", "An instance holds no layers of its own."],
+	["ComponentInInstance", "An instance can't be a component, nor a component an instance."],
+	["HasInstances", "Instances use this component: detach them first."],
 ])
 
 export const readFile = (queries: {

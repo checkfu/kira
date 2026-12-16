@@ -289,6 +289,10 @@ export type Refusal =
 	| "NotAComponent"
 	/** an instance holds no layers of its own: it is drawn as its component */
 	| "InInstance"
+	/** an instance cannot be a component, nor a component an instance */
+	| "ComponentInInstance"
+	/** a component with live instances cannot stop being one: detach them first */
+	| "HasInstances"
 
 export type Outcome =
 	/** the part changed */
@@ -742,6 +746,9 @@ const masterRefused = (canvas: Canvas, layer: Layer, master: string): Refusal | 
 	if (layer.kind !== "frame") {
 		return "NotAFrame"
 	}
+	if (layer.component) {
+		return "ComponentInInstance"
+	}
 	if (component === undefined || component.deleted) {
 		return "NotThere"
 	}
@@ -983,6 +990,17 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				}
 				if (slot === "component" && value && layer.kind !== "frame") {
 					return refuse("NotAFrame")
+				}
+				if (slot === "component" && value && layer.master !== null) {
+					return refuse("ComponentInInstance")
+				}
+				if (slot === "component" && value === false) {
+					const used = [...canvas.layers.values()].some(
+						(each) => !each.deleted && each.master === layer.id,
+					)
+					if (used) {
+						return refuse("HasInstances")
+					}
 				}
 				const changed = withLayer(canvas, op.id, { ...layer, [slot]: value })
 				if (slot !== "deleted" || value) {

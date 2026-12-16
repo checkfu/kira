@@ -84,7 +84,9 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 	}
 	const live = (id: string | null) => {
 		const layer = id === null ? undefined : byId.get(id)
-		return layer === undefined || layer.deleted ? undefined : layer
+		// a component taken off is no master: what drew as it draws plain (Canvas.ts refuses a
+		// new instance of one), so its instances are drawn as empty frames
+		return layer === undefined || layer.deleted || !layer.component ? undefined : layer
 	}
 	const drawn: Array<L> = []
 	// `instance` as it is drawn; its component's layers go into it, named after it

@@ -65,11 +65,11 @@ const PICTURE = /^\/api\/files\/[\w-]+$/u
 const componentItems = (layer: Layer): ReadonlyArray<Item> => [
 	...(layer.master === null
 		? [
-				{
-					label: layer.component ? "Stop being a component" : "Make component",
-					off: layer.kind !== "frame",
-					sends: DesignPageMessage.ToggledComponent(),
-				},
+				keyed(
+					layer.component ? "Stop being a component" : "Make component",
+					"toggleComponent",
+					layer.kind !== "frame",
+				),
 			]
 		: []),
 	...(layer.component || layer.master !== null
@@ -78,7 +78,7 @@ const componentItems = (layer: Layer): ReadonlyArray<Item> => [
 	...(layer.master === null
 		? []
 		: [
-				{ label: "Detach", sends: DesignPageMessage.Detached() },
+				{ label: "Detach instance", sends: DesignPageMessage.Detached() },
 				{ label: "Go to component", sends: DesignPageMessage.WentToComponent() },
 			]),
 ]
