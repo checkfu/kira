@@ -19,7 +19,7 @@ import {
 	Machines,
 	TeamCodeSessions,
 } from "./Kira.ts"
-import { AppRoute, codeHref, codeMachinesHref } from "./routes.ts"
+import { AppRoute, codeHref, codeMachinesHref, codeNewHref } from "./routes.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { ArchiveConfirm, closesWhenArchived } from "./MachineTerminals.ts"
@@ -311,6 +311,11 @@ export const CodeSidebar = Html.component({
 				current: h.props.home,
 				icon: "plus",
 				label: "New session",
+			}),
+			sidebarLink(h, {
+				href: codeNewHref(),
+				icon: "plus",
+				label: "New workspace",
 			}),
 			sidebarLink(h, {
 				href: codeMachinesHref(),
