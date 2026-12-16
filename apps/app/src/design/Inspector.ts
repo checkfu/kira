@@ -870,13 +870,14 @@ export const Inspector = <M, R>(
 						h,
 						{ quiet: true, start: "Name", style: styles.frame },
 						Input(h, { size: "sm", style: styles.control })
-							.key(`${layer.id}:name:${layer.name}`)
+							.key(`${layer.id}:name:${layer.name}:${options.picked > 1}`)
 							// a layer with no name of its own goes by its words or its kind: say which
 							.attrs({
-								value: layer.name,
+								// one name is not several layers': what is typed here names the one the panel is of
+								value: options.picked > 1 ? "" : layer.name,
 								"aria-label": "Name",
-								placeholder: labelOf(layer),
-								disabled: locked ? "" : undefined,
+								placeholder: options.picked > 1 ? `${options.picked} layers` : labelOf(layer),
+								disabled: locked || options.picked > 1 ? "" : undefined,
 							})
 							.on("change", ({ value }) => to.named(value.trim())),
 					),
