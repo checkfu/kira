@@ -103,6 +103,11 @@ const styles = stylex.create({
 		color: color.fg,
 		backgroundColor: color.selected,
 	},
+	// the count of messages that call the reader, in the colour that calls
+	calls: {
+		color: color.accentFg,
+		backgroundColor: color.accent,
+	},
 	form: { paddingInline: space.sm, paddingBlock: space.xs },
 	// a dim line under New message's button
 	aside: { margin: 0, marginBlockStart: space.xs, fontSize: font.sm, color: color.muted },
@@ -734,11 +739,20 @@ export const ChatSidebar = Html.component({
 								h.span.attrs(sx(styles.name)).children(channel.title),
 								// a muted channel shows no count, but its mark: it waits until you look
 								channel.muted && mutedMark(h),
-								!channel.muted &&
-									channel.unread > 0 &&
-									h.span
-										.attrs({ "aria-label": `${channel.unread} new`, ...sx(styles.count) })
-										.children(String(channel.unread)),
+								// what calls the reader shows by itself, in the colour that calls; else the count
+								channel.mentions > 0
+									? h.span
+											.attrs({
+												role: "status",
+												"aria-label": `${channel.mentions} ${channel.mentions === 1 ? "mention" : "mentions"}`,
+												...sx(styles.count, styles.calls),
+											})
+											.children(String(channel.mentions))
+									: !channel.muted &&
+											channel.unread > 0 &&
+											h.span
+												.attrs({ "aria-label": `${channel.unread} new`, ...sx(styles.count) })
+												.children(String(channel.unread)),
 							),
 					),
 
