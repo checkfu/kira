@@ -15,6 +15,7 @@ import {
 	opsFor,
 	orderAgreed,
 	ownersOf,
+	readWords,
 	redrawn,
 	sentOf,
 	tookOf,
@@ -215,6 +216,15 @@ describe("a doc's items and the editor's blocks", () => {
 		assert.notDeepEqual(sendOf("One, typed."), sendOf("One, more."))
 		assert.notDeepEqual(sendOf("One, typed."), sendOf("One, typed.", 2))
 		assert.strictEqual(new Set(sendOf("One, typed.")).size, sendOf("One, typed.").length)
+	})
+
+	it("reads another's words for a table as its rows, cells in a line, so a notice can quote them", () => {
+		assert.strictEqual(
+			readWords("| Name | Size |\n| --- | --- |\n| Pie | 3 |\n| Tea | `a\\|b` |\n"),
+			"Name | Size\nPie | 3\nTea | a|b",
+		)
+		// a line of words next to it is still read as before
+		assert.strictEqual(readWords("One.\n\n| A |\n| --- |\n| b |\n"), "One.\nA\nb")
 	})
 
 	it("a moved block moves its item and no other", () => {
