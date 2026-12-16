@@ -36,6 +36,7 @@ import { mayOpen } from "./MayOpen.ts"
 import { CONNECT_PATH, makeConnectRoute } from "./ConnectRoute.ts"
 import { makeMachineTending } from "./MachineTending.ts"
 import { keepBookmark, warnOfSize } from "./Recovery.ts"
+import { makeRewindRoute, REWIND_PATH } from "./RewindRoute.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { DUMP_PATH, keysUnder, makeDumpRoute } from "./DumpRoute.ts"
 import type { RuntimeContext } from "alchemy/RuntimeContext"
@@ -615,6 +616,29 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					get: (key) => bucket.get(key),
 					delete: (keys) => Effect.asVoid(bucket.delete(keys)),
 				})
+				const rewind = makeRewindRoute(
+					{
+						get: (key) => bucket.get(key),
+						put: (key, text) => Effect.asVoid(bucket.put(key, text)),
+						delete: (key) => Effect.asVoid(bucket.delete(key)),
+					},
+					{
+						current: () => storage.getCurrentBookmark(),
+						at: (time) => storage.getBookmarkForTime(time),
+						next: (bookmark) => storage.onNextSessionRestoreBookmark(bookmark),
+						// its answer goes first: ending the object ends every request it holds
+						restart: behind("rewind: the workspace could not be started again")(
+							Effect.sleep("1 second").pipe(
+								Effect.andThen(
+									Effect.sync(() => {
+										state.raw.abort("rewind: the workspace starts again at its bookmark")
+									}),
+								),
+							),
+						),
+					},
+					scheduler.wake,
+				)
 				const dump = makeDumpRoute(board, {
 					put: (key, text) => Effect.asVoid(bucket.put(key, text)),
 					list: (prefix) => keysUnder((options) => bucket.list(options), prefix),
@@ -634,6 +658,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const path = pathOf(request.url)
 						if (path === DUMP_PATH && request.method === "POST") {
 							return yield* dump
+						}
+						if (path === REWIND_PATH && request.method === "POST") {
+							return yield* rewind
 						}
 						if (path === SEED_PATH && request.method === "POST") {
 							return yield* Effect.ensuring(seed, tell)
