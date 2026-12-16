@@ -2,8 +2,8 @@ import { Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { ConnectedBots } from "../ConnectedBots.ts"
 import { CopyText } from "../Clipboard.ts"
-import { AppRoute } from "../routes.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
@@ -61,18 +61,13 @@ export const connectCommand = (mcp: string): string => `claude mcp add --transpo
 const McpMessage = UiSchema.TaggedEnum({
 	ClickedCopy: { text: Schema.String, title: Schema.String },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
-	ClickedConnected: {},
 })
-
-/** The reader followed a link out of Settings: it steps aside for the page behind. */
-const McpEvents = UiSchema.TaggedEnum({ Left: {} })
 
 /** Where a bot connects to this workspace, and the command that connects one. */
 export const Mcp = Html.component({
 	name: "SettingsMcp",
 	model: Schema.Struct({}),
 	message: McpMessage,
-	events: McpEvents,
 	queries: { door: { query: GetDoor, args: () => ({}) } },
 })
 	.make({
@@ -85,7 +80,6 @@ export const Mcp = Html.component({
 						ToastProvider,
 						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 					),
-				ClickedConnected: () => $.emit(McpEvents.Left()),
 			}),
 		view: (h) => {
 			const address = addressOf(h.queries.door)
@@ -136,22 +130,22 @@ export const Mcp = Html.component({
 					}
 				}
 			}
-			return h.div.attrs(sx(part.section)).children(
-				...header(
-					h,
-					"Connect an AI app",
-					"Let an AI app read and change this workspace as you. It signs in as you and everything it does is recorded and can be undone.",
-				),
-				h.div.attrs(sx(part.card)).children(addressView(address)),
-				h.p.attrs(sx(part.lede)).children(
-					"The bots you've connected, with pause, trust and disconnect for each, are under ",
-					h.a
-						.attrs({ href: AppRoute.BotsConnected.href(), ...sx(part.inlineLink) })
-						.on("click", McpMessage.ClickedConnected())
-						.children("Bots → Connected apps"),
-					".",
-				),
-			)
+			return h.div
+				.attrs(sx(part.section))
+				.children(
+					...header(
+						h,
+						"Connect an AI app",
+						"Let an AI app read and change this workspace as you. It signs in as you and everything it does is recorded and can be undone.",
+					),
+					h.div.attrs(sx(part.card)).children(addressView(address)),
+					...header(
+						h,
+						"Connected apps",
+						"The apps connected as bots. Pause one and its calls are refused while it stays signed in; disconnect ends its access. What a bot you don't trust writes is marked as from outside.",
+					),
+					ConnectedBots(h, { key: "connected" }),
+				)
 		},
 	})
 	.pipe(Component.provide(CopyText.layer))

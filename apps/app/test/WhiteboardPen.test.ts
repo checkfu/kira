@@ -24,10 +24,10 @@ const drawn = (pressures: ReadonlyArray<number | null>, tool: "pen" | "highlight
 		board.send(
 			at === 0
 				? { _tag: "PressedPointer", ...here, ...press, ...(each !== null && { pen: true }) }
-				: { _tag: "MovedPointer", ...here, target: null, pressed: true, ...keys },
+				: { _tag: "MovedPointer", ...here, pressed: true, ...keys },
 		)
 	})
-	board.send({ _tag: "ReleasedPointer", x: 100, y: 100, target: null, ...keys })
+	board.send({ _tag: "ReleasedPointer", x: 100, y: 100, ...keys })
 	return board.first()
 }
 
@@ -57,7 +57,7 @@ describe("a stylus on a whiteboard", () => {
 			[11, 0.4],
 			[30, 0.5],
 		] as const) {
-			board.send({ _tag: "MovedPointer", x, y: 0, pressure, target: null, pressed: true, ...keys })
+			board.send({ _tag: "MovedPointer", x, y: 0, pressure, pressed: true, ...keys })
 		}
 		const gesture = board.gesture()
 		assert.deepStrictEqual(gesture._tag === "Drawing" ? [gesture.points, gesture.pressures] : [], [

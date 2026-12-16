@@ -167,7 +167,7 @@ describe("a line put down point by point", () => {
 		const made = worked([box], "arrow", [])
 		made.click([100, 100])
 		made.click([350, 100])
-		made.click([350, 350], "a")
+		made.click([350, 350])
 		const arrow = made.shapes().find((each) => each.kind === "arrow")
 		if (arrow === undefined) {
 			throw new Error("no arrow")
@@ -272,7 +272,7 @@ describe("a line that turns", () => {
 
 	it("keeps its turns where they are when one end is moved", () => {
 		const made = worked([line], "select", ["l"])
-		made.pull("end-from", [100, 100], [50, 40])
+		made.pull([100, 100], [50, 40])
 		assert.deepStrictEqual(run(made.shapes(), made.first()), [
 			[50, 40],
 			[150, 200],

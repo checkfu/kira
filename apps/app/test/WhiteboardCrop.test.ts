@@ -37,16 +37,15 @@ const opened = (shape: Shape = picture) => {
 		from: readonly [number, number],
 		to: readonly [number, number],
 	) => {
-		board.send({ _tag: "PressedPointer", x: from[0], y: from[1], target: "p", handle, ...at })
+		board.send({ _tag: "PressedPointer", x: from[0], y: from[1], handle, ...at })
 		board.send({
 			_tag: "MovedPointer",
 			x: to[0],
 			y: to[1],
-			target: "p",
 			pressed: true,
 			...keys,
 		})
-		board.send({ _tag: "ReleasedPointer", x: to[0], y: to[1], target: "p", ...keys })
+		board.send({ _tag: "ReleasedPointer", x: to[0], y: to[1], ...keys })
 		const { x, y, w, h, crop } = board.first()
 		return { box: [x, y, w, h], crop: crop === undefined ? null : [crop.x, crop.y, crop.w, crop.h] }
 	}
@@ -101,7 +100,7 @@ describe("cropping a picture", () => {
 		const board = opened()
 		board.press("Escape")
 		assert.strictEqual(board.gesture()._tag, "Idle")
-		board.doubled([150, 150], "p")
+		board.doubled([150, 150])
 		assert.strictEqual(board.gesture()._tag, "Cropping")
 		board.click([700, 700])
 		assert.strictEqual(board.gesture()._tag, "Idle")
@@ -117,7 +116,7 @@ describe("cropping a picture", () => {
 		board.undo()
 		assert.isUndefined(board.first().crop)
 		const cropped = worked([{ ...picture, crop: { x: 0.5, y: 0, w: 0.5, h: 1 } }], "select", ["p"])
-		cropped.pull("se", [300, 200], [500, 300])
+		cropped.pull([300, 200], [500, 300])
 		assert.deepStrictEqual(cropped.first().crop, { x: 0.5, y: 0, w: 0.5, h: 1 })
 		assert.strictEqual(cropped.first().w, 400)
 	})

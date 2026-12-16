@@ -221,13 +221,10 @@ const drawnNote = () => {
 		y: 100,
 		button: 0,
 		clicks: 1,
-		target: null,
-		handle: null,
-		label: false,
 		...keys,
 	})
-	send({ _tag: "MovedPointer", x: 220, y: 180, target: null, pressed: true, ...keys })
-	send({ _tag: "ReleasedPointer", x: 220, y: 180, target: null, ...keys })
+	send({ _tag: "MovedPointer", x: 220, y: 180, pressed: true, ...keys })
+	send({ _tag: "ReleasedPointer", x: 220, y: 180, ...keys })
 	return state.shapes.find((each) => each.kind === "sticky")
 }
 

@@ -4,10 +4,8 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { afterEach, assert, describe, it, vi } from "vitest"
-import { Sessions } from "../src/bots/Sessions.ts"
 import { AutomationsPage } from "../src/AutomationsPage.ts"
 import { DashboardsPage } from "../src/DashboardsPage.ts"
-import { Refused } from "../src/bots/Refused.ts"
 import { BotsPage } from "../src/BotsPage.ts"
 import { Yours } from "../src/bots/Yours.ts"
 import { ChatPage } from "../src/ChatPage.ts"
@@ -59,24 +57,6 @@ const TheInbox = Html.component({
 							props: {},
 							view: () => InboxNotices(h, { key: "page", props: { shows: "all", open: null } }),
 						}),
-				}),
-		}),
-})
-
-const TheBotSessions = Html.component({
-	name: "TheBotSessions",
-	model: Schema.Struct({}),
-	message: StageMessage,
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		LocaleProvider(h, {
-			props: { locale: "en", labels: KIRA_WORDS },
-			view: () =>
-				NowProvider(h, {
-					key: "now",
-					view: () => ToastProvider(h, { props: {}, view: () => Sessions(h, { key: "page" }) }),
 				}),
 		}),
 })
@@ -152,26 +132,8 @@ const TheDashboards = Html.component({
 		}),
 })
 
-const TheRefusals = Html.component({
-	name: "TheRefusals",
-	model: Schema.Struct({}),
-	message: StageMessage,
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		LocaleProvider(h, {
-			props: { locale: "en", labels: KIRA_WORDS },
-			view: () =>
-				NowProvider(h, {
-					key: "now",
-					view: () => ToastProvider(h, { props: {}, view: () => Refused(h, { key: "page" }) }),
-				}),
-		}),
-})
-
-const TheConnected = Html.component({
-	name: "TheConnected",
+const TheConnectors = Html.component({
+	name: "TheConnectors",
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -186,7 +148,7 @@ const TheConnected = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => BotsPage(h, { key: "page", props: { shows: { _tag: "Connected" } } }),
+							view: () => BotsPage(h, { key: "page", props: { shows: { _tag: "Connectors" } } }),
 						}),
 				}),
 		}),
@@ -241,16 +203,6 @@ describe("screens read the reader's locale, so their labels follow the LocalePro
 		assert.deepStrictEqual(said, [])
 	})
 
-	it("BotSessions", async () => {
-		const said = await ignoredBy("BotSessions", () =>
-			Effect.gen(function* () {
-				const page = yield* HtmlPlay.make(TheBotSessions, {})
-				yield* page.expect(Locator.text("No bot has changed anything yet")).toExist()
-			}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise),
-		)
-		assert.deepStrictEqual(said, [])
-	})
-
 	it("ChatPage", async () => {
 		const said = await ignoredBy("ChatPage", () =>
 			Effect.gen(function* () {
@@ -279,20 +231,10 @@ describe("screens read the reader's locale, so their labels follow the LocalePro
 		assert.deepStrictEqual(said, [])
 	})
 
-	it("BotRefusals", async () => {
-		const said = await ignoredBy("BotRefusals", () =>
-			Effect.gen(function* () {
-				const page = yield* HtmlPlay.make(TheRefusals, {})
-				yield* page.expect(HtmlLocator.role("heading")).toExist()
-			}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise),
-		)
-		assert.deepStrictEqual(said, [])
-	})
-
 	it("BotsPage", async () => {
 		const said = await ignoredBy("BotsPage", () =>
 			Effect.gen(function* () {
-				const page = yield* HtmlPlay.make(TheConnected, {})
+				const page = yield* HtmlPlay.make(TheConnectors, {})
 				yield* page.expect(HtmlLocator.role("heading")).toExist()
 			}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise),
 		)

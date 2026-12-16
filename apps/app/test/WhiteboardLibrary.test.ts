@@ -119,8 +119,6 @@ describe("the whiteboard library", () => {
 				...at,
 				button: 0,
 				clicks: 1,
-				handle: null,
-				label: false,
 			})
 			yield* page.mounted(Track, { _tag: "ReleasedPointer", ...at })
 			yield* page.fire(Locator.attr("data-board-canvas", ""), "contextmenu", {
