@@ -80,6 +80,7 @@ import { ownerOf } from "@kira/board/Instances"
 import { framesOf } from "@kira/board/Looks"
 import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
+import { KEEP_PROPORTIONS, proportional } from "./Ratio.ts"
 import { ALIGN_KEYS, boldToggled, heardOnRow, keysOf, textKeyOf, textStyled } from "./Keys.ts"
 import { CANVAS_OPS, LayerTold } from "@kira/board/Designs"
 import type { CanvasOutcome, CanvasVersion } from "@kira/board/Designs"
@@ -2105,6 +2106,18 @@ const DesignPageMade = Html.component({
 						held: arranged(layers, selected.page ?? undefined).inside(selected.id),
 					}
 				: undefined
+		/** The selected frame becomes a component to use again, or stops being one. */
+		const toggleComponent = () =>
+			selected === undefined || selected.kind !== "frame" || readFile($.queries)?.archived === true
+				? $.model
+				: edit([
+						{
+							_tag: "SetLayer",
+							layer: selected.id,
+							slot: "component",
+							value: selected.component ? "" : "1",
+						},
+					])
 		/** A frame is put around what is picked: laying it out, or leaving each layer where it is. */
 		const wrap = (flex: boolean) => {
 			if (selected === undefined || readFile($.queries)?.archived === true) {
@@ -3336,6 +3349,8 @@ const DesignPageMade = Html.component({
 						return unflexed()
 					case "wrap":
 						return wrap(false)
+					case "toggleComponent":
+						return toggleComponent()
 					case "ungroup": {
 						const changes =
 							selected === undefined
@@ -4110,6 +4125,14 @@ const DesignPageMade = Html.component({
 				const picked = [selected.id, ...alsoOf($.model)]
 				// over a box's sides, "8 16" is CSS's shorthand: 8 above and below, 16 at the sides
 				const values = sidesOf(props, value)
+				const [only] = props
+				const alongside =
+					picked.length === 1 &&
+					props.length === 1 &&
+					(only === "width" || only === "height") &&
+					($.model.eachSide ?? []).includes(KEEP_PROPORTIONS)
+						? proportional(selected.styles, only, value)
+						: undefined
 				return edit([
 					...picked.flatMap((layer) =>
 						props.map((prop, index) => {
@@ -4147,6 +4170,17 @@ const DesignPageMade = Html.component({
 											],
 								)
 					}),
+					// with Keep proportions on, the other side goes with the one typed, to keep the shape
+					...(alongside === undefined
+						? []
+						: [
+								{
+									_tag: "SetStyle" as const,
+									layer: selected.id,
+									prop: alongside.prop,
+									value: alongside.value,
+								},
+							]),
 					// a width or a height typed past the layer's own least or most size takes it along,
 					// as one dragged does: see draggedSize
 					...picked.flatMap((id) => {
@@ -4531,17 +4565,7 @@ const DesignPageMade = Html.component({
 					.evolve({ drag: released })
 					.run(...untold())
 			},
-			ToggledComponent: () =>
-				selected === undefined || selected.kind !== "frame"
-					? $.model
-					: edit([
-							{
-								_tag: "SetLayer",
-								layer: selected.id,
-								slot: "component",
-								value: selected.component ? "" : "1",
-							},
-						]),
+			ToggledComponent: toggleComponent,
 			AddedInstance: () => {
 				if (selected === undefined || (!selected.component && selected.master === null)) {
 					return $.model

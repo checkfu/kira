@@ -23,7 +23,8 @@ import { ALIGNMENTS, SPREADS } from "./Align.ts"
 import { ORIENTATIONS } from "./Orient.ts"
 import type { Orientation } from "./Orient.ts"
 import { FRAME_PRESETS, heightProp, presetNamed, presetOf, sizeWords } from "./FramePresets.ts"
-import { ALIGN_PATHS, InspectorIcon, ORIENT_PATHS } from "./InspectorIcons.ts"
+import { ALIGN_PATHS, InspectorIcon, KEEP_PATH, ORIENT_PATHS } from "./InspectorIcons.ts"
+import { KEEP_PROPORTIONS } from "./Ratio.ts"
 import type { Alignment, Spread } from "./Align.ts"
 import { Blend, Filters, Shadows } from "./InspectorEffects.ts"
 import { Fills } from "./InspectorFills.ts"
@@ -1014,17 +1015,26 @@ export const Inspector = <M, R>(
 				// turned about its center: 45deg, or -0.25turn
 				field("Rotation", ["rotate"]),
 				!locked &&
-					h.div
-						.attrs(sx(styles.icons))
-						.children(
-							ORIENTATIONS.map((how) =>
-								Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
-									.key(how)
-									.attrs({ "aria-label": ORIENT_WORDS[how], title: ORIENT_WORDS[how] })
-									.on("click", to.oriented(how))
-									.children(InspectorIcon(h, ORIENT_PATHS[how])),
-							),
+					h.div.attrs(sx(styles.icons)).children([
+						...ORIENTATIONS.map((how) =>
+							Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+								.key(how)
+								.attrs({ "aria-label": ORIENT_WORDS[how], title: ORIENT_WORDS[how] })
+								.on("click", to.oriented(how))
+								.children(InspectorIcon(h, ORIENT_PATHS[how])),
 						),
+						// a side typed takes the other along: a picture or a card keeps its shape
+						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+							.key("keep")
+							.attrs({
+								"aria-label": KEEP_PROPORTIONS,
+								title: "Typing a width or a height sets the other, keeping the shape",
+								"aria-pressed":
+									options.eachSide?.includes(KEEP_PROPORTIONS) === true ? "true" : "false",
+							})
+							.on("click", to.eachSide(KEEP_PROPORTIONS))
+							.children(InspectorIcon(h, KEEP_PATH)),
+					]),
 				size("width"),
 				size("height"),
 				// the limits are rarely set: they take room only when one is, or when asked for

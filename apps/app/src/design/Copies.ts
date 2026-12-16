@@ -123,7 +123,7 @@ export const copiedTo = (
 }
 
 /** How far down and to the right a duplicate of a layer placed by offsets lands, in pixels. */
-const DUPLICATE_OFFSET = { x: 10, y: 10 }
+export const DUPLICATE_OFFSET = { x: 10, y: 10 }
 
 /**
  * Duplicates of layers that stand beside each other: each goes straight after the one it copies,

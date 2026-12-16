@@ -2,6 +2,8 @@ import { placeBetween } from "@kira/board/Body"
 import type { CanvasChange } from "@kira/board/Designs"
 import { DRAWN_APART } from "@kira/board/Canvas"
 import { drawnLayers, wordsOf, withWords } from "@kira/board/Instances"
+import { DUPLICATE_OFFSET } from "./Copies.ts"
+import { nudged } from "./DesignPageRead.ts"
 import type { Layer } from "./Stage.ts"
 
 // Components on the design page: what is drawn for an instance, and the edits that make one,
@@ -55,6 +57,15 @@ export const worded = (instance: Layer, text: Layer, words: string): ReadonlyArr
 		: [{ _tag: "SetLayer", layer: instance.id, slot: "content", value: content }]
 }
 
+/** The gap between a component and the instance made beside it. */
+const INSTANCE_GAP = 24
+
+/** How far right of a layer an instance stands clear of it: its width and the gap; a little off when it has no width in pixels. */
+const clear = (layer: Layer) => {
+	const width = /^(\d+(?:\.\d+)?)px$/u.exec(layer.styles.width ?? "")?.[1]
+	return width === undefined ? DUPLICATE_OFFSET : { x: Number(width) + INSTANCE_GAP, y: 0 }
+}
+
 /**
  * The edit that makes a new instance beside a layer, as one undo: of the component, when it
  * is one, or a copy of the instance, with its own styles and words, when it is that. `fresh`
@@ -71,6 +82,14 @@ export const instanced = (
 		.toSorted(byPlace)
 		.find((layer) => layer.place > beside.place)
 	const copied = beside.master !== null
+	// not over what it is made from, where it would lie out of sight: a copy of an instance a little
+	// off, as a duplicate is, and one of a component clear of it, to its right
+	const moved = Object.fromEntries(
+		nudged([beside], copied ? DUPLICATE_OFFSET : clear(beside)).flatMap((change) =>
+			change.value === null ? [] : [[change.prop, change.value]],
+		),
+	)
+	const styles = { ...(copied ? beside.styles : {}), ...moved }
 	return [
 		{
 			_tag: "AddLayer",
@@ -79,7 +98,8 @@ export const instanced = (
 			home,
 			place: placeBetween(beside.place, next?.place ?? null),
 			name: beside.name === "" ? "Instance" : beside.name,
-			...(copied ? { content: beside.content, styles: beside.styles } : {}),
+			...(copied ? { content: beside.content } : {}),
+			...(Object.keys(styles).length === 0 ? {} : { styles }),
 		},
 		{ _tag: "SetLayer", layer: fresh, slot: "master", value: beside.master ?? beside.id },
 	]
