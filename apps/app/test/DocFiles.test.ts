@@ -2,6 +2,7 @@ import { person } from "@kira/board/Values"
 import { Refused } from "@kira/board/Refused"
 import { Effect, Stream } from "effect"
 import { TestClock } from "effect/testing"
+import type { Router } from "effect/ui"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { assert, describe, it, vi } from "vitest"
@@ -50,7 +51,7 @@ const dropped = <A>(
 	then: (page: {
 		readonly send: (message: typeof DocBodyMessage.Type) => Sent
 		/** the move away the page is holding, if any */
-		readonly leaving: () => unknown
+		readonly leaving: () => Router.Attempt | null | undefined
 		readonly seen: () => {
 			readonly at: ReadonlyArray<unknown> | undefined
 			readonly cards: number
