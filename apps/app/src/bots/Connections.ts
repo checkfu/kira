@@ -12,6 +12,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	Bots,
+	HostedBots,
 	ConfirmTools,
 	ConnectionsOf,
 	DisconnectTool,
@@ -35,6 +36,8 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { peopleOf } from "../kira/Selectors.ts"
 import { loading, part } from "./parts.ts"
+import { runsAsChoices } from "../RunsAs.ts"
+import { runsAsOptions } from "../RunsAsOptions.ts"
 import { StandingList } from "./StandingList.ts"
 
 // The outside servers a person gave their bots, and the tools on each. A server is checked before
@@ -84,6 +87,8 @@ const styles = stylex.create({
 	},
 	title: { margin: 0, fontSize: font.base, fontWeight: 600, color: color.fg },
 	warn: { margin: 0, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
+	// what is true of the card as a whole, small, under its buttons
+	hint: { margin: 0, fontSize: font.sm, color: color.faint, lineHeight: 1.5 },
 	card: {
 		display: "flex",
 		flexDirection: "column",
@@ -198,6 +203,8 @@ export const Connections = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		connections: { query: ConnectionsOf, args: () => ({}) },
+		// the bots made here, to name each as the automation builder does
+		hosted: { query: HostedBots, args: () => ({}) },
 	},
 }).make({
 	init: () => ({
@@ -336,6 +343,11 @@ export const Connections = Html.component({
 				? " · your own account"
 				: ` · ${people.find((person) => person.email === ownAccount)?.name ?? "someone else"}'s own account`
 		const owner = model.owner === "" ? (mine[0]?.id ?? "") : model.owner
+		// named and grouped as the automation builder's "Runs as" is: its own bots, then connected apps by their day
+		const ownChoices = runsAsChoices(
+			mine,
+			Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []),
+		)
 		const form = h.form
 			.attrs({ "aria-label": "Connect a server", ...sx(styles.form) })
 			.on("submit", ConnectionsMessage.ClickedConnect({ owner, me: me?.email ?? null }))
@@ -355,14 +367,7 @@ export const Connections = Html.component({
 								.attrs(attrs)
 								.value(owner)
 								.on("change", ({ value }) => ConnectionsMessage.PickedOwner({ value }))
-								.children(
-									mine.map((bot) =>
-										h.option
-											.key(bot.id)
-											.attrs({ value: bot.id, selected: bot.id === owner ? "" : undefined })
-											.children(bot.client),
-									),
-								),
+								.children(runsAsOptions(h, ownChoices, owner)),
 						),
 				FormField(h, { id: "connection-server", label: "Server address" }, (attrs) =>
 					Input(h, { size: "sm" })
@@ -430,7 +435,10 @@ export const Connections = Html.component({
 					// or an account: signed in at the app's own page, and back here with the app connected
 					connection.owner === "workspace"
 						? h.div.attrs({ hidden: "" })
-						: ConnectionSignIn(h, { key: `signin:${connection.id}`, props: { id: connection.id } }),
+						: ConnectionSignIn(h, {
+								key: `signin:${connection.id}`,
+								props: { id: connection.id, broken: connection.state === "broken" },
+							}),
 					// a passing check waits for a person to read what it found and confirm it
 					connection.foundDigest === null || theirs
 						? h.div.attrs({ hidden: "" })
@@ -539,14 +547,6 @@ export const Connections = Html.component({
 										),
 								),
 							),
-					// said once under what is listed: what a change to a tool does to a conversation already begun
-					connection.state === "disconnected" || theirs
-						? h.div.attrs({ hidden: "" })
-						: h.p
-								.attrs(sx(styles.warn))
-								.children(
-									"A change to a tool, or a new one, holds from the bot's next turn, in your conversations with it too: a turn already running finishes under the rules it started with. Where the agent service can't change a conversation already begun, it holds in the ones begun after.",
-								),
 					// the agent service checks a tool by its name and can't list a server's tools: a person
 					// types the name, and it is listed only when the service finds no problem calling it
 					theirs ||
@@ -613,6 +613,14 @@ export const Connections = Html.component({
 									)
 									.children("Disconnect"),
 							),
+					// said once under what is listed: what a change to a tool does to a conversation already begun
+					connection.state === "disconnected" || theirs
+						? h.div.attrs({ hidden: "" })
+						: h.p
+								.attrs(sx(styles.hint))
+								.children(
+									"A change to a tool, or a new one, holds from the bot's next turn, in your conversations with it too: a turn already running finishes under the rules it started with. Where the agent service can't change a conversation already begun, it holds in the ones begun after.",
+								),
 				)
 		}
 		return Page(

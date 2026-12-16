@@ -14,7 +14,7 @@ import { skillFile } from "./SkillFile.ts"
 import { recovering } from "./Recover.ts"
 import { Board, Pulse } from "./Services.ts"
 import { credentialCovers } from "./ToolCredentials.ts"
-import type { Listed } from "./McpTools.ts"
+import type { Listed, Refused } from "./McpTools.ts"
 
 /** How many bots, and chats, one look at the board may ask the host about. */
 export const BOTS_A_TEND = 5
@@ -112,7 +112,7 @@ export const makeBotTending = (
 /** The tools a server lists, with its words for each, when it is asked with no key: none (undefined) where it wants one or is down. */
 export type ListsTools = (
 	server: string,
-) => Effect.Effect<ReadonlyArray<Listed> | "key" | undefined>
+) => Effect.Effect<ReadonlyArray<Listed> | "key" | Refused | undefined>
 
 const tending = (
 	board: TheBoard,
@@ -432,9 +432,25 @@ const tending = (
 				})
 				let heard = false
 				asks.forEach(({ connection, again }, index) => {
-					const answer = answers[index]
+					const said = answers[index]
+					const refusal =
+						said !== undefined && said !== "key" && "refused" in said ? said : undefined
+					// a server that answered and said no is none that could be asked, outside its check
+					const answer =
+						said === undefined || said === "key" ? said : "refused" in said ? undefined : said
 					const until = now + (answer === undefined ? UNREACHED_KEPT : KEYS_KEPT)
 					if (connection.state === "checking") {
+						// the server answered and said no: said as it was, not left to run out of time
+						if (refusal !== undefined) {
+							board.connections.refused(
+								connection.id,
+								`The server refused the check: it answered ${refusal.refused} when Kira asked for its tools. Check its address, then check again.`,
+								now,
+							)
+							notListed.delete(connection.id)
+							heard = true
+							return
+						}
 						if (answer === undefined || answer === "key" || answer.length === 0) {
 							notListed.set(connection.id, { server: connection.server, until })
 							return

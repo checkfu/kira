@@ -17,7 +17,7 @@ import { BOT_DOOR_PATH, CheckfuError, failureOf, botSystem, makeCheckfu } from "
 import type { AgentConnection } from "../src/AgentConnections.ts"
 import type { BotOnHost, Checkfu } from "../src/Checkfu.ts"
 import { makeBotTending, UNKEPT } from "../src/BotTending.ts"
-import type { Listed } from "../src/McpTools.ts"
+import type { Listed, Refused } from "../src/McpTools.ts"
 import { Board as BoardService, Pulse } from "../src/Services.ts"
 
 const ADA = "ada@example.com"
@@ -89,7 +89,9 @@ const setUp = (
 		/** How the host answers being asked to archive an agent: by default, it does. */
 		readonly archiving?: () => Effect.Effect<void, CheckfuError>
 		/** The tools a server lists when asked with no key: by default, none (it wants a key, or is down). */
-		readonly lists?: (server: string) => Effect.Effect<ReadonlyArray<Listed> | "key" | undefined>
+		readonly lists?: (
+			server: string,
+		) => Effect.Effect<ReadonlyArray<Listed> | "key" | Refused | undefined>
 	} = {},
 ) =>
 	Effect.gen(function* () {
@@ -1250,6 +1252,25 @@ describe("a bot's agent and its connections", () => {
 					assert.strictEqual(board.connections.get("c1")?.state, "broken")
 					assert.include(board.connections.get("c1")?.why ?? "", "key")
 					assert.deepStrictEqual(apps.at(-1)?.connections, [])
+				}),
+		)
+
+		it.effect(
+			"breaks a server being checked that answered with a refusal, saying what it answered",
+			() =>
+				Effect.gen(function* () {
+					const { board, tend, land } = yield* setUp({
+						lists: () => Effect.succeed({ refused: 502 }),
+					})
+					yield* tend
+					yield* land
+					board.connections.start({ id: "c9", owner: MAX, server: SERVER }, person(ADA, 10), "k")
+					yield* tend
+					yield* land
+					const held = board.connections.get("c9")
+					assert.strictEqual(held?.state, "broken")
+					assert.include(held?.why ?? "", "answered 502")
+					assert.notInclude(held?.why ?? "", "took too long")
 				}),
 		)
 
