@@ -85,7 +85,7 @@ const button = (name: string) => HtmlLocator.role("button", { name })
 const sent = Command.match({ onSuccess: () => "sent", onFailure: (_: string) => "failed" })
 
 describe("a finished answer", () => {
-	const scene = (s: HtmlScene<any>) => {
+	const scene = (s: Effect.Success<ReturnType<typeof HtmlScene.make<typeof BotChatPage>>>) => {
 		const board = chatOf()
 		const hears = hearing()
 		return s
