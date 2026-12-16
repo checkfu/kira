@@ -1,4 +1,4 @@
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 import type { MenuEntry, MenuEvents } from "../ui/uicontext/components/Menu.core.ts"
 import { labelOf } from "./Layers.ts"
 

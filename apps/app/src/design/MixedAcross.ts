@@ -1,5 +1,5 @@
 import type { Shown } from "./TextParts.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 /**
  * What the inspector shows for several layers picked: the first one's styles, but a property the

@@ -1,7 +1,7 @@
 import { placeBetween } from "@kira/board/Body"
 import type { CanvasChange } from "@kira/board/Designs"
 import { byPlace, dropped } from "./Layers.ts"
-import type { Layer, Where } from "./Stage.ts"
+import type { Layer, Where } from "./StageTypes.ts"
 import { nudged } from "./DesignPageRead.ts"
 import { around } from "./Walk.ts"
 

@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { after, copiedTo, copiesOf, duplicatesOf, heldIn } from "../src/design/Copies.ts"
 import { comingOf } from "../src/design/DesignPageRead.ts"
-import type { Layer } from "../src/design/Stage.ts"
+import type { Layer } from "../src/design/StageTypes.ts"
 
 // Copies made by carrying layers with alt held: what each holds, and where each goes.
 

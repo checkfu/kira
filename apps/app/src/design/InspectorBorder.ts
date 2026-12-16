@@ -5,7 +5,7 @@ import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // The inspector's border: one for the whole layer, or one for each of its sides. Which side the
 // fields are for is picked above them, and is the layer's own: another layer starts at all four.

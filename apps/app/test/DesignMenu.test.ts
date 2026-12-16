@@ -3,7 +3,7 @@ import { actionOf, pressOf } from "../src/design/Keys.ts"
 import { layerEntries, layerPicked } from "../src/design/LayerMenu.ts"
 import type { OnLayers } from "../src/design/LayerMenu.ts"
 import { pastedHtml } from "../src/design/Pictures.ts"
-import type { Layer } from "../src/design/Stage.ts"
+import type { Layer } from "../src/design/StageTypes.ts"
 
 // The design's right-click menu: what each item sends, and which apply.
 

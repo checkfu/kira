@@ -8,7 +8,7 @@ import {
 	movedAlong,
 } from "../src/design/Flow.ts"
 import type { Spot } from "../src/design/Flow.ts"
-import type { Layer } from "../src/design/Stage.ts"
+import type { Layer } from "../src/design/StageTypes.ts"
 import { canTake } from "../src/design/Walk.ts"
 
 // A layer in its frame's flow, or out of it at an absolute position, and going from one to the other.

@@ -8,7 +8,7 @@ import { isAbsolute } from "./Flow.ts"
 import { axesOf, featuresOf } from "./Fonts.ts"
 import type { Carried } from "./Fonts.ts"
 import { sizingOf } from "./Layers.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // Which of a layer's styles a control of the inspector shows, and when: a gap is shown while the
 // frame stacks its layers, an offset while the layer is placed by one. What no control shows is

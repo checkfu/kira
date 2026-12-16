@@ -1,7 +1,7 @@
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
 import { allBeside } from "./Layers.ts"
 import { arranged } from "./Stage.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // Going through the layers by the keyboard: into what is picked, out to what holds it, along to the
 // one beside it, and from frame to frame on the page. Each answers what is picked next. Layers

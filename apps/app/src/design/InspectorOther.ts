@@ -6,7 +6,7 @@ import type { Carried } from "./Fonts.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
 import { otherStyles } from "./Owned.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // The styles a layer has that nothing else in the inspector shows, as CSS: what a bot, a paste or
 // a component gave it. Each can be changed or taken away, and one more written.

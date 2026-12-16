@@ -8,7 +8,7 @@ import {
 } from "../ui/uicontext/components/canvas/CssColor.ts"
 import type { Palette } from "./InspectorColor.ts"
 import { tokenIn } from "./Layers.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // Every color used in the layers picked and all they hold: in their fills, words, borders,
 // outlines, shadows and gradients, and in the drawings' own markup. Two ways of writing the same

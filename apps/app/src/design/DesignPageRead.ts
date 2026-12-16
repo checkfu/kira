@@ -14,7 +14,7 @@ import { designsHref, docHref, issueHref, projectHref } from "../routes.ts"
 import { issueKey } from "../Issue.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
 import { arranged } from "./Stage.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 import { labelOf } from "./Layers.ts"
 
 // What a design's page starts new layers from and reads out of the file and its canvas: all

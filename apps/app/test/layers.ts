@@ -1,4 +1,4 @@
-import type { Layer } from "../src/design/Stage.ts"
+import type { Layer } from "../src/design/StageTypes.ts"
 
 const FRAME: Layer = {
 	id: "frame",

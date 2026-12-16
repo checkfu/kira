@@ -15,7 +15,7 @@ import {
 	withSetting,
 } from "./FontSettings.ts"
 import { styles } from "./InspectorStyles.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // What a text's own font can do: a slider for each thing a variable font changes along, and a
 // switch for each other way its letters can be drawn. Nothing for a font that can do neither.

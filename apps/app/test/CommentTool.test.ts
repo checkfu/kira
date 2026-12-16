@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { boxPlace, commentAt, commentingAt, placeLeft, spotAt } from "../src/design/CommentTool.ts"
 import { Mode } from "../src/design/Mode.ts"
-import type { Layer } from "../src/design/Stage.ts"
+import type { Layer } from "../src/design/StageTypes.ts"
 import { threadsShown } from "../src/thread/Finding.ts"
 import { layerOf } from "./layers.ts"
 

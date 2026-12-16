@@ -2,7 +2,7 @@ import type { Spot } from "@kira/board/Messages"
 import { labelOf } from "./Layers.ts"
 import type { CommentAt, Mode as ModeType } from "./Mode.ts"
 import { Mode } from "./Mode.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // The comment tool: where a click puts a comment, and what it is then about. A click on a layer
 // pins it to the layer. A click on empty canvas, or on the empty part of a frame, pins it to that

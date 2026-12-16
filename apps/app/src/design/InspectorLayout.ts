@@ -6,7 +6,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { laysOut } from "./Flow.ts"
 import { styles } from "./InspectorStyles.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // How a frame lays out what is in it, in the inspector: freely, as a flex row or column, or as a
 // grid. A flex frame's line-up is one square of nine, for the two ways at once, whichever of them

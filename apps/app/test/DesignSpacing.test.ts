@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { spacedTo, spacingOf, zonesOf } from "../src/design/Spacing.ts"
-import type { Layer } from "../src/design/Stage.ts"
+import type { Layer } from "../src/design/StageTypes.ts"
 
 // The spaces of a flex frame that are dragged on the canvas: where each is, and what a pull makes
 // of it.

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { mixedAcross } from "../src/design/MixedAcross.ts"
-import type { Layer } from "../src/design/Stage.ts"
+import type { Layer } from "../src/design/StageTypes.ts"
 
 // What the panel shows of several layers picked: what they share, and "Mixed" for what differs.
 
