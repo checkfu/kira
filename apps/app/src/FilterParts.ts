@@ -5,7 +5,11 @@ import { Menu } from "effect/ui/kit"
 import { roundButton } from "./ListToolbar.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
-import { ChoicePicker, choicePickerStyle } from "./ui/uicontext/components/ChoicePicker.ts"
+import {
+	ChoicePicker,
+	choicePickerStyle,
+	digitPick,
+} from "./ui/uicontext/components/ChoicePicker.ts"
 import type { ChoicePickerItem } from "./ui/uicontext/components/ChoicePicker.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import type { IconName } from "./ui/uicontext/components/icons/paths.ts"
@@ -294,7 +298,11 @@ export const FilterButton = <M>(
 		},
 		onEmit: only({
 			RequestedClose: () => messages.closed,
-			RequestedQuery: ({ query }) => messages.typed(query),
+			// a digit typed into the empty search picks the choice it is drawn beside, as in every picker
+			RequestedQuery: ({ query }) => {
+				const value = digitPick(items, options.none, options.query, query)
+				return value === undefined ? messages.typed(query) : messages.picked(value)
+			},
 			Picked: ({ value }) => messages.picked(value),
 		}),
 		view: (parts) => {
