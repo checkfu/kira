@@ -657,6 +657,7 @@ export const makeBoard = (
 				),
 		},
 		messages,
+		conversationRuns,
 	)
 	hearing.automations = automations
 	/** Something that happened, told to automations and to bots' watches alike. */
