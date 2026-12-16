@@ -5226,6 +5226,7 @@ const DesignPageMade = Html.component({
 					project: projectsOf(h.queries.projects).find((each) => each.id === file?.project),
 					under: Option.getOrUndefined(AsyncResult.value(h.queries.file))?.under ?? null,
 					prefix: prefixShown(h.queries.me),
+					phone: onAPhone(model.view),
 				}),
 				current: title,
 				actions: [

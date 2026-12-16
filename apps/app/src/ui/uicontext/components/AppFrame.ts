@@ -106,7 +106,8 @@ export const frame = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		gap: space.sm,
-		minWidth: "min(7rem, 40%)",
+		// on a phone the actions keep what their words need: the name gives way, down to a few letters
+		minWidth: { default: "min(7rem, 40%)", [compact]: "min(3rem, 25%)" },
 		color: color.fg,
 		fontWeight: weight.medium,
 		fontSize: font.sm,
@@ -153,7 +154,8 @@ export const frame = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		gap: space.sm,
-		minWidth: "min(7rem, 40%)",
+		// on a phone the actions keep what their words need: the name gives way, down to a few letters
+		minWidth: { default: "min(7rem, 40%)", [compact]: "min(3rem, 25%)" },
 		flexShrink: 1,
 	},
 	// a phone's way back to the list a page came from: only while the sidebar is a drawer
