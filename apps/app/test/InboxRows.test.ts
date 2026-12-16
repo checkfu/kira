@@ -51,7 +51,7 @@ const row = (over: {
 describe("the rows the inbox holds", () => {
 	it("come in one array, oldest first, whatever kind each is", () => {
 		const items = inboxItems({
-			notices: [notice({ id: 2, at: 3000, subject: "u" }), notice({ id: 1, at: 2_000 })],
+			notices: [notice({ id: 2, at: 3000, subject: "u" }), notice({ id: 1, at: 2000 })],
 			waiting: [],
 			asks: [row({ id: "bot-ask:c1", at: new Date(1500).toISOString() })],
 			me: "bea@example.com",

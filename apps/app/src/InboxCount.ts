@@ -22,14 +22,15 @@ import {
 	PlaySessionSound,
 	prefixShown,
 	RefreshInbox,
+	RowCardsOf,
 	ShowBrowserNotice,
 } from "./Kira.ts"
 import { ReadBotAsks } from "./bots/Asks.ts"
 import { ConnectionsOf } from "./kira/Connections.ts"
 import { HeldCall } from "@kira/wire/BotApi"
 import { ROW_CARDS_A_READ } from "@kira/board/DataTables"
+import type { RowCard } from "@kira/board/DataTables"
 import { BOT_WAITS, botAskRows, waitingOn } from "./InboxBots.ts"
-import { RowCardsOf } from "./Kira.ts"
 import { inboxItems } from "./InboxRows.ts"
 import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -98,7 +99,6 @@ const rowsOf = (read: {
 		channels: [],
 	})
 
-type RowCardOf = Parameters<typeof inboxItems>[0]["rows"][number]
 type InboxEntry = Parameters<typeof inboxItems>[0]["notices"][number]
 type ChatOfBot = BotChat
 type GroupOfBot = GroupListed
@@ -144,7 +144,13 @@ export const InboxCount = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const rows = rowsOf(readOf(h.queries, {}))
+		const rows = rowsOf(
+			readOf(
+				h.queries,
+				{},
+				Option.getOrElse(AsyncResult.value(h.queries.rows), () => []),
+			),
+		)
 		return rows.length === 0
 			? h.span.attrs({ hidden: "" })
 			: h.span
@@ -211,7 +217,13 @@ export const InboxDot = Html.component({
 }).make({
 	init: () => ({ visible: true, heard: null, wants: {} }),
 	update: ($, message) => {
-		const rows = rowsOf(readOf($.queries, $.model.wants))
+		const rows = rowsOf(
+			readOf(
+				$.queries,
+				$.model.wants,
+				Option.getOrElse(AsyncResult.value($.queries.rows), () => []),
+			),
+		)
 		return InboxDotMessage.match(message, {
 			Shown: ({ visible }) =>
 				visible ? $.evolve({ visible }).run(RefreshInbox.make({})) : $.evolve({ visible }),
@@ -273,7 +285,13 @@ export const InboxDot = Html.component({
 		const bots = [$.queries.hosted, $.queries.hostedShared].flatMap((read) =>
 			Option.getOrElse(AsyncResult.value(read), () => []),
 		)
-		const rows = rowsOf(readOf($.queries, $.model.wants))
+		const rows = rowsOf(
+			readOf(
+				$.queries,
+				$.model.wants,
+				Option.getOrElse(AsyncResult.value($.queries.rows), () => []),
+			),
+		)
 		return [
 			HtmlSubscription.onVisibility((visible: boolean) => InboxDotMessage.Shown({ visible })),
 			// once every source the rows come from is here — even with nothing in it: that the
@@ -296,7 +314,13 @@ export const InboxDot = Html.component({
 		]
 	},
 	view: (h, model) => {
-		const rows = rowsOf(readOf(h.queries, model.wants))
+		const rows = rowsOf(
+			readOf(
+				h.queries,
+				model.wants,
+				Option.getOrElse(AsyncResult.value(h.queries.rows), () => []),
+			),
+		)
 		return rows.length === 0
 			? h.span.attrs({ hidden: "" })
 			: h.span
@@ -327,7 +351,7 @@ const settled = ($: {
 	const bots =
 		hosted[0] === undefined || hosted[1] === undefined
 			? undefined
-			: hosted[0]!.length + hosted[1]!.length
+			: (hosted[0]?.length ?? 0) + (hosted[1]?.length ?? 0)
 	const chats =
 		bots === undefined || bots > 0
 			? Option.getOrUndefined(AsyncResult.value($.queries.chats)) !== undefined
@@ -353,9 +377,9 @@ const readOf = (
 			unknown
 		>
 		connections: AsyncResult.AsyncResult<ReadonlyArray<ToolOf>, unknown>
-		rows: AsyncResult.AsyncResult<ReadonlyArray<RowCardOf>, unknown>
 	},
 	wants: Readonly<Record<string, HeldCall | null>>,
+	rows: ReadonlyArray<RowCardOf>,
 ) => {
 	const inbox = Option.getOrUndefined(AsyncResult.value(queries.inbox))
 	const me = Option.getOrUndefined(AsyncResult.value(queries.me))?.email ?? null
