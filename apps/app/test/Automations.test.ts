@@ -11,15 +11,14 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ONLY_GET_AGAIN } from "../src/AutomationBuilder.ts"
+import { AutomationPage, stillTrue } from "../src/AutomationPage.ts"
 import {
 	ARCHIVE_MEANS,
 	ARCHIVED_SAYS,
-	AutomationPage,
 	STAYS_ON,
 	TEST_WITHOUT_TURNING_ON,
-	stillTrue,
 	wouldWords,
-} from "../src/AutomationPage.ts"
+} from "../src/AutomationPageWording.ts"
 import {
 	causeWords,
 	EMAIL_STARTS_NOTHING,
