@@ -1,7 +1,7 @@
 import type { CannotRun } from "./Bots.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { emailOf } from "./People.ts"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { canHappen, EVENT_FACTS, EVENT_RECORDS, EventOn, Happening } from "./AutomationEvents.ts"
 import { DATE_TRIGGER, dateProblems } from "./AutomationDates.ts"
 import { RunOn } from "./AutomationHere.ts"
@@ -87,7 +87,26 @@ export const Step = Schema.Union([
 	Schema.Struct({
 		kind: Schema.Literal("tool"),
 		connection: Schema.NullOr(Schema.String),
-		tool: Schema.NullOr(Schema.String),
+		/** the action picked: null until one is; a problem at the step until then */
+		action: Schema.optional(
+			Schema.NullOr(
+				Schema.Union([
+					Schema.Struct({
+						_tag: Schema.Literal("Mcp"),
+						tool: Schema.String,
+						inputSchema: Schema.Json,
+					}),
+					Schema.Struct({
+						_tag: Schema.Literal("Api"),
+						operation: Schema.Json,
+					}),
+				]),
+			),
+		),
+		/** kept for stored MCP steps: decode-default from the action */
+		tool: Schema.NullOr(Schema.String).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 		input: Schema.Json,
 		next: Next,
 		failed: Schema.optional(Next),
