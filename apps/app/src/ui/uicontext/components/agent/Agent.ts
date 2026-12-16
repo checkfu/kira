@@ -201,35 +201,42 @@ export const makeRegistry = (
 	}
 }
 
-type MessageSchema<Msg> = Schema.Codec<Msg, any> & {
+type MessageSchema<Msg> = Schema.Codec<Msg, unknown> & {
 	readonly cases: Record<string, { readonly fields: Schema.Struct.Fields }>
 }
+
+/** What an action's checks are told of the input: its case. A check names the case's own fields. */
+type Heard = { readonly _tag: string }
+/** A check a spec states for its own message cases: bivariant, so one that names them is accepted. */
+type Checks<Model, Props, Out> = {
+	bivarianceHack(model: Model, props: Props, message: Heard): Out
+}["bivarianceHack"]
 
 export interface ActionSpec<Model, Props> {
 	readonly description: string
 	/** Use the app's action label when the generic description covers several input choices. */
-	readonly confirmationTitle?: (model: Model, props: Props, message: any) => string | undefined
+	readonly confirmationTitle?: Checks<Model, Props, string | undefined>
 	/** hidden from agents while false */
 	readonly enabled?: (model: Model, props: Props) => boolean
 	/** checks the decoded input against the current state; return why it's wrong, or undefined */
-	readonly check?: (model: Model, props: Props, message: any) => string | undefined
+	readonly check?: Checks<Model, Props, string | undefined>
 	/**
 	 * For async work, or a value the parent owns (a controlled component): `act` waits until this
 	 * holds, up to `timeout`, so it returns only once the Model shows the change.
 	 */
-	readonly settled?: (model: Model, props: Props, message: any) => boolean
+	readonly settled?: Checks<Model, Props, boolean>
 	/**
 	 * Destructive or irreversible: the agent names its target, and a person confirms. A function of the
 	 * decoded input when only some inputs are (a bulk action whose "Delete" is and "Label" isn't).
 	 */
-	readonly consequential?: boolean | ((model: Model, props: Props, message: any) => boolean)
+	readonly consequential?: boolean | Checks<Model, Props, boolean>
 	/** for consequential actions: the exact state the action applies to. The agent must name it back. */
 	readonly target?: (model: Model, props: Props) => Json
 	/**
 	 * In place of `target`, for an action on one of many things (a row, by id): the state of the thing
 	 * this input names, as the snapshot or `choices` show it. Agents see `target: "per input"`.
 	 */
-	readonly targetOf?: (model: Model, props: Props, message: any) => Json
+	readonly targetOf?: Checks<Model, Props, Json>
 	/**
 	 * A consequential action that can be undone (archive, which restores; a change of owner): a
 	 * person may let agents do it for the rest of the session without asking. Leave it out for

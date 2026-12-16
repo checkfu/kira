@@ -220,7 +220,7 @@ const styles = stylex.create({
 
 export interface DialogOptions<
 	M,
-	C extends View.Input<M, any>,
+	C extends View.Input<M, unknown>,
 	F extends View.Input<M, unknown> = [],
 > {
 	/** names the dialog among others in the same view, so it keeps its state when siblings come and go */
@@ -370,7 +370,7 @@ export const DialogFrame = /* @__PURE__ */ Mount.makeStream(
 	(node: HTMLElement) => Stream.merge(markInstant(node), keepPopupEscape(node)),
 )
 
-export const Dialog = <M, C extends View.Input<M, any>, F extends View.Input<M, unknown> = []>(
+export const Dialog = <M, C extends View.Input<M, unknown>, F extends View.Input<M, unknown> = []>(
 	h: Html.H<M>,
 	options: DialogOptions<M, C, F>,
 ) => {
@@ -484,7 +484,7 @@ export const Dialog = <M, C extends View.Input<M, any>, F extends View.Input<M, 
 /** The dialog as it looks open, drawn in place and inert: for docs and still pictures. */
 export const DialogPreview = <
 	M,
-	C extends View.Input<M, any>,
+	C extends View.Input<M, unknown>,
 	F extends View.Input<M, unknown> = [],
 >(
 	h: Html.H<M>,
@@ -525,7 +525,7 @@ export const DialogBody = <M, C extends View.Input<M, unknown>>(h: Html.H<M>, ch
  * The person confirms a destructive action in a native modal <dialog>. It names exactly what goes.
  * Escape and Cancel send `onCancel`; the confirm button sends `onConfirm`.
  */
-export const ConfirmDialog = <M, C extends View.Input<M, any> = []>(
+export const ConfirmDialog = <M, C extends View.Input<M, unknown> = []>(
 	h: Html.H<M>,
 	options: {
 		/** Whether the dialog shows. The caller keeps it. */
