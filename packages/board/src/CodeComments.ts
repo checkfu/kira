@@ -54,7 +54,7 @@ const FILE_LINE = 0
  *   host takes one batch once.
  * - `Sent`: the host took it.
  */
-export const CommentState = Schema.Union([
+const CommentState = Schema.Union([
 	Schema.TaggedStruct("Draft", {}),
 	Schema.TaggedStruct("Sending", {}),
 	Schema.TaggedStruct("Sent", { at: Schema.Int }),

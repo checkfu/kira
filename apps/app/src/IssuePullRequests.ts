@@ -27,7 +27,7 @@ export const pullStanding = (pull: PullRequest): string =>
 	[pullRequestWords(pull.state), checksWords(pull)].filter((part) => part !== undefined).join(", ")
 
 /** One pull request as a link out to the code host: its number, its title (outside words), how it stands. */
-export const PullRequestRow = <M>(h: Html.H<M>, pull: PullRequest) =>
+const PullRequestRow = <M>(h: Html.H<M>, pull: PullRequest) =>
 	h.a
 		.attrs({
 			href: pull.url,
