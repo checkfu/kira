@@ -752,7 +752,13 @@ export class IssueCopy extends Rpc.make("IssueCopy", {
 
 /** Puts an issue before another in the manual order everyone shares; null `before`: last. */
 export class IssueReorder extends Rpc.make("IssueReorder", {
-	payload: { id: Id, before: Schema.NullOr(Id), key: Key },
+	payload: {
+		id: Id,
+		before: Schema.NullOr(Id),
+		/** An issue: put among its sub-issues, in their own order, instead of among all. */
+		under: Schema.optional(Id),
+		key: Key,
+	},
 	success: Issue,
 	error: Refused,
 }) {}
