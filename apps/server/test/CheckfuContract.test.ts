@@ -458,11 +458,12 @@ const calls = (host: Checkfu) =>
 		catalogEntries: [host.catalogEntries({ query: "mail", page: "p2" })],
 		catalogEntry: [host.catalogEntry("mail")],
 		catalogActions: [host.catalogActions("mail")],
+		workspaceVault: [host.workspaceVault("https://door.test/mcp", "kira_key_1")],
 		testStep: [
 			host.testStep(
 				{ start: "step_1", nodes: { step_1: { type: "agent" } } },
 				"step_1",
-				{ text: "hi" },
+				{ step_1: { output: "hi" } },
 			),
 		],
 		findProjectVault: [host.findProjectVault("project_1")],
