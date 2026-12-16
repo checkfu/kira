@@ -21,7 +21,9 @@ import {
 } from "./ProjectSecretsForm.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { cleared, failed, IDLE, isSaving, SAVING, SaveField, whyOf } from "./Save.ts"
 import { Input, Textarea } from "./ui/uicontext/components/FormControls.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { Sheet } from "./ui/uicontext/components/Sheet.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -197,29 +199,28 @@ export const ProjectRepoAccess = Html.component({
 	model: Schema.Struct({
 		open: Schema.Boolean,
 		token: Schema.Redacted(Schema.String),
-		saving: Schema.Boolean,
-		error: Schema.NullOr(Schema.String),
+		save: SaveField,
 	}),
 	message: RepoMessage,
 	// a token being typed is never written to the browser's history: Back finds the sheet shut
 	restore: false,
 	queries: { access: { query: RepoAccessOf, args: ({ props }) => ({ id: props.id }) } },
 }).make({
-	init: () => ({ open: false, token: NOTHING, saving: false, error: null }),
+	init: () => ({ open: false, token: NOTHING, save: IDLE }),
 	update: ($, message) =>
 		RepoMessage.match(message, {
-			ChangedOpen: ({ open }) => $.evolve({ open, token: NOTHING, saving: false, error: null }),
-			TypedToken: ({ value }) => $.evolve({ token: value, error: null }),
+			ChangedOpen: ({ open }) => $.evolve({ open, token: NOTHING, save: IDLE }),
+			TypedToken: ({ value }) => $.evolve({ token: value, save: cleared }),
 			ClickedSave: () => {
-				if ($.model.saving) {
+				if (isSaving($.model.save)) {
 					return $.model
 				}
 				const made = valueFrom(Redacted.value($.model.token))
 				if (made._tag === "Invalid") {
-					return $.evolve({ error: made.why })
+					return $.evolve({ save: failed(made.why) })
 				}
 				// let go of what was typed as it is sent: only the request holds it now
-				return $.evolve({ saving: true, error: null, token: NOTHING }).run(
+				return $.evolve({ save: SAVING, token: NOTHING }).run(
 					SetRepoAccess.make({ id: $.props.id, value: Redacted.make(made.value) }).pipe(
 						Command.match({
 							onSuccess: () => RepoMessage.Settled({ error: null }),
@@ -229,9 +230,9 @@ export const ProjectRepoAccess = Html.component({
 				)
 			},
 			ClickedRemove: () =>
-				$.model.saving
+				isSaving($.model.save)
 					? $.model
-					: $.evolve({ saving: true, error: null }).run(
+					: $.evolve({ save: SAVING }).run(
 							RemoveRepoAccess.make({ id: $.props.id }).pipe(
 								Command.match({
 									onSuccess: () => RepoMessage.Settled({ error: null }),
@@ -241,13 +242,14 @@ export const ProjectRepoAccess = Html.component({
 						),
 			Settled: ({ error }) =>
 				error === null
-					? $.evolve({ saving: false, open: false, token: NOTHING, error: null })
-					: $.evolve({ saving: false, error }),
+					? $.evolve({ save: IDLE, open: false, token: NOTHING })
+					: $.evolve({ save: failed(error) }),
 		}),
 	view: (h, model) => {
 		const shown = Option.getOrUndefined(AsyncResult.value(h.queries.access))
 		const repo = h.props.repo
-		const locked = h.props.archived || model.saving
+		const locked = h.props.archived || isSaving(model.save)
+		const why = whyOf(model.save)
 		return h.div.children(
 			h.button
 				.attrs({
@@ -311,7 +313,7 @@ export const ProjectRepoAccess = Html.component({
 										RepoMessage.TypedToken({ value: Redacted.make(value) }),
 									),
 							),
-							model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+							why !== null && InlineNotice(h, { tone: "danger", text: why }),
 						),
 					],
 					footer: [
@@ -324,7 +326,9 @@ export const ProjectRepoAccess = Html.component({
 						Button(h, { size: "sm" })
 							.attrs({ "aria-disabled": locked ? "true" : "false" })
 							.on("click", RepoMessage.ClickedSave())
-							.children(model.saving ? "Saving…" : shown?._tag === "Set" ? "Replace it" : "Save"),
+							.children(
+								isSaving(model.save) ? "Saving…" : shown?._tag === "Set" ? "Replace it" : "Save",
+							),
 					],
 				}),
 		)
@@ -349,31 +353,30 @@ export const ProjectSecrets = Html.component({
 		name: Schema.String,
 		value: Schema.Redacted(Schema.String),
 		hosts: Schema.String,
-		saving: Schema.Boolean,
-		error: Schema.NullOr(Schema.String),
+		save: SaveField,
 	}),
 	message: SecretsMessage,
 	// a value being typed is never written to the browser's history: Back finds the sheet shut
 	restore: false,
 	queries: { secrets: { query: SecretsOf, args: ({ props }) => ({ id: props.id }) } },
 }).make({
-	init: () => ({ open: false, name: "", value: NOTHING, hosts: "", saving: false, error: null }),
+	init: () => ({ open: false, name: "", value: NOTHING, hosts: "", save: IDLE }),
 	update: ($, message) =>
 		SecretsMessage.match(message, {
 			ChangedOpen: ({ open }) =>
-				$.evolve({ open, name: "", value: NOTHING, hosts: "", saving: false, error: null }),
-			Typed: ({ field, value }) => $.evolve({ [field]: value, error: null }),
-			TypedValue: ({ value }) => $.evolve({ value, error: null }),
+				$.evolve({ open, name: "", value: NOTHING, hosts: "", save: IDLE }),
+			Typed: ({ field, value }) => $.evolve({ [field]: value, save: cleared }),
+			TypedValue: ({ value }) => $.evolve({ value, save: cleared }),
 			ClickedSave: () => {
-				if ($.model.saving) {
+				if (isSaving($.model.save)) {
 					return $.model
 				}
 				const made = secretFrom({ ...$.model, value: Redacted.value($.model.value) })
 				if (made._tag === "Invalid") {
-					return $.evolve({ error: made.why })
+					return $.evolve({ save: failed(made.why) })
 				}
 				// the value is let go of as it is sent; the name and hosts stay to try again
-				return $.evolve({ saving: true, error: null, value: NOTHING }).run(
+				return $.evolve({ save: SAVING, value: NOTHING }).run(
 					SetSecret.make({
 						id: $.props.id,
 						name: made.name,
@@ -388,9 +391,9 @@ export const ProjectSecrets = Html.component({
 				)
 			},
 			ClickedRemove: ({ name }) =>
-				$.model.saving
+				isSaving($.model.save)
 					? $.model
-					: $.evolve({ saving: true, error: null }).run(
+					: $.evolve({ save: SAVING }).run(
 							RemoveSecret.make({ id: $.props.id, name }).pipe(
 								Command.match({
 									onSuccess: () => SecretsMessage.Settled({ error: null, kept: false }),
@@ -400,14 +403,15 @@ export const ProjectSecrets = Html.component({
 						),
 			Settled: ({ error, kept }) =>
 				error !== null
-					? $.evolve({ saving: false, error })
+					? $.evolve({ save: failed(error) })
 					: kept
-						? $.evolve({ saving: false, name: "", value: NOTHING, hosts: "", error: null })
-						: $.evolve({ saving: false, error: null }),
+						? $.evolve({ save: IDLE, name: "", value: NOTHING, hosts: "" })
+						: $.evolve({ save: IDLE }),
 		}),
 	view: (h, model) => {
 		const listed = Option.getOrUndefined(AsyncResult.value(h.queries.secrets))?.secrets
-		const locked = h.props.archived || model.saving
+		const locked = h.props.archived || isSaving(model.save)
+		const why = whyOf(model.save)
 		const count = listed?.length ?? 0
 		return h.div.children(
 			h.button
@@ -504,14 +508,14 @@ export const ProjectSecrets = Html.component({
 						h.p
 							.attrs(sx(styles.note))
 							.children("No wildcards. A secret with no host cannot be saved."),
-						model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+						why !== null && InlineNotice(h, { tone: "danger", text: why }),
 					),
 				],
 				footer: [
 					Button(h, { size: "sm" })
 						.attrs({ "aria-disabled": locked ? "true" : "false" })
 						.on("click", SecretsMessage.ClickedSave())
-						.children(model.saving ? "Saving…" : "Save secret"),
+						.children(isSaving(model.save) ? "Saving…" : "Save secret"),
 				],
 			}),
 		)
