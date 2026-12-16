@@ -51,6 +51,7 @@ import {
 	ThreadsPage,
 	WhiteboardPage,
 	Yours,
+	BotsLanding,
 	channelProps,
 	docProps,
 	issueProps,
@@ -595,10 +596,8 @@ export const app = createApp({
 					props: { id: route.params.id },
 				})
 			case "Bots":
-				// the landing opens a conversation; until then, the bots a person made
-				return Yours(h, { fallback: arriving(h), key: "bots-yours" })
-			case "BotsYours":
-				return Yours(h, { fallback: arriving(h), key: "bots-yours" })
+				// the landing opens the person's newest conversation, or makes them a bot of their own
+				return BotsLanding(h, { fallback: arriving(h), key: "bots-landing" })
 			case "HostedBot":
 				// asked for a name that can't be a bot's, its reads throw and the page stops
 				return Schema.is(BotId)(route.params.id)
