@@ -5,10 +5,7 @@ import type { HookHearing } from "@kira/board/HostHook"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type { Checkfu } from "./Checkfu.ts"
-import { settleReview } from "./CodeReviewing.ts"
-import type { ReviewHost } from "./CodeReviewing.ts"
 import { look } from "./CodeRuns.ts"
-import { recovering } from "./Recover.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
 import { Board, Host } from "./Services.ts"
 import { keepCosts } from "./SessionCosts.ts"
@@ -25,8 +22,7 @@ export type CodeLooks = Pick<
 	| "message"
 	| "answerPlans"
 	| "turnCosts"
-> &
-	ReviewHost
+>
 
 /** How long between two looks at a run whose agent is at work, or not yet seen to stand any way. */
 export const LOOK_AT_WORK_EVERY = 60_000
@@ -52,10 +48,10 @@ const every = (life: CodeLife, hearing: HookHearing): number =>
 		: LOOK_AT_WORK_EVERY
 
 /**
- * One look at one live session on the host, with what follows it: a review's answer is taken, what
- * waits for its agent goes once it is found at rest, and what a turn cost is kept. "down": the host
- * could not be asked; "moved": the session's row, its findings or its costs changed; "same": it
- * stands as it did. The timer and a signed call from the host both come here.
+ * One look at one live session on the host, with what follows it: what waits for its agent goes
+ * once it is found at rest, and what a turn cost is kept. "down": the host could not be asked;
+ * "moved": the session's row or its costs changed; "same": it stands as it did. The timer and a
+ * signed call from the host both come here.
  */
 export const lookAtSession = (
 	board: TheBoard,
@@ -68,43 +64,31 @@ export const lookAtSession = (
 		return Effect.succeed("same")
 	}
 	const before = session.life._tag
-	// a review's answer is taken before its turn is looked at: taken, it does not rest on it
-	const taken =
-		session.reviews === null || session.life._tag === "Idle"
-			? Effect.succeed(false)
-			: settleReview(board, checkfu, session, run, now).pipe(
-					recovering("code: a review's findings could not be taken yet", false),
-					Effect.annotateLogs({ session: session.id }),
-				)
-	return Effect.zipWith(
-		taken,
-		look(board, checkfu, session, run, now).pipe(
-			// found at rest: what waits for its agent goes, the oldest, once
-			Effect.tap((looked) =>
-				looked._tag === "Stands" && looked.standing === "idle"
-					? sendNext(board, checkfu, session.id, run, now)
-					: Effect.void,
-			),
-			// a turn ended since the last look, or none was ever counted: what it cost is kept
-			Effect.flatMap((looked) =>
-				looked._tag === "Stands" &&
-				looked.standing !== "working" &&
-				(looked.standing !== standingIn(session.life) || board.costs.lastTurn(session.id) === null)
-					? Effect.map(keepCosts(checkfu, board, session.id, run), (counted) => ({
-							looked,
-							counted,
-						}))
-					: Effect.succeed({ looked, counted: false }),
-			),
-			Effect.map(({ looked, counted }) =>
-				looked._tag === "Down"
-					? ("down" as const)
-					: counted || board.code.get(session.id)?.life._tag !== before
-						? ("moved" as const)
-						: ("same" as const),
-			),
+	return look(board, checkfu, session, run, now).pipe(
+		// found at rest: what waits for its agent goes, the oldest, once
+		Effect.tap((looked) =>
+			looked._tag === "Stands" && looked.standing === "idle"
+				? sendNext(board, checkfu, session.id, run, now)
+				: Effect.void,
 		),
-		(found, moved) => (moved === "down" ? moved : found ? ("moved" as const) : moved),
+		// a turn ended since the last look, or none was ever counted: what it cost is kept
+		Effect.flatMap((looked) =>
+			looked._tag === "Stands" &&
+			looked.standing !== "working" &&
+			(looked.standing !== standingIn(session.life) || board.costs.lastTurn(session.id) === null)
+				? Effect.map(keepCosts(checkfu, board, session.id, run), (counted) => ({
+						looked,
+						counted,
+					}))
+				: Effect.succeed({ looked, counted: false }),
+		),
+		Effect.map(({ looked, counted }) =>
+			looked._tag === "Down"
+				? ("down" as const)
+				: counted || board.code.get(session.id)?.life._tag !== before
+					? ("moved" as const)
+					: ("same" as const),
+		),
 	)
 }
 

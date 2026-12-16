@@ -286,16 +286,6 @@ export class CodePullComments extends Rpc.make("CodePullComments", {
 	error: Refused,
 }) {}
 
-/**
- * Asks for a review of a hosted session's changes: a second session, the caller's own, whose agent
- * reads them and leaves its findings as comments. `review` is the new session's id.
- */
-export class CodeReviewAsk extends Rpc.make("CodeReviewAsk", {
-	payload: { session: Id, review: Id, key: Key },
-	success: CodeSession,
-	error: Refused,
-}) {}
-
 /** Writes a comment on lines of a file a hosted session changed. It waits here until it is sent. */
 export class CodeCommentAdd extends Rpc.make("CodeCommentAdd", {
 	payload: { comment: NewCodeComment, key: Key },
@@ -791,7 +781,6 @@ export const WorkCalls = RpcGroup.make(
 	MilestoneEdit,
 	CodeNotes,
 	CodePullComments,
-	CodeReviewAsk,
 	CodeCommentAdd,
 	CodeCommentEdit,
 	CodeViewed,

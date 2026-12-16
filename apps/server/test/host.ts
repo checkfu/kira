@@ -260,7 +260,6 @@ interface StartAsked {
 	readonly branch?: string | undefined
 	readonly project?: string | undefined
 	readonly bare?: true | undefined
-	readonly review?: true | undefined
 	readonly spendLimit?: number | undefined
 	readonly effort?: string | undefined
 }
@@ -271,10 +270,9 @@ export const toldOf = (
 		| {
 				readonly about?: string | undefined
 				readonly text: string
-				readonly given?: string | undefined
 		  }
 		| undefined,
-): string => [start?.about ?? "", start?.text ?? "", start?.given ?? ""].join("\n\n")
+): string => [start?.about ?? "", start?.text ?? ""].join("\n\n")
 
 /** The standings clock over a board and a scripted host, as the workspace makes it from its services. */
 export const standingsClocks = (

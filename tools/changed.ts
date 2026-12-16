@@ -8,7 +8,7 @@
 // CI's: this is meant to be done in two minutes.
 
 import { execFileSync, spawn } from "node:child_process"
-
+import { existsSync } from "node:fs"
 const MOST_RELATED = 60_000
 const lines = (text: string) => text.split("\n").filter((line) => line !== "")
 const git = (...words: ReadonlyArray<string>) =>
@@ -117,6 +117,8 @@ const types = (parts: ReadonlyArray<string>) =>
 		: step(`types of ${parts.join(", ")}`, ["bun", "tools/parts.ts", "types", ...parts])
 
 const vitest = (how: string) => ["node_modules/.bin/vitest", how, "--bail=1", "--maxWorkers=2"]
+/** Whether the part runs vitest at all: a part with none (wire) has no tests to reach with. */
+const tested = (dir: string) => existsSync(`${dir}/node_modules/.bin/vitest`)
 
 const tests = async () => {
 	for (const [part, dir] of PARTS) {
@@ -125,10 +127,10 @@ const tests = async () => {
 			.map((file) => file.slice(dir.length + 1))
 		const changedTests = own.filter(isTest)
 		const sources = own.filter((file) => !isTest(file))
-		if (changedTests.length > 0) {
+		if (changedTests.length > 0 && tested(dir)) {
 			await step(`changed tests of ${part}`, [...vitest("run"), ...changedTests], dir)
 		}
-		if (sources.length > 0) {
+		if (sources.length > 0 && tested(dir)) {
 			await step(
 				`tests that reach them in ${part}`,
 				[...vitest("related"), "--run", "--passWithNoTests", ...sources],

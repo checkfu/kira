@@ -54,9 +54,8 @@ describe("a message too long for the host", () => {
 	it("starts a session with everything in order, and its feed shows only what was asked", () => {
 		const prompt = paragraph.repeat(160)
 		const opening = openingOf({
-			about: "b".repeat(40_000),
+			about: `${"b".repeat(40_000)}\n\n${"g".repeat(80_000)}`,
 			text: prompt,
-			given: "g".repeat(80_000),
 		})
 		assert.isTrue(
 			opening.every(

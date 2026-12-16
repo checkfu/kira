@@ -1,6 +1,5 @@
 import { Effect, Schema } from "effect"
 import { readable } from "./Channels.ts"
-import { CodeReviewed } from "./CodeReviews.ts"
 import type { CodeSession } from "./CodeSessions.ts"
 import { holdsSecret } from "./MachineWords.ts"
 import type { Records, RecordType } from "./Records.ts"
@@ -109,27 +108,8 @@ export const ViewedMark = Schema.String.check(Schema.isMinLength(1), Schema.isMa
 export const CodeNotes = Schema.Struct({
 	comments: Schema.Array(CodeComment),
 	viewed: Schema.Array(ViewedFile),
-	/** the newest reviews of these changes, the newest first */
-	reviews: Schema.Array(CodeReviewed).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type CodeNotes = typeof CodeNotes.Type
-
-/** Who a review's findings are by, in history: SYSTEM_NAMES says it in words. */
-const REVIEWER = "reviewer"
-
-/** What a review found, placed: on a line its reviewer was shown, with that code; or on the file. */
-export interface Found {
-	readonly path: string
-	readonly at:
-		| {
-				readonly _tag: "Line"
-				readonly side: typeof CommentSide.Type
-				readonly line: number
-				readonly quoted: string
-		  }
-		| { readonly _tag: "File" }
-	readonly text: string
-}
 
 const Row = Schema.Struct({
 	id: Id,
@@ -301,7 +281,7 @@ export const makeCodeComments = (
 		)
 	return {
 		/** A session's comments, oldest first, and the files this reader looked at. None where its changes are not theirs to read. */
-		of: (session: string, actor: Actor): Omit<CodeNotes, "reviews"> => {
+		of: (session: string, actor: Actor): CodeNotes => {
 			const found = sessionOf(session)
 			if (found === undefined) {
 				throw refusal("NotFound")
@@ -385,90 +365,6 @@ export const makeCodeComments = (
 					return comment.id
 				}),
 			),
-
-		/**
-		 * Keeps what a review found as comments on the session it is of, once for each `call` of its
-		 * agent, and counts them on the review. One on a file that holds a secret by its name, or past
-		 * what a session holds, is left out. How many were kept.
-		 */
-		found: (review: string, findings: ReadonlyArray<Found>, call: string, at: number) => {
-			const session = sessionOf(review)?.reviews ?? null
-			if (session === null || sessionOf(session) === undefined) {
-				throw refusal("NotFound")
-			}
-			const actor: Actor = {
-				by: REVIEWER,
-				kind: "system",
-				for: null,
-				door: "system",
-				at,
-				outside: true,
-			}
-			const idOf = (place: number) =>
-				`comment_${call.toLowerCase().replaceAll(/[^0-9a-z]/gu, "")}_${place}`
-			records.once(`review:${review}:${call}`, () => {
-				const room = Math.max(0, COMMENTS_A_SESSION - live(session).length)
-				const kept = findings.filter(({ path }) => !holdsSecret(path)).slice(0, room)
-				for (const [place, finding] of kept.entries()) {
-					const id = idOf(place)
-					const text = finding.text.slice(0, COMMENT_MOST).trimEnd()
-					const {
-						side,
-						line,
-						quoted: code,
-					} = finding.at._tag === "Line"
-						? finding.at
-						: { side: "after", line: FILE_LINE, quoted: "" }
-					const { quoted, cut } = quoteKept(code)
-					sql.run(
-						`INSERT INTO code_comments (id, session, path, side, from_line, to_line, quoted, cut, text, by, review, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-						id,
-						session,
-						finding.path,
-						side,
-						line,
-						line,
-						quoted,
-						cut,
-						text,
-						actor.by,
-						review,
-						at,
-						at,
-					)
-					records.created(
-						"code_comment",
-						id,
-						{
-							session,
-							path: finding.path,
-							...(finding.at._tag === "Line" ? { line } : {}),
-							text,
-							review,
-						},
-						actor,
-						// the first carries the call's own key, so the same call again is known by it
-						place === 0 ? `review:${review}:${call}` : `review:${review}:${call}:${place}`,
-					)
-				}
-				sql.run(
-					"UPDATE code_sessions SET review_found = COALESCE(review_found, 0) + ? WHERE id = ?",
-					kept.length,
-					review,
-				)
-				records.beat()
-				return review
-			})
-			const kept = rows(
-				sql,
-				Schema.Struct({ id: Id }),
-				`SELECT id FROM code_comments WHERE review = ? AND id IN (${findings.map(() => "?").join(", ") || "NULL"})`,
-				review,
-				...findings.map((_, place) => idOf(place)),
-			).length
-			return { kept }
-		},
 
 		/** Changes a comment's words, deletes it (archives it), or brings it back. */
 		edit: (

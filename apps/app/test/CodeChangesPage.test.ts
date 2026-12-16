@@ -1,7 +1,6 @@
 import { OLDER_HOST } from "@kira/board/MachineWords"
 import { CodeHostOlder } from "@kira/wire/CodeApi"
 import { person } from "@kira/board/Values"
-import type { ReviewOffer } from "@kira/board/CodeReviews"
 import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
 import { Clock, Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -11,8 +10,8 @@ import { assert, describe, it } from "vitest"
 import { byViewed, markersOf, stillThere } from "../src/CodeComments.ts"
 import type { CodeComment } from "@kira/board/CodeComments"
 import { CodeChangesPage, fileByKey, fileShown, pathParts } from "../src/CodeChangesPage.ts"
+import { HostWork, SendComments, SessionPatch } from "../src/CodeRun.ts"
 import { layoutNamed } from "../src/CodeDiffLayout.ts"
-import { HostReview, HostWork, SendComments, SessionPatch } from "../src/CodeRun.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -59,15 +58,11 @@ const page = (
 	patchOf: (path: string) => Effect.Effect<FilePatch, string>,
 	owner = ADA,
 	/** where the session is, and whether its agent is heard to take what it is sent */
-	{
-		on = "host",
-		answers = true,
-		offer = { _tag: "Offered" },
-	}: { on?: "host" | "machine"; answers?: boolean; offer?: ReviewOffer } = {},
+	{ on = "host", answers = true }: { on?: "host" | "machine"; answers?: boolean } = {},
 ) => {
 	const asked: Array<string> = []
 	const sent: Array<ReadonlyArray<string>> = []
-	const { layer, board } = world(
+	const { layer, board, sql } = world(
 		(board) => {
 			board.people.invite(ADA, person(BEA, 1))
 			board.people.join(ADA, "Ada", person(ADA, 1))
@@ -125,7 +120,6 @@ const page = (
 			),
 		),
 		HostWork.toLayer(Effect.succeed(() => Effect.succeed(work))),
-		HostReview.toLayer(Effect.succeed(() => Effect.succeed(offer))),
 		SessionPatch.toLayer(
 			Effect.succeed(({ path }: { readonly path: string }) =>
 				Effect.suspend(() => {
@@ -135,7 +129,7 @@ const page = (
 			),
 		),
 	)
-	return { asked, board, layers, sent }
+	return { asked, board, sql, layers, sent }
 }
 
 const shownText = (path: string): Effect.Effect<FilePatch> =>
@@ -280,47 +274,30 @@ describe("what is said of a session's changes", () => {
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
 	})
 
-	it("asks for a review, one at a time, and says it is going", async () => {
-		const { board, layers } = page(MARKED, () => Effect.succeed(THREE))
-		const review = HtmlLocator.role("button", { name: "Review" })
-		await Effect.gen(function* () {
-			const play = yield* HtmlPlay.make(Stage, {})
-			// whoever reads the changes may ask: the review is theirs
-			yield* play.click(review)
-			assert.deepStrictEqual(
-				board.codeReviews.of("code_one").map(({ owner, stands }) => [owner, stands._tag]),
-				[[BEA, "Working"]],
+	it("shows what an older session's review found on its lines: each is sent to the agent, or dismissed", async () => {
+		const { board, layers, sent, sql } = page(MARKED, () => Effect.succeed(THREE), BEA)
+		// a finding a review left, from when Kira asked an agent to review changes
+		const finding = (id: string, line: number, quoted: string, text: string) =>
+			sql.run(
+				`INSERT INTO code_comments (id, session, path, side, from_line, to_line, quoted, cut, text, by, review, created_at, updated_at)
+				VALUES (?, 'code_one', 'src/login.ts', 'after', ?, ?, ?, 0, ?, 'reviewer', 'code_review_r', 6, 6)`,
+				id,
+				line,
+				line,
+				quoted,
+				text,
 			)
-			yield* play.expect(review).toBeDisabled()
-			yield* play.expect(HtmlLocator.role("status", { name: "" })).toHaveText(/A review is going/u)
-		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
-	})
-
-	it("shows what a review found on its lines: each is sent to the agent, or dismissed", async () => {
-		const { board, layers, sent } = page(MARKED, () => Effect.succeed(THREE), BEA)
-		board.codeReviews.ask("code_one", "code_review", person(BEA, 5), "r1")
-		const found = { path: "src/login.ts" }
-		const at = (line: number, quoted: string) =>
-			({ _tag: "Line", side: "after", line, quoted }) as const
-		board.codeComments.found(
-			"code_review",
-			[
-				{ ...found, at: at(2, "2"), text: "Two is never used" },
-				{ ...found, at: at(4, "four"), text: "Say what four is" },
-			],
-			"sevt_1",
-			6,
-		)
+		finding("comment_one", 2, "2", "Two is never used")
+		finding("comment_two", 4, "four", "Say what four is")
 		const kept = () => board.codeComments.of("code_one", person(BEA, 9)).comments
-		const [first, second] = kept()
+		const [first] = kept()
 		const button = (name: string) => HtmlLocator.role("button", { name })
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* play.expect(button("Review")).toBeDisabled(false)
 			yield* play.click(button("1 comment on line 2"))
 			const here = HtmlLocator.role("list", { name: "Comments on line 2" })
 			yield* play.expect(here).toHaveText(/Reviewer/u)
-			// an agent's words are in a quote
+			// a review's words are in a quote
 			yield* play
 				.expect(Locator.inside(here, Locator.tag("blockquote")))
 				.toHaveText("Two is never used")
@@ -334,58 +311,20 @@ describe("what is said of a session's changes", () => {
 				kept().map(({ id }) => id),
 				first === undefined ? [] : [first.id],
 			)
-			assert.deepStrictEqual(
-				board.history("code_comment", second?.id ?? "").map(({ field, by }) => [field, by]),
-				[
-					["created", "reviewer"],
-					["archived", BEA],
-				],
-			)
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
 	})
 
-	it("keeps a finding on no shown line with its file, and names what the review left out", async () => {
-		const { board, layers } = page(MARKED, () => Effect.succeed(THREE), BEA)
-		board.codeReviews.ask("code_one", "code_review", person(BEA, 5), "r1")
-		board.codeReviews.give("code_review", {
-			from: { _tag: "Session", run: "turn_1" },
-			unseen: { files: [{ path: "src/big.ts", why: "no_room" }], more: 2 },
-		})
-		board.codeComments.found(
-			"code_review",
-			[{ path: "src/login.ts", at: { _tag: "File" }, text: "Line 40: No newline" }],
-			"sevt_1",
-			6,
+	it("keeps an older session's finding on no shown line with its file", async () => {
+		const { board, layers, sql } = page(MARKED, () => Effect.succeed(THREE), BEA)
+		sql.run(
+			`INSERT INTO code_comments (id, session, path, side, from_line, to_line, quoted, cut, text, by, review, created_at, updated_at)
+			VALUES ('comment_file', 'code_one', 'src/login.ts', 'after', 0, 0, '', 0, 'Line 40: No newline', 'reviewer', 'code_review_r', 6, 6)`,
 		)
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
 			yield* play
 				.expect(HtmlLocator.role("region", { name: "Comments on the whole file" }))
 				.toHaveText(/login\.ts, the whole file.*Line 40: No newline/u)
-			yield* play
-				.expect(Locator.text("The last review did not look at", { exact: false }))
-				.toHaveText(/src\/big\.ts \(past what one review reads\), 2 more/u)
-		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
-	})
-
-	it("says why there is no review where its changes cannot be read", async () => {
-		const why = "A review needs a pull request here."
-		const { layers } = page(MARKED, () => Effect.succeed(THREE), BEA, {
-			offer: { _tag: "Unreadable", why },
-		})
-		await Effect.gen(function* () {
-			const play = yield* HtmlPlay.make(Stage, {})
-			yield* play.expect(Locator.text(why)).toExist()
-			yield* play.expect(HtmlLocator.role("button", { name: "Review" })).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
-	})
-
-	it("offers no review of a session on a machine: its files are its person's alone to read", async () => {
-		const { layers } = page(MARKED, () => Effect.succeed(THREE), BEA, { on: "machine" })
-		await Effect.gen(function* () {
-			const play = yield* HtmlPlay.make(Stage, {})
-			yield* play.expect(lineButton(2)).toExist()
-			yield* play.expect(HtmlLocator.role("button", { name: "Review" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
 	})
 
