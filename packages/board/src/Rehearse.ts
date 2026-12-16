@@ -468,7 +468,7 @@ const readsOf = (
 			(id) => `code_sessions ${id}`,
 			(id) => api.CodeGet({ id }, who),
 		),
-		CodeReviews: [one("", api.CodeReviews(undefined, who))],
+		SessionPulls: [one("", api.SessionPulls(undefined, who))],
 		CodeNotes: each(
 			held.sessions,
 			(id) => `code_sessions ${id}`,

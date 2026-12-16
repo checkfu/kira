@@ -842,7 +842,6 @@ export const makeDoor = (board: Board, hosted = false) => {
 		get: (
 			given: {
 				readonly mentions?: boolean | undefined
-				readonly reviews?: boolean | undefined
 				readonly library?: boolean | undefined
 				/** An issue's key; `issue` is the same word the commands use for it. */
 				readonly issue?: string | undefined
@@ -870,7 +869,6 @@ export const makeDoor = (board: Board, hosted = false) => {
 			return handing(
 				call,
 				(given_.mentions === true ? "messages that name it" : undefined) ??
-					(given_.reviews === true ? "the pull requests waiting on a review" : undefined) ??
 					(given_.library === true ? "the whiteboard library" : undefined) ??
 					given_.key?.toUpperCase() ??
 					given_.project ??

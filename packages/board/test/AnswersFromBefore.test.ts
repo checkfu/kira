@@ -4,9 +4,9 @@ import {
 	AutomationGet,
 	BotListed,
 	CodeGet,
-	CodeReviews,
 	IssueGet,
 	PauseShown,
+	SessionPulls,
 	Undone,
 } from "../src/Api.ts"
 import { Channel, ChannelListed } from "../src/Channels.ts"
@@ -130,16 +130,16 @@ describe("an answer from the version before", () => {
 		assert.deepStrictEqual(read({}), { waitsForSlot: false })
 	})
 
+	it("reads the pulls of sessions without the count of pull requests seen", () => {
+		const { seen } = SessionPulls.successSchema.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ seen }))
+		assert.deepStrictEqual(read({}), { seen: 0 })
+	})
+
 	it("reads a pull request from before its checks", () => {
 		const { checks } = PullRequest.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ checks }))
 		assert.deepStrictEqual(read({}), { checks: null })
-	})
-
-	it("reads reviews without the count of pull requests seen", () => {
-		const { seen } = CodeReviews.successSchema.fields
-		const read = Schema.decodeUnknownSync(Schema.Struct({ seen }))
-		assert.deepStrictEqual(read({}), { seen: 0 })
 	})
 
 	it("reads a notice without the message behind it", () => {

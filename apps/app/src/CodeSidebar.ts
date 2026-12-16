@@ -9,7 +9,7 @@ import { codeSessionsOf } from "./Code.ts"
 import { DISPLAY, groupOf, pullsBySession, rowOf, standingOf } from "./CodeRows.ts"
 import type { StatusGroup } from "./CodeRows.ts"
 import {
-	CodeReviews,
+	SessionPulls,
 	EditCode,
 	failureText,
 	GetMe,
@@ -19,14 +19,7 @@ import {
 	Projects,
 	TeamCodeSessions,
 } from "./Kira.ts"
-import {
-	AppRoute,
-	codeHref,
-	codeMachinesHref,
-	codeReviewsHref,
-	deploysHref,
-	errorsHref,
-} from "./routes.ts"
+import { AppRoute, codeHref, codeMachinesHref, deploysHref, errorsHref } from "./routes.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import {
 	Shelf,
@@ -102,8 +95,6 @@ export const CodeSidebar = Html.component({
 		current: Schema.NullOr(Schema.String),
 		home: Schema.Boolean,
 		machines: Schema.Boolean,
-		/** on Reviews */
-		reviews: Schema.optional(Schema.Boolean),
 		/** on the errors, or one of them */
 		errors: Schema.optional(Schema.Boolean),
 		/** on the deploys */
@@ -132,8 +123,8 @@ export const CodeSidebar = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		// the names of the machines sessions run on, for their rows
 		machines: { query: Machines, args: () => ({}) },
-		// the open pull requests, for the rows of the sessions whose branches they are from
-		reviews: { query: CodeReviews, args: () => ({}) },
+		// the open pull requests from sessions' branches, for their rows
+		pulls: { query: SessionPulls, args: () => ({}) },
 	},
 }).make({
 	init: () => ({
@@ -223,7 +214,7 @@ export const CodeSidebar = Html.component({
 		const now = nowOf(h)
 		const pulls = pullsBySession(
 			Option.getOrElse(
-				Option.map(AsyncResult.value(h.queries.reviews), (answer) => answer.open),
+				Option.map(AsyncResult.value(h.queries.pulls), (answer) => answer.pulls),
 				() => [],
 			),
 		)
@@ -346,12 +337,6 @@ export const CodeSidebar = Html.component({
 				current: h.props.home,
 				icon: "plus",
 				label: "New session",
-			}),
-			sidebarLink(h, {
-				href: codeReviewsHref(),
-				current: h.props.reviews === true,
-				icon: "branch",
-				label: "Reviews",
 			}),
 			sidebarLink(h, {
 				href: codeMachinesHref(),

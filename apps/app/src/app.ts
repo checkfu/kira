@@ -32,7 +32,6 @@ import {
 	CodeFromMessage,
 	CodeHome,
 	CodeMachinesPage,
-	CodeReviewsPage,
 	CodeSessionPage,
 	DashboardPage,
 	DashboardsPage,
@@ -290,7 +289,6 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	CodeSession: "code",
 	CodeChanges: "code",
 	CodeMachines: "code",
-	CodeReviews: "code",
 	Errors: "code",
 	Deploys: "code",
 	Dashboards: "home",
@@ -580,8 +578,6 @@ export const app = createApp({
 				})
 			case "CodeMachines":
 				return CodeMachinesPage(h, { fallback: arriving(h), key: "code-machines", props: {} })
-			case "CodeReviews":
-				return CodeReviewsPage(h, { fallback: arriving(h), key: "code-reviews", props: {} })
 			case "CodeChanges":
 				return CodeChangesPage(h, {
 					fallback: arriving(h),
@@ -706,7 +702,6 @@ export const app = createApp({
 									route._tag === "CodeFromIssue" ||
 									route._tag === "CodeAfter",
 								machines: route._tag === "CodeMachines",
-								reviews: route._tag === "CodeReviews",
 								errors: route._tag === "Errors" || route._tag === "Error",
 								deploys: route._tag === "Deploys",
 							},

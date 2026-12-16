@@ -13,7 +13,7 @@ import { CodeModels } from "./CodeRun.ts"
 import { StartAfter, startDrawn, StartFrom, StartIssue, StartSession } from "./CodeStart.ts"
 import {
 	CodeGet,
-	CodeReviews,
+	SessionPulls,
 	CodeSessions,
 	GetMe,
 	GetMessage,
@@ -115,7 +115,7 @@ export const CodeHome = Html.component({
 		sessions: { query: CodeSessions, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
-		reviews: { query: CodeReviews, args: () => ({}) },
+		pulls: { query: SessionPulls, args: () => ({}) },
 		// a machine of the person's own is somewhere to run a session, host or no host
 		machines: { query: Machines, args: () => ({}) },
 	},
@@ -143,7 +143,7 @@ export const CodeHome = Html.component({
 		)
 		const pulls = pullsBySession(
 			Option.getOrElse(
-				Option.map(AsyncResult.value(h.queries.reviews), (answer) => answer.open),
+				Option.map(AsyncResult.value(h.queries.pulls), (answer) => answer.pulls),
 				() => [],
 			),
 		)
@@ -192,7 +192,7 @@ export const CodeHome = Html.component({
 								repoProject,
 								prefix: prefixShown(h.queries.me),
 								github: Option.exists(
-									AsyncResult.value(h.queries.reviews),
+									AsyncResult.value(h.queries.pulls),
 									(answer) => answer.seen > 0,
 								),
 								picked: model.project,

@@ -1,5 +1,6 @@
 import { branchOf, isAsleep, isGoing, isOver } from "@kira/board/CodeSessions"
 import { repoName } from "@kira/board/Projects"
+import type { SessionPull } from "@kira/board/PullRequests"
 import type { CodeLife, CodeSessionListed, CodeStanding, EndedWhy } from "@kira/board/CodeSessions"
 import { ageOf, harnessLabel, modelLabel } from "./Code.ts"
 import type { Turn } from "./CodeRun.ts"
@@ -431,20 +432,20 @@ export const asking = (
 
 /**
  * The open pull request from each session's branch, by session: the newest when a branch has
- * more than one. `open` is what Reviews lists, newest first.
+ * more than one. `pulls` is what SessionPulls answers, newest first.
  */
 export const pullsBySession = (
-	open: ReadonlyArray<{
-		readonly pullRequest: OpenPull & { readonly session: string | null }
-	}>,
+	pulls: ReadonlyArray<SessionPull>,
 ): ReadonlyMap<string, OpenPull> => {
-	const pulls = new Map<string, OpenPull>()
-	for (const { pullRequest } of open) {
-		if (pullRequest.session !== null && !pulls.has(pullRequest.session)) {
-			pulls.set(pullRequest.session, pullRequest)
+	const bySession = new Map<string, OpenPull>()
+	for (const pull of pulls) {
+		if (!bySession.has(pull.session)) {
+			bySession.set(pull.session, {
+				checks: pull.checks === null ? null : { state: pull.checks },
+			})
 		}
 	}
-	return pulls
+	return bySession
 }
 
 /** The machines a row may name: each one's id and name, as the Machines read lists them. */

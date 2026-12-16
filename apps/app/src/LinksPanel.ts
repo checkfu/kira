@@ -163,7 +163,9 @@ export const LinksPanel = <M>(
 			sideOffset: 4,
 		},
 		onEmit: only({
-			RequestedClose: () => messages.closed,
+			// a pick closes the menu itself, when it ends the picking: the way picked from the menu of ways
+			// goes on to a search of issues, which a close from the press would shut before it showed
+			RequestedClose: ({ reason }) => (reason === "item-press" ? undefined : messages.closed),
 			// in the menu of ways a digit picks the way it is drawn beside; among issues it is searched for
 			RequestedQuery: ({ query: typed }) => {
 				const way = choosing ? digitPick(items, ":none", state?.query ?? "", typed) : undefined

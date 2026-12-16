@@ -288,6 +288,50 @@ describe("a new member on a parent and its sub-issue", () => {
 			made.issues.file({ id: "issue_b", title: "Mend the logout" }, person(ADA, 4), "k2")
 		})
 
+	it("blocks another issue from the ⋯ menu: the way opens a search, and the issue found is linked", async () => {
+		const { board, layer } = two()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.expect(Locator.text("Fix the login")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Add relation…" }))
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Blocks…" }))
+			yield* TestHost.settle
+			// the way picked leaves the menu open on a search of issues
+			yield* page.expect(HtmlLocator.label("Find an issue…")).toExist()
+			yield* page.type(HtmlLocator.label("Find an issue…"), "logout")
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("menuitem", { name: /Mend the logout/u }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(
+				board.links
+					.of("issue", "issue_a")
+					.map((link) => [link.kind, link.direction, link.other.id, link.on]),
+				[["blocks", "out", "issue_b", true]],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("marks a duplicate from the page's properties, naming the issue it duplicates", async () => {
+		const { board, layer } = two()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.expect(Locator.text("Fix the login")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add a property" }))
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("menuitem", { name: /Duplicate of/u }))
+			yield* TestHost.settle
+			yield* page.type(HtmlLocator.label("Find an issue…"), "logout")
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("menuitem", { name: /Mend the logout/u }))
+			yield* TestHost.settle
+			const issue = board.issues.get("issue_a")
+			assert.deepStrictEqual([issue?.status, issue?.original], ["duplicate", "issue_b"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("shows a sub-issue under its parent, and its parent on its own page", async () => {
 		const { board, layer } = two()
 		board.issues.file(

@@ -19,11 +19,11 @@ import { Slider } from "../ui/uicontext/components/Slider.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { lookOf, withLook } from "./Drawing.ts"
 import { leaveOnEscape } from "./LeaveField.ts"
-import { ALIGNMENTS, SPREADS } from "./Align.ts"
+import { ALIGNMENTS, SPREADS, TIDY } from "./Align.ts"
 import { ORIENTATIONS } from "./Orient.ts"
 import type { Orientation } from "./Orient.ts"
 import { FRAME_PRESETS, heightProp, presetNamed, presetOf, sizeWords } from "./FramePresets.ts"
-import { ALIGN_PATHS, InspectorIcon, KEEP_PATH, ORIENT_PATHS } from "./InspectorIcons.ts"
+import { ALIGN_PATHS, InspectorIcon, KEEP_PATH, ORIENT_PATHS, TIDY_PATH } from "./InspectorIcons.ts"
 import { KEEP_PROPORTIONS } from "./Ratio.ts"
 import type { Alignment, Spread } from "./Align.ts"
 import { Blend, Filters, Shadows } from "./InspectorEffects.ts"
@@ -280,7 +280,7 @@ interface InspectorTo<M> {
 	/** a click on the layer, when presented, shows this frame; "" none */
 	readonly linked: (frame: string) => M
 	/** the picked layers line up on the outermost of them */
-	readonly aligned: (how: Alignment | Spread) => M
+	readonly aligned: (how: Alignment | Spread | typeof TIDY) => M
 	/** a drawing's stroke width set: the drawing grows to hold it */
 	readonly stroked: (width: string) => M
 	/** a shader's settings, shown while something is dragged (live), or kept */
@@ -946,7 +946,7 @@ export const Inspector = <M, R>(
 				"Layout",
 				false,
 				// layers picked together line up: those placed by offsets move; three or more spread out
-				// evenly between the outermost
+				// evenly between the outermost, and any set into rows at one gap by tidying up
 				options.picked > 1 &&
 					!locked &&
 					h.div
@@ -970,6 +970,11 @@ export const Inspector = <M, R>(
 										.on("click", to.aligned(how))
 										.children(InspectorIcon(h, ALIGN_PATHS[how])),
 								),
+							Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+								.key(TIDY)
+								.attrs({ "aria-label": "Tidy up", title: "Tidy up" })
+								.on("click", to.aligned(TIDY))
+								.children(InspectorIcon(h, TIDY_PATH)),
 						),
 				// a frame that stands on the page is a screen: the common ones by name
 				layer.kind === "frame" &&

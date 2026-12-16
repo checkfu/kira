@@ -32,11 +32,11 @@ export class CodeListed extends UiRpc.QueryService<CodeListed>()("kira/CodeListe
 	staleTime: "1 minute",
 }) {}
 
-/** The open pull requests waiting on a person, newest first. */
-export class CodeReviews extends UiRpc.QueryService<CodeReviews>()("kira/CodeReviews", {
+/** The open pull requests from sessions' branches, newest first: their number and how their checks stand. */
+export class SessionPulls extends UiRpc.QueryService<SessionPulls>()("kira/SessionPulls", {
 	group: Api,
 	client: KiraClient,
-	tag: "CodeReviews",
+	tag: "SessionPulls",
 	staleTime: "1 minute",
 }) {}
 
@@ -121,7 +121,7 @@ export const CodeData = together(
 	refreshed(CodeSessions),
 	refreshed(TeamCodeSessions),
 	refreshed(CodeListed),
-	refreshed(CodeReviews),
+	refreshed(SessionPulls),
 	// the rest: commands
 	held(EditCode),
 )
