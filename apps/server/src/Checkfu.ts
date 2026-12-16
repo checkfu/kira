@@ -48,6 +48,7 @@ import type { AgentConnection } from "./AgentConnections.ts"
 import { NOTHING, unpriced } from "./AutomationSpend.ts"
 import type { SessionSpend } from "./AutomationSpend.ts"
 import type { TurnCost } from "@kira/board/Costs"
+import { pinCheck, pinWords } from "./AgentsPin.ts"
 import { CURRENT_HOST, lacksOf, OpenApi, releaseOf, takesBudgets } from "./HostCan.ts"
 import type { HostRelease } from "./HostCan.ts"
 import { MESSAGE_MOST, messagesOf, openingOf } from "./HostMessages.ts"
@@ -1204,10 +1205,15 @@ export const makeCheckfu = (
 						{ why: read.failure.message },
 					)
 				} else {
+					const revision = yield* releaseName
 					yield* Effect.logInfo("host: what its release can do", {
-						release: yield* releaseName,
+						release: revision,
 						...release.known?.can,
 					})
+					const unpinned = pinWords(pinCheck(revision))
+					if (unpinned !== undefined) {
+						yield* Effect.logWarning(`host: ${unpinned}`)
+					}
 				}
 				return release.known
 			}),
