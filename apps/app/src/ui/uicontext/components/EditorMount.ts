@@ -90,6 +90,7 @@ import {
 	wordsOf,
 } from "./Blocks.ts"
 import type { Edit, Mark, MentionRef, Heading, Inline } from "./Blocks.ts"
+import { formatsOf, putOnClipboard } from "./BlocksClipboard.ts"
 import { inlineKey } from "./Direction.ts"
 import { EditorChangeToken, EditorSync, Trigger } from "./Editor.core.ts"
 import {
@@ -4089,10 +4090,26 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 		if (mod && (key.toLowerCase() === "c" || key.toLowerCase() === "x")) {
 			const part = chosenBlocks(doc, chosen)
-			void navigator.clipboard?.writeText(toMarkdown(part)).catch(() => undefined)
-			if (key.toLowerCase() === "x") {
-				clearBlocks()
-				rearrange(deleteBlocks(doc, chosen), "cut")
+			const cut = key.toLowerCase() === "x"
+			const formats = formatsOf(part)
+			// the three forms a copy of words has, so they paste into another doc as they were; a cut
+			// takes them out only once the clipboard has them
+			if (putOnClipboard(document, formats, BLOCKS_MIME)) {
+				if (cut) {
+					clearBlocks()
+					rearrange(deleteBlocks(doc, chosen), "cut")
+				}
+			} else {
+				const written = navigator.clipboard?.writeText(formats.plain)
+				if (cut && written !== undefined) {
+					void written.then(
+						() => {
+							clearBlocks()
+							rearrange(deleteBlocks(doc, chosen), "cut")
+						},
+						() => undefined,
+					)
+				}
 			}
 			return stop()
 		}
