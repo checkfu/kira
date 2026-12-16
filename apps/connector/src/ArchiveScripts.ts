@@ -2,9 +2,12 @@ import type { ScriptEnd } from "@kira/wire/MachineApi"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
-import { spawn } from "node:child_process"
-import { mkdir, writeFile } from "node:fs/promises"
-import { dirname } from "node:path"
+import * as FileSystem from "effect/FileSystem"
+import * as Path from "effect/Path"
+import type { PlatformError } from "effect/PlatformError"
+import { ChildProcess } from "effect/process"
+import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
+import * as Stream from "effect/Stream"
 
 // A project's archive script: shell commands run in an archived session's worktree before it is saved
 // and removed, to stop what its setup started, say. It comes from Kira, where anyone in the workspace
@@ -25,40 +28,46 @@ export interface ScriptRun {
 	readonly output: string
 }
 
+/** What a stream says, as text, so a letter cut between two reads is still one letter. */
+const hear = (stream: Stream.Stream<Uint8Array, PlatformError>, wrote: (text: string) => void) =>
+	Stream.runForEach(Stream.decodeText(stream), (more) => Effect.sync(() => wrote(more)))
+
 /**
  * Runs it to its end. Whatever it started and left running is stopped with it: nothing may write in a
- * worktree that is being saved.
+ * worktree that is being saved. The spawner starts it as the leader of a group of its own, and stops
+ * the whole group when this ends or is interrupted.
  */
 const ended = ({ script, cwd, env }: ScriptRun, wrote: (text: string) => void) =>
-	Effect.callback<ScriptEnd>((resume) => {
-		const child = spawn("/bin/sh", ["-c", script], {
-			cwd,
-			env: { ...process.env, ...env },
-			stdio: ["ignore", "pipe", "pipe"],
-			// a group of its own, so all of it can be stopped at once
-			detached: true,
-		})
-		const stop = () => {
-			if (child.pid !== undefined) {
-				try {
-					process.kill(-child.pid, "SIGKILL")
-				} catch {
-					// all of it is over already
-				}
-			}
-		}
-		// as text, so a letter cut between two reads is still one letter
-		child.stdout.setEncoding("utf8").on("data", wrote)
-		child.stderr.setEncoding("utf8").on("data", wrote)
-		child.on("error", () => resume(Effect.succeed("failed")))
-		// what it left running is stopped, which closes its output: then all it wrote was heard
-		child.on("exit", stop)
-		child.on("close", (code) => resume(Effect.succeed(code === 0 ? "ran" : "failed")))
-		return Effect.sync(stop)
-	})
+	Effect.scoped(
+		Effect.gen(function* () {
+			const spawner = yield* ChildProcessSpawner
+			const child = yield* spawner.spawn(
+				ChildProcess.make("/bin/sh", ["-c", script], {
+					cwd,
+					env,
+					extendEnv: true,
+					stdin: "ignore",
+					killSignal: "SIGKILL",
+				}),
+			)
+			const heard = yield* Effect.forkScoped(
+				Effect.all([hear(child.stdout, wrote), hear(child.stderr, wrote)], { concurrency: 2 }),
+			)
+			const code = yield* child.exitCode
+			// what it left running is stopped, which closes its output: then all it wrote was heard
+			yield* Effect.ignore(child.kill({ killSignal: "SIGKILL" }))
+			yield* Fiber.join(heard)
+			return Number(code) === 0 ? ("ran" as const) : ("failed" as const)
+		}),
+	).pipe(Effect.orElseSucceed((): ScriptEnd => "failed"))
 
-const runOf = (run: ScriptRun, takes: Duration.Input): Effect.Effect<ScriptEnd> =>
+const runOf = (
+	run: ScriptRun,
+	takes: Duration.Input,
+): Effect.Effect<ScriptEnd, never, ChildProcessSpawner | FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
+		const files = yield* FileSystem.FileSystem
+		const path = yield* Path.Path
 		let text = ""
 		const end = yield* ended(run, (more) => {
 			text = (text + more).slice(-OUTPUT_KEPT)
@@ -69,12 +78,9 @@ const runOf = (run: ScriptRun, takes: Duration.Input): Effect.Effect<ScriptEnd> 
 			}),
 		)
 		yield* Effect.ignore(
-			Effect.tryPromise({
-				try: async () => {
-					await mkdir(dirname(run.output), { recursive: true, mode: 0o700 })
-					await writeFile(run.output, text, { mode: 0o600 })
-				},
-				catch: () => "unwritten" as const,
+			Effect.gen(function* () {
+				yield* files.makeDirectory(path.dirname(run.output), { recursive: true, mode: 0o700 })
+				yield* files.writeFileString(run.output, text, { mode: 0o600 })
 			}),
 		)
 		return end
@@ -89,14 +95,17 @@ export const makeArchiveScripts = (
 	allows: (project: string, script: string) => Effect.Effect<boolean>,
 	takes: Duration.Input = SCRIPT_TAKES,
 ) =>
-	Effect.map(Effect.scope, (scope) => {
+	Effect.gen(function* () {
+		const scope = yield* Effect.scope
+		// what a run needs is taken from where this is made, so what the bridge holds asks for nothing
+		const context = yield* Effect.context<ChildProcessSpawner | FileSystem.FileSystem | Path.Path>()
 		const going = new Map<string, Fiber.Fiber<ScriptEnd>>()
 		return {
 			allows,
 			/** Starts one. It is asked about with `came` until it is over. */
 			start: (session: string, run: ScriptRun) =>
 				Effect.map(
-					Effect.forkIn(runOf(run, takes), scope),
+					Effect.forkIn(Effect.provideContext(runOf(run, takes), context), scope),
 					(fiber) => void going.set(session, fiber),
 				),
 			/** How one ended, said once; "going" while it runs; nothing for a session with none. */
