@@ -22,6 +22,7 @@ export type DesignAction =
 	| "copyReact"
 	| "copyTailwind"
 	| "copyPng"
+	| "copyLink"
 	| "toExport"
 	| "toggleHidden"
 	| "toggleLocked"
@@ -423,6 +424,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		label: "Copy the selected layer as a PNG",
 		action: "copyPng",
 		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "KeyC",
+	},
+	{
+		keys: "mod+l",
+		label: "Copy a link to the selected layer, or to the page with none",
+		action: "copyLink",
+		matches: (pressed) => held(true, false, false)(pressed) && pressed.code === "KeyL",
 	},
 	{
 		keys: "mod+shift+e",

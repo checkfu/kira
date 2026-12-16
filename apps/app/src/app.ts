@@ -430,7 +430,11 @@ export const app = createApp({
 				return DesignPage(h, {
 					fallback: arriving(h),
 					key: AppRoute.printPath(route),
-					props: { id: route.params.id },
+					props: {
+						id: route.params.id,
+						page: route.search.page ?? null,
+						layer: route.search.layer ?? null,
+					},
 				})
 			case "Whiteboards":
 				return DocsPage(h, {
