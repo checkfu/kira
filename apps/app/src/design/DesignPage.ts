@@ -493,7 +493,7 @@ const DesignPageMade = DesignPageSpec.make({
 			onShow === undefined
 				? undefined
 				: mixedAcross(
-						shownAs(onShow, typedIn(model.mode, layers)),
+						shownAs(onShow, typedIn(model.mode, drawnAll)),
 						drawnAll.filter((each) => also.has(each.id) && each.id !== onShow.id),
 					)
 		const pickedId = locked ? null : model.selected

@@ -8,6 +8,7 @@ import {
 	keptPart,
 	textsOf,
 	worded,
+	wordedAt,
 } from "../src/design/Components.ts"
 import type { Layer } from "../src/design/StageTypes.ts"
 
@@ -217,5 +218,49 @@ describe("components on the design page", () => {
 				["d-2", { parent: "d-1" }, "→"],
 			],
 		)
+	})
+})
+
+describe("words at any depth of an instance", () => {
+	const caption = LAYERS[3]!
+	it("are a change at the drawn path, runs included", () => {
+		assert.deepStrictEqual(wordedAt(LAYERS, `use~icon${"~"}caption`, "Say", undefined), [
+			{
+				_tag: "SetPartLayer",
+				layer: "use",
+				part: `icon~caption`,
+				slot: "content",
+				value: "Say",
+			},
+		])
+	})
+	it("leaves words the instance held the old way in the same edit", () => {
+		const use = { ...LAYERS[4]!, content: '{"caption":"Old"}' }
+		const changes = wordedAt([...LAYERS.slice(0, 4), use], `use~icon~caption`, "Say")
+		assert.deepStrictEqual(changes, [
+			{
+				_tag: "SetPartLayer",
+				layer: "use",
+				part: "icon~caption",
+				slot: "content",
+				value: "Say",
+			},
+			{ _tag: "SetLayer", layer: "use", slot: "content", value: "" },
+		])
+	})
+	it("takes the change back for none, at any depth", () => {
+		const use = {
+			...LAYERS[4]!,
+			parts: { "icon~caption": { content: "Say" } },
+		}
+		assert.deepStrictEqual(wordedAt([use], "use~icon~caption", "  "), [
+			{
+				_tag: "SetPartLayer",
+				layer: "use",
+				part: "icon~caption",
+				slot: "content",
+				value: null,
+			},
+		])
 	})
 })
