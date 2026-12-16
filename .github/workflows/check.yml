@@ -1,21 +1,24 @@
 name: check
 
-# Pull requests are merged at once and checked after, on main and on a candidate, so a run for each
-# pull request's push only held the runners a candidate was waiting for.
+# A pull request is checked once, whatever its branch is called (`pull_request`, against the merge
+# with main, so a change is checked as it will land); a push to a branch checks nothing until there
+# is a pull request for it. Main and `candidate/**` are checked on every push, with every part.
 #
 # A merge queue's batch is checked before it lands (`merge_group`), once a repository admin has
 # imported .github/rulesets/main.json. Until then the run on main stays: take `main` out of
 # `push` in the same change that turns the queue on.
 on:
   push:
-    branches: [main, "candidate/**", "try/**"]
+    branches: [main, "candidate/**"]
+  pull_request:
+    branches: [main]
   merge_group:
 
 # One run at a time for each ref. On main a run goes on to its end, and only the newest of the pushes
 # made meanwhile waits for it: a string of merges costs one run after another, and each one answers
 # (cancelled by every merge, none did). Elsewhere a newer push cancels the older run. A commit meant
-# for a deploy is pushed as candidate/<name>: its run is its own, with every part. Work on its way to
-# a merge is pushed as try/<name>: lint, the type checks, and the tests its change can reach (below).
+# for a deploy is pushed as candidate/<name>: its run is its own, with every part. A pull request runs
+# lint, the type checks, and the tests its change can reach (below): the parts too heavy for a laptop.
 concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -25,7 +28,7 @@ permissions:
 
 jobs:
   # Each part on a machine of its own, so one run names every failure and is as long as its
-  # slowest part. A try/ branch also runs the tests its change reaches, so a pull request cannot
+  # slowest part. A pull request also runs the tests its change reaches, so it cannot
   # break a test it did not touch: the app's in three shares, the rest in one (tools/changed-tests.sh).
   # Lint and the type check each take most of a machine's memory: lint on the
   # machine of the others was shut down part way, and took the parts after it along.
@@ -37,7 +40,7 @@ jobs:
       fail-fast: false
       matrix:
         part: >-
-          ${{ fromJSON(startsWith(github.ref, 'refs/heads/try/')
+          ${{ fromJSON(github.event_name == 'pull_request'
           && '["lint", "typecheck", "typecheck app", "changed app 1/3", "changed app 2/3", "changed app 3/3", "changed rest"]'
           || '["format", "lint", "typecheck", "typecheck app", "test app", "test the rest"]') }}
     steps:
@@ -73,7 +76,7 @@ jobs:
       - if: matrix.part == 'format'
         run: bun run format:check
       # a branch on its way to a merge: the files it changes, whose lines are its own to mend
-      - if: matrix.part == 'lint' && startsWith(github.ref, 'refs/heads/try/')
+      - if: matrix.part == 'lint' && github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -84,7 +87,7 @@ jobs:
           fi
       # A part at a time, each within 8 GB and three minutes (tools/parts.ts): the check that an
       # agent's machine can still run it
-      - if: matrix.part == 'lint' && !startsWith(github.ref, 'refs/heads/try/')
+      - if: matrix.part == 'lint' && github.event_name != 'pull_request'
         run: bun run lint --budget
       - if: matrix.part == 'typecheck'
         run: |
@@ -96,7 +99,7 @@ jobs:
           bun run typecheck app --budget | tee types
       # GitHub shows a step's first ten errors, which may all be in files the branch never touched:
       # one more note says which are in its own
-      - if: failure() && startsWith(matrix.part, 'typecheck') && startsWith(github.ref, 'refs/heads/try/')
+      - if: failure() && startsWith(matrix.part, 'typecheck') && github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -128,7 +131,7 @@ jobs:
   # The official MCP conformance suite against the door on a local address (KIR-128): every
   # server scenario passes but the reviewed list in apps/server/test/conformance/baseline.yml.
   conformance:
-    if: ${{ !startsWith(github.ref, 'refs/heads/try/') }}
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -145,7 +148,7 @@ jobs:
   # How a message that waits reaches an agent on a machine, every order of events tried (specs/):
   # the spec holds, and each variant with a part of it broken is caught.
   specs:
-    if: ${{ !startsWith(github.ref, 'refs/heads/try/') }}
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
