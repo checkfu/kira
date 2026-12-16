@@ -177,6 +177,14 @@ export const DOC_CLASH =
 export const CHOOSE_FIRST =
 	"Choose first which words stay: yours are not saved, and leaving this page would drop them."
 
+/** Said when the reader moves to leave while a file is still on its way up: the file would be lost with the page. */
+export const FILE_UPLOADING =
+	"A file is still uploading. The page waits for it to finish; cancel it to leave now."
+
+/** A file of this doc is still on its way up: leaving the page would lose it. */
+const uploadingNow = (uploads: ReadonlyArray<Upload>, besides: string | null = null): boolean =>
+	uploads.some((each) => each.at._tag === "Sending" && each.block !== besides)
+
 /** Said after the reader took the other's words, over what they had typed. */
 export const DOC_LET_GO = "You took their words. Yours were:"
 
@@ -900,6 +908,7 @@ export const DocBody = Html.component({
 			// (words that wait on a choice hold it too: leaving is the one way they can still go)
 			// and so does one left untouched, while it is removed
 			(holdsReader(sync) ||
+				uploadingNow($.model.uploads) ||
 				untouched($.model, $.props, namedElsewhere($.props, $.queries.mentions))) &&
 				Router.blocked(`doc:${$.props.id}`, (attempt) => DocBodyMessage.Leaving({ attempt })),
 			// a doc made inside opens once the line that links it is kept: one step sends it, the next,
@@ -909,7 +918,8 @@ export const DocBody = Html.component({
 					Stream.succeed(DocBodyMessage.OpeningStep()),
 				),
 			// and a reload or a closed tab is asked about by the browser, only while it would lose words
-			holdsReader(sync) && Subscription.make("doc-leave-prompt", "", () => leavePrompt),
+			(holdsReader(sync) || uploadingNow($.model.uploads)) &&
+				Subscription.make("doc-leave-prompt", "", () => leavePrompt),
 		]
 	},
 	update: ($, message) => {
@@ -946,6 +956,20 @@ export const DocBody = Html.component({
 		 * move to another page that waits on it. Blocks nobody touched send nothing, so another
 		 * person's edit to them is not written over.
 		 */
+		/**
+		 * A move held for a file on its way up goes on once none is: said no more, and run now if
+		 * nothing is unsent (else the save that sends it lets it go). `block` is the file just done.
+		 */
+		const released = (step: ReturnType<typeof $.evolve>, block: string) => {
+			const held = $.model.leaving
+			if (held === null || uploadingNow($.model.uploads, block) || unsent($.model.sync)) {
+				return step
+			}
+			return step
+				.evolve({ leaving: null, error: $.model.error === FILE_UPLOADING ? null : $.model.error })
+				.run(Router.Retry.make({ attempt: held }).pipe(Command.asNoop))
+		}
+
 		const save = (leaving: typeof $.model.leaving = $.model.leaving) => {
 			const held = $.model.held
 			const sync = $.model.sync
@@ -1151,8 +1175,11 @@ export const DocBody = Html.component({
 			SentFile: ({ block, loaded }) =>
 				$.evolve({ uploads: (uploads) => uploadAt(uploads, block, going(loaded)) }),
 			CanceledFile: ({ block }) =>
-				$.evolve({ uploads: (uploads) => uploadAt(uploads, block, stopped("Canceled")) }).run(
-					Command.interrupt(StoreFile, { block }),
+				released(
+					$.evolve({ uploads: (uploads) => uploadAt(uploads, block, stopped("Canceled")) }).run(
+						Command.interrupt(StoreFile, { block }),
+					),
+					block,
 				),
 			RetriedFile: ({ block }) => {
 				const upload = $.model.uploads.find((each) => each.block === block)
@@ -1162,13 +1189,16 @@ export const DocBody = Html.component({
 			},
 			// a file's card says why it stopped, and offers it again; a picture has no card to say it on
 			StoppedFile: ({ block, reason }) =>
-				$.model.blocks.some((each) => each.id === block && each.type === "image")
-					? $.evolve({
-							blocks: (blocks) => blocks.filter((each) => each.id !== block),
-							uploads: (uploads) => uploads.filter((each) => each.block !== block),
-							error: reason,
-						})
-					: $.evolve({ uploads: (uploads) => uploadAt(uploads, block, stopped(reason)) }),
+				released(
+					$.model.blocks.some((each) => each.id === block && each.type === "image")
+						? $.evolve({
+								blocks: (blocks) => blocks.filter((each) => each.id !== block),
+								uploads: (uploads) => uploads.filter((each) => each.block !== block),
+								error: reason,
+							})
+						: $.evolve({ uploads: (uploads) => uploadAt(uploads, block, stopped(reason)) }),
+					block,
+				),
 			// the block names the stored file now: that is text to save. A picture is drawn in the
 			// text; any other file is a link, drawn as its card
 			StoredFile: ({ block, file }) => {
@@ -1178,7 +1208,10 @@ export const DocBody = Html.component({
 				}
 				// its block was deleted meanwhile: one an undo brings back says so, and offers it again
 				return !$.model.blocks.some((each) => each.id === block)
-					? $.evolve({ uploads: (uploads) => uploadAt(uploads, block, stopped("Canceled")) })
+					? released(
+							$.evolve({ uploads: (uploads) => uploadAt(uploads, block, stopped("Canceled")) }),
+							block,
+						)
 					: $.evolve({
 							blocks: (blocks) =>
 								blocks.some((each) => each.id === block && each.type === "image")
@@ -1288,17 +1321,20 @@ export const DocBody = Html.component({
 			// leaves no empty "Untitled" behind (the board keeps it if its maker is someone else, or
 			// anything was done in it)
 			Leaving: ({ attempt }) =>
-				!holdsReader($.model.sync) &&
-				untouched($.model, $.props, namedElsewhere($.props, $.queries.mentions))
-					? $.evolve({ leave: "discarding" }).run(
-							DiscardDoc.make({ id: $.props.id }).pipe(
-								Command.match({
-									onSuccess: () => DocBodyMessage.Discarded({ attempt }),
-									onFailure: () => DocBodyMessage.Discarded({ attempt }),
-								}),
-							),
-						)
-					: save(attempt),
+				// a file still on its way up goes with the page: the move waits for it, and says so
+				uploadingNow($.model.uploads)
+					? $.evolve({ leaving: attempt, error: FILE_UPLOADING })
+					: !holdsReader($.model.sync) &&
+						  untouched($.model, $.props, namedElsewhere($.props, $.queries.mentions))
+						? $.evolve({ leave: "discarding" }).run(
+								DiscardDoc.make({ id: $.props.id }).pipe(
+									Command.match({
+										onSuccess: () => DocBodyMessage.Discarded({ attempt }),
+										onFailure: () => DocBodyMessage.Discarded({ attempt }),
+									}),
+								),
+							)
+						: save(attempt),
 			Discarded: ({ attempt }) => $.run(Router.Retry.make({ attempt }).pipe(Command.asNoop)),
 			// the text as it is here now, with the docs inside it read and added by the command
 			ClickedDownload: () =>
@@ -1412,7 +1448,7 @@ export const DocBody = Html.component({
 					opening: refused || clashing ? null : $.model.opening,
 				})
 				// words still unsent: the wait for them has just started over, and a move waits on
-				if (refused || unsent(sync) || $.model.leaving === null) {
+				if (refused || unsent(sync) || $.model.leaving === null || uploadingNow($.model.uploads)) {
 					return next
 				}
 				// all kept: the block lifts in this update, and the move the save held goes on
