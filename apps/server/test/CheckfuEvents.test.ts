@@ -193,7 +193,6 @@ describe("what moved out of Checkfu.ts", () => {
 		assert.strictEqual(Whole.DENY_REASON_SHOWN, DENY_REASON_SHOWN)
 		assert.strictEqual(Whole.readOnlyTools, Tools.readOnlyTools)
 		assert.strictEqual(Whole.askOnlyTools, Tools.askOnlyTools)
-		assert.strictEqual(Whole.reviewTools, Tools.reviewTools)
 		assert.strictEqual(Whole.botSystem, Tools.botSystem)
 		assert.strictEqual(Whole.planApprovedBy, Tools.planApprovedBy)
 		assert.strictEqual(Whole.AFTER_A_YES, Tools.AFTER_A_YES)

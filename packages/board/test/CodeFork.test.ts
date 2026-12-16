@@ -134,13 +134,6 @@ describe("a fork of a session", () => {
 			refusal(() => code.fork(forkOf("s2"), ada(), "k")),
 			"BadInput",
 		)
-		// a review has tools and rules of its own
-		board.codeReviews.ask("s1", "r1", ada(4), "hr")
-		code.attach("r1", "cf_r", ada(5), "ar")
-		assert.strictEqual(
-			refusal(() => code.fork(forkOf("r1"), ada(), "k")),
-			"BadInput",
-		)
 		code.edit("s1", "archived", false, true, ada(6), "k4")
 		assert.strictEqual(
 			refusal(() => code.fork(forkOf("s1"), ada(), "k")),

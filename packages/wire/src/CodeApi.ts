@@ -1,5 +1,4 @@
 import { Effect, Schema, SchemaTransformation } from "effect"
-import { ReviewOffer } from "@kira/board/CodeReviews"
 import { FilesBackOffer } from "@kira/board/FilesBack"
 import { SentFiles } from "@kira/board/SentWith"
 import { FileRead, FilesFound, FolderRead, SessionWork } from "@kira/board/MachineWords"
@@ -236,12 +235,6 @@ const CodeSessionGroup = HttpApiGroup.make("session").add(
 		params: { id: CodeSessionId },
 		query: { turn: Schema.FiniteFromString },
 		success: FilesBackOffer,
-		error: CodeRefused,
-	}),
-	/** Whether what a session on the agents' host changed can be reviewed now. */
-	HttpApiEndpoint.get("review", "/api/code/sessions/:id/review", {
-		params: { id: CodeSessionId },
-		success: ReviewOffer,
 		error: CodeRefused,
 	}),
 )

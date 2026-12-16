@@ -6,7 +6,6 @@ import { makeCodeScriptRuns } from "./CodeScriptRuns.ts"
 import { makeCodeSetup } from "./CodeSetup.ts"
 import { makeCodeTerminals } from "./CodeTerminals.ts"
 import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
-import { makeCodeReviews } from "./CodeReviews.ts"
 import { makeCodeWaiting } from "./CodeWaiting.ts"
 import { makeCosts } from "./Costs.ts"
 import { makeRunSpends } from "./RunSpends.ts"
@@ -535,7 +534,6 @@ export const makeBoard = (
 		},
 	)
 	const codeComments = makeCodeComments(sql, records, code.get)
-	const codeReviews = makeCodeReviews(sql, code, projects)
 	// a bot's chat is a session too: what is written to it while its bot works waits the same way
 	const codeWaiting = makeCodeWaiting(sql, (id) => {
 		const chat = code.get(id) === undefined ? hosted.chat(id) : undefined
@@ -1395,7 +1393,6 @@ export const makeBoard = (
 		milestones,
 		codeComments,
 		hookEvents,
-		codeReviews,
 		pullComments,
 		codeWaiting: {
 			...codeWaiting,

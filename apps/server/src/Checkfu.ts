@@ -79,7 +79,6 @@ import {
 	DOOR_SERVER,
 	ENVIRONMENT,
 	PLAN_VERSION,
-	REVIEW_SYSTEM,
 	SYSTEM,
 	appsOfTools,
 	askOnlyTools,
@@ -91,7 +90,6 @@ import {
 	doorTools,
 	planApprovedBy,
 	readOnlyTools,
-	reviewTools,
 } from "./CheckfuTools.ts"
 import type { AgentMake, BotOnHost, SkillKept } from "./CheckfuTools.ts"
 // what moved out of this file stays reachable from it, so no caller changes
@@ -102,7 +100,6 @@ export {
 	planApprovedBy,
 	readOnlyTools,
 	askOnlyTools,
-	reviewTools,
 	BOT_DOOR_PATH,
 	botSystem,
 } from "./CheckfuTools.ts"
@@ -1306,12 +1303,7 @@ export const makeCheckfu = (
 							name: `Kira Code (${[provider, ...(AGENT_NAMES[asks] === null ? [] : [AGENT_NAMES[asks]]), ...(browser ? ["browser"] : [])].join(", ")})`,
 							harness: HOSTED_HARNESS,
 							model: key === null ? { id: model } : { id: model, provider_credential_id: key },
-							system:
-								asks === "review"
-									? REVIEW_SYSTEM
-									: browser
-										? [SYSTEM, ...BROWSER_SYSTEM].join("\n")
-										: SYSTEM,
+							system: browser ? [SYSTEM, ...BROWSER_SYSTEM].join("\n") : SYSTEM,
 							...(tools === undefined ? {} : { tools }),
 							metadata: {
 								kira: "code",
@@ -1330,7 +1322,7 @@ export const makeCheckfu = (
 			}
 			// a release without tools of Kira's own makes it with its defaults; any other refusal is the
 			// host's own, and makes nothing
-			const tools = asks === "review" ? reviewTools : asks === "never" ? codeTools : askingCodeTools
+			const tools = asks === "never" ? codeTools : askingCodeTools
 			const created = yield* make(
 				browser ? [...tools, browserTool] : asks === "never" && !can.ownTools ? undefined : tools,
 			)
@@ -1626,8 +1618,6 @@ export const makeCheckfu = (
 			readonly sent?: SentWith | undefined
 			/** what Kira tells its agent before that: its project, its issue, how it is to work */
 			readonly about?: string | undefined
-			/** what it is given to work on, after that: the changes it is to review */
-			readonly given?: string | undefined
 			/** The repository it works on, cloned into its workspace; none for an empty one. */
 			readonly repo?: string | undefined
 			/** the project it belongs to: access its form made for another project is not used */
@@ -1642,11 +1632,6 @@ export const makeCheckfu = (
 			readonly vaults?: ReadonlyArray<string> | undefined
 			/** What it stops to ask its person before; nothing when left out. */
 			readonly asks?: CodeAsks | undefined
-			/**
-			 * It reviews and changes nothing: an agent with the reading tools alone (`reviewTools`), and
-			 * the repository mounted so that nothing can be pushed.
-			 */
-			readonly review?: true | undefined
 			/** Files already on the host, each placed in the session's uploads at its path. */
 			readonly files?: ReadonlyArray<{ readonly file: string; readonly path: string }> | undefined
 			/** Plan first: it starts with the reading tools alone (`readOnlyTools`). */
@@ -1663,11 +1648,7 @@ export const makeCheckfu = (
 			Effect.gen(function* () {
 				const [agent, environment_id, access] = yield* Effect.all(
 					[
-						agentFor(
-							options.model,
-							options.review === undefined ? options.asks : "review",
-							options.browser === true && options.review === undefined,
-						),
+						agentFor(options.model, options.asks, options.browser === true),
 						options.environment === undefined ? environmentId : Effect.succeed(options.environment),
 						options.repo === undefined || options.bare === true
 							? Effect.undefined
@@ -1689,13 +1670,11 @@ export const makeCheckfu = (
 								overrides: {
 									model: options.model,
 									...(options.effort === undefined ? {} : { effort: options.effort }),
-									...(options.review === true
-										? { tools: reviewTools }
-										: options.askOnly === true
-											? { tools: askOnlyTools }
-											: options.plan === true
-												? { tools: readOnlyTools }
-												: {}),
+									...(options.askOnly === true
+										? { tools: askOnlyTools }
+										: options.plan === true
+											? { tools: readOnlyTools }
+											: {}),
 								},
 							},
 							environment_id,
@@ -1717,9 +1696,7 @@ export const makeCheckfu = (
 															...(options.branch === undefined
 																? {}
 																: { checkout: { type: "branch", name: options.branch } }),
-															...(options.askOnly === true || options.review === true
-																? { access: "read_only" }
-																: {}),
+															...(options.askOnly === true ? { access: "read_only" } : {}),
 														},
 													]),
 											...(options.files ?? []).map(({ file, path }) => ({

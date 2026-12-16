@@ -695,16 +695,7 @@ export const handlers = (
 					],
 				}
 			}),
-		CodeNotes: ({ session }) =>
-			acting((actor) => ({
-				...board.codeComments.of(session, actor),
-				reviews: board.codeReviews.of(session),
-			})),
-		CodeReviewAsk: ({ session, review, key }) =>
-			Effect.andThen(
-				hosting,
-				acting((actor) => board.codeReviews.ask(session, review, actor, key)),
-			),
+		CodeNotes: ({ session }) => acting((actor) => board.codeComments.of(session, actor)),
 		CodePullComments: ({ session }) => acting((actor) => board.pullComments.of(session, actor.at)),
 		CodeCommentAdd: ({ comment, key }) =>
 			acting((actor) => board.codeComments.add(comment, actor, key)),

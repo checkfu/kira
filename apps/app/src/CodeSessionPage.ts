@@ -815,7 +815,6 @@ export const CodeSessionPage = Html.component({
 				return card !== undefined &&
 					card.machine === null &&
 					runIn(card.life) !== null &&
-					card.reviews === null &&
 					!card.archived &&
 					card.owner === me?.email
 					? { id: props.id }
