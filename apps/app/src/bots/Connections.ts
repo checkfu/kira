@@ -370,6 +370,12 @@ export const Connections = Html.component({
 						.value(model.server)
 						.on("input", ({ value }) => ConnectionsMessage.TypedServer({ value })),
 				),
+				// where a key goes, said before connecting: its field is on the card the connection gets, not here
+				h.p
+					.attrs(sx(styles.warn))
+					.children(
+						"A server that wants a key (or a sign-in) is given it on its card once it is connected: a key is kept on the agent service, sent to that address alone, and never shown again.",
+					),
 				Switch(h, {
 					label: "What it reads may carry words from outside",
 					checked: model.bringsOutside,
