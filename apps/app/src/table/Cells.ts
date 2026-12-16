@@ -38,6 +38,9 @@ export const overtaken = (yours: CellValue): string =>
 /** Said of words longer than a cell holds: they are not sent, and stay in the cell's editor. */
 export const TOO_LONG = `A cell holds at most ${CELL_TEXT.toLocaleString("en")} characters. Yours are still in it, not saved.`
 
+/** Said of pasted rows with a cell longer than a cell holds: those rows are not made. */
+export const ROWS_TOO_LONG = `A cell holds at most ${CELL_TEXT.toLocaleString("en")} characters. Rows with longer ones were not made.`
+
 /**
  * Why a cell's write was not kept, with the words written: they go back in the cell's editor
  * when it is free, and are said here too, for when another cell's editor is open by then.
@@ -228,7 +231,8 @@ export const writeOf = ({
 			? titleFieldOf(table?.fields ?? [])
 			: table?.fields.find((each) => each.id === key)
 	if (field === undefined || row === undefined) {
-		return { _tag: "Refused", reason: "That cell is gone." }
+		// the words typed are said too: the cell they were for is gone, and they are nowhere else
+		return { _tag: "Refused", reason: notKept("That cell is gone.", cellOf(value)) }
 	}
 	const now = { [field.id]: writtenOf(field, value, prefix) }
 	// words the board cannot hold are not sent: the write would not leave the page
@@ -241,6 +245,31 @@ export const writeOf = ({
 				yours: field.kind === "link" ? null : value,
 			}
 		: { _tag: "Refused", reason: TOO_LONG }
+}
+
+/**
+ * The cells of a new row, from what a paste put in its columns: each by its field, as it would be
+ * written. A column that is no longer there takes nothing; a value too long for a cell is refused.
+ */
+export const rowCellsOf = ({
+	table,
+	entries,
+	prefix,
+}: {
+	readonly table: DataTable | undefined
+	readonly entries: ReadonlyArray<{ readonly key: string; readonly value: unknown }>
+	readonly prefix: string
+}): Cells | undefined => {
+	const now = Object.fromEntries(
+		entries.flatMap(({ key, value }) => {
+			const field =
+				key === TITLE
+					? titleFieldOf(table?.fields ?? [])
+					: table?.fields.find((each) => each.id === key)
+			return field === undefined ? [] : [[field.id, writtenOf(field, value, prefix)]]
+		}),
+	)
+	return Schema.is(Cells)(now) ? now : undefined
 }
 
 /** How many settled edits the grid is told about: enough for those still on screen. */

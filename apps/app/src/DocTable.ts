@@ -9,6 +9,7 @@ import { ToastProvider } from "effect/ui/kit"
 import {
 	AddField,
 	AddRow,
+	AddRows,
 	ArchiveRows,
 	Docs,
 	EditField,
@@ -41,6 +42,8 @@ import {
 	notKept,
 	overtaken,
 	propertyOf,
+	ROWS_TOO_LONG,
+	rowCellsOf,
 	settled,
 	TABLE_READ_ONLY,
 	titleFieldOf,
@@ -152,6 +155,11 @@ const DocTableMessage = UiSchema.TaggedEnum({
 	/** someone else's write to the cell landed first */
 	Overtaken: { request: Schema.String, yours: Schema.Unknown },
 	AskedRow: { title: Schema.optional(Schema.String) },
+	/** lines pasted past the last row: each is a new row, its cells by column */
+	AskedRows: {
+		rows: Schema.Array(Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.Unknown }))),
+	},
+	MadeRows: { reason: Schema.NullOr(Schema.String) },
 	MadeRow: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	/** the grid's Undo took back a row it added (`archived`), or Redo brought it back */
 	AskedArchive: { items: Schema.Array(Schema.String), archived: Schema.Boolean },
@@ -418,6 +426,25 @@ export const DocTable = Html.component({
 					),
 				)
 			},
+			AskedRows: ({ rows }) => {
+				const prefix = prefixShown($.queries.me)
+				const made = rows.flatMap((entries) => {
+					const cells = rowCellsOf({ table, entries, prefix })
+					return cells === undefined ? [] : [cells]
+				})
+				return made.length === 0
+					? $.evolve({ error: rows.length === 0 ? null : ROWS_TOO_LONG })
+					: $.evolve({ error: made.length < rows.length ? ROWS_TOO_LONG : null }).run(
+							AddRows.make({ table: $.props.table, rows: made }).pipe(
+								Command.match({
+									onSuccess: () => DocTableMessage.MadeRows({ reason: null }),
+									onFailure: (failure) =>
+										DocTableMessage.MadeRows({ reason: failureText(failure) }),
+								}),
+							),
+						)
+			},
+			MadeRows: ({ reason }) => $.evolve({ error: reason }),
 			// Undo took back a row added here, or Redo brought it back; the rows are read again after it
 			AskedArchive: ({ items, archived }) =>
 				$.run(
@@ -771,6 +798,7 @@ export const DocTable = Html.component({
 				onEmit: only({
 					RequestedEdit: ({ request, item, key, value, before }) =>
 						DocTableMessage.Edited({ request, item, key, value, before }),
+					RequestedRows: ({ rows }) => DocTableMessage.AskedRows({ rows }),
 					RequestedCreate: ({ title: typed }) =>
 						DocTableMessage.AskedRow(typed === undefined ? {} : { title: typed }),
 					RequestedAddColumn: () => DocTableMessage.AskedColumn(),

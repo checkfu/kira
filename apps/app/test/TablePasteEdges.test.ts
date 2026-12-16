@@ -1,0 +1,48 @@
+import { Effect } from "effect"
+import { HtmlLocator } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
+import { appLayer, opened, seeded, standInBrowser } from "./boardApp.ts"
+import type { Board } from "./boardApp.ts"
+
+// A paste into a table was cut at its edges with nothing said: lines past the last row went
+// nowhere, and so did cells past the last column. Lines past the last row now make new rows, and
+// cells that have nowhere to go are counted and named.
+
+beforeEach(standInBrowser)
+afterEach(() => {
+	vi.unstubAllGlobals()
+})
+
+const grid = HtmlLocator.role("grid")
+
+const names = (board: Board) =>
+	board.tables.rows("t1", { take: 20 }).rows.map((row) => row.cells["f_name"])
+
+describe("a paste into a table's cells", () => {
+	it("makes new rows for the lines past the last row", async () => {
+		const board = seeded()
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+			yield* page.fire(grid, "paste", { text: "First\nSecond\nThird", files: [] })
+			yield* TestHost.settle
+			yield* TestHost.settle
+			assert.deepStrictEqual(names(board), ["First", "Second", "Third"])
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
+	})
+
+	it("counts the cells with no column to go in, and says so", async () => {
+		const board = seeded()
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+			yield* page.fire(grid, "paste", { text: "First\tstray\nSecond\tstray", files: [] })
+			yield* TestHost.settle
+			yield* TestHost.settle
+			assert.deepStrictEqual(names(board), ["First", "Second"])
+			yield* page.expect(Locator.text("2 cells left out", { exact: false })).toExist()
+			yield* page.expect(Locator.text("no column", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
+	})
+})
