@@ -78,6 +78,7 @@ import { makeBotGroupRoutes } from "./BotGroupRoutes.ts"
 import { makeCatalogRoutes } from "./CatalogRoutes.ts"
 import { noHostAnswer } from "./NoHostRoutes.ts"
 import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
+import { makeModelKeyRoutes } from "./ModelKeyRoutes.ts"
 import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
 import { withSessionTools } from "./SessionTools.ts"
@@ -334,6 +335,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const projectChatApp = yield* makeProjectChatAppRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu)
+				// where a member keeps the model keys that pay for hosted sessions and bots
+				const modelKeyRoutes = yield* makeModelKeyRoutes(board, checkfu)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
 				const hostHookScreen = yield* makeHostHookScreen(board, checkfu)
 				const hostMoved = makeHostMoved()
@@ -803,6 +806,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const projectKept = yield* projectSecretRoutes
 						if (Option.isSome(projectKept)) {
 							return projectKept.value
+						}
+						const modelKeyed = yield* modelKeyRoutes
+						if (Option.isSome(modelKeyed)) {
+							return modelKeyed.value
 						}
 						const coded = code === undefined ? Option.none() : yield* code
 						if (Option.isSome(coded)) {

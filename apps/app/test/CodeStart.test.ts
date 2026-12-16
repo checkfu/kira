@@ -106,6 +106,7 @@ describe("starting a session", () => {
 				.loaded("machines", [])
 				.loaded("projects", [])
 				.loaded("models", ["sonnet", "other"])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Composer, "start", {
 					_tag: "Sent",
@@ -137,6 +138,7 @@ describe("starting a session", () => {
 				.loaded("machines", [])
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				.expect(HtmlLocator.role("note"))
 				.toHaveText(/Each session spends model time on this workspace's key\./u)
@@ -146,6 +148,7 @@ describe("starting a session", () => {
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", [])
 				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loaded("setup", SET_UP)
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				.expect(Locator.text("model time", { exact: false }))
@@ -161,6 +164,7 @@ describe("starting a session", () => {
 				.loaded("machines", [])
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				// turned off: kept for next time, and this one runs without asking
 				.childEmit(Menu, "how", turnAsks(false))
@@ -190,6 +194,7 @@ describe("starting a session", () => {
 				.loaded("machines", [])
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.mounted(ReadAsks, { _tag: "Chosen", on: false })
 				.childEmit(Composer, "start", {
 					_tag: "Sent",
@@ -217,6 +222,7 @@ describe("starting a session", () => {
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", [])
 				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loaded("setup", SET_UP)
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				.expect(Locator.text(ASKS.label, { exact: false }))
@@ -240,6 +246,7 @@ describe("starting a session", () => {
 					.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 					.loaded("projects", [])
 					.loaded("models", [])
+					.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 					.loaded("setup", setUp(has[0], has[1], command))
 					.mounted(ReadAsks, NEVER_CHOSEN)
 					.childEmit(Composer, "start", sent)
@@ -256,6 +263,7 @@ describe("starting a session", () => {
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", [])
 				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loadFailed("setup", "The machine's connector is an earlier one.")
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Composer, "start", {
@@ -277,6 +285,7 @@ describe("starting a session", () => {
 				.loaded("machines", [machine(LAPTOP, "Ada's laptop", "ada@example.com")])
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				.expect(HtmlLocator.role("button", { name: /Runs on/u }))
 				.toBeAbsent()
@@ -296,6 +305,7 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				// no host is set up here: the server answers no models
 				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loaded("setup", SET_UP)
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				// nothing says a host is missing: Code works on the machine
@@ -343,6 +353,7 @@ describe("starting a session", () => {
 							.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 							.loaded("projects", [])
 							.loaded("models", [])
+							.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 							.loaded("setup", SET_UP)
 							.mounted(ReadAsks, NEVER_CHOSEN)
 							// no host is no reason to say a session from an issue cannot run
@@ -389,6 +400,7 @@ describe("starting a session", () => {
 				.loaded("machines", [])
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Composer, "start", {
 					_tag: "Attached",
@@ -452,6 +464,7 @@ describe("starting a session", () => {
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", [])
 				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loaded("setup", SET_UP)
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Composer, "start", {
@@ -498,6 +511,7 @@ describe("starting a session", () => {
 				.loaded("machines", [])
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Composer, "start", {
 					_tag: "Attached",
@@ -522,6 +536,7 @@ describe("starting a session", () => {
 				.loaded("machines", [])
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Menu, "how", pickWay("plan"))
 				.childEmit(Composer, "start", {
@@ -552,6 +567,7 @@ describe("starting a session", () => {
 				.loaded("machines", [])
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Menu, "how", pickWay("plan"))
 				.childEmit(Menu, "how", pickWay("answer"))
@@ -607,6 +623,7 @@ describe("starting a session", () => {
 							.loaded("machines", [])
 							.loaded("projects", limited())
 							.loaded("models", ["sonnet"])
+							.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 							.mounted(ReadAsks, NEVER_CHOSEN)
 						work(s)
 					}),
@@ -673,6 +690,7 @@ describe("starting a session", () => {
 				.loaded("machines", [machine(LAPTOP, "Ada's laptop", "ada@example.com")])
 				.loaded("projects", [])
 				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(
 					/^Nothing here can run a session yet\. Connect a machine of your own: your computer, or any machine or container that runs the Kira connector \(the small program that links a machine to Kira\), with the coding tools signed in there\.Connect a machineOr set up the agent service, which runs sessions in the cloud for the whole workspace: whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again\. The README says how\.$/u,
@@ -692,6 +710,7 @@ describe("starting a session", () => {
 				.loaded("machines", [])
 				.loaded("projects", [])
 				.loadFailed("models", new CodeHostFailed({ error: "The agent service answered 404" }))
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(
 					/^The agent service could not be reached, so a session cannot start there now\. Reload to try again\.Or run sessions on a machine of your own: your computer, or any machine or container that runs the Kira connector \(the small program that links a machine to Kira\)\.Connect a machine$/u,
@@ -723,6 +742,7 @@ describe("starting a session", () => {
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", [])
 				.loadFailed("models", new CodeHostFailed({ error: "The agent service answered 404" }))
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(
 					"A session that carries one on runs on the agent service, and it could not be reached. Reload to try again.",
@@ -736,6 +756,7 @@ describe("starting a session", () => {
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", [])
 				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(
 					"A session that carries one on runs on the agent service, and none is set up here.",
@@ -752,6 +773,7 @@ describe("starting a session", () => {
 				.loaded("machines", [machine(STUDIO, "Studio", BEA, false)])
 				.loaded("projects", [])
 				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(
 					/^Studio is offline\. Run the Kira connector there and a session can start on it\.MachinesOr set up the agent service/u,
@@ -771,6 +793,7 @@ describe("words written while a session starts", () => {
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", [])
 				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loaded("setup", SET_UP)
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Composer, "start", {
@@ -808,6 +831,7 @@ describe("words written while a session starts", () => {
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", [])
 				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loaded("setup", SET_UP)
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Composer, "start", {
@@ -845,6 +869,7 @@ describe("starting a session from a branch or a pull request", () => {
 			.loaded("machines", [])
 			.loaded("projects", web())
 			.loaded("models", ["sonnet"])
+			.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 			.mounted(ReadAsks, NEVER_CHOSEN)
 	const sent = { _tag: "Sent", text: "Fix the login bug", mode: null, queued: false } as const
 	const START_FROM = "Start from a branch or a pull request"

@@ -97,6 +97,7 @@ const vaults = new Map<
 	string,
 	{ id: string; display_name: string; metadata: Json; credentials: Array<Json> }
 >()
+const providerCredentials = new Map<string, { id: string; body: { [key: string]: Json } }>()
 
 // ---- what the contract says of a reply -------------------------------------------------------------
 
@@ -348,15 +349,26 @@ const route = async (
 		return ok({ type: "authentication_verified", workspace_id: "standin", key_id: "standin" })
 	}
 	if (method === "GET" && path === "/v1/models") {
+		// two models of the stand-in's own, and one for each provider a key is saved for, so the
+		// pickers show what a saved key pays for with no real keys anywhere
+		const saved = [
+			...new Set([...providerCredentials.values()].map(({ body }) => String(body["provider"]))),
+		]
 		return ok(
-			page(
-				["standin/model-1", "standin/model-2"].map((id) => ({
+			page([
+				...["standin/model-1", "standin/model-2"].map((id) => ({
 					type: "model",
 					id,
 					provider: "standin",
 					display_name: id,
 				})),
-			),
+				...saved.map((provider) => ({
+					type: "model",
+					id: `${provider}/model-1`,
+					provider,
+					display_name: `${provider} model 1`,
+				})),
+			]),
 		)
 	}
 	if (path === "/v1/environments" && method === "GET") {
@@ -787,6 +799,75 @@ const route = async (
 		}
 		if (sub === "resources") {
 			return ok({ id: idOf("res") })
+		}
+	}
+	if (path === "/v1/provider_credentials" && method === "GET") {
+		return ok(page([...providerCredentials.values()].map(({ body }) => body)))
+	}
+	if (path === "/v1/provider_credentials" && method === "POST") {
+		const provider = String(body["provider"] ?? "unknown")
+		const key = String(body["key"] ?? "")
+		if (key === "bad") {
+			// what the provider answers a key it doesn't take, as the service says it: a 400 whose
+			// words name the key's owner, so Kira can say "<Provider> refused that key"
+			return {
+				status: 400,
+				body: {
+					type: "error",
+					error: { type: "invalid_request_error", message: `${provider} refused that key.` },
+					request_id: "standin",
+				},
+			}
+		}
+		const definition = body["definition"]
+		const described =
+			definition !== null && typeof definition === "object" && !Array.isArray(definition)
+				? definition
+				: null
+		const bodyOf = {
+			type: "provider_credential",
+			id: "",
+			provider,
+			display_name: String(body["display_name"] ?? provider),
+			source: described === null ? "curated" : "custom",
+			base_url:
+				described === null || !("base_url" in described) ? null : String(described["base_url"]),
+			format: null,
+			metadata: body["metadata"] ?? {},
+			...stamps,
+		}
+		const id = `pcrd_${Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+			byte.toString(16).padStart(2, "0"),
+		).join("")}`
+		bodyOf["id"] = id
+		providerCredentials.set(id, { id, body: bodyOf })
+		return { status: 201, body: bodyOf }
+	}
+	const credential = at(/^\/v1\/provider_credentials\/([^/]+)$/u)
+	if (credential !== null) {
+		const held = providerCredentials.get(credential[1] ?? "")
+		if (held === undefined) {
+			return missing("The credential")
+		}
+		if (method === "GET") {
+			return ok(held.body)
+		}
+		if (method === "POST") {
+			const merged: Record<string, Json> = {}
+			for (const source of [held.body["metadata"], body["metadata"]]) {
+				if (typeof source !== "object" || source === null || Array.isArray(source)) {
+					continue
+				}
+				for (const [name, value] of Object.entries(source)) {
+					merged[name] = value
+				}
+			}
+			held.body["metadata"] = merged
+			return { status: 200, body: held.body }
+		}
+		if (method === "DELETE") {
+			providerCredentials.delete(held.id)
+			return ok({ id: held.id, type: "provider_credential_deleted" })
 		}
 	}
 	if (method === "GET" && path.startsWith("/v1/") && path.split("/").length === 3) {

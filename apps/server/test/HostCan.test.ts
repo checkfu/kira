@@ -29,6 +29,10 @@ describe("what the agent service's release can do", () => {
 		// both hold a bot to a monthly limit; one with no such route has none to offer
 		assert.isTrue(takesBudgets(release))
 		assert.include(lacksOf(read({ paths: {} })), "A bot can't be given a monthly limit.")
+		assert.include(
+			lacksOf(read({ paths: {} })),
+			"Model keys can't be managed from Kira on this agent service: update Checkfu.",
+		)
 		assert.deepStrictEqual(release.can, {
 			...CURRENT_HOST,
 			machines: false,
