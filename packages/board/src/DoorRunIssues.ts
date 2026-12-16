@@ -1,0 +1,353 @@
+import { Acts, dayOf, decode } from "./DoorSchemas.ts"
+import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
+import { labelIdsText } from "./Labels.ts"
+import { refusal } from "./Refused.ts"
+import type { DoorCore } from "./DoorRunCore.ts"
+
+type IssuesCommand = Extract<
+	Command,
+	| "IssueFile"
+	| "IssueRename"
+	| "IssueDescribe"
+	| "IssueSetStatus"
+	| "IssueSetPriority"
+	| "IssueSetDue"
+	| "IssueSetEstimate"
+	| "IssueSetMilestone"
+	| "MilestoneCreate"
+	| "MilestoneEdit"
+	| "MilestoneRemove"
+	| "IssueMove"
+	| "IssueAssign"
+	| "IssueDelegate"
+	| "LabelCreate"
+	| "IssueTemplateSave"
+	| "IssueTemplateRemove"
+	| "IssueSetLabels"
+	| "IssueArchive"
+	| "IssueRestore"
+	| "IssueSetProject"
+	| "IssueSetParent"
+	| "IssueLink"
+	| "IssueUnlink"
+	| "IssueMarkDuplicate"
+	| "IssueUnmarkDuplicate"
+>
+
+/** The door's issues commands. */
+export const makeIssuesActs = (core: DoorCore) => {
+	const {
+		board,
+		botOrNone,
+		editIssue,
+		findIssue,
+		findProject,
+		issue,
+		keyOf,
+		labelIdsNamed,
+		labelsNamed,
+		linkOf,
+		milestoneNamed,
+		personOrNone,
+		projectOrNone,
+	} = core
+	return (command: IssuesCommand, input: unknown, call: DoorCall, key: string): Done => {
+		switch (command) {
+			case "IssueFile": {
+				const given = decode(Acts.IssueFile.input, input)
+				const again =
+					given.again === undefined
+						? undefined
+						: board.repeats.filing(call.inRun, given.again, call.actor.at)
+				if (again !== undefined && again.inTheWay._tag !== "Nothing") {
+					return {
+						done:
+							again.inTheWay._tag === "StillOpen"
+								? `Filed nothing: ${keyOf(again.inTheWay.number)}, the last one, is still open`
+								: `Filed nothing: ${keyOf(again.inTheWay.number)}, the last one, was filed too recently`,
+					}
+				}
+				const filed = board.issues.file(
+					{
+						id: call.newId("issue"),
+						title: given.title,
+						...(given.description === undefined ? {} : { description: given.description }),
+						...(given.status === undefined ? {} : { status: given.status }),
+						...(given.priority === undefined ? {} : { priority: given.priority }),
+						assignee: personOrNone(given.assignee, call),
+						...(given.parent === undefined
+							? { project: projectOrNone(given.project) }
+							: { parent: findIssue(given.parent).id }),
+						...(given.labels === undefined ? {} : { labels: labelIdsNamed(given.labels) }),
+						...(given.estimate === undefined ? {} : { estimate: given.estimate }),
+						...(given.due !== undefined
+							? { due: dayOf(given.due) }
+							: given.dueIn === undefined
+								? {}
+								: {
+										due: board.repeats.dueIn(
+											call.inRun,
+											given.again?.timezone ?? "UTC",
+											given.dueIn,
+											call.actor.at,
+										),
+									}),
+					},
+					call.actor,
+					key,
+					again?.outside,
+				)
+				if (again !== undefined) {
+					board.repeats.filed(filed.id, again.automation)
+				}
+				return issue(filed.number, "Filed")
+			}
+			case "IssueRename": {
+				const given = decode(Acts.IssueRename.input, input)
+				return issue(editIssue(given.issue, "title", given.title, given.was, call, key), "Renamed")
+			}
+			case "IssueDescribe": {
+				const given = decode(Acts.IssueDescribe.input, input)
+				return issue(
+					editIssue(given.issue, "description", given.description, given.was, call, key),
+					"Described",
+				)
+			}
+			case "IssueSetStatus": {
+				const given = decode(Acts.IssueSetStatus.input, input)
+				return issue(
+					editIssue(given.issue, "status", given.status, given.was, call, key),
+					"Set the status of",
+				)
+			}
+			case "IssueSetPriority": {
+				const given = decode(Acts.IssueSetPriority.input, input)
+				return issue(
+					editIssue(given.issue, "priority", given.priority, given.was, call, key),
+					"Set the priority of",
+				)
+			}
+			case "IssueSetDue": {
+				const given = decode(Acts.IssueSetDue.input, input)
+				const due = dayOf(given.due)
+				return issue(
+					editIssue(
+						given.issue,
+						"due",
+						due,
+						given.was === undefined ? undefined : dayOf(given.was),
+						call,
+						key,
+					),
+					due === null ? "Cleared the due date of" : "Set the due date of",
+				)
+			}
+			case "IssueSetEstimate": {
+				const given = decode(Acts.IssueSetEstimate.input, input)
+				return issue(
+					editIssue(given.issue, "estimate", given.estimate, given.was, call, key),
+					given.estimate === null ? "Cleared the estimate of" : "Set the estimate of",
+				)
+			}
+			case "IssueSetMilestone": {
+				const given = decode(Acts.IssueSetMilestone.input, input)
+				const listed = findIssue(given.issue)
+				const to =
+					given.milestone === null ? null : milestoneNamed(listed.project, given.milestone).id
+				return issue(
+					editIssue(given.issue, "milestone", to, undefined, call, key),
+					to === null ? "Took the milestone off" : "Put in the milestone",
+				)
+			}
+			case "MilestoneCreate": {
+				const given = decode(Acts.MilestoneCreate.input, input)
+				const project = findProject(given.project)
+				const made = board.milestones.create(
+					{
+						id: call.newId("milestone"),
+						project: project.id,
+						name: given.name,
+						...(given.target === undefined ? {} : { target: dayOf(given.target) }),
+					},
+					call.actor,
+					key,
+				)
+				return { done: `Made the milestone ${made.name} in ${given.project}`, project: project.id }
+			}
+			case "MilestoneEdit": {
+				const given = decode(Acts.MilestoneEdit.input, input)
+				if (given.name === undefined && given.target === undefined) {
+					throw refusal("BadInput", "Give a new name, a target day, or both.")
+				}
+				const project = findProject(given.project)
+				const found = milestoneNamed(project.id, given.milestone)
+				if (given.name !== undefined && given.name !== found.name) {
+					board.milestones.edit(found.id, "name", found.name, given.name, call.actor, `${key}:name`)
+				}
+				if (given.target !== undefined) {
+					board.milestones.edit(
+						found.id,
+						"target",
+						found.target,
+						dayOf(given.target),
+						call.actor,
+						`${key}:target`,
+					)
+				}
+				return { done: `Changed the milestone ${given.milestone}`, project: project.id }
+			}
+			case "MilestoneRemove": {
+				const given = decode(Acts.MilestoneRemove.input, input)
+				const project = findProject(given.project)
+				const found = milestoneNamed(project.id, given.milestone)
+				board.milestones.edit(found.id, "archived", false, true, call.actor, key)
+				return { done: `Deleted the milestone ${found.name}`, project: project.id }
+			}
+			case "IssueMove": {
+				const given = decode(Acts.IssueMove.input, input)
+				const moved = findIssue(given.issue)
+				board.issues.reorder(
+					moved.id,
+					given.before === undefined ? null : findIssue(given.before).id,
+				)
+				return issue(moved.number, "Moved")
+			}
+			case "IssueAssign": {
+				const given = decode(Acts.IssueAssign.input, input)
+				const was = given.was === undefined ? undefined : personOrNone(given.was, call)
+				return issue(
+					editIssue(given.issue, "assignee", personOrNone(given.assignee, call), was, call, key),
+					given.assignee === null ? "Unassigned" : "Assigned",
+				)
+			}
+			case "IssueDelegate": {
+				const given = decode(Acts.IssueDelegate.input, input)
+				const was = given.was === undefined ? undefined : botOrNone(given.was, call)
+				return issue(
+					editIssue(given.issue, "delegate", botOrNone(given.agent, call), was, call, key),
+					given.agent === null ? "Took the agent off" : "Delegated",
+				)
+			}
+			case "LabelCreate": {
+				const given = decode(Acts.LabelCreate.input, input)
+				const made = board.labels.create(
+					{
+						id: call.newId("label"),
+						name: given.name,
+						...(given.color === undefined ? {} : { color: given.color }),
+					},
+					call.actor,
+					key,
+				)
+				return { done: `Made the label ${made.name}` }
+			}
+			case "IssueTemplateSave": {
+				const given = decode(Acts.IssueTemplateSave.input, input)
+				const id = call.newId("template")
+				board.issueTemplates.save(
+					{
+						id,
+						name: given.name,
+						...(given.title === undefined ? {} : { title: given.title }),
+						...(given.description === undefined ? {} : { description: given.description }),
+						...(given.status === undefined ? {} : { status: given.status }),
+						...(given.priority === undefined ? {} : { priority: given.priority }),
+						...(given.assignee === undefined
+							? {}
+							: { assignee: personOrNone(given.assignee, call) }),
+						...(given.project === undefined ? {} : { project: projectOrNone(given.project) }),
+						...(given.labels === undefined ? {} : { labels: labelIdsNamed(given.labels) }),
+						...(given.estimate === undefined ? {} : { estimate: given.estimate }),
+					},
+					call.actor,
+					key,
+				)
+				return { done: `Kept the template ${given.name} (${id})` }
+			}
+			case "IssueTemplateRemove": {
+				const given = decode(Acts.IssueTemplateRemove.input, input)
+				const found = board.issueTemplates.named(given.template)
+				if (found.length === 0) {
+					throw refusal("NotFound", "There's no such template. Search lists them.")
+				}
+				if (found.length > 1) {
+					throw refusal(
+						"BadInput",
+						`${found.length} templates are named ${given.template}. Name one by its id: ${found.map((template) => template.id).join(", ")}.`,
+					)
+				}
+				board.issueTemplates.remove(found[0]?.id ?? "", call.actor, key)
+				return { done: `Removed the template ${found[0]?.name ?? ""}` }
+			}
+			case "IssueSetLabels": {
+				const given = decode(Acts.IssueSetLabels.input, input)
+				const listed = findIssue(given.issue)
+				const current = board.issues.get(listed.id)
+				if (current === undefined) {
+					throw refusal("NotFound", "That isn't here. Search lists what there is.")
+				}
+				const was =
+					given.was === undefined ? labelIdsText(current.labels) : labelsNamed(given.was, current)
+				board.issues.edit(
+					listed.id,
+					"labels",
+					was,
+					given.keep === true
+						? labelIdsText([...current.labels, ...labelIdsNamed(given.labels, current)])
+						: labelsNamed(given.labels, current),
+					call.actor,
+					key,
+				)
+				return issue(listed.number, given.labels.length === 0 ? "Took the labels off" : "Labelled")
+			}
+			case "IssueArchive": {
+				const given = decode(Acts.IssueArchive.input, input)
+				return issue(editIssue(given.issue, "archived", true, false, call, key), "Archived")
+			}
+			case "IssueRestore": {
+				const given = decode(Acts.IssueRestore.input, input)
+				return issue(editIssue(given.issue, "archived", false, true, call, key), "Restored")
+			}
+			case "IssueSetProject": {
+				const given = decode(Acts.IssueSetProject.input, input)
+				const was = given.was === undefined ? undefined : projectOrNone(given.was)
+				return issue(
+					editIssue(given.issue, "project", projectOrNone(given.project), was, call, key),
+					given.project === null ? "Took out of its project" : `Moved to ${given.project}:`,
+				)
+			}
+			case "IssueSetParent": {
+				const given = decode(Acts.IssueSetParent.input, input)
+				const parent = given.parent === null ? null : findIssue(given.parent)
+				return issue(
+					editIssue(given.issue, "parent", parent?.id ?? null, undefined, call, key),
+					parent === null ? "Moved to the top:" : `Made a sub-issue of ${keyOf(parent.number)}:`,
+				)
+			}
+			case "IssueLink": {
+				const given = decode(Acts.IssueLink.input, input)
+				const link = linkOf(given)
+				board.links.link(link.link, call.actor, key)
+				return { done: `Linked: ${link.said}`, issue: link.number }
+			}
+			case "IssueUnlink": {
+				const given = decode(Acts.IssueUnlink.input, input)
+				const link = linkOf(given)
+				board.links.unlink(link.link, call.actor, key)
+				return { done: `Unlinked: ${link.said}`, issue: link.number }
+			}
+			case "IssueMarkDuplicate": {
+				const given = decode(Acts.IssueMarkDuplicate.input, input)
+				const original = findIssue(given.of)
+				return issue(
+					editIssue(given.issue, "original", original.id, undefined, call, key),
+					`Marked as a duplicate of ${keyOf(original.number)}:`,
+				)
+			}
+			case "IssueUnmarkDuplicate": {
+				const given = decode(Acts.IssueUnmarkDuplicate.input, input)
+				return issue(editIssue(given.issue, "original", null, undefined, call, key), "Unmarked")
+			}
+		}
+	}
+}

@@ -1,0 +1,615 @@
+import { placeBetween } from "./Body.ts"
+import { TEXT_STYLE_PARTS, TOKEN_NAME, checkFamily, checkTokenValue, pagesOf } from "./Canvas.ts"
+import { DEPTH_LIMIT } from "./CanvasHtml.ts"
+import { layerOutline } from "./CanvasOutline.ts"
+import { changeOps } from "./DesignWrites.ts"
+import { CANVAS_OPS, TextStyleValue, stemOf } from "./Designs.ts"
+import { Acts, decode } from "./DoorSchemas.ts"
+import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
+import { leftOut, quoted } from "./FromWeb.ts"
+import { refusal } from "./Refused.ts"
+import { describedAs } from "./ThemeCss.ts"
+import { holdsLabel, isDoorKind, patchFromDoor, shapesFromDoor } from "./WhiteboardDoor.ts"
+import { placedItem } from "./WhiteboardPlace.ts"
+import type { DoorCore } from "./DoorRunCore.ts"
+
+type CanvasesCommand = Extract<
+	Command,
+	| "DesignCreate"
+	| "WhiteboardCreate"
+	| "DesignCopyFile"
+	| "WhiteboardCopyFile"
+	| "WhiteboardDraw"
+	| "WhiteboardPlace"
+	| "WhiteboardEdit"
+	| "WhiteboardRemove"
+	| "WhiteboardMove"
+	| "DesignDraw"
+	| "DesignChange"
+	| "DesignDuplicate"
+	| "DesignMovePage"
+	| "DesignRemovePage"
+	| "DesignMove"
+	| "DesignAddPage"
+	| "DesignSetToken"
+	| "DesignDone"
+	| "DesignSetFont"
+	| "DesignSetTextStyle"
+	| "DesignSetPageBackground"
+	| "DesignRenamePage"
+	| "DesignRemove"
+>
+
+/** The door's canvases commands. */
+export const makeCanvasesActs = (core: DoorCore) => {
+	const { board, findDesign, findProject, findWhiteboard, homeOfDoc, labelChanges, pageNamed } =
+		core
+	return (command: CanvasesCommand, input: unknown, call: DoorCall, key: string): Done => {
+		switch (command) {
+			case "DesignCreate": {
+				const given = decode(Acts.DesignCreate.input, input)
+				const places = [given.project, given.issue, given.under].filter(
+					(place) => place !== undefined,
+				)
+				if (places.length > 1) {
+					throw refusal(
+						"BadInput",
+						"A design goes in a project, on an issue or under a doc: name one.",
+					)
+				}
+				const created = board.docs.create(
+					{
+						id: call.newId("doc"),
+						kind: "design",
+						title: given.title,
+						home: homeOfDoc(given),
+						project: given.project === undefined ? null : findProject(given.project).id,
+					},
+					call.actor,
+					key,
+				)
+				return { done: `Started the design ${given.title}`, doc: created.id }
+			}
+			case "WhiteboardCreate": {
+				const given = decode(Acts.WhiteboardCreate.input, input)
+				const places = [given.project, given.issue, given.under].filter(
+					(place) => place !== undefined,
+				)
+				if (places.length > 1) {
+					throw refusal(
+						"BadInput",
+						"A whiteboard goes in a project, on an issue or under a doc: name one.",
+					)
+				}
+				const created = board.docs.create(
+					{
+						id: call.newId("doc"),
+						kind: "whiteboard",
+						title: given.title,
+						home: homeOfDoc(given),
+						project: given.project === undefined ? null : findProject(given.project).id,
+					},
+					call.actor,
+					key,
+				)
+				return { done: `Started the whiteboard ${given.title}`, doc: created.id }
+			}
+			case "DesignCopyFile": {
+				const given = decode(Acts.DesignCopyFile.input, input)
+				const from = findDesign(given.design)
+				const copy = board.duplicates.duplicate(from.id, call.newId("doc"), call.actor, key)
+				return { done: `Copied the design ${from.title} as ${copy.title}`, doc: copy.id }
+			}
+			case "WhiteboardCopyFile": {
+				const given = decode(Acts.WhiteboardCopyFile.input, input)
+				const from = findWhiteboard(given.whiteboard)
+				const copy = board.duplicates.duplicate(from.id, call.newId("doc"), call.actor, key)
+				return { done: `Copied the whiteboard ${from.title} as ${copy.title}`, doc: copy.id }
+			}
+			case "WhiteboardDraw": {
+				const given = decode(Acts.WhiteboardDraw.input, input)
+				const whiteboard = findWhiteboard(given.whiteboard)
+				const stem = stemOf(key)
+				// a shape's words are the label inside it, as the whiteboard draws them
+				const shapes = given.shapes.flatMap((shape, index) =>
+					shapesFromDoor(shape.id ?? `${stem}${index}`, shape),
+				)
+				const drawn = given.shapes.map((shape, index) => shape.id ?? `${stem}${index}`)
+				// a shape that is there is changed by WhiteboardEdit, never drawn over; the same
+				// call sent again is the step it already was
+				if (board.records.ran(key) === undefined) {
+					for (const shape of given.shapes) {
+						if (
+							shape.id !== undefined &&
+							board.whiteboards.shape(whiteboard.id, shape.id) !== undefined
+						) {
+							throw refusal(
+								"BadInput",
+								`There is a shape ${shape.id} on ${whiteboard.title} already: change it with WhiteboardEdit, or draw this one under another id.`,
+							)
+						}
+					}
+				}
+				board.whiteboards.change(whiteboard.id, [{ _tag: "Create", shapes }], call.actor, key)
+				return {
+					done: `Drew ${drawn.length} ${drawn.length === 1 ? "shape" : "shapes"} on ${whiteboard.title}: ${drawn.join(", ")}`,
+					doc: whiteboard.id,
+				}
+			}
+			case "WhiteboardPlace": {
+				const given = decode(Acts.WhiteboardPlace.input, input)
+				const whiteboard = findWhiteboard(given.whiteboard)
+				const item = board.whiteboardItems.get(given.item)
+				const { shapes, top } = placedItem(item.shapes, stemOf(key), given)
+				// what an item holds from outside is marked where it is put, read or not
+				const by = board.whiteboardItems.outside(item)
+					? { ...call.actor, outside: true }
+					: call.actor
+				board.whiteboards.change(whiteboard.id, [{ _tag: "Create", shapes }], by, key)
+				return {
+					done: `Put ${item.name} on ${whiteboard.title}: ${top.join(", ")}`,
+					doc: whiteboard.id,
+				}
+			}
+			case "WhiteboardEdit": {
+				const given = decode(Acts.WhiteboardEdit.input, input)
+				const whiteboard = findWhiteboard(given.whiteboard)
+				const shape = board.whiteboards.shape(whiteboard.id, given.shape)
+				if (shape === undefined) {
+					throw refusal("NotFound", `There is no shape ${given.shape} on ${whiteboard.title}.`)
+				}
+				const kind = shape["kind"]
+				if (typeof kind !== "string" || !isDoorKind(kind)) {
+					throw refusal(
+						"NotAllowedHere",
+						`The shape ${given.shape} is a ${String(kind)}: that kind is a person's to change on the whiteboard itself.`,
+					)
+				}
+				const patch = patchFromDoor(given.shape, kind, given.set, shape)
+				if (Object.values(given.set).every((value) => value === undefined)) {
+					throw refusal("BadInput", "Name at least one field to set.")
+				}
+				board.whiteboards.change(
+					whiteboard.id,
+					holdsLabel(kind)
+						? labelChanges(whiteboard.id, shape, patch, given.set)
+						: [{ _tag: "Patch", patches: [{ id: given.shape, patch }] }],
+					call.actor,
+					key,
+				)
+				return {
+					done: `Changed the shape ${given.shape} of ${whiteboard.title}`,
+					doc: whiteboard.id,
+				}
+			}
+			case "WhiteboardRemove": {
+				const given = decode(Acts.WhiteboardRemove.input, input)
+				const whiteboard = findWhiteboard(given.whiteboard)
+				board.whiteboards.change(
+					whiteboard.id,
+					[{ _tag: "Remove", ids: given.shapes }],
+					call.actor,
+					key,
+				)
+				return {
+					done: `Took ${given.shapes.join(", ")} off ${whiteboard.title}`,
+					doc: whiteboard.id,
+				}
+			}
+			case "WhiteboardMove": {
+				const given = decode(Acts.WhiteboardMove.input, input)
+				const whiteboard = findWhiteboard(given.whiteboard)
+				board.whiteboards.change(
+					whiteboard.id,
+					[
+						{
+							_tag: "Reparent",
+							ids: given.shapes,
+							parent: given.into ?? null,
+							before: given.before ?? null,
+						},
+					],
+					call.actor,
+					key,
+				)
+				return {
+					done: `Moved ${given.shapes.join(", ")} on ${whiteboard.title}`,
+					doc: whiteboard.id,
+				}
+			}
+			case "DesignDraw": {
+				const given = decode(Acts.DesignDraw.input, input)
+				const design = findDesign(given.design)
+				const page =
+					given.into !== undefined
+						? undefined
+						: given.page === undefined
+							? pagesOf(board.designs.canvas(design.id))[0]
+							: pageNamed(design.id, given.page)
+				if (given.replace === true && given.into === undefined) {
+					throw refusal("BadInput", "replace is of what a frame holds: name the frame with into.")
+				}
+				const { layers: tops, left: out } = board.designs.paste(
+					design.id,
+					given.into === undefined ? { page: page?.id ?? "" } : { parent: given.into },
+					given.html,
+					call.actor,
+					key,
+					given.replace,
+				)
+				const canvas = board.designs.canvas(design.id)
+				const left = out.length === 0 ? "" : ` Left out, as not allowed: ${out.join("; ")}.`
+				return {
+					done: `Drew on ${design.title}: ${tops.length === 1 ? "layer" : "layers"} ${tops.join(", ")} and what is in them.${left}${leftOut(given.html, call.unread)}`,
+					doc: design.id,
+					drawn: tops
+						.flatMap((id) => canvas.layers.get(id) ?? [])
+						.map((layer) => layerOutline(canvas, layer, { depth: DEPTH_LIMIT }))
+						.join("\n"),
+				}
+			}
+			case "DesignChange": {
+				const given = decode(Acts.DesignChange.input, input)
+				const { design: _, changes, ...one } = given
+				const design = findDesign(given.design)
+				if ((changes === undefined) === (one.layer === undefined)) {
+					throw refusal(
+						"BadInput",
+						"Name one layer with layer, or several with changes; one of the two.",
+					)
+				}
+				if (changes !== undefined && Object.keys(one).length > 0) {
+					throw refusal(
+						"BadInput",
+						"With changes, put what to change in each of them: nothing beside it is read.",
+					)
+				}
+				const each = changes ?? [{ ...one, layer: one.layer ?? "" }]
+				if (new Set(each.map(({ layer }) => layer)).size < each.length) {
+					throw refusal("BadInput", "A layer is named twice in changes: give it once.")
+				}
+				const ops = each.flatMap((change, at) =>
+					changeOps(change, changes === undefined ? stemOf(key) : `${stemOf(key)}${at}:`),
+				)
+				if (ops.length > CANVAS_OPS) {
+					throw refusal(
+						"BadInput",
+						`That is ${ops.length} changes: ${CANVAS_OPS} at most at a time.`,
+					)
+				}
+				board.designs.change(design.id, ops, call.actor, key)
+				return {
+					done:
+						each.length === 1
+							? `Changed the layer ${each[0]?.layer ?? ""} of ${design.title}`
+							: `Changed ${each.length} layers of ${design.title}`,
+					doc: design.id,
+				}
+			}
+			case "DesignDuplicate": {
+				const given = decode(Acts.DesignDuplicate.input, input)
+				const design = findDesign(given.design)
+				if (given.into !== undefined && given.page !== undefined) {
+					throw refusal(
+						"BadInput",
+						"Say where the copy goes: into a frame or onto a page, not both.",
+					)
+				}
+				const copies = board.designs.duplicate(
+					design.id,
+					given.layer,
+					given.into !== undefined
+						? { parent: given.into }
+						: given.page === undefined
+							? undefined
+							: { page: pageNamed(design.id, given.page).id },
+					call.actor,
+					key,
+				)
+				return {
+					done: `Copied the layer ${given.layer} of ${design.title} as ${copies.get(given.layer) ?? ""}`,
+					doc: design.id,
+					copies: Object.fromEntries(copies),
+				}
+			}
+			case "DesignMovePage": {
+				const given = decode(Acts.DesignMovePage.input, input)
+				const design = findDesign(given.design)
+				const page = pageNamed(design.id, given.page)
+				const before = given.before === undefined ? undefined : pageNamed(design.id, given.before)
+				if (before?.id === page.id) {
+					throw refusal("BadInput", "A page can't go before itself: name another.")
+				}
+				const others = pagesOf(board.designs.canvas(design.id)).filter(({ id }) => id !== page.id)
+				const at =
+					before === undefined ? others.length : others.findIndex(({ id }) => id === before.id)
+				const place = placeBetween(others[at - 1]?.place ?? "", others[at]?.place ?? null)
+				board.designs.change(
+					design.id,
+					[
+						{
+							_tag: "SetPage",
+							id: `${stemOf(key)}place`,
+							page: page.id,
+							slot: "place",
+							value: place,
+						},
+					],
+					call.actor,
+					key,
+				)
+				return {
+					done: `Moved the page ${page.name} of ${design.title} ${before === undefined ? "last" : `before ${before.name}`}`,
+					doc: design.id,
+				}
+			}
+			case "DesignRemovePage": {
+				const given = decode(Acts.DesignRemovePage.input, input)
+				const design = findDesign(given.design)
+				const page = pageNamed(design.id, given.page)
+				if (pagesOf(board.designs.canvas(design.id)).length < 2) {
+					throw refusal(
+						"BadInput",
+						`${page.name} is the only page of ${design.title}: it keeps one.`,
+					)
+				}
+				board.designs.change(
+					design.id,
+					[
+						{
+							_tag: "SetPage",
+							id: `${stemOf(key)}gone`,
+							page: page.id,
+							slot: "deleted",
+							value: "1",
+						},
+					],
+					call.actor,
+					key,
+				)
+				return { done: `Took the page ${page.name} off ${design.title}`, doc: design.id }
+			}
+			case "DesignMove": {
+				const given = decode(Acts.DesignMove.input, input)
+				const design = findDesign(given.design)
+				const named = [given.before, given.into, given.page].filter((each) => each !== undefined)
+				if (named.length !== 1) {
+					throw refusal(
+						"BadInput",
+						"Say where it goes: before a layer, into a frame, or onto a page; one of them.",
+					)
+				}
+				const page = given.page === undefined ? undefined : pageNamed(design.id, given.page)
+				board.designs.move(
+					design.id,
+					given.layer,
+					{
+						...(given.before === undefined ? {} : { before: given.before }),
+						...(given.into === undefined ? {} : { into: given.into }),
+						...(page === undefined ? {} : { page: page.id }),
+					},
+					call.actor,
+					key,
+				)
+				return { done: `Moved the layer ${given.layer} of ${design.title}`, doc: design.id }
+			}
+			case "DesignAddPage": {
+				const given = decode(Acts.DesignAddPage.input, input)
+				const design = findDesign(given.design)
+				if (board.designs.html(design.id).some((each) => each.name === given.name)) {
+					throw refusal("BadInput", `${design.title} already has a page named ${given.name}.`)
+				}
+				board.designs.addPage(design.id, given.name, call.actor, key)
+				return { done: `Added the page ${given.name} to ${design.title}`, doc: design.id }
+			}
+			case "DesignSetToken": {
+				const given = decode(Acts.DesignSetToken.input, input)
+				const design = findDesign(given.design)
+				if (!TOKEN_NAME.test(given.token)) {
+					throw refusal(
+						"BadInput",
+						"A token's name is lower case words joined by hyphens, at most 40 letters: brand, space-2.",
+					)
+				}
+				if (given.value !== undefined && !checkTokenValue(given.value)) {
+					throw refusal(
+						"BadInput",
+						"A token's value is one plain CSS value, such as #3355ff, 8px or Inter, sans-serif, and loads nothing.",
+					)
+				}
+				const held = board.designs
+					.edit(design.id, 0, [], call.actor)
+					.tokens.find((each) => each.name === given.token && !each.deleted)
+				if (given.value === undefined && held === undefined) {
+					throw refusal("NotFound", `${design.title} has no token named ${given.token}.`)
+				}
+				// with words and no value, the token stays what it is and is only described
+				const value =
+					given.value ?? (given.description === undefined ? null : (held?.value ?? null))
+				board.designs.change(
+					design.id,
+					[
+						{
+							_tag: "SetToken",
+							id: `${stemOf(key)}token`,
+							token: given.token,
+							value,
+							...(given.description !== undefined && {
+								description: describedAs(given.description),
+							}),
+						},
+					],
+					call.actor,
+					key,
+				)
+				return {
+					done:
+						value === null
+							? `Deleted the token ${given.token} of ${design.title}`
+							: `Set the token ${given.token} of ${design.title} to ${value}`,
+					doc: design.id,
+				}
+			}
+			case "DesignDone": {
+				const given = decode(Acts.DesignDone.input, input)
+				const design = findDesign(given.design)
+				board.designDone(design.id, call.actor.by)
+				return { done: `Done with ${design.title} for now`, doc: design.id }
+			}
+			case "DesignSetFont": {
+				const given = decode(Acts.DesignSetFont.input, input)
+				const design = findDesign(given.design)
+				if (!checkFamily(given.family)) {
+					throw refusal(
+						"BadInput",
+						"A font's name is letters, digits, spaces and hyphens, at most 40, and not a word CSS keeps, such as serif.",
+					)
+				}
+				const { fonts } = board.designs.canvas(design.id)
+				if (given.from === undefined && fonts.get(given.family)?.deleted !== false) {
+					throw refusal("NotFound", `${design.title} has no font named ${given.family}.`)
+				}
+				// the server put the file it read in place of the address: one still here was not read
+				if (given.from !== undefined && !given.from.startsWith("/")) {
+					throw refusal(
+						"BadInput",
+						`The font at ${quoted(given.from)} wasn't brought in: ${call.unread?.get(given.from) ?? "it was not read"}.`,
+					)
+				}
+				board.designs.change(
+					design.id,
+					[
+						{
+							_tag: "SetFont",
+							id: `${stemOf(key)}font`,
+							family: given.family,
+							file: given.from ?? null,
+						},
+					],
+					call.actor,
+					key,
+				)
+				return {
+					done:
+						given.from === undefined
+							? `Took the font ${given.family} off ${design.title}`
+							: `Gave ${design.title} the font ${given.family}`,
+					doc: design.id,
+				}
+			}
+			case "DesignSetTextStyle": {
+				const given = decode(Acts.DesignSetTextStyle.input, input)
+				const design = findDesign(given.design)
+				if (!TOKEN_NAME.test(given.style)) {
+					throw refusal(
+						"BadInput",
+						"A text style's name is lower case words joined by hyphens, at most 40 letters: heading, body.",
+					)
+				}
+				const held = board.designs
+					.edit(design.id, 0, [], call.actor)
+					.textStyles.find((each) => each.name === given.style && !each.deleted)
+				const parts = TEXT_STYLE_PARTS.filter((part) => given[part] !== undefined)
+				if (parts.length === 0 && held === undefined) {
+					throw refusal("NotFound", `${design.title} has no text style named ${given.style}.`)
+				}
+				const merged = TEXT_STYLE_PARTS.map((part) => [part, given[part] ?? held?.[part]] as const)
+				if (parts.length > 0 && merged.some(([, each]) => each === undefined)) {
+					throw refusal(
+						"BadInput",
+						"A new text style needs all five: fontFamily, fontSize, fontWeight, lineHeight and letterSpacing.",
+					)
+				}
+				const value = parts.length === 0 ? null : decode(TextStyleValue, Object.fromEntries(merged))
+				board.designs.change(
+					design.id,
+					[
+						{
+							_tag: "SetTextStyle",
+							id: `${stemOf(key)}text-style`,
+							style: given.style,
+							value,
+						},
+					],
+					call.actor,
+					key,
+				)
+				return {
+					done:
+						value === null
+							? `Deleted the text style ${given.style} of ${design.title}`
+							: `Set the text style ${given.style} of ${design.title}`,
+					doc: design.id,
+				}
+			}
+			case "DesignSetPageBackground": {
+				const given = decode(Acts.DesignSetPageBackground.input, input)
+				const design = findDesign(given.design)
+				const page = pageNamed(design.id, given.page)
+				board.designs.change(
+					design.id,
+					[
+						{
+							_tag: "SetPage",
+							id: `${stemOf(key)}background`,
+							page: page.id,
+							slot: "background",
+							value: given.color ?? "",
+						},
+					],
+					call.actor,
+					key,
+				)
+				return {
+					done:
+						given.color === undefined
+							? `Cleared the background of the page ${page.name} of ${design.title}`
+							: `Set the background of the page ${page.name} of ${design.title} to ${given.color}`,
+					doc: design.id,
+				}
+			}
+			case "DesignRenamePage": {
+				const given = decode(Acts.DesignRenamePage.input, input)
+				const design = findDesign(given.design)
+				const page = pageNamed(design.id, given.page)
+				board.designs.change(
+					design.id,
+					[
+						{
+							_tag: "SetPage",
+							id: `${stemOf(key)}rename`,
+							page: page.id,
+							slot: "name",
+							value: given.name,
+						},
+					],
+					call.actor,
+					key,
+				)
+				return {
+					done: `Renamed the page ${given.page} of ${design.title} to ${given.name}`,
+					doc: design.id,
+				}
+			}
+			case "DesignRemove": {
+				const given = decode(Acts.DesignRemove.input, input)
+				const design = findDesign(given.design)
+				board.designs.change(
+					design.id,
+					[
+						{
+							_tag: "SetLayer",
+							id: `${stemOf(key)}remove`,
+							layer: given.layer,
+							slot: "deleted",
+							value: "1",
+						},
+					],
+					call.actor,
+					key,
+				)
+				return { done: `Took the layer ${given.layer} off ${design.title}`, doc: design.id }
+			}
+		}
+	}
+}
