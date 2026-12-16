@@ -42,7 +42,7 @@ import type { LAYOUTS_IN_ADDRESS } from "@kira/board/IssueLayouts"
 import { OpenRows } from "./OpenRows.ts"
 import { changeOf, listFields, LIST_FIELD_KEYS, toItem, today } from "./fields.ts"
 import type { Status as StatusType } from "./Issue.ts"
-import { Status, issueKey } from "./Issue.ts"
+import { Day, Status, issueKey } from "./Issue.ts"
 import type { Writing } from "./NewIssue.ts"
 import {
 	afterFiled,
@@ -56,6 +56,7 @@ import {
 	savingOf,
 	writingAgain,
 	LabelAnswer,
+	dueOn,
 	labelAnswered,
 	makeLabel,
 	copiedToast,
@@ -69,6 +70,7 @@ import {
 	DraftSchema,
 	NewIssueDialog,
 	newIssueOf,
+	parentChoices,
 	pick,
 	draftShown,
 	NewIssueTitle,
@@ -186,6 +188,8 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
 	PickedChoice: { value: Schema.String },
+	/** a due day picked in the New issue form's date picker, or null when it was cleared */
+	PickedDue: { day: Schema.NullOr(Day) },
 	/** the board's answer to a label typed into the labels menu and made for the draft */
 	AnsweredLabel: { answer: LabelAnswer },
 	SubmittedNewIssue: {},
@@ -602,6 +606,14 @@ const IssuesPageShown = Html.component({
 			query: Docs,
 			args: ({ model }) => docsNamed(namingIn(model.draft)?.query ?? null),
 		},
+		// what the New issue form's parent picker offers: issues whose title or key holds what was typed
+		candidates: {
+			query: Issues,
+			args: ({ model }) =>
+				model.draft._tag === "Writing" && model.draft.picker?.key === "parent"
+					? { filter: { text: model.draft.picker.query }, order: "newest" as const }
+					: undefined,
+		},
 		// A page at a time, in the order the list shows them: more as the reader scrolls.
 		issues: {
 			query: Issues,
@@ -962,7 +974,7 @@ const IssuesPageShown = Html.component({
 				if (d._tag !== "Writing") {
 					return $.model
 				}
-				const picked = pick(d, value, labelsOf($.queries.labels))
+				const picked = pick(d, value, labelsOf($.queries.labels), parentChoices($.queries))
 				const drafted = $.evolve({ draft: picked.draft })
 				return picked._tag === "Make"
 					? drafted.run(
@@ -970,6 +982,7 @@ const IssuesPageShown = Html.component({
 						)
 					: drafted
 			},
+			PickedDue: ({ day }) => $.evolve({ draft: (d) => dueOn(d, day) }),
 			AnsweredLabel: ({ answer }) => $.evolve({ draft: (d) => labelAnswered(d, answer) }),
 			PickedThen: ({ then }) =>
 				$.evolve({ draft: (d) => (d._tag === "Writing" ? { ...d, then } : d) }),
@@ -1293,6 +1306,7 @@ const IssuesPageShown = Html.component({
 							closedPicker: IssuesPageMessage.ClosedPicker(),
 							typedQuery: (query) => IssuesPageMessage.TypedQuery({ query }),
 							picked: (value) => IssuesPageMessage.PickedChoice({ value }),
+							pickedDue: (day) => IssuesPageMessage.PickedDue({ day }),
 							submitted: IssuesPageMessage.SubmittedNewIssue(),
 							pickedThen: (then) => IssuesPageMessage.PickedThen({ then }),
 							discarded: IssuesPageMessage.Discarded(),
