@@ -126,7 +126,6 @@ const NOT_MOVES = {
 	planTurnedDown: "its agent's plan was turned down, so it plans first again: never its life",
 	archivedOn: "a read: the archived sessions with a worktree still on a machine",
 	asksTo: "a read: the session with what its agent asks, for its owner",
-	issueBrief: "a read: what a session started from an issue is told of it",
 	list: "a read",
 } as const
 type Unplaced = Exclude<

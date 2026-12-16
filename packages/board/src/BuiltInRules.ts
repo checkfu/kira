@@ -37,9 +37,9 @@ export type RuleDoes = typeof RuleDoes.Type
 
 /** What each rule does until a person says otherwise: an opened one starts the issue, a merged one finishes it. */
 export const RULE_USUAL: Readonly<Record<BuiltInRule, RuleDoes>> = {
-	pr_opened: { _tag: "Move", to: "in_progress" },
+	pr_opened: { _tag: "Off" },
 	pr_ready: { _tag: "Off" },
-	pr_merged: { _tag: "Move", to: "done" },
+	pr_merged: { _tag: "Off" },
 	pr_closed: { _tag: "Off" },
 }
 

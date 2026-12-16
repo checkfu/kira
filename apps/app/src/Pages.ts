@@ -55,9 +55,6 @@ export const RowPage = lazyPage("RowPage", () =>
 export const CodeAfter = lazyPage("CodeAfter", () =>
 	import("./CodeHomePage.ts").then((module) => module.CodeAfter),
 )
-export const CodeFromIssue = lazyPage("CodeFromIssue", () =>
-	import("./CodeHomePage.ts").then((module) => module.CodeFromIssue),
-)
 export const CodeFromMessage = lazyPage("CodeFromMessage", () =>
 	import("./CodeHomePage.ts").then((module) => module.CodeFromMessage),
 )

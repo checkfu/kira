@@ -8,7 +8,6 @@ import { DescriptionOn } from "./DescriptionOn.ts"
 import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
 import { DocsOn } from "./DocsOn.ts"
-import { IssueCodeSessions } from "./IssueCodeSessions.ts"
 import { IssueDelegateState } from "./IssueDelegateState.ts"
 import { IssuePullRequests } from "./IssuePullRequests.ts"
 import type { PullRequest } from "@kira/board/PullRequests"
@@ -1084,10 +1083,6 @@ const issueView = (
 				IssueDelegateState(h, {
 					key: `delegate:${issue.id}`,
 					props: { issue: issue.id, bot: issue.delegate },
-				}),
-				IssueCodeSessions(h, {
-					key: `code:${issue.id}`,
-					props: { issue: issue.id, issueKey: issueKey(prefix, issue), archived: issue.archived },
 				}),
 				IssuePullRequests(h, links.pullRequests),
 				LinksPanel(h, {
