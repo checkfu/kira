@@ -115,11 +115,6 @@ export const makeAutomationsCore = (
 	const personOf = (by: string): string => emailOf(whose.ownerOf(by) ?? by)
 
 	/**
-	 * The person an automation acts and spends as: whose its newest version's bot is, as its page
-	 * says "Runs as". Before its first version, or with a bot this workspace doesn't have, the
-	 * person who saved that version, or who made it.
-	 */
-	/**
 	 * A tool step answers to the strictest of what was picked for it and its tool's own policy, as
 	 * it stands now: a person's pick is never looser than the tool's.
 	 */

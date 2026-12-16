@@ -2719,6 +2719,19 @@ export const makeCheckfu = (
 				key,
 			})
 
+		/**
+		 * The workspace's own vault on the host, at its door: where a connection owned by the
+		 * workspace keeps its credential. Made once; asked again, the host answers with the same.
+		 */
+		const workspaceVault = (door: string, key: string) =>
+			doorVault({
+				idempotency: "kira-workspace-vault",
+				name: "Kira workspace vault",
+				metadata: { kira_workspace: "workspace" },
+				url: door,
+				key,
+			})
+
 		/** Deletes a vault the board let go, its keys with it. One already gone is done. */
 		const dropVault = (vault: string) =>
 			send(HttpClientRequest.delete(`/v1/vaults/${vault}`)).pipe(
@@ -3529,6 +3542,7 @@ export const makeCheckfu = (
 		return {
 			makeBot,
 			makeTeammateKey,
+			workspaceVault,
 			dropVault,
 			archiveAgent,
 			makeSecret,

@@ -98,11 +98,12 @@ describe("a tool step", () => {
 	})
 
 	it("is another bot's connection or a connection not yet checked: a problem", () => {
+		// a connection owned by neither the workspace nor the automation's bot is a problem
 		assert.include(
 			problemsOf(calling("c2", "search"), (board) =>
 				board.connections.start({ id: "c2", owner: OTHER, server: SERVER }, person(ADA, 15), "k2"),
 			).join("|"),
-			"another bot's",
+			"not this workspace's, and not the bot's",
 		)
 		assert.include(
 			problemsOf(calling("c3", "search"), (board) =>

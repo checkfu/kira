@@ -42,8 +42,10 @@ export const toolProblem = (
 	if (found === undefined) {
 		return `There is no connection ${connection} here.`
 	}
-	if (found.owner !== bot) {
-		return "That connection is another bot's. A tool step uses the connections of the bot the automation runs as."
+	// the workspace's own connections are everyone's; a bot's own stay its person's through the
+	// default bot it names (as rows saved before the owner model did)
+	if (found.owner !== "workspace" && found.owner !== bot) {
+		return "That connection is not this workspace's, and not the bot's the automation runs as."
 	}
 	switch (found.state) {
 		case "checking":
