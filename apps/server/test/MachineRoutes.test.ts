@@ -22,7 +22,12 @@ import { SECRET_HIDDEN } from "@kira/board/MachineWords"
 import type { PatchAsked, SayAsked, StopAsked } from "../src/Machine.ts"
 import type { Arranging, LandAnswer } from "../src/Relay.ts"
 import { SourceError } from "../src/ImportJob.ts"
-import { makeMachineRoutes, PATCH_OFFLINE, PATCH_UNANSWERED } from "../src/MachineRoutes.ts"
+import {
+	makeMachineRoutes,
+	PATCH_OFFLINE,
+	PATCH_UNANSWERED,
+	UNCLAIMED,
+} from "../src/MachineRoutes.ts"
 import type { MachineHand } from "../src/MachineRoutes.ts"
 
 /** What a page or a machine sends, as JSON. */
@@ -158,6 +163,26 @@ describe("the gates in front of a machine", () => {
 		board.machines.revoke(MINI, person(ADA, 7))
 		assert.isFalse(gate.admit(MINI, ADA, "Studio Mac mini", 8))
 	})
+
+	it.effect(
+		"before anyone has claimed the workspace, tells a machine to claim it, and is no sign-out",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				const gate = makeMachineRoutes<string, never, never>(board, bucketOf().bucket)
+				// nobody is a member yet: the machine is not admitted, and the reason is that nobody has started it
+				assert.isFalse(gate.admit(MINI, ADA, "Studio Mac mini", 5))
+				assert.isTrue(gate.unclaimed())
+				const send = yield* sending(gate)
+				const answer = yield* send("GET", "/machine/sessions", undefined, ADA)
+				assert.strictEqual(answer.status, 403)
+				assert.include(answer.text, UNCLAIMED)
+				// once someone has claimed it, a stranger is a stranger and no longer one to tell to claim
+				board.people.join(BEN, "Ben", person(BEN, 1))
+				assert.isFalse(gate.unclaimed())
+				assert.notInclude((yield* send("GET", "/machine/sessions", undefined, ADA)).text, UNCLAIMED)
+			}),
+	)
 
 	it("a fault while admitting is no sign-out: it is thrown, and the machine stays connected", () => {
 		const { sql, failing } = failingMemory()
