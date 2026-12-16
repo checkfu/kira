@@ -27,7 +27,6 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { Sheet } from "./ui/uicontext/components/Sheet.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
-import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // A project's repository access and its secrets, given in its page. A value is typed here once and
 // goes in one request to Kira's server, which passes it straight to the agent service's vault for

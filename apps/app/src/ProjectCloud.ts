@@ -32,7 +32,6 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { Sheet } from "./ui/uicontext/components/Sheet.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
-import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // A project's cloud environment, set in its page: what each session's machine has installed and how
 // it may reach out. Saving asks Kira's server, which makes the agent service's environment first and
