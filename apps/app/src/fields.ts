@@ -1,4 +1,4 @@
-import { dayLabel, filedOn, fullDay, slaLeft, todayIso } from "./Dates.ts"
+import { dayLabel, exactMoment, filedOn, fullDay, slaLeft, todayIso } from "./Dates.ts"
 import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
 import { isMember } from "./Members.ts"
 import type { Issue, IssueChange, Person } from "./Issue.ts"
@@ -154,7 +154,7 @@ export const slaOf = (
 		? undefined
 		: {
 				label: slaLeft(by, now),
-				note: `SLA: by ${new Date(by).toLocaleString()}`,
+				note: `SLA: by ${exactMoment(by)}`,
 				tone: by <= now ? ("danger" as const) : ("quiet" as const),
 			}
 }

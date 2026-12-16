@@ -46,10 +46,4 @@ export const side = stylex.create({
 })
 
 /** A time in the narrow side: the day and the hour. */
-export const shortWhen = (at: number) =>
-	new Date(at).toLocaleString(undefined, {
-		month: "short",
-		day: "numeric",
-		hour: "numeric",
-		minute: "2-digit",
-	})
+export { shortMoment as shortWhen } from "../Dates.ts"

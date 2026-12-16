@@ -1,7 +1,7 @@
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
-import { ago } from "./Dates.ts"
+import { ago, exactMoment } from "./Dates.ts"
 import type { Actor } from "./Issue.ts"
 import { nameOf } from "./Kira.ts"
 import { OutsideMark } from "./Outside.ts"
@@ -220,7 +220,7 @@ export const streamLine = <M>(
 					h.time
 						.attrs({
 							datetime: new Date(line.at).toISOString(),
-							title: new Date(line.at).toLocaleString(),
+							title: exactMoment(line.at),
 						})
 						.children(ago(line.at, options.now)),
 				),

@@ -14,6 +14,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ToolCallRow } from "./ui/uicontext/components/ToolCall.ts"
 import type { ToolCall } from "./ui/uicontext/components/ToolCall.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { clockTime } from "./Dates.ts"
 
 // A run's steps, read through Kira: each with what it is, what it was given, what went wrong there
 // and what it gave back, with credentials hidden and long values cut. Each opens to read. Checkfu
@@ -312,8 +313,7 @@ export const tryingAgain = (steps: ReadonlyArray<TraceStep>): string | undefined
 }
 
 /** When a run going began, as the reader's clock reads: "10:42 AM". */
-export const beganAt = (at: number) =>
-	new Date(at).toLocaleTimeString(undefined, { timeStyle: "short" })
+export const beganAt = clockTime
 
 /**
  * A bot step's time is not said. Checkfu's time for it is not the bot's work: seen on a real try, a

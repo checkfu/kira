@@ -24,6 +24,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { withoutNote } from "@kira/board/Body"
 import { compared, countsOf } from "@kira/board/VersionDiff"
+import { fullMoment, shortMoment } from "../Dates.ts"
 
 // A doc's history, opened from its "…" menu: the edits of its text, who made each, the blocks it
 // added and took out, what undid it. An edit is compared with the text before it or with the text
@@ -93,7 +94,7 @@ const noteOf = (edit: TextEdit, edits: ReadonlyArray<TextEdit>): string | null =
 		return undid?.undoes !== null && undid !== undefined ? "Put an edit back" : "Reverted an edit"
 	}
 	if (edit.restores !== null) {
-		return `Brought back the version of ${shortWhenOf(edit.restores)}`
+		return `Brought back the version of ${shortMoment(edit.restores)}`
 	}
 	return edit.undone ? "Reverted since" : null
 }
@@ -124,18 +125,6 @@ const countsSaid = (edit: TextEdit): string =>
 	edit.added === null || edit.removed === null
 		? ""
 		: `${blocksText(edit.added)} added, ${edit.removed} removed`
-
-/** A time in the list: the day and the hour, the year left to the full words on hover. */
-const shortWhenOf = (at: number) =>
-	new Date(at).toLocaleString(undefined, {
-		month: "short",
-		day: "numeric",
-		hour: "numeric",
-		minute: "2-digit",
-	})
-
-const whenOf = (at: number) =>
-	new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
 
 export const HistoryMessage = UiSchema.TaggedEnum({
 	AskedClose: {},
@@ -438,7 +427,7 @@ export const DocHistory = Html.component({
 							h.button
 								.attrs({
 									type: "button",
-									title: `${whoOf(edit)} · ${whenOf(edit.at)}: compare`,
+									title: `${whoOf(edit)} · ${fullMoment(edit.at)}: compare`,
 									...sx(styles.versionWho, styles.versionButton, edit.undone && styles.undone),
 								})
 								.on(
@@ -449,14 +438,14 @@ export const DocHistory = Html.component({
 										now: edit.now,
 									}),
 								)
-								.children(`${shortWhenOf(edit.at)} · ${whoOf(edit)}`),
+								.children(`${shortMoment(edit.at)} · ${whoOf(edit)}`),
 							counts !== "" &&
 								h.span.attrs({ title: countsSaid(edit), ...sx(styles.counts) }).children(counts),
 							!props.archived &&
 								!edit.undone &&
 								Button(h, { size: "sm", emphasis: "ghost" })
 									.attrs({
-										"aria-label": `Revert the edit by ${whoOf(edit)} at ${shortWhenOf(edit.at)}`,
+										"aria-label": `Revert the edit by ${whoOf(edit)} at ${shortMoment(edit.at)}`,
 										title: "Put back what this edit changed, where nobody has changed it since",
 									})
 									.on("click", HistoryMessage.ClickedRevert({ seq: edit.seq }))
@@ -489,7 +478,7 @@ export const DocHistory = Html.component({
 			key: "compare",
 			open: compare !== null,
 			onOpenChange: (open) => (open ? undefined : HistoryMessage.ClosedCompare()),
-			title: chosen === undefined ? "Edit" : `${whenOf(chosen.at)} · ${whoOf(chosen)}`,
+			title: chosen === undefined ? "Edit" : `${fullMoment(chosen.at)} · ${whoOf(chosen)}`,
 			description:
 				pair === null
 					? "Reading the versions…"
@@ -600,7 +589,7 @@ export const DocHistory = Html.component({
 				ConfirmDialog(h, {
 					key: "revert",
 					open: true,
-					title: `Take back ${blocksText(asked.added ?? 0)} by ${whoOf(asked)} from ${shortWhenOf(asked.at)}?`,
+					title: `Take back ${blocksText(asked.added ?? 0)} by ${whoOf(asked)} from ${shortMoment(asked.at)}?`,
 					description:
 						asked.was === null || lengthOf(asked.was) <= 1
 							? "The doc is left empty. You can put it back afterwards."

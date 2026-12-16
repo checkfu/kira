@@ -101,6 +101,26 @@ export const filedOn = (at: number, now = new Date()) => {
 export const fullDay = (at: number) =>
 	new Date(at).toLocaleDateString(undefined, { dateStyle: "medium" })
 
+/** A moment in a line: the day and the hour, the year left to the full words: "Dec 11, 9:00 AM". */
+export const shortMoment = (at: number) =>
+	new Date(at).toLocaleString(undefined, {
+		month: "short",
+		day: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+	})
+
+/** A moment as the page names it, with its year: "Dec 11, 2026, 9:00 AM". */
+export const fullMoment = (at: number) =>
+	new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+
+/** The hour of a moment, here: "10:42 AM". */
+export const clockTime = (at: number) =>
+	new Date(at).toLocaleTimeString(undefined, { timeStyle: "short" })
+
+/** A moment as the browser words it, for a hover: every part of it. */
+export const exactMoment = (at: number) => new Date(at).toLocaleString()
+
 /** Whether two moments fall on one day, here. */
 export const sameDay = (a: number, b: number) =>
 	new Date(a).toDateString() === new Date(b).toDateString()
@@ -110,7 +130,7 @@ export const sameDay = (a: number, b: number) =>
  * "Dec 12", with the year when it isn't this one. Before the shell's first reading of the time, the date.
  */
 export const dayWords = (at: number, now: number | null) => {
-	const time = new Date(at).toLocaleTimeString(undefined, { timeStyle: "short" })
+	const time = clockTime(at)
 	if (now !== null && sameDay(at, now)) {
 		return `today, ${time}`
 	}
