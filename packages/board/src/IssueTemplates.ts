@@ -1,6 +1,5 @@
 import { Schema } from "effect"
 import { NewIssue } from "./Issues.ts"
-import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -52,13 +51,12 @@ const decodeFields = Schema.decodeUnknownOption(Schema.fromJsonString(TemplateFi
 
 /**
  * The workspace's templates: a short list of issues to start from, which every member reads and
- * any may add or remove, as the workspace is open. Plain rows outside history, like saved views;
- * only a person makes or removes one, an agent reads them.
+ * any may add or remove, as the workspace is open; so may an agent acting for a member. Plain rows
+ * outside history.
  */
 export const makeIssueTemplates = (sql: Sql) => ({
 	/** Keeps a template. Sent again with the same id, it changes nothing. */
 	save: (template: NewIssueTemplate, actor: Actor): void => {
-		personOnly("Template", actor)
 		if (any(sql, "SELECT 1 FROM issue_templates WHERE id = ?", template.id)) {
 			return
 		}
@@ -80,7 +78,6 @@ export const makeIssueTemplates = (sql: Sql) => ({
 	},
 	/** Removes a template: any member's, since the list is the workspace's. */
 	remove: (id: string, actor: Actor): void => {
-		personOnly("Template", actor)
 		if (!any(sql, "SELECT 1 FROM issue_templates WHERE id = ?", id)) {
 			throw refusal("NotFound")
 		}

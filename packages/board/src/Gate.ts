@@ -321,8 +321,10 @@ export const REACH = {
 	StarSet: { person: "Star" },
 	ViewSave: { person: "View" },
 	IssueTemplates: "read",
-	IssueTemplateSave: { person: "Template" },
-	IssueTemplateDelete: { person: "Template" },
+	IssueTemplateSave: { notYet: "a door act to keep a template comes with the templates screen" },
+	IssueTemplateDelete: {
+		notYet: "a door act to remove a template comes with the templates screen",
+	},
 	ViewRename: { person: "View" },
 	ViewShare: { person: "View" },
 	ViewEdit: { person: "View" },

@@ -73,13 +73,13 @@ describe("issue templates", () => {
 		refused("NotFound", () => made.issueTemplates.remove("t1", person(BOB, 7)))
 	})
 
-	it("are a person's to make and remove: an agent reads them only", () => {
+	it("are kept and removed by an agent acting for a member, as by a member", () => {
 		const made = board()
-		made.issueTemplates.save(BUG, person(ADA, 4))
 		const agent = actorOf(ADA, CLAUDE, "mcp", 8)
-		refused("PeopleOnly", () => made.issueTemplates.save({ ...BUG, id: "t2" }, agent))
-		refused("PeopleOnly", () => made.issueTemplates.remove("t1", agent))
-		assert.strictEqual(made.issueTemplates.of().length, 1)
+		made.issueTemplates.save({ ...BUG, id: "t2" }, agent)
+		assert.strictEqual(made.issueTemplates.of()[0]?.createdBy, CLAUDE)
+		made.issueTemplates.remove("t2", agent)
+		assert.deepStrictEqual(made.issueTemplates.of(), [])
 	})
 
 	it("are a few: the most a workspace keeps is refused, with why", () => {

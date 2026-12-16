@@ -635,9 +635,6 @@ const PERSON_ONLY_WHY: Readonly<
 	Skill: {
 		why: "a skill is read by every bot: a person saves it; an agent writes a draft (SkillSave), its person's alone",
 	},
-	Template: {
-		why: "the workspace's templates start every member's issues: a person keeps and removes them, an agent reads them (IssueTemplates.ts)",
-	},
 }
 
 /** What a shared bot refuses in a teammate's chat: it would run later as its person. */
@@ -766,10 +763,6 @@ const RESTRICTED = {
 	"packages/board/src/Notices.ts": {
 		count: 5,
 		why: "a person's own inbox, follows and notification settings",
-	},
-	"packages/board/src/IssueTemplates.ts": {
-		count: 2,
-		why: "the workspace's templates are kept and removed by a person; an agent reads them",
 	},
 	"packages/board/src/People.ts": {
 		count: 8,
