@@ -1163,13 +1163,11 @@ const DataGridAgent = Agent.contract({
 						n + Object.values(i.cells ?? {}).filter((c) => c.status === "generating").length,
 					0,
 				),
-				refused: refusals(model.pending, props.records, props.outcomes).map(
-					({ item, key, message }) => ({
-						item,
-						key,
-						message,
-					}),
-				),
+				refused: refusals(model.pending, props.outcomes).map(({ item, key, message }) => ({
+					item,
+					key,
+					message,
+				})),
 				notice: props.notice ?? null,
 				readOnly: props.readOnly ?? null,
 			}
@@ -2219,9 +2217,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						: undefined,
 		subscriptions: ($) => [
 			DataGridAgent($),
-			RefusalToasts(
-				untoasted($.model.pending, $.props.records, $.props.outcomes, $.model.toasted),
-				(requests) => DataGridMessage.RefusedEdits({ requests }),
+			RefusalToasts(untoasted($.model.pending, $.props.outcomes, $.model.toasted), (requests) =>
+				DataGridMessage.RefusedEdits({ requests }),
 			),
 			// the dropped words' toast offers Undo while they can still come back
 			$.model.dropped._tag === "Dropped" &&
@@ -3838,7 +3835,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			const lockIds = h.id("lock")
 			const lockAnchor = `--${lockIds.replaceAll(/[^a-zA-Z0-9_-]/gu, "-")}`
 			const selected = new Set(visibleSelection(model, layout))
-			const refused = refusals(model.pending, props.records, props.outcomes).filter(
+			const refused = refusals(model.pending, props.outcomes).filter(
 				(r) => !model.dismissed.includes(r.request),
 			)
 			const focus = effectiveFocus(layout, model.focus)
