@@ -391,6 +391,16 @@ const route = async (
 		/^\/v1\/vaults\/([^/]+)(?:\/(credentials|catalog_credentials)(?:\/([^/]+)(\/archive)?)?)?$/u,
 	)
 	if (vault !== null) {
+		// a vault Kira made before this was last started: kept as an empty one, so a restart does not orphan it
+		const known = vaults.get(vault[1] ?? "")
+		if (known === undefined && vault[2] === "credentials" && vault[1] !== undefined) {
+			vaults.set(vault[1], {
+				id: vault[1],
+				display_name: "Restored",
+				metadata: {},
+				credentials: [],
+			})
+		}
 		const held = vaults.get(vault[1] ?? "")
 		if (held === undefined) {
 			return missing("The vault")

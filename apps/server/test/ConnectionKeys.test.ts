@@ -14,10 +14,10 @@ import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { rows } from "../../../packages/board/src/Sql.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
-import { makeCheckfu } from "../src/Checkfu.ts"
+import { CheckfuError, makeCheckfu } from "../src/Checkfu.ts"
 import { makeAutomationSecretRoutes, SECRETS_PATH } from "../src/AutomationSecretRoutes.ts"
 import { answeredBy, builtOf } from "./Calls.ts"
-import { makeConnectionKeyRoutes } from "../src/ConnectionKeyRoutes.ts"
+import { makeConnectionKeyRoutes, unkept } from "../src/ConnectionKeyRoutes.ts"
 
 // A key for a connection: typed on Kira's page, sent to the agent service into the bot's own vault,
 // bound to the connection's address alone, and kept nowhere in Kira.
@@ -299,4 +299,27 @@ describe("a key a bot asked for, for one of its connections", () => {
 				assert.strictEqual(board.secretAsks.of(MAX, person(ADA, 31)).length, 1)
 			}),
 	)
+})
+
+describe("what Kira says when the agent service refuses a key's call", () => {
+	it("names the refusal and carries the service's own reason, short", () => {
+		const refused = unkept(new CheckfuError({ status: 404, message: "The vault was not found." }))
+		assert.strictEqual(refused.status, 502)
+		assert.strictEqual(
+			refused.message,
+			"The agent service refused it (404). It said: The vault was not found.",
+		)
+		assert.include(
+			unkept(new CheckfuError({ status: 400, message: "x".repeat(900) })).message,
+			"x".repeat(200),
+		)
+		assert.notInclude(
+			unkept(new CheckfuError({ status: 400, message: "x".repeat(900) })).message,
+			"x".repeat(201),
+		)
+		assert.include(
+			unkept(new CheckfuError({ status: 503, message: "down" })).message,
+			"couldn't be reached (503)",
+		)
+	})
 })
