@@ -64,6 +64,7 @@ const PICTURES_CANT_WAIT_FOR_LIMIT =
  *   POST /api/bots/chats/:id/waiting/:one/send  sends one now: one that may have gone is sent again
  *   GET  /api/bots/chats/:id/asks        what the host holds its run for a yes on: { asks }
  *   POST /api/bots/chats/:id/asks/:ask   { allow, why? }: the chat's person answers one of them
+ *   POST /api/bots/chats/:id/asks-dropped   the chat's person drops a wait the host can no longer show
  *   POST /api/bots/:bot/retire           stops the bot's turns, then retires it: { unstopped }
  *
  * A chat is its person's alone: anyone else's is not found. Starting one is a command on the
@@ -423,6 +424,29 @@ export const makeBotRoutes = (
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
+	/**
+	 * A chat that waits on a question the host can no longer say (its session was forgotten, or it
+	 * holds nothing on the run): its person drops the wait and the chat rests. A run the host still
+	 * holds a call on is answered, not dropped.
+	 */
+	const dropAsks = (id: string): Answer =>
+		Effect.gen(function* () {
+			const run = yield* Effect.flatMap(chatOf(id), runOf)
+			const held = yield* Effect.orElseSucceed(checkfu.asks(run), () => [])
+			if (held.length > 0) {
+				return yield* new Answered({
+					status: 409,
+					message: "The agent service still holds a question on it: answer that.",
+				})
+			}
+			const at = yield* Clock.currentTimeMillis
+			yield* askBoard(() => {
+				board.hosted.stood(id, "idle", at)
+			})
+			yield* told
+			return HttpServerResponse.empty({ status: 204 })
+		})
+
 	/** Its person only: the link lets whoever holds it use the browser, so it is never kept. */
 	const live = (id: string): Answer =>
 		Effect.gen(function* () {
@@ -684,6 +708,7 @@ export const makeBotRoutes = (
 		HttpRouter.add("POST", "/api/bots/:agent/retire", ofAgent(retire)),
 		HttpRouter.add("GET", `${CHAT}/files/:file`, ofFile(download)),
 		HttpRouter.add("POST", `${CHAT}/asks/:ask`, ofAsk(answer)),
+		HttpRouter.add("POST", `${CHAT}/asks-dropped`, ofChat(dropAsks)),
 		HttpRouter.add("GET", `${CHAT}/feed`, ofChat(feed)),
 		HttpRouter.add("POST", `${CHAT}/messages`, ofChat(message)),
 		HttpRouter.add("POST", `${CHAT}/files`, ofChat(attach)),

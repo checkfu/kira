@@ -54,12 +54,14 @@ export interface ChatCardsOptions<M, E> {
 	readonly over: boolean
 	/** its turn rests on a yes the agents' host waits for */
 	readonly asked: boolean
+	/** Kira's board says the chat waits on its person: said when the question can't be shown */
+	readonly waiting: boolean
 	/** the bot hears its person's answer in the chat, as if they had said it */
 	readonly onTold: (words: string) => M
 }
 
 export const chatCards = <M, E>(h: Html.H<M>, options: ChatCardsOptions<M, E>) => {
-	const { chat, bot, name, files, over, asked, onTold } = options
+	const { chat, bot, name, files, over, asked, waiting, onTold } = options
 	const made = Option.getOrElse(AsyncResult.value(files), () => [])
 	return [
 		// what it made is never shown as nothing when it only can't be read
@@ -91,7 +93,9 @@ export const chatCards = <M, E>(h: Html.H<M>, options: ChatCardsOptions<M, E>) =
 		// its own until its person has a conversation with the bot
 		!over && Suggestions(h, { key: `suggestions:${chat}`, props: { bot } }),
 		// what the host holds its run for a yes on: read while the turn rests on one
-		!over && asked && BotAsks(h, { key: `host-asks:${chat}`, props: { id: chat, bot } }),
+		!over &&
+			(asked || waiting) &&
+			BotAsks(h, { key: `host-asks:${chat}`, props: { id: chat, bot, waiting } }),
 		// what it holds for its person's yes, answered here, where it asked
 		!over &&
 			ApprovalCards(h, {

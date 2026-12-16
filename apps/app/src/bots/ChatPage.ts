@@ -878,6 +878,7 @@ export const BotChatPage = Html.component({
 					files: h.queries.files,
 					over: ended !== undefined,
 					asked: turns.at(-1)?.state === "asked",
+					waiting: chat.standing === "waiting",
 					onTold: (text) => ChatMessage.ToldAnswer({ text }),
 				}),
 				model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
