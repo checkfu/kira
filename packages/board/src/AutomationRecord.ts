@@ -34,7 +34,7 @@ export const automationsActor = (at: number): Actor => ({
 /** `{{nodes.<step>.output}}` alone, as a person or bot writes what a step gave back. */
 const WHOLE_OUTPUT = /\{\{\s*nodes\.([A-Za-z0-9_-]+)\.output\s*\}\}/gu
 
-export const readDefinition = Schema.decodeSync(Schema.fromJsonString(Definition))
+const readDefinition = Schema.decodeSync(Schema.fromJsonString(Definition))
 
 /**
  * A definition whose texts take what an agent step answered by its words: an agent step gives
