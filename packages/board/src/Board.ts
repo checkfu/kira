@@ -475,6 +475,12 @@ export const makeBoard = (
 	)
 	const setting = (name: string): string | undefined =>
 		rows(sql, ValueRow, "SELECT value FROM settings WHERE name = ?", name)[0]?.value
+	const setSetting = (name: string, value: string): void =>
+		sql.run(
+			"INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+			name,
+			value,
+		)
 
 	const issues = makeIssues(sql, records)
 	const projects = makeProjects(sql, records)
@@ -623,7 +629,7 @@ export const makeBoard = (
 			bringsOutside: (connection) => connections.get(connection)?.bringsOutside !== false,
 			toolPolicy: (bot, connection, tool) => {
 				const found = connections.get(connection)
-				return found?.owner === bot
+				return found !== undefined && (found.owner === "workspace" || found.owner === bot)
 					? found.tools.find((each) => each.name === tool)?.policy
 					: undefined
 			},
@@ -1550,6 +1556,15 @@ export const makeBoard = (
 			/** The letters before an issue's number: KIR-12. */
 			prefix,
 			setPrefix,
+			/** The door address a request through the door last said; null before one has. */
+			doorUrl: () => setting("door_url") ?? null,
+			sayDoorUrl: (url: string) => setSetting("door_url", url),
+			/** The workspace's vault on the agent service, once it was made there; null before. */
+			workspaceVaultId: () => setting("workspace_vault") ?? null,
+			sayWorkspaceVaultId: (id: string) => setSetting("workspace_vault", id),
+			/** The digest of the key the workspace's vault holds to its door; null before. */
+			workspaceVaultKeyDigest: () => setting("workspace_vault_key") ?? null,
+			sayWorkspaceVaultKeyDigest: (digest: string) => setSetting("workspace_vault_key", digest),
 		},
 
 		/**

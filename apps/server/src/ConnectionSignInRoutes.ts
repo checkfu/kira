@@ -158,12 +158,30 @@ export const makeConnectionSignInRoutes = (
 ) => {
 	const actorOf = memberCalling(board)
 
-	/** The connection, its bot's vault, and the person: only the person whose bot it is. */
+	/**
+	 * The connection, the vault its sign-in lands in, and who signed in: a bot's person, into the
+	 * bot's vault; a member, into the workspace's vault for a workspace-owned connection.
+	 */
 	const mineFor = (person: string, id: string) =>
 		Effect.gen(function* () {
 			const connection = board.connections.get(id)
-			const bot = connection === undefined ? undefined : board.hosted.get(connection.owner)
-			if (connection === undefined || bot === undefined || bot.owner !== emailOf(person)) {
+			if (connection === undefined) {
+				return yield* new Answered({ status: 404, message: "There is no such connection." })
+			}
+			if (connection.owner === "workspace") {
+				const vault = board.settings.workspaceVaultId()
+				if (vault === null) {
+					return yield* new Answered({
+						status: 409,
+						message:
+							"The workspace has no vault on the agent service yet, so it has nowhere to sign in to.",
+					})
+				}
+				const name = board.people.list().find((each) => each.email === emailOf(person))?.name
+				return { connection, vault, bot: null, name: name ?? "A teammate" }
+			}
+			const bot = board.hosted.get(connection.owner)
+			if (bot === undefined || bot.owner !== emailOf(person)) {
 				return yield* new Answered({ status: 404, message: "There is no such connection." })
 			}
 			const on = board.hosted.onHost(bot.id)
@@ -410,7 +428,9 @@ export const makeConnectionSignInRoutes = (
 		}
 		board.signIns.answered(state, "connected", null, at)
 		// the bot's agent is told at the next look: its connection may now be used
-		board.hosted.nudge(found.success.bot, at)
+		if (found.success.bot !== null) {
+			board.hosted.nudge(found.success.bot, at)
+		}
 		return back(attempt.returnTo)
 	})
 

@@ -74,6 +74,30 @@ const credentialFor = (
 	CheckfuError
 > =>
 	Effect.gen(function* () {
+		// the workspace's own connections keep their credential in the workspace's vault on the
+		// agent service, whose id the workspace remembers; null until it was made there once
+		if (owner === "workspace") {
+			const id = board.settings.workspaceVaultId()
+			if (id === null) {
+				return {
+					why: `The connection to ${server} is the workspace's, and the workspace has no vault on the agent service yet: connect the app again, or ask for it to be made.`,
+				}
+			}
+			const credentials = (yield* host.credentials(id)).filter((credential) =>
+				credentialCovers(credential.auth, server),
+			)
+			if (credentials.length !== 1) {
+				return credentials.length === 0
+					? {
+							why: `No credential in the workspace's vault on the agent service is for ${server}. If it needs a key, add one there and try again.`,
+							keyless: true as const,
+						}
+					: {
+							why: `${credentials.length} credentials in the workspace's vault are for ${server}: keep one, so a call can't be signed with the wrong one.`,
+						}
+			}
+			return { server, vault: id, credential: credentials[0]?.id ?? "" }
+		}
 		const on = board.hosted.onHost(owner)
 		if (on === null) {
 			return {
