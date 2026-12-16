@@ -1091,7 +1091,7 @@ export const handlers = (
 		NotificationsGet: (_) => acting((actor) => board.notices.settings(personFor(actor))),
 		NotificationsSet: (settings) => acting((actor) => board.notices.setSettings(settings, actor)),
 		InboxRead: (_) =>
-			acting((actor) => board.notices.inbox(personFor(actor), board.readerOf(actor), actor.at)),
+			acting((actor) => board.notices.inbox(personFor(actor), board.readerOf(actor))),
 		AutomationNoticeMark: ({ id, state }) =>
 			acting((actor) => board.notices.markFromAutomation(id, state, actor)),
 		NoticeMark: ({ id, state, until }) =>

@@ -97,8 +97,9 @@ export function inboxAsks(facts: CauseFacts): boolean {
 }
 
 /** One SQL comparison for a clause's named parts, all ANDed; a bare clause is simply true. */
+const said = (words: string) => `'${words.replaceAll("'", "''")}'`
+
 const clauseSql = (cause: string, clause: Clause): string => {
-	const said = (words: string) => `'${words.replaceAll("'", "''")}'`
 	const parts = [
 		clause.sourceType === undefined
 			? undefined
@@ -123,11 +124,14 @@ export function inboxKeepsSql(notice: string, cause: string): string {
 
 /** The questions over the same two aliases: which kept causes are ones to answer. */
 export function inboxAsksSql(notice: string, cause: string): string {
-	const rows = RULES.filter((rule) => rule.asks || rule.asksWhen !== undefined).map((rule) => {
+	const rows = RULES.flatMap((rule) => {
+		if (!rule.asks && rule.asksWhen === undefined) {
+			return []
+		}
 		const kinds = (rule.asksWhen ?? rule.when)
 			.map((clause) => clauseSql(cause, clause))
 			.join(" OR ")
-		return `(${cause}.reason = '${rule.reason}' AND (${kinds}))`
+		return [`(${cause}.reason = '${rule.reason}' AND (${kinds}))`]
 	})
 	return `(${notice}.subject_type != 'channel' AND (${rows.join(" OR ")}))`
 }

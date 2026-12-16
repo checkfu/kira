@@ -66,7 +66,7 @@ const seen = (more: Partial<Seen> = {}): Seen => ({
 	message: "Cannot read 'id' of user",
 	stack: "TypeError: x\n    at loadUser (src/users.ts:41:12)",
 	text: "GET /users",
-	at: 9_000,
+	at: 9000,
 	...more,
 })
 
@@ -470,7 +470,7 @@ describe("what the inbox holds", () => {
 		const made = board()
 		made.projects.create({ id: "p", title: "Launch", lead: BEN }, ada(), key())
 		made.notices.follow("project", "p", true, cy())
-		made.people.remove(BEN, ada(), key())
+		made.people.remove(BEN, ada())
 		made.projects.edit("p", "lead", BEN, null, ada(), key())
 		assert.deepStrictEqual(made.notices.inbox(BEN).entries, [])
 	})
@@ -489,11 +489,11 @@ describe("what the inbox holds", () => {
 		const made = board()
 		made.automations.create({ id: "a1", title: "Nightly" }, ada(), key())
 		for (const [index, reason] of [
-			"run_done",
-			"run_failed",
-			"run_over_budget",
-			"run_waiting_long",
-			"automation_taken",
+			"run_done" as const,
+			"run_failed" as const,
+			"run_over_budget" as const,
+			"run_waiting_long" as const,
+			"automation_taken" as const,
 		].entries()) {
 			made.notices.fromAutomation(
 				{ person: BEN, automation: "a1", reason, why: "It says why in words.", key: `kr${index}` },
