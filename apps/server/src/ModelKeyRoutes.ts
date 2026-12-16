@@ -15,7 +15,7 @@ import {
 } from "@kira/board/ModelProviders"
 import type { Board } from "@kira/board/Board"
 import type { Actor } from "@kira/board/Values"
-import { ModelKeysApi } from "@kira/wire/ModelKeysApi"
+import { ModelKeysApi, NOT_KEPT_HERE } from "@kira/wire/ModelKeysApi"
 import type { GivenModelKey, ModelKeyShown, ModelProviderShown } from "@kira/wire/ModelKeysApi"
 import { Answered, askBoard } from "./Answered.ts"
 import { memberCalling } from "./Callers.ts"
@@ -55,6 +55,7 @@ interface Saved {
 	readonly label: string
 	readonly source: string | null
 	readonly baseUrl: string | null
+	readonly format: string | null
 	readonly createdAt: string | null
 	readonly ours: boolean
 	readonly setBy: string | null
@@ -62,6 +63,8 @@ interface Saved {
 /** A key as a page shows it: where it applies, who set it and when, never a value. */
 /** What a service that could not be asked is told: nothing was kept. */
 const UNREACHED = "The agent service couldn't be reached, so nothing was saved: try again."
+const WOULDN_T_TAKE_PROVIDER =
+	"The agent service wouldn't take that provider: check the ID isn't one it already knows and the address is public HTTPS."
 const shownOf = (saved: Saved): ModelKeyShown => ({
 	id: saved.id,
 	label: saved.label,
@@ -71,24 +74,40 @@ const shownOf = (saved: Saved): ModelKeyShown => ({
 	at: saved.createdAt,
 })
 
+/** Said on a save that failed: the sheet let the key go, so it is typed again. */
+const NOT_KEPT = " Nothing was kept: paste the key again."
+
 /**
  * The service's refusals of a key, in Kira's words: one the provider didn't take is said as
- * that; any other answer that wasn't a success is the service's to have, and is said so; a
- * service that couldn't be asked says nothing was saved. Never the host's own words.
+ * that; a description of a provider's own the service wouldn't take is said as that (its words
+ * could name the address); any other answer that wasn't a success is the service's to have, and
+ * is said so; a service that couldn't be asked says nothing was saved. Never the host's own
+ * words, which can say again what was sent.
  */
-const refusedAnswer = (error: CheckfuError, provider: string): Answered => {
+const refusedAnswer = (
+	error: CheckfuError,
+	provider: string,
+	options?: { readonly forSave?: boolean; readonly described?: boolean },
+): Answered => {
+	const paste = options?.forSave === true ? NOT_KEPT : ""
 	if (error.status >= 500) {
-		return new Answered({ status: 502, message: UNREACHED })
+		return new Answered({ status: 502, message: `${UNREACHED}${paste}` })
 	}
 	if (error.status === 400 || error.status === 422) {
+		if (options?.described === true) {
+			return new Answered({
+				status: 400,
+				message: `${WOULDN_T_TAKE_PROVIDER}${paste}`,
+			})
+		}
 		return new Answered({
 			status: 400,
-			message: `${labelOf(provider)} refused that key. Check it and try again.`,
+			message: `${labelOf(provider)} refused that key. Check it and try again.${paste}`,
 		})
 	}
 	return new Answered({
 		status: 502,
-		message: `The agent service wouldn't keep it (${error.status}).`,
+		message: `The agent service wouldn't keep it (${error.status}).${paste}`,
 	})
 }
 
@@ -199,6 +218,10 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 			const service = yield* host
 			const by = nameOf(actor)
 			const { value, definition } = given
+			// an older release takes no keys from Kira at all; said before anything is sent on
+			if ((yield* service.lacksRoute("POST", "/v1/provider_credentials")) === true) {
+				return yield* new Answered({ status: 501, message: NOT_KEPT_HERE })
+			}
 			if (definition !== undefined) {
 				// a provider of the workspace's own: its id must not be one the service already knows
 				if (isListed(provider)) {
@@ -207,16 +230,40 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 						message: `${labelOf(provider)} is one the agent service knows. A provider of your own needs an id of its own.`,
 					})
 				}
-			} else if (!isListed(provider)) {
-				return yield* new Answered({
-					status: 400,
-					message: `No key goes under ${provider}: it isn't a provider the agent service knows. Describe it as a provider of your own.`,
-				})
 			}
-			const saved = yield* Effect.mapError(service.modelKeys, (error) =>
-				refusedAnswer(error, provider),
+			const saved = yield* Effect.mapError(
+				service.modelKeys,
+				() => new Answered({ status: 502, message: UNREACHED }),
 			)
+			if (definition === undefined && isListed(provider) === false) {
+				// a key saved before under this id of the workspace's own may be replaced; a first
+				// save under an unknown id needs the provider described
+				if (saved.some((key) => key.ours && key.provider === provider) === false) {
+					return yield* new Answered({
+						status: 400,
+						message: `No key goes under ${provider}: it isn't a provider the agent service knows. Describe it as a provider of your own.`,
+					})
+				}
+			}
 			const same = saved.find((key) => key.ours && key.provider === provider)
+			// the service fixes a provider of the workspace's own once saved: a description that
+			// moves its address or format is refused, not quietly ignored
+			if (same !== undefined && definition !== undefined) {
+				const moved =
+					(same.baseUrl !== null && same.baseUrl !== definition.base_url) ||
+					(same.format !== null && same.format !== definition.format)
+				if (moved) {
+					return yield* new Answered({
+						status: 409,
+						message: `This provider's address is fixed once saved. Remove it and add it again.`,
+					})
+				}
+			}
+			const forSave = (error: CheckfuError) =>
+				refusedAnswer(error, provider, {
+					forSave: true,
+					described: definition !== undefined,
+				})
 			const kept = yield* Effect.mapError(
 				same === undefined
 					? service.addModelKey(provider, value, by, definition?.name, definition)
@@ -227,7 +274,7 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 								() => service.addModelKey(provider, value, by, definition?.name, definition),
 							),
 						),
-				(error) => refusedAnswer(error, provider),
+				forSave,
 			)
 			// the key of it is new each time: every turn of one key is a line of history of its own,
 			// and a send the server answers twice still says once
@@ -241,6 +288,28 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 					`model-key-${provider}-${kept.id}-${once}`,
 				),
 			)
+			// one key of Kira's per row: saving the coding plan's takes the general API's back,
+			// and the other way round, with its own line of history
+			const row = listedRowOf(provider)
+			if (row !== undefined) {
+				const fresh = yield* Effect.mapError(service.modelKeys, forSave)
+				const siblings = idsOf(row).filter((id) => id !== provider)
+				const extras = fresh.filter((key) => key.ours && siblings.includes(key.provider))
+				for (const extra of extras) {
+					const dropped = SecureRandom.uuidV4Unsafe()
+					yield* Effect.mapError(service.removeModelKey(extra.id), (error) =>
+						refusedAnswer(error, extra.provider),
+					)
+					yield* askBoard(() =>
+						board.modelKeys.dropped(
+							extra.provider,
+							extra.id,
+							actor,
+							`model-key-drop-${extra.id}-${dropped}`,
+						),
+					)
+				}
+			}
 			yield* service.forgetModels
 		})
 

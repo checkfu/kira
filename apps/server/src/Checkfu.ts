@@ -377,6 +377,7 @@ const Credential = Schema.Struct({
 	source: Schema.optional(Schema.NullOr(Schema.String)),
 	/** the address an indexed or custom provider is called at; null for a curated one */
 	base_url: Schema.optional(Schema.NullOr(Schema.String)),
+	format: Schema.optional(Schema.NullOr(Schema.String)),
 	created_at: Schema.optional(Schema.NullOr(Schema.String)),
 	updated_at: Schema.optional(Schema.NullOr(Schema.String)),
 	/** what Kira said of a key it saved: its kind, and by whom (a name, never an address) */
@@ -1405,18 +1406,22 @@ export const makeCheckfu = (
 			})
 		/**
 		 * The saved key an agent's model is paid with, by its name on the host; null for the host's
-		 * own. The one it is `pinned` to stays while it is live; gone, or with none, it is one saved
-		 * for the provider — one Kira saved first, so a key set from Kira wins while one saved on
-		 * the service's dashboard stands beside it.
+		 * own. One Kira saved wins over whatever the agent was pinned to before — a key added in
+		 * Settings takes over from a dashboard key the moment it stands — and among a provider's
+		 * keys one Kira saved wins over one saved elsewhere. The pinned one is honored only while
+		 * nothing of Kira's speaks for the provider.
 		 */
 		const keyFor = (provider: string, pinned: string | null = null) =>
 			Effect.map(all("/v1/provider_credentials", Credential), (credentials) => {
 				const live = credentials.filter((each) => !each.revoked_at)
+				const forProvider = (each: typeof Credential.Type) => each.provider === provider
+				const pinnedKey = pinned === null ? undefined : live.find((each) => each.id === pinned)
 				return (
 					(
-						live.find((each) => each.id === pinned) ??
-						live.find((each) => each.provider === provider && isKiraModelKey(each)) ??
-						live.find((each) => each.provider === provider)
+						(pinnedKey !== undefined && isKiraModelKey(pinnedKey) ? pinnedKey : undefined) ??
+						live.find((each) => forProvider(each) && isKiraModelKey(each)) ??
+						pinnedKey ??
+						live.find(forProvider)
 					)?.id ?? null
 				)
 			})
@@ -1433,6 +1438,7 @@ export const makeCheckfu = (
 					label: each.display_name ?? each.provider,
 					source: each.source ?? null,
 					baseUrl: each.base_url ?? null,
+					format: each.format ?? null,
 					createdAt: each.created_at ?? null,
 					updatedAt: each.updated_at ?? null,
 					ours: isKiraModelKey(each),
@@ -3575,6 +3581,7 @@ export const makeCheckfu = (
 			resolveApproval,
 			start,
 			models,
+			keyFor,
 			modelKeys,
 			addModelKey,
 			replaceModelKey,

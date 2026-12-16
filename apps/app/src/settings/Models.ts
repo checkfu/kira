@@ -6,7 +6,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { NO_HOST } from "@kira/board/CodeSessions"
 import { MODEL_PROVIDERS, labelOf } from "@kira/board/ModelProviders"
-import { ModelProviderDefinition } from "@kira/wire/ModelKeysApi"
+import { ModelProviderDefinition, NOT_KEPT_HERE } from "@kira/wire/ModelKeysApi"
 import type { ModelProviderShown } from "@kira/wire/ModelKeysApi"
 import { ModelKeysOf, RemoveModelKey, SetModelKey } from "../ModelKeys.ts"
 import { setBy, valueFrom } from "../ProjectSecretsForm.ts"
@@ -26,9 +26,6 @@ import { header, part } from "./parts.ts"
 // and is let go of: what the page shows afterwards is what the service keeps of it — a provider,
 // how many models run on it, who set it and when. Each provider's row says how it stands, and a
 // sheet saves a key, replaces one, or describes a provider of the workspace's own.
-
-/** How the page says what it can't do where the service's release takes no keys from Kira. */
-const NOT_KEPT_HERE = "Model keys can't be managed from Kira on this agent service: update Checkfu."
 
 /** By the Z.ai row: what its keys can't do there yet, so a choice of it is made knowing. */
 const ZAI_LIMITS =
@@ -79,6 +76,8 @@ const ModelsMessage = UiSchema.TaggedEnum({
 	ClickedSave: {},
 	Settled: { error: Schema.NullOr(Schema.String) },
 	ClickedRemove: { provider: Schema.String, id: Schema.String },
+	RemoveSettled: {},
+	RemoveFailed: { error: Schema.String },
 	CanceledRemove: {},
 	ConfirmedRemove: {},
 })
@@ -177,6 +176,8 @@ export const Models = Html.component({
 		save: SaveField,
 		/** the key a confirmation asks to take away, as "provider:id" */
 		removing: Schema.NullOr(Schema.String),
+		/** what the server said when a take-away failed; said under the rows */
+		removingError: Schema.NullOr(Schema.String),
 	}),
 	message: ModelsMessage,
 	events: ModelsEvents,
@@ -191,6 +192,7 @@ export const Models = Html.component({
 		draft: { ...NOTHING_DRAFT },
 		save: IDLE,
 		removing: null,
+		removingError: null,
 	}),
 	update: ($, message) =>
 		ModelsMessage.match(message, {
@@ -252,7 +254,10 @@ export const Models = Html.component({
 				error === null
 					? $.evolve({ save: IDLE, open: null, typed: NOTHING, draft: { ...NOTHING_DRAFT } })
 					: $.evolve({ save: failed(error) }),
-			ClickedRemove: ({ provider, id }) => $.evolve({ removing: `${provider}:${id}` }),
+			ClickedRemove: ({ provider, id }) =>
+				$.evolve({ removing: `${provider}:${id}`, removingError: null }),
+			RemoveSettled: () => $.evolve({ removingError: null }),
+			RemoveFailed: ({ error }) => $.evolve({ removingError: error }),
 			CanceledRemove: () => $.evolve({ removing: null }),
 			ConfirmedRemove: () => {
 				const held = $.model.removing?.split(":")
@@ -264,8 +269,8 @@ export const Models = Html.component({
 				return $.evolve({ removing: null }).run(
 					RemoveModelKey.make({ provider, id }).pipe(
 						Command.match({
-							onSuccess: () => ModelsMessage.Settled({ error: null }),
-							onFailure: (error: string) => ModelsMessage.Settled({ error }),
+							onSuccess: () => ModelsMessage.RemoveSettled(),
+							onFailure: (error: string) => ModelsMessage.RemoveFailed({ error }),
 						}),
 					),
 				)
@@ -521,7 +526,7 @@ export const Models = Html.component({
 						),
 					),
 					h.div.attrs(sx(styles.ends)).children(
-						service.canKeepKeys && provider !== undefined
+						service.canKeepKeys && (provider !== undefined || row.state === "key")
 							? Button(h, { size: "sm", emphasis: "outline" })
 									.on(
 										"click",
@@ -556,6 +561,9 @@ export const Models = Html.component({
 			service.connected ? null : h.p.attrs({ role: "status", ...sx(part.empty) }).children(NO_HOST),
 			service.connected && !service.canKeepKeys
 				? h.p.attrs({ role: "alert", ...sx(part.empty) }).children(NOT_KEPT_HERE)
+				: null,
+			model.removingError !== null
+				? InlineNotice(h, { tone: "danger", text: model.removingError })
 				: null,
 			h.div.attrs(sx(part.card)).children(listed.providers.map(rowView)),
 			service.connected && service.canKeepKeys
