@@ -623,7 +623,7 @@ export const makeBoard = (
 			bringsOutside: (connection) => connections.get(connection)?.bringsOutside !== false,
 			toolPolicy: (bot, connection, tool) => {
 				const found = connections.get(connection)
-				return found?.owner === bot
+				return found !== undefined && (found.owner === "workspace" || found.owner === bot)
 					? found.tools.find((each) => each.name === tool)?.policy
 					: undefined
 			},

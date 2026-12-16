@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { digestOf } from "./Docs.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { personOnly } from "./People.ts"
@@ -99,6 +99,14 @@ const Row = Schema.Struct({
 	id: Schema.String,
 	owner: Schema.String,
 	server: Schema.String,
+	/** what it connects to: an MCP server (as every row had before), or an API app by its catalog id */
+	kind: Schema.Literals(["mcp", "api"]).pipe(Schema.withDecodingDefaultKey(Effect.succeed("mcp"))),
+	/** the agent service's catalog entry an API connection was made from; null for an MCP server */
+	catalogId: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** the credential the agent service keeps for that app; null for an MCP server */
+	credentialId: Schema.NullOr(Schema.String).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 	signedInBy: Schema.NullOr(Schema.String),
 	bringsOutside: Flag,
 	ownAccount: Schema.NullOr(Schema.String),
@@ -112,7 +120,7 @@ const Row = Schema.Struct({
 	updatedAt: Schema.Int,
 })
 const COLUMNS =
-	"id, owner, server, signed_in_by AS signedInBy, brings_outside AS bringsOutside, own_account AS ownAccount, state, why, attempt, checked, checking_since AS checkingSince, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, server, kind, catalog_id AS catalogId, credential_id AS credentialId, signed_in_by AS signedInBy, brings_outside AS bringsOutside, own_account AS ownAccount, state, why, attempt, checked, checking_since AS checkingSince, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt"
 
 const ToolRow = Schema.Struct({
 	id: Schema.String,
