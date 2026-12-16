@@ -12,6 +12,7 @@ import { Kbd } from "./Kbd.ts"
 import { sx } from "./Sx.ts"
 import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
 import { emojiMatches, emojiQuery, insertEmoji } from "./Emoji.ts"
+import { Format, FormatBar, formatOfKey, formatSelection } from "./FormatBar.ts"
 import { KeepDraft, keptDraftLayer, ReadDraft } from "./KeptDraft.ts"
 import { insertNamed, mentionMatches, mentionSegments, mentionsIn, namingAt } from "./Mention.ts"
 import {
@@ -91,8 +92,18 @@ const ComposerMessage = UiSchema.TaggedEnum({
 	ChangedConnection: { online: Schema.Boolean },
 	/** `draftKey` changed (the person became known): read the draft kept under the new one */
 	ChangedDraftKey: {},
-	ChangedDraft: { text: Schema.String, caret: Schema.optional(Schema.NullOr(Schema.Number)) },
-	MovedCaret: { caret: Schema.NullOr(Schema.Number) },
+	ChangedDraft: {
+		text: Schema.String,
+		caret: Schema.optional(Schema.NullOr(Schema.Number)),
+		/** where the selection ends, when words are selected */
+		end: Schema.optional(Schema.NullOr(Schema.Number)),
+	},
+	MovedCaret: {
+		caret: Schema.NullOr(Schema.Number),
+		end: Schema.optional(Schema.NullOr(Schema.Number)),
+	},
+	/** a format of the formatting bar or its keys, over the selection `from`..`to` */
+	Formatted: { kind: Format, from: Schema.Number, to: Schema.Number },
 	ChangedMode: { mode: Schema.String },
 	/** `interrupts`: Stop and send, the agent's run is stopped, then this message goes */
 	SubmittedDraft: {
@@ -720,6 +731,8 @@ const ComposerModel = Schema.Struct({
 	/** false while the browser is offline (only watched where `keepsSending`) */
 	online: Schema.optional(Schema.Boolean),
 	caret: Schema.optional(Schema.NullOr(Schema.Number)),
+	/** where the words selected end, while any are: the caret is where they start */
+	selectedTo: Schema.optional(Schema.NullOr(Schema.Number)),
 	mode: Schema.NullOr(Schema.String),
 	files: Schema.Array(ComposerFile),
 	/** the highlighted typeahead choice; null when the person dismissed it for this query */
@@ -896,6 +909,12 @@ const AnchorTo = Mount.makeStream(
 		),
 )
 const silent = () => Component.noop
+
+/** Where the words selected end, or null when none are: the caret alone is no selection. */
+const selectedTo = (caret: number | null | undefined, end: number | null | undefined) =>
+	caret !== null && caret !== undefined && end !== null && end !== undefined && end > caret
+		? end
+		: null
 
 /** A thumbnail for an image the browser can show; nothing for other files (or off the browser). */
 const previewOf = (file: File) =>
@@ -1534,8 +1553,14 @@ const ComposerShown = Html.component({
 				.run(HtmlCommand.select(Draft, silent, { start: text.length }))
 		},
 		// typing ends dictation: the person has taken the field back
-		ChangedDraft: ($, { text, caret }) => {
-			const typed = $.evolve({ draft: text, caret: caret ?? null, mention: 0, hearing: undefined })
+		ChangedDraft: ($, { text, caret, end }) => {
+			const typed = $.evolve({
+				draft: text,
+				caret: caret ?? null,
+				selectedTo: selectedTo(caret, end),
+				mention: 0,
+				hearing: undefined,
+			})
 				.emit(ComposerEvents.Drafted({ text }))
 				.run(...kept($.props, text))
 			const query = newlyNamed($.model, $.props, { ...$.model, draft: text, caret: caret ?? null })
@@ -1588,13 +1613,27 @@ const ComposerShown = Html.component({
 				.run(HtmlCommand.focus(Draft, silent))
 				.run(HtmlCommand.select(Draft, silent, { start: next.caret }))
 		},
-		MovedCaret: ($, { caret }) => {
-			if ($.model.caret === caret) {
+		MovedCaret: ($, { caret, end }) => {
+			const to = selectedTo(caret, end)
+			if ($.model.caret === caret && ($.model.selectedTo ?? null) === to) {
 				return $.model
 			}
-			const moved = $.evolve({ caret })
+			const moved = $.evolve({ caret, selectedTo: to })
 			const query = newlyNamed($.model, $.props, { ...$.model, caret })
 			return query === undefined ? moved : moved.emit(ComposerEvents.Named({ query }))
+		},
+		Formatted: ($, { kind, from, to }) => {
+			const next = formatSelection($.model.draft, from, to, kind)
+			return $.evolve({
+				draft: next.text,
+				caret: next.from,
+				selectedTo: selectedTo(next.from, next.to),
+				mention: 0,
+			})
+				.emit(ComposerEvents.Drafted({ text: next.text }))
+				.run(...kept($.props, next.text))
+				.run(HtmlCommand.focus(Draft, silent))
+				.run(HtmlCommand.select(Draft, silent, { start: next.from, end: next.to }))
 		},
 		ChangedMode: ($, { mode }) => $.evolve({ mode }).emit(ComposerEvents.PickedMode({ mode })),
 		// a file picked or pasted leaves the caret in the field, as a dropped one does: the field grows
@@ -2066,6 +2105,23 @@ const ComposerShown = Html.component({
 				.key("field")
 				.attrs({ id: fieldId, ...sx(styles.field) })
 				.children(
+					// over the field while words in it are selected
+					model.caret !== null &&
+						model.caret !== undefined &&
+						model.selectedTo !== null &&
+						model.selectedTo !== undefined &&
+						!blocked &&
+						h.div.key("format").children(
+							FormatBar(h, {
+								label: "Format",
+								onPress: (kind) =>
+									ComposerMessage.Formatted({
+										kind,
+										from: model.caret ?? 0,
+										to: model.selectedTo ?? 0,
+									}),
+							}),
+						),
 					hasChips &&
 						h.div
 							.key("mirror")
@@ -2112,30 +2168,40 @@ const ComposerShown = Html.component({
 						})
 						.disabled(blocked)
 						.value(model.draft)
-						.on("input", ({ value, selectionStart }) =>
-							ComposerMessage.ChangedDraft({ text: value, caret: selectionStart }),
+						.on("input", ({ value, selectionStart, selectionEnd }) =>
+							ComposerMessage.ChangedDraft({
+								text: value,
+								caret: selectionStart,
+								end: selectionEnd,
+							}),
 						)
-						.on("selectionchange", ({ selectionStart }) =>
-							ComposerMessage.MovedCaret({ caret: selectionStart }),
+						.on("selectionchange", ({ selectionStart, selectionEnd }) =>
+							ComposerMessage.MovedCaret({ caret: selectionStart, end: selectionEnd }),
 						)
 						.on(
 							"keydown",
-							({ key, shift, meta, ctrl, composing }) =>
+							({ key, shift, meta, ctrl, composing, selectionStart, selectionEnd }) =>
 								composing
 									? undefined
-									: choices.length > 0 &&
-										  ["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(key)
-										? ComposerMessage.PressedMentionKey({ key })
-										: key === "ArrowUp" && model.draft === "" && h.props.editLast === true
-											? ComposerMessage.PressedEditLastKey()
-											: key === "Enter" && whenRunning !== undefined && (meta || ctrl)
-												? // the other of the two, which Enter does not
-													ComposerMessage.SubmittedDraft({ how: otherOf(whenRunning) })
-												: key === "Enter" && (modSend ? meta || ctrl : !shift)
-													? ComposerMessage.SubmittedDraft({})
-													: key === "Escape" && stop
-														? ComposerMessage.PressedStopKey()
-														: undefined,
+									: (meta || ctrl) && formatOfKey(key, shift) !== undefined
+										? ComposerMessage.Formatted({
+												kind: formatOfKey(key, shift) ?? "bold",
+												from: selectionStart ?? model.draft.length,
+												to: selectionEnd ?? selectionStart ?? model.draft.length,
+											})
+										: choices.length > 0 &&
+											  ["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(key)
+											? ComposerMessage.PressedMentionKey({ key })
+											: key === "ArrowUp" && model.draft === "" && h.props.editLast === true
+												? ComposerMessage.PressedEditLastKey()
+												: key === "Enter" && whenRunning !== undefined && (meta || ctrl)
+													? // the other of the two, which Enter does not
+														ComposerMessage.SubmittedDraft({ how: otherOf(whenRunning) })
+													: key === "Enter" && (modSend ? meta || ctrl : !shift)
+														? ComposerMessage.SubmittedDraft({})
+														: key === "Escape" && stop
+															? ComposerMessage.PressedStopKey()
+															: undefined,
 							{ preventDefault: true },
 						),
 				),
