@@ -66,7 +66,7 @@ const CORNERS = {
 /** The tab's icon with its mark. Its colors are its own: a tab strip is not in the app's theme. */
 export const tabIcon = (mark: TabMark): string =>
 	`data:image/svg+xml,${encodeURIComponent(
-		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#18181b"/><path d="M11 8v16M21 8 11.5 17M15 14l6.5 10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${CORNERS[mark]}</svg>`,
+		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#09090b"/><g transform="rotate(-12 16 16)"><path d="M9.7 6.2h11.3a2.3 2.3 0 0 1 2.3 2.3v15a2.3 2.3 0 0 1-2.3 2.3H9.7a1 1 0 0 1-1-1V7.2a1 1 0 0 1 1-1Z" fill="#ffffff"/><rect x="11.9" y="6.2" width="1.7" height="19.6" fill="#09090b"/></g>${CORNERS[mark]}</svg>`,
 	)}`
 
 const SessionsMarkMessage = UiSchema.TaggedEnum({

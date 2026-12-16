@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
@@ -120,6 +121,25 @@ describe("the tab's mark", () => {
 			board.code.stood("h2", "waiting", 3)
 		})
 		expect(tab).toEqual({ title: "Board", icon: tabIcon("none") })
+	})
+
+	it("uses the same notebook favicon as the site, on cold load and after mount", () => {
+		const compact = (svg: string) =>
+			svg
+				.replaceAll(/\s+/gu, " ")
+				.replaceAll(/>\s+</gu, "><")
+				.replaceAll(/\s+\/>/gu, "/>")
+				.trim()
+		const appIcon = readFileSync(new URL("../public/favicon.svg", import.meta.url), "utf8")
+		const siteIcon = readFileSync(new URL("../../www/public/favicon.svg", import.meta.url), "utf8")
+		expect(appIcon).toBe(siteIcon)
+		const decoded = decodeURIComponent(tabIcon("none").replace(/^data:image\/svg\+xml,/u, ""))
+		expect(compact(decoded)).toBe(compact(appIcon))
+
+		const indexHtml = readFileSync(new URL("../index.html", import.meta.url), "utf8")
+		expect(indexHtml).toContain(
+			'<link rel="icon" type="image/svg+xml" href="/favicon.svg" data-eui />',
+		)
 	})
 })
 
