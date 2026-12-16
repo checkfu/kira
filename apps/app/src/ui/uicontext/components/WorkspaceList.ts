@@ -718,7 +718,15 @@ export const WorkspaceList = /* @__PURE__ */ Html.component({
 									.on("click", WorkspaceListMessage.ClickedGroup({ group: group.id }))
 									.children(
 										Glyph(h, paths.chevron, styles.chevron, collapsed && styles.chevronClosed),
-										h.span.attrs(sx(styles.groupName)).children(group.name),
+										group.href !== undefined
+											? h.a
+													.attrs({ href: group.href, ...sx(styles.groupName) })
+													.on("click", (event) => {
+														// the link opens the page; the button around it only folds
+														event.stopPropagation()
+													})
+													.children(group.name)
+											: h.span.attrs(sx(styles.groupName)).children(group.name),
 										collapsed &&
 											h.span.attrs(sx(styles.groupCount)).children(String(group.workspaces.length)),
 									),
@@ -881,7 +889,9 @@ export const WorkspaceList = /* @__PURE__ */ Html.component({
 								.on("click", WorkspaceListMessage.ClickedNew({ group: group.id }))
 								.children(
 									Glyph(h, paths.plus),
-									h.span.attrs(sx(styles.newLabel)).children(t(h, "workspaceList.newWorkspace")),
+									h.span
+										.attrs(sx(styles.newLabel))
+										.children(props.newRowLabel ?? t(h, "workspaceList.newWorkspace")),
 									index === firstOpen &&
 										props.newShortcut !== undefined &&
 										h.span

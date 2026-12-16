@@ -162,16 +162,16 @@ export const CodeSidebar = Html.component({
 		/** A session as its row: a status dot and its title. */
 		const row = (s: CodeSessionListed) =>
 			sidebarRowOf(s, standingOf(s, !mine(s), pulls.get(s.id), now), mine(s))
-		// one collapsible group per workspace that has a session in it, then Other for the
-		// sessions of no workspace here, if there are any
-		const groups: Array<WorkspaceGroup> = projects
-			.map((project) => ({
-				id: project.id,
-				name: project.title,
-				workspaces: everyones.filter((s) => s.project === project.id).map((s) => row(s)),
-				collapsed: model.collapsed.includes(project.id),
-			}))
-			.filter((group) => group.workspaces.length > 0)
+		// one collapsible group per workspace, every one of them, a new one included; then Other
+		// for the sessions of no workspace here, if there are any
+		const groups: Array<WorkspaceGroup> = projects.map((project) => ({
+			id: project.id,
+			name: project.title,
+			workspaces: everyones.filter((s) => s.project === project.id).map((s) => row(s)),
+			collapsed: model.collapsed.includes(project.id),
+			// the group's name is the workspace's page; the row under it starts a session there
+			href: codeWorkspaceHref(project.id),
+		}))
 		const other = everyones
 			.filter((s) => s.project === null || !projects.some((p) => p.id === s.project))
 			.map((s) => row(s))
@@ -198,6 +198,7 @@ export const CodeSidebar = Html.component({
 					label: "Workspaces",
 					groups,
 					can: ["archive"],
+					newRowLabel: "New session",
 					agentId: "code-sessions",
 					...(h.props.current === null ? {} : { current: h.props.current }),
 				},

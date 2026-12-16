@@ -3,15 +3,25 @@ import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
-import { AppRoute, codeHref, projectHref } from "./routes.ts"
+import { AppRoute, codeHref } from "./routes.ts"
 import { Html } from "effect/ui/html"
-import { CodeGet, CodeListed } from "./Kira.ts"
+import { CodeGet, CodeListed, EditProject, GetMe, ProjectGet } from "./Kira.ts"
+import { failureText } from "./Kira.ts"
+import { ProjectBase } from "./ProjectBase.ts"
+import { ProjectSetup } from "./ProjectSetup.ts"
+import { ProjectSpend } from "./ProjectSpend.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { StartSession } from "./CodeStart.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { PersonaAvatar } from "./ui/uicontext/components/Persona.ts"
+import { personaFor } from "./ui/uicontext/components/domain/Persona.ts"
+import { ageOf } from "./Code.ts"
+import { DISPLAY_STATE_OF, standingOf } from "./CodeRows.ts"
+import { nowOf, nowSource } from "./Now.ts"
 
 // The workspace page: one Code workspace, its sessions. Active sessions first
 // (the reader's own first of those), then a folded list of the archived ones.
@@ -22,6 +32,12 @@ const Message = UiSchema.TaggedEnum({
 	Opened: { id: Schema.String },
 	AskedNew: {},
 	CanceledNew: {},
+	AskedSettings: { open: Schema.Boolean },
+	TypedTitle: { text: Schema.String },
+	TypedRepo: { text: Schema.String },
+	SavedTitle: { was: Schema.String, to: Schema.String },
+	SavedRepo: { was: Schema.String, to: Schema.String },
+	Said: { said: Schema.NullOr(Schema.String) },
 })
 
 const styles = stylex.create({
@@ -48,6 +64,12 @@ const styles = stylex.create({
 		gap: space.xs,
 		paddingBlockStart: space.md,
 	},
+	dot: {
+		width: 8,
+		height: 8,
+		borderRadius: 999,
+		flexShrink: 0,
+	},
 	row: {
 		display: "flex",
 		alignItems: "center",
@@ -62,6 +84,12 @@ const styles = stylex.create({
 	archived: {
 		paddingBlockStart: space.md,
 	},
+	field: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xs,
+		paddingBlockEnd: space.sm,
+	},
 	note: {
 		color: color.muted,
 		paddingBlock: space.lg,
@@ -71,16 +99,62 @@ const styles = stylex.create({
 const recency = (one: CodeSessionListed, other: CodeSessionListed): number =>
 	other.updatedAt - one.updatedAt
 
+/** The workspace's settings, the few a workspace has: its name and repository, where its
+ * sessions start, what they spend, the scripts its machines run, and the workspace's end. */
+const settings = (
+	h: Html.H<Message>,
+	model: { readonly settings: boolean; readonly typed: { readonly title: string | null; readonly repo: string | null }; readonly said: string | null },
+	project: { readonly id: string; readonly title: string; readonly repo: string | null; readonly archived: boolean },
+) =>
+	h.div.attrs(sx(styles.sessions)).children(
+		model.said !== null && InlineNotice(h, { tone: "danger", text: model.said }),
+		h.div.attrs(sx(styles.field)).children(
+			h.label.attrs({ for: `name-${project.id}` }).children("Name"),
+			Input(h, { size: "sm" })
+				.attrs({ id: `name-${project.id}`, value: model.typed.title ?? project.title })
+				.on("input", ({ value }) => Message.TypedTitle({ text: value }))
+				.on("change", ({ value }) =>
+					value !== project.title ? Message.SavedTitle({ was: project.title, to: value }) : Message.Said({ said: null }),
+				),
+		),
+		h.div.attrs(sx(styles.field)).children(
+			h.label.attrs({ for: `repo-${project.id}` }).children("Repository"),
+			Input(h, { size: "sm" })
+				.attrs({
+					id: `repo-${project.id}`,
+					type: "url",
+					inputmode: "url",
+					autocomplete: "off",
+					spellcheck: "false",
+					placeholder: "https://github.com/owner/repo",
+					value: model.typed.repo ?? project.repo ?? "",
+				})
+				.on("input", ({ value }) => Message.TypedRepo({ text: value }))
+				.on("change", ({ value }) =>
+					value !== (project.repo ?? "") ? Message.SavedRepo({ was: project.repo ?? "", to: value }) : Message.Said({ said: null }),
+				),
+		),
+		ProjectBase(h, { key: `base:${project.id}`, props: { project: project.id, archived: project.archived } }),
+		ProjectSpend(h, { key: `spend:${project.id}`, props: { project: project.id, archived: project.archived } }),
+		ProjectSetup(h, { key: `setup:${project.id}`, props: { project: project.id, archived: project.archived } }),
+		h.div.attrs(sx(styles.note)).children("On your machines: sessions use the agents and folders each machine already has."),
+	)
+
 export const CodeWorkspacePage = Html.component({
 	name: "CodeWorkspacePage",
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({ project: Schema.String }),
 	model: Schema.Struct({
 		archivedOpen: Schema.Boolean,
 		starting: Schema.Boolean,
+		settings: Schema.Boolean,
+		/** the name and the repository as typed, until each is saved */
+		typed: Schema.Struct({ title: Schema.NullOr(Schema.String), repo: Schema.NullOr(Schema.String) }),
+		said: Schema.NullOr(Schema.String),
 	}),
 	message: Message,
 	queries: {
+		me: { query: GetMe, args: () => ({}) },
 		project: { query: CodeGet, args: ({ props }) => ({ id: props.project }) },
 		sessions: {
 			query: CodeListed,
@@ -88,32 +162,79 @@ export const CodeWorkspacePage = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ archivedOpen: false, starting: false }),
+	init: () => ({
+		archivedOpen: false,
+		starting: false,
+		settings: false,
+		typed: { title: null, repo: null },
+		said: null,
+	}),
 	update: ($, message) =>
 		Message.match(message, {
 			AskedNew: () => $.evolve({ starting: true }),
 			CanceledNew: () => $.evolve({ starting: false }),
+			AskedSettings: ({ open }) => $.evolve({ settings: open, said: null }),
+			TypedTitle: ({ text }) => $.evolve({ typed: { ...$.model.typed, title: text } }),
+			TypedRepo: ({ text }) => $.evolve({ typed: { ...$.model.typed, repo: text } }),
+			SavedTitle: ({ was, to }) =>
+				$.evolve({ typed: { ...$.model.typed, title: null }, said: null }).run(
+					EditProject.make({ id: $.props.project, field: "title", was, to }).pipe(
+						Command.match({
+							onSuccess: () => Message.Said({ said: null }),
+							onFailure: (failure) => Message.Said({ said: failureText(failure) }),
+						}),
+					),
+				),
+			SavedRepo: ({ was, to }) =>
+				$.evolve({ typed: { ...$.model.typed, repo: null }, said: null }).run(
+					EditProject.make({ id: $.props.project, field: "repo", was, to }).pipe(
+						Command.match({
+							onSuccess: () => Message.Said({ said: null }),
+							onFailure: (failure) => Message.Said({ said: failureText(failure) }),
+						}),
+					),
+				),
+			Said: ({ said }) => $.evolve({ said }),
 			ToggledArchived: ({ open }) => $.evolve({ archivedOpen: open }),
 			Opened: ({ id }) =>
 				$.run(Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop)),
 		}),
 	head: () => [Head.title("Workspace")],
 	view: (h, model) => {
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const project = Option.getOrUndefined(AsyncResult.value(h.queries.project))
 		const sessions =
 			Option.getOrElse(AsyncResult.value(h.queries.sessions), () => ({
 				entries: [] as CodeSessionListed[],
 			})).entries ?? []
 		const active = sessions.filter((each) => !each.archived).sort(recency)
-		const mine = active.filter((each) => each.owner === project?.lead)
-		const others = active.filter((each) => each.owner !== project?.lead)
+		const mine = active.filter((each) => each.owner === me?.email)
+		const others = active.filter((each) => each.owner !== me?.email)
 		const archived = sessions.filter((each) => each.archived).sort(recency)
-		const row = (session: CodeSessionListed) =>
-			h.button
+		const now = nowOf(h)
+		const row = (session: CodeSessionListed) => {
+			const standing = standingOf(session, session.owner !== me?.email, undefined, now)
+			const state = DISPLAY_STATE_OF[standing]
+			const tone =
+				state === "needs_you"
+					? color.warning
+					: state === "error"
+						? color.danger
+						: state === "working"
+							? color.accent
+							: color.muted
+			const theirs = session.owner !== me?.email
+			return h.button
 				.key(session.id)
-				.attrs({ "aria-label": session.title || session.id })
+				.attrs({ "aria-label": `${session.title || session.id}, ${standing}` })
 				.on("click", Message.Opened({ id: session.id }))
-				.children(h.span.children(session.title || session.id))
+				.children(
+					h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot) }).attrs({ style: { background: tone } }),
+					h.span.children(session.title || session.id),
+					theirs && PersonaAvatar(h, { persona: personaFor(session.owner), size: "xs", label: session.owner }),
+					h.span.attrs(sx(styles.age)).children(ageOf(session.updatedAt, now) ?? ""),
+				)
+		}
 		return Page(
 			h,
 			{
@@ -145,9 +266,13 @@ export const CodeWorkspacePage = Html.component({
 						model.archivedOpen && h.div.attrs(sx(styles.sessions)).children(archived.map(row)),
 					),
 				project !== undefined &&
-					h.div
-						.attrs(sx(styles.note))
-						.children(h.a.attrs({ href: projectHref(project.id) }).children("Settings")),
+					h.div.attrs(sx(styles.archived)).children(
+						h.button
+							.attrs({ "aria-expanded": model.settings })
+							.on("click", Message.AskedSettings({ open: !model.settings }))
+							.children("Settings"),
+						model.settings && settings(h, model, project),
+					),
 			),
 		)
 	},

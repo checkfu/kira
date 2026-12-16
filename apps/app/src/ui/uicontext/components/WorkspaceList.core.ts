@@ -42,6 +42,8 @@ export const WorkspaceGroup = /* @__PURE__ */ Schema.Struct({
 	collapsed: Schema.optional(Schema.Boolean),
 	/** the group can't start a workspace (an archive): no New row */
 	readOnly: Schema.optional(Schema.Boolean),
+	/** the group's own page, as a printed route: its name says so, and opens it */
+	href: Schema.optional(Schema.String),
 })
 export type WorkspaceGroup = typeof WorkspaceGroup.Type
 
@@ -137,6 +139,8 @@ export const WorkspaceListProps = /* @__PURE__ */ Schema.Struct({
 	newShortcut: Schema.optional(Schema.String),
 	/** what a row offers on hover or focus: "done" (a check) and "archive"; "select" puts Select first in a phone's long-press menu */
 	can: Schema.optional(Schema.Array(WorkspaceAction)),
+	/** the New row's words, where "New workspace" is not what it starts: "New session" */
+	newRowLabel: Schema.optional(Schema.String),
 	/** picking several to act on at once: the ids picked so far. While it's set, a row is a checkbox and a press picks it */
 	selected: Schema.optional(Schema.Array(Schema.String)),
 	/** @deprecated use `can: ["archive"]` */

@@ -159,6 +159,53 @@ export const suggestions: Scene = {
 	},
 }
 
+
+/** A Code workspace with sessions of its own and of a teammate's, and one archived. */
+export const workspace: Scene = {
+	path: "/code/w/look_web",
+	seed: (board) => {
+		const bea2 = bea(2)
+		board.projects.create({ id: "look_web", title: "Web", code: true, repo: "https://github.com/acme/web" }, bea2, "look-web")
+		board.code.host(
+			{ id: "look_code_1", title: "Fix login", project: "look_web", prompt: "Fix it" },
+			bea(3),
+			"look-code-1",
+			null,
+		)
+		board.code.host(
+			{ id: "look_code_2", title: "CSV export", project: "look_web", prompt: "Add it" },
+			bea(4),
+			"look-code-2",
+			null,
+		)
+		board.code.host(
+			{ id: "look_code_3", title: "Last quarter", project: "look_web", prompt: "Go" },
+			bea(3),
+			"look-code-3",
+			null,
+		)
+		board.code.attach("look_code_3", "look_run_3", bea(3), "look-att-3")
+		board.code.finished("look_code_3", 4, "finished")
+		board.code.edit("look_code_3", "reviewed", false, true, bea(3), "look-rev-3")
+		board.code.edit("look_code_3", "archived", false, true, bea(3), "look-arch-3")
+	},
+}
+
+/** Code's home with the sidebar: two workspaces, one with sessions, one new and empty. */
+export const code: Scene = {
+	path: "/code",
+	seed: (board) => {
+		board.projects.create({ id: "look_web", title: "Web", code: true, repo: "https://github.com/acme/web" }, bea(2), "look-web")
+		board.projects.create({ id: "look_api", title: "Api", code: true, repo: "https://github.com/acme/api" }, bea(2), "look-api")
+		board.code.host(
+			{ id: "look_code_1", title: "Fix login", project: "look_web", prompt: "Fix it" },
+			bea(3),
+			"look-code-1",
+			null,
+		)
+	},
+}
+
 /** Settings → AI models, as the stand-in holds a workspace's keys: run `look` with `--standin`. */
 export const models: Scene = {
 	path: "/settings/models",
