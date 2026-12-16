@@ -44,6 +44,10 @@ const TIME = 100_000
 /** The most a program may print and be heard: past it the run is taken as failed. */
 const PRINTED_MOST = 4 * 1024 * 1024
 
+/** What a program printed, as text. */
+const heard = (stream: Stream.Stream<Uint8Array, PlatformError>) =>
+	Stream.mkString(Stream.decodeText(stream))
+
 /** Runs as the person, never asking at a prompt. */
 export const runHere = (
 	program: "git" | "gh",
@@ -52,8 +56,6 @@ export const runHere = (
 ): Effect.Effect<Ran, never, ChildProcessSpawner> =>
 	Effect.gen(function* () {
 		const spawner = yield* ChildProcessSpawner
-		const heard = (stream: Stream.Stream<Uint8Array, PlatformError>) =>
-			Stream.mkString(Stream.decodeText(stream))
 		const ran = Effect.scoped(
 			Effect.gen(function* () {
 				const child = yield* spawner.spawn(
