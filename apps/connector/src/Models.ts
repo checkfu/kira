@@ -3,9 +3,11 @@ import type { MachineTool } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Schema from "effect/Schema"
-import { dirname, join } from "node:path"
+import { paths } from "./Paths.ts"
 import { FoldersError } from "./Folders.ts"
 import { keptPath } from "./SignIn.ts"
+
+const { dirname, join } = paths
 
 // The model each coding tool starts on here, as this machine's owner set it: in `models.json`, beside
 // the folders. One set here goes before the one the connector was started with. A name is checked as

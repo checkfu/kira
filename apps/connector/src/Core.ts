@@ -9,7 +9,7 @@ import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { homedir } from "node:os"
-import { join } from "node:path"
+import { paths } from "./Paths.ts"
 import {
 	Kind,
 	closeFrame,
@@ -19,6 +19,8 @@ import {
 	resizeFrame,
 } from "./Frames.ts"
 import type { Frame } from "./Frames.ts"
+
+const { join } = paths
 
 /**
  * herdr-core on this machine: the server that owns the terminals coding

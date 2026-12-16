@@ -3,9 +3,11 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { chmod, lstat, mkdir, mkdtemp, readdir, rename, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { basename, dirname, join } from "node:path"
+import { paths } from "./Paths.ts"
 import type { Stay } from "@kira/wire/MachineApi"
 import type { Git, GitAnswer } from "./Places.ts"
+
+const { basename, dirname, join } = paths
 
 /**
  * Putting a session's worktree away when the session is archived, and bringing it back.

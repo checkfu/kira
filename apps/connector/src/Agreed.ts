@@ -4,9 +4,11 @@ import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { createHash } from "node:crypto"
-import { dirname, join } from "node:path"
+import { paths } from "./Paths.ts"
 import { FoldersError } from "./Folders.ts"
 import { keptPath } from "./SignIn.ts"
+
+const { dirname, join } = paths
 
 // What this machine's owner agreed may run or be copied here for a project: for each project, a hash of
 // the last text of each kind they said yes to. Kept on this machine, beside
