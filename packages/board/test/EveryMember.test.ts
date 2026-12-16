@@ -640,6 +640,10 @@ const TEAMMATE_REFUSED =
  * The count is found in the source, so a new one fails here until it is told with its reason.
  */
 const RESTRICTED = {
+	"apps/server/src/KiraServer.ts": {
+		count: 1,
+		why: "not a rule about members: a machine connecting before anyone has claimed the workspace is told to claim it first, and keeps its grant (#2790); there are no members yet",
+	},
 	"packages/board/src/Automations.ts": {
 		count: 11,
 		why: "an automation runs as a person: turning it on, handing it over, and running it as a bot are that person's or the bot's person's; Automations.test.ts",
