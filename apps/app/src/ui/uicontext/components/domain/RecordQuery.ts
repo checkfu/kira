@@ -838,7 +838,6 @@ export const prunePending = (
 /** The refusals to show: one per cell, newest last. */
 export const refusals = (
 	pending: ReadonlyArray<Edit>,
-	items: ReadonlyArray<Item>,
 	outcomes: ReadonlyArray<Outcome> | undefined,
 ): ReadonlyArray<{
 	readonly item: string
@@ -846,11 +845,15 @@ export const refusals = (
 	readonly message: string
 	readonly request: string
 }> => {
-	const byId = new Map(items.map((i) => [i.id, i]))
-	return pending.flatMap((edit) => {
-		const shown = shownEdit(pending, outcomes, byId.get(edit.item), edit.key)
-		return shown._tag === "Refused" && shown.request === edit.request
-			? [{ item: edit.item, key: edit.key, message: shown.message, request: edit.request }]
+	// the newest edit of a cell decides, whether or not its row is still in the list: a row that is
+	// gone is the likeliest reason an edit was refused, and its words must be said all the same
+	return pending.flatMap((edit, at) => {
+		const later = pending
+			.slice(at + 1)
+			.some((each) => each.item === edit.item && each.key === edit.key)
+		const outcome = later ? undefined : outcomes?.find((each) => each.request === edit.request)
+		return outcome?._tag === "Refused"
+			? [{ item: edit.item, key: edit.key, message: outcome.reason, request: edit.request }]
 			: []
 	})
 }
