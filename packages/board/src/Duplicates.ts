@@ -1,3 +1,4 @@
+import { Schema } from "effect"
 import { CANVAS_OPS } from "./Designs.ts"
 import type { Designs } from "./Designs.ts"
 import { wholeCanvasOps } from "./DesignWrites.ts"
@@ -6,6 +7,7 @@ import { refusal } from "./Refused.ts"
 import type { Records } from "./Records.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
+import { Background } from "./Whiteboards.ts"
 import type { WhiteboardChange, Whiteboards } from "./Whiteboards.ts"
 
 /**
@@ -60,7 +62,7 @@ export const makeDuplicates = (
 				if (drawn.shapes.length > 0) {
 					changes.push({ _tag: "Create", shapes: drawn.shapes })
 				}
-				if (drawn.background !== undefined) {
+				if (Schema.is(Background)(drawn.background)) {
 					changes.push({ _tag: "Background", background: drawn.background })
 				}
 				whiteboards.change(copy, changes, actor, `${key}:drawn`)

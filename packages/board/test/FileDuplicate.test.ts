@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
+import { pagesOf } from "../src/Canvas.ts"
 import { FIRST_PAGE } from "../src/Designs.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
@@ -136,18 +137,8 @@ describe("duplicating a design", () => {
 		assert.strictEqual(copy.kind, "design")
 		const was = made.designs.canvas("f")
 		const now = made.designs.canvas("f2")
-		assert.deepStrictEqual(
-			now.pages
-				.values()
-				.filter((page) => !page.deleted)
-				.map((page) => page.name)
-				.toArray(),
-			was.pages
-				.values()
-				.filter((page) => !page.deleted)
-				.map((page) => page.name)
-				.toArray(),
-		)
+		const names = (canvas: typeof was) => pagesOf(canvas).map((page) => page.name)
+		assert.deepStrictEqual(names(now), names(was))
 		const strip = (layers: ReturnType<typeof live>) =>
 			layers
 				.map((each) => ({
