@@ -45,12 +45,14 @@ export const offeredTo = (
 	reads: NamingReads,
 	people: Parameters<typeof mentionablesOf>[0],
 	editing: Editing | null,
+	/** in a channel, "@channel" and "@here" are offered too */
+	inChannel = false,
 ): ReadonlyArray<NameOffered> => {
 	const naming = namingOf(editing)
 	if (naming === null) {
 		return []
 	}
-	const members = mentionMatches(mentionablesOf(people), naming.query).map(personOffered)
+	const members = mentionMatches(mentionablesOf(people, inChannel), naming.query).map(personOffered)
 	const things = thingsNamed(reads, naming.query, "key")
 	return naming.mark === "#" ? [...things, ...members] : [...members, ...things]
 }

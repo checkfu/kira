@@ -35,15 +35,28 @@ export const NameOffered = /* @__PURE__ */ Schema.Struct({
 export type NameOffered = typeof NameOffered.Type
 
 /** A person or a bot, as "@" offers them. */
-export const personOffered = (actor: Actor): NameOffered => ({
-	id: actor.id,
-	// a bot stands under its own heading: it is not a person
-	group: actor.kind === "person" ? "People" : "Bots",
-	label: actor.name,
-	...(actor.kind === "person" ? {} : { detail: "Bot" }),
-	figure: { _tag: "Face", agent: actor.kind !== "person" },
-	text: `@${actor.name}`,
-})
+export const personOffered = (actor: Actor): NameOffered => {
+	// "@channel" and "@here" call everyone: they are not a person, nor a bot
+	if (actor.kind === "system") {
+		return {
+			id: actor.id,
+			group: "Everyone",
+			label: actor.name,
+			detail: actor.id === "here" ? "Talking here today" : "Every member",
+			figure: { _tag: "Face", agent: false },
+			text: `@${actor.name}`,
+		}
+	}
+	return {
+		id: actor.id,
+		// a bot stands under its own heading: it is not a person
+		group: actor.kind === "person" ? "People" : "Bots",
+		label: actor.name,
+		...(actor.kind === "person" ? {} : { detail: "Bot" }),
+		figure: { _tag: "Face", agent: actor.kind !== "person" },
+		text: `@${actor.name}`,
+	}
+}
 
 const styles = stylex.create({
 	menu: {

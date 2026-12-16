@@ -149,6 +149,29 @@ describe("channels", () => {
 		refused("BadInput", () => made.notices.follow("channel", "c1", true, bob()))
 	})
 
+	it("@channel tells every member, @here those who spoke in it in the last day, never the writer", () => {
+		const made = board()
+		const DAY = 86_400_000
+		const post = (id: string, body: string, by: ReturnType<typeof ada>) =>
+			made.messages.post({ id, homeType: "channel", home: "c1", body }, by, id)
+		post("m1", "Lunch?", bob(1000))
+		post("m2", "Heads up: @here the build is red", ada(1100))
+		// Bob spoke a moment ago and hears; Cat has said nothing here, and does not
+		assert.deepStrictEqual(heard(made, BOB), ["channel:general:mention"])
+		assert.deepStrictEqual(heard(made, CAT), [])
+		assert.deepStrictEqual(heard(made, ADA), [])
+		post("m3", "Everyone: @channel standup moved", ada(1200))
+		assert.deepStrictEqual(heard(made, CAT), ["channel:general:mention"])
+		assert.strictEqual(made.notices.inbox(BOB).entries[0]?.count, 2)
+		assert.deepStrictEqual(heard(made, ADA), [])
+		// a day later, someone who spoke then has gone quiet: @here no longer reaches them
+		post("m4", "Back: @here is it fixed", cat(1300 + DAY + 100))
+		assert.strictEqual(made.notices.inbox(BOB).entries[0]?.count, 2)
+		// a word that only starts like one is no mention
+		post("m5", "see @channels and @hereafter and a@channel.example", ada(1400 + DAY))
+		assert.strictEqual(made.notices.inbox(CAT).entries[0]?.count, 1)
+	})
+
 	it("muted, it tells a person only of a mention, and sits last in their list with no count", () => {
 		const made = board()
 		made.channels.create({ id: "c0", title: "alpha" }, ada(), "c0")

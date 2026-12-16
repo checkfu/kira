@@ -15,6 +15,15 @@ import { mentionSegments } from "./ui/uicontext/components/Mention.ts"
 const EMAIL_MENTION =
 	/@(agent_[0-9a-f]{32}(?![0-9a-z_])|[^\s@]+@[^\s@]+\.[^\s@,;:!?)\]]*[^\s@,;:!?)\].])/gu
 
+/** "@channel" and "@here" as a channel's message calls them: after a space or an opening mark, and a whole word. */
+const BROADCAST_MENTION = /(?<![^\s([{"'“‘])@(channel|here)(?![\p{L}\p{N}_@.])/giu
+
+/** What a channel's message may call to all at once: every member, or those talking there lately. */
+const BROADCASTS: ReadonlyArray<Mentionable> = [
+	{ id: "channel", name: "channel", kind: "system" },
+	{ id: "here", name: "here", kind: "system" },
+]
+
 /** Whether a mention or a writer is a bot, by its id. */
 export const isBot = (id: string) => id.startsWith("agent_")
 
@@ -66,9 +75,13 @@ export const addressToTellApart = (
  * given with them. A bot's name is offered once: the first bot given by it, the latest connected
  * as `mentionedBotsOf` gives them. Two people of one name are both offered: they are not one.
  */
-export const mentionablesOf = (people: ReadonlyArray<Person>): ReadonlyArray<Mentionable> => {
+export const mentionablesOf = (
+	people: ReadonlyArray<Person>,
+	/** in a channel, "@channel" and "@here" are offered too */
+	inChannel = false,
+): ReadonlyArray<Mentionable> => {
 	const botNames = new Set<string>()
-	return people.flatMap((person): ReadonlyArray<Mentionable> => {
+	const named = people.flatMap((person): ReadonlyArray<Mentionable> => {
 		if (person.state !== undefined && person.state !== "active") {
 			return []
 		}
@@ -81,6 +94,7 @@ export const mentionablesOf = (people: ReadonlyArray<Person>): ReadonlyArray<Men
 		}
 		return [{ id: person.email, name: person.name, kind: "person" as const }]
 	})
+	return inChannel ? [...named, ...BROADCASTS] : named
 }
 
 /** Text as typed ("@Ada"), stored: each mention of `mentioned` becomes its email. */
@@ -95,20 +109,39 @@ export type Run =
 	| { readonly _tag: "Mention"; readonly name: string; readonly email: string }
 
 /** A stored message as runs: an email mention of a member shows as their name. */
-export const mentionRuns = (body: string, people: ReadonlyArray<Person>): ReadonlyArray<Run> => {
+export const mentionRuns = (
+	body: string,
+	people: ReadonlyArray<Person>,
+	/** in a channel, "@channel" and "@here" are mentions too */
+	broadcasts = false,
+): ReadonlyArray<Run> => {
 	const runs: Array<Run> = []
+	const found = [
+		...Array.from(body.matchAll(EMAIL_MENTION), (match) => ({
+			at: match.index,
+			length: match[0].length,
+			email: (match[1] ?? "").toLowerCase(),
+			name: people.find((each) => each.email === (match[1] ?? "").toLowerCase())?.name,
+		})),
+		...(broadcasts
+			? Array.from(body.matchAll(BROADCAST_MENTION), (match) => ({
+					at: match.index,
+					length: match[0].length,
+					email: (match[1] ?? "").toLowerCase(),
+					name: (match[1] ?? "").toLowerCase(),
+				}))
+			: []),
+	].toSorted((one, other) => one.at - other.at)
 	let from = 0
-	for (const match of body.matchAll(EMAIL_MENTION)) {
-		const email = (match[1] ?? "").toLowerCase()
-		const person = people.find((each) => each.email === email)
-		if (person === undefined) {
+	for (const mention of found) {
+		if (mention.name === undefined || mention.at < from) {
 			continue
 		}
-		if (match.index > from) {
-			runs.push({ _tag: "Text", text: body.slice(from, match.index) })
+		if (mention.at > from) {
+			runs.push({ _tag: "Text", text: body.slice(from, mention.at) })
 		}
-		runs.push({ _tag: "Mention", name: person.name, email })
-		from = match.index + match[0].length
+		runs.push({ _tag: "Mention", name: mention.name, email: mention.email })
+		from = mention.at + mention.length
 	}
 	if (from < body.length) {
 		runs.push({ _tag: "Text", text: body.slice(from) })
@@ -117,8 +150,12 @@ export const mentionRuns = (body: string, people: ReadonlyArray<Person>): Readon
 }
 
 /** A stored message as it is edited: mentions by name, as they were typed. */
-export const typedMentions = (body: string, people: ReadonlyArray<Person>): string =>
-	mentionRuns(body, people)
+export const typedMentions = (
+	body: string,
+	people: ReadonlyArray<Person>,
+	broadcasts = false,
+): string =>
+	mentionRuns(body, people, broadcasts)
 		.map((run) => (run._tag === "Mention" ? `@${run.name}` : run.text))
 		.join("")
 
