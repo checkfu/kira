@@ -32,6 +32,7 @@ import {
 	aimedAt,
 	Move,
 	archivedDocToast,
+	copiedDocToast,
 	movedToast,
 	notDoneToast,
 	notMovedToast,
@@ -272,6 +273,8 @@ const Over = { item: Schema.String, into: Schema.String, y: Schema.Finite, heigh
 export const DocsSidebarMessage = UiSchema.TaggedEnum({
 	ClickedNew: {},
 	Created: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	/** a copy of a file was made: it opens, and a notice offers Undo */
+	Duplicated: { id: Schema.String, title: Schema.String },
 	ClickedNewTable: {},
 	CreatedTable: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	/** Enter on a doc in the list: it opens with the caret in its title */
@@ -456,6 +459,10 @@ const DocsSidebarShown = Html.component({
 					: $.evolve({ making: "ready" }).run(
 							Router.push(AppRoute, KINDS[$.props.kind].route(id)).pipe(Command.asNoop),
 						),
+			Duplicated: ({ id, title }) =>
+				$.evolve({ making: "ready" })
+					.send(ToastProvider, copiedDocToast(id, title))
+					.run(Router.push(AppRoute, KINDS[$.props.kind].route(id)).pipe(Command.asNoop)),
 			ClickedNewTable: () =>
 				$.model.making === "making"
 					? $.model
@@ -527,7 +534,8 @@ const DocsSidebarShown = Html.component({
 					: $.evolve({ error: null, making: "making" }).run(
 							DuplicateFile.make({ id }).pipe(
 								Command.match({
-									onSuccess: (made) => DocsSidebarMessage.Created({ id: made.id, reason: null }),
+									onSuccess: (made) =>
+										DocsSidebarMessage.Duplicated({ id: made.id, title: made.title }),
 									onFailure: (failure) =>
 										DocsSidebarMessage.Created({ id: null, reason: failureText(failure) }),
 								}),
