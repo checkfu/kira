@@ -9,7 +9,6 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { ChoicePicker, choicePickerStyle } from "./ui/uicontext/components/ChoicePicker.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // "Link an issue…", on an error's own page: a search for the issue filed for it. A bot says the same

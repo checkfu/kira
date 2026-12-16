@@ -465,7 +465,7 @@ export const SavedViews = Html.component({
 							.value(naming?.name ?? "")
 							.on("input", ({ value }) => SavedViewsMessage.TypedName({ name: value })),
 						failureOf(model.asked) !== null &&
-							InlineNotice(h, { tone: "danger", text: failureOf(model.asked) }),
+							InlineNotice(h, { tone: "danger", text: failureOf(model.asked) ?? "" }),
 					),
 				),
 				footer: [

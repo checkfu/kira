@@ -50,7 +50,6 @@ import type { BoardCard } from "./ui/uicontext/components/RecordBoard.ts"
 import { Value } from "./ui/uicontext/components/Property.ts"
 import type { Property } from "./ui/uicontext/components/Property.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // The issues as a board: a column per status, each read a page at a time in board order (priority,
