@@ -4316,6 +4316,36 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("offers Tidy up beside the Align buttons once two layers are picked, and not for one", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "a1",
+					_tag: "AddLayer",
+					layer: "sub",
+					kind: "text",
+					home: { parent: "card" },
+					place: "j",
+					content: "Under it",
+				},
+			],
+			person(BEA, 30),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			const tidy = HtmlLocator.role("button", { name: "Tidy up" })
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.expect(tidy).toBeAbsent()
+			yield* page.keydown(canvas, "a", { meta: true, code: "KeyA" })
+			yield* page.expect(canvas).toHaveAttribute("data-also", "sub")
+			yield* page.expect(tidy).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says Mixed for what the layers picked do not share, and a value typed goes on all of them", async () => {
 		const { board, layer } = seeded()
 		board.designs.edit(
