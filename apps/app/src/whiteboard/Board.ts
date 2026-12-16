@@ -2,6 +2,7 @@ import { Effect, Queue, Schema, Stream } from "effect"
 import { Command, Mount, Subscription } from "effect/ui"
 import { Html, HtmlCommand, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { placeKept } from "../Drawn.ts"
+import { shownShapes } from "./ShownShapes.ts"
 import { fileSrc } from "../doc/Pictures.ts"
 import { AddLibraryItem, failureText } from "../Kira.ts"
 import * as stylex from "@stylexjs/stylex"
@@ -251,6 +252,8 @@ const ANY_BOARD = [
 	{ key: "e", mod: true, shift: true, message: BoardMessage.OpenedExport() },
 	// the browser's find sees none of a board's words
 	{ key: "f", mod: true, shift: false, message: BoardMessage.OpenedFind() },
+	// a link to the shapes picked, or to the board with none: an archived board can be linked to
+	{ key: "l", mod: true, shift: false, message: BoardMessage.ClickedCopyLink() },
 ]
 const ARCHIVED_KEYS = HtmlKeyboard.shortcuts(ANY_BOARD)
 
@@ -427,7 +430,7 @@ export const Board = Html.component({
 		// the shape asked for, as the board opens or later
 		$.props.shown !== null &&
 			Subscription.make("WhiteboardBoard.shown", $.props.shown, () =>
-				Stream.make(BoardMessage.Shown({ id: $.props.shown?.split(":")[0] ?? "" })),
+				Stream.make(BoardMessage.Shown({ ids: shownShapes($.props.shown).ids })),
 			),
 		// Mod+K on the one shape picked is its link's: heard first (capture) and cancelled, so the
 		// workspace's search, which listens after it, never sees it. With nothing or several picked,
@@ -551,10 +554,8 @@ export const Board = Html.component({
 			OpenedLink: () =>
 				still || m.canvas.selection.length !== 1 ? m : $.evolve({ linking: true }),
 			ClosedLink: () => $.evolve({ linking: false }),
-			ClickedCopyLink: () => {
-				const [shape] = m.canvas.selection
-				return shape === undefined ? m : $.set(m).emit(BoardEvents.AskedShapeLink({ shape }))
-			},
+			ClickedCopyLink: () =>
+				$.set(m).emit(BoardEvents.AskedLink({ shapes: [...m.canvas.selection] })),
 			SavedLink: ({ address }) => linked(address),
 			// no link is an empty one: a patch sets what it names
 			RemovedLink: () => linked(""),
@@ -633,12 +634,14 @@ export const Board = Html.component({
 						}),
 			Noted: ({ ok, title }) => $.set(m).emit(BoardEvents.Noted({ ok, title })),
 			Pictured: ({ how, ok }) => $.set($.model).emit(BoardEvents.Pictured({ how, ok })),
-			Shown: ({ id }) =>
-				m.canvas.shapes.some((shape) => shape.id === id)
-					? $.evolve({ canvas: { ...m.canvas, selection: [id], tool: "select" } }).emit(
-							BoardEvents.Selected({ ids: [id] }),
+			Shown: ({ ids }) => {
+				const found = ids.filter((id) => m.canvas.shapes.some((shape) => shape.id === id))
+				return found.length === 0
+					? m
+					: $.evolve({ canvas: { ...m.canvas, selection: found, tool: "select" } }).emit(
+							BoardEvents.Selected({ ids: found }),
 						)
-					: m,
+			},
 			// the board's scene replaces this one when nothing of this person's is on its way, and
 			// what someone else changed is carried into every undo and redo step: going back or on
 			// then keeps their work (History.carriedOver)
@@ -1032,7 +1035,7 @@ export const Board = Html.component({
 											peers: h.props.peers,
 											follow: h.props.follow ?? null,
 											pins: h.props.pins,
-											reveal: h.props.shown,
+											reveal: shownShapes(h.props.shown).reveal,
 											editLine: m.editLine === null ? null : `${m.editLine.id}:${m.editLine.ask}`,
 											cropPicture: m.crop === null ? null : `${m.crop.id}:${m.crop.ask}`,
 											uploads: true,

@@ -75,7 +75,7 @@ afterEach(() => {
 
 describe("a link to a shape", () => {
 	it("is the board's address with the shape in it, and the board's own without", () => {
-		assert.strictEqual(whiteboardHref("w", "n1"), "/whiteboard/w?shape=n1")
+		assert.strictEqual(whiteboardHref("w", ["n1"]), "/whiteboard/w?shape=n1")
 		assert.strictEqual(whiteboardHref("w"), "/whiteboard/w")
 	})
 
