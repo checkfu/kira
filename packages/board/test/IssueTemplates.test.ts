@@ -76,7 +76,7 @@ describe("issue templates", () => {
 	it("are a person's to make and remove: an agent reads them only", () => {
 		const made = board()
 		made.issueTemplates.save(BUG, person(ADA, 4))
-		const agent = actorOf(CLAUDE, ADA, 8)
+		const agent = actorOf(ADA, CLAUDE, "mcp", 8)
 		refused("PeopleOnly", () => made.issueTemplates.save({ ...BUG, id: "t2" }, agent))
 		refused("PeopleOnly", () => made.issueTemplates.remove("t1", agent))
 		assert.strictEqual(made.issueTemplates.of().length, 1)
