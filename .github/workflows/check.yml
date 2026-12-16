@@ -30,8 +30,10 @@ jobs:
   # Each part on a machine of its own, so one run names every failure and is as long as its
   # slowest part. The full run cuts the tests so that none is much over five minutes: the app's in
   # four shares, the board's in two, the server's, and the door's with the connector's. A pull
-  # request also runs the tests its change reaches, so it cannot break a test it did not touch:
-  # the app's in three shares, the rest in one (tools/changed-tests.sh).
+  # request also runs the tests its change reaches, so it cannot break a test it did not touch,
+  # cut the same way (tools/changed-tests.sh): the app's in three shares, the board's in two, the
+  # server's, and the door's with the connector's. A change in the board reaches most of the
+  # server's tests, so no one job is left holding every package's.
   # Lint and the type check each take most of a machine's memory: lint on the
   # machine of the others was shut down part way, and took the parts after it along.
   check:
@@ -43,7 +45,7 @@ jobs:
       matrix:
         part: >-
           ${{ fromJSON(github.event_name == 'pull_request'
-          && '["lint", "typecheck", "typecheck app", "changed app 1/3", "changed app 2/3", "changed app 3/3", "changed rest"]'
+          && '["lint", "typecheck", "typecheck app", "changed app 1/3", "changed app 2/3", "changed app 3/3", "changed board 1/2", "changed board 2/2", "changed server", "changed connector door"]'
           || '["format", "lint", "typecheck", "typecheck app", "test app 1/4", "test app 2/4", "test app 3/4", "test app 4/4", "test board 1/2", "test board 2/2", "test server", "test connector door"]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -61,17 +63,23 @@ jobs:
         run: tools/changed-tests.sh apps/app "--shard=${MATRIX_PART#changed app }"
         env:
           MATRIX_PART: ${{ matrix.part }}
+      - if: startsWith(matrix.part, 'changed board ')
+        run: tools/changed-tests.sh packages/board "--shard=${MATRIX_PART#changed board }"
+        env:
+          MATRIX_PART: ${{ matrix.part }}
+      - if: matrix.part == 'changed server'
+        run: tools/changed-tests.sh apps/server
       # herdr-core as in the full run: the connector's tests need it
-      - if: matrix.part == 'changed rest'
+      - if: matrix.part == 'changed connector door'
         run: |
           curl -fsSL https://releases.herdr.dev/core/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
         env:
           HC_VERSION: 0.1.23
-      - if: matrix.part == 'changed rest'
+      - if: matrix.part == 'changed connector door'
         run: |
           failed=0
-          for part in packages/board apps/server apps/door apps/connector; do
+          for part in apps/door apps/connector; do
             tools/changed-tests.sh "$part" || failed=1
           done
           exit "$failed"
