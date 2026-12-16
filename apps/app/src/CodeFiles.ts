@@ -16,6 +16,7 @@ import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // The files of a session on the agents' host, as the host last saved them: a folder at a time, one
 // file to read, and a search. What is saved follows each command, so a sleeping session reads
@@ -280,9 +281,7 @@ export const FolderPage = Html.component({
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.folder))
 		if (read === undefined) {
 			return AsyncResult.isFailure(h.queries.folder)
-				? h.p
-						.attrs({ role: "alert", ...sx(styles.note) })
-						.children(unread("this folder", h.queries.folder))
+				? InlineNotice(h, { tone: "danger", text: unread("this folder", h.queries.folder) })
 				: SkeletonList(h, { label: "Loading the files", shape: "rows", count: 3 })
 		}
 		if (!read.saved) {
@@ -375,9 +374,7 @@ export const FileView = Html.component({
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.file))
 		if (read === undefined) {
 			return AsyncResult.isFailure(h.queries.file)
-				? h.p
-						.attrs({ role: "alert", ...sx(styles.note) })
-						.children(unread("this file", h.queries.file))
+				? InlineNotice(h, { tone: "danger", text: unread("this file", h.queries.file) })
 				: SkeletonList(h, { label: "Reading the file", count: 5 })
 		}
 		return read._tag === "Text"
@@ -419,9 +416,10 @@ export const SearchResults = Html.component({
 		const found = Option.getOrUndefined(AsyncResult.value(h.queries.found))
 		if (found === undefined) {
 			return AsyncResult.isFailure(h.queries.found)
-				? h.p
-						.attrs({ role: "alert", ...sx(styles.note) })
-						.children(unread("the files to search them", h.queries.found))
+				? InlineNotice(h, {
+						tone: "danger",
+						text: unread("the files to search them", h.queries.found),
+					})
 				: SkeletonList(h, { label: "Searching the files", count: 3 })
 		}
 		return found.matches.length === 0

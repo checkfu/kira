@@ -15,6 +15,7 @@ import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { Grip } from "./ui/uicontext/components/Grip.ts"
 import { sx, visuallyHidden } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, stroke } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // A project's milestones, a short list on its page: each with how far along it is (its issues
 // done, of all in it), a name to rename, the day it is meant to be done by, and Delete. A new one
@@ -137,7 +138,6 @@ const styles = stylex.create({
 	day: { display: "flex", flexShrink: 0, order: { default: 0, [NARROW]: 1 } },
 	form: { display: "flex", gap: 8, alignItems: "center" },
 	empty: { margin: 0, color: color.muted, fontSize: font.base },
-	error: { margin: 0, color: color.muted, fontSize: font.base },
 })
 
 /** How far along a milestone is, as a share of its issues, whole percent. */
@@ -360,9 +360,7 @@ export const ProjectMilestones = Html.component({
 							.children("Add"),
 					),
 				h.p.attrs({ role: "status", ...sx(visuallyHidden) }).children(model.said),
-				model.error === null
-					? null
-					: h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+				model.error === null ? null : InlineNotice(h, { tone: "danger", text: model.error }),
 			)
 	},
 })

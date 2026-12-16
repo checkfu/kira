@@ -448,7 +448,7 @@ export const ConnectApp = Html.component({
 									h.p.attrs(sx(styles.note)).children(APP_WRITES_NOTE),
 									failed === null
 										? h.div.attrs({ hidden: "" })
-										: h.p.attrs({ role: "alert", ...sx(styles.note) }).children(failed),
+										: InlineNotice(h, { tone: "danger", text: failed }),
 								)
 							: h.p.attrs(sx(styles.note)).children(whyNot(detail.how) ?? ""),
 					),

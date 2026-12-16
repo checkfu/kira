@@ -47,6 +47,7 @@ import { AUTOMATE, openAutomate } from "./AutomateLink.ts"
 import { queueOfView } from "./AutomateView.ts"
 import { AppRoute, projectIssuesHref } from "./routes.ts"
 import { sidebar, sidebarLink } from "./Sidebar.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // Saved views: a list as its reader left it (the tab, the filters, the layout), kept under a
 // name. They are the reader's own until they share one: then every member sees it and may change
@@ -69,7 +70,6 @@ const styles = stylex.create({
 		paddingInline: space.sm,
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
-	error: { margin: 0, color: color.danger, fontSize: font.sm },
 })
 
 /** The list a view is of: "all", "mine", or a project's id. */
@@ -465,7 +465,7 @@ export const SavedViews = Html.component({
 							.value(naming?.name ?? "")
 							.on("input", ({ value }) => SavedViewsMessage.TypedName({ name: value })),
 						failureOf(model.asked) !== null &&
-							h.p.attrs({ role: "alert", ...sx(styles.error) }).children(failureOf(model.asked)),
+							InlineNotice(h, { tone: "danger", text: failureOf(model.asked) }),
 					),
 				),
 				footer: [

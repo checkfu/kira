@@ -24,6 +24,7 @@ import { issueKey } from "./Issue.ts"
 import { RecordKey } from "./ui/uicontext/components/RecordMarks.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "ui/uicontext/components/InlineNotice.ts"
 
 // A live list in a doc, drawn over its block: the issues a list's address asks for, or a saved
 // view, as they are now and as the reader may see them. It reads one page, the size the list page
@@ -79,6 +80,8 @@ const styles = stylex.create({
 		fontWeight: 500,
 	},
 	note: { margin: 0, paddingInline: 12, paddingBlock: 6, color: color.muted, fontSize: font.base },
+	// what could not be read, set in as the notes are
+	unread: { paddingInline: 12, paddingBlock: 6 },
 	more: {
 		paddingInline: 12,
 		paddingBlock: 6,
@@ -193,9 +196,11 @@ export const DocView = Html.component({
 				missing
 					? h.p.attrs(sx(styles.note)).children("This view is gone, or not shared with you.")
 					: readFailed(h.queries.issues)
-						? h.p
-								.attrs({ role: "alert", ...sx(styles.note) })
-								.children("This list could not be read.")
+						? InlineNotice(h, {
+								tone: "danger",
+								style: styles.unread,
+								text: "This list could not be read.",
+							})
 						: issues.length === 0
 							? waiting
 								? null

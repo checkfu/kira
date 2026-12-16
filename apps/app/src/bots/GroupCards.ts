@@ -11,13 +11,13 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { BotChatFiles, ChatFeedOf, SendToBot } from "./Chat.ts"
 import { chatCards } from "./ChatCards.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 
 // What one bot of a group holds for its person, over the box they write in: what waits for a yes,
 // the browser it asks them to take over, the files it made. Answered here, in the bot's own chat.
 
 const styles = stylex.create({
 	cards: { display: "flex", flexDirection: "column", gap: space.sm },
-	error: { margin: 0, fontSize: font.sm, color: color.danger },
 })
 
 const CardsMessage = UiSchema.TaggedEnum({
@@ -110,8 +110,7 @@ export const GroupCards = Html.component({
 				waiting: Option.getOrUndefined(AsyncResult.value(h.queries.chat))?.standing === "waiting",
 				onTold: (text) => CardsMessage.ToldAnswer({ text }),
 			}),
-			model.error !== null &&
-				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 		)
 	},
 })

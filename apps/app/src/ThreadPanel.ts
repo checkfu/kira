@@ -82,6 +82,7 @@ import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { isElement } from "./ui/uicontext/components/Nodes.ts"
 import { PRESS_CONTROLS } from "./ui/uicontext/components/PressControls.ts"
 import { READ_BACK } from "./Archiving.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // An issue's or project's thread: what people and bots said about it. Replies go one level deep.
 // Who wrote a message can edit its words or retract it; a retracted message keeps its place, and
@@ -248,7 +249,6 @@ const styles = stylex.create({
 		color: color.muted,
 	},
 	replying: { display: "flex", gap: 8, alignItems: "center", color: color.muted },
-	error: { margin: 0, color: color.danger },
 	/** the words of the doc a comment is about, above it */
 	quote: {
 		display: "block",
@@ -1354,8 +1354,7 @@ const ThreadPanelShown = Html.component({
 				),
 		]
 		const dock = [
-			model.error !== null &&
-				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 			!h.props.archived &&
 				replyingTo === undefined &&
 				spot !== null &&
@@ -1640,8 +1639,7 @@ const ThreadPanelShown = Html.component({
 								h.div
 									.attrs(sx(styles.chatDock))
 									.children(
-										model.error !== null &&
-											h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+										model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 										h.props.repliesOnly !== true && composer("top"),
 									),
 							),

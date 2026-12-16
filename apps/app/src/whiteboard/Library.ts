@@ -21,6 +21,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, stroke } from "../ui/uicontext/components/tokens.stylex.ts"
 import { chrome } from "../ui/uicontext/components/whiteboard/chrome.ts"
 import { Icon } from "../ui/uicontext/components/whiteboard/icons.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 
 // The library beside the board: what the workspace put aside to use again. Pressing an item puts a
 // copy in the middle of the view, and dragging one puts it where it is let go.
@@ -138,7 +139,6 @@ const styles = stylex.create({
 		},
 	},
 	words: { margin: 0, fontSize: font.sm, color: color.muted },
-	problem: { margin: 0, fontSize: font.sm, color: color.danger },
 	removed: {
 		display: "flex",
 		alignItems: "center",
@@ -307,9 +307,7 @@ export const Library = Html.component({
 			),
 			Option.isNone(read) &&
 				readFailed(h.queries.items) &&
-				h.p
-					.attrs({ role: "alert", ...sx(styles.problem) })
-					.children("The library couldn't be read."),
+				InlineNotice(h, { tone: "danger", text: "The library couldn't be read." }),
 			Option.isSome(read) &&
 				items.length === 0 &&
 				model.done === null &&
@@ -318,8 +316,7 @@ export const Library = Html.component({
 					.children(
 						"Nothing here yet. Pick something on the board, and choose Add to library in its menu. Everyone here can use it.",
 					),
-			model.error !== null &&
-				h.p.attrs({ role: "alert", ...sx(styles.problem) }).children(model.error),
+			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 			model.done !== null &&
 				h.div
 					.attrs({ role: "status", ...sx(styles.words, styles.removed) })

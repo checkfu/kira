@@ -8,6 +8,7 @@ import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 
 // A shape's link: a small field for its address. Saving puts it on the shape, Remove takes it off,
 // and only a web address, http or https, is taken. The board puts the change on the shape.
@@ -29,7 +30,6 @@ const LinkEvents = UiSchema.TaggedEnum({
 const styles = stylex.create({
 	body: { display: "grid", gap: space.sm },
 	label: { display: "grid", gap: space.xs, fontSize: font.sm, color: color.fg },
-	problem: { margin: 0, fontSize: font.sm, color: color.danger },
 })
 
 export const LinkDialog = Html.component({
@@ -82,7 +82,7 @@ export const LinkDialog = Html.component({
 							.value(model.draft)
 							.on("input", ({ value }) => LinkMessage.Typed({ text: value })),
 					),
-					wrong && h.p.attrs({ role: "alert", ...sx(styles.problem) }).children(LINK_WORDS),
+					wrong && InlineNotice(h, { tone: "danger", text: LINK_WORDS }),
 				),
 			),
 			footer: [

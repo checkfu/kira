@@ -79,6 +79,7 @@ import { Sheet } from "./ui/uicontext/components/Sheet.ts"
 import { field as kit, Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // An automation's draft as the path a run takes: what starts it at the top, a line down through each
 // step, a "+" on the line between two to add one there, and below it each run's bot and budget.
@@ -139,7 +140,6 @@ const styles = stylex.create({
 	fit: { inlineSize: "auto", maxInlineSize: "100%" },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	then: { margin: 0, fontSize: font.xs, color: color.muted },
-	problem: { margin: 0, fontSize: font.sm, color: color.danger },
 	up: { transform: "rotate(180deg)" },
 	/** a prompt grows with what is written in it */
 	prose: { fieldSizing: "content", minBlockSize: "3lh", maxBlockSize: "24lh", resize: "none" },
@@ -1384,7 +1384,7 @@ const stepCard = <M>(
 			}),
 			said !== "" && h.p.attrs(sx(styles.summary)).children(said),
 			options_.problem?.step === step.id &&
-				h.p.attrs({ role: "alert", ...sx(styles.problem) }).children(options_.problem.why),
+				InlineNotice(h, { tone: "danger", text: options_.problem.why }),
 		)
 }
 
@@ -1453,7 +1453,7 @@ const stepPanel = <M>(
 				),
 		stepFields(h, options_, step, at, within),
 		options_.problem?.step === step.id &&
-			h.p.attrs({ role: "alert", ...sx(styles.problem) }).children(options_.problem.why),
+			InlineNotice(h, { tone: "danger", text: options_.problem.why }),
 	)
 }
 

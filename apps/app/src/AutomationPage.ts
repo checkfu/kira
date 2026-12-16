@@ -2959,11 +2959,10 @@ export const AutomationPage = Html.component({
 													),
 												),
 											!each.fixed && policyOf(each.step, each.fixed) === "always"
-												? h.p
-														.attrs({ ...sx(styles.note), role: "alert" })
-														.children(
-															"Always allow sends it even when its words came from outside Kira, with nobody asked.",
-														)
+												? InlineNotice(h, {
+														tone: "danger",
+														text: "Always allow sends it even when its words came from outside Kira, with nobody asked.",
+													})
 												: h.div.attrs({ hidden: "" }),
 										),
 								),

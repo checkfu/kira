@@ -28,6 +28,7 @@ import { Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // What people say of the lines a session changed, as its changes page shows it: the comments on
 // some lines with a box to write another (`CodeThread`), and which files are still to be looked at.
@@ -198,7 +199,6 @@ const styles = stylex.create({
 		borderInlineStartColor: color.line,
 	},
 	actions: { display: "flex", flexWrap: "wrap", gap: space.sm },
-	error: { margin: 0, fontSize: font.sm, color: color.danger },
 })
 
 /** A comment's words: a person's as they are, a review's finding in a quote. */
@@ -393,7 +393,7 @@ export const CodeThread = Html.component({
 						? ThreadMessage.ClickedCancel()
 						: undefined
 				}),
-			failure !== null && h.p.attrs({ role: "alert", ...sx(styles.error) }).children(failure),
+			failure !== null && InlineNotice(h, { tone: "danger", text: failure }),
 			h.div.attrs(sx(styles.actions)).children(
 				Button(h, { size: "sm", tone: "accent" })
 					.disabled(busy || model.text.trim() === "")

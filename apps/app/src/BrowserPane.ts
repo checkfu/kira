@@ -12,6 +12,7 @@ import { Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // The browser an agent drives, watched and handed over, built once for a code session and a bot's
 // chat: the live view in a frame, and the agent's request for its person to take over. The link is a
@@ -153,7 +154,6 @@ const styles = stylex.create({
 	},
 	said: { margin: 0, fontSize: font.base, lineHeight: 1.45, overflowWrap: "anywhere" },
 	actions: { display: "flex", gap: space.sm, flexWrap: "wrap", alignItems: "center" },
-	error: { margin: 0, fontSize: font.sm, color: color.danger },
 })
 
 /**
@@ -176,18 +176,16 @@ export const LiveFrame = Html.component({
 		return h.div.attrs(sx(styles.panel)).children(
 			link === undefined
 				? AsyncResult.isFailure(h.queries.link)
-					? h.p
-							.attrs({ role: "alert", ...sx(styles.note) })
-							.children(
-								"The browser can't be opened: it has none open yet, or the agent service did not answer.",
-							)
+					? InlineNotice(h, {
+							tone: "danger",
+							text: "The browser can't be opened: it has none open yet, or the agent service did not answer.",
+						})
 					: SkeletonList(h, { label: "Opening the browser", shape: "block" })
 				: !isFramable(link.url)
-					? h.p
-							.attrs({ role: "alert", ...sx(styles.note) })
-							.children(
-								"The browser's address is not one Kira opens in a frame, so it is not shown.",
-							)
+					? InlineNotice(h, {
+							tone: "danger",
+							text: "The browser's address is not one Kira opens in a frame, so it is not shown.",
+						})
 					: h.iframe.attrs({
 							src: link.url,
 							title: h.props.title,
@@ -330,8 +328,7 @@ export const HandoffCard = Html.component({
 								.on("click", CardMessage.ClickedCant())
 								.children(mine ? "I can't do this" : "I can't"),
 						),
-				model.error !== null &&
-					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 			)
 	},
 })

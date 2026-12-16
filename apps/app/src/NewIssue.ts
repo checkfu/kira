@@ -42,6 +42,7 @@ import {
 	PickerState,
 	pickedChange,
 } from "./IssuePickers.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 /**
  * What filing is followed by: nothing; Create more, the dialog there again for the next one; or
@@ -514,7 +515,6 @@ const styles = stylex.create({
 		paddingInline: 18,
 	},
 	dialog: { alignSelf: "start", marginBlockStart: "14vh" },
-	error: { margin: 0, fontSize: font.base, color: color.danger },
 	footer: {
 		display: "flex",
 		flexWrap: "wrap",
@@ -775,7 +775,7 @@ export const NewIssueDialog = <M>(
 			),
 			form._tag === "Writing" &&
 				form.error !== null &&
-				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(form.error),
+				InlineNotice(h, { tone: "danger", text: form.error }),
 		),
 	})
 }

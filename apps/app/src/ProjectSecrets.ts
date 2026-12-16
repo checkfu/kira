@@ -25,6 +25,7 @@ import { Input, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { Sheet } from "./ui/uicontext/components/Sheet.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // A project's repository access and its secrets, given in its page. A value is typed here once and
 // goes in one request to Kira's server, which passes it straight to the agent service's vault for
@@ -158,7 +159,6 @@ export class RemoveSecret extends AppCommand.Service<RemoveSecret>()("kira/Remov
 const styles = stylex.create({
 	form: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
 	note: { margin: 0, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
-	warn: { margin: 0, fontSize: font.sm, color: color.danger, lineHeight: 1.5 },
 	field: { display: "flex", flexDirection: "column", gap: space.xs, fontSize: font.base },
 	words: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	list: { display: "flex", flexDirection: "column", gap: space.xs, margin: 0, padding: 0 },
@@ -311,8 +311,7 @@ export const ProjectRepoAccess = Html.component({
 										RepoMessage.TypedToken({ value: Redacted.make(value) }),
 									),
 							),
-							model.error !== null &&
-								h.p.attrs({ role: "alert", ...sx(styles.warn) }).children(model.error),
+							model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 						),
 					],
 					footer: [
@@ -505,8 +504,7 @@ export const ProjectSecrets = Html.component({
 						h.p
 							.attrs(sx(styles.note))
 							.children("No wildcards. A secret with no host cannot be saved."),
-						model.error !== null &&
-							h.p.attrs({ role: "alert", ...sx(styles.warn) }).children(model.error),
+						model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 					),
 				],
 				footer: [
