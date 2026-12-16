@@ -7,7 +7,10 @@ import type {
 } from "@kira/wire/Machine"
 import { isRefName } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
-import { execFile } from "node:child_process"
+import type { PlatformError } from "effect/PlatformError"
+import { ChildProcess } from "effect/process"
+import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
+import * as Stream from "effect/Stream"
 import type { Places } from "./Places.ts"
 
 /**
@@ -38,31 +41,61 @@ export type Run = (
 /** A push may run the repository's own hooks first: it is given longer than it should need. */
 const TIME = 100_000
 
+/** The most a program may print and be heard: past it the run is taken as failed. */
+const PRINTED_MOST = 4 * 1024 * 1024
+
 /** Runs as the person, never asking at a prompt. */
-export const runHere: Run = (program, cwd, args) =>
-	Effect.callback<Ran>((resume) => {
-		execFile(
-			program,
-			[...args],
-			{
-				cwd,
-				timeout: TIME,
-				maxBuffer: 4 * 1024 * 1024,
-				env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1", NO_COLOR: "1" },
-			},
-			(error, out, err) => {
-				const code =
-					error === null
-						? 0
-						: error.code === "ENOENT"
-							? NOT_THERE
-							: typeof error.code === "number"
-								? error.code
-								: -1
-				resume(Effect.succeed({ code, out, err }))
-			},
+export const runHere = (
+	program: "git" | "gh",
+	cwd: string,
+	args: ReadonlyArray<string>,
+): Effect.Effect<Ran, never, ChildProcessSpawner> =>
+	Effect.gen(function* () {
+		const spawner = yield* ChildProcessSpawner
+		const heard = (stream: Stream.Stream<Uint8Array, PlatformError>) =>
+			Stream.mkString(Stream.decodeText(stream))
+		const ran = Effect.scoped(
+			Effect.gen(function* () {
+				const child = yield* spawner.spawn(
+					ChildProcess.make(program, [...args], {
+						cwd,
+						env: { GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1", NO_COLOR: "1" },
+						extendEnv: true,
+						stdin: "ignore",
+					}),
+				)
+				const [out, err, code] = yield* Effect.all(
+					[heard(child.stdout), heard(child.stderr), child.exitCode],
+					{ concurrency: "unbounded" },
+				)
+				return out.length > PRINTED_MOST || err.length > PRINTED_MOST
+					? { code: -1, out: "", err: "" }
+					: { code: Number(code), out, err }
+			}),
+		)
+		return yield* ran.pipe(
+			Effect.timeoutOrElse({
+				duration: TIME,
+				orElse: () => Effect.succeed<Ran>({ code: -1, out: "", err: "" }),
+			}),
+			// a program that is not on this machine is told apart from one that ran and failed
+			Effect.catch((error) =>
+				Effect.succeed<Ran>({
+					code: error.reason._tag === "NotFound" ? NOT_THERE : -1,
+					out: "",
+					err: "",
+				}),
+			),
 		)
 	})
+
+/** The same, with what it needs taken from where this was made, as `makeLanding` takes it. */
+export const runningHere: Effect.Effect<Run, never, ChildProcessSpawner> = Effect.map(
+	Effect.context<ChildProcessSpawner>(),
+	(context): Run =>
+		(program, cwd, args) =>
+			Effect.provideContext(runHere(program, cwd, args), context),
+)
 
 /** The most of a program's own words that are passed on. */
 const SAID_MOST = 600
@@ -91,7 +124,7 @@ export const defaultIn = (symref: string): string | undefined =>
 
 const PULL = /https:\/\/\S+\/pull\/\d+/u
 
-export const makeLanding = (places: Pick<Places, "landing">, run: Run = runHere) => {
+export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
 	/** Why `gh` can't be used here, or nothing. Asked before anything is pushed. */
 	const notReady = (cwd: string) =>
 		Effect.map(run("gh", cwd, ["auth", "status", "--hostname", "github.com"]), (status) =>
