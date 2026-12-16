@@ -373,6 +373,9 @@ const styles = stylex.create({
 	},
 	linkCompact: { gap: 0, paddingBlock: space.xs },
 	line: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0 },
+	// a snoozed row's time ("Until tomorrow, 9:00 AM") is long and never cut: where it does not fit beside the
+	// preview, it drops to a line of its own, and the preview keeps the width of the row
+	lineWraps: { flexWrap: "wrap" },
 	title: {
 		fontWeight: weight.medium,
 		overflow: "hidden",
@@ -855,7 +858,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 									.children(item.title),
 							),
 							" ",
-							h.span.attrs(sx(styles.line)).children(
+							h.span.attrs(sx(styles.line, isSnoozed && styles.lineWraps)).children(
 								item.needsYou === true &&
 									item.closed === undefined &&
 									h.span.attrs(sx(styles.needs)).children(t(h, "inbox.needsYou2")),

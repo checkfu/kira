@@ -182,7 +182,11 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 	// a reason added since this page was loaded: said in general words
 	// the words go with who did the latest; a server from before says only the strongest reason
 	const reason = notice.latest ?? notice.reason
-	return `${isNoticeReason(reason) ? said[reason] : `${who}${via} did something there`}${more}`
+	const latest = isNoticeReason(reason) ? said[reason] : `${who}${via} did something there`
+	// a row that folds a mention in with other things says so first: it is the one a person must not miss
+	const mentioned =
+		reason !== "mention" && notice.state === "unread" && notice.reasons.includes("mention")
+	return `${mentioned ? `You were mentioned · ${latest}` : latest}${more}`
 }
 
 /**
@@ -518,8 +522,8 @@ export const InboxNotices = Html.component({
 					},
 				})
 					.send(ToastProvider, showToast(doneToast(item, title, sleeps?.said)))
-					// asleep, it stays unread: it comes back as new
-					.run(sleeps === undefined ? mark(item, "done") : mark(item, "unread", sleeps.until))
+					// asleep, it keeps as it was: read stays read, and it comes back as new when it wakes
+					.run(sleeps === undefined ? mark(item, "done") : mark(item, was, sleeps.until))
 				if (from === null) {
 					return done
 				}

@@ -1191,7 +1191,14 @@ export const makeNotices = (sql: Sql) => {
 					.toSorted((a, b) => a - b)
 					.map((rank) => RANK[rank] ?? "reply"),
 			}))
-			// a snoozed one holds no count until its time; waking is read here, as the time asked
+				// a notice read before it slept is read while it sleeps, and new when its time has come:
+				// waking is read here, as the time asked
+				.map((entry) =>
+					entry.state === "read" && entry.snoozedUntil !== null && entry.snoozedUntil <= now
+						? { ...entry, state: "unread" as const }
+						: entry,
+				)
+			// a snoozed one holds no count until its time
 			const unread = entries.filter(
 				(entry) =>
 					entry.state === "unread" && (entry.snoozedUntil === null || entry.snoozedUntil <= now),
@@ -1221,6 +1228,13 @@ export const makeNotices = (sql: Sql) => {
 				// a time puts it to sleep until then; null wakes it; none leaves it as it is
 				if (until !== undefined) {
 					sql.run("UPDATE notices SET snoozed_until = ? WHERE id = ?", until, id)
+				} else if (state === "read") {
+					// read once its time has passed: it is awake, and stays read
+					sql.run(
+						"UPDATE notices SET snoozed_until = NULL WHERE id = ? AND snoozed_until <= ?",
+						id,
+						actor.at,
+					)
 				}
 				if (state === "read") {
 					sql.run(
