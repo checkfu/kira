@@ -1,4 +1,4 @@
-import { ConnectForm } from "./ConnectApp.ts"
+import { ConnectApp } from "./ConnectApp.ts"
 import { ConnectionKey } from "./ConnectionKey.ts"
 import { ConnectionSignIn } from "./ConnectionSignIn.ts"
 import { unseenWritten } from "@kira/board/Approvals"
@@ -36,6 +36,8 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { peopleOf } from "../kira/Selectors.ts"
 import { loading, part } from "./parts.ts"
+import { runsAsChoices } from "../RunsAs.ts"
+import { runsAsOptions } from "../RunsAsOptions.ts"
 import { StandingList } from "./StandingList.ts"
 
 // The outside servers a person gave their bots, and the tools on each. A server is checked before
@@ -44,10 +46,11 @@ import { StandingList } from "./StandingList.ts"
 // decides its calls. The words are the server's: shown as data.
 
 const ConnectionsMessage = UiSchema.TaggedEnum({
+	PickedOwner: { value: Schema.String },
 	TypedServer: { value: Schema.String },
 	ToggledOutside: { on: Schema.Boolean },
 	ToggledOwn: { on: Schema.Boolean },
-	ClickedConnect: { me: Schema.NullOr(Schema.String) },
+	ClickedConnect: { owner: Schema.String, me: Schema.NullOr(Schema.String) },
 	ToggledTool: { connection: Schema.String, tool: Schema.String, on: Schema.Boolean },
 	/** what is typed to narrow a long list of found tools */
 	TypedFilter: { connection: Schema.String, value: Schema.String },
@@ -179,6 +182,7 @@ export const Connections = Html.component({
 	name: "BotConnections",
 	reads: { locale: localeSource },
 	model: Schema.Struct({
+		owner: Schema.String,
 		server: Schema.String,
 		bringsOutside: Schema.Boolean,
 		/** whether it is the person's own account: their mailbox, their calendar */
@@ -204,6 +208,7 @@ export const Connections = Html.component({
 	},
 }).make({
 	init: () => ({
+		owner: "",
 		server: "",
 		bringsOutside: true,
 		own: false,
@@ -215,15 +220,16 @@ export const Connections = Html.component({
 	head: () => [Head.title("Connectors")],
 	update: ($, message) =>
 		ConnectionsMessage.match(message, {
+			PickedOwner: ({ value }) => $.evolve({ owner: value }),
 			TypedServer: ({ value }) => $.evolve({ server: value }),
 			ToggledOutside: ({ on }) => $.evolve({ bringsOutside: on }),
 			ToggledOwn: ({ on }) => $.evolve({ own: on }),
-			ClickedConnect: ({ me }) =>
-				isBusy($.model.asked) || $.model.server.trim() === ""
+			ClickedConnect: ({ owner, me }) =>
+				isBusy($.model.asked) || owner === "" || $.model.server.trim() === ""
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
 							StartConnection.make({
-								owner: "workspace",
+								owner,
 								server: $.model.server.trim(),
 								bringsOutside: $.model.bringsOutside,
 								ownAccount: $.model.own ? me : null,
@@ -321,6 +327,7 @@ export const Connections = Html.component({
 		const failed = failureOf(model.asked)
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
+		const mine = bots.filter((bot) => bot.owner === me?.email && bot.connected)
 		const nameOfOwner = (owner: string) =>
 			owner === "workspace"
 				? "The workspace"
@@ -335,9 +342,15 @@ export const Connections = Html.component({
 			ownAccount === me?.email
 				? " · your own account"
 				: ` · ${people.find((person) => person.email === ownAccount)?.name ?? "someone else"}'s own account`
+		const owner = model.owner === "" ? (mine[0]?.id ?? "") : model.owner
+		// named and grouped as the automation builder's "Runs as" is: its own bots, then connected apps by their day
+		const ownChoices = runsAsChoices(
+			mine,
+			Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []),
+		)
 		const form = h.form
 			.attrs({ "aria-label": "Connect a server", ...sx(styles.form) })
-			.on("submit", ConnectionsMessage.ClickedConnect({ me: me?.email ?? null }))
+			.on("submit", ConnectionsMessage.ClickedConnect({ owner, me: me?.email ?? null }))
 			.children(
 				h.h2.attrs(sx(styles.title)).children("Connect a server"),
 				h.p
@@ -345,6 +358,17 @@ export const Connections = Html.component({
 					.children(
 						"Calendars, inboxes and trackers carry text written by people outside Kira. Connecting a server to a bot shares its tools with everyone who can talk to that bot.",
 					),
+				mine.length === 0
+					? h.p
+							.attrs(sx(styles.warn))
+							.children("Connect or make a bot first: a server is given to a bot.")
+					: FormField(h, { id: "connection-owner", label: "Bot" }, (attrs) =>
+							Select(h, { size: "sm" })
+								.attrs(attrs)
+								.value(owner)
+								.on("change", ({ value }) => ConnectionsMessage.PickedOwner({ value }))
+								.children(runsAsOptions(h, ownChoices, owner)),
+						),
 				FormField(h, { id: "connection-server", label: "Server address" }, (attrs) =>
 					Input(h, { size: "sm" })
 						.attrs({ ...attrs, type: "url", placeholder: "https://tools.example.com/mcp" })
@@ -378,7 +402,7 @@ export const Connections = Html.component({
 					Button(h, { size: "sm" })
 						.attrs({
 							type: "submit",
-							disabled: busy || model.server.trim() === "" ? "" : undefined,
+							disabled: busy || mine.length === 0 || model.server.trim() === "" ? "" : undefined,
 						})
 						.children("Connect"),
 				),
@@ -604,7 +628,7 @@ export const Connections = Html.component({
 			{
 				trail: [{ label: "Connectors" }],
 				// an app from the agent service's list; a server by its address is below, for anything else
-				actions: ConnectForm(h, { key: "connect-app", props: { id: "", open: false } }),
+				actions: ConnectApp(h, { key: "connect-app" }),
 			},
 			PageColumn(
 				h,
