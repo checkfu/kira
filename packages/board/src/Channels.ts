@@ -153,6 +153,8 @@ export const HISTORY_IN_A_DIRECT = {
 	error: "never",
 	deploy: "never",
 	dashboard: "never",
+	// a workspace's model keys: the whole workspace's, never a conversation's
+	model_key: "never",
 	automation: "never",
 	// no trigger fires on a direct conversation's message (Automations.heard)
 	automation_run: "never",

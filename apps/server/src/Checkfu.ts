@@ -1,6 +1,7 @@
 import { configOf, hasUsualMachine, withUsualMachine } from "@kira/board/CloudEnvironment"
 import type { CloudEnvironment, CloudStored } from "@kira/board/CloudEnvironment"
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
+import { labelOf } from "@kira/board/ModelProviders"
 import { OLDER_HOST } from "@kira/board/MachineWords"
 import type { CodeAsks, SessionMode } from "@kira/board/CodeSessions"
 import { nearAt } from "@kira/board/BotBudgets"
@@ -8,7 +9,6 @@ import type { CodeEffort } from "@kira/board/SpendLimits"
 import { CAP_ERRORS, CARRY_ON, CARRY_ON_NOTE, isCarryOn } from "@kira/board/CarryOn"
 import { sentWithBlock, UPLOADS } from "@kira/board/SentWith"
 import type { SentWith } from "@kira/board/SentWith"
-import { digestOf } from "@kira/board/HookSecret"
 import {
 	CodeFeedBroke,
 	CodeFeedItem,
@@ -383,6 +383,8 @@ const Credential = Schema.Struct({
 	/** what Kira said of a key it saved: its kind, and by whom (a name, never an address) */
 	metadata: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
 })
+/** A key Kira saved for a model provider, as `metadata` says of the ones it keeps. */
+const isKiraModelKey = (each: typeof Credential.Type) => each.metadata?.["kira"] === "model_key"
 
 const Vault = Schema.Struct({
 	id: Schema.String,
@@ -1413,16 +1415,108 @@ export const makeCheckfu = (
 		const keyFor = (provider: string, pinned: string | null = null) =>
 			Effect.map(all("/v1/provider_credentials", Credential), (credentials) => {
 				const live = credentials.filter((each) => !each.revoked_at)
-				const ours = (each: typeof Credential.Type) =>
-					each.provider === provider && each.metadata?.["kira"] === "model_key"
 				return (
 					(
 						live.find((each) => each.id === pinned) ??
-						live.find(ours) ??
+						live.find((each) => each.provider === provider && isKiraModelKey(each)) ??
 						live.find((each) => each.provider === provider)
 					)?.id ?? null
 				)
 			})
+		/**
+		 * Every key saved for a model provider, live ones, as a page shows them: where each applies
+		 * and who set it, never a value.
+		 */
+		const modelKeys = Effect.map(all("/v1/provider_credentials", Credential), (credentials) =>
+			credentials
+				.filter((each) => !each.revoked_at)
+				.map((each) => ({
+					id: each.id,
+					provider: each.provider,
+					label: each.display_name ?? each.provider,
+					source: each.source ?? null,
+					baseUrl: each.base_url ?? null,
+					createdAt: each.created_at ?? null,
+					updatedAt: each.updated_at ?? null,
+					ours: isKiraModelKey(each),
+					setBy: each.metadata?.["kira_set_by"] ?? null,
+				})),
+		)
+		/**
+		 * Saves a model key for a provider, as one of Kira's own. The value passes through here
+		 * once, on to the host, and is let go of: what answers is its id, nothing of what was sent.
+		 * Under the key that names the value's digest, a send whose answer was lost makes one key,
+		 * not two. The host checks the key against the provider as it saves it, and refuses one the
+		 * provider does not take.
+		 */
+		const addModelKey = (
+			provider: string,
+			value: Redacted.Redacted,
+			setBy: string,
+			name?: string,
+		) =>
+			json(
+				Created,
+				HttpClientRequest.post("/v1/provider_credentials").pipe(
+					HttpClientRequest.setHeader(
+						"idempotency-key",
+						`kira-model-key-${provider}-${digestOf(Redacted.value(value)).slice(0, 32)}`,
+					),
+					HttpClientRequest.bodyJsonUnsafe({
+						provider,
+						display_name: `Kira · ${name ?? labelOf(provider)}`,
+						key: Redacted.value(value),
+						metadata: { kira: "model_key", kira_set_by: setBy },
+					}),
+				),
+			)
+		/** Puts a new value under a key already saved: its id stays, so agents pinned to it go on. */
+		const replaceModelKey = (id: string, value: Redacted.Redacted, setBy: string) =>
+			json(
+				Created,
+				HttpClientRequest.post(`/v1/provider_credentials/${encodeURIComponent(id)}`).pipe(
+					HttpClientRequest.setHeader(
+						"idempotency-key",
+						`kira-model-key-${id}-${digestOf(Redacted.value(value)).slice(0, 32)}`,
+					),
+					HttpClientRequest.bodyJsonUnsafe({
+						key: Redacted.value(value),
+						metadata: { kira_set_by: setBy },
+					}),
+				),
+			)
+		/** Takes a saved key away. One the host no longer has was already gone. */
+		const removeModelKey = (id: string) =>
+			send(HttpClientRequest.delete(`/v1/provider_credentials/${encodeURIComponent(id)}`)).pipe(
+				Effect.asVoid,
+				Effect.catchIf(
+					(error) => error.status === 404,
+					() => Effect.void,
+				),
+			)
+		/** The models the host can run here, each with its provider: what a page counts by. */
+		const modelsByProvider = Effect.map(models, (ids) =>
+			ids.map((id) => ({ id, provider: providers.get(id) ?? providerFromName(id) })),
+		)
+		/**
+		 * Forgets what is held here of the host's models and of the agents a saved key pays for:
+		 * what a key saved, changed or taken away makes stale. Without it a new key would take up
+		 * to a minute to reach a session, and a provider whose key went would stand as one that
+		 * still has it. What a call in flight holds goes on as it is; what asks next reads again.
+		 */
+		const forgetModels = Effect.gen(function* () {
+			for (const [name, held] of kept) {
+				if (name.startsWith("agent:")) {
+					yield* held.turn.withPermits(1)(
+						Effect.sync(() => {
+							held.id = undefined
+							held.at = undefined
+						}),
+					)
+				}
+			}
+			providers.clear()
+		})
 
 		const findEnvironment = Effect.gen(function* () {
 			const existing = (yield* all("/v1/environments", Environment)).find(
@@ -3484,6 +3578,12 @@ export const makeCheckfu = (
 			resolveApproval,
 			start,
 			models,
+			modelKeys,
+			addModelKey,
+			replaceModelKey,
+			removeModelKey,
+			modelsByProvider,
+			forgetModels,
 			environments,
 			vaults,
 			vaultsToPick,

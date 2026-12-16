@@ -1,0 +1,265 @@
+import { Effect, Schema } from "effect"
+import { HttpApiBuilder } from "effect/http-api"
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as HttpServer from "effect/http/HttpServer"
+import * as Layer from "effect/Layer"
+import { NO_HOST } from "@kira/board/CodeSessions"
+import { emailOf } from "@kira/board/People"
+import { idsOf, isListed, labelOf, MODEL_PROVIDERS } from "@kira/board/ModelProviders"
+import type { Board } from "@kira/board/Board"
+import type { Actor } from "@kira/board/Values"
+import { GivenModelKey, ModelKeysApi } from "@kira/wire/ModelKeysApi"
+import type { ModelKeyShown, ModelProviderShown } from "@kira/wire/ModelKeysApi"
+import { Answered, askBoard } from "./Answered.ts"
+import { memberCalling } from "./Callers.ts"
+import { declared, unkeptAnswer } from "./CodeDeclared.ts"
+import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
+import { orNotOurs } from "./RouteCalls.ts"
+
+/**
+ * Where a member keeps this workspace's model keys, which live on the agent service and pass
+ * through Kira once, as they are saved:
+ *
+ *   GET    /api/models/keys                      how the service stands, and every provider's keys
+ *   PUT    /api/models/keys/:provider { value }  saves a key, or replaces this workspace's own
+ *   DELETE /api/models/keys/:provider/:id        takes one key away
+ *
+ * A refusal is answered in Kira's own words: the service's own can say again what it was sent,
+ * so none of them passes through. Who set what is history's to keep (board.modelKeys), and
+ * never a value. Where the workspace has no agent service, the list says so and asks for
+ * nothing; the changes are refused.
+ */
+
+type Checkfu = Pick<
+	Effect.Success<ReturnType<typeof makeCheckfu>>,
+	| "modelKeys"
+	| "addModelKey"
+	| "replaceModelKey"
+	| "removeModelKey"
+	| "modelsByProvider"
+	| "forgetModels"
+	| "hasRoute"
+>
+
+/** A key as the service lists it, with what Kira said of the ones it saved. */
+interface Saved {
+	readonly id: string
+	readonly provider: string
+	readonly label: string
+	readonly source: string | null
+	readonly baseUrl: string | null
+	readonly createdAt: string | null
+	readonly ours: boolean
+	readonly setBy: string | null
+}
+
+const UNREACHED = "The agent service couldn't be reached, so nothing was saved: try again."
+
+/** A key as a page shows it: who set it and when, never a value. */
+const shownOf = (saved: Saved): ModelKeyShown => ({
+	id: saved.id,
+	label: saved.label,
+	by: saved.setBy,
+	at: saved.createdAt,
+})
+
+/**
+ * The service's refusals of a key, in Kira's words: one the provider didn't take is said as
+ * that; any other answer that wasn't a success is the service's to have, and is said so; a
+ * service that couldn't be asked says nothing was saved. Never the host's own words.
+ */
+const refusedAnswer = (error: CheckfuError, provider: string): Answered => {
+	if (error.status >= 500) {
+		return new Answered({ status: 502, message: UNREACHED })
+	}
+	if (error.status === 400 || error.status === 422) {
+		return new Answered({
+			status: 400,
+			message: `${labelOf(provider)} refused that key. Check it and try again.`,
+		})
+	}
+	return new Answered({
+		status: 502,
+		message: `The agent service wouldn't keep it (${error.status}).`,
+	})
+}
+
+/** What a provider's row says: whose keys it has and what runs on them. */
+const rowOf = (
+	id: string,
+	label: string,
+	saved: ReadonlyArray<Saved>,
+	models: number,
+	baseUrl?: string,
+): ModelProviderShown => {
+	const ours = saved.find((key) => key.ours)
+	return {
+		id,
+		label,
+		state: ours !== undefined ? "key" : saved.length === 0 && models > 0 ? "service_key" : "none",
+		models,
+		...(ours === undefined ? {} : { key: shownOf(ours) }),
+		others: saved.filter((key) => key !== ours).map(shownOf),
+		...(ours === undefined || ours.source === null ? {} : { source: ours.source }),
+		...(baseUrl === undefined ? {} : { baseUrl }),
+	}
+}
+
+/** Every provider's row: the ones the page lists, then each provider of the workspace's own. */
+const providersOf = (
+	saved: ReadonlyArray<Saved>,
+	models: ReadonlyArray<{ readonly id: string; readonly provider: string }>,
+): ReadonlyArray<ModelProviderShown> => {
+	const counts: Record<string, number> = {}
+	for (const { provider } of models) {
+		counts[provider] = (counts[provider] ?? 0) + 1
+	}
+	const byProvider: Record<string, Array<Saved>> = {}
+	for (const key of saved) {
+		;(byProvider[key.provider] ??= []).push(key)
+	}
+	const listed = MODEL_PROVIDERS.map((provider) => {
+		const ids = idsOf(provider)
+		const keys = ids.flatMap((id) => byProvider[id] ?? [])
+		return rowOf(
+			provider.id,
+			provider.label,
+			keys,
+			ids.reduce((sum, id) => sum + (counts[id] ?? 0), 0),
+		)
+	})
+	const known = new Set(MODEL_PROVIDERS.flatMap(idsOf))
+	const own = Object.entries(byProvider)
+		.filter(([provider]) => !known.has(provider))
+		.map(([provider, keys]) =>
+			rowOf(provider, keys[0]?.baseUrl ?? labelOf(provider), keys, counts[provider] ?? 0),
+		)
+	return [...listed, ...own]
+}
+
+/** `checkfu`: undefined where this workspace has no agent service, which is where a key would go. */
+export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) => {
+	const host =
+		checkfu === undefined
+			? Effect.fail(new Answered({ status: 409, message: NO_HOST }))
+			: Effect.succeed(checkfu)
+
+	/** The member calling, on a screen: no bot comes this way. */
+	const actorOf = memberCalling(board)
+
+	/** Who set a value, as a name: never an address. */
+	const nameOf = (actor: Actor) =>
+		board.people.list().find((each) => each.email === emailOf(actor.by))?.name ?? "A teammate"
+
+	const listRead = Effect.gen(function* () {
+		yield* actorOf
+		if (checkfu === undefined) {
+			return {
+				service: { connected: false, canKeepKeys: false },
+				providers: MODEL_PROVIDERS.map((provider) => rowOf(provider.id, provider.label, [], 0)),
+			}
+		}
+		const saved = yield* Effect.mapError(
+			checkfu.modelKeys,
+			() => new Answered({ status: 502, message: UNREACHED }),
+		)
+		const models = yield* Effect.mapError(
+			checkfu.modelsByProvider,
+			() => new Answered({ status: 502, message: UNREACHED }),
+		)
+		const canKeepKeys = yield* checkfu.hasRoute("POST", "/v1/provider_credentials")
+		return { service: { connected: true, canKeepKeys }, providers: providersOf(saved, models) }
+	})
+
+	const setRead = (provider: string, given: typeof GivenModelKey.Type) =>
+		Effect.gen(function* () {
+			const actor = yield* actorOf
+			const service = yield* host
+			const by = nameOf(actor)
+			const { value, definition } = given
+			if (definition !== undefined) {
+				// a provider of the workspace's own: its id must not be one the service already knows
+				if (isListed(provider)) {
+					return yield* new Answered({
+						status: 400,
+						message: `${labelOf(provider)} is one the agent service knows. A provider of your own needs an id of its own.`,
+					})
+				}
+			} else if (!isListed(provider)) {
+				return yield* new Answered({
+					status: 400,
+					message: `No key goes under ${provider}: it isn't a provider the agent service knows. Describe it as a provider of your own.`,
+				})
+			}
+			const saved = yield* Effect.mapError(service.modelKeys, (error) =>
+				refusedAnswer(error, provider),
+			)
+			const same = saved.find((key) => key.ours && key.provider === provider)
+			const kept = yield* Effect.mapError(
+				same === undefined
+					? service.addModelKey(provider, value, by, definition?.name)
+					: // the id the service no longer has is made anew: a key saved twice is said once
+						service.replaceModelKey(same.id, value, by).pipe(
+							Effect.catchIf(
+								(error) => error.status === 404,
+								() => service.addModelKey(provider, value, by, definition?.name),
+							),
+						),
+				(error) => refusedAnswer(error, provider),
+			)
+			yield* askBoard(() =>
+				board.modelKeys.kept(provider, kept.id, by, actor, `model-key-${provider}-${kept.id}`),
+			)
+			yield* service.forgetModels
+		})
+
+	const removeRead = ({ provider, id }: { readonly provider: string; readonly id: string }) =>
+		Effect.gen(function* () {
+			const actor = yield* actorOf
+			const service = yield* host
+			const saved = yield* Effect.mapError(service.modelKeys, (error) =>
+				refusedAnswer(error, provider),
+			)
+			const key = saved.find((each) => each.id === id && each.provider === provider)
+			if (key === undefined) {
+				return yield* new Answered({
+					status: 404,
+					message: `No key of ${labelOf(provider)}'s is saved under that id.`,
+				})
+			}
+			yield* Effect.mapError(service.removeModelKey(id), (error) => refusedAnswer(error, provider))
+			yield* askBoard(() =>
+				board.modelKeys.dropped(key.provider, id, actor, `model-key-drop-${id}`),
+			)
+			yield* service.forgetModels
+		})
+
+	const modelKeysGroup = HttpApiBuilder.group(ModelKeysApi, "modelKeys", (handlers) =>
+		handlers
+			.handle("list", () =>
+				Effect.andThen(unkeptAnswer, declared(listRead, "model keys: reading the keys failed")),
+			)
+			.handle("set", ({ params, payload }) =>
+				Effect.andThen(
+					unkeptAnswer,
+					declared(setRead(params.provider, payload), "model keys: saving a key failed"),
+				),
+			)
+			.handle("remove", ({ params }) =>
+				Effect.andThen(
+					unkeptAnswer,
+					declared(removeRead(params), "model keys: taking a key away failed"),
+				),
+			),
+	)
+
+	const routes = Layer.mergeAll(
+		HttpApiBuilder.layer(ModelKeysApi).pipe(
+			Layer.provide(modelKeysGroup),
+			Layer.provide(HttpServer.layerServices),
+		),
+	)
+
+	/** Answers a model key's call, or None when it is not one. */
+	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
+}

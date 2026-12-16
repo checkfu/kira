@@ -18,6 +18,11 @@ const ASKED = {
 	machines: { path: "/v1/environments", words: ["machine"] },
 	/** whether a message sent while the agent works is read at once or waits */
 	whileRunning: { path: "/v1/sessions/{session_id}/events", words: ["while_running"] },
+	/**
+	 * a workspace's model keys are kept and changed there. Read from the routes, not from words:
+	 * `has` on no words would take any release for one that has it
+	 */
+	modelKeys: { path: "/v1/provider_credentials", words: [] },
 } as const
 
 type Asked = keyof typeof ASKED
@@ -32,6 +37,7 @@ export const CURRENT_HOST: HostCan = {
 	browsers: true,
 	machines: true,
 	whileRunning: true,
+	modelKeys: true,
 }
 
 /** A release as Kira keeps it: its calls ("get /v1/sessions/{session_id}") and what it can do. */
@@ -111,6 +117,8 @@ export const releaseOf = (document: typeof OpenApi.Type): HostRelease => {
 			browsers: has("browsers"),
 			machines: has("machines"),
 			whileRunning: has("whileRunning"),
+			// no words to find: the routes say it, since `has` with none would take any release for one that has it
+			modelKeys: routes.has("post /v1/provider_credentials"),
 		},
 	}
 }
@@ -131,6 +139,9 @@ export const RESTORE = "/v1/sessions/{session_id}/workspace/restore"
 export const lacksOf = ({ routes, can }: HostRelease): ReadonlyArray<string> => [
 	...(can.botTools && can.browsers ? [] : ["Bots can't search the web or use a browser."]),
 	...(can.ownTools ? [] : ["A coding session has no plan and can't ask its person a question."]),
+	...(can.modelKeys
+		? []
+		: ["Model keys can't be managed from Kira on this agent service: update Checkfu."]),
 	...(can.asks ? [] : ["A coding session can't stop for a yes before commands and file changes."]),
 	...(can.machines ? [] : ["A project can't set its machines' size, or when they sleep."]),
 	...(takesBudgets({ routes }) ? [] : ["A bot can't be given a monthly limit."]),

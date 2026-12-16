@@ -91,6 +91,7 @@ export const TABLES = [
 	"bot_mentions",
 	"hosted_bots",
 	"hosted_bot_keys",
+	"model_keys",
 	"bot_budgets",
 	"bot_notes",
 	"bot_groups",

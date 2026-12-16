@@ -2793,4 +2793,14 @@ ALTER TABLE docs ADD COLUMN layout TEXT;
 	`
 ALTER TABLE doc_ops ADD COLUMN seen TEXT;
 `,
+	// A workspace's model keys, as history (ModelKeys.ts): one row per credential, never a value.
+	`
+CREATE TABLE model_keys (
+	id TEXT PRIMARY KEY,
+	provider TEXT NOT NULL,
+	by TEXT,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+) STRICT;
+`,
 ]

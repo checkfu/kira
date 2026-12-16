@@ -88,6 +88,7 @@ import { makeWhiteboardItems } from "./WhiteboardItems.ts"
 import { makeDataTables, rowType, tableType } from "./DataTables.ts"
 import { errorType, makeErrors } from "./Errors.ts"
 import { deployType, makeDeploys } from "./Deploys.ts"
+import { makeModelKeys, modelKeyType } from "./ModelKeys.ts"
 import {
 	automationRunType,
 	automationType,
@@ -456,6 +457,7 @@ export const makeBoard = (
 			dashboardType(),
 			automationType(sql),
 			automationRunType(),
+			modelKeyType(),
 		],
 		// whoever a line concerns hears of it in the same transaction: people, then bots it names
 		(line) => {
@@ -602,6 +604,7 @@ export const makeBoard = (
 			),
 		notices.waitingPast,
 	)
+	const modelKeys = makeModelKeys(sql, records)
 	const secrets = makeAutomationSecrets(sql, records, (person) => automations.secretsMoved(person))
 	const secretAsks = makeSecretAsks(sql, hosted, (id) => connections.get(id))
 	const automations = makeAutomations(
@@ -1567,6 +1570,7 @@ export const makeBoard = (
 		dashboards,
 		automations,
 		secrets,
+		modelKeys,
 		secretAsks,
 		deliveries,
 		/** The agent service's webhook, when a person has registered it: see HostHook.ts. */
