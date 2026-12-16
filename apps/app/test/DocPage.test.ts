@@ -80,6 +80,29 @@ describe("a doc someone else is writing in", () => {
 	})
 })
 
+describe("a doc's page layout", () => {
+	it("is set from More, which the menu then shows as set", async () => {
+		const { layer, board } = world((made) => {
+			made.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
+		})
+		const toggle = (name: string) => HtmlLocator.role("menuitemcheckbox", { name })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(Locator.text("Words.")).toExist()
+			yield* page.click(more)
+			yield* page.click(toggle("Full width"))
+			assert.deepStrictEqual(board.docs.get("doc_a")?.layout, { wide: true, small: false })
+			// a check box leaves the menu open for the next
+			yield* page.click(toggle("Small text"))
+			assert.deepStrictEqual(board.docs.get("doc_a")?.layout, { wide: true, small: true })
+			// turned off again, the page is as it was
+			yield* page.click(toggle("Full width"))
+			yield* page.click(toggle("Small text"))
+			assert.deepStrictEqual(board.docs.get("doc_a")?.layout, { wide: false, small: false })
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
+
 describe("a doc reverted while it is open", () => {
 	it("shows the revert at the nudge, though its text is one the page had: typing then edits what is there", async () => {
 		const { board, layer, nudge } = world((made) => {
