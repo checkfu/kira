@@ -334,6 +334,12 @@ const Get = Tool.make("get", {
 				description: "An automation's id: whether it is on, and its newest version's definition",
 			}),
 		),
+		template: Schema.optional(
+			Schema.String.annotate({
+				description:
+					"An issue template's name or id, as search lists it: the title, description and fields a new issue starts with, whole",
+			}),
+		),
 		error: Schema.optional(
 			Schema.String.annotate({
 				description:
@@ -362,6 +368,7 @@ const Get = Tool.make("get", {
 		code: Schema.optional(CodeInFull),
 		automation: Schema.optional(AutomationInFull),
 		error: Schema.optional(ErrorInFull),
+		template: Schema.optional(TemplateHit),
 		mentions: Schema.optional(MentionsRead),
 		reviews: Schema.optional(ReviewsRead),
 		library: Schema.optional(LibraryRead),

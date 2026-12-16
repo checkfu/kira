@@ -163,50 +163,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 		findDoc,
 	} = finders
 	const tables = makeDoorTables(board, finders)
-	/**
-	 * The live templates whose names hold the words, or every one with no words, each as a new issue
-	 * starts from it: labels and project by name. Words an untrusted agent wrote are marked outside.
-	 */
-	const templatesFound = (words: string): ReadonlyArray<TemplateHit> =>
-		board.issueTemplates
-			.of()
-			.filter((template) => template.name.toLowerCase().includes(words.toLowerCase()))
-			.slice(0, TEMPLATES_FOUND)
-			.map(
-				({
-					id,
-					name,
-					title,
-					description,
-					status,
-					priority,
-					estimate,
-					labels,
-					assignee,
-					project,
-				}) => {
-					const outside = board.outside("template", id)
-					return {
-						id,
-						name,
-						...(title === undefined ? {} : { title }),
-						...(description === undefined ? {} : { description }),
-						...(status === undefined ? {} : { status }),
-						...(priority === undefined ? {} : { priority }),
-						...(estimate === undefined ? {} : { estimate }),
-						labels: (labels ?? []).flatMap((label) => board.labels.get(label)?.name ?? []),
-						...(assignee === undefined ? {} : { assignee }),
-						...(project === undefined
-							? {}
-							: {
-									project: project === null ? null : (board.projects.get(project)?.title ?? null),
-								}),
-						...(outside.length === 0 ? {} : { outside }),
-					}
-				},
-			)
 	const { run } = makeDoorRun(board, finders, tables)
 	const {
+		templateHitOf,
 		summaryOf,
 		messagesWith,
 		shownOutside,
@@ -218,6 +177,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 		askedOf,
 		read,
 	} = makeDoorRead(board, finders, tables)
+	/** The live templates whose names hold the words, or every one with no words, as get reads them. */
+	const templatesFound = (words: string): ReadonlyArray<TemplateHit> =>
+		board.issueTemplates
+			.of()
+			.filter((template) => template.name.toLowerCase().includes(words.toLowerCase()))
+			.slice(0, TEMPLATES_FOUND)
+			.map(templateHitOf)
 	/**
 	 * Where a held command's yes is given, said to whoever asked. A bot that lives in Kira has its
 	 * person's chat, where the card shows under its answer; any other agent sends its person to the
@@ -979,6 +945,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly code?: string | undefined
 				readonly automation?: string | undefined
 				readonly error?: string | undefined
+				readonly template?: string | undefined
 				readonly picture?: PictureAsked | undefined
 				readonly read?: DesignAsked | undefined
 			} & RowsWanted,
@@ -1003,6 +970,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					(given_.code === undefined ? undefined : `coding session ${given_.code}`) ??
 					(given_.automation === undefined ? undefined : `automation ${given_.automation}`) ??
 					(given_.error === undefined ? undefined : `error ${given_.error}`) ??
+					found.template?.name ??
 					(given_.channel === undefined ? "a record" : `# ${given_.channel.replace(/^#\s*/u, "")}`),
 				found.code === undefined || host === undefined
 					? found

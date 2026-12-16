@@ -4256,6 +4256,31 @@ describe("issue templates at the door", () => {
 		assert.strictEqual(search({ text: "bug" }, call).templates.length, 1)
 	})
 
+	it("get reads one whole by its name or its id, and refuses what is not there or is two", () => {
+		const { act, get, call } = door()
+		act(
+			{
+				command: "IssueTemplateSave",
+				input: { name: "Bug report", description: "What happened?", priority: "high" },
+				key: "t",
+			},
+			call,
+		)
+		const byName = get({ template: "bug REPORT" }, call).template
+		assert.strictEqual(byName?.description, "What happened?")
+		assert.strictEqual(byName?.priority, "high")
+		assert.strictEqual(get({ template: byName?.id ?? "" }, call).template?.name, "Bug report")
+		assert.strictEqual(
+			tagOf(() => get({ template: "nope" }, call)),
+			"NotFound",
+		)
+		act({ command: "IssueTemplateSave", input: { name: "Bug report" }, key: "t2" }, call)
+		assert.strictEqual(
+			tagOf(() => get({ template: "Bug report" }, call)),
+			"BadInput",
+		)
+	})
+
 	it("a name that is no template's, or that two share, is refused with what to do", () => {
 		const { act, call } = door()
 		assert.strictEqual(
