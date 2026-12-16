@@ -36,6 +36,39 @@ export const answeringWith = (what: string, words: string) => (answer: Answer) =
 		answeringFault(what, words),
 	)
 
+const escaped = (text: string): string =>
+	text
+		.replaceAll("&", "&amp;")
+		.replaceAll("<", "&lt;")
+		.replaceAll(">", "&gt;")
+		.replaceAll('"', "&quot;")
+
+/** A small page for a person who lands on a route from another site's page: the words, and a way back. */
+const pageOf = (words: string, status: number, back: string, backWords: string) =>
+	HttpServerResponse.text(
+		`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Kira</title>` +
+			`<body style="font:16px system-ui;max-width:32rem;margin:4rem auto;padding:0 1rem">` +
+			`<p>${escaped(words)}</p><p><a href="${escaped(back)}">${escaped(backWords)}</a></p>`,
+		{
+			status,
+			contentType: "text/html; charset=utf-8",
+			headers: { "cache-control": "no-store" },
+		},
+	)
+
+/**
+ * As `answeringWith`, for a route a person is sent to by a link: a refusal is a page with the words and a
+ * link back to `back`, not JSON. A fault of ours is answered as `answeringWith` does.
+ */
+export const answeringPageWith =
+	(what: string, words: string, back: string, backWords: string) => (answer: Answer) =>
+		answer.pipe(
+			Effect.catchTag("Answered", (refused) =>
+				Effect.succeed(pageOf(refused.message, refused.status, back, backWords)),
+			),
+			answeringFault(what, words),
+		)
+
 /** What the part of a route's path must look like: a path that does not is not this file's. */
 const OfConnection = Schema.Struct({
 	id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,200}$/u)),

@@ -33,6 +33,7 @@ import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Sheet } from "../ui/uicontext/components/Sheet.ts"
 import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -172,6 +173,7 @@ export const ConnectApp = Html.component({
 		made: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		asked: Asked,
 	}),
+	reads: { locale: localeSource },
 	message: Message,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {

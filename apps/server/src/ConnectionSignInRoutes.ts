@@ -17,10 +17,11 @@ import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { ConnectionSignInApi } from "@kira/wire/ConnectionSignInApi"
+import { SIGN_IN_RETURN_PATH } from "@kira/board/ScreensDoor"
 import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
-import { answeringWith, ofConnectionWith, shown } from "./RouteAnswers.ts"
+import { answeringPageWith, answeringWith, ofConnectionWith, shown } from "./RouteAnswers.ts"
 import type { Answer } from "./RouteAnswers.ts"
 import { notOurs, orNotOurs } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
@@ -49,7 +50,7 @@ const HELD = 10 * 60 * 1000
 const ANSWER_MOST = 64 * 1024
 
 const SIGN_IN_PATH = "/api/connections"
-export const CALLBACK_PATH = "/api/connections/oauth/callback"
+export const CALLBACK_PATH = SIGN_IN_RETURN_PATH
 
 /** Whether an address is https on a host the internet reaches: never a machine's own or a private one. */
 export const publicHttps = (address: string): URL | undefined => {
@@ -142,6 +143,13 @@ const answering = answeringWith(
 	"Kira couldn't finish that sign-in.",
 )
 const ofConnection = ofConnectionWith(answering)
+// the callback is where a person lands from the app's page: a refusal there is a page they can read
+const answeringPage = answeringPageWith(
+	"connections: a sign-in failed",
+	"Kira couldn't finish that sign-in.",
+	"/bots/connections",
+	"Tools from other apps",
+)
 
 export const makeConnectionSignInRoutes = (
 	board: Board,
@@ -412,7 +420,7 @@ export const makeConnectionSignInRoutes = (
 			"GET",
 			CALLBACK_PATH,
 			Effect.flatMap(HttpServerRequest, (request) =>
-				request.method === "HEAD" ? notOurs : answering(callback),
+				request.method === "HEAD" ? notOurs : answeringPage(callback),
 			),
 		),
 		HttpRouter.add("POST", `${SIGN_IN_PATH}/:id/sign-in`, ofConnection(begin)),
