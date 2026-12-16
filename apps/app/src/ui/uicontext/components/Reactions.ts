@@ -1,9 +1,8 @@
-import { Mount } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Stream } from "effect"
-import { compactCount, REACTION_CHOICES } from "./domain/Comment.ts"
+import { compactCount } from "./domain/Comment.ts"
 import type { Reaction } from "./domain/Comment.ts"
+import { EmojiPicker } from "./Emoji.ts"
 import { Popover, PopoverTrigger } from "./Popover.ts"
 import { sx } from "./Sx.ts"
 import { color, font, motion, space, corner } from "./tokens.stylex.ts"
@@ -16,7 +15,7 @@ import { color, font, motion, space, corner } from "./tokens.stylex.ts"
 //   Reactions(h, { reactions: message.reactions, onToggle: (emoji, on) => Msg.Reacted({ emoji, on }),
 //     picker: { id: `react-${message.id}`, open, onToggle: (open) => Msg.ToggledPicker({ open }) } })
 
-export { Reaction, REACTION_CHOICES, toggleReaction, compactCount } from "./domain/Comment.ts"
+export { Reaction, toggleReaction, compactCount } from "./domain/Comment.ts"
 
 const listOf = (names: ReadonlyArray<string>) =>
 	names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
@@ -75,42 +74,6 @@ const styles = stylex.create({
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
-	grid: {
-		display: "grid",
-		gridTemplateColumns: {
-			default: "repeat(6, 36px)",
-			"@media (pointer: coarse)": "repeat(6, 44px)",
-		},
-		gap: 2,
-		padding: space.xs,
-	},
-	choice: {
-		display: "grid",
-		placeItems: "center",
-		width: { default: 36, "@media (pointer: coarse)": 44 },
-		height: { default: 36, "@media (pointer: coarse)": 44 },
-		padding: 0,
-		borderWidth: 0,
-		borderRadius: corner.control,
-		backgroundColor: {
-			default: "transparent",
-			":hover": color.hover,
-			":focus-visible": color.hover,
-		},
-		fontSize: 20,
-		cursor: "pointer",
-		transitionProperty: "transform, background-color",
-		transitionDuration: motion.fast,
-		transitionTimingFunction: motion.easeOut,
-		// grows under a mouse, never on a tap; sinks when pressed
-		transform: {
-			default: "none",
-			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "scale(1.12)" },
-			":active": `scale(${motion.press})`,
-		},
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
-	},
-	chosen: { backgroundColor: color.selected },
 	popover: { minWidth: 0, padding: space.xs },
 })
 
@@ -167,116 +130,6 @@ export const ReactionChips = <M>(
 			)
 	})
 
-/**
- * The grid's keyboard, as a grid of buttons should have it: one Tab stop, arrows move between the
- * emoji (Up and Down by a row, following the columns the layout draws), Home and End go to the first
- * and last, and Enter or Space picks. When the popover around it opens, the reader's own reaction,
- * or else the first emoji, takes focus. Focus is DOM state, so this lives in a mount, not a Model.
- */
-const RoveReactionGrid = Mount.makeStream("Reactions.RoveGrid", { args: {} }, (node: HTMLElement) =>
-	Stream.callback<never>(() =>
-		Effect.acquireRelease(
-			Effect.sync(() => {
-				const buttons = () => [...node.querySelectorAll<HTMLButtonElement>("button")]
-				const columns = () =>
-					getComputedStyle(node)
-						.gridTemplateColumns.split(" ")
-						.filter((c) => c !== "").length || 1
-				const settle = (current: HTMLButtonElement | undefined) => {
-					for (const b of buttons()) {
-						b.tabIndex = b === current ? 0 : -1
-					}
-				}
-				const start = () =>
-					buttons().find((b) => b.getAttribute("aria-pressed") === "true") ?? buttons()[0]
-				settle(start())
-				const keydown = (event: KeyboardEvent) => {
-					const all = buttons()
-					const at = all.indexOf(document.activeElement as HTMLButtonElement)
-					if (at < 0) {
-						return
-					}
-					const step: Record<string, number> = {
-						ArrowRight: 1,
-						ArrowLeft: -1,
-						ArrowDown: columns(),
-						ArrowUp: -columns(),
-					}
-					const next =
-						event.key === "Home"
-							? 0
-							: event.key === "End"
-								? all.length - 1
-								: step[event.key] === undefined
-									? -1
-									: at + step[event.key]!
-					if (next === -1 && event.key !== "Home") {
-						return
-					}
-					event.preventDefault()
-					const target = all[Math.min(Math.max(next, 0), all.length - 1)]
-					settle(target)
-					target?.focus()
-				}
-				const focusin = (event: FocusEvent) => settle(event.target as HTMLButtonElement)
-				const popover = node.closest<HTMLElement>("[popover]")
-				const toggle = (event: Event) => {
-					if ((event as ToggleEvent).newState !== "open") {
-						return
-					}
-					const first = start()
-					settle(first)
-					first?.focus()
-				}
-				node.addEventListener("keydown", keydown)
-				node.addEventListener("focusin", focusin)
-				popover?.addEventListener("toggle", toggle)
-				return { keydown, focusin, toggle, popover }
-			}),
-			({ keydown, focusin, toggle, popover }) =>
-				Effect.sync(() => {
-					node.removeEventListener("keydown", keydown)
-					node.removeEventListener("focusin", focusin)
-					popover?.removeEventListener("toggle", toggle)
-				}),
-		),
-	),
-)
-
-/** The picker's grid of emoji. `choice` binds each button: the emoji, and whether it adds or takes back. */
-export const ReactionGrid = <M>(
-	h: Html.H<M>,
-	options: {
-		/** what the reader has already reacted with, shown chosen */
-		readonly mine?: ReadonlyArray<string>
-		/** the emoji to offer; a common set by default */
-		readonly choices?: ReadonlyArray<string>
-		/** binds each emoji's press: gets the button, the emoji, and whether pressing adds it */
-		readonly choice: (button: ButtonBuilder<M>, emoji: string, on: boolean) => ButtonBuilder<M>
-	},
-) => {
-	const mine = new Set(options.mine ?? [])
-	return h.div
-		.attrs({ role: "group", "aria-label": "Pick a reaction", ...sx(styles.grid) })
-		.onMount(RoveReactionGrid({}))
-		.children(
-			...(options.choices ?? REACTION_CHOICES).map((emoji) =>
-				options
-					.choice(
-						h.button.key(emoji).attrs({
-							type: "button",
-							"aria-label": `React with ${emoji}`,
-							"aria-pressed": `${mine.has(emoji)}`,
-							...sx(styles.choice, mine.has(emoji) && styles.chosen),
-						}),
-						emoji,
-						!mine.has(emoji),
-					)
-					.children(emoji),
-			),
-		)
-}
-
 export interface ReactionPickerOptions<M> {
 	/** unique on the page: the popover's id */
 	readonly id: string
@@ -288,11 +141,9 @@ export interface ReactionPickerOptions<M> {
 	readonly onPick: (emoji: string, on: boolean) => M
 	/** what the reader has already reacted with, shown chosen */
 	readonly mine?: ReadonlyArray<string>
-	/** the emoji to offer; a common set by default */
-	readonly choices?: ReadonlyArray<string>
 }
 
-/** A round button that opens a grid of emoji; picking one asks to add it (or take it back). */
+/** A round button that opens a picker with a search field; picking an emoji asks to add it (or take it back). */
 export const ReactionPicker = <M>(h: Html.H<M>, options: ReactionPickerOptions<M>) => [
 	PopoverTrigger(h, { target: options.id, style: styles.add })
 		.attrs({ "aria-label": "Add a reaction", title: "Add a reaction" })
@@ -304,13 +155,17 @@ export const ReactionPicker = <M>(h: Html.H<M>, options: ReactionPickerOptions<M
 		label: "Pick a reaction",
 		placement: "top-start",
 		style: styles.popover,
-		children: [
-			ReactionGrid(h, {
-				...(options.mine === undefined ? {} : { mine: options.mine }),
-				...(options.choices === undefined ? {} : { choices: options.choices }),
-				choice: (button, emoji, on) => button.on("click", options.onPick(emoji, on)),
-			}),
-		],
+		// a search field, the categories and the grid, keeping their own search; drawn only while
+		// open, as it is hundreds of buttons and every message has one
+		children: options.open
+			? [
+					EmojiPicker(h, {
+						key: `picker-${options.id}`,
+						props: options.mine === undefined ? {} : { mine: options.mine },
+						onEmit: { Picked: ({ emoji, on }) => options.onPick(emoji, on) },
+					}),
+				]
+			: [],
 	}),
 ]
 
