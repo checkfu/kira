@@ -1472,6 +1472,10 @@ export const Acts = {
 			under: Schema.optional(DocId),
 		}),
 	},
+	DesignCopyFile: {
+		does: 'Make a copy of a whole design file: a new file named like it with " copy" after, in the same place, with its pages, layers, tokens, text styles and fonts as they are now. The design itself is not changed. (DesignDuplicate copies one layer.) Any member may copy it. Undone by Undo. The answer\'s doc is the copy.',
+		input: Schema.Struct({ design: DocId }),
+	},
 	DesignDraw: {
 		does: "Read the guide before your first drawing: describe with guide: \"design\". Draw on a design by writing HTML with inline styles: each element becomes a layer. An element holding only words is a text, an svg a drawing, an img an image, any other a frame laid out by its CSS (use display: flex). With `into` (a frame's data-layer id) the layers go at the end of that frame; without, each top element becomes a frame of its own on the page (the first page, or `page` by name): give it a width. Only the style attribute is read: no classes, style sheets or scripts. A style that is not allowed is left out and named in the answer; nothing loads from other sites: a picture named by an https address (an img's src, or a background-image) is read once and kept with the design, and one that can't be is left out and named. With `replace`, what is in the frame `into` is taken off first, in the same edit. All of it is drawn or none. The answer's drawn lists the new layers with their ids.",
 		input: Schema.Struct({
@@ -1613,6 +1617,10 @@ export const Acts = {
 			issue: Schema.optional(Key),
 			under: Schema.optional(DocId),
 		}),
+	},
+	WhiteboardCopyFile: {
+		does: 'Make a copy of a whiteboard: a new board named like it with " copy" after, in the same place, with its shapes (arrows still tied to the shapes they hold) and what it is drawn on. The whiteboard itself is not changed. Any member may copy it. Undone by Undo. The answer\'s doc is the copy.',
+		input: Schema.Struct({ whiteboard: DocId }),
 	},
 	WhiteboardDraw: {
 		does: `Draw shapes on a whiteboard, on top of what is there, in the order given: rect, ellipse, diamond, text and sticky by x and y, and w and h if given: left out, a shape is the size a click gives it, a rect or an ellipse ${CLICK_SIZES.rect.w} by ${CLICK_SIZES.rect.h}, a diamond ${CLICK_SIZES.diamond.w} by ${CLICK_SIZES.diamond.h}, a text ${CLICK_SIZES.text.w} by ${CLICK_SIZES.text.h} and a sticky note ${CLICK_SIZES.sticky.w} by ${CLICK_SIZES.sticky.h}, a text and a sticky note grown to hold their words; line and arrow by from and to, each a point and, to attach that end, the id of a shape; a frame by x, y, w and h with its name over it, drawn before the shapes that go inside it by into. text is the words in a text or a sticky note, or a label inside a shape; fill and stroke are colors as #RRGGBB; left out, a shape is drawn as the whiteboard draws its own (dark ink, a yellow sticky note). strokeWidth, dash, fillStyle, roughness, corners, route, startHead, endHead, font, fontSize, align, opacity and rotation are the looks a person picks from; one that is not for a kind is refused. With into, a shape goes inside that frame or group. Give a shape an id to name it in later calls: one already on the whiteboard is refused, and WhiteboardEdit changes a shape that is there. At most ${DRAW_SHAPES} shapes a call, ${SHAPE_BYTES / 1024} KB a shape and ${SHAPES} a whiteboard. All are drawn or none. Undone by Undo: the shapes nobody has changed since are taken off again. To see what you drew, get with doc and picture: {} shows the whiteboard as a picture, when a person has it open.`,

@@ -186,4 +186,38 @@ describe("duplicating a design", () => {
 		made.duplicates.duplicate("f", "f2", ada(31), "copy")
 		assert.strictEqual(made.docs.list({ kind: "design" }).length, 2)
 	})
+	it("keeps an instance on its component and a link on its frame, and the text styles and tokens", () => {
+		const made = board()
+		made.docs.create({ id: "f", kind: "design", title: "Parts" }, ada(10), "make")
+		const frame = (layer: string, place: string) => ({
+			_tag: "AddLayer" as const,
+			id: `add:${layer}`,
+			layer,
+			kind: "frame",
+			home: { page: FIRST_PAGE },
+			place,
+			styles: { width: "100px", height: "50px" },
+		})
+		made.designs.change(
+			"f",
+			[
+				frame("part", "i"),
+				frame("use", "j"),
+				{ _tag: "SetLayer", id: "c", layer: "part", slot: "component", value: "1" },
+				{ _tag: "SetLayer", id: "m", layer: "use", slot: "master", value: "part" },
+				{ _tag: "SetLayer", id: "l", layer: "use", slot: "link", value: "part" },
+				{ _tag: "SetToken", id: "t", token: "ink", value: "#111111" },
+				{ _tag: "SetLayer", id: "h", layer: "use", slot: "hidden", value: "1" },
+			],
+			ada(20),
+			"parts",
+		)
+		made.duplicates.duplicate("f", "f2", ada(30), "copy")
+		const use = made.designs.canvas("f2").layers.get("use")
+		assert.strictEqual(use?.master, "part")
+		assert.strictEqual(use?.link, "part")
+		assert.strictEqual(use?.hidden, true)
+		assert.strictEqual(made.designs.canvas("f2").layers.get("part")?.component, true)
+		assert.strictEqual(made.designs.canvas("f2").tokens.get("ink")?.value, "#111111")
+	})
 })

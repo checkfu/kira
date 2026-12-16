@@ -3,6 +3,7 @@ import type { Designs } from "./Designs.ts"
 import { wholeCanvasOps } from "./DesignWrites.ts"
 import type { Docs } from "./Docs.ts"
 import { refusal } from "./Refused.ts"
+import type { Records } from "./Records.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 import type { Whiteboards } from "./Whiteboards.ts"
@@ -21,12 +22,19 @@ const TITLE_ROOM = 256 - " copy".length
 
 export const makeDuplicates = (
 	sql: Sql,
+	records: Records,
 	docs: Docs,
 	designs: Designs,
 	whiteboards: Whiteboards,
 ) => ({
 	duplicate: (id: string, copy: string, actor: Actor, key: string) =>
 		sql.atomically(() => {
+			// sent again, it is the copy it already made
+			const done = records.ran(`${key}:file`)
+			const there = done === undefined ? undefined : docs.get(copy)
+			if (there !== undefined) {
+				return there
+			}
 			const from = docs.get(id)
 			if (from === undefined) {
 				throw refusal("NotFound")

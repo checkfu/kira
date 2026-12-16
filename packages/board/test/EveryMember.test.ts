@@ -188,6 +188,8 @@ const DOOR_CASES: ReadonlyArray<DoorCase> = [
 	{ command: "DesignCreate", input: () => ({ title: "Another look" }) },
 	{ command: "DesignAddPage", input: () => ({ design: "doc_2", name: "Second page" }) },
 	{ command: "WhiteboardCreate", input: () => ({ title: "Another sketch" }) },
+	{ command: "DesignCopyFile", input: () => ({ design: "doc_2" }) },
+	{ command: "WhiteboardCopyFile", input: () => ({ whiteboard: "doc_3" }) },
 ]
 
 /** Commands the door has that are not run here, and why. Each is a gap this test says it has. */

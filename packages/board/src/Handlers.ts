@@ -593,6 +593,8 @@ export const handlers = (
 				return board.docs.edits(id)
 			}),
 		DocCreate: ({ doc, key }) => acting((actor) => board.docs.create(doc, actor, key)),
+		FileDuplicate: ({ id, copy, key }) =>
+			acting((actor) => board.duplicates.duplicate(id, copy, actor, key)),
 		DocEdit: ({ id, field, was, to, key }) =>
 			acting((actor) => board.docs.edit(id, field, was, to, actor, key)),
 		DocSave: ({ id, was, text, key, back }) =>

@@ -1072,6 +1072,18 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 				)
 				return { done: `Started the whiteboard ${given.title}`, doc: created.id }
 			}
+			case "DesignCopyFile": {
+				const given = decode(Acts.DesignCopyFile.input, input)
+				const from = findDesign(given.design)
+				const copy = board.duplicates.duplicate(from.id, call.newId("doc"), call.actor, key)
+				return { done: `Copied the design ${from.title} as ${copy.title}`, doc: copy.id }
+			}
+			case "WhiteboardCopyFile": {
+				const given = decode(Acts.WhiteboardCopyFile.input, input)
+				const from = findWhiteboard(given.whiteboard)
+				const copy = board.duplicates.duplicate(from.id, call.newId("doc"), call.actor, key)
+				return { done: `Copied the whiteboard ${from.title} as ${copy.title}`, doc: copy.id }
+			}
 			case "WhiteboardDraw": {
 				const given = decode(Acts.WhiteboardDraw.input, input)
 				const whiteboard = findWhiteboard(given.whiteboard)

@@ -1071,6 +1071,16 @@ export class WhiteboardItemArchive extends Rpc.make("WhiteboardItemArchive", {
 	error: Refused,
 }) {}
 
+/**
+ * A copy of a design file or a whiteboard under a new id: named "<name> copy", in the same place,
+ * with what is drawn on it. Once for its key. Any member's.
+ */
+export class FileDuplicate extends Rpc.make("FileDuplicate", {
+	payload: { id: Id, copy: Id, key: Key },
+	success: Doc,
+	error: Refused,
+}) {}
+
 export class DocPurge extends Rpc.make("DocPurge", {
 	payload: { id: Id, key: Key },
 	error: Refused,
@@ -2938,6 +2948,7 @@ export const PageCalls = RpcGroup.make(
 	DocEdits,
 	DocMentionedIn,
 	DocCreate,
+	FileDuplicate,
 	DocEdit,
 	DocSave,
 	DocBodyEdit,

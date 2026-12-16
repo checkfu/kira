@@ -11,6 +11,7 @@ import { Making } from "./Making.ts"
 import { AsyncResult } from "effect/reactivity"
 import {
 	CreateDoc,
+	DuplicateFile,
 	CreateTable,
 	Docs,
 	EditDoc,
@@ -51,6 +52,7 @@ import { DocRowActions } from "./doc/RowActions.ts"
 import { CopyText, linkCopied } from "./Clipboard.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { docBranch } from "./docBranch.stylex.ts"
+import { FileRowActions, FileRowActionsEvents } from "./FileRowActions.ts"
 import { AppRoute, designHref, docHref, tableHref, whiteboardHref } from "./routes.ts"
 import { OpenedByKey } from "./doc/OpenedByKey.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -286,6 +288,8 @@ export const DocsSidebarMessage = UiSchema.TaggedEnum({
 	AskedCopyLink: { id: Schema.String, title: Schema.String },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	AskedArchive: { id: Schema.String, title: Schema.String },
+	/** a design's or a whiteboard's row asks for a copy of it, which opens once the board has it */
+	AskedDuplicate: { id: Schema.String },
 	Archived: { id: Schema.String, title: Schema.String, reason: Schema.NullOr(Schema.String) },
 	Renamed: { id: Schema.String, was: Schema.String, to: Schema.String },
 	RenameSettled: { reason: Schema.NullOr(Schema.String) },
@@ -517,6 +521,18 @@ const DocsSidebarShown = Html.component({
 					ToastProvider,
 					showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 				),
+			AskedDuplicate: ({ id }) =>
+				$.model.making === "making"
+					? $.model
+					: $.evolve({ error: null, making: "making" }).run(
+							DuplicateFile.make({ id }).pipe(
+								Command.match({
+									onSuccess: (made) => DocsSidebarMessage.Created({ id: made.id, reason: null }),
+									onFailure: (failure) =>
+										DocsSidebarMessage.Created({ id: null, reason: failureText(failure) }),
+								}),
+							),
+						),
 			AskedArchive: ({ id, title }) =>
 				$.set($.model).run(
 					EditDoc.make({ id, field: "archived", was: false, to: true }).pipe(
@@ -635,6 +651,8 @@ const DocsSidebarShown = Html.component({
 		]
 		// only docs of words hold others: design files and whiteboards are flat lists
 		const nests = props.kind === "doc"
+		// a design or a whiteboard: no docs inside it, and a menu of what a file may be given
+		const files = props.kind !== "doc"
 		// where letting go now would put the dragged doc, and whether that is this place
 		const aim = model.drag._tag === "Dragging" ? model.drag.aim : NOWHERE
 		const goes = (place: Place) => aim._tag === "To" && samePlace(aim.place, place)
@@ -659,7 +677,7 @@ const DocsSidebarShown = Html.component({
 						...sx(
 							sidebar.link,
 							INDENT[level] ?? indent.l4,
-							nests && styles.acted,
+							(nests || files) && styles.acted,
 							props.current === id && sidebar.current,
 							goes({ home: `doc:${id}`, project: null }) && styles.into,
 						),
@@ -772,7 +790,26 @@ const DocsSidebarShown = Html.component({
 								}),
 							),
 						)
-				: link(shown, level).key(doc.id)
+				: files
+					? h.div
+							.key(doc.id)
+							.attrs(sx(styles.branch, docBranch))
+							.children(
+								link(shown, level),
+								h.div.attrs(sx(styles.actions)).children(
+									FileRowActions(h, {
+										key: `actions:${doc.id}`,
+										props: { id: doc.id, title: doc.title, noun: props.kind },
+										onEmit: (event) =>
+											FileRowActionsEvents.match(event, {
+												AskedDuplicate: () => DocsSidebarMessage.AskedDuplicate({ id: doc.id }),
+												AskedArchive: () =>
+													DocsSidebarMessage.AskedArchive({ id: doc.id, title: doc.title }),
+											}),
+									}),
+								),
+							)
+					: link(shown, level).key(doc.id)
 		}
 		const nav = h.nav.attrs({
 			"aria-label": kind.heading,
