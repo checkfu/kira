@@ -239,6 +239,11 @@ describe("the stand-in agent service", () => {
 			assert.include(listed.text, "Tracker")
 			const narrowed = await read("/v1/catalog_entries?kind=mcp&query=notes")
 			assert.notInclude(narrowed.text, "Tracker")
+			// the stand-in app (standin-app.ts) is listed as one that signs in with an account too
+			const standin = await read("/v1/catalog_entries/standin")
+			assert.strictEqual(standin.status, 200)
+			assert.include(standin.text, '"kind":"oauth"')
+			assert.include(standin.text, "/standin-app/mcp")
 			const whole = await read("/v1/catalog_entries/notes")
 			assert.strictEqual(whole.status, 200)
 			assert.include(whole.text, '"kind":"oauth"')
