@@ -144,7 +144,11 @@ export const AppRoute = Route.union(
 			search: { with: Schema.optional(Schema.String) },
 		}),
 		Designs: Route.make("/designs"),
-		Design: Route.make("/design/:id", { params: { id: Schema.String } }),
+		// page, layer: a page of the file, and a layer on it, picked as it opens
+		Design: Route.make("/design/:id", {
+			params: { id: Schema.String },
+			search: { page: Schema.optional(Schema.String), layer: Schema.optional(Schema.String) },
+		}),
 		Whiteboards: Route.make("/whiteboards"),
 		// shape: one shape on the board, picked and brought into view as it opens
 		Whiteboard: Route.make("/whiteboard/:id", {
@@ -312,7 +316,17 @@ export const tableHref = (id: string) => AppRoute.Table.href({ params: { id } })
 
 export const designsHref = () => AppRoute.Designs.href()
 
-export const designHref = (id: string) => AppRoute.Design.href({ params: { id } })
+export const designHref = (
+	id: string,
+	at: { readonly page?: string; readonly layer?: string } = {},
+) =>
+	AppRoute.Design.href({
+		params: { id },
+		search: {
+			...(at.page === undefined ? {} : { page: at.page }),
+			...(at.layer === undefined ? {} : { layer: at.layer }),
+		},
+	})
 
 export const whiteboardsHref = () => AppRoute.Whiteboards.href()
 
@@ -418,7 +432,7 @@ export const placeRoute = (prefix: string, record: Placed) => {
 			return AppRoute.Channel({ params: { id: record.id }, search: {} })
 		case "doc":
 			return record.kind === "design"
-				? AppRoute.Design({ params: { id: record.id } })
+				? AppRoute.Design({ params: { id: record.id }, search: {} })
 				: record.kind === "whiteboard"
 					? AppRoute.Whiteboard({ params: { id: record.id }, search: {} })
 					: AppRoute.Doc({ params: { id: record.id } })

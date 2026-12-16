@@ -105,7 +105,7 @@ const KINDS = {
 		noneHint:
 			"Draw a screen on a canvas whose layers are real HTML and CSS. A design can sit on its own, in a project or on an issue. Start one with New design.",
 		art: "canvas",
-		route: (id: string) => AppRoute.Design({ params: { id } }),
+		route: (id: string) => AppRoute.Design({ params: { id }, search: {} }),
 	},
 	whiteboard: {
 		heading: "Whiteboards",
