@@ -1,0 +1,281 @@
+import { BotId, ClientName, MAY_ACT_NOW } from "./Bots.ts"
+import type { HostedBot, HostedState } from "./HostedBotTypes.ts"
+import {
+	BotChat,
+	BotStay,
+	ChatStanding,
+	Instructions,
+	Mark,
+	Model,
+	changedSince,
+} from "./HostedBotTypes.ts"
+import { emailOf, personOnly } from "./People.ts"
+import type { RecordType } from "./Records.ts"
+import { refusal } from "./Refused.ts"
+import { SkillIdsText, skillIdsOf } from "./Skills.ts"
+import { SpendLimit } from "./SpendLimits.ts"
+import { Flag, any, rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+import { Email } from "./Values.ts"
+import type { Actor } from "./Values.ts"
+import { Schema } from "effect"
+
+export const BotRow = Schema.Struct({
+	id: BotId,
+	name: ClientName,
+	emoji: Mark,
+	instructions: Instructions,
+	model: Schema.NullOr(Model),
+	owner: Email,
+	agent: Schema.NullOr(Schema.String),
+	vault: Schema.NullOr(Schema.String),
+	door: Schema.NullOr(Schema.String),
+	failure: Schema.NullOr(Schema.String),
+	behind: Flag,
+	createdAt: Schema.Int,
+	updatedAt: Schema.Int,
+	mayWrite: Flag,
+	offered: Flag,
+	paused: Flag,
+	shared: Flag,
+	purpose: Schema.String,
+	draft: Schema.NullOr(Schema.String),
+	limit: Schema.NullOr(Schema.Int),
+	remadeAt: Schema.NullOr(Schema.Int),
+	stay: BotStay,
+	endedAt: Schema.NullOr(Schema.Int),
+	skills: Schema.String,
+})
+
+/**
+ * A bot's stay in Kira, as the one word the rest of this file and its queries ask for: it is read
+ * off its columns here and nowhere else. `hosted_bots` is `h` and `bots` is `b`.
+ */
+export const STAY = `CASE WHEN b.connected = 1 THEN 'live' WHEN h.retired_at IS NOT NULL THEN 'retired' ELSE 'gone' END`
+
+export const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
+	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, h.shared,
+	h.purpose, h.draft, h.spend_limit AS "limit", h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills
+	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
+
+/**
+ * Where a bot that lives here is, each state its own variant, read off its columns here and
+ * nowhere else.
+ *
+ * - Making: the host has yet to make it.
+ * - Failed, and why: the host refused it or could not be reached. `made` says whether the host
+ *   had made it before (a change it could not hear) or never has. Its person can try again.
+ * - Ready: made, and nothing wrong. Then one of: Paused by its person; Updating, while the host
+ *   has yet to hear what changed (its next chat waits for that); or Live, when a chat may start.
+ *
+ * That a change is yet to be heard (`behind`) can also sit on a bot that failed or is not made:
+ * it matters only once the bot is Ready, so it is not a state of its own there.
+ */
+type HostedLife =
+	| ({ readonly _tag: "Making" } & MadeAgain)
+	| ({ readonly _tag: "Failed"; readonly why: string; readonly made: boolean } & MadeAgain)
+	| ({ readonly _tag: "Ready"; readonly now: "Paused" | "Updating" | "Live" } & MadeAgain)
+
+/**
+ * In every state: when its host last forgot it and it was let go of to be made there again, or
+ * null if it never was. Part of its life, not a mark beside it: being made, it is being made
+ * again; ready, it was; failed, it was once, and a host that forgets it again soon is why.
+ */
+interface MadeAgain {
+	readonly again: number | null
+}
+
+const hostedLifeOf = (bot: {
+	readonly agent: string | null
+	readonly failure: string | null
+	readonly behind: boolean
+	readonly paused: boolean
+	readonly remadeAt: number | null
+}): HostedLife => {
+	const again = bot.remadeAt
+	if (bot.failure !== null) {
+		return { _tag: "Failed", why: bot.failure, made: bot.agent !== null, again }
+	}
+	if (bot.agent === null) {
+		return { _tag: "Making", again }
+	}
+	if (bot.paused) {
+		return { _tag: "Ready", now: "Paused", again }
+	}
+	return { _tag: "Ready", now: bot.behind ? "Updating" : "Live", again }
+}
+
+/**
+ * Ready and Live, as a condition in a query that joins `hosted_bots` as `h` and `bots` as `b`:
+ * a chat of such a bot may start. The one place it is written out for a query. (Its vault is
+ * set with its agent, and asked for too, since a chat needs it.)
+ */
+export const LIVE = `h.failure IS NULL AND h.agent IS NOT NULL AND h.vault IS NOT NULL AND h.behind = 0 AND ${MAY_ACT_NOW("b")}`
+
+/** A bot's life from the day it is made: on the host while it is live, then retired, then gone. */
+export type BotLife = HostedLife | { readonly _tag: "Retired" } | { readonly _tag: "Gone" }
+
+export const lifeOfRow = (row: typeof BotRow.Type): HostedLife =>
+	hostedLifeOf({
+		agent: row.agent,
+		failure: row.failure,
+		behind: row.behind === 1,
+		paused: row.paused === 1,
+		remadeAt: row.remadeAt,
+	})
+
+/** A life as the answer's one word for it. */
+const STATE_OF = { Making: "making", Failed: "failed", Ready: "ready" } as const satisfies {
+	readonly [Tag in HostedLife["_tag"]]: HostedState
+}
+
+export const shownBot = (row: typeof BotRow.Type): HostedBot => ({
+	id: row.id,
+	name: row.name,
+	emoji: row.emoji,
+	instructions: row.instructions,
+	model: row.model,
+	owner: row.owner,
+	state: STATE_OF[lifeOfRow(row)._tag],
+	failure: row.failure,
+	behind: row.behind === 1,
+	createdAt: row.createdAt,
+	mayWrite: row.mayWrite === 1,
+	paused: row.paused === 1,
+	offered: row.offered === 1,
+	shared: row.shared === 1,
+	purpose: row.purpose,
+	draft: row.draft,
+	remadeAt: lifeOfRow(row).again,
+	skills: skillIdsOf(row.skills),
+})
+
+export const ChatRow = Schema.Struct({
+	...BotChat.fields,
+	standing: Schema.NullOr(Schema.String),
+	archived: Schema.Int,
+	main: Schema.NullOr(Schema.Int),
+	madeWith: Schema.NullOr(Schema.String),
+	applied: Schema.NullOr(Schema.String),
+})
+
+// a chat is a session with a bot: its person is the session's owner, its run the host's
+export const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS run, failure, standing, tokens, archived, main,
+	CASE WHEN answered_at > COALESCE(read_at, 0) THEN answered_at END AS unreadAt,
+	made_with AS madeWith, (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot) AS applied,
+	created_at AS createdAt, updated_at AS updatedAt FROM code_sessions`
+
+export const shownChat = ({ madeWith, applied, ...row }: typeof ChatRow.Type): BotChat => ({
+	...row,
+	standing: Schema.is(ChatStanding)(row.standing) ? row.standing : null,
+	archived: row.archived === 1,
+	main: row.main === 1,
+	changed: changedSince(madeWith, applied),
+})
+
+/** How long after a bot is made again that its host forgetting it again is a failure, not a host replaced. */
+export const REMADE_AGAIN_AFTER = 60 * 60 * 1000
+
+/** What a bot says when its host forgot it again, soon after it was made there again. */
+export const HOST_FORGOT_AGAIN =
+	"The agent service doesn't know it, though Kira made it there again within the hour. Try again, or ask whoever runs this workspace whether the agent service is changing."
+
+/** Said of a change to a bot its person retired. */
+export const RETIRED_FIRST = "It is retired: restore it first."
+
+/** Whether a person who is a member acts on a bot its person has shared with every member. */
+const memberOfShared = (sql: Sql, bot: string, actor: Actor): boolean =>
+	actor.kind === "person" &&
+	any(
+		sql,
+		`SELECT 1 FROM hosted_bots h JOIN people p ON p.email = ?2
+		WHERE h.bot = ?1 AND h.shared = 1 AND p.state = 'active'`,
+		bot,
+		emailOf(actor.by),
+	)
+
+/**
+ * What a bot is told, as a record with history: every change of it (its person's on its page, its
+ * own at the door) is a line, and can be put back. Its person, or the bot acting for them, may change
+ * or put it back, and any member may change the instructions of a bot that is shared; the host hears of the change before the bot's next chat (`behind`).
+ */
+export const hostedBotType = (
+	sql: Sql,
+	/** What ending a bot's access does, and giving it back: the board's, as it reaches other records. */
+	access: {
+		readonly end: (bot: string, actor: Actor) => void
+		readonly giveBack: (bot: string, actor: Actor) => void
+	},
+): RecordType => ({
+	name: "hosted_bot",
+	table: "hosted_bots",
+	key: "bot",
+	fields: {
+		instructions: Instructions,
+		skills: SkillIdsText,
+		// when its person retired it: setting it retires the bot, clearing it brings the bot back
+		retired_at: Schema.NullOr(Schema.Int),
+		spend_limit: Schema.NullOr(SpendLimit),
+	},
+	mayChange: (record, actor, field) => {
+		const [owned] = rows(
+			sql,
+			Schema.Struct({ owner: Email, stay: BotStay }),
+			`SELECT b.owner, ${STAY} AS stay FROM hosted_bots h JOIN bots b ON b.id = h.bot WHERE h.bot = ?`,
+			String(record["bot"]),
+		)
+		const owner = owned?.owner
+		const own =
+			owner !== undefined &&
+			(actor.kind === "person" ? emailOf(actor.by) === owner : actor.for === owner)
+		// what a shared bot is told is any member's to change, as everything in Kira is
+		if (!own && !(field === "instructions" && memberOfShared(sql, String(record["bot"]), actor))) {
+			throw refusal("NotYours")
+		}
+		if (owned?.stay === "gone") {
+			throw refusal("NotFound", "The bot was deleted for good")
+		}
+		// what it may spend is not for the bot itself to raise
+		if (field === "spend_limit") {
+			personOnly("ChangeBot", actor)
+		}
+		if (field === "retired_at") {
+			personOnly("DisconnectBot", actor)
+		} else if (owned?.stay === "retired") {
+			throw refusal("NotFound", RETIRED_FIRST)
+		}
+	},
+	follow: (record, field, to, actor) => {
+		const bot = String(record["bot"])
+		if (field === "retired_at") {
+			if (to === null) {
+				access.giveBack(bot, actor)
+			} else {
+				access.end(bot, actor)
+			}
+			return
+		}
+		// the agent itself is told its instructions and its skills; its limit is its budget's to hold (BotBudgets.ts)
+		if (field === "instructions" || field === "skills") {
+			sql.run("UPDATE hosted_bots SET behind = 1 WHERE bot = ?", bot)
+		}
+	},
+})
+
+/** Writes one change of what a bot is told, or may spend, as a line of history, which changes it. */
+export type HostedBotChanged = (
+	id: string,
+	field: "instructions" | "spend_limit",
+	was: string | number | null,
+	to: string | number | null,
+	actor: Actor,
+	key: string,
+) => void
+
+/** The bot, if its person is who acts: anyone else's is refused. */
+export const ownedBy = <A extends { readonly owner: string }>(found: A, actor: Actor): A => {
+	if (found.owner !== emailOf(actor.by)) {
+		throw refusal("NotYours")
+	}
+	return found
+}
