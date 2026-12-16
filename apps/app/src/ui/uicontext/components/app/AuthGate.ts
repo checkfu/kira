@@ -34,7 +34,7 @@ export interface AuthGateOptions<C> {
 const styles = stylex.create({ waiting: { height: "100%", backgroundColor: color.app } })
 
 /** Shows the sign-in screen, or what `signedIn` draws for the signed-in member. */
-export const AuthGate = <M, C extends View.Input<M, any>>(
+export const AuthGate = <M, C extends View.Input<M, unknown>>(
 	h: Html.H<M>,
 	options: AuthGateOptions<C>,
 ) =>
