@@ -42,8 +42,8 @@ describe("a change being sent", () => {
 
 	it("reads as not sent in a model kept before there was one", () => {
 		const Model = Schema.Struct({ save: SaveField })
-		assert.deepStrictEqual(Schema.decodeUnknownSync(Model)({}), { save: IDLE })
-		assert.deepStrictEqual(Schema.decodeUnknownSync(Model)({ save: SAVING }), { save: SAVING })
-		assert.deepStrictEqual(Schema.decodeUnknownSync(Save)(failed("x")), failed("x"))
+		assert.deepStrictEqual(Schema.decodeSync(Model)({}), { save: IDLE })
+		assert.deepStrictEqual(Schema.decodeSync(Model)({ save: SAVING }), { save: SAVING })
+		assert.deepStrictEqual(Schema.decodeSync(Save)(failed("x")), failed("x"))
 	})
 })
