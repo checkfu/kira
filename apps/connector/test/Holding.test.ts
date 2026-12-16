@@ -36,7 +36,7 @@ describe("what Kira's first answer to a try says of it", () => {
 
 	it("says why a try was refused for a reason that may pass, and tries again, like a workspace not yet claimed", () => {
 		const refused = refusedFirst(said(403), "Signed out")
-		assert.isFalse(refused instanceof SignedOut)
+		assert.notStrictEqual(refused?._tag, "SignedOut")
 		assert.include(refused?.message ?? "", "claim this workspace")
 	})
 
