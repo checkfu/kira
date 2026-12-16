@@ -61,6 +61,7 @@ import { PinnedMessage } from "./Pins.ts"
 import { GoBackLine } from "./GoBack.ts"
 import { Machine, MachineId, MachineListed, MachineName } from "./Machines.ts"
 import { StarredList, StarType } from "./Stars.ts"
+import { IssueTemplate, NewIssueTemplate } from "./IssueTemplates.ts"
 import { NewView, View, ViewField } from "./Views.ts"
 import {
 	ErrorField,
@@ -1871,6 +1872,26 @@ export class ViewEdit extends Rpc.make("ViewEdit", {
 	error: Refused,
 }) {}
 
+/** The workspace's issue templates, oldest first: a short list to start an issue from. */
+export class IssueTemplates extends Rpc.make("IssueTemplates", {
+	success: Schema.Array(IssueTemplate),
+	error: Refused,
+}) {}
+
+/** Keeps an issue template for the workspace. Personal-state rows, no history. Sent again, it changes nothing. */
+export class IssueTemplateSave extends Rpc.make("IssueTemplateSave", {
+	payload: { template: NewIssueTemplate },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** Removes an issue template: any member's, the list being the workspace's. */
+export class IssueTemplateDelete extends Rpc.make("IssueTemplateDelete", {
+	payload: { id: Id },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** Error groups in one state, the most lately seen first: the open ones by default. */
 export class ErrorList extends Rpc.make("ErrorList", {
 	payload: { state: Schema.optional(ErrorState) },
@@ -3035,6 +3056,9 @@ export const WorkCalls = RpcGroup.make(
 	Stars,
 	StarSet,
 	Views,
+	IssueTemplates,
+	IssueTemplateSave,
+	IssueTemplateDelete,
 	ViewSave,
 	ViewRename,
 	ViewDelete,

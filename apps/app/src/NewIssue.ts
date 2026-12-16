@@ -4,6 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
 import { BotId } from "@kira/board/Bots"
 import { Estimate } from "@kira/board/Issues"
+import type { IssueTemplate } from "@kira/board/IssueTemplates"
 import { Day } from "@kira/board/Values"
 import { Command, Component, Router } from "effect/ui"
 import {
@@ -26,10 +27,17 @@ import { MentionMenu, namingField } from "./ui/uicontext/components/MentionMenu.
 import { menuMoved, NameMenu, namingWith, OFFERED_FIRST, offeredIn } from "./Naming.ts"
 import type { NamingReads } from "./Naming.ts"
 import { prefixShown, valueOr } from "./kira/Selectors.ts"
-import type { IssuePages } from "./kira/Selectors.ts"
+import type { IssuePages, Loaded } from "./kira/Selectors.ts"
 import { issueKey, Priority, Status, Email, ProjectId } from "./Issue.ts"
 import type { BotChoice, Label } from "./Kira.ts"
-import { CreateLabel, failureText, SetIssueLabels, UploadPasted } from "./Kira.ts"
+import {
+	CreateLabel,
+	DeleteIssueTemplate,
+	failureText,
+	SaveIssueTemplate,
+	SetIssueLabels,
+	UploadPasted,
+} from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import { onToastAction, showToast } from "./ui/uicontext/components/Toast.ts"
 import { AskRepeat } from "./RepeatAsked.ts"
@@ -46,6 +54,7 @@ import {
 	PickerState,
 	pickedChange,
 } from "./IssuePickers.ts"
+import { templatePick, TemplatesMenu } from "./IssueTemplatesMenu.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 /**
@@ -424,6 +433,8 @@ const FILE_KEYS = () => (isMac() ? "Meta+Enter" : "Control+Enter")
 /** What the dialog reads: what its description names, and the issues its parent search found. */
 export interface NewIssueReads extends NamingReads {
 	readonly candidates: IssuePages
+	/** the workspace's templates, read while the dialog is open */
+	readonly templates: Loaded<ReadonlyArray<IssueTemplate>>
 }
 
 /**
@@ -464,6 +475,8 @@ export interface DraftMessages<M> {
 	readonly picked: (value: string) => M
 	/** a due day picked in the date picker, or null when it was cleared */
 	readonly pickedDue: (day: Day | null) => M
+	/** a pick in the Templates menu: the owner answers with `pickTemplate` */
+	readonly pickedTemplate: (value: string) => M
 	readonly submitted: M
 	readonly pickedThen: (then: Then) => M
 	/** Discard, shown while the draft holds something written: it is let go */
@@ -530,6 +543,126 @@ export const pick = (
 			picker: closedPicker,
 		},
 	}
+}
+
+/** What the workspace has now, for a template to be held to: a project or label that has gone is left off. */
+export interface TemplateLive {
+	readonly projects: ReadonlyArray<Project>
+	readonly labels: ReadonlyArray<Label>
+}
+
+/**
+ * The draft with a template's fields filled in: what the template says, and nothing it leaves out.
+ * A project or label it names that is gone since is left off, as is one archived.
+ */
+export const usingTemplate = (
+	draft: Writing,
+	template: IssueTemplate,
+	live: TemplateLive,
+): Writing => ({
+	...draft,
+	title: template.title ?? draft.title,
+	description: template.description ?? draft.description,
+	status: template.status ?? draft.status,
+	priority: template.priority ?? draft.priority,
+	assignee: template.assignee === undefined ? draft.assignee : template.assignee,
+	project:
+		template.project === undefined ||
+		(template.project !== null && !live.projects.some((project) => project.id === template.project))
+			? draft.project
+			: template.project,
+	labels:
+		template.labels === undefined
+			? draft.labels
+			: template.labels.filter((id) =>
+					live.labels.some((label) => label.id === id && !label.archived),
+				),
+	estimate: template.estimate === undefined ? draft.estimate : template.estimate,
+	picker: closedPicker,
+	error: null,
+})
+
+/** A template made of the form as it stands, named by its title. */
+export const templateOfDraft = (draft: Writing) => ({
+	name: draft.title.trim(),
+	title: draft.title,
+	...(draft.description === "" ? {} : { description: draft.description }),
+	status: draft.status,
+	priority: draft.priority,
+	assignee: draft.assignee,
+	project: draft.project,
+	...(draft.labels.length === 0 ? {} : { labels: draft.labels }),
+	estimate: draft.estimate,
+})
+
+/** The board's answer to a template kept or removed from the form's Templates menu. */
+export const TemplateAnswer = Schema.Union([
+	Schema.TaggedStruct("Saved", { name: Schema.String }),
+	Schema.TaggedStruct("Removed", {}),
+	Schema.TaggedStruct("Refused", { reason: Schema.String }),
+])
+export type TemplateAnswer = typeof TemplateAnswer.Type
+
+/** What a template answer tells the person, as a notice. */
+export const templateToast = (answer: TemplateAnswer) =>
+	showToast(
+		answer._tag === "Refused"
+			? { id: "template", title: answer.reason, variant: "danger" }
+			: {
+					id: "template",
+					title:
+						answer._tag === "Saved" ? `Saved template “${answer.name}”` : "Removed the template",
+				},
+	)
+
+/**
+ * What a pick in the Templates menu does to the draft, and what it sends to the board: a template
+ * fills the form in, Save as template keeps it as one (it needs a title to be named by), Remove
+ * takes one off the list.
+ */
+export const pickTemplate = <M>(
+	draft: Writing,
+	value: string,
+	templates: ReadonlyArray<IssueTemplate>,
+	live: TemplateLive,
+	done: (answer: TemplateAnswer) => M,
+) => {
+	const asked = templatePick(value)
+	if (asked?._tag === "Use") {
+		const template = templates.find((each) => each.id === asked.id)
+		return {
+			draft: template === undefined ? draft : usingTemplate(draft, template, live),
+			commands: [],
+		}
+	}
+	if (asked?._tag === "Save" && draft.title.trim() !== "") {
+		const { name, ...fields } = templateOfDraft(draft)
+		return {
+			draft,
+			commands: [
+				SaveIssueTemplate.make({ template: { name, ...fields } }).pipe(
+					Command.match({
+						onSuccess: () => done({ _tag: "Saved", name }),
+						onFailure: (failure) => done({ _tag: "Refused", reason: failureText(failure) }),
+					}),
+				),
+			],
+		}
+	}
+	if (asked?._tag === "Remove") {
+		return {
+			draft,
+			commands: [
+				DeleteIssueTemplate.make({ id: asked.id }).pipe(
+					Command.match({
+						onSuccess: () => done({ _tag: "Removed" }),
+						onFailure: (failure) => done({ _tag: "Refused", reason: failureText(failure) }),
+					}),
+				),
+			],
+		}
+	}
+	return { draft, commands: [] }
 }
 
 /** The board's answer to a label made for a draft: the label it kept, or why it did not. */
@@ -799,6 +932,12 @@ export const NewIssueDialog = <M>(
 							picked: messages.picked,
 						},
 						look: "chips",
+					}),
+					TemplatesMenu(h, {
+						templates: valueOr(reads.templates, [], (kept) => kept),
+						canSave: form.title.trim() !== "",
+						picked: messages.pickedTemplate,
+						disabled: saving,
 					}),
 				),
 				h.span.attrs(sx(styles.create)).children(

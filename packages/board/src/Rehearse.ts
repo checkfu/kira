@@ -497,6 +497,7 @@ const readsOf = (
 		Stars: [one("", api.Stars(undefined, who))],
 		WhiteboardItems: [one("", api.WhiteboardItems(undefined, who))],
 		Views: [one("", api.Views(undefined, who))],
+		IssueTemplates: [one("", api.IssueTemplates(undefined, who))],
 		ErrorList: [one("", api.ErrorList({}, who))],
 		ErrorGet: each(
 			held.errors,
