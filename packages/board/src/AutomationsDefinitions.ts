@@ -35,6 +35,8 @@ import {
 	VERSION,
 	VersionRow,
 	automationOf,
+	SELECT_WITH_LIVE_ON,
+	RowWithLiveOn,
 	monthOf,
 } from "./AutomationRecord.ts"
 import type { AutomationsCore } from "./AutomationsCore.ts"
@@ -75,10 +77,10 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 		list: (archived = false): ReadonlyArray<Automation> =>
 			rows(
 				sql,
-				Row,
-				`${SELECT} WHERE archived = ? ORDER BY created_at DESC, id LIMIT 500`,
+				RowWithLiveOn,
+				`${SELECT_WITH_LIVE_ON} WHERE archived = ? ORDER BY created_at DESC, id LIMIT 500`,
 				archived ? 1 : 0,
-			).map(automationOf),
+			).map((row) => automationOf(row)),
 
 		/**
 		 * Each automation not archived at a glance, or with `archived` each archived one: its bot,

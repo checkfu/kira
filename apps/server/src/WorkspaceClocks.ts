@@ -1,5 +1,4 @@
 import type { Board as TheBoard } from "@kira/board/Board"
-import { WINDOW } from "@kira/board/Errors"
 import { Clock, Effect, Option } from "effect"
 import { makeLocalRunner } from "./AutomationLocalRunner.ts"
 import type { AutomationRunner } from "./AutomationRunner.ts"
@@ -30,10 +29,6 @@ export interface ClockStorage {
 }
 
 /** Just after the ten minutes now in ends, so its counts are whole. */
-const afterWindow = (now: number) => Math.floor(now / WINDOW) * WINDOW + WINDOW + 5000
-
-/** ERRORS_DUE: where the object's storage keeps when the errors clock next runs. */
-const ERRORS_DUE = "clock:errors"
 
 /** What the clocks are given besides the services they read (the board, the pulse, the host where there is one). */
 interface WorkspaceClocksGiven {
@@ -87,29 +82,6 @@ const clocksOf = ({
 	/** tells every open page the pulse, if it moved */
 	readonly tell: Effect.Effect<void>
 }) => {
-	const errorsDue = Effect.promise(() => storage.get(ERRORS_DUE))
-	/**
-	 * The errors clock, every ten minutes while any error group stands: spikes are marked
-	 * and filed, and old counts and samples go. Nothing wakes it while none does.
-	 */
-	const errorsClock: Timed = {
-		name: "errors",
-		// with groups standing and no time kept (an object armed before the scheduler), now
-		nextDue: (now) => Effect.map(errorsDue, (due) => due ?? (board.errors.any() ? now : null)),
-		tend: (now) =>
-			Effect.gen(function* () {
-				const tended = board.errors.tend(now)
-				if (tended.failed > 0) {
-					yield* Effect.logError("errors: spiked groups could not be filed", {
-						groups: tended.failed,
-					})
-				}
-				yield* tell
-				yield* board.errors.any()
-					? Effect.promise(() => storage.put(ERRORS_DUE, afterWindow(now)))
-					: Effect.promise(() => storage.delete(ERRORS_DUE))
-			}),
-	}
 	/** Automations on a schedule: each slot as it comes, the latest one only after a sleep. */
 	const schedulesClock: Timed = {
 		name: "schedules",
@@ -217,7 +189,6 @@ const clocksOf = ({
 			clear: Effect.promise(() => storage.deleteAlarm()),
 		},
 		[
-			errorsClock,
 			schedulesClock,
 			datesClock,
 			waitingClock,
@@ -231,13 +202,5 @@ const clocksOf = ({
 		],
 		other,
 	)
-	/** Errors came in: the clock runs after this window, unless it is due already. */
-	const wakeForErrors = Effect.gen(function* () {
-		if ((yield* errorsDue) === undefined) {
-			const now = yield* Clock.currentTimeMillis
-			yield* Effect.promise(() => storage.put(ERRORS_DUE, afterWindow(now)))
-		}
-		yield* scheduler.wake
-	})
-	return { scheduler, wakeForErrors }
+	return { scheduler }
 }

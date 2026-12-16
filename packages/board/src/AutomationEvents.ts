@@ -149,8 +149,6 @@ export const EVENT_RECORDS: Readonly<Record<EventOn, EventRecord>> = {
 		made: "opened",
 		app: "code",
 	},
-	error: { type: "error", table: "error_groups", noun: "error", made: "first seen", app: "errors" },
-	deploy: { type: "deploy", table: "deploys", noun: "deploy", made: "first seen", app: "deploys" },
 	bot: {
 		type: "bot",
 		table: "bots",
@@ -172,6 +170,9 @@ export const EVENT_RECORDS: Readonly<Record<EventOn, EventRecord>> = {
 		made: "connected",
 		app: "bots",
 	},
+	// kept for the definitions of before to decode; nothing offers them, and nothing fires them
+	error: { type: "error", table: "error_groups", noun: "error", made: "first seen", app: "errors" },
+	deploy: { type: "deploy", table: "deploys", noun: "deploy", made: "first seen", app: "deploys" },
 }
 
 const ALL_ON = EventOn.literals
@@ -391,25 +392,6 @@ export const EVENT_CATALOG: ReadonlyArray<NamedEvent> = [
 		["check_failed", "'s check fails"],
 		["check_passed", "'s check passes"],
 	]),
-	...eventsOf("error", [
-		{ id: "state", does: "'s state changes", field: "state" },
-		{
-			id: "open",
-			does: " comes back after it was resolved",
-			field: "state",
-			implied: [{ field: "state", is: "open" }],
-		},
-		{ id: "assignee", does: " is assigned to someone else", field: "assignee" },
-		archived,
-	]),
-	...eventsOf("deploy", [
-		{
-			id: "current",
-			does: " becomes the one running",
-			field: "current",
-			implied: [{ field: "current", is: true }],
-		},
-	]),
 	...happensTo("bot", [
 		["mentioned", " is mentioned"],
 		["asked_approval", " asks for approval"],
@@ -579,35 +561,6 @@ export const NEW_EVENT_FIELDS: ReadonlyArray<readonly [EventOn, ReadonlySet<stri
 			// what its check's event says, beside the record
 			"check",
 			"check_url",
-		]),
-	],
-	[
-		"error",
-		new Set([
-			"id",
-			"title",
-			"source",
-			"state",
-			"first_release",
-			"last_release",
-			"project",
-			"assignee",
-			"archived",
-			"created_at",
-		]),
-	],
-	[
-		"deploy",
-		new Set([
-			"id",
-			"worker",
-			"version",
-			"number",
-			"tag",
-			"message",
-			"sha",
-			"current",
-			"first_seen",
 		]),
 	],
 	[

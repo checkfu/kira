@@ -41,7 +41,7 @@ bun run deploy --stage live_you   # deploy to Cloudflare behind Access
 
 Both commands print `{ app, door }`. Open `app` to claim your workspace or restore a backup. Save `door` (`<door URL>`) for AI apps, machines, and webhooks.
 
-Each stage name creates a separate workspace. Deploying needs a Cloudflare account with Workers Paid, R2, and Zero Trust (free plan). Set `KIRA_COLLECTOR=off` to omit the Tail Worker.
+Each stage name creates a separate workspace. Deploying needs a Cloudflare account with Workers Paid, R2, and Zero Trust (free plan).
 
 ## Deploy
 
@@ -55,7 +55,7 @@ gh workflow run deploy -f ref=<sha>   # specific commit
 Set these in GitHub Actions (see [`.env.example`](.env.example)):
 
 - **Required:** variable `KIRA_STAGE`; secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `KIRA_OWNER_EMAIL`
-- **Optional variables:** `KIRA_ALLOW`, `KIRA_ACCESS_TEAM`, `KIRA_COLLECTOR`, `KIRA_EMAIL_ADDRESS`, `TRACKER_API_URL`
+- **Optional variables:** `KIRA_ALLOW`, `KIRA_ACCESS_TEAM`, `KIRA_EMAIL_ADDRESS`, `TRACKER_API_URL`
 - **Optional secrets:** `CHECKFU_URL`, `CHECKFU_API_KEY`, `GITHUB_WEBHOOK_SECRET`
 
 `CLOUDFLARE_API_TOKEN` needs Edit on Workers Scripts, Workers KV Storage, Workers R2 Storage, Secrets Store, and Access: Apps and Policies, plus Read on Access: Organizations.
@@ -143,8 +143,6 @@ bun apps/server/tools/rewind.ts --bucket <files bucket> --door <door URL> --book
 ```
 
 ## When something fails
-
-**Errors** and **Deploys** show failures and releases for the app, the door, and any Worker using Kira's collector as a tail consumer.
 
 Server failures live in Cloudflare under **Workers & Pages → `kiraserver` → Observability**. Filter `$workers.outcome != ok` for uncaught errors, or `$metadata.level = error` for logged errors.
 
