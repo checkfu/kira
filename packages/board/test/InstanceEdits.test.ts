@@ -2,7 +2,7 @@ import { assert, describe, it } from "vitest"
 import { applyAll, empty } from "../src/Canvas.ts"
 import type { Canvas, Layer, Op } from "../src/Canvas.ts"
 import { drawnCanvas } from "../src/Instances.ts"
-import { detached, PLACEMENT, resetInstance } from "../src/InstanceEdits.ts"
+import { detached, PLACEMENT, pushed, resetInstance } from "../src/InstanceEdits.ts"
 import { layerHtml } from "../src/CanvasHtml.ts"
 
 // The edits shared by the page and the door: a detach that keeps the look, and a reset that
@@ -145,5 +145,64 @@ describe("resetting an instance", () => {
 		assert.isTrue(PLACEMENT.has("left"))
 		assert.isTrue(PLACEMENT.has("grid-area"))
 		assert.isFalse(PLACEMENT.has("width"))
+	})
+})
+
+describe("pushing an instance's changes to its component", () => {
+	it("writes them on the component, and takes them back off this one", () => {
+		const after = edit(made, pushed(made, "use", "u"))
+		// the label the component draws is red with the instance's words now
+		const label = after.layers.get("label")
+		assert.strictEqual(label?.styles.get("color"), "red")
+		assert.strictEqual(label?.content, "Send it")
+		// the component's own look is what the instance had set on itself
+		const button = after.layers.get("button")
+		assert.strictEqual(button?.styles.get("background-color"), "black")
+		// the instance holds nothing of its own any more, but where it stands
+		const use = after.layers.get("use")
+		assert.strictEqual(use?.parts.size, 0)
+		assert.strictEqual(use?.styles.get("left"), "10px")
+		assert.strictEqual(use?.styles.get("background-color"), undefined)
+		// and it looks as it did: drawn, the red and the words are there still
+		const drawn = drawnCanvas(after).layers
+		assert.strictEqual(drawn.get("use~label")?.styles.get("color"), "red")
+		assert.strictEqual(drawn.get("use~label")?.content, "Send it")
+	})
+
+	it("lets another instance follow, and one that changes the same property keep its own", () => {
+		const two = edit(made, [
+			{
+				_tag: "AddLayer",
+				id: "a",
+				layer: "two",
+				kind: "frame",
+				home: { page: "p" },
+				place: "7",
+				styles: { left: "100px", top: "0px" },
+			},
+			{ _tag: "SetLayer", id: "b", layer: "two", slot: "master", value: "button" },
+			// the second instance changes the label's colour its own way
+			{
+				_tag: "SetPartStyle",
+				id: "c",
+				layer: "two",
+				part: "label",
+				prop: "color",
+				value: "green",
+			},
+		])
+		const pushedTwo = edit(two, pushed(two, "use", "u"))
+		// the component is red: the second instance follows but for its own green
+		assert.strictEqual(pushedTwo.layers.get("label")?.styles.get("color"), "red")
+		const drawn = drawnCanvas(pushedTwo).layers
+		assert.strictEqual(drawn.get("use~label")?.styles.get("color"), "red")
+		assert.strictEqual(drawn.get("two~label")?.styles.get("color"), "green")
+	})
+
+	it("never pushes where it stands, and is nothing on a layer that is not an instance", () => {
+		const ops = pushed(made, "use", "u")
+		assert.isFalse(JSON.stringify(ops).includes('"prop":"left"'))
+		assert.deepStrictEqual(pushed(made, "button", "u"), [])
+		assert.deepStrictEqual(pushed(made, "nothere", "u"), [])
 	})
 })

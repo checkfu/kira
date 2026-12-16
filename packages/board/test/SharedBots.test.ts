@@ -499,6 +499,10 @@ const ROWS = {
 		input: (made) => ({ design: made.design, layer: made.layers[1] }),
 		expect: "answered",
 	},
+	DesignPushToComponent: {
+		input: (made) => ({ design: made.design, layer: made.layers[0] }),
+		expect: "BadInput",
+	},
 	DesignDetach: {
 		input: (made) => ({ design: made.design, layer: made.layers[0] }),
 		expect: "BadInput",

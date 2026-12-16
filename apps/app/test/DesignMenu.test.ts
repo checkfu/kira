@@ -88,7 +88,12 @@ describe("the design's right-click menu", () => {
 
 	it("offers what fits the layer, and dims what does nothing to it", () => {
 		const instance = labels(on({ ...card, master: "other" }))
-		assert.includeMembers(instance, ["Create instance", "Detach instance", "Go to component"])
+		assert.includeMembers(instance, [
+			"Create instance",
+			"Detach instance",
+			"Push changes to component",
+			"Go to component",
+		])
 		assert.notInclude(instance, "Make component")
 		assert.notInclude(instance, "Detach")
 		// the component item shows the key that does it, and that key is ⌥⌘K

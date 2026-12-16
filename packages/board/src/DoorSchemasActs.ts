@@ -585,6 +585,10 @@ export const Acts = {
 		does: "Take a layer off a design, with the layers in it. Undone by Undo.",
 		input: Schema.Struct({ design: DocId, layer: Schema.String }),
 	},
+	DesignPushToComponent: {
+		does: "Make the component take what one instance changed: its changes are written on the component and taken off this instance, so every other instance follows, but for what they change themselves. Where the instance stands and its prop values stay. Name the instance by its data-layer id. Undone by Undo.",
+		input: Schema.Struct({ design: DocId, layer: Schema.String }),
+	},
 	DesignDetach: {
 		does: "Detach an instance of a component: it becomes a plain frame that looks exactly as it did, holding layers of its own, and no longer follows the component. An instance inside it stays an instance. Name it by its data-layer id. Undone by Undo.",
 		input: Schema.Struct({ design: DocId, layer: Schema.String }),

@@ -72,6 +72,8 @@ import { pathIn, reshaped } from "./PathEdit.ts"
 import { closed, openComment, opening } from "./Side.ts"
 import type { Points } from "./Mode.ts"
 import { duplicatesOf } from "./Copies.ts"
+import { canvasOfLayers } from "./Components.ts"
+import { detached, pushed } from "@kira/board/InstanceEdits"
 import { refitted, standing } from "./Drawing.ts"
 import type { Found, Began } from "./Resize.ts"
 import { KeepFolds } from "./Folds.ts"
@@ -1171,6 +1173,24 @@ export const scopeOf = ($: PageUpdate) => {
 			? proportional(selected.styles, only, value)
 			: undefined
 	}
+	/** The selected instance becomes a plain frame that looks exactly as it did. */
+	const detachedInstance = () => {
+		const { made, minted, layers, selected, edit } = scopeOf($)
+		return selected === undefined || selected.master === null
+			? $.model
+			: edit(detached(canvasOfLayers(layers), selected.id, `${selected.id}-d${minted}-`)).evolve({
+					made,
+				})
+	}
+	/** The component takes what the selected instance changed, and this one holds it no more. */
+	const pushedInstance = () => {
+		const { made, minted, layers, selected, edit } = scopeOf($)
+		if (selected === undefined || selected.master === null) {
+			return $.model
+		}
+		const changes = pushed(canvasOfLayers(layers), selected.id, `${selected.id}-p${minted}-`)
+		return changes.length === 0 ? $.model : edit(changes).evolve({ made })
+	}
 	/** The selected frame becomes a component to use again, or stops being one. */
 	const toggleComponent = () =>
 		selected === undefined || selected.kind !== "frame" || readFile($.queries)?.archived === true
@@ -1498,6 +1518,8 @@ export const scopeOf = ($: PageUpdate) => {
 		flexible,
 		alongside,
 		toggleComponent,
+		detachedInstance,
+		pushedInstance,
 		wrap,
 		flexed,
 		unflexed,

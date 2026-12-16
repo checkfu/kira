@@ -65,7 +65,7 @@ export const textsOf = (layers: ReadonlyArray<Layer>, component: string): Readon
 }
 
 /** The file's canvas as the page holds it: the layers as the engine reads them. */
-const canvasOf = (layers: ReadonlyArray<Layer>): Canvas => ({
+export const canvasOfLayers = (layers: ReadonlyArray<Layer>): Canvas => ({
 	...empty,
 	layers: new Map(layers.map((each) => [each.id, engineLayer(each)])),
 })
@@ -99,7 +99,7 @@ export const worded = (instance: Layer, text: Layer, words: string): ReadonlyArr
 		return ops
 	}
 	// what is sent is the change, without the engine's name for it: the board names each
-	return sent(reworded(canvasOf([instance]), drawnId, words))
+	return sent(reworded(canvasOfLayers([instance]), drawnId, words))
 }
 
 /** The engine's ops as the page sends them: the change alone, the board names each. */
@@ -268,4 +268,4 @@ export const detached = (
 	layers: ReadonlyArray<Layer>,
 	instance: Layer,
 	stem: string,
-): ReadonlyArray<Change> => sent(sharedDetached(canvasOf(layers), instance.id, stem))
+): ReadonlyArray<Change> => sent(sharedDetached(canvasOfLayers(layers), instance.id, stem))

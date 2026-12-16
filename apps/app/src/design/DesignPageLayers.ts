@@ -367,6 +367,10 @@ export const layersUpdates = {
 	CanceledStopComponent: DesignPageSpec.update("CanceledStopComponent", ($) => {
 		return $.evolve({ stopComponent: undefined })
 	}),
+	PushedToComponent: DesignPageSpec.update("PushedToComponent", ($) => {
+		const { pushedInstance } = scopeOf($)
+		return pushedInstance()
+	}),
 	AddedInstance: DesignPageSpec.update("AddedInstance", ($) => {
 		const { made, minted, layers, selected, edit } = scopeOf($)
 		if (selected === undefined || (!selected.component && selected.master === null)) {
@@ -409,9 +413,7 @@ export const layersUpdates = {
 				})
 	}),
 	Detached: DesignPageSpec.update("Detached", ($) => {
-		const { made, minted, layers, selected, edit } = scopeOf($)
-		return selected === undefined || selected.master === null
-			? $.model
-			: edit(detached(layers, selected, `${selected.id}-d${minted}-`)).evolve({ made })
+		const { detachedInstance } = scopeOf($)
+		return detachedInstance()
 	}),
 }

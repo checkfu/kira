@@ -310,6 +310,7 @@ export const pageMessages = {
 	WentToComponent: {},
 	Detached: {},
 	/** the component picked has instances: stopping is asked about, and confirmed here */
+	PushedToComponent: {},
 	ConfirmedStopComponent: {},
 	CanceledStopComponent: {},
 	Worded: { text: Schema.String, words: Schema.String },
