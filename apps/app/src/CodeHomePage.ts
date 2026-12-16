@@ -13,13 +13,13 @@ import { CodeModels } from "./CodeRun.ts"
 import { StartAfter, startDrawn, StartFrom, StartSession } from "./CodeStart.ts"
 import {
 	CodeGet,
+	CodeProjects,
 	SessionPulls,
 	CodeSessions,
 	GetMe,
 	GetMessage,
 	liveProjectsOf,
 	Machines,
-	Projects,
 } from "./Kira.ts"
 import { issueKey, numberOfKey } from "./Issue.ts"
 import { IssueGet } from "./kira/Issues.ts"
@@ -109,7 +109,7 @@ export const CodeHome = Html.component({
 	model: Schema.Struct({ project: Schema.NullOr(Schema.String) }),
 	message: CodeHomeMessage,
 	queries: {
-		projects: { query: Projects, args: () => ({}) },
+		projects: { query: CodeProjects, args: () => ({}) },
 		sessions: { query: CodeSessions, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
@@ -333,7 +333,7 @@ export const CodeAfter = Html.component({
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) },
-		projects: { query: Projects, args: () => ({}) },
+		projects: { query: CodeProjects, args: () => ({}) },
 	},
 }).make({
 	init: () => ({}),
