@@ -57,7 +57,9 @@ export const GroupCards = Html.component({
 					? undefined
 					: {
 							id: props.chat,
-							turns: turnsOf(events, preview).filter((turn) => turn.endedAt !== null).length,
+							turns: turnsOf(events, preview, undefined, "a bot's chat").filter(
+								(turn) => turn.endedAt !== null,
+							).length,
 						}
 			},
 		},
@@ -104,7 +106,7 @@ export const GroupCards = Html.component({
 				name,
 				files: h.queries.files,
 				over: false,
-				asked: turnsOf(events, preview, undefined, "its person").at(-1)?.state === "asked",
+				asked: turnsOf(events, preview, undefined, "a bot's chat").at(-1)?.state === "asked",
 				onTold: (text) => CardsMessage.ToldAnswer({ text }),
 			}),
 			model.error !== null &&

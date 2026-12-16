@@ -432,7 +432,9 @@ export const BotChatPage = Html.component({
 					? undefined
 					: {
 							id: props.id,
-							turns: turnsOf(events, preview).filter((turn) => turn.endedAt !== null).length,
+							turns: turnsOf(events, preview, undefined, "a bot's chat").filter(
+								(turn) => turn.endedAt !== null,
+							).length,
 						}
 			},
 		},
@@ -562,7 +564,7 @@ export const BotChatPage = Html.component({
 			// not while the feed is broken: the file would miss what came since, and not say so
 			ClickedExport: ({ title, bot }) => {
 				const { events, lost } = heardIn($.queries.feed)
-				const turns = turnsOf(events, null, undefined, "its person")
+				const turns = turnsOf(events, null, undefined, "a bot's chat")
 				return lost || turns.length === 0
 					? $.model
 					: $.run(
@@ -616,8 +618,7 @@ export const BotChatPage = Html.component({
 		const name = bot?.name ?? ended?.name ?? "Your bot"
 		const costs = Option.getOrElse(AsyncResult.value(h.queries.costs), () => [])
 		const turns = withAnswers(
-			// a call the host holds for a yes rests the turn on it, and its person gives it in the card below
-			turnsOf(events, preview, undefined, "its person"),
+			turnsOf(events, preview, undefined, "a bot's chat"),
 			events,
 			Option.getOrElse(AsyncResult.value(h.queries.approvals), () => []),
 		)
