@@ -3,6 +3,7 @@ import { person } from "@kira/board/Values"
 import type { Board } from "@kira/board/Board"
 import { Effect, Layer } from "effect"
 import { TestClock } from "effect/testing"
+import { withClosingPage } from "./ClosingPage.ts"
 import { Router } from "effect/ui"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -465,6 +466,25 @@ describe("a doc's save, said under the text", () => {
 })
 
 describe("leaving a doc with words not yet saved", () => {
+	it("asks the browser to stop a closing page while words are not kept, and not after", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		await withClosingPage((closing) =>
+			Effect.gen(function* () {
+				yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
+				yield* TestHost.settle
+				assert.isTrue(closing())
+				yield* TestClock.adjust("1500 millis")
+				yield* TestHost.settle
+				assert.isFalse(closing())
+			}),
+		).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+
 	it("waits for the save, then goes where the reader was going", async () => {
 		const { board, layer } = seeded()
 		const held = heldOf(board)
@@ -530,7 +550,7 @@ describe("typing while someone else saves the whole text", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.fromCase(typing(board, held, 1, "Two, typed."))
-			yield* TestClock.adjust("2 seconds")
+			yield* TestClock.adjust("1 second")
 			yield* TestHost.settle
 			// the board answered that these words met newer ones: the page read the doc again,
 			// says so, and has not written over what the other saved
@@ -785,7 +805,7 @@ describe("what the reader did to a block in a save that met newer words", () => 
 			const page = yield* HtmlPlay.fromCase(
 				typing(board, held, 0, "One.", { shaped: (blocks) => blocks.filter((_, at) => at !== 1) }),
 			)
-			yield* TestClock.adjust("2 seconds")
+			yield* TestClock.adjust("1 second")
 			yield* TestHost.settle
 			// the other's words are read, and the block the reader took out has not come back
 			yield* page.expect(Locator.text("One, by a bot.")).toExist()
@@ -1034,6 +1054,48 @@ describe("typing that never pauses", () => {
 	})
 })
 
+describe("a long run of typing", () => {
+	// SEEN by a tester: after fifteen seconds of typing, the doc said "Not saved yet" for several
+	// seconds, and a closed tab lost the last lines. A run of typing is kept about every second
+	it("is kept about every second as it goes, however fast the keys come", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "O"))
+			const typeOn = (words: string) =>
+				Effect.gen(function* () {
+					const blocks = page.root.model()?.blocks ?? []
+					page.root.send(
+						DocBodyMessage.ChangedBlocks({
+							blocks: blocks.map((block, at) => (at === 0 ? retyped(block, words) : block)),
+						}),
+					)
+					yield* TestHost.settle
+					// a key every half second: never the pause a save waits for
+					yield* TestClock.adjust("500 millis")
+					yield* TestHost.settle
+				})
+			const words = "One, typed on and on and on"
+			let kept = 0
+			let last = board.docs.get("d")?.text ?? ""
+			// fifteen seconds of typing: the board is written to more than ten times, not three
+			for (let end = 2; end <= 31; end += 1) {
+				yield* typeOn(words.slice(0, Math.min(end, words.length)))
+				const sent = board.docs.get("d")?.text ?? ""
+				if (sent !== last) {
+					kept += 1
+					last = sent
+				}
+			}
+			assert.isAtLeast(kept, 7)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+})
+
 describe("a save the board will not take", () => {
 	it("is asked once and not again, however long the page stays open, and says so", async () => {
 		const { board, layer } = seeded()
@@ -1131,7 +1193,7 @@ describe("words still unsent when a save is answered", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
 			// typing stopped: the save goes, and its answer is three seconds away
-			yield* TestClock.adjust("2 seconds")
+			yield* TestClock.adjust("1 second")
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("Saving…")).toExist()
 			// more is typed while it is on its way, as the editor would say it
@@ -1179,7 +1241,7 @@ describe("words still unsent when a save is answered", () => {
 		}))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One.", { added }))
-			yield* TestClock.adjust("2 seconds")
+			yield* TestClock.adjust("1 second")
 			yield* TestHost.settle
 			// the first call landed, the rest is still only here, and every line is still on the page
 			assert.include(board.docs.get("d")?.text ?? "", "Line 99.")

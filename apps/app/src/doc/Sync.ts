@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { NOT_SAVED, SAVING } from "../SaveAfterPause.ts"
 
 // Where a doc's text on this page stands against the board: one state at a time, and one
 // function that moves between them. The page asks the board for one thing at a time (a save,
@@ -208,4 +209,4 @@ export const holdsReader = (sync: Sync): boolean => unsent(sync) || writing(sync
 
 /** What the page says under the text about its saving. */
 export const savedWords = (sync: Sync): string =>
-	writing(sync) ? "Saving…" : unsent(sync) ? "Not saved yet" : ""
+	writing(sync) ? SAVING : unsent(sync) ? NOT_SAVED : ""
