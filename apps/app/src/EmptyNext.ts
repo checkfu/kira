@@ -13,7 +13,6 @@ export const README = "https://github.com/checkfu/kira"
 /** The parts of the README that an empty page points to, by the address of their heading. */
 export const README_PART = {
 	agentService: "agent-service-hosted-sessions-and-bots",
-	whenSomethingFails: "when-something-fails",
 } as const
 
 export const readmeAt = (part: (typeof README_PART)[keyof typeof README_PART]) =>
@@ -25,14 +24,6 @@ export const EMPTY_BOTS = {
 	hint: "What each bot changes shows here, a day at a time. Open one to see every change and put back any of them. Bots run on the agent service, or are apps you connect.",
 	art: "statuses",
 	next: "How bots are set up",
-} as const
-
-/** What Deploys says before a Worker has been seen, and what fills it. */
-export const EMPTY_DEPLOYS = {
-	title: "No deploys seen yet",
-	hint: "A Worker that names Kira's collector as a tail consumer shows its deploys here as they start to serve.",
-	art: "statuses",
-	next: "How a Worker is connected",
 } as const
 
 /** The words and the one link of an empty page: a way into the README, opened in its own tab. */
