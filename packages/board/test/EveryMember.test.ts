@@ -658,8 +658,16 @@ const RESTRICTED = {
 		count: 1,
 		why: "not a rule about members: a machine connecting before anyone has claimed the workspace is told to claim it first, and keeps its grant (#2790); there are no members yet",
 	},
-	"packages/board/src/Automations.ts": {
-		count: 11,
+	"packages/board/src/AutomationsCore.ts": {
+		count: 3,
+		why: "an automation runs as a person: turning it on, handing it over, and running it as a bot are that person's or the bot's person's; Automations.test.ts",
+	},
+	"packages/board/src/AutomationsDefinitions.ts": {
+		count: 3,
+		why: "an automation runs as a person: turning it on, handing it over, and running it as a bot are that person's or the bot's person's; Automations.test.ts",
+	},
+	"packages/board/src/AutomationsRuns.ts": {
+		count: 5,
 		why: "an automation runs as a person: turning it on, handing it over, and running it as a bot are that person's or the bot's person's; Automations.test.ts",
 	},
 	"packages/board/src/AutomationSecrets.ts": {
