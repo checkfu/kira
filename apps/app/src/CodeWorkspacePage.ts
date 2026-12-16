@@ -87,7 +87,6 @@ export const CodeWorkspacePage = Html.component({
 			args: ({ props }) => ({ filter: { project: props.project, everyone: true }, take: 200 }),
 		},
 	},
-	head: () => [Head.title("Workspace")],
 }).make({
 	init: () => ({ archivedOpen: false, starting: false }),
 	update: ($, message) =>
@@ -98,6 +97,7 @@ export const CodeWorkspacePage = Html.component({
 			Opened: ({ id }) =>
 				$.run(Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop)),
 		}),
+	head: () => [Head.title("Workspace")],
 	view: (h, model) => {
 		const project = Option.getOrUndefined(AsyncResult.value(h.queries.project))
 		const sessions =

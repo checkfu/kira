@@ -73,7 +73,6 @@ export const NewWorkspace = Html.component({
 	queries: {
 		projects: { query: Projects, args: () => ({}) },
 	},
-	head: () => [Head.title("New workspace")],
 }).make({
 	init: () => ({ typed: "", reason: null }),
 	update: ($, message) =>
@@ -116,6 +115,7 @@ export const NewWorkspace = Html.component({
 				),
 			Settled: ({ reason }) => $.evolve({ reason }),
 		}),
+	head: () => [Head.title("New workspace")],
 	view: (h, model) => {
 		const address = model.typed.trim()
 		const repo = address === "" ? undefined : repoFrom(address)
