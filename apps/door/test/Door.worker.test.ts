@@ -136,6 +136,23 @@ describe("the agent door, to someone who has not signed in", () => {
 		assert.notStrictEqual((await ask("/seed")).status, 200)
 		assert.strictEqual(sent.length, 1)
 	})
+
+	it("passes on a request to rewind carrying nothing of the caller's", async () => {
+		const { sent, ask } = setUp()
+		const answer = await ask("/rewind", {
+			method: "POST",
+			headers: { [ACTOR_HEADER]: "ada@example.com", "content-type": "application/json" },
+			body: JSON.stringify({ bookmark: "theirs" }),
+		})
+		assert.strictEqual(await answer.text(), "the server answered")
+		const [forwarded] = sent
+		assert.strictEqual(new URL(forwarded?.url ?? "").pathname, "/api/rewind")
+		assert.strictEqual(forwarded?.headers.has(ACTOR_HEADER), false)
+		assert.strictEqual(await forwarded?.text(), "")
+		// only a POST asks for it
+		assert.notStrictEqual((await ask("/rewind")).status, 200)
+		assert.strictEqual(sent.length, 1)
+	})
 })
 
 describe("a machine's token, spelled as a subprotocol", () => {
