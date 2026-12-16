@@ -43,6 +43,7 @@ export const TABLES = [
 	"updates",
 	"stars",
 	"views",
+	"issue_templates",
 	"files",
 	"contacts",
 	"emoji",

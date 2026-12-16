@@ -2754,4 +2754,15 @@ ALTER TABLE messages ADD COLUMN in_channel INTEGER NOT NULL DEFAULT 0;
 DROP INDEX messages_firsts;
 CREATE INDEX messages_firsts ON messages (home_type, home, created_at, id) WHERE parent IS NULL OR in_channel = 1;
 `,
+	// the workspace's issue templates (IssueTemplates.ts): a short list to start an issue from. `fields` is
+	// the JSON text of what one fills in; a row it can't be read from is left out of the list
+	`
+CREATE TABLE issue_templates (
+	id TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	fields TEXT NOT NULL,
+	created_by TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+);
+`,
 ]
