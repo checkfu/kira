@@ -27,9 +27,10 @@ describe("the README and .env.example", () => {
 		const lines = read(".env.example")
 			.split("\n")
 			.filter((line) => line.trim() !== "")
-		const keys = lines.map((line) => /^(?:# )?([A-Z][A-Z0-9_]*)=$/u.exec(line)?.[1])
+		const KEY_LINE = /^(?:# )?([A-Z][A-Z0-9_]*)=$/u
+		const keys = lines.flatMap((line) => KEY_LINE.exec(line)?.slice(1, 2) ?? [])
 		assert.deepStrictEqual(
-			lines.filter((_, at) => keys[at] === undefined),
+			lines.filter((line) => !KEY_LINE.test(line)),
 			[],
 			"a line that is not a key",
 		)
