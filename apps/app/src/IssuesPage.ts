@@ -15,6 +15,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Value } from "./ui/uicontext/components/domain/Record.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
+import { copyOfAction, ISSUE_COPIES } from "./IssueCopyKeys.ts"
 import { archivedOnce, archivedToast, onUndoArchive } from "./ArchivedToast.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
@@ -1014,10 +1015,14 @@ const IssuesPageShown = Html.component({
 				$.evolve({
 					draft: (d) => (d._tag === "Saving" ? writingAgain(d, reason) : d),
 				}),
-			RequestedAction: ({ action, items }) =>
-				action === "actions"
+			RequestedAction: ({ action, items }) => {
+				const copy = copyOfAction(action)
+				return action === "actions"
 					? $.evolve({ palette: openPalette(items) })
-					: fromRowMenu(action, items),
+					: copy !== undefined
+						? carriedOut({ copy }, items)
+						: fromRowMenu(action, items)
+			},
 			OpenedRowMenu: ({ items }) => $.evolve({ menuFor: items }),
 			StarSettled: ({ reason }) =>
 				reason === null
@@ -1420,7 +1425,16 @@ const IssuesPageShown = Html.component({
 										{ key: "created", trail: true, narrowYieldsTo: "due" },
 									]),
 									shortcuts: LIST_FIELD_KEYS,
-									actions: [{ id: "actions", label: "Actions" }],
+									actions: [
+										{ id: "actions", label: "Actions" },
+										// their keys act on the focused row; the Actions palette offers the same
+										...ISSUE_COPIES.map(({ id, label, keys }) => ({
+											id,
+											label,
+											key: keys,
+											keyOnly: true,
+										})),
+									],
 									menu: rowMenu(
 										issues.filter((issue) => model.menuFor.includes(issue.id)),
 										starredIssues(h.queries.stars),

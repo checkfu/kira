@@ -45,9 +45,11 @@ export const ItemAction = /* @__PURE__ */ Schema.Struct({
 	consequential: Schema.optional(Schema.Boolean),
 	/**
 	 * in a List: one key that runs it on the focused row, or on the selection when the focused row is
-	 * in it, as `e` marks mail done
+	 * in it, as `e` marks mail done; or a chord, "mod+shift+u": modifiers joined with + before its key
 	 */
 	key: Schema.optional(Schema.String),
+	/** in a List: no button in the selection bar, only its key runs it */
+	keyOnly: Schema.optional(Schema.Boolean),
 	/**
 	 * in a grid's selection bar: the records it applies to, by id; every record when absent. It shows
 	 * while a picked record is one of them, and runs on those alone

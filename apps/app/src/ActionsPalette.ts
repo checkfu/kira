@@ -11,12 +11,13 @@ import type { IconName } from "./ui/uicontext/components/icons/paths.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { choice, color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { BotChoice, Label } from "./Kira.ts"
-import { CopyText, linkCopied } from "./Clipboard.ts"
+import { CopyText } from "./Clipboard.ts"
+import { copying, ISSUE_COPIES } from "./IssueCopyKeys.ts"
+import type { IssueCopy } from "./IssueCopyKeys.ts"
 import { archiveIssue, editIssue, restoreIssue, setIssueLabels } from "./kira/Edits.ts"
-import { issueHref } from "./routes.ts"
 import { isMember } from "./Members.ts"
 import type { Issue, IssueChange, Person } from "./Issue.ts"
-import { issueKey, PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Issue.ts"
+import { PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Issue.ts"
 import { delegateField, issueFields, personGlyph, issueKeyFor } from "./fields.ts"
 import type { Project } from "./Project.ts"
 import { projectRing } from "./Project.ts"
@@ -60,8 +61,8 @@ export interface PaletteEntry {
 		| { readonly change: IssueChange }
 		/** puts the label on every issue, or takes it off every one when all have it */
 		| { readonly label: string }
-		/** the one issue's link or its key, to the clipboard */
-		| { readonly copy: "link" | "id" }
+		/** the one issue's link, key or git branch name, to the clipboard */
+		| { readonly copy: IssueCopy }
 		/** true archives, false restores */
 		| { readonly archive: boolean }
 }
@@ -145,24 +146,17 @@ export const paletteEntries = (
 					does: { step: "labels" },
 				},
 				...(one
-					? [
-							{
-								id: "copy-link",
-								label: "Copy issue link",
-								glyph: undefined,
-								icon: "link",
-								key: undefined,
-								does: { copy: "link" },
-							} satisfies PaletteEntry,
-							{
-								id: "copy-id",
-								label: "Copy issue ID",
-								glyph: undefined,
-								icon: "copy",
-								key: undefined,
-								does: { copy: "id" },
-							} satisfies PaletteEntry,
-						]
+					? ISSUE_COPIES.map(
+							({ id, copy, label }) =>
+								({
+									id,
+									label,
+									glyph: undefined,
+									icon: copy === "link" ? "link" : "copy",
+									key: undefined,
+									does: { copy },
+								}) satisfies PaletteEntry,
+						)
 					: []),
 				selected.length > 0 && selected.every((issue) => issue.archived)
 					? {
@@ -325,20 +319,7 @@ export const paletteRuns = (
 	if (first === undefined) {
 		return []
 	}
-	const key = issueKey(prefix, first.shown)
-	return [
-		{
-			request: null,
-			run:
-				does.copy === "link"
-					? CopyText.make({
-							text: issueHref(prefix, first.shown),
-							here: true,
-							title: linkCopied(key),
-						})
-					: CopyText.make({ text: key, title: `Copied ${key}` }),
-		},
-	]
+	return [{ request: null, run: CopyText.make(copying(does.copy, prefix, first.shown)) }]
 }
 
 export const shownEntries = (entries: ReadonlyArray<PaletteEntry>, query: string) => {
