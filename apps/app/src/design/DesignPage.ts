@@ -439,6 +439,12 @@ const LAYOUT_GUIDES = "layout-guides"
 const POINTERS = "pointers"
 const PINS = "pins"
 
+/** What a phone's File menu keeps: where a file is saved from, and the bots' motion. The rest is for keys and a pointer. */
+const PHONE_FILE_ROWS: ReadonlySet<string> = new Set([
+	...SAVES.map(({ value }) => value),
+	CALM_BOTS,
+])
+
 /** Why something on the clipboard takes no layer's place. */
 const ONLY_COPIED_HERE = "Only layers copied in this design can replace the ones you picked."
 
@@ -5127,7 +5133,9 @@ const DesignPageMade = Html.component({
 										disabled: false,
 										checked: model.calm === true,
 									},
-								],
+									// a phone looks, presents and comments: the panels, the keys and the pointer's own
+									// ways are not its to set, so the menu holds only what it can use
+								].filter((row) => !onAPhone(model.view) || PHONE_FILE_ROWS.has(row.value)),
 							},
 							onEmit: (event) =>
 								event._tag === "PickedRename"

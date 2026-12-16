@@ -11,7 +11,7 @@ import { DesignPage } from "../src/design/DesignPage.ts"
 import { withShots } from "../src/design/Export.ts"
 import { carried, solidOf } from "../src/design/InspectorShader.ts"
 import { densityOf, partsOf, sourceOf } from "../src/design/Shades.ts"
-import { UNKNOWN_KIND } from "../src/design/Stage.ts"
+import { Track, UNKNOWN_KIND } from "../src/design/Stage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -179,6 +179,48 @@ describe("a layer of a kind this page was not made to know", () => {
 			yield* page.expect(Locator.text(UNKNOWN_KIND)).toExist()
 			// it is in the list of layers too, by its name
 			yield* page.expect(HtmlLocator.role("button", { name: "Glow" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("a design's File menu on a phone", () => {
+	// SEEN in the walk at 390: the menu offered panels to hide, a nudge setting and a key for zoom,
+	// none of which a phone has
+	const menuOn = (width: number) =>
+		Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Card" })).toExist()
+			yield* page.mounted(Track, { _tag: "Viewed", width, height: 800, all: null })
+			yield* page.click(HtmlLocator.role("button", { name: "File" }))
+			return page
+		})
+
+	it("holds only what a phone can use: to save, and the bots' motion", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* menuOn(390)
+			yield* page.expect(Locator.text("Save as HTML", { exact: false })).toExist()
+			yield* page.expect(Locator.text("Show bots at work without motion")).toExist()
+			for (const name of [
+				"Hide panels",
+				"Only the name and the tools",
+				"Click picks the deepest layer",
+				"Zoom using number keys",
+				"Nudge settings",
+				"Layout guides",
+			]) {
+				yield* page.expect(Locator.text(name)).toBeAbsent()
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("holds them all on a wide screen", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* menuOn(1280)
+			for (const name of ["Hide panels", "Nudge settings", "Layout guides"]) {
+				yield* page.expect(Locator.text(name)).toExist()
+			}
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

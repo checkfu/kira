@@ -72,7 +72,7 @@ const withNewKind = () => {
 
 describe("a layer of a kind this reader does not know", () => {
 	it("is told to a page as it is, and is no failure to read the design", () => {
-		const read = Schema.decodeUnknownSync(LayerTold)(told)
+		const read = Schema.decodeSync(LayerTold)(told)
 		assert.strictEqual(read.kind, "hologram")
 		assert.strictEqual(read.content, told.content)
 	})
@@ -113,10 +113,11 @@ describe("a layer of a kind this reader does not know", () => {
 })
 
 describe("what the engine does with it", () => {
-	const base: Canvas = [
+	const first: ReadonlyArray<Op> = [
 		{ id: "1", _tag: "AddPage", page: "p", name: "Page 1", place: "i" },
 		{ id: "2", _tag: "AddLayer", layer: "card", kind: "frame", home: { page: "p" }, place: "i" },
-	].reduce((canvas: Canvas, op) => apply(canvas, op as Op).canvas, empty)
+	]
+	const base: Canvas = first.reduce((canvas: Canvas, op) => apply(canvas, op).canvas, empty)
 
 	it("still refuses to add one: what cannot be understood is not made", () => {
 		const added = apply(base, {
@@ -151,8 +152,10 @@ describe("what the engine does with it", () => {
 			]),
 		}
 		const glow = canvas.layers.get("glow")
-		assert.isDefined(glow)
-		assert.include(layerHtml(canvas, glow as never), 'data-kind="hologram"')
+		if (glow === undefined) {
+			throw new Error("the layer is not there")
+		}
+		assert.include(layerHtml(canvas, glow), 'data-kind="hologram"')
 		assert.include(pageHtml(canvas, "p"), 'data-layer="glow"')
 		// and a version of the canvas keeps it, whole
 		assert.include(versionText(canvas), '"kind":"hologram"')
