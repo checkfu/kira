@@ -29,6 +29,7 @@ import { MarkUnseen } from "./Chat.ts"
 import { CopyText, linkCopied } from "./Clipboard.ts"
 import { AppRoute, atMessage, messageAnchor, messageLinkPath } from "./routes.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { deletedToast, onUndoDelete } from "./thread/DeletedToast.ts"
 import { touch } from "./ui/uicontext/components/Touch.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
@@ -472,7 +473,9 @@ const told = Command.match({
 })
 const settle = (request: string) => settledAs((reason) => ThreadMessage.Posted({ request, reason }))
 const edited = settledAs((reason) => ThreadMessage.Edited({ reason }))
-const retracted = settledAs((reason) => ThreadMessage.Retracted({ reason }))
+/** What came of a Retract (`deleted` names the message, to say so) or of a Restore (null). */
+const retracted = (deleted: string | null) =>
+	settledAs((reason) => ThreadMessage.Retracted({ reason, deleted }))
 const wordsSaved = settledAs((reason) => ThreadMessage.SavedWords({ reason }))
 
 /** The letters after an "@" or "#" being typed here: in the box a message is rewritten in, else in a composer. */
@@ -764,6 +767,8 @@ const ThreadPanelShown = Html.component({
 		return $.props.archived
 			? []
 			: [
+					// Undo on the notice of a message deleted in this thread
+					onUndoDelete($.props.homeType, home, (id) => ThreadMessage.UndoneDelete({ id })),
 					// on a channel's or a project's page this page sits on its thread, so the workspace
 					// nudges it when anyone saves a message there; a doc's page already sits on the doc
 					($.props.homeType === "channel" || $.props.homeType === "project") &&
@@ -804,6 +809,20 @@ const ThreadPanelShown = Html.component({
 		const read = channelRead($.model.from, $.queries.older, $.queries.newer)
 		const messages = saidHere($.props.homeType, read.messages, $.queries)
 		const shown = (id: string) => messages.find((m) => m.id === id)
+		// a message deleted or brought back: not sent again while the first press is on its way
+		const retract = (id: string, archived: boolean) =>
+			shown(id) === undefined || $.model.retracting === id
+				? $.model
+				: $.evolve({ error: null, retracting: id }).run(
+						EditMessage.make({
+							id,
+							homeType: $.props.homeType,
+							home: $.props.home,
+							field: "archived",
+							was: archived,
+							to: !archived,
+						}).pipe(retracted(archived ? null : id), Command.afterRefetch(READ_BACK)),
+					)
 		return ThreadMessage.match(message, {
 			Sent: ({ text: words, request, id, files, mode, top }) => {
 				// a channel's own composer starts a thread; the open thread's composer replies in it
@@ -1093,20 +1112,16 @@ const ThreadPanelShown = Html.component({
 							editing: (editing) => (editing === null ? null : { ...editing, sending: false }),
 							error: reason,
 						}),
-			ClickedRetract: ({ id, archived }) =>
-				shown(id) === undefined || $.model.retracting === id
-					? $.model
-					: $.evolve({ error: null, retracting: id }).run(
-							EditMessage.make({
-								id,
-								homeType: $.props.homeType,
-								home: $.props.home,
-								field: "archived",
-								was: archived,
-								to: !archived,
-							}).pipe(retracted, Command.afterRefetch(READ_BACK)),
-						),
-			Retracted: ({ reason }) => $.evolve({ error: reason, retracting: null }),
+			ClickedRetract: ({ id, archived }) => retract(id, archived),
+			// Undo on the notice: the message is brought back, as its own Undo does
+			UndoneDelete: ({ id }) => retract(id, true),
+			Retracted: ({ reason, deleted }) =>
+				reason === null && deleted !== null
+					? $.evolve({ error: null, retracting: null }).send(
+							ToastProvider,
+							deletedToast($.props.homeType, $.props.home, deleted),
+						)
+					: $.evolve({ error: reason, retracting: null }),
 			Edited: ({ reason }) => $.evolve({ error: reason }),
 			OpenedPicture: ({ message, index }) =>
 				$.evolve({ viewing: { _tag: "Open", message, index } }),
