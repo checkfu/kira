@@ -461,6 +461,35 @@ describe("a whiteboard's canvas, drawn on", () => {
 		}
 	})
 
+	it("takes a text and the words typed in it back in one undo", () => {
+		// SEEN on a phone walk: Undo right after typing left an empty box, selected; a second Undo
+		// was needed. Making it and writing in it is one step
+		for (const tool of ["sticky", "text"] as const) {
+			const made = board()
+			made.tool(tool)
+			made.drag([100, 100], [220, 180])
+			made.send({ _tag: "UpdatedDraft", text: "Ship it" })
+			made.send({ _tag: "FinishedDraft" })
+			assert.strictEqual(made.shapes()[0]?.text, "Ship it", tool)
+			made.undo()
+			assert.deepStrictEqual(made.shapes(), [], tool)
+		}
+	})
+
+	it("brings the text and its words back in one redo", () => {
+		const made = board()
+		made.tool("text")
+		made.drag([100, 100], [220, 180])
+		made.send({ _tag: "UpdatedDraft", text: "Ship" })
+		made.send({ _tag: "FinishedDraft" })
+		made.undo()
+		made.redo()
+		assert.deepStrictEqual(
+			made.shapes().map((each) => each.text),
+			["Ship"],
+		)
+	})
+
 	it("keeps the words typed so far once typing pauses, with the caret still in them", () => {
 		// SEEN on the live board: words typed in a shape, the caret still in it, were lost by a
 		// reload: nothing was kept until the caret left
