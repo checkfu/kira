@@ -9,6 +9,7 @@ import { ToastProvider } from "effect/ui/kit"
 import {
 	AddField,
 	AddRow,
+	ArchiveRows,
 	Docs,
 	EditField,
 	Everything,
@@ -152,6 +153,9 @@ const DocTableMessage = UiSchema.TaggedEnum({
 	Overtaken: { request: Schema.String, yours: Schema.Unknown },
 	AskedRow: { title: Schema.optional(Schema.String) },
 	MadeRow: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	/** the grid's Undo took back a row it added (`archived`), or Redo brought it back */
+	AskedArchive: { items: Schema.Array(Schema.String), archived: Schema.Boolean },
+	Archived: { reason: Schema.NullOr(Schema.String) },
 	AskedLinks: { query: Schema.String },
 	OpenedRow: { item: Schema.String },
 	/** the undo key on the block's own buttons: the grid has its own, and the doc's is not for here */
@@ -414,6 +418,17 @@ export const DocTable = Html.component({
 					),
 				)
 			},
+			// Undo took back a row added here, or Redo brought it back; the rows are read again after it
+			AskedArchive: ({ items, archived }) =>
+				$.run(
+					ArchiveRows.make({ table: $.props.table, ids: items, archived }).pipe(
+						Command.match({
+							onSuccess: () => DocTableMessage.Archived({ reason: null }),
+							onFailure: (failure) => DocTableMessage.Archived({ reason: failureText(failure) }),
+						}),
+					),
+				),
+			Archived: ({ reason }) => $.evolve({ error: reason }),
 			MadeRow: ({ id, reason }) =>
 				$.evolve(
 					id === null
@@ -762,6 +777,8 @@ export const DocTable = Html.component({
 					RequestedColumnAction: ({ key, action }) => DocTableMessage.ColumnAction({ key, action }),
 					RequestedOptions: ({ query }) => DocTableMessage.AskedLinks({ query }),
 					RequestedOpen: ({ item }) => DocTableMessage.OpenedRow({ item }),
+					RequestedArchive: ({ items, archived }) =>
+						DocTableMessage.AskedArchive({ items, archived }),
 				}),
 			}),
 			(more > 0 || unread !== null) &&

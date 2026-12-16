@@ -1812,6 +1812,8 @@ export const TablePage = Html.component({
 										TablePageMessage.ColumnAction({ key, action }),
 									RequestedView: ({ view }) => TablePageMessage.ChangedView({ view }),
 									RequestedOpen: ({ item }) => TablePageMessage.OpenedRow({ item }),
+									RequestedArchive: ({ items, archived }) =>
+										TablePageMessage.AskedArchiveRows({ items, archived }),
 									RequestedAction: ({ action, items }) =>
 										action === ARCHIVE_ROWS.id || action === RESTORE_ROWS.id
 											? TablePageMessage.AskedArchiveRows({
