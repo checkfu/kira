@@ -329,6 +329,16 @@ export const handlers = (
 					Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER)),
 				)
 			}),
+		HostedBotEnsureDefault: (_, { headers }) =>
+			acting((actor) => {
+				if (!hosted) {
+					throw refusal("Unavailable", NO_HOST)
+				}
+				return board.hosted.ensureDefault(
+					actor,
+					Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER)),
+				)
+			}),
 		HostedBotCopy: ({ from, id, zone }, { headers }) =>
 			acting((actor) => {
 				personOnly("MakeBot", actor)

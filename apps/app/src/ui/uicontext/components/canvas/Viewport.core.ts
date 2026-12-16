@@ -55,6 +55,7 @@ import {
 } from "./Hit.ts"
 import type { Aim, SelectionHandles } from "./Hit.ts"
 import { isLoop, placeLine, steppedAngle } from "./Line.ts"
+import { dragPart, nodeAt, partAt, placePath, smoothNode, toggleSmooth } from "./Path.ts"
 import {
 	alignChanges,
 	ancestorsOf,
@@ -1714,7 +1715,6 @@ export const handlesShown = (
 			mode === "prototype" &&
 			props.selection.length === 1 &&
 			gesture._tag === "Idle" &&
-			gesture._tag !== "Marquee" &&
 			!singleConnector &&
 			e !== null
 				? { x: e.x + 14, y: e.y }
@@ -1733,6 +1733,10 @@ export const handlesShown = (
 		line,
 	}
 }
+
+/** What an aim of a click or a hover picks: a shape, or nothing. */
+const pickOf = (on: Aim): string | null =>
+	on._tag === "Shape" || on._tag === "Container" ? on.id : null
 
 const step = (
 	props: CanvasViewportProps,
@@ -1958,6 +1962,8 @@ const step = (
 				slop: (fine ? HIT : HIT_COARSE) / m.camera.zoom,
 				outline: props.sketch !== undefined,
 			}),
+			null,
+			false,
 		)
 		const shape = under === null ? undefined : index.byId.get(under)
 		const found =
@@ -2154,13 +2160,13 @@ const step = (
 	const aimAt = (
 		screen: Point,
 		how: {
-			readonly touch?: boolean
-			readonly mod?: boolean
-			readonly double?: boolean
-			readonly tool?: CanvasTool
-			readonly deep?: boolean
+			readonly touch?: boolean | undefined
+			readonly mod?: boolean | undefined
+			readonly double?: boolean | undefined
+			readonly tool?: CanvasTool | undefined
+			readonly deep?: boolean | undefined
 			/** a menu acts on what it is over, never on a handle */
-			readonly withoutHandles?: boolean
+			readonly withoutHandles?: boolean | undefined
 		} = {},
 	): Aim =>
 		aim(index, m.camera, screen, {
@@ -2177,9 +2183,6 @@ const step = (
 					? null
 					: handlesShown(index, m.camera, props, m),
 		})
-	/** What a click there picks: a shape, or nothing. */
-	const pickOf = (on: Aim): string | null =>
-		on._tag === "Shape" || on._tag === "Container" ? on.id : null
 	// what fitting keeps clear of: the bars floating over the canvas, and the rulers
 	const ruler = props.rulers === true ? RULER : 0
 	const insets = {
@@ -3493,6 +3496,10 @@ const step = (
 						events: presence,
 					}
 				}
+				// cropping and line-editing hold still for the pointer: their drags are read at press and release
+				case "Cropping":
+				case "LineEditing":
+					return none
 			}
 			return none
 		}

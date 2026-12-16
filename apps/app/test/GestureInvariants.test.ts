@@ -1,12 +1,10 @@
 import { assert, describe, it } from "vitest"
-import { aim } from "../src/ui/uicontext/components/canvas/Hit.ts"
-import { isConnector } from "../src/ui/uicontext/components/canvas/Scene.ts"
-import type { Aim, AimInput, SelectionHandles } from "../src/ui/uicontext/components/canvas/Hit.ts"
-import { center, containsPoint } from "../src/ui/uicontext/components/canvas/Geometry.ts"
-import type { Box, Point } from "../src/ui/uicontext/components/canvas/Geometry.ts"
-import { ancestorsOf, indexScene, settle } from "../src/ui/uicontext/components/canvas/Scene.ts"
+import { aim, connectorLine, pickTarget } from "../src/ui/uicontext/components/canvas/Hit.ts"
+import { indexScene, isConnector, settle } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { SceneIndex, Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
-import { connectorLine, pickTarget } from "../src/ui/uicontext/components/canvas/Hit.ts"
+import type { Aim, AimInput } from "../src/ui/uicontext/components/canvas/Hit.ts"
+import { center, containsPoint } from "../src/ui/uicontext/components/canvas/Geometry.ts"
+import type { Point } from "../src/ui/uicontext/components/canvas/Geometry.ts"
 import { board } from "./gestures/reducer.ts"
 
 // The invariants of the gesture contract, over scenes no one wrote by hand: a generator lays out
@@ -19,10 +17,10 @@ const mulberry32 = (seed: number) => {
 	let a = seed
 	return () => {
 		a |= 0
-		a = (a + 0x6d2b79f5) | 0
+		a = (a + 0x6d_2b_79_f5) | 0
 		let t = Math.imul(a ^ (a >>> 15), 1 | a)
 		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+		return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296
 	}
 }
 
@@ -31,10 +29,10 @@ const INK = [{ id: "s", color: "#1E1E1E" }]
 
 /** A scene no one wrote: kinds at random, some in frames or groups, some turned, some empty. */
 const generated = (random: () => number): ReadonlyArray<Shape> => {
-	const shapes: Shape[] = []
+	const shapes: Array<Shape> = []
 	const count = 20 + Math.floor(random() * 20)
 	const at = (): Point => ({ x: Math.round(random() * 1200), y: Math.round(random() * 900) })
-	const size = (least = 4): { w: number; h: number } => ({
+	const size = (least = 4) => ({
 		w: Math.round(least + random() * 596),
 		h: Math.round(least + random() * 596),
 	})
@@ -55,7 +53,7 @@ const generated = (random: () => number): ReadonlyArray<Shape> => {
 			}
 			shapes.push({ ...base, kind: "frame", name: base.id, strokes: INK })
 			for (const each of held) {
-				each.parent = base.id
+				shapes[shapes.indexOf(each)] = { ...each, parent: base.id }
 			}
 			continue
 		}
@@ -68,7 +66,7 @@ const generated = (random: () => number): ReadonlyArray<Shape> => {
 			}
 			shapes.push({ ...base, kind: "group", name: base.id })
 			for (const each of held) {
-				each.parent = base.id
+				shapes[shapes.indexOf(each)] = { ...each, parent: base.id }
 			}
 			continue
 		}
@@ -146,15 +144,14 @@ const generated = (random: () => number): ReadonlyArray<Shape> => {
 			shapes.push({ ...base, kind: "text", name: base.id, text: "Words" })
 			continue
 		}
-		const turned = {
+		shapes.push({
 			...base,
 			kind: "rect",
 			name: base.id,
 			strokes: INK,
 			...FILLED,
 			rotation: Math.round(random() * 90),
-		}
-		shapes.push(turned)
+		})
 	}
 	return settle(shapes)
 }
@@ -165,7 +162,7 @@ const cameraOf = (random: () => number) => ({
 	zoom: [0.1, 0.25, 0.5, 1, 2, 4, 8][Math.floor(random() * 7)]!,
 })
 
-const input = (selection: ReadonlyArray<string>, over: Record<string, unknown> = {}): AimInput => ({
+const input = (selection: ReadonlyArray<string>, over: Partial<AimInput> = {}): AimInput => ({
 	tool: "select",
 	fine: true,
 	selection,
@@ -183,7 +180,7 @@ const pickOf = (on: Aim): string | null =>
 
 const aimAt = (
 	index: SceneIndex,
-	camera: { zoom: number },
+	camera: { x: number; y: number; zoom: number },
 	world: Point,
 	selection: ReadonlyArray<string> = [],
 ): Aim =>
@@ -349,7 +346,7 @@ describe("the gesture invariants, over generated scenes", () => {
 							`I5: ${id} (of ${root}, ${me?.kind} in ${me?.parent ?? "page"}, layout ${JSON.stringify(me?.layout)}) went ${dx * camera.zoom},${dy * camera.zoom}, wanted 40,20`,
 						)
 					} else if (dx > 0.5 / camera.zoom || dy > 0.5 / camera.zoom) {
-						const holder = shapes.find((each) => each.id === root)
+						const holder: Shape | undefined = shapes.find((each) => each.id === root)
 						assert.fail(
 							`I5: ${id} moved with ${root}'s drag by ${now.x - was.x},${now.y - was.y} (root ${root}: ${holder?.kind} at ${holder?.x},${holder?.y} ${holder?.w}×${holder?.h})`,
 						)

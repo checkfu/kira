@@ -87,8 +87,7 @@ const board = (shapes: ReadonlyArray<Shape> = []) => {
 			drag(from, to),
 		byTitle: (id: string, from: readonly [number, number], to: readonly [number, number]) =>
 			drag(from, to),
-		pull: (handle: string, from: readonly [number, number], to: readonly [number, number]) =>
-			drag(from, to),
+		pull: (from: readonly [number, number], to: readonly [number, number]) => drag(from, to),
 		/** a double-click on a frame's title */
 		titleTwice: (id: string, at: readonly [number, number]) => {
 			for (const clicks of [1, 2]) {
@@ -291,6 +290,7 @@ describe("a design file's frame", () => {
 		] satisfies ReadonlyArray<CanvasViewportMessage>) {
 			const result = reduce(
 				{
+					label: "",
 					shapes: state.shapes,
 					selection: state.selection,
 					tool: "frame",

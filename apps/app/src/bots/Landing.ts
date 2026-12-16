@@ -1,7 +1,6 @@
-import { Router, Subscription } from "effect/ui"
+import { Command, Router, Subscription, UiSchema } from "effect/ui"
 import { AsyncResult } from "effect/reactivity"
 import { Effect, Option, Schema, Stream } from "effect"
-import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, IDLE, isBusy } from "../Asked.ts"
 import { BotChatsMine, HostedBots, HostedBotsShared } from "../Kira.ts"
@@ -51,12 +50,11 @@ export const whereTo = (
 		(newest, each) => (newest === undefined || each.updatedAt > newest.updatedAt ? each : newest),
 		undefined,
 	)
-	if (chat !== undefined || group !== undefined) {
-		const chatAt = chat === undefined ? 0 : chat.updatedAt
-		const groupAt = group === undefined ? 0 : group.updatedAt
-		return chat !== undefined && chatAt >= groupAt
-			? { _tag: "chat", id: chat.id }
-			: { _tag: "group", id: group!.id }
+	if (group !== undefined && (chat === undefined || group.updatedAt > chat.updatedAt)) {
+		return { _tag: "group", id: group.id }
+	}
+	if (chat !== undefined) {
+		return { _tag: "chat", id: chat.id }
 	}
 	const first = bots[0] ?? shared[0]
 	return first === undefined ? { _tag: "ask" } : { _tag: "bot", id: first.id }

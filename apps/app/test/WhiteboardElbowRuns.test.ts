@@ -57,14 +57,14 @@ const middle = (made: Made, run: number) => {
 /** Pulls the middle of a run by so much. */
 const pulled = (made: Made, run: number, by: readonly [number, number]) => {
 	const at = middle(made, run)
-	made.pull(`mid-${run}`, at, [at[0] + by[0], at[1] + by[1]])
+	made.pull(at, [at[0] + by[0], at[1] + by[1]])
 }
 /** Puts a box somewhere else, as a drag of it does. */
 const moved = (made: Made, id: string, by: readonly [number, number]) => {
 	const shape = made.shapes().find((each) => each.id === id)
 	assert.isDefined(shape)
 	const at = [shape.x + 50, shape.y + 50] as const
-	made.click(at, id)
+	made.click(at)
 	made.send({
 		_tag: "PressedPointer",
 		x: at[0],

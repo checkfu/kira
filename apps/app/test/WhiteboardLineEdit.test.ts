@@ -63,7 +63,7 @@ const twice = (shape: Shape, mod = false) => {
 	const made = worked([shape], "select", [])
 	made.doubled([200, 100], { ...keys, mod })
 	made.press("Escape")
-	made.doubled([200, 100], null, { ...keys, mod }, "mid-0")
+	made.doubled([200, 100], { ...keys, mod })
 	return made
 }
 

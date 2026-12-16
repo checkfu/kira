@@ -248,7 +248,7 @@ describe("the canvas under the menu", () => {
 		const held = reduce(
 			props,
 			pressed,
-			CanvasViewportMessage.OpenedMenu({ mod: false, held: true }),
+			CanvasViewportMessage.OpenedMenu({ x: 1, y: 10, mod: false, held: true }),
 		)
 		assert.strictEqual(held.model.gesture._tag, "Idle")
 		assert.deepStrictEqual(
@@ -261,7 +261,7 @@ describe("the canvas under the menu", () => {
 		const kept = reduce(
 			drawing,
 			stroke,
-			CanvasViewportMessage.OpenedMenu({ mod: false, held: true }),
+			CanvasViewportMessage.OpenedMenu({ x: 1, y: 10, mod: false, held: true }),
 		)
 		assert.strictEqual(kept.model.gesture._tag, stroke.gesture._tag)
 		assert.deepStrictEqual(kept.events, [])

@@ -13,6 +13,7 @@ import { Router, UiSchema } from "effect/ui"
 import { TestHost } from "effect/ui/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { KiraClient } from "../src/kira/Client.ts"
+import { BotSpend } from "../src/kira/HostedBots.ts"
 import { PointAt, Presence, Pulses } from "../src/PulseLine.ts"
 import { CodeHostFailed } from "@kira/wire/CodeApi"
 import { CodeAsks, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
@@ -265,6 +266,9 @@ export const world = (
 		AnswerSetup.toLayer(Effect.succeed(() => Effect.void)),
 		BotAsksOf.toLayer(Effect.succeed(() => Effect.succeed({ asks: [] }))),
 		ReadBotAsks.toLayer(Effect.succeed(() => Effect.succeed({ asks: [] }))),
+		BotSpend.toLayer(
+			Effect.succeed(() => Effect.succeed({ month: null, standing: { _tag: "None" }, tasks: [] })),
+		),
 		// the person's groups, as the board lists them
 		GroupsOf.toLayer(
 			Effect.succeed(() => Effect.succeed({ groups: board.botGroups.list(person(BEA, 9)) })),

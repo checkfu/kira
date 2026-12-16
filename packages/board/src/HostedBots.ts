@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { BotId } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
@@ -235,8 +236,9 @@ export const makeHostedBots = (
 					`${BOT_SELECT} WHERE b.owner = ? AND b.connected = 1 ORDER BY h.created_at DESC, h.bot`,
 					person,
 				)
-				if (own.length > 0) {
-					return shownBot(own[0]!)
+				const first = own[0]
+				if (first !== undefined) {
+					return shownBot(first)
 				}
 				const known = rows(
 					sql,
@@ -252,7 +254,7 @@ export const makeHostedBots = (
 					}
 					throw refusal("DefaultRetired")
 				}
-				const id = BotId.make(`agent_${crypto.randomUUID().replaceAll("-", "")}`)
+				const id = BotId.make(`agent_${SecureRandom.uuidV4Unsafe().replaceAll("-", "")}`)
 				makeBot(
 					{
 						id,
