@@ -83,6 +83,8 @@ CHECKFU_URL=http://localhost:4390 CHECKFU_API_KEY=any KIRA_DOOR_URL=https://door
 # a message with "ask:" in it is held for a yes; "long:" streams a long reply; anything else is answered in a line
 ```
 
+Its automation runs play their steps: a request step is really sent (set `KIRA_DOOR_URL` to the stage's own address and a Kira action reaches the stage's door), an approval step holds the run until it is answered, and any other step passes through (the log says `UNPLAYED`). It logs `DRIFT` for a reply the contract would refuse, `RUN` for a step that failed, and stays up on an uncaught error.
+
 ### Local machines
 
 Run Claude Code or Codex on your own machine or container using your local logins (no API keys in Kira). Copy the setup commands from **Code → Machines**, or run them yourself:
