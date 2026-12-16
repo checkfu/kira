@@ -283,7 +283,9 @@ export const ProjectPickers = <M>(
 			field: membersField(options.people),
 			value: options.members ?? "",
 			values: membersOf(options.members),
-			empty: "Members",
+			empty: "none",
+			// said in front of them, so the lead's pill and the members' are told apart
+			lead: "Members",
 			unset: { _tag: "Person" } as const,
 		},
 	]
