@@ -2669,15 +2669,11 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							return $.evolve({ said: takesText(property) })
 						}
 						// Enter saves and moves down a row, as a spreadsheet does. On the last row there is none
-						// below: a name typed there asks for the next row, so a list is typed name after name;
-						// any other cell keeps focus
+						// below: it saves and stays. Only New row makes a row, never Enter
 						const below = layout.visible[(layout.row.get(item) ?? -2) + 1]
 						const saved = commit(item, key, parseInput(property, model.draft), below === undefined)
-						const next = key === TITLE && props.create !== undefined && model.draft.trim() !== ""
 						return below === undefined
-							? next
-								? saved.emit(DataGridEvents.RequestedCreate({}))
-								: saved
+							? saved
 							: saved
 									.evolve({
 										focus: { item: below.id, key },
