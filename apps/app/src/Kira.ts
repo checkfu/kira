@@ -273,7 +273,7 @@ export {
 export {
 	IssueTemplatesOf,
 	SaveIssueTemplate,
-	DeleteIssueTemplate,
+	ArchiveIssueTemplate,
 	IssueTemplatesData,
 } from "./kira/IssueTemplates.ts"
 export {

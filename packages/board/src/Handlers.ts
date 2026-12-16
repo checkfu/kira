@@ -837,9 +837,14 @@ export const handlers = (
 		Views: (_) => acting((actor) => board.views.of(personFor(actor))),
 		ViewSave: ({ view }) => acting((actor) => board.views.save(view, actor)),
 		IssueTemplates: (_) => acting(() => board.issueTemplates.of()),
-		IssueTemplateSave: ({ template }) =>
-			acting((actor) => board.issueTemplates.save(template, actor)),
-		IssueTemplateDelete: ({ id }) => acting((actor) => board.issueTemplates.remove(id, actor)),
+		IssueTemplateSave: ({ template, key }) =>
+			acting((actor) => board.issueTemplates.save(template, actor, key)),
+		IssueTemplateArchive: ({ id, archived, key }) =>
+			acting((actor) =>
+				archived
+					? board.issueTemplates.remove(id, actor, key)
+					: board.issueTemplates.restore(id, actor, key),
+			),
 		ViewRename: ({ id, name }) => acting((actor) => board.views.rename(id, name, actor)),
 		ViewDelete: ({ id }) => acting((actor) => board.views.remove(id, actor)),
 		ViewShare: ({ id, shared }) => acting((actor) => board.views.share(id, shared, actor)),

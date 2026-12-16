@@ -9,8 +9,9 @@ import type { Sql } from "../src/Sql.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
-// Issue templates: a workspace's own short list of issues to start from. Plain rows outside
-// history, like saved views; everyone in the workspace reads them and may add or remove one.
+// Issue templates: a workspace's own short list of issues to start from. Every member reads them and
+// may add or remove one, and so may an agent acting for a member. A removal is an archive: a line of
+// history, undone like any.
 
 const ADA = "ada@example.com"
 const BOB = "bob@example.com"
@@ -47,8 +48,8 @@ describe("issue templates", () => {
 	it("are kept for the workspace, oldest first, with their fields as saved", () => {
 		const made = board()
 		assert.deepStrictEqual(made.issueTemplates.of(), [])
-		made.issueTemplates.save(BOB_TEMPLATE(), person(BOB, 5))
-		made.issueTemplates.save(BUG, person(ADA, 4))
+		made.issueTemplates.save({ id: "t0", name: "Chore" }, person(BOB, 5), "k5")
+		made.issueTemplates.save(BUG, person(ADA, 4), "k4")
 		const [first, second] = made.issueTemplates.of()
 		assert.strictEqual(first?.name, "Bug report")
 		assert.strictEqual(first?.priority, "high")
@@ -57,44 +58,80 @@ describe("issue templates", () => {
 		assert.strictEqual(second?.name, "Chore")
 	})
 
-	it("saved again with the same id change nothing, and another's id is taken", () => {
+	it("saved again with the same key or id change nothing", () => {
 		const made = board()
-		made.issueTemplates.save(BUG, person(ADA, 4))
-		made.issueTemplates.save({ ...BUG, name: "Renamed" }, person(ADA, 5))
-		assert.strictEqual(made.issueTemplates.of()[0]?.name, "Bug report")
+		made.issueTemplates.save(BUG, person(ADA, 4), "k4")
+		made.issueTemplates.save({ ...BUG, name: "Renamed" }, person(ADA, 5), "k4")
+		made.issueTemplates.save({ ...BUG, name: "Renamed" }, person(ADA, 6), "k6")
+		assert.deepStrictEqual(
+			made.issueTemplates.of().map((template) => template.name),
+			["Bug report"],
+		)
+	})
+
+	it("are removed by any member as a line of history, and the removal is undone", () => {
+		const made = board()
+		made.issueTemplates.save(BUG, person(ADA, 4), "k4")
+		made.issueTemplates.remove("t1", person(BOB, 6), "r1")
+		assert.deepStrictEqual(made.issueTemplates.of(), [])
+		const line = made.history("template", "t1").at(-1)
+		assert.strictEqual(line?.field, "archived")
+		assert.strictEqual(line?.by, BOB)
+		made.undo(line?.seq ?? 0, person(ADA, 7), "u1")
+		assert.deepStrictEqual(
+			made.issueTemplates.of().map((template) => template.name),
+			["Bug report"],
+		)
+	})
+
+	it("a removed one is brought back by Restore, as an undo does", () => {
+		const made = board()
+		made.issueTemplates.save(BUG, person(ADA, 4), "k4")
+		made.issueTemplates.remove("t1", person(BOB, 6), "r1")
+		made.issueTemplates.restore("t1", person(BOB, 7), "re1")
 		assert.strictEqual(made.issueTemplates.of().length, 1)
 	})
 
-	it("may be removed by any member, and a removed one is not there", () => {
+	it("one that is not there, or is removed already, is refused", () => {
 		const made = board()
-		made.issueTemplates.save(BUG, person(ADA, 4))
-		made.issueTemplates.remove("t1", person(BOB, 6))
-		assert.deepStrictEqual(made.issueTemplates.of(), [])
-		refused("NotFound", () => made.issueTemplates.remove("t1", person(BOB, 7)))
+		made.issueTemplates.save(BUG, person(ADA, 4), "k4")
+		made.issueTemplates.remove("t1", person(BOB, 6), "r1")
+		refused("Changed", () => made.issueTemplates.remove("t1", person(BOB, 7), "r2"))
+		refused("NotFound", () => made.issueTemplates.remove("none", person(BOB, 8), "r3"))
 	})
 
 	it("are kept and removed by an agent acting for a member, as by a member", () => {
 		const made = board()
 		const agent = actorOf(ADA, CLAUDE, "mcp", 8)
-		made.issueTemplates.save({ ...BUG, id: "t2" }, agent)
+		made.issueTemplates.save({ ...BUG, id: "t2" }, agent, "k9")
 		assert.strictEqual(made.issueTemplates.of()[0]?.createdBy, CLAUDE)
-		made.issueTemplates.remove("t2", agent)
+		made.issueTemplates.remove("t2", agent, "r9")
 		assert.deepStrictEqual(made.issueTemplates.of(), [])
 	})
 
-	it("are a few: the most a workspace keeps is refused, with why", () => {
+	it("are a few: the live ones are counted, and the most is refused with why", () => {
 		const made = board()
 		for (let index = 0; index < TEMPLATES_A_WORKSPACE; index++) {
-			made.issueTemplates.save({ ...BUG, id: `t${index}` }, person(ADA, 10 + index))
+			made.issueTemplates.save({ ...BUG, id: `t${index}` }, person(ADA, 10 + index), `k${index}`)
 		}
-		refused("TooMany", () => made.issueTemplates.save({ ...BUG, id: "extra" }, person(ADA, 99)))
+		refused("TooMany", () =>
+			made.issueTemplates.save({ ...BUG, id: "extra" }, person(ADA, 99), "kx"),
+		)
+		// one removed makes room, and a removed one is not counted
+		made.issueTemplates.remove("t0", person(ADA, 100), "r0")
+		made.issueTemplates.save({ ...BUG, id: "extra" }, person(ADA, 101), "kx2")
+		assert.strictEqual(made.issueTemplates.of().length, TEMPLATES_A_WORKSPACE)
+		// and no room is left to bring the removed one back, by Restore or by an undo
+		refused("TooMany", () => made.issueTemplates.restore("t0", person(ADA, 102), "re0"))
+		const line = made.history("template", "t0").at(-1)
+		refused("TooMany", () => made.undo(line?.seq ?? 0, person(ADA, 103), "u0"))
 	})
 
 	it("read past a row that can't be read", () => {
 		const sql = memory()
 		const made = board(sql)
-		made.issueTemplates.save(BUG, person(ADA, 4))
-		made.issueTemplates.save({ ...BUG, id: "t2", name: "Second" }, person(ADA, 5))
+		made.issueTemplates.save(BUG, person(ADA, 4), "k4")
+		made.issueTemplates.save({ ...BUG, id: "t2", name: "Second" }, person(ADA, 5), "k5")
 		sql.run("UPDATE issue_templates SET fields = 'not json' WHERE id = 't1'")
 		assert.deepStrictEqual(
 			made.issueTemplates.of().map((template) => template.name),
@@ -102,5 +139,3 @@ describe("issue templates", () => {
 		)
 	})
 })
-
-const BOB_TEMPLATE = (): NewIssueTemplate => ({ id: "t0", name: "Chore" })

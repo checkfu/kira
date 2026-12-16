@@ -1878,16 +1878,16 @@ export class IssueTemplates extends Rpc.make("IssueTemplates", {
 	error: Refused,
 }) {}
 
-/** Keeps an issue template for the workspace. Personal-state rows, no history. Sent again, it changes nothing. */
+/** Keeps an issue template for the workspace: a line of history. Sent again, it changes nothing. */
 export class IssueTemplateSave extends Rpc.make("IssueTemplateSave", {
-	payload: { template: NewIssueTemplate },
+	payload: { template: NewIssueTemplate, key: Key },
 	success: Schema.Void,
 	error: Refused,
 }) {}
 
-/** Removes an issue template: any member's, the list being the workspace's. */
-export class IssueTemplateDelete extends Rpc.make("IssueTemplateDelete", {
-	payload: { id: Id },
+/** Removes an issue template (or brings a removed one back): any member's, a line of history. */
+export class IssueTemplateArchive extends Rpc.make("IssueTemplateArchive", {
+	payload: { id: Id, archived: Schema.Boolean, key: Key },
 	success: Schema.Void,
 	error: Refused,
 }) {}
@@ -3060,7 +3060,7 @@ export const WorkCalls = RpcGroup.make(
 	Views,
 	IssueTemplates,
 	IssueTemplateSave,
-	IssueTemplateDelete,
+	IssueTemplateArchive,
 	ViewSave,
 	ViewRename,
 	ViewDelete,
