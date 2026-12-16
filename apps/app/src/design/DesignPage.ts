@@ -1,5 +1,5 @@
 import { siteOrigin } from "../SiteOrigin.ts"
-import { reworded, Run, RUN_PROPS, sameRuns } from "@kira/board/Runs"
+import { reworded, RUN_PROPS, sameRuns } from "@kira/board/Runs"
 import type { Rich } from "@kira/board/Runs"
 import { keptDrawn, placeKept } from "../Drawn.ts"
 import { aheadAfter } from "./WordsAhead.ts"
@@ -43,7 +43,6 @@ import {
 	framedOnView,
 	onAPhone,
 	openedOn,
-	Framing,
 	comingOf,
 	frameName,
 	wrapperName,
@@ -51,17 +50,9 @@ import {
 	areAbout,
 } from "./DesignPageRead.ts"
 import type { Change } from "./DesignPageRead.ts"
-import { CanvasPoint, DesignPageMessage, TabPoint } from "./DesignPageMessages.ts"
-import { Panels, PanelsAway, panelsAsked } from "./Panels.ts"
-import {
-	fitting,
-	followedNow,
-	Following,
-	isBehind,
-	ledTo,
-	pointsHeard,
-	viewSaid,
-} from "./Follow.ts"
+import { CanvasPoint, DesignPageMessage } from "./DesignPageMessages.ts"
+import { PanelsAway, panelsAsked } from "./Panels.ts"
+import { fitting, followedNow, isBehind, ledTo, pointsHeard, viewSaid } from "./Follow.ts"
 import {
 	saidEnded,
 	WORDS_MOST,
@@ -70,7 +61,7 @@ import {
 	wordsSaid,
 	WordsSaying,
 } from "./CursorChat.ts"
-import type { Kind } from "./DesignPageMessages.ts"
+import type { Kind, TabPoint } from "./DesignPageMessages.ts"
 import { styles } from "./DesignPageStyles.ts"
 import { placeBetween } from "@kira/board/Body"
 import { NOT_A_COLOUR, notAColour } from "@kira/board/ColourText"
@@ -91,20 +82,19 @@ import {
 import { Present, presentKey, stepped } from "./Present.ts"
 import { KEEP_PROPORTIONS, proportional } from "./Ratio.ts"
 import { ALIGN_KEYS, boldToggled, heardOnRow, keysOf, textKeyOf, textStyled } from "./Keys.ts"
-import { CANVAS_OPS, LayerTold } from "@kira/board/Designs"
+import { CANVAS_OPS } from "@kira/board/Designs"
 import type { CanvasOutcome, CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Mount, Subscription } from "effect/ui"
 import { codeOf, CODE_COPIED } from "./CopyAs.ts"
 import type { Code } from "./CopyAs.ts"
 import { keptSize, looseSize } from "./FixedSize.ts"
 import { ExportRef, ExportSection } from "./ExportSection.ts"
+import type { ExportSetting } from "./ExportSettings.ts"
 import {
 	asRead,
 	baseName,
-	ExportSetting,
 	ExportSize,
 	FIRST_EXPORT,
-	Format,
 	formatsFor,
 	namedApart,
 	scaleOf,
@@ -122,27 +112,19 @@ import { Effect, Option, Random, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	AddPage,
-	Bots,
-	Canvas,
-	CanvasVersions,
 	CopyLayerPng,
 	DrawLook,
 	ExportLayers,
 	formatsMade,
-	GetMe,
 	meOf,
 	PasteCanvas,
-	People,
 	peopleOf,
 	prefixShown,
-	Projects,
 	projectsOf,
 	RestoreCanvas,
-	DocGet,
 	EditCanvas,
 	EditNewLayers,
 	RereadCanvas,
-	Thread,
 	failureText,
 	NOTHING_TO_REDO,
 	redoToast,
@@ -151,10 +133,9 @@ import {
 	undoToast,
 } from "../Kira.ts"
 import type { UndoSettled } from "../Kira.ts"
-import { afterStep, cleared, NO_STEPS, redoStep, Steps, stepsAtRest, undoStep } from "./Steps.ts"
+import { afterStep, cleared, NO_STEPS, redoStep, undoStep } from "./Steps.ts"
 import { AgentEdits } from "./AgentEdits.ts"
 import {
-	AtWork,
 	facing,
 	heard,
 	inFrames,
@@ -200,23 +181,17 @@ import {
 import type { Pen, Points } from "./Mode.ts"
 import { closed, openComment, opening, shown, Side, toggled } from "./Side.ts"
 import { FileMenu } from "./FileMenu.ts"
-import {
-	ContextMenu,
-	contextMenuClosed,
-	ContextMenuState,
-} from "../ui/uicontext/components/ContextMenu.ts"
+import { ContextMenu, contextMenuClosed } from "../ui/uicontext/components/ContextMenu.ts"
 import { choices, chosen } from "./LayerChoice.ts"
 import { clips, layoutKind } from "./InspectorLayout.ts"
 import { addFlex, keptPlaces, removeFlex, wrapped } from "./Flex.ts"
 import {
-	Holding,
 	carriedInto,
 	intoFlow,
 	isAbsolute,
 	laysOut,
 	outOfFlow,
 	placeIn,
-	Spot,
 	movedAlong,
 } from "./Flow.ts"
 import type { Slot } from "./Flow.ts"
@@ -226,18 +201,8 @@ import { cameWithout, mayHoldLayers, ReadAs, ReadLayers } from "./ReadLayers.ts"
 import { OpenTab } from "../OpenTab.ts"
 import { after, copiedTo, copiesOf, duplicatesOf, heldIn } from "./Copies.ts"
 import { lockedOn } from "./Unlock.ts"
-import {
-	Began,
-	boxAround,
-	draggedSize,
-	pullsOf,
-	resized,
-	Sized,
-	sizedBy,
-	resizedBy,
-	sizeSaid,
-} from "./Resize.ts"
-import type { Found } from "./Resize.ts"
+import { boxAround, draggedSize, pullsOf, resized, sizedBy, resizedBy, sizeSaid } from "./Resize.ts"
+import type { Found, Began, Sized } from "./Resize.ts"
 import { canTake, beside, inView, nextFrame, others, within, sweptWith } from "./Walk.ts"
 import { KeepDeepPick, readDeepPick } from "./Reach.ts"
 import {
@@ -254,13 +219,14 @@ import {
 import { BringFonts, FontsFrom } from "../kira/DesignFonts.ts"
 import { BringPictures } from "../kira/DesignPictures.ts"
 import type { GivenFile } from "../kira/Messages.ts"
-import { FileTitle, NAME_SHOWN, Naming, NameStep, stepNaming } from "./FileTitle.ts"
+import { FileTitle, NAME_SHOWN, NameStep, stepNaming } from "./FileTitle.ts"
 import { allFolded, foldToggled, KeepFolds, openedTo, readFolds } from "./Folds.ts"
-import { boardBox, KeepPlace, Places, ReadPlaces, stillOnPage } from "./ViewKept.ts"
+import type { Places } from "./ViewKept.ts"
+import { boardBox, KeepPlace, ReadPlaces, stillOnPage } from "./ViewKept.ts"
 import { ComponentList } from "./ComponentList.ts"
 import { PageList } from "./PageList.ts"
 import { pageAsked, pageBeside, pageCopied, pageEntries, pageMoved, pageOfMenu } from "./Pages.ts"
-import { layerOfMenuRow, SIDE_TABS, SidePanel } from "./SidePanel.ts"
+import { layerOfMenuRow, SidePanel } from "./SidePanel.ts"
 import { Theme, ThemeSearchRef, ThemeWordsRef } from "./Theme.ts"
 import {
 	textStylesPasted,
@@ -283,13 +249,12 @@ import { chrome } from "../ui/uicontext/components/whiteboard/chrome.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Kbd } from "../ui/uicontext/components/Kbd.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
-import { Camera, fitBounds, stepZoom, zoomAt } from "../ui/uicontext/components/canvas/Camera.ts"
+import { fitBounds, stepZoom, zoomAt } from "../ui/uicontext/components/canvas/Camera.ts"
 import { ZoomControl } from "../ui/uicontext/components/canvas/Zoom.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { NoSuchPage } from "../NoSuchPage.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { unread } from "./FileUnread.ts"
-import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { fontChanges, fontKindOf, fontsOf, fontStack } from "./Fonts.ts"
@@ -321,7 +286,8 @@ import { copiedHere, instead, onTop } from "./PasteOn.ts"
 import type { PasteWay } from "./PasteOn.ts"
 import { FAR_NUDGE, KeepFarNudge, NudgeSettings, readFarNudge } from "./Nudge.ts"
 import { guidedFrame, GuideOverlay } from "./GuideOverlay.ts"
-import { halved, kept, KeepPixels, PixelChoice, PixelGrid, readPixelsOff } from "./Pixels.ts"
+import type { PixelChoice } from "./Pixels.ts"
+import { halved, kept, KeepPixels, PixelGrid, readPixelsOff } from "./Pixels.ts"
 import { askedBy, KeepNumberZoom, lookedOn, readNumberZoom } from "./NumberZoom.ts"
 import { lookSwapped, refitted, standing, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { pulled, reachOf, squared, turnedPoint } from "./PathHandles.ts"
@@ -332,15 +298,13 @@ import { GradientHandles } from "./GradientHandles.ts"
 import { constrained, constraintOf, shifted } from "./Constraints.ts"
 import { spacedTo, zonesOf } from "./Spacing.ts"
 import { SpacingHandles } from "./SpacingHandles.ts"
-import { BORDER_SIDES } from "./InspectorBorder.ts"
 import { oriented } from "./Orient.ts"
 import { coloredBy, PickScreenColor } from "./ScreenColor.ts"
 import { along, framed, TURN_REACH, turned, turnOf } from "./Turn.ts"
 import { arranged, loneFrame, CanvasRef, FIRST_VIEW, Stage } from "./Stage.ts"
-import { Box, GuideLine, Lie } from "./StageTypes.ts"
+import type { Box, Layer } from "./StageTypes.ts"
 import { pinched, scrolled } from "./StageReads.ts"
 import { sidesOf, withUnit } from "./Units.ts"
-import type { Layer } from "./StageTypes.ts"
 import {
 	allBeside,
 	byPlace,
@@ -363,6 +327,7 @@ import {
 	widened,
 	stays,
 } from "./Layers.ts"
+import { DesignPageSpec, NOT_DRAGGED } from "./DesignPageSpec.ts"
 
 /**
  * A sheet over the canvas ended (the pen's, a path's points): the caret it had goes back to the
@@ -522,14 +487,6 @@ const typingPaused = (layer: string, words: string, runs?: Rich["runs"]) =>
 const FONTS_COMING = "fonts:coming"
 const FONTS_WAIT = 60_000
 
-const NOT_DRAGGED = {
-	resizing: null,
-	tint: null,
-	recolor: null,
-	written: null,
-	coming: [],
-} as const
-
 /**
  * How long an add's answer waits for the canvas to be read again with what it added: until then
  * the layers it added are on their way, and the next add counts them and goes into them.
@@ -609,280 +566,7 @@ const penTo = (pen: Pen, at: { readonly x: number; readonly y: number }, shift: 
 	return { x: last.x + by.x, y: last.y + by.y }
 }
 
-const DesignPageMade = Html.component({
-	name: "DesignPage",
-	reads: { locale: localeSource },
-	props: Schema.Struct({
-		id: Schema.String,
-		/** a link's page and layer: shown and picked as the file opens */
-		page: Schema.optional(Schema.NullOr(Schema.String)),
-		layer: Schema.optional(Schema.NullOr(Schema.String)),
-	}),
-	model: Schema.Struct({
-		/** the page shown; null until one is picked: the first */
-		page: Schema.NullOr(Schema.String),
-		selected: Schema.NullOr(Schema.String),
-		/** the other layers picked with shift, while `with` is the one selected */
-		also: Schema.Struct({
-			with: Schema.NullOr(Schema.String),
-			layers: Schema.Array(Schema.String),
-		}),
-		/** what the canvas is being used for: typing, the pen, a drawing's points, presenting */
-		mode: Mode,
-		/** the color property of the selected layer whose picker is open */
-		picking: Schema.NullOr(Schema.String),
-		/** the inspector's fields over a box's sides shown as a field for each side, by label */
-		eachSide: Schema.optional(Schema.Array(Schema.String)),
-		/** the side a layer's border is being changed on; every other layer is at all of them */
-		borderSide: Schema.optional(
-			Schema.Struct({ layer: Schema.String, side: Schema.Literals(BORDER_SIDES) }),
-		),
-		/** whether the side's list of versions is open */
-		versionsOpen: Schema.optional(Schema.Boolean),
-		// the words typed to find a layer by its name
-		find: Schema.optional(Schema.String),
-		/** what is shown beside the canvas: the pages and layers, until the theme is asked for */
-		sideTab: Schema.optional(Schema.Literals(SIDE_TABS)),
-		/** the names given to tokens and text styles here, which the canvas may not have answered with yet */
-		given: Schema.optional(Schema.Array(Schema.String)),
-		/** what is looked for in the theme */
-		themeQuery: Schema.optional(Schema.String),
-		/** the token whose description is being written, though it has none yet */
-		describing: Schema.optional(Schema.NullOr(Schema.String)),
-		/** the row ↑ or ↓ last went to in the layers list: focus is on it */
-		stepped: Schema.optional(Schema.NullOr(Schema.String)),
-		/**
-		 * A color being dragged in the picker: shown on the canvas without being kept, for as
-		 * long as the layer still holds `was`. The release keeps it as one change.
-		 */
-		tint: Schema.NullOr(
-			Schema.Struct({
-				layer: Schema.String,
-				props: Schema.Array(Schema.String),
-				value: Schema.String,
-				was: Schema.String,
-			}),
-		),
-		/** a color of the selection being changed to another: shown everywhere it is used until kept */
-		recolor: Schema.optional(
-			Schema.NullOr(Schema.Struct({ from: Schema.String, to: Schema.String })),
-		),
-		/** where the selected layer is drawn on the stage, as the stage measured it */
-		box: Schema.NullOr(Box),
-		/** how it lies in that box: its own size before any turn, and its turn in all */
-		lie: Schema.NullOr(Lie),
-		/** what the selected layer is drawn with, for the properties the inspector shows */
-		computed: Schema.Record(Schema.String, Schema.String),
-		/** where the layers picked beside the selected one are drawn, in the stage's pixels */
-		alsoBoxes: Schema.Array(Schema.Struct({ layer: Schema.String, box: Box })),
-		/** where each layer picked is in the frame that holds it, for it to leave the flow or join it */
-		spots: Schema.Array(Spot),
-		/** where what the selected frame holds is in it, for it to start or stop laying it out */
-		within: Schema.optional(Schema.NullOr(Holding)),
-		/** where the page's only frame is drawn while nothing is picked: what saving the page is sized by */
-		loneBox: Schema.optional(Schema.NullOr(Box)),
-		/** where the frame whose layout guides are shown is drawn */
-		guidedBox: Schema.optional(Schema.NullOr(Box)),
-		/** the layout guides are hidden: not drawn, and not met by what is carried */
-		guidesHidden: Schema.optional(Schema.Boolean),
-		/** whether the rulers are drawn along the stage's top and left edges */
-		rulers: Schema.optional(Schema.Boolean),
-		/** the guide being dragged: where it stood (none for a new one), and where it is now (none over a ruler) */
-		guiding: Schema.optional(
-			Schema.NullOr(
-				Schema.Struct({
-					axis: Schema.Literals(["x", "y"]),
-					was: Schema.NullOr(Schema.Finite),
-					at: Schema.NullOr(Schema.Finite),
-				}),
-			),
-		),
-		/**
-		 * What is being sized by a handle, or was last: how each layer was when it began, and what
-		 * each is drawn with without being kept, for as long as it still holds what it held then.
-		 */
-		resizing: Schema.optional(
-			Schema.NullOr(Schema.Struct({ began: Schema.Array(Began), sized: Schema.Array(Sized) })),
-		),
-		/**
-		 * A text's words typed on the canvas and kept, closed or paused on: drawn without waiting for
-		 * the board, for as long as the layer still holds `was`.
-		 */
-		written: Schema.optional(
-			Schema.NullOr(
-				Schema.Struct({
-					layer: Schema.String,
-					content: Schema.String,
-					runs: Schema.optional(Schema.Array(Run)),
-					was: Schema.String,
-					wasRuns: Schema.optional(Schema.Array(Run)),
-				}),
-			),
-		),
-		camera: Camera,
-		/** where this person last looked on each page, as this browser kept it: unset until it has been read */
-		places: Schema.optional(Places),
-		/** the camera the page was brought in to, or where it was put back: not a place of its person's */
-		fitted: Schema.optional(Camera),
-		/** who has this design open, this person among them */
-		here: Schema.Array(Schema.String),
-		/** what is beside the canvas: the inspector, or the comments and the one open */
-		side: Side,
-		/** where the layers with open comments were last measured on the stage */
-		pins: Schema.Array(Schema.Struct({ layer: Schema.String, x: Schema.Finite, y: Schema.Finite })),
-		/** a layer's styles, copied to be put on others */
-		copiedStyles: Schema.NullOr(Schema.Record(Schema.String, Schema.String)),
-		/** the words being typed in the inspector for a text, kept until they are written */
-		typing: Schema.optional(
-			Schema.NullOr(Schema.Struct({ layer: Schema.String, words: Schema.String })),
-		),
-		/** the layer whose row is open to rename it */
-		renaming: Schema.NullOr(Schema.String),
-		/** the frames folded in the list of layers; none when left out */
-		folded: Schema.optional(Schema.Array(Schema.String)),
-		/** the page whose name is being typed over in the list of pages */
-		renamingPage: Schema.optional(Schema.NullOr(Schema.String)),
-		/** the design's name in the header: shown, or being typed in its place */
-		naming: Schema.optional(Naming),
-		/** whether the view still owes what is drawn a framing */
-		framing: Framing,
-		/** how large the stage is and where everything drawn is, as the stage measured it */
-		view: Schema.NullOr(
-			Schema.Struct({
-				width: Schema.Finite,
-				height: Schema.Finite,
-				all: Schema.NullOr(Box),
-				/** the page's first frame: what a phone opens on */
-				first: Schema.optional(Schema.NullOr(Box)),
-			}),
-		),
-		/** where a layer being dragged would go, as the stage marked it */
-		drop: Schema.NullOr(Box),
-		/** where each of the others' tabs points on this design */
-		points: Schema.Array(TabPoint),
-		/** where this page last said it points on the canvas, to say it again with a gesture */
-		aim: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
-		/** the frame the pointer is over on the canvas, where a layer added by its tool goes */
-		over: Schema.optional(Schema.NullOr(Schema.String)),
-		/** how many layers this page has made in a frame of their own, to name each anew */
-		made: Schema.optional(Schema.Finite),
-		/**
-		 * The random part of every id this page makes, so no other page makes the same: see
-		 * `PickMint`. Until it is picked, and in a page an older build saved, the canvas's seq
-		 * stands in for it.
-		 */
-		mint: Schema.optional(Schema.String),
-		/**
-		 * The layers this page asked the board to add whose answer it has not heard: the next add
-		 * goes by them as by the canvas read, so a frame added and a text added at once go
-		 * together. Each leaves with its add's answer, heard once the canvas is read again; all
-		 * leave on a refusal, an undo or a redo, a version brought back, and a reload.
-		 */
-		coming: Schema.optional(Schema.Array(LayerTold)),
-		/** what this page is dragging on the canvas, and what the others are told of it */
-		drag: Drag,
-		/** the layer pointed at, on the canvas or in the list */
-		hovered: Schema.optional(Schema.NullOr(Schema.String)),
-		/** the frame a key went to, to be brought into view once it is measured where it is drawn */
-		seeking: Schema.optional(Schema.NullOr(Schema.String)),
-		/** the layers listed to pick one from, and the list's own state: see LayerChoice.ts */
-		choice: Schema.optional(
-			Schema.Struct({ menu: ContextMenuState, under: Schema.Array(Schema.String) }),
-		),
-		/** whether a press picks the deepest layer, always: see Reach.ts */
-		deep: Schema.optional(Schema.Boolean),
-		/** the bots at work here now: see AtWork.ts */
-		atWork: Schema.optional(Schema.Array(AtWork)),
-		/** whether they are shown without motion, as this person chose */
-		calm: Schema.optional(Schema.Boolean),
-		/** the comments' pins are put out of the way, as this person asked: shown when left out */
-		pinsHidden: Schema.optional(Schema.Boolean),
-		/** the others' pointers are put out of the way, as this person asked: shown when left out */
-		pointersHidden: Schema.optional(Schema.Boolean),
-		/** what stands around the canvas: all of it when left out */
-		panels: Schema.optional(Panels),
-		/** whom this page follows, and where they led it: see Follow.ts */
-		following: Schema.optional(Schema.NullOr(Following)),
-		/** a digit alone zooms and does not set opacity, as this person chose */
-		digits: Schema.optional(Schema.Boolean),
-		/** how far an arrow with shift goes, once read, and whether that is being set */
-		farNudge: Schema.optional(Schema.Finite),
-		nudging: Schema.optional(Schema.Boolean),
-		/** of the pixel grid and snapping to pixels, those this person turned off */
-		pixelsOff: Schema.optional(Schema.Array(PixelChoice)),
-		/** the size a click with the frame tool makes: the one last picked in this browser */
-		preset: Schema.optional(Schema.String),
-		/** how each layer is saved, for those changed from the first: kept while the page is open */
-		exports: Schema.optional(Schema.Record(Schema.String, Schema.Array(ExportSetting))),
-		/** the formats this browser writes beside those all do; none until it has said */
-		formats: Schema.optional(Schema.Array(Format)),
-		/** the box being drawn on the empty canvas to pick frames, in the stage's pixels */
-		marquee: Schema.NullOr(Box),
-		/** where the layer being carried snapped, in the stage's pixels */
-		guides: Schema.Array(GuideLine),
-		/** the distances shown while alt is held over a layer, in the stage's pixels */
-		measures: Schema.Array(Schema.Struct({ ...GuideLine.fields, label: Schema.String })),
-		error: Schema.NullOr(Schema.String),
-		/** how many typed colors were turned away: the color fields are made anew by each */
-		refusals: Schema.optional(Schema.Finite),
-		/**
-		 * How a stacking frame places its layers, said on the canvas: being said until the next
-		 * press, or said already on this visit. Absent until it is first said. A layer added says
-		 * it once a visit; one carried that stays where it was says it every time
-		 */
-		stacking: Schema.optional(Schema.Literals(["saying", "said"])),
-		/** the lines ⌘Z and ⌘⇧Z go by on this visit: see Steps.ts */
-		steps: Steps,
-		/**
-		 * The last step that said nothing on the screen, for a screen reader: the canvas showed it,
-		 * which someone not looking at the canvas does not see. Its count makes each one new.
-		 */
-		said: Schema.Struct({ words: Schema.String, count: Schema.Int }),
-		/**
-		 * What was typed while a text just added waited for the board to make it: no key acts on
-		 * the canvas meanwhile, and the text takes the words itself as it opens. See WordsAhead.ts.
-		 */
-		held: Schema.String,
-		/** how many clicks and double clicks for a text came to none: the stage gives the keys back */
-		refused: Schema.optional(Schema.Int),
-	}),
-	message: DesignPageMessage,
-	// Back, forward and a reload start no call again and hold no pointer: nothing is dragged,
-	// no undo is on its way, and who is here is heard afresh
-	restore: (model) => ({
-		...model,
-		...NOT_DRAGGED,
-		// a text typed in opens again with the board's words, and owes none kept
-		mode:
-			model.mode._tag === "Typing"
-				? Mode.Typing({ layer: model.mode.layer })
-				: saidEnded(model.mode),
-		following: null,
-		// the name is shown, not a field without the caret
-		naming: NAME_SHOWN,
-		drag: Drag.None(),
-		marquee: null,
-		hovered: null,
-		choice: undefined,
-		seeking: null,
-		guides: [],
-		measures: [],
-		here: [],
-		points: [],
-		aim: null,
-		steps: stepsAtRest(model.steps),
-	}),
-	queries: {
-		file: { query: DocGet, args: ({ props }) => ({ id: props.id }) },
-		projects: { query: Projects, args: () => ({}) },
-		canvas: { query: Canvas, args: ({ props }) => ({ id: props.id }) },
-		versions: { query: CanvasVersions, args: ({ props }) => ({ id: props.id }) },
-		me: { query: GetMe, args: () => ({}) },
-		people: { query: People, args: () => ({}) },
-		bots: { query: Bots, args: () => ({}) },
-		thread: { query: Thread, args: ({ props }) => ({ homeType: "doc" as const, home: props.id }) },
-	},
-}).make({
+const DesignPageMade = DesignPageSpec.make({
 	// this page is on the design for as long as it shows it, and hears who else is
 	subscriptions: ($) => [
 		// the tools by their letters, as the page's keys: a field typed in keeps them
