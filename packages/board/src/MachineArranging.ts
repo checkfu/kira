@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema"
-import { MachineTool } from "./MachineWords.ts"
+import * as Effect from "effect/Effect"
+import { MachineTool, NamedTool } from "./MachineWords.ts"
 
 /**
  * How a machine is set up: the folder each project's sessions start in, and the model each coding
@@ -24,6 +25,17 @@ export const ModelName = Schema.String.check(
 	Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,99}$/u),
 )
 
+/**
+ * The command line that starts a tool of its owner's own, run by the shell in the session's worktree:
+ * one line, no control characters. The session's first words are in its environment as KIRA_PROMPT.
+ */
+export const CommandLine = Schema.String.check(
+	Schema.isMinLength(1),
+	Schema.isMaxLength(500),
+	Schema.isPattern(/^[^\p{Cc}\s][^\p{Cc}]*$/u),
+)
+export type CommandLine = typeof CommandLine.Type
+
 /** Why a folder can't be used: it is not there (or is no folder), or it is in no git repository. */
 export const FolderFault = Schema.Literals(["missing", "no_repository"])
 export type FolderFault = typeof FolderFault.Type
@@ -44,6 +56,8 @@ export const ArrangedTool = Schema.Struct({
 	model: Schema.NullOr(Schema.String),
 	/** the model the connector was started with, used while none is set; null leaves it to the tool */
 	usual: Schema.NullOr(Schema.String),
+	/** for "other": the command line its owner set; null for none, and for every other tool. Null from a connector from before it. */
+	command: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type ArrangedTool = typeof ArrangedTool.Type
 
@@ -66,7 +80,8 @@ export const ArrangeChange = Schema.Union([
 		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
 		path: Schema.NullOr(FolderPath),
 	}),
-	Schema.TaggedStruct("Model", { tool: MachineTool, model: Schema.NullOr(ModelName) }),
+	Schema.TaggedStruct("Model", { tool: NamedTool, model: Schema.NullOr(ModelName) }),
+	Schema.TaggedStruct("Command", { command: Schema.NullOr(CommandLine) }),
 ])
 export type ArrangeChange = typeof ArrangeChange.Type
 

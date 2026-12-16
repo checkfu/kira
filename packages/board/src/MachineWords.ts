@@ -10,8 +10,15 @@ import * as Schema from "effect/Schema"
  * the board.
  */
 
-/** The coding tools a machine runs, on its person's own sign-in there. */
-export const MachineTool = Schema.Literals(["claude-code", "codex"])
+/** The coding tools Kira knows by name: each takes a model, and is told how to go on. */
+export const NamedTool = Schema.Literals(["claude-code", "codex"])
+export type NamedTool = typeof NamedTool.Type
+
+/**
+ * The coding tools a machine runs, on its person's own sign-in there: the named ones, and "other",
+ * the one command line its owner set for any tool of their own.
+ */
+export const MachineTool = Schema.Literals([...NamedTool.literals, "other"])
 export type MachineTool = typeof MachineTool.Type
 
 /**

@@ -6,7 +6,7 @@ import type {
 	ArrangedTool,
 	Arrangement,
 	FolderFault,
-	MachineTool,
+	NamedTool,
 } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
@@ -16,6 +16,7 @@ import { homedir } from "node:os"
 import { PATH_DELIMITER, paths } from "./Paths.ts"
 import { dropFolder, folderOf, keepFolder, keptFolders } from "./Folders.ts"
 import type { FoldersError } from "./Folders.ts"
+import { keepCommand, keptCommand, readCommand } from "./Command.ts"
 import { keepModel, keptModels, readModels } from "./Models.ts"
 import { makeGit } from "./Machine.ts"
 import type { Git } from "./Places.ts"
@@ -34,7 +35,7 @@ const { join, resolve } = paths
  */
 
 /** Each tool's program, looked for to say whether it is on this machine. */
-const PROGRAMS: ReadonlyArray<readonly [MachineTool, string]> = [
+const PROGRAMS: ReadonlyArray<readonly [NamedTool, string]> = [
 	["claude-code", "claude"],
 	["codex", "codex"],
 ]
@@ -47,7 +48,7 @@ export interface ArrangingOptions {
 	/** the folder every other session starts in */
 	readonly start: string
 	/** the models this connector was started with */
-	readonly usual: Partial<Record<MachineTool, string>>
+	readonly usual: Partial<Record<NamedTool, string>>
 	/** where programs are looked for; this program's own PATH when left out */
 	readonly path?: string
 	readonly run?: Git
@@ -105,6 +106,7 @@ export const makeArranging = (options: ArrangingOptions) =>
 		const read: Effect.Effect<Arrangement, FoldersError> = Effect.gen(function* () {
 			const kept = yield* here(keptFolders)
 			const models = yield* here(keptModels)
+			const command = yield* here(keptCommand)
 			const folders = yield* Effect.forEach(
 				Object.entries(kept),
 				([id, { title, path }]) =>
@@ -124,13 +126,22 @@ export const makeArranging = (options: ArrangingOptions) =>
 					installed,
 					model: models[tool] ?? null,
 					usual: options.usual[tool] ?? null,
+					command: null,
 				})),
 			)
+			// the tool of its owner's own: there where they have set its command line
+			const other: ArrangedTool = {
+				tool: "other",
+				installed: command !== null,
+				model: null,
+				usual: null,
+				command,
+			}
 			return {
 				start: options.start,
 				folders,
 				offered: [...offered].slice(0, OFFERED_MOST),
-				tools,
+				tools: [...tools, other],
 			}
 		})
 
@@ -139,6 +150,10 @@ export const makeArranging = (options: ArrangingOptions) =>
 			Effect.gen(function* () {
 				if (wanted._tag === "Model") {
 					yield* here(keepModel(wanted.tool, wanted.model))
+					return null
+				}
+				if (wanted._tag === "Command") {
+					yield* here(keepCommand(wanted.command))
 					return null
 				}
 				if (wanted.path === null) {
@@ -168,8 +183,10 @@ export const makeArranging = (options: ArrangingOptions) =>
 			/** The folder kept for a project. Read each time, so one set while this runs is used. */
 			folderOf: (project: string) => here(folderOf(project)),
 			/** The model a tool starts on: the one set, else the one this connector was started with. */
-			modelOf: (tool: MachineTool) =>
+			modelOf: (tool: NamedTool) =>
 				Effect.map(here(readModels), (models) => models[tool] ?? options.usual[tool]),
+			/** The command line its owner set for the tool of their own; none until they do. Read each time. */
+			commandOf: here(readCommand),
 		}
 	})
 export type Arranging = Effect.Success<ReturnType<typeof makeArranging>>

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { vi } from "vitest"
 import { makeArranging } from "../src/Arranging.ts"
+import { commandPath } from "../src/Command.ts"
 import { foldersPath } from "../src/Folders.ts"
 import { modelsPath } from "../src/Models.ts"
 import { saying, setUpWith } from "./fakeBridge.ts"
@@ -92,8 +93,9 @@ describe("A machine's setup", () => {
 		Effect.gen(function* () {
 			const { arranging } = yield* setUp({ codex: "small" })
 			assert.deepStrictEqual(stands(yield* arranging.arrange(null, null)).tools, [
-				{ tool: "claude-code", installed: false, model: null, usual: null },
-				{ tool: "codex", installed: true, model: null, usual: "small" },
+				{ tool: "claude-code", installed: false, model: null, usual: null, command: null },
+				{ tool: "codex", installed: true, model: null, usual: "small", command: null },
+				{ tool: "other", installed: false, model: null, usual: null, command: null },
 			])
 			assert.strictEqual(yield* arranging.modelOf("codex"), "small")
 			yield* arranging.arrange({ _tag: "Model", tool: "codex", model: "large" }, null)
@@ -157,6 +159,90 @@ describe("A machine's setup", () => {
 				assert.deepStrictEqual(
 					[run?.argv, run?.cwd],
 					[["codex", "--no-daemon", "--model", "large"], join(work, "web")],
+				)
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.effect(
+		"keeps the command line of a tool of its owner's own in a file of its own, and offers the tool once it is set",
+		() =>
+			Effect.gen(function* () {
+				const { arranging } = yield* setUp()
+				const before = stands(yield* arranging.arrange(null, null)).tools.find(
+					({ tool }) => tool === "other",
+				)
+				assert.deepStrictEqual(before, {
+					tool: "other",
+					installed: false,
+					model: null,
+					usual: null,
+					command: null,
+				})
+				assert.isNull(yield* arranging.commandOf)
+				const set = yield* arranging.arrange(
+					{ _tag: "Command", command: 'aider --message "$KIRA_PROMPT"' },
+					null,
+				)
+				assert.strictEqual(stands(set).tools.find(({ tool }) => tool === "other")?.installed, true)
+				assert.strictEqual(yield* arranging.commandOf, 'aider --message "$KIRA_PROMPT"')
+				yield* arranging.arrange({ _tag: "Command", command: null }, null)
+				assert.isNull(yield* arranging.commandOf)
+			}).pipe(Effect.provide(NodeServices.layer)),
+	)
+
+	it.effect(
+		"never writes over a command file it can't read, nor runs a line with a control character in it",
+		() =>
+			Effect.gen(function* () {
+				const { arranging, root } = yield* setUp()
+				mkdirSync(join(root, "config"))
+				writeFileSync(commandPath(), "{ half")
+				assert.deepStrictEqual(
+					yield* arranging.arrange({ _tag: "Command", command: "tool" }, null),
+					{ _tag: "Refused", why: "not_kept" },
+				)
+				assert.strictEqual(readFileSync(commandPath(), "utf8"), "{ half")
+				writeFileSync(commandPath(), JSON.stringify({ command: "run\u0007it" }))
+				assert.isNull(yield* arranging.commandOf)
+			}).pipe(Effect.provide(NodeServices.layer)),
+	)
+
+	it.live(
+		"starts a session of the tool of its owner's own with their command line, the first words in its environment",
+		() =>
+			Effect.gen(function* () {
+				const { arranging, work } = yield* setUp()
+				const { bridge, runs, sessions } = yield* setUpWith({ arranging })
+				yield* arranging.arrange(
+					{ _tag: "Folder", project: "p1", path: join(work, "web") },
+					"Launch",
+				)
+				sessions.push({
+					id: "s3",
+					title: "Try",
+					harness: "other",
+					terminal: null,
+					state: null,
+					project: { id: "p1", title: "Launch" },
+					prompt: "fix the list",
+				})
+				// its owner has not set a command line: nothing is started for it
+				yield* bridge.reconcile
+				const before = runs.length
+				yield* arranging.arrange(
+					{ _tag: "Command", command: 'aider --message "$KIRA_PROMPT"' },
+					null,
+				)
+				yield* bridge.reconcile
+				assert.strictEqual(runs.length, before + 1)
+				const run = runs.at(-1)
+				assert.deepStrictEqual(
+					[run?.argv, run?.env, run?.cwd],
+					[
+						["sh", "-c", 'aider --message "$KIRA_PROMPT"'],
+						{ KIRA_PROMPT: "fix the list" },
+						join(work, "web"),
+					],
 				)
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
