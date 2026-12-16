@@ -126,7 +126,7 @@ describe("a call from the agent service", () => {
 				const other = body("sesn_a_bots_chat")
 				const answered = yield* send(other, signedHeaders(other, "d1", START + 1000))
 				assert.strictEqual(answered.status, 202)
-				assert.deepStrictEqual(heard, [START + 1000])
+				assert.deepStrictEqual(heard, [START])
 				// not for a call that fails its signature, nor for one it has taken before, nor for an event it does not read
 				const forged = body("sesn_a_bots_chat")
 				yield* send(forged, {
@@ -136,7 +136,7 @@ describe("a call from the agent service", () => {
 				yield* send(other, signedHeaders(other, "d1", START + 1000))
 				const unread = body("sesn_a_bots_chat", "session.created")
 				yield* send(unread, signedHeaders(unread, "d3", START + 1000))
-				assert.deepStrictEqual(heard, [START + 1000])
+				assert.deepStrictEqual(heard, [START])
 			}),
 	)
 
