@@ -48,14 +48,7 @@ import { nameIn, namesFrom, columnsFor, docsNamed } from "./AutomationNames.ts"
 import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
 import { chatLifeOf } from "@kira/board/HostedBots"
 import type { BotChat } from "@kira/board/HostedBots"
-import {
-	an,
-	Backlog,
-	HOOK_OVERLAP,
-	startsNothing,
-	STOPS_AFTER,
-	upTo,
-} from "@kira/board/Automations"
+import { Backlog, HOOK_OVERLAP, startsNothing, STOPS_AFTER, upTo } from "@kira/board/Automations"
 import { atOnceOf, queueMostOf } from "@kira/board/AutomationPace"
 import { needsHostAt } from "@kira/board/AutomationLocal"
 import { Clock, Effect, Option, Schema, Stream } from "effect"
@@ -83,11 +76,11 @@ import { Builder, focusAfter, StepCard, stepDrag } from "./AutomationBuilder.ts"
 import { onlyMovesCaret } from "./AutomationPillField.ts"
 import { queuePeople } from "./AutomationQueuePart.ts"
 import type { Draft } from "./AutomationForm.ts"
-import { formOf } from "./AutomationForm.ts"
 import {
 	Building,
 	definitionOf,
 	edited,
+	formOf,
 	stepAfter,
 	Form,
 	FormEdit,
@@ -157,7 +150,6 @@ import {
 	isAddressed,
 	money,
 	newerSaved,
-	stepWords,
 	takingOf,
 	takingOverMeans,
 	triggerWords,

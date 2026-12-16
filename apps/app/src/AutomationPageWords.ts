@@ -2,7 +2,6 @@ import { actWords } from "@kira/board/ActCatalog"
 import type {
 	Automation,
 	Cause,
-	Definition,
 	EventCondition,
 	EventWhen,
 	Step,
@@ -19,7 +18,6 @@ import { waitWords } from "./AutomationWait.ts"
 import { waitedWords, WAITING_EVENT } from "./AutomationWaited.ts"
 import { dateCauseWords, dateWords } from "./AutomationDateForm.ts"
 import { queueWords } from "./AutomationQueueForm.ts"
-import type { Draft } from "./AutomationForm.ts"
 import { cronWords, listed } from "./ScheduleWords.ts"
 
 // What an automation page says of its trigger, causes, steps and drafts: pure words, the page only
