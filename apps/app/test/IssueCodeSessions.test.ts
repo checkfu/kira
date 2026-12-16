@@ -16,6 +16,8 @@ import { BEA, StageMessage, world } from "./world.ts"
 // An issue's coding sessions, on a real board in memory: the ones that work on
 // it, a way to start one where the agents' host is set up, and that start.
 
+const MAC = "machine_0123456789abcdef0123456789abcdef"
+
 const door = GetDoor.toLayer(Effect.succeed(() => Effect.succeed({ url: null })))
 
 const OnIssue = Html.component({
@@ -62,8 +64,11 @@ const FromIssue = Html.component({
 		}),
 })
 
-const withIssue = (models: ReadonlyArray<string>, sessions = 0) =>
+const withIssue = (models: ReadonlyArray<string>, sessions = 0, machine = false) =>
 	world((board) => {
+		if (machine) {
+			board.machines.connect({ id: MAC, name: "Mac" }, person(BEA, 1))
+		}
 		board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "p1")
 		board.issues.file(
 			{ id: "i1", title: "Login fails", project: "p1", status: "todo" },
@@ -105,6 +110,13 @@ describe("an issue's coding sessions", () => {
 			const page = yield* HtmlPlay.make(OnIssue, {})
 			yield* page.expect(HtmlLocator.role("link", { name: "Start a coding session" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([withIssue([]).layer, door]), Effect.runPromise)
+	})
+
+	it("offers a start where there is no host but the person has a machine of their own", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(OnIssue, {})
+			yield* page.expect(HtmlLocator.role("link", { name: "Start a coding session" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide([withIssue([], 0, true).layer, door]), Effect.runPromise)
 	})
 
 	it("starts one from the issue: in its project, on the host, and the issue moves on", async () => {

@@ -566,7 +566,7 @@ const answered = Command.match({
 })
 
 /** Your own machines, and which are reachable now. Only they run your sessions. */
-const mineOf = (queries: {
+export const mineOf = (queries: {
 	readonly me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>
 	readonly machines: AsyncResult.AsyncResult<
 		ReadonlyArray<Mine & { readonly owner: string }>,
