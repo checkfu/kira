@@ -136,7 +136,7 @@ type PageUpdate = Parameters<Extract<UpdateOption, (...args: Array<never>) => ob
  * What a message's handler works with, read from the update context: the canvas and the layers as
  * the page holds them, who is told what the pointer does, and the steps most messages are made of.
  */
-export const scopeOf = ($: PageUpdate, message: typeof DesignPageMessage.Type) => {
+export const scopeOf = ($: PageUpdate) => {
 	const canvas = readCanvas($.queries)
 	// what names the next layer this page makes: its random part, and one more than it has made
 	const made = ($.model.made ?? 0) + 1
