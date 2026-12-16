@@ -1,3 +1,5 @@
+import { inboxAsksSql } from "./InboxRules.ts"
+
 /**
  * The workspace's tables. Each entry runs once, in order (see `migrate`).
  * Never edit one that has shipped: add another.
@@ -2821,4 +2823,14 @@ UPDATE projects SET code = 1 WHERE repo IS NOT NULL AND id NOT IN
 	`ALTER TABLE connections ADD COLUMN kind TEXT NOT NULL DEFAULT 'mcp';`,
 	`ALTER TABLE connections ADD COLUMN catalog_id TEXT;`,
 	`ALTER TABLE connections ADD COLUMN credential_id TEXT;`,
+	// The one list reads only what waits on the person (InboxRules.ts): a notice they opened and
+	// set aside under the old lists — read, never Done — stays out of the way, unless it is a
+	// question, which stands until it is answered. Unread ones stay as they are.
+	`
+UPDATE notices SET state = 'done'
+WHERE state = 'read' AND NOT EXISTS (
+	SELECT 1 FROM notice_causes AS ask_c
+	WHERE ask_c.notice = notices.id AND ask_c.live = 1 AND ${inboxAsksSql("notices", "ask_c")}
+);
+`,
 ]

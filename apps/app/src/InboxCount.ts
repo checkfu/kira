@@ -39,32 +39,31 @@ import type { InboxItem } from "./ui/uicontext/components/Inbox.core.ts"
 import type { Actor } from "./Issue.ts"
 import type { MeResult } from "./kira/Selectors.ts"
 
+// One mark, two places: the rail button's corner (absolute) and the drawer link's side (inline).
+// The number reads on the accent in both themes; past nine, "9+" — the round has room for no more.
+const COUNTED = 9
+
 const styles = stylex.create({
 	count: {
-		minWidth: 18,
-		height: 18,
-		paddingInline: 5,
-		borderRadius: 9,
-		backgroundColor: color.accent,
-		color: color.fg,
-		fontSize: font.xs,
+		minWidth: 14,
+		height: 14,
+		paddingInline: 3,
+		boxSizing: "border-box",
+		display: "grid",
+		placeItems: "center",
+		borderRadius: 999,
+		fontSize: 10,
+		lineHeight: 1,
 		fontWeight: 600,
-		display: "inline-flex",
-		alignItems: "center",
-		justifyContent: "center",
+		fontVariantNumeric: "tabular-nums",
+		color: color.onAccent,
+		backgroundColor: color.accent,
+		pointerEvents: "none",
 	},
-	dot: {
-		minWidth: 18,
-		height: 18,
-		paddingInline: 5,
-		borderRadius: 9,
-		backgroundColor: color.accent,
-		color: color.fg,
-		fontSize: font.xs,
-		fontWeight: 600,
-		display: "inline-flex",
-		alignItems: "center",
-		justifyContent: "center",
+	onRail: {
+		position: "absolute",
+		insetBlockStart: 1,
+		insetInlineEnd: 1,
 	},
 })
 
@@ -156,7 +155,7 @@ export const InboxCount = Html.component({
 			? h.span.attrs({ hidden: "" })
 			: h.span
 					.attrs({ "aria-label": `${rows.length} waiting on you`, ...sx(styles.count) })
-					.children(String(rows.length))
+					.children(rows.length > COUNTED ? `${COUNTED}+` : String(rows.length))
 	},
 })
 
@@ -325,8 +324,11 @@ export const InboxDot = Html.component({
 		return rows.length === 0
 			? h.span.attrs({ hidden: "" })
 			: h.span
-					.attrs({ "aria-label": `${rows.length} waiting on you`, ...sx(styles.dot) })
-					.children(String(rows.length))
+					.attrs({
+						"aria-label": `${rows.length} waiting on you`,
+						...sx(styles.count, styles.onRail),
+					})
+					.children(rows.length > COUNTED ? `${COUNTED}+` : String(rows.length))
 	},
 })
 

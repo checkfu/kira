@@ -158,12 +158,12 @@ describe("done with the open notice", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	// SEEN by a tester: an approval at the top took every Done back to it, whatever row was open
-	it("goes down the list, and back up only from its end, to what still waits there", () => {
+	// nothing shows read state, so the walk goes in list order: the rows after, then the ones before
+	it("goes down the list, and back up from its end, in the list's own order", () => {
 		const rows = [row("waits", false), row("a", true), row("open", true), row("b", true)]
 		assert.deepStrictEqual(onwardFrom(rows, "open"), ["b", "waits", "a"])
 		assert.deepStrictEqual(onwardFrom(rows, "b"), ["waits", "a", "open"])
-		assert.deepStrictEqual(onwardFrom([...rows, row("c", false)], "open")[0], "c")
+		assert.deepStrictEqual(onwardFrom([...rows, row("c", false)], "open")[0], "b")
 	})
 
 	it("goes to the list's own page when it was the last one", async () => {

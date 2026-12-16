@@ -363,6 +363,75 @@ const linesNaming = (text: string, members: ReadonlyArray<Member>): ReadonlyMap<
  * of history in the same transaction as the change: whoever the change
  * concerns hears of it then, or the change doesn't happen.
  */
+/**
+ * The rows a person's inbox holds, newest first: past the take, the newest are the ones
+ * that stay, so the list reads oldest first and the newest never fall off the end.
+ */
+/** The rows the inbox holds, newest first: past the take, the newest are the ones that stay. */
+const inboxRowsSql = (take: number): string => {
+	return `SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject, n.snoozed_until AS snoozedUntil,
+		COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, error_groups.title, automations.title, told_by.name, told_sessions.title) AS title, issues.number AS number, docs.kind AS subjectKind, n.state,
+		MIN(${rankOf("c")}) AS reason, ${rankOf("last")} AS latest,
+		EXISTS (SELECT 1 FROM notice_causes AS ask_c
+			WHERE ask_c.notice = n.id AND ask_c.live = 1 AND ${inboxAsksSql("n", "ask_c")}) AS asks,
+		COALESCE(GROUP_CONCAT(DISTINCT ${rankOf("c")}), '') AS reasons,
+		-- what came since its person last read it; never read, all of it
+		SUM(COALESCE(c.at, caused.at, 0) > COALESCE(read_mark.at, -1)) AS count,
+		-- what an automation told them is by Automations, when it told them, in its own words
+		-- and what a bot said on its own is by the bot
+		CASE WHEN last.source_type = 'automation' THEN '${AUTOMATIONS_BY}' WHEN last.source_type IN ('bot_chat', 'bot_task', 'bot_limit', 'bot_left') THEN n.subject WHEN last.source_type = '${CODE_STANDS}' THEN '${CODE_BY}' ELSE COALESCE(latest.on_behalf, latest.by) END AS by,
+		CASE WHEN last.source_type IN ('automation', 'bot_chat', 'bot_task', 'bot_limit', 'bot_left', '${CODE_STANDS}') THEN NULL WHEN latest.kind = 'agent' THEN latest.by END AS via,
+		COALESCE(last.at, latest.at) AS at,
+		-- a session's words are Kira's own sentences, said whole; a person's words are cut
+		CASE WHEN last.source_type = '${CODE_STANDS}' THEN
+			-- what came to rest says how the session stands now once it has ended, as a person last left it
+			CASE WHEN last.why = '${TOLD_WORDS.ready}' AND told_sessions.reviewed = 1 THEN '${STANDS_NOW.reviewed}' WHEN last.why IN ('${TOLD_WORDS.ready}', '${TOLD_WORDS.needs_you}') AND told_sessions.state = 'ended' THEN '${STANDS_NOW.ended}' ELSE last.why END
+		ELSE substr(COALESCE(messages.body, updates.description, suggestions.summary, last.why), 1, ${EXCERPT}) END AS excerpt,
+		-- only a message cause joins a message: a status change or an update names none
+		messages.id AS message,
+		CASE n.subject_type WHEN 'automation' THEN
+			-- what it told of one of its runs (its source is the run, as a1.3) opens that run
+			'/automation/' || n.subject || CASE WHEN last.source_type = 'automation' AND last.source != n.subject THEN '/run/' || substr(last.source, length(n.subject) + 2) ELSE '' END
+		WHEN 'code_session' THEN '/code/' || n.subject WHEN 'bot' THEN
+			-- what it said in a chat opens the chat; what became of a task opens the bot, where its tasks are
+			CASE last.source_type WHEN 'bot_task' THEN '/bots/yours/' || n.subject WHEN 'bot_limit' THEN '/bots/yours/' || n.subject WHEN 'bot_left' THEN '/bots/yours/' || n.subject ELSE '/bots/chats/' || last.source END
+		END AS path
+	FROM notices AS n
+	JOIN notice_causes AS c ON c.notice = n.id AND c.live = 1 AND ${inboxKeepsSql("n", "c")}
+	LEFT JOIN changes AS caused ON caused.seq = c.seq
+	LEFT JOIN read_marks AS read_mark ON read_mark.person = n.person AND read_mark.subject_type = n.subject_type AND read_mark.subject = n.subject
+	LEFT JOIN issues ON n.subject_type = 'issue' AND issues.id = n.subject
+	LEFT JOIN projects ON n.subject_type = 'project' AND projects.id = n.subject
+	LEFT JOIN channels ON n.subject_type = 'channel' AND channels.id = n.subject
+	LEFT JOIN docs ON n.subject_type = 'doc' AND docs.id = n.subject
+	LEFT JOIN data_rows ON n.subject_type = 'row' AND data_rows.id = n.subject
+	LEFT JOIN data_tables AS row_tables ON row_tables.id = data_rows.table_id
+	LEFT JOIN error_groups ON n.subject_type = 'error' AND error_groups.id = n.subject
+	LEFT JOIN automations ON n.subject_type = 'automation' AND automations.id = n.subject
+	LEFT JOIN hosted_bots AS told_by ON n.subject_type = 'bot' AND told_by.bot = n.subject
+	LEFT JOIN bots AS subject_bots ON n.subject_type = 'bot' AND subject_bots.id = n.subject
+	-- a session's own notice; a chat with a bot is a session too, and tells through its bot
+	LEFT JOIN code_sessions AS told_sessions ON n.subject_type = 'code_session' AND told_sessions.id = n.subject AND told_sessions.bot IS NULL
+	JOIN notice_causes AS last ON last.notice = n.id AND last.seq = (
+		SELECT MAX(seq) FROM notice_causes
+		WHERE notice = n.id AND live = 1 AND ${inboxKeepsSql("n", "notice_causes")})
+	LEFT JOIN changes AS latest ON latest.seq = last.seq
+	LEFT JOIN messages ON last.source_type = 'message' AND messages.id = last.source
+	LEFT JOIN updates ON last.source_type = 'update' AND updates.id = last.source
+	LEFT JOIN suggestions ON last.source_type = 'suggestion' AND suggestions.id = last.source
+	WHERE n.person = ?1 AND n.state != 'done'
+		-- only what the inbox holds (InboxRules.ts): at least one live kept cause
+		AND EXISTS (
+			SELECT 1 FROM notice_causes AS kept
+			WHERE kept.notice = n.id AND kept.live = 1 AND ${inboxKeepsSql("n", "kept")})
+		-- a direct conversation's notices only while the person may read it
+		AND (channels.id IS NULL OR ${readable.channel("channels", "?2")})
+		AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, error_groups.archived, automations.archived, told_sessions.archived, 1 - subject_bots.connected) = 0
+		GROUP BY n.id
+		ORDER BY at DESC, n.id DESC
+		LIMIT ${take}`
+}
+
 export const makeNotices = (sql: Sql) => {
 	const members = () =>
 		rows(
@@ -1159,67 +1228,7 @@ export const makeNotices = (sql: Sql) => {
 			const entries = rows(
 				sql,
 				InboxRow,
-				`SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject, n.snoozed_until AS snoozedUntil,
-					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, error_groups.title, automations.title, told_by.name, told_sessions.title) AS title, issues.number AS number, docs.kind AS subjectKind, n.state,
-					MIN(${rankOf("c")}) AS reason, ${rankOf("last")} AS latest,
-					EXISTS (SELECT 1 FROM notice_causes AS ask_c
-						WHERE ask_c.notice = n.id AND ask_c.live = 1 AND ${inboxAsksSql("n", "ask_c")}) AS asks,
-					COALESCE(GROUP_CONCAT(DISTINCT ${rankOf("c")}), '') AS reasons,
-					-- what came since its person last read it; never read, all of it
-					SUM(COALESCE(c.at, caused.at, 0) > COALESCE(read_mark.at, -1)) AS count,
-					-- what an automation told them is by Automations, when it told them, in its own words
-					-- and what a bot said on its own is by the bot
-					CASE WHEN last.source_type = 'automation' THEN '${AUTOMATIONS_BY}' WHEN last.source_type IN ('bot_chat', 'bot_task', 'bot_limit', 'bot_left') THEN n.subject WHEN last.source_type = '${CODE_STANDS}' THEN '${CODE_BY}' ELSE COALESCE(latest.on_behalf, latest.by) END AS by,
-					CASE WHEN last.source_type IN ('automation', 'bot_chat', 'bot_task', 'bot_limit', 'bot_left', '${CODE_STANDS}') THEN NULL WHEN latest.kind = 'agent' THEN latest.by END AS via,
-					COALESCE(last.at, latest.at) AS at,
-					-- a session's words are Kira's own sentences, said whole; a person's words are cut
-					CASE WHEN last.source_type = '${CODE_STANDS}' THEN
-						-- what came to rest says how the session stands now once it has ended, as a person last left it
-						CASE WHEN last.why = '${TOLD_WORDS.ready}' AND told_sessions.reviewed = 1 THEN '${STANDS_NOW.reviewed}' WHEN last.why IN ('${TOLD_WORDS.ready}', '${TOLD_WORDS.needs_you}') AND told_sessions.state = 'ended' THEN '${STANDS_NOW.ended}' ELSE last.why END
-					ELSE substr(COALESCE(messages.body, updates.description, suggestions.summary, last.why), 1, ${EXCERPT}) END AS excerpt,
-					-- only a message cause joins a message: a status change or an update names none
-					messages.id AS message,
-					CASE n.subject_type WHEN 'automation' THEN
-						-- what it told of one of its runs (its source is the run, as a1.3) opens that run
-						'/automation/' || n.subject || CASE WHEN last.source_type = 'automation' AND last.source != n.subject THEN '/run/' || substr(last.source, length(n.subject) + 2) ELSE '' END
-					WHEN 'code_session' THEN '/code/' || n.subject WHEN 'bot' THEN
-						-- what it said in a chat opens the chat; what became of a task opens the bot, where its tasks are
-						CASE last.source_type WHEN 'bot_task' THEN '/bots/yours/' || n.subject WHEN 'bot_limit' THEN '/bots/yours/' || n.subject WHEN 'bot_left' THEN '/bots/yours/' || n.subject ELSE '/bots/chats/' || last.source END
-					END AS path
-				FROM notices AS n
-				JOIN notice_causes AS c ON c.notice = n.id AND c.live = 1 AND ${inboxKeepsSql("n", "c")}
-				LEFT JOIN changes AS caused ON caused.seq = c.seq
-				LEFT JOIN read_marks AS read_mark ON read_mark.person = n.person AND read_mark.subject_type = n.subject_type AND read_mark.subject = n.subject
-				LEFT JOIN issues ON n.subject_type = 'issue' AND issues.id = n.subject
-				LEFT JOIN projects ON n.subject_type = 'project' AND projects.id = n.subject
-				LEFT JOIN channels ON n.subject_type = 'channel' AND channels.id = n.subject
-				LEFT JOIN docs ON n.subject_type = 'doc' AND docs.id = n.subject
-				LEFT JOIN data_rows ON n.subject_type = 'row' AND data_rows.id = n.subject
-				LEFT JOIN data_tables AS row_tables ON row_tables.id = data_rows.table_id
-				LEFT JOIN error_groups ON n.subject_type = 'error' AND error_groups.id = n.subject
-				LEFT JOIN automations ON n.subject_type = 'automation' AND automations.id = n.subject
-				LEFT JOIN hosted_bots AS told_by ON n.subject_type = 'bot' AND told_by.bot = n.subject
-				LEFT JOIN bots AS subject_bots ON n.subject_type = 'bot' AND subject_bots.id = n.subject
-				-- a session's own notice; a chat with a bot is a session too, and tells through its bot
-				LEFT JOIN code_sessions AS told_sessions ON n.subject_type = 'code_session' AND told_sessions.id = n.subject AND told_sessions.bot IS NULL
-				JOIN notice_causes AS last ON last.notice = n.id AND last.seq = (
-					SELECT MAX(seq) FROM notice_causes
-					WHERE notice = n.id AND live = 1 AND ${inboxKeepsSql("n", "notice_causes")})
-				LEFT JOIN changes AS latest ON latest.seq = last.seq
-				LEFT JOIN messages ON last.source_type = 'message' AND messages.id = last.source
-				LEFT JOIN updates ON last.source_type = 'update' AND updates.id = last.source
-				LEFT JOIN suggestions ON last.source_type = 'suggestion' AND suggestions.id = last.source
-				WHERE n.person = ?1 AND n.state != 'done'
-					-- only what the inbox holds (InboxRules.ts): at least one live kept cause
-					AND EXISTS (
-						SELECT 1 FROM notice_causes AS kept
-						WHERE kept.notice = n.id AND kept.live = 1 AND ${inboxKeepsSql("n", "kept")})
-					-- a direct conversation's notices only while the person may read it
-					AND (channels.id IS NULL OR ${readable.channel("channels", "?2")})
-					AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, error_groups.archived, automations.archived, told_sessions.archived, 1 - subject_bots.connected) = 0
-				GROUP BY n.id
-				ORDER BY at ASC, n.id ASC
-				LIMIT ${INBOX_TAKE}`,
+				`SELECT * FROM (${inboxRowsSql(INBOX_TAKE)}) ORDER BY at ASC, id ASC`,
 				person,
 				reader,
 			).map((row) => ({
@@ -1240,8 +1249,16 @@ export const makeNotices = (sql: Sql) => {
 				// what automations tell is among the entries now; a page from before reads none here
 				automations: [],
 				unread: {
-					// how many rows there are: the rail's number. Nothing shows read state.
-					all: entries.length,
+					// how many rows the inbox holds: the rail's number, past the take the list shows.
+					// Nothing shows read state.
+					all:
+						rows(
+							sql,
+							Schema.Struct({ total: Schema.Int }),
+							`SELECT COUNT(*) AS total FROM (${inboxRowsSql(-1)})`,
+							person,
+							reader,
+						)[0]?.total ?? entries.length,
 					mention: entries.filter((entry) => entry.reasons.includes("mention")).length,
 					assigned: entries.filter((entry) => entry.reasons.includes("assigned")).length,
 					bots: entries.filter((entry) => toldByBots(entry.subjectType)).length,

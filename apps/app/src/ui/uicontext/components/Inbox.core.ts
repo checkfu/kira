@@ -139,15 +139,12 @@ export type InboxEvents = typeof InboxEvents.Type
 /** The rows the list shows: what it was given, as it was given. */
 export const inboxRows = (items: ReadonlyArray<InboxItem>): ReadonlyArray<InboxItem> => items
 
-/** Whether a row still asks something of its person: an answer, or to be read. */
-const needsThem = (item: InboxItem) => item.needsYou === true || !item.read
-
-/** The rows to go on to from one that leaves, best first: see `RequestedDone`. */
+/** The rows to go on to from one that leaves: the ones after it, then the ones before it. */
 export const onwardFrom = (rows: ReadonlyArray<InboxItem>, id: string): ReadonlyArray<string> => {
 	const at = rows.findIndex((row) => row.id === id)
-	return [rows.slice(at + 1), rows.slice(0, Math.max(0, at))]
-		.flatMap((half) => [...half.filter(needsThem), ...half.filter((row) => !needsThem(row))])
-		.map((row) => row.id)
+	return [rows.slice(at + 1), rows.slice(0, Math.max(0, at))].flatMap((half) =>
+		half.map((row) => row.id),
+	)
 }
 
 /** The rows the list shows now. */
