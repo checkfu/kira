@@ -34,7 +34,10 @@ const AllIssues = Html.component({
 							props: {},
 							view: () =>
 								h.div.children(
-									IssuesPage(h, { key: "page", props: { project: null, list: "all" } }),
+									IssuesPage(h, {
+										key: "page",
+										props: { project: null, list: "all", layout: "list" },
+									}),
 								),
 						}),
 				}),
