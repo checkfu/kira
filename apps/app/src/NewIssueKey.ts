@@ -69,20 +69,16 @@ import {
 	templateToast,
 } from "./NewIssue.ts"
 import type { Writing } from "./NewIssue.ts"
-import type { Label } from "./Kira.ts"
 import { PickerSearch } from "./PropertyPickers.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import type { AppRoute } from "./routes.ts"
 import { onNewIssueAsked } from "./NewIssueAsked.ts"
 import { ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { failedToast } from "./Toasts.ts"
+import { labelsOf } from "./ActionsPalette.ts"
 
 // C, pressed anywhere outside a text field, starts a new issue over the page that is open, as the
 // New issue button does on the issue list. Inside a project, the issue goes in that project.
-
-/** The labels a read gave, none while it's on its way. */
-const labelsOf = (labels: AsyncResult.AsyncResult<ReadonlyArray<Label>, unknown>) =>
-	AsyncResult.isSuccess(labels) ? labels.value : []
 
 const NewIssueKeyMessage = UiSchema.TaggedEnum({
 	Pressed: {},

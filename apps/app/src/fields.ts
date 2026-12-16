@@ -114,6 +114,12 @@ export const priorityField: Property = {
 
 export const issueFields: ReadonlyArray<Property> = [statusField, priorityField]
 
+/** A status's mark, as every list of issues draws it. */
+export const statusGlyph = (status: string) =>
+	issueFields
+		.find((field) => field.key === "status")
+		?.options?.find((option) => option.value === status)?.glyph
+
 /** An issue's points: 1, 2, 3, 5 or 8, or none. A choice, its values the points as text. */
 export const estimateField: Property = {
 	key: "estimate",

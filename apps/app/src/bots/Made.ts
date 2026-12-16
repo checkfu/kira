@@ -6,7 +6,7 @@ import { Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { lifeWords } from "../CodeRows.ts"
-import { issueFields } from "../fields.ts"
+import { statusGlyph } from "../fields.ts"
 import { statusLabel } from "../Issue.ts"
 import { failureText, GetMe, nameOf, People, peopleOf, prefixShown } from "../Kira.ts"
 import { UndoMade } from "../kira/ChatMade.ts"
@@ -253,12 +253,6 @@ export const cardOf = (
 			}
 	}
 }
-
-/** A status's mark, as every list of issues draws it. */
-const statusGlyph = (status: string) =>
-	issueFields
-		.find((field) => field.key === "status")
-		?.options?.find((option) => option.value === status)?.glyph
 
 const MadeMessage = UiSchema.TaggedEnum({
 	ClickedUndo: { id: Schema.String, seqs: Schema.Array(Schema.Int) },

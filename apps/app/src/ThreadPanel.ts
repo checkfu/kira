@@ -74,8 +74,6 @@ import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
-import { accepted, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
-import type { Outcome } from "./ui/uicontext/components/domain/Outcome.ts"
 import { StreamLine, streamLine } from "./StreamLines.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space, typography } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -85,6 +83,7 @@ import { isElement } from "./ui/uicontext/components/Nodes.ts"
 import { PRESS_CONTROLS } from "./ui/uicontext/components/PressControls.ts"
 import { READ_BACK } from "./Archiving.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { sendOutcome } from "./bots/Send.ts"
 
 // An issue's or project's thread: what people and bots said about it. Replies go one level deep.
 // Who wrote a message can edit its words or retract it; a retracted message keeps its place, and
@@ -434,24 +433,6 @@ const Send = Schema.Union([
 type Send = typeof Send.Type
 
 const IDLE: Send = { _tag: "Idle" }
-
-/** What the composer is shown of its request: nothing asked, on its way, refused with why, or done. */
-const outcomeOf = (send: Send): Outcome | null => {
-	switch (send._tag) {
-		case "Idle": {
-			return null
-		}
-		case "Pending": {
-			return pending(send.request)
-		}
-		case "Refused": {
-			return refused(send.request, send.reason)
-		}
-		case "Accepted": {
-			return accepted(send.request)
-		}
-	}
-}
 
 /** The session a message on its way is also for, with its words; null in every other state. */
 const tellingOf = (send: Send) => {
@@ -1276,7 +1257,7 @@ const ThreadPanelShown = Html.component({
 					// sent and not yet taken: kept, and sent again under the same name after a reload
 					keepsSending: true,
 					placeholder: words.shown,
-					outcome: outcomeOf(model.send),
+					outcome: sendOutcome(model.send),
 					// an archived record's thread is read, and its composer says why it takes nothing
 					...(h.props.archived ? { disabledReason: archivedWords(archivedWhat(h.props)) } : {}),
 					hints: false,
