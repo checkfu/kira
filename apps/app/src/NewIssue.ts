@@ -3,6 +3,8 @@ import { isMac, Kbd, KeyHint } from "./ui/uicontext/components/Kbd.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
 import { BotId } from "@kira/board/Bots"
+import { Estimate } from "@kira/board/Issues"
+import { Day } from "@kira/board/Values"
 import { Command, Component, Router } from "effect/ui"
 import {
 	notSent,
@@ -23,14 +25,16 @@ import { pastedNamed } from "./ui/uicontext/components/upload/Receive.ts"
 import { MentionMenu, namingField } from "./ui/uicontext/components/MentionMenu.ts"
 import { menuMoved, NameMenu, namingWith, OFFERED_FIRST, offeredIn } from "./Naming.ts"
 import type { NamingReads } from "./Naming.ts"
-import { Priority, Status, Email, ProjectId } from "./Issue.ts"
+import { prefixShown, valueOr } from "./kira/Selectors.ts"
+import type { IssuePages } from "./kira/Selectors.ts"
+import { issueKey, Priority, Status, Email, ProjectId } from "./Issue.ts"
 import type { BotChoice, Label } from "./Kira.ts"
 import { CreateLabel, failureText, SetIssueLabels, UploadPasted } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import { onToastAction, showToast } from "./ui/uicontext/components/Toast.ts"
 import { AskRepeat } from "./RepeatAsked.ts"
 import { AppRoute } from "./routes.ts"
-import type { LabelToMake, PickerKey } from "./IssuePickers.ts"
+import type { IssueChoice, LabelToMake, PickerKey } from "./IssuePickers.ts"
 import {
 	closedPicker,
 	IssuePickers,
@@ -51,6 +55,9 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 export const Then = Schema.Literals(["close", "more", "repeat"])
 export type Then = typeof Then.Type
 
+/** An issue a draft names: its id, and its key and title as shown. */
+const IssueChoiceSchema = Schema.Struct({ id: Schema.String, label: Schema.String })
+
 const Form = {
 	title: Schema.String,
 	description: Schema.String,
@@ -62,6 +69,14 @@ const Form = {
 	project: Schema.NullOr(ProjectId),
 	/** the labels it is filed with, by id */
 	labels: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** the day it is due, if any; none in a draft from before */
+	due: Schema.NullOr(Day).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** its points, if any; none in a draft from before */
+	estimate: Schema.NullOr(Estimate).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** the issue it is filed under, with its key and title as shown; none in a draft from before */
+	parent: Schema.NullOr(IssueChoiceSchema).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 	/** what follows once it is filed */
 	then: Then.pipe(Schema.withDecodingDefaultKey(Effect.succeed("close" as const))),
 }
@@ -220,7 +235,10 @@ export const written = (draft: Writing | Kept): boolean =>
 	draft.labels.length > 0 ||
 	draft.priority !== "none" ||
 	draft.assignee !== null ||
-	draft.delegate !== null
+	draft.delegate !== null ||
+	draft.due !== null ||
+	draft.estimate !== null ||
+	draft.parent !== null
 
 /**
  * The draft as the dialog closes (Escape, a press outside, its trigger): what was written is kept
@@ -270,6 +288,9 @@ export const writing = (
 	delegate: null,
 	project,
 	labels: [],
+	due: null,
+	estimate: null,
+	parent: null,
 	then,
 	picker: closedPicker,
 	making: noNewLabel,
@@ -327,6 +348,8 @@ export const afterFiled = (draft: Draft): Draft =>
 				assignee: draft.assignee,
 				delegate: draft.delegate,
 				labels: draft.labels,
+				estimate: draft.estimate,
+				parent: draft.parent,
 			}
 		: closedDraft
 
@@ -365,6 +388,9 @@ export const newIssueOf = (draft: Writing) => ({
 	project: draft.project,
 	...(draft.delegate === null ? {} : { delegate: draft.delegate }),
 	...(draft.labels.length === 0 ? {} : { labels: draft.labels }),
+	...(draft.due === null ? {} : { due: draft.due }),
+	...(draft.estimate === null ? {} : { estimate: draft.estimate }),
+	...(draft.parent === null ? {} : { parent: draft.parent.id }),
 })
 
 /** The title, which has focus as the dialog opens: its owner runs `focusOpened(NewIssueTitle)`. */
@@ -395,6 +421,30 @@ const fileKey = <M>(h: Html.H<M>) =>
 		.children(Kbd(h, "mod+enter", { size: "sm", tone: "inherit", mac: isMac() }))
 const FILE_KEYS = () => (isMac() ? "Meta+Enter" : "Control+Enter")
 
+/** What the dialog reads: what its description names, and the issues its parent search found. */
+export interface NewIssueReads extends NamingReads {
+	readonly candidates: IssuePages
+}
+
+/**
+ * The issues the parent search found, as the picker names them: the issues its text matches, each
+ * by its key and title. None until the search is read.
+ */
+export const parentChoices = (reads: {
+	readonly me: NamingReads["me"]
+	readonly candidates: IssuePages
+}): ReadonlyArray<IssueChoice> => {
+	const prefix = prefixShown(reads.me)
+	return valueOr(reads.candidates, [], ({ items }) => items).map((issue) => ({
+		id: issue.id,
+		label: `${issueKey(prefix, issue)} ${issue.title}`,
+	}))
+}
+
+/** The draft with a due day picked (or cleared). */
+export const dueOn = (draft: Draft, day: Day | null): Draft =>
+	draft._tag === "Writing" ? { ...draft, due: day } : draft
+
 export interface DraftMessages<M> {
 	readonly opened: (open: boolean) => M
 	readonly typedTitle: (title: string) => M
@@ -412,6 +462,8 @@ export interface DraftMessages<M> {
 	readonly closedPicker: M
 	readonly typedQuery: (query: string) => M
 	readonly picked: (value: string) => M
+	/** a due day picked in the date picker, or null when it was cleared */
+	readonly pickedDue: (day: Day | null) => M
 	readonly submitted: M
 	readonly pickedThen: (then: Then) => M
 	/** Discard, shown while the draft holds something written: it is let go */
@@ -438,7 +490,13 @@ export type Picked =
 	| { readonly _tag: "Drafted"; readonly draft: Writing }
 	| { readonly _tag: "Make"; readonly draft: Writing; readonly label: LabelToMake }
 
-export const pick = (draft: Writing, value: string, labels: ReadonlyArray<Label>): Picked => {
+export const pick = (
+	draft: Writing,
+	value: string,
+	labels: ReadonlyArray<Label>,
+	/** the issues the parent search found: a parent picked is named from them */
+	issues: ReadonlyArray<IssueChoice> = [],
+): Picked => {
 	// the labels menu is an issue's page's: a label picked goes on, or comes off when it was there,
 	// a name typed is made; the list stays open for more
 	if (draft.picker?.key === "labels") {
@@ -464,6 +522,11 @@ export const pick = (draft: Writing, value: string, labels: ReadonlyArray<Label>
 			assignee: change?.assignee === undefined ? draft.assignee : change.assignee,
 			delegate: change?.delegate === undefined ? draft.delegate : change.delegate,
 			project: change?.project === undefined ? draft.project : change.project,
+			estimate: change?.estimate === undefined ? draft.estimate : change.estimate,
+			parent:
+				change?.parent === undefined
+					? draft.parent
+					: (issues.find((issue) => issue.id === change.parent) ?? null),
 			picker: closedPicker,
 		},
 	}
@@ -573,7 +636,7 @@ export const NewIssueDialog = <M>(
 	labels: ReadonlyArray<Label>,
 	messages: DraftMessages<M>,
 	/** what an "@" or "#" in the description can name besides people */
-	reads: NamingReads,
+	reads: NewIssueReads,
 	/** the button that opens it; none where a key opens it (C, from anywhere) */
 	trigger?: DialogOptions<M, []>["trigger"],
 ) => {
@@ -715,6 +778,12 @@ export const NewIssueDialog = <M>(
 						assignee: form.assignee,
 						delegation: { delegate: form.delegate, bots },
 						project: form.project,
+						estimate: form.estimate,
+						due: { day: form.due, standing: "none", picked: messages.pickedDue },
+						related: {
+							parent: form.parent,
+							candidates: parentChoices(reads),
+						},
 						labelling: {
 							held: form.labels,
 							labels,

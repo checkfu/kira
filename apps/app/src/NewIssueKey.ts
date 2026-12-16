@@ -3,7 +3,7 @@ import { docsNamed, issuesNamed } from "./Naming.ts"
 import { Html } from "effect/ui/html"
 import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { issueKey } from "./Issue.ts"
+import { Day, issueKey } from "./Issue.ts"
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
 import {
 	ALL_LABELS,
@@ -37,6 +37,7 @@ import {
 	onOpenFiled,
 	openFiled,
 	LabelAnswer,
+	dueOn,
 	labelAnswered,
 	labelsMissed,
 	putPickedLabels,
@@ -45,6 +46,7 @@ import {
 	NewIssueDialog,
 	makeLabel,
 	newIssueOf,
+	parentChoices,
 	pick,
 	draftShown,
 	writing,
@@ -94,6 +96,8 @@ const NewIssueKeyMessage = UiSchema.TaggedEnum({
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
 	Picked: { value: Schema.String },
+	/** a due day picked in the date picker, or null when it was cleared */
+	PickedDue: { day: Schema.NullOr(Day) },
 	/** the board's answer to a label typed into the labels menu and made for the draft */
 	AnsweredLabel: { answer: LabelAnswer },
 	Submitted: {},
@@ -155,6 +159,14 @@ export const NewIssueKey = Html.component({
 		},
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
+		// what the parent picker offers: issues whose title or key holds what was typed
+		candidates: {
+			query: Issues,
+			args: ({ model }) =>
+				model.draft._tag === "Writing" && model.draft.picker?.key === "parent"
+					? { filter: { text: model.draft.picker.query }, order: "newest" as const }
+					: undefined,
+		},
 		// read while the dialog is open: who can do it, and what it can be filed with
 		bots: {
 			query: Bots,
@@ -223,7 +235,7 @@ export const NewIssueKey = Html.component({
 				if (d._tag !== "Writing") {
 					return $.model
 				}
-				const picked = pick(d, value, labelsOf($.queries.labels))
+				const picked = pick(d, value, labelsOf($.queries.labels), parentChoices($.queries))
 				const drafted = $.evolve({ draft: picked.draft })
 				return picked._tag === "Make"
 					? drafted.run(
@@ -231,6 +243,7 @@ export const NewIssueKey = Html.component({
 						)
 					: drafted
 			},
+			PickedDue: ({ day }) => $.evolve({ draft: (d) => dueOn(d, day) }),
 			AnsweredLabel: ({ answer }) => $.evolve({ draft: (d) => labelAnswered(d, answer) }),
 			PickedThen: ({ then }) => writes((d) => ({ ...d, then })),
 			Submitted: () => {
@@ -313,6 +326,7 @@ export const NewIssueKey = Html.component({
 						closedPicker: NewIssueKeyMessage.ClosedPicker(),
 						typedQuery: (query) => NewIssueKeyMessage.TypedQuery({ query }),
 						picked: (value) => NewIssueKeyMessage.Picked({ value }),
+						pickedDue: (day) => NewIssueKeyMessage.PickedDue({ day }),
 						submitted: NewIssueKeyMessage.Submitted(),
 						pickedThen: (then) => NewIssueKeyMessage.PickedThen({ then }),
 						discarded: NewIssueKeyMessage.Discarded(),
