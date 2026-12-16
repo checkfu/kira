@@ -65,6 +65,9 @@ export const aligned = (
 export const SPREADS = ["across", "down"] as const
 export type Spread = (typeof SPREADS)[number]
 
+/** Tidying up: the picked layers set into rows at one gap. */
+export const TIDY = "tidy" as const
+
 /**
  * The changes that spread the layers out evenly between the first and the last of them, the
  * same gap between each two, in the order they are drawn. The first and last stay; those
@@ -97,13 +100,78 @@ export const spread = (
 	})
 }
 
+/** How far apart tidied layers are set when no two of them have room between to show a gap: canvas pixels. */
+const TIDY_GAP = 16
+
+/**
+ * The changes that tidy the layers up: read into rows by where each lies (a layer joins the row
+ * its middle falls in), each row set left to right in the order it reads, tops together, and the
+ * rows stacked under one another, all at one gap: the average of the gaps the layers keep now,
+ * or 16 canvas pixels when none has room between it and the next. The whole starts where the
+ * picked layers' top left is. Fewer than two tidy nothing; as with lining up, only layers placed
+ * by offsets and not locked move, and the rest still count.
+ */
+export const tidied = (layers: ReadonlyArray<Drawn>, zoom: number): ReadonlyArray<SetStyle> => {
+	if (layers.length < 2) {
+		return []
+	}
+	const rows: Array<{ top: number; bottom: number; each: Array<Drawn> }> = []
+	for (const each of [...layers].sort((a, b) => a.box.y - b.box.y)) {
+		const middle = each.box.y + each.box.height / 2
+		const row = rows.find((one) => middle >= one.top && middle <= one.bottom)
+		if (row === undefined) {
+			rows.push({ top: each.box.y, bottom: each.box.y + each.box.height, each: [each] })
+		} else {
+			row.each.push(each)
+			row.bottom = Math.max(row.bottom, each.box.y + each.box.height)
+		}
+	}
+	for (const row of rows) {
+		row.each.sort((a, b) => a.box.x - b.box.x)
+	}
+	const between = (before: Drawn, after: Drawn) => after.box.x - (before.box.x + before.box.width)
+	const gaps = [
+		...rows.flatMap((row) =>
+			row.each.flatMap((each, at) => (at === 0 ? [] : [between(row.each[at - 1] ?? each, each)])),
+		),
+		...rows.flatMap((row, at) => {
+			const above = rows[at - 1]
+			return above === undefined ? [] : [row.top - above.bottom]
+		}),
+	].filter((gap) => gap >= 0)
+	const gap =
+		gaps.length === 0 ? TIDY_GAP * zoom : gaps.reduce((sum, one) => sum + one, 0) / gaps.length
+	const left = Math.min(...layers.map((each) => each.box.x))
+	let down = Math.min(...layers.map((each) => each.box.y))
+	const set: Array<{ readonly each: Drawn; readonly x: number; readonly y: number }> = []
+	for (const row of rows) {
+		let across = left
+		for (const each of row.each) {
+			set.push({ each, x: across, y: down })
+			across += each.box.width + gap
+		}
+		down += Math.max(...row.each.map((each) => each.box.height)) + gap
+	}
+	return layers.flatMap((each) =>
+		set.flatMap((one) =>
+			one.each === each
+				? [
+						...moved(each, true, one.x - each.box.x, zoom),
+						...moved(each, false, one.y - each.box.y, zoom),
+					]
+				: [],
+		),
+	)
+}
+
 /** What a person is told when the layers they would line up are laid out by their frame. */
 export const HELD_BY_FRAME =
 	"Their frame lays these out. Pick the frame and set how it lines them up."
 
 /** Whether a layer is placed by an offset in pixels along the axis `how` moves it on. */
-const offsetOn = (each: Drawn, how: Alignment | Spread) => {
-	const across = how === "left" || how === "center" || how === "right" || how === "across"
+const offsetOn = (each: Drawn, how: Alignment | Spread | typeof TIDY) => {
+	const across =
+		how === "left" || how === "center" || how === "right" || how === "across" || how === TIDY
 	const placed = each.styles.position === "absolute" || each.styles.position === "fixed"
 	return (
 		placed &&
@@ -117,8 +185,10 @@ const offsetOn = (each: Drawn, how: Alignment | Spread) => {
  * them is locked, and none is placed by an offset on that axis. Then the buttons do nothing, and
  * the page says where the lining up is set instead.
  */
-export const heldByFrame = (layers: ReadonlyArray<Drawn>, how: Alignment | Spread): boolean =>
-	layers.length > 1 && layers.every((each) => !each.locked && !offsetOn(each, how))
+export const heldByFrame = (
+	layers: ReadonlyArray<Drawn>,
+	how: Alignment | Spread | typeof TIDY,
+): boolean => layers.length > 1 && layers.every((each) => !each.locked && !offsetOn(each, how))
 
 /** A layer moved `by` stage pixels along one axis, by its offset: none unless placed by one. */
 const moved = (each: Drawn, across: boolean, by: number, zoom: number): ReadonlyArray<SetStyle> => {
