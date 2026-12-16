@@ -100,6 +100,8 @@ const started = (stage: string, standin: boolean) =>
 				extendEnv: true,
 			},
 		)
+		const address = yield* Deferred.make<string, LookFailed>()
+		const said = yield* Ref.make("")
 		yield* dev.all.pipe(
 			Stream.decodeText(),
 			Stream.runForEach((text) =>

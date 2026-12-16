@@ -231,7 +231,7 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 			)
 			// the key of it is new each time: every turn of one key is a line of history of its own,
 			// and a send the server answers twice still says once
-			const once = yield* (yield* SecureRandom.SecureRandom).uuidV4()
+			const once = SecureRandom.uuidV4Unsafe()
 			yield* askBoard(() =>
 				board.modelKeys.kept(
 					provider,
@@ -266,7 +266,7 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 				})
 			}
 			yield* Effect.mapError(service.removeModelKey(id), (error) => refusedAnswer(error, provider))
-			const once = yield* (yield* SecureRandom.SecureRandom).uuidV4()
+			const once = SecureRandom.uuidV4Unsafe()
 			yield* askBoard(() =>
 				board.modelKeys.dropped(key.provider, id, actor, `model-key-drop-${id}-${once}`),
 			)
@@ -295,7 +295,6 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 	const routes = HttpApiBuilder.layer(ModelKeysApi).pipe(
 		Layer.provide(modelKeysGroup),
 		Layer.provide(HttpServer.layerServices),
-		Layer.provide(SecureRandom.layerWebCrypto),
 	)
 
 	/** Answers a model key's call, or None when it is not one. */
