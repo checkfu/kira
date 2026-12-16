@@ -74,7 +74,7 @@ export const Workspace = Html.component({
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
 		const people = Option.getOrUndefined(AsyncResult.value(h.queries.directory)) ?? []
 		return h.div.attrs(sx(part.section)).children(
-			...header(h, "Workspace", "The workspace everyone here works in."),
+			...header(h, "General", "The workspace everyone here works in."),
 			h.div.attrs(sx(part.card)).children(
 				// the prefix cannot be changed: plain text, with why said dimly beside it
 				row(

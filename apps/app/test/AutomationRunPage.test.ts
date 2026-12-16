@@ -103,7 +103,7 @@ describe("a run's own page", () => {
 			yield* page.expect(Locator.text("whsec_123", { exact: false })).toBeAbsent()
 			// here nothing holds Checkfu to read: it says so, in words
 			yield* page.expect(Locator.text("Runs' steps can't be read here.")).toExist()
-			yield* page.expect(button("Run again")).toBeAbsent()
+			yield* page.expect(button("Run again from the start")).toBeAbsent()
 			yield* page.click(button("Stop"))
 			yield* page.expect(Locator.text("Stopping it.")).toExist()
 			assert.strictEqual(board.automations.work().follow[0]?.stopBy, BEA)
@@ -213,7 +213,7 @@ describe("a run's own page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRun, {})
-			yield* page.click(button("Run again"))
+			yield* page.click(button("Run again from the start"))
 			assert.strictEqual(board.automations.run("a1.2")?.cause.kind, "webhook")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -277,7 +277,7 @@ describe("a run's own page", () => {
 		] as const) {
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(TheRun, {})
-				yield* page.expect(button("Retry")).toExist()
+				yield* page.expect(button("Retry the failed step")).toExist()
 				yield* says ? page.expect(note).toExist() : page.expect(note).toBeAbsent()
 			}).pipe(Effect.scoped, Effect.provide(failedRun(each)), Effect.runPromise)
 		}
@@ -290,7 +290,7 @@ describe("a run's own page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRun, {})
-			yield* page.expect(button("Retry")).toExist()
+			yield* page.expect(button("Retry the failed step")).toExist()
 			yield* page.click(button("Run again with changes"))
 			const field = HtmlLocator.label("What to start it with")
 			yield* page.type(field, "{title:")
