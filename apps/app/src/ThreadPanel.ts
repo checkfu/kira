@@ -789,7 +789,7 @@ const ThreadPanelShown = Html.component({
 		const messages = saidHere($.props.homeType, read.messages, $.queries)
 		const shown = (id: string) => messages.find((m) => m.id === id)
 		return ThreadMessage.match(message, {
-			Sent: ({ text: words, request, files, mode, top }) => {
+			Sent: ({ text: words, request, id, files, mode, top }) => {
 				// a channel's own composer starts a thread; the open thread's composer replies in it
 				const parent =
 					top === true
@@ -832,6 +832,8 @@ const ThreadPanelShown = Html.component({
 										: {}),
 								},
 								uploads,
+								// sent again after no answer, it is the one message
+								...(id === undefined ? {} : { once: id }),
 							}).pipe(settle(request)),
 						)
 			},
@@ -1238,6 +1240,7 @@ const ThreadPanelShown = Html.component({
 								text: storedMentions(event.text, event.mentions ?? []),
 								// the composer names every send
 								request: event.request ?? "",
+								...(event.id === undefined ? {} : { id: event.id }),
 								files: (event.files ?? []).map((file) => file.id),
 								mode: event.mode,
 								...(where === "top" ? { top: true } : {}),
