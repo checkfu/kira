@@ -15,7 +15,7 @@ export const ComponentList = <M>(
 	options: {
 		readonly locked: boolean
 		readonly components: ReadonlyArray<{ readonly id: string; readonly name: string }>
-		readonly to: ComponentListTo<M>
+		readonly to: ComponentListTo<NoInfer<M>>
 	},
 ) =>
 	options.components.length === 0
