@@ -714,6 +714,10 @@ const fillRow = <M>(
 							value: each.text,
 							label: each.words,
 						})),
+						search: {
+							placeholder: `Find a step's output for ${name}'s ${field}…`,
+							empty: "Nothing of a step by that name",
+						},
 					},
 					onEmit: only({ RequestedPick: ({ value }) => put(value) }),
 				}),
@@ -735,6 +739,10 @@ const fillRow = <M>(
 							value: each.text,
 							label: each.words,
 						})),
+						search: {
+							placeholder: `Find what started it for ${name}'s ${field}…`,
+							empty: "Nothing it brings by that name",
+						},
 					},
 					onEmit: only({ RequestedPick: ({ value }) => put(value) }),
 				}),
