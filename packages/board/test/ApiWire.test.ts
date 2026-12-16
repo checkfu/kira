@@ -1,0 +1,54 @@
+import { assert, describe, it } from "@effect/vitest"
+import { Schema } from "effect"
+import { createHash } from "node:crypto"
+import { readFileSync, writeFileSync } from "node:fs"
+import { Api } from "../src/Api.ts"
+
+// The wire: every call a page or a bot may make, with what it sends and what it gets back. An old
+// page meets a new server after a deploy and the other way round, so this is the one thing a
+// reorganisation of Api.ts must not move. Each call's four parts are kept as a digest of their JSON
+// Schema in ApiWire.snapshot.json; `UPDATE_API_WIRE=1 bunx vitest run test/ApiWire.test.ts` writes it
+// again. A change to a line of it is a change to the wire, and is made on purpose.
+
+const SNAPSHOT = new URL("./ApiWire.snapshot.json", import.meta.url)
+
+/** A schema as the wire sees it: its JSON Schema, or its representation where JSON Schema cannot say it. */
+const wireOf = (schema: Schema.Top) => {
+	try {
+		return Schema.toJsonSchemaDocument(schema)
+	} catch {
+		return { representation: Schema.toRepresentation(schema) }
+	}
+}
+
+const digest = (value: ReturnType<typeof wireOf>) =>
+	createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16)
+
+const wire = () =>
+	Object.fromEntries(
+		[...Api.requests.entries()]
+			.toSorted(([one], [other]) => (one < other ? -1 : one > other ? 1 : 0))
+			.map(([tag, rpc]) => [
+				tag,
+				{
+					payload: digest(wireOf(rpc.payloadSchema)),
+					success: digest(wireOf(rpc.successSchema)),
+					error: digest(wireOf(rpc.errorSchema)),
+					middlewares: [...rpc.middlewares].map((each) => String(each.key ?? each)),
+				},
+			]),
+	)
+
+describe("the wire", () => {
+	it("is what it was: every call's tag, payload, answer and error", () => {
+		const now = wire()
+		if (process.env["UPDATE_API_WIRE"] === "1") {
+			writeFileSync(SNAPSHOT, `${JSON.stringify(now, null, "\t")}\n`)
+		}
+		const kept = JSON.parse(readFileSync(SNAPSHOT, "utf8"))
+		assert.deepStrictEqual(Object.keys(now), Object.keys(kept))
+		for (const tag of Object.keys(kept)) {
+			assert.deepStrictEqual(now[tag], kept[tag], `${tag} changed on the wire`)
+		}
+	})
+})
