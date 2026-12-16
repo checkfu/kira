@@ -553,7 +553,9 @@ const styles = stylex.create({
 		flexWrap: "wrap",
 		alignItems: "center",
 		columnGap: space.sm,
-		rowGap: space.xs,
+		// where a finger is the pointer, wrapped rows are 22px apart: the 11px of tap each link's
+		// touch area reaches above and below it, so no row's links take another's taps
+		rowGap: { default: space.xs, "@media (pointer: coarse)": 22 },
 		flexBasis: "100%",
 		minWidth: 0,
 	},
