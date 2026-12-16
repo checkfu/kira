@@ -154,6 +154,8 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 		// said in a direct conversation: to the people in it, so to you
 		direct: `${who}${via} wrote to you`,
 		assigned: `${who}${via} assigned it to you`,
+		added: `${who}${via} added you to it`,
+		taken_off: `${who}${via} took you off it`,
 		regressed: "It came back after it was resolved",
 		automation_off: "It turned itself off",
 		automation_offered: "You are asked to take it over",
