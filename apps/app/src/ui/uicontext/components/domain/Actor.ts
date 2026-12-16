@@ -25,9 +25,6 @@ export const Actor = /* @__PURE__ */ Schema.Struct({
 })
 export type Actor = typeof Actor.Type
 
-/** True for anything that isn't a person: agents, routines, integrations and the system. */
-export const isAgentLike = (actor: Pick<Actor, "kind">) => actor.kind !== "person"
-
 /** Someone (a person or an agent account) who belongs to a workspace, with the app's role code. */
 export const Member = /* @__PURE__ */ Schema.Struct({
 	...Actor.fields,
