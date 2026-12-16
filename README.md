@@ -3,7 +3,7 @@
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg" />
       <source media="(prefers-color-scheme: light)" srcset=".github/assets/logo-light.svg" />
-      <img alt="Kira" src=".github/assets/logo-light.svg" height="44" />
+      <img alt="kira" src=".github/assets/logo-light.svg" height="44" />
     </picture>
   </a>
 </p>
@@ -22,7 +22,7 @@
 
 <p align="center">
   <a href="https://kira.io">
-    <img alt="Kira Issues" src=".github/assets/issues-dark.png" width="100%" />
+    <img alt="kira Issues" src=".github/assets/issues-dark.png" width="100%" />
   </a>
 </p>
 
@@ -33,26 +33,29 @@ Issues, docs, designs, whiteboards, chat, code, automations, and bots share one 
 Requires [Bun](https://bun.sh) 1.4+ and [Node](https://nodejs.org) 24 (`.node-version`). Local development needs no account or API key.
 
 ```sh
+git clone https://github.com/checkfu/kira && cd kira
 bun install
 cp .env.example .env              # set KIRA_OWNER_EMAIL (any address works locally)
-bun run dev                       # local dev (~1 min first start)
-bun run deploy --stage live_you   # deploy to Cloudflare behind Access
+bun run dev                       # try it on your machine (~1 min first start)
+bun run deploy                    # put it on Cloudflare, behind Access
 ```
 
 Both commands print `{ app, door }`. Open `app` to claim your workspace or restore a backup. Save `door` (`<door URL>`) for AI apps, machines, and webhooks.
 
-Each stage name creates a separate workspace. Deploying needs a Cloudflare account with Workers Paid, R2, and Zero Trust (free plan).
+Deploying needs a Cloudflare account with Workers Paid, R2, and Zero Trust (free plan), and `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in `.env`. Run it again to update.
 
 ## Deploy
 
-Deploy live workspaces through the `deploy` GitHub Actions workflow. It runs `bun run check` first:
+`bun run deploy` from your machine is the whole story. Your workspace is named for your username (`live_<you>`); the name only matters if you want a second, separate workspace, with `bun run deploy --stage <name>`.
+
+To deploy from GitHub Actions instead, use the `deploy` workflow. It runs `bun run check` first:
 
 ```sh
 gh workflow run deploy                # main
 gh workflow run deploy -f ref=<sha>   # specific commit
 ```
 
-Set these in GitHub Actions (see [`.env.example`](.env.example)):
+For that, set these in GitHub Actions (see [`.env.example`](.env.example)):
 
 - **Required:** variable `KIRA_STAGE`; secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `KIRA_OWNER_EMAIL`
 - **Optional variables:** `KIRA_ALLOW`, `KIRA_ACCESS_TEAM`, `KIRA_EMAIL_ADDRESS`, `TRACKER_API_URL`
@@ -82,13 +85,13 @@ The screen is one list, oldest first. Rows that are questions have no Done — t
 
 ### Connect an AI app
 
-Kira serves MCP at `<door URL>/mcp` (also in **Settings → Connect an AI app**). For Claude Code:
+kira serves MCP at `<door URL>/mcp` (also in **Settings → Connect an AI app**). For Claude Code:
 
 ```sh
 claude mcp add --transport http kira <door URL>/mcp
 ```
 
-The first call opens your browser to sign in and choose permissions. Kira logs every action under **Bots**, where you can undo it.
+The first call opens your browser to sign in and choose permissions. kira logs every action under **Bots**, where you can undo it.
 
 ### Agent service (hosted sessions and bots)
 
@@ -96,13 +99,13 @@ Built-in bots and hosted coding sessions run on [Checkfu](https://github.com/che
 
 1. Run `npx checkfu@latest deploy`.
 2. Copy `url` and `api_key` from `~/.config/checkfu/config.json` to `CHECKFU_URL` and `CHECKFU_API_KEY`, then redeploy.
-3. Add model keys in Kira, under **Settings → AI models** — or set `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `OPENROUTER_API_KEY` when you run `checkfu deploy`. A key a workspace saves there wins over the deployment's own while it stands; where it says "a provider of your own", that is a provider the deployment can run with no built-in key for, described in the app (its turns count as unpriced under a spend limit, and it takes text only).
+3. Add model keys in kira, under **Settings → AI models** — or set `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `OPENROUTER_API_KEY` when you run `checkfu deploy`. A key a workspace saves there wins over the deployment's own while it stands; where it says "a provider of your own", that is a provider the deployment can run with no built-in key for, described in the app (its turns count as unpriced under a spend limit, and it takes text only).
 
 For built-in bots in `bun run dev`, set `KIRA_DOOR_URL` to a tunnel pointing at your local door.
 
 ### Local machines
 
-Run Claude Code or Codex on your own machine with your local logins. No API keys go in Kira. Copy the setup commands from **Code → Machines**, or run them directly:
+Run Claude Code or Codex on your own machine with your local logins. No API keys go in kira. Copy the setup commands from **Code → Machines**, or run them directly:
 
 ```sh
 curl -fsSL https://releases.herdr.dev/core/install.sh | sh   # herdr-core
@@ -130,13 +133,13 @@ Use a domain or unused subdomain on your Cloudflare account. Do not enable Email
 1. Set `KIRA_EMAIL_ADDRESS` (e.g. `kira@example.com`), deploy, and note the `mail` Worker name.
 2. In Cloudflare **Email Routing**, enable the domain and turn on **Subaddressing**.
 3. Route that address to the `mail` Worker (**Send to a Worker**).
-4. Add an email trigger in Kira and click **Make a new address**.
+4. Add an email trigger in kira and click **Make a new address**.
 
 ## Backup and upgrades
 
 Download a JSON backup in **Settings → Backup** and restore it on an empty workspace's setup screen. Uploaded files stay in R2.
 
-Upgrades run migrations automatically. Back up first. Before each schema migration on Cloudflare, Kira saves a 30-day recovery bookmark under `bookmarks/` in R2. To rewind:
+Upgrades run migrations automatically. Back up first. Before each schema migration on Cloudflare, kira saves a 30-day recovery bookmark under `bookmarks/` in R2. To rewind:
 
 ```sh
 bun apps/server/tools/rewind.ts --bucket <files bucket> --door <door URL> --bookmark <bookmark>

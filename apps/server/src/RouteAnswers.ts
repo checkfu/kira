@@ -46,7 +46,7 @@ const escaped = (text: string): string =>
 /** A small page for a person who lands on a route from another site's page: the words, and a way back. */
 const pageOf = (words: string, status: number, back: string, backWords: string) =>
 	HttpServerResponse.text(
-		`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Kira</title>` +
+		`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>kira</title>` +
 			`<body style="font:16px system-ui;max-width:32rem;margin:4rem auto;padding:0 1rem">` +
 			`<p>${escaped(words)}</p><p><a href="${escaped(back)}">${escaped(backWords)}</a></p>`,
 		{

@@ -34,11 +34,11 @@ describe("the welcome screen", () => {
 		scene((s) => {
 			s.loaded("whoami", person)
 				.expect(HtmlLocator.label("Your name"))
-				.toHaveValue("bea")
+				.toHaveValue("Bea")
 				.expect(Locator.text("Restore from a backup"))
 				.toBeAbsent()
 				.click(join)
-				.expectExact(JoinWorkspace.make({ name: "bea" }))
+				.expectExact(JoinWorkspace.make({ name: "Bea" }))
 				.resolve(JoinWorkspace, { error: null })
 				// joined: what the screens hold is read again for a member
 				.expectExact(RefreshAll.make({}))
@@ -47,16 +47,24 @@ describe("the welcome screen", () => {
 	})
 
 	// SEEN: between Join and the app, the page showed a bare shell with only the name for seconds
+	it("offers a name made from the parts of the address, each capitalized", () => {
+		scene((s) => {
+			s.loaded("whoami", { ...person, email: "vivian.huang@example.com" })
+				.expect(HtmlLocator.label("Your name"))
+				.toHaveValue("Vivian Huang")
+		})
+	})
+
 	it("says Joining… on a held button, with the name still there, until the board answers", () => {
 		scene((s) => {
 			s.loaded("whoami", person)
 				.click(join)
-				.expectExact(JoinWorkspace.make({ name: "bea" }))
+				.expectExact(JoinWorkspace.make({ name: "Bea" }))
 				.keepPending(JoinWorkspace)
 				.expect(HtmlLocator.role("button", { name: "Joining…" }))
 				.toBeDisabled()
 				.expect(HtmlLocator.label("Your name"))
-				.toHaveValue("bea")
+				.toHaveValue("Bea")
 				.resolve(JoinWorkspace, { error: "That name is taken" })
 		})
 	})
@@ -65,7 +73,7 @@ describe("the welcome screen", () => {
 		scene((s) => {
 			s.loaded("whoami", person)
 				.click(join)
-				.expectExact(JoinWorkspace.make({ name: "bea" }))
+				.expectExact(JoinWorkspace.make({ name: "Bea" }))
 				.resolve(JoinWorkspace, { error: null })
 				.expectExact(RefreshAll.make({}))
 				.keepPending(RefreshAll)
@@ -74,7 +82,7 @@ describe("the welcome screen", () => {
 				.expect(HtmlLocator.label("Your name"))
 				.toExist()
 				// the board reads them as a member: the app takes the screen
-				.loaded("whoami", { ...person, name: "bea" })
+				.loaded("whoami", { ...person, name: "Bea" })
 				.expect(HtmlLocator.label("Your name"))
 				.toBeAbsent()
 				.resolve(RefreshAll, undefined)
@@ -137,7 +145,7 @@ describe("the welcome screen", () => {
 				.expect(join)
 				.toBeAbsent()
 				.click(HtmlLocator.role("button", { name: "Start workspace" }))
-				.expectExact(JoinWorkspace.make({ name: "bea", prefix: "ABC" }))
+				.expectExact(JoinWorkspace.make({ name: "Bea", prefix: "ABC" }))
 				.resolve(JoinWorkspace, { error: null })
 				// joined: what the screens hold is read again for a member
 				.expectExact(RefreshAll.make({}))

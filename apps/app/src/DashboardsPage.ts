@@ -163,7 +163,7 @@ export const DashboardsPage = Html.component({
 								noun: { one: "view", other: "views" },
 								empty: {
 									title: "No saved views yet",
-									hint: "A view is an issue list as you left it: its filters, its layout. Filter a list, then Views › Save view.",
+									hint: "A view is an issue list as you left it: its filters, its layout. Filter a list, then press Save.",
 									art: "views",
 								},
 							},
