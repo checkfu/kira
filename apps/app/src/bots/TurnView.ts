@@ -202,6 +202,8 @@ export const openingLabel = (opening: Opening): string =>
 export interface TurnMoves<M> {
 	readonly again: (words: string) => M
 	readonly edit: (words: string) => M
+	/** the turn's answer, to be quoted in a reply */
+	readonly quote: (answer: string) => M
 }
 
 /** One turn: all it shows is in what it is given, so it is drawn again only when that changes. */
@@ -277,6 +279,10 @@ export const turnView = <M>(
 						? {}
 						: { cost: cost._tag === "NotKnown" ? "cost not known" : costWords(cost) }),
 					copy: answer?._tag === "Text" ? answer.body : undefined,
+					// any finished answer may be quoted in the next message
+					...(moves !== undefined && answer?._tag === "Text" && answer.body.trim() !== ""
+						? { quoted: moves.quote(answer.body) }
+						: {}),
 					// the last turn, begun by a person: its words go again as they were, or are changed first
 					...(moves !== undefined &&
 					last &&
