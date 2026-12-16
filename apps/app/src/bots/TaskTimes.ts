@@ -4,7 +4,6 @@
 
 /** How the form says when: a day or days (a time of day on them), or one of these. */
 export type Repeat = "minutes" | "hours" | "monthly" | "once"
-const REPEATS: ReadonlyArray<Repeat> = ["minutes", "hours", "monthly", "once"]
 
 /** The most and least the form's numbers take. */
 const EVERY_MINUTES = { least: 5, most: 59 } as const

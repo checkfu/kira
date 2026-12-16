@@ -45,7 +45,7 @@ import {
 } from "./Kira.ts"
 import { AUTOMATE, openAutomate } from "./AutomateLink.ts"
 import { queueOfView } from "./AutomateView.ts"
-import { AppRoute, projectIssuesHref } from "./routes.ts"
+import { AppRoute } from "./routes.ts"
 import { sidebar, sidebarLink } from "./Sidebar.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { failedToast } from "./Toasts.ts"
@@ -72,14 +72,6 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 })
-
-/** The list a view is of: "all", "mine", or a project's id. */
-const homeHref = (home: string) =>
-	home === "all"
-		? AppRoute.Issues.href()
-		: home === "mine"
-			? AppRoute.MyIssues.href()
-			: projectIssuesHref(home)
 
 export const viewsOf = (views: AsyncResult.AsyncResult<ReadonlyArray<SavedView>, unknown>) =>
 	Option.getOrElse(AsyncResult.value(views), (): ReadonlyArray<SavedView> => [])
