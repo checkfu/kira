@@ -91,7 +91,7 @@ describe("a message's actions", () => {
 			yield* page.click(
 				Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Add a reaction" })),
 			)
-			yield* page.click(HtmlLocator.role("button", { name: "React with 👍" }))
+			yield* page.click(HtmlLocator.role("button", { name: "+1" }))
 			// with one, the chips show and the picker follows them, out of the toolbar
 			const reactions = HtmlLocator.role("group", { name: "Reactions" })
 			yield* page
@@ -123,9 +123,7 @@ describe("a message's actions", () => {
 				Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Add a reaction" })),
 			)
 			yield* page
-				.expect(
-					Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "React with 👍" })),
-				)
+				.expect(Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "+1" })))
 				.toExist()
 			yield* page.click(more("Bea"))
 			yield* page
@@ -196,14 +194,14 @@ describe("a message's actions", () => {
 			yield* page.click(
 				Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Add a reaction" })),
 			)
-			yield* page.click(HtmlLocator.role("button", { name: "React with 👍" }))
+			yield* page.click(HtmlLocator.role("button", { name: "+1" }))
 			yield* page.expect(HtmlLocator.role("group", { name: "Reactions" })).toExist()
 			yield* page.click(
 				Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Edit" })),
 			)
 			yield* page.expect(HtmlLocator.role("button", { name: "Save" })).toExist()
 			yield* page.expect(HtmlLocator.role("group", { name: "Reactions" })).toBeAbsent()
-			yield* page.expect(HtmlLocator.role("button", { name: /React with/ })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "+1" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

@@ -105,7 +105,7 @@ describe("Escape in an open thread", () => {
 			yield* page.click(
 				Locator.inside(reply, HtmlLocator.role("button", { name: "Add a reaction" })),
 			)
-			yield* page.expect(HtmlLocator.role("button", { name: "React with 👍" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "+1" })).toExist()
 			yield* page.press("Escape")
 			yield* page.expect(pane).toExist()
 			return yield* where
