@@ -1,5 +1,4 @@
 import { CodeHostFailed } from "@kira/wire/CodeApi"
-import { KeepAsks, ReadAsks } from "../src/AsksKept.ts"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { Command, Component } from "effect/ui"
@@ -14,7 +13,6 @@ import { HostCode } from "../src/CodeRun.ts"
 import { HoldForNewSession } from "../src/CodeStartFiles.ts"
 import { ASKS, StartSession, StartSessionEvents } from "../src/CodeStart.ts"
 import { codeMachinesHref } from "../src/routes.ts"
-import { EFFORT_NOTE, LIMIT_LABEL, LIMIT_NOTE, limitFrom } from "../src/SpendWords.ts"
 import { Menu } from "../src/ui/uicontext/components/Menu.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
@@ -76,7 +74,6 @@ const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 	Effect.runSync(Effect.scoped(Effect.map(start(), work)))
 const start = () => HtmlScene.make(StartSession, { project: null, from: null })
 /** What this browser kept of the ask-first choice: nothing, for one who never chose. */
-const NEVER_CHOSEN = { _tag: "NeverChosen" } as const
 
 const memory = (): Sql => {
 	const database = new DatabaseSync(":memory:")
@@ -107,7 +104,6 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				.loaded("models", ["sonnet", "other"])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Composer, "start", {
 					_tag: "Sent",
 					text: "Fix the login bug",
@@ -121,7 +117,6 @@ describe("starting a session", () => {
 						model: "sonnet",
 						askedIn: null,
 						// a person's first session asks before it runs commands or changes files
-						asks: "commands_and_files",
 					}).pipe(answered),
 				)
 				.resolve(HostCode, { id: "code_1" })
@@ -138,7 +133,6 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.mounted(ReadAsks, NEVER_CHOSEN)
 				.expect(HtmlLocator.role("note"))
 				.toHaveText(/Each session spends model time on this workspace's key\./u)
 		})
@@ -149,84 +143,12 @@ describe("starting a session", () => {
 				.loaded("models", [])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loaded("setup", SET_UP)
-				.mounted(ReadAsks, NEVER_CHOSEN)
 				.expect(Locator.text("model time", { exact: false }))
 				.toBeAbsent()
 		})
 	})
 
 	// SEEN: a first session ran commands and changed files with nobody asked, the switch being off
-	it("on the host, asks first until its person turns that off, and keeps their choice for next time", () => {
-		// never chosen: on, and a session asks
-		scene((s) => {
-			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-				.loaded("machines", [])
-				.loaded("projects", [])
-				.loaded("models", ["sonnet"])
-				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.mounted(ReadAsks, NEVER_CHOSEN)
-				// turned off: kept for next time, and this one runs without asking
-				.childEmit(Menu, "how", turnAsks(false))
-				.expectExact(KeepAsks.make({ on: false }).pipe(Command.asNoop))
-				.resolve(KeepAsks, Component.noop)
-				.childEmit(Composer, "start", {
-					_tag: "Sent",
-					text: "Clean up the build",
-					mode: null,
-					queued: false,
-				})
-				.expectExact(
-					HostCode.make({
-						prompt: "Clean up the build",
-						project: null,
-						model: "sonnet",
-						askedIn: null,
-					}).pipe(answered),
-				)
-				.resolve(HostCode, { id: "code_2" })
-				.emitted(StartSessionEvents.Started({ id: "code_2" }))
-		})
-		// chosen off before: stays off on the next visit
-		scene((s) => {
-			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-				.loaded("machines", [])
-				.loaded("projects", [])
-				.loaded("models", ["sonnet"])
-				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.mounted(ReadAsks, { _tag: "Chosen", on: false })
-				.childEmit(Composer, "start", {
-					_tag: "Sent",
-					text: "Clean up the build",
-					mode: null,
-					queued: false,
-				})
-				.expectExact(
-					HostCode.make({
-						prompt: "Clean up the build",
-						project: null,
-						model: "sonnet",
-						askedIn: null,
-					}).pipe(answered),
-				)
-				.resolve(HostCode, { id: "code_3" })
-				.emitted(StartSessionEvents.Started({ id: "code_3" }))
-		})
-	})
-
-	it("on a machine, offers no choice of asking: its own tool asks in its terminal", () => {
-		scene((s) => {
-			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
-				.loaded("projects", [])
-				.loaded("models", [])
-				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.loaded("setup", SET_UP)
-				.mounted(ReadAsks, NEVER_CHOSEN)
-				.expect(Locator.text(ASKS.label, { exact: false }))
-				.toBeAbsent()
-		})
-	})
-
 	it("on a machine, offers the tools installed there and starts on one of them", () => {
 		const sent = { _tag: "Sent" as const, text: "Tidy up", mode: null, queued: false }
 		for (const { has, command, on } of [
@@ -245,7 +167,6 @@ describe("starting a session", () => {
 					.loaded("models", [])
 					.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 					.loaded("setup", setUp(has[0], has[1], command))
-					.mounted(ReadAsks, NEVER_CHOSEN)
 					.childEmit(Composer, "start", sent)
 					.expectExact(starts(on))
 					.resolve(StartCode, { id: "code_1" })
@@ -262,7 +183,6 @@ describe("starting a session", () => {
 				.loaded("models", [])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loadFailed("setup", "The machine's connector is an earlier one.")
-				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Composer, "start", {
 					_tag: "Sent",
 					text: "Tidy up",
@@ -283,7 +203,6 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.mounted(ReadAsks, NEVER_CHOSEN)
 				.expect(HtmlLocator.role("button", { name: /Runs on/u }))
 				.toBeAbsent()
 				.expect(HtmlLocator.role("status"))
@@ -304,7 +223,6 @@ describe("starting a session", () => {
 				.loaded("models", [])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loaded("setup", SET_UP)
-				.mounted(ReadAsks, NEVER_CHOSEN)
 				// nothing says a host is missing: Code works on the machine
 				.expect(HtmlLocator.role("status"))
 				.toBeAbsent()
@@ -354,7 +272,6 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Composer, "start", {
 					_tag: "Attached",
 					names: ["spec.pdf"],
@@ -391,7 +308,6 @@ describe("starting a session", () => {
 						project: null,
 						model: "sonnet",
 						askedIn: null,
-						asks: "commands_and_files",
 					}).pipe(answered),
 				)
 				.resolve(HostCode, { id: "code_chosen" })
@@ -418,7 +334,6 @@ describe("starting a session", () => {
 				.loaded("models", [])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loaded("setup", SET_UP)
-				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Composer, "start", {
 					_tag: "Attached",
 					names: ["spec.pdf"],
@@ -464,7 +379,6 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Composer, "start", {
 					_tag: "Attached",
 					names: ["spec.pdf"],
@@ -479,156 +393,6 @@ describe("starting a session", () => {
 					files: [attached],
 				})
 				.fail(HoldForNewSession, "Couldn't reach the server.")
-		})
-	})
-
-	it("on the host, starts to plan first when that is picked (an ordinary start sends no such word)", () => {
-		scene((s) => {
-			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-				.loaded("machines", [])
-				.loaded("projects", [])
-				.loaded("models", ["sonnet"])
-				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.mounted(ReadAsks, NEVER_CHOSEN)
-				.childEmit(Menu, "how", pickWay("plan"))
-				.childEmit(Composer, "start", {
-					_tag: "Sent",
-					text: "Fix the login bug",
-					mode: null,
-					queued: false,
-				})
-				.expectExact(
-					HostCode.make({
-						prompt: "Fix the login bug",
-						project: null,
-						model: "sonnet",
-						askedIn: null,
-						asks: "commands_and_files",
-						planFirst: true,
-					}).pipe(answered),
-				)
-				.resolve(HostCode, { id: "code_1" })
-				.emitted(StartSessionEvents.Started({ id: "code_1" }))
-		})
-	})
-
-	it("on the host, starts to only answer when that is picked, and no longer to plan first", () => {
-		scene((s) => {
-			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-				.loaded("machines", [])
-				.loaded("projects", [])
-				.loaded("models", ["sonnet"])
-				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.mounted(ReadAsks, NEVER_CHOSEN)
-				.childEmit(Menu, "how", pickWay("plan"))
-				.childEmit(Menu, "how", pickWay("answer"))
-				.childEmit(Composer, "start", {
-					_tag: "Sent",
-					text: "How does login work?",
-					mode: null,
-					queued: false,
-				})
-				.expectExact(
-					HostCode.make({
-						prompt: "How does login work?",
-						project: null,
-						model: "sonnet",
-						askedIn: null,
-						asks: "commands_and_files",
-						askOnly: true,
-					}).pipe(answered),
-				)
-				.resolve(HostCode, { id: "code_1" })
-				.emitted(StartSessionEvents.Started({ id: "code_1" }))
-		})
-	})
-
-	describe("what it may spend, and its effort", () => {
-		const spend = HtmlLocator.role("textbox", { name: LIMIT_LABEL })
-		/** A project that gives each session $5 and a low effort, as the server lists it. */
-		const limited = () => {
-			const board = makeBoard(memory())
-			board.people.join(BEA, "Bea", person(BEA, 1))
-			board.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "k1")
-			board.projects.edit("p1", "spend_limit", null, 5_000_000, person(BEA, 3), "k2")
-			board.projects.edit("p1", "effort", null, "low", person(BEA, 3), "k3")
-			return board.projects.list({}, { take: 1 }).entries
-		}
-		const sent = { _tag: "Sent", text: "Fix it", mode: null, queued: false } as const
-		const asked = {
-			prompt: "Fix it",
-			model: "sonnet",
-			askedIn: null,
-			asks: "commands_and_files",
-		} as const
-		const on = (
-			project: string | null,
-			work: (s: Effect.Success<ReturnType<typeof start>>) => void,
-		) =>
-			Effect.runSync(
-				Effect.scoped(
-					Effect.map(HtmlScene.make(StartSession, { project, from: null }), (s) => {
-						s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-							.loaded("machines", [])
-							.loaded("projects", limited())
-							.loaded("models", ["sonnet"])
-							.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-							.mounted(ReadAsks, NEVER_CHOSEN)
-						work(s)
-					}),
-				),
-			)
-
-		it("goes with the start as it was typed, and says what a limit does once there is one", () => {
-			on(null, (s) => {
-				s.expect(Locator.text(LIMIT_NOTE))
-					.toBeAbsent()
-					.type(spend, "$2.50")
-					.expect(Locator.text(LIMIT_NOTE))
-					.toExist()
-					.childEmit(Composer, "start", sent)
-					.expectExact(
-						HostCode.make({ ...asked, project: null, spendLimit: 2_500_000 }).pipe(answered),
-					)
-					.resolve(HostCode, { id: "code_1" })
-					.emitted(StartSessionEvents.Started({ id: "code_1" }))
-			})
-		})
-
-		it("that is no amount starts nothing, and says what one is", () => {
-			on(null, (s) => {
-				s.type(spend, "five").childEmit(Composer, "start", sent)
-				// a scene fails on a command it was not told of: nothing was asked of the server
-			})
-			const read = (typed: string) => {
-				const limit = limitFrom(typed)
-				return limit._tag === "Limit" ? limit.micros : limit._tag
-			}
-			assert.deepStrictEqual(
-				["five", "0", "0.001", "-1", ".", "1e3", "", " $1,200.50 ", "0.29", ".5"].map(read),
-				[...Array.from({ length: 6 }, () => "Refused"), "None", 1_200_500_000, 290_000, 500_000],
-			)
-		})
-
-		it("shows its project's, sent by nobody: the server gives it; emptied, it has no limit", () => {
-			on("p1", (s) => {
-				s.expect(spend)
-					.toHaveValue("5")
-					// an effort can't be changed later: said where one is set
-					.expect(Locator.text(EFFORT_NOTE, { exact: false }))
-					.toExist()
-					.childEmit(Composer, "start", sent)
-					.expectExact(HostCode.make({ ...asked, project: "p1" }).pipe(answered))
-					.resolve(HostCode, { id: "code_1" })
-					.emitted(StartSessionEvents.Started({ id: "code_1" }))
-			})
-			on("p1", (s) => {
-				s.type(spend, "")
-					.childEmit(Composer, "start", sent)
-					.expectExact(HostCode.make({ ...asked, project: "p1", spendLimit: null }).pipe(answered))
-					.resolve(HostCode, { id: "code_1" })
-					.emitted(StartSessionEvents.Started({ id: "code_1" }))
-			})
 		})
 	})
 
@@ -744,7 +508,6 @@ describe("words written while a session starts", () => {
 				.loaded("models", [])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loaded("setup", SET_UP)
-				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Composer, "start", {
 					_tag: "Sent",
 					text: "Fix the login bug",
@@ -782,7 +545,6 @@ describe("words written while a session starts", () => {
 				.loaded("models", [])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loaded("setup", SET_UP)
-				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Composer, "start", {
 					_tag: "Sent",
 					text: "Fix the login bug",
@@ -819,7 +581,6 @@ describe("starting a session from a branch or a pull request", () => {
 			.loaded("projects", web())
 			.loaded("models", ["sonnet"])
 			.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-			.mounted(ReadAsks, NEVER_CHOSEN)
 	const sent = { _tag: "Sent", text: "Fix the login bug", mode: null, queued: false } as const
 	const START_FROM = "Start from a branch or a pull request"
 
@@ -834,7 +595,6 @@ describe("starting a session from a branch or a pull request", () => {
 						project: "p1",
 						model: "sonnet",
 						askedIn: null,
-						asks: "commands_and_files",
 						base: { kind: "branch", name: "release/2" },
 					}).pipe(answered),
 				)
@@ -856,7 +616,6 @@ describe("starting a session from a branch or a pull request", () => {
 						project: "p1",
 						model: "sonnet",
 						askedIn: null,
-						asks: "commands_and_files",
 						base: { kind: "pull", number: 12 },
 					}).pipe(answered),
 				)
