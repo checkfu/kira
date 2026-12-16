@@ -232,6 +232,12 @@ export const readable = {
 	 */
 	change: (alias = "changes", reader = "?") =>
 		`(${alias}.type NOT IN (${["code_comment", ...HELD_TYPES.map(({ type }) => type)].map((type) => `'${type}'`).join(", ")}) OR EXISTS (SELECT 1 FROM (SELECT ${reader} AS person) AS reading WHERE CASE WHEN ${alias}.type = 'code_comment' THEN EXISTS (SELECT 1 FROM code_comments AS said_there WHERE said_there.id = ${alias}.record AND ${readable.comment("said_there", "reading.person")}) ELSE NOT EXISTS (SELECT 1 FROM channels AS held WHERE ${membersOnly("held")} AND held.id = CASE ${alias}.type ${HELD_TYPES.map(({ type, holding }) => `WHEN '${type}' THEN ${HOME_OF[holding](alias)}`).join(" ")} END AND NOT EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = held.id AND member.person = reading.person)) END))`,
+	/**
+	 * A line of a doc's history, under the column naming the doc: a bot's old memory doc's are
+	 * its person's alone, as the doc is (Docs.ts). The reader is one bind.
+	 */
+	memoryDoc: (record: string, reader = "?") =>
+		`(${record} NOT IN (SELECT id FROM docs WHERE memory_of IS NOT NULL AND memory_of NOT IN (SELECT id FROM bots WHERE owner = ${reader})))`,
 	/** A thread's home: a home type and an id, as two binds ahead of the reader. */
 	home: () =>
 		`(?1 <> 'channel' OR NOT EXISTS (SELECT 1 FROM channels AS held WHERE held.id = ?2 AND ${membersOnly("held")}) OR EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = ?2 AND member.person = ?3))`,
