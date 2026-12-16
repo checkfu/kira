@@ -2,6 +2,7 @@ import type { Board as TheBoard } from "@kira/board/Board"
 import * as Context from "effect/Context"
 import type * as Effect from "effect/Effect"
 import type { Checkfu } from "./Checkfu.ts"
+import type { HostMoved as TheHostMoved } from "./HostMoved.ts"
 
 // What the server's pieces ask of the workspace they live in, as services, in place of the same
 // things threaded through each one's parameters. A piece reads what it needs where it is made
@@ -20,6 +21,11 @@ export class Pulse extends Context.Service<
 		readonly tell: Effect.Effect<void>
 	}
 >()("@kira/server/Services/Pulse") {}
+
+/** When the agent service last said a session moved, for the clocks that otherwise ask it on a timer (HostMoved.ts). */
+export class HostMoved extends Context.Service<HostMoved, TheHostMoved>()(
+	"@kira/server/Services/HostMoved",
+) {}
 
 /**
  * The agents' host, where this workspace has one: its client, every call a span of its own. A

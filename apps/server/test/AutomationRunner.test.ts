@@ -29,7 +29,8 @@ import { actAddressOf } from "../src/AutomationAct.ts"
 import * as Schema from "effect/Schema"
 import { CheckfuError, failureOf, CheckfuRun as CheckfuRunSchema } from "../src/Checkfu.ts"
 import type { Checkfu, CheckfuRun, OfRun, WaitAt } from "../src/Checkfu.ts"
-import { Board, Host } from "../src/Services.ts"
+import { Board, Host, HostMoved } from "../src/Services.ts"
+import { makeHostMoved } from "../src/HostMoved.ts"
 import * as Layer from "effect/Layer"
 import { wholeRun } from "../src/AutomationBranches.ts"
 
@@ -84,14 +85,20 @@ const runnerOf = (
 	board: ReturnType<typeof makeBoard>,
 	host: Layer.PartialEffectful<Checkfu>,
 	actKey?: string,
+	/** what the agent service has said moved: nothing, unless a test says so */
+	heardFrom = makeHostMoved(),
 ) =>
 	Effect.runSync(
 		makeAutomationRunner(actKey).pipe(
-			Effect.provide([Layer.succeed(Board, board), Layer.mock(Host)(host)]),
+			Effect.provide([
+				Layer.succeed(Board, board),
+				Layer.succeed(HostMoved, heardFrom.moved),
+				Layer.mock(Host)(host),
+			]),
 		),
 	)
 
-const setUp = () => {
+const setUp = (heardFrom = makeHostMoved()) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.bots.connect(BOT, "Claude", person(ADA, 2))
@@ -276,7 +283,7 @@ const setUp = () => {
 	const answers = new Map<string, ReadonlyArray<string>>()
 	const actAnswers = (session: string) => Effect.sync(() => answers.get(session) ?? [])
 	const host = { ...checkfu, sessionSpend, limitSpend, actAnswers }
-	const runner = runnerOf(board, host)
+	const runner = runnerOf(board, host, undefined, heardFrom)
 	return {
 		board,
 		host,
@@ -385,6 +392,25 @@ describe("running automations on Checkfu", () => {
 				assert.strictEqual(runner.nextDue(after ?? 0), after)
 				assert.isAtMost(after ?? Infinity, 1000 + FOLLOW_EVERY)
 			}),
+	)
+
+	// The agent service calls when a session moves: a run going is read at once, not at its timer.
+	it.effect("reads a going run again at once when the host said a session moved", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
+			const heardFrom = makeHostMoved()
+			const { board, runner } = setUp(heardFrom)
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* runner.pass
+			const passed = 100
+			assert.strictEqual(runner.nextDue(1000), passed + FOLLOW_EVERY)
+			heardFrom.said(5000)
+			assert.strictEqual(runner.nextDue(5000), 5000)
+			// read again, it is back on its timer
+			yield* TestClock.setTime(6000)
+			yield* runner.pass
+			assert.strictEqual(runner.nextDue(6000), 6000 + FOLLOW_EVERY)
+		}),
 	)
 
 	// An automation's agent steps are sessions of its bot. A bot that lives in Kira has its own agent

@@ -14,7 +14,8 @@ import {
 	GIVE_UP_AFTER,
 	makeBotClocks,
 } from "../src/BotClocks.ts"
-import { Board, Host } from "../src/Services.ts"
+import { Board, Host, HostMoved } from "../src/Services.ts"
+import { makeHostMoved } from "../src/HostMoved.ts"
 import { ASK_WAIT } from "@kira/board/BotTasks"
 import { BOT_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import type { SentWith } from "@kira/board/SentWith"
@@ -57,6 +58,8 @@ const setUp = (
 		Effect.succeed({ turn: "ready", said: "Nothing is due today." }),
 	/** What the host answers when a chat is told something: nothing, unless a test says otherwise. */
 	telling: (run: string) => Effect.Effect<void, CheckfuError> = () => Effect.void,
+	/** What the agent service has said moved: nothing, unless a test says so. */
+	heardFrom = makeHostMoved(),
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
@@ -91,6 +94,7 @@ const setUp = (
 		makeBotClocks(Effect.sync(() => void starts++)).pipe(
 			Effect.provide([
 				Layer.succeed(Board, board),
+				Layer.succeed(HostMoved, heardFrom.moved),
 				Layer.mock(Host)({
 					latest: (run: string) => {
 						asked.push(run)
@@ -159,6 +163,7 @@ const setUp = (
 		delegated,
 		checks,
 		delivering,
+		heardFrom,
 		asked,
 		told,
 		notes,
@@ -652,6 +657,32 @@ describe("the clocks of bots that live in Kira", () => {
 			// and what its turns cost, beside it
 			const chat = board.hosted.chats(MAX, ADA)[0]?.id ?? ""
 			assert.deepStrictEqual(board.costs.of(chat), { _tag: "Known", micros: 12_000 })
+		}),
+	)
+
+	// The agent service calls when a session moves: what Kira asked it about on a 30-second timer is
+	// asked about at once, a chat that moved a moment ago too.
+	it.effect("asks at once after the host said a session moved, not at its timer", () =>
+		Effect.gen(function* () {
+			let turn: Turn = { turn: "working", said: null }
+			const { board, rest, heardFrom, asked } = setUp(() => Effect.succeed(turn))
+			const standing = () => board.hosted.chats(MAX, ADA)[0]?.standing
+			board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
+			board.hosted.attach("chat_00000009", "sess_9", NINE)
+			yield* rest.tend(NINE + 2 * ASK_EVERY)
+			assert.deepStrictEqual(asked, ["sess_9"])
+			// by its timer it comes due ASK_EVERY after it asked
+			assert.strictEqual(yield* rest.nextDue(NINE + 2 * ASK_EVERY), NINE + 3 * ASK_EVERY)
+			// the host says the turn ended, a moment after the chat moved: due now, and asked now
+			turn = { turn: "ready", said: "Done." }
+			const moved = NINE + 2 * ASK_EVERY + 1000
+			board.hosted.attach("chat_00000009", "sess_9", moved)
+			heardFrom.said(moved)
+			assert.strictEqual(yield* rest.nextDue(moved), moved)
+			yield* rest.tend(moved)
+			assert.strictEqual(standing(), "idle")
+			// asked about, it is not due again for the same call; and with nothing at work it has no time
+			assert.strictEqual(yield* rest.nextDue(moved), null)
 		}),
 	)
 

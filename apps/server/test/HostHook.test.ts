@@ -47,6 +47,7 @@ const setUp = (
 		at: number,
 	) => Effect.Effect<"taken" | "ended" | "known" | "not ours" | "unread">,
 	turnEnded?: (run: string) => Effect.Effect<void>,
+	moved?: (now: number) => void,
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
@@ -70,7 +71,7 @@ const setUp = (
 	if (registered) {
 		board.hostHook.register("wh_1", SECRET, "https://kira.example/api/code/github", START)
 	}
-	const call = makeHostCall(board, host, adopt, turnEnded)
+	const call = makeHostCall(board, host, adopt, turnEnded, moved)
 	const send = (payload: string, headers: Record<string, string>) =>
 		call.pipe(
 			Effect.provideService(
@@ -111,6 +112,32 @@ describe("a call from the agent service", () => {
 			// and the webhook is heard from now on
 			assert.strictEqual(board.hostHook.hearing(), "hearing")
 		}),
+	)
+
+	// What a bot's chat or an automation's run waits on is a session Kira holds no code row for: the call
+	// still says a session moved, so the clocks that ask the host on a timer ask at once.
+	it.effect(
+		"says a session moved, one of a bot's or an automation's as well as a code session's",
+		() =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(START)
+				const heard: Array<number> = []
+				const { send } = setUp(true, undefined, undefined, (now) => void heard.push(now))
+				const other = body("sesn_a_bots_chat")
+				const answered = yield* send(other, signedHeaders(other, "d1", START + 1000))
+				assert.strictEqual(answered.status, 202)
+				assert.deepStrictEqual(heard, [START + 1000])
+				// not for a call that fails its signature, nor for one it has taken before, nor for an event it does not read
+				const forged = body("sesn_a_bots_chat")
+				yield* send(forged, {
+					...signedHeaders(forged, "d2", START + 1000),
+					"webhook-signature": "v1,AAAA",
+				})
+				yield* send(other, signedHeaders(other, "d1", START + 1000))
+				const unread = body("sesn_a_bots_chat", "session.created")
+				yield* send(unread, signedHeaders(unread, "d3", START + 1000))
+				assert.deepStrictEqual(heard, [START + 1000])
+			}),
 	)
 
 	it.effect(

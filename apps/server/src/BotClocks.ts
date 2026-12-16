@@ -17,7 +17,9 @@ import { usedBy } from "./BotUse.ts"
 import { isGone } from "./CodeRuns.ts"
 import { recovering } from "./Recover.ts"
 import type { Clock } from "./Scheduler.ts"
-import { Board, Host } from "./Services.ts"
+import { askedAgainAt, NEVER_MOVED } from "./HostMoved.ts"
+import type { HostMoved } from "./HostMoved.ts"
+import { Board, Host, HostMoved as Moved } from "./Services.ts"
 
 /** How often a chat a task started is asked after, until its bot has answered. */
 export const ASK_EVERY = 30_000
@@ -120,8 +122,15 @@ const heardOf = (said: string | null): Heard =>
 	said === null || said.trim() === "" ? { _tag: "Silent" } : { _tag: "Said", text: said }
 
 export const makeBotClocks = (started: Effect.Effect<void>) =>
-	Effect.map(Effect.all([Board, Effect.serviceOption(Host)]), ([board, host]) =>
-		botClocksOf(board, Option.getOrUndefined(host), started),
+	Effect.map(
+		Effect.all([Board, Effect.serviceOption(Host), Effect.serviceOption(Moved)]),
+		([board, host, moved]) =>
+			botClocksOf(
+				board,
+				Option.getOrUndefined(host),
+				started,
+				Option.getOrElse(moved, () => NEVER_MOVED),
+			),
 	)
 
 const botClocksOf = (
@@ -142,6 +151,8 @@ const botClocksOf = (
 		  >
 		| undefined,
 	started: Effect.Effect<void>,
+	/** when the agent service last said a session moved: what is asked after on a timer is asked at once then */
+	moved: HostMoved,
 ): ReadonlyArray<Clock> => {
 	if (checkfu === undefined) {
 		return []
@@ -228,7 +239,9 @@ const botClocksOf = (
 	const delivering: Clock = {
 		name: "bot runs in conversations",
 		nextDue: () =>
-			Effect.sync(() => (board.conversationRuns.waiting() ? deliveredAt + ASK_EVERY : null)),
+			Effect.sync(() =>
+				board.conversationRuns.waiting() ? askedAgainAt(moved, deliveredAt, ASK_EVERY) : null,
+			),
 		tend: (now) =>
 			Effect.suspend(() => {
 				deliveredAt = now
@@ -241,7 +254,8 @@ const botClocksOf = (
 	let codeAt = 0
 	const heard: Clock = {
 		name: "bot answers",
-		nextDue: () => Effect.sync(() => (board.tasks.listening() ? heardAt + ASK_EVERY : null)),
+		nextDue: () =>
+			Effect.sync(() => (board.tasks.listening() ? askedAgainAt(moved, heardAt, ASK_EVERY) : null)),
 		tend: (now) =>
 			Effect.suspend(() => {
 				heardAt = now
@@ -354,13 +368,18 @@ const botClocksOf = (
 		name: "bot chats at work",
 		nextDue: () =>
 			Effect.sync(() =>
-				board.hosted.atWork(Number.MAX_SAFE_INTEGER, 1).length > 0 ? restAt + ASK_EVERY : null,
+				board.hosted.atWork(Number.MAX_SAFE_INTEGER, 1).length > 0
+					? askedAgainAt(moved, restAt, ASK_EVERY)
+					: null,
 			),
 		tend: (now) =>
 			Effect.suspend(() => {
+				// the host said something moved: a chat that moved a moment ago is asked after too, as
+				// the turn may have ended in that moment
+				const pulsed = moved.at() > restAt
 				restAt = now
 				return Effect.forEach(
-					board.hosted.atWork(now - ASK_EVERY),
+					board.hosted.atWork(pulsed ? now : now - ASK_EVERY),
 					(chat) =>
 						checkfu.latest(chat.run).pipe(
 							// a turn the host ended at its cap is carried on, unless its bot is paused
@@ -438,7 +457,8 @@ const botClocksOf = (
 	}
 	const code: Clock = {
 		name: "bots' coding sessions",
-		nextDue: () => Effect.sync(() => (board.tasks.following() ? codeAt + CODE_EVERY : null)),
+		nextDue: () =>
+			Effect.sync(() => (board.tasks.following() ? askedAgainAt(moved, codeAt, CODE_EVERY) : null)),
 		tend: (now) =>
 			Effect.suspend(() => {
 				codeAt = now

@@ -83,6 +83,7 @@ import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
 import { makeChatAppAdoption } from "./ChatAppAdoption.ts"
 import { makeConnectionSignInRoutes } from "./ConnectionSignInRoutes.ts"
 import { isHostCall, makeHostCall, makeHostHookScreen } from "./HostHook.ts"
+import { makeHostMoved } from "./HostMoved.ts"
 import { makeRunTending } from "./RunTending.ts"
 import * as Services from "./Services.ts"
 import { makeWorkspaceClocks } from "./WorkspaceClocks.ts"
@@ -312,11 +313,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
 				const hostHookScreen = yield* makeHostHookScreen(board, checkfu)
+				const hostMoved = makeHostMoved()
 				const hostCall = makeHostCall(
 					board,
 					checkfu,
 					makeChatAppAdoption(board, checkfu),
 					sessionTools?.ended,
+					hostMoved.said,
 				)
 				// the apps a bot can be connected to: the agent service's own list, kept an hour
 				const catalogRoutes = yield* makeCatalogRoutes(board, checkfu)
@@ -444,6 +447,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const runner = yield* makeAutomationRunner(actKey).pipe(
 					Effect.provide([
 						Layer.succeed(Services.Board, board),
+						Layer.succeed(Services.HostMoved, hostMoved.moved),
 						checkfu === undefined ? Layer.empty : Layer.succeed(Services.Host, checkfu),
 					]),
 				)
@@ -502,6 +506,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					Effect.provide([
 						Layer.succeed(Services.Board, board),
 						Layer.succeed(Services.Pulse, { tell }),
+						Layer.succeed(Services.HostMoved, hostMoved.moved),
 						checkfu === undefined ? Layer.empty : Layer.succeed(Services.Host, checkfu),
 					]),
 				)
@@ -677,7 +682,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						if (path === GITHUB_HOOK_PATH) {
 							// the agent service calls here too, signed its own way: told apart by its headers
-							return yield* Effect.ensuring(isHostCall(request) ? hostCall : hook, tell)
+							// a session the host says moved may be what a clock was waiting for: the alarm moves to now
+							return yield* Effect.ensuring(
+								isHostCall(request) ? Effect.tap(hostCall, () => scheduler.wake) : hook,
+								tell,
+							)
 						}
 						if (path.startsWith(AUTOMATION_HOOK_PATH)) {
 							return yield* Effect.ensuring(automationHook(path), settled)
