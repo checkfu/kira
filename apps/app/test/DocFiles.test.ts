@@ -49,6 +49,8 @@ const dropped = <A>(
 	tries: ReadonlyArray<Stream.Stream<typeof Storing.Type, Refused>>,
 	then: (page: {
 		readonly send: (message: typeof DocBodyMessage.Type) => Sent
+		/** the move away the page is holding, if any */
+		readonly leaving: () => unknown
 		readonly seen: () => {
 			readonly at: ReadonlyArray<unknown> | undefined
 			readonly cards: number
@@ -85,6 +87,7 @@ const dropped = <A>(
 		)
 		return yield* then({
 			send,
+			leaving: () => page.root.model()?.leaving,
 			seen: () => ({
 				at: page.root.model()?.uploads.map((upload) => upload.at),
 				cards: page.root.model()?.blocks.filter((block) => block.type === "embed").length ?? 0,
@@ -159,6 +162,21 @@ describe("a file in a doc", () => {
 				assert.isTrue(stopped)
 				assert.deepStrictEqual(seen().at, [{ _tag: "Stopped", reason: "Canceled" }])
 				assert.strictEqual(seen().text, "Before.\n")
+			}),
+		)
+	})
+
+	it("holds a move away to another page while it is still on its way up, and lets it go when it is canceled", async () => {
+		const going = Stream.concat(Stream.make(sending(512)), Stream.never)
+		const attempt = { _tag: "Navigate" as const, href: "/docs", replace: false }
+		await dropped([going], ({ send, seen, leaving }) =>
+			Effect.gen(function* () {
+				yield* send(DocBodyMessage.Leaving({ attempt }))
+				// held, and said why: the file would be lost with the page
+				assert.deepStrictEqual(leaving(), attempt)
+				assert.match(seen().error ?? "", /uploading/u)
+				yield* send(DocBodyMessage.CanceledFile({ block: "up" }))
+				assert.strictEqual(leaving(), null)
 			}),
 		)
 	})
