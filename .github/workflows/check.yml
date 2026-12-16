@@ -28,8 +28,10 @@ permissions:
 
 jobs:
   # Each part on a machine of its own, so one run names every failure and is as long as its
-  # slowest part. A pull request also runs the tests its change reaches, so it cannot
-  # break a test it did not touch: the app's in three shares, the rest in one (tools/changed-tests.sh).
+  # slowest part. The full run cuts the tests so that none is much over five minutes: the app's in
+  # four shares, the board's in two, the server's, and the door's with the connector's. A pull
+  # request also runs the tests its change reaches, so it cannot break a test it did not touch:
+  # the app's in three shares, the rest in one (tools/changed-tests.sh).
   # Lint and the type check each take most of a machine's memory: lint on the
   # machine of the others was shut down part way, and took the parts after it along.
   check:
@@ -42,7 +44,7 @@ jobs:
         part: >-
           ${{ fromJSON(github.event_name == 'pull_request'
           && '["lint", "typecheck", "typecheck app", "changed app 1/3", "changed app 2/3", "changed app 3/3", "changed rest"]'
-          || '["format", "lint", "typecheck", "typecheck app", "test app", "test the rest"]') }}
+          || '["format", "lint", "typecheck", "typecheck app", "test app 1/4", "test app 2/4", "test app 3/4", "test app 4/4", "test board 1/2", "test board 2/2", "test server", "test connector door"]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -110,25 +112,34 @@ jobs:
             --jq '.files[] | select(.status != "removed") | .filename + "("' > changed
           own=$(grep -F -f changed types | grep ': error' | cut -c1-400 | awk '{printf "%s%%0A", $0}' || true)
           echo "::error title=In this branch's own files::${own:-none}"
-      - if: matrix.part == 'test app'
-        run: bun run --cwd apps/app test
+      - if: startsWith(matrix.part, 'test app ')
+        run: bun run --cwd apps/app test "--shard=${MATRIX_PART#test app }"
+        env:
+          MATRIX_PART: ${{ matrix.part }}
+      - if: startsWith(matrix.part, 'test board ')
+        run: bun run --cwd packages/board test "--shard=${MATRIX_PART#test board }"
+        env:
+          MATRIX_PART: ${{ matrix.part }}
+      - if: matrix.part == 'test server'
+        run: bun run --cwd apps/server test
       # The connector's tests run against herdr-core itself: without it they fail here. The version
       # is fixed, so a new release of it never turns main red by itself.
-      - if: matrix.part == 'test the rest'
+      - if: matrix.part == 'test connector door'
         run: |
           curl -fsSL https://releases.herdr.dev/core/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
         env:
           HC_VERSION: 0.1.23
-      - if: matrix.part == 'test the rest'
+      - if: matrix.part == 'test connector door'
         run: |
           failed=0
-          for part in packages/board apps/server apps/door apps/connector; do
+          for part in apps/door apps/connector; do
             bun run --cwd "$part" test || failed=1
           done
           exit "$failed"
-      # each life the board's tests check, drawn from its table, on the run's page
-      - if: ${{ !cancelled() && matrix.part == 'test the rest' }}
+      # each life the board's tests check, drawn from its table, on the run's page: it reads the
+      # board's test sources and not their results, so one of the two board shares is enough
+      - if: ${{ !cancelled() && matrix.part == 'test board 1/2' }}
         run: node tools/lives.ts >> "$GITHUB_STEP_SUMMARY"
 
   # The official MCP conformance suite against the door on a local address (KIR-128): every
