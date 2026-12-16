@@ -322,6 +322,6 @@ export const waitsForMention = (trigger: Extract<Trigger, { readonly kind: "even
 export const ASKS: ReadonlySet<Happening> = new Set(["asked_approval", "approval_waiting"])
 
 /** Why a version that never went live is not tried by someone else: it would act as the person named. */
-export const triesAsWords = (name: string): string =>
+const triesAsWords = (name: string): string =>
 	`This version runs as ${name}, who hasn't turned it on: only ${name} can try it. To try it yourself, save it as a draft that runs as a bot of yours.`
 /** Why a version of someone else's is not turned on as it is: it would act and spend as them. */

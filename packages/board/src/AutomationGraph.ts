@@ -718,3 +718,13 @@ const retryOf = (retries: Retries | undefined) =>
  */
 const keyOf = (step: Web, id: string): string | undefined =>
 	step.method === "GET" ? undefined : `${RUN_KEY}${id}`
+
+/** How many steps a version comes to on the host, with the ones Kira adds: a draft's live count. */
+export const nodeCountOf = (
+	definition: Definition,
+	turnedOnOnce: (automation: string) => boolean,
+	policies: Policies = {},
+): number | null => {
+	const made = graphOf(definition, turnedOnOnce, policies, { dry: true })
+	return "graph" in made ? Object.keys(made.graph.nodes).length : null
+}
