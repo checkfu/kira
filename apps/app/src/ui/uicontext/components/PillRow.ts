@@ -58,6 +58,10 @@ const styles = stylex.create({
 		overflowX: "auto",
 		scrollbarWidth: "none",
 		minBlockSize: { default: null, "@media (pointer: coarse)": density.control },
+		// and as wide: the first and last pills' taps reach 22px past them at most, and the row's own
+		// edge would cut them. The padding is taken back by a negative margin, so nothing moves
+		paddingInline: { default: null, "@media (pointer: coarse)": 22 },
+		marginInline: { default: null, "@media (pointer: coarse)": -22 },
 	},
 	pill: {
 		boxSizing: "border-box",
@@ -98,12 +102,12 @@ const styles = stylex.create({
 		transitionTimingFunction: motion.easeOut,
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 		outlineOffset: stroke.focusGap,
-		// on a touch screen a pill takes taps out past its border, 44px of them
+		// on a touch screen a pill takes taps out past its border, 44px of them each way
 		position: { default: null, "@media (pointer: coarse)": "relative" },
 		"::after": {
 			content: touchArea.content,
 			position: "absolute",
-			insetInline: 0,
+			insetInline: touchArea.reach,
 			insetBlock: touchArea.reach,
 		},
 	},

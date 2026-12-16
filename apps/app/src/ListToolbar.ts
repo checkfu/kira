@@ -45,6 +45,10 @@ export const listToolbar = stylex.create({
 		// a box that scrolls clips what reaches past it: on a touch screen it is as tall as the taps
 		// its tabs take, so a tab's reach (44px) is not cut to its look (28px)
 		minBlockSize: { default: null, "@media (pointer: coarse)": density.control },
+		// and as wide: the first and last tabs' taps reach up to 22px past them, and the box's own
+		// edge would cut them. The padding is taken back by a negative margin, so nothing moves
+		paddingInline: { default: null, "@media (pointer: coarse)": 22 },
+		marginInline: { default: null, "@media (pointer: coarse)": -22 },
 		overscrollBehaviorX: "contain",
 		scrollbarWidth: "none",
 	},
