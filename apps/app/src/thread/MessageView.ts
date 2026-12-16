@@ -108,11 +108,15 @@ const styles = stylex.create({
 	 * hover would: a row of buttons under every message made a channel on a phone mostly buttons.
 	 */
 	tapped: {
+		// the shown cases sit inside the media entry: beside it, an at-rule outweighs a pseudo-class
+		// and the row never came back (seen on a stage at 390)
 		display: {
 			default: "flex",
-			"@media (pointer: coarse)": "none",
-			[stylex.when.ancestor(":focus-within")]: "flex",
-			":has(:popover-open)": "flex",
+			"@media (pointer: coarse)": {
+				default: "none",
+				[stylex.when.ancestor(":focus-within")]: "flex",
+				":has(:popover-open)": "flex",
+			},
 		},
 	},
 	floating: {
