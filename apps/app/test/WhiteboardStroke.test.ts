@@ -27,11 +27,11 @@ const apart = (d: string) => {
 	const [pass1, pass2] = d.split(/ (?=M)/u).map(numbers)
 	assert.isDefined(pass1)
 	assert.isDefined(pass2)
-	assert.strictEqual(pass1!.length, 8)
-	assert.strictEqual(pass2!.length, 8)
-	const first = along(pass1!)
+	assert.strictEqual(pass1.length, 8)
+	assert.strictEqual(pass2.length, 8)
+	const first = along(pass1)
 	return Math.max(
-		...along(pass2!).map(([x, y]) => Math.min(...first.map(([u, v]) => Math.hypot(x - u, y - v)))),
+		...along(pass2).map(([x, y]) => Math.min(...first.map(([u, v]) => Math.hypot(x - u, y - v)))),
 	)
 }
 
