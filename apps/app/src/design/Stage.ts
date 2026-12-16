@@ -1244,8 +1244,9 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 							// a frame on the canvas itself is carried too: the canvas stacks nothing
 							// (asked first: a frame's label is itself placed by offsets, over its frame)
 							from: onCanvasAt(layer) ?? placedAt(layer),
+							// (a frame on the canvas meets only the guides dragged out of the rulers)
 							snap:
-								layer === null || onCanvasAt(layer) !== null || placedAt(layer) === null
+								layer === null || (onCanvasAt(layer) === null && placedAt(layer) === null)
 									? null
 									: snapsOf(layer),
 							over: frameUnder(event, layer),

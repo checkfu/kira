@@ -533,6 +533,9 @@ describe("going through the layers by the keyboard", () => {
 			yield* TestHost.settle
 			// 150 pixels in is where the page is at 86, as the stage first frames it, at the same zoom
 			yield* page.expect(guide).toHaveAttribute("data-was", "86")
+			// the stage is told where it stands, in its own pixels, for what is carried to meet
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			yield* page.expect(canvas).toHaveAttribute("data-snap-guides", '{"xs":[150],"ys":[]}')
 			// dragged by hand it is moved...
 			yield* page.mounted(guide, GuideDrag, { axis: "x", was: 86, local: 250, live: false })
 			yield* TestHost.settle
@@ -541,6 +544,7 @@ describe("going through the layers by the keyboard", () => {
 			yield* page.mounted(guide, GuideDrag, { axis: "x", was: 186, local: null, live: false })
 			yield* TestHost.settle
 			yield* page.expect(guide).toBeAbsent()
+			yield* page.expect(canvas).toHaveAttribute("data-snap-guides", '{"xs":[],"ys":[]}')
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

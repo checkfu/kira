@@ -24,6 +24,8 @@ export const GuideDrag = Mount.makeStream("DesignRulers.GuideDrag", {}, (node: H
 						? null
 						: Number(node.dataset["was"])
 				let held: number | null = null
+				/** how far the pointer is from the guide's line where it took hold: it keeps that distance */
+				let grab = 0
 				const tell = (event: PointerEvent, live: boolean) => {
 					const rulers = node.closest("[data-rulers]")
 					if (rulers === null) {
@@ -33,7 +35,7 @@ export const GuideDrag = Mount.makeStream("DesignRulers.GuideDrag", {}, (node: H
 					// as thick as the rulers are: a guide dragged back into one is taken away
 					const thick = Number(rulers.getAttribute("data-rulers"))
 					const along = axis === "x" ? event.clientX - origin.left : event.clientY - origin.top
-					Queue.offerUnsafe(queue, { axis, was, local: along < thick ? null : along, live })
+					Queue.offerUnsafe(queue, { axis, was, local: along < thick ? null : along - grab, live })
 				}
 				const onDown = (event: PointerEvent) => {
 					if (event.button !== 0) {
@@ -42,6 +44,14 @@ export const GuideDrag = Mount.makeStream("DesignRulers.GuideDrag", {}, (node: H
 					event.preventDefault()
 					node.setPointerCapture(event.pointerId)
 					held = event.pointerId
+					// taking hold of a guide anywhere along its strip does not move it
+					const strip = node.getBoundingClientRect()
+					grab =
+						was === null
+							? 0
+							: axis === "x"
+								? event.clientX - (strip.left + strip.width / 2)
+								: event.clientY - (strip.top + strip.height / 2)
 					tell(event, true)
 				}
 				const onMove = (event: PointerEvent) => {
