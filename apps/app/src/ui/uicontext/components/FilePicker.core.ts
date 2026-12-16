@@ -1,8 +1,6 @@
-import { Command, Component, UiSchema } from "effect/ui"
+import { Command, UiSchema } from "effect/ui"
 import { Effect, Layer, Schema } from "effect"
 import { matchesType } from "./domain/Upload.ts"
-import { localeSource } from "./locale/key.ts"
-import { themeSource } from "./theme/key.ts"
 
 // File Picker: choosing files and photos on a phone, on any host. The system's pickers live in the
 // app's native modules, so picking is a Command service, `PickFiles`, and the app gives it a source:
@@ -439,13 +437,3 @@ export const pickCommand = (props: FilePickerProps) =>
 				FilePickerMessage.FailedPick(file === undefined ? { reason } : { reason, file }),
 		}),
 	)
-
-const FilePickerDefinition = /* @__PURE__ */ Component.define({
-	name: "FilePicker",
-	props: FilePickerProps,
-	model: FilePickerModel,
-	message: FilePickerMessage,
-	events: FilePickerEvents,
-	reads: { locale: localeSource, theme: themeSource },
-	restore: false,
-})

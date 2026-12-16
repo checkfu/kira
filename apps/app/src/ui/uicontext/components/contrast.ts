@@ -1,8 +1,6 @@
 // WCAG contrast between two six-digit hex colors. Host-free, so a theme, a theme's spec sheet and a
 // build script measure the same way.
 
-import { hslToRgb, parseHex, rgbToHsl, toHex6 } from "./canvas/Color.ts"
-
 const HEX = /^#[0-9a-f]{6}$/iu
 
 const channel = (v: number) => {

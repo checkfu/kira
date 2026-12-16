@@ -8,7 +8,7 @@ import {
 	toCss,
 	toHex,
 } from "./Color.ts"
-import { mainCluster, union } from "./Geometry.ts"
+import { union } from "./Geometry.ts"
 import type { Box } from "./Geometry.ts"
 import { angularWedges, gradientLine, sortedStops } from "./Paint.ts"
 import { outlinesData, outlinesOf } from "./Path.ts"
@@ -543,5 +543,3 @@ export const sceneToSvg = (
 /** An SVG document as an address an <img> can show. */
 export const svgDataUrl = (svg: string) =>
 	`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
-
-const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
