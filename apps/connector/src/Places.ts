@@ -250,7 +250,9 @@ const recordsOn = (files: FileSystem.FileSystem) => {
 					yield* files.makeDirectory(worktreesPath(), { recursive: true, mode: 0o700 })
 					// whole or not at all: what is saved of a worktree is found through it
 					const next = `${recordPath(session)}.next`
-					yield* files.writeFileString(next, `${JSON.stringify(record, null, "\t")}\n`)
+					yield* files.writeFileString(next, `${JSON.stringify(record, null, "\t")}\n`, {
+						mode: 0o600,
+					})
 					yield* files.rename(next, recordPath(session))
 				}),
 			),
