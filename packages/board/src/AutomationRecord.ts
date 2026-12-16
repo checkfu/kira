@@ -69,7 +69,22 @@ export const Standing = Schema.Union([
 export type Standing = typeof Standing.Type
 
 /** What a trigger may once have been on, and no product offers any more. */
+/** Why a failed run is not gone on with once the automation is someone else's. */
+export const ranAsWords = (name: string): string =>
+	`That run was for ${name}, whom it no longer runs as, and a retry goes on from what it had. Run it again from the start instead.`
+
 export const REMOVED_ON: ReadonlySet<string> = new Set(["error", "deploy"])
+
+/** The chain of automations `id` waits behind: the one it names, else the longest waiting. */
+export const chainTo = (
+	id: string,
+	chains: ReadonlyArray<ReadonlyArray<string>>,
+): ReadonlyArray<string> =>
+	chains.find((chain) => chain.includes(id)) ??
+	chains.reduce<ReadonlyArray<string>>(
+		(longest, chain) => (chain.length > longest.length ? chain : longest),
+		[],
+	)
 
 /** The one place an automation's standing is worked out from what is kept of it. `liveOn` is
  * what its live version's trigger is on, when it is an event one: a trigger on what no product

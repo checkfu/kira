@@ -290,6 +290,10 @@ export const NewProject = Schema.Struct({
 	lead: Schema.optional(Schema.NullOr(Email)),
 	start: Schema.optional(Schema.NullOr(Day)),
 	target: Schema.optional(Schema.NullOr(Day)),
+	/** a Code workspace made from this repository, whole */
+	repo: Schema.optional(Repo),
+	/** whether it is a Code workspace: absent, it is an Issues project */
+	code: Schema.optional(Schema.Boolean),
 })
 export type NewProject = typeof NewProject.Type
 
@@ -467,6 +471,8 @@ export const makeProjects = (sql: Sql, records: Records) => {
 						lead: project.lead ?? null,
 						start: project.start ?? null,
 						target: project.target ?? null,
+						repo: project.repo ?? null,
+						code: project.code === true,
 					}
 					type.check?.("lead", fields.lead)
 					nameIsFree(fields.title, fields.id)
@@ -474,8 +480,8 @@ export const makeProjects = (sql: Sql, records: Records) => {
 						throw refusal("IdTaken")
 					}
 					sql.run(
-						`INSERT INTO projects (id, title, description, status, priority, lead, start, target, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO projects (id, title, description, status, priority, lead, start, target, repo, code, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						fields.id,
 						fields.title,
 						fields.description,
@@ -484,6 +490,8 @@ export const makeProjects = (sql: Sql, records: Records) => {
 						fields.lead,
 						fields.start,
 						fields.target,
+						fields.repo,
+						fields.code ? 1 : 0,
 						actor.at,
 						actor.at,
 					)
