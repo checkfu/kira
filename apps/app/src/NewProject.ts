@@ -1,6 +1,6 @@
 import { Html, HtmlCommand } from "effect/ui/html"
 import { Component } from "effect/ui"
-import { isMac, Kbd, KeyHint } from "./ui/uicontext/components/Kbd.ts"
+import { FILE_KEYS, fileKey } from "./FileKey.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { Email, Priority } from "./Issue.ts"
@@ -141,17 +141,6 @@ const DescriptionField = Html.ref("NewProject.description", "textarea")
  * description, and Cmd/Ctrl+Enter makes it from either field (the dialog's own key).
  */
 export const toProjectDescription = () => HtmlCommand.focus(DescriptionField, () => Component.noop)
-
-/**
- * The key that makes it from either field, shown on the button that does the same: Enter alone goes
- * on from the name, so the form says which key finishes. Named for the machine it runs on; not
- * read out with the button's name (the button carries `aria-keyshortcuts`), and gone on touch.
- */
-const fileKey = <M>(h: Html.H<M>) =>
-	KeyHint(h)
-		.attrs({ "aria-hidden": "true" })
-		.children(Kbd(h, "mod+enter", { size: "sm", tone: "inherit", mac: isMac() }))
-const FILE_KEYS = () => (isMac() ? "Meta+Enter" : "Control+Enter")
 
 export interface ProjectDraftMessages<M> {
 	readonly opened: (open: boolean) => M
