@@ -40,7 +40,7 @@ describe("a Code workspace's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.expect(Locator.text("No sessions yet")).toExist()
-			yield* page.expect(HtmlLocator.role("link", { name: "New session" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "New session" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

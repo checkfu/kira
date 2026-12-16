@@ -3,11 +3,12 @@ import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
-import { AppRoute, codeHref, codeNewHref, projectHref } from "./routes.ts"
+import { AppRoute, codeHref, projectHref } from "./routes.ts"
 import { Html } from "effect/ui/html"
 import { CodeGet, CodeListed } from "./Kira.ts"
+import { StartSession } from "./CodeStart.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
-import { ButtonLink } from "./ui/uicontext/components/Button.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -19,6 +20,8 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 const Message = UiSchema.TaggedEnum({
 	ToggledArchived: { open: Schema.Boolean },
 	Opened: { id: Schema.String },
+	AskedNew: {},
+	CanceledNew: {},
 })
 
 const styles = stylex.create({
@@ -74,6 +77,7 @@ export const CodeWorkspacePage = Html.component({
 	props: Schema.Struct({ project: Schema.String }),
 	model: Schema.Struct({
 		archivedOpen: Schema.Boolean,
+		starting: Schema.Boolean,
 	}),
 	message: Message,
 	queries: {
@@ -85,9 +89,11 @@ export const CodeWorkspacePage = Html.component({
 	},
 	head: () => [Head.title("Workspace")],
 }).make({
-	init: () => ({ archivedOpen: false }),
+	init: () => ({ archivedOpen: false, starting: false }),
 	update: ($, message) =>
 		Message.match(message, {
+			AskedNew: () => $.evolve({ starting: true }),
+			CanceledNew: () => $.evolve({ starting: false }),
 			ToggledArchived: ({ open }) => $.evolve({ archivedOpen: open }),
 			Opened: ({ id }) =>
 				$.run(Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop)),
@@ -112,9 +118,13 @@ export const CodeWorkspacePage = Html.component({
 			h,
 			{
 				trail: [{ label: "Code", href: codeHref() }, { label: project?.title ?? "Workspace" }],
-				actions: ButtonLink(h, codeNewHref(), { size: "sm" }).children("New session"),
+				actions: Button(h, { size: "sm", tone: "accent" })
+					.on("click", model.starting ? Message.CanceledNew() : Message.AskedNew())
+					.children(model.starting ? "Close" : "New session"),
 			},
 			h.div.children(
+				model.starting &&
+					StartSession(h, { key: "start", props: { project: h.props.project, from: null } }),
 				h.div
 					.attrs(sx(styles.head))
 					.children(

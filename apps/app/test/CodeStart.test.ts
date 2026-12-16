@@ -195,7 +195,7 @@ describe("starting a session", () => {
 		})
 	})
 
-	it("with a host and no machine, offers no choice of where it runs: there is one place", () => {
+	it("with a host and no machine of yours, Cloud is where it runs and Local says to connect", () => {
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 				// someone else's machine is not one of yours to run on
@@ -203,11 +203,27 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.expect(HtmlLocator.role("button", { name: /Runs on/u }))
-				.toBeAbsent()
+				.expect(HtmlLocator.role("button", { name: "Cloud" }))
+				.toExist()
+				.expect(HtmlLocator.role("button", { name: "Local" }))
+				.toHaveAttribute("disabled", "disabled")
 				.expect(HtmlLocator.role("status"))
 				.toBeAbsent()
-				.expectNone()
+		})
+	})
+
+	it("with two machines of yours, Local runs on one, and says which when there are more", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [
+					machine(LAPTOP, "Ada's laptop", "ada@example.com"),
+					machine(STUDIO, "Studio", BEA),
+				])
+				.loaded("projects", [])
+				.loaded("models", ["sonnet"])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.expect(HtmlLocator.role("button", { name: "Local" }))
+				.toExist()
 		})
 	})
 
