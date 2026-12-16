@@ -58,6 +58,8 @@ const styles = stylex.create({
 	reply: { marginInlineStart: 24 },
 	// a message that follows its author's last one sits close under it
 	follows: { marginBlockStart: -8 },
+	// over a message pinned to its channel: who kept it in view
+	pinnedBy: { fontSize: font.meta, color: color.accent, fontWeight: 500 },
 	edited: { order: 1, fontSize: font.meta },
 	// the time of a message that follows, in the avatar's column. A time ("11:18") is wider than
 	// the avatar: what does not fit spills toward the words, never out of the column's start, where
@@ -468,6 +470,17 @@ export const messageView = (
 						.children(clockOf(message.createdAt))
 				: Avatar(h, { id: message.author, name: author }, 20),
 			h.div.attrs(sx(styles.content)).children(
+				// a message pinned to its channel says who pinned it
+				inChannel &&
+					message.pinned === true &&
+					!message.archived &&
+					h.span
+						.attrs(sx(styles.pinnedBy))
+						.children(
+							message.pinnedBy === undefined
+								? "Pinned"
+								: `Pinned by ${nameOf(actors, message.pinnedBy)}`,
+						),
 				!follows &&
 					h.div
 						.attrs(sx(styles.meta))

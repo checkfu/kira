@@ -150,4 +150,19 @@ describe("pins", () => {
 		assert.deepStrictEqual(seen(CAL), [])
 		assert.isAbove(seen(BEA).length, 0)
 	})
+
+	it("says who pinned each message that is pinned, and nothing of one that is not", () => {
+		const board = setUp()
+		board.pins.set("m1", true, person(BEA, 10), "p1")
+		board.pins.set("m3", true, person(CAL, 11), "p2")
+		assert.deepStrictEqual(
+			[...board.pins.pinnedAmong(["m1", "m2", "m3"])].toSorted(),
+			[
+				["m1", BEA],
+				["m3", CAL],
+			],
+		)
+		board.pins.set("m1", false, person(CAL, 12), "p3")
+		assert.deepStrictEqual([...board.pins.pinnedAmong(["m1", "m2", "m3"])], [["m3", CAL]])
+	})
 })
