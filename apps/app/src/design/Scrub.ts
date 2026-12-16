@@ -31,7 +31,8 @@ export const scrubbed = (written: string, travel: number, fast: boolean): string
 }
 
 /**
- * A field's caption dragged sideways changes its number: the field's value when the press began,
+ * A field's caption dragged sideways changes its number: the value it carries (`data-from`, as the
+ * layer keeps it, unit and all) when the press began,
  * moved a step for each pixel (ten with shift), shown while dragged and kept when let go. A value
  * that is not one number with a unit is left alone.
  */
@@ -40,18 +41,15 @@ export const Scrub = Mount.makeStream("DesignInspector.Scrub", {}, (node: HTMLEl
 		Effect.acquireRelease(
 			Effect.sync(() => {
 				let press: { x: number; from: string; last: string | undefined } | null = null
-				const field = () => node.parentElement?.querySelector("input")
 				const onDown = (event: PointerEvent) => {
-					const input = field()
-					if (event.button !== 0 || input === null || input === undefined || input.disabled) {
-						return
-					}
-					if (scrubbed(input.value, 0, false) === undefined) {
+					// the value as it is kept, with its unit: the field shows a length without "px"
+					const from = node.dataset["from"] ?? ""
+					if (event.button !== 0 || scrubbed(from, 0, false) === undefined) {
 						return
 					}
 					event.preventDefault()
 					node.setPointerCapture(event.pointerId)
-					press = { x: event.clientX, from: input.value, last: undefined }
+					press = { x: event.clientX, from, last: undefined }
 				}
 				const onMove = (event: PointerEvent) => {
 					if (press === null) {
