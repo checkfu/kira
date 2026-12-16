@@ -156,7 +156,7 @@ describe("pins", () => {
 		board.pins.set("m1", true, person(BEA, 10), "p1")
 		board.pins.set("m3", true, person(CAL, 11), "p2")
 		assert.deepStrictEqual(
-			[...board.pins.pinnedAmong(["m1", "m2", "m3"])].toSorted(),
+			[...board.pins.pinnedAmong(["m1", "m2", "m3"])].toSorted(([a], [b]) => a.localeCompare(b)),
 			[
 				["m1", BEA],
 				["m3", CAL],
