@@ -14,6 +14,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { PATCH_MOST, SECRET_HIDDEN } from "@kira/wire/MachineApi"
 import { makePlaces } from "../src/Places.ts"
+import { here } from "./machine.ts"
 
 // One changed file, read for its session's person: against git itself, in a repository made
 // for each test. What is pinned here is what leaves the machine, and what never does.
@@ -53,7 +54,7 @@ const scratch = () => {
 /** That repository, with a session's worktree of it. */
 const housed = Effect.suspend(() => {
 	const { root, repo } = scratch()
-	const places = makePlaces()
+	const places = makePlaces(here)
 	return Effect.map(places.house("code_a", repo), ({ cwd }) => ({ root, cwd, places }))
 })
 
@@ -142,10 +143,12 @@ describe("one changed file, read for its session's person", () => {
 			writeFileSync(join(cwd, "deploy.pem"), "-----BEGIN-----\n")
 			// a git that would fail the test if it were asked for either file's text
 			const asked: Array<ReadonlyArray<string>> = []
-			const { git } = yield* Effect.promise(() => import("../src/Places.ts"))
-			const watching = makePlaces((dir, args) => {
-				asked.push(args)
-				return git(dir, args)
+			const watching = makePlaces({
+				...here,
+				git: (dir, args) => {
+					asked.push(args)
+					return here.git(dir, args)
+				},
 			})
 			expect(yield* watching.patch("code_a", ".env")).toEqual({
 				_tag: "Hidden",

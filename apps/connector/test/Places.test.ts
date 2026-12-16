@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { branchOf, filesOf, holdsSecret, makePlaces, worktreesPath } from "../src/Places.ts"
+import { here } from "./machine.ts"
 
 // Against git itself, in folders made for each test: what is pinned here is what git then holds.
 
@@ -68,7 +69,7 @@ describe("where a session starts from", () => {
 	it.effect("a branch of the repository's origin, fetched, not the folder's HEAD", () =>
 		Effect.gen(function* () {
 			const { repo, release, head } = withOrigin()
-			const { place, cwd } = yield* makePlaces().house("code_a", repo, {
+			const { place, cwd } = yield* makePlaces(here).house("code_a", repo, {
 				base: { kind: "branch", name: "release/2" },
 				baseBranch: null,
 			})
@@ -84,7 +85,7 @@ describe("where a session starts from", () => {
 	it.effect("its project's base branch when nothing else is picked", () =>
 		Effect.gen(function* () {
 			const { repo, release } = withOrigin()
-			const { cwd } = yield* makePlaces().house("code_a", repo, {
+			const { cwd } = yield* makePlaces(here).house("code_a", repo, {
 				base: null,
 				baseBranch: "release/2",
 			})
@@ -107,7 +108,10 @@ describe("where a session starts from", () => {
 				sh(repo, "reset", "-q", "--hard", head)
 				sh(repo, "update-ref", "-d", "refs/remotes/origin/main")
 				sh(repo, "checkout", "-q", "-b", "mine")
-				const { cwd } = yield* makePlaces().house("code_a", repo, { base: null, baseBranch: null })
+				const { cwd } = yield* makePlaces(here).house("code_a", repo, {
+					base: null,
+					baseBranch: null,
+				})
 				expect(sh(cwd, "rev-parse", "HEAD")).toBe(later)
 				expect(existsSync(join(cwd, "later.txt"))).toBe(true)
 			}),
@@ -116,7 +120,7 @@ describe("where a session starts from", () => {
 	it.effect("a pull request's head, even of a fork, which no branch of the origin holds", () =>
 		Effect.gen(function* () {
 			const { repo, release } = withOrigin()
-			const { cwd } = yield* makePlaces().house("code_a", repo, {
+			const { cwd } = yield* makePlaces(here).house("code_a", repo, {
 				base: { kind: "pull", number: 7, branch: "from-a-fork", fork: true },
 				baseBranch: null,
 			})
@@ -130,7 +134,7 @@ describe("where a session starts from", () => {
 		Effect.gen(function* () {
 			const { repo, head } = scratch()
 			sh(repo, "branch", "local-only")
-			const places = makePlaces()
+			const places = makePlaces(here)
 			const housed = yield* places.house("code_a", repo, {
 				base: { kind: "branch", name: "local-only" },
 				baseBranch: null,
@@ -161,7 +165,7 @@ describe("where a session starts from", () => {
 		() =>
 			Effect.gen(function* () {
 				const { repo, head, root } = scratch()
-				const places = makePlaces()
+				const places = makePlaces(here)
 				const names = [
 					"--upload-pack=touch HACKED",
 					"-b",
@@ -198,7 +202,7 @@ describe("where a session works", () => {
 	it.effect("in a worktree and on a branch of its own, begun at the folder's HEAD", () =>
 		Effect.gen(function* () {
 			const { repo, head } = scratch()
-			const places = makePlaces()
+			const places = makePlaces(here)
 			const { place, cwd } = yield* places.house("code_a", repo)
 			expect(place).toEqual({ _tag: "Worktree", path: cwd, branch: "kira/code_a", base: head })
 			expect(cwd.startsWith(worktreesPath())).toBe(true)
@@ -213,7 +217,7 @@ describe("where a session works", () => {
 	it.effect("starts where the folder is in its repository", () =>
 		Effect.gen(function* () {
 			const { repo } = scratch()
-			const { cwd } = yield* makePlaces().house("code_a", join(repo, "app"))
+			const { cwd } = yield* makePlaces(here).house("code_a", join(repo, "app"))
 			expect(cwd.endsWith(join("repo-code_a", "app"))).toBe(true)
 			expect(existsSync(join(cwd, "a.txt"))).toBe(true)
 		}),
@@ -222,7 +226,7 @@ describe("where a session works", () => {
 	it.effect("two sessions never write over each other, or in the folder", () =>
 		Effect.gen(function* () {
 			const { repo } = scratch()
-			const places = makePlaces()
+			const places = makePlaces(here)
 			const one = yield* places.house("code_a", repo)
 			const two = yield* places.house("code_b", repo)
 			expect(one.cwd).not.toBe(two.cwd)
@@ -239,7 +243,7 @@ describe("where a session works", () => {
 			const { root } = scratch()
 			const plain = join(root, "plain")
 			mkdirSync(plain)
-			const places = makePlaces()
+			const places = makePlaces(here)
 			expect(yield* places.house("code_a", plain)).toEqual({
 				place: { _tag: "Folder", path: plain },
 				cwd: plain,
@@ -257,7 +261,7 @@ describe("where a session works", () => {
 	it.effect("a start tried again uses the worktree made the first time", () =>
 		Effect.gen(function* () {
 			const { repo } = scratch()
-			const places = makePlaces()
+			const places = makePlaces(here)
 			const first = yield* places.house("code_a", repo)
 			expect(yield* places.house("code_a", repo)).toEqual(first)
 		}),
@@ -269,7 +273,7 @@ const kept = (name: string, work: (cwd: string) => void) =>
 	it.effect(`${name}: kept where it is`, () =>
 		Effect.gen(function* () {
 			const { repo } = scratch()
-			const places = makePlaces()
+			const places = makePlaces(here)
 			const { place, cwd } = yield* places.house("code_a", repo)
 			work(cwd)
 			expect(yield* places.settle("code_a")).toEqual(place)
@@ -285,7 +289,7 @@ describe("when a session ends", () => {
 	it.effect("a worktree left as it was found goes, with its branch", () =>
 		Effect.gen(function* () {
 			const { repo, head } = scratch()
-			const places = makePlaces()
+			const places = makePlaces(here)
 			const { cwd } = yield* places.house("code_a", repo)
 			// what git ignores is nobody's work
 			mkdirSync(join(cwd, "ignored"))
@@ -311,7 +315,7 @@ describe("when a session ends", () => {
 	it.effect("answers nothing for a session that worked in its folder", () =>
 		Effect.gen(function* () {
 			scratch()
-			expect(yield* makePlaces().settle("code_none")).toBeUndefined()
+			expect(yield* makePlaces(here).settle("code_none")).toBeUndefined()
 		}),
 	)
 })
@@ -320,7 +324,7 @@ describe("what Kira has not taken", () => {
 	it.effect("is said until it is taken; nothing is left of a cleared one", () =>
 		Effect.gen(function* () {
 			const { repo } = scratch()
-			const places = makePlaces()
+			const places = makePlaces(here)
 			const { place } = yield* places.house("code_a", repo)
 			expect(yield* places.unsaid).toEqual([{ session: "code_a", place }])
 			yield* places.said("code_a", place)
@@ -344,7 +348,7 @@ describe("what Kira has not taken", () => {
 				writeFileSync(join(repo, "gone.txt"), "x\n")
 				sh(repo, "add", ".")
 				sh(repo, "commit", "-q", "-m", "second")
-				const places = makePlaces()
+				const places = makePlaces(here)
 				const { cwd } = yield* places.house("code_a", repo)
 				// nothing yet
 				expect(yield* places.work("code_a")).toEqual({ files: [], more: 0 })
@@ -433,7 +437,7 @@ describe("what Kira has not taken", () => {
 	it.effect("says no more files than a reading holds, and counts the rest", () =>
 		Effect.gen(function* () {
 			const { repo } = scratch()
-			const places = makePlaces()
+			const places = makePlaces(here)
 			const { cwd } = yield* places.house("code_a", repo)
 			for (let at = 0; at < 205; at += 1) {
 				writeFileSync(join(cwd, `f${at}.txt`), "x\n")
@@ -447,7 +451,7 @@ describe("what Kira has not taken", () => {
 	it.effect("says a session's work when it changes, and once more as it was left", () =>
 		Effect.gen(function* () {
 			const { repo } = scratch()
-			const places = makePlaces()
+			const places = makePlaces(here)
 			const { cwd } = yield* places.house("code_a", repo)
 			yield* places.house("code_b", repo)
 			// nothing said yet of either, so both are to say, though nothing changed
@@ -497,7 +501,7 @@ describe("the files git ignores that a worktree starts with", () => {
 	/** A session's worktree with its files in it. */
 	const copying = (repo: string, names: string | null = null) =>
 		Effect.gen(function* () {
-			const places = makePlaces()
+			const places = makePlaces(here)
 			const housed = yield* places.house("code_a", repo)
 			const copied = yield* (yield* places.made("code_a"))?.copy(names) ?? Effect.succeed([])
 			return { ...housed, copied }
@@ -526,7 +530,7 @@ describe("the files git ignores that a worktree starts with", () => {
 			}
 			expect(sh(cwd, "status", "--porcelain")).toBe("")
 			// they are no work of the session's: one that did nothing is still cleared
-			expect((yield* makePlaces().settle("code_a"))?._tag).toBe("Cleared")
+			expect((yield* makePlaces(here).settle("code_a"))?._tag).toBe("Cleared")
 			expect(existsSync(join(repo, ".env"))).toBe(true)
 		}),
 	)

@@ -13,6 +13,7 @@ import { agreedPath, isAgreed, keepAgreed } from "../src/Agreed.ts"
 import { allowing } from "../src/Allowing.ts"
 import { makePlaces } from "../src/Places.ts"
 import { ANSWER_WAITS, nextStep, outputOf } from "../src/Setup.ts"
+import { here } from "./machine.ts"
 import { setUpWith } from "./fakeBridge.ts"
 
 // What makes a new worktree ready before its agent starts. Over git itself and a core held in
@@ -45,7 +46,7 @@ const inRepository = (plan: SetupPlan) =>
 		writeFileSync(join(repo, "keys/dev.json"), "{}")
 		const made = yield* setUpWith({
 			cwd: repo,
-			places: makePlaces(),
+			places: makePlaces(here),
 			agreed: {
 				is: (project, text) => Effect.provide(isAgreed(project, text), NodeServices.layer),
 			},

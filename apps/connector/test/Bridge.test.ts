@@ -25,7 +25,8 @@ import { SESSION_LABEL } from "../src/Starting.ts"
 import type { MachineSession } from "../src/Bridge.ts"
 import { makeCheckpoints } from "../src/Checkpoints.ts"
 import { connectCore } from "../src/Core.ts"
-import { git, makePlaces } from "../src/Places.ts"
+import { makePlaces } from "../src/Places.ts"
+import { git, here } from "./machine.ts"
 import type { Places } from "../src/Places.ts"
 import type {
 	CarryOutcome,
@@ -323,7 +324,7 @@ const repository = () => {
 	writeFileSync(join(repo, "a.txt"), "one\n")
 	git("add", ".")
 	git("commit", "-q", "-m", "first")
-	return { repo, places: makePlaces() }
+	return { repo, places: makePlaces(here) }
 }
 
 /**
@@ -992,7 +993,7 @@ describe.skipIf(!installed)("the bridge", () => {
 				const place = housed.get(id)
 				const path = place?._tag === "Worktree" ? place.path : ""
 				const terminal = sessions[0]?.terminal ?? ""
-				const checkpoints = makeCheckpoints(git)
+				const checkpoints = makeCheckpoints(git, here.files)
 				const before = (number: number) =>
 					checkpoints.list({ top: repo, path }, id).pipe(
 						Effect.repeat({

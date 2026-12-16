@@ -19,7 +19,8 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import type { Stays } from "../src/Archiving.ts"
-import { git, makePlaces, worktreesPath } from "../src/Places.ts"
+import { makePlaces, worktreesPath } from "../src/Places.ts"
+import { git, here } from "./machine.ts"
 import type { Git } from "../src/Places.ts"
 
 // Against git itself: a session's worktree is put away when it is archived and comes back as it was.
@@ -76,7 +77,7 @@ const ended = (work: (cwd: string, repo: string) => void, run: Git = git) =>
 		put(repo, ".gitignore", "node_modules/\n.env\n*.log\nlocal/\n")
 		sh(repo, "add", ".")
 		sh(repo, "commit", "-q", "-m", "first")
-		const places = makePlaces(run)
+		const places = makePlaces({ ...here, git: run })
 		const { cwd } = yield* places.house("code_a", repo)
 		work(cwd, repo)
 		yield* places.settle("code_a")
@@ -134,7 +135,7 @@ describe("an archived session's worktree", () => {
 			assert.isUndefined(yield* places.putAway("code_a"))
 			assert.deepStrictEqual(yield* places.away, ["code_a"])
 
-			const back = yield* makePlaces().restore("code_a")
+			const back = yield* makePlaces(here).restore("code_a")
 			assert.deepInclude(back, { _tag: "Back", whole: true })
 			assert.deepStrictEqual(filesIn(cwd), before.files)
 			assert.strictEqual(lstatSync(join(cwd, ".env")).mode & 0o777, 0o600)
@@ -281,7 +282,7 @@ describe("an archived session's worktree", () => {
 							? Effect.exit(places.putAway("code_a"))
 							: Effect.exit(places.restore("code_a"))
 						// started again, and asked for it back
-						const after = makePlaces()
+						const after = makePlaces(here)
 						if (at % 2 === 0 && leg === "away") {
 							yield* after.putAway("code_a")
 						}
