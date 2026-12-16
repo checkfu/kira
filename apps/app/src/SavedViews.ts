@@ -19,7 +19,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import {
 	Asked,
@@ -48,6 +48,7 @@ import { queueOfView } from "./AutomateView.ts"
 import { AppRoute, projectIssuesHref } from "./routes.ts"
 import { sidebar, sidebarLink } from "./Sidebar.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { failedToast } from "./Toasts.ts"
 
 // Saved views: a list as its reader left it (the tab, the filters, the layout), kept under a
 // name. They are the reader's own until they share one: then every member sees it and may change
@@ -207,10 +208,7 @@ export const SavedViews = Html.component({
 		const myEmail = () =>
 			Option.getOrUndefined(Option.map(AsyncResult.value($.queries.me), ({ email }) => email))
 		const failed = (reason: string) =>
-			$.evolve({ asked: IDLE }).send(
-				ToastProvider,
-				showToast({ id: "saved-view", title: reason, variant: "danger" }),
-			)
+			$.evolve({ asked: IDLE }).send(ToastProvider, failedToast("saved-view", reason))
 		return SavedViewsMessage.match(message, {
 			Picked: ({ value }) => {
 				switch (value) {

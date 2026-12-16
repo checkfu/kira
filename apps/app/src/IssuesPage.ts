@@ -171,6 +171,7 @@ import { countIn, KeepWalk, walkFrom } from "./issue/Walk.ts"
 import { statusesOf } from "./AutomateView.ts"
 import { onNewIssueAsked } from "./NewIssueAsked.ts"
 import { onNarrow } from "./Narrow.ts"
+import { failedToast } from "./Toasts.ts"
 
 export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChoseTab: { tab: Schema.Literals(["all", "active", "backlog"]) },
@@ -905,30 +906,14 @@ const IssuesPageShown = Html.component({
 			ReorderSettled: ({ reason }) =>
 				reason === null
 					? $.model
-					: $.send(
-							ToastProvider,
-							showToast({
-								id: "reorder",
-								title: "Couldn't move it",
-								description: reason,
-								variant: "danger",
-							}),
-						),
+					: $.send(ToastProvider, failedToast("reorder", "Couldn't move it", reason)),
 			CopiedIssue: ({ id, number, title }) =>
 				$.send(
 					ToastProvider,
 					copiedToast(id, issueKey(prefixShown($.queries.me), { number }), title),
 				),
 			FailedCopy: ({ reason }) =>
-				$.send(
-					ToastProvider,
-					showToast({
-						id: "copy-issue",
-						title: "Couldn't make a copy",
-						description: reason,
-						variant: "danger",
-					}),
-				),
+				$.send(ToastProvider, failedToast("copy-issue", "Couldn't make a copy", reason)),
 			OpenedFilter: () => $.evolve({ filterMenu: { step: "fields", query: "" } }),
 			OpenedFilterField: ({ field }) => $.evolve({ filterMenu: { step: field, query: "" } }),
 			ClosedFilter: () => $.evolve({ filterMenu: null }),
@@ -1054,12 +1039,7 @@ const IssuesPageShown = Html.component({
 					? $.model
 					: $.send(
 							ToastProvider,
-							showToast({
-								id: `labels:${key}`,
-								title: `Filed ${key} without its labels`,
-								description: reason,
-								variant: "danger",
-							}),
+							failedToast(`labels:${key}`, `Filed ${key} without its labels`, reason),
 						),
 			FailedCreateIssue: ({ reason }) =>
 				$.evolve({
@@ -1075,9 +1055,7 @@ const IssuesPageShown = Html.component({
 			},
 			OpenedRowMenu: ({ items }) => $.evolve({ menuFor: items }),
 			StarSettled: ({ reason }) =>
-				reason === null
-					? $.model
-					: $.send(ToastProvider, showToast({ id: "star", title: reason, variant: "danger" })),
+				reason === null ? $.model : $.send(ToastProvider, failedToast("star", reason)),
 			ClosedPalette: () => $.evolve({ palette: null }),
 			CopySettled: ({ title, copied }) =>
 				$.send(

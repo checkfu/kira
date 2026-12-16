@@ -8,7 +8,8 @@ import { recordActions } from "./RecordPage.ts"
 import { recordMore } from "./RecordMore.ts"
 import { projectHref } from "./routes.ts"
 import { StarButton } from "./Stars.ts"
-import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { failedToast } from "./Toasts.ts"
 
 // What the bar of a project's page offers, on each of its tabs alike: its star and Copy project
 // link, then More with Follow and Archive (or Restore), as every record's bar has it. A
@@ -46,10 +47,7 @@ export const ProjectActions = Html.component({
 			Settled: ({ reason }) =>
 				reason === null
 					? $.model
-					: $.send(
-							ToastProvider,
-							showToast({ id: `archive:${$.props.id}`, title: reason, variant: "danger" }),
-						),
+					: $.send(ToastProvider, failedToast(`archive:${$.props.id}`, reason)),
 		}),
 	view: (h) => {
 		const { id, archived, part } = h.props

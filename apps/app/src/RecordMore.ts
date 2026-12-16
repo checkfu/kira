@@ -10,7 +10,8 @@ import { AskRepeat, REPEAT, RepeatedIssue } from "./RepeatAsked.ts"
 import { FollowingOf, SetFollow, settledAs } from "./Kira.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
-import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { failedToast } from "./Toasts.ts"
 
 // A record's header, on every record's page alike: its star and Copy link as icons where it has
 // them, then this one button for everything else, each named. Archive is in here, last. Follow,
@@ -96,14 +97,7 @@ export const RecordMore = Html.component({
 			FollowSettled: ({ reason }) =>
 				reason === null
 					? $.model
-					: $.send(
-							ToastProvider,
-							showToast({
-								id: `follow:${$.props.follow?.id ?? ""}`,
-								title: reason,
-								variant: "danger",
-							}),
-						),
+					: $.send(ToastProvider, failedToast(`follow:${$.props.follow?.id ?? ""}`, reason)),
 		}),
 	view: (h) => {
 		const on = Option.getOrElse(AsyncResult.value(h.queries.following), () => false)

@@ -14,9 +14,10 @@ import { KeepFold, KeepTab, ReadFavorites, TabsKept } from "./FavoritesKept.ts"
 import { OPEN, Shelf, sidebar, sidebarShelf, toggledShelf } from "./Sidebar.ts"
 import { issueKey } from "./Issue.ts"
 import { statusField } from "./fields.ts"
-import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { failedToast } from "./Toasts.ts"
 
 export const starredOf = (stars: AsyncResult.AsyncResult<ReadonlyArray<Starred>, unknown>) =>
 	Option.getOrElse(AsyncResult.value(stars), (): ReadonlyArray<Starred> => [])
@@ -46,10 +47,7 @@ export const StarButton = Html.component({
 			Settled: ({ reason }) =>
 				reason === null
 					? $.model
-					: $.send(
-							ToastProvider,
-							showToast({ id: `star:${$.props.id}`, title: reason, variant: "danger" }),
-						),
+					: $.send(ToastProvider, failedToast(`star:${$.props.id}`, reason)),
 		}),
 	view: (h) => {
 		const { type, id } = h.props

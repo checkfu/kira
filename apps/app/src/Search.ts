@@ -90,6 +90,7 @@ import { AskRelation } from "./RelationAsked.ts"
 import type { ActsHere, ShellCommand } from "./PaletteCommands.ts"
 import { AskPageAct } from "./PageActs.ts"
 import { SHOWN, standingOf } from "./CodeRows.ts"
+import { failedToast } from "./Toasts.ts"
 
 export const SearchMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
@@ -938,10 +939,7 @@ const SearchShown = Html.component({
 		const refusal = (reason: string | null) =>
 			reason === null
 				? $.model
-				: $.evolve({}).send(
-						ToastProvider,
-						showToast({ id: "search:command", title: reason, variant: "danger" }),
-					)
+				: $.evolve({}).send(ToastProvider, failedToast("search:command", reason))
 		const choose = (entry: PaletteEntry) => {
 			if ("step" in entry.does) {
 				return $.evolve({ step: entry.does.step, query: "", active: 0 })
@@ -1038,12 +1036,7 @@ const SearchShown = Html.component({
 				id === null
 					? $.send(
 							ToastProvider,
-							showToast({
-								id: `search:new-${kind}`,
-								title: `The new ${kind} was not made`,
-								...(reason === null ? {} : { description: reason }),
-								variant: "danger",
-							}),
+							failedToast(`search:new-${kind}`, `The new ${kind} was not made`, reason),
 						)
 					: $.run(
 							Router.push(
