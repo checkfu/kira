@@ -11,6 +11,7 @@ import { DROPPED_TYPING, OVERTAKEN } from "../src/table/Cells.ts"
 import { AddField, RowsOf } from "../src/Kira.ts"
 import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { NowProvider } from "../src/Now.ts"
+import { UndoKey } from "../src/UndoKey.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -47,6 +48,33 @@ const tableIn = (layout: "grid" | "board" | null) =>
 			}),
 	})
 const TheTable = tableIn(null)
+
+/** Table t1's page with the workspace's undo key kept to the table, as the shell has it. */
+const TableWithUndo = Html.component({
+	name: "TheTable",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								h.div.children(
+									UndoKey(h, { key: "undo", props: { inside: { type: "table", id: "t1" } } }),
+									TablePage(h, { key: "page", props: { id: "t1", layout: null } }),
+								),
+						}),
+				}),
+		}),
+})
 
 /** Table t1's page with C's New issue beside it, as the shell has it: a key that reaches it opens its dialog. */
 const TableWithC = Html.component({
@@ -459,6 +487,42 @@ describe("a table's page", () => {
 			yield* page.press("c")
 			yield* page.expect(NEW_ISSUE).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("Undo takes back a new row's name, then the row", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TableWithUndo, {})
+			yield* page.click(HtmlLocator.role("button", { name: "New row" }))
+			const editor = HtmlLocator.role("textbox", { name: /Name/u })
+			yield* page.type(editor, "Book the room")
+			yield* page.submit(editor)
+			yield* TestHost.settle
+			const names = () =>
+				board.tables
+					.rows("t1", { take: 10 })
+					.rows.map((r) => String(r.cells["f_name"] ?? "-"))
+					.join("|")
+			assert.strictEqual(names(), "Write the post|Book the room")
+			// the first takes back the name, the second the row
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* TestHost.settle
+			assert.strictEqual(names(), "Write the post|-")
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* TestHost.settle
+			assert.strictEqual(names(), "Write the post")
+			// a third takes back nothing more of the table
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* TestHost.settle
+			assert.strictEqual(names(), "Write the post")
+			// Redo brings the row back, then the name
+			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
+			yield* TestHost.settle
+			assert.strictEqual(names(), "Write the post|-")
+			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
+			yield* TestHost.settle
+			assert.strictEqual(names(), "Write the post|Book the room")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
