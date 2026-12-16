@@ -21,11 +21,11 @@ const ShareMenuEvents = UiSchema.TaggedEnum({
 })
 
 /** The words a link's copy is told in: whose link it is. */
-export const LINK_OF: { readonly [Of in LinkTo]: string } = {
+export const LINK_OF = {
 	file: "this design",
 	page: "this page",
 	layer: "this layer",
-}
+} as const satisfies { readonly [Of in LinkTo]: string }
 
 export const ShareMenu = Html.component({
 	name: "DesignShareMenu",
