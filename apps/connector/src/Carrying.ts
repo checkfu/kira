@@ -6,7 +6,8 @@ import type { KiraError, MachineSession } from "./Bridge.ts"
 import type { Core, Terminal } from "./Core.ts"
 import type { Places } from "./Places.ts"
 import { mayBeShell, startedAs } from "./Program.ts"
-import { SESSION_LABEL, startArgv } from "./Starting.ts"
+import { launchOf, SESSION_LABEL } from "./Starting.ts"
+import type { Launch } from "./Starting.ts"
 
 // Carrying on a session where its agent left it: another terminal in the worktree it has, for the same
 // session. The new one is up before the old one goes, so a start that fails takes nothing away. It runs
@@ -70,22 +71,23 @@ export const makeCarrying = (
 		cwd: string,
 	) =>
 		Effect.gen(function* () {
-			const run = (command: ReadonlyArray<string>) =>
+			const run = ({ argv: command, env }: Launch) =>
 				core.run({
 					argv: command,
+					...(env === undefined ? {} : { env }),
 					cwd,
 					labels: { [SESSION_LABEL]: id, [CARRIED_LABEL]: ask },
 					keep: true,
 					size: size(),
 				})
 			if (how._tag === "Fresh") {
-				return yield* run(startArgv(argv, how.prompt))
+				return yield* run(launchOf(harness, argv, how.prompt))
 			}
 			const words = GOES_ON.get(harness)
 			if (words === undefined) {
-				return yield* run(argv)
+				return yield* run({ argv })
 			}
-			const going = yield* run([...argv, ...words])
+			const going = yield* run({ argv: [...argv, ...words] })
 			yield* Effect.sleep(continuesIn)
 			if ((yield* core.list).some(({ address }) => address === going.address)) {
 				return going
@@ -93,7 +95,7 @@ export const makeCarrying = (
 			// it ended at once: no conversation to go on with, or it does not know those words
 			yield* log(`${harness} had nothing to go on with, so it starts fresh (${id})`)
 			yield* clear(going)
-			return yield* run(argv)
+			return yield* run({ argv })
 		})
 
 	const carry = (session: MachineSession, wanted: CarryWanted) =>

@@ -1,5 +1,5 @@
 import { ModelName } from "@kira/wire/MachineApi"
-import type { MachineTool } from "@kira/wire/MachineApi"
+import type { NamedTool } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Schema from "effect/Schema"
@@ -38,7 +38,7 @@ export const keptModels = Effect.gen(function* () {
 export const readModels = Effect.orElseSucceed(keptModels, (): Models => ({}))
 
 /** Keeps a model for a tool, or none. */
-export const keepModel = (tool: MachineTool, model: string | null) =>
+export const keepModel = (tool: NamedTool, model: string | null) =>
 	Effect.gen(function* () {
 		const files = yield* FileSystem.FileSystem
 		const { [tool]: _, ...others } = yield* keptModels
