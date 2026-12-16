@@ -6,6 +6,7 @@ import { AsyncResult } from "effect/reactivity"
 import type { Approval } from "@kira/board/Approvals"
 import { waitingIn } from "@kira/board/ApprovalGroups"
 import type { Inbox } from "@kira/board/Notices"
+import { askingCount, BOT_WAITS } from "./InboxBots.ts"
 import { whatHappened } from "./InboxNotices.ts"
 import {
 	ApprovalsOf,
@@ -54,12 +55,20 @@ export const InboxCount = Html.component({
 	queries: {
 		inbox: { query: InboxOf, args: () => ({}) },
 		approvals: { query: ApprovalsOf, args: () => ({}) },
+		...BOT_WAITS,
 	},
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const waiting = waitingOf(Option.getOrUndefined(AsyncResult.value(h.queries.approvals)))
+		const waiting =
+			waitingOf(Option.getOrUndefined(AsyncResult.value(h.queries.approvals))) +
+			askingCount(
+				[h.queries.hosted, h.queries.hostedShared].flatMap((read) =>
+					Option.getOrElse(AsyncResult.value(read), () => []),
+				),
+				Option.getOrUndefined(AsyncResult.value(h.queries.chats)),
+			)
 		const unread =
 			h.props.which === "approvals"
 				? waiting

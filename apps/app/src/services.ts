@@ -5,7 +5,7 @@ import { BotChatFiles, ChatFeedOf, HoldForNewChat, SendToBot } from "./bots/Chat
 import { RetireBot } from "./bots/Retired.ts"
 import { BotLibraryOf } from "./bots/Library.ts"
 import { HoldForNewSession } from "./CodeStartFiles.ts"
-import { BotAsksOf } from "./bots/Asks.ts"
+import { BotAsksOf, ReadBotAsks } from "./bots/Asks.ts"
 import { ChatAppOf, ChatAppsOf, LinkChatApp, UnlinkChatApp } from "./bots/ChatApp.ts"
 import { BeginSignIn, SignInOf } from "./bots/ConnectionSignIn.ts"
 import { ConnectionKeyOf, KeepConnectionKey, RemoveConnectionKey } from "./bots/ConnectionKey.ts"
@@ -149,6 +149,8 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		SendToBot.layer.pipe(Layer.provide(kira)),
 		// what a bot's run waits on a yes for, read while its card is up
 		BotAsksOf.layer.pipe(Layer.provide(BotClient.layer)),
+		// and what each conversation that waits asks first, read once for the inbox
+		ReadBotAsks.layer.pipe(Layer.provide(BotClient.layer)),
 		// a connection's key, from its card to the bot's own vault on the agent service
 		ChatAppOf.layer.pipe(
 			Layer.provide(ChatAppClient.layer),
