@@ -13,14 +13,13 @@ import * as HttpServer from "effect/http/HttpServer"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
-import * as Stream from "effect/Stream"
 import { Answered, askBoard } from "./Answered.ts"
 import { sentFile } from "./SentFiles.ts"
 import { givenFile, typeOfBytes } from "./UploadedFiles.ts"
-import { feedBody, hostSaid, passedOn } from "./Checkfu.ts"
+import { hostSaid, passedOn } from "./Checkfu.ts"
 import { SecureRandom } from "effect/crypto"
 import { sendComments, sendPullComments, turnedAway } from "./CommentSending.ts"
-import { isGone, keepingEnd, makeFeedKeeping } from "./CodeFeedKeeping.ts"
+import { isGone } from "./CodeFeedKeeping.ts"
 import { stand } from "./CodeRuns.ts"
 import { sendOne } from "./CodeWaitingSend.ts"
 import { askToMerge } from "@kira/board/PullMerge"
@@ -63,7 +62,7 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
  *   GET  /api/code/offers                  what the host's release can answer that an older one can't → { savedFiles }
  *   GET  /api/code/environments            the host's environments → { environments: [{ id, name }] }
  *   GET  /api/code/vaults                  the host's vaults → { vaults: [{ id, name }] }
- *   GET  /api/code/sessions/:id/feed       the session's feed (server-sent events), after ?after=
+ *   (the session's feed, GET /api/code/sessions/:id/feed, is carried by the server's Worker: FeedRoutes.ts)
  *   PUT  /api/code/projects/:id/cloud      { cloud, was, key }: sets a project's cloud environment (its lead's), the host's environment made first
  *   POST /api/code/sessions/:id/browser    a link to watch and use its agent's browser, its owner's alone → { url, expiresAt }
  *   POST /api/code/sessions/:id/messages   { text, pictures? }: pictures as for a bot's chat
@@ -276,7 +275,6 @@ export const makeCodeRoutes = (
 	readPull?: typeof pullFromHost,
 ) => {
 	const merging = makePullMerging(board, readPull)
-	const { kept, plan: keptPlan } = makeFeedKeeping(board, checkfu, told)
 	/** The member calling: the gate named them, and the board knows them. */
 	const caller = Effect.gen(function* () {
 		const request = yield* HttpServerRequest
@@ -288,12 +286,6 @@ export const makeCodeRoutes = (
 		return yield* askBoard(() => board.bots.admit(email, null, "screen", at))
 	})
 	const missing = new Answered({ status: 404, message: "No such session" })
-	/** A session any member may read: nothing in a workspace is private between its members. */
-	const shown = (id: string) =>
-		Effect.flatMap(caller, () => {
-			const session = board.code.get(id)
-			return session === undefined ? Effect.fail(missing) : Effect.succeed(session)
-		})
 	/** The caller's own session: only its owner says more to it, or stops it. */
 	const sessionOf = (id: string) =>
 		Effect.flatMap(caller, (actor) => {
@@ -364,34 +356,6 @@ export const makeCodeRoutes = (
 				),
 			),
 	)
-	const feed = (id: string): Answer =>
-		Effect.gen(function* () {
-			const session = yield* shown(id)
-			const run = runIn(session.life)
-			// Nothing to follow: it has no run yet, or its run went away on the host, and asking
-			// the host for it again would only be told so again.
-			if (run === null || session.endedWhy === "failed") {
-				return HttpServerResponse.stream(Stream.empty, { contentType: "text/event-stream" })
-			}
-			const request = yield* HttpServerRequest
-			const after = Number(new URL(request.url, "http://kira").searchParams.get("after") ?? "0")
-			return HttpServerResponse.stream(
-				feedBody(
-					"code: the feed",
-					id,
-					kept(
-						id,
-						checkfu
-							.follow(run, Number.isSafeInteger(after) ? after : 0)
-							.pipe(Stream.tap((item) => keptPlan(id, session, run, item))),
-					),
-				),
-				{
-					contentType: "text/event-stream",
-					headers: { "cache-control": "no-cache, no-transform" },
-				},
-			)
-		})
 	/**
 	 * Says something to a session's agent, under a name of its own where it may be sent again: the
 	 * host takes one name once. SEEN: while its turn waits on a yes the host takes no message, and
@@ -1019,7 +983,6 @@ export const makeCodeRoutes = (
 			Layer.provide(HttpServer.layerServices),
 		),
 		HttpRouter.add("POST", `${SESSION}/uploads`, ofSession(upload)),
-		HttpRouter.add("GET", `${SESSION}/feed`, ofSession(feed)),
 		HttpRouter.add("POST", `${SESSION}/browser`, ofSession(browser)),
 		HttpRouter.add("POST", `${SESSION}/messages`, ofSession(message)),
 		HttpRouter.add("POST", `${SESSION}/comments`, ofSession(comments)),
@@ -1051,5 +1014,3 @@ export const makeCodeRoutes = (
 	 */
 	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
 }
-
-export { keepingEnd }

@@ -199,7 +199,6 @@ export const makeFeedKeeping = (board: Board, checkfu: Checkfu, told: Effect.Eff
 		stopped,
 		item: keeping.item,
 		gone: keeping.gone,
-		kept: keepingEnd(board, told, atRest, stopped),
 		plan: keepingPlan(board, checkfu, told),
 	}
 }

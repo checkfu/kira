@@ -37,8 +37,12 @@ import { TURN_GOING } from "../src/HostWork.ts"
 import { SourceError } from "../src/ImportJob.ts"
 import type { HostFile, HostFolder, HostRun, HostRunDiff, HostSearch } from "../src/HostWork.ts"
 import { SAID_PICTURE_MOST, SAID_PICTURES_MOST } from "@kira/wire/Machine"
-import { answeredBy, builtOf } from "./Calls.ts"
-import { keepingEnd, makeCodeRoutes, WAITED_ITS_TURN, WAITS_ON_A_YES } from "../src/CodeRoutes.ts"
+import { answeredBy, builtOf, withFeeds } from "./Calls.ts"
+import { makeCodeFeedGate } from "../src/CodeFeedGate.ts"
+import { keepingEnd } from "../src/CodeFeedKeeping.ts"
+import { makeCodeRoutes, WAITED_ITS_TURN, WAITS_ON_A_YES } from "../src/CodeRoutes.ts"
+import type { Checkfu } from "../src/CodeRoutes.ts"
+import { feedKinds, makeFeedRoutes } from "../src/FeedRoutes.ts"
 
 /** What waits on a session's owner, as its page reads it: the calls, and the messages. */
 const AsksListed = Schema.Struct({
@@ -170,172 +174,178 @@ const setUp = (
 		deaf: false,
 		turn: "ready",
 	}
-	const made = makeCodeRoutes(
-		board,
-		{
-			models: Effect.succeed(["m"]),
-			forks: Effect.sync(() => host.forks),
-			latest: () => Effect.sync(() => ({ turn: host.turn, said: null, asks: false })),
-			restoreFiles: (run, save) =>
-				Effect.suspend(() =>
-					host.busy
-						? Effect.fail(new CheckfuError({ status: 409, message: "a run going" }))
-						: Effect.sync(() => void sent.push(`${run}: files back to ${save}`)),
-				),
-			tellContext: (run, text, once) =>
-				Effect.suspend(() =>
-					host.deaf
-						? Effect.fail(new CheckfuError({ status: 400, message: "full" }))
-						: Effect.sync(() => takenOnce(run, `told: ${text}`, once)),
-				),
-			environments: Effect.succeed([{ id: "env_1", name: "Node" }]),
-			vaultsToPick: Effect.succeed([{ id: "vault_1", name: "GitHub" }]),
-			follow,
-			liveView: (run) =>
-				Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),
-			// what is sent with a session's first words has its own tests: CodeUploads.test
-			attach: () => Effect.die("no file is sent here"),
-			dropFile: () => Effect.die("no file is dropped here"),
-			attachedFile: () => Effect.succeedNone,
-			fileBytes: () => Effect.die("no file is opened here"),
-			cloudEnvironment: (project, cloud) =>
-				cloudFails || machines === null
-					? Effect.fail(
-							cloudFails
-								? new CheckfuError({ status: 500, message: "boom" })
-								: new MachinesUnread(),
-						)
-					: Effect.sync(() => {
-							const id = `env_${hostEnvironments.length + 1}`
-							hostEnvironments.push({ project, config: JSON.stringify(configOf(cloud)), id })
-							return { cloud: machines ? cloud : withUsualMachine(cloud), env: id }
-						}),
-			turnCosts: (_, from) => Effect.succeed(from === null ? [FIRST_TURN] : []),
-			answerPlans: (run) =>
-				Effect.sync(() => {
-					plansAnswered.push(run)
-					return { answered: 1, plan: null }
-				}),
-			// as the host does: no message while the turn waits on a yes
-			message: (run, text, pictures = [], once, whileRunning, sentWith) =>
-				run === "cf_gone"
-					? Effect.fail(new CheckfuError({ status: 404, message: "gone" }))
-					: messageFails.length > 0
-						? Effect.suspend(() => {
-								const { landed, status } = messageFails.shift() ?? { landed: false, status: 500 }
-								if (landed) {
-									takenOnce(run, text, once)
-								}
-								return Effect.fail(new CheckfuError({ status, message: "down" }))
-							})
-						: waiting.length > 0
-							? Effect.fail(
-									failureOf(
-										409,
-										JSON.stringify({
-											type: "error",
-											error: {
-												type: "conflict_error",
-												message: "The session is awaiting an action.",
-												code: "session_awaiting_action",
-											},
-											request_id: "req_1",
-										}),
-									),
-								)
-							: Effect.sync(() => {
-									takenOnce(run, text, once)
-									pictured.push(pictures)
-									modes.push(whileRunning ?? null)
-									notes.push(sentWith?.kira ?? null)
-									// a host of an older release, which does not know the field
-									return text === "old release" ? ("without" as const) : ("asked" as const)
-								}),
-			interrupt: (run) => Effect.sync(() => void sent.push(`${run}: stop`)),
-			end: (run) =>
-				run === "cf_gone"
-					? Effect.fail(new CheckfuError({ status: 404, message: "gone" }))
-					: run === "cf_down"
-						? Effect.fail(new CheckfuError({ status: 503, message: "down" }))
-						: Effect.sync(() => void sent.push(`${run}: end`)),
-			asks: () => Effect.sync(() => [...waiting]),
-			unanswered: () => Effect.succeed([]),
-			hasRoute: (_method, path) =>
-				Effect.sync(() => release.savesFiles || !path.endsWith("/workspace/files")),
-			runs: () => Effect.sync(() => [...hostRuns]),
-			runDiff: (run, id) =>
-				run === "cf_old"
-					? Effect.fail(noRoute)
-					: Effect.succeed(
-							hostDiffs.get(id) ?? { files: [], file_count: 0, patch: "", patch_truncated: false },
-						),
-			workspaceFile: (run, path) => {
-				if (run === "cf_old") {
-					return Effect.fail(noRoute)
-				}
-				const file = hostFiles.get(path)
-				return file === "large"
-					? Effect.fail(new CheckfuError({ status: 400, message: "too large" }))
-					: Effect.succeed(Option.fromUndefinedOr(file))
-			},
-			workspaceFolder: (run, path, page) =>
-				run === "cf_old"
-					? Effect.fail(noRoute)
-					: Effect.sync(() => {
-							hostAsked.push(`folder ${path} ${page ?? ""}`)
-							return Option.fromUndefinedOr(
-								hostFolders.get(`${path}${page === null ? "" : `@${page}`}`),
-							)
-						}),
-			workspaceSearch: (run, query, path, limit) =>
-				run === "cf_old"
-					? Effect.fail(noRoute)
-					: Effect.sync(() => {
-							hostAsked.push(`search ${query} ${path} ${limit}`)
-							return hostSearch
-						}),
-			limitTools: (run) =>
-				tools.takes
-					? Effect.sync(() => void sent.push(`${run}: tools limited`))
-					: Effect.fail(new CheckfuError({ status: 409, message: "a turn is running" })),
-			restoreTools: (run) =>
-				tools.takes
-					? Effect.sync(() => void sent.push(`${run}: tools back`))
-					: Effect.fail(new CheckfuError({ status: 409, message: "a turn is running" })),
-			answerQuestion: (run, ask, text) =>
-				Effect.sync(() => {
-					sent.push(`${run}: answer ${ask} (${text})`)
-					waiting.splice(
-						waiting.findIndex((each) => each.id === ask),
-						1,
-					)
-				}),
-			approvePlan: (run, ask, by) =>
-				Effect.sync(() => {
-					sent.push(`${run}: plan ${ask} approved by ${by}`)
-					waiting.splice(
-						waiting.findIndex((each) => each.id === ask),
-						1,
-					)
-				}),
-			confirm: (run, ask, allow, why) =>
-				Effect.sync(() => {
-					sent.push(`${run}: ${allow ? "allow" : "deny"} ${ask}${why === null ? "" : ` (${why})`}`)
-					waiting.splice(
-						waiting.findIndex((each) => each.id === ask),
-						1,
-					)
-				}),
-		},
-		Effect.void,
-		() =>
+	const checkfu: Checkfu = {
+		models: Effect.succeed(["m"]),
+		forks: Effect.sync(() => host.forks),
+		latest: () => Effect.sync(() => ({ turn: host.turn, said: null, asks: false })),
+		restoreFiles: (run, save) =>
 			Effect.suspend(() =>
-				host.fails
-					? Effect.fail(new SourceError({ why: "GitHub couldn't be read." }))
-					: Effect.succeed(host.now),
+				host.busy
+					? Effect.fail(new CheckfuError({ status: 409, message: "a run going" }))
+					: Effect.sync(() => void sent.push(`${run}: files back to ${save}`)),
 			),
+		tellContext: (run, text, once) =>
+			Effect.suspend(() =>
+				host.deaf
+					? Effect.fail(new CheckfuError({ status: 400, message: "full" }))
+					: Effect.sync(() => takenOnce(run, `told: ${text}`, once)),
+			),
+		environments: Effect.succeed([{ id: "env_1", name: "Node" }]),
+		vaultsToPick: Effect.succeed([{ id: "vault_1", name: "GitHub" }]),
+		follow,
+		liveView: (run) =>
+			Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),
+		// what is sent with a session's first words has its own tests: CodeUploads.test
+		attach: () => Effect.die("no file is sent here"),
+		dropFile: () => Effect.die("no file is dropped here"),
+		attachedFile: () => Effect.succeedNone,
+		fileBytes: () => Effect.die("no file is opened here"),
+		cloudEnvironment: (project, cloud) =>
+			cloudFails || machines === null
+				? Effect.fail(
+						cloudFails ? new CheckfuError({ status: 500, message: "boom" }) : new MachinesUnread(),
+					)
+				: Effect.sync(() => {
+						const id = `env_${hostEnvironments.length + 1}`
+						hostEnvironments.push({ project, config: JSON.stringify(configOf(cloud)), id })
+						return { cloud: machines ? cloud : withUsualMachine(cloud), env: id }
+					}),
+		turnCosts: (_, from) => Effect.succeed(from === null ? [FIRST_TURN] : []),
+		answerPlans: (run) =>
+			Effect.sync(() => {
+				plansAnswered.push(run)
+				return { answered: 1, plan: null }
+			}),
+		// as the host does: no message while the turn waits on a yes
+		message: (run, text, pictures = [], once, whileRunning, sentWith) =>
+			run === "cf_gone"
+				? Effect.fail(new CheckfuError({ status: 404, message: "gone" }))
+				: messageFails.length > 0
+					? Effect.suspend(() => {
+							const { landed, status } = messageFails.shift() ?? { landed: false, status: 500 }
+							if (landed) {
+								takenOnce(run, text, once)
+							}
+							return Effect.fail(new CheckfuError({ status, message: "down" }))
+						})
+					: waiting.length > 0
+						? Effect.fail(
+								failureOf(
+									409,
+									JSON.stringify({
+										type: "error",
+										error: {
+											type: "conflict_error",
+											message: "The session is awaiting an action.",
+											code: "session_awaiting_action",
+										},
+										request_id: "req_1",
+									}),
+								),
+							)
+						: Effect.sync(() => {
+								takenOnce(run, text, once)
+								pictured.push(pictures)
+								modes.push(whileRunning ?? null)
+								notes.push(sentWith?.kira ?? null)
+								// a host of an older release, which does not know the field
+								return text === "old release" ? ("without" as const) : ("asked" as const)
+							}),
+		interrupt: (run) => Effect.sync(() => void sent.push(`${run}: stop`)),
+		end: (run) =>
+			run === "cf_gone"
+				? Effect.fail(new CheckfuError({ status: 404, message: "gone" }))
+				: run === "cf_down"
+					? Effect.fail(new CheckfuError({ status: 503, message: "down" }))
+					: Effect.sync(() => void sent.push(`${run}: end`)),
+		asks: () => Effect.sync(() => [...waiting]),
+		unanswered: () => Effect.succeed([]),
+		hasRoute: (_method, path) =>
+			Effect.sync(() => release.savesFiles || !path.endsWith("/workspace/files")),
+		runs: () => Effect.sync(() => [...hostRuns]),
+		runDiff: (run, id) =>
+			run === "cf_old"
+				? Effect.fail(noRoute)
+				: Effect.succeed(
+						hostDiffs.get(id) ?? { files: [], file_count: 0, patch: "", patch_truncated: false },
+					),
+		workspaceFile: (run, path) => {
+			if (run === "cf_old") {
+				return Effect.fail(noRoute)
+			}
+			const file = hostFiles.get(path)
+			return file === "large"
+				? Effect.fail(new CheckfuError({ status: 400, message: "too large" }))
+				: Effect.succeed(Option.fromUndefinedOr(file))
+		},
+		workspaceFolder: (run, path, page) =>
+			run === "cf_old"
+				? Effect.fail(noRoute)
+				: Effect.sync(() => {
+						hostAsked.push(`folder ${path} ${page ?? ""}`)
+						return Option.fromUndefinedOr(
+							hostFolders.get(`${path}${page === null ? "" : `@${page}`}`),
+						)
+					}),
+		workspaceSearch: (run, query, path, limit) =>
+			run === "cf_old"
+				? Effect.fail(noRoute)
+				: Effect.sync(() => {
+						hostAsked.push(`search ${query} ${path} ${limit}`)
+						return hostSearch
+					}),
+		limitTools: (run) =>
+			tools.takes
+				? Effect.sync(() => void sent.push(`${run}: tools limited`))
+				: Effect.fail(new CheckfuError({ status: 409, message: "a turn is running" })),
+		restoreTools: (run) =>
+			tools.takes
+				? Effect.sync(() => void sent.push(`${run}: tools back`))
+				: Effect.fail(new CheckfuError({ status: 409, message: "a turn is running" })),
+		answerQuestion: (run, ask, text) =>
+			Effect.sync(() => {
+				sent.push(`${run}: answer ${ask} (${text})`)
+				waiting.splice(
+					waiting.findIndex((each) => each.id === ask),
+					1,
+				)
+			}),
+		approvePlan: (run, ask, by) =>
+			Effect.sync(() => {
+				sent.push(`${run}: plan ${ask} approved by ${by}`)
+				waiting.splice(
+					waiting.findIndex((each) => each.id === ask),
+					1,
+				)
+			}),
+		confirm: (run, ask, allow, why) =>
+			Effect.sync(() => {
+				sent.push(`${run}: ${allow ? "allow" : "deny"} ${ask}${why === null ? "" : ` (${why})`}`)
+				waiting.splice(
+					waiting.findIndex((each) => each.id === ask),
+					1,
+				)
+			}),
+	}
+	const made = makeCodeRoutes(board, checkfu, Effect.void, () =>
+		Effect.suspend(() =>
+			host.fails
+				? Effect.fail(new SourceError({ why: "GitHub couldn't be read." }))
+				: Effect.succeed(host.now),
+		),
 	)
-	const routes = builtOf(made)
+	/** the session's feed is the Worker's: the workspace is asked at its gate, and told what it keeps */
+	const routes = withFeeds(
+		builtOf(made),
+		makeFeedRoutes(
+			feedKinds(makeCodeFeedGate(board, checkfu, Effect.void), {
+				opening: () => Effect.die("no bot chat's feed is followed here"),
+				saw: () => Effect.die("no bot chat's feed is followed here"),
+				gone: () => Effect.void,
+			}),
+			{ follow },
+		),
+	)
 	/** The status a route answers a caller with. */
 	const ask = (
 		who: string | null,
