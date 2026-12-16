@@ -24,7 +24,7 @@ import { issueKey } from "./Issue.ts"
 import { RecordKey } from "./ui/uicontext/components/RecordMarks.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
-import { InlineNotice } from "ui/uicontext/components/InlineNotice.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // A live list in a doc, drawn over its block: the issues a list's address asks for, or a saved
 // view, as they are now and as the reader may see them. It reads one page, the size the list page

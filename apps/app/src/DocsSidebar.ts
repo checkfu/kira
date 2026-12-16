@@ -66,7 +66,7 @@ import {
 } from "./Sidebar.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
-import { InlineNotice } from "ui/uicontext/components/InlineNotice.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // Docs' sidebar: every doc and table at the top, with what is inside each doc under it, and one
 // New, which offers both. Docs and tables are one list (doc/Entries.ts): a table is a row with a

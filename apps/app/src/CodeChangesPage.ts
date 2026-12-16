@@ -75,7 +75,7 @@ import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
-import { InlineNotice } from "ui/uicontext/components/InlineNotice.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // A session's changes over the whole page: its files at the side, and the one being read beside
 // them, its old text next to its new. On a phone the two take turns: the files, then the file

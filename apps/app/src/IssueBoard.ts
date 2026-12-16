@@ -51,7 +51,7 @@ import { Value } from "./ui/uicontext/components/Property.ts"
 import type { Property } from "./ui/uicontext/components/Property.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { InlineNotice } from "ui/uicontext/components/InlineNotice.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // The issues as a board: a column per status, each read a page at a time in board order (priority,
 // then number) like a list's group, so a big column pages on its own. Dropping a card on another
