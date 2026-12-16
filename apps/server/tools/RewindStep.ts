@@ -1,0 +1,78 @@
+// The deployer's step for taking a workspace's database back to an earlier moment (KIR-539). It is run
+// from a terminal by whoever holds the deployment's bucket credentials, never from the app: it leaves the
+// request in the bucket, which only they can write to, and asks the door to act on it (see RewindRoute.ts,
+// which notes the undo bookmark, sets the restore, restarts the object, and starts its clocks again).
+//
+//   bun apps/server/tools/rewind.ts --bucket <name> --door <url> --bookmark <bookmark>
+//   bun apps/server/tools/rewind.ts --bucket <name> --door <url> --at <ms since 1970 | ISO time>
+//
+// Credentials are the ones `cf` already has; nothing is read or printed here.
+import { Schema } from "effect"
+import { REWIND_KEY, RewindAsk } from "../src/RewindRoute.ts"
+
+/** What the step needs of the world, so a test can stand in for it. */
+export interface RewindWorld {
+	/** Leaves the request in the bucket, as its deployer. */
+	readonly put: (key: string, text: string) => Promise<void>
+	/** Asks the door to act on it: the status of its answer, and what it said. */
+	readonly ask: () => Promise<{ readonly status: number; readonly text: string }>
+	readonly pause: (ms: number) => Promise<void>
+	readonly say: (line: string) => void
+}
+
+/** How long the object is given to restart before its clocks are asked to start. */
+export const RESTART_WAIT = 5000
+/** How many times the clocks are asked for, a few seconds apart, while the workspace is starting. */
+export const CLOCK_TRIES = 6
+
+/** A moment as given on the command line: ms since 1970, or a time a Date reads. */
+export const momentOf = (text: string): number | undefined => {
+	const at = /^\d+$/.test(text) ? Number(text) : Date.parse(text)
+	return Number.isSafeInteger(at) ? at : undefined
+}
+
+/** The request the arguments name, or why they don't. */
+export const requestOf = (args: {
+	readonly bookmark?: string
+	readonly at?: string
+}): { readonly ask: typeof RewindAsk.Type } | { readonly problem: string } => {
+	if ((args.bookmark === undefined) === (args.at === undefined)) {
+		return { problem: "Give a bookmark (--bookmark) or a moment (--at), one of them." }
+	}
+	if (args.bookmark !== undefined) {
+		const ask = { bookmark: args.bookmark }
+		return Schema.is(RewindAsk)(ask) ? { ask } : { problem: "A bookmark is 1 to 500 characters." }
+	}
+	const at = momentOf(args.at ?? "")
+	return at === undefined
+		? { problem: "That is not a moment: give ms since 1970 or a date." }
+		: { ask: { at } }
+}
+
+/**
+ * Takes the workspace back: the request into the bucket, the door told to do it, then the door asked
+ * again until the workspace's clocks are running. Answers whether the rewind was done.
+ */
+export const rewind = async (ask: typeof RewindAsk.Type, world: RewindWorld): Promise<boolean> => {
+	await world.put(REWIND_KEY, JSON.stringify(ask))
+	const first = await world.ask()
+	if (first.status !== 200) {
+		world.say(`Not rewound (${first.status}): ${first.text}`)
+		return false
+	}
+	world.say(first.text)
+	// the object ends itself a moment after answering, and starts again at the bookmark; each ask
+	// after that finds nothing left to do and starts its clocks, which a rewind may have lost
+	for (let tried = 0; tried < CLOCK_TRIES; tried += 1) {
+		await world.pause(RESTART_WAIT)
+		const next = await world.ask().catch(() => ({ status: 0, text: "no answer" }))
+		if (next.status === 404) {
+			world.say("The workspace is back, and its clocks are running.")
+			return true
+		}
+	}
+	world.say(
+		"The rewind was set, but the workspace's clocks were not confirmed: ask again with POST <door>/rewind.",
+	)
+	return true
+}
