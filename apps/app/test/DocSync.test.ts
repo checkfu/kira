@@ -893,6 +893,57 @@ const down = (board: Board) => {
 	return { line, layer }
 }
 
+/** The board taking the first save and its answer being lost on the way back; later ones answered. */
+const lostOnce = (board: Board) => {
+	const line = { asked: 0, outcomes: [] as Array<ReadonlyArray<string>> }
+	const layer = EditDocBody.toLayer(
+		Effect.succeed(({ id, since, ops }) =>
+			Effect.suspend(() => {
+				if (ops.length === 0) {
+					return Effect.sync(() => board.docs.editBody(id, since, ops, person(BEA, 60), "read"))
+				}
+				line.asked += 1
+				const answer = board.docs.editBody(id, since, ops, person(BEA, 60), `lost:${line.asked}`)
+				line.outcomes.push(answer.outcomes)
+				return line.asked === 1
+					? Effect.fail(refusal("Unavailable", "The board could not be reached."))
+					: Effect.succeed(answer)
+			}),
+		),
+	)
+	return { line, layer }
+}
+
+describe("a save whose answer was lost on the way back", () => {
+	it("is sent again as the same ops, which the board knows it has, not as a change someone else made", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		const { line, layer: lostAnswer } = lostOnce(board)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(line.asked, 1)
+			yield* page.expect(Locator.text("Not saved yet")).toExist()
+			// the page sends it again by itself
+			yield* TestClock.adjust("1 minute")
+			yield* TestHost.settle
+			assert.strictEqual(line.asked, 2)
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer(), lostAnswer]),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo.\n")
+		// the board had it the first time: the second says so, and nothing in it is a clash
+		assert.deepStrictEqual(
+			line.outcomes.at(1)?.filter((outcome) => outcome !== "nothing"),
+			[],
+		)
+	})
+})
+
 describe("a save that did not get through", () => {
 	it("goes again by itself, with nothing typed, and lands once the line is back", async () => {
 		const { board, layer } = seeded()
