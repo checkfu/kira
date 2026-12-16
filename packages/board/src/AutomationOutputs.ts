@@ -166,4 +166,3 @@ export const makeStepOutputs = (sql: Sql) => {
 				.at(0),
 	}
 }
-type StepOutputs = ReturnType<typeof makeStepOutputs>
