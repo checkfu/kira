@@ -1215,6 +1215,34 @@ describe("a design file's page", () => {
 		)
 	})
 
+	it("keeps a layer's proportions as one side is typed, when asked to", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			const size = HtmlLocator.role("region", { name: "Layout" })
+			const side = (name: string) => Locator.inside(size, HtmlLocator.label(name, { exact: true }))
+			yield* page.change(side("Width"), "200")
+			yield* page.change(side("Height"), "100")
+			const sides = () => {
+				const styles = read(board).find((each) => each.id === "card")?.styles ?? {}
+				return [styles["width"], styles["height"]]
+			}
+			// each side is its own until asked
+			yield* page.change(side("Width"), "300")
+			assert.deepStrictEqual(sides(), ["300px", "100px"])
+			yield* page.change(side("Width"), "200")
+			const keep = HtmlLocator.role("button", { name: "Keep proportions" })
+			yield* page.expect(keep.pipe(Locator.and(Locator.attr("aria-pressed", "false")))).toExist()
+			yield* page.click(keep)
+			yield* page.expect(keep.pipe(Locator.and(Locator.attr("aria-pressed", "true")))).toExist()
+			yield* page.change(side("Width"), "300")
+			assert.deepStrictEqual(sides(), ["300px", "150px"])
+			yield* page.change(side("Height"), "75")
+			assert.deepStrictEqual(sides(), ["150px", "75px"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// every field, once, with what a designer types into it: the CSS kept is what they meant
 	it("keeps what a designer types into each field as the CSS they meant", async () => {
 		const { board, layer } = seeded()

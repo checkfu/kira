@@ -24,6 +24,10 @@ export const ORIENT_PATHS = {
 	down: "M3 12h18M7 9l10-6v6zM7 15l10 6v-6z",
 } as const satisfies Record<Orientation, string>
 
+/** Two links of a chain: a layer's sides held to its shape. */
+export const KEEP_PATH =
+	"M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"
+
 /** Two arrows, one each way: the same from the other end. */
 export const REVERSE_PATH = "M4 8h16M16 4l4 4-4 4M20 16H4M8 12l-4 4 4 4"
 
