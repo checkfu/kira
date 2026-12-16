@@ -7,6 +7,7 @@ import type { AutomationSecret, HeldSecret } from "./SecretRefs.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
+import { personFor } from "./Values.ts"
 
 // The secrets a person's automations sign in to other services with. One belongs to the person it
 // is for and serves only automations that run as them, as their connections and spending do. Kira
@@ -26,7 +27,7 @@ const Row = Schema.Struct({
 const SELECT =
 	"SELECT name, site, header, before, vault, credential, made_at AS madeAt, replaced_at AS replacedAt FROM automation_secrets"
 
-const ownerOf = (actor: Actor) => emailOf(actor.for ?? actor.by)
+const ownerOf = (actor: Actor) => emailOf(personFor(actor))
 const unknown = () => refusal("NotFound", "You have no secret of that name.")
 
 /** `moved`: a person's secrets changed, so what names one is looked at again. */

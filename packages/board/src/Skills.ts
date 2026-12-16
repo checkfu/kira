@@ -4,7 +4,7 @@ import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
-import { Id } from "./Values.ts"
+import { Id, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 // Skills: how a job is done, written once and given to any bot that lives in Kira. They are the
@@ -137,7 +137,7 @@ export const skillType = (sql: Sql): RecordType => ({
 			Count,
 			`SELECT COUNT(*) AS n FROM skills WHERE id = ?1 AND saved IS NULL AND NOT ${SKILL_SEEN_BY("?2")}`,
 			String(record["id"]),
-			actor.for ?? actor.by,
+			personFor(actor),
 		)[0]
 		if (unseen !== undefined && unseen.n > 0) {
 			throw refusal("NotFound")
@@ -304,7 +304,7 @@ export const makeSkills = (sql: Sql, records: Records) => {
 					personOnly("Skill", actor)
 					const before = existing(id)
 					// a draft is its person's: another member has none to save
-					if (before.saved === null && seen(id, actor.for ?? actor.by) === undefined) {
+					if (before.saved === null && seen(id, personFor(actor)) === undefined) {
 						throw refusal("NotFound")
 					}
 					const changes: ReadonlyArray<readonly [string, Value, Value]> = [

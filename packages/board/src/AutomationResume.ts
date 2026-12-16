@@ -3,7 +3,7 @@ import { BACK, ITEM, itemsKept, MORE } from "./AutomationBotLoop.ts"
 import { JUDGE, ofDecision } from "./AutomationDecide.ts"
 import type { Graph } from "./AutomationGraph.ts"
 import { GRAPH_MOST, reachedOnly, SCRIPT_MOST } from "./AutomationGraphRules.ts"
-import { isList, isRecord } from "./JsonValues.ts"
+import { isList, isRecord, recordOf } from "./JsonValues.ts"
 
 // A retry goes on from the step that failed. The agent service starts a run with nothing from any
 // other, so a step that read an earlier answer read it as empty. Kira holds those answers: a retry
@@ -27,8 +27,6 @@ export interface RanStep {
 }
 
 export type Resumed = { readonly graph: Graph } | { readonly why: string }
-
-const recordOf = (value: Json | undefined) => (isRecord(value) ? value : {})
 
 /** Each way on from a step, by the name the agent service calls it. */
 const waysOf = (node: Node): ReadonlyMap<string, Json> =>

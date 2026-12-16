@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { dayOf } from "./Sessions.ts"
+import { dayOf } from "./Values.ts"
 import { noteOf } from "./SentWith.ts"
 import type { KnownNote } from "./SentWith.ts"
 import { rows } from "./Sql.ts"

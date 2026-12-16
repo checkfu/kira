@@ -6,6 +6,7 @@ import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
+import { personFor } from "./Values.ts"
 
 /** What a thread or a notice hangs on. */
 export const SubjectType = Schema.Literals([
@@ -245,9 +246,6 @@ const InboxRow = Schema.Struct({
 	latest: Schema.Int,
 	reasons: Schema.String,
 })
-
-/** The person an actor is: a bot counts as the person it acts for. */
-const personOf = (actor: Actor) => actor.for ?? actor.by
 
 /** Whether a message names a person the way the editor writes it: "@ada@example.com". */
 export const namesAPerson = (body: string): boolean => body.match(MENTION) !== null
@@ -505,7 +503,7 @@ export const makeNotices = (sql: Sql) => {
 		}
 		if (type === "issue" && field === "created") {
 			// whoever files an issue follows it
-			follow(personOf(line.actor), "issue", record, line.actor.at, false)
+			follow(personFor(line.actor), "issue", record, line.actor.at, false)
 			const assignee = one(
 				Schema.Struct({ assignee: Schema.NullOr(Schema.String) }),
 				"SELECT assignee FROM issues WHERE id = ?",
@@ -621,7 +619,7 @@ export const makeNotices = (sql: Sql) => {
 			}
 		}
 		if (type === "project" && field === "created") {
-			follow(personOf(line.actor), "project", record, line.actor.at, false)
+			follow(personFor(line.actor), "project", record, line.actor.at, false)
 			const lead = one(
 				Schema.Struct({ lead: Schema.NullOr(Schema.String) }),
 				"SELECT lead FROM projects WHERE id = ?",
@@ -769,7 +767,7 @@ export const makeNotices = (sql: Sql) => {
 			...found,
 			hear: found.hear.filter(({ person }) => mayReadHome(sql, subjectType, subject, person)),
 		}
-		const self = personOf(line.actor)
+		const self = personFor(line.actor)
 		// one cause per person for a line: the strongest reason it gives them
 		const strongest = new Map<string, NoticeReason>()
 		for (const { person, reason } of told.hear) {
@@ -841,7 +839,7 @@ export const makeNotices = (sql: Sql) => {
 
 	const mine = (id: number, actor: Actor) => {
 		personOnly("Notice", actor)
-		if (!any(sql, "SELECT 1 FROM notices WHERE id = ? AND person = ?", id, personOf(actor))) {
+		if (!any(sql, "SELECT 1 FROM notices WHERE id = ? AND person = ?", id, personFor(actor))) {
 			throw refusal("NotFound")
 		}
 	}
@@ -1001,7 +999,7 @@ export const makeNotices = (sql: Sql) => {
 			if (people.length === 0 || actor.door === "import" || actor.door === "system") {
 				return
 			}
-			const self = personOf(actor)
+			const self = personFor(actor)
 			const heard = new Map<string, NoticeReason>()
 			for (const person of people) {
 				const told = any(
@@ -1433,7 +1431,7 @@ export const makeNotices = (sql: Sql) => {
 					sql,
 					"SELECT 1 FROM automation_notices WHERE id = ? AND person = ?",
 					id,
-					personOf(actor),
+					personFor(actor),
 				)
 			) {
 				throw refusal("NotFound")
@@ -1465,12 +1463,12 @@ export const makeNotices = (sql: Sql) => {
 				throw refusal("NotFound")
 			}
 			if (on) {
-				follow(personOf(actor), type, id, actor.at, true)
+				follow(personFor(actor), type, id, actor.at, true)
 			} else {
 				sql.run(
 					`INSERT INTO follows (person, subject_type, subject, following, at) VALUES (?, ?, ?, 0, ?)
 					ON CONFLICT DO UPDATE SET following = 0, at = excluded.at`,
-					personOf(actor),
+					personFor(actor),
 					type,
 					id,
 					actor.at,
@@ -1483,7 +1481,7 @@ export const makeNotices = (sql: Sql) => {
 		/** Changes the caller's own choice. Personal: no history. */
 		setSettings: (change: NotifyChange, actor: Actor): NotifySettings => {
 			personOnly("Notifications", actor)
-			const person = personOf(actor)
+			const person = personFor(actor)
 			// each choice writes its own column and leaves the others as they are
 			if (change.browser !== undefined) {
 				sql.run(
@@ -1520,7 +1518,7 @@ export const makeNotices = (sql: Sql) => {
 			sql.run(
 				`INSERT INTO read_marks (person, subject_type, subject, at) VALUES (?, ?, ?, ?)
 				ON CONFLICT DO UPDATE SET at = MAX(at, excluded.at)`,
-				personOf(actor),
+				personFor(actor),
 				type,
 				id,
 				actor.at,

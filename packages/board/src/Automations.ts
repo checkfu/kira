@@ -78,7 +78,7 @@ import { REMADE_AGAIN_AFTER } from "./HostedBots.ts"
 import { columnsIn, compileIds, Filter, RECORD_VIEWS, RecordView } from "./Questions.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
-import { Description, Id, Title } from "./Values.ts"
+import { Description, Id, Title, dayOf, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import { firstSavedOutside } from "./VersionWords.ts"
 import { secretProblems } from "./SecretRefs.ts"
@@ -1416,7 +1416,6 @@ const hadFrom = (run: AutomationRun): string | undefined => {
 }
 
 /** The UTC day a moment falls on. */
-const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
 
 /** What an approval holds when a run's step waits for it: the yes or no goes to the run. */
 export { STEP_HELD }
@@ -2015,7 +2014,7 @@ export const makeAutomations = (
 			: versionRunsAs(acting)
 	}
 	const mustBe = (person: string, actor: Actor, words: (name: string) => string): void => {
-		if (emailOf(actor.for ?? actor.by) !== person) {
+		if (emailOf(personFor(actor)) !== person) {
 			throw refusal("NotYours", words(whose.nameOf(person)))
 		}
 	}
@@ -2718,7 +2717,7 @@ export const makeAutomations = (
 			id,
 			asked.bot,
 		)
-		if (owner !== undefined && !standing && emailOf(owner) !== emailOf(actor.for ?? actor.by)) {
+		if (owner !== undefined && !standing && emailOf(owner) !== emailOf(personFor(actor))) {
 			throw refusal(
 				"NotYours",
 				`That bot is ${whose.nameOf(emailOf(owner))}'s: an automation runs as a bot of the person who saves it. Pick one of yours.`,
@@ -2728,7 +2727,7 @@ export const makeAutomations = (
 		const definition = withAgentWords(withLabelIds(asked))
 		const text = canonicalText(definition)
 		const digest = digestOf(text)
-		const problems = checked(id, definition, emailOf(actor.for ?? actor.by))
+		const problems = checked(id, definition, emailOf(personFor(actor)))
 		const number = automation.latest + 1
 		sql.run(
 			`INSERT INTO automation_versions (automation, number, digest, definition, problems, by, outside, at)
@@ -4384,7 +4383,7 @@ export const makeAutomations = (
 			page: { readonly take: number; readonly after?: string | undefined },
 			actor: Actor,
 		): RunsPage => {
-			const kept = runsWhere(filter, emailOf(actor.for ?? actor.by))
+			const kept = runsWhere(filter, emailOf(personFor(actor)))
 			const after = runsAfter(page.after)
 			const found = rows(
 				sql,
@@ -4417,7 +4416,7 @@ export const makeAutomations = (
 
 		/** How many runs wait at a step for the reader's own yes. */
 		runsWaiting: (actor: Actor): number => {
-			const waits = waitsForYesOf(emailOf(actor.for ?? actor.by))
+			const waits = waitsForYesOf(emailOf(personFor(actor)))
 			return (
 				rows(
 					sql,

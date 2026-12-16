@@ -4,7 +4,7 @@ import { refusal } from "./Refused.ts"
 import { keptJson, KeptWith, KeptWithColumn, SentFiles } from "./SentWith.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
-import { Id } from "./Values.ts"
+import { Id, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 // What a person wrote to a session whose agent was busy, kept until it can be sent: the same for a
@@ -100,7 +100,7 @@ export const makeCodeWaiting = (
 	/** The caller's own session: only its owner writes to it, reads or takes back what waits. */
 	const ownedBy = (id: string, actor: Actor): Pick<CodeSession, "owner" | "archived"> => {
 		const session = sessionOf(id)
-		if (session === undefined || session.owner !== (actor.for ?? actor.by)) {
+		if (session === undefined || session.owner !== personFor(actor)) {
 			throw refusal("NotFound")
 		}
 		return session
@@ -157,7 +157,7 @@ export const makeCodeWaiting = (
 					message.id,
 					message.session,
 					message.text,
-					actor.for ?? actor.by,
+					personFor(actor),
 					actor.at,
 					message.held ?? null,
 					message.attached === undefined || message.attached.length === 0
@@ -185,7 +185,7 @@ export const makeCodeWaiting = (
 				goAheadOf(session, ask),
 				session,
 				text,
-				actor.for ?? actor.by,
+				personFor(actor),
 				actor.at,
 			)
 		},
