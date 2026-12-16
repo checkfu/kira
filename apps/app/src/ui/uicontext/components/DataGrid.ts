@@ -706,6 +706,9 @@ const named = (words: ReadonlyArray<string>): string => {
 /** Said of a row that left the list while a cell of it was being typed in. */
 export const ARCHIVED_UNDER_EDIT = "This row was archived by someone else, so nothing here saves."
 
+/** What the grid says, while it is open, of such a row, and after the words are sent to it. */
+const ARCHIVED_STAYS = `${ARCHIVED_UNDER_EDIT} Your words are still here: copy them.`
+
 /**
  * The row an open editor belongs to, once the list no longer has it: kept as it was, locked and so
  * drawn dim, until the editor shuts. Undefined while the list has it, or no editor is open on a row.
@@ -2257,7 +2260,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					const archivedWords = (value: Value) => {
 						const words = inputText(value)
 						return $.evolve({
-							said: `${ARCHIVED_UNDER_EDIT} Your words are still here: copy them.`,
+							said: ARCHIVED_STAYS,
 							copyable: words,
 						}).send(
 							ToastProvider,
@@ -3824,6 +3827,14 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 		view: (h, model) => {
 			const props = h.props
 			const layout = layoutOf(withLocale(h, withLeftBehind(props, model)), model.collapsed)
+			// what the grid says under its toolbar: what it was told, or that the row of the open editor
+			// went while it was open (said as soon as it goes, not only once Enter is pressed)
+			const said =
+				model.said !== ""
+					? model.said
+					: leftBehind(model, props) === undefined
+						? ""
+						: ARCHIVED_STAYS
 			const sorts = layout.view.sort
 			const columnActions = props.columnActions ?? []
 			const range = rangeOf(model, layout)
@@ -3957,21 +3968,21 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							)
 					: null
 			const noticeBar =
-				(props.notice !== null && props.notice !== undefined) ||
-				refused.length > 0 ||
-				model.said !== ""
+				(props.notice !== null && props.notice !== undefined) || refused.length > 0 || said !== ""
 					? h.div.attrs(sx(styles.bar)).children(
-							model.said !== "" &&
+							said !== "" &&
 								h.span.attrs(sx(styles.refusal)).children(
-									model.said,
-									h.button
-										.attrs({
-											type: "button",
-											"aria-label": t(h, "table.dismiss"),
-											...sx(styles.dismiss),
-										})
-										.on("click", DataGridMessage.ClickedDismissNotice())
-										.children("×"),
+									said,
+									// what the grid says of the open editor's row goes with the editor: not dismissed
+									model.said !== "" &&
+										h.button
+											.attrs({
+												type: "button",
+												"aria-label": t(h, "table.dismiss"),
+												...sx(styles.dismiss),
+											})
+											.on("click", DataGridMessage.ClickedDismissNotice())
+											.children("×"),
 								),
 							h.span
 								.attrs({ role: "status", ...sx(liveRegion.quiet, styles.notice) })
@@ -4004,9 +4015,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						Mount.map((coarse) => DataGridMessage.CompletedMeasurePointer({ coarse })),
 					),
 				)
-				.children(
-					model.said !== "" ? model.said : refused.length === 0 ? "" : refused.at(-1)!.message,
-				)
+				.children(said !== "" ? said : refused.length === 0 ? "" : refused.at(-1)!.message)
 
 			const headerRow = h.tr.attrs({ role: "row", "aria-rowindex": "1" }).children(
 				h.th
@@ -4494,8 +4503,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					? undefined
 					: shown._tag === "Refused"
 						? shown.message
-						: model.said !== ""
-							? model.said
+						: said !== ""
+							? said
 							: undefined
 				const editNoteId = editNote === undefined ? undefined : `${lockIds}-why`
 				const inner = h.span.attrs(sx(styles.cellInner)).children(

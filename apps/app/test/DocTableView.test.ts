@@ -1,11 +1,13 @@
 import { person } from "@kira/board/Values"
-import { Deferred, Effect, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ToastProvider } from "effect/ui/kit"
 import { DocPage } from "../src/DocPage.ts"
+import { LiveIssues } from "../src/LiveIssues.ts"
 import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { UndoKey } from "../src/UndoKey.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -93,6 +95,31 @@ const ToastedDoc = Html.component({
 								key: "page",
 								props: { id: "doc_a", site: "https://kira.test" },
 							}),
+						}),
+				}),
+		}),
+})
+
+/** The doc as the shell has it, with what listens to the workspace's pulse drawn beside it. */
+const LiveDoc = Html.component({
+	name: "LiveDoc",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						Toaster(h, {
+							children: h.div.children(
+								LiveIssues(h, { key: "live" }),
+								DocPage(h, { key: "page", props: { id: "doc_a", site: "https://kira.test" } }),
+							),
 						}),
 				}),
 		}),
@@ -493,5 +520,60 @@ describe("a cell of a table in a doc the board refuses", () => {
 			assert.isUndefined(board.tables.row("r1")?.cells["f_note"])
 			yield* page.expect(Locator.text("Couldn't change Note", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
+
+describe("a row someone else archives while a cell of it is typed in, in a doc's table", () => {
+	const note = HtmlLocator.role("textbox", { name: /Note/u })
+
+	it("stays on the page with its editor and the words typed, and Enter says they were not saved", async () => {
+		const { board, layer, pulse } = inADoc(2)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(LiveDoc, {})
+			yield* page.mounted(AttachEditor, { _tag: "Live" })
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("rowheader", { name: /Row 1/u }))
+			yield* page.press("ArrowRight")
+			yield* page.press("Enter")
+			yield* page.type(note, "E2 T-E2")
+			// another tab archives the row, and this page hears of it and reads the rows again
+			board.tables.editRow("r1", "archived", false, true, bea(90), "k-arch")
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(note).toHaveValue("E2 T-E2")
+			yield* page.submit(note)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Yours was: E2 T-E2", { exact: false })).toExist()
+			assert.isUndefined(board.tables.row("r1")?.cells["f_note"])
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(withOutside(Layer.merge(layer, TestClock.layer()))),
+			Effect.runPromise,
+		)
+	})
+
+	it("stays too when the cell is the row's title", async () => {
+		const { board, layer, pulse } = inADoc(2)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(LiveDoc, {})
+			yield* page.mounted(AttachEditor, { _tag: "Live" })
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("rowheader", { name: /Row 1/u }))
+			yield* page.press("Enter")
+			const editor = HtmlLocator.role("textbox", { name: /Name/u })
+			yield* page.type(editor, "E2 T-E2")
+			board.tables.editRow("r1", "archived", false, true, bea(90), "k-arch")
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(editor).toHaveValue("E2 T-E2")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(withOutside(Layer.merge(layer, TestClock.layer()))),
+			Effect.runPromise,
+		)
 	})
 })
