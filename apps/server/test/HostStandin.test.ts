@@ -4,7 +4,7 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
-import { drifted, matched, startStandin } from "../tools/host-standin.ts"
+import { BOOT, drifted, idsOf, matched, startStandin } from "../tools/host-standin.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import type { BotOnHost } from "../src/Checkfu.ts"
 
@@ -249,5 +249,15 @@ describe("the stand-in agent service", () => {
 			server.close()
 		}
 		assert.deepStrictEqual(drifted, [])
+	})
+
+	it("makes ids a restart does not make again", () => {
+		// the same count under a new start is another id: Kira keeps them, and holds each only once
+		const before = idsOf("aaaaaaaa")
+		const after = idsOf("bbbbbbbb")
+		assert.notStrictEqual(before("sess"), after("sess"))
+		assert.strictEqual(before("sess"), "sess_000002aaaaaaaa")
+		assert.match(BOOT, /^[a-z0-9]{8}$/u)
+		assert.notStrictEqual(BOOT, "xxxxxxxx")
 	})
 })

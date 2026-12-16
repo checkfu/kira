@@ -60,9 +60,17 @@ interface Agent {
 	archived_at: string | null
 }
 
-let counter = 0
-const idOf = (kind: string) =>
-	`${kind}_${(++counter).toString(36).padStart(6, "0")}${"x".repeat(8)}`
+/** Ids that no other start of the stand-in makes: Kira keeps them, and a restart must not make one it holds. */
+export const idsOf = (boot: string) => {
+	let counter = 0
+	return (kind: string) => `${kind}_${(++counter).toString(36).padStart(6, "0")}${boot}`
+}
+/** Eight letters or digits, new at each start. */
+export const BOOT = Array.from(
+	crypto.getRandomValues(new Uint8Array(8)),
+	(byte) => "0123456789abcdefghijklmnopqrstuvwxyz"[byte % 36],
+).join("")
+const idOf = idsOf(BOOT)
 const now = () => new Date().toISOString()
 const wait = (ms: number) =>
 	new Promise<void>((done) => {
