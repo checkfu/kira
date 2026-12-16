@@ -306,7 +306,7 @@ export const SidePanel = <M, R = never>(
 		/** the list of pages, over the layers */
 		readonly pages: View.Content<M, R>
 		/** the components, between them: nothing when there are none */
-		readonly components: View.Content<M, R>
+		readonly components: View.Content<M, R> | false
 		/** the shown page's top frames, and what is inside a frame, back to front */
 		readonly tops: ReadonlyArray<Layer>
 		readonly inside: (frame: string) => ReadonlyArray<Layer>
