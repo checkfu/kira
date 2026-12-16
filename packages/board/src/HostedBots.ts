@@ -586,6 +586,18 @@ const RETIRED_FIRST = "It is retired: restore it first."
  * own at the door) is a line, and can be put back. Only its person, or the bot acting for them,
  * may change or put it back; the host hears of the change before the bot's next chat (`behind`).
  */
+/** Whether a person who is a member acts on a bot its person has shared with every member. */
+const memberOfShared = (sql: Sql, bot: string, actor: Actor): boolean =>
+	actor.kind === "person" &&
+	rows(
+		sql,
+		Schema.Struct({ one: Schema.Number }),
+		`SELECT 1 AS one FROM hosted_bots h JOIN people p ON p.email = ?2
+		WHERE h.bot = ?1 AND h.shared = 1 AND p.state = 'active'`,
+		bot,
+		emailOf(actor.by),
+	).length > 0
+
 export const hostedBotType = (
 	sql: Sql,
 	/** What ending a bot's access does, and giving it back: the board's, as it reaches other records. */
@@ -615,7 +627,8 @@ export const hostedBotType = (
 		const own =
 			owner !== undefined &&
 			(actor.kind === "person" ? emailOf(actor.by) === owner : actor.for === owner)
-		if (!own) {
+		// what a shared bot is told is any member's to change, as everything in Kira is
+		if (!own && !(field === "instructions" && memberOfShared(sql, String(record["bot"]), actor))) {
 			throw refusal("NotYours")
 		}
 		if (owned?.stay === "gone") {
@@ -681,6 +694,23 @@ export const makeHostedBots = (
 	const live = (id: string) => {
 		const found = row(id)
 		return found?.stay === "live" ? found : undefined
+	}
+	/** What only a bot's person decides: whether it is shared or offered, and what it may spend. */
+	const PERSON_ONLY: ReadonlyArray<keyof HostedBotChanges> = ["shared", "offered", "limit"]
+	/** The bot to change: its person's, or a shared one any member changes but for what is its person's. */
+	const mayEdit = (id: string, actor: Actor, edit: HostedBotChanges) => {
+		const found = row(id)
+		if (
+			found !== undefined &&
+			found.stay === "live" &&
+			found.shared === 1 &&
+			found.owner !== emailOf(actor.by) &&
+			people.has(actor.by) &&
+			PERSON_ONLY.every((field) => edit[field] === undefined)
+		) {
+			return found
+		}
+		return own(id, actor)
 	}
 	const get = (id: string): HostedBot | undefined => {
 		const found = live(id)
@@ -801,7 +831,8 @@ export const makeHostedBots = (
 			}),
 
 		/**
-		 * Changes what a bot is: its name, look, instructions or model. Only its person. The host
+		 * Changes what a bot is: its name, look, instructions or model. Its person, or any member where
+		 * it is shared (not its sharing, its limit or its offer as a template). The host
 		 * hears of it before the bot's next chat starts; chats already going keep what they had.
 		 */
 		edit: (id: string, edit: HostedBotChanges, actor: Actor): HostedBot =>
@@ -810,7 +841,8 @@ export const makeHostedBots = (
 				if (!Schema.is(HostedBotChanges)(edit)) {
 					throw refusal("BadInput")
 				}
-				const before = own(id, actor)
+				// its person changes all of it; any other member, what a shared bot is and is told
+				const before = mayEdit(id, actor, edit)
 				const next = {
 					name: edit.name ?? before.name,
 					emoji: edit.emoji ?? before.emoji,

@@ -142,17 +142,45 @@ describe("a shared bot's keys", () => {
 		assert.strictEqual(started?.vault, "vlt_ben")
 	})
 
+	// KIR-475: no managers. Every member may change a shared bot; history and Undo keep it safe
+	it("lets a member who isn't its person edit and publish a shared bot, and leaves its sharing, limit and trust its person's", () => {
+		const board = sharing()
+		const instructions = () => board.hosted.get(MAX)?.instructions
+		board.hosted.edit(MAX, { name: "Rex", purpose: "Keeps the board tidy" }, ben(6))
+		assert.strictEqual(board.hosted.get(MAX)?.name, "Rex")
+		assert.strictEqual(board.hosted.get(MAX)?.purpose, "Keeps the board tidy")
+		// an edit of what it should do waits as a draft: teammates never get half of one
+		board.hosted.edit(MAX, { instructions: "Close duplicates." }, ben(7))
+		assert.strictEqual(instructions(), "")
+		assert.strictEqual(board.hosted.get(MAX)?.draft, "Close duplicates.")
+		board.hosted.edit(MAX, { publish: true }, ben(8))
+		assert.strictEqual(instructions(), "Close duplicates.")
+		assert.isNull(board.hosted.get(MAX)?.draft)
+		board.hosted.edit(MAX, { instructions: "Something else." }, ben(9))
+		board.hosted.edit(MAX, { discard: true }, ben(10))
+		assert.strictEqual(instructions(), "Close duplicates.")
+		assert.isNull(board.hosted.get(MAX)?.draft)
+		// what only its person decides stays so
+		for (const edit of [{ shared: false }, { offered: true }, { limit: 5_000_000 }]) {
+			assert.strictEqual(
+				refusedAs(() => board.hosted.edit(MAX, edit, ben(11))),
+				"NotYours",
+			)
+		}
+		// someone who is not a member cannot
+		assert.strictEqual(
+			refusedAs(() => board.hosted.edit(MAX, { name: "Eve's" }, person(CY, 12))),
+			"NotYours",
+		)
+	})
+
 	it("keeps no key and no chat for a bot that isn't shared, and changing it stays its person's", () => {
 		const board = sharing()
-		assert.strictEqual(
-			refusedAs(() => board.hosted.edit(MAX, { name: "Mine now" }, ben(6))),
-			"NotYours",
-		)
-		assert.strictEqual(
-			refusedAs(() => board.hosted.edit(MAX, { shared: false }, ben(6))),
-			"NotYours",
-		)
 		board.hosted.edit(MAX, { shared: false }, ada(7))
+		assert.strictEqual(
+			refusedAs(() => board.hosted.edit(MAX, { name: "Mine now" }, ben(8))),
+			"NotYours",
+		)
 		assert.strictEqual(
 			refusedAs(() =>
 				board.hosted.startChat({ id: "chat_0123456789ac", bot: MAX, text: "Hi" }, ben(8)),
