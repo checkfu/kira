@@ -29,7 +29,6 @@ import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { KeepDraft, keptDraftLayer } from "./ui/uicontext/components/KeptDraft.ts"
 import { keptAs } from "./Drafts.ts"
 import { AgentPicker } from "./ui/uicontext/components/AgentPicker.ts"
-import { EnvironmentPicker } from "./ui/uicontext/components/EnvironmentPicker.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
@@ -108,6 +107,10 @@ const toolOf = (picked: MachineHarness, offered: ReadonlyArray<MachineHarness>) 
 
 const styles = stylex.create({
 	// its pickers go to a second line where there is no room for them, as on a phone: never under Send
+	where: {
+		display: "inline-flex",
+		gap: 2,
+	},
 	tools: {
 		display: "inline-flex",
 		flexWrap: "wrap",
@@ -160,14 +163,88 @@ const styles = stylex.create({
 })
 
 /** Where a session starts and what runs it, in a composer's tools: the machine, the project, the tool. */
+/** The Where choice a start makes: the agents' host in the cloud, or one of the person's machines. */
+const WhereToggle = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly where: Where
+		/** the host has something to run a session on */
+		readonly cloudReady: boolean
+		readonly machines: ReadonlyArray<Mine>
+		readonly picked: (machine: string) => M
+	},
+) => {
+	const online = options.machines.filter((machine) => machine.online)
+	const local = options.where._tag === "Machine"
+	// nothing picked yet reads as the place a session would start: the host where there is one
+	const cloud =
+		options.where._tag === "Host" || (options.where._tag === "Unpicked" && options.cloudReady)
+	const localHint =
+		options.machines.length === 0
+			? "Connect a machine to run sessions locally."
+			: online.length === 0
+				? "Your machine is offline."
+				: undefined
+	return h.span.attrs(sx(styles.where)).children(
+		h.button
+			.attrs({
+				type: "button",
+				"aria-pressed": cloud,
+				...(options.cloudReady
+					? {}
+					: { disabled: "disabled", title: "Cloud isn't set up for this workspace yet." }),
+			})
+			.on("click", () => options.picked(HOST))
+			.children("Cloud"),
+		h.button
+			.attrs({
+				type: "button",
+				"aria-pressed": local,
+				...(localHint === undefined ? {} : { disabled: "disabled", title: localHint }),
+			})
+			.on("click", () => {
+				const first = online[0]
+				if (first !== undefined) {
+					options.picked(first.id)
+				}
+			})
+			.children("Local"),
+		local &&
+			online.length > 1 &&
+			Menu(h, {
+				key: "machine",
+				props: {
+					label:
+						online.find((m) => options.where._tag === "Machine" && m.id === options.where.id)
+							?.name ?? "Machine",
+					title: "On",
+					emphasis: "ghost",
+					size: "sm",
+					closeOnPick: true,
+					entries: [
+						{
+							_tag: "Radio",
+							group: "machine",
+							label: "On",
+							value: options.where._tag === "Machine" ? options.where.id : "",
+							options: online.map((machine) => ({
+								value: machine.id,
+								label: machine.name,
+								description: "Your machine, on the coding tools signed in there",
+							})),
+						},
+					],
+				},
+				onEmit: only({
+					RequestedPickRadio: ({ value }) => options.picked(value),
+				}),
+			}),
+	)
+}
+
 const pickers = <M>(
 	h: Html.H<M>,
 	options: {
-		readonly projects: ReadonlyArray<{
-			readonly id: string
-			readonly title: string
-			readonly repo: string | null
-		}>
 		readonly project: string | null
 		readonly harness: MachineHarness
 		/** The tools its machine has. */
@@ -176,6 +253,8 @@ const pickers = <M>(
 		readonly pickedProject: (project: string | null) => M
 		/** The caller's own machines, and which are reachable now. */
 		readonly machines: ReadonlyArray<Mine>
+		/** Where the person said it runs, as the toggle shows it. */
+		readonly where: Where
 		/** The machine to run on; null when it runs on the host. */
 		readonly machine: Mine | null
 		readonly pickedMachine: (machine: string) => M
@@ -189,73 +268,13 @@ const pickers = <M>(
 	},
 ) =>
 	h.span.attrs(sx(styles.tools)).children(
-		// where it runs is a choice only for a person with a machine of their own
-		options.machines.length > 0 &&
-			Menu(h, {
-				key: "where",
-				props: {
-					label: options.machine?.name ?? "Agent service",
-					title: "Runs on",
-					emphasis: "ghost",
-					size: "sm",
-					// one choice, as a picker's: taking it shuts the list
-					closeOnPick: true,
-					entries: [
-						{
-							_tag: "Radio",
-							group: "where",
-							label: "Runs on",
-							value: options.machine?.id ?? HOST,
-							options: [
-								...(options.models.length === 0
-									? []
-									: [
-											{
-												value: HOST,
-												label: "Agent service",
-												description: "In the cloud, on the workspace's models",
-											},
-										]),
-								...options.machines.map((machine) => ({
-									value: machine.id,
-									label: machine.name,
-									description: machine.online
-										? "Your machine, on the coding tools signed in there"
-										: "Your machine · offline",
-									...(machine.online ? {} : { disabled: true }),
-								})),
-							],
-						},
-					],
-				},
-				onEmit: only({
-					RequestedPickRadio: ({ value }) => options.pickedMachine(value),
-				}),
-			}),
-		EnvironmentPicker(h, {
-			key: "project",
-			allowNone: true,
-			value: options.project,
-			// the project a session is filed under: it runs on the machine picked, like any other
-			// each says the repository its sessions work on; on Kira's host all run in one place
-			environments: options.projects.map((p) => {
-				// a project with no repository says so once it is the one picked, not on every line of
-				// the list (the picker leaves out a line that only repeats the project's name)
-				const repo =
-					p.repo !== null ? repoName(p.repo) : p.id === options.project ? "No repository" : p.title
-				return options.machine === null
-					? { id: p.id, name: p.title, repo, location: "cloud" as const }
-					: {
-							id: p.id,
-							name: p.title,
-							repo,
-							location: "device" as const,
-							device: options.machine.id,
-						}
-			}),
-			showWhere: options.machine !== null,
-			devices: options.machine === null ? [] : [options.machine],
-			onChange: options.pickedProject,
+		// where it runs: Cloud on the workspace's models, Local on a machine of the person's own.
+		// Disabled says why: no host set up, or no machine connected.
+		WhereToggle(h, {
+			where: options.where,
+			cloudReady: options.models.length > 0,
+			machines: options.machines,
+			picked: options.pickedMachine,
 		}),
 		options.startFrom !== null &&
 			h.input
@@ -836,12 +855,11 @@ export const StartSession = Html.component({
 									: undefined,
 					slots: {
 						tools: pickers(h, {
-							projects: liveProjectsOf(h.queries.projects),
 							project: h.props.project,
+							where: model.where,
 							harness: toolOf(model.harness, toolsOn(h.queries.setup)),
 							harnesses: toolsOn(h.queries.setup),
 							picked: (choice) => StartSessionMessage.PickedAgent(choice),
-							pickedProject: (project) => StartSessionMessage.PickedProject({ project }),
 							machines: mine,
 							machine,
 							models,
