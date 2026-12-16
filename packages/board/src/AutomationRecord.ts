@@ -339,4 +339,9 @@ export const ASKS: ReadonlySet<Happening> = new Set(["asked_approval", "approval
 /** Why a version that never went live is not tried by someone else: it would act as the person named. */
 const triesAsWords = (name: string): string =>
 	`This version runs as ${name}, who hasn't turned it on: only ${name} can try it. To try it yourself, save it as a draft that runs as a bot of yours.`
-/** Why a version of someone else's is not turned on as it is: it would act and spend as them. */
+
+/** A page of the workspace's runs, and where the next one starts; null when there is none. */
+export interface RunsPage {
+	readonly entries: ReadonlyArray<RunListed>
+	readonly cursor: string | null
+}

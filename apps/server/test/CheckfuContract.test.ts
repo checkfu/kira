@@ -125,9 +125,20 @@ const endpoints: ReadonlyArray<{
 		},
 	})
 	// a path with a name in it ("/v1/automations/test_tools") before one that takes any
-	const sorted = found.toSorted((a, b) => a.path.source.split("+").length - b.path.source.split("+").length)
+	const sorted = found.toSorted(
+		(a, b) => a.path.source.split("+").length - b.path.source.split("+").length,
+	)
 	if (process.env.PROBE === "1") {
-		console.log("ROUTES:", JSON.stringify(sorted.filter(({ path }) => path.source.includes("catalog") || path.source.includes("automations")).map(({ of, path }) => [of.method, path.source])))
+		console.log(
+			"ROUTES:",
+			JSON.stringify(
+				sorted
+					.filter(
+						({ path }) => path.source.includes("catalog") || path.source.includes("automations"),
+					)
+					.map(({ of, path }) => [of.method, path.source]),
+			),
+		)
 	}
 	return sorted
 })()
@@ -460,11 +471,9 @@ const calls = (host: Checkfu) =>
 		catalogActions: [host.catalogActions("mail")],
 		workspaceVault: [host.workspaceVault("https://door.test/mcp", "kira_key_1")],
 		testStep: [
-			host.testStep(
-				{ start: "step_1", nodes: { step_1: { type: "agent" } } },
-				"step_1",
-				{ step_1: { output: "hi" } },
-			),
+			host.testStep({ start: "step_1", nodes: { step_1: { type: "agent" } } }, "step_1", {
+				step_1: { output: "hi" },
+			}),
 		],
 		findProjectVault: [host.findProjectVault("project_1")],
 		projectVault: [host.projectVault("project_1")],
@@ -634,15 +643,9 @@ const USED = {
 	],
 }
 
-// What Kira sends that the release pinned here doesn't know and 0.0.6 does. Each was read against
-// 0.0.6 by hand; on an older host the routes say so in words (README, "Agent service"). With the
-// pin moved to 0.0.6 this list is empty, and the test asks for that.
-const SINCE_0_0_6: ReadonlyArray<RegExp> = [
-	// the SDK's HttpApi contract has no such route, though its fetch bindings and the pinned
-	// release's own document do: the catalogue's actions are read by Kira alone, and the call is
-	// taken by the pinned release as its document says
-	/GET \/v1\/catalog_entries\/[^/]+\/openapi_document: no such route/u,
-]
+// What Kira sends that the release pinned here doesn't know and 0.0.6 does. The pin is 0.0.6 and
+// its contract takes everything Kira sends, so the list is empty; the test asks that it stays so.
+const SINCE_0_0_6: ReadonlyArray<RegExp> = []
 
 // Sent under no key, so a lost answer may leave two: a person's own words to a session, and a stop,
 // which is the same said twice. To be emptied, not added to (KIR-554).
