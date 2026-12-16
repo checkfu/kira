@@ -5,7 +5,6 @@ import type { Actor } from "@kira/board/Values"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
-import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { HttpApiBuilder } from "effect/http-api"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServer from "effect/http/HttpServer"
@@ -16,8 +15,9 @@ import { ConnectionApi } from "@kira/wire/ConnectionApi"
 import { Answered } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
-import { answeringFault } from "./Recover.ts"
-import { orNotOurs, partsOf } from "./RouteCalls.ts"
+import { answeringWith, ofConnectionWith, shown } from "./RouteAnswers.ts"
+import type { Answer } from "./RouteAnswers.ts"
+import { orNotOurs } from "./RouteCalls.ts"
 import { credentialCovers } from "./ToolCredentials.ts"
 import { memberCalling } from "./Callers.ts"
 
@@ -66,28 +66,8 @@ export const unkept = (failed: CheckfuError): Answered =>
 				: `The agent service couldn't be reached (${failed.status}), so nothing was saved: try again.`,
 	})
 
-type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, HttpServerRequest>
-
-/** What the part of a route's path must look like: one that does not is not this file's. */
-const OfConnection = Schema.Struct({
-	id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,200}$/u)),
-})
-
-/** What a route answers with: a refusal in its words, any other fault plainly. */
-const answering = (answer: Answer) =>
-	answer.pipe(
-		Effect.catchTag("Answered", (refused) =>
-			Effect.succeed(
-				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-			),
-		),
-		answeringFault("connections: keeping a key failed", "Kira couldn't keep that key."),
-	)
-const ofConnection = (answer: (id: string) => Answer) =>
-	partsOf(OfConnection).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
-
-const shown = (key: unknown) =>
-	HttpServerResponse.jsonUnsafe(key, { headers: { "cache-control": "no-store" } })
+const answering = answeringWith("connections: keeping a key failed", "Kira couldn't keep that key.")
+const ofConnection = ofConnectionWith(answering)
 
 /** `checkfu`: undefined where this workspace has no agent service, which is where a key would go. */
 export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefined) => {
