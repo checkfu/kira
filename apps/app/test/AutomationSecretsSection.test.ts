@@ -54,6 +54,25 @@ const ThePage = Html.component({
 		}),
 })
 
+/** The same page on its Settings tab, where its person's secrets live. */
+const TheSettings = Html.component({
+	name: "TheSettings",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () => AutomationPage(h, { key: "page", props: { id: "a1", tab: "settings" } }),
+				}),
+		}),
+})
+
 const button = (name: string) => HtmlLocator.role("button", { name })
 
 describe("a person's secrets on an automation's page", () => {
@@ -80,17 +99,22 @@ describe("a person's secrets on an automation's page", () => {
 			),
 		)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ThePage, {})
-			yield* page.click(button("Add a secret"))
-			yield* page.type(HtmlLocator.label("Name"), "post key")
-			yield* page.type(HtmlLocator.label("Address it may be sent to"), "https://api.example.com/v1")
-			yield* page.type(HtmlLocator.label("Value"), TOKEN)
-			yield* page.click(button("Save secret"))
+			// the secrets are the Settings tab's; the steps that use them are the build's
+			const settings = yield* HtmlPlay.make(TheSettings, {})
+			yield* settings.click(button("Add a secret"))
+			yield* settings.type(HtmlLocator.label("Name"), "post key")
+			yield* settings.type(
+				HtmlLocator.label("Address it may be sent to"),
+				"https://api.example.com/v1",
+			)
+			yield* settings.type(HtmlLocator.label("Value"), TOKEN)
+			yield* settings.click(button("Save secret"))
 			assert.deepStrictEqual(sent, [TOKEN])
-			yield* page.expect(HtmlLocator.label("Value")).toBeAbsent()
-			yield* page.expect(Locator.text("POST_KEY")).toExist()
-			yield* page.expect(Locator.text(TOKEN)).toBeAbsent()
+			yield* settings.expect(HtmlLocator.label("Value")).toBeAbsent()
+			yield* settings.expect(Locator.text("POST_KEY")).toExist()
+			yield* settings.expect(Locator.text(TOKEN)).toBeAbsent()
 
+			const page = yield* HtmlPlay.make(ThePage, {})
 			yield* page.click(button("More"))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
 			yield* inStep(
@@ -109,8 +133,8 @@ describe("a person's secrets on an automation's page", () => {
 				Authorization: "Bearer {{secrets.POST_KEY}}",
 			})
 
-			yield* page.click(button("Remove POST_KEY"))
-			yield* page.click(button("Remove"))
+			yield* settings.click(button("Remove POST_KEY"))
+			yield* settings.click(button("Remove"))
 			assert.deepStrictEqual(board.secrets.list(person(BEA, 9)), [])
 			yield* page.expect(button("Remove POST_KEY")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.provideMerge(keeps, layer)), Effect.runPromise)
