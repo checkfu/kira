@@ -159,7 +159,11 @@ describe("the stand-in agent service", () => {
 		const used = (method: string, path: string) =>
 			[...matched].some((each) => {
 				const [said, ...rest] = each.split(" ")
-				const where = rest.join(" ").replaceAll("\\/", "/").replace(/^\^/u, "").replace(/\$$/u, "")
+				const where = rest
+					.join(" ")
+					.replaceAll(String.raw`\/`, "/")
+					.replace(/^\^/u, "")
+					.replace(/\$$/u, "")
 				return said === method && (where === path || where.startsWith(`${path}/`))
 			})
 		for (const [method, path] of [

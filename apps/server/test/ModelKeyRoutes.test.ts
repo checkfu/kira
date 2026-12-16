@@ -215,7 +215,7 @@ describe("model keys", () => {
 			const routes = builtOf(makeModelKeyRoutes(board, undefined))
 			const listed = yield* asked(routes, "GET", "/api/models/keys")
 			assert.strictEqual(listed.status, 200)
-			const said = Schema.decodeUnknownSync(ModelKeysListed)(JSON.parse(listed.said))
+			const said = yield* Schema.decodeUnknownEffect(ModelKeysListed)(JSON.parse(listed.said))
 			assert.strictEqual(said.service.connected, false)
 			assert.strictEqual(said.providers.length, 5)
 			assert.ok(said.providers.every((provider) => provider.state === "none"))
@@ -237,7 +237,7 @@ describe("model keys", () => {
 			assert.strictEqual(body.metadata.kira, "model_key")
 			assert.strictEqual(body.metadata.kira_set_by, "Ada")
 			const listed = yield* t.call("GET", "/api/models/keys")
-			const said = Schema.decodeUnknownSync(ModelKeysListed)(JSON.parse(listed.said))
+			const said = yield* Schema.decodeUnknownEffect(ModelKeysListed)(JSON.parse(listed.said))
 			assert.strictEqual(said.service.connected, true)
 			assert.strictEqual(said.service.canKeepKeys, true)
 			const openai = said.providers.find((each) => each.id === "openai")
@@ -279,7 +279,7 @@ describe("model keys", () => {
 			assert.strictEqual(lines.length, 2)
 			assert.strictEqual(lines[1]?.field, "removed")
 			assert.strictEqual(t.kept().length, 0)
-			const listed = Schema.decodeUnknownSync(ModelKeysListed)(
+			const listed = yield* Schema.decodeUnknownEffect(ModelKeysListed)(
 				JSON.parse((yield* t.call("GET", "/api/models/keys")).said),
 			)
 			assert.strictEqual(listed.providers.find((each) => each.id === "openai").state, "none")
@@ -320,7 +320,7 @@ describe("model keys", () => {
 		Effect.gen(function* () {
 			const t = yield* setUp(OPENAPI_WITHOUT)
 			const listed = yield* t.call("GET", "/api/models/keys")
-			const said = Schema.decodeUnknownSync(ModelKeysListed)(JSON.parse(listed.said))
+			const said = yield* Schema.decodeUnknownEffect(ModelKeysListed)(JSON.parse(listed.said))
 			assert.strictEqual(said.service.connected, true)
 			assert.strictEqual(said.service.canKeepKeys, false)
 			assert.ok(said.providers.every((provider) => provider.state === "none"))
@@ -340,7 +340,7 @@ describe("model keys", () => {
 			})
 			assert.ok(made.status < 300, `status ${made.status}`)
 			assert.isDefined(t.sent.find(({ line }) => line === "POST /v1/provider_credentials"))
-			const listed = Schema.decodeUnknownSync(ModelKeysListed)(
+			const listed = yield* Schema.decodeUnknownEffect(ModelKeysListed)(
 				JSON.parse((yield* t.call("GET", "/api/models/keys")).said),
 			)
 			const own = listed.providers.find((each) => each.id === "acme-ai")
@@ -371,7 +371,7 @@ describe("model keys", () => {
 			})
 			// the one the agent service lists first is not the one a replace touches: Kira's own is
 			yield* t.call("PUT", "/api/models/keys/anthropic", { value: VALUE })
-			const listed = Schema.decodeUnknownSync(ModelKeysListed)(
+			const listed = yield* Schema.decodeUnknownEffect(ModelKeysListed)(
 				JSON.parse((yield* t.call("GET", "/api/models/keys")).said),
 			)
 			const anthropic = listed.providers.find((each) => each.id === "anthropic")
@@ -382,7 +382,7 @@ describe("model keys", () => {
 			// the id Kira's key has there is the one given a new value; the dashboard's is left alone
 			assert.isDefined(t.sent.find(({ line }) => line === `POST /v1/provider_credentials/${mine}`))
 			assert.ok(t.sent.every(({ line }) => line !== `POST /v1/provider_credentials/pcrd_dash`))
-			const relisted = Schema.decodeUnknownSync(ModelKeysListed)(
+			const relisted = yield* Schema.decodeUnknownEffect(ModelKeysListed)(
 				JSON.parse((yield* t.call("GET", "/api/models/keys")).said),
 			)
 			const standing = relisted.providers.find((each) => each.id === "anthropic")
