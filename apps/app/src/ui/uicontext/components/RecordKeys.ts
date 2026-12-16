@@ -154,10 +154,9 @@ export const refusalToast = (
 /** The refusals a view hasn't toasted yet, newest last. */
 export const untoasted = (
 	pending: ReadonlyArray<Edit>,
-	items: ReadonlyArray<Item>,
 	outcomes: ReadonlyArray<Outcome> | undefined,
 	toasted: ReadonlyArray<string>,
-) => refusals(pending, items, outcomes).filter((r) => !toasted.includes(r.request))
+) => refusals(pending, outcomes).filter((r) => !toasted.includes(r.request))
 
 /**
  * A subscription that reports refusals the view hasn't toasted, keyed on their requests so each set
@@ -182,7 +181,7 @@ export const refusalToasts = (
 	/** the requests whose words went back in their cell's editor */
 	inEditor: ReadonlySet<string>,
 ) =>
-	refusals(pending, items, outcomes)
+	refusals(pending, outcomes)
 		.filter((r) => requests.includes(r.request))
 		.map((r) =>
 			showToast(
