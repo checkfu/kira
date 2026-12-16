@@ -73,3 +73,31 @@ export const putOnClipboard = (
 		host.removeEventListener("copy", fill, true)
 	}
 }
+
+/** The browser's own clipboard writer, where it has one: plain words only. */
+export interface PlainWriter {
+	readonly writeText: (text: string) => Promise<void>
+}
+
+/**
+ * Takes the blocks to the clipboard: by the copy command in all three forms, else as plain words
+ * through the clipboard's own writer. True once the clipboard has them; false when neither could,
+ * and then nothing may be cut.
+ */
+export const takeToClipboard = (
+	host: CopyHost,
+	writer: PlainWriter | undefined,
+	formats: ClipboardFormats,
+	blocksType: string,
+): Promise<boolean> => {
+	if (putOnClipboard(host, formats, blocksType)) {
+		return Promise.resolve(true)
+	}
+	if (writer === undefined) {
+		return Promise.resolve(false)
+	}
+	return writer.writeText(formats.plain).then(
+		() => true,
+		() => false,
+	)
+}

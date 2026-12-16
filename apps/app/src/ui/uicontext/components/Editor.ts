@@ -104,6 +104,7 @@ import { iconStroke } from "./IconStroke.ts"
 import { iconPaths } from "./icons/paths.ts"
 import { only } from "./Emit.ts"
 import { countLabel, labels, localeOf, localeSource } from "./Locale.ts"
+import { showToast, ToastProvider } from "./Toast.ts"
 import { formatBytes } from "./domain/Upload.ts"
 import { editorLabels } from "./locale/en/editor.ts"
 import { editorBlocksLabels } from "./locale/en/editorBlocks.ts"
@@ -232,6 +233,8 @@ export const EditorMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	PressedButton: { block: Schema.String },
 	/** the small button beside a button block: edit its label and steps */
 	OpenedButton: { block: Schema.String },
+	/** blocks chosen could not be put on the clipboard; `cut` says it was a cut, which took nothing out */
+	RefusedCopy: { cut: Schema.Boolean },
 	ClosedButton: {},
 	EditedButtonLabel: { block: Schema.String, label: Schema.String },
 	EditedButtonSteps: { block: Schema.String, steps: Schema.Array(ButtonStep) },
@@ -1284,6 +1287,15 @@ const turned = (blocks: ReadonlyArray<Block>, ids: ReadonlyArray<string>, kind: 
 const PREVIEW_PICTURE =
 	"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 3'><defs><linearGradient id='g' x2='1' y2='1'><stop offset='0' stop-color='%23c7d2fe'/><stop offset='1' stop-color='%23fbcfe8'/></linearGradient></defs><rect width='4' height='3' fill='url(%23g)'/></svg>"
 
+/** Said when chosen blocks could not be put on the clipboard: a cut then took nothing out. */
+export const copyRefusedToast = (cut: boolean) => ({
+	id: "editor-copy-refused",
+	title: cut
+		? "Couldn't copy to the clipboard. Nothing was cut."
+		: "Couldn't copy to the clipboard.",
+	variant: "danger" as const,
+})
+
 const reportToMessage = (report: EditorReport): EditorMessage => {
 	switch (report._tag) {
 		case "Live":
@@ -1332,6 +1344,8 @@ const reportToMessage = (report: EditorReport): EditorMessage => {
 			return EditorMessage.PressedButton({ block: report.block })
 		case "OpenedButton":
 			return EditorMessage.OpenedButton({ block: report.block })
+		case "RefusedCopy":
+			return EditorMessage.RefusedCopy({ cut: report.cut })
 	}
 }
 
@@ -1424,7 +1438,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 	model: EditorModel,
 	message: EditorMessage,
 	events: EditorEvents,
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, toast: { provider: ToastProvider, optional: true } },
 	slots: ["aside", "databases"],
 })
 	.make({
@@ -1974,6 +1988,8 @@ export const Editor = /* @__PURE__ */ Html.component({
 				}
 				case "OpenedButton":
 					return editable(p) ? $.evolve({ buttonEditor: message.block }) : $.model
+				case "RefusedCopy":
+					return $.evolve({}).send(ToastProvider, showToast(copyRefusedToast(message.cut)))
 				case "ClosedButton":
 					return $.evolve({ buttonEditor: null })
 				case "EditedButtonLabel":
