@@ -339,11 +339,12 @@ export const AutomationRunPage = Html.component({
 										"aria-describedby": sendsAgain === null ? undefined : "run-retry-note",
 									})
 									.on("click", AutomationRunPageMessage.ClickedRetry())
-									.children("Retry"),
+									// beside Run again, the two said what each does: one goes on, one starts over
+									.children("Retry the failed step"),
 							Button(h, { size: "sm" })
 								.attrs({ disabled: busy ? "" : undefined })
 								.on("click", AutomationRunPageMessage.ClickedAgain())
-								.children("Run again"),
+								.children("Run again from the start"),
 						]
 		return Page(
 			h,
