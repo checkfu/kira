@@ -51,7 +51,7 @@ export const hostClipboard = (host: ClipboardShape): Layer.Layer<never> =>
 
 /** A clipboard from a function that writes text, such as a test's fake or a clipboard module's. */
 export const clipboardLayer = (write: (text: string) => Promise<void> | void): Layer.Layer<never> =>
-	Layer.succeed(Clipboard, writeWith(write)) as Layer.Layer<never>
+	Layer.succeed(Clipboard, writeWith(write))
 
 /** Writes text to the clipboard below; fails when the platform refuses. */
 export const writeClipboard = (text: string): Effect.Effect<void, ClipboardUnavailable> =>

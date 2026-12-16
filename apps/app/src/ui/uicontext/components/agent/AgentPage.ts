@@ -159,8 +159,10 @@ const afterLoad = (run: () => void) => {
 /** Says, once, which allow-list entries match nothing an agent could reach. */
 const warnUnknown = (allow: AllowList) => {
 	for (const { entry, suggestion } of unknownEntries(allow)) {
-		console.warn(
-			`The agent allow list names "${entry}", which no loaded component declares, so it allows nothing. Did you mean "${suggestion}"?`,
+		Effect.runSync(
+			Effect.logWarning(
+				`The agent allow list names "${entry}", which no loaded component declares, so it allows nothing. Did you mean "${suggestion}"?`,
+			),
 		)
 	}
 }
