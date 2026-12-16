@@ -56,7 +56,7 @@ const styles = stylex.create({
 		lineHeight: 1,
 		fontWeight: 600,
 		fontVariantNumeric: "tabular-nums",
-		color: color.onAccent,
+		color: color.accentFg,
 		backgroundColor: color.accent,
 		pointerEvents: "none",
 	},

@@ -197,7 +197,7 @@ const WhereToggle = <M>(
 		h.button
 			.attrs({
 				type: "button",
-				"aria-pressed": cloud,
+				"aria-pressed": cloud ? "true" : "false",
 				...(options.cloudReady
 					? {}
 					: { disabled: "disabled", title: "Cloud isn't set up for this workspace yet." }),
@@ -207,7 +207,7 @@ const WhereToggle = <M>(
 		h.button
 			.attrs({
 				type: "button",
-				"aria-pressed": local,
+				"aria-pressed": local ? "true" : "false",
 				...(localHint === undefined ? {} : { disabled: "disabled", title: localHint }),
 			})
 			.on("click", () => {
