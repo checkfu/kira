@@ -604,16 +604,17 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	) => {
 		if (given.template !== undefined) {
 			const found = board.issueTemplates.named(given.template)
-			if (found.length === 0) {
+			const [one, ...more] = found
+			if (one === undefined) {
 				throw refusal("NotFound", "There's no such template. Search lists them.")
 			}
-			if (found.length > 1) {
+			if (more.length > 0) {
 				throw refusal(
 					"BadInput",
 					`${found.length} templates are named ${given.template}. Name one by its id: ${found.map((template) => template.id).join(", ")}.`,
 				)
 			}
-			return { template: templateHitOf(found[0] as IssueTemplate) }
+			return { template: templateHitOf(one) }
 		}
 		if (given.table !== undefined) {
 			return { table: tables.read(given.table, given, call) }
