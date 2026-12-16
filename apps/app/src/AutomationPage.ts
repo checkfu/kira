@@ -39,7 +39,15 @@ import { AskedSaid, BUSY, ended, IDLE, isBusy, withoutFailure } from "./Asked.ts
 import type { AutomationRun, AutomationVersion } from "@kira/board/Automations"
 import { nameIn, namesFrom, columnsFor, docsNamed } from "./AutomationNames.ts"
 import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
-import { Backlog, Definition, startsNothing, STOPS_AFTER, upTo } from "@kira/board/Automations"
+import {
+	Backlog,
+	Definition,
+	NODES_MOST_NEAR,
+	nodeCountOf,
+	startsNothing,
+	STOPS_AFTER,
+	upTo,
+} from "@kira/board/Automations"
 import { atOnceOf, queueMostOf } from "@kira/board/AutomationPace"
 import { needsHostAt } from "@kira/board/AutomationLocal"
 import { Clock, Effect, Option, Schema, Stream } from "effect"
@@ -1432,6 +1440,14 @@ export const AutomationPage = Html.component({
 			const outrun = written._tag === "Building" && automation.latest !== model.from
 			// a definition the builder can't hold, read as it stands
 			const unbuildable = written._tag === "Unbuildable" ? written : null
+			// the steps a version of this draft comes to on the host, said once it nears the most
+			const nodes =
+				written._tag === "Building" && "form" in written
+					? (() => {
+							const made = definitionOf(written.form)
+							return "definition" in made ? nodeCountOf(made.definition, () => true) : null
+						})()
+					: null
 			const unwritten =
 				written._tag === "Building" && model.asked._tag === "Failed"
 					? definitionOf(written.form)
@@ -1755,6 +1771,7 @@ export const AutomationPage = Html.component({
 										botsHref: botsYoursHref(),
 										secrets: Option.getOrElse(AsyncResult.value(h.queries.secrets), () => []),
 										problem: unwritten !== null && "why" in unwritten ? unwritten : null,
+										nodes: nodes !== null && nodes >= NODES_MOST_NEAR ? nodes : null,
 										edit: (edit) => AutomationPageMessage.EditedForm({ edit }),
 										drag: StepDrag,
 										sampleFromRun:
