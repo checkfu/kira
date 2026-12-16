@@ -158,6 +158,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { asking, endedAs, endedSentence, standingOf, wordsOf, worksIn } from "./CodeRows.ts"
 import type { Standing } from "./CodeRows.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { plural } from "./Plural.ts"
 
 // One Code session, wherever it runs, in one frame: its title and how it stands above, what
 // happened in it in the middle, and what its person can do next below. On the agents' host the
@@ -1921,10 +1922,7 @@ export const CodeSessionPage = Html.component({
 										.children(
 											changed === 0
 												? "Changes"
-												: [
-														`Changes, ${changed} ${changed === 1 ? "file" : "files"}`,
-														WorkLines(h, total),
-													],
+												: [`Changes, ${plural(changed, "file")}`, WorkLines(h, total)],
 										),
 							),
 					),

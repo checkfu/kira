@@ -18,6 +18,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import type { Style } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { plural } from "./Plural.ts"
 
 // Where a page is mentioned: each place that names it, a link there. It asks on its own, so the
 // page does not wait for it, and it is not there at all while nothing names the page. An issue
@@ -207,7 +208,7 @@ export const DocBacklinks = Html.component({
 					Button(h, { size: "sm", emphasis: "ghost", style: styles.count })
 						.attrs({ "aria-expanded": model.open ? "true" : "false" })
 						.on("click", DocBacklinksMessage.Toggled())
-						.children(`${places.length} ${places.length === 1 ? "backlink" : "backlinks"}`),
+						.children(plural(places.length, "backlink")),
 					model.open && mentionedList(h, places, styles.under),
 				)
 	},

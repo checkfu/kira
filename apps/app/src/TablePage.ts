@@ -143,6 +143,7 @@ import {
 	RenamingField,
 } from "./table/ColumnForm.ts"
 import { arranged, columnChanges, propertiesMenu, shownView } from "./table/Columns.ts"
+import { plural } from "./Plural.ts"
 
 // A table's page, /table/:id: its rows as a grid, a column per live field, the first text field
 // the frozen title column. A cell is written in place, as one write of that cell as the writer saw
@@ -596,7 +597,7 @@ const rowsArchivedToast = (
 	reason === null
 		? {
 				id: "rows:archived",
-				title: `${archived ? "Archived" : "Restored"} ${ids.length} ${ids.length === 1 ? "row" : "rows"}`,
+				title: `${archived ? "Archived" : "Restored"} ${plural(ids.length, "row")}`,
 				variant: "success" as const,
 				action: { label: "Undo", event: rowsUndoEvent(table, archived), detail: ids },
 			}

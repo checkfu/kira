@@ -61,6 +61,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { notRead, part } from "./parts.ts"
+import { plural } from "../Plural.ts"
 
 // What a bot does on its own, on a schedule: each time comes round, a new chat starts with the
 // task's words, and its person hears the answer in their inbox. Set here, or by asking the bot.
@@ -938,9 +939,7 @@ export const Tasks = Html.component({
 																			: task.nextAt === null
 																				? ""
 																				: ` · next ${whenWords(task.nextAt, nowOf(h) ?? task.nextAt)}${readersZone(task.timezone) ? "" : " your time"}`,
-																	task.runs > 0
-																		? ` · ran ${task.runs} ${task.runs === 1 ? "time" : "times"}`
-																		: "",
+																	task.runs > 0 ? ` · ran ${plural(task.runs, "time")}` : "",
 																	runCost(h.props.spends.find((each) => each.task === task.id)),
 																	task.runsIn === "chat"
 																		? " · in chats of its own"

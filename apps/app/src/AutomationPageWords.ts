@@ -19,6 +19,7 @@ import { waitedWords, WAITING_EVENT } from "./AutomationWaited.ts"
 import { dateCauseWords, dateWords } from "./AutomationDateForm.ts"
 import { queueWords } from "./AutomationQueueForm.ts"
 import { cronWords, listed } from "./ScheduleWords.ts"
+import { plural } from "./Plural.ts"
 
 // What an automation page says of its trigger, causes, steps and drafts: pure words, the page only
 // places them.
@@ -225,7 +226,7 @@ export const stepWords = (step: Step): string => {
 				? "No tools"
 				: step.tools.map((tool) => `${tool.connection} · ${tool.tool}`).join(", ")
 		case "if":
-			return `${step.rules.length} ${step.rules.length === 1 ? "rule" : "rules"}`
+			return plural(step.rules.length, "rule")
 		case "decide":
 			return step.question
 		case "transform":

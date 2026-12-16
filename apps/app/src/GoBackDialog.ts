@@ -10,6 +10,7 @@ import { ConfirmDialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { failedToast } from "./Toasts.ts"
+import { plural } from "./Plural.ts"
 
 /** A field as a sentence names it. */
 const FIELD_NAMES: ReadonlyMap<string, string> = new Map([
@@ -51,7 +52,7 @@ const styles = stylex.create({
 	line: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 },
 })
 
-const fields = (n: number) => `${n} ${n === 1 ? "field goes" : "fields go"}`
+const fields = (n: number) => plural(n, "field goes", "fields go")
 
 /** The plan in a sentence: how many fields go back, and how many can't. */
 const sentenceOf = (plan: ReadonlyArray<GoBackLine>) => {
@@ -111,7 +112,7 @@ export const GoBackDialog = Html.component({
 						ToastProvider,
 						showToast({
 							id: `goback:${$.props.id}:${$.props.seq}`,
-							title: `Went back: ${back} ${back === 1 ? "field" : "fields"} set as ${back === 1 ? "it was" : "they were"}.`,
+							title: `Went back: ${plural(back, "field")} set as ${back === 1 ? "it was" : "they were"}.`,
 							variant: "success",
 						}),
 					)

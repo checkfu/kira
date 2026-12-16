@@ -47,6 +47,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { changes, countsOf, facedBot, loading, part, sessionName, sinceText } from "./parts.ts"
 import { BotFace } from "./Face.ts"
+import { plural } from "../Plural.ts"
 
 // A list of changes that can be put back: one bot's session on a day, everything one person
 // or bot changed since a moment, or everything an import brought in. Every change is under
@@ -409,7 +410,7 @@ export const Changes = Html.component({
 						id: `bots:ran:${run.undone}:${run.left}`,
 						title:
 							run.left === 0
-								? `Put back ${run.undone} ${run.undone === 1 ? "change" : "changes"}.`
+								? `Put back ${plural(run.undone, "change")}.`
 								: `Put back ${run.undone}; ${run.left} left as ${run.left === 1 ? "it is" : "they are"}.`,
 						variant: "success",
 					}),

@@ -32,6 +32,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { plural } from "./Plural.ts"
 
 // One kind of error from the team's own Workers: what it is (its name and function, its source,
 // the releases it was seen in), how often by release, and a few samples. A sample is what the
@@ -185,7 +186,7 @@ export const ErrorPage = Html.component({
 						[
 							STATE_WORDS[group.state],
 							`from ${group.source}`,
-							`seen ${seenDay} ${seenDay === 1 ? "time" : "times"} in the last day, last ${ageOf(group.lastSeen, now)}`,
+							`seen ${plural(seenDay, "time")} in the last day, last ${ageOf(group.lastSeen, now)}`,
 							group.firstRelease === group.lastRelease
 								? `in ${group.lastRelease}`
 								: `first in ${group.firstRelease}, last in ${group.lastRelease}`,

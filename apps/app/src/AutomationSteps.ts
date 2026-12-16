@@ -13,6 +13,7 @@ import { comparisonsOf } from "@kira/board/RuleTests"
 import { nameWords, unnamed } from "./AutomationForm.ts"
 import { waitWords } from "./AutomationWait.ts"
 import { listed } from "./ScheduleWords.ts"
+import { plural } from "./Plural.ts"
 
 // An automation's steps as a person reads them: in the order a run takes them from its start, each
 // path, loop and branch set in under the step it leaves from, and what each step fills in at run time.
@@ -244,7 +245,7 @@ export const stepSentenceParts = (
 /** What is said of a step's retries: nothing without any. */
 const retrying = (step: Step): string =>
 	(step.kind === "web" || step.kind === "act") && step.retries !== undefined
-		? `; tried ${step.retries.times === 1 ? "once more" : `${step.retries.times} more times`} if it fails, ${step.retries.backoffSeconds} ${step.retries.backoffSeconds === 1 ? "second" : "seconds"} apart`
+		? `; tried ${step.retries.times === 1 ? "once more" : `${step.retries.times} more times`} if it fails, ${plural(step.retries.backoffSeconds, "second")} apart`
 		: ""
 
 const using = (definition: Definition, step: Step, said = ""): string => {

@@ -27,6 +27,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { plural } from "./Plural.ts"
 
 // The rules Kira comes with, each a switch and what it does: what a pull request does to the issues
 // it says it fixes, what becomes of issues nobody touches (StaleRuleRows.ts), and how long one may
@@ -70,7 +71,7 @@ export const builtInItems = (shown: RulesShown): ReadonlyArray<Item> =>
 			note:
 				projects === 0
 					? doesWords(does)
-					: `${doesWords(does)}, and differs in ${projects} ${projects === 1 ? "project" : "projects"}`,
+					: `${doesWords(does)}, and differs in ${plural(projects, "project")}`,
 			href: builtInRulesHref(),
 			values: {
 				starts: "event",

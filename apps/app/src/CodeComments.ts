@@ -29,6 +29,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { plural } from "./Plural.ts"
 
 // What people say of the lines a session changed, as its changes page shows it: the comments on
 // some lines with a box to write another (`CodeThread`), and which files are still to be looked at.
@@ -134,7 +135,7 @@ export const reviewWords = (review: CodeReviewed | undefined): string | null => 
 			const { count } = review.stands
 			return count === 0
 				? "The last review found nothing to change."
-				: `The last review found ${count} ${count === 1 ? "thing" : "things"}.`
+				: `The last review found ${plural(count, "thing")}.`
 		}
 		case "NotStarted": {
 			return "The last review didn't start."

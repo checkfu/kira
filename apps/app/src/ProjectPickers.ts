@@ -11,6 +11,7 @@ import { membersOf, ProjectStatus, reviewBotsOf, vaultsOf } from "@kira/board/Pr
 import { MergeMethod, STANDARD_MERGE } from "@kira/board/PullMerge"
 import type { ProjectChange } from "./Project.ts"
 import { PROJECT_STATUSES, projectRing, projectStatusLabel } from "./Project.ts"
+import { plural } from "./Plural.ts"
 
 const isMergeMethod = Schema.is(MergeMethod)
 
@@ -91,7 +92,7 @@ export const SESSION_HOURS_CHOICES = [1, 2, 4, 8, 24, 72] as const
 export const hoursWords = (hours: number): string =>
 	hours % 24 === 0 && hours >= 24
 		? `${hours / 24} ${hours === 24 ? "day" : "days"}`
-		: `${hours} ${hours === 1 ? "hour" : "hours"}`
+		: plural(hours, "hour")
 export const sessionHoursField: Property = {
 	key: "session_hours",
 	label: "Time limit",
