@@ -107,6 +107,7 @@ export const GroupCards = Html.component({
 				files: h.queries.files,
 				over: false,
 				asked: turnsOf(events, preview, undefined, "a bot's chat").at(-1)?.state === "asked",
+				waiting: Option.getOrUndefined(AsyncResult.value(h.queries.chat))?.standing === "waiting",
 				onTold: (text) => CardsMessage.ToldAnswer({ text }),
 			}),
 			model.error !== null &&

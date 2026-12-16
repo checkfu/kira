@@ -79,6 +79,8 @@ const setUp = () => {
 	/** the runs the host was asked to stop, and those it won't */
 	const stopped: Array<string> = []
 	const cantStop = new Set<string>()
+	/** the runs the host has forgotten: it answers nothing of them */
+	const forgotten = new Set<string>()
 	const routes = builtOf(
 		makeBotRoutes(board, {
 			workspaceFolder: (run, path) =>
@@ -159,7 +161,10 @@ const setUp = () => {
 			liveView: (run) =>
 				Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),
 			// the host holds the run for one yes: the bot's request to have its browser taken over
-			asks: () => Effect.succeed(held.map(({ id, tool }) => ({ id, tool, input: "{}" }))),
+			asks: (run) =>
+				forgotten.has(run)
+					? Effect.fail(new CheckfuError({ status: 404, message: "No such session" }))
+					: Effect.succeed(held.map(({ id, tool }) => ({ id, tool, input: "{}" }))),
 			confirm: (run, ask, allow, why) =>
 				Effect.sync(() => {
 					confirmed.push({ run, ask, allow, why })
@@ -229,6 +234,7 @@ const setUp = () => {
 		history,
 		stopped,
 		cantStop,
+		forgotten,
 		feed,
 		costs,
 	}
@@ -759,6 +765,39 @@ describe("a chat's messages", () => {
 				assert.strictEqual((yield* answer(ADA, one, { allow: true })).status, 409)
 				assert.strictEqual(board.hosted.chat(CHAT)?.standing, "working")
 			}),
+	)
+})
+
+describe("a held question the agent service can no longer show", () => {
+	it.effect("is dropped by its person alone, once the host holds nothing on the run", () =>
+		Effect.gen(function* () {
+			const { board, answer, forgotten, held } = setUp()
+			const drop = `/api/bots/chats/${CHAT}/asks-dropped`
+			board.hosted.stood(CHAT, "waiting", 6)
+			// the host still holds a call on it: that is answered, not dropped
+			held.push({ id: "ask_1", tool: "bash" })
+			assert.strictEqual((yield* answer(ADA, drop, {})).status, 409)
+			assert.strictEqual(board.hosted.chat(CHAT)?.standing, "waiting")
+			// the host forgot the session: nobody else's to drop, and its person's clears the wait
+			forgotten.add("sesn_1")
+			assert.strictEqual((yield* answer(BEN, drop, {})).status, 404)
+			assert.strictEqual(board.hosted.chat(CHAT)?.standing, "waiting")
+			assert.strictEqual((yield* answer(ADA, drop, {})).status, 204)
+			assert.strictEqual(board.hosted.chat(CHAT)?.standing, "idle")
+		}),
+	)
+
+	it.effect("is dropped when the host holds nothing at all on the run, as it says none", () =>
+		Effect.gen(function* () {
+			const { board, answer, held } = setUp()
+			board.hosted.stood(CHAT, "waiting", 6)
+			held.length = 0
+			assert.strictEqual(
+				(yield* answer(ADA, `/api/bots/chats/${CHAT}/asks-dropped`, {})).status,
+				204,
+			)
+			assert.strictEqual(board.hosted.chat(CHAT)?.standing, "idle")
+		}),
 	)
 })
 

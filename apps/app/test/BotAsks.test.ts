@@ -1,10 +1,11 @@
+import { CodeHostFailed } from "@kira/wire/CodeApi"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { serverNameOf } from "@kira/board/Connections"
-import { appNameOf, askWords, BotAsks, BotAsksOf } from "../src/bots/Asks.ts"
+import { appNameOf, askWords, BotAsks, BotAsksOf, DropBotAsk } from "../src/bots/Asks.ts"
 import { AnswerBotAsk } from "../src/BrowserPane.ts"
 import { StageMessage, world } from "./world.ts"
 
@@ -19,7 +20,7 @@ const Stage = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	view: (h) => BotAsks(h, { key: "asks", props: { id: CHAT, bot: MAX } }),
+	view: (h) => BotAsks(h, { key: "asks", props: { id: CHAT, bot: MAX, waiting: true } }),
 })
 
 const server = (asks: ReadonlyArray<{ id: string; tool: string; input: string }>) => {
@@ -93,5 +94,52 @@ describe("a held call of a connected app", () => {
 			askWords({ tool: "x", server: "app_000000000000" }, [connection]).goesTo,
 			null,
 		)
+	})
+})
+
+describe("a question the agent service can no longer show", () => {
+	it("is said, with a way to drop it, when the board says the chat waits and the host cannot say on what", async () => {
+		const dropped: Array<string> = []
+		const layer = Layer.provideMerge(
+			Layer.mergeAll(
+				BotAsksOf.toLayer(
+					Effect.succeed(() =>
+						Effect.fail(new CodeHostFailed({ error: "The agent service has no such session." })),
+					),
+				),
+				DropBotAsk.toLayer(Effect.succeed(({ id }) => Effect.sync(() => void dropped.push(id)))),
+			),
+			world().layer,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(Locator.text("can't be shown", { exact: false })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Drop the question" }))
+			assert.deepStrictEqual(dropped, [CHAT])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says nothing where the host answers and holds a question, or the chat is not waiting", async () => {
+		const { layer } = server([{ id: "ask_1", tool: "bash", input: '{"command":"ls"}' }])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Drop the question" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is said too when the host answers that it holds nothing, but not while the chat does not wait", () => {
+		const said = (waiting: boolean) =>
+			Effect.runSync(
+				Effect.scoped(
+					Effect.map(HtmlScene.make(BotAsks, { id: CHAT, bot: MAX, waiting }), (scene) =>
+						scene
+							.loaded("asks", { asks: [] })
+							.loaded("connections", [])
+							.expect(HtmlLocator.role("button", { name: "Drop the question" })),
+					),
+				),
+			)
+		said(true).toExist()
+		said(false).toBeAbsent()
 	})
 })
