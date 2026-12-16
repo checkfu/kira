@@ -36,10 +36,10 @@ import {
 	TurnOnAutomation,
 } from "./Kira.ts"
 import { AskedSaid, BUSY, ended, IDLE, isBusy, withoutFailure } from "./Asked.ts"
-import { Definition, type AutomationRun, type AutomationVersion } from "@kira/board/Automations"
+import type { AutomationRun, AutomationVersion } from "@kira/board/Automations"
 import { nameIn, namesFrom, columnsFor, docsNamed } from "./AutomationNames.ts"
 import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
-import { Backlog, startsNothing, STOPS_AFTER, upTo } from "@kira/board/Automations"
+import { Backlog, Definition, startsNothing, STOPS_AFTER, upTo } from "@kira/board/Automations"
 import { atOnceOf, queueMostOf } from "@kira/board/AutomationPace"
 import { needsHostAt } from "@kira/board/AutomationLocal"
 import { Clock, Effect, Option, Schema, Stream } from "effect"
