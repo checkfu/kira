@@ -53,6 +53,7 @@ const keyProviderOf = (value: Schema.Json): string =>
 	typeof value === "object" &&
 	value !== null &&
 	!Array.isArray(value) &&
+	"provider" in value &&
 	typeof value["provider"] === "string"
 		? value["provider"]
 		: ""

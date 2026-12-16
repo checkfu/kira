@@ -17,6 +17,8 @@ import { harnessLabel, modelLabel, StartCode } from "./Code.ts"
 import { startFromOf } from "./StartFromText.ts"
 import type { StartFromRead } from "./StartFromText.ts"
 import { CodeModels, HostCode } from "./CodeRun.ts"
+import { ModelKeysOf } from "./settings/Models.ts"
+import { AppRoute } from "./routes.ts"
 import { HoldForNewSession, NotGiven } from "./CodeStartFiles.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { failureText, GetMe, liveProjectsOf, Machines, Projects } from "./Kira.ts"
@@ -660,6 +662,8 @@ export const StartSession = Html.component({
 		machines: { query: Machines, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
+		// what the workspace's keys pay for: said when the host has nothing to run a session on
+		keys: { query: ModelKeysOf, args: () => ({}) },
 		// the tools installed on the machine it starts on, asked of the machine itself
 		setup: {
 			query: MachineSetupOf,
@@ -889,6 +893,14 @@ export const StartSession = Html.component({
 		view: (h, model) => {
 			const mine = mineOf(h.queries)
 			const models = modelsOf(h.queries.models)
+			// the service is there and takes keys from Kira: a session with nothing to run on is a
+			// key to be added, not a service to be set up
+			const keysConnected =
+				AsyncResult.isSuccess(h.queries.keys) &&
+				AsyncResult.getOrElse(h.queries.keys, () => ({
+					service: { connected: false, canKeepKeys: false },
+					providers: [],
+				})).service.connected
 			const issue = h.props.issue ?? null
 			const after = h.props.after ?? null
 			const onHost = after !== null || hosted(model.where, models)
@@ -930,35 +942,51 @@ export const StartSession = Html.component({
 							connect,
 						)
 				}
-				return h.div
-					.attrs({ role: "status", ...sx(styles.nowhere) })
-					.children(
-						h.p
-							.attrs(sx(styles.note))
-							.children(
-								yours ??
-									"Nothing here can run a session yet. Connect a machine of your own: your computer, or any machine or container that runs the Kira connector (the small program that links a machine to Kira), with the coding tools signed in there.",
-							),
-						connect,
-						h.p
-							.attrs(sx(styles.note))
-							.children(
-								"Or set up the agent service, which runs sessions in the cloud for the whole workspace: whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again. The README says how.",
-							),
-					)
+				return h.div.attrs({ role: "status", ...sx(styles.nowhere) }).children(
+					h.p
+						.attrs(sx(styles.note))
+						.children(
+							yours ??
+								"Nothing here can run a session yet. Connect a machine of your own: your computer, or any machine or container that runs the Kira connector (the small program that links a machine to Kira), with the coding tools signed in there.",
+						),
+					connect,
+					h.p.attrs(sx(styles.note)).children(
+						keysConnected
+							? [
+									"No models yet. Add a key in ",
+									h.a
+										.attrs({
+											href: AppRoute.SettingsSection.href({ params: { section: "models" } }),
+											...sx(styles.fromLink),
+										})
+										.children("Settings → AI models"),
+									".",
+								]
+							: "Or set up the agent service, which runs sessions in the cloud for the whole workspace: whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again. The README says how.",
+					),
+				)
 			}
 			const from = h.props.from
 			// one that must run on the host, where the host offers nothing to run it on: said before
 			// a word is typed, not after it is sent
 			if (after !== null && models.length === 0) {
 				const what = "A session that carries one on"
-				return h.p
-					.attrs({ role: "status", ...sx(styles.note) })
-					.children(
-						AsyncResult.isFailure(h.queries.models)
-							? `${what} runs on the agent service, and it could not be reached. Reload to try again.`
+				return h.p.attrs({ role: "status", ...sx(styles.note) }).children(
+					AsyncResult.isFailure(h.queries.models)
+						? `${what} runs on the agent service, and it could not be reached. Reload to try again.`
+						: keysConnected
+							? [
+									`${what} runs on the agent service, and it has nothing to run on yet. Add a key in `,
+									h.a
+										.attrs({
+											href: AppRoute.SettingsSection.href({ params: { section: "models" } }),
+											...sx(styles.fromLink),
+										})
+										.children("Settings → AI models"),
+									".",
+								]
 							: `${what} runs on the agent service, and none is set up here.`,
-					)
+				)
 			}
 			return h.div
 				.onMount(ReadAsks().pipe(Mount.map((choice) => StartSessionMessage.ReadAsks({ choice }))))

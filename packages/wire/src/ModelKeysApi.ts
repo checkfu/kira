@@ -1,4 +1,4 @@
-import { Effect, Schema, SchemaTransformation } from "effect"
+import { Effect, Schema } from "effect"
 import { SentSecret } from "@kira/board/SecretRefs"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { CodeRefused, listOf } from "./CodeApi.ts"
@@ -111,16 +111,3 @@ const ModelKeysGroup = HttpApiGroup.make("modelKeys")
 
 /** Everything the app asks Kira's server about model keys that is declared here so far. */
 export class ModelKeysApi extends HttpApi.make("kira-model-keys").add(ModelKeysGroup) {}
-
-/** The models the service can run, sent as `{ models }` and read as `{ id, provider }` pairs. */
-export const ModelsWithProviders = Schema.Struct({
-	models: listOf(Schema.Struct({ id: Schema.String, provider: Schema.String })).pipe(
-		Schema.decodeTo(
-			Schema.Array(Schema.Struct({ id: Schema.String, provider: Schema.String })),
-			SchemaTransformation.transform({
-				decode: ({ models }) => models,
-				encode: (models) => ({ models }),
-			}),
-		),
-	),
-})

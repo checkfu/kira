@@ -97,6 +97,10 @@ const vaults = new Map<
 	string,
 	{ id: string; display_name: string; metadata: Json; credentials: Array<Json> }
 >()
+const providerCredentials = new Map<
+	string,
+	{ id: string; body: { readonly [key: string]: Json } }
+>()
 
 // ---- what the contract says of a reply -------------------------------------------------------------
 
@@ -787,6 +791,74 @@ const route = async (
 		}
 		if (sub === "resources") {
 			return ok({ id: idOf("res") })
+		}
+	}
+	if (path === "/v1/provider_credentials" && method === "GET") {
+		return ok(page([...providerCredentials.values()].map(({ body }) => body)))
+	}
+	if (path === "/v1/provider_credentials" && method === "POST") {
+		const provider = String(body["provider"] ?? "unknown")
+		const key = String(body["key"] ?? "")
+		if (key === "bad") {
+			// what the provider answers a key it doesn't take, as the service says it: a 400 whose
+			// words name the key's owner, so Kira can say "<Provider> refused that key"
+			return {
+				status: 400,
+				body: {
+					type: "error",
+					error: { type: "invalid_request_error", message: `${provider} refused that key.` },
+					request_id: "standin",
+				},
+			}
+		}
+		const definition = body["definition"]
+		const described =
+			definition !== null && typeof definition === "object" && !Array.isArray(definition)
+				? definition
+				: null
+		const bodyOf: { readonly [key: string]: Json } = {
+			type: "provider_credential",
+			id: "",
+			provider,
+			display_name: String(body["display_name"] ?? provider),
+			source: described === null ? "curated" : "custom",
+			base_url:
+				described === null || !("base_url" in described) ? null : String(described["base_url"]),
+			format: null,
+			metadata: body["metadata"] ?? {},
+			...stamps,
+		}
+		bodyOf["id"] = idOf("pcrd")
+		providerCredentials.set(String(bodyOf["id"]), { id: String(bodyOf["id"]), body: bodyOf })
+		return { status: 201, body: bodyOf }
+	}
+	const credential = at(/^\/v1\/provider_credentials\/([^/]+)$/u)
+	if (credential !== null) {
+		const held = providerCredentials.get(credential[1] ?? "")
+		if (held === undefined) {
+			return missing("The credential")
+		}
+		if (method === "GET") {
+			return ok(held.body)
+		}
+		if (method === "POST") {
+			const named = body["metadata"]
+			const heldNamed = held.body["metadata"]
+			if (
+				named !== null &&
+				typeof named === "object" &&
+				!Array.isArray(named) &&
+				heldNamed !== null &&
+				typeof heldNamed === "object" &&
+				!Array.isArray(heldNamed)
+			) {
+				held.body["metadata"] = { ...heldNamed, ...named }
+			}
+			return { status: 200, body: held.body }
+		}
+		if (method === "DELETE") {
+			providerCredentials.delete(held.id)
+			return ok({ id: held.id, type: "provider_credential_deleted" })
 		}
 	}
 	if (method === "GET" && path.startsWith("/v1/") && path.split("/").length === 3) {

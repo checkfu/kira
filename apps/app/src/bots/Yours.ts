@@ -11,6 +11,7 @@ import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { modelChoices } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
+import { ModelKeysOf } from "../settings/Models.ts"
 import { BotChatsMine, failureText, GetMe, HostedBots, MakeHostedBot, readFailed } from "../Kira.ts"
 import {
 	discardedUndo,
@@ -42,6 +43,7 @@ import { nowOf, nowSource } from "../Now.ts"
 import { botDoing } from "./Doing.ts"
 import { BotFace, FACES, FacePicker, faceMark } from "./Face.ts"
 import { AS_YOU_MEANS, CHOICE_HINTS, part, HOST_UNREACHABLE_BOTS, ModelPicker } from "./parts.ts"
+import { part as settingsPart } from "../settings/parts.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { Browse } from "./Browse.ts"
 import { RetiredBots } from "./Retired.ts"
@@ -190,6 +192,7 @@ const YoursShown = Html.component({
 		// every chat of the caller's: a bot opens on its conversation once there is one
 		chats: { query: BotChatsMine, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
+		keys: { query: ModelKeysOf, args: () => ({}) },
 		// who is typing: what a new bot should do is kept for them alone until it is made
 		me: { query: GetMe, args: () => ({}) },
 	},
@@ -296,9 +299,15 @@ const YoursShown = Html.component({
 		const conversationOf = (bot: string) =>
 			chats.find((chat) => chat.bot === bot && chat.main === true)
 		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
-		// the host's models, read and none: this workspace has no host (one that cannot be reached
-		// fails the read instead)
+		// the host's models, read and none: no host, or one that takes keys and has none to run on
+		// (one that cannot be reached fails the read instead)
 		const hostless = AsyncResult.isSuccess(h.queries.models) && models.length === 0
+		const keysConnected =
+			AsyncResult.isSuccess(h.queries.keys) &&
+			AsyncResult.getOrElse(h.queries.keys, () => ({
+				service: { connected: false, canKeepKeys: false },
+				providers: [],
+			})).service.connected
 		// a host is set up and did not answer: not a workspace with none, and nothing can be made on it
 		const unreachable = AsyncResult.isFailure(h.queries.models)
 		const canMake = !hostless && !unreachable
@@ -484,9 +493,24 @@ const YoursShown = Html.component({
 						.children(discardedUndo(h, model.letGo, YoursMessage.UndidDiscard())),
 				// said first, as on Automations: it decides whether anything below works
 				!canMake &&
-					h.p
-						.attrs({ role: "status", ...sx(part.lede) })
-						.children(unreachable ? HOST_UNREACHABLE_BOTS : NO_HOST),
+					h.p.attrs({ role: "status", ...sx(part.lede) }).children(
+						unreachable
+							? HOST_UNREACHABLE_BOTS
+							: keysConnected
+								? [
+										"No models yet. Add a key in ",
+										h.a
+											.attrs({
+												href: AppRoute.SettingsSection.href({
+													params: { section: "models" },
+												}),
+												...sx(settingsPart.inlineLink),
+											})
+											.children("Settings → AI models"),
+										".",
+									]
+								: NO_HOST,
+					),
 				yours,
 				// what teammates offer to copy: nothing where there is no host to make a copy on
 				canMake && Templates(h, { key: "templates", props: {} }),

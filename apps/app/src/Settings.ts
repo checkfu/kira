@@ -22,6 +22,7 @@ const Backup = lazyPage("Backup", () =>
 	import("./settings/Backup.ts").then((module) => module.Backup),
 )
 const Mcp = lazyPage("Mcp", () => import("./settings/Mcp.ts").then((module) => module.Mcp))
+const Models = lazyPage("Models", () => import("./settings/Models.ts").then((m) => m.Models))
 const Labels = lazyPage("Labels", () =>
 	import("./settings/Labels.ts").then((module) => module.Labels),
 )
@@ -52,6 +53,7 @@ const Section = Schema.Literals([
 	"import",
 	"backup",
 	"mcp",
+	"models",
 ])
 type Section = typeof Section.Type
 const decodeSection = Schema.decodeUnknownOption(Section)
@@ -84,7 +86,10 @@ const groups: ReadonlyArray<{
 	},
 	{
 		label: "Bots",
-		items: [{ id: "mcp", label: "Connect an AI app", icon: "plug" }],
+		items: [
+			{ id: "mcp", label: "Connect an AI app", icon: "plug" },
+			{ id: "models", label: "AI models", icon: "key" },
+		],
 	},
 ]
 
@@ -248,6 +253,8 @@ const sectionOf = (h: Html.H<SettingsMessage>, section: Section) => {
 			return Backup(h, { key: "backup", fallback })
 		case "mcp":
 			return Mcp(h, { key: "mcp", fallback, onEmit: left })
+		case "models":
+			return Models(h, { key: "models", fallback })
 	}
 }
 

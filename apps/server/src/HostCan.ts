@@ -104,12 +104,13 @@ export const releaseOf = (document: typeof OpenApi.Type): HostRelease => {
 		words.set(path, said)
 		return needed.every((word) => said.has(word))
 	}
-	return {
-		routes: new Set(
-			Object.entries(document.paths).flatMap(([path, methods]) =>
-				Object.keys(methods).map((method) => `${method.toLowerCase()} ${path}`),
-			),
+	const routes = new Set(
+		Object.entries(document.paths).flatMap(([path, methods]) =>
+			Object.keys(methods).map((method) => `${method.toLowerCase()} ${path}`),
 		),
+	)
+	return {
+		routes,
 		can: {
 			botTools: has("botTools"),
 			ownTools: has("ownTools"),

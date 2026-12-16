@@ -2,6 +2,7 @@ import { configOf, hasUsualMachine, withUsualMachine } from "@kira/board/CloudEn
 import type { CloudEnvironment, CloudStored } from "@kira/board/CloudEnvironment"
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
 import { labelOf } from "@kira/board/ModelProviders"
+import { digestOf } from "@kira/board/HookSecret"
 import { OLDER_HOST } from "@kira/board/MachineWords"
 import type { CodeAsks, SessionMode } from "@kira/board/CodeSessions"
 import { nearAt } from "@kira/board/BotBudgets"
@@ -1164,7 +1165,10 @@ export const makeCheckfu = (
 
 		// One Checkfu agent per harness and provider (an agent holds one provider's key; each session
 		// names its own model), and one environment, made the first time they're needed.
-		const kept = new Map<string, { readonly turn: Semaphore.Semaphore; id?: string; at?: number }>()
+		const kept = new Map<
+			string,
+			{ readonly turn: Semaphore.Semaphore; id?: string | undefined; at?: number | undefined }
+		>()
 		/**
 		 * A thing of Kira's on the host by name: found or made once, however many ask at one time.
 		 * With `lasts`, in ms, it is looked for again after that long.
@@ -1455,34 +1459,37 @@ export const makeCheckfu = (
 			setBy: string,
 			name?: string,
 		) =>
-			json(
-				Created,
-				HttpClientRequest.post("/v1/provider_credentials").pipe(
-					HttpClientRequest.setHeader(
-						"idempotency-key",
-						`kira-model-key-${provider}-${digestOf(Redacted.value(value)).slice(0, 32)}`,
+			Effect.flatMap(digestOf(Redacted.value(value)), (digest) =>
+				json(
+					Created,
+					HttpClientRequest.post("/v1/provider_credentials").pipe(
+						HttpClientRequest.setHeader(
+							"idempotency-key",
+							`kira-model-key-${provider}-${digest.slice(0, 32)}`,
+						),
+						HttpClientRequest.bodyJsonUnsafe({
+							provider,
+							display_name: `Kira · ${name ?? labelOf(provider)}`,
+							key: Redacted.value(value),
+							metadata: { kira: "model_key", kira_set_by: setBy },
+						}),
 					),
-					HttpClientRequest.bodyJsonUnsafe({
-						provider,
-						display_name: `Kira · ${name ?? labelOf(provider)}`,
-						key: Redacted.value(value),
-						metadata: { kira: "model_key", kira_set_by: setBy },
-					}),
 				),
 			)
-		/** Puts a new value under a key already saved: its id stays, so agents pinned to it go on. */
 		const replaceModelKey = (id: string, value: Redacted.Redacted, setBy: string) =>
-			json(
-				Created,
-				HttpClientRequest.post(`/v1/provider_credentials/${encodeURIComponent(id)}`).pipe(
-					HttpClientRequest.setHeader(
-						"idempotency-key",
-						`kira-model-key-${id}-${digestOf(Redacted.value(value)).slice(0, 32)}`,
+			Effect.flatMap(digestOf(Redacted.value(value)), (digest) =>
+				json(
+					Created,
+					HttpClientRequest.post(`/v1/provider_credentials/${encodeURIComponent(id)}`).pipe(
+						HttpClientRequest.setHeader(
+							"idempotency-key",
+							`kira-model-key-${id}-${digest.slice(0, 32)}`,
+						),
+						HttpClientRequest.bodyJsonUnsafe({
+							key: Redacted.value(value),
+							metadata: { kira_set_by: setBy },
+						}),
 					),
-					HttpClientRequest.bodyJsonUnsafe({
-						key: Redacted.value(value),
-						metadata: { kira_set_by: setBy },
-					}),
 				),
 			)
 		/** Takes a saved key away. One the host no longer has was already gone. */

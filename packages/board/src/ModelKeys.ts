@@ -48,10 +48,11 @@ export const makeModelKeys = (sql: Sql, records: Records) => ({
 					actor.at,
 				)
 				records.created("model_key", credential, { provider }, actor, key)
-				return
+				return credential
 			}
 			sql.run("UPDATE model_keys SET by = ?, updated_at = ? WHERE id = ?", by, actor.at, credential)
 			records.noted("model_key", credential, REPLACED, { provider }, { provider }, actor, key)
+			return credential
 		})
 	},
 
@@ -73,6 +74,7 @@ export const makeModelKeys = (sql: Sql, records: Records) => ({
 			}
 			records.noted("model_key", credential, DROPPED, { provider }, null, actor, key)
 			sql.run("DELETE FROM model_keys WHERE id = ?", credential)
+			return credential
 		})
 	},
 })

@@ -933,6 +933,23 @@ const BotHomeShown = Html.component({
 							picker,
 							model.picking !== null && h.p.attrs(sx(part.hint)).children("Changing its model…"),
 						),
+				// with no model to run on, said where the picker would have been: a key is what is missing
+				picker === null &&
+					AsyncResult.isSuccess(h.queries.models) &&
+					models.length === 0 &&
+					h.section.attrs({ "aria-label": "Model", ...sx(styles.section) }).children(
+						h.h2.attrs(sx(styles.sectionTitle)).children("Model"),
+						h.p.attrs(sx(part.hint)).children(
+							"No models yet. Add a key in ",
+							h.a
+								.attrs({
+									href: AppRoute.SettingsSection.href({ params: { section: "models" } }),
+									...sx(settings.inlineLink),
+								})
+								.children("Settings → AI models"),
+							".",
+						),
+					),
 				!stopped && !beginning && spending,
 				!beginning && mayDo,
 				// none yet, once the read says so: nothing to list, and the page is shorter by its heading
