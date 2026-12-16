@@ -90,7 +90,7 @@ import {
 	wordsOf,
 } from "./Blocks.ts"
 import type { Edit, Mark, MentionRef, Heading, Inline } from "./Blocks.ts"
-import { formatsOf, putOnClipboard } from "./BlocksClipboard.ts"
+import { formatsOf, takeToClipboard } from "./BlocksClipboard.ts"
 import { inlineKey } from "./Direction.ts"
 import { EditorChangeToken, EditorSync, Trigger } from "./Editor.core.ts"
 import {
@@ -321,6 +321,8 @@ export type EditorReport =
 	/** a button block was pressed, or the small button beside it that edits its steps */
 	| { readonly _tag: "PressedButton"; readonly block: string }
 	| { readonly _tag: "OpenedButton"; readonly block: string }
+	/** blocks chosen could not be put on the clipboard (so a cut took nothing out); `cut` says which */
+	| { readonly _tag: "RefusedCopy"; readonly cut: boolean }
 
 /** A picture or file the person added, for the app to store: plain facts, and a local preview to read it from. */
 export const ImageFile = /* @__PURE__ */ Schema.Struct({
@@ -4094,23 +4096,16 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const formats = formatsOf(part)
 			// the three forms a copy of words has, so they paste into another doc as they were; a cut
 			// takes them out only once the clipboard has them
-			if (putOnClipboard(document, formats, BLOCKS_MIME)) {
+			void takeToClipboard(document, navigator.clipboard, formats, BLOCKS_MIME).then((took) => {
+				if (!took) {
+					report({ _tag: "RefusedCopy", cut })
+					return
+				}
 				if (cut) {
 					clearBlocks()
 					rearrange(deleteBlocks(doc, chosen), "cut")
 				}
-			} else {
-				const written = navigator.clipboard?.writeText(formats.plain)
-				if (cut && written !== undefined) {
-					void written.then(
-						() => {
-							clearBlocks()
-							rearrange(deleteBlocks(doc, chosen), "cut")
-						},
-						() => undefined,
-					)
-				}
-			}
+			})
 			return stop()
 		}
 		// a shortcut with any modifier (Meta+/ off a Mac, Ctrl+/ on one) isn't typing
