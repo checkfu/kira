@@ -7,6 +7,7 @@ import { MilestoneName, placeBefore } from "@kira/board/Milestones"
 import { CreateMilestone, EditMilestone, MilestonesOf, settledAs } from "./Kira.ts"
 import type { MilestoneListed } from "./Kira.ts"
 import { dayFromIso, dayToIso } from "./Project.ts"
+import { projectIssuesHref } from "./routes.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { DateField } from "./ui/uicontext/components/DateField.ts"
@@ -126,6 +127,9 @@ const styles = stylex.create({
 		flexBasis: { default: "auto", [NARROW]: "calc(100% - 140px)" },
 		flexShrink: 1,
 		minWidth: 0,
+	},
+	countLink: {
+		textDecoration: { default: "none", ":hover": "underline" },
 	},
 	count: {
 		flexShrink: 0,
@@ -318,8 +322,13 @@ export const ProjectMilestones = Html.component({
 													)
 													.on("change", () => MilestonesMessage.LeftName({ id: milestone.id })),
 											),
-											h.span
-												.attrs(sx(styles.count))
+											// the count opens the project's issues that are in it
+											h.a
+												.attrs({
+													href: `${projectIssuesHref(h.props.project)}?milestone=${encodeURIComponent(milestone.id)}`,
+													"aria-label": `${milestone.name}: ${milestone.done} of ${milestone.issues} done, show its issues`,
+													...sx(styles.count, styles.countLink),
+												})
 												.children(`${milestone.done} of ${milestone.issues}`),
 											h.span.attrs(sx(styles.day)).children(
 												DateField(h, {
