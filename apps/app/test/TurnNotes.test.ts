@@ -27,7 +27,7 @@ const capped = (from: number, words: string, kind = "tool_limit") => [
 	said(from + 1, "session.error", LIMIT, { kind }),
 	said(from + 2, "session.status_idle", "retries_exhausted"),
 ]
-const shown = (events: ReadonlyArray<CodeEvent>, yes?: "its person") =>
+const shown = (events: ReadonlyArray<CodeEvent>, yes?: "a coding session") =>
 	turnsOf(events, null, undefined, yes).map((turn) => [turn.state, turn.capped, turn.items.length])
 
 describe("a turn that ended at the service's limit", () => {
@@ -54,7 +54,7 @@ describe("a turn that ended at the service's limit", () => {
 	it("failed once it was carried on as often as it is, in a conversation and in a session", () => {
 		for (const [most, yes] of [
 			[BOT_CARRY_ON_MOST, undefined],
-			[CODE_CARRY_ON_MOST, "its person"],
+			[CODE_CARRY_ON_MOST, "a coding session"],
 		] as const) {
 			const turns = Array.from({ length: most + 1 }, (_, index) =>
 				capped(1 + index * 3, index === 0 ? "Check them all" : CARRY_ON),

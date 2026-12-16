@@ -1358,10 +1358,10 @@ const DONE = { state: "done", says: null } as const
 const stopOf = (reason: string) => STOPPED.get(reason) ?? DONE
 
 /**
- * Who gives the yes a turn stops to ask for: nobody (a bot's chat, where Kira asks before each
- * change itself and stops such a turn), or the session's person, on its page.
+ * What a session's turns are drawn for: a coding session's page, or a bot's chat (its own, or a
+ * group's). Either way a yes it stops to ask for is its person's to give, under the conversation.
  */
-export type YesFrom = "nobody" | "its person"
+export type TurnsFor = "a coding session" | "a bot's chat"
 
 /**
  * What a turn that stopped to ask for a yes says in its place: what it wanted the yes for, when
@@ -1369,19 +1369,14 @@ export type YesFrom = "nobody" | "its person"
  * rests on it: the way to answer is under the conversation, and once it is answered the call's
  * own line says how it went.
  */
-const askedWords = (tool: string | undefined, yes: YesFrom) => {
+const askedWords = (tool: string | undefined) => {
 	const what = tool === undefined ? "" : ` (to use ${tool.slice(0, 40)})`
-	if (yes === "its person") {
-		// its own two ways of asking are not a tool to allow: a question, and a plan
-		return tool === ASK_TOOL
-			? "**It has a question for you.**"
-			: tool === PROPOSE_PLAN_TOOL
-				? "**It proposes a plan.**"
-				: `**It stopped to ask for approval**${what}.`
-	}
-	return tool === undefined
-		? "**It asked for approval nobody here can give.** Tell it another way."
-		: `**It asked for approval nobody here can give**${what}. Tell it another way.`
+	// its own two ways of asking are not a tool to allow: a question, and a plan
+	return tool === ASK_TOOL
+		? "**It has a question for you.**"
+		: tool === PROPOSE_PLAN_TOOL
+			? "**It proposes a plan.**"
+			: `**It stopped to ask for approval**${what}.`
 }
 
 /**
@@ -1556,8 +1551,8 @@ export const turnsOf = (
 	preview: { readonly id: string; readonly text: string } | null,
 	/** where the repository is cloned on the host: a file's path under it is shown from its top */
 	root?: string,
-	/** who gives a yes a turn stops to ask for */
-	yes: YesFrom = "nobody",
+	/** what the turns are drawn for: a coding session or a bot's chat */
+	kind: TurnsFor = "a bot's chat",
 	/** its session is over: nothing is at work in it, whatever the host last said */
 	over = false,
 ): ReadonlyArray<Turn> => {
@@ -1632,7 +1627,7 @@ export const turnsOf = (
 				turn.endedAt = null
 				turn.endSeq = null
 				// answered by its person, so it goes on: it no longer says it stopped to ask
-				if (asked.delete(turn.id) && yes === "its person") {
+				if (asked.delete(turn.id)) {
 					turn.items = turn.items.filter((item) => !saidAsked.has(item.id))
 				}
 				break
@@ -1641,20 +1636,19 @@ export const turnsOf = (
 				stopped.add(turn.id)
 				break
 			case "session.status_idle": {
-				// It rests on a yes: the host waits for someone to allow a tool, and nothing here
-				// gives one. The turn is not at work. It stopped, and says what it asked; Kira stops
-				// it on the host (which is how it then ends), so its person can tell it another way.
+				// It rests on a yes: the host waits for its person to allow a tool, under the
+				// conversation. The turn is not at work: it asked, and says what for.
 				if (event.text === "requires_action") {
 					asked.add(turn.id)
 					saidAsked.add(event.id)
-					turn.state = yes === "nobody" ? "stopped" : "asked"
+					turn.state = "asked"
 					turn.endedAt = event.at
 					const tool = called.get(turn.id)
 					if (tool !== undefined) {
 						turn.restsOn = tool
 					}
 					// last in its turn while it rests: CodeSessionPage says it in its own words then
-					turn.items.push({ _tag: "Text", id: event.id, body: askedWords(tool, yes) })
+					turn.items.push({ _tag: "Text", id: event.id, body: askedWords(tool) })
 					break
 				}
 				turn.endSeq = event.seq
@@ -1739,7 +1733,7 @@ export const turnsOf = (
 		cutOff.state = "stopped"
 		cutOff.endedAt = cutOff.lastAt
 	}
-	const most = yes === "its person" ? CODE_CARRY_ON_MOST : BOT_CARRY_ON_MOST
+	const most = kind === "a coding session" ? CODE_CARRY_ON_MOST : BOT_CARRY_ON_MOST
 	/** how many turns in a row Kira has carried on, up to the one looked at */
 	let carried = 0
 	for (const [index, turn] of turns.entries()) {

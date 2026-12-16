@@ -2063,39 +2063,20 @@ describe("a turn's calls", () => {
 		)
 	})
 
-	it("says a turn stopped to ask for a yes nobody can give, and which tool for, not that it is still at work", () => {
+	it("says a bot's chat rests on its person's yes, and which tool for, not that nobody can give it", () => {
 		const asked = [
 			event(1, "user.message", "Tell the team", null, null),
 			event(2, "session.status_running", "", null, null),
 			event(3, "agent.tool_use", "#general", "send_channel_message", null),
 			event(4, "session.status_idle", "requires_action", null, null),
 		]
-		// while the host still waits on the yes: the turn is not at work, and says what it asked
-		const [waiting] = turnsOf(asked, null)
-		assert.strictEqual(waiting?.state, "stopped")
+		// a bot's chat is answered under the conversation, as a coding session's page is: it asked, so
+		// its Allow card shows (ChatCards' `asked`); it was drawn as stopped by nobody, and the card never came
+		const [waiting] = turnsOf(asked, null, undefined, "a bot's chat")
+		assert.strictEqual(waiting?.state, "asked")
 		assert.deepStrictEqual(
 			waiting?.items.filter((item) => item._tag === "Text").map((item) => item.body),
-			[
-				"**It asked for approval nobody here can give** (to use send_channel_message). Tell it another way.",
-			],
-		)
-		// Kira stopped it on the host: the same turn, said once, and the next one is its own
-		const turns = turnsOf(
-			[
-				...asked,
-				event(5, "user.interrupt", "", null, null),
-				event(6, "session.status_idle", "end_turn", null, null),
-				event(7, "user.message", "Write it in the issue instead", null, null),
-				event(8, "session.status_idle", "end_turn", null, null),
-			],
-			null,
-		)
-		assert.deepStrictEqual(
-			turns.map((turn) => [turn.state, turn.items.filter((item) => item._tag === "Text").length]),
-			[
-				["stopped", 1],
-				["done", 0],
-			],
+			["**It stopped to ask for approval** (to use send_channel_message)."],
 		)
 		// with no tool the host names, it still says it asked
 		const [bare] = turnsOf(
@@ -2104,10 +2085,12 @@ describe("a turn's calls", () => {
 				event(2, "session.status_idle", "requires_action", null, null),
 			],
 			null,
+			undefined,
+			"a bot's chat",
 		)
 		assert.deepStrictEqual(
 			bare?.items.filter((item) => item._tag === "Text").map((item) => item.body),
-			["**It asked for approval nobody here can give.** Tell it another way."],
+			["**It stopped to ask for approval**."],
 		)
 	})
 
@@ -2118,7 +2101,7 @@ describe("a turn's calls", () => {
 			event(3, "agent.tool_use", "rm -rf build", "bash", null),
 			event(4, "session.status_idle", "requires_action", null, null),
 		]
-		const [waiting] = turnsOf(asked, null, undefined, "its person")
+		const [waiting] = turnsOf(asked, null, undefined, "a coding session")
 		assert.strictEqual(waiting?.state, "asked")
 		assert.deepStrictEqual(
 			waiting?.items.filter((item) => item._tag === "Text").map((item) => item.body),
@@ -2135,7 +2118,7 @@ describe("a turn's calls", () => {
 				),
 				null,
 				undefined,
-				"its person",
+				"a coding session",
 			)
 			assert.include(
 				(resting?.items ?? []).filter((item) => item._tag === "Text").map((item) => item.body),
@@ -2148,7 +2131,7 @@ describe("a turn's calls", () => {
 			[...asked, event(5, "session.status_running", "", null, null)],
 			null,
 			undefined,
-			"its person",
+			"a coding session",
 		)
 		assert.strictEqual(allowed?.state, "running")
 		assert.deepStrictEqual(
@@ -2165,7 +2148,7 @@ describe("a turn's calls", () => {
 			],
 			null,
 			undefined,
-			"its person",
+			"a coding session",
 		)
 		assert.deepStrictEqual(
 			again?.items.filter((item) => item._tag === "Text").map((item) => item.body),
@@ -2176,18 +2159,18 @@ describe("a turn's calls", () => {
 			[...asked, event(5, "session.status_idle", "end_turn", null, null)],
 			null,
 			undefined,
-			"its person",
+			"a coding session",
 		)
 		assert.strictEqual(stopped?.state, "unanswered")
 		const [over] = turnsOf(
 			[...asked, event(5, "session.status_terminated", "", null, null)],
 			null,
 			undefined,
-			"its person",
+			"a coding session",
 		)
 		assert.strictEqual(over?.state, "unanswered")
-		// where nobody gives a yes (a bot's chat), such a turn is stopped, as before
-		assert.strictEqual(turnsOf(asked, null)[0]?.state, "stopped")
+		// a bot's chat waits on its person's yes the same way
+		assert.strictEqual(turnsOf(asked, null, undefined, "a bot's chat")[0]?.state, "asked")
 	})
 
 	/** An event at a second past the hour: what a turn's times are counted from. */
@@ -2216,7 +2199,7 @@ describe("a turn's calls", () => {
 			],
 			null,
 			undefined,
-			"its person",
+			"a coding session",
 		)
 		assert.strictEqual(turn?.waited, 40_000)
 		// one that still rests on it has waited nothing yet that is over
@@ -2228,7 +2211,7 @@ describe("a turn's calls", () => {
 			],
 			null,
 			undefined,
-			"its person",
+			"a coding session",
 		)
 		assert.strictEqual(resting?.waited, 0)
 		// one stopped where it rested, no yes having come, worked until it asked: its end is then
@@ -2246,7 +2229,7 @@ describe("a turn's calls", () => {
 				],
 				null,
 				undefined,
-				"its person",
+				"a coding session",
 			)
 			assert.deepStrictEqual(
 				[unanswered?.state, unanswered?.endedAt, unanswered?.waited],
@@ -2263,11 +2246,11 @@ describe("a turn's calls", () => {
 			timed(2, 0, "session.status_running"),
 			timed(3, 4, "agent.tool_use", "rm -rf build", "bash"),
 		]
-		const [turn] = turnsOf(cut, null, undefined, "its person", true)
+		const [turn] = turnsOf(cut, null, undefined, "a coding session", true)
 		assert.deepStrictEqual([turn?.state, turn?.endedAt], ["stopped", "2026-12-13T10:00:04.000Z"])
 		const [tools] = turn?.items ?? []
 		assert.strictEqual(tools?._tag === "Tools" ? tools.calls[0]?.status : null, "stopped")
-		assert.strictEqual(turnsOf(cut, null, undefined, "its person")[0]?.state, "running")
+		assert.strictEqual(turnsOf(cut, null, undefined, "a coding session")[0]?.state, "running")
 	})
 
 	it("says a turn failed, with what the host said went wrong, when the host gave up on it", () => {
