@@ -24,6 +24,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { Kbd } from "./ui/uicontext/components/Kbd.ts"
 import { quiet } from "./QuietRow.ts"
 import { record, recordActions, RecordLayout } from "./RecordPage.ts"
+import { archivedToast, onUndoArchive } from "./ArchivedToast.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { besideSource } from "./ui/uicontext/components/Beside.ts"
 import { BackOr, FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
@@ -163,6 +164,15 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 	/** a due day picked in its date picker, or null when it was cleared */
 	PickedDue: { id: Schema.String, day: Schema.NullOr(Day) },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	/** this issue archived, or why not: the notice with Undo */
+	ArchiveSettled: {
+		request: Schema.String,
+		reason: Schema.NullOr(Schema.String),
+		id: Schema.String,
+		number: Schema.Int,
+	},
+	/** Undo, on the notice of this issue just archived */
+	UndoneArchive: { issues: Schema.Array(Schema.Struct({ id: Schema.String, number: Schema.Int })) },
 	/** Make a copy: asked, made (its number and title), or refused */
 	ClickedMakeCopy: {},
 	CopiedIssue: { id: Schema.String, number: Schema.Int, title: Schema.String },
@@ -458,6 +468,7 @@ export const IssuePage = Html.component({
 				Subscription.make("issue-title-leave", "", () => leavePrompt),
 			// Open on the notice of a copy made from this page
 			onOpenFiled((key) => IssuePageMessage.OpenedFiled({ key })),
+			onUndoArchive((issues) => IssuePageMessage.UndoneArchive({ issues })),
 		],
 		update: ($, message) => {
 			const save = (_id: string, change: IssueChange) => {
@@ -682,6 +693,15 @@ export const IssuePage = Html.component({
 						}),
 					),
 				OpenedFiled: ({ key }) => $.run(openFiled(key)),
+				ArchiveSettled: ({ reason, id, number }) =>
+					reason === null
+						? $.send(
+								ToastProvider,
+								archivedToast([{ id, number }], issueKey(prefixShown($.queries.me), { number })),
+							)
+						: $.evolve({ error: reason }),
+				UndoneArchive: ({ issues }) =>
+					$.evolve({ error: null }).run(...issues.map((issue) => restoreIssue(ON_ITS_PAGE, issue))),
 				EditSettled: ({ request, reason }) => {
 					// a new label answered: the board's label takes its place, or its name goes back in the
 					// labels menu's search to send again

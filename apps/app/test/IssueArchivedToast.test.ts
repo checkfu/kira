@@ -1,0 +1,81 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { describe, it } from "vitest"
+import { IssuesPage } from "../src/IssuesPage.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// SEEN in a walk of the issue list at 1440: archiving an issue took it off the list and said
+// nothing: the way back was ⌘Z, or the archived view. The notice says it, with Undo, that brings
+// them back: as the notice of a filed issue says it with Open.
+
+const TheList = Html.component({
+	name: "TheList",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						Toaster(h, {
+							children: [
+								h.div.children(
+									h.nav.children(h.a.attrs({ href: "/inbox" }).children("Inbox")),
+									IssuesPage(h, {
+										key: "page",
+										props: { project: null, list: "all", layout: "list" },
+									}),
+								),
+							],
+						}),
+				}),
+		}),
+})
+
+const seeded = () =>
+	world((board) => {
+		board.issues.file({ id: "issue_a", title: "Fix the login" }, person(BEA, 2), "k1")
+		board.issues.file({ id: "issue_b", title: "Mend the logout" }, person(BEA, 3), "k2")
+	})
+
+const press = <E, R>(
+	page: { readonly press: (key: string) => Effect.Effect<void, E, R> },
+	key: string,
+) => Effect.andThen(page.press(key), TestHost.settle)
+
+describe("archiving from the issue list", () => {
+	it("says so with Undo, and Undo brings the issues back", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.expect(Locator.text("Fix the login")).toExist()
+			yield* page.focus(HtmlLocator.role("link", { name: "Inbox" }))
+			yield* press(page, "j")
+			yield* press(page, "x")
+			yield* press(page, "j")
+			yield* press(page, "x")
+			yield* page.click(HtmlLocator.role("button", { name: "Actions" }))
+			yield* TestHost.settle
+			yield* page.click(Locator.text("Archive 2 issues"))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Fix the login")).toBeAbsent()
+			yield* page.expect(Locator.text("Archived 2 issues")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Fix the login")).toExist()
+			yield* page.expect(Locator.text("Mend the logout")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
