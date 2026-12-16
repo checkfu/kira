@@ -6,9 +6,8 @@ import type { Definition } from "@kira/board/Automations"
 import { startedWords } from "@kira/board/FieldWords"
 import { RECORD_VIEWS, columnsIn } from "@kira/board/Questions"
 import type { ColumnWords } from "@kira/board/RowEvents"
-import { Option, Schema } from "effect"
+import { Schema } from "effect"
 import { TEXT_FIELDS, WHAT_STARTED_IT, nameWords, refTo } from "./AutomationFormNames.ts"
-import { formOf } from "./AutomationFormRead.ts"
 import type { FormStep, FormTrigger } from "./AutomationFormShape.ts"
 import { Form } from "./AutomationFormShape.ts"
 import { definitionOf } from "./AutomationFormWrite.ts"
@@ -21,12 +20,6 @@ export const STARTER = (bot: string): Definition => ({
 	bot,
 	budget: 100,
 })
-
-/** A definition written as text, read. */
-export const readDefinition = Schema.decodeUnknownOption(Schema.fromJsonString(DefinitionSchema))
-
-const NOT_A_DEFINITION =
-	"That isn't a definition this can save: it needs a trigger, a start, its steps, a bot and a budget, written as JSON."
 
 /** What the builder can't write, and at which step, by the name its card shows. */
 const unwrittenWords = (unwritten: { readonly step: string | null; readonly why: string }) =>
@@ -129,15 +122,16 @@ export const startedFields = (
 	}
 }
 
-/**
- * A draft being written, one way at a time: in the builder, or as text. Never both: what the
- * other way would show is made from this one when its person turns to it.
- */
+/** A draft being written, in the builder. */
 export const Building = Schema.TaggedStruct("Building", { form: Form })
 
-export const Writing = Schema.TaggedStruct("Writing", { text: Schema.String })
+/** A definition the builder can't hold, read as it stands: it is changed through the Kira MCP. */
+export const Unbuildable = Schema.TaggedStruct("Unbuildable", {
+	definition: DefinitionSchema,
+	why: Schema.String,
+})
 
-export const Draft = Schema.Union([Building, Writing])
+export const Draft = Schema.Union([Building, Unbuildable])
 
 export type Draft = typeof Draft.Type
 
@@ -147,37 +141,9 @@ export interface Refused {
 }
 
 /** What a draft would save, or why it can't be saved. */
-export const savedOf = (draft: Draft): { readonly definition: Definition } | Refused => {
-	if (draft._tag === "Building") {
-		const written = definitionOf(draft.form)
-		return "definition" in written ? written : { refused: unwrittenWords(written) }
-	}
-	return Option.match(readDefinition(draft.text), {
-		onNone: () => ({ refused: NOT_A_DEFINITION }),
-		onSome: (definition) => ({ definition }),
-	})
-}
-
-/**
- * The same draft written the other way, or why it can't be. A draft half done turns to text too,
- * what is still to fill in left empty: only a save asks for it. SEEN: "Edit as text" refused over a
- * message with no words yet.
- */
-export const turned = (draft: Draft): { readonly draft: Draft } | Refused => {
-	if (draft._tag === "Building") {
-		const written = definitionOf(draft.form, true)
-		return "definition" in written
-			? { draft: { _tag: "Writing", text: JSON.stringify(written.definition, null, 2) } }
-			: { refused: unwrittenWords(written) }
-	}
-	const saved = savedOf(draft)
-	if ("refused" in saved) {
-		return saved
-	}
-	const shown = formOf(saved.definition)
-	return "form" in shown
-		? { draft: { _tag: "Building", form: shown.form } }
-		: { refused: `The builder can't show this one. ${shown.why}` }
+export const savedOf = (form: Form): { readonly definition: Definition } | Refused => {
+	const written = definitionOf(form)
+	return "definition" in written ? written : { refused: unwrittenWords(written) }
 }
 
 /**

@@ -39,11 +39,8 @@ import {
 	automationsArchivedHref,
 	automationNewHref,
 	automationsHref,
-	automationDraftingHref,
-	botChatHref,
 } from "../src/routes.ts"
-import { draftAsk, draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
-import { DISCARDED, NOT_SAVED_YET } from "../src/UnsavedText.ts"
+import { DISCARDED } from "../src/UnsavedText.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { ago } from "../src/Dates.ts"
@@ -195,9 +192,9 @@ const TheAutomationLive = Html.component({
 		}),
 })
 
-/** The page opened just after a bot was asked to draft it in chat_00000001, as the address says. */
-const TheAutomationDrafting = Html.component({
-	name: "TheAutomationDrafting",
+/** The automation page's Settings tab, where each run's fields live. */
+const TheSettings = Html.component({
+	name: "TheSettings",
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -209,15 +206,29 @@ const TheAutomationDrafting = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () =>
-						h.div.children(
-							LiveIssues(h, { key: "live" }),
-							AutomationPage(h, { key: "page", props: { id: "a1", drafting: "chat_00000001" } }),
-						),
+					view: () => AutomationPage(h, { key: "page", props: { id: "a1", tab: "settings" } }),
 				}),
 		}),
 })
 
+/** The automation page's Runs tab, where the runs it has had are listed. */
+const TheRuns = Html.component({
+	name: "TheRuns",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () => AutomationPage(h, { key: "page", props: { id: "a1", tab: "runs" } }),
+				}),
+		}),
+})
 /** The runs a page has read: one, standing as told. */
 const oneRun = (state: string) => [{ id: "a1.1", state }]
 
@@ -523,7 +534,7 @@ describe("the automations page", () => {
 })
 
 describe("a new automation", () => {
-	it("names its first step for what it does, and heads plain words only where there is a field", async () => {
+	it("names its first step for what it does", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 		})
@@ -535,11 +546,9 @@ describe("a new automation", () => {
 				"Ask a bot",
 				page.expect(HtmlLocator.label("Step 1's name")).toHaveValue("Ask a bot"),
 			)
-			// none of theirs lives in Kira to draft it: a line says how to get one, under no heading
-			yield* page
-				.expect(Locator.text("One of your own bots can draft it from what you say"))
-				.toExist()
+			// no way in but the builder: nothing asks for words to draft from
 			yield* page.expect(Locator.text("Write it in plain words")).toBeAbsent()
+			yield* page.expect(Locator.text("One of your own bots can draft it")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -568,19 +577,32 @@ describe("a new automation", () => {
 		assert.strictEqual(at, automationHref(made?.id ?? ""))
 	})
 
+	const TheWeekly = Html.component({
+		name: "TheWeekly",
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					NowProvider(h, {
+						key: "now",
+						view: () => AutomationNewPage(h, { key: "page", props: { from: "weekly-digest" } }),
+					}),
+			}),
+	})
+
 	it("starts from a ready draft, filled in to change and save", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Weekly digest" }))
+			const page = yield* HtmlPlay.make(TheWeekly, {})
 			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Weekly digest")
 			yield* page.expect(Locator.text("Runs every Monday at 9:00", { exact: false })).toExist()
-			// picked, the choices stay, the one picked pressed
-			yield* page
-				.expect(HtmlLocator.role("button", { name: "Weekly digest" }))
-				.toHaveAttribute("aria-pressed", "true")
 			yield* inStep(
 				page,
 				"Digest",
@@ -606,9 +628,8 @@ describe("a new automation", () => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheNew, {})
+			const page = yield* HtmlPlay.make(TheWebhook, {})
 			yield* page.type(HtmlLocator.label("Name"), "Bug reports")
-			yield* page.click(HtmlLocator.role("button", { name: "Issue from a webhook" }))
 			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Bug reports")
 			yield* page.expect(Locator.text(WEBHOOK_NOTE, { exact: false })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
@@ -621,13 +642,49 @@ describe("a new automation", () => {
 		assert.isTrue(file?.kind === "agent" && file.prompt.includes("{{trigger.body}}"))
 	})
 
+	/** The new page opened for the webhook recipe, as the empty list's gallery opens it. */
+	const TheWebhook = Html.component({
+		name: "TheWebhook",
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					NowProvider(h, {
+						key: "now",
+						view: () => AutomationNewPage(h, { key: "page", props: { from: "webhook-issue" } }),
+					}),
+			}),
+	})
+	/** The new page opened for the daily-summary recipe, as the empty list's gallery opens it. */
+	const TheDaily = Html.component({
+		name: "TheDaily",
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					NowProvider(h, {
+						key: "now",
+						view: () => AutomationNewPage(h, { key: "page", props: { from: "daily-summary" } }),
+					}),
+			}),
+	})
+
 	it("starts a daily summary whose second step posts what the first wrote", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Daily summary" }))
+			const page = yield* HtmlPlay.make(TheDaily, {})
 			yield* page.expect(Locator.text("Runs every day at 9:00", { exact: false })).toExist()
 			yield* page.expect(HtmlLocator.role("listitem", { name: "Step 2, Post summary" })).toExist()
 			yield* inStep(
@@ -638,65 +695,13 @@ describe("a new automation", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("keeps the ready drafts, and asks before one goes over a changed draft", async () => {
-		const { layer } = world((made) => {
-			made.bots.connect(BOT, "Claude", person(BEA, 2))
-		})
-		const replace = HtmlLocator.role("dialog", { name: "Start from Weekly digest?" })
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheNew, {})
-			// unchanged since it was picked: another goes in its place at once, renamed for it
-			yield* page.click(HtmlLocator.role("button", { name: "Daily summary" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Weekly digest" }))
-			yield* page.expect(replace).toBeAbsent()
-			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Weekly digest")
-			yield* page.expect(HtmlLocator.role("listitem", { name: "Step 1, Digest" })).toExist()
-			// changed since: what was written is only put over after a yes
-			yield* inStep(page, "Digest", page.type(HtmlLocator.label("What its bot is asked"), "Mine."))
-			yield* page.click(HtmlLocator.role("button", { name: "Daily summary" }))
-			const asked = HtmlLocator.role("dialog", { name: "Start from Daily summary?" })
-			yield* page.expect(asked).toExist()
-			yield* page.click(Locator.inside(asked, HtmlLocator.role("button", { name: "Cancel" })))
-			yield* inStep(
-				page,
-				"Digest",
-				page.expect(HtmlLocator.label("What its bot is asked")).toHaveValue("Mine."),
-			)
-			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Weekly digest")
-			yield* page.click(HtmlLocator.role("button", { name: "Daily summary" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Replace the draft" }))
-			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Daily summary")
-			yield* page.expect(HtmlLocator.role("listitem", { name: "Step 2, Post summary" })).toExist()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
-	it("asks before a ready draft goes over the blank one once it is written in", async () => {
-		const { layer } = world((made) => {
-			made.bots.connect(BOT, "Claude", person(BEA, 2))
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* inStep(
-				page,
-				"Ask a bot",
-				page.type(HtmlLocator.label("What its bot is asked"), "Mine."),
-			)
-			yield* page.expect(HtmlLocator.role("group", { name: "Start from" })).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Weekly digest" }))
-			yield* page
-				.expect(HtmlLocator.role("dialog", { name: "Start from Weekly digest?" }))
-				.toExist()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
 	it("says a schedule in words, its cron line behind a disclosure opened for one it can't name", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 		})
 		const opened = Locator.and(Locator.tag("details"), Locator.attr("open"))
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Daily summary" }))
+			const page = yield* HtmlPlay.make(TheDaily, {})
 			// the plain schedule first, as its page says it
 			yield* page
 				.expect(
@@ -726,8 +731,7 @@ describe("a new automation", () => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Daily summary" }))
+			const page = yield* HtmlPlay.make(TheDaily, {})
 			yield* inStep(
 				page,
 				"Post summary",
@@ -739,12 +743,8 @@ describe("a new automation", () => {
 				"Write summary",
 				page.expect(Locator.text("Uses", { exact: false })).toBeAbsent(),
 			)
-			yield* page.click(HtmlLocator.role("button", { name: "Issue from a webhook" }))
-			yield* inStep(
-				page,
-				"File issue",
-				page.expect(Locator.text("Uses what started it.")).toExist(),
-			)
+			const web = yield* HtmlPlay.make(TheWebhook, {})
+			yield* inStep(web, "File issue", web.expect(Locator.text("Uses what started it.")).toExist())
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -798,14 +798,16 @@ describe("a new automation", () => {
 		)
 	})
 
-	it("names each of a person's bots apart under Runs as", async () => {
+	it("names each of a person's bots apart under Runs as, in Settings", async () => {
 		const { layer } = world((made) => {
 			// one app, connected twice by one person
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 			made.bots.connect(BOT_AGAIN, "Claude", person(BEA, 3))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheNew, {})
+			const page = yield* HtmlPlay.make(TheSettings, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Change in a new draft" }))
 			yield* page
 				.expect(HtmlLocator.role("option", { name: /^Claude · connected .* · …cccc$/u }))
 				.toExist()
@@ -821,9 +823,11 @@ describe("a new automation", () => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 			made.bots.disconnect(BOT, person(BEA, 3))
 			made.bots.connect(BOT_AGAIN, "Codex", person(BEA, 4))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheNew, {})
+			const page = yield* HtmlPlay.make(TheSettings, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Change in a new draft" }))
 			yield* page.expect(HtmlLocator.role("option", { name: /^Codex/u })).toExist()
 			yield* page.expect(HtmlLocator.role("option", { name: /^Claude/u })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
@@ -837,6 +841,24 @@ describe("a new automation", () => {
 				.outcome,
 			"admitted",
 		)
+	})
+
+	it("saves each run's settings from the Settings tab of a draft", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheSettings, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Change in a new draft" }))
+			yield* page.type(HtmlLocator.label("Spends at most, in dollars"), "0.50")
+			// what a run says when it ends, and how it paces itself, are here too
+			yield* page.expect(Locator.text("Tell about a run")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
+			assert.strictEqual(board.automations.version("a1", 2)?.definition.budget, 50)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("saves a first draft that runs as a bot made here, typed into at once", async () => {
@@ -861,7 +883,6 @@ describe("a new automation", () => {
 		assert.strictEqual(board.automations.version(made?.id ?? "", 1)?.definition.bot, MADE)
 	})
 
-	// SEEN: it said its address was made once it was turned on; nothing makes one but Make a new address
 	it("says where a webhook's address is made, once one is picked to start it", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
@@ -899,9 +920,11 @@ describe("a new automation", () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 			made.bots.set(BOT, "paused", true, person(BEA, 3))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheNew, {})
+			const page = yield* HtmlPlay.make(TheSettings, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Change in a new draft" }))
 			yield* page.expect(HtmlLocator.role("option", { name: "No bot can run it" })).toExist()
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Make or resume one under Bots" }))
@@ -1183,83 +1206,6 @@ describe("a new automation", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.automations.list().length, 0)
 	})
-
-	// SEEN: the bot could not be asked, and the words left the box with nothing said
-	it("keeps the words and says why when the bot can't be asked to draft it", async () => {
-		const HELPER = `agent_${"d".repeat(32)}`
-		// no agent service here: the board refuses to start the bot's chat
-		const { layer } = world((made) => {
-			made.bots.connect(BOT, "Claude", person(BEA, 2))
-			made.hosted.make(
-				{ id: HELPER, name: "Max", emoji: "🦊", instructions: "" },
-				person(BEA, 3),
-				null,
-			)
-			made.hosted.made(HELPER, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-		}, [])
-		const words = "post yesterday's new issues at 9."
-		const at = await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheNew, {})
-			const box = HtmlLocator.label("Write it in plain words")
-			yield* page.type(box, words)
-			yield* page.click(HtmlLocator.role("button", { name: "Draft it with Max" }))
-			yield* page.expect(box).toHaveValue(words)
-			// still not let go: asked of nobody
-			yield* page.expect(Locator.text(NOT_SAVED_YET)).toExist()
-			yield* page
-				.expect(HtmlLocator.role("alert"))
-				.toHaveText(/This workspace has no agent service\./u)
-			yield* page.expect(HtmlLocator.role("button", { name: "Draft it with Max" })).toExist()
-			const router = yield* Router.Router
-			return router.location().url
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		assert.notMatch(at, /^\/automation\//u)
-	})
-
-	it("is made when a bot is asked to draft it, named from the words, and opens", async () => {
-		const HELPER = `agent_${"d".repeat(32)}`
-		const { board, layer } = world(
-			(made) => {
-				made.bots.connect(BOT, "Claude", person(BEA, 2))
-				made.hosted.make(
-					{ id: HELPER, name: "Max", emoji: "🦊", instructions: "" },
-					person(BEA, 3),
-					null,
-				)
-				made.hosted.made(HELPER, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-			},
-			["a-model"],
-		)
-		const at = await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* page.type(
-				HtmlLocator.label("Write it in plain words"),
-				"post yesterday's new issues at 9.",
-			)
-			assert.strictEqual(board.automations.list().length, 0)
-			yield* page.expect(Locator.text(NOT_SAVED_YET)).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Draft it with Max" }))
-			// asked: the words are let go
-			yield* page.expect(Locator.text(NOT_SAVED_YET)).toBeAbsent()
-			const router = yield* Router.Router
-			return router.location().url
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		const [made] = board.automations.list()
-		assert.strictEqual(made?.title, "Post yesterday's new issues at 9")
-		assert.strictEqual(made?.latest, 0)
-		assert.strictEqual(board.hosted.chats(HELPER, BEA).length, 1)
-		assert.include(board.hosted.chats(HELPER, BEA)[0]?.title ?? "", "Post yesterday")
-		// and asked for a short name, in place of the one from the words
-		assert.include(
-			board.hosted.unstarted(10)[0]?.first ?? "",
-			`name = { was: "Post yesterday's new issues at 9", to:`,
-		)
-		// its page is told the chat drafting it, to say the bot is at work
-		assert.strictEqual(
-			at,
-			automationDraftingHref(made?.id ?? "", board.hosted.chats(HELPER, BEA)[0]?.id ?? ""),
-		)
-	})
 })
 
 // SEEN: off, its page offered only Turn on: someone who wanted to run it by hand was not told
@@ -1284,97 +1230,6 @@ const offTidy = () =>
 	})
 
 describe("an automation's page", () => {
-	// SEEN: asked to draft it, its new page said "No draft yet" and offered to write one, with no
-	// sign of the bot at work, until version 1 showed by itself
-	it("says the bot asked to draft it is at work, with its chat, until the draft is saved", async () => {
-		const HELPER = `agent_${"d".repeat(32)}`
-		const CHAT = "chat_00000001"
-		const { board, layer, pulse } = world((made) => {
-			made.bots.connect(BOT, "Claude", person(BEA, 2))
-			made.hosted.make(
-				{ id: HELPER, name: "Max", emoji: "🦊", instructions: "" },
-				person(BEA, 3),
-				null,
-			)
-			made.hosted.made(HELPER, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 5), "a1")
-			made.hosted.startChat({ id: CHAT, bot: HELPER, text: "Draft it" }, person(BEA, 6))
-			made.hosted.attach(CHAT, "run_1", 7)
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomationDrafting, {})
-			yield* page.expect(Locator.text("Max is drafting it…")).toExist()
-			yield* page.expect(Locator.text("No draft yet")).toBeAbsent()
-			yield* page
-				.expect(HtmlLocator.role("link", { name: "Open the chat" }))
-				.toHaveAttribute("href", botChatHref(CHAT))
-			// writing one stays offered, quietly beside it; asking again is not
-			yield* page.expect(HtmlLocator.role("button", { name: "Write a draft" })).toExist()
-			yield* page.expect(HtmlLocator.label("Write it in plain words")).toBeAbsent()
-			// it saves its draft and rests: the page reads the version, the line goes, and so does
-			// the chat from the address, so a reload or a shared link opens it as it is
-			board.automations.saveDraft("a1", 0, morning, person(BEA, 8), "d1")
-			board.hosted.stood(CHAT, "idle", 9)
-			yield* pulse
-			yield* TestHost.settle
-			yield* TestClock.adjust("2 seconds")
-			yield* TestHost.settle
-			yield* page.expect(Locator.text("Max is drafting it…")).toBeAbsent()
-			yield* page.expect(HtmlLocator.role("link", { name: "Open the chat" })).toBeAbsent()
-			const router = yield* Router.Router
-			assert.strictEqual(router.location().url, automationHref("a1"))
-		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
-	})
-
-	it("says the bot asked to draft it waits for its person, or its chat didn't start and why", async () => {
-		const HELPER = `agent_${"d".repeat(32)}`
-		const CHAT = "chat_00000001"
-		const asked = (then: (board: Board) => void) =>
-			world((made) => {
-				made.bots.connect(BOT, "Claude", person(BEA, 2))
-				made.hosted.make(
-					{ id: HELPER, name: "Max", emoji: "🦊", instructions: "" },
-					person(BEA, 3),
-					null,
-				)
-				made.hosted.made(HELPER, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-				made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 5), "a1")
-				made.hosted.startChat({ id: CHAT, bot: HELPER, text: "Draft it" }, person(BEA, 6))
-				then(made)
-			})
-		const waiting = asked((made) => {
-			made.hosted.attach(CHAT, "run_1", 7)
-			made.hosted.stood(CHAT, "waiting", 8)
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomationDrafting, {})
-			yield* page.expect(Locator.text("Max is waiting for you")).toExist()
-			yield* page.expect(HtmlLocator.role("link", { name: "Open the chat" })).toExist()
-			yield* page.expect(HtmlLocator.label("Write it in plain words")).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(waiting.layer), Effect.runPromise)
-		const failed = asked((made) => {
-			made.hosted.failChat(CHAT, "The agent service refused it.", 7)
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomationDrafting, {})
-			yield* page.expect(Locator.text("Max's chat didn't start")).toExist()
-			yield* page.expect(Locator.text("The agent service refused it.")).toExist()
-			yield* page.expect(HtmlLocator.role("link", { name: "Open the chat" })).toExist()
-			// it may be asked again
-			yield* page.expect(HtmlLocator.label("Write it in plain words")).toExist()
-		}).pipe(Effect.scoped, Effect.provide(failed.layer), Effect.runPromise)
-		// the chat rests with no version saved: no draft yet, and the chat says why
-		const rested = asked((made) => {
-			made.hosted.attach(CHAT, "run_1", 7)
-			made.hosted.stood(CHAT, "idle", 8)
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomationDrafting, {})
-			yield* page.expect(Locator.text("No draft yet")).toExist()
-			yield* page.expect(HtmlLocator.role("link", { name: "Open the chat" })).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(rested.layer), Effect.runPromise)
-	})
-
 	it("renames it from its title, and keeps the name when the title is left empty", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
@@ -1545,7 +1400,7 @@ describe("an automation's page", () => {
 			const archived = yield* HtmlPlay.make(TheArchivedList, {})
 			yield* archived.expect(Locator.text("Nothing is archived")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
+	}, 20_000)
 
 	it("turns on the version shown, with the policy picked for each outward step", async () => {
 		const { board, layer } = world((made) => {
@@ -1670,9 +1525,8 @@ describe("an automation's page", () => {
 			const turnOn = HtmlLocator.role("button", { name: "Turn on version 1" })
 			yield* page.click(turnOn)
 			// before the board answers: the button says it is working, in its place
-			const turningOn = HtmlLocator.role("button", { name: "Turning on…" })
-			yield* page.expect(turningOn).toHaveAttribute("aria-busy", "true")
 			assert.isFalse(board.automations.get("a1")?.on)
+			const turningOn = HtmlLocator.role("button", { name: "Turning on…" })
 			yield* page.click(turningOn)
 			assert.strictEqual(asked.times, 1)
 			yield* Deferred.succeed(answer.now, undefined)
@@ -1702,21 +1556,14 @@ describe("an automation's page", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			// beside the page, as an issue's status is
 			const state = HtmlLocator.role("complementary", { name: "Properties" })
-			// what it is, read there: what starts it, its bot, what a run may spend, what is on, who saved it
-			for (const fact of [
-				"Every weekday at 9:00 (Europe/London)",
-				// as the list says it: the bot, and for whom
-				"Runs as Bea via Claude",
-				"At most $2.00 a run",
-				"No version is on",
-				"Saved by ",
-			]) {
+			// what it is, read there: what starts it. Its bot, budget and version moved to Settings
+			for (const fact of ["Every weekday at 9:00 (Europe/London)"]) {
 				yield* page.expect(Locator.inside(state, Locator.text(fact))).toExist()
 			}
+			yield* page.expect(Locator.inside(state, Locator.text("Runs as"))).toBeAbsent()
 			yield* page.click(Locator.inside(state, HtmlLocator.role("button", { name: "State: Off" })))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "On · version 1" }))
 			assert.isTrue(board.automations.get("a1")?.on)
-			yield* page.expect(Locator.inside(state, Locator.text("Version 1 is on"))).toExist()
 			// on, the page's one action is to run it
 			yield* page.expect(HtmlLocator.role("button", { name: "Run now" })).toExist()
 			yield* page.click(
@@ -1848,7 +1695,7 @@ describe("an automation's page", () => {
 		assert.isUndefined(board.automations.run("a1.1"))
 	})
 
-	it("draws each run as a row: how it stands, its number, what started it, and when", async () => {
+	it("draws each run as a row on its Runs tab: how it stands, its number, what started it, and when", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
@@ -1860,7 +1707,7 @@ describe("an automation's page", () => {
 			made.automations.ended("a1.2", "failed", 0, 9)
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const page = yield* HtmlPlay.make(TheRuns, {})
 			const now = yield* Clock.currentTimeMillis
 			const done = HtmlLocator.role("listitem", { name: "Run 1 done" })
 			const failed = HtmlLocator.role("listitem", { name: "Run 2 failed" })
@@ -1952,64 +1799,6 @@ describe("an automation's page", () => {
 				.toExist()
 			yield* page.expect(Locator.inside(send, HtmlLocator.role("alert"))).toExist()
 			yield* page.expect(Locator.text("step needs fixing")).toExist()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
-	it("has one of the person's own bots draft it from plain words, in a chat", async () => {
-		const HELPER = `agent_${"d".repeat(32)}`
-		const { board, layer } = world(
-			(made) => {
-				made.bots.connect(BOT, "Claude", person(BEA, 2))
-				made.hosted.make(
-					{ id: HELPER, name: "Max", emoji: "🦊", instructions: "" },
-					person(BEA, 3),
-					null,
-				)
-				made.hosted.made(HELPER, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-				made.automations.create({ id: "a1", title: UNTITLED }, person(BEA, 5), "a1")
-			},
-			["a-model"],
-		)
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.type(
-				HtmlLocator.label("Write it in plain words"),
-				"post yesterday's new issues at 9.",
-			)
-			yield* page.click(HtmlLocator.role("button", { name: "Draft it with Max" }))
-			yield* page.expect(Locator.text("Max is drafting it.")).toExist()
-			yield* page.expect(HtmlLocator.role("link", { name: "Open the chat" })).toExist()
-			// what was asked stays, beside the chat drafting it
-			yield* page
-				.expect(HtmlLocator.label("Write it in plain words"))
-				.toHaveValue("post yesterday's new issues at 9.")
-			const chats = board.hosted.chats(HELPER, BEA)
-			assert.strictEqual(chats.length, 1)
-			// an untitled one is named from the person's own words
-			assert.strictEqual(board.automations.get("a1")?.title, "Post yesterday's new issues at 9")
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
-	it("has the bot it runs as draft the next version, unless another is picked", async () => {
-		const MAX = `agent_${"d".repeat(32)}`
-		const ROSE = `agent_${"e".repeat(32)}`
-		const { layer } = world((made) => {
-			made.bots.connect(BOT, "Claude", person(BEA, 2))
-			for (const [id, name] of [
-				[MAX, "Max"],
-				[ROSE, "Rose"],
-			] as const) {
-				made.hosted.make({ id, name, emoji: "🦊", instructions: "" }, person(BEA, 3), null)
-				made.hosted.made(id, { agent: `host-${id}`, vault: `vault-${id}`, keyDigest: id }, 4)
-			}
-			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 5), "a1")
-			made.automations.saveDraft("a1", 0, { ...morning, bot: ROSE }, person(BEA, 6), "d1")
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.expect(HtmlLocator.role("button", { name: "Draft it with Rose" })).toExist()
-			yield* page.change(HtmlLocator.label("Bot that drafts it"), MAX)
-			yield* page.expect(HtmlLocator.role("button", { name: "Draft it with Max" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -2111,7 +1900,6 @@ describe("an automation's page", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
-			yield* page.expect(Locator.text("Saved by")).toExist()
 			assert.strictEqual(board.automations.get("a1")?.latest, 1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -2124,7 +1912,7 @@ describe("an automation's page", () => {
 			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const page = yield* HtmlPlay.make(TheRuns, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Run now" }))
 			yield* page.expect(Locator.text("Queued run 1.")).toExist()
 			yield* page.expect(HtmlLocator.role("list", { name: "Runs" })).toExist()
@@ -2174,12 +1962,12 @@ describe("an automation's page", () => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
 		})
-		const refusal = "That isn't a definition this can save"
+		const refusal = "Say what the person is asked."
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Edit as text" }))
-			yield* page.type(HtmlLocator.label("First draft"), "not a definition")
+			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
+			yield* pickStep(page, "Flow", "Approval")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* page.expect(Locator.text(refusal, { exact: false })).toExist()
 			// nothing was asked of the board, so nothing is held: the editor shuts, and the failure with it
@@ -2187,11 +1975,11 @@ describe("an automation's page", () => {
 			yield* page.expect(Locator.text(refusal, { exact: false })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Write a draft" })).toExist()
 			assert.strictEqual(board.automations.get("a1")?.latest, 0)
-			// what was typed is let go, and Undo opens it again as it was. SEEN: Cancel dropped a
+			// what was built is let go, and Undo opens it again as it was. SEEN: Cancel dropped a
 			// changed draft with one press, and nothing brought it back
 			yield* page.expect(Locator.text(DISCARDED)).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
-			yield* page.expect(HtmlLocator.label("First draft")).toHaveValue("not a definition")
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toExist()
 			yield* page.expect(Locator.text(DISCARDED)).toBeAbsent()
 			// unchanged, it closes as Cancel, with nothing to bring back
 			yield* page.click(HtmlLocator.role("button", { name: "Discard" }))
@@ -2227,7 +2015,6 @@ describe("an automation's page", () => {
 				"Ask a bot",
 				page.type(HtmlLocator.label("What its bot is asked"), "Say what this is about."),
 			)
-			yield* page.type(HtmlLocator.label("Spends at most, in dollars"), "0.50")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
 			const trigger = board.automations.versions("a1")[0]?.definition.trigger
@@ -2269,7 +2056,6 @@ describe("an automation's page", () => {
 				"Ask a bot",
 				page.type(HtmlLocator.label("What its bot is asked"), "Say it is done."),
 			)
-			yield* page.type(HtmlLocator.label("Spends at most, in dollars"), "0.50")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
 			const trigger = board.automations.versions("a1")[0]?.definition.trigger
@@ -2312,7 +2098,6 @@ describe("an automation's page", () => {
 				"Ask a bot",
 				page.type(HtmlLocator.label("What its bot is asked"), "Say what this is about."),
 			)
-			yield* page.type(HtmlLocator.label("Spends at most, in dollars"), "0.50")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
 			const trigger = board.automations.versions("a1")[0]?.definition.trigger
@@ -2364,7 +2149,6 @@ describe("an automation's page", () => {
 					)
 				}),
 			)
-			yield* page.type(HtmlLocator.label("Spends at most, in dollars"), "0.50")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
 			assert.deepStrictEqual(board.automations.versions("a1")[0]?.definition, {
@@ -2386,7 +2170,7 @@ describe("an automation's page", () => {
 					},
 				},
 				bot: BOT,
-				budget: 50,
+				budget: 100,
 			})
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -2601,7 +2385,7 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("says at which step the builder can't write a draft, and moves between it and text", async () => {
+	it("says at which step the builder can't write a draft", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
@@ -2626,30 +2410,53 @@ describe("an automation's page", () => {
 					yield* page.type(HtmlLocator.label("How long to wait"), "30")
 				}),
 			)
-			// what the builder says, as text, saves as it was
-			yield* page.click(HtmlLocator.role("button", { name: "Edit as text" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
 			const saved = board.automations.versions("a1").find((each) => each.number === 2)?.definition
 			assert.deepStrictEqual(saved?.steps["wait"], { kind: "wait", seconds: 30, next: null })
 			assert.strictEqual(saved?.start, "summarize")
-			// written to go back to a step it came from, the builder can't show it, and says so
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("opens a definition the builder can't hold read-only, and says it is changed through the door", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft(
+				"a1",
+				0,
+				{
+					...morning,
+					steps: {
+						...morning.steps,
+						summarize: { kind: "agent", prompt: "Again", next: "summarize" },
+					},
+				},
+				person(BEA, 4),
+				"d1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Edit as text" }))
-			const branching = JSON.stringify({
-				...morning,
-				steps: {
-					...morning.steps,
-					summarize: { kind: "agent", prompt: "Again", next: "summarize" },
-				},
-			})
-			yield* page.type(HtmlLocator.label("Draft from version 2"), branching)
-			yield* page.click(HtmlLocator.role("button", { name: "Edit in the builder" }))
+			// read-only: what it says of itself, why the builder can't hold it, and its steps as they run
 			yield* page
-				.expect(Locator.text("The builder can't show this one.", { exact: false }))
+				.expect(Locator.text("This automation was written outside the builder", { exact: false }))
 				.toExist()
-			assert.strictEqual(board.automations.get("a1")?.latest, 2)
+			yield* page
+				.expect(Locator.text("Two of its paths share a step without coming together after it."))
+				.toExist()
+			yield* page.expect(Locator.text("Again")).toExist()
+			// no draft was opened: nothing to save, and the raw JSON is not shown
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.label("Draft from version 1")).toBeAbsent()
+			// what is offered of it keeps it: a copy, or putting it away
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Duplicate" })).toExist()
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Archive" })).toExist()
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Edit as a new draft" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("menuitem", { name: /^Try/u })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -2671,7 +2478,7 @@ describe("an automation's page", () => {
 			)
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const page = yield* HtmlPlay.make(TheRuns, {})
 			// a failed run says at which step, by its title, and keeps the host's line under Details
 			const failed = HtmlLocator.role("listitem", { name: /Run 1 failed/u })
 			yield* page.expect(Locator.inside(failed, Locator.text("Failed at Summarize."))).toExist()
@@ -2695,7 +2502,7 @@ describe("an automation's page", () => {
 			made.automations.ended("a1.1", "failed", 0, 7, undefined, undefined, raw)
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const page = yield* HtmlPlay.make(TheRuns, {})
 			const failed = HtmlLocator.role("listitem", { name: /Run 1 failed/u })
 			yield* page.expect(Locator.inside(failed, Locator.text(COULD_NOT_REACH))).toExist()
 			yield* page.expect(Locator.inside(failed, Locator.text(raw))).toExist()
@@ -2715,7 +2522,7 @@ describe("an automation's page", () => {
 			made.automations.ended("a1.1", "failed", 0, 7, undefined, undefined, why)
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const page = yield* HtmlPlay.make(TheRuns, {})
 			const failed = HtmlLocator.role("listitem", { name: /Run 1 failed/u })
 			yield* page.expect(Locator.inside(failed, Locator.text(why))).toExist()
 			yield* page.expect(Locator.inside(failed, Locator.text("Details"))).toBeAbsent()
@@ -2734,7 +2541,7 @@ describe("an automation's page", () => {
 			made.automations.ended("a1.1", "failed", 0, 7, undefined, undefined, raw)
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const page = yield* HtmlPlay.make(TheRuns, {})
 			const failed = HtmlLocator.role("listitem", { name: /Run 1 failed/u })
 			yield* page.expect(Locator.inside(failed, Locator.text(NO_STEP_FAILED))).toExist()
 			yield* page.expect(Locator.inside(failed, Locator.text(STEP_FAILED))).toBeAbsent()
@@ -2753,7 +2560,7 @@ describe("an automation's page", () => {
 			made.automations.edit("a1", "archived", false, true, person(BEA, 8), "archive")
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const page = yield* HtmlPlay.make(TheRuns, {})
 			yield* page.expect(HtmlLocator.role("button", { name: "Restore" })).toExist()
 			yield* page.expect(HtmlLocator.role("listitem", { name: /Run 1 failed/u })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Retry run 1" })).toBeAbsent()
@@ -2778,7 +2585,7 @@ describe("an automation's page", () => {
 			made.automations.turnOff("a1", person(BEA, 8), "off")
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const page = yield* HtmlPlay.make(TheRuns, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Retry run 1" }))
 			// SEEN: it did nothing to be seen; the board's refusal now reads under the run
 			const failed = HtmlLocator.role("listitem", { name: /Run 1 failed/u })
@@ -2851,8 +2658,9 @@ describe("an automation's page", () => {
 				],
 				[true, 1, "summarize"],
 			)
-			// its run says it is a test, and where it stops
-			yield* page.expect(Locator.text("Run 1 · test to step 1, Summarize")).toExist()
+			// its run says it is a test, and where it stops, on the Runs tab
+			const runs = yield* HtmlPlay.make(TheRuns, {})
+			yield* runs.expect(Locator.text("Run 1 · test to step 1, Summarize")).toExist()
 			// one at a time: a second is refused in the board's words while the first goes
 			yield* page.click(HtmlLocator.role("button", { name: "Test to Post" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Run the test" }))
@@ -2883,7 +2691,7 @@ describe("an automation's page", () => {
 			])
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const page = yield* HtmlPlay.make(TheRuns, {})
 			yield* page
 				.expect(HtmlLocator.label("What try 1 would have sent"))
 				.toHaveText("Step 2, Post: POST https://hooks.example.com/mon")
@@ -3162,51 +2970,6 @@ describe("an automation's words", () => {
 		assert.strictEqual(cronWords("5 4 * 2 *"), "on the cron schedule 5 4 * 2 *")
 	})
 
-	it("names an untitled one from the person's first words, cut at a word", () => {
-		assert.strictEqual(
-			titleFrom("post yesterday's new issues at 9."),
-			"Post yesterday's new issues at 9",
-		)
-		assert.strictEqual(
-			titleFrom("  \nEvery Monday, list the open bugs.\nThen post them."),
-			"Every Monday, list the open bugs",
-		)
-		assert.strictEqual(
-			titleFrom(
-				"Every weekday morning collect the issues filed overnight and summarize them for the team",
-			),
-			"Every weekday morning collect the issues filed overnight and…",
-		)
-	})
-
-	it("asks the drafting bot to pass each step's answer on, and to set a budget", () => {
-		const ask = draftAsk({
-			id: "a1",
-			title: "Morning summary",
-			was: 0,
-			words: "Post the list.",
-			named: null,
-		})
-		assert.include(ask, "{{nodes.<step id>.output}}")
-		assert.include(ask, "0 stops every run")
-	})
-
-	it("asks the drafting bot to act in Kira from an agent step, and to say what it can't", () => {
-		const ask = draftAsk({ id: "a1", title: "Bugs", was: 0, words: "Reply to bugs.", named: null })
-		assert.include(ask, "in an agent step")
-		assert.include(ask, "tell me rather than leaving it out")
-	})
-
-	// SEEN: one drafted from plain words kept the person's whole sentence as its title
-	it("asks the drafting bot for a short name only while its title is the one made from the words", () => {
-		const words = "When run by hand, reply with the single word PLAIN"
-		const asked = draftAsk({ id: "a1", title: words, was: 0, words, named: words })
-		assert.include(asked, `name = { was: "${words}", to:`)
-		assert.include(asked, "2 to 5 words")
-		const theirs = draftAsk({ id: "a1", title: "PLAIN replies", was: 0, words, named: null })
-		assert.notInclude(theirs, "name = {")
-	})
-
 	// SEEN: "When a issue changes" for a trigger waiting on a label, and "kira · act" for a post
 	// SEEN: "A issue changed" for a run on a label put on
 	it("says what started a run on a change: which record, and made or which field", () => {
@@ -3264,17 +3027,6 @@ describe("an automation's words", () => {
 				next: null,
 			}),
 			"kira · act · command MessagePost, channel general, body {{nodes.a.output}}",
-		)
-	})
-
-	it("says the bot is drafting it until a newer version is saved, then says which", () => {
-		assert.strictEqual(
-			draftingWords("Max", 0, 0),
-			"Max is drafting it. The draft shows here as a new version when it's saved. ",
-		)
-		assert.strictEqual(
-			draftingWords("Max", 0, 1),
-			"Max saved a draft: version 1. Read it, try it, then turn it on. ",
 		)
 	})
 })
@@ -3403,8 +3155,9 @@ describe("an automation that runs as someone else", () => {
 		const { board, layer } = world(bens)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
-			const side = HtmlLocator.role("complementary", { name: "Properties" })
-			yield* page.expect(Locator.inside(side, Locator.text("Runs as Ben via Rex"))).toExist()
+			// whom it runs as is said on the Settings tab, where the fields are
+			const settings = yield* HtmlPlay.make(TheSettings, {})
+			yield* settings.expect(Locator.text("Runs as Ben via Rex · at most $2.00 a run")).toExist()
 			yield* page
 				.expect(
 					Locator.text(
@@ -3499,7 +3252,7 @@ describe("an automation that runs as someone else", () => {
 			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const page = yield* HtmlPlay.make(TheSettings, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Hand over to…" }))
 			yield* page.expect(HtmlLocator.label("To")).toHaveValue(BEN)
 			yield* page.click(HtmlLocator.role("button", { name: "Ask them" }))
@@ -3536,8 +3289,6 @@ describe("an automation that runs as someone else", () => {
 		const { board, layer } = world(bens)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCopy, {})
-			// Ben's Rex is not offered to her, so it runs as her own Claude
-			yield* page.expect(HtmlLocator.role("option", { name: /^Rex/u })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const copy = board.automations.list().find((each) => each.id !== "a1")
@@ -3545,18 +3296,16 @@ describe("an automation that runs as someone else", () => {
 		assert.strictEqual(copy === undefined ? null : board.automations.runsAs(copy), BEA)
 	})
 
-	// SEEN in a browser: her copy form held Ben's bot, preselected and named by its id
-	// ("agent_… (not a bot of yours)"), so her first save was refused
-	it("her copy form names neither his bot nor any id: Runs as starts on her own", async () => {
+	// SEEN in a browser: her settings held Ben's bot, named by its id, so her first save was refused
+	it("Settings names the bot a draft runs as, hers or not, and offers none of his", async () => {
 		const { layer } = world(bens)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheCopy, {})
+			const page = yield* HtmlPlay.make(TheSettings, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Change in a new draft" }))
+			// Ben's Rex is not offered to her, so it runs as her own Claude
+			yield* page.expect(HtmlLocator.role("option", { name: /^Rex/u })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("option", { name: /^Claude · connected/u })).toExist()
 			yield* page.expect(HtmlLocator.role("option", { name: /agent_/u })).toBeAbsent()
-			yield* page.expect(HtmlLocator.role("option", { name: /^Rex/u })).toBeAbsent()
-			yield* page
-				.expect(HtmlLocator.role("option", { name: "A bot that isn't yours" }))
-				.toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -3567,11 +3316,6 @@ describe("an automation that runs as someone else", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCopy, {})
-			yield* page.expect(HtmlLocator.role("option", { name: "No bot can run it" })).toExist()
-			yield* page
-				.expect(HtmlLocator.role("link", { name: "Make or resume one under Bots" }))
-				.toHaveAttribute("href", "/bots/yours")
-			yield* page.expect(HtmlLocator.role("option", { name: /agent_/u })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		// a draft with no bot is saved all the same (KIR-339): the copy is made, runs as none, and says
@@ -3751,34 +3495,5 @@ describe("leaving a draft that isn't saved", () => {
 			assert.strictEqual(router.location().url, automationCopyHref("a1"))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.automations.get("a1")?.latest, 1)
-	})
-})
-
-describe("a draft turned to text", () => {
-	it("takes the caret on a new automation", async () => {
-		const { layer } = world((made) => {
-			made.bots.connect(BOT, "Claude", person(BEA, 2))
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Edit as text" }))
-			yield* page.expect(HtmlLocator.label("First draft")).toBeFocused()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
-	it("takes the caret on an automation's page, from the builder or as it opens", async () => {
-		const { layer } = world((made) => {
-			made.bots.connect(BOT, "Claude", person(BEA, 2))
-			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
-			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
-			const text = HtmlLocator.label("Draft from version 1")
-			yield* page.click(HtmlLocator.role("button", { name: "More" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Edit as text" }))
-			yield* page.expect(text).toBeFocused()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

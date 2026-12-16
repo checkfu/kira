@@ -5,10 +5,10 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { assert, describe, it } from "vitest"
 import { definitionOf, formOf } from "../src/AutomationForm.ts"
-import { AutomationNewPage } from "../src/AutomationNewPage.ts"
 import { AutomationsPage } from "../src/AutomationsPage.ts"
 import { blanksLeft, recipeDefinition, recipeOf, RECIPES } from "../src/AutomationRecipes.ts"
 import type { Filled } from "../src/AutomationRecipes.ts"
+import { AutomationNewPage } from "../src/AutomationNewPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { automationFromHref } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -67,8 +67,9 @@ const TheNewFrom = Html.component({
 		}),
 })
 
-const TheNew = Html.component({
-	name: "TheNew",
+/** The new page opened for the label-assigns recipe, as the empty list's gallery opens it. */
+const TheLabelled = Html.component({
+	name: "TheLabelled",
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -80,7 +81,7 @@ const TheNew = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => AutomationNewPage(h, { key: "page", props: {} }),
+					view: () => AutomationNewPage(h, { key: "page", props: { from: "label-assigns" } }),
 				}),
 		}),
 })
@@ -124,9 +125,8 @@ describe("the recipes a new automation can start from", () => {
 	it("asks for a recipe's blanks, then saves it with what was picked", async () => {
 		const { board, layer } = ready()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheNew, {})
+			const page = yield* HtmlPlay.make(TheLabelled, {})
 			const use = HtmlLocator.role("button", { name: "Use this" })
-			yield* page.click(HtmlLocator.role("button", { name: "Assign an issue by its label" }))
 			yield* page.change(HtmlLocator.label("Label it is filed with"), "lbl_bug")
 			yield* page.change(HtmlLocator.label("Who gets it"), BEA)
 			// one blank is still empty

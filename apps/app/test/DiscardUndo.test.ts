@@ -6,12 +6,11 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { AutomationPage } from "../src/AutomationPage.ts"
 import { BotHome } from "../src/bots/Bot.ts"
 import { Yours } from "../src/bots/Yours.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
-import { DISCARDED, NOT_SAVED_YET } from "../src/UnsavedText.ts"
+import { DISCARDED } from "../src/UnsavedText.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -22,25 +21,6 @@ import { BEA, StageMessage, world } from "./world.ts"
 // where it was, and Undo brings the words back.
 
 const MAX = `agent_${"d".repeat(32)}`
-const CLAUDE = `agent_${"c".repeat(32)}`
-
-const TheAutomation = Html.component({
-	name: "TheAutomation",
-	model: Schema.Struct({}),
-	message: StageMessage,
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		LocaleProvider(h, {
-			props: { locale: "en", labels: KIRA_WORDS },
-			view: () =>
-				NowProvider(h, {
-					key: "now",
-					view: () => AutomationPage(h, { key: "page", props: { id: "a1" } }),
-				}),
-		}),
-})
 
 const TheBot = Html.component({
 	name: "TheBot",
@@ -149,38 +129,6 @@ describe("a form's submit, as its words are typed, discarded and brought back", 
 				assert.strictEqual(place(), was, `${submit}, words typed`)
 			}
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
-	})
-
-	it("stays where it was in the plain-words box, and Undo brings discarded words back", async () => {
-		const { layer } = world((made) => {
-			made.bots.connect(CLAUDE, "Claude", person(BEA, 2))
-			made.hosted.make(
-				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
-				person(BEA, 3),
-				null,
-			)
-			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 5), "a1")
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
-			const box = HtmlLocator.label("Write it in plain words")
-			const submit = "Draft it with Max"
-			yield* page.expect(button(submit)).toExist()
-			const place = () => placeOf(page.root.get(rowOf(submit)), submit)
-			const was = place()
-			yield* page.type(box, "post yesterday's new issues at 9.")
-			yield* page.expect(Locator.text(NOT_SAVED_YET)).toExist()
-			assert.strictEqual(place(), was)
-			yield* page.click(button("Discard"))
-			yield* page.expect(box).toHaveValue("")
-			yield* page.expect(Locator.text(DISCARDED)).toExist()
-			assert.strictEqual(place(), was)
-			yield* page.click(button("Undo"))
-			yield* page.expect(box).toHaveValue("post yesterday's new issues at 9.")
-			yield* page.expect(Locator.text(DISCARDED)).toBeAbsent()
-			assert.strictEqual(place(), was)
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
 
