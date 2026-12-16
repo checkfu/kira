@@ -64,4 +64,44 @@ describe("the stand-in agent service", () => {
 			)
 		}
 	})
+
+	it("makes, changes, runs and archives an automation, each reply one the contract reads", async () => {
+		const server = await startStandin(0)
+		const address = server.address()
+		const port = typeof address === "object" && address !== null ? address.port : 0
+		const call = async (method: string, path: string, body: unknown = {}) => {
+			const answered = await fetch(`http://localhost:${port}${path}`, {
+				method,
+				headers: { "content-type": "application/json" },
+				body: method === "GET" ? null : JSON.stringify(body),
+			})
+			const read: unknown = await answered.json()
+			const id =
+				typeof read === "object" && read !== null && "id" in read && typeof read.id === "string"
+					? read.id
+					: undefined
+			return { status: answered.status, json: { id } }
+		}
+		try {
+			const made = await call("POST", "/v1/automations", {
+				name: "Morning",
+				metadata: { kira_automation: "a1" },
+			})
+			assert.strictEqual(made.status, 200)
+			const id = made.json.id ?? ""
+			assert.strictEqual(
+				(await call("POST", `/v1/automations/${id}`, { name: "Mornings" })).status,
+				200,
+			)
+			const run = await call("POST", `/v1/automations/${id}/run_with_input`, { input: {} })
+			assert.strictEqual(run.status, 200)
+			const seen = await call("GET", `/v1/automation_runs/${run.json.id ?? ""}`)
+			assert.strictEqual(seen.status, 200)
+			assert.strictEqual((await call("POST", `/v1/automations/${id}/archive`)).status, 200)
+			assert.strictEqual((await call("GET", "/v1/automations/nothing")).status, 404)
+		} finally {
+			server.close()
+		}
+		assert.deepStrictEqual(drifted, [])
+	})
 })

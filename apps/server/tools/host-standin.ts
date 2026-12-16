@@ -74,6 +74,11 @@ const WORKSPACE = new Map<string, string>([
 	["/workspace/src/a.ts", "export const launch = 1\n"],
 ])
 
+const automations = new Map<
+	string,
+	{ id: string; revision: number; body: { readonly [key: string]: Json }; archived: boolean }
+>()
+const runs = new Map<string, { id: string; automation: string; at: string }>()
 const agents = new Map<string, Agent>()
 const sessions = new Map<string, Session>()
 const environments = new Map<string, { id: string; name: string; config: Json }>()
@@ -475,6 +480,77 @@ const route = async (
 		}
 		return ok(agentJson(held))
 	}
+	if (path === "/v1/automations/test_tools" && method === "POST") {
+		return ok({ checked: 0, problems: [] })
+	}
+	if (path === "/v1/automations" && method === "POST") {
+		const made = { id: idOf("auto"), revision: 1, body, archived: false }
+		automations.set(made.id, made)
+		return ok(automationJson(made))
+	}
+	const automation = at(/^\/v1\/automations\/([^/]+)(\/archive|\/run_with_input)?$/u)
+	if (automation !== null) {
+		const held = automations.get(automation[1] ?? "")
+		if (held === undefined) {
+			return missing("The automation")
+		}
+		if (automation[2] === "/archive") {
+			held.archived = true
+			return ok(automationJson(held))
+		}
+		if (automation[2] === "/run_with_input" && method === "POST") {
+			// a run that is over at once: its steps are not played (a step that calls Kira's door is not made here)
+			const run = { id: idOf("arun"), automation: held.id, at: now() }
+			runs.set(run.id, run)
+			// a run has a session of its own
+			const named = held.body["agent"]
+			const opened: Session = {
+				id: idOf("sess"),
+				agent:
+					typeof named === "string" ? named : String((named as { id?: string } | null)?.id ?? ""),
+				title: String(held.body["name"] ?? "Run"),
+				metadata: {},
+				events: [],
+				watchers: new Set(),
+				waiting: null,
+			}
+			sessions.set(opened.id, opened)
+			return ok({
+				type: "automation_run",
+				id: run.id,
+				automation_id: held.id,
+				run: runs.size,
+				status: "queued",
+				trigger: { type: "manual" },
+				session_id: opened.id,
+			})
+		}
+		if (method === "POST") {
+			held.revision += 1
+			held.body = { ...held.body, ...body }
+		}
+		return ok(automationJson(held))
+	}
+	const automationRun = at(/^\/v1\/automation_runs\/([^/]+)(\/.*)?$/u)
+	if (automationRun !== null) {
+		const held = runs.get(automationRun[1] ?? "")
+		if (held === undefined) {
+			return missing("The run")
+		}
+		return ok({
+			type: "automation_run",
+			id: held.id,
+			automation_id: held.automation,
+			run: 1,
+			status: "succeeded",
+			trigger: { type: "manual" },
+			agent: null,
+			session_id: null,
+			error: null,
+			created_at: held.at,
+			steps: [],
+		})
+	}
 	if (path === "/v1/sessions" && method === "POST") {
 		const named = body["agent"]
 		const agentId = typeof named === "string" ? named : String((named as { id?: string }).id)
@@ -690,6 +766,45 @@ const sessionJson = (held: Session): Json => ({
 	resources: [],
 })
 
+const automationJson = (held: {
+	id: string
+	revision: number
+	body: { readonly [key: string]: Json }
+	archived: boolean
+}): Json => ({
+	type: "automation",
+	id: held.id,
+	name: String(held.body["name"] ?? "automation"),
+	description: "",
+	environment_id: String(held.body["environment_id"] ?? "env_standin"),
+	schedule: null,
+	status: held.archived ? "archived" : "active",
+	pause_reason: null,
+	revision: held.revision,
+	last_run_at: null,
+	metadata: (held.body["metadata"] ?? {}) as Json,
+	...stamps,
+	archived_at: held.archived ? now() : null,
+	agent: (held.body["agent"] ?? null) as Json,
+	initial_events:
+		Array.isArray(held.body["initial_events"]) && held.body["initial_events"].length > 0
+			? (held.body["initial_events"] as Json)
+			: [
+					{
+						type: "user.message",
+						content: [{ type: "text", text: String(held.body["name"] ?? "Run") }],
+					},
+				],
+	resources: [],
+	vault_ids: [],
+	mcp_server_credentials: [],
+	machine_credentials: [],
+	custom_tools: "refuse",
+	approvals: "refuse",
+	run_count: 0,
+	upcoming_runs_at: [],
+})
+
 const agentOf = (id: string): Json => {
 	const held = agents.get(id)
 	return held === undefined
@@ -725,7 +840,20 @@ export const startStandin = (port: number): Promise<http.Server> =>
 					// not JSON (a file upload): nothing of it is read
 				}
 				const method = req.method ?? "GET"
-				const reply = await route(method, url, body, res)
+				let reply: Reply | "streamed"
+				try {
+					reply = await route(method, url, body, res)
+				} catch (error) {
+					process.stdout.write(`FAILED ${method} ${url.pathname}: ${String(error)}\n`)
+					res.writeHead(500, { "content-type": "application/json" })
+					res.end(
+						JSON.stringify({
+							type: "error",
+							error: { type: "api_error", message: "The stand-in failed on this call." },
+						}),
+					)
+					return
+				}
 				if (reply === "streamed") {
 					return
 				}
@@ -742,6 +870,13 @@ export const startStandin = (port: number): Promise<http.Server> =>
 				done(server)
 			})
 	})
+
+process.on("uncaughtException", (error) => {
+	process.stdout.write(`STAYING UP after an uncaught error: ${String(error)}\n`)
+})
+process.on("unhandledRejection", (error) => {
+	process.stdout.write(`STAYING UP after an unhandled rejection: ${String(error)}\n`)
+})
 
 if (import.meta.main) {
 	await startStandin(PORT)
