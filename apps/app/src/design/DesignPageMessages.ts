@@ -114,6 +114,8 @@ export const pageMessages = {
 	ClickedAddFirst: {},
 	/** a phone, which cannot draw, takes the design's link to where it can */
 	ClickedCopyLink: {},
+	/** Share's pick: a link to the file, the page shown or the layer picked */
+	ClickedShareLink: { of: Schema.Literals(["file", "page", "layer"]) },
 	/** the frame size this browser last picked, and one picked from the list of them now */
 	ReadPreset: { name: Schema.String },
 	PickedPreset: { name: Schema.String },

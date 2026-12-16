@@ -107,7 +107,7 @@ const KINDS = {
 		failed: "the designs",
 		icon: "palette",
 		href: designHref,
-		route: (id: string) => AppRoute.Design({ params: { id } }),
+		route: (id: string) => AppRoute.Design({ params: { id }, search: {} }),
 	},
 	whiteboard: {
 		heading: "Whiteboards",

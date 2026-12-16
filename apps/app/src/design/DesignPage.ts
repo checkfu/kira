@@ -112,6 +112,8 @@ import {
 import type { ExportFile } from "../kira/DesignExport.ts"
 import { CopyText, linkCopied } from "../Clipboard.ts"
 import { designHref } from "../routes.ts"
+import { LINK_OF, ShareMenu } from "./ShareMenu.ts"
+import type { LinkTo } from "./ShareMenu.ts"
 import { CopyHtml } from "./CopyHtml.ts"
 import { closeToast, showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
@@ -618,7 +620,12 @@ const penTo = (pen: Pen, at: { readonly x: number; readonly y: number }, shift: 
 const DesignPageMade = Html.component({
 	name: "DesignPage",
 	reads: { locale: localeSource },
-	props: Schema.Struct({ id: Schema.String }),
+	props: Schema.Struct({
+		id: Schema.String,
+		/** a link's page and layer: shown and picked as the file opens */
+		page: Schema.optional(Schema.NullOr(Schema.String)),
+		layer: Schema.optional(Schema.NullOr(Schema.String)),
+	}),
 	model: Schema.Struct({
 		/** the page shown; null until one is picked: the first */
 		page: Schema.NullOr(Schema.String),
@@ -1074,8 +1081,10 @@ const DesignPageMade = Html.component({
 		$.set({
 			said: { words: "", count: 0 },
 			held: "",
-			page: null,
-			selected: null,
+			page: $.props.page ?? null,
+			selected: $.props.layer ?? null,
+			// a link's layer is brought into view once it is measured
+			seeking: $.props.layer ?? null,
 			also: { with: null, layers: [] },
 			mode: Mode.Idle(),
 			picking: null,
@@ -2391,6 +2400,21 @@ const DesignPageMade = Html.component({
 						),
 					)
 		}
+		// a link to the file, the page shown or the layer picked: with no layer picked, the page's
+		const copyLinkTo = (of: LinkTo) => {
+			const page = shownPage()?.id
+			const asked = of === "layer" && selected === undefined ? "page" : of
+			return $.run(
+				CopyText.make({
+					text: designHref($.props.id, {
+						...(asked === "file" || page === undefined ? {} : { page }),
+						...(asked === "layer" && selected !== undefined ? { layer: selected.id } : {}),
+					}),
+					here: true,
+					title: linkCopied(LINK_OF[asked]),
+				}),
+			)
+		}
 		const copyCode = (as: Code) => {
 			const drawn = engineCanvas(canvas)
 			const layer = selected === undefined ? undefined : drawn.layers.get(selected.id)
@@ -3460,6 +3484,8 @@ const DesignPageMade = Html.component({
 						return copyCode("tailwind")
 					case "copyPng":
 						return copyPng()
+					case "copyLink":
+						return copyLinkTo("layer")
 					// the inspector shows, and its Export button has the keys: Enter saves
 					case "toExport":
 						return selected === undefined
@@ -4127,6 +4153,7 @@ const DesignPageMade = Html.component({
 			},
 			// the empty page's own offer: a frame at once, in the middle of what is shown
 			ClickedAddFirst: () => addLayer("frame", undefined, { mode: Mode.Idle() }),
+			ClickedShareLink: ({ of }) => copyLinkTo(of),
 			ClickedCopyLink: () =>
 				$.run(
 					CopyText.make({
@@ -5199,6 +5226,13 @@ const DesignPageMade = Html.component({
 				current: title,
 				actions: [
 					(others.length > 0 || working.length > 0) && !zoomInPanel && faces(),
+					file !== undefined &&
+						!locked &&
+						ShareMenu(h, {
+							key: `share:${file.id}`,
+							props: { layerOff: selected === undefined },
+							onEmit: (event) => DesignPageMessage.ClickedShareLink({ of: event.of }),
+						}),
 					file !== undefined &&
 						!locked &&
 						FileMenu(h, {
