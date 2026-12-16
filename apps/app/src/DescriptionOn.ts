@@ -151,7 +151,9 @@ const namingNow = (model: { readonly field: Field; readonly menu: NameMenu }, sh
  * - `Clean`: nothing typed that is not kept; the field shows the description kept.
  * - `Dirty`: typed and not sent yet. It goes once typing pauses, the field is left, the page is
  *   hidden, or the reader moves to another page.
- * - `Saving`: sent, and its answer not in. `typed` is what was typed since, which goes next.
+ * - `Saving`: sent, and its answer not in. `sent` is the last of what was sent and `waiting` how many
+ *   writes are not answered. `typed` is what was typed since, which goes as `Dirty` does, over the
+ *   write before it, without waiting for that one to be answered.
  * - `Saved`: the last of it was kept; "Saved" is said for a moment.
  * - `Failed`: the board did not keep it: the words stay, with why, until Retry or more typing.
  */
@@ -162,6 +164,8 @@ const Save = Schema.Union([
 		sent: Schema.String,
 		from: Schema.String,
 		typed: Schema.NullOr(Schema.String),
+		/** how many writes are sent and not answered: each goes over the one before it */
+		waiting: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(1))),
 	}),
 	Schema.TaggedStruct("Saved", {}),
 	Schema.TaggedStruct("Failed", {
@@ -309,7 +313,17 @@ export const DescriptionOn = Html.component({
 	subscriptions: ($) => {
 		const save = $.model.save
 		const waiting = !metOthers(save, $.props.text)
+		// words typed over a write on its way: they go on their own clock, not when it is answered
+		const behind =
+			save._tag === "Saving" && save.typed !== null && save.typed !== save.sent ? save.typed : null
 		return [
+			behind !== null &&
+				saveAfterPause("description-save-behind", behind, () => DescriptionMessage.SaveDue()),
+			behind !== null &&
+				saveAtMost("description-save-behind-at-most", SAVE_AT_MOST, () =>
+					DescriptionMessage.SaveDue(),
+				),
+			behind !== null && whenHidden(DescriptionMessage.SaveDue()),
 			// one wait, started over at each key: the words go when typing pauses
 			save._tag === "Dirty" &&
 				waiting &&
@@ -353,15 +367,36 @@ export const DescriptionOn = Html.component({
 			return change === undefined
 				? goOn(leaving).evolve({ save: CLEAN })
 				: $.evolve({
-						save: { _tag: "Saving", sent: change, from: held.from, typed: null },
+						save: { _tag: "Saving", sent: change, from: held.from, typed: null, waiting: 1 },
 						leaving,
 					}).run(write($.props.home, $.props.text, change))
+		}
+		/**
+		 * What was typed while writes are on their way goes now, over the last of them: it does not
+		 * wait for their answers, so a slow board does not stretch the time words go unsent, and a
+		 * page hidden with a write on its way still sends what was typed after it. Another's words
+		 * in between are not written over: the board refuses a write whose `was` is not what it holds.
+		 */
+		const pipeline = (leaving: typeof $.model.leaving = $.model.leaving) => {
+			const stay = $.evolve({ leaving })
+			const save = $.model.save
+			if (save._tag !== "Saving" || save.typed === null || save.typed === save.sent) {
+				return stay
+			}
+			const change = descriptionChange(save.sent, save.typed)
+			return change === undefined
+				? stay
+				: stay
+						.evolve({
+							save: { ...save, sent: change, typed: null, waiting: save.waiting + 1 },
+						})
+						.run(write($.props.home, save.sent, change))
 		}
 		const send = (leaving: typeof $.model.leaving = $.model.leaving) => {
 			const save = $.model.save
 			switch (save._tag) {
 				case "Saving": {
-					return $.evolve({ leaving })
+					return pipeline(leaving)
 				}
 				case "Clean":
 				case "Saved": {
@@ -395,9 +430,7 @@ export const DescriptionOn = Html.component({
 		}
 		/** Typing paused, the field was left, or the page hidden: words typed go, unless they met another's. */
 		const flush = () =>
-			$.model.save._tag === "Dirty" && !metOthers($.model.save, $.props.text)
-				? send()
-				: $.evolve({})
+			$.model.save._tag === "Dirty" && !metOthers($.model.save, $.props.text) ? send() : pipeline()
 		// an archived record's description takes no edit: nothing opens it, types in it or adds to it
 		if ($.props.readOnly === true && EDITS.has(message._tag)) {
 			return $.evolve({})
@@ -482,6 +515,10 @@ export const DescriptionOn = Html.component({
 						save: { _tag: "Failed", typed: save.typed ?? save.sent, from: save.from, reason },
 						leaving: null,
 					})
+				}
+				// others are still on their way: this is one of them answered
+				if (save.waiting > 1) {
+					return $.evolve({ save: { ...save, waiting: save.waiting - 1 } })
 				}
 				// kept, with more typed meanwhile: that goes now, over what was just kept
 				if (save.typed !== null && save.typed !== save.sent) {

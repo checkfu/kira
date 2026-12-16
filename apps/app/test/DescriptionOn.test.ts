@@ -1,6 +1,6 @@
 import { person } from "@kira/board/Values"
 import type { Board } from "@kira/board/Board"
-import { Effect, Layer, Option, Schema } from "effect"
+import { Clock, Effect, Layer, Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -314,6 +314,101 @@ describe("a description", () => {
 				assert.isFalse(closing())
 			}),
 		).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
+	})
+
+	// SEEN by a tester on a slow board: a write waited for the one before it to be answered, so a run
+	// of typing was kept every two to four seconds, and a closed tab lost what was typed meanwhile
+	describe("with each write a few seconds from being answered", () => {
+		/** Every write, as the board gets it a few seconds after it is sent, and when each was sent. */
+		const slowly = (board: Board) => {
+			const sent: Array<{ readonly at: number; readonly to: string }> = []
+			const layer = EditIssue.toLayer(
+				Effect.succeed(({ id, field, was, to }) =>
+					Effect.gen(function* () {
+						sent.push({ at: yield* Clock.currentTimeMillis, to: String(to) })
+						const key = `slow:${sent.length}`
+						yield* Effect.sleep("3 seconds")
+						return board.issues.edit(id, field, was, to, person(BEA, 60), key)
+					}),
+				),
+			)
+			return { sent, layer }
+		}
+
+		it("keeps a run of typing about every second, not once each answer is in", async () => {
+			const { board, layer } = made("Old words")
+			const slow = slowly(board)
+			await Effect.gen(function* () {
+				const page = yield* opened
+				yield* page.click(read)
+				// a key every half second for eight seconds: never the pause a write waits for
+				for (let at = 1; at <= 16; at += 1) {
+					yield* page.type(field, `Typed on, word ${at}`)
+					yield* TestClock.adjust("500 millis")
+					yield* TestHost.settle
+				}
+				// each write went out a second after the one before, though none was answered yet
+				const gaps = slow.sent.slice(1).map((write, at) => write.at - (slow.sent[at]?.at ?? 0))
+				assert.isAtLeast(slow.sent.length, 7)
+				assert.isTrue(
+					gaps.every((gap) => gap <= 1500),
+					`gaps: ${gaps.join(" ")}`,
+				)
+				// and when the last answer is in, every word is on the board
+				for (let second = 0; second < 6; second += 1) {
+					yield* TestClock.adjust("1 second")
+					yield* TestHost.settle
+				}
+				assert.strictEqual(
+					board.issues.get("i1")?.description,
+					"Typed on, word 16",
+					JSON.stringify(slow.sent),
+				)
+				yield* page.expect(Locator.text("Saving…")).toBeAbsent()
+				yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(services(layer), slow.layer)),
+				Effect.runPromise,
+			)
+		})
+
+		it("sends what is typed as the page is hidden, though a write is still on its way", async () => {
+			const { board, layer } = made("Old words")
+			const slow = slowly(board)
+			await Effect.gen(function* () {
+				const page = yield* opened
+				yield* page.click(read)
+				yield* page.type(field, "First")
+				yield* TestClock.adjust("1 second")
+				yield* TestHost.settle
+				assert.deepStrictEqual(
+					slow.sent.map((write) => write.to),
+					["First"],
+				)
+				// more typed while that is on its way, and the page is hidden before it is answered
+				yield* page.type(field, "First, and the last words")
+				yield* TestHost.setVisible(false)
+				yield* TestHost.settle
+				assert.deepStrictEqual(
+					slow.sent.map((write) => write.to),
+					["First", "First, and the last words"],
+				)
+				// both are answered: the board has them all, and nothing is said to have failed
+				for (let second = 0; second < 5; second += 1) {
+					yield* TestClock.adjust("1 second")
+					yield* TestHost.settle
+				}
+				assert.strictEqual(board.issues.get("i1")?.description, "First, and the last words")
+				yield* page.expect(Locator.text("Saving…")).toBeAbsent()
+				yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+				assert.strictEqual(slow.sent.length, 2)
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(services(layer), slow.layer)),
+				Effect.runPromise,
+			)
+		})
 	})
 
 	it("with nothing written yet, shows its field at once, and typing there edits it", async () => {
