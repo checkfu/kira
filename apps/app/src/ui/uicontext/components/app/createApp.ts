@@ -303,11 +303,11 @@ export const createApp = <
 	const layer = (root: Element): Layer.Layer<never, never, Needs> => {
 		// the root's own type cannot carry the pages' needs through the sign-in gate, so they are
 		// named above from what `page` and `shell` return
-		const mounted = BrowserHost.mount(App, Router.props(routes), root) as Layer.Layer<
-			never,
-			never,
-			any
-		>
+		const mounted: Layer.Layer<never, never, any> = BrowserHost.mount(
+			App,
+			Router.props(routes),
+			root,
+		)
 		const platform = mounted.pipe(
 			Layer.provide([FollowLink.layer, BackOr.layer]),
 			Layer.provide([BrowserRouter.layer({ routes }), FetchHttpClient.layer]),

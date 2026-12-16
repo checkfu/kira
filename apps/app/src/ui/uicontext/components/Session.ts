@@ -116,7 +116,7 @@ export const AuthPaths: Context.Reference<AuthPathsShape> = Context.Reference<Au
 
 /** Moves the session routes for every component below: a base path, or single routes. */
 export const authPathsLayer = (paths: string | AuthPathOverrides): Layer.Layer<never> =>
-	Layer.succeed(AuthPaths, resolveAuthPaths(paths)) as Layer.Layer<never>
+	Layer.succeed(AuthPaths, resolveAuthPaths(paths))
 
 /** Refreshed whenever the session changes: sign-in, sign-up, sign-out. */
 export const SessionTag = Query.Tag("session")
