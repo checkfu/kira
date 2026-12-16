@@ -13,19 +13,21 @@ import { LookFailed, staged } from "./Stage.ts"
 // `bun run look <scene> [path]`: the page in a browser, on a workspace of its own that holds the
 // scene, as pictures and its console under .look/<scene>. It fails when the page meets an error.
 
-const USAGE = `bun run look <scene> [path] [--do <file>]
+const USAGE = `bun run look <scene> [path] [--do <file>] [--standin]
 bun run look --list
 
-The path is the scene's own when left out. <file> exports by default a function given the page
-(playwright-core's Page), run before the pictures are taken.`
+--standin runs the agent service stand-in beside the stage, so pages that read a workspace's
+model keys show them as the stand-in holds them (one key for OpenAI, none for the rest).`
 
 const { positionals, values } = parseArgs({
 	allowPositionals: true,
-	options: { list: { type: "boolean" }, do: { type: "string" }, help: { type: "boolean" } },
+	options: {
+		list: { type: "boolean" },
+		do: { type: "string" },
+		help: { type: "boolean" },
+		standin: { type: "boolean" },
+	},
 })
-
-const OUT = new URL("../.look", import.meta.url).pathname
-
 const listed = [
 	"Scenes:",
 	...[...SCENES].map(([name, { path }]) => `  ${name}  ${path}`),
@@ -66,7 +68,7 @@ const look = (name: string, path: string | undefined) =>
 		}
 		const act = values.do === undefined ? undefined : yield* script(values.do)
 		const open = yield* browser
-		const app = yield* staged(name, [scene])
+		const app = yield* staged(name, [scene], { standin: values.standin === true })
 		const said: Array<Said> = []
 		const sizes: ReadonlyArray<Size> = ["wide", "phone"]
 		for (const size of sizes) {

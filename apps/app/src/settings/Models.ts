@@ -1,4 +1,5 @@
-import { Command, Component, UiHttpApi, UiSchema } from "effect/ui"
+import { Command, UiHttpApi, UiSchema } from "effect/ui"
+import type { View } from "effect/ui"
 import { Effect, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
@@ -310,6 +311,7 @@ export const Models = Html.component({
 				error === null
 					? $.evolve({ save: IDLE, open: null, typed: NOTHING, draft: { ...NOTHING_DRAFT } })
 					: $.evolve({ save: failed(error) }),
+			ClickedRemove: ({ provider, id }) => $.evolve({ removing: `${provider}:${id}` }),
 			CanceledRemove: () => $.evolve({ removing: null }),
 			ConfirmedRemove: () => {
 				const held = $.model.removing?.split(":")
@@ -344,7 +346,7 @@ export const Models = Html.component({
 		const rowOf = (id: string) => listed.providers.find((each) => each.id === id)
 		const removalProvider = model.removing?.split(":")[0]
 		const removalRow = removalProvider === undefined ? undefined : rowOf(removalProvider)
-		const field = (label: string, control: ReturnType<typeof Input<ModelsMessage>>) =>
+		const field = (label: string, control: View.Input<ModelsMessage>) =>
 			h.label.attrs(sx(styles.field)).children(label, control)
 		const keySheet = (id: string) => {
 			const row = rowOf(id)
@@ -579,6 +581,9 @@ export const Models = Html.component({
 						service.canKeepKeys && provider !== undefined
 							? Button(h, { size: "sm", emphasis: "outline" })
 									.on("click", ModelsMessage.ChangedOpen({ open: row.id }))
+									.attrs({
+										"aria-label": `${row.state === "key" ? "Replace" : "Add"} ${row.label} key`,
+									})
 									.children(row.state === "key" ? "Replace" : "Add key")
 							: null,
 						removesOf(row).map((id) =>

@@ -828,8 +828,11 @@ const route = async (
 			metadata: body["metadata"] ?? {},
 			...stamps,
 		}
-		bodyOf["id"] = idOf("pcrd")
-		providerCredentials.set(String(bodyOf["id"]), { id: String(bodyOf["id"]), body: bodyOf })
+		const id = `pcrd_${Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+			byte.toString(16).padStart(2, "0"),
+		).join("")}`
+		bodyOf["id"] = id
+		providerCredentials.set(id, { id, body: bodyOf })
 		return { status: 201, body: bodyOf }
 	}
 	const credential = at(/^\/v1\/provider_credentials\/([^/]+)$/u)

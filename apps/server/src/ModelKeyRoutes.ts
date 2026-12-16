@@ -38,7 +38,7 @@ type Checkfu = Pick<
 	| "removeModelKey"
 	| "modelsByProvider"
 	| "forgetModels"
-	| "hasRoute"
+	| "lacksRoute"
 >
 
 /** A key as the service lists it, with what Kira said of the ones it saved. */
@@ -132,7 +132,13 @@ const providersOf = (
 	const own = Object.entries(byProvider)
 		.filter(([provider]) => !known.has(provider))
 		.map(([provider, keys]) =>
-			rowOf(provider, keys[0]?.baseUrl ?? labelOf(provider), keys, counts[provider] ?? 0),
+			rowOf(
+				provider,
+				keys[0]?.baseUrl ?? labelOf(provider),
+				keys,
+				counts[provider] ?? 0,
+				keys[0]?.baseUrl ?? undefined,
+			),
 		)
 	return [...listed, ...own]
 }
@@ -159,6 +165,15 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 				providers: MODEL_PROVIDERS.map((provider) => rowOf(provider.id, provider.label, [], 0)),
 			}
 		}
+		// a release that takes no keys from Kira says so, and its lists are not asked: the page
+		// renders read-only. A document that could not be read is taken for a current one.
+		const canKeepKeys = !(yield* checkfu.lacksRoute("POST", "/v1/provider_credentials"))
+		if (!canKeepKeys) {
+			return {
+				service: { connected: true, canKeepKeys },
+				providers: MODEL_PROVIDERS.map((provider) => rowOf(provider.id, provider.label, [], 0)),
+			}
+		}
 		const saved = yield* Effect.mapError(
 			checkfu.modelKeys,
 			() => new Answered({ status: 502, message: UNREACHED }),
@@ -167,7 +182,6 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 			checkfu.modelsByProvider,
 			() => new Answered({ status: 502, message: UNREACHED }),
 		)
-		const canKeepKeys = yield* checkfu.hasRoute("POST", "/v1/provider_credentials")
 		return { service: { connected: true, canKeepKeys }, providers: providersOf(saved, models) }
 	})
 
@@ -197,18 +211,26 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 			const same = saved.find((key) => key.ours && key.provider === provider)
 			const kept = yield* Effect.mapError(
 				same === undefined
-					? service.addModelKey(provider, value, by, definition?.name)
+					? service.addModelKey(provider, value, by, definition?.name, definition)
 					: // the id the service no longer has is made anew: a key saved twice is said once
 						service.replaceModelKey(same.id, value, by).pipe(
 							Effect.catchIf(
 								(error) => error.status === 404,
-								() => service.addModelKey(provider, value, by, definition?.name),
+								() => service.addModelKey(provider, value, by, definition?.name, definition),
 							),
 						),
 				(error) => refusedAnswer(error, provider),
 			)
+			// the key of it is new each time: every turn of one key is a line of history of its own,
+			// and a send the server answers twice says once
 			yield* askBoard(() =>
-				board.modelKeys.kept(provider, kept.id, by, actor, `model-key-${provider}-${kept.id}`),
+				board.modelKeys.kept(
+					provider,
+					kept.id,
+					by,
+					actor,
+					`model-key-${provider}-${kept.id}-${crypto.randomUUID()}`,
+				),
 			)
 			yield* service.forgetModels
 		})
@@ -229,7 +251,12 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 			}
 			yield* Effect.mapError(service.removeModelKey(id), (error) => refusedAnswer(error, provider))
 			yield* askBoard(() =>
-				board.modelKeys.dropped(key.provider, id, actor, `model-key-drop-${id}`),
+				board.modelKeys.dropped(
+					key.provider,
+					id,
+					actor,
+					`model-key-drop-${id}-${crypto.randomUUID()}`,
+				),
 			)
 			yield* service.forgetModels
 		})

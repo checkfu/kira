@@ -1,0 +1,384 @@
+import { makeBoard } from "@kira/board/Board"
+import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
+import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { person } from "@kira/board/Values"
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
+import * as Redacted from "effect/Redacted"
+import * as Schema from "effect/Schema"
+import { rows } from "../../../packages/board/src/Sql.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { makeCheckfu } from "../src/Checkfu.ts"
+import { makeModelKeyRoutes } from "../src/ModelKeyRoutes.ts"
+import { answeredBy, builtOf } from "./Calls.ts"
+
+// A workspace's model keys: typed on Kira's page, sent to the agent service's vault of provider
+// keys, and kept nowhere in Kira — not in its database, its history, its answers or its words
+// when the service refuses one. What Kira keeps is history's line: who set, replaced or took
+// away the key of which provider, and when.
+
+const ADA = "ada@example.com"
+const VALUE = "sk-4d7a1c-never-shown"
+const NEXT = "sk-9e22-the-one-after"
+const OPENAPI = {
+	paths: {
+		"/v1/provider_credentials": { get: {}, post: {} },
+		"/v1/provider_credentials/{credential_id}": { get: {}, post: {}, delete: {} },
+		"/v1/models": { get: {} },
+		"/v1/agents": { get: {}, post: {} },
+	},
+}
+const OPENAPI_WITHOUT = { paths: { "/v1/models": { get: {} } } }
+
+/** One call of a page's, as its browser makes it: the answer's status and its words. */
+const asked = (routes: ReturnType<typeof builtOf>, method: string, path: string, body?: unknown) =>
+	Effect.flatMap(
+		answeredBy(
+			routes,
+			new Request(`http://kira${path}`, {
+				method,
+				headers: {
+					[ACTOR_HEADER]: ADA,
+					...(body === undefined ? {} : { "content-type": "application/json" }),
+				},
+				...(body === undefined ? {} : { body: JSON.stringify(body) }),
+			}),
+		),
+		Option.match({
+			onNone: () => Effect.succeed({ status: 0, said: "" }),
+			onSome: (response) =>
+				Effect.promise(async () => ({
+					status: response.status,
+					said: await HttpServerResponse.toWeb(response).text(),
+				})),
+		}),
+	)
+
+/** The agent service: provider keys it lists, saves, replaces and deletes, with `broken` failing everything. */
+const setUp = (document: typeof OPENAPI = OPENAPI) =>
+	Effect.gen(function* () {
+		const sql = memory()
+		const board = makeBoard(sql)
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		const sent: Array<{ readonly line: string; readonly body: string }> = []
+		const held: Array<{
+			readonly id: string
+			readonly provider: string
+			readonly metadata: unknown
+			readonly display_name: string
+		}> = []
+		let broken = false
+		let replaced = 0
+		const agent = {
+			id: "agent_1",
+			version: 1,
+			model: { id: "anthropic/claude-sonnet-5-5", provider_credential_id: null },
+			metadata: {
+				kira: "code",
+				kira_harness: HOSTED_HARNESS,
+				kira_provider: "anthropic",
+				kira_plan: "2",
+			},
+			archived_at: null,
+		}
+		const client = Layer.succeed(
+			HttpClient.HttpClient,
+			HttpClient.make((request) =>
+				Effect.sync(() => {
+					const body =
+						request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
+					const path = new URL(request.url).pathname
+					sent.push({ line: `${request.method} ${path}`, body })
+					const answer = (status: number, said: unknown) =>
+						HttpClientResponse.fromWeb(request, new Response(JSON.stringify(said), { status }))
+					if (broken) {
+						return answer(500, { error: { message: "the host is down" } })
+					}
+					if (request.method === "GET" && path === "/openapi.json") {
+						return answer(200, document)
+					}
+					if (request.method === "GET" && path === "/v1/auth/verify") {
+						return answer(200, { type: "authentication_verified" })
+					}
+					if (request.method === "GET" && path === "/v1/models") {
+						return answer(200, {
+							data: [{ id: "anthropic/claude-sonnet-5-5", provider: "anthropic" }],
+							next_page: null,
+						})
+					}
+					if (request.method === "GET" && path === "/v1/agents") {
+						return answer(200, { data: [agent], next_page: null })
+					}
+					if (request.method === "POST" && /^\/v1\/agents\/[^/]+$/u.test(path)) {
+						// what the agent is pinned to from then on, as Kira sent it
+						const said = JSON.parse(body)
+						agent.model = said.model
+						return answer(200, { id: agent.id })
+					}
+					if (request.method === "GET" && path === "/v1/provider_credentials") {
+						return answer(200, { data: [...held], next_page: null })
+					}
+					if (request.method === "POST" && path === "/v1/provider_credentials") {
+						const made = JSON.parse(body)
+						if (made.key === "bad-bad-bad") {
+							return answer(400, {
+								type: "error",
+								error: { type: "invalid_request_error", message: `refused: ${made.key}` },
+								request_id: "standin",
+							})
+						}
+						const id = `pcrd_${held.length + 1}`
+						held.push({
+							id,
+							provider: made.provider,
+							metadata: made.metadata,
+							display_name: made.display_name,
+							base_url: made.definition?.base_url ?? null,
+						})
+						return answer(201, { id })
+					}
+					const one = /^\/v1\/provider_credentials\/([^/]+)$/u.exec(path)
+					if (one !== null) {
+						const found = held.find((each) => each.id === one[1])
+						if (found === undefined) {
+							return answer(404, { error: { message: "no such key" } })
+						}
+						if (request.method === "POST") {
+							replaced += 1
+							return answer(200, { id: found.id })
+						}
+						if (request.method === "DELETE") {
+							held.splice(
+								held.findIndex((each) => each.id === found.id),
+								1,
+							)
+							return answer(200, { id: found.id, type: "provider_credential_deleted" })
+						}
+						return answer(200, found)
+					}
+					return answer(404, { error: { message: "no" } })
+				}),
+			),
+		)
+		const checkfu = yield* makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, client)
+		const routes = builtOf(makeModelKeyRoutes(board, checkfu))
+		/** The whole of history, as lines of it: nothing of a key's value may be anywhere in it */
+		const history = () =>
+			rows(
+				sql,
+				Schema.Struct({
+					type: Schema.String,
+					field: Schema.String,
+					was: Schema.String,
+					now: Schema.String,
+				}),
+				"SELECT type, field, was, now FROM changes WHERE type = 'model_key' ORDER BY seq",
+			)
+		const kept = () =>
+			rows(
+				sql,
+				Schema.Struct({
+					id: Schema.String,
+					provider: Schema.String,
+					by: Schema.NullOr(Schema.String),
+				}),
+				"SELECT id, provider, by FROM model_keys",
+			)
+		return {
+			checkfu,
+			sent,
+			held,
+			call: (method: string, path: string, body?: unknown) => asked(routes, method, path, body),
+			history,
+			kept,
+			setBroken: (down: boolean) => {
+				broken = down
+			},
+			replacedCount: () => replaced,
+		}
+	})
+
+describe("model keys", () => {
+	it.effect("is listed, none, where no agent service is set up", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			board.people.join(ADA, "Ada", person(ADA, 1))
+			const routes = builtOf(makeModelKeyRoutes(board, undefined))
+			const listed = yield* asked(routes, "GET", "/api/models/keys")
+			assert.strictEqual(listed.status, 200)
+			const said = JSON.parse(listed.said)
+			assert.strictEqual(said.service.connected, false)
+			assert.strictEqual(said.providers.length, 5)
+			assert.ok(said.providers.every((provider: { state: string }) => provider.state === "none"))
+			const refused = yield* asked(routes, "PUT", "/api/models/keys/openai", { value: VALUE })
+			assert.strictEqual(refused.status, 409)
+		}),
+	)
+
+	it.effect("is saved under the member's name, and history says so, never a value", () =>
+		Effect.gen(function* () {
+			const t = yield* setUp()
+			const put = yield* t.call("PUT", "/api/models/keys/openai", { value: VALUE })
+			assert.ok(put.status < 300, `status ${put.status}`)
+			const made = t.sent.find(({ line }) => line === "POST /v1/provider_credentials")
+			assert.isDefined(made)
+			const body = JSON.parse(made?.body ?? "{}")
+			assert.strictEqual(body.provider, "openai")
+			assert.strictEqual(body.display_name, "Kira · OpenAI")
+			assert.strictEqual(body.metadata.kira, "model_key")
+			assert.strictEqual(body.metadata.kira_set_by, "Ada")
+			const listed = yield* t.call("GET", "/api/models/keys")
+			const said = JSON.parse(listed.said)
+			assert.strictEqual(said.service.connected, true)
+			assert.strictEqual(said.service.canKeepKeys, true)
+			const openai = said.providers.find((each: { id: string }) => each.id === "openai")
+			assert.strictEqual(openai.state, "key")
+			assert.strictEqual(openai.key.by, "Ada")
+			const lines = t.history()
+			assert.strictEqual(lines.length, 1)
+			assert.strictEqual(lines[0]?.field, "created")
+			assert.match(lines[0]?.now ?? "", /"provider":"openai"/u)
+			assert.strictEqual(t.kept().length, 1)
+			// the value is in the request the service took, and nowhere else in Kira
+			const everywhere = JSON.stringify([t.history(), t.kept(), t.sent.map(({ line }) => line)])
+			assert.ok(!everywhere.includes(VALUE), "the value leaked into Kira")
+		}),
+	)
+
+	it.effect("is replaced under the id it had, and history says replaced", () =>
+		Effect.gen(function* () {
+			const t = yield* setUp()
+			yield* t.call("PUT", "/api/models/keys/openai", { value: VALUE })
+			const again = yield* t.call("PUT", "/api/models/keys/openai", { value: NEXT })
+			assert.ok(again.status < 300, `status ${again.status}`)
+			assert.isDefined(t.sent.find(({ line }) => line === "POST /v1/provider_credentials/pcrd_1"))
+			assert.strictEqual(t.replacedCount(), 1)
+			const lines = t.history()
+			assert.strictEqual(lines.length, 2)
+			assert.strictEqual(lines[1]?.field, "replaced")
+		}),
+	)
+
+	it.effect("is taken away, and its row with it", () =>
+		Effect.gen(function* () {
+			const t = yield* setUp()
+			yield* t.call("PUT", "/api/models/keys/openai", { value: VALUE })
+			const dropped = yield* t.call("DELETE", "/api/models/keys/openai/pcrd_1")
+			assert.ok(dropped.status < 300, `status ${dropped.status}`)
+			assert.isDefined(t.sent.find(({ line }) => line === "DELETE /v1/provider_credentials/pcrd_1"))
+			const lines = t.history()
+			assert.strictEqual(lines.length, 2)
+			assert.strictEqual(lines[1]?.field, "removed")
+			assert.strictEqual(t.kept().length, 0)
+			const listed = JSON.parse((yield* t.call("GET", "/api/models/keys")).said)
+			assert.strictEqual(
+				listed.providers.find((each: { id: string }) => each.id === "openai").state,
+				"none",
+			)
+		}),
+	)
+
+	it.effect(
+		"a refused key is said in Kira's words, with nothing saved and no value said again",
+		() =>
+			Effect.gen(function* () {
+				const t = yield* setUp()
+				const put = yield* t.call("PUT", "/api/models/keys/openai", { value: "bad-bad-bad" })
+				assert.strictEqual(put.status, 400)
+				assert.strictEqual(
+					JSON.parse(put.said).error,
+					"OpenAI refused that key. Check it and try again.",
+				)
+				assert.ok(!put.said.includes("bad-bad-bad"), "the service's own words came through")
+				assert.strictEqual(t.held.length, 0)
+				assert.strictEqual(t.history().length, 0)
+			}),
+	)
+
+	// a host that fails is tried again: the sleeps run on the live clock, not the test's own
+	it.live("a service that cannot be reached saves nothing, and says so", () =>
+		Effect.gen(function* () {
+			const t = yield* setUp()
+			t.setBroken(true)
+			const put = yield* t.call("PUT", "/api/models/keys/openai", { value: VALUE })
+			assert.strictEqual(put.status, 502)
+			assert.match(put.said, /couldn't be reached/u)
+			assert.strictEqual(t.held.length, 0)
+			assert.strictEqual(t.history().length, 0)
+		}),
+	)
+
+	it.effect("an older release says keys can't be kept from Kira, and lists none", () =>
+		Effect.gen(function* () {
+			const t = yield* setUp(OPENAPI_WITHOUT)
+			const listed = yield* t.call("GET", "/api/models/keys")
+			const said = JSON.parse(listed.said)
+			assert.strictEqual(said.service.connected, true)
+			assert.strictEqual(said.service.canKeepKeys, false)
+			assert.ok(said.providers.every((provider: { state: string }) => provider.state === "none"))
+		}),
+	)
+
+	it.effect("a provider of one's own is described, and a known id is not taken twice", () =>
+		Effect.gen(function* () {
+			const t = yield* setUp()
+			const made = yield* t.call("PUT", "/api/models/keys/acme-ai", {
+				value: VALUE,
+				definition: {
+					name: "Acme",
+					base_url: "https://api.acme.example/v1",
+					format: "openai-completions",
+				},
+			})
+			assert.ok(made.status < 300, `status ${made.status}`)
+			assert.isDefined(t.sent.find(({ line }) => line === "POST /v1/provider_credentials"))
+			const listed = JSON.parse((yield* t.call("GET", "/api/models/keys")).said)
+			const own = listed.providers.find((each: { id: string }) => each.id === "acme-ai")
+			assert.isDefined(own)
+			assert.strictEqual(own.baseUrl, "https://api.acme.example/v1")
+			const taken = yield* t.call("PUT", "/api/models/keys/openai", {
+				value: VALUE,
+				definition: {
+					name: "Ours",
+					base_url: "https://openai.example/v1",
+					format: "openai-completions",
+				},
+			})
+			assert.strictEqual(taken.status, 400)
+			const unknown = yield* t.call("PUT", "/api/models/keys/acme-ai", { value: VALUE })
+			assert.strictEqual(unknown.status, 400)
+		}),
+	)
+
+	it.effect("a key Kira saved stands before one saved elsewhere, and a replace keeps its id", () =>
+		Effect.gen(function* () {
+			const t = yield* setUp()
+			t.held.push({
+				id: "pcrd_dash",
+				provider: "anthropic",
+				metadata: {},
+				display_name: "Set on the dashboard",
+			})
+			// the one the agent service lists first is not the one a replace touches: Kira's own is
+			yield* t.call("PUT", "/api/models/keys/anthropic", { value: VALUE })
+			const listed = JSON.parse((yield* t.call("GET", "/api/models/keys")).said)
+			const anthropic = listed.providers.find((each: { id: string }) => each.id === "anthropic")
+			assert.strictEqual(anthropic.state, "key")
+			const mine = anthropic.key.id
+			const again = yield* t.call("PUT", "/api/models/keys/anthropic", { value: NEXT })
+			assert.ok(again.status < 300, `status ${again.status}`)
+			// the id Kira's key has there is the one given a new value; the dashboard's is left alone
+			assert.isDefined(t.sent.find(({ line }) => line === `POST /v1/provider_credentials/${mine}`))
+			assert.ok(t.sent.every(({ line }) => line !== `POST /v1/provider_credentials/pcrd_dash`))
+			const relisted = JSON.parse((yield* t.call("GET", "/api/models/keys")).said)
+			const standing = relisted.providers.find((each: { id: string }) => each.id === "anthropic")
+			assert.strictEqual(standing.key.id, mine)
+			assert.ok(standing.others.some((other: { id: string }) => other.id === "pcrd_dash"))
+		}),
+	)
+})

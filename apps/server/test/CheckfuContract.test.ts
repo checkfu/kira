@@ -426,6 +426,12 @@ const calls = (host: Checkfu) =>
 			host.start({ ...started, repo: "https://github.com/acme/api", review: true }),
 		],
 		models: [host.models],
+		modelKeys: [host.modelKeys],
+		addModelKey: [host.addModelKey("openai", value, "Ada")],
+		replaceModelKey: [host.replaceModelKey("pcrd_1", value, "Ada")],
+		removeModelKey: [host.removeModelKey("pcrd_1")],
+		modelsByProvider: [host.modelsByProvider],
+		forgetModels: [host.forgetModels],
 		environments: [host.environments],
 		vaults: [host.vaults],
 		vaultsToPick: [host.vaultsToPick],
@@ -582,12 +588,7 @@ const USED = {
 // What Kira sends that the release pinned here doesn't know and 0.0.6 does. Each was read against
 // 0.0.6 by hand; on an older host the routes say so in words (README, "Agent service"). With the
 // pin moved to 0.0.6 this list is empty, and the test asks for that.
-const SINCE_0_0_6 = [
-	/^POST \/v1\/environments: .*\n.*"config"\]\["machine"\]$/u,
-	/^POST \/v1\/sessions\/[^/]+\/events: .*\n.*\["while_running"\]$/u,
-	/^POST \/v1\/sessions\/[^/]+\/workspace\/restore: no such route$/u,
-	/^GET \/v1\/sessions\/[^/]+\/(runs|runs\/[^/]+\/diff|workspace\/(files|files\/content|search)): no such route$/u,
-]
+const SINCE_0_0_6: ReadonlyArray<RegExp> = []
 
 // Sent under no key, so a lost answer may leave two: a person's own words to a session, and a stop,
 // which is the same said twice. To be emptied, not added to (KIR-554).

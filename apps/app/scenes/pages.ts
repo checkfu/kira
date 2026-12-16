@@ -158,3 +158,9 @@ export const suggestions: Scene = {
 		)
 	},
 }
+
+/** Settings → AI models, as the stand-in holds a workspace's keys: run `look` with `--standin`. */
+export const models: Scene = {
+	path: "/settings/models",
+	seed: () => {},
+}

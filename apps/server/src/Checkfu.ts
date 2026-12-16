@@ -2,6 +2,7 @@ import { configOf, hasUsualMachine, withUsualMachine } from "@kira/board/CloudEn
 import type { CloudEnvironment, CloudStored } from "@kira/board/CloudEnvironment"
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
 import { labelOf } from "@kira/board/ModelProviders"
+import type { ModelProviderDefinition } from "@kira/wire/ModelKeysApi"
 import { digestOf } from "@kira/board/HookSecret"
 import { OLDER_HOST } from "@kira/board/MachineWords"
 import type { CodeAsks, SessionMode } from "@kira/board/CodeSessions"
@@ -1458,6 +1459,7 @@ export const makeCheckfu = (
 			value: Redacted.Redacted,
 			setBy: string,
 			name?: string,
+			definition?: ModelProviderDefinition,
 		) =>
 			Effect.flatMap(digestOf(Redacted.value(value)), (digest) =>
 				json(
@@ -1472,6 +1474,7 @@ export const makeCheckfu = (
 							display_name: `Kira · ${name ?? labelOf(provider)}`,
 							key: Redacted.value(value),
 							metadata: { kira: "model_key", kira_set_by: setBy },
+							...(definition === undefined ? {} : { definition }),
 						}),
 					),
 				),
