@@ -70,7 +70,7 @@ import type { Actor as InboxActor } from "./ui/uicontext/components/domain/Actor
  * drawing, centred on the page), in words of its own.
  */
 const EMPTY: Record<
-	"all" | "mentions" | "assigned" | "approvals",
+	"all" | "mentions" | "assigned" | "bots" | "approvals",
 	{ readonly title: string; readonly hint: string }
 > = {
 	all: {
@@ -84,6 +84,10 @@ const EMPTY: Record<
 	assigned: {
 		title: "Nothing assigned to you",
 		hint: "An issue someone gives you shows here.",
+	},
+	bots: {
+		title: "Nothing from your bots",
+		hint: "What a bot of yours tells you, or a coding session of yours comes to rest on, shows here.",
 	},
 	approvals: {
 		title: "Nothing waits for approval",
