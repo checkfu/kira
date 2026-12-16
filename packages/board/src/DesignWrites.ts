@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { placeBetween } from "./Body.ts"
-import { layersIn } from "./Canvas.ts"
+import { fontsOf, layersIn, pagesOf, textStylesOf, tokensOf } from "./Canvas.ts"
 import type { Canvas, Home, Layer, Op } from "./Canvas.ts"
 import { readStyles, readWords } from "./CanvasHtml.ts"
 import { refusal } from "./Refused.ts"
@@ -205,4 +205,150 @@ export const placeAfter = (
 ): string => {
 	const at = after === undefined ? ordered.length - 1 : ordered.findIndex(({ id }) => id === after)
 	return placeBetween(ordered[at]?.place ?? "", ordered[at + 1]?.place ?? null)
+}
+
+/**
+ * The ops that make a canvas of a copy of another: its pages (the copy's own first page where the
+ * first has one like it), its tokens, text styles and fonts, and every layer it shows, each under
+ * the id it has there, since an id is only the file's own and a link, an instance and a frame hold
+ * each other by it. What is put away is not copied. Named from `stem`, as the rest are.
+ */
+export const wholeCanvasOps = (from: Canvas, into: Canvas, stem: string): ReadonlyArray<Op> => {
+	const ops: Array<Op> = []
+	const pages = pagesOf(from)
+	const kept = new Set(pages.map(({ id }) => id))
+	for (const token of tokensOf(from)) {
+		ops.push({
+			_tag: "SetToken",
+			id: `${stem}token:${token.name}`,
+			token: token.name,
+			value: token.value,
+			...(token.description === undefined ? {} : { description: token.description }),
+		})
+	}
+	for (const style of textStylesOf(from)) {
+		ops.push({
+			_tag: "SetTextStyle",
+			id: `${stem}style:${style.name}`,
+			style: style.name,
+			value: {
+				fontFamily: style.fontFamily,
+				fontSize: style.fontSize,
+				fontWeight: style.fontWeight,
+				lineHeight: style.lineHeight,
+				letterSpacing: style.letterSpacing,
+			},
+		})
+	}
+	for (const font of fontsOf(from)) {
+		ops.push({
+			_tag: "SetFont",
+			id: `${stem}font:${font.family}`,
+			family: font.family,
+			file: font.file,
+			...(font.faces === undefined ? {} : { faces: font.faces }),
+		})
+	}
+	// a page of the copy that the first has none like is put away
+	for (const page of pagesOf(into)) {
+		if (!kept.has(page.id)) {
+			ops.push({
+				_tag: "SetPage",
+				id: `${stem}gone:${page.id}`,
+				page: page.id,
+				slot: "deleted",
+				value: "1",
+			})
+		}
+	}
+	for (const page of pages) {
+		const there = into.pages.get(page.id)
+		if (there === undefined) {
+			ops.push({
+				_tag: "AddPage",
+				id: `${stem}page:${page.id}`,
+				page: page.id,
+				name: page.name,
+				place: page.place,
+			})
+		} else {
+			for (const slot of ["name", "place"] as const) {
+				ops.push({
+					_tag: "SetPage",
+					id: `${stem}${slot}:${page.id}`,
+					page: page.id,
+					slot,
+					value: page[slot],
+				})
+			}
+			if (there.deleted) {
+				ops.push({
+					_tag: "SetPage",
+					id: `${stem}back:${page.id}`,
+					page: page.id,
+					slot: "deleted",
+					value: "",
+				})
+			}
+		}
+		for (const slot of ["background", "guides"] as const) {
+			const value = page[slot]
+			if (value !== undefined) {
+				ops.push({ _tag: "SetPage", id: `${stem}${slot}:${page.id}`, page: page.id, slot, value })
+			}
+		}
+	}
+	// the layers, a frame before what is in it; then what holds them to each other, once all are there
+	const shown: Array<Layer> = []
+	const walk = (layer: Layer, home: Home): void => {
+		shown.push(layer)
+		ops.push({
+			_tag: "AddLayer",
+			id: `${stem}add:${layer.id}`,
+			layer: layer.id,
+			kind: layer.kind,
+			home,
+			place: layer.place,
+			name: layer.name,
+			content: layer.content,
+			...(layer.runs !== undefined && { runs: layer.runs }),
+			styles: Object.fromEntries(layer.styles),
+		})
+		for (const each of layersIn(from, { parent: layer.id })) {
+			walk(each, { parent: layer.id })
+		}
+	}
+	for (const page of pages) {
+		for (const top of layersIn(from, { page: page.id })) {
+			walk(top, { page: page.id })
+		}
+	}
+	const here = new Set(shown.map(({ id }) => id))
+	const set = (layer: Layer, slot: Extract<Op, { _tag: "SetLayer" }>["slot"], value: string) =>
+		ops.push({ _tag: "SetLayer", id: `${stem}${slot}:${layer.id}`, layer: layer.id, slot, value })
+	for (const layer of shown) {
+		if (layer.component) {
+			set(layer, "component", "1")
+		}
+	}
+	for (const layer of shown) {
+		if (layer.master !== null && here.has(layer.master)) {
+			set(layer, "master", layer.master)
+		}
+		if (layer.textStyle !== null) {
+			set(layer, "textStyle", layer.textStyle)
+		}
+		if (layer.link !== null && here.has(layer.link)) {
+			set(layer, "link", layer.link)
+		}
+		for (const slot of ["hidden", "locked"] as const) {
+			if (layer[slot]) {
+				set(layer, slot, "1")
+			}
+		}
+		if (layer.guides !== null) {
+			set(layer, "guides", layer.guides)
+		}
+	}
+	return ops
 }
