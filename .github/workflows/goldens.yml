@@ -45,7 +45,7 @@ jobs:
       - shell: bash
         run: |
           KEEP=""
-          if [ "${{ inputs.update }}" = "true" ]; then
+          if [ "${{ github.event.inputs.update }}" = "true" ] || [ "${{ inputs.update }}" = "true" ]; then
             KEEP="--update"
           fi
           if ! bun run goldens $KEEP 2>&1 | tee goldens.log; then
