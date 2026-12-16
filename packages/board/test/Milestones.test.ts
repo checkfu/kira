@@ -166,6 +166,29 @@ describe("an issue's milestone", () => {
 		assert.strictEqual(made.issues.get("a")?.milestone, "m2")
 	})
 
+	it("left behind by a move is cleared as a change of its own, so undoing every change gives it back", () => {
+		const made = board()
+		made.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, ada(4), "m1")
+		const from = made.records.lastLine()
+		made.issues.edit("a", "milestone", null, "m1", ada(5), "e1")
+		made.issues.edit("a", "project", "p1", null, ada(6), "e2")
+		// shown as none: setting none clears what the move left behind, with a line of its own
+		made.issues.edit("a", "milestone", null, null, ada(7), "e3")
+		const lines = (made.backup().tables["changes"] ?? [])
+			.map((line) => Number(line["seq"]))
+			.filter((seq) => seq > from)
+			.toReversed()
+		for (const seq of lines) {
+			made.undo(seq, ada(8), `u${seq}`)
+		}
+		assert.strictEqual(made.issues.get("a")?.project, "p1")
+		assert.isNull(made.issues.get("a")?.milestone)
+		assert.strictEqual(
+			made.backup().tables["issues"]?.find((row) => row["id"] === "a")?.["milestone"],
+			null,
+		)
+	})
+
 	it("is kept out of a list, or in it, by the filter, none included", () => {
 		const made = board()
 		made.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, ada(4), "m1")
