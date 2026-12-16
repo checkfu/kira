@@ -8,7 +8,8 @@ import { DRAWN_APART } from "@kira/board/Canvas"
 import { detached as sharedDetached } from "@kira/board/InstanceEdits"
 import { reworded } from "@kira/board/InstanceEdits"
 import { engineLayer } from "@kira/board/Designs"
-import { drawnLayers, wordsOf, withWords } from "@kira/board/Instances"
+import { drawnLayers, ownerOf, pathOf, wordsOf, withWords } from "@kira/board/Instances"
+import type { Rich } from "@kira/board/Runs"
 import { DUPLICATE_OFFSET } from "./Copies.ts"
 import { nudged } from "./DesignPageRead.ts"
 import type { Layer } from "./StageTypes.ts"
@@ -108,6 +109,34 @@ const sent = (ops: ReadonlyArray<Op>): ReadonlyArray<Change> =>
 		const { id: _, ...change } = op
 		return change as Change
 	})
+
+/**
+ * The edit that gives a drawn text its words at any depth: the instance's change to the part
+ * the path names, `icon~glyph` for a text in an instance inside it. Words the instance held
+ * the old way for the text leave in the same edit.
+ */
+export const wordedAt = (
+	layers: ReadonlyArray<Layer>,
+	drawnId: string,
+	words: string,
+	runs?: Rich["runs"],
+): ReadonlyArray<Change> => {
+	const said = words.trim() === "" ? "" : words
+	const ops = sent(reworded(canvasOfLayers(layers), drawnId, said, runs))
+	if (said !== "" || ops.some((change) => change._tag === "SetLayer")) {
+		return ops
+	}
+	// the component's words again: the change at this path is taken back
+	return [
+		{
+			_tag: "SetPartLayer",
+			layer: ownerOf(drawnId),
+			part: pathOf(drawnId, ownerOf(drawnId)),
+			slot: "content",
+			value: null,
+		},
+	]
+}
 
 /** The gap between a component and the instance made beside it. */
 const INSTANCE_GAP = 24

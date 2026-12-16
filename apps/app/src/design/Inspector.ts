@@ -846,23 +846,28 @@ export const Inspector = <M, R>(
 						.on("click", to.detached())
 						.children("Detach instance"),
 			),
-			// the instance's own words for each text of its component
-			options.texts.map((text) =>
-				h.label
+			// the instance's own words for each text of its component: what it changed at the
+			// text's path, or none, which draws the component's words
+			options.texts.map((text) => {
+				const change = layer.parts?.[text.id]
+				const said =
+					change?.content ??
+					(change === undefined ? (wordsOf(layer.content).get(text.id) ?? "") : "")
+				return h.label
 					.key(text.id)
 					.attrs(sx(styles.field))
 					.children(
 						text.name === "" ? "Text" : text.name,
 						Input(h, { size: "sm", style: styles.control })
-							.key(`${layer.id}:words:${text.id}:${layer.content}`)
+							.key(`${layer.id}:words:${text.id}:${said}`)
 							.attrs({
-								value: wordsOf(layer.content).get(text.id) ?? "",
+								value: said,
 								placeholder: text.content,
 								disabled: locked ? "" : undefined,
 							})
 							.on("change", ({ value }) => to.worded(text.id, value)),
-					),
-			),
+					)
+			}),
 		)
 	}
 	// a part picked of a text being typed stays picked while it is styled here (Stage.ts)

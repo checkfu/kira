@@ -40,7 +40,7 @@ import { placeBetween } from "@kira/board/Body"
 import { FAR_NUDGE } from "./Nudge.ts"
 import type { PixelChoice } from "./Pixels.ts"
 import { KeepPixels } from "./Pixels.ts"
-import { instanced, textsOf, keptPart } from "./Components.ts"
+import { drawn, instanced } from "./Components.ts"
 import type { Slot } from "./Flow.ts"
 import {
 	byPlace,
@@ -476,7 +476,8 @@ export const scopeOf = ($: PageUpdate) => {
 			: EditCanvas.make(edit).pipe(Command.match(answered))
 	}
 	/** the text being typed in, with what it holds as typed so far and the part of it picked */
-	const typedNow = () => typedIn($.model.mode, layers.map(writtenBy($.model.written ?? null)))
+	const typedNow = () =>
+		typedIn($.model.mode, drawn(layers.map(writtenBy($.model.written ?? null))))
 	// type and color go on the words picked, while some are; on a whole text, over its parts' own
 	const edit = (changes: ReadonlyArray<Change>) => {
 		// SEEN: a gradient typed where a color goes was kept as the color's text and drew nothing.
@@ -1241,14 +1242,12 @@ export const scopeOf = ($: PageUpdate) => {
 			? $.model
 			: atOnce(removeFlex(on.frame, on.held, $.model.within ?? null))
 	}
-	// a text the canvas draws may be typed in: one kept, or one of the texts an instance gives words
-	const typable = (id: string) => {
-		const instance = layers.find((each) => each.id === ownerOf(id))
-		return (
-			id === ownerOf(id) ||
-			textsOf(layers, instance?.master ?? "").some((text) => text.id === keptPart(id))
-		)
-	}
+	// a text the canvas draws may be typed in: one kept, or one drawn in an instance at any
+	// depth, whose words become that instance's change to the part it is drawn as
+	const typable = (id: string) =>
+		id === ownerOf(id)
+			? true
+			: drawn(layers).some((each) => each.id === id && each.kind === "text" && !each.deleted)
 	// the copied look on every layer picked, as one edit: what it did not have goes
 	const pasteStyles = () => {
 		const copied = $.model.copiedStyles
