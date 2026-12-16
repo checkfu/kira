@@ -38,21 +38,70 @@ const emptied = (stage: string) =>
 	})
 
 /** A local stage of this name, running until the scope closes; answers the app's address. */
-const started = (stage: string) =>
+const started = (stage: string, standin: boolean) =>
 	Effect.gen(function* () {
 		yield* emptied(stage)
-		const address = yield* Deferred.make<string, LookFailed>()
-		const said = yield* Ref.make("")
+		const withKeys = standin
+			? {
+					// the stand-in answers as an agent service under keys it makes up: a look at the
+					// pages whose keys live there holds nobody's
+					CHECKFU_URL: "http://localhost:4390",
+					CHECKFU_API_KEY: "look",
+				}
+			: {}
+		if (standin) {
+			const up = yield* Deferred.make<void, LookFailed>()
+			const said = yield* Ref.make("")
+			const service = yield* ChildProcess.make(
+				"bun",
+				["apps/server/tools/host-standin.ts", "4_390"],
+				{ cwd: ROOT, extendEnv: true },
+			)
+			yield* service.all.pipe(
+				Stream.decodeText(),
+				Stream.runForEach((text) =>
+					Ref.updateAndGet(said, (before) => (before + text).slice(-4000)).pipe(
+						Effect.flatMap((all) =>
+							all.includes("agent-service stand-in on")
+								? Deferred.succeed(up, undefined)
+								: Effect.void,
+						),
+					),
+				),
+				// it stopped, or was never heard from: what it said last is why
+				Effect.andThen(Ref.get(said)),
+				Effect.flatMap((all) =>
+					Deferred.fail(up, new LookFailed({ message: `The stand-in stopped.\n${all}` })),
+				),
+				Effect.forkScoped,
+			)
+			yield* Deferred.await(up).pipe(
+				Effect.timeoutOrElse({
+					duration: "2 minutes",
+					orElse: () =>
+						Effect.flatMap(Ref.get(said), (all) =>
+							Effect.fail(new LookFailed({ message: `The stand-in did not come up.\n${all}` })),
+						),
+				}),
+			)
+		}
 		const dev = yield* ChildProcess.make(
 			"node",
 			// no .env: a look holds nobody's keys, and is the same on every machine
 			["node_modules/alchemy/bin/cli.js", "dev", "--stage", stage, "--env-file", "/dev/null"],
 			{
 				cwd: ROOT,
-				env: { KIRA_OWNER_EMAIL: BEA, CI: "1", npm_execpath: undefined },
+				env: {
+					KIRA_OWNER_EMAIL: BEA,
+					CI: "1",
+					npm_execpath: undefined,
+					...withKeys,
+				},
 				extendEnv: true,
 			},
 		)
+		const address = yield* Deferred.make<string, LookFailed>()
+		const said = yield* Ref.make("")
 		yield* dev.all.pipe(
 			Stream.decodeText(),
 			Stream.runForEach((text) =>
@@ -86,10 +135,18 @@ const started = (stage: string) =>
 		)
 	})
 
-/** A running stage that holds these scenes and nothing else; answers the app's address. */
-export const staged = (name: string, scenes: ReadonlyArray<Scene>) =>
+/**
+ * A running stage that holds these scenes and nothing else; answers the app's address. With
+ * `standin`, the agent service stand-in runs beside it, so pages that read a workspace's model
+ * keys show them as the stand-in holds them.
+ */
+export const staged = (
+	name: string,
+	scenes: ReadonlyArray<Scene>,
+	options?: { readonly standin?: boolean },
+) =>
 	Effect.gen(function* () {
-		const app = yield* started(`look_${name.replaceAll("-", "_")}`)
+		const app = yield* started(`look_${name.replaceAll("-", "_")}`, options?.standin === true)
 		const backup = seeded(makeBoard(memory()), scenes).backup()
 		const at = new URL("/api/rpc", app).href
 		yield* Effect.gen(function* () {

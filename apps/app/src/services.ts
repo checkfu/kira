@@ -39,6 +39,8 @@ import { ConnectionClient } from "./ConnectionClient.ts"
 import { ConnectionSignInClient } from "./ConnectionSignInClient.ts"
 import { GroupClient } from "./GroupClient.ts"
 import { ProjectClient } from "./ProjectClient.ts"
+import { ModelKeysClient } from "./ModelKeysClient.ts"
+import { ModelKeysOf, RemoveModelKey, SetModelKey } from "./ModelKeys.ts"
 import { CodeClient } from "./CodeClient.ts"
 import { CodeAsks, CodeCommands, CodeFeedOf, CodeHostSettings, CodeModels } from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
@@ -144,6 +146,10 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		RemoveRepoAccess.layer,
 		SetSecret.layer,
 		RemoveSecret.layer,
+		// a workspace's model keys: each value goes to the agent service, kept nowhere else
+		ModelKeysOf.layer.pipe(Layer.provide(ModelKeysClient.layer)),
+		SetModelKey.layer,
+		RemoveModelKey.layer,
 		AnswerBotAsk.layer,
 		DropBotAsk.layer,
 		// what a person says to their bot in a chat, passed on to its run

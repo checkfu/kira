@@ -6,6 +6,7 @@ import type { ProjectListed } from "./Projects.ts"
 import type { PullRequest } from "./PullRequests.ts"
 import { stateIn } from "./CodeSessions.ts"
 import { refusal } from "./Refused.ts"
+import { labelOf } from "./ModelProviders.ts"
 import { copiesOutside } from "./Repeats.ts"
 import type { IssueListed } from "./Issues.ts"
 import type { IssueTemplate } from "./IssueTemplates.ts"
@@ -45,6 +46,26 @@ import { itemBox } from "./WhiteboardPlace.ts"
 const didOf = (line: Change, did: string): string => {
 	const along = line.along === null ? did : `${did}, to match the ${line.along}`
 	return line.undoes === null ? along : `${along}, undoing change ${line.undoes}`
+}
+
+/** A model key's provider as a line of it holds it: none said when the line names no provider. */
+const keyProviderOf = (value: Schema.Json): string =>
+	typeof value === "object" &&
+	value !== null &&
+	!Array.isArray(value) &&
+	"provider" in value &&
+	typeof value["provider"] === "string"
+		? value["provider"]
+		: ""
+
+/** What a model key's line says was done, with the provider named as the page names it. */
+const modelKeySaid = (field: string, was: Schema.Json, now: Schema.Json): string => {
+	const provider = labelOf(keyProviderOf(field === "created" ? now : was))
+	return field === "created"
+		? `set the ${provider} key`
+		: field === "replaced"
+			? `replaced the ${provider} key`
+			: `removed the ${provider} key`
 }
 
 /** A pull request as the door says it: its checks by how they stand, and the names of those that failed. */
@@ -248,23 +269,25 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 						? tableOf(line)
 						: line.type
 		const did =
-			line.field === "created"
-				? kind === "issue"
-					? "filed the issue"
-					: kind === "project"
-						? "created the project"
-						: `added a ${line.type}`
-				: line.field === "archived"
-					? line.now === true
-						? kind === null
-							? `removed a ${line.type}`
-							: "archived it"
+			line.type === "model_key"
+				? modelKeySaid(line.field, line.was, line.now)
+				: line.field === "created"
+					? kind === "issue"
+						? "filed the issue"
+						: kind === "project"
+							? "created the project"
+							: `added a ${line.type}`
+					: line.field === "archived"
+						? line.now === true
+							? kind === null
+								? `removed a ${line.type}`
+								: "archived it"
+							: kind === null
+								? `put back a ${line.type}`
+								: "restored it"
 						: kind === null
-							? `put back a ${line.type}`
-							: "restored it"
-					: kind === null
-						? `changed a ${line.type}'s ${line.field}`
-						: (SAID.get(line.field) ?? `changed ${line.field}`)
+							? `changed a ${line.type}'s ${line.field}`
+							: (SAID.get(line.field) ?? `changed ${line.field}`)
 		const plain = (value: Schema.Json): string | null =>
 			kind === null || value === null || typeof value === "object" || isLong(line.field)
 				? null

@@ -96,6 +96,7 @@ Built-in bots and hosted coding sessions run on [Checkfu](https://github.com/che
 
 1. Run `npx checkfu@latest deploy`.
 2. Copy `url` and `api_key` from `~/.config/checkfu/config.json` to `CHECKFU_URL` and `CHECKFU_API_KEY`, then redeploy.
+3. Add model keys in Kira, under **Settings → AI models** — or set `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `OPENROUTER_API_KEY` when you run `checkfu deploy`. A key a workspace saves there wins over the deployment's own while it stands; where it says "a provider of your own", that is a provider the deployment can run with no built-in key for, described in the app (its turns count as unpriced under a spend limit, and it takes text only).
 
 For built-in bots in `bun run dev`, set `KIRA_DOOR_URL` to a tunnel pointing at your local door.
 

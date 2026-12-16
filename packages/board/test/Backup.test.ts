@@ -337,6 +337,8 @@ describe("a backup", () => {
 			// an automation's secret: where the agent service keeps it, and not even a digest of it
 			automation_secrets:
 				"owner, name, site, header, before, vault, credential, made_at, replaced_at",
+			// a workspace's model keys: the agent service keeps the key, and this names it alone
+			model_keys: "id, provider, by, created_at, updated_at",
 			// a bot's ask for one: its words, never a value
 			secret_asks:
 				"id, bot, person, name, site, header, before, why, asked_at, outside, ended_at, ended, connection",

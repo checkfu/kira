@@ -123,6 +123,57 @@ describe("the stand-in agent service", () => {
 		assert.deepStrictEqual(drifted, [])
 	})
 
+	it("saves, replaces and takes away a model key, each reply one the contract reads", async () => {
+		const server = await startStandin(0)
+		const address = server.address()
+		const port = typeof address === "object" && address !== null ? address.port : 0
+		try {
+			await Effect.gen(function* () {
+				const checkfu = yield* makeCheckfu({
+					url: `http://localhost:${port}`,
+					key: Redacted.make("made-up"),
+				})
+				const made = yield* checkfu.addModelKey("openai", Redacted.make("sk-standin-0000"), "Ada")
+				assert.match(made.id, /^pcrd_/u)
+				const listed = yield* checkfu.modelKeys
+				assert.strictEqual(listed.length, 1)
+				assert.strictEqual(listed[0]?.provider, "openai")
+				assert.strictEqual(listed[0]?.ours, true)
+				assert.strictEqual(listed[0]?.setBy, "Ada")
+				// a key the provider does not take is refused, as the contract's own 400 says it
+				const refused = yield* Effect.flip(
+					checkfu.addModelKey("anthropic", Redacted.make("bad"), "Ben"),
+				)
+				assert.strictEqual(refused.status, 400)
+				yield* checkfu.replaceModelKey(made.id, Redacted.make("sk-standin-0001"), "Ada")
+				yield* checkfu.removeModelKey(made.id)
+				assert.deepStrictEqual(yield* checkfu.modelKeys, [])
+			}).pipe(Effect.runPromise)
+		} finally {
+			server.close()
+		}
+		assert.deepStrictEqual(drifted, [])
+		// the routes the client used were read against the contract: named by method and path, so
+		// a route that only looks like another is still said
+		const used = (method: string, path: string) =>
+			[...matched].some((each) => {
+				const [said, ...rest] = each.split(" ")
+				const where = rest
+					.join(" ")
+					.replaceAll(String.raw`\/`, "/")
+					.replace(/^\^/u, "")
+					.replace(/\$$/u, "")
+				return said === method && (where === path || where.startsWith(`${path}/`))
+			})
+		for (const [method, path] of [
+			["POST", "/v1/provider_credentials"],
+			["GET", "/v1/provider_credentials"],
+			["DELETE", "/v1/provider_credentials"],
+		] as const) {
+			assert.isTrue(used(method, path), `${method} ${path}: ${[...matched].join(" | ")}`)
+		}
+	})
+
 	it("plays a run's steps: a request reaches the address in the graph, and a step that asks holds the run", async () => {
 		const reached: Array<{
 			readonly url: string
