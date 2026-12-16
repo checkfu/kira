@@ -517,6 +517,79 @@ describe("a look beside the board", () => {
 	})
 })
 
+describe("a press on a shape beside the look", () => {
+	const mods = { shift: false, alt: false, mod: false }
+	const text = { x: 40, y: 40, w: 120, h: 24 }
+
+	/** A press at the text's middle, `by` pixels of drag, then the release: the view before and after each. */
+	const pressed = async (by: number) => {
+		const { layer, here, sent, board } = seeded()
+		return await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Ship it")).toExist()
+			yield* here("w", [BEA, "ada@example.com"])
+			yield* TestHost.settle
+			yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 800, h: 600 })
+			yield* page.mounted(Track, { _tag: "ScrolledWheel", x: 0, y: 0, dx: 200, dy: 0, zoom: false })
+			yield* TestHost.settle
+			const view = () =>
+				Option.getOrUndefined(Schema.decodeUnknownOption(Told)(sent.at(-1)?.at))?.view ?? []
+			const start = view()
+			// the text's middle, on the screen, as the view is now
+			const x = text.x - (start[0] ?? 0) + text.w / 2
+			const y = text.y - (start[1] ?? 0) + text.h / 2
+			yield* page.mounted(Track, {
+				_tag: "PressedPointer",
+				x,
+				y,
+				button: 0,
+				clicks: 1,
+				target: "n1",
+				handle: null,
+				label: false,
+				...mods,
+			})
+			yield* TestHost.settle
+			const pressedAt = view()
+			for (let step = 1; step <= 4; step++) {
+				yield* page.mounted(Track, {
+					_tag: "MovedPointer",
+					x: x + (by * step) / 4,
+					y,
+					target: "n1",
+					pressed: true,
+					...mods,
+				})
+			}
+			yield* TestHost.settle
+			const draggedAt = view()
+			yield* page.mounted(Track, { _tag: "ReleasedPointer", x: x + by, y, target: "n1", ...mods })
+			yield* TestHost.settle
+			return {
+				start,
+				pressedAt,
+				draggedAt,
+				end: view(),
+				moved: board.whiteboards.read("w").shapes.find((shape) => shape.id === "n1")?.x,
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	}
+
+	it("leaves the view where it is through a drag, so the shape stays under the pointer", async () => {
+		// SEEN as a risk: the pick at the press brought the shape clear of the look, mid-drag
+		const run = await pressed(100)
+		assert.deepStrictEqual(run.pressedAt, run.start)
+		assert.deepStrictEqual(run.draggedAt, run.start)
+		assert.deepStrictEqual(run.end, run.start)
+		assert.strictEqual(run.moved, text.x + 100)
+	})
+
+	it("is brought clear of the look when it is only picked", async () => {
+		const run = await pressed(0)
+		assert.isAtLeast(text.x - (run.end[0] ?? 0), lookCovers(true))
+	})
+})
+
 describe("where a person last looked", () => {
 	const around = async (
 		kept: { x: number; y: number; w: number; h: number } | null,
