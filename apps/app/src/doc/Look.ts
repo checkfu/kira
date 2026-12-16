@@ -9,9 +9,10 @@ import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { EmojiPicker } from "../ui/uicontext/components/Emoji.ts"
 import { Popover, PopoverTrigger } from "../ui/uicontext/components/Popover.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
-import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
+import { ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { fileSrc } from "./Pictures.ts"
+import { failedToast } from "../Toasts.ts"
 
 // How a doc looks at its top: an emoji over its title, and a picture across the page. A doc has
 // neither until someone adds one, from two quiet words over the title that show while the top of
@@ -89,7 +90,7 @@ const styles = stylex.create({
 })
 
 /** Says why the doc does not look as asked. */
-const failedToast = (title: string) => showToast({ id: "doc:look", title, variant: "danger" })
+const failedLook = (title: string) => failedToast("doc:look", title)
 
 const CoverPickMessage = UiSchema.TaggedEnum({
 	Picked: { file: Schema.instanceOf(globalThis.File) },
@@ -134,7 +135,7 @@ const CoverPick = Html.component({
 			file === null
 				? $.evolve({ storing: false }).send(
 						ToastProvider,
-						failedToast(reason ?? "The picture couldn't be stored."),
+						failedLook(reason ?? "The picture couldn't be stored."),
 					)
 				: $.set($.model).run(
 						EditDoc.make({ id: $.props.id, field: "cover", was: $.props.cover, to: file }).pipe(
@@ -143,7 +144,7 @@ const CoverPick = Html.component({
 					),
 		Settled: ($, { reason }) => {
 			const done = $.evolve({ storing: false })
-			return reason === null ? done : done.send(ToastProvider, failedToast(reason))
+			return reason === null ? done : done.send(ToastProvider, failedLook(reason))
 		},
 	},
 	view: (h, model) =>
@@ -190,7 +191,7 @@ export const DocCover = Html.component({
 				),
 			),
 		Settled: ($, { reason }) =>
-			reason === null ? $.model : $.set($.model).send(ToastProvider, failedToast(reason)),
+			reason === null ? $.model : $.set($.model).send(ToastProvider, failedLook(reason)),
 	},
 	view: (h) =>
 		h.div.attrs(sx(styles.cover, docHead)).children(
@@ -242,7 +243,7 @@ export const DocMark = Html.component({
 					)
 		},
 		Settled: ($, { reason }) =>
-			reason === null ? $.model : $.set($.model).send(ToastProvider, failedToast(reason)),
+			reason === null ? $.model : $.set($.model).send(ToastProvider, failedLook(reason)),
 	},
 	view: (h, model) => {
 		const { id, icon, cover, archived } = h.props

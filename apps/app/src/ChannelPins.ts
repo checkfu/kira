@@ -15,8 +15,9 @@ import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { failedToast } from "./Toasts.ts"
 
 // A channel's pinned messages, in one list from its header: what was kept in view, newest pin first,
 // each opening the channel at that message, and each unpinned from here by anyone in the channel.
@@ -82,12 +83,7 @@ export const ChannelPins = Html.component({
 					SetPin.make({ message: pinned, channel: $.props.channel, on: false }).pipe(settled),
 				),
 			Settled: ({ reason }) =>
-				reason === null
-					? $.model
-					: $.evolve({}).send(
-							ToastProvider,
-							showToast({ id: "unpin", title: reason, variant: "danger" }),
-						),
+				reason === null ? $.model : $.evolve({}).send(ToastProvider, failedToast("unpin", reason)),
 		}),
 	view: (h, model) => {
 		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])

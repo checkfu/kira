@@ -7,6 +7,7 @@ import { EditDoc, MoveDoc, settledAs } from "../Kira.ts"
 import { onToastAction, showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { docsAbove } from "./Above.ts"
 import { withinOf } from "./Within.ts"
+import { failedToast } from "../Toasts.ts"
 
 // Moving a doc by dragging its row: where a drop would put it, why it can't go there, what is
 // said once it has moved, and the Undo on that.
@@ -136,7 +137,7 @@ export const movedToast = (move: Move, title: string, to: string) =>
 const UNDO_ARCHIVE = "doc-archive-undo"
 
 /** The toast once a doc was archived from its row, where no page says so and offers Restore. */
-export const archivedToast = (id: string, title: string) =>
+export const archivedDocToast = (id: string, title: string) =>
 	showToast({
 		id: "doc:archived",
 		title: `Archived ${title}`,
@@ -146,7 +147,7 @@ export const archivedToast = (id: string, title: string) =>
 
 /** The toast when what was asked of a doc could not be done: what, and the reason. */
 export const notDoneToast = (title: string, reason: string) =>
-	showToast({ id: "doc:not-done", title, description: reason, variant: "danger" })
+	failedToast("doc:not-done", title, reason)
 
 /** The toast when a doc could not move. */
 export const notMovedToast = (reason: string) => notDoneToast("Couldn't move the doc", reason)

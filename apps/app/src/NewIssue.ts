@@ -56,6 +56,7 @@ import {
 } from "./IssuePickers.ts"
 import { templatePick, TemplatesMenu } from "./IssueTemplatesMenu.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { failedToast } from "./Toasts.ts"
 
 /**
  * What filing is followed by: nothing; Create more, the dialog there again for the next one; or
@@ -611,7 +612,7 @@ const UNDO_TEMPLATE = "template:undo-remove"
 export const templateToast = (answer: TemplateAnswer) => {
 	switch (answer._tag) {
 		case "Refused":
-			return showToast({ id: "template", title: answer.reason, variant: "danger" })
+			return failedToast("template", answer.reason)
 		case "Saved":
 			return showToast({ id: "template", title: `Saved template “${answer.name}”` })
 		case "Restored":

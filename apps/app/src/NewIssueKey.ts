@@ -74,7 +74,8 @@ import { PickerSearch } from "./PropertyPickers.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import type { AppRoute } from "./routes.ts"
 import { onNewIssueAsked } from "./NewIssueAsked.ts"
-import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { failedToast } from "./Toasts.ts"
 
 // C, pressed anywhere outside a text field, starts a new issue over the page that is open, as the
 // New issue button does on the issue list. Inside a project, the issue goes in that project.
@@ -325,12 +326,7 @@ export const NewIssueKey = Html.component({
 					? $.model
 					: $.send(
 							ToastProvider,
-							showToast({
-								id: `labels:${key}`,
-								title: `Filed ${key} without its labels`,
-								description: reason,
-								variant: "danger",
-							}),
+							failedToast(`labels:${key}`, `Filed ${key} without its labels`, reason),
 						),
 			Refused: ({ reason }) =>
 				$.evolve({

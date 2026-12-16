@@ -30,7 +30,7 @@ import { docsAbove } from "./doc/Above.ts"
 import {
 	aimedAt,
 	Move,
-	archivedToast,
+	archivedDocToast,
 	movedToast,
 	notDoneToast,
 	notMovedToast,
@@ -527,7 +527,7 @@ const DocsSidebarShown = Html.component({
 				$.set($.model).send(
 					ToastProvider,
 					reason === null
-						? archivedToast(id, title)
+						? archivedDocToast(id, title)
 						: notDoneToast("Couldn't archive the doc", reason),
 				),
 			Renamed: ({ id, was, to }) =>
