@@ -2,6 +2,7 @@ import { copiesIn, copyRefused } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import type * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
+import { cloneFile } from "./CloneFile.ts"
 import { paths } from "./Paths.ts"
 import type { Git } from "./Places.ts"
 
@@ -49,8 +50,9 @@ const copyOne = (files: FileSystem.FileSystem, from: string, to: string, path: s
 			if (Option.isSome(yield* Effect.option(files.lstat(target)))) {
 				return undefined
 			}
-			// copied by the system, not read here: a big file is not held in memory, and keeps its mode
-			yield* files.copyFile(source, target)
+			// cloned where the file system can, and never over what is there; not read here, so a big file
+			// is not held in memory, and its mode is kept
+			yield* cloneFile(source, target)
 			return path
 		}),
 	).pipe(Effect.map(Option.getOrUndefined))
