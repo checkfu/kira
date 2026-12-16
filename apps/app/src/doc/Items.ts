@@ -1,6 +1,7 @@
 import { blocksOf, placeBetween } from "@kira/board/Body"
 import { Schema } from "effect"
 import type { Op } from "@kira/board/Body"
+import { digestOf } from "@kira/board/TextDigest"
 import {
 	fromMarkdown,
 	isTextBlock,
@@ -225,7 +226,18 @@ export const opsFor = (
 	const kept = new Set(want.map((item) => item.id))
 	for (const item of held.items) {
 		if (!kept.has(item.id)) {
-			set(item.id, "deleted", "", "1")
+			// held to the words the page saw: if someone changed them since, the board refuses, and the
+			// item is drawn again with theirs rather than deleted unseen
+			ops.push({
+				id: makeId(),
+				item: item.id,
+				action: "set",
+				slot: "deleted",
+				before: "",
+				after: "1",
+				strict: true,
+				seen: digestOf(item.content),
+			})
 		}
 	}
 	return ops
