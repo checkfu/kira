@@ -121,6 +121,8 @@ const DescriptionMessage = UiSchema.TaggedEnum({
 	Settled: { reason: Schema.NullOr(Schema.String), again: Schema.Boolean },
 	/** a refused write that may be tried again waited long enough: it goes again, over what the board holds */
 	AgainDue: {},
+	/** the page was hidden with writes on their way: what is typed over them goes now, whatever is waiting */
+	HiddenWhileSaving: {},
 	/** the person is known: the words kept for this record, if any, are read */
 	KeyKnown: {},
 	/** words kept in this tab from before a reload, that the board never took */
@@ -178,6 +180,10 @@ const Save = Schema.Union([
 		typed: Schema.NullOr(Schema.String),
 		/** how many writes are sent and not answered: each goes over the one before it */
 		waiting: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(1))),
+		/** a write was refused while others were on their way: once they are all answered, it is said, or tried again */
+		owed: Schema.NullOr(Schema.Struct({ reason: Schema.String, again: Schema.Boolean })).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 	}),
 	Schema.TaggedStruct("Saved", {}),
 	Schema.TaggedStruct("Failed", {
@@ -381,7 +387,7 @@ const DescriptionShown = Html.component({
 				saveAtMost("description-save-behind-at-most", SAVE_AT_MOST, () =>
 					DescriptionMessage.SaveDue(),
 				),
-			behind !== null && whenHidden(DescriptionMessage.SaveDue()),
+			behind !== null && whenHidden(DescriptionMessage.HiddenWhileSaving()),
 			// one wait, started over at each key: the words go when typing pauses
 			save._tag === "Dirty" &&
 				waiting &&
@@ -442,7 +448,14 @@ const DescriptionShown = Html.component({
 			return change === undefined
 				? goOn(leaving).evolve({ save: CLEAN })
 				: $.evolve({
-						save: { _tag: "Saving", sent: change, from: held.from, typed: null, waiting: 1 },
+						save: {
+							_tag: "Saving",
+							sent: change,
+							from: held.from,
+							typed: null,
+							waiting: 1,
+							owed: null,
+						},
 						leaving,
 						mine: [...$.model.mine, change],
 					}).run(write($.props.home, was, change))
@@ -453,10 +466,15 @@ const DescriptionShown = Html.component({
 		 * page hidden with a write on its way still sends what was typed after it. Another's words
 		 * in between are not written over: the board refuses a write whose `was` is not what it holds.
 		 */
-		const pipeline = (leaving: typeof $.model.leaving = $.model.leaving) => {
+		const pipeline = (leaving: typeof $.model.leaving = $.model.leaving, hidden = false) => {
 			const stay = $.evolve({ leaving })
 			const save = $.model.save
 			if (save._tag !== "Saving" || save.typed === null || save.typed === save.sent) {
+				return stay
+			}
+			// not while a write was refused (they would be refused too: they are made over it); once the
+			// page is hidden they go whatever is waiting, as best they can
+			if (!hidden && save.owed !== null) {
 				return stay
 			}
 			const change = descriptionChange(save.sent, save.typed)
@@ -612,23 +630,25 @@ const DescriptionShown = Html.component({
 				if (save._tag !== "Saving") {
 					return $.evolve({})
 				}
+				// a refusal is held until the writes sent with it are all answered: they may be refused too,
+				// or kept, and what is said, or tried again, is said once, over what the board holds then
+				const owed = reason === null ? save.owed : { reason, again }
+				if (save.waiting > 1) {
+					return $.evolve({ save: { ...save, waiting: save.waiting - 1, owed } })
+				}
 				// not kept: the words stay, with why, and the move waits no more. A write that may be tried
 				// again is, a little later, over what the board holds by then
-				if (reason !== null) {
+				if (owed !== null) {
 					return $.evolve({
 						save: {
 							_tag: "Failed",
 							typed: save.typed ?? save.sent,
 							from: save.from,
-							reason,
-							again,
+							reason: owed.reason,
+							again: owed.again,
 						},
 						leaving: null,
 					}).run(...keeping(save.typed ?? save.sent))
-				}
-				// others are still on their way: this is one of them answered
-				if (save.waiting > 1) {
-					return $.evolve({ save: { ...save, waiting: save.waiting - 1 } })
 				}
 				// kept, with more typed meanwhile: that goes now, over what was just kept
 				if (save.typed !== null && save.typed !== save.sent) {
@@ -642,6 +662,7 @@ const DescriptionShown = Html.component({
 					.evolve({ save: { _tag: "Saved" }, retries: 0 })
 					.run(...keeping(""))
 			},
+			HiddenWhileSaving: () => pipeline($.model.leaving, true),
 			AgainDue: () => {
 				const save = $.model.save
 				return save._tag === "Failed" && save.again && !metOthers(save, $.props.text, $.model.mine)
@@ -682,6 +703,8 @@ const DescriptionShown = Html.component({
 		const save = model.save
 		const shown = heldOf(save) ?? h.props.text
 		const met = metOthers(save, h.props.text, model.mine)
+		// a write that is being tried again by itself is not yet a failure: it is still being saved
+		const trying = save._tag === "Failed" && save.again && model.retries < RETRIES_MOST
 		const files = Option.getOrElse(
 			AsyncResult.value(h.queries.files),
 			(): ReadonlyArray<File> => [],
@@ -722,6 +745,7 @@ const DescriptionShown = Html.component({
 					),
 			save._tag === "Failed" &&
 				!met &&
+				!trying &&
 				h.div
 					.key("failed")
 					.attrs(sx(styles.failed, h.props.quiet === true && quiet.full))
@@ -840,7 +864,7 @@ const DescriptionShown = Html.component({
 						.children(
 							save._tag === "Saved"
 								? SAVED
-								: save._tag === "Saving"
+								: save._tag === "Saving" || trying
 									? SAVING
 									: save._tag === "Dirty"
 										? NOT_SAVED
