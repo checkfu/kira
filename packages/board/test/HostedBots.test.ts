@@ -53,6 +53,13 @@ describe("bots that live in Kira", () => {
 		)
 	})
 
+	// KIR-672: a bot may be made to only read: it keeps the rest of what a bot is made with
+	it("is made to only read and post messages when its person says so", () => {
+		const b = board()
+		const bot = b.hosted.make({ ...NEW, mayWrite: false }, person(ADA, 2), DOOR)
+		assert.isFalse(bot.mayWrite)
+	})
+
 	it("refuses a bot to make one, and another person to reuse its id", () => {
 		const b = board()
 		refused("PeopleOnly", () =>
