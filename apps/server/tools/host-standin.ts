@@ -1,0 +1,702 @@
+// A stand-in for the agent service, for LOOKING AT PAGES on a `bun run dev` stage. Never deployed: no
+// binding in alchemy.run.ts mentions it, and nothing imports it. It answers the calls Kira makes at the
+// contract of fc9c5a06 (models, environments, vaults, agents, sessions, events, a held tool call, its
+// answer, idle) with scripted replies, so a bot can be made, spoken to, and asked a question of.
+//
+//   bun apps/server/tools/host-standin.ts [port]          (default 4390)
+//   CHECKFU_URL=http://localhost:4390 CHECKFU_API_KEY=any KIRA_DOOR_URL=https://door.standin.example bun run dev
+//
+// What a message to a bot does, by its words:
+//   ask:  it calls a tool that wants a yes (the session rests, "requires_action"), then goes on when answered
+//   long: it writes a long reply, streamed in pieces over a few seconds
+//   else  it answers in a line
+// Every reply it makes is read against `@checkfu/sdk`'s contract before it is sent (see `check`): one that
+// the contract would refuse is said in this process's log, and kept out of what Kira is given as a fault.
+import { CheckfuApi } from "@checkfu/sdk/Api"
+import * as HttpApi from "effect/http-api/HttpApi"
+import * as Schema from "effect/Schema"
+import { Buffer } from "node:buffer"
+import http from "node:http"
+import process from "node:process"
+import release from "../test/fixtures/openapi-fc9c5a06.json" with { type: "json" }
+
+const PORT = Number(process.argv[2] ?? process.env["STANDIN_PORT"] ?? 4390)
+
+type Json =
+	| null
+	| boolean
+	| number
+	| string
+	| ReadonlyArray<Json>
+	| { readonly [key: string]: Json }
+interface Event {
+	readonly [key: string]: Json
+	readonly id: string
+	readonly seq: number
+	readonly type: string
+}
+interface Session {
+	readonly id: string
+	agent: string
+	title: string | null
+	metadata: { [key: string]: string }
+	events: Array<Event>
+	watchers: Set<(event: Event) => void>
+	waiting: string | null
+}
+interface Agent {
+	readonly id: string
+	version: number
+	name: string
+	model: { readonly id: string }
+	system: string
+	tools: ReadonlyArray<Json>
+	mcp_servers: ReadonlyArray<Json>
+	skills: ReadonlyArray<Json>
+	metadata: { [key: string]: string }
+	archived_at: string | null
+}
+
+let counter = 0
+const idOf = (kind: string) =>
+	`${kind}_${(++counter).toString(36).padStart(6, "0")}${"x".repeat(8)}`
+const now = () => new Date().toISOString()
+const wait = (ms: number) =>
+	new Promise<void>((done) => {
+		setTimeout(done, ms)
+	})
+
+const agents = new Map<string, Agent>()
+const sessions = new Map<string, Session>()
+const environments = new Map<string, { id: string; name: string; config: Json }>()
+const vaults = new Map<
+	string,
+	{ id: string; display_name: string; metadata: Json; credentials: Array<Json> }
+>()
+
+// ---- what the contract says of a reply -------------------------------------------------------------
+
+/** The contract's endpoints, each with its path as a pattern. */
+const endpoints: Array<{
+	readonly method: string
+	readonly path: RegExp
+	readonly success: ReadonlyArray<Schema.Top>
+}> = []
+HttpApi.reflect(CheckfuApi, {
+	onGroup: () => undefined,
+	onEndpoint: ({ endpoint }) => {
+		const pattern = endpoint.path.replaceAll(/:[A-Za-z_]+/gu, "[^/]+")
+		const schemas = [...endpoint.success.values()].flatMap((each: object) =>
+			"schema" in each && Schema.isSchema(each.schema) ? [each.schema] : [],
+		)
+		endpoints.push({
+			method: endpoint.method,
+			path: new RegExp(`^${pattern}$`, "u"),
+			success: schemas,
+		})
+	},
+})
+
+/** Replies the contract did not read, and the routes it did read: what a test of the stand-in looks at. */
+export const drifted: Array<string> = []
+export const matched = new Set<string>()
+
+/** Says in the log when a reply is one the contract would not decode: the stand-in has drifted. */
+const check = (method: string, path: string, body: Json): void => {
+	const found = endpoints.find(
+		(each) => each.method === method.toUpperCase() && each.path.test(path),
+	)
+	matched.add(`${method.toUpperCase()} ${found?.path.source ?? path}`)
+	if (found === undefined || found.success.length === 0) {
+		return
+	}
+	const reads = found.success.map((schema) =>
+		Schema.decodeUnknownResult(
+			Schema.toCodecJson(schema) as unknown as Schema.Codec<unknown, unknown>,
+		)(body),
+	)
+	const decoded = reads.some((read) => read._tag === "Success")
+	const why =
+		reads.flatMap((read) =>
+			read._tag === "Failure" ? [String(read.failure).replaceAll(/\s+/gu, " ").slice(0, 700)] : [],
+		)[0] ?? ""
+	if (!decoded) {
+		drifted.push(`${method.toUpperCase()} ${path}`)
+		process.stdout.write(
+			`DRIFT ${method.toUpperCase()} ${path}: the contract does not read this reply: ${why}\n`,
+		)
+	}
+}
+
+// ---- the replies -----------------------------------------------------------------------------------
+
+const page = (data: ReadonlyArray<Json>): Json => ({ data, next_page: null })
+const missing = (what: string) => ({
+	status: 404,
+	body: { type: "error", error: { type: "not_found_error", message: `${what} was not found.` } },
+})
+
+const log = (
+	session: Session,
+	event: { readonly type: string; readonly [key: string]: Json },
+	id: string = idOf("evt"),
+): Event => {
+	const stamp = now()
+	const turn =
+		session.events.filter((each) => each.type === "session.status_running").length +
+		(event.type === "session.status_running" ? 1 : 0)
+	const stored: Event = {
+		...(event.type === "session.status_running" || event.type === "session.status_idle"
+			? { turn }
+			: {}),
+		...event,
+		id,
+		seq: session.events.length + 1,
+		created_at: stamp,
+		processed_at: stamp,
+	}
+	session.events.push(stored)
+	for (const watcher of session.watchers) {
+		watcher(stored)
+	}
+	return stored
+}
+
+const message = (text: string): Array<Json> => [{ type: "text", text }]
+
+const resting = (session: Session, stop: Json) =>
+	log(session, { type: "session.status_idle", stop_reason: stop })
+
+/** What the stand-in's agent does with a person's message, by its words. */
+const answer = async (session: Session, text: string): Promise<void> => {
+	await wait(250)
+	log(session, { type: "session.status_running" })
+	await wait(250)
+	if (/ask:/iu.test(text)) {
+		log(session, { type: "agent.message", content: message("I need to run something. May I?") })
+		const callId = idOf("evt")
+		const call = log(
+			session,
+			{
+				type: "agent.tool_use",
+				tool_use_id: callId,
+				name: "bash",
+				tool_kind: "execute",
+				input: { command: "ls -la /workspace" },
+				evaluated_permission: "ask",
+			},
+			callId,
+		)
+		session.waiting = call.id
+		resting(session, { type: "requires_action", event_ids: [call.id] })
+		return
+	}
+	if (/long:/iu.test(text)) {
+		const whole = Array.from(
+			{ length: 40 },
+			(_, index) =>
+				`Paragraph ${index + 1}: this is a longer answer, written a piece at a time so that a page can be seen while it grows. `,
+		).join("\n\n")
+		const writing = idOf("evt")
+		// the preview of a reply being written: the start, its deltas, then the stored message under the same id
+		for (const watcher of session.watchers) {
+			watcher({
+				id: writing,
+				seq: 0,
+				type: "event_start",
+				event: { id: writing, type: "agent.message" },
+			})
+		}
+		const pieces = whole.match(/[\s\S]{1,120}/gu) ?? []
+		for (const piece of pieces) {
+			for (const watcher of session.watchers) {
+				watcher({
+					id: writing,
+					seq: 0,
+					type: "event_delta",
+					event_id: writing,
+					delta: { content: { text: piece } },
+				})
+			}
+			await wait(120)
+		}
+		log(session, { type: "agent.message", content: message(whole) }, writing)
+		resting(session, { type: "end_turn" })
+		return
+	}
+	log(session, { type: "agent.message", content: message(`You said: ${text.slice(0, 200)}`) })
+	log(session, {
+		type: "span.model_request_end",
+		model_request_start_id: idOf("evt"),
+		is_error: false,
+		model_usage: {
+			input_tokens: 120,
+			output_tokens: 40,
+			cache_read_input_tokens: 0,
+			cache_creation_input_tokens: 0,
+		},
+	})
+	resting(session, { type: "end_turn" })
+}
+
+/** A person's yes or no to a held call: it runs (or is refused), the agent says so, and rests. */
+const confirmed = async (session: Session, call: string, allow: boolean, why: string | null) => {
+	log(session, {
+		type: "user.tool_confirmation",
+		tool_use_id: call,
+		result: allow ? "allow" : "deny",
+		...(why === null ? {} : { deny_message: why }),
+	})
+	session.waiting = null
+	await wait(300)
+	log(session, { type: "session.status_running" })
+	await wait(300)
+	log(session, {
+		type: "agent.tool_result",
+		tool_use_id: call,
+		content: message(
+			allow ? "total 0\n-rw-r--r-- 1 agent agent 0 notes.txt" : "The call was not allowed.",
+		),
+		...(allow ? {} : { rejected: "blocked" }),
+		is_error: !allow,
+	})
+	log(session, {
+		type: "agent.message",
+		content: message(
+			allow
+				? "Done: the folder holds notes.txt."
+				: `Understood, I will not run it.${why === null ? "" : ` (${why})`}`,
+		),
+	})
+	resting(session, { type: "end_turn" })
+}
+
+const userText = (event: { readonly [key: string]: Json }): string => {
+	const content = event["content"]
+	return typeof content === "string"
+		? content
+		: Array.isArray(content)
+			? content
+					.map((block) =>
+						typeof block === "object" && block !== null && "text" in block
+							? String(block["text"])
+							: "",
+					)
+					.join("\n")
+			: ""
+}
+
+const take = (session: Session, incoming: ReadonlyArray<{ readonly [key: string]: Json }>) => {
+	for (const each of incoming) {
+		if (each["type"] === "user.message") {
+			const stored = log(session, { type: "user.message", content: each["content"] ?? [] })
+			void answer(session, userText(each))
+			void stored
+		} else if (each["type"] === "user.tool_confirmation") {
+			const call = String(each["tool_use_id"])
+			const message = typeof each["deny_message"] === "string" ? each["deny_message"] : null
+			void confirmed(session, call, each["result"] !== "deny", message)
+		} else if (each["type"] === "user.interrupt") {
+			log(session, { type: "user.interrupt" })
+			resting(session, { type: "end_turn" })
+		}
+	}
+}
+
+// ---- the routes ------------------------------------------------------------------------------------
+
+type Reply = { readonly status: number; readonly body: Json }
+const ok = (body: Json): Reply => ({ status: 200, body })
+
+const route = async (
+	method: string,
+	url: URL,
+	body: { readonly [key: string]: Json },
+	res: http.ServerResponse,
+): Promise<Reply | "streamed"> => {
+	const path = url.pathname
+	const at = (pattern: RegExp) => pattern.exec(path)
+	if (method === "GET" && path === "/openapi.json") {
+		return ok(release as unknown as Json)
+	}
+	if (method === "GET" && path === "/v1/auth/verify") {
+		return ok({ type: "authentication_verified", workspace_id: "standin", key_id: "standin" })
+	}
+	if (method === "GET" && path === "/v1/models") {
+		return ok(
+			page(
+				["standin/model-1", "standin/model-2"].map((id) => ({
+					type: "model",
+					id,
+					provider: "standin",
+					display_name: id,
+				})),
+			),
+		)
+	}
+	if (path === "/v1/environments" && method === "GET") {
+		return ok(page([...environments.values()].map(environmentJson)))
+	}
+	if (path === "/v1/environments" && method === "POST") {
+		const made = {
+			id: idOf("env"),
+			name: String(body["name"] ?? "Kira bots"),
+			config: (body["config"] ?? {}) as Json,
+		}
+		environments.set(made.id, made)
+		return ok(environmentJson(made))
+	}
+	const environment = at(/^\/v1\/environments\/([^/]+)$/u)
+	if (environment !== null && method === "POST") {
+		const held = environments.get(environment[1] ?? "")
+		if (held === undefined) {
+			return missing("The environment")
+		}
+		const next = { ...held, config: (body["config"] ?? held.config) as Json }
+		environments.set(held.id, next)
+		return ok(environmentJson(next))
+	}
+	if (path === "/v1/vaults" && method === "GET") {
+		return ok(
+			page([...vaults.values()].map(({ credentials: _credentials, ...vault }) => vault as Json)),
+		)
+	}
+	if (path === "/v1/vaults" && method === "POST") {
+		const made = {
+			id: idOf("vlt"),
+			display_name: String(body["display_name"] ?? "vault"),
+			metadata: (body["metadata"] ?? null) as Json,
+			credentials: [] as Array<Json>,
+		}
+		vaults.set(made.id, made)
+		return ok(vaultJson(made))
+	}
+	const vault = at(
+		/^\/v1\/vaults\/([^/]+)(?:\/(credentials|catalog_credentials)(?:\/([^/]+)(\/archive)?)?)?$/u,
+	)
+	if (vault !== null) {
+		const held = vaults.get(vault[1] ?? "")
+		if (held === undefined) {
+			return missing("The vault")
+		}
+		if (vault[2] === undefined && method === "DELETE") {
+			vaults.delete(held.id)
+			return ok({ id: held.id })
+		}
+		if (vault[2] === "credentials" && vault[3] === undefined && method === "GET") {
+			return ok(page(held.credentials))
+		}
+		if (vault[2] === "credentials" && vault[3] === undefined && method === "POST") {
+			// what the host keeps of a credential is where it applies, never its secret
+			const {
+				token: _token,
+				secret: _secret,
+				...auth
+			} = (body["auth"] ?? {}) as { [key: string]: Json }
+			const made: Json = {
+				type: "vault_credential",
+				id: idOf("cred"),
+				vault_id: held.id,
+				auth: auth as Json,
+				display_name: (body["display_name"] ?? null) as Json,
+				metadata: (body["metadata"] ?? {}) as Json,
+				custody: "held",
+				...stamps,
+				archived_at: null,
+			}
+			held.credentials.push(made)
+			return ok(made)
+		}
+		if (vault[2] === "credentials" && vault[3] !== undefined) {
+			const found = held.credentials.find((each) => (each as { id?: string }).id === vault[3])
+			return found === undefined ? missing("The credential") : ok(found)
+		}
+	}
+	if (path === "/v1/agents" && method === "GET") {
+		return ok(page([...agents.values()].map(agentJson)))
+	}
+	if (path === "/v1/agents" && method === "POST") {
+		const made: Agent = {
+			id: idOf("agent"),
+			version: 1,
+			name: String(body["name"] ?? "bot"),
+			model: {
+				id: String((body["model"] as { id?: string } | undefined)?.id ?? "standin/model-1"),
+			},
+			system: String(body["system"] ?? ""),
+			tools: (body["tools"] ?? []) as ReadonlyArray<Json>,
+			mcp_servers: (body["mcp_servers"] ?? []) as ReadonlyArray<Json>,
+			skills: (body["skills"] ?? []) as ReadonlyArray<Json>,
+			metadata: (body["metadata"] ?? {}) as { [key: string]: string },
+			archived_at: null,
+		}
+		agents.set(made.id, made)
+		return ok(agentJson(made))
+	}
+	const agent = at(/^\/v1\/agents\/([^/]+)(\/archive)?$/u)
+	if (agent !== null) {
+		const held = agents.get(agent[1] ?? "")
+		if (held === undefined) {
+			return missing("The agent")
+		}
+		if (agent[2] !== undefined) {
+			held.archived_at = now()
+			return ok(agentJson(held))
+		}
+		if (method === "POST") {
+			held.version += 1
+			if (typeof body["name"] === "string") {
+				held.name = body["name"]
+			}
+			if (typeof body["system"] === "string") {
+				held.system = body["system"]
+			}
+			if (Array.isArray(body["tools"])) {
+				held.tools = body["tools"]
+			}
+			if (Array.isArray(body["mcp_servers"])) {
+				held.mcp_servers = body["mcp_servers"]
+			}
+			if (Array.isArray(body["skills"])) {
+				held.skills = body["skills"]
+			}
+			if (typeof body["model"] === "object" && body["model"] !== null) {
+				held.model = { id: String((body["model"] as { id?: string }).id ?? held.model.id) }
+			}
+		}
+		return ok(agentJson(held))
+	}
+	if (path === "/v1/sessions" && method === "POST") {
+		const named = body["agent"]
+		const agentId = typeof named === "string" ? named : String((named as { id?: string }).id)
+		const made: Session = {
+			id: idOf("sess"),
+			agent: agentId,
+			title: typeof body["title"] === "string" ? body["title"] : null,
+			metadata: (body["metadata"] ?? {}) as { [key: string]: string },
+			events: [],
+			watchers: new Set(),
+			waiting: null,
+		}
+		sessions.set(made.id, made)
+		take(made, (body["initial_events"] ?? []) as ReadonlyArray<{ readonly [key: string]: Json }>)
+		return ok(sessionJson(made))
+	}
+	const session = at(/^\/v1\/sessions\/([^/]+)(?:\/(.+))?$/u)
+	if (session !== null) {
+		const held = sessions.get(decodeURIComponent(session[1] ?? ""))
+		if (held === undefined) {
+			return missing("The session")
+		}
+		const sub = session[2]
+		if (sub === undefined && method === "GET") {
+			return ok(sessionJson(held))
+		}
+		if (sub === undefined && method === "POST") {
+			if (typeof body["title"] === "string") {
+				held.title = body["title"]
+			}
+			return ok(sessionJson(held))
+		}
+		if (sub === "events" && method === "POST") {
+			take(held, (body["events"] ?? []) as ReadonlyArray<{ readonly [key: string]: Json }>)
+			return ok({ data: [] })
+		}
+		if (sub === "events" && method === "GET") {
+			const types = url.searchParams.getAll("types[]")
+			const desc = url.searchParams.get("order") === "desc"
+			const limit = Number(url.searchParams.get("limit") ?? 100)
+			const after = Number(url.searchParams.get("after") ?? 0)
+			const wanted = held.events.filter(
+				(event) => event.seq > after && (types.length === 0 || types.includes(event.type)),
+			)
+			return ok(page((desc ? wanted.toReversed() : wanted).slice(0, limit)))
+		}
+		if (sub === "events/stream" && method === "GET") {
+			const after = Number(url.searchParams.get("after") ?? 0)
+			res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" })
+			const send = (event: Json) => res.write(`data: ${JSON.stringify(event)}\n\n`)
+			for (const event of held.events.filter((each) => each.seq > after)) {
+				send(event)
+			}
+			const watcher = (event: Event) => send(event)
+			held.watchers.add(watcher)
+			res.on("close", () => held.watchers.delete(watcher))
+			// the host ends each stream after a few minutes: the screen asks again from where it was
+			setTimeout(() => res.end(), 120_000)
+			return "streamed"
+		}
+		if (sub === "usage") {
+			return ok({
+				type: "session_usage",
+				scope: "session",
+				session_id: held.id,
+				requests_started: held.events.length,
+				requests_settled: held.events.length,
+				unpriced_requests: 0,
+				unreported_usage_requests: 0,
+				known_cost_micro_usd: 1200 * held.events.length,
+				recorded_usage: {
+					input_tokens: 120 * held.events.length,
+					output_tokens: 40 * held.events.length,
+				},
+				recorded_since: null,
+			})
+		}
+		if (sub === "usage/requests" || sub === "outputs/history") {
+			return ok(page([]))
+		}
+		if (sub === "outputs") {
+			// nothing saved: the files a turn left, none
+			return ok({
+				type: "session_outputs",
+				session_id: held.id,
+				turn: held.events.filter((each) => each.type === "session.status_running").length,
+				status: "recorded",
+				reason: null,
+				files: [],
+				skipped: [],
+				recorded_at: now(),
+			})
+		}
+		if (sub === "archive") {
+			return ok({ id: held.id })
+		}
+		if (sub === "resources") {
+			return ok({ id: idOf("res") })
+		}
+	}
+	if (method === "GET" && path.startsWith("/v1/") && path.split("/").length === 3) {
+		return ok(page([]))
+	}
+	return {
+		status: 404,
+		body: {
+			type: "error",
+			error: {
+				type: "not_found_error",
+				message: `${method} ${path} is not scripted by the stand-in.`,
+			},
+		},
+	}
+}
+
+const stamps = { created_at: "2026-12-15T00:00:00.000Z", updated_at: "2026-12-15T00:00:00.000Z" }
+
+const agentJson = (held: Agent): Json => ({
+	type: "agent",
+	id: held.id,
+	version: held.version,
+	name: held.name,
+	harness: "pi",
+	model: held.model,
+	system: held.system,
+	description: "",
+	tools: held.tools,
+	mcp_servers: held.mcp_servers,
+	skills: held.skills,
+	metadata: held.metadata,
+	...stamps,
+	archived_at: held.archived_at,
+})
+
+const environmentJson = (held: { id: string; name: string; config: Json }): Json => ({
+	type: "environment",
+	id: held.id,
+	version: 1,
+	name: held.name,
+	description: "",
+	config: {
+		type: "cloud",
+		networking: { type: "unrestricted" },
+		...(held.config as { [key: string]: Json }),
+	},
+	metadata: {},
+	...stamps,
+	archived_at: null,
+})
+
+const vaultJson = (held: { id: string; display_name: string; metadata: Json }): Json => ({
+	type: "vault",
+	id: held.id,
+	display_name: held.display_name,
+	metadata: held.metadata ?? {},
+	custody: { storing: 0, held: 1, erasing: 0 },
+	...stamps,
+	archived_at: null,
+})
+
+const sessionJson = (held: Session): Json => ({
+	type: "session",
+	id: held.id,
+	status: held.waiting === null ? "idle" : "idle",
+	environment_id: [...environments.keys()][0] ?? "env_standin",
+	title: held.title ?? "",
+	turn: held.events.filter((each) => each.type === "session.status_running").length,
+	usage: { input_tokens: 120 * held.events.length, output_tokens: 40 * held.events.length },
+	mcp_server_credentials: [],
+	machine_credentials: [],
+	metadata: held.metadata,
+	...stamps,
+	archived_at: null,
+	agent: agentOf(held.agent),
+	resources: [],
+})
+
+const agentOf = (id: string): Json => {
+	const held = agents.get(id)
+	return held === undefined
+		? {
+				id,
+				type: "agent",
+				version: 1,
+				name: "",
+				harness: "pi",
+				model: { id: "standin/model-1" },
+				system: "",
+				description: "",
+				mcp_servers: [],
+				tools: [],
+			}
+		: agentJson(held)
+}
+
+export const startStandin = (port: number): Promise<http.Server> =>
+	new Promise((done) => {
+		const server = http
+			.createServer(async (req, res) => {
+				const url = new URL(req.url ?? "/", "http://standin")
+				const chunks: Array<Buffer> = []
+				for await (const chunk of req) {
+					chunks.push(chunk as Buffer)
+				}
+				const text = Buffer.concat(chunks).toString("utf8")
+				let body: { readonly [key: string]: Json } = {}
+				try {
+					body = text === "" ? {} : (JSON.parse(text) as { readonly [key: string]: Json })
+				} catch {
+					// not JSON (a file upload): nothing of it is read
+				}
+				const method = req.method ?? "GET"
+				const reply = await route(method, url, body, res)
+				if (reply === "streamed") {
+					return
+				}
+				if (reply.status === 404 && !/not found/iu.test(JSON.stringify(reply.body))) {
+					process.stdout.write(`UNSCRIPTED ${method} ${url.pathname}\n`)
+				}
+				if (reply.status < 300) {
+					check(method.toLowerCase(), url.pathname, reply.body)
+				}
+				res.writeHead(reply.status, { "content-type": "application/json" })
+				res.end(JSON.stringify(reply.body))
+			})
+			.listen(port, () => {
+				done(server)
+			})
+	})
+
+if (import.meta.main) {
+	await startStandin(PORT)
+	process.stdout.write(`agent-service stand-in on http://localhost:${PORT}\n`)
+}
