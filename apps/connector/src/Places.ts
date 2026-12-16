@@ -498,6 +498,16 @@ export const makePlaces = (run: Git = git) => {
 			return { _tag: "Shown", before: before.text, after: after.text }
 		})
 
+	/** The branch its origin calls its default, as this folder last heard; none where it has no origin or none was said. */
+	const defaultBranchOf = (top: string): Effect.Effect<string | null> =>
+		Effect.map(
+			run(top, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]),
+			(found) => {
+				const said = found.code === 0 ? line(found) : ""
+				return said.startsWith("origin/") ? said.slice("origin/".length) : null
+			},
+		)
+
 	/** Where a new session in the repository at `top` begins: `head` unless it was asked to begin elsewhere. */
 	const beginAt = (
 		top: string,
@@ -541,7 +551,8 @@ export const makePlaces = (run: Git = git) => {
 							pull: { number: base.number, branch: base.branch, fork: base.fork },
 						}
 			}
-			const name = base !== null ? base.name : (start?.baseBranch ?? null)
+			// with none asked and none set, the repository's own default branch: where its origin says HEAD is
+			const name = base !== null ? base.name : (start?.baseBranch ?? (yield* defaultBranchOf(top)))
 			if (name === null) {
 				return { from: head }
 			}
