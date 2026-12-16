@@ -142,7 +142,7 @@ export const botAskRows = (
 			summary:
 				group === null
 					? "Waiting for your answer in its conversation"
-					: `Waiting for your answer in the group ${group}`,
+					: `Waiting for your answer in “${group}”`,
 			actor: { id: bot, name, kind: "agent" as const },
 			href,
 			at: new Date(at).toISOString(),

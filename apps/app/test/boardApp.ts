@@ -227,6 +227,21 @@ export const serverOver =
 			}
 			return Response.json(board.imports.get(id))
 		}
+		// a group made from a page: the board takes it, and its view is answered as the server does
+		if (url.pathname === "/api/bots/groups" && init?.method === "POST") {
+			const asked = await bodyOf(GroupAsked, init.body)
+			const actor = bea(1)
+			board.botGroups.create(asked, actor, asked.key)
+			return Response.json({ id: asked.id }, { status: 201 })
+		}
+		// a bot asked to join a group
+		const joined = /^\/api\/bots\/groups\/([0-9a-z_]+)\/members$/.exec(url.pathname)
+		if (joined !== null && init?.method === "POST") {
+			const given = await bodyOf(MemberAsked, init.body)
+			const actor = bea(1)
+			board.botGroups.addMember(joined[1]!, given.bot, actor, given.key)
+			return Response.json({}, { status: 202 })
+		}
 		if (TO_THE_HOST.test(url.pathname) && init?.method === "POST") {
 			const { text } = await bodyOf(WordsAsked, init.body)
 			heard.push(text)

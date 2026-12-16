@@ -2833,4 +2833,9 @@ WHERE state = 'read' AND NOT EXISTS (
 	WHERE ask_c.notice = notices.id AND ask_c.live = 1 AND ${inboxAsksSql("notices", "ask_c")}
 );
 `,
+	// a group's roster, its bots joined with a comma, in the order shown: the member rows follow
+	// it, so an undo of it undoes them (BotGroups.ts)
+	`
+ALTER TABLE bot_groups ADD COLUMN members TEXT;
+`,
 ]

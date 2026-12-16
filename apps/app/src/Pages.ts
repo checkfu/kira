@@ -123,9 +123,6 @@ export const IssuePage = lazyPage("IssuePage", () =>
 export const BotActivity = lazyPage("BotActivity", () =>
 	import("./bots/Activity.ts").then((module) => module.BotActivity),
 )
-export const BotGroups = lazyPage("BotGroups", () =>
-	import("./bots/Groups.ts").then((module) => module.BotGroups),
-)
 export const BotGroupPage = lazyPage("BotGroupPage", () =>
 	import("./bots/GroupPage.ts").then((module) => module.BotGroupPage),
 )

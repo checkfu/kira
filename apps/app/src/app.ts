@@ -21,7 +21,6 @@ import {
 	BotActivity,
 	BotChatPage,
 	BotGroupPage,
-	BotGroups,
 	BotHome,
 	BotsPage,
 	BuiltInRulesPage,
@@ -306,7 +305,6 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	HostedBot: "bots",
 	HostedBotActivity: "bots",
 	BotChat: "bots",
-	BotsGroups: "bots",
 	BotGroup: "bots",
 }
 
@@ -578,8 +576,6 @@ export const app = createApp({
 							props: { id: route.params.id },
 						})
 					: NoSuchPage(h, { key: "no-such-bot", props: { what: "bot" } })
-			case "BotsGroups":
-				return BotGroups(h, { fallback: arriving(h), key: "bots-groups" })
 			case "BotGroup":
 				return BotGroupPage(h, {
 					fallback: arriving(h),
@@ -738,9 +734,7 @@ export const app = createApp({
 										? "new"
 										: route._tag === "BotsConnectors"
 											? "connectors"
-											: route._tag === "BotsGroups" || route._tag === "BotGroup"
-												? "groups"
-												: null,
+											: null,
 							},
 						}),
 					]

@@ -40,7 +40,13 @@ const ONE = (id: string) => `/api/bots/groups/${encodeURIComponent(id)}`
 
 /** Makes a group of the person's own bots. */
 export class MakeGroup extends AppCommand.Service<MakeGroup>()("kira/MakeGroup", {
-	args: { title: Schema.String, bots: Schema.Array(Schema.String), lead: Schema.String },
+	args: {
+		title: Schema.String,
+		bots: Schema.Array(Schema.String),
+		lead: Schema.String,
+		/** a conversation of the caller's own to keep as the first member's, when a chat grows */
+		chats: Schema.optional(Schema.Array(Schema.String)),
+	},
 	success: Schema.String,
 	error: Schema.String,
 	invalidates: () => [GroupsOf],
@@ -53,10 +59,12 @@ export class MakeGroup extends AppCommand.Service<MakeGroup>()("kira/MakeGroup",
 				title,
 				bots,
 				lead,
+				chats,
 			}: {
 				title: string
 				bots: ReadonlyArray<string>
 				lead: string
+				chats: ReadonlyArray<string> | undefined
 			}) =>
 				Effect.gen(function* () {
 					const id = `group_${(yield* random.ulid).toLowerCase()}`
@@ -64,7 +72,7 @@ export class MakeGroup extends AppCommand.Service<MakeGroup>()("kira/MakeGroup",
 					yield* call(
 						http,
 						HttpClientRequest.post("/api/bots/groups").pipe(
-							HttpClientRequest.bodyJsonUnsafe({ id, title, bots, lead, key }),
+							HttpClientRequest.bodyJsonUnsafe({ id, title, bots, lead, chats, key }),
 						),
 						Schema.Unknown,
 					)
@@ -72,6 +80,53 @@ export class MakeGroup extends AppCommand.Service<MakeGroup>()("kira/MakeGroup",
 				})
 		}),
 	).pipe(Layer.provide(SecureRandom.layerWebCrypto))
+}
+
+/** Adds a bot of the person's own to their group. */
+export class AddGroupMember extends AppCommand.Service<AddGroupMember>()("kira/AddGroupMember", {
+	args: { id: Schema.String, bot: Schema.String },
+	success: Schema.Void,
+	error: Schema.String,
+	invalidates: ({ id }) => [GroupOf.entry({ id }), GroupsOf],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, bot }) =>
+					call(
+						http,
+						HttpClientRequest.post(ONE(id) + "/members").pipe(
+							HttpClientRequest.bodyJsonUnsafe({ bot }),
+						),
+						Schema.Unknown,
+					),
+		),
+	)
+}
+
+/** Takes a bot out of the person's group. */
+export class RemoveGroupMember extends AppCommand.Service<RemoveGroupMember>()(
+	"kira/RemoveGroupMember",
+	{
+		args: { id: Schema.String, bot: Schema.String },
+		success: Schema.Void,
+		error: Schema.String,
+		invalidates: ({ id }) => [GroupOf.entry({ id }), GroupsOf],
+	},
+) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, bot }) =>
+					call(
+						http,
+						HttpClientRequest.delete(ONE(id) + `/members/${encodeURIComponent(bot)}`),
+						Schema.Unknown,
+					),
+		),
+	)
 }
 
 /** Writes to the group: to the bot chosen, or the one the words name, or the lead. */

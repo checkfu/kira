@@ -52,6 +52,7 @@ import { color, density, font, space } from "../ui/uicontext/components/tokens.s
 import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { askedOf, doorAnswers, madeBy } from "./Made.ts"
 import { BotChatFiles, ChatFeedOf, SendToBot } from "./Chat.ts"
+import { MakeGroup } from "./GroupCalls.ts"
 import { chatCards } from "./ChatCards.ts"
 import { shownTurns, TurnAt, turnLook, turnView } from "./TurnView.ts"
 import { conversationText, ExportConversation, exportName } from "./Export.ts"
@@ -272,6 +273,9 @@ const ChatMessage = UiSchema.TaggedEnum({
 	SentTo: { request: Schema.String, error: Schema.NullOr(Schema.String) },
 	ClickedRetry: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
+	/** a bot is asked to join this conversation: the chat grows into a group of theirs */
+	OpenedAddBot: { open: Schema.Boolean },
+	ClickedAddBot: { bot: Schema.String },
 	ClickedWatch: {},
 	ClickedHideBrowser: {},
 	/** its person took the browser over, answering the bot's request for it */
@@ -372,6 +376,8 @@ export const BotChatPage = Html.component({
 	reads: { now: nowSource },
 	model: Schema.Struct({
 		error: Schema.NullOr(Schema.String),
+		/** the dialog that asks a bot to join this conversation */
+		adding: Schema.Boolean,
 		/** the message being sent from the composer, which keeps it until this says it went */
 		send: Send,
 		latest: Schema.String,
@@ -467,6 +473,7 @@ export const BotChatPage = Html.component({
 }).make({
 	init: () => ({
 		error: null,
+		adding: false,
 		send: NOT_SENT,
 		latest: "",
 		sentAfter: null,
@@ -553,6 +560,35 @@ export const BotChatPage = Html.component({
 					),
 				),
 			Settled: ({ reason }) => $.evolve({ error: reason }),
+			OpenedAddBot: ({ open }) => $.evolve({ adding: open }),
+			ClickedAddBot: ({ bot }) => {
+				const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
+				const bots = Option.getOrElse(AsyncResult.value($.queries.bots), () => [])
+				const mine = Option.getOrElse(AsyncResult.value($.queries.shared), () => [])
+				const nameOf = (id: string) =>
+					[...bots, ...mine].find((each) => each.id === id)?.name ?? "the bot"
+				if (chat === undefined || chat.main !== true) {
+					return $.model
+				}
+				return $.evolve({ adding: false }).run(
+					MakeGroup.make({
+						title: `${nameOf(chat.bot)} and ${nameOf(bot)}`,
+						bots: [chat.bot, bot],
+						lead: chat.bot,
+						chats: [chat.id],
+					}).pipe(
+						Command.match({
+							onSuccess: (id: string) =>
+								$.run(
+									Router.replace(AppRoute, AppRoute.BotGroup({ params: { id } })).pipe(
+										Command.asNoop,
+									),
+								),
+							onFailure: (reason: string) => $.evolve({ error: reason }),
+						}),
+					),
+				)
+			},
 			ClickedWatch: () => $.evolve({ watching: true }),
 			ClickedHideBrowser: () => $.evolve({ watching: false }),
 			// taking it over shows it, and the person has it until they answer
@@ -658,6 +694,28 @@ export const BotChatPage = Html.component({
 		const faced: Faced | undefined = bot ?? ended
 		const name = bot?.name ?? ended?.name ?? "Your bot"
 		const costs = Option.getOrElse(AsyncResult.value(h.queries.costs), () => [])
+		// a bot asked to join: this conversation grows into a group of theirs, words kept here
+		const joiners = Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).filter(
+			(each) => each.state !== "failed" && each.id !== chat.bot,
+		)
+		// a row, not a dialog: the page's archive ask keeps the frame of its own
+		const addBot = h.div.attrs(sx(styles.tools)).children(
+			Button(h, { size: "sm", emphasis: "ghost" })
+				.attrs({
+					"aria-expanded": model.adding ? "true" : "false",
+					"aria-haspopup": "true",
+				})
+				.on("click", ChatMessage.OpenedAddBot({ open: !model.adding }))
+				.children(model.adding ? "Close" : "Add a bot"),
+			model.adding &&
+				joiners.map((each) =>
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.key(each.id)
+						.attrs({ "aria-label": `Add ${each.name} to this conversation` })
+						.on("click", ChatMessage.ClickedAddBot({ bot: each.id }))
+						.children(BotFace(h, { bot: each, size: "sm" }), each.name),
+				),
+		)
 		const turns = withAnswers(
 			turnsOf(events, preview, undefined, "a bot's chat"),
 			events,
@@ -769,6 +827,7 @@ export const BotChatPage = Html.component({
 								: state,
 					),
 				h.div.attrs(sx(styles.tools)).children(
+					chat.main === true && !model.narrow && addBot,
 					browserShown &&
 						!model.narrow &&
 						Button(h, { size: "sm", emphasis: "ghost" })
