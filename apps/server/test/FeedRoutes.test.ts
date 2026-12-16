@@ -1,0 +1,257 @@
+import { makeBoard } from "@kira/board/Board"
+import type { CodeFeedItem } from "@kira/board/CodeFeed"
+import { ACTOR_HEADER } from "@kira/board/Handlers"
+import type { Sql } from "@kira/board/Sql"
+import { person } from "@kira/board/Values"
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Option from "effect/Option"
+import * as Stream from "effect/Stream"
+import { DatabaseSync } from "node:sqlite"
+import { CheckfuError } from "../src/Checkfu.ts"
+import { makeFeedOpening } from "../src/CodeFeedGate.ts"
+import { feedMatters } from "../src/CodeFeedKeeping.ts"
+import { GateUnanswered } from "../src/FileGate.ts"
+import type { Decided } from "../src/FileGate.ts"
+import { makeFeedRoutes } from "../src/FeedRoutes.ts"
+import type { FeedGate } from "../src/FeedRoutes.ts"
+
+const ADA = "ada@example.com"
+const SESSION = "code_a"
+
+const memory = (): Sql => {
+	const database = new DatabaseSync(":memory:")
+	return {
+		all: (query, ...binds) => database.prepare(query).all(...binds),
+		run: (query, ...binds) => {
+			database.prepare(query).run(...binds)
+		},
+		atomically: (work) => work(),
+	}
+}
+
+const event = (seq: number, type: string, tool: string | null = null): CodeFeedItem => ({
+	_tag: "Event",
+	event: {
+		seq,
+		id: `e${seq}`,
+		type,
+		at: "2026-01-01T00:00:00Z",
+		text: "",
+		tool,
+		toolId: null,
+		kind: null,
+		isError: false,
+		tokens: 0,
+	},
+})
+const preview = (id: string): CodeFeedItem => ({ _tag: "Preview", id, text: "Wor" })
+
+/** A gate that says what it was asked, and answers as a test sets it. */
+const gateOf = (opened: Decided<{ readonly run: string | null }>) => {
+	const asked: Array<string> = []
+	const gate: FeedGate = {
+		opening: (id, caller) =>
+			Effect.sync(() => {
+				asked.push(`opening ${id} ${caller}`)
+				return opened
+			}),
+		saw: (id, item) =>
+			Effect.sync(
+				() => void asked.push(`saw ${id} ${item._tag === "Event" ? item.event.type : "?"}`),
+			),
+		gone: (id) => Effect.sync(() => void asked.push(`gone ${id}`)),
+	}
+	return { gate, asked }
+}
+
+const get = (
+	routes: {
+		readonly route: (
+			path: string,
+			method: string,
+		) => Option.Option<
+			Effect.Effect<
+				HttpServerResponse.HttpServerResponse,
+				never,
+				HttpServerRequest.HttpServerRequest
+			>
+		>
+	},
+	path: string,
+	as: string | undefined,
+) =>
+	Option.getOrThrow(routes.route(new URL(path, "http://kira").pathname, "GET")).pipe(
+		Effect.provideService(
+			HttpServerRequest.HttpServerRequest,
+			HttpServerRequest.fromWeb(
+				new Request(`http://kira${path}`, {
+					headers: as === undefined ? {} : { [ACTOR_HEADER]: as },
+				}),
+			),
+		),
+		Effect.flatMap((response) =>
+			Effect.promise(async () => ({
+				status: response.status,
+				text: await HttpServerResponse.toWeb(response).text(),
+			})),
+		),
+	)
+
+describe("a session's feed, followed by the server's Worker", () => {
+	it.effect("asks the workspace once, and tells it only of the items it keeps", () =>
+		Effect.gen(function* () {
+			const { gate, asked } = gateOf({ ok: true, value: { run: "cf_1" } })
+			const followed: Array<string> = []
+			const routes = makeFeedRoutes(gate, {
+				follow: (run, after) => {
+					followed.push(`${run} after ${after}`)
+					return Stream.fromIterable([
+						event(1, "agent.message"),
+						preview("e2"),
+						event(3, "session.status_running"),
+						...Array.from({ length: 40 }, (_, at) => event(4 + at, "agent.message")),
+						event(50, "agent.custom_tool_use", "update_plan"),
+						event(51, "session.status_idle"),
+						event(52, "session.status_terminated"),
+					])
+				},
+			})
+			const answer = yield* get(routes, `/api/code/sessions/${SESSION}/feed?after=7`, ADA)
+			assert.strictEqual(answer.status, 200)
+			assert.include(answer.text, "e51")
+			assert.deepStrictEqual(followed, ["cf_1 after 7"])
+			// one asking, then only the three that say something the board keeps
+			assert.deepStrictEqual(asked, [
+				`opening ${SESSION} ${ADA}`,
+				`saw ${SESSION} session.status_running`,
+				`saw ${SESSION} agent.custom_tool_use`,
+				`saw ${SESSION} session.status_idle`,
+				`saw ${SESSION} session.status_terminated`,
+			])
+		}),
+	)
+
+	it.effect(
+		"tells the workspace when the host no longer has the run, and the feed says it broke",
+		() =>
+			Effect.gen(function* () {
+				const { gate, asked } = gateOf({ ok: true, value: { run: "cf_1" } })
+				const routes = makeFeedRoutes(gate, {
+					follow: () => Stream.fail(new CheckfuError({ status: 404, message: "gone" })),
+				})
+				const answer = yield* get(routes, `/api/code/sessions/${SESSION}/feed`, ADA)
+				assert.include(answer.text, "Broke")
+				assert.deepStrictEqual(asked, [`opening ${SESSION} ${ADA}`, `gone ${SESSION}`])
+			}),
+	)
+
+	it.effect("does not tell it of a host that is only down", () =>
+		Effect.gen(function* () {
+			const { gate, asked } = gateOf({ ok: true, value: { run: "cf_1" } })
+			const routes = makeFeedRoutes(gate, {
+				follow: () => Stream.fail(new CheckfuError({ status: 503, message: "down" })),
+			})
+			yield* get(routes, `/api/code/sessions/${SESSION}/feed`, ADA)
+			assert.deepStrictEqual(asked, [`opening ${SESSION} ${ADA}`])
+		}),
+	)
+
+	it.effect("follows nothing for a session with no run, and refuses one who is not signed in", () =>
+		Effect.gen(function* () {
+			const none = gateOf({ ok: true, value: { run: null } })
+			const hostAsked: Array<string> = []
+			const routes = makeFeedRoutes(none.gate, {
+				follow: (run) => {
+					hostAsked.push(run)
+					return Stream.empty
+				},
+			})
+			const empty = yield* get(routes, `/api/code/sessions/${SESSION}/feed`, ADA)
+			assert.deepStrictEqual([empty.status, empty.text, hostAsked], [200, "", []])
+			const signedOut = yield* get(routes, `/api/code/sessions/${SESSION}/feed`, undefined)
+			assert.strictEqual(signedOut.status, 401)
+			assert.deepStrictEqual(none.asked, [`opening ${SESSION} ${ADA}`])
+		}),
+	)
+
+	it.effect("answers as the workspace refuses, and answers itself when it can't be asked", () =>
+		Effect.gen(function* () {
+			const refused = gateOf({ ok: false, status: 404, message: "No such session" })
+			const routes = makeFeedRoutes(refused.gate, { follow: () => Stream.empty })
+			const answer = yield* get(routes, `/api/code/sessions/${SESSION}/feed`, ADA)
+			assert.deepStrictEqual(
+				[answer.status, JSON.parse(answer.text)],
+				[404, { error: "No such session" }],
+			)
+			const deaf = makeFeedRoutes(
+				{
+					opening: () => Effect.fail(new GateUnanswered({ cause: "asleep" })),
+					saw: () => Effect.void,
+					gone: () => Effect.void,
+				},
+				{ follow: () => Stream.empty },
+				() => Effect.succeed(HttpServerResponse.text("the workspace itself", { status: 200 })),
+			)
+			assert.strictEqual(
+				(yield* get(deaf, `/api/code/sessions/${SESSION}/feed`, ADA)).text,
+				"the workspace itself",
+			)
+		}),
+	)
+
+	it("leaves other paths and methods alone", () => {
+		const routes = makeFeedRoutes(gateOf({ ok: true, value: { run: null } }).gate, {
+			follow: () => Stream.empty,
+		})
+		assert.isTrue(Option.isNone(routes.route(`/api/code/sessions/${SESSION}/messages`, "GET")))
+		assert.isTrue(Option.isNone(routes.route(`/api/code/sessions/${SESSION}/feed`, "POST")))
+	})
+})
+
+describe("what the workspace decides of a feed", () => {
+	const setUp = () => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.code.host(
+			{ id: SESSION, title: "Go", prompt: "Build it", project: null, model: "m" },
+			person(ADA, 2),
+			"k1",
+		)
+		return { board, opening: makeFeedOpening(board) }
+	}
+
+	it.effect("names the run to a member, and nothing before it has one", () =>
+		Effect.gen(function* () {
+			const { board, opening } = setUp()
+			assert.deepStrictEqual(yield* opening(SESSION, ADA), { ok: true, value: { run: null } })
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			assert.deepStrictEqual(yield* opening(SESSION, ADA), { ok: true, value: { run: "cf_1" } })
+		}),
+	)
+
+	it.effect(
+		"follows nothing once the host has lost the run, and refuses a stranger or a session that is not",
+		() =>
+			Effect.gen(function* () {
+				const { board, opening } = setUp()
+				board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+				board.code.finished(SESSION, 4, "failed")
+				assert.deepStrictEqual(yield* opening(SESSION, ADA), { ok: true, value: { run: null } })
+				const stranger = yield* opening(SESSION, "eve@example.com")
+				assert.isFalse(stranger.ok)
+				const missing = yield* opening("code_none", ADA)
+				assert.deepStrictEqual(missing, { ok: false, status: 404, message: "No such session" })
+			}),
+	)
+
+	it("keeps only the items that say something", () => {
+		assert.isFalse(feedMatters(preview("e1")))
+		assert.isFalse(feedMatters(event(1, "agent.message")))
+		assert.isTrue(feedMatters(event(2, "session.status_terminated")))
+		assert.isTrue(feedMatters(event(3, "session.status_idle")))
+		assert.isTrue(feedMatters(event(4, "agent.custom_tool_use", "update_plan")))
+	})
+})

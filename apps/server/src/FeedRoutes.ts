@@ -1,0 +1,126 @@
+// Matched by hand, like FileRoutes.ts (SRV-7): the route is shared with KiraServer, and its body is
+// a stream the Worker carries, which a router's handlers do not build.
+import { ACTOR_HEADER } from "@kira/board/Handlers"
+import type { CodeFeedItem } from "@kira/board/CodeFeed"
+import * as Effect from "effect/Effect"
+import * as Headers from "effect/http/Headers"
+import { HttpServerRequest } from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Option from "effect/Option"
+import * as Stream from "effect/Stream"
+import { Answered } from "./Answered.ts"
+import { feedBody } from "./Checkfu.ts"
+import { feedMatters, isGone } from "./CodeFeedKeeping.ts"
+import type { Decided, GateUnanswered } from "./FileGate.ts"
+import { answeringFault } from "./Recover.ts"
+
+/**
+ *   GET /api/code/sessions/:id/feed?after=   a session's feed (server-sent events), to a member
+ *
+ * The workspace says whether the member may follow it and which run (CodeFeedGate.ts). The Worker
+ * then follows the host's stream itself and carries it on, so the workspace is not held awake while
+ * anyone watches. What the board keeps of the feed (how its agent stands, its plan, a review's
+ * findings, a run the host no longer has) is sent back to it, an item at a time, and only the items
+ * that say something: a feed is mostly words the board does not keep.
+ */
+
+/** What the feed routes ask of the workspace. */
+export interface FeedGate {
+	/** Whether this member may follow the feed, and the run to follow; none when there is nothing to. */
+	readonly opening: (
+		id: string,
+		caller: string,
+	) => Effect.Effect<Decided<{ readonly run: string | null }>, GateUnanswered>
+	/** An item that says something the board keeps. */
+	readonly saw: (id: string, item: CodeFeedItem) => Effect.Effect<void, GateUnanswered>
+	/** The host no longer has the run. */
+	readonly gone: (id: string) => Effect.Effect<void, GateUnanswered>
+}
+
+/** The host's stream of a run's events, after one. */
+export interface FeedHost<E> {
+	readonly follow: (
+		run: string,
+		after: number,
+	) => Stream.Stream<CodeFeedItem, E & { readonly _tag: string }>
+}
+
+const FEED_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/feed$/u
+
+/** A word of the feed's own, for the log: what was kept is the workspace's. */
+const told = (what: string, id: string) =>
+	Effect.catchCause((cause: unknown) => Effect.logWarning(what, { session: id, cause }))
+
+export const makeFeedRoutes = <E, RO = never>(
+	gate: FeedGate,
+	host: FeedHost<E>,
+	/** Answers instead when the workspace could not be asked, before anything was streamed. */
+	otherwise: (
+		why: GateUnanswered,
+	) => Effect.Effect<HttpServerResponse.HttpServerResponse, never, RO> = Effect.die,
+) => {
+	const feed = (id: string) =>
+		Effect.gen(function* () {
+			const request = yield* HttpServerRequest
+			const caller = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
+			if (caller === undefined) {
+				return yield* new Answered({ status: 401, message: "Signed out" })
+			}
+			const opened = yield* gate.opening(id, caller)
+			if (!opened.ok) {
+				return yield* new Answered({ status: opened.status, message: opened.message })
+			}
+			const { run } = opened.value
+			// Nothing to follow: it has no run yet, or its run went away on the host
+			if (run === null) {
+				return HttpServerResponse.stream(Stream.empty, { contentType: "text/event-stream" })
+			}
+			const after = Number(new URL(request.url, "http://kira").searchParams.get("after") ?? "0")
+			return HttpServerResponse.stream(
+				feedBody(
+					"code: the feed",
+					id,
+					host.follow(run, Number.isSafeInteger(after) ? after : 0).pipe(
+						Stream.tap((item) =>
+							feedMatters(item)
+								? gate.saw(id, item).pipe(told("code: a feed's item could not be kept", id))
+								: Effect.void,
+						),
+						Stream.tapError((error) =>
+							isGone(error)
+								? gate.gone(id).pipe(told("code: a run gone from the host could not be kept", id))
+								: Effect.void,
+						),
+					),
+				),
+				{
+					contentType: "text/event-stream",
+					headers: { "cache-control": "no-cache, no-transform" },
+				},
+			)
+		})
+
+	return {
+		/** Answers a feed route, or None when the path is not one. */
+		route: (path: string, method: string) => {
+			const [, id] = FEED_ROUTE.exec(path) ?? []
+			return id === undefined || method !== "GET"
+				? Option.none()
+				: Option.some(
+						feed(id).pipe(
+							Effect.catchTags({
+								Answered: (refused) =>
+									Effect.succeed(
+										HttpServerResponse.jsonUnsafe(
+											{ error: refused.message },
+											{ status: refused.status },
+										),
+									),
+								GateUnanswered: otherwise,
+							}),
+							answeringFault("code: the feed failed", "Code couldn't do that.", { method, path }),
+						),
+					)
+		},
+	}
+}
