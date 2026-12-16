@@ -21,6 +21,8 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	IssueSetDue: ["Setting an issue's due date", "Set an issue's due date"],
 	IssueSetEstimate: ["Setting an issue's estimate", "Set an issue's estimate"],
 	IssueSetMilestone: ["Putting an issue in a milestone", "Put an issue in a milestone"],
+	IssueTemplateSave: ["Keeping an issue template", "Kept an issue template"],
+	IssueTemplateRemove: ["Removing an issue template", "Removed an issue template"],
 	MilestoneCreate: ["Making a milestone", "Made a milestone"],
 	MilestoneEdit: ["Changing a milestone", "Changed a milestone"],
 	MilestoneRemove: ["Deleting a milestone", "Deleted a milestone"],

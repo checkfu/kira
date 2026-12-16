@@ -34,6 +34,7 @@ import {
 	RowSorts,
 	RowsMade,
 	TableHit,
+	TemplateHit,
 	TableInFull,
 	TableSummary,
 } from "@kira/board/Door"
@@ -228,6 +229,12 @@ const Search = Tool.make("search", {
 			description:
 				"Docs with the words in their title or text, 20 at most, on a first page that asks only for words",
 		}),
+		templates: Schema.Array(TemplateHit)
+			.annotate({
+				description:
+					"The workspace's issue templates whose names hold the words, or all with no words, 30 at most, on a first page that asks only for words",
+			})
+			.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		tables: Schema.Array(TableHit)
 			.annotate({
 				description:

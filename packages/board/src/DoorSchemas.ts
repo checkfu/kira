@@ -609,6 +609,22 @@ export const TableInFull = Schema.Struct({
 })
 export type TableInFull = typeof TableInFull.Type
 
+/** An issue template a search found, by its name: the fields a new issue starts with. */
+export const TemplateHit = Schema.Struct({
+	id: Schema.String.annotate({ description: "IssueTemplateRemove takes it, or the name" }),
+	name: Schema.String,
+	title: Schema.optional(Schema.String),
+	description: Schema.optional(Schema.String),
+	status: Schema.optional(Schema.String),
+	priority: Schema.optional(Schema.String),
+	estimate: Schema.optional(Schema.NullOr(Schema.Int)),
+	labels: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	assignee: Schema.optional(Schema.NullOr(Schema.String)),
+	project: Schema.optional(Schema.NullOr(Schema.String)),
+	...outsideField,
+})
+export type TemplateHit = typeof TemplateHit.Type
+
 /** A table a search found, by its name. */
 export const TableHit = Schema.Struct({
 	id: Schema.String.annotate({ description: "get with table reads it, RowAdd adds to it" }),
@@ -1116,6 +1132,31 @@ export const Acts = {
 				description: "true puts these on beside the labels it has, and takes none off.",
 			}),
 		}),
+	},
+	IssueTemplateSave: {
+		does: "Keep an issue template: a start the workspace's people (and agents) can file an issue from, chosen in the New issue form. Give it a name and any of the fields a new issue starts with; what you leave out, the template leaves to whoever files. At most 30 live ones. Answers with the template's name and id. Removed with IssueTemplateRemove, and an undo brings it back.",
+		input: Schema.Struct({
+			name: Title,
+			title: Schema.optional(Schema.String.check(Schema.isMaxLength(256))).annotate({
+				description:
+					'The title a new issue starts with, such as "Bug: "; whoever files it finishes it.',
+			}),
+			description: Schema.optional(Schema.String),
+			status: Schema.optional(SettableStatus),
+			priority: Schema.optional(Priority),
+			assignee: Schema.optional(Assignee),
+			project: Schema.optional(ProjectName),
+			labels: Schema.optional(Schema.Array(Schema.String)).annotate({
+				description: "Labels by name. Only labels the workspace has.",
+			}),
+			estimate: Schema.optional(Schema.NullOr(Estimate)).annotate({
+				description: "Its points: 1, 2, 3, 5 or 8.",
+			}),
+		}),
+	},
+	IssueTemplateRemove: {
+		does: "Remove an issue template, by its name or its id (search lists them). A line of history: Undo brings it back.",
+		input: Schema.Struct({ template: Schema.String }),
 	},
 	LabelCreate: {
 		does: "Make a label the workspace's issues can carry. Its name is free among the live ones, at most 40 characters; the colour is one of gray, red, orange, yellow, green, blue, indigo, purple (gray if left out). Put it on an issue with IssueSetLabels or IssueFile. Answers with the label's name.",
@@ -2081,6 +2122,7 @@ export interface DoorCall {
 			| "ask"
 			| "label"
 			| "milestone"
+			| "template"
 			| "skill"
 			| "table"
 			| "column"

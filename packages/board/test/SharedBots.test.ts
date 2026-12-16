@@ -302,6 +302,8 @@ const ROWS = {
 	IssueSetEstimate: { input: () => ({ issue: "KIR-1", estimate: 3 }), expect: "answered" },
 	IssueMove: { input: () => ({ issue: "KIR-1" }), expect: "answered" },
 	IssueSetMilestone: { input: () => ({ issue: "KIR-1", milestone: null }), expect: "answered" },
+	IssueTemplateSave: { input: () => ({ name: "From Ben's chat" }), expect: "answered" },
+	IssueTemplateRemove: { input: () => ({ template: "Nothing" }), expect: "NotFound" },
 	MilestoneCreate: {
 		input: () => ({ project: "Launch", name: "From Ben's chat" }),
 		expect: "answered",

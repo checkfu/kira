@@ -568,6 +568,44 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 				)
 				return { done: `Made the label ${made.name}` }
 			}
+			case "IssueTemplateSave": {
+				const given = decode(Acts.IssueTemplateSave.input, input)
+				const id = call.newId("template")
+				board.issueTemplates.save(
+					{
+						id,
+						name: given.name,
+						...(given.title === undefined ? {} : { title: given.title }),
+						...(given.description === undefined ? {} : { description: given.description }),
+						...(given.status === undefined ? {} : { status: given.status }),
+						...(given.priority === undefined ? {} : { priority: given.priority }),
+						...(given.assignee === undefined
+							? {}
+							: { assignee: personOrNone(given.assignee, call) }),
+						...(given.project === undefined ? {} : { project: projectOrNone(given.project) }),
+						...(given.labels === undefined ? {} : { labels: labelIdsNamed(given.labels) }),
+						...(given.estimate === undefined ? {} : { estimate: given.estimate }),
+					},
+					call.actor,
+					key,
+				)
+				return { done: `Kept the template ${given.name} (${id})` }
+			}
+			case "IssueTemplateRemove": {
+				const given = decode(Acts.IssueTemplateRemove.input, input)
+				const found = board.issueTemplates.named(given.template)
+				if (found.length === 0) {
+					throw refusal("NotFound", "There's no such template. Search lists them.")
+				}
+				if (found.length > 1) {
+					throw refusal(
+						"BadInput",
+						`${found.length} templates are named ${given.template}. Name one by its id: ${found.map((template) => template.id).join(", ")}.`,
+					)
+				}
+				board.issueTemplates.remove(found[0]?.id ?? "", call.actor, key)
+				return { done: `Removed the template ${found[0]?.name ?? ""}` }
+			}
 			case "IssueSetLabels": {
 				const given = decode(Acts.IssueSetLabels.input, input)
 				const listed = findIssue(given.issue)
