@@ -1,11 +1,12 @@
 import { Command, UiSchema } from "effect/ui"
 import { Asked, BUSY, ended, IDLE } from "./Asked.ts"
-import { Html } from "effect/ui/html"
+import { Html, HtmlHead } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { REFUSALS } from "@kira/board/Refused"
 import { JoinWorkspace, RefreshAll, RestoreBackup, Whoami } from "./Kira.ts"
+import { tabIcon } from "./SessionsMark.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
@@ -305,6 +306,9 @@ export const ForMembers = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
+	head: () => [
+		HtmlHead.link({ rel: "icon", type: "image/svg+xml", href: tabIcon("none"), key: "icon" }),
+	],
 	view: (h) => {
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.whoami))
 		return me === undefined || standingOf(me)._tag === "Member"

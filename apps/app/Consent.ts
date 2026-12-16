@@ -14,7 +14,7 @@ const headers = {
 	"Content-Type": "text/html; charset=utf-8",
 	"Cache-Control": "no-store",
 	"Content-Security-Policy":
-		"default-src 'none'; style-src 'unsafe-inline'; form-action 'self' http: https:; frame-ancestors 'none'",
+		"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self' http: https:; frame-ancestors 'none'",
 	"X-Frame-Options": "DENY",
 	"Referrer-Policy": "same-origin",
 }
@@ -24,6 +24,7 @@ const shell = (title: string, body: string) => `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title)}</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>
 	:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
 	body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: light-dark(#f7f7f8, #111113); color: light-dark(#1b1b1f, #ececf0); }
