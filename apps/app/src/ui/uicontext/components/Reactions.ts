@@ -156,12 +156,17 @@ export const ReactionPicker = <M>(h: Html.H<M>, options: ReactionPickerOptions<M
 		placement: "top-start",
 		style: styles.popover,
 		children: [
-			// a search field, the categories and the grid, keeping their own search
-			EmojiPicker(h, {
-				key: `picker-${options.id}`,
-				props: options.mine === undefined ? {} : { mine: options.mine },
-				onEmit: { Picked: ({ emoji, on }) => options.onPick(emoji, on) },
-			}),
+			// a search field, the categories and the grid, keeping their own search; drawn only
+			// while open, as it is hundreds of buttons and every message has one
+			...(options.open
+				? [
+						EmojiPicker(h, {
+							key: `picker-${options.id}`,
+							props: options.mine === undefined ? {} : { mine: options.mine },
+							onEmit: { Picked: ({ emoji, on }) => options.onPick(emoji, on) },
+						}),
+					]
+				: []),
 		],
 	}),
 ]
