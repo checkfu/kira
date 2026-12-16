@@ -1,0 +1,173 @@
+import { withKept, leftBehind } from "./Pictures.ts"
+import { ToastProvider, showToast } from "../ui/uicontext/components/Toast.ts"
+import { ReadAs, cameWithout } from "./ReadLayers.ts"
+import { ExportSize, FIRST_EXPORT, asRead, baseName } from "./ExportSettings.ts"
+import { readFile, alsoOf, linkTarget } from "./DesignPageRead.ts"
+import { CopyHtml } from "./CopyHtml.ts"
+import { aloneHtml, engineCanvas, pickedHtml } from "./Layers.ts"
+import { CopyText, linkCopied } from "../Clipboard.ts"
+import { copiedHtml } from "@kira/board/CopiedWords"
+import { Clipped } from "./ReadClipboard.ts"
+import { OpenTab } from "../OpenTab.ts"
+import { Command } from "effect/ui"
+import { Mode } from "./Mode.ts"
+import { linkToOf } from "./LinkTo.ts"
+import { designHref } from "../routes.ts"
+import { DesignPageSpec } from "./DesignPageSpec.ts"
+import { scopeOf } from "./DesignPageScope.ts"
+import { ONLY_COPIED_HERE } from "./DesignPageParts.ts"
+
+/** What the design page does on each message of the export group: one handler for each. */
+export const exportUpdates = {
+	Pasted: DesignPageSpec.update("Pasted", ($, { html, near }) => {
+		const { pasted } = scopeOf($)
+		return pasted(html, near)
+	}),
+	BroughtForPaste: DesignPageSpec.update("BroughtForPaste", ($, { html, home, brought }) => {
+		const { paste } = scopeOf($)
+		const pasted = paste(home, withKept(html, brought))
+		const left = leftBehind(brought)
+		return left === undefined
+			? pasted
+			: pasted.send(
+					ToastProvider,
+					showToast({ id: "pictures:left", title: left, variant: "danger" }),
+				)
+	}),
+	ReadLayers: DesignPageSpec.update("ReadLayers", ($, { html, near, home, read }) => {
+		const { paste, pastedHtml, said } = scopeOf($)
+		return ReadAs.match(read, {
+			Plain: () => pastedHtml(html, near),
+			Unread: ({ reason }) => said(reason),
+			Layers: (layers) => {
+				const drawn = paste(home, layers.html)
+				const title = cameWithout(layers)
+				return title === undefined
+					? drawn
+					: drawn.send(ToastProvider, showToast({ id: "layers:left", title }))
+			},
+		})
+	}),
+	ClickedExport: DesignPageSpec.update("ClickedExport", ($, { as, scale }) => {
+		const { saveAs } = scopeOf($)
+		return saveAs([{ as, size: ExportSize.Times({ by: scale }), suffix: "" }])
+	}),
+	ChangedExports: DesignPageSpec.update("ChangedExports", ($, { layer, settings }) => {
+		return $.evolve({ exports: { ...$.model.exports, [layer]: settings } })
+	}),
+	ClickedExportAll: DesignPageSpec.update("ClickedExportAll", ($) => {
+		const { selected, saveAs } = scopeOf($)
+		return selected === undefined
+			? $.model
+			: saveAs($.model.exports?.[selected.id] ?? [FIRST_EXPORT])
+	}),
+	ClickedCombinedPdf: DesignPageSpec.update("ClickedCombinedPdf", ($) => {
+		const { drawnNow, framesHtml, save } = scopeOf($)
+		const frames = asRead(drawnNow().filter(({ layer }) => layer.kind === "frame"))
+		return save(readFile($.queries)?.title ?? "", [
+			{
+				name: baseName(readFile($.queries)?.title ?? ""),
+				as: "pdf",
+				scale: 2,
+				pages: frames.map(({ layer, width, height }) => ({
+					html: framesHtml(layer.id),
+					layer: layer.id,
+					width,
+					height,
+				})),
+			},
+		])
+	}),
+	ReadFormats: DesignPageSpec.update("ReadFormats", ($, { made }) => {
+		return $.evolve({ formats: made })
+	}),
+	ClickedCopyPng: DesignPageSpec.update("ClickedCopyPng", ($) => {
+		const { copyPng } = scopeOf($)
+		return copyPng()
+	}),
+	ClickedCopyHtml: DesignPageSpec.update("ClickedCopyHtml", ($) => {
+		const { canvas, selected } = scopeOf($)
+		return selected === undefined
+			? $.model
+			: $.run(CopyHtml.make({ html: aloneHtml(engineCanvas(canvas), selected.id) }))
+	}),
+	ClickedCopyCode: DesignPageSpec.update("ClickedCopyCode", ($, { as }) => {
+		const { copyCode } = scopeOf($)
+		return copyCode(as)
+	}),
+	ClickedCopy: DesignPageSpec.update("ClickedCopy", ($) => {
+		const { canvas, layers, selected } = scopeOf($)
+		return selected === undefined
+			? $.model
+			: $.run(
+					CopyText.make({
+						text: copiedHtml(
+							pickedHtml(engineCanvas(canvas), layers, [selected.id, ...alsoOf($.model)]),
+							$.props.id,
+						),
+						title: "Copied",
+					}),
+				)
+	}),
+	ClickedPaste: DesignPageSpec.update("ClickedPaste", ($) => {
+		const { askClipboard } = scopeOf($)
+		return askClipboard(undefined)
+	}),
+	ReadClipboard: DesignPageSpec.update("ReadClipboard", ($, { held, near, way }) => {
+		const { bring, pictureSpot, pasted, pastedOn, said } = scopeOf($)
+		return Clipped.match(held, {
+			Html: ({ html }) => (way === undefined ? pasted(html, near) : pastedOn(html, near, way)),
+			Pictures: ({ pictures }) =>
+				way === "instead" ? said(ONLY_COPIED_HERE) : bring(pictures, pictureSpot()),
+			Nothing: () => said("The clipboard holds nothing a design takes."),
+			Refused: () =>
+				said("Couldn't paste: the browser didn't allow the clipboard. The paste key still works."),
+		})
+	}),
+	ClickedOpenImage: DesignPageSpec.update("ClickedOpenImage", ($) => {
+		const { selected } = scopeOf($)
+		return selected === undefined || selected.kind !== "image"
+			? $.model
+			: $.run(OpenTab.make({ href: selected.content }).pipe(Command.asNoop))
+	}),
+	CopySettled: DesignPageSpec.update("CopySettled", ($, { title, copied }) => {
+		return $.send(
+			ToastProvider,
+			showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
+		)
+	}),
+	Exported: DesignPageSpec.update("Exported", ($, { saved }) => {
+		return saved ? $.model : $.evolve({ error: "That could not be saved." })
+	}),
+	Linked: DesignPageSpec.update("Linked", ($, { frame }) => {
+		const { selected, edit } = scopeOf($)
+		return selected === undefined || frame === (selected.link ?? "")
+			? $.model
+			: edit([{ _tag: "SetLayer", layer: selected.id, slot: "link", value: frame }])
+	}),
+	FollowedLink: DesignPageSpec.update("FollowedLink", ($, { frame }) => {
+		const { layers } = scopeOf($)
+		return $.model.mode._tag !== "Presenting" || linkTarget(layers, frame) === undefined
+			? $.model
+			: $.evolve({
+					mode: Mode.Presenting({
+						at: $.model.mode.at,
+						trail: [...$.model.mode.trail, frame],
+					}),
+				})
+	}),
+	ClickedShareLink: DesignPageSpec.update("ClickedShareLink", ($, { value }) => {
+		const { copyLinkTo } = scopeOf($)
+		const of = linkToOf(value)
+		return of === undefined ? $.model : copyLinkTo(of)
+	}),
+	ClickedCopyLink: DesignPageSpec.update("ClickedCopyLink", ($) => {
+		return $.run(
+			CopyText.make({
+				text: designHref($.props.id),
+				here: true,
+				title: linkCopied("this design"),
+			}),
+		)
+	}),
+}
