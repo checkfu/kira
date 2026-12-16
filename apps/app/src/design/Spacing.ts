@@ -1,6 +1,6 @@
 import type { Holding } from "./Flow.ts"
 import { isAbsolute } from "./Flow.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // The space in a flex frame, to drag on the canvas: between its layers, and inside each edge. Where
 // each is comes from where the stage drew the layers; what each is, from the frame's own styles.

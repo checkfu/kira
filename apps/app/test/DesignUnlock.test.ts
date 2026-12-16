@@ -1,6 +1,6 @@
 import { assert, it } from "vitest"
 import { lockedOn } from "../src/design/Unlock.ts"
-import type { Layer } from "../src/design/Stage.ts"
+import type { Layer } from "../src/design/StageTypes.ts"
 
 // What unlocking the whole page frees: every locked layer on it, inside frames too, and no other page's.
 

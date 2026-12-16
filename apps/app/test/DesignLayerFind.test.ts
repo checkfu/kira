@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { foundLayers } from "../src/design/SidePanel.ts"
-import type { Layer } from "../src/design/Stage.ts"
+import type { Layer } from "../src/design/StageTypes.ts"
 
 // Finding a layer by its name: the page's layers as a list, whatever frame they are in.
 

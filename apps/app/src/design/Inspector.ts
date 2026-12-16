@@ -59,7 +59,7 @@ import { scrub, scrubbed } from "./Scrub.ts"
 import { gathered } from "./Units.ts"
 import { carriedIn, weightsOf } from "./Fonts.ts"
 import type { Carried } from "./Fonts.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // What the selected layer is and how it is styled, as fields. A field holds a CSS value as it
 // is written ("390px", "#ffffff", "1.4"): the board checks it, and one it refuses is said so.

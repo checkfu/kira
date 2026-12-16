@@ -9,7 +9,7 @@ import { aloneHtml as writeAlone, layerHtml as writeLayer } from "@kira/board/Ca
 import type { CanvasChange, CanvasEdited } from "@kira/board/Designs"
 import { parseColor } from "../ui/uicontext/components/canvas/CssColor.ts"
 import { arranged } from "./Stage.ts"
-import type { Layer, Where } from "./Stage.ts"
+import type { Layer, Where } from "./StageTypes.ts"
 
 // What the design page works out from a design's layers: plain functions of them, kept apart
 // from the screen so each is read, and tested, on its own.

@@ -21,7 +21,7 @@ import { InspectorList } from "./InspectorList.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
 import { EFFECT_WORDS } from "./Shades.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // A shader layer's section of the inspector: its effect, its colors in order, and how it moves
 // and looks. Every change writes the whole of its settings, which are the layer's content.

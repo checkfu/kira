@@ -2,7 +2,7 @@ import { PROPERTIES } from "@kira/board/Canvas"
 import { assert, describe, it } from "vitest"
 import { typedStyles } from "../src/design/InspectorOther.ts"
 import { otherStyles, OWNERS } from "../src/design/Owned.ts"
-import type { Layer } from "../src/design/Stage.ts"
+import type { Layer } from "../src/design/StageTypes.ts"
 
 const made = (kind: Layer["kind"], styles: Readonly<Record<string, string>>): Layer => ({
 	id: "one",

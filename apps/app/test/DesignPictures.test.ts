@@ -19,7 +19,7 @@ import {
 	PictureSpot,
 	withKept,
 } from "../src/design/Pictures.ts"
-import { Track } from "../src/design/Stage.ts"
+import { Track } from "../src/design/StageTrack.ts"
 import { BringPictures, Brought } from "../src/kira/DesignPictures.ts"
 import { AttachFiles } from "../src/kira/Messages.ts"
 import { NowProvider } from "../src/Now.ts"

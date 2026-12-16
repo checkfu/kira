@@ -7,7 +7,7 @@ import {
 	recolorChanges,
 	usedColors,
 } from "../src/design/SelectionColors.ts"
-import type { Layer } from "../src/design/Stage.ts"
+import type { Layer } from "../src/design/StageTypes.ts"
 
 const TOKENS = [
 	{ name: "brand", value: "#3366ff" },

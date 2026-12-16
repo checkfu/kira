@@ -9,7 +9,7 @@ import {
 	textsOf,
 	worded,
 } from "../src/design/Components.ts"
-import type { Layer } from "../src/design/Stage.ts"
+import type { Layer } from "../src/design/StageTypes.ts"
 
 // Components on the design page: what is drawn for an instance, and the edits made for one.
 

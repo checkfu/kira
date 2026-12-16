@@ -2,7 +2,7 @@ import { assert, describe, it } from "vitest"
 import { gesturedBy } from "../src/design/Layers.ts"
 import { resized, resizedBy, sizeSaid } from "../src/design/Resize.ts"
 import type { Began } from "../src/design/Resize.ts"
-import type { Layer } from "../src/design/Stage.ts"
+import type { Layer } from "../src/design/StageTypes.ts"
 import { encloses, sweepHome } from "../src/design/Sweep.ts"
 import { sweptWith } from "../src/design/Walk.ts"
 

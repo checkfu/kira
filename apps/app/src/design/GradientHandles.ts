@@ -11,7 +11,7 @@ import { handlesOf, pulled, pullOf } from "./GradientPull.ts"
 import type { Pull } from "./GradientPull.ts"
 import { unnamed } from "./InspectorColor.ts"
 import type { Palette } from "./InspectorColor.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 import { along } from "./Turn.ts"
 import { elementOf } from "./Targets.ts"
 

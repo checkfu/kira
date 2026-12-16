@@ -20,7 +20,7 @@ import { LayoutIcon, layoutOf } from "./LayoutIcon.ts"
 import { treeDrag } from "./LayerTree.ts"
 import type { TreeDrop } from "./LayerTree.ts"
 import { shortWhen, side } from "./SideRows.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // The design page's side: its pages, the layers of the page shown as a tree, and the versions
 // kept. It draws what it is given and says what was asked of it; the page decides what happens.

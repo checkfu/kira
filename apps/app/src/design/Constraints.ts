@@ -1,4 +1,4 @@
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // What a layer at an absolute position keeps to when its frame changes size, one for each axis: the
 // near edge, the far edge, both, the middle, or its share of the room. It is read from the layer's

@@ -1,4 +1,4 @@
-import type { Layer } from "../src/design/Stage.ts"
+import type { Layer } from "../src/design/StageTypes.ts"
 import { assert, describe, it } from "vitest"
 import { Mode, partPicked, wordsTyped } from "../src/design/Mode.ts"
 import { divided, marked, shownAs, typedIn, wordsTypedIn } from "../src/design/TextParts.ts"

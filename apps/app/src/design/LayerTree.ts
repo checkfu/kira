@@ -1,6 +1,6 @@
 import { Effect, Queue, Stream } from "effect"
 import { Mount } from "effect/ui"
-import type { Where } from "./Stage.ts"
+import type { Where } from "./StageTypes.ts"
 
 /** A row of the layer tree let go on another: the layer, the one it is over, and where. */
 export interface TreeDrop {

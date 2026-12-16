@@ -336,20 +336,11 @@ import { BORDER_SIDES } from "./InspectorBorder.ts"
 import { oriented } from "./Orient.ts"
 import { coloredBy, PickScreenColor } from "./ScreenColor.ts"
 import { along, framed, TURN_REACH, turned, turnOf } from "./Turn.ts"
-import {
-	arranged,
-	loneFrame,
-	Box,
-	CanvasRef,
-	FIRST_VIEW,
-	GuideLine,
-	Lie,
-	pinched,
-	scrolled,
-	Stage,
-} from "./Stage.ts"
+import { arranged, loneFrame, CanvasRef, FIRST_VIEW, Stage } from "./Stage.ts"
+import { Box, GuideLine, Lie } from "./StageTypes.ts"
+import { pinched, scrolled } from "./StageReads.ts"
 import { sidesOf, withUnit } from "./Units.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 import {
 	allBeside,
 	byPlace,

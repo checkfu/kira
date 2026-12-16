@@ -4,7 +4,7 @@ import type { CanvasChange } from "@kira/board/Designs"
 import { Schema } from "effect"
 import { after, copiesOf, heldIn } from "./Copies.ts"
 import { pageOf } from "./Layers.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // Layers copied in this design put back on it in a place that is known: right over the ones
 // copied, or where the layers picked are, which go. One edit does each, so one undo takes it back.

@@ -4,7 +4,7 @@ import { DRAWN_APART } from "@kira/board/Canvas"
 import { drawnLayers, wordsOf, withWords } from "@kira/board/Instances"
 import { DUPLICATE_OFFSET } from "./Copies.ts"
 import { nudged } from "./DesignPageRead.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // Components on the design page: what is drawn for an instance, and the edits that make one,
 // put words in one, or detach one into layers of its own. Plain functions of the layers.

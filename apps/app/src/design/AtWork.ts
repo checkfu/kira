@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { AppCommand } from "../AppCommand.ts"
 import { personaColor } from "../ui/uicontext/components/persona.stylex.ts"
 import { faceOf } from "../bots/Face.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // Bots at work on the design that is open: each stands beside the people here and on the label of
 // the frame it is in, and what it just changed is ringed for a moment. A bot is at work from a

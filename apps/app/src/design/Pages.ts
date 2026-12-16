@@ -4,7 +4,7 @@ import type { FlatEntry, MenuEvents } from "../ui/uicontext/components/Menu.core
 import { copiesOf } from "./Copies.ts"
 import { DesignPageMessage } from "./DesignPageMessages.ts"
 import { byPlace } from "./Layers.ts"
-import type { Layer, Where } from "./Stage.ts"
+import type { Layer, Where } from "./StageTypes.ts"
 
 // A design's pages as its list changes them: put in another order, copied whole, named and taken
 // away. Plain functions of the pages, and the menu a page's row opens.

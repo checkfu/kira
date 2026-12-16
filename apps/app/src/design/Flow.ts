@@ -3,7 +3,7 @@ import type { CanvasChange } from "@kira/board/Designs"
 import { ownerOf } from "@kira/board/Instances"
 import { Schema } from "effect"
 import { loosened } from "./Constraints.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer } from "./StageTypes.ts"
 
 // A frame that lays its layers out holds each in one of two ways: in the flow, where its order says
 // where it is, or at an absolute position, where its left and top do. Layers join the flow at the
