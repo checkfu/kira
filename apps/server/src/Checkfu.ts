@@ -600,17 +600,22 @@ const RELEASE_RETRY = 30_000
 const RELEASE_READ_WITHIN = "5 seconds"
 
 /** A host address's path with each id in it as :id, so a span is named by its route and not by one record. */
-export const routeOf = (url: string): string =>
+const routeOf = (url: string): string =>
 	new URL(url, "http://host.invalid").pathname
 		.split("/")
-		.map((part) => (/^(?:[a-z]+_[0-9A-Za-z]{6,}|[0-9a-f-]{16,}|\d+)$/u.test(part) ? ":id" : part))
+		// an id has a digit in it: `catalog_entries` and `provider_credentials` are names of routes, not of records
+		.map((part) =>
+			/^(?:[a-z]+_(?=[0-9A-Za-z]*\d)[0-9A-Za-z]{6,}|[0-9a-f-]{16,}|\d+)$/u.test(part)
+				? ":id"
+				: part,
+		)
 		.join("/")
 
 /** The most of a tool call's input an ask shows. */
-export const ASK_INPUT_SHOWN = 2000
+const ASK_INPUT_SHOWN = 2000
 
 /** A tool call's input as an ask shows it: its JSON, cut to a length. */
-export const askInput = (input: unknown): string => {
+const askInput = (input: unknown): string => {
 	const text =
 		input === undefined || input === null
 			? ""

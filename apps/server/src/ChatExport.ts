@@ -154,12 +154,12 @@ export interface ChatMessage {
 const timeOf = (ts: string) => Math.round(Number(ts) * 1000)
 
 /** A message's id: its conversation and its time, the same on every import. */
-export const messageIdOf = (channel: string, ts: string) => `${channel}-${ts.replace(".", "")}`
+const messageIdOf = (channel: string, ts: string) => `${channel}-${ts.replace(".", "")}`
 
 const text = new TextDecoder("utf-8")
 
 /** The export's markup as Markdown, with names from `names`. */
-export const markdownOf = (
+const markdownOf = (
 	raw: string,
 	people: ReadonlyMap<string, string>,
 	channels: ReadonlyMap<string, string>,

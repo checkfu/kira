@@ -24,14 +24,7 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { DatabaseSync } from "node:sqlite"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import {
-	ASK_INPUT_SHOWN,
-	askInput,
-	CheckfuError,
-	MachinesUnread,
-	failureOf,
-	feedBody,
-} from "../src/Checkfu.ts"
+import { CheckfuError, MachinesUnread, failureOf, feedBody } from "../src/Checkfu.ts"
 import type { HostAsk, Picture } from "../src/Checkfu.ts"
 import { TURN_GOING } from "../src/HostWork.ts"
 import { SourceError } from "../src/ImportJob.ts"
@@ -1139,7 +1132,7 @@ describe("Code's routes", () => {
 				const { board, sent, ask, waiting } = setUp()
 				board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
 				board.code.stood(SESSION, "working", 4)
-				waiting.push({ id: "sevt_1", tool: "bash", input: askInput({ command: "ls" }) })
+				waiting.push({ id: "sevt_1", tool: "bash", input: '{\n  "command": "ls"\n}' })
 				const before = [board.code.get(SESSION), board.history("code_session", SESSION)]
 				const path = `/api/code/sessions/${SESSION}`
 				assert.deepStrictEqual(
@@ -1578,7 +1571,7 @@ describe("Code's routes", () => {
 
 describe("what a session's turn waits on a yes for", () => {
 	const asks = `/api/code/sessions/${SESSION}/asks`
-	const shell = { id: "sevt_1", tool: "bash", input: askInput({ command: "rm -rf build" }) }
+	const shell = { id: "sevt_1", tool: "bash", input: '{\n  "command": "rm -rf build"\n}' }
 
 	it.effect("is read by any member, said whose it is to answer, and nothing before a run", () =>
 		Effect.gen(function* () {
@@ -1610,7 +1603,7 @@ describe("what a session's turn waits on a yes for", () => {
 			waiting.push(shell, {
 				id: "sevt_2",
 				tool: "kira:IssueFile",
-				input: askInput({ title: "Go" }),
+				input: '{\n  "title": "Go"\n}',
 			})
 			assert.deepStrictEqual(
 				[
@@ -1630,17 +1623,6 @@ describe("what a session's turn waits on a yes for", () => {
 				standingIn(board.code.get(SESSION)?.life ?? { _tag: "Starting" }),
 				"working",
 			)
-		}),
-	)
-
-	it.effect("shows a tool call's input as its JSON, cut to a length", () =>
-		Effect.sync(() => {
-			assert.strictEqual(askInput({ command: "ls" }), '{\n  "command": "ls"\n}')
-			assert.strictEqual(askInput("ls -la"), "ls -la")
-			assert.strictEqual(askInput(undefined), "")
-			const long = askInput({ command: "x".repeat(5000) })
-			assert.strictEqual(long.length, ASK_INPUT_SHOWN)
-			assert.isTrue(long.endsWith("…"))
 		}),
 	)
 

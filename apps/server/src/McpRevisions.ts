@@ -60,7 +60,7 @@ const metaOf = (meta: Schema.Json | undefined): Readonly<Record<string, Schema.J
 const isJsonObject = Schema.is(Schema.Record(Schema.String, Schema.Json))
 
 /** The revision an app asked for, if Kira answers it; otherwise the newest older one. */
-export const revisionFor = (asked: unknown): string =>
+const revisionFor = (asked: unknown): string =>
 	OLDER.find((each) => each === asked) ?? OLDER[0]
 
 /** A name as a header holds it: printable ASCII only, or not at all. */

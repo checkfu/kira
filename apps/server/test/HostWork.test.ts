@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { fileChange, hunksByPath, NOT_PUT_TOGETHER, undone, workOf } from "../src/HostWork.ts"
+import { fileChange, NOT_PUT_TOGETHER, workOf } from "../src/HostWork.ts"
 import type { HostRunDiff } from "../src/HostWork.ts"
 
 // What a session on the agents' host changed, put together from what each run changed, as the
@@ -109,28 +109,20 @@ describe("what a session on the host changed", () => {
 		})
 	})
 
-	it("reads a file's hunks, with where each stands and how its end stood", () => {
-		const hunks = hunksByPath(second.patch)
-		assert.deepStrictEqual([...hunks.keys()], [A, TMP, END])
-		assert.deepStrictEqual(hunks.get(END), [
-			{
-				oldStart: 1,
-				newStart: 1,
-				newLines: 2,
-				lines: [" a", "-b", "+c"],
-				oldNoEol: false,
-				newNoEol: true,
-			},
-		])
-	})
-
-	it("undoes a run's change to a file from its text after it", () => {
-		const hunks = hunksByPath(second.patch)
-		assert.strictEqual(undone("one\n2\nthree\n", hunks.get(A) ?? []), "one\ntwo\n")
-		assert.strictEqual(undone("", hunks.get(TMP) ?? []), "scratch\n")
-		assert.strictEqual(undone("a\nc", hunks.get(END) ?? []), "a\nb\n")
+	it("undoes a run's change to a file from its text after it, however its end stood", () => {
+		const one = (path: string, now: string | null) =>
+			fileChange(path, now === null ? null : { encoding: "utf8", content: now }, [second])
+		assert.deepStrictEqual(one(A, "one\n2\nthree\n"), {
+			_tag: "Shown",
+			before: "one\ntwo\n",
+			after: "one\n2\nthree\n",
+		})
+		// a file the run made and the session took away again
+		assert.deepStrictEqual(one(TMP, null), { _tag: "Shown", before: "scratch\n", after: "" })
+		// a file whose last line the run left with no end of line
+		assert.deepStrictEqual(one(END, "a\nc"), { _tag: "Shown", before: "a\nb\n", after: "a\nc" })
 		// a text the hunks do not stand in
-		assert.isNull(undone("something else\n", hunks.get(A) ?? []))
+		assert.deepStrictEqual(one(A, "something else\n"), { _tag: "Failed", why: NOT_PUT_TOGETHER })
 	})
 
 	it("gives one file's text before the session and now, undoing its runs newest first", () => {
