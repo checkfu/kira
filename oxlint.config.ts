@@ -56,18 +56,25 @@ export default defineConfig({
 		...(cloudflare.overrides ?? []),
 		{
 			// what the interface kit still breaks. Every other rule holds there. A rule leaves this list
-			// once the kit keeps it, and none is added.
+			// once the kit keeps it, and none is added. Why each stays:
 			files: ["apps/app/src/ui/uicontext/**"],
 			rules: {
+				// Html.Element's type parameters are invariant (Truncated.ts), the shell's slots are checked as
+				// one inferred object (AppShell.ts mountShell) and the root's mount leaves the pages' needs
+				// open (createApp.ts): none can be said without `any`
 				"@typescript-eslint/no-explicit-any": "off",
-				"@typescript-eslint/no-non-null-assertion": "off",
+				// what follows from those `any`s: mountShell's value and ContextMenu.ts's trigger
 				"@typescript-eslint/no-unsafe-assignment": "off",
 				"@typescript-eslint/no-unsafe-call": "off",
 				"@typescript-eslint/no-unsafe-return": "off",
-				"@typescript-eslint/no-unsafe-type-assertion": "off",
+				// the one place open requirements are closed (app/closed.ts), and the layer that stands them up
+				// (app/Connection.ts, app/createApp.ts)
 				"effecttsgo/any-unknown-in-error-context": "off",
-				"effecttsgo/schema-number": "off",
 				"effecttsgo/unsafe-effect-type-assertion": "off",
+				// the kit's backlog: many sites each (KIR-613's follow-up issue), not a change a person sees
+				"@typescript-eslint/no-non-null-assertion": "off",
+				"@typescript-eslint/no-unsafe-type-assertion": "off",
+				"effecttsgo/schema-number": "off",
 				"quality/no-known-value-widening": "off",
 				"quality/no-object-parameters": "off",
 				"quality/no-unsafe-dictionary-type": "off",
