@@ -413,6 +413,25 @@ describe("the automations page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// KIR-671: a long list is found by typing, as the reference's is
+	it("narrows the list to what the words find, in a name or what it says it does", async () => {
+		const { layer } = world((made) => {
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.create({ id: "a2", title: "Evening digest" }, person(BEA, 3), "a2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.expect(Locator.text("Evening digest")).toExist()
+			yield* page.type(HtmlLocator.label("Find an automation"), "morn")
+			yield* page.expect(Locator.text("Morning summary")).toExist()
+			yield* page.expect(Locator.text("Evening digest")).toBeAbsent()
+			yield* page.type(HtmlLocator.label("Find an automation"), "mornzzz")
+			yield* page.expect(Locator.text("No automation matches “mornzzz”")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Clear find" }))
+			yield* page.expect(Locator.text("Evening digest")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("makes nothing on New automation: it opens a new one's page", async () => {
 		const { board, layer } = world(() => {})
 		const at = await Effect.gen(function* () {
