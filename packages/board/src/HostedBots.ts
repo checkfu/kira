@@ -45,6 +45,8 @@ export const NewHostedBot = Schema.Struct({
 	instructions: Instructions,
 	/** None: the first model the host lists. */
 	model: Schema.optional(Schema.NullOr(Model)),
+	/** Whether it may change things in Kira: left out, it may. Off, it only reads and posts messages. */
+	mayWrite: Schema.optional(Schema.Boolean),
 })
 export type NewHostedBot = typeof NewHostedBot.Type
 
@@ -775,11 +777,12 @@ export const makeHostedBots = (
 					throw refusal("NotAMember")
 				}
 				sql.run(
-					"INSERT INTO bots (id, client, owner, connected, connected_at, may_write, trusted) VALUES (?, ?, ?, 1, ?, 1, 1)",
+					"INSERT INTO bots (id, client, owner, connected, connected_at, may_write, trusted) VALUES (?, ?, ?, 1, ?, ?, 1)",
 					input.id,
 					input.name,
 					emailOf(actor.by),
 					actor.at,
+					input.mayWrite === false ? 0 : 1,
 				)
 				sql.run(
 					`INSERT INTO hosted_bots (bot, name, emoji, instructions, model, door, created_at, updated_at)

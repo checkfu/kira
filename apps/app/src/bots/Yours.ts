@@ -41,7 +41,8 @@ import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { botDoing } from "./Doing.ts"
 import { BotFace, FACES, FacePicker, faceMark } from "./Face.ts"
-import { AS_YOU_MEANS, part, HOST_UNREACHABLE_BOTS, ModelPicker } from "./parts.ts"
+import { AS_YOU_MEANS, CHOICE_HINTS, part, HOST_UNREACHABLE_BOTS, ModelPicker } from "./parts.ts"
+import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { Browse } from "./Browse.ts"
 import { RetiredBots } from "./Retired.ts"
 import { Templates } from "./Templates.ts"
@@ -72,8 +73,8 @@ const YoursMessage = UiSchema.TaggedEnum({
 	PickedMark: { value: Schema.String },
 	TypedInstructions: { value: Schema.String },
 	PickedModel: { value: Schema.String },
-	/** More: what it should do and its model, both optional, shown or put away */
-	ToggledMore: {},
+	/** the switch for what it may do in Kira */
+	ToggledWrites: { to: Schema.Boolean },
 	ClickedMake: {},
 	Made: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	/** made: what it should do, kept for a new one, is let go before its page opens */
@@ -94,6 +95,7 @@ const LetGo = Schema.Union([
 		mark: Schema.String,
 		instructions: Schema.String,
 		model: Schema.String,
+		writes: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 	}),
 ])
 
@@ -117,6 +119,7 @@ const BLANK = {
 	mark: MARKS[0] ?? "",
 	instructions: "",
 	model: "",
+	writes: true,
 	asked: IDLE,
 }
 
@@ -131,6 +134,7 @@ const unsavedHere = (model: {
 	readonly mark: string
 	readonly instructions: string
 	readonly model: string
+	readonly writes: boolean
 	readonly asked: Asked
 }): Unsaved =>
 	model.open &&
@@ -138,7 +142,8 @@ const unsavedHere = (model: {
 	(model.name !== BLANK.name ||
 		model.mark !== BLANK.mark ||
 		model.instructions !== BLANK.instructions ||
-		model.model !== BLANK.model)
+		model.model !== BLANK.model ||
+		model.writes !== BLANK.writes)
 		? { _tag: "Dirty", typed: model.instructions }
 		: CLEAN
 
@@ -169,8 +174,8 @@ const YoursShown = Html.component({
 		instructions: Schema.String,
 		/** "" is the host's first */
 		model: Schema.String,
-		/** More is open: what it should do and its model, which a bot is made without */
-		more: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** whether it may change things in Kira, as it is made: on, as every bot has been */
+		writes: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 		/** making a bot: on its way, or why it was not made */
 		asked: Asked,
 		/** a move away asked about while what it should do is not used */
@@ -189,7 +194,7 @@ const YoursShown = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ open: false, ...BLANK, more: false, leaving: STAYING, letGo: KEPT }),
+	init: () => ({ open: false, ...BLANK, leaving: STAYING, letGo: KEPT }),
 	subscriptions: ($) =>
 		unsavedGuard("new-bot", unsavedHere($.model), $.model.leaving, (attempt) =>
 			YoursMessage.Leaving({ attempt }),
@@ -207,7 +212,6 @@ const YoursShown = Html.component({
 						: $.evolve({
 								open: false,
 								...BLANK,
-								more: false,
 								letGo:
 									unsavedHere($.model)._tag === "Dirty"
 										? {
@@ -216,6 +220,7 @@ const YoursShown = Html.component({
 												mark: $.model.mark,
 												instructions: $.model.instructions,
 												model: $.model.model,
+												writes: $.model.writes,
 											}
 										: KEPT,
 							}),
@@ -228,6 +233,7 @@ const YoursShown = Html.component({
 							mark: letGo.mark,
 							instructions: letGo.instructions,
 							model: letGo.model,
+							writes: letGo.writes,
 							letGo: KEPT,
 						})
 					: $.model
@@ -237,7 +243,7 @@ const YoursShown = Html.component({
 			TypedInstructions: ({ value }) => $.evolve({ instructions: value }),
 			RestoredInstructions: ({ text }) => $.evolve({ instructions: text }),
 			PickedModel: ({ value }) => $.evolve({ model: value }),
-			ToggledMore: () => $.evolve({ more: !$.model.more }),
+			ToggledWrites: ({ to }) => $.evolve({ writes: to }),
 			ClickedMake: () =>
 				isBusy($.model.asked) || $.model.name.trim() === ""
 					? $.model
@@ -247,6 +253,7 @@ const YoursShown = Html.component({
 								emoji: $.model.mark,
 								instructions: $.model.instructions.trim(),
 								model: $.model.model === "" ? null : $.model.model,
+								...($.model.writes ? {} : { mayWrite: false }),
 							}).pipe(
 								Command.match({
 									onSuccess: (bot: HostedBot) => YoursMessage.Made({ id: bot.id, error: null }),
@@ -263,7 +270,7 @@ const YoursShown = Html.component({
 					return $.evolve({ asked: ended(error) })
 				}
 				const key = unsavedKey($.queries.me, NEW_BOT_KEPT)
-				return $.evolve({ open: false, ...BLANK, more: false }).run(
+				return $.evolve({ open: false, ...BLANK }).run(
 					key === null
 						? openBot(id)
 						: KeepDraft.make({ key, text: "" }).pipe(
@@ -295,8 +302,6 @@ const YoursShown = Html.component({
 		// a host is set up and did not answer: not a workspace with none, and nothing can be made on it
 		const unreachable = AsyncResult.isFailure(h.queries.models)
 		const canMake = !hostless && !unreachable
-		// what it should do kept from before a reload, or typed, is never hidden behind More
-		const showMore = model.more || model.instructions !== ""
 		const picker = ModelPicker(h, {
 			id: "bot-model",
 			picked: model.model,
@@ -332,48 +337,50 @@ const YoursShown = Html.component({
 							onPick: (value) => YoursMessage.PickedMark({ value }),
 						}),
 					),
-					// a bot is made with a name and a face; what it should do is said to it afterwards, or here
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.attrs({
-							"aria-expanded": showMore ? "true" : "false",
-							"aria-controls": "bot-more",
-						})
-						.on("click", YoursMessage.ToggledMore())
-						.children(showMore ? "Hide instructions" : "Say what it should do"),
-					showMore &&
-						h.div.attrs({ id: "bot-more", ...sx(styles.fields) }).children(
-							FormField(
-								h,
-								{
-									id: "bot-instructions",
-									label: "What it should do",
-									// a sentence, so under the field: a hint is a short note at the end of the label's line
-									description:
-										"How it should help you, what to watch, how to sound. It acts in Kira as you, and you can change this later.",
-								},
-								(attrs) =>
-									Textarea(h, { size: "sm" })
-										.attrs({
-											...attrs,
-											rows: "5",
-											maxLength: String(BOT_INSTRUCTIONS_MOST),
-											placeholder:
-												"Every morning, tell me what's due this week and what's stuck. Keep my issues tidy: close duplicates, ask before anything big.",
-										})
-										.value(model.instructions)
-										.on("input", ({ value }) => YoursMessage.TypedInstructions({ value })),
-							),
-							// drawn only when there is a choice: with one model, nothing to pick, and it is named
-							picker,
-							picker === null &&
-								usual !== undefined &&
-								h.p.attrs(sx(part.hint, styles.said)).children(`Runs on ${usual.name}.`),
-							// what it costs, in the words an automation's run says it in: no price is known here
-							models.length > 0 &&
-								h.p
-									.attrs(sx(part.hint, styles.said))
-									.children("Each chat is paid for by this workspace."),
+					// what it should do and what it runs on are said here, and changed later on its page
+						FormField(
+							h,
+							{
+								id: "bot-instructions",
+								label: "What it should do",
+								// a sentence, so under the field: a hint is a short note at the end of the label's line
+								description:
+									"How it should help you, what to watch, how to sound. It acts in Kira as you, and you can change this later.",
+							},
+							(attrs) =>
+								Textarea(h, { size: "sm" })
+									.attrs({
+										...attrs,
+										rows: "5",
+										maxLength: String(BOT_INSTRUCTIONS_MOST),
+										placeholder:
+											"Every morning, tell me what's due this week and what's stuck. Keep my issues tidy: close duplicates, ask before anything big.",
+									})
+									.value(model.instructions)
+									.on("input", ({ value }) => YoursMessage.TypedInstructions({ value })),
 						),
+						// drawn only when there is a choice: with one model, nothing to pick, and it is named
+						picker,
+						picker === null &&
+							usual !== undefined &&
+							h.p.attrs(sx(part.hint, styles.said)).children(`Runs on ${usual.name}.`),
+						// what it costs, in the words an automation's run says it in: no price is known here
+						models.length > 0 &&
+							h.p
+								.attrs(sx(part.hint, styles.said))
+								.children("Each chat is paid for by this workspace."),
+					// what it may do in Kira: on, it acts as you; off, it only reads and posts messages
+					FormField(
+						h,
+						{ id: "bot-writes", label: "Let it change things", description: CHOICE_HINTS.mayWrite },
+						(attrs) =>
+							Switch(h, {
+								key: "writes",
+								checked: model.writes,
+								ariaLabel: "Let it change things",
+								onToggle: (to) => YoursMessage.ToggledWrites({ to }),
+							}),
+					),
 					failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 				),
 			),

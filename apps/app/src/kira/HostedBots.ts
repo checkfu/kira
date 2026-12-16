@@ -102,6 +102,8 @@ export class MakeHostedBot extends AppCommand.Service<MakeHostedBot>()("kira/Mak
 		emoji: Schema.String,
 		instructions: Schema.String,
 		model: Schema.NullOr(Schema.String),
+		/** off: it only reads and posts messages; left out, it may change things */
+		mayWrite: Schema.optional(Schema.Boolean),
 	},
 	success: HostedBot,
 	error: Failure,
@@ -110,10 +112,19 @@ export class MakeHostedBot extends AppCommand.Service<MakeHostedBot>()("kira/Mak
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, _keyed, newId) =>
-				({ name, emoji, instructions, model }) =>
+				({ name, emoji, instructions, model, mayWrite }) =>
 					UiRpc.wrap(
 						Effect.flatMap(newId("agent"), (id) =>
-							client.HostedBotMake({ bot: { id, name, emoji, instructions, model } }),
+							client.HostedBotMake({
+								bot: {
+									id,
+									name,
+									emoji,
+									instructions,
+									model,
+									...(mayWrite === undefined ? {} : { mayWrite }),
+								},
+							}),
 						),
 					),
 		),
