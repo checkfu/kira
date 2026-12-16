@@ -186,6 +186,8 @@ export const toItem =
 					issue.subIssues === 0 ? null : `${issue.subIssuesDone} of ${issue.subIssues} done`,
 				due: dayToIso(issue.due),
 				estimate: issue.estimate === null ? null : String(issue.estimate),
+				// the issue it is under: the list nests a sub-issue beneath it (`shownOf`'s subItems)
+				parent: issue.parent,
 				// the group by milestone: an id, named by the field `groupFields` makes
 				milestone: issue.milestone,
 				// what the groups by due day and by month filed are made of: not a column of its own
@@ -536,6 +538,8 @@ export const listFields = (
 	estimateField,
 	dueField,
 	{ key: "sla", label: "SLA", kind: "text", empty: "", readOnly: "Counted down to by its SLA" },
+	// no column: the list nests a sub-issue under the issue this names
+	{ key: "parent", label: "Parent", kind: "text", empty: "", readOnly: "Set on the issue's page" },
 	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the issue was filed" },
 	...groupFields(issues, milestones, projects),
 	{
