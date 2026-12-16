@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { aligned, heldByFrame, spread } from "../src/design/Align.ts"
+import { aligned, heldByFrame, spread, tidied } from "../src/design/Align.ts"
 
 const placed = (
 	id: string,
@@ -98,5 +98,62 @@ describe("layers their frame lays out", () => {
 		)
 		// already lined up is not held either
 		assert.isFalse(heldByFrame([placed("a", 0, 0, 10, 10), placed("b", 0, 40, 10, 10)], "left"))
+	})
+})
+
+describe("tidying layers up", () => {
+	it("sets a loose row evenly apart, tops together, at the gap they keep on average", () => {
+		// gaps of 10 and 30 average 20; the row's top is the highest of them, -2
+		const row = [placed("a", 0, 0, 20, 20), placed("b", 30, 3, 20, 20), placed("c", 80, -2, 20, 20)]
+		assert.deepStrictEqual(tidied(row, 1), [
+			{ _tag: "SetStyle", layer: "a", prop: "top", value: "-2px" },
+			{ _tag: "SetStyle", layer: "b", prop: "left", value: "40px" },
+			{ _tag: "SetStyle", layer: "b", prop: "top", value: "-2px" },
+		])
+	})
+
+	it("reads rows from where layers lie, and stacks the rows at the same gap", () => {
+		// the gaps are 10 and 20 along the rows and 30 between them: they average 20
+		const grid = [
+			placed("a", 0, 0, 20, 20),
+			placed("b", 30, 0, 20, 20),
+			placed("c", 0, 50, 20, 20),
+			placed("d", 40, 50, 20, 20),
+		]
+		assert.deepStrictEqual(tidied(grid, 1), [
+			{ _tag: "SetStyle", layer: "b", prop: "left", value: "40px" },
+			{ _tag: "SetStyle", layer: "c", prop: "top", value: "40px" },
+			{ _tag: "SetStyle", layer: "d", prop: "top", value: "40px" },
+		])
+	})
+
+	it("keeps the order a row reads in, whatever order the layers were picked in", () => {
+		const row = [placed("c", 80, 0, 20, 20), placed("a", 0, 0, 20, 20), placed("b", 30, 0, 20, 20)]
+		assert.deepStrictEqual(tidied(row, 1), [
+			{ _tag: "SetStyle", layer: "b", prop: "left", value: "40px" },
+		])
+	})
+
+	it("uses a gap of 16 canvas pixels when no two layers have room between them to learn one from", () => {
+		const overlapping = [placed("a", 0, 0, 20, 20), placed("b", 10, 0, 20, 20)]
+		assert.deepStrictEqual(tidied(overlapping, 1), [
+			{ _tag: "SetStyle", layer: "b", prop: "left", value: "36px" },
+		])
+		// drawn at half size: 8 stage pixels are 16 of the canvas's
+		const small = [placed("a", 0, 0, 10, 10, 0, 0), placed("b", 5, 0, 10, 10, 10, 0)]
+		assert.deepStrictEqual(tidied(small, 0.5), [
+			{ _tag: "SetStyle", layer: "b", prop: "left", value: "36px" },
+		])
+	})
+
+	it("moves only what is placed by offsets and not locked, which still count; one layer tidies with nothing", () => {
+		const flowing = { ...placed("f", 0, 0, 20, 20), styles: {} }
+		const locked = { ...placed("l", 100, 0, 20, 20), locked: true }
+		const free = placed("p", 30, 0, 20, 20)
+		// gaps 10 and 50 average 30: f stays at 0, p goes to 50, l is already at 100
+		assert.deepStrictEqual(tidied([flowing, free, locked], 1), [
+			{ _tag: "SetStyle", layer: "p", prop: "left", value: "50px" },
+		])
+		assert.deepStrictEqual(tidied([free], 1), [])
 	})
 })
