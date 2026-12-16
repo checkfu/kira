@@ -3,8 +3,9 @@
 import process from "node:process"
 import { parseArgs } from "node:util"
 import { cfBucket, rewindWorld } from "./CfWorld.ts"
+import { doorCall } from "./DoorCall.ts"
 import { refusalFor, rehearse, upgradeNoted } from "./RehearseRewind.ts"
-import type { Answer, Fields, RehearsalWorld } from "./RehearseRewind.ts"
+import type { RehearsalWorld } from "./RehearseRewind.ts"
 
 const { values } = parseArgs({
 	options: {
@@ -50,56 +51,12 @@ if (token === "" && !values["upgrade-only"]) {
 	process.exit(2)
 }
 
-const PROTOCOL = "2025-06-18"
-const url = `${door}${values.bot ? "/bot/mcp" : "/mcp"}`
-let ids = 0
-
-/** One JSON-RPC call to the door, as an older app makes it: no session, the revision in a header. */
-const rpc = async (method: string, params?: Fields): Promise<Answer> => {
-	ids += 1
-	const response = await fetch(url, {
-		method: "POST",
-		headers: {
-			"content-type": "application/json",
-			accept: "application/json, text/event-stream",
-			"mcp-protocol-version": PROTOCOL,
-			authorization: `Bearer ${token}`,
-		},
-		body: JSON.stringify({ jsonrpc: "2.0", id: ids, method, params }),
-	})
-	const body = await response.text()
-	// the answer may come as one event of a stream: its data line is the message
-	const data =
-		body.startsWith("event:") || body.startsWith("data:")
-			? (body
-					.split("\n")
-					.findLast((line) => line.startsWith("data:"))
-					?.slice(5)
-					.trim() ?? "")
-			: body
-	if (!response.ok) {
-		return { ok: false, text: `${response.status}` }
-	}
-	try {
-		const message: { result?: { content?: Array<{ text?: string }>; isError?: boolean } } =
-			JSON.parse(data)
-		return {
-			ok: message.result?.isError !== true,
-			text: message.result?.content?.[0]?.text ?? "",
-		}
-	} catch {
-		return { ok: false, text: "the door's answer was not JSON" }
-	}
-}
+const call = doorCall(`${door}${values.bot ? "/bot/mcp" : "/mcp"}`, token)
 
 const bucket = cfBucket(values.cf, values.bucket)
 const world: RehearsalWorld = {
 	...rewindWorld(bucket, door),
-	call: (tool, args) =>
-		rpc("tools/call", { name: tool, arguments: args }).catch(() => ({
-			ok: false,
-			text: "no answer",
-		})),
+	call,
 	read: bucket.read,
 	keys: bucket.keys,
 	now: () => Date.now(),
