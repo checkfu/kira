@@ -98,6 +98,9 @@ export const presentScale = (
 	return fits ? Math.min(MOST_RAISED, across, room.h / frame.h) : Math.min(1, across)
 }
 
+/** What a press on the frame, where nothing links, is heard as: a step on. */
+export const PRESSED_FRAME = "Click"
+
 /** What a person did inside the frame shown: pressed a linked layer, or a key. */
 export type Inside =
 	| { readonly _tag: "Followed"; readonly frame: string }
@@ -134,6 +137,8 @@ const ListenInside = Mount.makeStream("Present.ListenInside", {}, (node: HTMLIFr
 					if (frame !== undefined) {
 						event.preventDefault()
 						Queue.offerUnsafe(queue, { _tag: "Followed", frame })
+					} else {
+						Queue.offerUnsafe(queue, { _tag: "Pressed", key: PRESSED_FRAME })
 					}
 				}
 				/** The frame at the scale `presentScale` gives it for the room the window leaves, kept as the window is resized. */
@@ -183,9 +188,9 @@ const ListenInside = Mount.makeStream("Present.ListenInside", {}, (node: HTMLIFr
 	}),
 )
 
-/** The frame shown after stepping by `by` from `at`, kept among the `count` there are. */
+/** The frame shown after stepping by `by` from `at`, among the `count` there are: on from the last is the first, and back from the first stays. */
 export const stepped = (at: number, by: number, count: number) =>
-	Math.min(count - 1, Math.max(0, at + by))
+	by > 0 && at >= count - 1 ? 0 : Math.min(count - 1, Math.max(0, at + by))
 
 /** Where a key takes the presentation: another frame, null when it ends, undefined when the key does nothing. */
 export const presentKey = (at: number, key: string, count: number): number | null | undefined => {
@@ -193,7 +198,11 @@ export const presentKey = (at: number, key: string, count: number): number | nul
 		return null
 	}
 	const by =
-		key === "ArrowRight" || key === "ArrowDown" || key === " " || key === "PageDown"
+		key === PRESSED_FRAME ||
+		key === "ArrowRight" ||
+		key === "ArrowDown" ||
+		key === " " ||
+		key === "PageDown"
 			? 1
 			: key === "ArrowLeft" || key === "ArrowUp" || key === "PageUp"
 				? -1
@@ -255,7 +264,7 @@ export const Present = <M>(
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.attrs({
 						"aria-label": "Next frame",
-						disabled: options.at === options.count - 1 ? "" : undefined,
+						disabled: options.count < 2 ? "" : undefined,
 					})
 					.on("click", options.to.stepped(1))
 					.children("→"),

@@ -63,6 +63,29 @@ const shownOrder = (
 	return tops.toReversed().flatMap(walk)
 }
 
+/**
+ * The layers of the page whose names have `text` in them, as a list: the front layer first in each
+ * frame, a frame before what is in it, folded frames searched too. Nothing for no words.
+ */
+export const foundLayers = (
+	tops: ReadonlyArray<Layer>,
+	inside: (frame: string) => ReadonlyArray<Layer>,
+	text: string,
+): ReadonlyArray<Layer> => {
+	const words = text.trim().toLowerCase()
+	if (words === "") {
+		return []
+	}
+	const walk = (layer: Layer): ReadonlyArray<Layer> => [
+		layer,
+		...(layer.kind === "frame" ? inside(layer.id).toReversed().flatMap(walk) : []),
+	]
+	return tops
+		.toReversed()
+		.flatMap(walk)
+		.filter((layer) => labelOf(layer).toLowerCase().includes(words))
+}
+
 /** The icon of a kind of layer; a kind this page was not made to know is drawn as a plain box. */
 const kindIcon = (kind: string) =>
 	kind === "frame"
@@ -257,6 +280,8 @@ interface SidePanelTo<M> {
 	readonly versionPicked: (mark: number) => M
 	/** the versions' list opened or closed (its button, Escape, a click outside) */
 	readonly versionsToggled: (open: boolean) => M
+	/** words typed in the box that finds a layer by its name */
+	readonly found: (text: string) => M
 	/** a key the rows don't answer */
 	readonly idle: () => M
 	/**
@@ -295,6 +320,8 @@ export const SidePanel = <M, R = never>(
 		readonly versions: ReadonlyArray<CanvasVersion>
 		/** whether the versions' list is open */
 		readonly versionsOpen: boolean
+		/** the words typed to find a layer by its name, "" for none */
+		readonly find: string
 		/** the row ↑ or ↓ last went to: it takes focus as it shows */
 		readonly stepped: string | null
 		/** who made a version, by name */
@@ -313,6 +340,7 @@ export const SidePanel = <M, R = never>(
 	const { locked, tops, inside, versions, byOf, linkedTo, talkedOf, to } = options
 	const also = options.also
 	const order = shownOrder(tops, inside, options.folded)
+	const hits = foundLayers(tops, inside, options.find)
 	// ↑ and ↓ go along the rows as they show; the canvas's keys act on the layer picked
 	const rowKey = (layer: Layer, pressed: Pressed) => {
 		// a row gone to with Tab is not picked yet: Enter picks it, as on any button
@@ -370,6 +398,8 @@ export const SidePanel = <M, R = never>(
 		layer: Layer,
 		depth: number,
 		parent: Layer | null = null,
+		// a row of what was found stands alone: its frame's layers are not listed under it
+		flat = false,
 	): ReadonlyArray<View.Content<M>> => [
 		h.li.key(layer.id).children(
 			options
@@ -448,11 +478,12 @@ export const SidePanel = <M, R = never>(
 											})
 											.children(String(talkedOf(layer))),
 								),
-					layer.kind === "frame" && inside(layer.id).length > 0 && foldButton(layer),
+					!flat && layer.kind === "frame" && inside(layer.id).length > 0 && foldButton(layer),
 					flagButton(layer, "locked"),
 					flagButton(layer, "hidden"),
 				),
-			layer.kind === "frame" &&
+			!flat &&
+				layer.kind === "frame" &&
 				!options.folded.has(layer.id) &&
 				inside(layer.id).length > 0 &&
 				h.ul.attrs(sx(side.list, panel.inner)).children(
@@ -489,12 +520,28 @@ export const SidePanel = <M, R = never>(
 			.onMount(ShowPicked({ layer: options.selected }).pipe(Mount.map(to.shown)))
 			.children(
 				h.h2.attrs(sx(side.heading)).children("Layers"),
+				tops.length > 0 &&
+					Input(h, { size: "sm" })
+						.key("find-layer")
+						.attrs({
+							type: "search",
+							"aria-label": "Find a layer",
+							placeholder: "Find a layer…",
+						})
+						.value(options.find)
+						.on("input", ({ value }) => to.found(value)),
 				tops.length === 0
 					? h.p.attrs(sx(panel.none)).children("No layers on this page.")
-					: h.ul
-							.attrs(sx(side.list))
-							.onMount(treeDrag(to.dropped))
-							.children(tops.toReversed().flatMap((layer) => rows(layer, 0))),
+					: options.find.trim() !== ""
+						? hits.length === 0
+							? h.p.attrs(sx(panel.none)).children("No layer has that in its name.")
+							: h.ul
+									.attrs(sx(side.list))
+									.children(hits.flatMap((layer) => rows(layer, 0, null, true)))
+						: h.ul
+								.attrs(sx(side.list))
+								.onMount(treeDrag(to.dropped))
+								.children(tops.toReversed().flatMap((layer) => rows(layer, 0))),
 			),
 		// out of the layers' way: a button at the foot of the side, and the list over it when pressed
 		versions.length > 1 &&

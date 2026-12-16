@@ -4194,6 +4194,81 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says Mixed for what the layers picked do not share, and a value typed goes on all of them", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "a1",
+					_tag: "AddLayer",
+					layer: "sub",
+					kind: "text",
+					home: { parent: "card" },
+					place: "j",
+					content: "Under it",
+					styles: { color: "red" },
+				},
+			],
+			person(BEA, 30),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			const size = HtmlLocator.label("Font size")
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.expect(size).toHaveValue("20")
+			yield* page.keydown(canvas, "a", { meta: true, code: "KeyA" })
+			yield* page.expect(canvas).toHaveAttribute("data-also", "sub")
+			// one holds a size and the other does not; both are red
+			yield* page.expect(size).toHaveValue("")
+			yield* page.expect(size).toHaveAttribute("placeholder", "Mixed")
+			yield* page.expect(HtmlLocator.label("Color")).toHaveValue("red")
+			yield* page.change(size, "32px")
+			yield* page.expect(size).toHaveValue("32")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("finds a layer by its name from the top of the layers, and picks it from there", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "a1",
+					_tag: "AddLayer",
+					layer: "sub",
+					kind: "text",
+					home: { parent: "card" },
+					place: "j",
+					content: "Under it",
+				},
+			],
+			person(BEA, 30),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			const find = HtmlLocator.role("searchbox", { name: "Find a layer" })
+			const row = (name: string) =>
+				Locator.inside(
+					HtmlLocator.role("region", { name: "Layers" }),
+					HtmlLocator.role("button", { name }),
+				)
+			yield* page.expect(row("Hello there")).toExist()
+			yield* page.expect(row("Under it")).toExist()
+			yield* page.type(find, "under")
+			yield* page.expect(row("Under it")).toExist()
+			yield* page.expect(row("Hello there")).toBeAbsent()
+			yield* page.click(row("Under it"))
+			yield* page.expect(canvas).toHaveAttribute("data-selected", "sub")
+			yield* page.type(find, "zebra")
+			yield* page.expect(Locator.text("No layer has that in its name.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("copies and cuts every layer picked, in their order, and a paste brings them all back", async () => {
 		const { board, layer } = seeded()
 		board.designs.edit(
