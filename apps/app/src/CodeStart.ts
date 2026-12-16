@@ -35,7 +35,7 @@ import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { font, color, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 /** What a session on the agent service costs, said beside what it shares: no price, only whose key. */
 const SPENDS = "Each session spends model time on this workspace's key."
@@ -145,6 +145,8 @@ const styles = stylex.create({
 	startFrom: {
 		inlineSize: "9rem",
 		minWidth: 0,
+		// a finger gets the kit's field height
+		minBlockSize: { default: null, "@media (pointer: coarse)": density.field },
 		paddingBlock: space.xs,
 		paddingInline: space.sm,
 		fontSize: font.sm,
