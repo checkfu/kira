@@ -223,4 +223,31 @@ describe("the stand-in agent service", () => {
 		}
 		assert.deepStrictEqual(drifted, [])
 	})
+
+	it("lists a catalogue with one app that signs in with an account and one that takes a key, each as the contract reads it", async () => {
+		const server = await startStandin(0)
+		const address = server.address()
+		const port = typeof address === "object" && address !== null ? address.port : 0
+		const read = async (path: string) => {
+			const answered = await fetch(`http://localhost:${port}${path}`)
+			return { status: answered.status, text: await answered.text() }
+		}
+		try {
+			const listed = await read("/v1/catalog_entries?kind=mcp&limit=30")
+			assert.strictEqual(listed.status, 200)
+			assert.include(listed.text, "Notes")
+			assert.include(listed.text, "Tracker")
+			const narrowed = await read("/v1/catalog_entries?kind=mcp&query=notes")
+			assert.notInclude(narrowed.text, "Tracker")
+			const whole = await read("/v1/catalog_entries/notes")
+			assert.strictEqual(whole.status, 200)
+			assert.include(whole.text, '"kind":"oauth"')
+			assert.strictEqual((await read("/v1/catalog_entries/nothing")).status, 404)
+			// a chat app is another kind: none is listed here
+			assert.notInclude((await read("/v1/catalog_entries?kind=channel")).text, "Notes")
+		} finally {
+			server.close()
+		}
+		assert.deepStrictEqual(drifted, [])
+	})
 })

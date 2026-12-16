@@ -492,6 +492,25 @@ const route = async (
 		}
 		return ok(agentJson(held))
 	}
+	const entry = at(/^\/v1\/catalog_entries(?:\/([^/]+))?$/u)
+	if (entry !== null && method === "GET") {
+		if (entry[1] === undefined) {
+			const wanted = (url.searchParams.get("query") ?? "").toLowerCase()
+			const kind = url.searchParams.get("kind") ?? "mcp"
+			return ok(
+				page(
+					CATALOG.flatMap(({ mcp: _mcp, ...summary }) =>
+						(summary["kinds"] as ReadonlyArray<string>).includes(kind) &&
+						String(summary["name"]).toLowerCase().includes(wanted)
+							? [summary]
+							: [],
+					),
+				),
+			)
+		}
+		const found = CATALOG.find((each) => each["id"] === entry[1])
+		return found === undefined ? missing("The entry") : ok(found)
+	}
 	if (path === "/v1/automations/test_tools" && method === "POST") {
 		return ok({ checked: 0, problems: [] })
 	}
@@ -876,6 +895,44 @@ const automationJson = (held: {
 	run_count: 0,
 	upcoming_runs_at: [],
 })
+
+/** Two apps a server may be connected to: one signs in with an account, one takes a key. */
+const CATALOG: ReadonlyArray<{ readonly [key: string]: Json }> = [
+	{
+		id: "notes",
+		type: "catalog_entry",
+		name: "Notes",
+		domain: "notes.example",
+		kinds: ["mcp"],
+		tier: "curated",
+		categories: ["productivity"],
+		mcp: {
+			url: "https://mcp.notes.example/mcp",
+			authentication: [
+				{ kind: "oauth", label: "Sign in with Notes", permissions: "Read and write your notes" },
+			],
+			registration: "dynamic",
+			status: "active",
+		},
+	},
+	{
+		id: "tracker",
+		type: "catalog_entry",
+		name: "Tracker",
+		domain: "tracker.example",
+		kinds: ["mcp"],
+		tier: "curated",
+		categories: ["engineering"],
+		mcp: {
+			url: "https://mcp.tracker.example/mcp",
+			authentication: [
+				{ kind: "header", label: "API key", header: "Authorization", format: "bearer" },
+			],
+			registration: "key",
+			status: "active",
+		},
+	},
+]
 
 const agentOf = (id: string): Json => {
 	const held = agents.get(id)
