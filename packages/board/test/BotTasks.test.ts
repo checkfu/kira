@@ -209,7 +209,7 @@ describe("a bot's tasks", () => {
 		refused("NotYours", () => b.tasks.history(TASK, person(BOB, MONDAY_8)))
 	})
 
-	it("tells its person what the bot said, once, until they mark it done", () => {
+	it("tells its person what the bot said, once, and no row lists it", () => {
 		const b = board()
 		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
 		const [chat = ""] = b.tasks.due(MONDAY_8 + HOUR)
@@ -230,46 +230,20 @@ describe("a bot's tasks", () => {
 		assert.deepStrictEqual(b.tasks.unheard(), [])
 		const bots = (who: string) =>
 			b.notices.inbox(who).entries.filter((entry) => entry.subjectType === "bot")
-		const [notice] = bots(ADA)
-		assert.deepStrictEqual(
-			[
-				notice?.title,
-				notice?.reason,
-				notice?.by,
-				notice?.excerpt,
-				notice?.path,
-				notice?.state,
-				notice?.count,
-			],
-			[
-				"Max",
-				"bot_said",
-				MAX,
-				"Two things are due: KIR-4 and KIR-9.",
-				`/bots/chats/${chat}`,
-				"unread",
-				1,
-			],
-		)
-		assert.deepStrictEqual(bots(BOB), [])
-		assert.throws(() => b.notices.mark(notice?.id ?? 0, "done", person(BOB, 1)))
-		b.notices.mark(notice?.id ?? 0, "done", person(ADA, 1))
+		// the answer takes no row now: it is heard in the chat, not the inbox
 		assert.deepStrictEqual(bots(ADA), [])
-		// the next time it answers, the same line comes back, counting both
+		assert.deepStrictEqual(bots(BOB), [])
+		// the next time it answers, still no row
 		const [next = ""] = b.tasks.due(MONDAY_8 + HOUR + DAY)
 		b.hosted.attach(next, "sesn_2", MONDAY_8 + HOUR + DAY + 5)
 		b.tasks.told(next, { _tag: "Silent" }, MONDAY_8 + HOUR + DAY + 60)
-		const [again] = bots(ADA)
-		assert.deepStrictEqual(
-			[again?.excerpt, again?.path, again?.state, again?.count],
-			["It finished without saying anything.", `/bots/chats/${next}`, "unread", 2],
-		)
-		// a removed bot's lines go from the inbox
+		assert.deepStrictEqual(bots(ADA), [])
+		// a removed bot leaves none either
 		b.bots.disconnect(MAX, person(ADA, 2))
 		assert.deepStrictEqual(bots(ADA), [])
 	})
 
-	it("tells its person the bot stopped to ask for a yes, never that it finished", () => {
+	it("stops to ask for a yes, and no row lists it, never that it finished", () => {
 		const b = board()
 		const excerpts = () =>
 			b.notices
@@ -280,9 +254,8 @@ describe("a bot's tasks", () => {
 		const [chat = ""] = b.tasks.due(MONDAY_8 + HOUR)
 		b.hosted.attach(chat, "sesn_1", MONDAY_8 + HOUR + 5)
 		b.tasks.told(chat, { _tag: "Asked", what: "send_channel_message" }, MONDAY_8 + HOUR + 60)
-		assert.deepStrictEqual(excerpts(), [
-			"Stopped before it finished: it asked for a yes nobody here can give (to use send_channel_message). Open the chat to tell it another way.",
-		])
+		// the stopping to ask takes no row now
+		assert.deepStrictEqual(excerpts(), [])
 		// at rest, no longer waited on, and its run says it was not answered
 		assert.strictEqual(b.hosted.chat(chat)?.standing, "idle")
 		assert.isFalse(b.tasks.listening())
@@ -290,13 +263,11 @@ describe("a bot's tasks", () => {
 			b.tasks.history(TASK, person(ADA, MONDAY_8 + HOUR + 70)).map((run) => run.state),
 			["stopped"],
 		)
-		// with nothing said about what it wanted, the line says less and no more
+		// with nothing said about what it wanted: still no row
 		const [next = ""] = b.tasks.due(MONDAY_8 + HOUR + DAY)
 		b.hosted.attach(next, "sesn_2", MONDAY_8 + HOUR + DAY + 5)
 		b.tasks.told(next, { _tag: "Asked", what: null }, MONDAY_8 + HOUR + DAY + 60)
-		assert.deepStrictEqual(excerpts(), [
-			"Stopped before it finished: it asked for a yes nobody here can give. Open the chat to tell it another way.",
-		])
+		assert.deepStrictEqual(excerpts(), [])
 	})
 })
 
@@ -316,45 +287,45 @@ describe("what a bot told its person of how it stands", () => {
 	}
 
 	// SEEN on a bot's limit: the inbox went on saying what had long been put right
-	it("that it waits for a yes goes once it is given, and it is told anew when it asks again", () => {
+	it("that it waits for a yes takes no row, however often it asks or goes on", () => {
 		const { b, at, chat, said } = started()
 		b.tasks.waitingOnYes(chat, "send_message", 1, at + 10)
 		b.tasks.waitingOnYes(chat, "send_message", 1, at + 20)
-		assert.deepStrictEqual(said(), ["Max"])
+		assert.deepStrictEqual(said(), [])
 		// answered in its chat
 		b.tasks.goesOn(chat, at + 30)
 		assert.deepStrictEqual(said(), [])
 		b.tasks.waitingOnYes(chat, "write_file", 1, at + 40)
-		assert.deepStrictEqual(said(), ["Max"])
+		assert.deepStrictEqual(said(), [])
 		// answered somewhere else: the host says it is at work
 		b.tasks.waitsNoMore(chat)
 		assert.deepStrictEqual(said(), [])
 		b.tasks.waitingOnYes(chat, "write_file", 1, at + 50)
 		b.tasks.told(chat, { _tag: "Said", text: "Done." }, at + 60)
-		assert.deepStrictEqual(said(), ["Done."])
+		assert.deepStrictEqual(said(), [])
 	})
 
-	it("that it stopped short goes once its chat goes on or is put away; what it answered stays", () => {
+	it("that it stopped short takes no row, whatever becomes of its chat", () => {
 		const { b, at, chat, said } = started()
 		b.tasks.told(chat, { _tag: "Asked", what: "send_message" }, at + 60)
-		assert.deepStrictEqual(said(), ["Stopped"])
+		assert.deepStrictEqual(said(), [])
 		// its page reading what came before it stopped is not it going on
 		b.hosted.stood(chat, "working", at + 61)
 		b.hosted.stood(chat, "idle", at + 62)
-		assert.deepStrictEqual(said(), ["Stopped"])
+		assert.deepStrictEqual(said(), [])
 		b.tasks.goesOn(chat, at + 70)
 		assert.deepStrictEqual(said(), [])
 		const [next = ""] = b.tasks.due(at + DAY)
 		b.hosted.attach(next, "sesn_2", at + DAY + 5)
 		b.tasks.told(next, { _tag: "Capped" }, at + DAY + 60)
-		assert.deepStrictEqual(said(), ["It"])
+		assert.deepStrictEqual(said(), [])
 		b.editChat(next, "archived", false, true, person(ADA, at + DAY + 70), "put-away")
 		assert.deepStrictEqual(said(), [])
 		const [last = ""] = b.tasks.due(at + 2 * DAY)
 		b.hosted.attach(last, "sesn_3", at + 2 * DAY + 5)
 		b.tasks.told(last, { _tag: "Said", text: "Nothing is due." }, at + 2 * DAY + 60)
 		b.tasks.goesOn(last, at + 2 * DAY + 70)
-		assert.deepStrictEqual(said(), ["Nothing"])
+		assert.deepStrictEqual(said(), [])
 	})
 
 	it("that a task is paused goes once it is resumed or removed, not when only its words change", () => {
@@ -713,7 +684,7 @@ describe("a bot setting its own tasks at the door", () => {
 })
 
 describe("a bot following a coding session it started", () => {
-	it("is told in its latest chat when the session stops, and its answer goes to its person", () => {
+	it("is told in its latest chat when the session stops; its answer takes no row", () => {
 		const b = board()
 		b.bots.set(MAX, "trusted", true, person(ADA, 3))
 		b.bots.set(MAX, "mayStartCode", true, person(ADA, 3))
@@ -749,12 +720,10 @@ describe("a bot following a coding session it started", () => {
 			MONDAY_8 + HOUR + 60,
 		)
 		assert.deepStrictEqual(b.tasks.unheard(), [])
+		// the answer takes no row now
 		assert.deepStrictEqual(
-			b.notices
-				.inbox(ADA)
-				.entries.filter((entry) => entry.subjectType === "bot")
-				.map((entry) => entry.excerpt),
-			["Fixed: the session opened a pull request."],
+			b.notices.inbox(ADA).entries.filter((entry) => entry.subjectType === "bot"),
+			[],
 		)
 	})
 

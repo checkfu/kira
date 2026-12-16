@@ -108,7 +108,7 @@ type Ask = (api: Client, as: As, board: Board) => Effect.Effect<unknown, Refused
  * in one, with why; or the read asked as Cy. A new RPC is a type error here until it has a row.
  */
 /** A row: what an RPC holds of a channel. */
-type Row = { readonly none: string } | { readonly ask: Ask; readonly bobSees?: true }
+type Row = { readonly none: string } | { readonly ask: Ask; readonly bobSees?: true | "none" }
 
 const ROWS = {
 	Me: { none: "the caller themselves" },
@@ -156,7 +156,7 @@ const ROWS = {
 	Views: { none: "saved views of issues" },
 	IssueTemplates: { none: "issue templates" },
 	NotificationsGet: { none: "the caller's settings" },
-	InboxRead: { ask: (api, as) => api.InboxRead(undefined, as), bobSees: true },
+	InboxRead: { ask: (api, as) => api.InboxRead(undefined, as), bobSees: "none" },
 	Following: { ask: (api, as) => api.Following({ type: "channel", id: "dm1" }, as) },
 	Thread: {
 		ask: (api, as) => api.Thread({ homeType: "channel", home: "dm1" }, as),
@@ -465,6 +465,7 @@ const ROWS = {
 	AutomationNoticeMark: { none: "the caller's own notices" },
 	FollowSet: { ask: (api, as) => api.FollowSet({ type: "channel", id: "dm1", on: true }, as) },
 	CodeEdit: { none: "sessions" },
+	CodeReviewAsk: { none: "starts a session on another's changes" },
 	CodeCommentAdd: { none: "writes a comment on a session's lines" },
 	CodeCommentEdit: { none: "changes or deletes a comment on a session's lines" },
 	CodeViewed: { none: "a person's own mark on a session's file" },
@@ -589,12 +590,18 @@ for (const kind of KINDS) {
 							assert.isFalse(board.channels.mayRead("dm1", CY))
 							assert.isAtLeast(board.pulse(), before)
 						}
-						if (row.bobSees === true) {
+						if (row.bobSees !== undefined) {
 							const { board } = world(kind)
 							const api = yield* clientOf(board)
 							const got = yield* Effect.result(row.ask(api, AS_BOB, board))
 							assert.strictEqual(got._tag, "Success")
-							assert.isNotEmpty(tells(got._tag === "Success" ? got.success : undefined))
+							const found = tells(got._tag === "Success" ? got.success : undefined)
+							if (row.bobSees === true) {
+								assert.isNotEmpty(found)
+							} else {
+								// the inbox lists nothing of it now, even for one in it
+								assert.deepStrictEqual(found, [])
+							}
 						}
 					}),
 			)
@@ -631,36 +638,8 @@ describe("direct conversations", () => {
 		assert.lengthOf(board.messages.find(SECRET, 50, BOB), 2)
 		assert.isNotEmpty(tells(board.backup()))
 		assert.isNotEmpty(tells(board.backup(BOB)))
-		assert.deepStrictEqual(
-			board.notices.inbox(BOB).entries.map((each) => [each.subject, each.reason]),
-			[["dm1", "direct"]],
-		)
-	})
-
-	it("tells nobody who muted it, whatever is said in it, and the others still", () => {
-		const { board } = world()
-		board.channels.mute("dm1", true, person(BOB, 20))
-		board.messages.post(
-			{ id: "said9", homeType: "channel", home: "dm1", body: "After the mute" },
-			person(ADA, 21),
-			"m9",
-		)
-		board.messages.post(
-			{ id: "said10", homeType: "channel", home: "dm1", body: "From Bob" },
-			person(BOB, 22),
-			"m10",
-		)
-		const counts = (email: string) =>
-			board.notices.inbox(email).entries.find((each) => each.subject === "dm1")?.count ?? 0
-		const before = counts(BOB)
-		board.messages.post(
-			{ id: "said11", homeType: "channel", home: "dm1", body: "Once more" },
-			person(ADA, 23),
-			"m11",
-		)
-		assert.strictEqual(counts(BOB), before)
-		// Ada did not mute it: Bob's words tell her
-		assert.isAbove(counts(ADA), 0)
+		// the telling and the dump hold it; the inbox lists none of it now
+		assert.deepStrictEqual(board.notices.inbox(BOB).entries, [])
 	})
 
 	it("one for each set of people, fixed, and one's own is one's notes", () => {

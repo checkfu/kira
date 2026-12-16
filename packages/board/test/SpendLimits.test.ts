@@ -161,13 +161,14 @@ describe("a session the service stopped for its limit", () => {
 		assert.strictEqual(made.spendLimits.stopOf("h1"), "reached")
 	})
 
-	it("is told no more that its limit could not be put on the service once it is there", () => {
+	it("says nothing of its limit not put on the service, however it stands", () => {
 		const made = limited()
 		const said = "Kira could not put this session's spending limit on the agent service."
 		made.notices.fromCode({ person: ADA, session: "h1", said, key: "limit_unsent:h1:9" }, 9)
-		// how it stands is another matter: at work, the limit is still not there
+		// how it stands is another matter: at work, the limit is still not there;
+		// the telling that could not be put there takes no row now
 		made.code.stood("h1", "working", 10)
-		assert.deepStrictEqual(told(made), [[said, 1, "unread"]])
+		assert.deepStrictEqual(told(made), [])
 		made.spendLimits.told("h1", FIVE, 11)
 		assert.deepStrictEqual(told(made), [])
 	})
@@ -188,7 +189,8 @@ describe("a session the service stopped for its limit", () => {
 		made.code.stood("h1", "working", 4)
 		made.code.stood("h1", "idle", 100, "host", { stop: "reached", at: 100 })
 		assert.strictEqual(made.spendLimits.stopOf("h1"), null)
-		assert.deepStrictEqual(told(made), [[TOLD_WORDS.ready, 1, "unread"]])
+		// coming to rest lists no row now
+		assert.deepStrictEqual(told(made), [])
 	})
 
 	it("goes to a fork with the first one's, and is told again where the service was not told yet", () => {

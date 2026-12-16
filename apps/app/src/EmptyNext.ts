@@ -1,5 +1,4 @@
 import type { Html } from "effect/ui/html"
-import { AppRoute } from "./routes.ts"
 import { ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 
@@ -46,7 +45,3 @@ export const EmptyReadme = <M>(
 			.attrs({ target: "_blank", rel: "noopener noreferrer" })
 			.children(empty.next),
 	})
-
-/** Where what lands in the Inbox begins: the issues people are given and follow. */
-export const INBOX_NEXT = "Open issues"
-export const inboxNextHref = () => AppRoute.Issues.href()
