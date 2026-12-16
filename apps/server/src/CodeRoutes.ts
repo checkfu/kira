@@ -103,7 +103,7 @@ type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
 	| "models"
 	| "environments"
-	| "vaults"
+	| "vaultsToPick"
 	| "follow"
 	| "message"
 	| "interrupt"
