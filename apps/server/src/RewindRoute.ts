@@ -54,8 +54,10 @@ export const makeRewindRoute = <E, R>(
 	database: Rewinding,
 	/** Sets the one alarm again: whether a rewind brings it back is not known. */
 	wake: Effect.Effect<void>,
-) =>
-	Effect.gen(function* () {
+) => {
+	/** A call is taking the database back: set and read with no turn between, as one object does one thing at a time. */
+	let taking = false
+	const rewinding = Effect.gen(function* () {
 		const left = yield* bucket.get(REWIND_KEY)
 		if (left === null) {
 			// asked again after a rewind, this starts the clocks of the workspace as it is now
@@ -102,3 +104,21 @@ export const makeRewindRoute = <E, R>(
 			HttpServerResponse.text("It couldn't be rewound", { status: 502 }),
 		),
 	)
+	return Effect.suspend(() => {
+		// a second call while one is under way is told so: both would read the request before either deleted
+		// it, and each would take the database back and note a way back that the other's overwrites
+		if (taking) {
+			return Effect.succeed(
+				HttpServerResponse.text("A rewind is under way. Ask again in a moment.", { status: 409 }),
+			)
+		}
+		taking = true
+		return rewinding.pipe(
+			Effect.ensuring(
+				Effect.sync(() => {
+					taking = false
+				}),
+			),
+		)
+	})
+}

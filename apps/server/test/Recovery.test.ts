@@ -1,7 +1,12 @@
-import { Effect, Fiber } from "effect"
+import { makeBoard } from "@kira/board/Board"
+import { migrate, stepsDone } from "@kira/board/Sql"
+import { MIGRATIONS } from "@kira/board/Tables"
+import { DATABASE_MOST, DATABASE_WARNS } from "@kira/board/WorkspaceSize"
+import { Effect, Fiber, Logger } from "effect"
 import { TestClock } from "effect/testing"
 import { assert, describe, it } from "@effect/vitest"
-import { keepBookmark } from "../src/Recovery.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { keepBookmark, warnOfSize } from "../src/Recovery.ts"
 
 // KIR-539. Where a workspace's database stood before an upgrade, noted in its bucket.
 
@@ -45,4 +50,74 @@ describe("a bookmark before an upgrade", () => {
 			assert.deepStrictEqual([...slow.kept], [])
 		}),
 	)
+})
+
+describe("the steps a workspace has still to run, as the workspace reads them before opening", () => {
+	it.effect(
+		"are none for a new database, some for one an older version left, and none once opened",
+		() =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(2000)
+				const kept = store(() => Promise.resolve("mark-9"))
+				// new: nothing to go back to
+				const fresh = memory()
+				assert.strictEqual(stepsDone(fresh), 0)
+				yield* keepBookmark({ from: stepsDone(fresh), to: MIGRATIONS.length }, kept)
+				assert.deepStrictEqual([...kept.kept], [])
+				// one that stopped at an earlier step: the bookmark names the step it had reached
+				const older = memory()
+				migrate(older, MIGRATIONS.slice(0, MIGRATIONS.length - 2))
+				assert.strictEqual(stepsDone(older), MIGRATIONS.length - 2)
+				yield* keepBookmark({ from: stepsDone(older), to: MIGRATIONS.length }, kept)
+				assert.deepStrictEqual(
+					[...kept.kept],
+					[[`bookmarks/2000-before-step-${MIGRATIONS.length - 2}.txt`, "mark-9"]],
+				)
+				// opening it runs the rest, so the next opening has nothing to note
+				makeBoard(older)
+				assert.strictEqual(stepsDone(older), MIGRATIONS.length)
+				const again = store(() => Promise.resolve("mark-10"))
+				yield* keepBookmark({ from: stepsDone(older), to: MIGRATIONS.length }, again)
+				assert.deepStrictEqual([...again.kept], [])
+			}),
+	)
+})
+
+describe("the database's size, said when the workspace wakes", () => {
+	/** What a log of warnings holds after the work. */
+	const warned = (bytes: number) =>
+		Effect.gen(function* () {
+			const lines: Array<string> = []
+			yield* warnOfSize(bytes).pipe(
+				Effect.provide(
+					Logger.layer([
+						Logger.make(({ logLevel, message }) => {
+							lines.push(`${logLevel} ${JSON.stringify(message)}`)
+						}),
+					]),
+				),
+			)
+			return lines
+		})
+
+	it.effect("is a warning from half of what it may hold, and nothing below", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(DATABASE_WARNS, 5 * 1024 ** 3)
+			assert.deepStrictEqual(yield* warned(0), [])
+			assert.deepStrictEqual(yield* warned(DATABASE_WARNS - 1), [])
+			const at = yield* warned(DATABASE_WARNS)
+			assert.strictEqual(at.length, 1)
+			assert.include(at.join(""), "Warn")
+			assert.include(at.join(""), String(DATABASE_WARNS))
+			assert.include(at.join(""), String(DATABASE_MOST))
+			assert.strictEqual((yield* warned(DATABASE_MOST)).length, 1)
+		}),
+	)
+
+	it("is read by the board as the platform gives it, null where it doesn't", () => {
+		assert.deepStrictEqual(makeBoard(memory(), undefined, { bytes: () => 4096 }).size(), {
+			bytes: 4096,
+		})
+		assert.deepStrictEqual(makeBoard(memory()).size(), { bytes: null })
+	})
 })

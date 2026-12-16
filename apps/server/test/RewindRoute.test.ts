@@ -46,7 +46,7 @@ const made = (
 		yield* TestClock.setTime(NOW)
 		return (yield* route).status
 	})
-	return { held, did, status }
+	return { held, did, status, route }
 }
 
 describe("rewinding the workspace", () => {
@@ -84,6 +84,80 @@ describe("rewinding the workspace", () => {
 				)
 			}
 		}),
+	)
+
+	it.effect(
+		"is done once when two calls come at the same moment, the second told it is under way",
+		() =>
+			Effect.gen(function* () {
+				// the bucket answers after a turn, as a real one does: the second call gets in before the first has deleted
+				const one = made(JSON.stringify({ bookmark: "mark-1" }), {
+					bucket: {
+						get: (key) =>
+							Effect.yieldNow.pipe(
+								Effect.as(
+									key === REWIND_KEY
+										? { text: () => Effect.succeed(JSON.stringify({ bookmark: "mark-1" })) }
+										: null,
+								),
+							),
+					},
+				})
+				yield* TestClock.setTime(NOW)
+				const answers = yield* Effect.all([one.route, one.route], { concurrency: "unbounded" })
+				assert.deepStrictEqual(
+					answers.map((each) => each.status).toSorted((a, b) => a - b),
+					[200, 409],
+				)
+				assert.deepStrictEqual(one.did, ["to mark-1", "restart"])
+			}),
+	)
+
+	it.effect(
+		"notes where the database stood before the way back is set, and sets it before it restarts",
+		() =>
+			Effect.gen(function* () {
+				const order: Array<string> = []
+				const one = made(JSON.stringify({ bookmark: "mark-1" }), {
+					bucket: {
+						put: (key, text) => Effect.sync(() => void order.push(`note ${text}`)),
+					},
+					database: {
+						current: () => {
+							order.push("read")
+							return Promise.resolve("stands")
+						},
+						next: (bookmark) => {
+							order.push(`set ${bookmark}`)
+							return Promise.resolve("undoes")
+						},
+						restart: Effect.sync(() => void order.push("restart")),
+					},
+				})
+				assert.strictEqual(yield* one.status, 200)
+				assert.deepStrictEqual(order, [
+					"read",
+					"note stands",
+					"set mark-1",
+					"note undoes",
+					"restart",
+				])
+			}),
+	)
+
+	it.effect(
+		"still restarts at the bookmark when the bookmark that undoes it can't be noted, and says where it is",
+		() =>
+			Effect.gen(function* () {
+				let puts = 0
+				const one = made(JSON.stringify({ bookmark: "mark-1" }), {
+					bucket: {
+						put: () => (++puts === 1 ? Effect.void : Effect.fail("the bucket is gone")),
+					},
+				})
+				assert.strictEqual(yield* one.status, 200)
+				assert.deepStrictEqual(one.did, ["to mark-1", "restart"])
+			}),
 	)
 
 	it.effect(
