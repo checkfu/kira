@@ -744,7 +744,7 @@ const RESTRICTED = {
 		count: 2,
 		why: "an approval is answered by the person it asks, and a shared bot in a teammate's chat is refused what runs later (PERSONS_ONLY)",
 	},
-	"packages/board/src/DoorRun.ts": {
+	"packages/board/src/DoorRunTalk.ts": {
 		count: 2,
 		why: "an agent hands work on, and proposes notes, only for its own person, not from a teammate's conversation; and an agent undoes only what it changed itself today",
 	},
