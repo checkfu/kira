@@ -2,11 +2,9 @@ import type { Board } from "@kira/board/Board"
 import { BotId } from "@kira/board/Bots"
 import { GroupId, GroupField, NewBotGroup } from "@kira/board/BotGroups"
 import type { GroupSend } from "@kira/board/BotGroups"
-import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { BOT_MESSAGE_MOST } from "@kira/board/HostedBots"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
-import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { HttpApiBuilder } from "effect/http-api"
@@ -23,6 +21,7 @@ import { answeringFault } from "./Recover.ts"
 import { toldWith, TOLD_MOST } from "./ToldWith.ts"
 import type { Told } from "./ToldWith.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
+import { memberCalling } from "./Callers.ts"
 
 /**
  * A person's group conversations with several of their own bots. A group is the order of what they
@@ -95,15 +94,7 @@ export const makeBotGroupRoutes = (
 	checkfu: Checkfu | undefined,
 	told: Effect.Effect<void> = Effect.void,
 ) => {
-	const actorOf = Effect.gen(function* () {
-		const request = yield* HttpServerRequest
-		const email = yield* Effect.mapError(
-			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-			() => new Answered({ status: 401, message: "Signed out" }),
-		)
-		const at = yield* Clock.currentTimeMillis
-		return yield* askBoard(() => board.bots.admit(email, null, "screen", at))
-	})
+	const actorOf = memberCalling(board)
 	const host =
 		checkfu === undefined
 			? Effect.fail(

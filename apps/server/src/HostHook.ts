@@ -1,24 +1,23 @@
 import type { Board } from "@kira/board/Board"
-import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { HOST_HOOK_EVENTS } from "@kira/board/HostHook"
 import type { HostHookShown } from "@kira/board/HostHook"
 import { GITHUB_HOOK_PATH } from "@kira/board/ScreensDoor"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
-import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { Answered, askBoard } from "./Answered.ts"
+import { Answered } from "./Answered.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import type { Adopted } from "./ChatAppAdoption.ts"
 import { lookAtSession } from "./CodeStandings.ts"
 import type { CodeLooks } from "./CodeStandings.ts"
 import { orNotOurs } from "./RouteCalls.ts"
 import { answer, headerOf, notFound, readDelivery } from "./SignedDoor.ts"
+import { memberCalling } from "./Callers.ts"
 
 /**
  * Kira hearing from the agent service as a session moves, instead of asking after each on a timer:
@@ -255,15 +254,7 @@ export const makeHostHookScreen = (
 		}),
 	)
 	/** The member calling, on a screen: no bot comes this way. */
-	const member = Effect.gen(function* () {
-		const request = yield* HttpServerRequest
-		const email = yield* Effect.mapError(
-			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-			() => new Answered({ status: 401, message: "Signed out" }),
-		)
-		const at = yield* Clock.currentTimeMillis
-		return yield* askBoard(() => board.bots.admit(email, null, "screen", at))
-	})
+	const member = memberCalling(board)
 	const host =
 		checkfu === undefined
 			? Effect.fail(

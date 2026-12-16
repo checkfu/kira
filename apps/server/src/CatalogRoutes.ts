@@ -1,10 +1,8 @@
 import type { Board } from "@kira/board/Board"
 import { howOf } from "@kira/board/Catalog"
 import type { CatalogDetail, CatalogList, CatalogRow } from "@kira/board/Catalog"
-import { ACTOR_HEADER } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
-import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { HttpApiBuilder } from "effect/http-api"
@@ -13,11 +11,12 @@ import * as HttpServer from "effect/http/HttpServer"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { CatalogApi } from "@kira/wire/CatalogApi"
-import { Answered, askBoard } from "./Answered.ts"
+import { Answered } from "./Answered.ts"
 import { cachedAs, declared } from "./CodeDeclared.ts"
 import type { CatalogEntryRead, CatalogSummary, makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
 import { notOurs, orNotOurs } from "./RouteCalls.ts"
+import { memberCalling } from "./Callers.ts"
 
 /**
  * The apps a bot can be connected to: the agent service's own catalogue, read live when asked and
@@ -111,16 +110,7 @@ export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 		message: "The agent service couldn't be read just now: try again.",
 	})
 
-	const signedIn = Effect.gen(function* () {
-		const request = yield* HttpServerRequest
-		const email = yield* Effect.mapError(
-			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-			() => new Answered({ status: 401, message: "Signed out" }),
-		)
-		const at = yield* Clock.currentTimeMillis
-		yield* askBoard(() => board.bots.admit(email, null, "screen", at))
-		return request
-	})
+	const signedIn = Effect.flatMap(memberCalling(board), () => HttpServerRequest)
 
 	/** One entry, read once an hour; null when it is not a server Kira can connect or could not be read. */
 	const detail = (service: Checkfu, id: string) =>
