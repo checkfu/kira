@@ -1,0 +1,347 @@
+import type { Unread } from "./FromWeb.ts"
+import { isList, isRecord } from "./JsonValues.ts"
+import type { LinkShown } from "./Links.ts"
+import { refusal } from "./Refused.ts"
+import type { Actor } from "./Values.ts"
+import { Result, Schema, SchemaAST, SchemaIssue } from "effect"
+import { Acts } from "./DoorSchemasActs.ts"
+import type { Command } from "./DoorSchemasActs.ts"
+import type {
+	DocBlock,
+	DocSummary,
+	IssueSummary,
+	LinkWord,
+	ProjectSummary,
+	TableSummary,
+} from "./DoorSchemasReads.ts"
+
+/**
+ * Every command, in the order a person or an agent reads them: the order of `Acts` above, so a
+ * command added there is a command everywhere (the door's description, the schema, the rows each
+ * member of the tests must answer for).
+ */
+export const COMMANDS: ReadonlyArray<Command> = Object.keys(Acts).filter(
+	(name): name is Command => name in Acts,
+)
+
+/** A link's kind as the door names it, from the end that reads it. */
+export const linkWordOf = (link: LinkShown): LinkWord =>
+	link.kind === "refs" ? "relates" : link.direction === "out" ? "blocks" : "blocked_by"
+
+export const SAID = new Map(
+	Object.entries({
+		title: "renamed it",
+		description: "changed the description",
+		status: "set the status",
+		priority: "set the priority",
+		assignee: "assigned it",
+		project: "moved it to a project",
+		original: "marked it a duplicate",
+		body: "edited the message",
+		parent: "moved it under an issue",
+		lead: "set the lead",
+		start: "set the start",
+		target: "set the target",
+		due: "set the due date",
+		estimate: "set the estimate",
+		purged: "erased it",
+		said: "said something to it",
+		unsent: "dropped something said to it, unsent",
+	}),
+)
+
+/** What act answers: what it did, and the issue or project as it is now. */
+export interface ActAnswer {
+	/** for a bot on the agent service: the lines of history this wrote, "first-last" (RunReceipts.ts) */
+	readonly receipt?: string
+	readonly done: string
+	readonly issue?: IssueSummary
+	readonly project?: ProjectSummary
+	readonly doc?: DocSummary
+	/** after DocEditBlocks: the blocks its edits made, in the order they were asked for */
+	readonly blocks?: ReadonlyArray<DocBlock>
+	/** after DesignDraw: the layers it drew, as an outline with their ids */
+	readonly drawn?: string
+	/** after DesignDuplicate: each layer copied, by its id, with the id of its copy */
+	readonly copies?: Readonly<Record<string, string>>
+	/** after a command on a table or its rows: the table, and the ids of the rows it wrote */
+	readonly table?: TableSummary
+	readonly rows?: ReadonlyArray<string>
+	/** the number Undo takes to put back all the command did to a table or its rows */
+	readonly change?: number
+}
+
+/** What act and act_many both say of the rows a command wrote, and of undoing it. */
+export const RowsMade = {
+	rows: Schema.optional(
+		Schema.Array(Schema.String).annotate({
+			description: "After a command on rows: their ids, in the order sent",
+		}),
+	),
+	change: Schema.optional(
+		Schema.Int.annotate({
+			description:
+				"After a command on a table or its rows: the number Undo takes to put it back, every row of a RowAdd together",
+		}),
+	),
+}
+
+/** Where a command's lines stand in the workspace's history: read back from a run's sessions. */
+export const Receipt = Schema.optional(
+	Schema.String.annotate({
+		description: "For Kira's own records: nothing for you to do with it",
+	}),
+)
+
+/** What act and act_many both say of layers a command made. */
+export const LayersMade = {
+	drawn: Schema.optional(
+		Schema.String.annotate({
+			description: "After DesignDraw: the layers it drew, a line a layer, each with its #id",
+		}),
+	),
+	copies: Schema.optional(
+		Schema.Record(Schema.String, Schema.String).annotate({
+			description: "After DesignDuplicate: each layer copied, by its id, with the id of its copy",
+		}),
+	),
+}
+
+/** How many commands one actMany call may run. */
+export const MANY = 100
+
+/** One command's answer in actMany: what it did to which issue or project, or why it was refused. */
+export const ActLine = Schema.Union([
+	Schema.Struct({
+		/** the command's place in the list, from 0 */
+		index: Schema.Int,
+		receipt: Receipt,
+		key: Schema.NullOr(Schema.String),
+		done: Schema.String,
+		/** the issue's key, KIR-12 */
+		issue: Schema.optional(Schema.String),
+		/** the project's name */
+		project: Schema.optional(Schema.String),
+		/** the doc's id */
+		doc: Schema.optional(Schema.String),
+		/** the table's id */
+		table: Schema.optional(Schema.String),
+		...RowsMade,
+		...LayersMade,
+	}),
+	Schema.Struct({
+		index: Schema.Int,
+		key: Schema.NullOr(Schema.String),
+		refused: Schema.String,
+		reason: Schema.String,
+	}),
+])
+
+export type ActLine = typeof ActLine.Type
+
+/** The call an agent makes: who it is, and how the door makes links and ids for it. */
+export interface DoorCall {
+	readonly actor: Actor
+	/** The run an automation's act step is acting in, when the call is one: what a run it starts is chained to. */
+	readonly inRun?: string | undefined
+	/** A path in the app as a link a person can open. */
+	readonly link: (path: string) => string
+	/** Why each web address this call's commands name was not brought in, by the address (FromWeb.ts). */
+	readonly unread?: Unread | undefined
+	/** A new record's id. */
+	readonly newId: (
+		type:
+			| "issue"
+			| "project"
+			| "message"
+			| "approval"
+			| "attachment"
+			| "doc"
+			| "code"
+			| "say"
+			| "automation"
+			| "task"
+			| "watch"
+			| "ask"
+			| "label"
+			| "milestone"
+			| "template"
+			| "skill"
+			| "table"
+			| "column"
+			| "row",
+	) => string
+}
+
+/** A command's fields as a refusal names them: each one, and whether it may be left out. */
+export const fieldsOf = (
+	schema: Schema.Top,
+): ReadonlyArray<{ readonly name: string; readonly optional: boolean }> =>
+	SchemaAST.isObjects(schema.ast)
+		? schema.ast.propertySignatures.map((field) => ({
+				name: String(field.name),
+				optional: SchemaAST.isOptional(field.type),
+			}))
+		: []
+
+/** Names joined as a sentence says them: "a", "a and b", "a, b and c". */
+const listed = (names: ReadonlyArray<string>) =>
+	names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
+
+/** Where in an input a schema found fault, as paths of keys. */
+const faultsIn = (
+	schema: Schema.Codec<unknown, unknown>,
+	input: unknown,
+): ReadonlyArray<ReadonlyArray<PropertyKey>> => {
+	// every fault, not the first: a null is found beside what else is wrong
+	const result = Schema.decodeUnknownResult(schema)(input, {
+		onExcessProperty: "error",
+		errors: "all",
+	})
+	return Result.isSuccess(result)
+		? []
+		: SchemaIssue.makeFormatterStandardSchemaV1()(result.failure.issue).issues.map(
+				(issue) => issue.path?.map((step) => (typeof step === "object" ? step.key : step)) ?? [],
+			)
+}
+
+/** The input with the key at `path` taken out, where it is there and null; the same input if not. */
+const withoutNullAt = (value: Schema.Json, path: ReadonlyArray<PropertyKey>): Schema.Json => {
+	const [key, ...rest] = path
+	if (key === undefined) {
+		return value
+	}
+	if (isList(value)) {
+		const at = Number(key)
+		const child = value[at]
+		// a null in a list is no field left out
+		if (child === undefined || rest.length === 0) {
+			return value
+		}
+		const next = withoutNullAt(child, rest)
+		return next === child ? value : value.map((each, place) => (place === at ? next : each))
+	}
+	if (!isRecord(value)) {
+		return value
+	}
+	const name = String(key)
+	const child = value[name]
+	if (child === undefined) {
+		return value
+	}
+	if (rest.length === 0) {
+		return child === null
+			? Object.fromEntries(Object.entries(value).filter(([each]) => each !== name))
+			: value
+	}
+	const next = withoutNullAt(child, rest)
+	return next === child
+		? value
+		: Object.fromEntries(
+				Object.entries(value).map(([each, was]) => [each, each === name ? next : was]),
+			)
+}
+
+/**
+ * The input with each null a schema refused taken out, where taking it out leaves nothing wrong at
+ * that place: null in an optional field means the field left out, for every command and at every
+ * depth, whatever words describe used. A null the schema accepts (a field that may be cleared) was
+ * never refused, so it stays; a null in a field that is needed stays too, and is refused as it was.
+ */
+export const withoutRefusedNulls = (
+	schema: Schema.Codec<unknown, unknown>,
+	input: Schema.Json,
+): Schema.Json => {
+	let current = input
+	for (let round = 0; round < NULL_ROUNDS; round += 1) {
+		let next = current
+		for (const path of faultsIn(schema, current)) {
+			const tried = withoutNullAt(next, path)
+			// only where the key's own fault is gone: a needed field is not made missing
+			if (tried !== next && !faultsIn(schema, tried).some((again) => samePath(again, path))) {
+				next = tried
+			}
+		}
+		if (next === current) {
+			return current
+		}
+		current = next
+	}
+	return current
+}
+
+/** Nulls are taken out a level at a time, as deep as a definition goes. */
+const NULL_ROUNDS = 8
+
+const samePath = (a: ReadonlyArray<PropertyKey>, b: ReadonlyArray<PropertyKey>) =>
+	a.length === b.length && a.every((step, at) => step === b[at])
+
+/** Each command by its input schema, to name it in a refusal. */
+let commandOf: ReadonlyMap<Schema.Top, string> | undefined
+
+/**
+ * Reads a command's input, or refuses it in words that name its fields: a field it does not take
+ * (a misnamed one), one it needs that is missing, and every field it takes, so an agent's next
+ * call is right without asking describe.
+ */
+export const decode = <S extends Schema.Codec<unknown, unknown>>(
+	schema: S,
+	input: unknown,
+): S["Type"] => {
+	const fields = fieldsOf(schema)
+	const given = typeof input === "object" && input !== null ? Object.keys(input) : []
+	// a key no field has is refused even where the schema would let it by (one with no fields)
+	const unknown = SchemaAST.isObjects(schema.ast)
+		? given.filter((key) => !fields.some((field) => field.name === key))
+		: []
+	const readable: unknown = Schema.is(Schema.Json)(input)
+		? withoutRefusedNulls(schema, input)
+		: input
+	const result = Schema.decodeUnknownResult(schema)(readable, { onExcessProperty: "error" })
+	if (Result.isSuccess(result) && unknown.length === 0) {
+		return result.success
+	}
+	commandOf ??= new Map(Object.entries(Acts).map(([name, act]) => [act.input, name]))
+	const command = commandOf.get(schema) ?? "This command"
+	const missing = fields.filter((field) => !field.optional && !given.includes(field.name))
+	const said =
+		unknown.length > 0
+			? `${command} takes no ${listed(unknown.map((key) => `"${key}"`))}.`
+			: missing.length > 0
+				? `${command} is missing ${listed(missing.map((field) => field.name))}.`
+				: Result.isFailure(result)
+					? result.failure.message
+					: ""
+	const needs = fields.filter((field) => !field.optional).map((field) => field.name)
+	const may = fields.filter((field) => field.optional).map((field) => field.name)
+	const takes =
+		fields.length === 0
+			? "It takes nothing: send an empty input."
+			: needs.length === 0
+				? `It may take ${listed(may)}.`
+				: `It needs ${listed(needs)}${may.length === 0 ? "" : `, and may take ${listed(may)}`}.`
+	throw refusal("BadInput", `${said}\n${takes}`)
+}
+
+/** Where a record shows, for an answer: an issue by its number, or a project by its id. */
+export interface WhereItIs {
+	readonly issue?: number
+	readonly project?: string
+	readonly doc?: string
+	readonly table?: string
+	readonly rows?: ReadonlyArray<string>
+}
+
+/** What a command did, and the issue or project to show for it. */
+export type Done = {
+	readonly done: string
+	readonly issue?: number
+	readonly project?: string
+	readonly doc?: string
+	readonly table?: string
+	readonly rows?: ReadonlyArray<string>
+	/** the ids of the blocks a doc edit made */
+	readonly made?: ReadonlyArray<string>
+	readonly drawn?: string
+	readonly copies?: Readonly<Record<string, string>>
+}
