@@ -3316,13 +3316,15 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 								gesture._tag !== "Marquee" &&
 								h.g
 									.key("sel")
-									.attrs(
-										sx(
+									.attrs({
+										// what is picked now, for the gesture suite and whoever reads the page
+										"data-selection": selection.join(" ") || undefined,
+										...sx(
 											selectionShape?.kind === "component" || selectionShape?.kind === "instance"
 												? overlayTone.component
 												: overlayTone.selection,
 										),
-									)
+									})
 									.children(
 										singleConnector
 											? (() => {

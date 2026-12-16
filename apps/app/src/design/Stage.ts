@@ -486,6 +486,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		const element = h.div.key(layer.id).attrs({
 			"data-layer": layer.id,
 			"data-kind": layer.kind,
+			// what the layer is called, for the gesture suite and whoever reads the page
+			"data-name": layer.name,
 			"data-locked": layer.locked ? "" : undefined,
 			// a frame's layout guides, for what is carried in it to meet
 			"data-guides":
@@ -531,6 +533,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							.attrs({
 								"data-layer": layer.id,
 								"data-kind": layer.kind,
+								"data-name": layer.name,
 								"data-locked": layer.locked ? "" : undefined,
 								src: layer.content,
 								alt: layer.name,
@@ -547,8 +550,9 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 						"data-layer": layer.id,
 						"data-kind": layer.kind,
 						"data-locked": layer.locked ? "" : undefined,
-						role: "img",
+						"data-name": layer.name,
 						"aria-label": layer.name,
+						role: "img",
 						...sx(styles.picture, layer.id === selected && styles.picked),
 					})
 					.onMount(Shade({ content: layer.content }))
@@ -567,7 +571,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							.attrs({
 								"data-layer": layer.id,
 								"data-kind": layer.kind,
-								"data-locked": layer.locked ? "" : undefined,
+								"data-name": layer.name,
 								src: drawingSrc(layer.content),
 								alt: layer.name,
 								draggable: "false",
@@ -770,7 +774,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				options.marquee !== null &&
 					h.div
 						.key("marquee")
-						.attrs(sx(styles.marquee))
+						.attrs({ "data-marquee": "", ...sx(styles.marquee) })
 						.style({
 							left: `${options.marquee.x}px`,
 							top: `${options.marquee.y}px`,
@@ -780,7 +784,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				options.drop !== null &&
 					h.div
 						.key("drop")
-						.attrs(sx(styles.drop))
+						.attrs({ "data-drop-mark": "", ...sx(styles.drop) })
 						.style({
 							left: `${options.drop.x}px`,
 							top: `${options.drop.y}px`,
