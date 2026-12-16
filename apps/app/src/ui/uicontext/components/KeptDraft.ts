@@ -37,12 +37,17 @@ export class ReadDraft extends Command.Service<ReadDraft>()("uicontext/KeptDraft
 
 /** Keeps the words once they rest; no words lets go of the draft at once (sent, saved or discarded). */
 export class KeepDraft extends Command.Service<KeepDraft>()("uicontext/KeptDraft/Keep", {
-	args: { key: Schema.String, text: Schema.String },
+	args: {
+		key: Schema.String,
+		text: Schema.String,
+		/** kept at once, not once the words rest: for words that must outlive a page closed this instant */
+		now: Schema.optional(Schema.Boolean),
+	},
 	// the latest words for a key replace the ones still waiting; other keys' are left alone
 	mode: "switch",
 	group: ["key"],
 }) {
-	static readonly layer = this.toLayer(({ key, text }) => {
+	static readonly layer = this.toLayer(({ key, text, now }) => {
 		const write = Effect.sync(() => {
 			try {
 				if (text.trim() === "") {
@@ -54,7 +59,9 @@ export class KeepDraft extends Command.Service<KeepDraft>()("uicontext/KeptDraft
 				// nothing to keep it in
 			}
 		})
-		return text.trim() === "" ? write : Effect.andThen(Effect.sleep(KEEP_AFTER), write)
+		return text.trim() === "" || now === true
+			? write
+			: Effect.andThen(Effect.sleep(KEEP_AFTER), write)
 	})
 }
 

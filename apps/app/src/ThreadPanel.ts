@@ -1216,6 +1216,8 @@ const ThreadPanelShown = Html.component({
 							? `${h.props.homeType}:${h.props.home}:reply:${replyingTo?.id ?? ""}`
 							: `${h.props.homeType}:${h.props.home}`,
 					),
+					// sent and not yet taken: kept, and sent again under the same name after a reload
+					keepsSending: true,
 					placeholder: words.shown,
 					outcome: outcomeOf(model.send),
 					// an archived record's thread is read, and its composer says why it takes nothing
