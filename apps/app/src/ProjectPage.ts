@@ -104,6 +104,7 @@ import { ProjectCloud } from "./ProjectCloud.ts"
 import { ProjectChatApp } from "./ProjectChatApp.ts"
 import { ProjectRepoAccess, ProjectSecrets } from "./ProjectSecrets.ts"
 import { focusOpened } from "./ui/uicontext/components/PageKeys.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 /** Where the page draws the project's properties: the pills under its name, and the side column. */
 const PickersAt = Schema.Literals(["pills", "side"])
@@ -982,12 +983,11 @@ const projectView = (
 					},
 				}),
 			),
-			model.error !== null &&
-				h.p.attrs({ role: "alert", ...sx(record.error) }).children(model.error),
+			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 			model.typing.title?._tag === "NotSaved" &&
-				h.p.attrs({ role: "alert", ...sx(record.error) }).children(NOT_SAVED.title),
+				InlineNotice(h, { tone: "danger", text: NOT_SAVED.title }),
 			model.typing.repo?._tag === "NotSaved" &&
-				h.p.attrs({ role: "alert", ...sx(record.error) }).children(NOT_SAVED.repo),
+				InlineNotice(h, { tone: "danger", text: NOT_SAVED.repo }),
 			progressView(h, project, byStatus),
 			openView(h, project.id, open, prefix, loadingOpen),
 			ProjectMilestones(h, { key: `milestones:${project.id}`, props: { project: project.id } }),

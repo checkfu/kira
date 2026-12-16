@@ -19,6 +19,7 @@ import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // The turns of a machine session's agent, for its owner: one of them is picked, so the page shows
 // what it alone changed, and the files can be put back to before it. All of it is read from the
@@ -303,7 +304,7 @@ export const CodeTurns = Html.component({
 							? "Put files back to before this turn"
 							: "Put files back to before that",
 					),
-			failure !== null && h.p.attrs({ role: "alert", ...sx(styles.said) }).children(failure),
+			failure !== null && InlineNotice(h, { tone: "danger", text: failure }),
 			ConfirmDialog(h, {
 				key: "put-back",
 				open: model.asking && shown !== undefined,

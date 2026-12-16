@@ -19,6 +19,7 @@ import {
 	ProjectPickers,
 	ProjectPickerState,
 } from "./ProjectPickers.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 const Form = {
 	title: Schema.String,
@@ -177,7 +178,6 @@ const styles = stylex.create({
 		paddingInline: 18,
 	},
 	dialog: { alignSelf: "start", marginBlockStart: "14vh" },
-	error: { margin: 0, fontSize: font.base, color: color.danger },
 	footer: { display: "flex", alignItems: "flex-end", gap: space.sm, paddingBlockStart: space.md },
 	create: { marginInlineStart: "auto", flexShrink: 0 },
 	// before Create project, at the row's end with it
@@ -294,7 +294,7 @@ export const NewProjectDialog = <M>(
 			),
 			form._tag === "Writing" &&
 				form.error !== null &&
-				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(form.error),
+				InlineNotice(h, { tone: "danger", text: form.error }),
 		),
 	})
 }

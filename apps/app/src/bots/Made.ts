@@ -26,6 +26,7 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { GlyphView } from "../ui/uicontext/components/Glyph.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 
 // What a bot made or changed in Kira, as cards under the calls that did it: the issue, the doc,
 // the task, each as it is now, a link to it, and Undo where the change can be put back. The calls
@@ -92,7 +93,6 @@ const styles = stylex.create({
 		whiteSpace: "nowrap",
 	},
 	end: { flexShrink: 0 },
-	error: { margin: 0, fontSize: font.sm, color: color.danger },
 })
 
 /**
@@ -343,7 +343,7 @@ export const MadeCards = Html.component({
 					),
 					undoing._tag === "Refused" &&
 						undoing.id === id &&
-						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(undoing.reason),
+						InlineNotice(h, { tone: "danger", text: undoing.reason }),
 				)
 			}),
 			more > 0 &&

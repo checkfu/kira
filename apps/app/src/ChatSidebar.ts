@@ -62,6 +62,7 @@ import { channelMark, mutedMark } from "./ChannelMark.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // Chat's sidebar: the channels by name, each with how much is new to the reader, a field to make
 // one; the reader's direct conversations, named by who else is in them, and a field to start one;
@@ -153,7 +154,8 @@ const styles = stylex.create({
 		WebkitBoxOrient: "vertical",
 	},
 	hitWhere: { fontSize: font.meta, color: color.muted },
-	error: { margin: 0, paddingInline: space.sm, fontSize: font.meta, color: color.danger },
+	// the notice of a failed change, in line with the rows
+	error: { paddingInline: space.sm },
 	// the people a new direct conversation may be with, under the field naming them
 	pick: { display: "flex", flexDirection: "column", gap: 2 },
 	// a person chosen: a check at the row's end
@@ -768,7 +770,7 @@ export const ChatSidebar = Html.component({
 				),
 				failed !== null &&
 					model.form._tag !== "Message" &&
-					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(failed),
+					InlineNotice(h, { tone: "danger", size: "sm", text: failed, style: styles.error }),
 				directGroup(h, {
 					directs: live.filter((channel) => channel.direct),
 					me,

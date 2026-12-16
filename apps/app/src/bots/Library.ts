@@ -16,6 +16,7 @@ import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { botFileHref } from "./Chat.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 
 // A bot's Library: every file it saved for this person as an output, in this conversation and
 // their earlier ones with it, each with the run it came from and a download. What was not saved,
@@ -107,9 +108,10 @@ const LibraryPage = Html.component({
 			const why = Option.getOrUndefined(
 				Option.map(AsyncResult.error(h.queries.library), refusalWords),
 			)
-			return h.p
-				.attrs({ role: "alert", ...sx(styles.note) })
-				.children(["Couldn't read the library just now.", why].filter(Boolean).join(" "))
+			return InlineNotice(h, {
+				tone: "danger",
+				text: ["Couldn't read the library just now.", why].filter(Boolean).join(" "),
+			})
 		}
 		const now = nowOf(h)
 		const from = (one: { readonly chat: string; readonly title: string }) =>

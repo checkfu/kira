@@ -4,12 +4,12 @@ import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { PurgeIssue, settledAs } from "../Kira.ts"
 import { ArchivedBanner } from "../ArchivedBanner.ts"
-import { record } from "../RecordPage.ts"
 import { AppRoute } from "../routes.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 
 // An archived issue says so, as every archived record's page does, with Restore, and can be deleted
 // for good: asked about first, then erased, and the reader is taken back to the list. The part runs
@@ -87,7 +87,6 @@ export const IssueRemoval = Html.component({
 				onCancel: RemovalMessage.Canceled(),
 				onConfirm: RemovalMessage.Confirmed(),
 			}),
-			model.error !== null &&
-				h.p.attrs({ role: "alert", ...sx(record.error) }).children(model.error),
+			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 		),
 })

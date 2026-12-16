@@ -14,6 +14,7 @@ import { AppRoute, docHref, tableHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // The docs on an issue, the docs inside a doc, or a project's docs at the top: each a link to its
 // page, and a way to start one there. Inside a doc they are part of its body, under its text, with
@@ -51,7 +52,6 @@ const styles = stylex.create({
 	inBody: { minHeight: density.field, height: "auto", fontSize: font.prose },
 	add: { color: color.muted },
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	error: { margin: 0, fontSize: font.base, color: color.danger },
 })
 
 const DocsOnMessage = UiSchema.TaggedEnum({
@@ -151,8 +151,7 @@ export const DocsOn = Html.component({
 							"click",
 							DocsOnMessage.ClickedNew(),
 						),
-					model.error !== null &&
-						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+					model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				)
 		}
 		return h.section
@@ -174,8 +173,7 @@ export const DocsOn = Html.component({
 						.attrs({ type: "button", ...sx(styles.row, styles.add) })
 						.on("click", DocsOnMessage.ClickedNew())
 						.children(FrameIcon(h, "plus"), "New doc"),
-				model.error !== null &&
-					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 			)
 	},
 })

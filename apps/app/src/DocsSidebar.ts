@@ -66,6 +66,7 @@ import {
 } from "./Sidebar.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // Docs' sidebar: every doc and table at the top, with what is inside each doc under it, and one
 // New, which offers both. Docs and tables are one list (doc/Entries.ts): a table is a row with a
@@ -172,7 +173,7 @@ const styles = stylex.create({
 		fontSize: font.base,
 		color: color.faint,
 	},
-	error: { margin: 0, paddingInline: 8, fontSize: font.base, color: color.danger },
+	error: { paddingInline: 8 },
 	// a doc's row, with the chevron over its icon when it has docs inside. The space between two
 	// rows is inside the rows, so a drag between them is always over one
 	branch: {
@@ -794,7 +795,7 @@ const DocsSidebarShown = Html.component({
 						},
 					}),
 			model.error !== null &&
-				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+				InlineNotice(h, { tone: "danger", text: model.error, style: styles.error }),
 			failedRead(h, kind.failed, h.queries.docs) ??
 				(nests ? failedRead(h, "the tables", h.queries.tables) : null),
 			// with none yet, its New row above is all it holds: a sidebar holds rows, not sentences
