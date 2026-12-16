@@ -93,7 +93,7 @@ export const InboxPage = Html.component({
 		// how many rows the list holds: what the board lists, the commands that wait on this
 		// person's yes, and the conversations of their bots that wait
 		const count =
-			(inbox?.unread.all ?? 0) +
+			(inbox?.entries.length ?? 0) +
 			waitingIn(approvals ?? []).filter(({ approvals }) =>
 				approvals.some((each) => each.for === me),
 			).length +

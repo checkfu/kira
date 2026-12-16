@@ -393,7 +393,8 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 		)
 		board.automations.turnOn("a1", 3, hers.digest, {}, person(CARA, 23), "yes")
 		assert.deepStrictEqual(runsAs(), [CARA, CARA])
-		assert.deepStrictEqual(told(BEN), [["a1", "automation_taken"]])
+		// Ben is told of the takeover, but it takes no row now
+		assert.deepStrictEqual(told(BEN), [])
 		// taken, it is offered no more
 		assert.deepStrictEqual(told(CARA), [])
 		// what was queued to run as Ben never starts

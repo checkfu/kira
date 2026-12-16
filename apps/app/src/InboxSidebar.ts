@@ -34,7 +34,7 @@ export const InboxSidebar = Html.component({
 					sidebarHeading(h, "Inbox"),
 					sidebarLink(
 						h,
-						{ href: inboxHref(), current: false, icon: "inbox", label: "Inbox" },
+						{ href: inboxHref(), current: true, icon: "inbox", label: "Inbox" },
 						InboxCount(h, { key: "inbox-count", props: { which: "all" } }),
 					),
 				)

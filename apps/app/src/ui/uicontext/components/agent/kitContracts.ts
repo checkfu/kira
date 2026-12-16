@@ -164,15 +164,7 @@ export interface KitContracts {
 	readonly FormView: "ClickedSubmitAnother" | "SubmittedForm" | "UpdatedField"
 	readonly Gallery: "ActivatedRecord" | "ClickedCreate"
 	readonly Gate: "ClickedAction" | "ClickedSecondary"
-	readonly Inbox:
-		| "ClickedDone"
-		| "ClickedItemAction"
-		| "ClickedMarkAllRead"
-		| "ClickedOpen"
-		| "ClickedRead"
-		| "ClickedSnooze"
-		| "ClickedUndo"
-		| "PickedView"
+	readonly Inbox: "ClickedDone" | "ClickedItemAction" | "ClickedOpen" | "ClickedUndo"
 	readonly InlineAi:
 		| "Asked"
 		| "ClickedDiscard"
