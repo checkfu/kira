@@ -21,6 +21,9 @@ export const MessageBody = Schema.String.check(
 export const HomeType = Schema.Literals(["issue", "project", "channel", "doc", "row"])
 export type HomeType = typeof HomeType.Type
 
+/** The homes whose comment threads are settled, one by one, when what they were about is dealt with. */
+export const SETTLED_IN: ReadonlyArray<string> = ["doc", "issue"]
+
 /** What may change on a message, one field at a time. */
 /** A message's words as stored: empty only when it was posted with a file. */
 const MessageWords = Schema.String.check(Schema.isTrimmed(), Schema.isMaxLength(100_000))
@@ -286,7 +289,7 @@ export const writerOrTheirPerson = (record: Row, actor: Actor, what: string) => 
 
 /** A message's words change only by who wrote them; taking it down, also by its person. */
 const writtenBy = (record: Row, actor: Actor, field: string) => {
-	// settling a doc's comment thread, or opening it again, is anyone's
+	// settling a doc's or an issue's comment thread, or opening it again, is anyone's
 	if (field === "resolved") {
 		return
 	}
@@ -316,10 +319,13 @@ export const messageType = (sql: Sql): RecordType => ({
 	mayChange: writtenBy,
 	// a thread on an archived record is as frozen as the record
 	checkChange: (message, field) => {
-		if (field === "resolved" && (message["home_type"] !== "doc" || message["parent"] !== null)) {
+		if (
+			field === "resolved" &&
+			(!SETTLED_IN.includes(String(message["home_type"])) || message["parent"] !== null)
+		) {
 			throw refusal(
 				"BadInput",
-				"Only a comment thread in a doc is resolved, on the thread's first message.",
+				"Only a comment thread in a doc or an issue is resolved, on the thread's first message.",
 			)
 		}
 		const table = tableOf(message["home_type"] ?? null)
