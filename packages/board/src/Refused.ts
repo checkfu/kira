@@ -31,6 +31,7 @@ export const RefusalTag = Schema.Literals([
 	"NotInvited",
 	"LastPerson",
 	"ReadOnlyAgent",
+	"DefaultRetired",
 	"TooMany",
 ])
 export type RefusalTag = typeof RefusalTag.Type
@@ -63,6 +64,7 @@ export const REFUSALS = {
 	Paused: "This agent is paused. Its person can resume it in Kira; signing in again won't.",
 	ReadOnlyAgent:
 		"This agent may read and post messages, not change things. Its person can allow it in Kira.",
+	DefaultRetired: "The bot Kira made for you is retired. Bring it back, or make another.",
 	TooMany: "There are already as many of these as can be kept. Remove one first.",
 } satisfies { readonly [Tag in RefusalTag]: string }
 
@@ -111,6 +113,7 @@ export const REFUSAL_STATUS = {
 	NotInvited: 403,
 	LastPerson: 409,
 	ReadOnlyAgent: 403,
+	DefaultRetired: 409,
 	TooMany: 409,
 } satisfies { readonly [Tag in RefusalTag]: number }
 
