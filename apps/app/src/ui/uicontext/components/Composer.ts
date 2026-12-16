@@ -2,7 +2,7 @@ import { Command, Component, Mount, Subscription, UiSchema } from "effect/ui"
 import { canDictate, hear, saidAfter, withSaid } from "./Dictation.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Schema, Stream } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { Actor } from "./domain/Actor.ts"
 import { Outcome, refusalOf } from "./domain/Outcome.ts"
@@ -85,6 +85,8 @@ export type ComposerCommand = typeof ComposerCommand.Type
 const ComposerMessage = UiSchema.TaggedEnum({
 	/** the draft kept under `draftKey`, read as the composer is drawn ("" for none) */
 	RestoredDraft: { text: Schema.String },
+	/** the messages kept as sent and not yet confirmed (see `sendingKept`), as read back */
+	RestoredSending: { text: Schema.String },
 	/** `draftKey` changed (the person became known): read the draft kept under the new one */
 	ChangedDraftKey: {},
 	ChangedDraft: { text: Schema.String, caret: Schema.optional(Schema.NullOr(Schema.Number)) },
@@ -177,6 +179,19 @@ export const ComposerEvents = UiSchema.TaggedEnum({
 /** The draft kept under `key`, read back into the field. */
 const restored = (key: string) =>
 	ReadDraft.make({ key }).pipe(Command.map((text) => ComposerMessage.RestoredDraft({ text })))
+
+/** The messages kept as on their way for `key`, read back to be sent again. */
+const restoredSending = (props: {
+	readonly draftKey?: string | undefined
+	readonly keepsSending?: boolean | undefined
+}) =>
+	props.draftKey === undefined || props.keepsSending !== true
+		? []
+		: [
+				ReadDraft.make({ key: sendingAt(props.draftKey) }).pipe(
+					Command.map((text) => ComposerMessage.RestoredSending({ text })),
+				),
+			]
 
 /** The keeping of the words, for a composer with a `draftKey` (see KeptDraft). */
 const kept = (props: { readonly draftKey?: string | undefined }, text: string) =>
@@ -612,6 +627,8 @@ const Queued = Schema.Struct({
 	broadcast: Schema.optional(Schema.Boolean),
 	interrupts: Schema.optional(Schema.Boolean),
 	how: Schema.optional(Schema.Literals(["steer", "queue"])),
+	/** its name as a message (see `Sent.id`), where one was given as it was queued or kept */
+	id: Schema.optional(Schema.String),
 })
 type Queued = typeof Queued.Type
 
@@ -632,6 +649,8 @@ const Send = Schema.Union([
 		queued: Schema.Array(Queued).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** the message's own name (see `Sent.id`); a page kept by an earlier build has none: its request */
 		id: Schema.optional(Schema.String),
+		/** the message as sent: its mode, mentions and the rest, to be kept and sent again */
+		message: Schema.optional(Queued),
 	}),
 	Schema.TaggedStruct("PutBack", { why: Schema.String }),
 	Schema.TaggedStruct("Offered", {
@@ -642,6 +661,55 @@ const Send = Schema.Union([
 ])
 type Send = typeof Send.Type
 const IDLE: Send = { _tag: "Idle" }
+
+/** Where the messages on their way are kept: beside the draft, never over it. */
+const sendingAt = (key: string) => `${key}:sending`
+
+/** The messages on their way, as kept: each with its own name, without files (those are not kept). */
+const KeptSending = /* @__PURE__ */ Schema.fromJsonString(
+	Schema.Array(Schema.Struct({ ...Queued.fields, id: Schema.String })),
+)
+const decodeSending = /* @__PURE__ */ Schema.decodeUnknownOption(KeptSending)
+const encodeSending = /* @__PURE__ */ Schema.encodeSync(KeptSending)
+
+/** The messages read back from the kept text; none for words that are not such a list. */
+const sendingFrom = (text: string): ReadonlyArray<Queued> =>
+	Option.match(decodeSending(text), { onNone: () => [], onSome: (items) => items })
+
+/**
+ * Keeps the messages on their way (the one sent and those queued behind it) until the app confirms
+ * them, so a reload or leaving the page brings them back to be sent, each once under its own name.
+ * Nothing on its way lets go of the record at once.
+ */
+const sendingKept = (
+	props: { readonly draftKey?: string | undefined; readonly keepsSending?: boolean | undefined },
+	send: Send,
+) => {
+	if (props.draftKey === undefined || props.keepsSending !== true) {
+		return []
+	}
+	const items =
+		send._tag === "Sending"
+			? [
+					...(send.message === undefined || send.files.length > 0
+						? []
+						: [{ ...send.message, files: [], id: send.id ?? send.request }]),
+					...send.queued.flatMap((queued) =>
+						queued.files.length > 0 || queued.id === undefined
+							? []
+							: [{ ...queued, files: [], id: queued.id }],
+					),
+				]
+			: []
+	return [
+		KeepDraft.make({
+			key: sendingAt(props.draftKey),
+			text: items.length === 0 ? "" : encodeSending(items),
+			// a message sent is kept before the page can close on it, not once the typing rests
+			now: true,
+		}),
+	]
+}
 
 const ComposerModel = Schema.Struct({
 	draft: Schema.String,
@@ -925,11 +993,12 @@ const dispatched = (
 	// the same words and files as the last send that got no answer: that message, named as it was
 	const again = submission.again
 	const id =
-		again !== undefined &&
+		message.id ??
+		(again !== undefined &&
 		again.words === message.words.trim() &&
 		again.files.join() === message.files.map((file) => file.id).join()
 			? again.id
-			: request
+			: request)
 	return {
 		submission: {
 			...submission,
@@ -941,6 +1010,7 @@ const dispatched = (
 				files: message.files,
 				queued,
 				id,
+				message,
 			},
 		},
 		sent: { ...sentOf(message, busy), request, id },
@@ -1280,6 +1350,12 @@ const ComposerShown = Html.component({
 		 * another place or to another person. `initialDraft`, when given, comes first.
 		 */
 		draftKey: Schema.optional(Schema.String),
+		/**
+		 * With a `draftKey` and an `outcome`: the messages on their way are kept until the app confirms
+		 * them, and sent again, each under its `Sent.id`, when the page is drawn anew. Only for an app
+		 * that makes one message of every send of one `id`.
+		 */
+		keepsSending: Schema.optional(Schema.Boolean),
 		/** in a thread: the label of a checkbox that sends the reply to the channel too, "Also send to #general" */
 		broadcast: Schema.optional(Schema.String),
 		/**
@@ -1341,7 +1417,7 @@ const ComposerShown = Html.component({
 		// the words the app gave come first; otherwise the draft kept here, if any
 		return $.props.draftKey === undefined || $.props.initialDraft !== undefined
 			? model
-			: $.set(model).run(restored($.props.draftKey))
+			: $.set(model).run(restored($.props.draftKey), ...restoredSending($.props))
 	},
 	onPropsChange: (props, previous) =>
 		props.given !== undefined && props.given !== null && props.given.id !== previous.given?.id
@@ -1380,9 +1456,22 @@ const ComposerShown = Html.component({
 		RestoredDraft: ($, { text }) =>
 			text === "" || $.model.draft !== "" ? $.model : $.evolve({ draft: text, caret: null }),
 		ChangedDraftKey: ($) =>
-			$.props.draftKey === undefined || $.model.draft !== ""
+			$.props.draftKey === undefined
 				? $.model
-				: $.run(restored($.props.draftKey)),
+				: $.model.draft !== ""
+					? $.run(...restoredSending($.props))
+					: $.run(restored($.props.draftKey), ...restoredSending($.props)),
+		// messages kept as on their way when the page went: sent again under their names, in order,
+		// and only where nothing is on its way here already
+		RestoredSending: ($, { text }) => {
+			const { submission } = $.model
+			const [first, ...rest] = sendingFrom(text)
+			if (submission === undefined || submission.send._tag !== "Idle" || first === undefined) {
+				return $.model
+			}
+			const go = dispatched(submission, first, rest, $.props.busy === true)
+			return $.evolve({ submission: go.submission }).emit(ComposerEvents.Sent(go.sent))
+		},
 		GaveWords: ($, { text }) => {
 			const draft = [text, $.model.draft].filter((words) => words !== "").join("\n\n")
 			return $.evolve({ draft, caret: text.length, mention: 0, hearing: undefined })
@@ -1579,21 +1668,35 @@ const ComposerShown = Html.component({
 				submission === undefined
 					? undefined
 					: dispatched(submission, message, [], $.props.busy === true)
+			const waiting =
+				submission?.send._tag === "Sending"
+					? {
+							...submission,
+							send: {
+								...submission.send,
+								// named as the request it will go under: the same after a reload
+								queued: [
+									...submission.send.queued,
+									{
+										...message,
+										id: `${submission.nonce}.${submission.sequence + submission.send.queued.length}`,
+									},
+								],
+							},
+						}
+					: undefined
 			const next =
 				submission === undefined || go === undefined
 					? $.evolve(cleared).emit(ComposerEvents.Sent(sentOf(message, $.props.busy === true)))
-					: submission.send._tag === "Sending"
-						? $.evolve({
-								...cleared,
-								submission: {
-									...submission,
-									send: { ...submission.send, queued: [...submission.send.queued, message] },
-								},
-							})
+					: waiting !== undefined
+						? $.evolve({ ...cleared, submission: waiting })
 						: $.evolve({ ...cleared, submission: go.submission }).emit(ComposerEvents.Sent(go.sent))
 			return next
 				.emit(ComposerEvents.Drafted({ text: "" }))
-				.run(...kept($.props, ""))
+				.run(
+					...kept($.props, ""),
+					...sendingKept($.props, waiting?.send ?? go?.submission.send ?? IDLE),
+				)
 				.run(HtmlCommand.focus(Draft, silent))
 		},
 		ClickedPutBack: ($) => {
@@ -1634,7 +1737,9 @@ const ComposerShown = Html.component({
 			if (why === null) {
 				const [first, ...rest] = sent.queued
 				if (first === undefined) {
-					return $.evolve({ submission: { ...submission, send: IDLE, again: undefined } })
+					return $.evolve({
+						submission: { ...submission, send: IDLE, again: undefined },
+					}).run(...sendingKept($.props, IDLE))
 				}
 				const go = dispatched(
 					{ ...submission, again: undefined },
@@ -1642,7 +1747,9 @@ const ComposerShown = Html.component({
 					rest,
 					$.props.busy === true,
 				)
-				return $.evolve({ submission: go.submission }).emit(ComposerEvents.Sent(go.sent))
+				return $.evolve({ submission: go.submission })
+					.emit(ComposerEvents.Sent(go.sent))
+					.run(...sendingKept($.props, go.submission.send))
 			}
 			// refused: it and all queued behind it, in order; back in the box if nothing was written
 			// since, else offered beside what was
@@ -1663,7 +1770,7 @@ const ComposerShown = Html.component({
 						again,
 						send: { _tag: "Offered", words: back.words, files: back.files, why },
 					},
-				})
+				}).run(...sendingKept($.props, IDLE))
 			}
 			const put = $.evolve({
 				draft: back.words,
@@ -1672,7 +1779,7 @@ const ComposerShown = Html.component({
 				submission: { ...submission, again, send: { _tag: "PutBack", why } },
 			})
 				.emit(ComposerEvents.Drafted({ text: back.words }))
-				.run(...kept($.props, back.words))
+				.run(...kept($.props, back.words), ...sendingKept($.props, IDLE))
 			return back.files.length === 0
 				? put
 				: put.emit(
