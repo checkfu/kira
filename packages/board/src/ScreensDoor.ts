@@ -34,6 +34,13 @@ export const FRAME_HEADERS_FILE = [
 /** Where the code host's webhook comes in: signed, never from a page. See the server's GitHubHook.ts. */
 export const GITHUB_HOOK_PATH = "/api/code/github"
 
+/**
+ * Where a person comes back to Kira from an app's own sign-in page, with a code: a link from another site's
+ * page, so a browser says it is cross-site. The server takes it only from the person whose sign-in it is,
+ * and only with the state that sign-in began with, so a read of this path alone is let through here.
+ */
+export const SIGN_IN_RETURN_PATH = "/api/connections/oauth/callback"
+
 export const fromAnotherSite = (request: {
 	readonly method: string
 	readonly url: string
@@ -42,6 +49,13 @@ export const fromAnotherSite = (request: {
 	/** asks to open a socket */
 	readonly upgrade: boolean
 }): boolean => {
+	if (
+		(request.method === "GET" || request.method === "HEAD") &&
+		!request.upgrade &&
+		new URL(request.url).pathname === SIGN_IN_RETURN_PATH
+	) {
+		return false
+	}
 	if (request.site !== null && request.site !== "same-origin" && request.site !== "none") {
 		return true
 	}

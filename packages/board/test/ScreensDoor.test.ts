@@ -6,6 +6,7 @@ import {
 	FRAME_HEADERS,
 	FRAME_HEADERS_FILE,
 	fromAnotherSite,
+	SIGN_IN_RETURN_PATH,
 	signInRules,
 } from "../src/ScreensDoor.ts"
 
@@ -14,6 +15,26 @@ const ask = (given: Partial<Parameters<typeof fromAnotherSite>[0]>) =>
 	fromAnotherSite({ method: "POST", url: URL_, origin: null, site: null, upgrade: false, ...given })
 
 describe("the screens door", () => {
+	it("lets a person come back from an app's sign-in page, and nothing else from another site", () => {
+		const back = `https://kira.example${SIGN_IN_RETURN_PATH}?code=c&state=s`
+		// the browser says a link from another site's page is cross-site, and sends no Origin on a read
+		assert.isFalse(ask({ method: "GET", url: back, site: "cross-site" }))
+		assert.isFalse(ask({ method: "GET", url: back, site: "same-site" }))
+		// a command there, a socket, and any other path read from another site stay refused
+		assert.isTrue(
+			ask({ method: "POST", url: back, site: "cross-site", origin: "https://app.example" }),
+		)
+		assert.isTrue(ask({ method: "GET", url: back, site: "cross-site", upgrade: true }))
+		assert.isTrue(ask({ method: "GET", url: "https://kira.example/api/rpc", site: "cross-site" }))
+		assert.isTrue(
+			ask({
+				method: "GET",
+				url: `https://kira.example${SIGN_IN_RETURN_PATH}/more`,
+				site: "cross-site",
+			}),
+		)
+	})
+
 	it("tells the asset layer the same frame rules as the worker's own answers", () => {
 		const [path, ...lines] = FRAME_HEADERS_FILE.split("\n")
 		assert.strictEqual(path, "/*")

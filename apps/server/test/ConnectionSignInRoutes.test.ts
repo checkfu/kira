@@ -132,12 +132,14 @@ const setUp = (server = SERVER) =>
 				),
 				(found) =>
 					Option.match(found, {
-						onNone: () => Effect.succeed({ status: 0, said: "", location: null as string | null }),
+						onNone: () =>
+							Effect.succeed({ status: 0, said: "", location: null as string | null, type: "" }),
 						onSome: (response) =>
 							Effect.promise(async () => ({
 								status: response.status,
 								said: await HttpServerResponse.toWeb(response).text(),
 								location: HttpServerResponse.toWeb(response).headers.get("location"),
+								type: HttpServerResponse.toWeb(response).headers.get("content-type") ?? "",
 							})),
 					}),
 			)
@@ -309,14 +311,18 @@ describe("signing in to an app with an account", () => {
 					(yield* call(BEN, "POST", "/api/connections/c1/sign-in", { returnTo: "/x" })).status,
 					404,
 				)
-				assert.strictEqual(
-					(yield* call(BEN, "GET", `${CALLBACK_PATH}?code=${CODE}&state=${state}`)).status,
-					400,
-				)
-				assert.strictEqual(
-					(yield* call(ADA, "GET", `${CALLBACK_PATH}?code=${CODE}&state=nope`)).status,
-					400,
-				)
+				const another = yield* call(BEN, "GET", `${CALLBACK_PATH}?code=${CODE}&state=${state}`)
+				assert.strictEqual(another.status, 400)
+				const unknown = yield* call(ADA, "GET", `${CALLBACK_PATH}?code=${CODE}&state=nope`)
+				assert.strictEqual(unknown.status, 400)
+				// a person lands here from the app's page: it is a page that says so, with the way back, never raw JSON
+				for (const refused of [another, unknown]) {
+					assert.include(refused.type, "text/html")
+					assert.include(refused.said, "That sign-in isn't waiting any more.")
+					assert.include(refused.said, 'href="/bots/connections"')
+					assert.include(refused.said, "Tools from other apps")
+					assert.notInclude(refused.said, '{"error"')
+				}
 				// it came back after the app's page was waited for: the same state brings no tokens
 				yield* TestClock.adjust("11 minutes")
 				const lost = yield* call(ADA, "GET", `${CALLBACK_PATH}?code=${CODE}&state=${state}`)

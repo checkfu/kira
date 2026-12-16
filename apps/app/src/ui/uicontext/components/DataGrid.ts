@@ -285,6 +285,8 @@ const Change = /* @__PURE__ */ Schema.Struct({
 	after: Value,
 	/** the row the app added for this reader: the entry stands for the row, which undoing archives */
 	made: Schema.optional(Schema.Boolean),
+	/** a paste that is making rows: the rows it made join this batch, so one Undo takes back all of the paste */
+	pasted: Schema.optional(Schema.Boolean),
 })
 type Change = typeof Change.Type
 const HISTORY = 50
@@ -2453,6 +2455,18 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					}
 
 					/** puts the newest batch back (undo), or applies the newest undone one again (redo) */
+					/** the cells of a batch put back as it left them: one someone changed since is left alone */
+					const wordsToPut = (batch: ReadonlyArray<Change>) =>
+						batch.flatMap((c) => {
+							const item = layout.byId.get(c.item)
+							const now = item === undefined ? undefined : shownValue(model, props, item, c.key)
+							// a cell left empty is empty however it reads back: a cleared name is "", not null
+							return item !== undefined &&
+								(sameValue(now, c.after) || (isEmpty(now) && isEmpty(c.after)))
+								? [{ item: c.item, key: c.key, value: c.before }]
+								: []
+						})
+
 					const replay = (mode: "undo" | "redo") => {
 						const batch = (mode === "undo" ? model.history : model.future).at(-1)
 						if (batch === undefined || props.readOnly !== undefined) {
@@ -2460,17 +2474,39 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						}
 						// a row added here: Undo archives it, and Redo restores it
 						const made = batch.filter((c) => c.made === true).map((c) => c.item)
+						// the words of a paste that also made rows go back with them, in the same step
+						const words = batch.filter((c) => c.made !== true)
 						if (made.length > 0) {
 							// a row the page already took back (Undo with the focus elsewhere writes to the board) is
 							// not asked for twice: only the rows still as the batch left them are sent
 							const asked = made.filter((id) => layout.byId.has(id) === (mode === "undo"))
-							const step = $.evolve({
-								history: mode === "undo" ? model.history.slice(0, -1) : [...model.history, batch],
-								future: mode === "undo" ? [...model.future, batch] : model.future.slice(0, -1),
-								editing: null,
-								draft: "",
-								targets: [],
-							})
+							const rows = batch.filter((c) => c.made === true)
+							// the other half of a paste: its words put back (or put again) as a batch of their own does,
+							// the rows then joining the batch it leaves on the other stack
+							const step =
+								words.length === 0
+									? $.evolve({
+											history:
+												mode === "undo" ? model.history.slice(0, -1) : [...model.history, batch],
+											future:
+												mode === "undo" ? [...model.future, batch] : model.future.slice(0, -1),
+											editing: null,
+											draft: "",
+											targets: [],
+										})
+									: commitMany(wordsToPut(words), true, mode).evolve({
+											editing: null,
+											draft: "",
+											targets: [],
+											[mode === "undo" ? "future" : "history"]: (
+												stack: ReadonlyArray<ReadonlyArray<Change>>,
+											) => {
+												const own = mode === "undo" ? model.future : model.history
+												return stack.length > own.length
+													? [...stack.slice(0, -1), [...(stack.at(-1) ?? []), ...rows]]
+													: [...stack, rows]
+											},
+										})
 							if (asked.length === 0) {
 								return step
 							}
@@ -2492,15 +2528,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						}
 						// a batch on either stack is what it changed, so both put `before` back; a cell someone
 						// changed since is left alone
-						const edits = batch.flatMap((c) => {
-							const item = layout.byId.get(c.item)
-							const now = item === undefined ? undefined : shownValue(model, props, item, c.key)
-							// a cell left empty is empty however it reads back: a cleared name is "", not null
-							return item !== undefined &&
-								(sameValue(now, c.after) || (isEmpty(now) && isEmpty(c.after)))
-								? [{ item: c.item, key: c.key, value: c.before }]
-								: []
-						})
+						const edits = wordsToPut(batch)
 						const step = commitMany(edits, true, mode).evolve({
 							editing: null,
 							draft: "",
@@ -3594,7 +3622,21 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							const step = commitReporting(edits, "paste", [...outside, ...unplaced])
 							return made.length === 0
 								? step
-								: step.emit(DataGridEvents.RequestedRows({ rows: made }))
+								: step
+										.evolve({
+											// the words put in the rows that were there are the paste's batch: the rows it makes join it
+											history: (stack) =>
+												stack.length > model.history.length
+													? [
+															...stack.slice(0, -1),
+															(stack.at(-1) ?? []).map((change): Change => ({
+																...change,
+																pasted: true,
+															})),
+														]
+													: stack,
+										})
+										.emit(DataGridEvents.RequestedRows({ rows: made }))
 						},
 						PressedResize: ({ key, x }) => {
 							const column = layout.columns.find((c) => c.key === key)
@@ -3803,18 +3845,27 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							items.length === 0
 								? $.model
 								: $.evolve({
-										// one step of their own, newest: the paste's words in the rows that were there are the next
-										history: (stack) =>
-											[
-												...stack,
-												items.map((item): Change => ({
-													item,
-													key: "",
-													before: null,
-													after: null,
-													made: true,
-												})),
-											].slice(-HISTORY),
+										// the rows join the paste's own batch, if the paste put words in rows that were there and
+										// nothing was done since; else they are a step of their own, newest
+										history: (stack) => {
+											const made = items.map((item): Change => ({
+												item,
+												key: "",
+												before: null,
+												after: null,
+												made: true,
+											}))
+											const last = stack.at(-1)
+											return last !== undefined && last.some((change) => change.pasted === true)
+												? [
+														...stack.slice(0, -1),
+														[
+															...last.map(({ pasted: _pasted, ...change }): Change => change),
+															...made,
+														],
+													]
+												: [...stack, made].slice(-HISTORY)
+										},
 										future: [],
 									}),
 						AskedFocus: ({ item }) => {

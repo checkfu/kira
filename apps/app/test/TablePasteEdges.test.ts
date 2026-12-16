@@ -41,7 +41,7 @@ describe("a paste into a table's cells", () => {
 		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
 	})
 
-	it("takes back the rows it made when Undo is pressed, and brings them back on Redo", async () => {
+	it("takes back the whole paste in one Undo, the words in the row that was there and the rows it made, and brings it back on one Redo", async () => {
 		const board = seeded()
 		await Effect.gen(function* () {
 			const page = yield* opened
@@ -50,19 +50,12 @@ describe("a paste into a table's cells", () => {
 			yield* TestHost.settle
 			yield* TestHost.settle
 			assert.deepStrictEqual(names(board), ["First", "Second", "Third"])
-			// the way back after a paste: the rows it made go, then the words it put in the row that was there
+			// a paste is one action: one Undo takes back the words it put in the row that was there and the rows it made
 			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
-			yield* TestHost.settle
-			yield* TestHost.settle
-			assert.deepStrictEqual(names(board), ["First"])
-			yield* page.click(HtmlLocator.role("gridcell", { name: /First/u }))
-			yield* page.press("z", { ctrl: true })
 			yield* TestHost.settle
 			yield* TestHost.settle
 			assert.deepStrictEqual(names(board), ["Post"])
 			yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
-			yield* page.press("z", { ctrl: true, shift: true })
-			yield* TestHost.settle
 			yield* page.press("z", { ctrl: true, shift: true })
 			yield* TestHost.settle
 			yield* TestHost.settle
