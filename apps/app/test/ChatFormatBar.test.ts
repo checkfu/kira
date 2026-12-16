@@ -47,6 +47,23 @@ describe("the formatting bar", () => {
 		})
 	})
 
+	// KIR-666 walked on live: the bar stood at the box's left edge, not over the words. It hangs from
+	// the words selected, set in the box's own text, so it is over them wherever they wrap to.
+	it("hangs from the selected words, set where they are in the text", () => {
+		scene((s) => {
+			const anchor = Locator.attr("data-format-anchor", "")
+			typed(s, "make it loud", 8, 12).expect(Locator.inside(anchor, bar)).toExist()
+			s.expect(Locator.inside(anchor, Locator.attr("data-format-selected", ""))).toExist()
+			s.expect(
+				Locator.and(Locator.attr("data-format-selected", ""), Locator.text("loud")),
+			).toExist()
+			// the words before it are set before the anchor, so the anchor is where "loud" is
+			s.expect(
+				Locator.and(Locator.attr("data-format-before", ""), Locator.text("make it ")),
+			).toExist()
+		})
+	})
+
 	it("makes the selection bold, italic, struck through, code, a link, or a list", () => {
 		scene((s) => {
 			typed(s, "make it loud", 8, 12).click(press("Bold"))

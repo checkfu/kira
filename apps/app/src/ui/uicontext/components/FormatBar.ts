@@ -122,6 +122,10 @@ const styles = stylex.create({
 		insetBlockEnd: "100%",
 		insetInlineStart: 0,
 		zIndex: 2,
+		// over words set in transparent text that takes no presses: the bar takes its own
+		pointerEvents: "auto",
+		userSelect: "none",
+		color: color.fg,
 		display: "flex",
 		gap: 2,
 		padding: space.xs,
@@ -159,7 +163,7 @@ export interface FormatBarOptions<M> {
 	readonly onPress: (kind: Format) => M
 }
 
-/** The bar: a toolbar with a button for each format. Place it in a box with `position: relative`. */
+/** The bar: a toolbar with a button for each format. Place it in the box it hangs from, `position: relative`: over the words selected. */
 export const FormatBar = <M>(h: Html.H<M>, options: FormatBarOptions<M>) =>
 	h.div.attrs({ role: "toolbar", "aria-label": options.label, ...sx(styles.bar) }).children(
 		...FORMATS.map((format) =>
