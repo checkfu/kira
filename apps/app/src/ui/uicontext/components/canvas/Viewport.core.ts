@@ -1553,7 +1553,10 @@ export const reduce = (
 	// a drag that began on a shape is not a pick to bring into view: what `show` asks is taken as done
 	// as the drag ends, or the shape would be moved away from under the pointer that just let it go
 	const result =
-		message._tag === "ReleasedPointer" && pastAPress(model.gesture) && props.show != null
+		message._tag === "ReleasedPointer" &&
+		pastAPress(model.gesture) &&
+		props.show !== undefined &&
+		props.show !== null
 			? { ...stepped, model: { ...stepped.model, shown: props.show } }
 			: stepped
 	if (
