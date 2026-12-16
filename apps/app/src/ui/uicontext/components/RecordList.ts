@@ -555,13 +555,11 @@ const ListAgent = Agent.contract({
 				more: Math.max(0, layout.order.length - SNAPSHOT_ROWS),
 				selected: visibleSelection(model, layout).slice(0, 50),
 				peek: model.peek !== null && layout.byId.has(model.peek) ? model.peek : null,
-				refused: refusals(model.pending, props.records, props.outcomes).map(
-					({ item, key, message }) => ({
-						item,
-						key,
-						message,
-					}),
-				),
+				refused: refusals(model.pending, props.outcomes).map(({ item, key, message }) => ({
+					item,
+					key,
+					message,
+				})),
 				notice: props.notice ?? null,
 			}
 		},
@@ -1637,9 +1635,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				() => RecordListMessage.MovedFocus({ to: "nothing" }),
 				{ capture: true },
 			),
-		RefusalToasts(
-			untoasted($.model.pending, $.props.records, $.props.outcomes, $.model.toasted),
-			(requests) => RecordListMessage.RefusedEdits({ requests }),
+		RefusalToasts(untoasted($.model.pending, $.props.outcomes, $.model.toasted), (requests) =>
+			RecordListMessage.RefusedEdits({ requests }),
 		),
 	],
 	update: ($, message) => {
@@ -2424,7 +2421,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		const editorTriggerId = h.id("editor")
 		const hintPrefix = h.id("hint")
 		const selected = new Set(visibleSelection(model, layout))
-		const refused = refusals(model.pending, props.records, props.outcomes).filter(
+		const refused = refusals(model.pending, props.outcomes).filter(
 			(r) => !model.dismissed.includes(r.request),
 		)
 		const focusItem = effectiveFocus(layout, model.focus)

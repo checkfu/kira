@@ -9,6 +9,7 @@ import { DocPage } from "../src/DocPage.ts"
 import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { UndoKey } from "../src/UndoKey.ts"
 import { NowProvider } from "../src/Now.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { arrivalOf, AttachEditor } from "../src/ui/uicontext/components/EditorMount.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -67,6 +68,31 @@ const WholeDoc = Html.component({
 							props: {},
 							view: () =>
 								DocPage(h, { key: "page", props: { id: "doc_a", site: "https://kira.test" } }),
+						}),
+				}),
+		}),
+})
+
+/** The doc as the shell has it, with its toasts drawn, so what they say can be read. */
+const ToastedDoc = Html.component({
+	name: "ToastedDoc",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						Toaster(h, {
+							children: DocPage(h, {
+								key: "page",
+								props: { id: "doc_a", site: "https://kira.test" },
+							}),
 						}),
 				}),
 		}),
@@ -443,6 +469,29 @@ describe("writing in a table in a doc", () => {
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Open Launch as page" }))
 				.toHaveAttribute("href", "/table/t1")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
+
+describe("a cell of a table in a doc the board refuses", () => {
+	const note = HtmlLocator.role("textbox", { name: /Note/u })
+
+	it("says so in a toast, as the table's own page does, with the words typed", async () => {
+		const { board, layer } = inADoc(2)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ToastedDoc, {})
+			yield* page.mounted(AttachEditor, { _tag: "Live" })
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("rowheader", { name: /Row 1/u }))
+			yield* page.press("ArrowRight")
+			yield* page.press("Enter")
+			yield* page.type(note, "Soon")
+			// the row is archived by someone else before these words are sent
+			board.tables.editRow("r1", "archived", false, true, bea(90), "k-arch")
+			yield* page.submit(note)
+			yield* TestHost.settle
+			assert.isUndefined(board.tables.row("r1")?.cells["f_note"])
+			yield* page.expect(Locator.text("Couldn't change Note", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })

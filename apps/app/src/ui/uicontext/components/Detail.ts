@@ -184,9 +184,10 @@ const DetailAgent = Agent.contract({
 					}),
 				),
 				banner: props.banner?.text ?? null,
-				refused: refusals(model.pending, [props.record], props.outcomes).map(
-					({ key, message }) => ({ key, message }),
-				),
+				refused: refusals(model.pending, props.outcomes).map(({ key, message }) => ({
+					key,
+					message,
+				})),
 			}
 		},
 	},
@@ -606,9 +607,8 @@ export const Detail = /* @__PURE__ */ Html.component({
 					message: DetailMessage.ClickedProperty({ key: s.field }),
 				})),
 			),
-		RefusalToasts(
-			untoasted($.model.pending, [$.props.record], $.props.outcomes, $.model.toasted),
-			(requests) => DetailMessage.RefusedEdits({ requests }),
+		RefusalToasts(untoasted($.model.pending, $.props.outcomes, $.model.toasted), (requests) =>
+			DetailMessage.RefusedEdits({ requests }),
 		),
 	],
 	update: ($, message) => {
@@ -863,7 +863,7 @@ export const Detail = /* @__PURE__ */ Html.component({
 		const item = props.record
 		const panel = panelOf(props)
 		const editorTriggerId = h.id("editor")
-		const refused = refusals(model.pending, [item], props.outcomes).filter(
+		const refused = refusals(model.pending, props.outcomes).filter(
 			(r) => !model.dismissed.includes(r.request),
 		)
 		const editingProperty = model.editing === null ? undefined : propertyOf(props, model.editing)
