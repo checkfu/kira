@@ -32,7 +32,7 @@ import { issueKey, Priority, Status, Email, ProjectId } from "./Issue.ts"
 import type { BotChoice, Label } from "./Kira.ts"
 import {
 	CreateLabel,
-	DeleteIssueTemplate,
+	ArchiveIssueTemplate,
 	failureText,
 	SaveIssueTemplate,
 	SetIssueLabels,
@@ -598,21 +598,47 @@ export const templateOfDraft = (draft: Writing) => ({
 /** The board's answer to a template kept or removed from the form's Templates menu. */
 export const TemplateAnswer = Schema.Union([
 	Schema.TaggedStruct("Saved", { name: Schema.String }),
-	Schema.TaggedStruct("Removed", {}),
+	Schema.TaggedStruct("Removed", { id: Schema.String, name: Schema.String }),
+	Schema.TaggedStruct("Restored", { name: Schema.String }),
 	Schema.TaggedStruct("Refused", { reason: Schema.String }),
 ])
 export type TemplateAnswer = typeof TemplateAnswer.Type
 
-/** What a template answer tells the person, as a notice. */
-export const templateToast = (answer: TemplateAnswer) =>
-	showToast(
-		answer._tag === "Refused"
-			? { id: "template", title: answer.reason, variant: "danger" }
-			: {
-					id: "template",
-					title:
-						answer._tag === "Saved" ? `Saved template “${answer.name}”` : "Removed the template",
-				},
+/** What Undo on the notice of a removed template sends, with its id and name, to the page that removed it. */
+const UNDO_TEMPLATE = "template:undo-remove"
+
+/** What a template answer tells the person, as a notice: a removal says so, with Undo to bring it back. */
+export const templateToast = (answer: TemplateAnswer) => {
+	switch (answer._tag) {
+		case "Refused":
+			return showToast({ id: "template", title: answer.reason, variant: "danger" })
+		case "Saved":
+			return showToast({ id: "template", title: `Saved template “${answer.name}”` })
+		case "Restored":
+			return showToast({ id: "template", title: `Brought back template “${answer.name}”` })
+		case "Removed":
+			return showToast({
+				id: `template:${answer.id}`,
+				title: `Removed template “${answer.name}”`,
+				variant: "success",
+				action: { label: "Undo", event: UNDO_TEMPLATE, detail: [answer.id, answer.name] },
+			})
+	}
+}
+
+/** Hears Undo on a removed template's notice: one listener a page, by the page that removed it. */
+export const onUndoTemplate = <M>(message: (id: string, name: string) => M) =>
+	onToastAction(UNDO_TEMPLATE, ([id, name]) =>
+		id === undefined ? undefined : message(id, name ?? ""),
+	)
+
+/** Brings a removed template back, and says so. */
+export const restoreTemplate = <M>(id: string, name: string, done: (answer: TemplateAnswer) => M) =>
+	ArchiveIssueTemplate.make({ id, archived: false }).pipe(
+		Command.match({
+			onSuccess: () => done({ _tag: "Restored", name }),
+			onFailure: (failure) => done({ _tag: "Refused", reason: failureText(failure) }),
+		}),
 	)
 
 /**
@@ -653,9 +679,14 @@ export const pickTemplate = <M>(
 		return {
 			draft,
 			commands: [
-				DeleteIssueTemplate.make({ id: asked.id }).pipe(
+				ArchiveIssueTemplate.make({ id: asked.id, archived: true }).pipe(
 					Command.match({
-						onSuccess: () => done({ _tag: "Removed" }),
+						onSuccess: () =>
+							done({
+								_tag: "Removed",
+								id: asked.id,
+								name: templates.find((each) => each.id === asked.id)?.name ?? "",
+							}),
 						onFailure: (failure) => done({ _tag: "Refused", reason: failureText(failure) }),
 					}),
 				),

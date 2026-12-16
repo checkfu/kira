@@ -396,7 +396,7 @@ const ROWS = {
 	StarSet: { none: "stars are issues and projects" },
 	ViewSave: { none: "views" },
 	IssueTemplateSave: { none: "issue templates" },
-	IssueTemplateDelete: { none: "issue templates" },
+	IssueTemplateArchive: { none: "issue templates" },
 	ViewRename: { none: "views" },
 	ViewShare: { none: "views" },
 	ViewEdit: { none: "views" },

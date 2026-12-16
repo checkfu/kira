@@ -2765,4 +2765,10 @@ CREATE TABLE issue_templates (
 	created_at INTEGER NOT NULL
 );
 `,
+	// a template is a record: removing one archives it, with a line of history an undo brings back
+	// (IssueTemplates.ts), so it has the columns every record has
+	`
+ALTER TABLE issue_templates ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE issue_templates ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;
+`,
 ]

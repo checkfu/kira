@@ -69,7 +69,9 @@ import {
 	draftAtRest,
 	DraftSchema,
 	NewIssueDialog,
+	onUndoTemplate,
 	pickTemplate,
+	restoreTemplate,
 	TemplateAnswer,
 	templateToast,
 	newIssueOf,
@@ -198,6 +200,8 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	PickedTemplate: { value: Schema.String },
 	/** the board's answer to a template kept or removed from it */
 	AnsweredTemplate: { answer: TemplateAnswer },
+	/** Undo on a removed template's notice */
+	UndoneTemplate: { id: Schema.String, name: Schema.String },
 	/** the board's answer to a label typed into the labels menu and made for the draft */
 	AnsweredLabel: { answer: LabelAnswer },
 	SubmittedNewIssue: {},
@@ -701,6 +705,7 @@ const IssuesPageShown = Html.component({
 					]),
 					// Open on a filed issue's notice, heard where this list files them, as C is
 					onOpenFiled((key) => IssuesPageMessage.OpenedFiled({ key })),
+					onUndoTemplate((id, name) => IssuesPageMessage.UndoneTemplate({ id, name })),
 					// Undo on the notice of an archive made here
 					onUndoArchive((issues) => IssuesPageMessage.UndoneArchive({ issues })),
 					// Search's New issue: as C
@@ -1011,6 +1016,10 @@ const IssuesPageShown = Html.component({
 				return $.evolve({ draft: picked.draft }).run(...picked.commands)
 			},
 			AnsweredTemplate: ({ answer }) => $.send(ToastProvider, templateToast(answer)),
+			UndoneTemplate: ({ id, name }) =>
+				$.run(
+					restoreTemplate(id, name, (answer) => IssuesPageMessage.AnsweredTemplate({ answer })),
+				),
 			AnsweredLabel: ({ answer }) => $.evolve({ draft: (d) => labelAnswered(d, answer) }),
 			PickedThen: ({ then }) =>
 				$.evolve({ draft: (d) => (d._tag === "Writing" ? { ...d, then } : d) }),
