@@ -99,13 +99,21 @@ const formStep = (id: string, payload: Payload): Option.Option<FormStep> => {
 				prompt: payload.prompt,
 				...(payload.bot === undefined ? {} : { bot: payload.bot }),
 			})
-		case "tool":
+		case "tool": {
+			const picked = typeof payload.action === "object" && payload.action !== null
+			const toolName =
+				picked && typeof (payload.action as { tool?: unknown }).tool === "string"
+					? (payload.action as { tool: string }).tool
+					: payload.tool ?? ""
 			return Option.some({
 				...blank("tool"),
 				connection: payload.connection ?? "",
-				tool: payload.tool ?? "",
+				tool: toolName,
+				// a new answer field: an older server says nothing of the action picked (rule 7)
+				...(picked ? { action: JSON.stringify(payload.action, null, 2) } : {}),
 				input: JSON.stringify(payload.input, null, 2),
 			})
+		}
 		case "web":
 			return Option.some({
 				...blank("web"),

@@ -541,6 +541,8 @@ export const AutomationNewPage = Html.component({
 								readingBots:
 									AsyncResult.isInitial(h.queries.bots) || AsyncResult.isInitial(h.queries.hosted),
 								problem: unwritten !== null && "why" in unwritten ? unwritten : null,
+								// a first draft compiles only once it is saved: no count is said here yet
+								nodes: null,
 								edit: (edit) => NewAutomationMessage.EditedForm({ edit }),
 								drag: StepDrag,
 								open: model.step,

@@ -88,6 +88,8 @@ export const FormStep = Schema.Struct({
 	/** tool; an empty connection or tool is one filled in at run time; input as JSON text */
 	connection: Schema.String,
 	tool: Schema.String,
+	/** tool; the action picked, as JSON text; empty is none picked yet */
+	action: Schema.optional(Schema.String),
 	input: Schema.String,
 	/** wait, in seconds as typed */
 	seconds: Schema.String,
