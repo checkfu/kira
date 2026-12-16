@@ -30,7 +30,7 @@ import type { Failure } from "../kira/Client.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { AppRoute, botChatHref, hostedBotHref } from "../routes.ts"
 import { FrameIcon, Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
-import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
 import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
@@ -416,11 +416,9 @@ const YoursShown = Html.component({
 				: bots.length === 0
 					? // nothing is said of having none until the read has answered
 						!AsyncResult.isInitial(h.queries.bots) &&
-						// none made here, but a connected app is a bot too: it runs automations, and is offered
-						// where a bot is picked, so the page says where those are
 						EmptyState(h, {
 							title: "You have no bots yet",
-							hint: "Make one, then say something to it. Apps you have connected can run automations too.",
+							hint: "Make one, then say something to it.",
 							art: "statuses",
 							density: "comfortable",
 							// a whole page's empty sits where every page's does
@@ -430,10 +428,6 @@ const YoursShown = Html.component({
 									Button(h, { size: "sm", tone: "primary" })
 										.on("click", YoursMessage.ChangedOpen({ open: true }))
 										.children("New bot"),
-								ButtonLink(h, AppRoute.BotsConnected.href(), {
-									size: "sm",
-									emphasis: "ghost",
-								}).children("Connected apps"),
 							],
 						})
 					: h.ul.attrs({ "aria-label": "Your bots", ...sx(part.list) }).children(

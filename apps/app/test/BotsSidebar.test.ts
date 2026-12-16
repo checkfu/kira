@@ -26,7 +26,7 @@ const SECOND = `chat_${"2".repeat(32)}`
 const sidebarAt = (at: {
 	readonly bot: string | null
 	readonly chat: string | null
-	readonly page: "new" | "changes" | "refused" | "connected" | "connections" | null
+	readonly page: "new" | "connectors" | "groups" | null
 }) =>
 	Html.component({
 		name: "TheBotsSidebar",
@@ -352,34 +352,26 @@ describe("the Bots sidebar's groups", () => {
 	})
 })
 
-describe("the Bots sidebar's Operator group", () => {
-	const operator = HtmlLocator.role("button", { name: "Operator" })
-	const refused = HtmlLocator.role("link", { name: "Refused" })
-
-	it("reads a sidebar an earlier build kept, with no Operator in it, as never pressed", () => {
-		assert.isNull(Schema.decodeSync(BotsSidebar.model)({}).operator)
-	})
-
-	it("is folded at the foot until pressed, with Refused inside", async () => {
+describe("the Bots sidebar's foot", () => {
+	it("has Connectors alone, and none of the pages Bots no longer keeps", async () => {
 		const { layer } = twoBots()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: null, page: "new" }), {})
-			yield* page.expect(operator).toHaveAttribute("aria-expanded", "false")
-			yield* page.expect(refused).toBeAbsent()
-			yield* page.click(operator)
-			yield* page.expect(operator).toHaveAttribute("aria-expanded", "true")
-			yield* page.expect(refused).toHaveAttribute("href", "/bots/refused")
-			yield* page.click(operator)
-			yield* page.expect(refused).toBeAbsent()
+			const page = yield* HtmlPlay.make(
+				sidebarAt({ bot: null, chat: null, page: "connectors" }),
+				{},
+			)
+			const connectors = HtmlLocator.role("link", { name: "Connectors" })
+			yield* page.expect(connectors).toHaveAttribute("href", "/bots/connectors")
+			yield* page.expect(connectors).toHaveAttribute("aria-current", "page")
+			yield* page.expect(HtmlLocator.role("link", { name: "Sessions" })).toHaveCount(0)
+			yield* page.expect(HtmlLocator.role("link", { name: "Connected apps" })).toHaveCount(0)
+			yield* page.expect(HtmlLocator.role("link", { name: "Skills" })).toHaveCount(0)
+			yield* page.expect(HtmlLocator.role("link", { name: "Refused" })).toHaveCount(0)
+			yield* page.expect(HtmlLocator.role("button", { name: "Operator" })).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("is open while Refused is the page open", async () => {
-		const { layer } = twoBots()
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: null, page: "refused" }), {})
-			yield* page.expect(operator).toHaveAttribute("aria-expanded", "true")
-			yield* page.expect(refused).toHaveAttribute("aria-current", "page")
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	it("keeps no Operator state: a sidebar an earlier build saved decodes as none", () => {
+		assert.deepStrictEqual(Schema.decodeSync(BotsSidebar.model)({}), {})
 	})
 })

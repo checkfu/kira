@@ -159,7 +159,7 @@ const UNREACHED = /The MCP server request failed: MCP HTTP status 5\d\d\b/u
 
 /** What a run whose bot could not reach this workspace says, in place of Checkfu's words. */
 export const COULD_NOT_REACH =
-	"The bot could not reach this workspace. Try the run again; if it keeps failing, check Bots › Connected apps."
+	"The bot could not reach this workspace. Try the run again; if it keeps failing, check Settings › Connect an AI app."
 
 /** What any other failure says, in place of Checkfu's words, which are kept under Details. */
 export const STEP_FAILED = "This step failed."
