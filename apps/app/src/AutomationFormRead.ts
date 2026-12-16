@@ -15,10 +15,10 @@ import type {
 	Form,
 	FormBranch,
 	FormCondition,
+	FormKind,
 	FormStep,
 	FormTrigger,
 } from "./AutomationFormShape.ts"
-import type { FormKind } from "./AutomationFormShape.ts"
 
 /** A step of a kind with nothing filled in. */
 export const blankStep = (id: string, kind: FormKind): FormStep => ({
