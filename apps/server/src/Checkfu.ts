@@ -364,10 +364,24 @@ const Environment = Schema.Struct({
 
 const LiveView = Schema.Struct({ url: Schema.String, expires_at: Schema.String })
 
+/**
+ * A model provider's key as the host lists one: where it applies, and what Kira said of the ones
+ * it saved, never a secret. A release names none of what it may not say, so every field but the
+ * id and the provider's is read as it comes.
+ */
 const Credential = Schema.Struct({
 	id: Schema.String,
 	provider: Schema.String,
 	revoked_at: Schema.optional(Schema.NullOr(Schema.String)),
+	display_name: Schema.optional(Schema.NullOr(Schema.String)),
+	/** curated for a provider the host defines, indexed for one from its index, custom for the workspace's own */
+	source: Schema.optional(Schema.NullOr(Schema.String)),
+	/** the address an indexed or custom provider is called at; null for a curated one */
+	base_url: Schema.optional(Schema.NullOr(Schema.String)),
+	created_at: Schema.optional(Schema.NullOr(Schema.String)),
+	updated_at: Schema.optional(Schema.NullOr(Schema.String)),
+	/** what Kira said of a key it saved: its kind, and by whom (a name, never an address) */
+	metadata: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
 })
 
 const Vault = Schema.Struct({
@@ -1393,14 +1407,18 @@ export const makeCheckfu = (
 		/**
 		 * The saved key an agent's model is paid with, by its name on the host; null for the host's
 		 * own. The one it is `pinned` to stays while it is live; gone, or with none, it is one saved
-		 * for the provider.
+		 * for the provider — one Kira saved first, so a key set from Kira wins while one saved on
+		 * the service's dashboard stands beside it.
 		 */
 		const keyFor = (provider: string, pinned: string | null = null) =>
 			Effect.map(all("/v1/provider_credentials", Credential), (credentials) => {
 				const live = credentials.filter((each) => !each.revoked_at)
+				const ours = (each: typeof Credential.Type) =>
+					each.provider === provider && each.metadata?.["kira"] === "model_key"
 				return (
 					(
 						live.find((each) => each.id === pinned) ??
+						live.find(ours) ??
 						live.find((each) => each.provider === provider)
 					)?.id ?? null
 				)
