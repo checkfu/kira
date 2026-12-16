@@ -207,12 +207,6 @@ export const Amount = /* @__PURE__ */ Schema.Union([
 ])
 export type Amount = typeof Amount.Type
 
-/** "3 tasks", "1,200 credits", "$0.42". */
-export const formatAmount = (amount: Amount, locale?: string) =>
-	"currency" in amount
-		? formatMoney(amount.value, amount.currency, { maximumFractionDigits: 4 }, locale)
-		: `${formatNumber(amount.value, locale)} ${amount.unit}`
-
 /** "18.6K": a token count as people read it. */
 export const formatTokenCount = (n: number) => {
 	if (!Number.isFinite(n) || n < 0) {

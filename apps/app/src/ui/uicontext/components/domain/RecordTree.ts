@@ -128,35 +128,3 @@ export const ancestorsOf = (
 	}
 	return out
 }
-
-/**
- * Why `child` can't go under `parent`, or null when it can: not under itself or a record under it,
- * and not so deep that it or its rows pass `MAX_DEPTH`. A null parent (back to the top) always can.
- */
-export const nestRefusal = (
-	items: ReadonlyArray<Pick<Item, "id" | "values">>,
-	key: string,
-	child: string,
-	parent: string | null,
-): string | null => {
-	if (parent === null) {
-		return null
-	}
-	if (parent === child) {
-		return "A record can’t sit under itself."
-	}
-	const below = descendantsOf(items, key, child)
-	if (below.includes(parent)) {
-		return "That record already sits under this one."
-	}
-	const height = (id: string): number =>
-		Math.max(
-			0,
-			...childrenOf(items, key, id)
-				.filter((c) => below.includes(c.id))
-				.map((c) => 1 + height(c.id)),
-		)
-	return ancestorsOf(items, key, parent).length + 1 + height(child) > MAX_DEPTH
-		? `Sub-items go ${MAX_DEPTH} levels deep at most.`
-		: null
-}

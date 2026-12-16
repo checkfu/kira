@@ -31,14 +31,6 @@ export const refused = (request: string, reason: string): Outcome => ({
 export const outcomeFor = (outcomes: ReadonlyArray<Outcome> | undefined, request: string) =>
 	outcomes?.find((o) => o.request === request)
 
-/** The app has answered: accepted or refused. */
-export const isSettledOutcome = (outcome: Outcome | null | undefined) =>
-	outcome?._tag === "Accepted" || outcome?._tag === "Refused"
-
 /** Why an outcome was refused, or null. */
 export const refusalOf = (outcome: Outcome | null | undefined): string | null =>
 	outcome?._tag === "Refused" ? outcome.reason : null
-
-/** The request an outcome says is still in flight, or null. */
-export const pendingOf = (outcome: Outcome | null | undefined): string | null =>
-	outcome?._tag === "Pending" ? outcome.request : null

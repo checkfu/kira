@@ -21,8 +21,6 @@ export type Completion = typeof Completion.Type
 
 export { CompletedWindow }
 
-export const completedWindows: ReadonlyArray<CompletedWindow> = CompletedWindow.literals
-
 /** Whether the record is finished. */
 export const isCompleted = (completion: Completion, item: Item): boolean => {
 	const value = item.values[completion.key]
