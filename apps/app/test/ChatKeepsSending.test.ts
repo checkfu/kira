@@ -1,7 +1,7 @@
 import { refusal } from "@kira/board/Refused"
 import { Effect } from "effect"
 import { HtmlLocator } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { appLayer, main, opened, seeded, standInBrowser } from "./boardApp.ts"
 import type { Held } from "./boardApp.ts"
@@ -79,6 +79,28 @@ describe("words sent and not yet confirmed", () => {
 		assert.deepStrictEqual(bodies(board), [])
 		await reloads(board)
 		assert.deepStrictEqual(bodies(board), ["quokka", "pangolin"])
+	})
+
+	it("are kept the moment Enter is pressed, with no pause for the page to close in", async () => {
+		const board = seeded()
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.focus(box)
+			yield* page.type(box, "quokka")
+			yield* page.keydown(box, "Enter")
+			yield* TestHost.settle
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(appLayer("/chat/c1", { board, held: never })),
+			Effect.runPromise,
+		)
+		assert.strictEqual(
+			[...kept.keys()].filter((key) => key.endsWith(":sending")).length,
+			1,
+			"kept at once",
+		)
+		await reloads(board)
+		assert.deepStrictEqual(bodies(board), ["quokka"])
 	})
 
 	it("are not sent twice when the board took the first and its answer never came", async () => {

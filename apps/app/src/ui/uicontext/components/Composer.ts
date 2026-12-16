@@ -181,10 +181,17 @@ const restored = (key: string) =>
 	ReadDraft.make({ key }).pipe(Command.map((text) => ComposerMessage.RestoredDraft({ text })))
 
 /** The messages kept as on their way for `key`, read back to be sent again. */
-const restoredSending = (key: string) =>
-	ReadDraft.make({ key: sendingAt(key) }).pipe(
-		Command.map((text) => ComposerMessage.RestoredSending({ text })),
-	)
+const restoredSending = (props: {
+	readonly draftKey?: string | undefined
+	readonly keepsSending?: boolean | undefined
+}) =>
+	props.draftKey === undefined || props.keepsSending !== true
+		? []
+		: [
+				ReadDraft.make({ key: sendingAt(props.draftKey) }).pipe(
+					Command.map((text) => ComposerMessage.RestoredSending({ text })),
+				),
+			]
 
 /** The keeping of the words, for a composer with a `draftKey` (see KeptDraft). */
 const kept = (props: { readonly draftKey?: string | undefined }, text: string) =>
@@ -674,8 +681,11 @@ const sendingFrom = (text: string): ReadonlyArray<Queued> =>
  * them, so a reload or leaving the page brings them back to be sent, each once under its own name.
  * Nothing on its way lets go of the record at once.
  */
-const sendingKept = (props: { readonly draftKey?: string | undefined }, send: Send) => {
-	if (props.draftKey === undefined) {
+const sendingKept = (
+	props: { readonly draftKey?: string | undefined; readonly keepsSending?: boolean | undefined },
+	send: Send,
+) => {
+	if (props.draftKey === undefined || props.keepsSending !== true) {
 		return []
 	}
 	const items =
@@ -695,6 +705,8 @@ const sendingKept = (props: { readonly draftKey?: string | undefined }, send: Se
 		KeepDraft.make({
 			key: sendingAt(props.draftKey),
 			text: items.length === 0 ? "" : encodeSending(items),
+			// a message sent is kept before the page can close on it, not once the typing rests
+			now: true,
 		}),
 	]
 }
@@ -1338,6 +1350,12 @@ const ComposerShown = Html.component({
 		 * another place or to another person. `initialDraft`, when given, comes first.
 		 */
 		draftKey: Schema.optional(Schema.String),
+		/**
+		 * With a `draftKey` and an `outcome`: the messages on their way are kept until the app confirms
+		 * them, and sent again, each under its `Sent.id`, when the page is drawn anew. Only for an app
+		 * that makes one message of every send of one `id`.
+		 */
+		keepsSending: Schema.optional(Schema.Boolean),
 		/** in a thread: the label of a checkbox that sends the reply to the channel too, "Also send to #general" */
 		broadcast: Schema.optional(Schema.String),
 		/**
@@ -1399,7 +1417,7 @@ const ComposerShown = Html.component({
 		// the words the app gave come first; otherwise the draft kept here, if any
 		return $.props.draftKey === undefined || $.props.initialDraft !== undefined
 			? model
-			: $.set(model).run(restored($.props.draftKey), restoredSending($.props.draftKey))
+			: $.set(model).run(restored($.props.draftKey), ...restoredSending($.props))
 	},
 	onPropsChange: (props, previous) =>
 		props.given !== undefined && props.given !== null && props.given.id !== previous.given?.id
@@ -1441,8 +1459,8 @@ const ComposerShown = Html.component({
 			$.props.draftKey === undefined
 				? $.model
 				: $.model.draft !== ""
-					? $.run(restoredSending($.props.draftKey))
-					: $.run(restored($.props.draftKey), restoredSending($.props.draftKey)),
+					? $.run(...restoredSending($.props))
+					: $.run(restored($.props.draftKey), ...restoredSending($.props)),
 		// messages kept as on their way when the page went: sent again under their names, in order,
 		// and only where nothing is on its way here already
 		RestoredSending: ($, { text }) => {
