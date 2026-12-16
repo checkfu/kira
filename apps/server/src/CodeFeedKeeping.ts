@@ -26,6 +26,16 @@ const TERMINATED = "session.status_terminated"
 const FRESH = 60_000
 
 /**
+ * Whether an item of a feed says anything the board keeps: the host's end of a run, how its agent
+ * stands, or a call of the feed's own tools. The rest of a feed passes without a word.
+ */
+export const feedMatters = (item: CodeFeedItem) =>
+	item._tag === "Event" &&
+	(item.event.type === TERMINATED ||
+		standingAfter(item.event) !== undefined ||
+		item.event.type === "agent.custom_tool_use")
+
+/**
  * What the board keeps of a run's feed, an item at a time, and when the host no longer has the run:
  * the board is told when the host says the run is over, by its event or by no longer having the run.
  * `told` runs after, so open pages read their lists again. Whoever reads the feed, the board keeps it.
@@ -49,10 +59,6 @@ export const keepingOf = (
 			Effect.catchCause((cause) => Effect.logWarning("Code: an ended run was not kept", cause)),
 		)
 	return {
-		/** Whether an item says anything the board keeps: the rest of a feed passes without a word. */
-		matters: (item: CodeFeedItem) =>
-			item._tag === "Event" &&
-			(item.event.type === TERMINATED || standingAfter(item.event) !== undefined),
 		item: (id: string, item: CodeFeedItem) => {
 			if (item._tag !== "Event") {
 				return Effect.void
@@ -143,10 +149,6 @@ export const keepingPlan =
 		return Effect.ignore(checkfu.answerPlans(run))
 	}
 
-/** Whether an item is one of the feed's own tools' calls. */
-export const isToolCall = (item: CodeFeedItem) =>
-	item._tag === "Event" && item.event.type === "agent.custom_tool_use"
-
 /** What keeps a run's feed, built once for a workspace: see `keepingOf` and `keepingPlan`. */
 export const makeFeedKeeping = (board: Board, checkfu: Checkfu, told: Effect.Effect<void>) => {
 	/**
@@ -195,7 +197,8 @@ export const makeFeedKeeping = (board: Board, checkfu: Checkfu, told: Effect.Eff
 	return {
 		atRest,
 		stopped,
-		keeping,
+		item: keeping.item,
+		gone: keeping.gone,
 		kept: keepingEnd(board, told, atRest, stopped),
 		plan: keepingPlan(board, checkfu, told),
 	}
