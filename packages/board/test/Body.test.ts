@@ -15,6 +15,7 @@ import {
 	toMarkdown,
 } from "../src/Body.ts"
 import type { Body, Edit, Op, Slot } from "../src/Body.ts"
+import { digestOf } from "../src/TextDigest.ts"
 
 // The engine's rules, on op sequences made from a seed: the same seed makes the same
 // sequence, so a failure names the seed that shows it.
@@ -243,6 +244,57 @@ describe("the Body engine, on generated op sequences", () => {
 				slot: "content",
 				before: "one",
 				after: "two",
+			}).outcome,
+			"applied",
+		)
+	})
+
+	it("a delete that names the words its writer saw is refused when those words changed since, and goes through when they did not", () => {
+		const made = applyAll(empty, [
+			add("d1", "m"),
+			{ id: "d2", item: "a", action: "set", slot: "content", before: "", after: "one" },
+		]).body
+		const deleting = (id: string, seen?: string): Op => ({
+			id,
+			item: "a",
+			action: "set",
+			slot: "deleted",
+			before: "",
+			after: "1",
+			strict: true,
+			...(seen === undefined ? {} : { seen }),
+		})
+		// the words are as the writer saw them: the delete goes through
+		const same = apply(made, deleting("d3", digestOf("one")))
+		assert.strictEqual(same.outcome, "applied")
+		assert.strictEqual(same.body.items.get("a")?.deleted, "1")
+		// someone wrote other words after the writer read them: their words are not deleted unseen
+		const theirs = apply(made, {
+			id: "d4",
+			item: "a",
+			action: "set",
+			slot: "content",
+			before: "one",
+			after: "theirs",
+		}).body
+		const refused = apply(theirs, deleting("d5", digestOf("one")))
+		assert.strictEqual(refused.outcome, "Changed")
+		assert.strictEqual(refused.body.items.get("a")?.deleted, "")
+		assert.strictEqual(refused.body, theirs)
+		// an op from before this field, with no words named, deletes as it did
+		assert.strictEqual(apply(theirs, deleting("d6")).outcome, "applied")
+		// and taking a deletion back is never held to words
+		const gone = apply(theirs, deleting("d7")).body
+		assert.strictEqual(
+			apply(gone, {
+				id: "d8",
+				item: "a",
+				action: "set",
+				slot: "deleted",
+				before: "1",
+				after: "",
+				strict: true,
+				seen: digestOf("something else"),
 			}).outcome,
 			"applied",
 		)

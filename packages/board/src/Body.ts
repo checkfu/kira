@@ -10,6 +10,8 @@
 // the parts and the ops; the rules the engine keeps are tested on generated op sequences in
 // test/Body.test.ts.
 
+import { digestOf } from "./TextDigest.ts"
+
 /** The kinds this version knows. An item of another kind is kept and written back unchanged. */
 export const KINDS = [
 	"paragraph",
@@ -59,6 +61,12 @@ export interface Op {
 	/** the item's kind: on `add` only */
 	readonly kind?: string | undefined
 	readonly strict?: boolean | undefined
+	/**
+	 * On a delete: the digest (see TextDigest.ts) of the item's content as its writer saw it. The
+	 * delete is refused as Changed when the content has other words now, so words someone wrote
+	 * after the writer read them are not deleted unseen. Left out, the delete is not held to any.
+	 */
+	readonly seen?: string | undefined
 }
 
 /** An op as it was applied: with the value the part really held before it. */
@@ -140,6 +148,14 @@ export const apply = (body: Body, op: Op): Result => {
 	}
 	const was = partOf(item, op.slot)
 	if (op.strict === true && was !== op.before) {
+		return { body, outcome: "Changed" }
+	}
+	if (
+		op.slot === "deleted" &&
+		op.after !== "" &&
+		op.seen !== undefined &&
+		digestOf(item.content) !== op.seen
+	) {
 		return { body, outcome: "Changed" }
 	}
 	// words written strictly into an item someone deleted would be kept in a hidden item while the

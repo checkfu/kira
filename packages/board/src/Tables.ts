@@ -2789,4 +2789,8 @@ ALTER TABLE issues ADD COLUMN sub_place TEXT;
 	`
 ALTER TABLE docs ADD COLUMN layout TEXT;
 `,
+	// the digest of an item's words as a delete's writer saw them, null for any other op (DocBody.ts)
+	`
+ALTER TABLE doc_ops ADD COLUMN seen TEXT;
+`,
 ]
