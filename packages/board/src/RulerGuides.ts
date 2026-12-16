@@ -23,8 +23,8 @@ export const rulerGuidesText = (guides: RulerGuides): string =>
 export const rulerGuidesIn = (text: string | null | undefined): RulerGuides =>
 	text === undefined || text === null || text === ""
 		? { x: [], y: [] }
-		: Option.getOrElse(Schema.decodeUnknownOption(Text)(text), () => ({ x: [], y: [] }))
+		: Option.getOrElse(Schema.decodeOption(Text)(text), () => ({ x: [], y: [] }))
 
 /** Whether text is a list of guides, or nothing. */
 export const isRulerGuides = (text: string): boolean =>
-	text === "" || Option.isSome(Schema.decodeUnknownOption(Text)(text))
+	text === "" || Option.isSome(Schema.decodeOption(Text)(text))

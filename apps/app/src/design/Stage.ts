@@ -370,7 +370,7 @@ const SnapGuides = Schema.fromJsonString(
 const snapGuidesIn = (written: string | null) =>
 	written === null
 		? { xs: [], ys: [] }
-		: Option.getOrElse(Schema.decodeUnknownOption(SnapGuides)(written), () => ({
+		: Option.getOrElse(Schema.decodeOption(SnapGuides)(written), () => ({
 				xs: [],
 				ys: [],
 			}))

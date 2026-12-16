@@ -1,8 +1,10 @@
 import * as stylex from "@stylexjs/stylex"
 import type { Html } from "effect/ui/html"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
-import { RULER_GUIDES_MOST, type RulerGuides } from "@kira/board/RulerGuides"
-import { dragGuide, type GuideDragged } from "./GuideDrag.ts"
+import { RULER_GUIDES_MOST } from "@kira/board/RulerGuides"
+import type { RulerGuides } from "@kira/board/RulerGuides"
+import { dragGuide } from "./GuideDrag.ts"
+import type { GuideDragged } from "./GuideDrag.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 
