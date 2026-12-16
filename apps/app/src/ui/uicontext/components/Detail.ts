@@ -6,6 +6,7 @@ import { Schema } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { buttonStyle } from "./Button.ts"
 import { Value } from "./domain/Record.ts"
+import { isList } from "./domain/RecordQuery.ts"
 import type { Property } from "./domain/Record.ts"
 import { sx, liveRegion, visuallyHidden } from "./Sx.ts"
 import { motionStyles } from "./Motion.ts"
@@ -684,7 +685,7 @@ export const Detail = /* @__PURE__ */ Html.component({
 			}
 			if (picksMany(property)) {
 				const current = shownValue(model, props, key)
-				const list = Array.isArray(current) ? current : []
+				const list = isList(current) ? current : []
 				const next =
 					checked === false
 						? list.filter((v) => v !== value)
@@ -1136,7 +1137,7 @@ export const Detail = /* @__PURE__ */ Html.component({
 													...sx(styles.check),
 												})
 												.checked(value === true)
-										: Array.isArray(value) &&
+										: isList(value) &&
 											  value.length > 1 &&
 											  (property.kind === "relation" ||
 													property.kind === "attachment" ||

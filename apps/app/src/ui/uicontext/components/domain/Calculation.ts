@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import type { Item, Property, Value } from "./Record.ts"
-import { formatDate, formatNumber, isEmpty, readValue, valueKind } from "./RecordQuery.ts"
+import { formatDate, formatNumber, isEmpty, isList, readValue, valueKind } from "./RecordQuery.ts"
 
 // What a column adds up to under a view's rows, on any host: a count of its values, a number's sum
 // or average, a date's earliest, a checkbox's share checked. A view keeps one per field
@@ -122,7 +122,7 @@ export const calculate = (
 			return new Intl.NumberFormat(locale).format(items.length - filled.length)
 		case "count_unique":
 			return new Intl.NumberFormat(locale).format(
-				new Set(filled.flatMap((v) => (Array.isArray(v) ? v : [keyOf(v)]))).size,
+				new Set(filled.flatMap((v) => (isList(v) ? v : [keyOf(v)]))).size,
 			)
 		case "percent_empty":
 			return percent(items.length - filled.length, items.length)
