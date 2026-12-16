@@ -12,10 +12,10 @@ import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// SEEN in a browser: Retract pressed twice in a row (a double click) retracted the message and
+// SEEN in a browser: Delete pressed twice in a row (a double click) retracted the message and
 // then said "Someone changed this since you last saw it": the second press went out while the
 // first was on its way, against what the page showed before it. While one is on its way, another
-// press on that message's Retract or Restore is not sent.
+// press on that message's Delete or Undo is not sent.
 
 const General = Html.component({
 	name: "General",
@@ -43,8 +43,8 @@ const General = Html.component({
 		}),
 })
 
-describe("Retract pressed twice", () => {
-	it("retracts once, and says nothing went wrong", async () => {
+describe("Delete pressed twice", () => {
+	it("deletes once, and says nothing went wrong", async () => {
 		// the board's answer to the first press, held back while the second is pressed
 		const asked = { times: 0 }
 		const answer = Deferred.makeUnsafe<void, Refused>()
@@ -73,7 +73,7 @@ describe("Retract pressed twice", () => {
 				HtmlLocator.role("article", { name: "Bea's message" }),
 				HtmlLocator.role("button", { name: "More actions" }),
 			)
-			const retract = HtmlLocator.role("menuitem", { name: /^Retract/u })
+			const retract = HtmlLocator.role("menuitem", { name: /^Delete/u })
 			yield* page.expect(Locator.text("Lunch?")).toExist()
 			// picked, and picked again from the menu while the board has not answered the first
 			yield* page.click(more)
@@ -82,10 +82,36 @@ describe("Retract pressed twice", () => {
 			yield* page.click(retract)
 			yield* Deferred.succeed(answer, undefined)
 			yield* TestHost.settle
-			yield* page.expect(Locator.text("This message was retracted.")).toExist()
+			yield* page.expect(Locator.text("This message was deleted.")).toExist()
 			yield* page.expect(Locator.text("changed this")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(asked.times, 1)
 		assert.isTrue(board.messages.thread("channel", "c1").find((m) => m.id === "m1")?.archived)
+	})
+
+	it("is undone by Undo, which brings its words back", async () => {
+		const { board, layer } = world((made) => {
+			const bea = person(BEA, 2)
+			made.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			made.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "Lunch?" },
+				person(BEA, 3),
+				"m1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(General, {})
+			const more = Locator.inside(
+				HtmlLocator.role("article", { name: "Bea's message" }),
+				HtmlLocator.role("button", { name: "More actions" }),
+			)
+			yield* page.click(more)
+			yield* page.click(HtmlLocator.role("menuitem", { name: /^Delete/u }))
+			yield* page.expect(Locator.text("This message was deleted.")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+			yield* page.expect(Locator.text("Lunch?")).toExist()
+			yield* page.expect(Locator.text("This message was deleted.")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.isFalse(board.messages.thread("channel", "c1").find((m) => m.id === "m1")?.archived)
 	})
 })
