@@ -14,7 +14,11 @@ import { publicHttps } from "./ConnectionSignInRoutes.ts"
  */
 
 /** What one call of the asking came to: the server's words, that it asks for a key, or none. */
-type Said = { readonly text: string; readonly session: string | undefined } | "key" | undefined
+type Said =
+	| { readonly text: string; readonly session: string | undefined }
+	| "key"
+	| { readonly refused: number }
+	| undefined
 
 const ANSWER_MOST = 256 * 1024
 const PAGES_MOST = 5
@@ -54,6 +58,11 @@ const jsonOf = (text: string): string | undefined => {
 	return data
 }
 
+/** A server that answered and said no: the status it answered with. */
+export interface Refused {
+	readonly refused: number
+}
+
 /** A tool as a server lists it: its name, its own words for it (outside text), and whether it says it only reads. */
 export interface Listed {
 	readonly name: string
@@ -69,7 +78,9 @@ export const askTools = (
 	server: string,
 ): Effect.Effect<ReadonlyArray<string> | undefined> =>
 	Effect.map(listTools(web, server), (listed) =>
-		listed === undefined || listed === "key" ? undefined : listed.map((tool) => tool.name),
+		listed === undefined || listed === "key" || "refused" in listed
+			? undefined
+			: listed.map((tool) => tool.name),
 	)
 
 /**
@@ -79,7 +90,7 @@ export const askTools = (
 export const listTools = (
 	web: HttpClient.HttpClient,
 	server: string,
-): Effect.Effect<ReadonlyArray<Listed> | "key" | undefined> => {
+): Effect.Effect<ReadonlyArray<Listed> | "key" | Refused | undefined> => {
 	if (publicHttps(server) === undefined) {
 		return Effect.undefined
 	}
@@ -102,9 +113,14 @@ export const listTools = (
 							session: response.headers["mcp-session-id"],
 						}))
 					}
-					// the server asks for a key, which is not the same as one that could not be reached
+					// the server asks for a key, which is not the same as one that could not be reached, nor
+					// as one that answered and said no
 					return Effect.succeed(
-						response.status === 401 || response.status === 403 ? "key" : undefined,
+						response.status === 401 || response.status === 403
+							? "key"
+							: response.status >= 400
+								? { refused: response.status }
+								: undefined,
 					)
 				}),
 				Effect.timeout("10 seconds"),
@@ -128,6 +144,9 @@ export const listTools = (
 		if (hello === "key") {
 			return "key" as const
 		}
+		if (hello !== undefined && "refused" in hello) {
+			return hello
+		}
 		if (hello === undefined || jsonOf(hello.text) === undefined) {
 			return undefined
 		}
@@ -147,6 +166,9 @@ export const listTools = (
 			)
 			if (listed === "key") {
 				return "key" as const
+			}
+			if (listed !== undefined && "refused" in listed) {
+				return listed
 			}
 			const json = listed === undefined ? undefined : jsonOf(listed.text)
 			const read = json === undefined ? Option.none() : decodeResult(json)

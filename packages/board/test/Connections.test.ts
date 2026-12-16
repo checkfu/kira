@@ -122,6 +122,22 @@ describe("connections", () => {
 		)
 	})
 
+	it("breaks a check the server refused with what it answered, and leaves one no longer checked", () => {
+		const board = setUp()
+		board.connections.start({ id: "c1", owner: AGENT, server: SERVER }, person(ADA, 10), "k-start")
+		board.connections.refused("c1", "The server refused the check: it answered 502.", 11)
+		assert.deepStrictEqual(
+			[board.connections.get("c1")?.state, board.connections.get("c1")?.why],
+			["broken", "The server refused the check: it answered 502."],
+		)
+		// broken already: a later word changes nothing
+		board.connections.refused("c1", "Another.", 12)
+		assert.strictEqual(
+			board.connections.get("c1")?.why,
+			"The server refused the check: it answered 502.",
+		)
+	})
+
 	it("drops an older check's word, and a check that runs too long breaks it", () => {
 		const board = setUp()
 		board.connections.start({ id: "c1", owner: AGENT, server: SERVER }, person(ADA, 10), "k-start")

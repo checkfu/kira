@@ -120,7 +120,11 @@ const AWAY: AskedSaidType = { _tag: "Said", text: "away" }
 /** A connection's account sign-in: how it stands, and a button to start it. */
 export const ConnectionSignIn = Html.component({
 	name: "ConnectionSignIn",
-	props: Schema.Struct({ id: Schema.String }),
+	props: Schema.Struct({
+		id: Schema.String,
+		/** the connection is broken: an account is offered again only where one was signed in before */
+		broken: Schema.optional(Schema.Boolean),
+	}),
 	model: Schema.Struct({ asked: AskedSaid }),
 	message: SignInMessage,
 	restore: false,
@@ -155,7 +159,7 @@ export const ConnectionSignIn = Html.component({
 	view: (h, model) => {
 		const stand = Option.getOrNull(AsyncResult.value(h.queries.stand))
 		// not its person's: nothing is offered
-		if (stand === null) {
+		if (stand === null || (h.props.broken === true && stand.standing === "none")) {
 			return h.div.attrs({ hidden: "" })
 		}
 		const failed = failureOf(model.asked)

@@ -3,6 +3,7 @@ import { EVENT_RECORDS } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
 import * as stylex from "@stylexjs/stylex"
 import type { RunsAsChoice } from "./RunsAs.ts"
+import { runsAsOptions } from "./RunsAsOptions.ts"
 import { Command } from "effect/ui"
 import type { NewSecret } from "@kira/board/SecretRefs"
 import type { View } from "effect/ui"
@@ -1583,9 +1584,6 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 				: named.runs
 					? []
 					: [[form.bot, `${named.name} (can't run it now)`] as const]
-	const group = (kind: RunsAsChoice["kind"]) =>
-		usable.filter((bot) => bot.kind === kind).map((bot) => [bot.id, bot.name] as const)
-	const both = group("bot").length > 0 && group("app").length > 0
 	return h.fieldset.attrs(sx(styles.part)).children(
 		h.legend.attrs(sx(styles.legend)).children("Each run"),
 		h.div.attrs(sx(styles.runs)).children(
@@ -1593,21 +1591,7 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 				"Runs as",
 				Select(h)
 					.on("change", ({ value }) => set("bot", value))
-					.children(
-						options(h, held, form.bot),
-						both
-							? [
-									h.optgroup
-										.key("bots")
-										.attrs({ label: "Your bots" })
-										.children(options(h, group("bot"), form.bot)),
-									h.optgroup
-										.key("apps")
-										.attrs({ label: "Connected apps" })
-										.children(options(h, group("app"), form.bot)),
-								]
-							: options(h, [...group("bot"), ...group("app")], form.bot),
-					),
+					.children(options(h, held, form.bot), runsAsOptions(h, usable, form.bot)),
 			),
 			h.label.attrs(sx(kit.label, styles.cell)).children(
 				"Spends at most, in dollars",
