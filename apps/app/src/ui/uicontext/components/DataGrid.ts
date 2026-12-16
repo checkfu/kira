@@ -2328,13 +2328,34 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						// a row added here: Undo archives it, and Redo restores it
 						const made = batch.filter((c) => c.made === true).map((c) => c.item)
 						if (made.length > 0) {
-							return $.evolve({
+							// a row the page already took back (Undo with the focus elsewhere writes to the board) is
+							// not asked for twice: only the rows still as the batch left them are sent
+							const asked = made.filter((id) => layout.byId.has(id) === (mode === "undo"))
+							const step = $.evolve({
 								history: mode === "undo" ? model.history.slice(0, -1) : [...model.history, batch],
 								future: mode === "undo" ? [...model.future, batch] : model.future.slice(0, -1),
 								editing: null,
 								draft: "",
 								targets: [],
-							}).emit(DataGridEvents.RequestedArchive({ items: made, archived: mode === "undo" }))
+							})
+							if (asked.length === 0) {
+								return step
+							}
+							const asking = step.emit(
+								DataGridEvents.RequestedArchive({ items: asked, archived: mode === "undo" }),
+							)
+							// the row going takes the focus with it, and the next Undo would then be the page's, which
+							// takes back the row's archiving: the focus goes to the row beside it, so the key stays here
+							const first = layout.cells[0]
+							const near =
+								mode === "undo"
+									? layout.visible.find((each) => !asked.includes(each.id))
+									: undefined
+							return near === undefined || first === undefined
+								? asking
+								: asking
+										.evolve({ focus: { item: near.id, key: first }, range: null })
+										.run(focusCell(near.id, first))
 						}
 						// a batch on either stack is what it changed, so both put `before` back; a cell someone
 						// changed since is left alone

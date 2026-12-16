@@ -399,6 +399,10 @@ describe("writing in a table in a doc", () => {
 			yield* page.press("z", { code: "KeyZ", meta: true })
 			yield* TestHost.settle
 			assert.strictEqual(board.tables.get("t1")?.rows, 1)
+			// a third takes back nothing more of the table
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.get("t1")?.rows, 1)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 

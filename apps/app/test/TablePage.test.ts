@@ -512,6 +512,10 @@ describe("a table's page", () => {
 			yield* page.press("z", { code: "KeyZ", meta: true })
 			yield* TestHost.settle
 			assert.strictEqual(names(), "Write the post")
+			// a third takes back nothing more of the table
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* TestHost.settle
+			assert.strictEqual(names(), "Write the post")
 			// Redo brings the row back, then the name
 			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
 			yield* TestHost.settle
