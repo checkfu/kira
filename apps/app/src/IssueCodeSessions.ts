@@ -4,15 +4,16 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { lifeWords } from "./CodeRows.ts"
 import { CodeModels } from "./CodeRun.ts"
-import { CodeListed } from "./Kira.ts"
+import { mineOf } from "./CodeStart.ts"
+import { CodeListed, GetMe, Machines } from "./Kira.ts"
 import { quiet, quietList } from "./QuietRow.ts"
 import { codeFromIssueHref, codeSessionHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 
 // The coding sessions that work on an issue, each a link to its page, and a way
-// to start one where the agents' host is set up. It asks on its own, so the
-// issue does not wait for it; with no host and no session it is not there.
+// to start one where the agents' host is set up or the person has a machine. It asks on its own, so the
+// issue does not wait for it; with neither a host nor a machine of theirs, and no session, it is not there.
 
 /** The most sessions an issue lists: the newest. */
 const SHOWN = 20
@@ -34,6 +35,9 @@ export const IssueCodeSessions = Html.component({
 			args: ({ props }) => ({ filter: { everyone: true, issue: props.issue }, take: SHOWN }),
 		},
 		models: { query: CodeModels, args: () => ({}) },
+		// a machine of their own runs a session as the host does
+		me: { query: GetMe, args: () => ({}) },
+		machines: { query: Machines, args: () => ({}) },
 	},
 }).make({
 	init: () => ({}),
@@ -44,7 +48,7 @@ export const IssueCodeSessions = Html.component({
 			onSome: (page) => page.entries,
 		})
 		const host = Option.getOrElse(AsyncResult.value(h.queries.models), () => []).length > 0
-		const mayStart = host && !h.props.archived
+		const mayStart = (host || mineOf(h.queries).length > 0) && !h.props.archived
 		const start = (label: string) =>
 			h.a
 				.attrs({
