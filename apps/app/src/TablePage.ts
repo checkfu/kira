@@ -454,7 +454,7 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	AskedRows: {
 		rows: Schema.Array(Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.Unknown }))),
 	},
-	MadeRows: { reason: Schema.NullOr(Schema.String) },
+	MadeRows: { reason: Schema.NullOr(Schema.String), ids: Schema.Array(Schema.String) },
 	/**
 	 * Enter in the table's name: a name has one line, and Enter never makes a row. The first row's
 	 * first cell is next; with no rows the field is left, which keeps the name.
@@ -740,6 +740,8 @@ export const TablePage = Html.component({
 		focusAsks: Schema.Int,
 		/** the row sent to opens its name ready to type: one just made does, one Enter went down to does not */
 		focusEdit: Schema.Boolean,
+		/** the rows a paste made, for the grid's Undo: each set of them is an ask more */
+		madeRows: Schema.Struct({ asks: Schema.Int, items: Schema.Array(Schema.String) }),
 		/** the field form. It and the paste dialog are each over the page: one is open at a time */
 		form: FieldForm,
 		error: Schema.NullOr(Schema.String),
@@ -808,6 +810,7 @@ export const TablePage = Html.component({
 		focus: null,
 		focusAsks: 0,
 		focusEdit: false,
+		madeRows: { asks: 0, items: [] },
 		form: SHUT,
 		error: null,
 		paste: SHUT,
@@ -1027,14 +1030,18 @@ export const TablePage = Html.component({
 					: $.evolve({ error: made.length < rows.length ? ROWS_TOO_LONG : null }).run(
 							AddRows.make({ table: $.props.id, rows: made }).pipe(
 								Command.match({
-									onSuccess: () => TablePageMessage.MadeRows({ reason: null }),
+									onSuccess: (ids) => TablePageMessage.MadeRows({ reason: null, ids }),
 									onFailure: (failure) =>
-										TablePageMessage.MadeRows({ reason: failureText(failure) }),
+										TablePageMessage.MadeRows({ reason: failureText(failure), ids: [] }),
 								}),
 							),
 						)
 			},
-			MadeRows: ({ reason }) => $.evolve({ error: reason }),
+			MadeRows: ({ reason, ids }) =>
+				$.evolve({
+					error: reason,
+					madeRows: (made) => (ids.length === 0 ? made : { asks: made.asks + 1, items: ids }),
+				}),
 			// a row made while filtered stays shown, whatever it holds, until what narrows the rows does
 			MadeRow: ({ id, reason }) =>
 				$.evolve(
@@ -1839,6 +1846,7 @@ export const TablePage = Html.component({
 									...(model.focus === null ? {} : { focusRecord: model.focus }),
 									focusAsks: model.focusAsks,
 									focusEdit: model.focusEdit,
+									madeRows: model.madeRows,
 									peek: "sheet",
 									openable: true,
 									...(ofAll === null ? {} : { total: ofAll }),
