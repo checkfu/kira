@@ -1,11 +1,9 @@
 import type { Board } from "@kira/board/Board"
-import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { emailOf } from "@kira/board/People"
 import { NewSecret, SentSecret } from "@kira/board/SecretRefs"
 import type { Actor } from "@kira/board/Values"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
-import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { HttpApiBuilder } from "effect/http-api"
@@ -15,12 +13,13 @@ import * as Layer from "effect/Layer"
 import type * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { ConnectionApi } from "@kira/wire/ConnectionApi"
-import { Answered, askBoard } from "./Answered.ts"
+import { Answered } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { credentialCovers } from "./ToolCredentials.ts"
+import { memberCalling } from "./Callers.ts"
 
 /**
  * Where a person gives a connection a key, the one time Kira sees it. A connection is an outside
@@ -103,15 +102,7 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 			: Effect.succeed(checkfu)
 
 	/** The member calling, on a screen: no bot comes this way. */
-	const actorOf = Effect.gen(function* () {
-		const request = yield* HttpServerRequest
-		const email = yield* Effect.mapError(
-			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-			() => new Answered({ status: 401, message: "Signed out" }),
-		)
-		const at = yield* Clock.currentTimeMillis
-		return yield* askBoard(() => board.bots.admit(email, null, "screen", at))
-	})
+	const actorOf = memberCalling(board)
 
 	/**
 	 * The connection, its bot's vault on the host, and the person: only the person whose bot it is

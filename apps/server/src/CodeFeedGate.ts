@@ -7,6 +7,7 @@ import { Answered, askBoard } from "./Answered.ts"
 import type { Checkfu } from "./CodeRoutes.ts"
 import { makeFeedKeeping } from "./CodeFeedKeeping.ts"
 import { decided } from "./FileGate.ts"
+import { onScreen } from "./Callers.ts"
 
 // What the workspace decides and keeps of a session's feed, so the server's Worker can carry the
 // feed itself: a long stream held open then holds up nothing here, and the workspace is woken only
@@ -26,7 +27,7 @@ export const makeFeedOpening = (board: Board) => (id: string, caller: string) =>
 	decided(
 		Effect.gen(function* () {
 			const at = yield* Clock.currentTimeMillis
-			yield* askBoard(() => board.bots.admit(caller, null, "screen", at))
+			yield* askBoard(() => onScreen(board, caller, at))
 			const session = board.code.get(id)
 			if (session === undefined) {
 				return yield* new Answered({ status: 404, message: "No such session" })

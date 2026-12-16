@@ -1,11 +1,9 @@
 import type { Board } from "@kira/board/Board"
 import { CodePrompt, CodeTitle, runIn } from "@kira/board/CodeSessions"
 import type { CodeSession } from "@kira/board/CodeSessions"
-import { ACTOR_HEADER } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
-import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import { HttpApiBuilder } from "effect/http-api"
 import * as HttpRouter from "effect/http/HttpRouter"
@@ -47,6 +45,7 @@ import {
 	undoOf,
 } from "./FilesBack.ts"
 import { runGoing, TURN_GOING, workOf } from "./HostWork.ts"
+import { memberCalling } from "./Callers.ts"
 import { ASK_TOOL, PROPOSE_PLAN_TOOL, QUESTION_SKIPPED } from "@kira/board/CodeFeed"
 import { cloudOf, CloudEnvironment, CloudText, configOf } from "@kira/board/CloudEnvironment"
 import type { ReviewOffer } from "@kira/board/CodeReviews"
@@ -276,15 +275,7 @@ export const makeCodeRoutes = (
 ) => {
 	const merging = makePullMerging(board, readPull)
 	/** The member calling: the gate named them, and the board knows them. */
-	const caller = Effect.gen(function* () {
-		const request = yield* HttpServerRequest
-		const email = yield* Effect.mapError(
-			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-			() => new Answered({ status: 401, message: "Signed out" }),
-		)
-		const at = yield* Clock.currentTimeMillis
-		return yield* askBoard(() => board.bots.admit(email, null, "screen", at))
-	})
+	const caller = memberCalling(board)
 	const missing = new Answered({ status: 404, message: "No such session" })
 	/** The caller's own session: only its owner says more to it, or stops it. */
 	const sessionOf = (id: string) =>

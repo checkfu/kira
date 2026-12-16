@@ -1,13 +1,11 @@
 import type { Board } from "@kira/board/Board"
 import { cloudOf } from "@kira/board/CloudEnvironment"
 import { digestOf } from "@kira/board/Docs"
-import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { emailOf } from "@kira/board/People"
 import { vaultsOf } from "@kira/board/Projects"
 import { SecretValue } from "@kira/board/SecretRefs"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
-import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { HttpApiBuilder } from "effect/http-api"
@@ -23,6 +21,7 @@ import { signingOf } from "./ChatAppRoutes.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
+import { memberCalling } from "./Callers.ts"
 
 /**
  * Where a member links their own private conversation in their team's chat app to a project's coding
@@ -100,15 +99,7 @@ const ofProject = (answer: (id: string) => Answer) =>
 	partsOf(OfProject).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
 
 export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) => {
-	const actorOf = Effect.gen(function* () {
-		const request = yield* HttpServerRequest
-		const email = yield* Effect.mapError(
-			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-			() => new Answered({ status: 401, message: "Signed out" }),
-		)
-		const at = yield* Clock.currentTimeMillis
-		return yield* askBoard(() => board.bots.admit(email, null, "screen", at))
-	})
+	const actorOf = memberCalling(board)
 
 	const host =
 		checkfu === undefined

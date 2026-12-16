@@ -6,6 +6,7 @@ import { askBoard } from "./Answered.ts"
 import { keepingChat } from "./BotFeedKeeping.ts"
 import type { Checkfu } from "./BotRoutes.ts"
 import { decided } from "./FileGate.ts"
+import { onScreen } from "./Callers.ts"
 
 // What the workspace decides and keeps of a bot chat's feed, as CodeFeedGate.ts does for a session's:
 // the Worker carries the feed, and the workspace is woken for these calls alone.
@@ -21,7 +22,7 @@ export const makeBotFeedGate = (board: Board, checkfu: Checkfu, told: Effect.Eff
 			decided(
 				Effect.gen(function* () {
 					const at = yield* Clock.currentTimeMillis
-					const actor = yield* askBoard(() => board.bots.admit(caller, null, "screen", at))
+					const actor = yield* askBoard(() => onScreen(board, caller, at))
 					const chat = yield* askBoard(() => board.hosted.readChat(id, actor))
 					return { run: chat.run }
 				}),

@@ -1,10 +1,7 @@
 import type { Board } from "@kira/board/Board"
-import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { AskId } from "@kira/board/SecretAsks"
 import { NewSecret, SecretName, SentSecret } from "@kira/board/SecretRefs"
-import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
-import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as HttpRouter from "effect/http/HttpRouter"
@@ -15,6 +12,7 @@ import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { makeConnectionKeyRoutes } from "./ConnectionKeyRoutes.ts"
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
+import { memberCalling } from "./Callers.ts"
 
 /**
  * Where a person gives a secret's value, the one time Kira sees it:
@@ -97,15 +95,7 @@ export const makeAutomationSecretRoutes = (board: Board, checkfu: Checkfu | unde
 				)
 			: Effect.succeed(checkfu)
 	/** The member calling, on a screen: no bot comes this way. */
-	const actorOf = Effect.gen(function* () {
-		const request = yield* HttpServerRequest
-		const email = yield* Effect.mapError(
-			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-			() => new Answered({ status: 401, message: "Signed out" }),
-		)
-		const at = yield* Clock.currentTimeMillis
-		return yield* askBoard(() => board.bots.admit(email, null, "screen", at))
-	})
+	const actorOf = memberCalling(board)
 
 	const add: Answer = Effect.gen(function* () {
 		const actor = yield* actorOf

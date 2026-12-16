@@ -11,6 +11,7 @@ import { TABLE_ROWS } from "@kira/board/Imports"
 import { answerFor } from "./Answered.ts"
 import type { ImportJob, SourceFor } from "./ImportJob.ts"
 import type { RowsImport } from "./RowsImport.ts"
+import { onScreen } from "./Callers.ts"
 
 /**
  * Starting an import: the one way the source's key comes in.
@@ -65,7 +66,7 @@ export const makeImportRoutes = (
 		const at = yield* Clock.currentTimeMillis
 		const admitted = (() => {
 			try {
-				return board.bots.admit(email, null, "screen", at)
+				return onScreen(board, email, at)
 			} catch (error) {
 				return answerFor(error).status
 			}
