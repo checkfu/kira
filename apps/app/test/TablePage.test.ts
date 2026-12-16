@@ -282,6 +282,16 @@ describe("a table's page", () => {
 		assert.deepStrictEqual(rows[0]?.cells, {})
 	})
 
+	// SEEN on live: New row left the cursor where it was, and the new row's name was a click away
+	it("puts the cursor in the new row's name, ready to type", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("button", { name: "New row" }))
+			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// the grid's rule: Enter goes down to the next row there is; only the last row makes one
 	it("Enter on a row's name above the last saves it and moves down, making no row", async () => {
 		const { board, layer } = launch()

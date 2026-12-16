@@ -187,6 +187,8 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	 * grid): each one puts focus on that row's first cell, though its row is already there.
 	 */
 	focusAsks: Schema.optional(Schema.Int),
+	/** an ask for `focusRecord` opens its first cell ready to type, as a row just made is */
+	focusEdit: Schema.optional(Schema.Boolean),
 	/**
 	 * what the rows picked belong to, such as which rows the page shows: when it changes, nothing
 	 * is picked. Unset, the picking only ends by hand or when an action runs on it
@@ -298,6 +300,8 @@ export const DataGridModel = /* @__PURE__ */ Schema.Struct({
 	focus: Schema.NullOr(Focus),
 	selected: Schema.Array(Schema.String),
 	anchor: Schema.NullOr(Schema.String),
+	/** a row the app sent the reader to before its row was laid out: asked again once it is */
+	wanted: Schema.NullOr(Schema.String),
 	/** the cell being edited, or the cell a shortcut's picker is anchored on */
 	editing: Schema.NullOr(Opened),
 	/** a shortcut's picker: the field it changes and the rows it changes */
@@ -428,8 +432,10 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 		key: Schema.String,
 		retry: Schema.Number,
 	},
-	/** the app sent the reader to a row that is already there */
+	/** the app sent the reader to a row: now, if it is there, else once it is */
 	AskedFocus: { item: Schema.String },
+	/** the rows changed: a row the app sent the reader to before it was there may be now */
+	CheckedWanted: {},
 	CompletedWaitForPaint: { item: Schema.String, key: Schema.String, retry: Schema.Number },
 })
 export type DataGridMessage = typeof DataGridMessage.Type
@@ -2067,6 +2073,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 	restore: (model) => ({
 		...model,
 		nonce: makeRequestNonce(),
+		wanted: null,
 		editing: null,
 		shortcut: null,
 		draft: "",
@@ -2089,6 +2096,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			focus: null,
 			selected: [],
 			anchor: null,
+			wanted: null,
 			editing: null,
 			shortcut: null,
 			draft: "",
@@ -2117,9 +2125,11 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 		onPropsChange: (props, previous) =>
 			props.focusRecord !== undefined && (props.focusAsks ?? 0) !== (previous.focusAsks ?? 0)
 				? DataGridMessage.AskedFocus({ item: props.focusRecord })
-				: props.selectionScope !== previous.selectionScope
-					? DataGridMessage.ClickedClearSelection()
-					: undefined,
+				: props.focusRecord !== undefined && props.records !== previous.records
+					? DataGridMessage.CheckedWanted()
+					: props.selectionScope !== previous.selectionScope
+						? DataGridMessage.ClickedClearSelection()
+						: undefined,
 		subscriptions: ($) => [
 			DataGridAgent($),
 			RefusalToasts(
@@ -2425,6 +2435,16 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							targets,
 							draft: typed ?? inputText(shownValue(model, props, item, key)),
 						}).run(HtmlCommand.focus(Editor, silent))
+					}
+
+					/** goes to a row that is laid out: its first cell, and ready to type where the app asks for that */
+					const askFor = (item: string) => {
+						const first = layout.cells[0]
+						return first === undefined
+							? $.model
+							: props.focusEdit === true && editable(item, first)
+								? edit(item, first)
+								: $.evolve({ focus: { item, key: first }, range: null }).run(focusCell(item, first))
 					}
 
 					/** a shortcut's key on a row: the field's picker on the focused row, for every target row */
@@ -3449,10 +3469,12 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							return back === undefined ? step : step.run(focusBack)
 						},
 						AskedFocus: ({ item }) => {
-							const first = layout.cells[0]
-							return first === undefined || !layout.byId.has(item)
-								? $.model
-								: $.evolve({ focus: { item, key: first }, range: null }).run(focusCell(item, first))
+							// a row not laid out yet is asked for again once it is
+							return layout.byId.has(item) ? askFor(item) : $.evolve({ wanted: item })
+						},
+						CheckedWanted: () => {
+							const item = model.wanted
+							return item === null || !layout.byId.has(item) ? $.model : askFor(item)
 						},
 						CompletedFocus: ({ found, item, key, retry }) =>
 							found || retry >= 3
@@ -3465,6 +3487,12 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						CompletedWaitForPaint: ({ item, key, retry }) => $.run(focusCell(item, key, retry)),
 					})
 				},
+				// an ask for a row that was not there is kept only until it is: it was answered when it came
+				($) =>
+					$.model.wanted !== null &&
+					layoutOf(withLocale($, $.props), $.model.collapsed).byId.has($.model.wanted)
+						? $.evolve({ wanted: null })
+						: $.model,
 				($) =>
 					$.model.dropped._tag === "NothingDropped" || stillDropped($.model)
 						? $.model
