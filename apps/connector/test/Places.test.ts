@@ -92,6 +92,27 @@ describe("where a session starts from", () => {
 		}),
 	)
 
+	it.effect(
+		"the repository's default branch, fetched, when no base is set: not the folder's HEAD",
+		() =>
+			Effect.gen(function* () {
+				const { repo, head } = withOrigin()
+				sh(repo, "remote", "set-head", "origin", "main")
+				// the origin moved on since this folder last looked, and the folder stands on its own branch
+				writeFileSync(join(repo, "later.txt"), "later\n")
+				sh(repo, "add", ".")
+				sh(repo, "commit", "-q", "-m", "later")
+				sh(repo, "push", "-q", "origin", "main")
+				const later = sh(repo, "rev-parse", "HEAD")
+				sh(repo, "reset", "-q", "--hard", head)
+				sh(repo, "update-ref", "-d", "refs/remotes/origin/main")
+				sh(repo, "checkout", "-q", "-b", "mine")
+				const { cwd } = yield* makePlaces().house("code_a", repo, { base: null, baseBranch: null })
+				expect(sh(cwd, "rev-parse", "HEAD")).toBe(later)
+				expect(existsSync(join(cwd, "later.txt"))).toBe(true)
+			}),
+	)
+
 	it.effect("a pull request's head, even of a fork, which no branch of the origin holds", () =>
 		Effect.gen(function* () {
 			const { repo, release } = withOrigin()
