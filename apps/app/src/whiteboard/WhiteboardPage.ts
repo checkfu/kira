@@ -37,6 +37,7 @@ import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { FileMenu } from "../design/FileMenu.ts"
+import { ShareMenu } from "../ShareMenu.ts"
 import { FileTitle, NAME_SHOWN, Naming, NameStep, stepNaming } from "../design/FileTitle.ts"
 import { Board } from "./Board.ts"
 import { KeepView, ReadView, restoredView } from "./ViewKept.ts"
@@ -63,6 +64,8 @@ const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	ClickedComments: {},
 	/** Export image picked in File: the board opens it (ExportDialog.ts) */
 	PickedExport: {},
+	/** Share's pick: a link to the board, or to the shapes picked */
+	ClickedShareLink: { value: Schema.String },
 	/** a step in renaming the whiteboard where its name stands (FileTitle.ts) */
 	Naming: { step: NameStep },
 	/** the shapes picked on the canvas */
@@ -265,6 +268,21 @@ const WhiteboardPageShown = Html.component({
 			PointAt.make({ id: $.props.id, at: sayingOf(now, picked) }).pipe(
 				Command.as(WhiteboardPageMessage.Said()),
 			)
+		// the address of the shapes picked, or of the board with none, copied and said
+		const copyLinkTo = (shapes: ReadonlyArray<string>) =>
+			$.set($.model).run(
+				CopyText.make({
+					text: whiteboardHref($.props.id, shapes),
+					here: true,
+					title: linkCopied(
+						shapes.length === 0
+							? "this whiteboard"
+							: shapes.length === 1
+								? "the shape"
+								: "the selection",
+					),
+				}),
+			)
 		return WhiteboardPageMessage.match(message, {
 			Aimed: ({ at, laser }) => {
 				const now = { ...mine, at, laser }
@@ -287,6 +305,12 @@ const WhiteboardPageShown = Html.component({
 			Said: () => $.model,
 			ClickedComments: () => $.evolve({ side: toggled }),
 			PickedExport: () => $.evolve({ exporting: ($.model.exporting ?? 0) + 1 }),
+			ClickedShareLink: ({ value }) =>
+				value === "board"
+					? copyLinkTo([])
+					: value === "selection"
+						? copyLinkTo($.model.selected)
+						: $.model,
 			Naming: ({ step }) => {
 				const next = stepNaming($.model.naming ?? NAME_SHOWN, step, $.props.id, (step) =>
 					WhiteboardPageMessage.Naming({ step }),
@@ -314,20 +338,7 @@ const WhiteboardPageShown = Html.component({
 				})
 			},
 			Linked: ({ shape }) => $.evolve({ shown: { shape, asked: ($.model.shown?.asked ?? 0) + 1 } }),
-			AskedLink: ({ shapes }) =>
-				$.set($.model).run(
-					CopyText.make({
-						text: whiteboardHref($.props.id, shapes),
-						here: true,
-						title: linkCopied(
-							shapes.length === 0
-								? "this whiteboard"
-								: shapes.length === 1
-									? "the shape"
-									: "the selection",
-						),
-					}),
-				),
+			AskedLink: ({ shapes }) => copyLinkTo(shapes),
 			CopySettled: ({ title, copied }) =>
 				$.set($.model).send(
 					ToastProvider,
@@ -485,6 +496,23 @@ const WhiteboardPageShown = Html.component({
 					h.span
 						.attrs({ role: "status", ...sx(styles.saving) })
 						.children(saving._tag === "Sending" ? "Saving…" : ""),
+					file !== undefined &&
+						file.archived !== true &&
+						ShareMenu(h, {
+							key: `share:${file.id}`,
+							props: {
+								rows: [
+									{ value: "board", label: "Copy link to board", disabled: false },
+									{
+										value: "selection",
+										label: "Copy link to selection",
+										shortcut: "mod+l",
+										disabled: model.selected.length === 0,
+									},
+								],
+							},
+							onEmit: (event) => WhiteboardPageMessage.ClickedShareLink({ value: event.value }),
+						}),
 					file !== undefined &&
 						file.archived !== true &&
 						FileMenu(h, {

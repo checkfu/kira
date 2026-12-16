@@ -1,38 +1,34 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { only } from "../ui/uicontext/components/Emit.ts"
-import { Menu } from "../ui/uicontext/components/Menu.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { Menu } from "./ui/uicontext/components/Menu.ts"
 
-// Share, in a design's header: a link to the file, to the page shown, or to the layer picked. The
-// links are the app's own addresses, so they open for members and ask anyone else to sign in. The
-// menu only says which was picked; the page holds the address it makes.
+// Share, in the header of a design or a whiteboard: the ways to copy a link to it, to a part of it,
+// or to what is picked. The links are the app's own addresses, so they open for members and ask
+// anyone else to sign in. The page says what each row is; the menu says which was picked.
 
-/** What a link can be to: the whole file, the page shown, or the layer picked. */
-export const LinkTo = Schema.Literals(["file", "page", "layer"])
-export type LinkTo = typeof LinkTo.Type
+/** One way to copy a link: its value comes back to the page when it is picked. */
+const ShareRow = Schema.Struct({
+	value: Schema.String,
+	label: Schema.String,
+	/** the key that does the same, when there is one */
+	shortcut: Schema.optional(Schema.String),
+	/** nothing to link to just now: a layer's link with none picked */
+	disabled: Schema.Boolean,
+})
 
 const ShareMenuMessage = UiSchema.TaggedEnum({
 	Picked: { value: Schema.String },
 })
 
 const ShareMenuEvents = UiSchema.TaggedEnum({
-	PickedLink: { of: LinkTo },
+	PickedLink: { value: Schema.String },
 })
 
-/** The words a link's copy is told in: whose link it is. */
-export const LINK_OF = {
-	file: "this design",
-	page: "this page",
-	layer: "this layer",
-} as const satisfies { readonly [Of in LinkTo]: string }
-
 export const ShareMenu = Html.component({
-	name: "DesignShareMenu",
-	props: Schema.Struct({
-		/** no layer is picked: its link has nothing to name */
-		layerOff: Schema.Boolean,
-	}),
+	name: "ShareMenu",
+	props: Schema.Struct({ rows: Schema.Array(ShareRow) }),
 	events: ShareMenuEvents,
 	model: Schema.Struct({}),
 	message: ShareMenuMessage,
@@ -40,10 +36,7 @@ export const ShareMenu = Html.component({
 	init: () => ({}),
 	update: ($, message) =>
 		ShareMenuMessage.match(message, {
-			Picked: ({ value }) =>
-				value === "file" || value === "page" || value === "layer"
-					? $.emit(ShareMenuEvents.PickedLink({ of: value }))
-					: $.model,
+			Picked: ({ value }) => $.emit(ShareMenuEvents.PickedLink({ value })),
 		}),
 	view: (h) =>
 		Menu(h, {
@@ -53,17 +46,7 @@ export const ShareMenu = Html.component({
 				emphasis: "ghost",
 				size: "sm",
 				align: "end",
-				entries: [
-					{ _tag: "Item" as const, value: "file", label: "Copy link to file" },
-					{ _tag: "Item" as const, value: "page", label: "Copy link to page" },
-					{
-						_tag: "Item" as const,
-						value: "layer",
-						label: "Copy link to layer",
-						shortcut: "mod+l",
-						disabled: h.props.layerOff,
-					},
-				],
+				entries: h.props.rows.map((row) => ({ _tag: "Item" as const, ...row })),
 			},
 			onEmit: only({ RequestedPick: ({ value }) => ShareMenuMessage.Picked({ value }) }),
 		}),
