@@ -17,6 +17,7 @@ import {
 	AutomationOf,
 	BotNames,
 	Bots,
+	ConnectionsOf,
 	EditAutomation,
 	failureText,
 	GetMe,
@@ -674,6 +675,8 @@ export const AutomationPage = Html.component({
 	queries: {
 		// where a webhook is delivered: the public door, since sign-in stands in front of the app
 		door: { query: GetDoor, args: () => ({}) },
+		// what a tool step may call, each with the actions confirmed on it
+		connections: { query: ConnectionsOf, args: () => ({}) },
 		detail: { query: AutomationOf, args: ({ props }) => ({ id: props.id }) },
 		// who reads it: turned on by anyone but the person it runs as, it becomes theirs
 		me: { query: GetMe, args: () => ({}) },
@@ -1769,7 +1772,14 @@ export const AutomationPage = Html.component({
 											Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
 										),
 										botsHref: botsYoursHref(),
-										secrets: Option.getOrElse(AsyncResult.value(h.queries.secrets), () => []),
+									secrets: Option.getOrElse(AsyncResult.value(h.queries.secrets), () => []),
+								connections: Option.getOrElse(AsyncResult.value(h.queries.connections), () => []).map(
+									(each) => ({
+										id: each.id,
+										server: each.server,
+										tools: each.tools.map((tool) => ({ name: tool.name })),
+									}),
+								),
 										problem: unwritten !== null && "why" in unwritten ? unwritten : null,
 										nodes: nodes !== null && nodes >= NODES_MOST_NEAR ? nodes : null,
 										edit: (edit) => AutomationPageMessage.EditedForm({ edit }),

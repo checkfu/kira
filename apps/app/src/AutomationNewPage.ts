@@ -8,6 +8,7 @@ import {
 	HostedBots,
 	BotNames,
 	Bots,
+	ConnectionsOf,
 	Channels,
 	Docs,
 	CreateAutomation,
@@ -220,6 +221,8 @@ export const AutomationNewPage = Html.component({
 	message: NewAutomationMessage,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
+		// what a tool step may call, each with the actions confirmed on it
+		connections: { query: ConnectionsOf, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		hosted: { query: HostedBots, args: () => ({}) },
 		channels: { query: Channels, args: () => ({}) },
@@ -538,6 +541,14 @@ export const AutomationNewPage = Html.component({
 								),
 								botsHref: botsYoursHref(),
 								secrets: Option.getOrElse(AsyncResult.value(h.queries.secrets), () => []),
+								connections: Option.getOrElse(
+									AsyncResult.value(h.queries.connections),
+									() => [],
+								).map((each) => ({
+									id: each.id,
+									server: each.server,
+									tools: each.tools.map((tool) => ({ name: tool.name })),
+								})),
 								readingBots:
 									AsyncResult.isInitial(h.queries.bots) || AsyncResult.isInitial(h.queries.hosted),
 								problem: unwritten !== null && "why" in unwritten ? unwritten : null,
