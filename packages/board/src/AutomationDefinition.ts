@@ -104,9 +104,7 @@ export const Step = Schema.Union([
 			),
 		),
 		/** kept for stored MCP steps: decode-default from the action */
-		tool: Schema.NullOr(Schema.String).pipe(
-			Schema.withDecodingDefaultKey(Effect.succeed(null)),
-		),
+		tool: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		input: Schema.Json,
 		next: Next,
 		failed: Schema.optional(Next),
@@ -964,17 +962,45 @@ const unsendableOf = (
  */
 export const outwardOf = (
 	definition: Definition,
-): ReadonlyArray<{ readonly step: string; readonly kind: StepKind; readonly fixed: boolean }> =>
+): ReadonlyArray<{
+	readonly step: string
+	readonly kind: StepKind
+	readonly fixed: boolean
+	readonly effect?: "read" | "write" | "destructive"
+}> =>
 	Object.entries(definition.steps).flatMap(([step, value]) => {
 		if (!OUTWARD.has(value.kind)) {
 			return []
 		}
 		const text = JSON.stringify(value)
-		return [{ step, kind: value.kind, fixed: !text.includes("{{") }]
+		// an API action's snapshot says its effect: what its starting policy starts from
+		const effect =
+			value.kind === "tool" &&
+			value.action !== null &&
+			value.action !== undefined &&
+			value.action._tag === "Api" &&
+			typeof value.action.operation === "object" &&
+			value.action.operation !== null &&
+			(value.action.operation["effect"] === "read" ||
+				value.action.operation["effect"] === "write" ||
+				value.action.operation["effect"] === "destructive")
+				? value.action.operation["effect"]
+				: undefined
+		return [
+			{
+				step,
+				kind: value.kind,
+				fixed: !text.includes("{{"),
+				...(effect === undefined ? {} : { effect }),
+			},
+		]
 	})
 
 /** The policies a version starts with: always for a step with fixed inputs, ask unless marked for the rest. */
 export const startingPolicies = (definition: Definition): Policies =>
 	Object.fromEntries(
-		outwardOf(definition).map((each) => [each.step, startingPolicy("step", each)] as const),
+		outwardOf(definition).map(
+			(each) =>
+				[each.step, startingPolicy("step", { fixed: each.fixed, effect: each.effect })] as const,
+		),
 	)

@@ -52,7 +52,12 @@ type OutwardKind =
 /** The policy each kind of action starts with, before a person changes it. */
 export const startingPolicy = (
 	kind: OutwardKind,
-	how: { readonly readOnly?: boolean; readonly fixed?: boolean } = {},
+	how: {
+		readonly readOnly?: boolean
+		readonly fixed?: boolean
+		/** an app action's effect, when the action is an API one with a snapshot that says */
+		readonly effect?: "read" | "write" | "destructive"
+	} = {},
 ): OutwardPolicy => {
 	switch (kind) {
 		case "call":
@@ -62,6 +67,17 @@ export const startingPolicy = (
 		case "merge":
 			return "each"
 		case "step":
+			// an app action starts by what it does to the app: a read may go ahead, a write waits
+			// for each run, something destructive waits for a yes every time
+			if (how.effect === "read") {
+				return "always"
+			}
+			if (how.effect === "write") {
+				return "each"
+			}
+			if (how.effect === "destructive") {
+				return "ask"
+			}
 			return how.fixed === true ? "always" : "ask"
 		case "reply":
 			return "ask"
