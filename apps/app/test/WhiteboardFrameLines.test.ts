@@ -35,7 +35,7 @@ const line = (made: Made) => made.shapes().find((each) => each.kind === "arrow")
 
 const drawn = (from: readonly [number, number], to: readonly [number, number]) => {
 	const made = worked(BOARD, "arrow", [])
-	made.pull(null, from, to)
+	made.pull(from, to)
 	return made
 }
 
@@ -45,11 +45,11 @@ const moved = (made: Made, id: string, dx: number) => {
 	const y = (at?.y ?? 0) + 50
 	const went = worked(made.shapes(), "select", [id])
 	for (const message of [
-		{ _tag: "PressedPointer", x, y, button: 0, clicks: 1, handle: null, label: false } as const,
+		{ _tag: "PressedPointer", x, y, button: 0, clicks: 1 } as const,
 		{ _tag: "MovedPointer", x: x + dx, y, pressed: true } as const,
 		{ _tag: "ReleasedPointer", x: x + dx, y } as const,
 	]) {
-		went.send({ ...message, target: id, ...keys })
+		went.send({ ...message, ...keys })
 	}
 	return went
 }

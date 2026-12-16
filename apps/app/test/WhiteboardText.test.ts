@@ -37,7 +37,7 @@ const boxOf = ({ x, y, w, h }: Shape) => [x, y, w, h]
 describe("the Text tool", () => {
 	it("pressed, starts a text that hugs its words, growing and shrinking with them", () => {
 		const made = worked([], "text", [])
-		made.pull(null, [200, 200], [200, 200])
+		made.pull([200, 200], [200, 200])
 		made.type("Hello there")
 		assert.deepStrictEqual(boxOf(made.first()), [200, 188, 115, 25])
 		const { id } = made.first()
@@ -49,7 +49,7 @@ describe("the Text tool", () => {
 
 	it("dragged, starts a text of that width, which its words wrap to", () => {
 		const made = worked([], "text", [])
-		made.pull(null, [200, 200], [310, 420])
+		made.pull([200, 200], [310, 420])
 		made.type("Hello there you")
 		// ten letters a line
 		assert.deepStrictEqual(boxOf(made.first()), [200, 200, 110, 50])
@@ -58,7 +58,7 @@ describe("the Text tool", () => {
 
 	it("leaves nothing when nothing is typed", () => {
 		const made = worked([], "text", [])
-		made.pull(null, [200, 200], [200, 200])
+		made.pull([200, 200], [200, 200])
 		made.type(" ")
 		assert.deepStrictEqual(made.shapes(), [])
 	})
@@ -68,7 +68,7 @@ describe("a text sized", () => {
 	it("by a corner, scales its words, and one undo takes both back", () => {
 		const made = worked([text("Hello there")])
 		const before = made.first()
-		const shown = made.pull("se", [215, 125], [330, 150])
+		const shown = made.pull([215, 125], [330, 150])
 		const after = made.first()
 		assert.strictEqual(after.font?.size, 40)
 		assert.deepStrictEqual(boxOf(after), [100, 100, 229, 50])
@@ -79,7 +79,7 @@ describe("a text sized", () => {
 
 	it("by a side, wraps to the width, and its words stay their size", () => {
 		const made = worked([text("Hello there")])
-		const shown = made.pull("e", [215, 112], [170, 112])
+		const shown = made.pull([215, 112], [170, 112])
 		assert.deepStrictEqual(boxOf(made.first()), [100, 100, 70, 50])
 		assert.deepStrictEqual(shown.get("t"), made.first())
 		assert.deepStrictEqual([made.first().font?.size, made.first().textBox], [20, "wrap"])
@@ -89,7 +89,7 @@ describe("a text sized", () => {
 
 	it("by its left side, keeps its right one, and stops at a letter's width", () => {
 		const made = worked([text("Hello there")])
-		made.pull("w", [100, 112], [205, 112])
+		made.pull([100, 112], [205, 112])
 		assert.deepStrictEqual([made.first().x, made.first().w], [195, 20])
 	})
 
@@ -105,7 +105,7 @@ describe("a text sized", () => {
 			h: 75,
 		}
 		const made = worked([text("Hello there"), rect], "select", ["t", "r"])
-		made.pull("se", [300, 275], [500, 300])
+		made.pull([300, 275], [500, 300])
 		const [words, box] = made.shapes()
 		assert.strictEqual(words?.font?.size, 40)
 		assert.deepStrictEqual(box === undefined ? [] : boxOf(box), [100, 300, 400, 150])
@@ -130,7 +130,7 @@ describe("shapes sized together", () => {
 			[false, 100],
 		] as const) {
 			const made = worked([rect("a", 100), rect("b", 200)], "select", ["a", "b"])
-			made.pull("se", [300, 200], [400, 200], { ...keys, shift })
+			made.pull([300, 200], [400, 200], { ...keys, shift })
 			assert.strictEqual(made.first().h, h)
 		}
 	})

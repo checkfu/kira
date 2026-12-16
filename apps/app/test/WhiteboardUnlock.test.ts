@@ -43,20 +43,8 @@ const opened = (shapes: ReadonlyArray<Shape>, locked = false) =>
 	})
 
 const held = { shift: false, alt: false, mod: false }
-const press = (target: string | null) =>
-	({
-		_tag: "PressedPointer",
-		x: 10,
-		y: 10,
-		button: 0,
-		clicks: 1,
-		target,
-		handle: null,
-		label: false,
-		...held,
-	}) as const
-const letGo = (target: string | null) =>
-	({ _tag: "ReleasedPointer", x: 10, y: 10, target, ...held }) as const
+const press = { _tag: "PressedPointer", x: 10, y: 10, button: 0, clicks: 1, ...held } as const
+const letGo = { _tag: "ReleasedPointer", x: 10, y: 10, ...held } as const
 
 describe("a locked shape", () => {
 	const shapes = [
@@ -70,15 +58,15 @@ describe("a locked shape", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened(shapes)
 			yield* page.expect(button("Unlock a")).toBeAbsent()
-			yield* page.mounted(Track, press("a"))
-			yield* page.mounted(Track, letGo("a"))
+			yield* page.mounted(Track, press)
+			yield* page.mounted(Track, letGo)
 			yield* page.expect(button("Unlock a")).toExist()
 			// a press elsewhere takes the offer away
-			yield* page.mounted(Track, press(null))
-			yield* page.mounted(Track, letGo(null))
+			yield* page.mounted(Track, press)
+			yield* page.mounted(Track, letGo)
 			yield* page.expect(button("Unlock a")).toBeAbsent()
-			yield* page.mounted(Track, press("a"))
-			yield* page.mounted(Track, letGo("a"))
+			yield* page.mounted(Track, press)
+			yield* page.mounted(Track, letGo)
 			yield* page.click(button("Unlock a"))
 			yield* page.expect(button("Unlock a")).toBeAbsent()
 			const canvas = page.root.model()?.canvas
@@ -88,8 +76,8 @@ describe("a locked shape", () => {
 			)
 			assert.deepStrictEqual(canvas?.selection, ["a"])
 			// of a locked group, it is the group
-			yield* page.mounted(Track, press("b"))
-			yield* page.mounted(Track, letGo("b"))
+			yield* page.mounted(Track, press)
+			yield* page.mounted(Track, letGo)
 			yield* page.expect(button("Unlock g")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -98,8 +86,8 @@ describe("a locked shape", () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {
 			const page = yield* opened(shapes, true)
-			yield* page.mounted(Track, press("a"))
-			yield* page.mounted(Track, letGo("a"))
+			yield* page.mounted(Track, press)
+			yield* page.mounted(Track, letGo)
 			yield* page.expect(button("Unlock a")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

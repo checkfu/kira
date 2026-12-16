@@ -218,16 +218,12 @@ describe("a picture on a whiteboard", () => {
 				...corner,
 				button: 0,
 				clicks: 1,
-				target: null,
-				handle: "se",
-				label: false,
 				...keys,
 			})
 			yield* page.mounted(Track, {
 				_tag: "MovedPointer",
 				x: corner.x + 200,
 				y: corner.y + 20,
-				target: null,
 				pressed: true,
 				...keys,
 			})
@@ -235,7 +231,6 @@ describe("a picture on a whiteboard", () => {
 				_tag: "ReleasedPointer",
 				x: corner.x + 200,
 				y: corner.y + 20,
-				target: null,
 				...keys,
 			})
 			yield* TestHost.settle

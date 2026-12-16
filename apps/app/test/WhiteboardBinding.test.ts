@@ -46,7 +46,7 @@ const drawn = (
 	shapes: ReadonlyArray<Shape> = [box],
 ) => {
 	const made = worked(shapes, "arrow", [])
-	made.pull(null, [-200, 160], to, held)
+	made.pull([-200, 160], to, held)
 	return made
 }
 
@@ -96,9 +96,9 @@ describe("where an arrow's end is put on a shape", () => {
 		made.send({ _tag: "PressedKey", key: "Escape", repeat: false, ...keys })
 		const id = arrowOf(made)?.id ?? ""
 		const again = worked(made.shapes(), "select", [id])
-		again.pull("end-to", [94, 160], [160, 96])
+		again.pull([94, 160], [160, 96])
 		assert.deepStrictEqual(arrowOf(again)?.to?.fixed, [0.3, 0])
-		again.pull("end-to", [160, 94], [200, 200], { ...keys, mod: true })
+		again.pull([160, 94], [200, 200], { ...keys, mod: true })
 		assert.deepStrictEqual(arrowOf(again)?.to, { x: 200, y: 200 })
 	})
 
@@ -165,7 +165,7 @@ describe("an end on a shape that turns", () => {
 it("an arrow over a shape shows which one it would be on before it is pressed", () => {
 	const made = worked([box], "arrow", [])
 	const over = (x: number, mod: boolean) => {
-		made.send({ _tag: "MovedPointer", x, y: 160, target: null, pressed: false, ...keys, mod })
+		made.send({ _tag: "MovedPointer", x, y: 160, pressed: false, ...keys, mod })
 		return made.hover()
 	}
 	assert.strictEqual(over(90, false), "b")

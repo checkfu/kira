@@ -73,8 +73,6 @@ describe("a board's modes", () => {
 				...at,
 				button: 0,
 				clicks: 1,
-				handle: null,
-				label: false,
 			})
 			yield* page.mounted(Track, { _tag: "ReleasedPointer", ...at })
 			assert.deepStrictEqual(page.root.model()?.canvas.selection, ["a"])
@@ -101,8 +99,6 @@ describe("a board's modes", () => {
 				...at,
 				button: 0,
 				clicks: 1,
-				handle: null,
-				label: false,
 			})
 			yield* page.mounted(Track, { _tag: "MovedPointer", ...at, x: 60, pressed: true })
 			yield* page.mounted(Track, { _tag: "ReleasedPointer", ...at, x: 60 })

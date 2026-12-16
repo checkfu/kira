@@ -77,7 +77,7 @@ describe("the words on an arrow", () => {
 		// SEEN in a browser: they were in the app's plain font, while the panel showed the hand's
 		const written = (shape: Shape) => {
 			const made = worked([shape], "select", ["a"], { font: "Hand, cursive", fontSize: 28 })
-			made.doubled([100, 0], "a")
+			made.doubled([100, 0])
 			made.type("yes")
 			return made.first()
 		}
