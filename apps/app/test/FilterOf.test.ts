@@ -104,4 +104,12 @@ describe("what the filter asks of the board", () => {
 		assert.deepStrictEqual(found.chosen.title, ["login page: 2"])
 		assert.isNull(found.menu)
 	})
+
+	// KIR-666: only the issues of projects a person is in; it is not turned round
+	it("asks for a project's member, and is not turned round", () => {
+		const filter = filterOf({ ...nothingChosen, member: ["ben@example.com"] }, WEDNESDAY)
+		assert.strictEqual(filter.projectMember, "ben@example.com")
+		const flipped = picked({ step: "member", query: "" }, nothingChosen, ":not")
+		assert.deepStrictEqual(flipped.chosen.not, [])
+	})
 })

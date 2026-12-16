@@ -7,7 +7,7 @@ import { dayPicker, NONE, PropertyPickers } from "./PropertyPickers.ts"
 import type { PickerMessages, PickersAccess } from "./PropertyPickers.ts"
 import type { Person, Priority } from "./Issue.ts"
 import { assigneeField, priorityField } from "./fields.ts"
-import { ProjectStatus, reviewBotsOf, vaultsOf } from "@kira/board/Projects"
+import { membersOf, ProjectStatus, reviewBotsOf, vaultsOf } from "@kira/board/Projects"
 import { MergeMethod, STANDARD_MERGE } from "@kira/board/PullMerge"
 import type { ProjectChange } from "./Project.ts"
 import { PROJECT_STATUSES, projectRing, projectStatusLabel } from "./Project.ts"
@@ -18,6 +18,7 @@ export const ProjectPickerKey = Schema.Literals([
 	"status",
 	"priority",
 	"lead",
+	"members",
 	"environment",
 	"vaults",
 	"session_hours",
@@ -51,6 +52,15 @@ export const leadField = (people: ReadonlyArray<Person>): Property => ({
 	key: "lead",
 	label: "Lead",
 	empty: "No lead",
+})
+
+/** The people in a project beside its lead, as its field: one is added from the people, and picked again to leave. */
+export const membersField = (people: ReadonlyArray<Person>): Property => ({
+	...assigneeField(people),
+	key: "members",
+	label: "Members",
+	kind: "multiSelect",
+	empty: "No members",
 })
 
 const decodeStatus = Schema.decodeUnknownOption(ProjectStatus)
@@ -136,7 +146,13 @@ export const pickedProjectChange = (
 	value: string,
 	vaults: string | null = null,
 	bots: string | null = null,
+	members: string | null = null,
 ): ProjectChange | undefined => {
+	if (picking === "members") {
+		const held = membersOf(members)
+		const next = held.includes(value) ? held.filter((each) => each !== value) : [...held, value]
+		return { members: next.length === 0 ? null : next.join(" ") }
+	}
 	if (picking === "review_tells") {
 		return { review_tells: value === "agent" ? "agent" : null }
 	}
@@ -190,6 +206,8 @@ export const ProjectPickers = <M>(
 		readonly status: ProjectStatus
 		readonly priority: Priority
 		readonly lead: string | null
+		/** who is in it beside its lead: their emails, a space between each */
+		readonly members?: string | null
 		readonly start: Day | null
 		readonly target: Day | null
 		readonly people: ReadonlyArray<Person>
@@ -258,6 +276,14 @@ export const ProjectPickers = <M>(
 			field: leadField(options.people),
 			value: options.lead ?? "",
 			empty: "Lead",
+			unset: { _tag: "Person" } as const,
+		},
+		{
+			key: "members" as const,
+			field: membersField(options.people),
+			value: options.members ?? "",
+			values: membersOf(options.members),
+			empty: "Members",
 			unset: { _tag: "Person" } as const,
 		},
 	]

@@ -2776,4 +2776,8 @@ ALTER TABLE issue_templates ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;
 	`
 ALTER TABLE notices ADD COLUMN snoozed_until INTEGER;
 `,
+	// the people in a project beside its lead: their emails, a space between each (Projects.ts)
+	`
+ALTER TABLE projects ADD COLUMN members TEXT;
+`,
 ]

@@ -81,6 +81,7 @@ export const chosenOf = (search: ListSearch): Chosen =>
 			.slice(0, 1),
 		labels: valuesOf(search.labels).slice(0, LABELS_A_FILTER),
 		creator: oneOf(search.creator),
+		member: oneOf(search.member),
 		due: valuesOf(search.due)
 			.filter((value) => DUE_PRESETS.some((each) => each === value))
 			.slice(0, 1),
