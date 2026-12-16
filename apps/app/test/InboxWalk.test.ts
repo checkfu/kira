@@ -70,24 +70,24 @@ describe("j and k with a notice open", () => {
 		const { board, layer } = seeded()
 		const id = (subject: string) =>
 			String(board.notices.inbox(BEA).entries.find((entry) => entry.subject === subject)?.id)
-		// the open one is the last, "Launch checklist": j from the page, outside the list, wraps to "Sign-in page"
+		// the open one is the first, "Sign-in page": j from the page, outside the list, opens the next
 		const down = await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheInbox(id("c2")), {})
+			const page = yield* HtmlPlay.make(TheInbox(id("c1")), {})
 			yield* page.press("j")
 			return at(yield* Effect.service(Router.Router))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
-		const read = board.notices.inbox(BEA).entries.find((e) => e.subject === "c1")?.state
-		// "Sign-in page" open, the first row: k on it opens "Launch checklist", round the list's end
+		const read = board.notices.inbox(BEA).entries.find((e) => e.subject === "c2")?.state
+		// "Launch checklist" open, the last row: k on its row opens "Sign-in page", the one before
 		const up = await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheInbox(id("c1")), {})
-			yield* page.focus(HtmlLocator.role("link", { name: /Sign-in page/u }))
-			yield* page.keydown(HtmlLocator.role("link", { name: /Sign-in page/u }), "k")
+			const page = yield* HtmlPlay.make(TheInbox(id("c2")), {})
+			yield* page.focus(HtmlLocator.role("link", { name: /Launch checklist/u }))
+			yield* page.keydown(HtmlLocator.role("link", { name: /Launch checklist/u }), "k")
 			return at(yield* Effect.service(Router.Router))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		const seen = { down, read, up }
-		assert.match(seen.down, new RegExp(`/inbox/notice/${id("c1")}#message-m1$`, "u"))
+		assert.match(seen.down, new RegExp(`/inbox/notice/${id("c2")}#message-m2$`, "u"))
 		assert.strictEqual(seen.read, "read")
-		assert.match(seen.up, new RegExp(`/inbox/notice/${id("c2")}#message-m2$`, "u"))
+		assert.match(seen.up, new RegExp(`/inbox/notice/${id("c1")}#message-m1$`, "u"))
 	})
 
 	it("with none open, only move the cursor", async () => {

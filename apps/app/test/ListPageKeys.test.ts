@@ -243,13 +243,13 @@ describe("the inbox's keys, with focus outside the list", () => {
 			const page = yield* HtmlPlay.make(InboxWithSidebar, {})
 			yield* page.expect(noticeOf("General fixes")).toExist()
 			yield* page.focus(HtmlLocator.role("link", { name: "Inbox" }))
-			// oldest first: the first j lands on "General fixes", the next on "Launch checklist"
-			yield* page.press("j")
-			yield* page.expect(noticeOf("Launch checklist")).toBeFocused()
+			// oldest first: the first j comes into the list at "General fixes", the next moves on
 			yield* page.press("j")
 			yield* page.expect(noticeOf("General fixes")).toBeFocused()
-			yield* page.press("k")
+			yield* page.press("j")
 			yield* page.expect(noticeOf("Launch checklist")).toBeFocused()
+			yield* page.press("k")
+			yield* page.expect(noticeOf("General fixes")).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
