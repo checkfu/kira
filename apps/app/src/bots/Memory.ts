@@ -123,7 +123,12 @@ const didWords = (change: NoteChange): string =>
 /** One bot's notes, for its person. */
 export const Memory = Html.component({
 	name: "BotMemory",
-	props: Schema.Struct({ bot: Schema.String, name: Schema.String }),
+	props: Schema.Struct({
+		bot: Schema.String,
+		name: Schema.String,
+		/** the bot is shared: a teammate's conversation may propose a note, said where it waits */
+		shared: Schema.optional(Schema.Boolean),
+	}),
 	model: Schema.Struct({
 		/** the note open: its path, or "" while a new one is being made, or none */
 		open: Schema.NullOr(Schema.String),
@@ -220,6 +225,13 @@ export const Memory = Html.component({
 		return h.div.children(
 			h.p.attrs(sx(part.hint, styles.said)).children(MEMORY_NOTE_WORDS(h.props.name)),
 			listed?.unmoved === true && InlineNotice(h, { tone: "info", text: UNMOVED_WORDS }),
+			h.props.shared === true &&
+				proposals.length === 0 &&
+				h.p
+					.attrs(sx(part.hint, styles.said))
+					.children(
+						`When a teammate's conversation suggests a note, it waits here for you to add or dismiss: ${h.props.name} keeps none until you add it.`,
+					),
 			// notes this bot proposes from a teammate's conversation: each whole, and whose it came from; it
 			// keeps none until it is added here
 			proposals.length > 0 &&
