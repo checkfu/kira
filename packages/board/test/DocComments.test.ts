@@ -120,7 +120,7 @@ describe("comments on a doc", () => {
 		assert.strictEqual(made.messages.thread("doc", "d").length, 1)
 	})
 
-	it("a thread is resolved and reopened by anyone, on its first message in a doc and nowhere else", () => {
+	it("a thread is resolved and reopened by anyone, on its first message in a doc or an issue and nowhere else", () => {
 		const made = board()
 		made.messages.post(
 			{ id: "m1", homeType: "doc", home: "d", body: "Why?", spot: SPOT },
@@ -159,16 +159,31 @@ describe("comments on a doc", () => {
 			tagOf(() => made.messages.edit("m1", "resolved", true, false, ada(3300), key())),
 			"Changed",
 		)
-		// not a reply, and not an issue's thread
+		// not a reply
 		assert.strictEqual(
 			tagOf(() => made.messages.edit("m2", "resolved", false, true, ada(3400), key())),
 			"BadInput",
 		)
+		// an issue's thread is settled by anyone, as a doc's is, and is open again
 		assert.strictEqual(
-			tagOf(() => made.messages.edit("tm", "resolved", false, true, ada(3500), key())),
+			made.messages.edit("tm", "resolved", false, true, ben(3500), key()).resolved,
+			true,
+		)
+		assert.strictEqual(
+			made.messages.edit("tm", "resolved", true, false, ada(3505), key()).resolved,
+			false,
+		)
+		// a channel's message is a conversation, which is never settled
+		made.channels.create({ id: "c", title: "general" }, ada(3505), key())
+		made.messages.post(
+			{ id: "cm", homeType: "channel", home: "c", body: "Hello" },
+			ada(3506),
+			key(),
+		)
+		assert.strictEqual(
+			tagOf(() => made.messages.edit("cm", "resolved", false, true, ada(3507), key())),
 			"BadInput",
 		)
-		assert.strictEqual(made.messages.get("tm")?.resolved, false)
 		// settling and reopening are not edits: the words are as posted
 		assert.isNull(made.messages.get("m1")?.editedAt)
 		made.messages.edit("tm", "archived", false, true, ada(3510), key())

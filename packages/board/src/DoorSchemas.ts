@@ -233,7 +233,9 @@ export const ThreadMessage = Schema.Struct({
 		}),
 	),
 	resolved: Schema.optional(
-		Schema.Boolean.annotate({ description: "In a doc: this comment's thread is settled" }),
+		Schema.Boolean.annotate({
+			description: "In a doc or an issue: this comment's thread is settled",
+		}),
 	),
 })
 export type ThreadMessage = typeof ThreadMessage.Type

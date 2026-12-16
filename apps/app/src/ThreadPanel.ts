@@ -13,7 +13,7 @@ import {
 	takenIn,
 } from "./thread/EditNaming.ts"
 
-import { HomeType, PageFrom, Spot } from "@kira/board/Messages"
+import { HomeType, PageFrom, SETTLED_IN, Spot } from "@kira/board/Messages"
 import { ThreadMessage } from "./thread/Messages.ts"
 import type { Message } from "./thread/Messages.ts"
 import type { PageWay } from "@kira/board/Messages"
@@ -1138,6 +1138,7 @@ const ThreadPanelShown = Html.component({
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
 		const inDoc = h.props.homeType === "doc"
+		const settles = SETTLED_IN.includes(h.props.homeType)
 		const firsts = messages.filter((m) => m.parent === null)
 		const settled = firsts.filter((m) => m.resolved && !m.archived).length
 		// a settled thread is out of the way until asked for
@@ -1361,7 +1362,7 @@ const ThreadPanelShown = Html.component({
 							shown,
 							false,
 							!h.props.archived,
-							inDoc && !h.props.archived && !first.archived ? first.resolved : undefined,
+							settles && !h.props.archived && !first.archived ? first.resolved : undefined,
 						),
 						...messages
 							.filter((m) => m.parent === first.id)
