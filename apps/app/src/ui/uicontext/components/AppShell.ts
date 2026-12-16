@@ -82,7 +82,6 @@ export const insetFree = stylex.createTheme(safeArea, {
 
 /** The regions F6 moves between, in order. */
 export const REGIONS = ["rail", "sidebar", "tabs", "main", "panel", "status"] as const
-export type ShellRegion = (typeof REGIONS)[number]
 
 export const AppShellProps = /* @__PURE__ */ Schema.Struct({
 	/** the sidebar's accessible name: "Workspace" */
@@ -1941,30 +1940,3 @@ export const StatusBar = <
 			options.end !== undefined &&
 				h.div.attrs(sx(statusStyles.side, statusStyles.end)).children(options.end),
 		)
-
-/** One fact in the status bar, with an optional colored dot: "● Production", "Synced 2 min ago". */
-export const StatusItem = <M>(
-	h: Html.H<M>,
-	options: {
-		readonly label: string
-		readonly tone?: "good" | "busy" | "bad" | "idle"
-		readonly title?: string
-	},
-) =>
-	h.span.attrs({ title: options.title, ...sx(statusStyles.item) }).children(
-		options.tone !== undefined &&
-			h.span.attrs({
-				"aria-hidden": "true",
-				...sx(statusStyles.dot, statusStyles[options.tone]),
-			}),
-		options.label,
-	)
-
-/** A quick action in the status bar: a small text button. */
-export const StatusAction = <M>(
-	h: Html.H<M>,
-	options: { readonly label: string; readonly title?: string },
-) =>
-	h.button
-		.attrs({ type: "button", title: options.title, ...sx(statusStyles.item, statusStyles.action) })
-		.children(options.label)

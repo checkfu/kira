@@ -8,9 +8,6 @@ import type { Gradient, Paint } from "./Scene.ts"
 export type PaintKind = "solid" | "linear" | "radial" | "angular"
 export type GradientKind = Exclude<PaintKind, "solid">
 
-export const paintKind = (paint: Paint): PaintKind =>
-	paint.gradient === undefined ? "solid" : (paint.gradient.kind ?? "linear")
-
 /** The color with no alpha: a gradient's default end fades the color out. */
 const clear = (hex: string) => {
 	const c = parseHex(hex)
@@ -30,19 +27,6 @@ export const toGradient = (paint: Paint, kind: GradientKind = "linear"): Paint =
 	return { ...withoutToken(paint), gradient: kind === "linear" ? rest : { ...rest, kind } }
 }
 
-/** The paint as a linear gradient: top to bottom, from its color to clear. A gradient stays as it is. */
-export const toLinear = (paint: Paint): Paint =>
-	paint.gradient !== undefined ? paint : toGradient(paint)
-
-/** The paint as one color: a gradient keeps its first stop. */
-export const toSolid = (paint: Paint): Paint => {
-	if (paint.gradient === undefined) {
-		return paint
-	}
-	const { gradient: _gradient, ...rest } = paint
-	return rest
-}
-
 const withoutToken = (paint: Paint): Paint => {
 	const { token: _token, ...rest } = paint
 	return rest
@@ -59,67 +43,6 @@ const withGradient = (paint: Paint, gradient: Gradient): Paint => {
 		gradient: { ...gradient, stops },
 	}
 }
-
-/** The angle, kept within 0 to 359. */
-export const withAngle = (paint: Paint, angle: number): Paint =>
-	paint.gradient === undefined
-		? paint
-		: withGradient(paint, { ...paint.gradient, angle: ((Math.round(angle) % 360) + 360) % 360 })
-
-/** One stop's color; on a solid paint, its color. */
-export const withStopColor = (paint: Paint, index: number, color: string): Paint =>
-	paint.gradient === undefined
-		? { ...withoutToken(paint), color }
-		: withGradient(paint, {
-				...paint.gradient,
-				stops: paint.gradient.stops.map((s, i) => (i === index ? { ...s, color } : s)),
-			})
-
-/** One stop moved along the line, from 0 to 1. */
-export const withStopAt = (paint: Paint, index: number, at: number): Paint => {
-	if (paint.gradient === undefined) {
-		return paint
-	}
-	// the stops keep their order here, so a stop being dragged keeps its index
-	const gradient = {
-		...paint.gradient,
-		stops: paint.gradient.stops.map((s, i) =>
-			i === index ? { ...s, at: Math.min(1, Math.max(0, at)) } : s,
-		),
-	}
-	return { ...paint, color: sortedStops(gradient)[0]?.color ?? paint.color, gradient }
-}
-
-/** A stop added in the widest gap, colored as the gradient is there. */
-export const addStop = (paint: Paint): Paint => {
-	if (paint.gradient === undefined) {
-		return paint
-	}
-	const stops = sortedStops(paint.gradient)
-	let gap = 0,
-		widest = -1
-	for (let i = 1; i < stops.length; i++) {
-		if (stops[i]!.at - stops[i - 1]!.at > widest) {
-			widest = stops[i]!.at - stops[i - 1]!.at
-			gap = i - 1
-		}
-	}
-	const a = stops[gap]!,
-		b = stops[gap + 1] ?? a
-	return withGradient(paint, {
-		...paint.gradient,
-		stops: [...stops, { color: a.color, at: (a.at + b.at) / 2 }],
-	})
-}
-
-/** A stop taken out; a gradient keeps at least two. */
-export const removeStop = (paint: Paint, index: number): Paint =>
-	paint.gradient === undefined || paint.gradient.stops.length <= 2
-		? paint
-		: withGradient(paint, {
-				...paint.gradient,
-				stops: paint.gradient.stops.filter((_, i) => i !== index),
-			})
 
 /** The paint as a CSS image, its opacity folded in: a flat color is a one-color gradient, so paints stack. */
 export const paintImage = (

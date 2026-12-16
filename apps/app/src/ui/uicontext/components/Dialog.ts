@@ -481,42 +481,6 @@ export const Dialog = <M, C extends View.Input<M, unknown>, F extends View.Input
 		: DialogRoot(h, { ...(key === undefined ? {} : { key }), props, onEmit, view })
 }
 
-/** The dialog as it looks open, drawn in place and inert: for docs and still pictures. */
-export const DialogPreview = <
-	M,
-	C extends View.Input<M, unknown>,
-	F extends View.Input<M, unknown> = [],
->(
-	h: Html.H<M>,
-	options: Pick<
-		DialogOptions<M, C, F>,
-		"title" | "description" | "children" | "footer" | "size" | "style"
-	>,
-) =>
-	h.div
-		.attrs({ inert: "", ...sx(styles.preview, styles[options.size ?? "md"], options.style) })
-		.children(
-			h.header
-				.attrs(sx(styles.header))
-				.children(
-					h.h2.attrs(sx(styles.title)).children(options.title),
-					options.description !== undefined &&
-						h.p.attrs(sx(styles.description)).children(options.description),
-				),
-			options.children,
-			options.footer !== undefined &&
-				h.footer
-					.attrs(
-						sx(
-							styles.footer,
-							Array.isArray(options.children) &&
-								options.children.length === 0 &&
-								styles.footerAlone,
-						),
-					)
-					.children(options.footer),
-		)
-
 /** The dialog's content, padded to line up with its title and footer. */
 export const DialogBody = <M, C extends View.Input<M, unknown>>(h: Html.H<M>, children: C) =>
 	h.div.attrs(sx(styles.body)).children(children)

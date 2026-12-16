@@ -12,12 +12,6 @@ const keyed: ReadonlySet<string> = new Set([
 	"focus-out",
 ])
 
-/**
- * Whether a combobox opened or closed from the keyboard (typing, arrows, Escape, Tab away), so its
- * popup should skip the animation: set `data-instant` on it when this is true.
- */
-export const keyedChange = (reason: string): boolean => keyed.has(reason)
-
 // a band of light crossing a box, moved by transform so the box isn't repainted every frame
 const sweep = stylex.keyframes({
 	from: { transform: "translateX(-100%)" },

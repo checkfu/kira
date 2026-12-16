@@ -1058,21 +1058,3 @@ export const centeredOn = (
 		...(s.to !== undefined && { to: end(s.to)! }),
 	}))
 }
-
-/** Layers put to the right of everything on a page, their tops level with its top: where a paste with no place goes when the view isn't known. */
-export const besidePage = (
-	shapes: ReadonlyArray<Shape>,
-	page: ReadonlyArray<Shape>,
-): ReadonlyArray<Shape> => {
-	const top = page.filter((s) => (s.parent ?? null) === null)
-	const ids = new Set(shapes.map((s) => s.id))
-	const own = shapes.filter((s) => !ids.has(s.parent ?? ""))
-	if (own.length === 0) {
-		return shapes
-	}
-	const w = Math.max(...own.map((s) => s.x + s.w)) - Math.min(...own.map((s) => s.x))
-	const h = Math.max(...own.map((s) => s.y + s.h)) - Math.min(...own.map((s) => s.y))
-	const x = top.length === 0 ? 0 : Math.max(...top.map((s) => s.x + s.w)) + 120
-	const y = top.length === 0 ? 0 : Math.min(...top.map((s) => s.y))
-	return centeredOn(shapes, { x: x + w / 2, y: y + h / 2 })
-}

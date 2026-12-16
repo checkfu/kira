@@ -173,13 +173,6 @@ export const hitsOutlines = (
 		: total !== 0
 }
 
-/**
- * Whether a point, in the shape's own units, lands on the path: within `reach` of its line, or
- * inside it when it's closed and filled.
- */
-export const hitsPath = (path: VectorPath, p: Point, reach: number, filled: boolean): boolean =>
-	hitsOutlines([path], p, reach, filled)
-
 /** The node a press lands on, by index, within `reach`; -1 for none. */
 export const nodeAt = (nodes: ReadonlyArray<PathNode>, p: Point, reach: number) =>
 	nodes.findIndex((n) => Math.hypot(n.x - p.x, n.y - p.y) <= reach)

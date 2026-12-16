@@ -122,25 +122,6 @@ const styles = stylex.create({
 	},
 })
 
-/** The upload mark: a tray with an arrow rising out of it. */
-export const UploadGlyph = <M>(h: Html.H<M>, size = 20) =>
-	h.svg
-		.attrs({
-			width: String(size),
-			height: String(size),
-			viewBox: "0 0 24 24",
-			fill: "none",
-			stroke: "currentColor",
-			"stroke-width": "1.7",
-			"stroke-linecap": "round",
-			"stroke-linejoin": "round",
-			"aria-hidden": "true",
-		})
-		.children(
-			h.path.attr("d", "M12 15V4m-4.5 4.5L12 4l4.5 4.5"),
-			h.path.attr("d", "M4 14v3.5A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V14"),
-		)
-
 /** A small ×. */
 export const CloseGlyph = <M>(h: Html.H<M>, size = 12) =>
 	h.svg
@@ -214,70 +195,3 @@ export const ProgressTrack = <M>(
 		.children(
 			h.span.attrs(sx(styles.fill, styles.scale(Math.min(1, Math.max(0, fraction))), options.fill)),
 		)
-
-/** Files the rules turned away, each with its reason; the first three, then "Show 12 more". */
-export const RefusalList = <M>(
-	h: Html.H<M>,
-	options: {
-		readonly refused: ReadonlyArray<UploadRefusal>
-		readonly showAll: boolean
-		readonly onShowAll: M
-		readonly onDismiss: M
-		readonly style?: Style
-	},
-) => {
-	const shown = options.showAll ? options.refused : options.refused.slice(0, 3)
-	const hidden = options.refused.length - shown.length
-	return h.div.attrs({ role: "alert", ...sx(styles.refusals, options.style) }).children(
-		h.div.attrs(sx(styles.refusalHead)).children(
-			h.svg
-				.attrs({
-					width: "14",
-					height: "14",
-					viewBox: "0 0 16 16",
-					"aria-hidden": "true",
-					...sx(styles.mark),
-				})
-				.children(
-					h.circle.attrs({
-						cx: "8",
-						cy: "8",
-						r: "6.5",
-						fill: "none",
-						stroke: "currentColor",
-						"stroke-width": "1.5",
-						...sx(iconStroke.w150),
-					}),
-					h.path.attrs({
-						d: "M8 4.5v4.25",
-						stroke: "currentColor",
-						"stroke-width": "1.5",
-						"stroke-linecap": "round",
-						...sx(iconStroke.w150),
-					}),
-					h.circle.attrs({ cx: "8", cy: "11.25", r: "0.9", fill: "currentColor" }),
-				),
-			h.ul
-				.attrs(sx(styles.refusalList))
-				.children(
-					shown.map((r, i) =>
-						h.li.key(`${i}-${r.name}`).attrs(sx(styles.refusal)).children(r.message),
-					),
-				),
-			h.button
-				.attrs({
-					type: "button",
-					"aria-label": t(h, "parts.dismiss"),
-					title: t(h, "parts.dismiss"),
-					...sx(styles.dismiss),
-				})
-				.on("click", options.onDismiss)
-				.children(CloseGlyph(h)),
-		),
-		hidden > 0 &&
-			h.button
-				.attrs({ type: "button", ...sx(styles.more) })
-				.on("click", options.onShowAll)
-				.children(t(h, "parts.showHiddenMore", { hidden })),
-	)
-}

@@ -321,9 +321,6 @@ export const FREQUENT_EMOJI: ReadonlyArray<string> = [
 const byEmoji = new Map(EMOJI.map((e) => [e.emoji, e]))
 const byName = new Map(EMOJI.map((e) => [e.name, e]))
 
-/** The name an emoji goes by, for labels: "tada" for 🎉. */
-export const emojiName = (emoji: string) => byEmoji.get(emoji)?.name.replaceAll("_", " ") ?? emoji
-
 /** The emoji a ":name:" stands for, or undefined. */
 export const emojiOf = (name: string) => byName.get(name.toLowerCase())?.emoji
 

@@ -433,7 +433,6 @@ const FocusById = Command.make("DatePicker/FocusById", { args: { id: Schema.Stri
 		document.getElementById(id)?.focus()
 	}),
 )
-export const focusById = (id: string) => FocusById.make({ id }).pipe(Command.asNoop)
 
 /**
  * Gives focus back to a picker's own control, the one with `data-field-control` set to `field`:
