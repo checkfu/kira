@@ -42,7 +42,7 @@ export const personOffered = (actor: Actor): NameOffered => {
 			id: actor.id,
 			group: "Everyone",
 			label: actor.name,
-			detail: actor.id === "here" ? "Tells those talking here today" : "Tells every member",
+			detail: actor.id === "here" ? "Talking here today" : "Every member",
 			figure: { _tag: "Face", agent: false },
 			text: `@${actor.name}`,
 		}
