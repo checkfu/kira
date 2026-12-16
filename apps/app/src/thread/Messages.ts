@@ -11,6 +11,8 @@ export type Message = Stored & {
 	readonly files?: ReadonlyArray<StoredFile>
 	/** It is pinned to its channel now. */
 	readonly pinned?: boolean
+	/** Who pinned it: an address or a bot's id. */
+	readonly pinnedBy?: string | undefined
 	/** In a channel, whose replies are read apart: what its thread holds, or null for none. */
 	readonly replies?: Replies | null
 	/** The Code sessions asked for in it. */
