@@ -19,8 +19,8 @@ import * as Whole from "../src/Checkfu.ts"
 // The host's events, read on their own: what Kira keeps of one event as the host stores it, and the
 // one shape it leaves as. No client is built here: these are the decoders, as the feed uses them.
 
-const stored = (fields: Record<string, unknown>) =>
-	Schema.decodeUnknownSync(StoredEvent)({ id: "evt_1", seq: 1, type: "agent.message", ...fields })
+const stored = (fields: Partial<typeof StoredEvent.Encoded>) =>
+	Schema.decodeSync(StoredEvent)({ id: "evt_1", seq: 1, type: "agent.message", ...fields })
 
 describe("a tool call's input, said in a line", () => {
 	it("is its command (a list joined by spaces), else its path, pattern, query or address", () => {
