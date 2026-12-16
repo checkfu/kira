@@ -122,6 +122,3 @@ export function catchEarlyInput() {
 	document.addEventListener("beforeinput", type, true)
 	document.addEventListener("selectionchange", moved)
 }
-
-/** The inline script for a page's head. */
-export const earlyInputScript = `(${catchEarlyInput.toString()})()`

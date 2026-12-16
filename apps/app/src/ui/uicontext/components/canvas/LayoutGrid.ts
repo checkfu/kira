@@ -41,22 +41,6 @@ export const defaultGrid = (id: string, frame: { readonly w: number }): LayoutGr
 			? { id, pattern: "columns", count: 8, gutter: 16, margin: 24, size: 8 }
 			: { id, pattern: "columns", count: 4, gutter: 16, margin: 16, size: 8 }
 
-/** A grid with one field changed, kept sensible: at least one column, no negative space. */
-export const setGridField = (
-	grid: LayoutGrid,
-	field: "count" | "gutter" | "margin" | "size",
-	value: number,
-): LayoutGrid => {
-	const v = Number.isFinite(value) ? Math.round(value) : grid[field]
-	return {
-		...grid,
-		[field]:
-			field === "count" || field === "size"
-				? Math.max(1, Math.min(field === "count" ? 100 : 1000, v))
-				: Math.max(0, v),
-	}
-}
-
 /** The columns or rows of a grid in world units, unturned; none when they don't fit. */
 export const gridBands = (frame: Box, grid: LayoutGrid): ReadonlyArray<Box> => {
 	if (grid.pattern === "grid") {

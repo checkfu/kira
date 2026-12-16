@@ -347,13 +347,6 @@ export const pickTarget = (
 	return root.id
 }
 
-/** What a press at a world point selects, by the same rules as a click: `shapeAt`, then `pickTarget`. */
-export const pickAt = (
-	index: SceneIndex,
-	point: Point,
-	options: HitOptions & { readonly scope?: string | null; readonly deep?: boolean },
-) => pickTarget(index, shapeAt(index, point, options), options.scope ?? null, options.deep ?? false)
-
 /** The shapes a marquee in `scope` can select: the scope's children, or the page's (boards open up). */
 export const marqueeCandidates = (index: SceneIndex, scope: string | null): ReadonlyArray<Shape> =>
 	(index.children.get(scope) ?? []).filter((s) => !isHidden(index, s) && !isLocked(index, s))

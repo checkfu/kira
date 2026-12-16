@@ -110,53 +110,6 @@ export const lettersStay =
 			? message
 			: undefined
 
-// A surface that's leaving (its exit animation runs) no longer holds the keyboard.
-const leaving = (element: Element) => element.closest("[data-ending-style]") !== null
-
-const layer =
-	"dialog[open], [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [popover]"
-const modal = "dialog:modal, [aria-modal=true]"
-
-/**
- * Whether a keydown is free to run a page shortcut: nothing took it, it isn't typed into anything,
- * and no dialog or popover stands between it and the page. For a raw document listener.
- */
-export const takesPageKey = (event: KeyboardEvent): boolean => {
-	if (
-		event.defaultPrevented ||
-		event.isComposing ||
-		event.ctrlKey ||
-		event.metaKey ||
-		event.altKey
-	) {
-		return false
-	}
-	const target = isElement(event.target) ? event.target : null
-	if (isTypingTarget(target)) {
-		return false
-	}
-	if (
-		isQuietRegion(target) &&
-		typesCharacter(event.key, event.ctrlKey, event.metaKey, event.altKey)
-	) {
-		return false
-	}
-	const surface = target?.closest(layer)
-	// a toast is a dialog in the top layer, but it never takes typing
-	if (
-		surface !== undefined &&
-		surface !== null &&
-		!leaving(surface) &&
-		surface.closest("[data-toast-viewport]") === null
-	) {
-		return false
-	}
-	const document = target?.ownerDocument ?? globalThis.document
-	return ![...document.querySelectorAll(modal)].some(
-		(open) => !leaving(open) && open.checkVisibility(),
-	)
-}
-
 /**
  * What the update that opens a field by a key also runs, so the field has focus in that same turn:
  * a dialog's first field (C's New issue title, Search's field), a picker's search (S on an issue).

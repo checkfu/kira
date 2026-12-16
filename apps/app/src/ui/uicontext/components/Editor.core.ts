@@ -2,13 +2,11 @@ import { UiSchema } from "effect/ui"
 import { Schema } from "effect"
 import {
 	Block,
-	blockShortcut,
 	BlockType,
 	contentLength,
 	deleteRange,
 	fromMarkdown,
 	indentOf,
-	inColumnOf,
 	emptyTable,
 	insertImage,
 	isPerson,
@@ -16,19 +14,16 @@ import {
 	linkMentions,
 	makeBlock,
 	MentionRef,
-	mentionRef,
 	newBlockId,
 	normalize,
 	paragraph,
 	parseInline,
 	plainText,
-	pressEnter,
 	Range,
 	safeHref,
 	setType,
-	withChildren,
 } from "./Blocks.ts"
-import type { Edit, Inline, MakeId, Mark, Point } from "./Blocks.ts"
+import type { Inline, MakeId, Mark } from "./Blocks.ts"
 import { appSteps, ButtonStep } from "./domain/BlockButton.ts"
 import { EditorComment } from "./domain/Comment.ts"
 import { Property } from "./domain/Record.ts"
@@ -117,21 +112,6 @@ export const MentionOption = /* @__PURE__ */ Schema.Struct({
 export type MentionOption = typeof MentionOption.Type
 
 export { EditorComment }
-
-/** Every option `@` can pick for what was typed: the app's, and the dates the words name. */
-export const mentionChoicesOf = (
-	props: Pick<EditorProps, "mentionOptions" | "dates">,
-	query: string,
-): ReadonlyArray<MentionOption> => [
-	...(props.mentionOptions ?? []),
-	...(props.dates === undefined
-		? []
-		: dateMentions(
-				query,
-				new Date(props.dates.now),
-				props.dates.reminders === true ? { reminders: true } : {},
-			)),
-]
 
 /** A file on its way into the page: how much of it the app has sent, or why it stopped. */
 export const EditorUpload = /* @__PURE__ */ Schema.Struct({
@@ -734,25 +714,6 @@ export const linkPages = (
 	)
 }
 
-/**
- * A field's Markdown with `start`..`end` linked to `href`: the picked words, or `label` (a page's
- * name, the address) when none are picked. Brackets in the words are escaped. The caret lands after.
- */
-export const linkInField = (
-	text: string,
-	start: number,
-	end: number,
-	href: string,
-	label: string,
-): { readonly text: string; readonly start: number; readonly end: number } => {
-	const from = Math.max(0, Math.min(start, end, text.length))
-	const to = Math.min(text.length, Math.max(start, end))
-	const words = (to > from ? text.slice(from, to) : label).replaceAll(/[[\]]/gu, (c) => `\\${c}`)
-	const link = `[${words}](${href.replaceAll(")", "%29").replaceAll(" ", "%20")})`
-	const at = from + link.length
-	return { text: `${text.slice(0, from)}${link}${text.slice(to)}`, start: at, end: at }
-}
-
 const labelMatch = (query: string, label: string) => {
 	const q = query.trim()
 	if (q === "") {
@@ -1111,17 +1072,6 @@ export const fieldContent = (
 	return linkMentions(underlined(parseInline(text.replaceAll(/\r\n|[\r\n]/gu, " "))), refs)
 }
 
-/** A table cell's field, read back: marks, links and mentions as in a text block's, its line breaks kept. */
-export const cellContent = (text: string, refs: ReadonlyArray<MentionRef>): ReadonlyArray<Inline> =>
-	text === "" ? [] : linkMentions(underlined(parseInline(text)), refs)
-
-const withText = (
-	blocks: ReadonlyArray<Block>,
-	block: Block,
-	text: string,
-	refs: ReadonlyArray<MentionRef>,
-) => blocks.map((b) => (b.id === block.id ? { ...b, content: fieldContent(block, text, refs) } : b))
-
 /** Where a place in a field's text falls in its block's content. */
 export const fieldOffset = (
 	block: Block,
@@ -1129,174 +1079,3 @@ export const fieldOffset = (
 	at: number,
 	refs: ReadonlyArray<MentionRef>,
 ) => contentLength(fieldContent(block, text.slice(0, at), refs))
-
-/** Who and what "@" can name: the app's options, and everything the document already mentions. */
-export const mentionRefsOf = (
-	props: Pick<EditorProps, "mentionOptions">,
-	blocks: ReadonlyArray<Block>,
-): ReadonlyArray<MentionRef> => {
-	const refs = new Map<string, MentionRef>()
-	for (const block of blocks) {
-		for (const inline of block.content) {
-			if (inline.mention !== undefined) {
-				refs.set(`${inline.mention.kind}:${inline.mention.id}`, inline.mention)
-			}
-		}
-	}
-	for (const o of props.mentionOptions ?? []) {
-		refs.set(`${o.kind}:${o.id}`, mentionRef(o.kind, o.id, o.label, o.href, o.icon))
-	}
-	return [...refs.values()]
-}
-
-/** The `/` or `@` the caret is just after a word of: at the line's start or after a space. */
-export const fieldTrigger = (
-	block: Block,
-	text: string,
-	caret: number,
-	refs: ReadonlyArray<MentionRef>,
-	mentions: boolean,
-): Trigger | null => {
-	if (block.type === "code" || !isTextBlock(block)) {
-		return null
-	}
-	// `@` takes a few words ("next friday 3pm"), as the browser's editor does; `/` takes one
-	const before = text.slice(0, caret)
-	const match =
-		(mentions ? /(^|\s)(@)([^\s/@]*(?: [^\s/@]+){0,3} ?)$/u.exec(before) : null) ??
-		/(^|\s)([/@])([^\s/@]*)$/u.exec(before)
-	if (match === null || (match[2] === "@" && !mentions)) {
-		return null
-	}
-	const at = match.index + match[1]!.length
-	return {
-		kind: match[2] === "/" ? "slash" : "mention",
-		block: block.id,
-		from: fieldOffset(block, text, at, refs),
-		query: match[3]!,
-	}
-}
-
-/**
- * Typing in a block's field: its new content, and a line that now starts with a Markdown prefix
- * (`- `, `1. `, `# `, `[] `, `> `, ```` ``` ````, `---`) turns into that kind of block. `caret` is
- * set when the block changed shape, so the field reads it again.
- */
-export const typeInField = (
-	blocks: ReadonlyArray<Block>,
-	id: string,
-	text: string,
-	caret: number,
-	refs: ReadonlyArray<MentionRef>,
-	makeId: MakeId = newBlockId,
-): { readonly blocks: ReadonlyArray<Block>; readonly caret: Point | null } => {
-	const block = blocks.find((b) => b.id === id)
-	if (block === undefined || !isTextBlock(block)) {
-		return { blocks, caret: null }
-	}
-	const typed = withText(blocks, block, text, refs)
-	const shortcut = blockShortcut(
-		typed,
-		{ block: id, offset: fieldOffset(block, text, caret, refs) },
-		makeId,
-	)
-	return shortcut === null ? { blocks: typed, caret: null } : shortcut
-}
-
-/** Return in a field: the block splits at the caret, as Enter does in the browser. */
-export const splitField = (
-	blocks: ReadonlyArray<Block>,
-	id: string,
-	text: string,
-	caret: number,
-	refs: ReadonlyArray<MentionRef>,
-	makeId: MakeId = newBlockId,
-): Edit => {
-	const block = blocks.find((b) => b.id === id)
-	if (block === undefined) {
-		return { blocks, caret: { block: id, offset: 0 } }
-	}
-	const typed = withText(blocks, block, text, refs)
-	const at = { block: id, offset: fieldOffset(block, text, caret, refs) }
-	return pressEnter(typed, { anchor: at, focus: at }, makeId)
-}
-
-/** A new block of `type` under `after` (or at the end), as the `/` menu makes it. */
-export const insertBlockAfter = (
-	blocks: ReadonlyArray<Block>,
-	after: string | null,
-	type: BlockType,
-	makeId: MakeId = newBlockId,
-): Edit => {
-	const index = after === null ? blocks.length - 1 : blocks.findIndex((b) => b.id === after)
-	const above = blocks[index]
-	const line: Block = {
-		...paragraph(makeId()),
-		content: [{ text: "/" }],
-		...(above?.indent === undefined ? {} : { indent: above.indent }),
-	}
-	const placed = inColumnOf(above, line)
-	return applyBlockType(
-		[...blocks.slice(0, index + 1), placed, ...blocks.slice(index + 1)],
-		{ kind: "slash", block: placed.id, from: 0, query: "" },
-		type,
-		makeId,
-	)
-}
-
-/** The block menu's kinds a plain field can make: pictures and files only when the app picks them (`files`). */
-export const fieldMenuItems = (
-	props: EditorProps,
-	trigger: Trigger,
-	recent: ReadonlyArray<string> = [],
-	from: object = {},
-) => {
-	const items = menuItems(props, trigger, recent, from, props.files === true)
-	return props.files === true
-		? items
-		: items.filter((item) => item._tag !== "Type" || item.item.type !== "image")
-}
-
-/**
- * Where a block carried `dy` points down (up when negative) lands: before the block whose middle
- * its own middle is above, or at the end (null); undefined before its row is measured. `boxes`
- * holds each row's top and height. Blocks nested under it travel with it, so they aren't places to land.
- */
-export const dropBefore = (
-	blocks: ReadonlyArray<Block>,
-	boxes: Readonly<Record<string, { readonly y: number; readonly height: number }>>,
-	id: string,
-	dy: number,
-): string | null | undefined => {
-	const box = boxes[id]
-	if (box === undefined) {
-		return undefined
-	}
-	const carried = new Set(withChildren(blocks, [id]))
-	const middle = box.y + box.height / 2 + dy
-	const before = blocks.find((b) => {
-		if (carried.has(b.id)) {
-			return false
-		}
-		const other = boxes[b.id]
-		return other !== undefined && middle < other.y + other.height / 2
-	})
-	return before?.id ?? null
-}
-
-/** What a change to a field's text added: `now` less the start and end it shares with `was`. */
-export const pastedPart = (was: string, now: string) => {
-	let start = 0
-	while (start < was.length && start < now.length && was[start] === now[start]) {
-		start += 1
-	}
-	let end = 0
-	while (
-		end < was.length - start &&
-		end < now.length - start &&
-		was[was.length - 1 - end] === now[now.length - 1 - end]
-	) {
-		end += 1
-	}
-	return now.slice(start, now.length - end)
-}

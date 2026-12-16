@@ -137,8 +137,4 @@ export const iconPaths = {
 
 export type IconName = keyof typeof iconPaths
 
-/** Headphones: the badge on someone in a call. */
-export const inCallMark =
-	"M4 13v-1a8 8 0 0 1 16 0v1M4 13v3a2 2 0 0 0 2 2h1v-6H6a2 2 0 0 0-2 2Zm16 0v3a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2Z"
-
 export { agentMark, agentSpark } from "./agent.ts"

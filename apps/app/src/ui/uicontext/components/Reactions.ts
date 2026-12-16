@@ -131,13 +131,6 @@ export const AddReactionIcon = <M>(h: Html.H<M>) =>
 /** A button builder, for the functions below that leave what a press does to the caller. */
 export type ButtonBuilder<M> = Html.Element<M, never, Html.Events, HTMLButtonElement, "button">
 
-/** The style of the round "add a reaction" button, for a caller that draws its own trigger. */
-export const addReactionStyle = styles.add
-/** The style of the picker's popover surface. */
-export const reactionPopoverStyle = styles.popover
-/** The row the chips sit in, for a caller that lays out its own. */
-export const reactionBarStyle = styles.bar
-
 /**
  * The chips on their own. `chip` gets each chip's button and what pressing it asks (the emoji, and
  * whether to add the reader's reaction or take it back), and binds the press.
