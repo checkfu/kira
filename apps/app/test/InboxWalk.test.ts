@@ -37,26 +37,26 @@ const TheInbox = (open: string | null) =>
 						view: () =>
 							ToastProvider(h, {
 								props: {},
-								view: () => InboxNotices(h, { key: "inbox", props: { shows: "all", open } }),
+								view: () => InboxNotices(h, { key: "inbox", props: { open } }),
 							}),
 					}),
 			}),
 	})
 
-/** Ada names Bea in two channels: newest first, "launch" then "general". */
+/** Ada names Bea on two issues: oldest first, "Sign-in page" then "Launch checklist". */
 const seeded = () =>
 	world((board) => {
 		board.people.invite(ADA, person(BEA, 2))
 		board.people.join(ADA, "Ada", person(ADA, 2))
-		board.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
-		board.channels.create({ id: "c2", title: "launch" }, person(BEA, 2), "c2")
+		board.issues.file({ id: "c1", title: "Sign-in page" }, person(BEA, 2), "c1")
+		board.issues.file({ id: "c2", title: "Launch checklist" }, person(BEA, 2), "c2")
 		board.messages.post(
-			{ id: "m1", homeType: "channel", home: "c1", body: `@${BEA} one` },
+			{ id: "m1", homeType: "issue", home: "c1", body: `@${BEA} one` },
 			person(ADA, 3),
 			"m1",
 		)
 		board.messages.post(
-			{ id: "m2", homeType: "channel", home: "c2", body: `@${BEA} two` },
+			{ id: "m2", homeType: "issue", home: "c2", body: `@${BEA} two` },
 			person(ADA, 4),
 			"m2",
 		)
@@ -68,26 +68,26 @@ const at = (router: Router.Router) => `${router.location().url}${router.location
 describe("j and k with a notice open", () => {
 	it("open the next and the one before in its place, at its message, and read it", async () => {
 		const { board, layer } = seeded()
-		const id = (channel: string) =>
-			String(board.notices.inbox(BEA).entries.find((entry) => entry.subject === channel)?.id)
-		// the open one is the newest, "launch": j from the page, outside the list, opens "general"
+		const id = (subject: string) =>
+			String(board.notices.inbox(BEA).entries.find((entry) => entry.subject === subject)?.id)
+		// the open one is the last, "Launch checklist": j from the page, outside the list, wraps to "Sign-in page"
 		const down = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox(id("c2")), {})
 			yield* page.press("j")
 			return at(yield* Effect.service(Router.Router))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		const read = board.notices.inbox(BEA).entries.find((e) => e.subject === "c1")?.state
-		// "general" open: k on its row opens "launch", the one before
+		// "Sign-in page" open, the first row: k on it opens "Launch checklist", round the list's end
 		const up = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox(id("c1")), {})
-			yield* page.focus(HtmlLocator.role("link", { name: /general/u }))
-			yield* page.keydown(HtmlLocator.role("link", { name: /general/u }), "k")
+			yield* page.focus(HtmlLocator.role("link", { name: /Sign-in page/u }))
+			yield* page.keydown(HtmlLocator.role("link", { name: /Sign-in page/u }), "k")
 			return at(yield* Effect.service(Router.Router))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		const seen = { down, read, up }
-		assert.match(seen.down, new RegExp(`/inbox/all/${id("c1")}#message-m1$`, "u"))
+		assert.match(seen.down, new RegExp(`/inbox/notice/${id("c1")}#message-m1$`, "u"))
 		assert.strictEqual(seen.read, "read")
-		assert.match(seen.up, new RegExp(`/inbox/all/${id("c2")}#message-m2$`, "u"))
+		assert.match(seen.up, new RegExp(`/inbox/notice/${id("c2")}#message-m2$`, "u"))
 	})
 
 	it("with none open, only move the cursor", async () => {
@@ -97,10 +97,11 @@ describe("j and k with a notice open", () => {
 			const router = yield* Effect.service(Router.Router)
 			yield* TestHost.settle
 			const before = router.location().url
+			// oldest first: the first j lands on "Sign-in page", the next moves to "Launch checklist"
 			yield* page.press("j")
-			yield* page.keydown(HtmlLocator.role("link", { name: /launch/u }), "j")
+			yield* page.keydown(HtmlLocator.role("link", { name: /Sign-in page/u }), "j")
 			yield* page
-				.expect(HtmlLocator.role("link", { name: /general/u }))
+				.expect(HtmlLocator.role("link", { name: /Launch checklist/u }))
 				.toHaveAttribute("tabindex", "0")
 			return { before, after: router.location().url }
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
@@ -121,20 +122,20 @@ describe("done with the open notice", () => {
 	// asked for by the owner: done is how an inbox is worked through, one after the other
 	it("opens the next one that needs something in its place, and reads it; Undo opens the first again", async () => {
 		const { board, layer } = seeded()
-		const id = (channel: string) =>
-			String(board.notices.inbox(BEA).entries.find((entry) => entry.subject === channel)?.id)
+		const id = (subject: string) =>
+			String(board.notices.inbox(BEA).entries.find((entry) => entry.subject === subject)?.id)
 		const [launch, general] = [id("c2"), id("c1")]
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox(launch), {})
 			const url = Effect.map(Effect.service(Router.Router), at)
-			yield* page.click(HtmlLocator.role("button", { name: "Done: launch" }))
-			assert.include(yield* url, `/inbox/all/${general}`)
+			yield* page.click(HtmlLocator.role("button", { name: "Done: Launch checklist" }))
+			assert.include(yield* url, `/inbox/notice/${general}`)
 			assert.strictEqual(
 				board.notices.inbox(BEA).entries.find((entry) => entry.subject === "c1")?.state,
 				"read",
 			)
 			yield* page.keydown(HtmlLocator.role("list", { name: "Inbox" }), "z")
-			assert.include(yield* url, `/inbox/all/${launch}`)
+			assert.include(yield* url, `/inbox/notice/${launch}`)
 			assert.isTrue(board.notices.inbox(BEA).entries.some((entry) => entry.subject === "c2"))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
@@ -142,17 +143,17 @@ describe("done with the open notice", () => {
 	// KIR-666: on the open notice's own page, outside the list, e is done and z takes it back, as in the list
 	it("takes e from the page too, opening the next, and z brings it back", async () => {
 		const { board, layer } = seeded()
-		const id = (channel: string) =>
-			String(board.notices.inbox(BEA).entries.find((entry) => entry.subject === channel)?.id)
+		const id = (subject: string) =>
+			String(board.notices.inbox(BEA).entries.find((entry) => entry.subject === subject)?.id)
 		const [launch, general] = [id("c2"), id("c1")]
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox(launch), {})
 			const url = Effect.map(Effect.service(Router.Router), at)
 			yield* page.press("e")
-			assert.include(yield* url, `/inbox/all/${general}`)
+			assert.include(yield* url, `/inbox/notice/${general}`)
 			assert.isFalse(board.notices.inbox(BEA).entries.some((entry) => entry.subject === "c2"))
 			yield* page.press("z")
-			assert.include(yield* url, `/inbox/all/${launch}`)
+			assert.include(yield* url, `/inbox/notice/${launch}`)
 			assert.isTrue(board.notices.inbox(BEA).entries.some((entry) => entry.subject === "c2"))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
@@ -175,7 +176,7 @@ describe("done with the open notice", () => {
 		}
 		const url = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox(String(open?.id)), {})
-			yield* page.click(HtmlLocator.role("button", { name: "Done: launch" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Done: Launch checklist" }))
 			return at(yield* Effect.service(Router.Router))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		assert.strictEqual(url, "/inbox")

@@ -12,8 +12,9 @@ import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// SEEN on the stage: someone moved first's issue to In Review, and the row said only "Sam Second
-// changed its status". The row says where it went: "Sam Second moved it to In Review".
+// SEEN on the stage: someone moved first's issue to In Review, and the row said where it went in
+// the status's own name. The one list holds only what needs the person now: a status change on
+// its own is no row, and its words are nowhere in the inbox.
 
 const ADA = "ada@example.com"
 
@@ -33,15 +34,15 @@ const TheInbox = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => InboxNotices(h, { key: "inbox", props: { shows: "all", open: null } }),
+							view: () => InboxNotices(h, { key: "inbox", props: { open: null } }),
 						}),
 				}),
 		}),
 })
 
 describe("a status change in the inbox", () => {
-	it("says where the issue went, in the status's own name", async () => {
-		const { layer } = world((board) => {
+	it("is no row, and its status's name is nowhere on the list", async () => {
+		const { board, layer } = world((board) => {
 			board.people.invite(ADA, person(BEA, 2))
 			board.people.join(ADA, "Ada", person(ADA, 2))
 			board.issues.file(
@@ -53,13 +54,14 @@ describe("a status change in the inbox", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, {})
-			yield* page.expect(Locator.text("Ada moved it to In Review", { exact: false })).toExist()
+			assert.deepStrictEqual(board.notices.inbox(BEA).entries, [])
+			yield* page.expect(Locator.text("Ada moved it to In Review", { exact: false })).toBeAbsent()
 			yield* page.expect(Locator.text("in_review", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("says where a project went, in its own status's name", async () => {
-		const { layer } = world((board) => {
+	it("is no row for a project either, in its own status's name no more", async () => {
+		const { board, layer } = world((board) => {
 			board.people.invite(ADA, person(BEA, 2))
 			board.people.join(ADA, "Ada", person(ADA, 2))
 			board.projects.create({ id: "p", title: "Launch" }, person(BEA, 3), "p")
@@ -67,7 +69,8 @@ describe("a status change in the inbox", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, {})
-			yield* page.expect(Locator.text("Ada moved it to In Progress", { exact: false })).toExist()
+			assert.deepStrictEqual(board.notices.inbox(BEA).entries, [])
+			yield* page.expect(Locator.text("Ada moved it to In Progress", { exact: false })).toBeAbsent()
 			yield* page.expect(Locator.text("started", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})

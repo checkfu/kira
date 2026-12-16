@@ -127,7 +127,7 @@ describe("an issue's header, at any width", () => {
 				}
 				// filing it followed it: More says so, and turns it off
 				yield* page
-					.expect(HtmlLocator.role("menuitemcheckbox", { name: "Follow" }))
+					.expect(HtmlLocator.role("menuitemcheckbox", { name: "Add to Following" }))
 					.toHaveAttribute("aria-checked", "true")
 				// what More does is what the button did
 				yield* page.click(HtmlLocator.role("menuitem", { name: "Archive issue" }))

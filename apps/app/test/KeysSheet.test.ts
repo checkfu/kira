@@ -137,11 +137,10 @@ describe("?, in the inbox and in a table", () => {
 			yield* page.expect(part("In the inbox")).toExist()
 			for (const words of [
 				"Next notice; with one open, open it",
+				"Previous notice; with one open, open it",
+				"First or last notice",
 				"Open the notice",
-				"Mark it done",
-				"Mark it read, or unread",
-				// a notice can be put to sleep until a time
-				"Snooze it; on a snoozed one, wake it",
+				"Done with it; on a question, it says so",
 			]) {
 				yield* page.expect(Locator.text(words)).toExist()
 			}
@@ -164,24 +163,17 @@ describe("?, in the inbox and in a table", () => {
 	})
 
 	it("offers a tool's key once the list's setup turns the tool on", () => {
-		assert.deepStrictEqual([...toolsOf({})].toSorted(), ["done", "read"])
-		assert.deepStrictEqual(
-			[
-				...toolsOf({
-					tools: { done: false },
-					snoozeChoices: [{ label: "Tomorrow", until: "2026-12-14T09:00:00.000Z" }],
-					undoes: true,
-				}),
-			].toSorted(),
-			["read", "snooze", "undo"],
-		)
+		assert.deepStrictEqual([...toolsOf({})].toSorted(), ["done"])
+		assert.deepStrictEqual([...toolsOf({ tools: { done: false }, undoes: true })].toSorted(), [
+			"undo",
+		])
 	})
 
 	it("reads the inbox's rows from the keys the list listens for", () => {
-		// the set the list had before its rows were written down: no key gained or lost
+		// the keys the keymap's rows listen for, and nothing more
 		assert.deepStrictEqual(
 			[...INBOX_KEYS].toSorted(),
-			["ArrowDown", "ArrowUp", "End", "Home", "e", "j", "k", "s", "u", "z"].toSorted(),
+			["ArrowDown", "ArrowUp", "End", "Home", "e", "j", "k", "z"].toSorted(),
 		)
 		for (const key of MOVE_KEYS) {
 			assert.isTrue(INBOX_KEYS.has(key))

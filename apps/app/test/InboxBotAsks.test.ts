@@ -22,7 +22,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 
 const TheInbox = Html.component({
 	name: "TheInbox",
-	props: Schema.Struct({ shows: Schema.Literals(["all", "mentions", "assigned", "approvals"]) }),
+	props: Schema.Struct({}),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -37,8 +37,7 @@ const TheInbox = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () =>
-								InboxNotices(h, { key: "inbox", props: { shows: h.props.shows, open: null } }),
+							view: () => InboxNotices(h, { key: "inbox", props: { open: null } }),
 						}),
 				}),
 		}),
@@ -86,13 +85,13 @@ describe("the inbox and what a bot waits on", () => {
 	it("has one row for a conversation held on a call, saying what the bot wants first", async () => {
 		const { layer } = seeded({ [FIRST]: "waiting" }, { [FIRST]: [SEARCH] })
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheInbox, { shows: "all" })
+			const page = yield* HtmlPlay.make(TheInbox, {})
 			const row = HtmlLocator.role("link", {
 				name: /Check helper wants to use Search Cloudflare docs/u,
 			})
 			yield* page.expect(row).toHaveCount(1)
 			yield* page.expect(row).toHaveAttribute("href", `/bots/chats/${FIRST}`)
-			yield* page.expect(Locator.text("Nothing needs you")).toBeAbsent()
+			yield* page.expect(Locator.text("Nothing is waiting on you")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -107,7 +106,7 @@ describe("the inbox and what a bot waits on", () => {
 			{ [FIRST]: many, [SECOND]: [{ id: "ask_4", tool: "bash", input: "{}" }] },
 		)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheInbox, { shows: "all" })
+			const page = yield* HtmlPlay.make(TheInbox, {})
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /^Check helper wants to/u }))
 				.toHaveCount(2)
@@ -125,7 +124,7 @@ describe("the inbox and what a bot waits on", () => {
 	it("says only that it needs its person until what it wants is read", async () => {
 		const { layer } = seeded({ [FIRST]: "waiting" }, {})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheInbox, { shows: "all" })
+			const page = yield* HtmlPlay.make(TheInbox, {})
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /Check helper needs you/u }))
 				.toHaveCount(1)
@@ -138,29 +137,27 @@ describe("the inbox and what a bot waits on", () => {
 			{ [FIRST]: [SEARCH] },
 		)
 		await Effect.gen(function* () {
-			const waiting = yield* HtmlPlay.make(TheInbox, { shows: "all" })
+			const waiting = yield* HtmlPlay.make(TheInbox, {})
 			yield* waiting.expect(HtmlLocator.role("link", { name: /^Check helper/u })).toHaveCount(1)
 			// answered: it works again, and the row is worked out afresh from how it stands
 			board.hosted.stood(FIRST, "working", 20)
-			const after = yield* HtmlPlay.make(TheInbox, { shows: "all" })
+			const after = yield* HtmlPlay.make(TheInbox, {})
 			yield* after.expect(HtmlLocator.role("link", { name: /^Check helper/u })).toBeAbsent()
-			yield* after.expect(Locator.text("Nothing needs you")).toExist()
+			yield* after.expect(Locator.text("Nothing is waiting on you")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("is in the list of what waits for a yes, and not in the lists of mentions or assignments", async () => {
+	it("is in the one list of what waits for a yes", async () => {
 		const { layer } = seeded({ [FIRST]: "waiting" }, { [FIRST]: [SEARCH] })
 		await Effect.gen(function* () {
-			const approvals = yield* HtmlPlay.make(TheInbox, { shows: "approvals" })
-			yield* approvals
+			const page = yield* HtmlPlay.make(TheInbox, {})
+			yield* page
 				.expect(HtmlLocator.role("link", { name: /Check helper wants to use/u }))
 				.toHaveCount(1)
-			const mentions = yield* HtmlPlay.make(TheInbox, { shows: "mentions" })
-			yield* mentions.expect(HtmlLocator.role("link", { name: /^Check helper/u })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("is not 'nothing needs you' on the page, and is counted beside the rail's Inbox", async () => {
+	it("is not the page's empty words, and is counted beside the rail's Inbox", async () => {
 		const { layer } = seeded({ [FIRST]: "waiting" }, { [FIRST]: [SEARCH] })
 		const Counted = Html.component({
 			name: "TheCount",
@@ -190,7 +187,7 @@ describe("the inbox and what a bot waits on", () => {
 									view: () =>
 										InboxPage(h, {
 											key: "page",
-											props: { shows: "all", open: { _tag: "None" }, site: "" },
+											props: { open: { _tag: "None" }, site: "" },
 										}),
 								}),
 						}),
@@ -198,7 +195,7 @@ describe("the inbox and what a bot waits on", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Whole, {})
-			yield* page.expect(Locator.text("Nothing needs you")).toBeAbsent()
+			yield* page.expect(Locator.text("Nothing is waiting on you")).toBeAbsent()
 			const count = yield* HtmlPlay.make(Counted, {})
 			yield* count.expect(Locator.text("1")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -222,11 +219,11 @@ describe("the inbox and what a bot waits on", () => {
 		board.hosted.attach(sent.chat, `run_${sent.chat}`, 21)
 		board.hosted.stood(sent.chat, "waiting", 22)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheInbox, { shows: "all" })
+			const page = yield* HtmlPlay.make(TheInbox, {})
 			const row = HtmlLocator.role("link", { name: /^Check helper needs you/u })
 			yield* page.expect(row).toHaveCount(1)
 			yield* page.expect(row).toHaveAttribute("href", `/bots/groups/${GROUP}`)
-			yield* page.expect(Locator.text("Nothing needs you")).toBeAbsent()
+			yield* page.expect(Locator.text("Nothing is waiting on you")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

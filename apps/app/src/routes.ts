@@ -67,18 +67,12 @@ export const AppRoute = Route.union(
 			},
 		}),
 		Inbox: Route.make("/inbox"),
-		InboxFilter: Route.make("/inbox/:filter", {
-			params: { filter: Schema.Literals(["mentions", "assigned", "bots", "approvals"]) },
+		// a notice's record, or a held command, open beside the list
+		InboxNotice: Route.make("/inbox/notice/:notice", {
+			params: { notice: Schema.String },
 		}),
-		InboxNotice: Route.make("/inbox/:filter/:notice", {
-			params: {
-				filter: Schema.Literals(["all", "mentions", "assigned", "bots"]),
-				notice: Schema.String,
-			},
-		}),
-		// a held command open beside the inbox, or beside its Approvals alone
-		InboxApproval: Route.make("/inbox/:filter/approval/:approval", {
-			params: { filter: Schema.Literals(["all", "approvals"]), approval: Schema.String },
+		InboxApproval: Route.make("/inbox/approval/:approval", {
+			params: { approval: Schema.String },
 		}),
 		Triage: Route.make("/triage"),
 		Issue: Route.make("/issue/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
@@ -233,6 +227,17 @@ export const AppRoute = Route.union(
 		params: { by, from: Number(from) },
 	})),
 	Route.redirect("/agents/import/:id", ({ id }) => ({ _tag: "BotsImport", params: { id } })),
+	// the inbox's lists are one now: the addresses its filters had go there, and what was open
+	// beside them opens beside it as it did
+	Route.redirect("/inbox/:filter", () => ({ _tag: "Inbox" })),
+	Route.redirect("/inbox/:filter/:notice", ({ notice }) => ({
+		_tag: "InboxNotice",
+		params: { notice },
+	})),
+	Route.redirect("/inbox/:filter/approval/:approval", ({ approval }) => ({
+		_tag: "InboxApproval",
+		params: { approval },
+	})),
 )
 
 const slugOf = (title: string) =>
@@ -490,16 +495,8 @@ export const codeFromIssueHref = (key: string) => AppRoute.CodeFromIssue.href({ 
 /** Code's start, carrying on the session with this id. */
 export const codeAfterHref = (id: string) => AppRoute.CodeAfter.href({ params: { id } })
 
-/** Which rows the inbox shows: all of them, or one reason's. */
-export type InboxShows = "all" | "mentions" | "assigned" | "bots"
-/** The inbox's lists: those rows, or the held commands waiting for a person's yes. */
-export type InboxList = InboxShows | "approvals"
-
-/** The inbox showing these rows. */
-export const inboxHref = (shows: InboxList) =>
-	AppRoute.print(
-		shows === "all" ? AppRoute.Inbox() : AppRoute.InboxFilter({ params: { filter: shows } }),
-	)
+/** The inbox itself. */
+export const inboxHref = () => AppRoute.print(AppRoute.Inbox())
 
 /** What is open beside the inbox's list: nothing, a notice's record, or a held command to answer. */
 export const InboxOpen = Schema.Union([
@@ -510,12 +507,11 @@ export const InboxOpen = Schema.Union([
 export type InboxOpen = typeof InboxOpen.Type
 
 /** A held command open beside the inbox, which keeps showing the same rows. */
-export const approvalHref = (shows: "all" | "approvals", approval: string) =>
-	AppRoute.InboxApproval.href({ params: { filter: shows, approval } })
+export const approvalHref = (approval: string) =>
+	AppRoute.InboxApproval.href({ params: { approval } })
 
 /** A notice open beside the inbox, which keeps showing the same rows. */
-export const noticeHref = (shows: InboxShows, notice: string) =>
-	AppRoute.InboxNotice.href({ params: { filter: shows, notice } })
+export const noticeHref = (notice: string) => AppRoute.InboxNotice.href({ params: { notice } })
 
 /** Everything one person or bot changed since a moment, that still stands. */
 /** What an import brought in that still stands, to undo it all. */

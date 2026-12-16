@@ -114,7 +114,12 @@ export const RecordMore = Html.component({
 					...(h.props.follow === null
 						? []
 						: [
-								{ _tag: "Checkbox" as const, value: FOLLOW, label: "Follow", checked: on },
+								{
+									_tag: "Checkbox" as const,
+									value: FOLLOW,
+									label: "Add to Following",
+									checked: on,
+								},
 								...(groups.length > 0 ? [{ _tag: "Separator" as const }] : []),
 							]),
 					...groups.flatMap((group, index) => [
