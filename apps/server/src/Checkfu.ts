@@ -477,7 +477,40 @@ const CatalogEntryRead = Schema.Struct({
 export type CatalogSummary = typeof CatalogSummary.Type
 export type CatalogEntryRead = typeof CatalogEntryRead.Type
 
+/** One operation of an API app: what a step names, and what its fields and policy start from. */
+export const OpenApiOperation = Schema.Struct({
+	name: Schema.String,
+	description: Schema.String,
+	method: Schema.String,
+	path: Schema.String,
+	effect: Schema.Literals(["read", "write", "destructive"]),
+	input_schema: Schema.Json,
+})
+export type OpenApiOperation = typeof OpenApiOperation.Type
+
+const OpenApiOperationList = Schema.Struct({
+	operations: Schema.Array(OpenApiOperation),
+})
+/** An API app's operations, as the host answers: the document sits in its answer's data. */
+const OpenApiDocument = Schema.Struct({ data: OpenApiOperationList })
+
 const Created = Schema.Struct({ id: Schema.String })
+/** What a step tried without a run says, as the host answers: a verdict, and a tool's preview. */
+const Tested = Schema.Struct({
+	data: Schema.Struct({
+		verdict: Schema.String,
+		steps: Schema.Array(Schema.Unknown),
+		text: Schema.NullOr(Schema.String),
+		action: Schema.optional(
+			Schema.Struct({
+				type: Schema.Literals(["tool"]),
+				node: Schema.String,
+				name: Schema.String,
+				arguments: Schema.NullOr(Schema.Json),
+			}),
+		),
+	}),
+})
 /** A webhook as the host makes it: its id, and the secret it signs with, shown the once. */
 const Webhook = Schema.Struct({ id: Schema.String, signing_secret: Schema.String })
 /** The conversations a channel has received messages in: when each last had one. */
@@ -1072,14 +1105,15 @@ export const makeCheckfu = (
 		const catalogEntries = (options: {
 			readonly query?: string
 			readonly page?: string
-			/** servers (the default), or the chat apps a channel can be bound to */
-			readonly kind?: "mcp" | "channel"
+			/** servers (the default), the API apps, or the chat apps a channel can be bound to */
+			readonly kind?: "mcp" | "api" | "channel"
 		}) =>
 			json(
 				Page(CatalogSummary),
 				HttpClientRequest.get("/v1/catalog_entries").pipe(
 					HttpClientRequest.setUrlParams({
 						kind: options.kind ?? "mcp",
+						...(options.kind === undefined || options.kind === "mcp" ? {} : { kind: options.kind }),
 						limit: "30",
 						...(options.query === undefined || options.query === ""
 							? {}
@@ -1091,6 +1125,22 @@ export const makeCheckfu = (
 		/** One catalogue entry whole: the address, settings and ways to sign in a connection form needs. */
 		const catalogEntry = (id: string) =>
 			json(CatalogEntryRead, HttpClientRequest.get(`/v1/catalog_entries/${encodeURIComponent(id)}`))
+
+		/**
+		 * An API app's operations, from the OpenAPI document the host keeps for its catalogue entry,
+		 * narrowed to one action when it is named. Each operation: its name, what it does, its method
+		 * and path, its effect, and the input schema a step's fields are drawn from.
+		 */
+		const catalogActions = (entryId: string, action?: string) =>
+			Effect.map(
+				json(
+					OpenApiDocument,
+					HttpClientRequest.get(
+						`/v1/catalog_entries/${encodeURIComponent(entryId)}/openapi_document${action === undefined ? "" : `?action=${encodeURIComponent(action)}`}`,
+					),
+				),
+				(document) => document.data.operations,
+			)
 
 		/** Every item of a list, following its pages. */
 		/**
@@ -3382,6 +3432,25 @@ export const makeCheckfu = (
 				(queued) => queued.id,
 			)
 
+		/**
+		 * A step tried without a run: the host resolves its arguments (a draft's samples naming fields)
+		 * and says what the step would call. Nothing is sent; nothing is kept there.
+		 */
+		const testStep = (graph: unknown, step: string, samples: Record<string, unknown>) =>
+			Effect.map(
+				json(
+					Tested,
+					HttpClientRequest.post("/v1/automations/test").pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							...graph,
+							trigger: { body: null },
+							step: { node: step, samples },
+						}),
+					),
+				),
+				(tested) => tested.data,
+			)
+
 		/** The credentials a vault holds, each with the addresses it is for. */
 		const credentials = (vault: string) =>
 			Effect.map(
@@ -3597,6 +3666,8 @@ export const makeCheckfu = (
 			cloudEnvironment,
 			catalogEntries,
 			catalogEntry,
+			catalogActions,
+			testStep,
 			findProjectVault,
 			projectVault,
 			addRepoAccess,
