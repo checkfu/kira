@@ -493,7 +493,7 @@ export const messageView = (
 					!message.archived &&
 					h.span.attrs(sx(styles.muted, styles.edited)).children("edited"),
 				message.archived
-					? h.p.attrs(sx(styles.body, styles.muted)).children("This message was retracted.")
+					? h.p.attrs(sx(styles.body, styles.muted)).children("This message was deleted.")
 					: editing?.id === message.id
 						? editView(h, message, editing, offered)
 						: h.div
@@ -590,7 +590,7 @@ export const messageView = (
 										"click",
 										ThreadMessage.ClickedRetract({ id: message.id, archived: message.archived }),
 									)
-									.children("Restore"),
+									.children("Undo"),
 							// what is not done every minute, last, behind More: starting a session spends
 							// model time, so it is not one slip of the pointer away
 							!message.archived &&
@@ -636,8 +636,8 @@ export const messageView = (
 														{
 															_tag: "Item" as const,
 															value: MORE.retract,
-															label: "Retract",
-															description: "Takes it off the thread; it can be brought back",
+															label: "Delete",
+															description: "Takes it off the thread; Undo brings it back",
 														},
 													]
 												: []),

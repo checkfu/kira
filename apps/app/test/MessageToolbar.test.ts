@@ -76,11 +76,11 @@ describe("a message's actions", () => {
 			// retracting, like starting a Code session, waits behind the message's own More, last in the
 			// toolbar: the row of actions is the same few words wide and never wraps in a narrow thread
 			yield* page
-				.expect(Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Retract" })))
+				.expect(Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Delete" })))
 				.toBeAbsent()
 			yield* page.expect(more("Bea")).toExist()
 			yield* page.click(more("Bea"))
-			yield* page.expect(HtmlLocator.role("menuitem", { name: /^Retract/u })).toHaveCount(1)
+			yield* page.expect(HtmlLocator.role("menuitem", { name: /^Delete/u })).toHaveCount(1)
 			// no emoji yet: the picker is an action like the others, with no row of its own
 			yield* page
 				.expect(
