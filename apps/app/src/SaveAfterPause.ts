@@ -10,13 +10,19 @@ import { Subscription } from "effect/ui"
 export const SAVE_AFTER = 1500
 
 /**
- * The longest a doc's words go unsent while typing never pauses, in milliseconds: a long run of
- * typing is kept as it goes, not only once it stops.
+ * The longest words go unsent while typing never pauses, in milliseconds: a long run of typing is
+ * kept as it goes, not only once it stops, so about every second.
  */
-export const SAVE_AT_MOST = 5000
+export const SAVE_AT_MOST = 1000
 
 /** Said, dim, for a moment after a save lands. */
 export const SAVED = "Saved"
+
+/** Said, dim, while typed words are not on their way yet. */
+export const NOT_SAVED = "Not saved yet"
+
+/** Said, dim, while a save is on its way. */
+export const SAVING = "Saving…"
 
 /** How long "Saved" is said, in milliseconds. */
 export const SAVED_FOR = 2000
@@ -28,6 +34,16 @@ export const SAVED_FOR = 2000
 export const saveAfterPause = <M>(name: string, words: string, due: () => M) =>
 	Subscription.make(name, words, () =>
 		Stream.fromEffect(Effect.sleep(`${SAVE_AFTER} millis`)).pipe(Stream.map(due)),
+	)
+
+/**
+ * Once words have gone unsent for `most` milliseconds: one wait for the whole run of unsent words,
+ * not started over by a key. It is what a field that also saves on a pause adds, so typing that
+ * never pauses is still kept as it goes. Subscribe to it only while words are unsent.
+ */
+export const saveAtMost = <M>(name: string, most: number, due: () => M) =>
+	Subscription.make(name, "", () =>
+		Stream.fromEffect(Effect.sleep(`${most} millis`)).pipe(Stream.map(due)),
 	)
 
 /** A title as it is kept: one line, its runs of spaces and line breaks one space, none at its ends. */

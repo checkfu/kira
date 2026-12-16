@@ -9,6 +9,7 @@ import {
 	leavePrompt,
 	SAVE_AFTER,
 	SAVE_AT_MOST,
+	saveAtMost,
 	SAVED,
 	saveAfterPause,
 	savedFades,
@@ -891,11 +892,7 @@ export const DocBody = Html.component({
 			sync._tag === "Dirty" &&
 				!$.model.stopped &&
 				$.model.wait === SAVE_AFTER &&
-				Subscription.make("doc-save-at-most", "", () =>
-					Stream.fromEffect(Effect.sleep(`${SAVE_AT_MOST} millis`)).pipe(
-						Stream.map(() => DocBodyMessage.SaveDue()),
-					),
-				),
+				saveAtMost("doc-save-at-most", SAVE_AT_MOST, () => DocBodyMessage.SaveDue()),
 			// and at once when the reader looks away or closes the page, the title too
 			// (the page hidden is also the last moment before it closes)
 			(typed || $.model.title?._tag === "Typing") && whenHidden(DocBodyMessage.PageHidden()),
