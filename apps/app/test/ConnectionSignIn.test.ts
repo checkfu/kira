@@ -25,6 +25,16 @@ const Stage = Html.component({
 	view: (h) => ConnectionSignIn(h, { key: "signin", props: { id: "c1" } }),
 })
 
+const BrokenStage = Html.component({
+	name: "BrokenSignInStage",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => ConnectionSignIn(h, { key: "signin", props: { id: "c1", broken: true } }),
+})
+
 const stands = {
 	none: { standing: "none", words: "" },
 	refused: {
@@ -146,5 +156,29 @@ describe("what an older page reads", () => {
 			words: "x",
 		})
 		assert.strictEqual(read.standing, "abandoned")
+	})
+
+	it("offers no account on a server that broke with none ever tried, and still offers it again after one lapsed", async () => {
+		const none = server(stands.none)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BrokenStage, {})
+			yield* TestHost.settle
+			yield* page.expect(button("Sign in with an account")).toBeAbsent()
+			yield* page.expect(Locator.text(SIGN_IN_ABOUT)).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(none.layer, world().layer)),
+			Effect.runPromise,
+		)
+		const lapsed = server(stands.connected)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BrokenStage, {})
+			yield* TestHost.settle
+			yield* page.expect(button("Sign in again")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(lapsed.layer, world().layer)),
+			Effect.runPromise,
+		)
 	})
 })

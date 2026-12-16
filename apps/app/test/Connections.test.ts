@@ -130,6 +130,24 @@ describe("the connections screen", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("names the bots it connects a server to as the automation builder does: its own, then apps by their day", async () => {
+		const MADE = `agent_${"e".repeat(32)}`
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Check agent", person(BEA, 2))
+			made.hosted.make(
+				{ id: MADE, name: "Rex", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MADE, { agent: "host", vault: "vlt", keyDigest: "d" }, 4)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(Locator.text("Check agent · connected", { exact: false })).toExist()
+			yield* page.expect(Locator.text("Rex")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("connects a server to one of the person's bots, to be checked", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

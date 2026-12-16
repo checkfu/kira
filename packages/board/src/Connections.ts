@@ -451,6 +451,24 @@ export const makeConnections = (sql: Sql, records: Records) => {
 				)
 			}),
 
+		/**
+		 * A server being checked answered and said no: it is broken, with the words of what it
+		 * answered, rather than left to run out of time. One no longer being checked is left alone.
+		 */
+		refused: (id: string, why: string, at: number): void =>
+			sql.atomically(() => {
+				const stored = row(id)
+				if (stored === undefined || stored.state !== "checking") {
+					return
+				}
+				learn(
+					id,
+					{ state: "broken", why: why.slice(0, 500), checking_since: null },
+					system(at),
+					`connection:${id}:check:${stored.attempt}:refused`,
+				)
+			}),
+
 		/** Checks that ran past their time have failed. */
 		/** When the first connection still being checked runs out of time; null with none being checked. */
 		expiresAt: (): number | null => {
