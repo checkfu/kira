@@ -2,12 +2,14 @@ import { describe, expect, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { execFileSync } from "node:child_process"
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	realpathSync,
 	rmSync,
+	statSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs"
@@ -532,6 +534,19 @@ describe("the files git ignores that a worktree starts with", () => {
 			// they are no work of the session's: one that did nothing is still cleared
 			expect((yield* makePlaces(here).settle("code_a"))?._tag).toBe("Cleared")
 			expect(existsSync(join(repo, ".env"))).toBe(true)
+		}),
+	)
+
+	it.effect("keep the mode they had, as a secret kept to its owner stays so", () =>
+		Effect.gen(function* () {
+			const { repo } = ignoring(".env*")
+			put(repo, ".env", "A=1")
+			put(repo, ".env.run", "B=2")
+			chmodSync(join(repo, ".env"), 0o600)
+			chmodSync(join(repo, ".env.run"), 0o755)
+			const { cwd } = yield* copying(repo)
+			expect(statSync(join(cwd, ".env")).mode & 0o777).toBe(0o600)
+			expect(statSync(join(cwd, ".env.run")).mode & 0o777).toBe(0o755)
 		}),
 	)
 
