@@ -6,7 +6,12 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { eventPicked, fieldChoices } from "../src/AutomationEventPick.ts"
+import {
+	eventPicked,
+	fieldChoices,
+	startsEntries,
+	startsPicked,
+} from "../src/AutomationEventPick.ts"
 import type { Form, FormEdit } from "../src/AutomationForm.ts"
 import { definitionOf, edited, formOf } from "../src/AutomationForm.ts"
 import { AutomationPage } from "../src/AutomationPage.ts"
@@ -358,5 +363,53 @@ describe("what starts an automation, picked by name", () => {
 			assert.deepStrictEqual(saved?.problems, [])
 			assert.deepStrictEqual(saved?.definition.trigger, waiting(30))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+// KIR-671: everything that can start an automation in one list to search, picked in one step.
+describe("picking what starts an automation from one list", () => {
+	const kinds = [
+		["manual", "By hand"],
+		["schedule", "On a schedule"],
+		["webhook", "When its webhook is called"],
+	] as const
+	const valueOf = (label: string) => {
+		const all = startsEntries(kinds).flatMap((entry) =>
+			entry._tag === "Submenu" ? entry.entries : [entry],
+		)
+		const found = all.find((entry) => "label" in entry && entry.label === label)
+		const value = found !== undefined && "value" in found ? found.value : null
+		return value ?? assert.fail(`no ${label}`)
+	}
+
+	it("lists the kinds, then each app with its events", () => {
+		const entries = startsEntries(kinds)
+		assert.deepStrictEqual(
+			entries.flatMap((entry) => (entry._tag === "Item" ? [entry.label] : [])),
+			["By hand", "On a schedule", "When its webhook is called"],
+		)
+		const issues = entries.find((entry) => entry._tag === "Submenu" && entry.label === "Issues")
+		assert.isTrue(
+			issues?._tag === "Submenu" &&
+				issues.entries.some((each) => "label" in each && each.label === "An issue is past its SLA"),
+		)
+	})
+
+	it("an event is the kind, the app and the event set at once", () => {
+		const form = formFrom({ kind: "manual" })
+		const next = edited(form, { _tag: "PickStarts", value: valueOf("An issue is past its SLA") })
+		assert.strictEqual(next.trigger.kind, "event")
+		assert.strictEqual(eventPicked(next.trigger)?.words, "An issue is past its SLA")
+	})
+
+	it("a kind is that kind, and what no list names is nothing", () => {
+		const form = formFrom({ kind: "manual" })
+		assert.strictEqual(
+			edited(form, { _tag: "PickStarts", value: valueOf("On a schedule") }).trigger.kind,
+			"schedule",
+		)
+		assert.deepStrictEqual(edited(form, { _tag: "PickStarts", value: "event:issues:nope" }), form)
+		assert.isUndefined(startsPicked("event:nope:nope"))
+		assert.isUndefined(startsPicked(""))
 	})
 })
