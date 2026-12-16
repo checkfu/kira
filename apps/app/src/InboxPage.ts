@@ -92,7 +92,11 @@ export const InboxPage = Html.component({
 		)
 		const waits =
 			waitingIn(approvals ?? []).length +
-			askingCount(bots, Option.getOrUndefined(AsyncResult.value(h.queries.chats)))
+			askingCount(
+				bots,
+				Option.getOrUndefined(AsyncResult.value(h.queries.chats)),
+				Option.getOrUndefined(AsyncResult.value(h.queries.groups))?.groups,
+			)
 		// said only once both are read: until then something may yet be listed
 		const nothing =
 			inbox !== undefined &&

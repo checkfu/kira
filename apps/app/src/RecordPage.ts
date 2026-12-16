@@ -373,7 +373,10 @@ export const RecordLayout = <
 				h.div
 					.key("setup")
 					.attrs({ role: "group", "aria-label": "Settings", ...sx(styles.setupApart) })
-					.children(...(options.setup ?? [])),
+					.children(
+						h.h2.attrs(sx(record.sideLabel)).children("Settings"),
+						...(options.setup ?? []),
+					),
 			]
 		: (options.side ?? [])
 	const sideView =
