@@ -244,6 +244,16 @@ describe("writing in a table in a doc", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("puts the cursor in the new row's name, ready to type", async () => {
+		const { layer } = inADoc(1)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("button", { name: "New" }))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("shows more rows where it is", async () => {
 		const { layer } = inADoc(12)
 		await Effect.gen(function* () {
