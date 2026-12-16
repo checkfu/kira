@@ -21,7 +21,7 @@ export type NameIcon = typeof NameIcon.Type
 /** One thing offered: who or what it is, and the words that take the place of what was typed. */
 export const NameOffered = /* @__PURE__ */ Schema.Struct({
 	id: Schema.String,
-	/** the heading it stands under: "People" */
+	/** the heading it stands under: "People", "Bots" */
 	group: Schema.String,
 	label: Schema.String,
 	/** a few dim words after its name: an address, "Archived" */
@@ -37,7 +37,8 @@ export type NameOffered = typeof NameOffered.Type
 /** A person or a bot, as "@" offers them. */
 export const personOffered = (actor: Actor): NameOffered => ({
 	id: actor.id,
-	group: "People",
+	// a bot stands under its own heading: it is not a person
+	group: actor.kind === "person" ? "People" : "Bots",
 	label: actor.name,
 	...(actor.kind === "person" ? {} : { detail: "Bot" }),
 	figure: { _tag: "Face", agent: actor.kind !== "person" },

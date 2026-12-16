@@ -7,6 +7,7 @@ import {
 	typedMentions,
 } from "../src/Mentions.ts"
 import { insertNamed, mentionsIn, namingAt } from "../src/ui/uicontext/components/Mention.ts"
+import { personOffered } from "../src/ui/uicontext/components/MentionMenu.ts"
 
 const ADA = { email: "ada@example.com", name: "Ada" }
 const BOB = { email: "bob@example.com", name: "Bob" }
@@ -20,6 +21,11 @@ const AGAIN = `agent_${"e".repeat(32)}`
 const named = [ADA, BOB, ...mentionedBotsOf([ADA, BOB], bots)]
 
 describe("mentions", () => {
+	it("stands each bot under Bots and each person under People", () => {
+		const groups = mentionablesOf(named).map((actor) => personOffered(actor).group)
+		assert.deepStrictEqual(groups, ["People", "People", "Bots"])
+	})
+
 	it("offers members and connected bots, each bot with whose it is", () => {
 		assert.deepStrictEqual(mentionablesOf(named), [
 			{ id: ADA.email, name: "Ada", kind: "person" },
