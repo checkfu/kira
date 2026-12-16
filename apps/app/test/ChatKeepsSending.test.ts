@@ -72,6 +72,39 @@ const reloads = (board: ReturnType<typeof seeded>) =>
 		yield* page.expect(box).toHaveValue("")
 	}).pipe(Effect.scoped, Effect.provide(appLayer("/chat/c1", { board })), Effect.runPromise)
 
+describe("words sent while the browser is offline", () => {
+	it("wait as sending, and go by themselves once it is back, each once", async () => {
+		const board = seeded()
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* TestHost.setOnline(false)
+			yield* TestHost.settle
+			yield* page.focus(box)
+			yield* page.type(box, "quokka")
+			yield* page.keydown(box, "Enter")
+			yield* page.type(box, "pangolin")
+			yield* page.keydown(box, "Enter")
+			yield* TestHost.settle
+			// nothing went; the words are shown as waiting, and kept
+			assert.deepStrictEqual(bodies(board), [])
+			yield* page.expect(Locator.text("Waiting to send…")).toExist()
+			assert.strictEqual([...kept.keys()].filter((key) => key.endsWith(":sending")).length, 1)
+			// back online: no second Enter, and each goes once, in order
+			yield* TestHost.setOnline(true)
+			for (const _ of [1, 2, 3]) {
+				yield* settled
+				yield* TestHost.settle
+			}
+			assert.deepStrictEqual(bodies(board), ["quokka", "pangolin"])
+			yield* page.expect(Locator.text("Waiting to send…")).toBeAbsent()
+			assert.deepStrictEqual(
+				[...kept.keys()].filter((key) => key.endsWith(":sending")),
+				[],
+			)
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/chat/c1", { board })), Effect.runPromise)
+	})
+})
+
 describe("words sent and not yet confirmed", () => {
 	it("are sent after a reload when the board never got them, each once, in order", async () => {
 		const board = seeded()
