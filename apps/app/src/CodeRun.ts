@@ -1261,11 +1261,13 @@ export interface Turn {
 }
 
 /**
- * A turn's state as its footer says it: one that rests on a yes, or rested on one that never
- * came, is not at work and did not finish. It stopped, and its words say what for.
+ * A turn's state as its footer says it. One that rested on a yes that never came stopped, and its
+ * words say what for. One that rests on a yes now did not stop: it waits, its card under the
+ * conversation, so its footer says only how long it went, as a finished turn's does ("Stopped
+ * after 7s" over an Allow card read as if the bot had given up).
  */
 export const footerState = (state: Turn["state"]): "running" | "done" | "stopped" | "failed" =>
-	state === "asked" || state === "unanswered" ? "stopped" : state
+	state === "unanswered" ? "stopped" : state === "asked" ? "done" : state
 
 /** The words a tool call reads with: what it is, by its name first and Checkfu's category second. */
 /** The kinds of call whose target is one file's path. */
