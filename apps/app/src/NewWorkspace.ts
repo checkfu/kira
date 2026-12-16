@@ -164,8 +164,7 @@ export const NewWorkspace = Html.component({
 									.on("click", Message.Opened({ id: taken.id }))
 									.children("Open it"),
 							),
-						model.reason !== null &&
-							InlineNotice(h, { tone: "danger", text: failureText(model.reason) }),
+						model.reason !== null && InlineNotice(h, { tone: "danger", text: model.reason }),
 					),
 			),
 		)

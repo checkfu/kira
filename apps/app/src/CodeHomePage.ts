@@ -21,11 +21,10 @@ import {
 	liveProjectsOf,
 	Machines,
 } from "./Kira.ts"
-import { issueKey, numberOfKey } from "./Issue.ts"
 import { IssueGet } from "./kira/Issues.ts"
 import { prefixShown } from "./kira/Selectors.ts"
 import { nowOf, nowSource } from "./Now.ts"
-import { AppRoute, codeSessionHref, issueHref } from "./routes.ts"
+import { AppRoute, codeSessionHref } from "./routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -216,7 +215,6 @@ export const CodeHome = Html.component({
 							props: {
 								project: model.project,
 								from: h.props.from,
-								issue: h.props.issue ?? null,
 								after: h.props.after ?? null,
 							},
 							onEmit: only({
@@ -357,7 +355,6 @@ export const CodeAfter = Html.component({
 		if (carryOnOf({ session, me: me.email })._tag === "None" || session.prompt === null) {
 			return gone
 		}
-		const prefix = prefixShown(h.queries.me)
 		const project = liveProjectsOf(h.queries.projects).find((each) => each.id === session.project)
 		const pull = found.pullRequests[0]
 		return CodeHome(h, {
@@ -366,16 +363,6 @@ export const CodeAfter = Html.component({
 				// a project that is gone since is not one to start in
 				project: project?.id ?? null,
 				from: null,
-				// it goes on working on the issue the earlier one worked on
-				issue:
-					found.issue === null
-						? null
-						: {
-								id: found.issue.id,
-								key: issueKey(prefix, found.issue),
-								title: found.issue.title,
-								path: issueHref(prefix, found.issue),
-							},
 				after: {
 					id: session.id,
 					title: session.title,
