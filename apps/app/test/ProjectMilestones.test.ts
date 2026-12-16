@@ -23,6 +23,19 @@ const seeded = () =>
 		board.issues.edit("b", "status", "backlog", "done", person(BEA, 4), "e3")
 	})
 
+describe("a milestone's count", () => {
+	// KIR-666: "1 of 2" was a number to look at; it opens the project's issues that are in it
+	it("opens the project's issues in that milestone", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1" })
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Alpha: 1 of 2 done, show its issues" }))
+				.toHaveAttribute("href", "/project/p1/issues?milestone=m1")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
+
 describe("a project's milestones", () => {
 	it("show how far along each is, and make, rename and delete one as the board keeps them", async () => {
 		const { board, layer } = seeded()
