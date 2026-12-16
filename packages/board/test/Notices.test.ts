@@ -304,7 +304,8 @@ describe("notices", () => {
 		made.projects.create({ id: "p", title: "Launch" }, ada(), key())
 		made.projects.edit("p", "lead", null, BEN, ada(), key())
 		made.projects.edit("p", "status", "backlog", "started", cy(), key())
-		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 1)
+		// being made its lead is one thing they were told, the status change another
+		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 2)
 		// a status change is no message: nothing to open at; its words are the status it was given
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.message, null)
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.excerpt, "started")
@@ -329,6 +330,50 @@ describe("notices", () => {
 			[inboxOf(made, BEN).entries[0]?.excerpt, inboxOf(made, CY).entries[0]?.excerpt],
 			["started", "paused"],
 		)
+	})
+
+	// KIR-666: being put in a project is news, said once as "added", not only a follow
+	it("being made a project's lead or put in its members tells the person, and taking them out takes it back", () => {
+		const made = board()
+		made.projects.create({ id: "p", title: "Launch" }, ada(), key())
+		made.projects.edit("p", "lead", null, BEN, ada(), key())
+		made.projects.edit("p", "members", null, CY, ada(), key())
+		assert.deepStrictEqual(
+			[BEN, CY].map((who) => [
+				inboxOf(made, who).entries[0]?.reason,
+				inboxOf(made, who).entries[0]?.by,
+			]),
+			[
+				["added", ADA],
+				["added", ADA],
+			],
+		)
+		// nobody is told of putting themselves in
+		made.projects.edit("p", "members", CY, `${CY} ${ADA}`, ada(), key())
+		assert.deepStrictEqual(inboxOf(made, ADA).entries, [])
+		// out of the members, or no longer its lead: it is no news any more
+		made.projects.edit("p", "members", `${CY} ${ADA}`, ADA, ada(), key())
+		made.projects.edit("p", "lead", BEN, ADA, ada(), key())
+		assert.deepStrictEqual([inboxOf(made, BEN).entries, inboxOf(made, CY).entries], [[], []])
+	})
+
+	it("an issue taken from its assignee by someone else tells them, and giving it back takes that back", () => {
+		const made = board()
+		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
+		made.issues.edit("t", "assignee", null, BEN, ada(), key())
+		made.notices.mark(inboxOf(made, BEN).entries[0]?.id ?? 0, "done", ben())
+		// by themselves: nothing
+		made.issues.edit("t", "assignee", BEN, null, ben(), key())
+		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
+		made.issues.edit("t", "assignee", null, BEN, ada(), key())
+		made.notices.mark(inboxOf(made, BEN).entries[0]?.id ?? 0, "done", ben())
+		made.issues.edit("t", "assignee", BEN, CY, ada(), key())
+		assert.deepStrictEqual(
+			[inboxOf(made, BEN).entries[0]?.reason, inboxOf(made, CY).entries[0]?.reason],
+			["taken_off", "assigned"],
+		)
+		made.issues.edit("t", "assignee", CY, BEN, ada(), key())
+		assert.strictEqual(inboxOf(made, BEN).entries[0]?.reason, "assigned")
 	})
 
 	it("the last open issue of a project done tells its lead, and only the last", () => {
@@ -451,11 +496,19 @@ describe("notices", () => {
 		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		made.issues.edit("t", "assignee", null, BEN, ada(), key())
 		made.issues.edit("t", "assignee", BEN, CY, ada(), key())
-		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
+		// the assignment is withdrawn from them, and they are told it was taken
+		assert.deepStrictEqual(
+			inboxOf(made, BEN).entries.map((entry) => entry.reasons),
+			[["taken_off"]],
+		)
 		assert.strictEqual(inboxOf(made, CY).entries[0]?.reason, "assigned")
 		const line = made.history("issue", "t").at(-1)
 		made.undo(line?.seq ?? 0, ada(), key())
-		assert.deepStrictEqual(inboxOf(made, CY).entries, [])
+		// the undo takes it from them as any change does: they are told, and it is theirs no more
+		assert.deepStrictEqual(
+			inboxOf(made, CY).entries.map((entry) => entry.reasons),
+			[["taken_off"]],
+		)
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.reason, "assigned")
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 1)
 	})

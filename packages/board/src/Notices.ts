@@ -41,6 +41,10 @@ export const NoticeReason = Schema.Literals([
 	// said in a direct conversation: news to each of its other members
 	"direct",
 	"assigned",
+	// put in a project: made its lead, or added to its members
+	"added",
+	// taken off an issue by someone else
+	"taken_off",
 	"regressed",
 	// an automation turned itself off, or let triggers go: it says why in words
 	"automation_off",
@@ -591,6 +595,11 @@ export const makeNotices = (sql: Sql) => {
 				: undefined
 		}
 		if (type === "issue" && field === "assignee") {
+			// taken off it by another: they hear it, unless they were removed from the workspace (said below)
+			const takenOff =
+				typeof line.was === "string" && line.was !== line.now && !removed(line.was)
+					? [{ person: line.was, reason: "taken_off" as const }]
+					: []
 			if (typeof line.now !== "string") {
 				// taken from someone who was removed: whoever follows the issue hears it has nobody now
 				return typeof line.was === "string" && removed(line.was)
@@ -602,14 +611,16 @@ export const makeNotices = (sql: Sql) => {
 								reason: "unassigned" as const,
 							})),
 						}
-					: undefined
+					: takenOff.length === 0
+						? undefined
+						: { subject: ["issue", record], source: ["issue", record], hear: takenOff }
 			}
 			// whoever is assigned follows it
 			follow(line.now, "issue", record, line.actor.at, false)
 			return {
 				subject: ["issue", record],
 				source: ["issue", record],
-				hear: [{ person: line.now, reason: "assigned" }],
+				hear: [{ person: line.now, reason: "assigned" }, ...takenOff],
 			}
 		}
 		if (
@@ -671,10 +682,15 @@ export const makeNotices = (sql: Sql) => {
 		// those put in a project follow it, as its lead does: what happens to it reaches them
 		if (type === "project" && field === "members" && typeof line.now === "string") {
 			const had = typeof line.was === "string" ? line.was.split(" ") : []
-			for (const added of line.now.split(" ").filter((each) => !had.includes(each))) {
+			const coming = line.now.split(" ").filter((each) => !had.includes(each))
+			for (const added of coming) {
 				follow(added, "project", record, line.actor.at, false)
 			}
-			return undefined
+			return {
+				subject: ["project", record],
+				source: ["project", record],
+				hear: coming.map((person) => ({ person, reason: "added" as const })),
+			}
 		}
 		if (type === "project" && field === "created") {
 			follow(personFor(line.actor), "project", record, line.actor.at, false)
@@ -690,7 +706,11 @@ export const makeNotices = (sql: Sql) => {
 		}
 		if (type === "project" && field === "lead" && typeof line.now === "string") {
 			follow(line.now, "project", record, line.actor.at, false)
-			return undefined
+			return {
+				subject: ["project", record],
+				source: ["project", record],
+				hear: [{ person: line.now, reason: "added" }],
+			}
 		}
 		if (
 			type === "project" &&
@@ -762,7 +782,28 @@ export const makeNotices = (sql: Sql) => {
 			}
 			if (typeof line.now === "string") {
 				taken("issue", record)
+				// it is theirs again: that it was taken from them is past
+				sql.run(
+					`UPDATE notice_causes SET live = 0
+					WHERE reason = 'taken_off' AND source_type = 'issue' AND source = ?1
+						AND notice IN (SELECT id FROM notices WHERE person = ?2 AND subject_type = 'issue' AND subject = ?1)`,
+					record,
+					line.now,
+				)
 			}
+		}
+		// out of a project, by taking them from its members or its lead: being put in it is no news now
+		if (type === "project" && (field === "members" || field === "lead")) {
+			sql.run(
+				`UPDATE notice_causes SET live = 0
+				WHERE reason = 'added' AND source_type = 'project' AND source = ?1
+					AND notice IN (
+						SELECT notices.id FROM notices JOIN projects ON projects.id = ?1
+						WHERE notices.subject_type = 'project' AND notices.subject = ?1
+							AND notices.person IS NOT projects.lead
+							AND instr(' ' || COALESCE(projects.members, '') || ' ', ' ' || notices.person || ' ') = 0)`,
+				record,
+			)
 		}
 		// a bot has it again: that its session ended and it has it no longer is past
 		if (type === "issue" && field === "delegate" && typeof line.now === "string") {
