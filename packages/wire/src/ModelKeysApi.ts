@@ -17,10 +17,14 @@ export const ModelProviderId = Schema.String.check(
 	Schema.isPattern(/^[a-z][a-z0-9-]*$/u),
 )
 
-/** A key as a page shows it: who set it and when, never its value. */
+/** A key as a page shows it: where it applies, who set it and when, never its value. */
 export const ModelKeyShown = Schema.Struct({
 	id: Schema.String,
 	label: Schema.String,
+	/** the provider's id it is saved under; a Z.ai row stands for two */
+	provider: Schema.optionalKey(Schema.String),
+	/** whether Kira saved it; a key saved on the service's own pages reads as false */
+	ours: Schema.optionalKey(Schema.Boolean),
 	by: Schema.NullOr(Schema.String),
 	at: Schema.NullOr(Schema.String),
 })

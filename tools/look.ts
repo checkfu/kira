@@ -18,6 +18,7 @@ bun run look --list
 
 --standin runs the agent service stand-in beside the stage, so pages that read a workspace's
 model keys show them as the stand-in holds them (one key for OpenAI, none for the rest).`
+const OUT = new URL("../.look", import.meta.url).pathname
 
 const { positionals, values } = parseArgs({
 	allowPositionals: true,

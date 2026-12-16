@@ -50,19 +50,39 @@ const started = (stage: string, standin: boolean) =>
 				}
 			: {}
 		if (standin) {
-			yield* ChildProcess.make("bun", ["apps/server/tools/host-standin.ts", "4390"], {
-				cwd: ROOT,
-				extendEnv: true,
-			})
-			yield* Effect.gen(function* () {
-				const client = yield* HttpClient.HttpClient
-				return yield* client.get("http://localhost:4390/v1/auth/verify")
-			}).pipe(
-				Effect.provide(FetchHttpClient.layer),
-				Effect.retry({ times: 40, schedule: Schedule.spaced("250 millis") }),
-				Effect.mapError(
-					() => new LookFailed({ message: "The agent service stand-in did not come up." }),
+			const up = yield* Deferred.make<void, LookFailed>()
+			const said = yield* Ref.make("")
+			const service = yield* ChildProcess.make(
+				"bun",
+				["apps/server/tools/host-standin.ts", "4390"],
+				{ cwd: ROOT, extendEnv: true },
+			)
+			yield* service.all.pipe(
+				Stream.decodeText(),
+				Stream.runForEach((text) =>
+					Ref.updateAndGet(said, (before) => (before + text).slice(-4_000)).pipe(
+						Effect.flatMap((all) =>
+							all.includes("agent-service stand-in on")
+								? Deferred.succeed(up, undefined)
+								: Effect.void,
+						),
+					),
 				),
+				// it stopped, or was never heard from: what it said last is why
+				Effect.andThen(Ref.get(said)),
+				Effect.flatMap((all) =>
+					Deferred.fail(up, new LookFailed({ message: `The stand-in stopped.\n${all}` })),
+				),
+				Effect.forkScoped,
+			)
+			yield* Deferred.await(up).pipe(
+				Effect.timeoutOrElse({
+					duration: "2 minutes",
+					orElse: () =>
+						Effect.flatMap(Ref.get(said), (all) =>
+							Effect.fail(new LookFailed({ message: `The stand-in did not come up.\n${all}` })),
+						),
+				}),
 			)
 		}
 		const dev = yield* ChildProcess.make(

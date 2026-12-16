@@ -625,10 +625,11 @@ const BotHomeShown = Html.component({
 			)?.name ?? "A teammate"
 		const draft = draftOf(model.mode)
 		const unsaved = unsavedOf(bot.instructions, typedWords(draft))
+		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
 		const picker = ModelPicker(h, {
 			id: "bot-model",
 			picked: model.picking ?? bot.model ?? "",
-			models: Option.getOrElse(AsyncResult.value(h.queries.models), () => []),
+			models,
 			disabled: model.picking !== null,
 			onPick: (value) => BotMessage.PickedModel({ value }),
 		})

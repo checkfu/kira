@@ -7,12 +7,8 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { NO_HOST } from "@kira/board/CodeSessions"
 import { MODEL_PROVIDERS, labelOf } from "@kira/board/ModelProviders"
-import {
-	GivenModelKey,
-	ModelKeysApi,
-	ModelProviderDefinition,
-	type ModelProviderShown,
-} from "@kira/wire/ModelKeysApi"
+import { ModelKeysApi, ModelProviderDefinition } from "@kira/wire/ModelKeysApi"
+import type { GivenModelKey, ModelProviderShown } from "@kira/wire/ModelKeysApi"
 import { AppCommand } from "../AppCommand.ts"
 import { CodeModels, call } from "../CodeRun.ts"
 import { ModelKeysClient } from "../ModelKeysClient.ts"
@@ -101,7 +97,7 @@ export class SetModelKey extends AppCommand.Service<SetModelKey>()("kira/SetMode
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(Effect.service(HttpClient.HttpClient), (http) => {
-			const send = (provider: string, body: typeof GivenModelKey.Type) =>
+			const send = (provider: string, body: GivenModelKey) =>
 				call(
 					http,
 					HttpClientRequest.put(`/api/models/keys/${encodeURIComponent(provider)}`).pipe(
@@ -142,7 +138,7 @@ export class RemoveModelKey extends AppCommand.Service<RemoveModelKey>()("kira/R
 }
 
 const ModelsMessage = UiSchema.TaggedEnum({
-	ChangedOpen: { open: Schema.NullOr(Schema.String) },
+	ChangedOpen: { open: Schema.NullOr(Schema.String), variant: Schema.NullOr(Schema.String) },
 	TypedKey: { value: Schema.Redacted(Schema.String) },
 	PickedVariant: { variant: Schema.String },
 	TypedDraft: { field: Schema.Literals(["id", "name", "url", "header"]), value: Schema.String },
@@ -191,11 +187,15 @@ const draftFrom = (
 	if (draft.name.trim() === "") {
 		return { _tag: "Invalid", why: "Give it a name." }
 	}
-	if (!draft.url.trim().startsWith("https://")) {
+	if (draft.url.trim().startsWith("https://") === false) {
 		return { _tag: "Invalid", why: "The address is public and https." }
 	}
 	if (draft.auth === "header" && draft.header.trim() === "") {
 		return { _tag: "Invalid", why: "Name the header the key is sent in." }
+	}
+	const isFormat = Schema.is(ModelProviderDefinition.fields.format)
+	if (isFormat(draft.format) === false) {
+		return { _tag: "Invalid", why: "Choose the format the endpoint speaks." }
 	}
 	const checked = valueFrom(typed)
 	if (checked._tag === "Invalid") {
@@ -207,7 +207,7 @@ const draftFrom = (
 		definition: {
 			name: draft.name.trim(),
 			base_url: draft.url.trim(),
-			format: draft.format as ModelProviderDefinition["format"],
+			format: draft.format,
 			...(draft.auth === "bearer"
 				? ({ auth: { type: "bearer" } } as const)
 				: ({ auth: { type: "header", name: draft.header.trim() } } as const)),
@@ -260,8 +260,15 @@ export const Models = Html.component({
 	}),
 	update: ($, message) =>
 		ModelsMessage.match(message, {
-			ChangedOpen: ({ open }) =>
-				$.evolve({ open, typed: NOTHING, save: IDLE, draft: { ...NOTHING_DRAFT } }),
+			ChangedOpen: ({ open, variant }) =>
+				$.evolve({
+					open,
+					typed: NOTHING,
+					save: IDLE,
+					draft: { ...NOTHING_DRAFT },
+					// the sheet opens under the variant the standing key was saved under
+					variant: variant ?? "zai",
+				}),
 			TypedKey: ({ value }) => $.evolve({ typed: value, save: cleared }),
 			PickedVariant: ({ variant }) => $.evolve({ variant }),
 			TypedDraft: ({ field, value }) =>
@@ -364,7 +371,8 @@ export const Models = Html.component({
 				title: `${row.label} key`,
 				description:
 					"Kira keeps none of it: the key goes to the agent service, which checks it as it is saved.",
-				onOpenChange: (open) => ModelsMessage.ChangedOpen({ open: open ? id : null }),
+				onOpenChange: (open) =>
+					ModelsMessage.ChangedOpen({ open: open ? id : null, variant: null }),
 				children: [
 					h.div.attrs(sx(styles.form)).children(
 						provider === undefined
@@ -437,7 +445,8 @@ export const Models = Html.component({
 			title: "A provider of your own",
 			description:
 				"Any endpoint that speaks one of these formats. The agent service sends the key there and nowhere else.",
-			onOpenChange: (open) => ModelsMessage.ChangedOpen({ open: open ? "custom" : null }),
+			onOpenChange: (open) =>
+				ModelsMessage.ChangedOpen({ open: open ? "custom" : null, variant: null }),
 			children: [
 				h.div.attrs(sx(styles.form)).children(
 					field(
@@ -570,9 +579,9 @@ export const Models = Html.component({
 									.key(other.id)
 									.attrs(sx(part.hint))
 									.children(
-										`Added in the agent service${
-											other.by === null ? "" : ` · set ${setBy(other.by, other.at)}`
-										}`,
+										`${
+											other.ours === true ? "Saved from Kira" : "Added in the agent service"
+										}${other.by === null ? "" : ` · set ${setBy(other.by, other.at)}`}`,
 									),
 							),
 						),
@@ -580,7 +589,14 @@ export const Models = Html.component({
 					h.div.attrs(sx(styles.ends)).children(
 						service.canKeepKeys && provider !== undefined
 							? Button(h, { size: "sm", emphasis: "outline" })
-									.on("click", ModelsMessage.ChangedOpen({ open: row.id }))
+									.on(
+										"click",
+										ModelsMessage.ChangedOpen({
+											open: row.id,
+											// the sheet opens under the variant the standing key was saved under
+											variant: row.key?.provider ?? null,
+										}),
+									)
 									.attrs({
 										"aria-label": `${row.state === "key" ? "Replace" : "Add"} ${row.label} key`,
 									})
@@ -611,7 +627,7 @@ export const Models = Html.component({
 			service.connected && service.canKeepKeys
 				? Button(h, { size: "sm", emphasis: "outline" })
 						.attrs({ "aria-label": "Describe a provider of your own", ...sx(styles.adding) })
-						.on("click", ModelsMessage.ChangedOpen({ open: "custom" }))
+						.on("click", ModelsMessage.ChangedOpen({ open: "custom", variant: null }))
 						.children(FrameIcon(h, "plus", 14), "A provider of your own…")
 				: null,
 			model.open === "custom" ? customSheet : null,

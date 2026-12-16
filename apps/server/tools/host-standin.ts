@@ -827,7 +827,7 @@ const route = async (
 			definition !== null && typeof definition === "object" && !Array.isArray(definition)
 				? definition
 				: null
-		const bodyOf: { readonly [key: string]: Json } = {
+		const bodyOf = {
 			type: "provider_credential",
 			id: "",
 			provider,
@@ -856,18 +856,16 @@ const route = async (
 			return ok(held.body)
 		}
 		if (method === "POST") {
-			const named = body["metadata"]
-			const heldNamed = held.body["metadata"]
-			if (
-				named !== null &&
-				typeof named === "object" &&
-				!Array.isArray(named) &&
-				heldNamed !== null &&
-				typeof heldNamed === "object" &&
-				!Array.isArray(heldNamed)
-			) {
-				held.body["metadata"] = { ...heldNamed, ...named }
+			const merged: Record<string, Json> = {}
+			for (const source of [held.body["metadata"], body["metadata"]]) {
+				if (typeof source !== "object" || source === null || Array.isArray(source)) {
+					continue
+				}
+				for (const [name, value] of Object.entries(source)) {
+					merged[name] = value
+				}
 			}
+			held.body["metadata"] = merged
 			return { status: 200, body: held.body }
 		}
 		if (method === "DELETE") {

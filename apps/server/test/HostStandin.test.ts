@@ -154,15 +154,20 @@ describe("the stand-in agent service", () => {
 			server.close()
 		}
 		assert.deepStrictEqual(drifted, [])
-		for (const route of [
-			"POST /v1/provider_credentials",
-			"GET /v1/provider_credentials",
-			"DELETE /v1/provider_credentials",
-		]) {
-			assert.isTrue(
-				[...matched].some((each) => each.startsWith(route.split(" ")[0] ?? "")),
-				route,
-			)
+		// the routes the client used were read against the contract: named by method and path, so
+		// a route that only looks like another is still said
+		const used = (method: string, path: string) =>
+			[...matched].some((each) => {
+				const [said, ...rest] = each.split(" ")
+				const where = rest.join(" ").replaceAll("\\/", "/").replace(/^\^/u, "").replace(/\$$/u, "")
+				return said === method && (where === path || where.startsWith(`${path}/`))
+			})
+		for (const [method, path] of [
+			["POST", "/v1/provider_credentials"],
+			["GET", "/v1/provider_credentials"],
+			["DELETE", "/v1/provider_credentials"],
+		] as const) {
+			assert.isTrue(used(method, path), `${method} ${path}: ${[...matched].join(" | ")}`)
 		}
 	})
 

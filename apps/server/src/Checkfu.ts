@@ -1450,9 +1450,10 @@ export const makeCheckfu = (
 		/**
 		 * Saves a model key for a provider, as one of Kira's own. The value passes through here
 		 * once, on to the host, and is let go of: what answers is its id, nothing of what was sent.
-		 * Under the key that names the value's digest, a send whose answer was lost makes one key,
-		 * not two. The host checks the key against the provider as it saves it, and refuses one the
-		 * provider does not take.
+		 * Under a key of this one saving's, a send whose answer was lost and the send after it make
+		 * one key, not two — and one workspace's saving can never answer for another's, though they
+		 * share the host and the value. The host checks the key against the provider as it saves
+		 * it, and refuses one the provider does not take.
 		 */
 		const addModelKey = (
 			provider: string,
@@ -1461,14 +1462,11 @@ export const makeCheckfu = (
 			name?: string,
 			definition?: ModelProviderDefinition,
 		) =>
-			Effect.flatMap(digestOf(Redacted.value(value)), (digest) =>
+			Effect.flatMap(random.ulid, (once) =>
 				json(
 					Created,
 					HttpClientRequest.post("/v1/provider_credentials").pipe(
-						HttpClientRequest.setHeader(
-							"idempotency-key",
-							`kira-model-key-${provider}-${digest.slice(0, 32)}`,
-						),
+						HttpClientRequest.setHeader("idempotency-key", `kira-model-key-${once}`),
 						HttpClientRequest.bodyJsonUnsafe({
 							provider,
 							display_name: `Kira · ${name ?? labelOf(provider)}`,
@@ -1479,15 +1477,13 @@ export const makeCheckfu = (
 					),
 				),
 			)
+		/** Puts a new value under a key already saved: its id stays, so agents pinned to it go on. */
 		const replaceModelKey = (id: string, value: Redacted.Redacted, setBy: string) =>
-			Effect.flatMap(digestOf(Redacted.value(value)), (digest) =>
+			Effect.flatMap(random.ulid, (once) =>
 				json(
 					Created,
 					HttpClientRequest.post(`/v1/provider_credentials/${encodeURIComponent(id)}`).pipe(
-						HttpClientRequest.setHeader(
-							"idempotency-key",
-							`kira-model-key-${id}-${digest.slice(0, 32)}`,
-						),
+						HttpClientRequest.setHeader("idempotency-key", `kira-model-key-${once}`),
 						HttpClientRequest.bodyJsonUnsafe({
 							key: Redacted.value(value),
 							metadata: { kira_set_by: setBy },

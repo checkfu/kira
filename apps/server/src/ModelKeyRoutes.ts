@@ -1,15 +1,22 @@
-import { Effect, Schema } from "effect"
+import { SecureRandom } from "effect/crypto"
+import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServer from "effect/http/HttpServer"
 import * as Layer from "effect/Layer"
 import { NO_HOST } from "@kira/board/CodeSessions"
 import { emailOf } from "@kira/board/People"
-import { idsOf, isListed, labelOf, MODEL_PROVIDERS } from "@kira/board/ModelProviders"
+import {
+	idsOf,
+	isListed,
+	labelOf,
+	MODEL_PROVIDERS,
+	rowOf as listedRowOf,
+} from "@kira/board/ModelProviders"
 import type { Board } from "@kira/board/Board"
 import type { Actor } from "@kira/board/Values"
-import { GivenModelKey, ModelKeysApi } from "@kira/wire/ModelKeysApi"
-import type { ModelKeyShown, ModelProviderShown } from "@kira/wire/ModelKeysApi"
+import { ModelKeysApi } from "@kira/wire/ModelKeysApi"
+import type { GivenModelKey, ModelKeyShown, ModelProviderShown } from "@kira/wire/ModelKeysApi"
 import { Answered, askBoard } from "./Answered.ts"
 import { memberCalling } from "./Callers.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
@@ -52,13 +59,14 @@ interface Saved {
 	readonly ours: boolean
 	readonly setBy: string | null
 }
-
+/** A key as a page shows it: where it applies, who set it and when, never a value. */
+/** What a service that could not be asked is told: nothing was kept. */
 const UNREACHED = "The agent service couldn't be reached, so nothing was saved: try again."
-
-/** A key as a page shows it: who set it and when, never a value. */
 const shownOf = (saved: Saved): ModelKeyShown => ({
 	id: saved.id,
 	label: saved.label,
+	provider: saved.provider,
+	ours: saved.ours,
 	by: saved.setBy,
 	at: saved.createdAt,
 })
@@ -99,7 +107,7 @@ const rowOf = (
 		state: ours !== undefined ? "key" : saved.length === 0 && models > 0 ? "service_key" : "none",
 		models,
 		...(ours === undefined ? {} : { key: shownOf(ours) }),
-		others: saved.filter((key) => key !== ours).map(shownOf),
+		others: saved.flatMap((key) => (key === ours ? [] : [shownOf(key)])),
 		...(ours === undefined || ours.source === null ? {} : { source: ours.source }),
 		...(baseUrl === undefined ? {} : { baseUrl }),
 	}
@@ -185,7 +193,7 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 		return { service: { connected: true, canKeepKeys }, providers: providersOf(saved, models) }
 	})
 
-	const setRead = (provider: string, given: typeof GivenModelKey.Type) =>
+	const setRead = (provider: string, given: GivenModelKey) =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
 			const service = yield* host
@@ -222,14 +230,15 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 				(error) => refusedAnswer(error, provider),
 			)
 			// the key of it is new each time: every turn of one key is a line of history of its own,
-			// and a send the server answers twice says once
+			// and a send the server answers twice still says once
+			const once = yield* (yield* SecureRandom.SecureRandom).uuidV4()
 			yield* askBoard(() =>
 				board.modelKeys.kept(
 					provider,
 					kept.id,
 					by,
 					actor,
-					`model-key-${provider}-${kept.id}-${crypto.randomUUID()}`,
+					`model-key-${provider}-${kept.id}-${once}`,
 				),
 			)
 			yield* service.forgetModels
@@ -242,7 +251,14 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 			const saved = yield* Effect.mapError(service.modelKeys, (error) =>
 				refusedAnswer(error, provider),
 			)
-			const key = saved.find((each) => each.id === id && each.provider === provider)
+			// a row stands for a variant's keys too (Z.ai's general API and coding plan's), so the
+			// id is matched against what the row names, not the row's id alone
+			const ids = listedRowOf(provider)
+			const key = saved.find(
+				(each) =>
+					each.id === id &&
+					(each.provider === provider || ids?.variants.includes(each.provider) === true),
+			)
 			if (key === undefined) {
 				return yield* new Answered({
 					status: 404,
@@ -250,13 +266,9 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 				})
 			}
 			yield* Effect.mapError(service.removeModelKey(id), (error) => refusedAnswer(error, provider))
+			const once = yield* (yield* SecureRandom.SecureRandom).uuidV4()
 			yield* askBoard(() =>
-				board.modelKeys.dropped(
-					key.provider,
-					id,
-					actor,
-					`model-key-drop-${id}-${crypto.randomUUID()}`,
-				),
+				board.modelKeys.dropped(key.provider, id, actor, `model-key-drop-${id}-${once}`),
 			)
 			yield* service.forgetModels
 		})
@@ -280,11 +292,10 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 			),
 	)
 
-	const routes = Layer.mergeAll(
-		HttpApiBuilder.layer(ModelKeysApi).pipe(
-			Layer.provide(modelKeysGroup),
-			Layer.provide(HttpServer.layerServices),
-		),
+	const routes = HttpApiBuilder.layer(ModelKeysApi).pipe(
+		Layer.provide(modelKeysGroup),
+		Layer.provide(HttpServer.layerServices),
+		Layer.provide(SecureRandom.layerWebCrypto),
 	)
 
 	/** Answers a model key's call, or None when it is not one. */

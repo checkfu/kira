@@ -15,7 +15,11 @@ import { rows } from "../../../packages/board/src/Sql.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import { makeModelKeyRoutes } from "../src/ModelKeyRoutes.ts"
+import { ModelKeysListed } from "@kira/wire/ModelKeysApi"
 import { answeredBy, builtOf } from "./Calls.ts"
+
+/** A refusal of the page's, as the wire says one: its words alone. */
+const SaidError = Schema.Struct({ error: Schema.String })
 
 // A workspace's model keys: typed on Kira's page, sent to the agent service's vault of provider
 // keys, and kept nowhere in Kira — not in its database, its history, its answers or its words
@@ -211,10 +215,10 @@ describe("model keys", () => {
 			const routes = builtOf(makeModelKeyRoutes(board, undefined))
 			const listed = yield* asked(routes, "GET", "/api/models/keys")
 			assert.strictEqual(listed.status, 200)
-			const said = JSON.parse(listed.said)
+			const said = Schema.decodeUnknownSync(ModelKeysListed)(JSON.parse(listed.said))
 			assert.strictEqual(said.service.connected, false)
 			assert.strictEqual(said.providers.length, 5)
-			assert.ok(said.providers.every((provider: { state: string }) => provider.state === "none"))
+			assert.ok(said.providers.every((provider) => provider.state === "none"))
 			const refused = yield* asked(routes, "PUT", "/api/models/keys/openai", { value: VALUE })
 			assert.strictEqual(refused.status, 409)
 		}),
@@ -224,7 +228,7 @@ describe("model keys", () => {
 		Effect.gen(function* () {
 			const t = yield* setUp()
 			const put = yield* t.call("PUT", "/api/models/keys/openai", { value: VALUE })
-			assert.ok(put.status < 300, `status ${put.status}`)
+			assert.ok(put.status < 300, `status ${put.status}: ${put.said}`)
 			const made = t.sent.find(({ line }) => line === "POST /v1/provider_credentials")
 			assert.isDefined(made)
 			const body = JSON.parse(made?.body ?? "{}")
@@ -233,10 +237,10 @@ describe("model keys", () => {
 			assert.strictEqual(body.metadata.kira, "model_key")
 			assert.strictEqual(body.metadata.kira_set_by, "Ada")
 			const listed = yield* t.call("GET", "/api/models/keys")
-			const said = JSON.parse(listed.said)
+			const said = Schema.decodeUnknownSync(ModelKeysListed)(JSON.parse(listed.said))
 			assert.strictEqual(said.service.connected, true)
 			assert.strictEqual(said.service.canKeepKeys, true)
-			const openai = said.providers.find((each: { id: string }) => each.id === "openai")
+			const openai = said.providers.find((each) => each.id === "openai")
 			assert.strictEqual(openai.state, "key")
 			assert.strictEqual(openai.key.by, "Ada")
 			const lines = t.history()
@@ -275,11 +279,10 @@ describe("model keys", () => {
 			assert.strictEqual(lines.length, 2)
 			assert.strictEqual(lines[1]?.field, "removed")
 			assert.strictEqual(t.kept().length, 0)
-			const listed = JSON.parse((yield* t.call("GET", "/api/models/keys")).said)
-			assert.strictEqual(
-				listed.providers.find((each: { id: string }) => each.id === "openai").state,
-				"none",
+			const listed = Schema.decodeUnknownSync(ModelKeysListed)(
+				JSON.parse((yield* t.call("GET", "/api/models/keys")).said),
 			)
+			assert.strictEqual(listed.providers.find((each) => each.id === "openai").state, "none")
 		}),
 	)
 
@@ -306,7 +309,7 @@ describe("model keys", () => {
 			const t = yield* setUp()
 			t.setBroken(true)
 			const put = yield* t.call("PUT", "/api/models/keys/openai", { value: VALUE })
-			assert.strictEqual(put.status, 502)
+			assert.strictEqual(put.status, 502, `status ${put.status}: ${put.said}`)
 			assert.match(put.said, /couldn't be reached/u)
 			assert.strictEqual(t.held.length, 0)
 			assert.strictEqual(t.history().length, 0)
@@ -317,10 +320,10 @@ describe("model keys", () => {
 		Effect.gen(function* () {
 			const t = yield* setUp(OPENAPI_WITHOUT)
 			const listed = yield* t.call("GET", "/api/models/keys")
-			const said = JSON.parse(listed.said)
+			const said = Schema.decodeUnknownSync(ModelKeysListed)(JSON.parse(listed.said))
 			assert.strictEqual(said.service.connected, true)
 			assert.strictEqual(said.service.canKeepKeys, false)
-			assert.ok(said.providers.every((provider: { state: string }) => provider.state === "none"))
+			assert.ok(said.providers.every((provider) => provider.state === "none"))
 		}),
 	)
 
@@ -337,8 +340,10 @@ describe("model keys", () => {
 			})
 			assert.ok(made.status < 300, `status ${made.status}`)
 			assert.isDefined(t.sent.find(({ line }) => line === "POST /v1/provider_credentials"))
-			const listed = JSON.parse((yield* t.call("GET", "/api/models/keys")).said)
-			const own = listed.providers.find((each: { id: string }) => each.id === "acme-ai")
+			const listed = Schema.decodeUnknownSync(ModelKeysListed)(
+				JSON.parse((yield* t.call("GET", "/api/models/keys")).said),
+			)
+			const own = listed.providers.find((each) => each.id === "acme-ai")
 			assert.isDefined(own)
 			assert.strictEqual(own.baseUrl, "https://api.acme.example/v1")
 			const taken = yield* t.call("PUT", "/api/models/keys/openai", {
@@ -366,8 +371,10 @@ describe("model keys", () => {
 			})
 			// the one the agent service lists first is not the one a replace touches: Kira's own is
 			yield* t.call("PUT", "/api/models/keys/anthropic", { value: VALUE })
-			const listed = JSON.parse((yield* t.call("GET", "/api/models/keys")).said)
-			const anthropic = listed.providers.find((each: { id: string }) => each.id === "anthropic")
+			const listed = Schema.decodeUnknownSync(ModelKeysListed)(
+				JSON.parse((yield* t.call("GET", "/api/models/keys")).said),
+			)
+			const anthropic = listed.providers.find((each) => each.id === "anthropic")
 			assert.strictEqual(anthropic.state, "key")
 			const mine = anthropic.key.id
 			const again = yield* t.call("PUT", "/api/models/keys/anthropic", { value: NEXT })
@@ -375,8 +382,10 @@ describe("model keys", () => {
 			// the id Kira's key has there is the one given a new value; the dashboard's is left alone
 			assert.isDefined(t.sent.find(({ line }) => line === `POST /v1/provider_credentials/${mine}`))
 			assert.ok(t.sent.every(({ line }) => line !== `POST /v1/provider_credentials/pcrd_dash`))
-			const relisted = JSON.parse((yield* t.call("GET", "/api/models/keys")).said)
-			const standing = relisted.providers.find((each: { id: string }) => each.id === "anthropic")
+			const relisted = Schema.decodeUnknownSync(ModelKeysListed)(
+				JSON.parse((yield* t.call("GET", "/api/models/keys")).said),
+			)
+			const standing = relisted.providers.find((each) => each.id === "anthropic")
 			assert.strictEqual(standing.key.id, mine)
 			assert.ok(standing.others.some((other: { id: string }) => other.id === "pcrd_dash"))
 		}),
