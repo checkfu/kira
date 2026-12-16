@@ -1,5 +1,5 @@
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -9,6 +9,7 @@ import { assert, describe, it } from "vitest"
 import { TABLE_ARCHIVED, TablePage } from "../src/TablePage.ts"
 import { DROPPED_TYPING, OVERTAKEN } from "../src/table/Cells.ts"
 import { AddField, RowsOf } from "../src/Kira.ts"
+import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -46,6 +47,65 @@ const tableIn = (layout: "grid" | "board" | null) =>
 			}),
 	})
 const TheTable = tableIn(null)
+
+/** Table t1's page with C's New issue beside it, as the shell has it: a key that reaches it opens its dialog. */
+const TableWithC = Html.component({
+	name: "TheTable",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								h.div.children(
+									NewIssueKey(h, { key: "new", props: { project: null } }),
+									TablePage(h, { key: "page", props: { id: "t1", layout: null } }),
+								),
+						}),
+				}),
+		}),
+})
+const NEW_ISSUE = HtmlLocator.label("Issue title")
+
+/** A world whose new rows are made only when the test lets them: the round trip of a real network. */
+const slowRows = () => {
+	const made = Deferred.makeUnsafe<void>()
+	const hold = Deferred.await(made)
+	const release = Deferred.succeed(made, undefined)
+	const { board, layer } = world(
+		(b) => {
+			b.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "k-t1")
+			b.tables.addField("t1", { id: "f_name", name: "Name", kind: "text" }, person(BEA, 3), "k-f1")
+			b.tables.addRow(
+				{ id: "r1", table: "t1", cells: { f_name: "Write the post" } },
+				person(BEA, 5),
+				"k-r1",
+			)
+		},
+		[],
+		{ environments: [], vaults: [] },
+		null,
+		[],
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		hold,
+	)
+	return { board, layer, release }
+}
 
 /** Table t1's page under the app's toaster, so a toast's words are on the page. */
 const ToastedTable = Html.component({
@@ -327,6 +387,79 @@ describe("a table's page", () => {
 		const rows = board.tables.rows("t1", { take: 10 }).rows
 		assert.strictEqual(rows.length, 1)
 		assert.strictEqual(rows[0]?.cells["f_name"], "Write the notes")
+	})
+
+	// SEEN on live: the row is made after a round trip, and what was typed meanwhile opened New issue
+	it("New row, then check and Enter before the row exists: one row named check, no dialog", async () => {
+		const { board, layer, release } = slowRows()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TableWithC, {})
+			yield* page.click(HtmlLocator.role("button", { name: "New row" }))
+			for (const key of ["c", "h", "e", "c", "k"]) {
+				yield* page.press(key)
+			}
+			yield* page.press("Enter")
+			yield* release
+			yield* TestHost.settle
+			yield* page.expect(NEW_ISSUE).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const rows = board.tables.rows("t1", { take: 10 }).rows
+		assert.strictEqual(rows.length, 2)
+		assert.deepStrictEqual(
+			rows.map((row) => row.cells["f_name"]).sort((a, b) => String(a).localeCompare(String(b))),
+			["check", "Write the post"],
+		)
+	})
+
+	it("New row, whenever the row comes, puts the cursor in its name, and a letter there is not C", async () => {
+		const { layer, release } = slowRows()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TableWithC, {})
+			yield* page.click(HtmlLocator.role("button", { name: "New row" }))
+			yield* release
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toBeFocused()
+			yield* page.press("c")
+			yield* page.expectIgnored()
+			yield* page.expect(NEW_ISSUE).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("New row on a long table puts the cursor in its name too", async () => {
+		const { layer } = world((board) => {
+			board.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "k-t1")
+			board.tables.addField(
+				"t1",
+				{ id: "f_name", name: "Name", kind: "text" },
+				person(BEA, 3),
+				"k-f1",
+			)
+			for (let n = 0; n < 260; n++) {
+				board.tables.addRow(
+					{ id: `r${n}`, table: "t1", cells: { f_name: `Row ${n}` } },
+					person(BEA, 5),
+					`k-r${n}`,
+				)
+			}
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TableWithC, {})
+			yield* page.click(HtmlLocator.role("button", { name: "New row" }))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "Open Untitled" })).toExist()
+			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("C pressed on a cell of the grid starts editing it, and is not New issue", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TableWithC, {})
+			yield* page.click(HtmlLocator.role("rowheader", { name: /Write the post/u }))
+			yield* page.press("c")
+			yield* page.expect(NEW_ISSUE).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("New row, a name and Enter make exactly one row", async () => {
