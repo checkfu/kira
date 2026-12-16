@@ -301,6 +301,24 @@ describe("a connected agent and tables", () => {
 		assert.deepStrictEqual(found(), [table])
 	})
 
+	it("says so, and changes nothing, when a table is archived twice or restored twice", () => {
+		const made = door()
+		const table = leads(made)
+		// restoring one that was never archived
+		assert.include(made.act("TableRestore", { table }).done, "not archived")
+		made.act("TableArchive", { table })
+		const history = () => made.activity({ mine: true }, made.call()).lines
+		const before = JSON.stringify(history())
+		const again = made.act("TableArchive", { table })
+		assert.include(again.done, "already archived")
+		assert.strictEqual(again.table?.id, table)
+		assert.strictEqual(JSON.stringify(history()), before)
+		assert.isTrue(made.board.tables.get(table)?.archived)
+		made.act("TableRestore", { table })
+		assert.include(made.act("TableRestore", { table }).done, "not archived")
+		assert.isFalse(made.board.tables.get(table)?.archived)
+	})
+
 	it("adds a column, puts a row away and back, and finds the table by its name", () => {
 		const made = door()
 		const table = leads(made)

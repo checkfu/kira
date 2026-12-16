@@ -585,6 +585,13 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 		},
 		archiveTable: (id: string, archive: boolean, call: DoorCall, key: string): Done => {
 			const table = findTable(id)
+			// one already so is not changed again: that would answer "changed since you saw it"
+			if (table.archived === archive) {
+				return {
+					done: `The table ${table.title} is already ${archive ? "archived" : "not archived"}`,
+					table: table.id,
+				}
+			}
 			board.tables.edit(table.id, "archived", !archive, archive, call.actor, key)
 			return {
 				done: `${archive ? "Archived" : "Restored"} the table ${table.title}`,
