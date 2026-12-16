@@ -43,8 +43,8 @@ import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward
 import {
 	Backlog,
 	Definition,
-	NODES_MOST_NEAR,
-	nodeCountOf,
+	automationNodeCountOf,
+	outwardOf,
 	startsNothing,
 	STOPS_AFTER,
 	upTo,
@@ -1443,12 +1443,28 @@ export const AutomationPage = Html.component({
 			const outrun = written._tag === "Building" && automation.latest !== model.from
 			// a definition the builder can't hold, read as it stands
 			const unbuildable = written._tag === "Unbuildable" ? written : null
+			// what each outward step of the draft answers to: what is picked here, or the version's
+			// own, or what it starts with — the same the turn-on picker offers
+			const policyOf = (step: string, fixed: boolean) =>
+				model.picked[step] ??
+				(automation.live === automation.latest ? policies[step] : undefined) ??
+				startingPolicy("step", { fixed })
 			// the steps a version of this draft comes to on the host, said once it nears the most
 			const nodes =
 				written._tag === "Building" && "form" in written
 					? (() => {
 							const made = definitionOf(written.form)
-							return "definition" in made ? nodeCountOf(made.definition, () => true) : null
+							return "definition" in made
+								? automationNodeCountOf(
+										made.definition,
+										Object.fromEntries(
+											outwardOf(made.definition).map(({ step, fixed }) => [
+												step,
+												policyOf(step, fixed),
+											]),
+										),
+									)
+								: null
 						})()
 					: null
 			const unwritten =
@@ -1563,10 +1579,6 @@ export const AutomationPage = Html.component({
 									: value === "archive"
 										? AutomationPageMessage.ClickedArchive()
 										: undefined
-			const policyOf = (step: string, fixed: boolean) =>
-				model.picked[step] ??
-				(automation.live === automation.latest ? policies[step] : undefined) ??
-				startingPolicy("step", { fixed })
 			// the version shown turns on from the state control, or the page's one action, unless a queue
 			// asks first what to do with what already matches it
 			const turned = turnedAway(detail.triggers)
@@ -1772,16 +1784,17 @@ export const AutomationPage = Html.component({
 											Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
 										),
 										botsHref: botsYoursHref(),
-									secrets: Option.getOrElse(AsyncResult.value(h.queries.secrets), () => []),
-								connections: Option.getOrElse(AsyncResult.value(h.queries.connections), () => []).map(
-									(each) => ({
-										id: each.id,
-										server: each.server,
-										tools: each.tools.map((tool) => ({ name: tool.name })),
-									}),
-								),
+										secrets: Option.getOrElse(AsyncResult.value(h.queries.secrets), () => []),
+										connections: Option.getOrElse(
+											AsyncResult.value(h.queries.connections),
+											() => [],
+										).map((each) => ({
+											id: each.id,
+											server: each.server,
+											tools: each.tools.map((tool) => ({ name: tool.name })),
+										})),
 										problem: unwritten !== null && "why" in unwritten ? unwritten : null,
-										nodes: nodes !== null && nodes >= NODES_MOST_NEAR ? nodes : null,
+										nodes,
 										edit: (edit) => AutomationPageMessage.EditedForm({ edit }),
 										drag: StepDrag,
 										sampleFromRun:

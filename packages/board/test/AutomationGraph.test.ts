@@ -1,7 +1,13 @@
 import { Schema } from "effect"
 import { runInNewContext } from "node:vm"
 import { assert, describe, it } from "vitest"
-import { graphOf, OUTPUT_MOST, SECRET_SHOWN, shownOutput } from "../src/AutomationGraph.ts"
+import {
+	automationNodeCountOf,
+	graphOf,
+	OUTPUT_MOST,
+	SECRET_SHOWN,
+	shownOutput,
+} from "../src/AutomationGraph.ts"
 import type { Definition } from "../src/Automations.ts"
 import { isList } from "../src/JsonValues.ts"
 
@@ -508,5 +514,67 @@ describe("a step's output in a trace", () => {
 		assert.strictEqual(typeof shown, "string")
 		assert.strictEqual(String(shown).length, OUTPUT_MOST + 1)
 		assert.isTrue(String(shown).endsWith("…"))
+	})
+})
+
+describe("a draft's count of its nodes", () => {
+	it("counts a decision as its judge, its reading and its test, three", () => {
+		assert.strictEqual(
+			automationNodeCountOf(
+				definition({
+					choose: { kind: "decide", question: "Is it a bug?", paths: { bug: null, fine: null } },
+				}),
+			),
+			3,
+		)
+	})
+
+	it("counts a filter with the run's end beside it", () => {
+		assert.strictEqual(
+			automationNodeCountOf(
+				definition({
+					keep: {
+						kind: "if",
+						filter: true,
+						rules: [{ when: "{{trigger.body.go}}", next: null }],
+						otherwise: null,
+					},
+				}),
+			),
+			2,
+		)
+	})
+
+	it("adds what an outward step's policy puts beside it, and drops one turned off", () => {
+		const sends = definition({
+			send: { kind: "web", method: "POST", url: "https://x.example", next: null },
+		})
+		assert.strictEqual(automationNodeCountOf(sends), 1)
+		assert.strictEqual(automationNodeCountOf(sends, { send: "each" }), 2)
+		assert.strictEqual(automationNodeCountOf(sends, { send: "ask" }), 3)
+		assert.strictEqual(automationNodeCountOf(sends, { send: "off" }), 1)
+	})
+
+	it("counts a loop with a bot's step as the five that go round", () => {
+		assert.strictEqual(
+			automationNodeCountOf(
+				definition({
+					go: { kind: "loop", items: "{{trigger.body.items}}", max: 5, each: "work", next: null },
+					work: { kind: "agent", prompt: "Handle {{trigger.item}}", next: "go" },
+				}),
+			),
+			5,
+		)
+	})
+
+	it("says null for a draft that can't be written", () => {
+		assert.strictEqual(
+			automationNodeCountOf(
+				definition({
+					go: { kind: "loop", items: "{{trigger.body.items}}", max: 5, each: "nope", next: null },
+				}),
+			),
+			null,
+		)
 	})
 })
