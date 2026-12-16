@@ -57,6 +57,7 @@ import { SPACING_PULLS } from "../src/design/SpacingHandles.ts"
 import { ListDrag } from "../src/design/ListDrag.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
+import { Scrub } from "../src/design/Scrub.ts"
 import { Track, TypeWords } from "../src/design/Stage.ts"
 import { FocusRow } from "../src/design/SidePanel.ts"
 import { DESIGN_KEYS } from "../src/design/Keys.ts"
@@ -1213,6 +1214,25 @@ describe("a design file's page", () => {
 				"outline-offset": "2px",
 			},
 		)
+	})
+
+	it("keeps a layer's proportions as a side is scrubbed, as when it is typed", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			const size = HtmlLocator.role("region", { name: "Layout" })
+			const side = (name: string) => Locator.inside(size, HtmlLocator.label(name, { exact: true }))
+			yield* page.change(side("Width"), "200")
+			yield* page.change(side("Height"), "100")
+			yield* page.click(HtmlLocator.role("button", { name: "Keep proportions" }))
+			// the width is the first number the caption of which is dragged: 200 to 300, then let go
+			const caption = Locator.inside(size, Locator.text("W", { exact: true }))
+			yield* page.mounted(caption, Scrub, { value: "250px", live: true })
+			yield* page.mounted(caption, Scrub, { value: "300px", live: false })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const styles = read(board).find((each) => each.id === "card")?.styles ?? {}
+		assert.deepStrictEqual([styles["width"], styles["height"]], ["300px", "150px"])
 	})
 
 	it("keeps a layer's proportions as one side is typed, when asked to", async () => {

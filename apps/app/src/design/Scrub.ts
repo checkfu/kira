@@ -35,7 +35,7 @@ export const scrubbed = (written: string, travel: number, fast: boolean): string
  * moved a step for each pixel (ten with shift), shown while dragged and kept when let go. A value
  * that is not one number with a unit is left alone.
  */
-const Scrub = Mount.makeStream("DesignInspector.Scrub", {}, (node: HTMLElement) =>
+export const Scrub = Mount.makeStream("DesignInspector.Scrub", {}, (node: HTMLElement) =>
 	Stream.callback<Scrubbed>((queue) =>
 		Effect.acquireRelease(
 			Effect.sync(() => {
