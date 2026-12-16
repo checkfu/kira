@@ -246,18 +246,11 @@ describe("making a bot of your own", () => {
 	it("lists the bots you have a row each, and says so with a New bot when there are none", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
-			// SEEN: "No bots yet" beside a Runs as that offers a bot: a connected app is one, and the
-			// page says where those are
 			yield* page.expect(Locator.text("You have no bots yet")).toExist()
 			// "works in Kira as you" is said once at the top; what that lets it do waits for a first bot
 			yield* page.expect(Locator.text("works in Kira as you", { exact: false })).toExist()
 			yield* page.expect(Locator.text(AS_YOU_MEANS)).toBeAbsent()
-			yield* page
-				.expect(Locator.text("Apps you have connected can run automations too.", { exact: false }))
-				.toExist()
-			yield* page
-				.expect(HtmlLocator.role("link", { name: "Connected apps" }))
-				.toHaveAttribute("href", "/bots/connected")
+			yield* page.expect(Locator.text("Make one, then say something to it.")).toExist()
 			// the empty list's New bot opens the same dialog as the header's
 			yield* page.expect(anyNewBot).toHaveCount(2)
 			yield* page.click(Locator.and(anyNewBot, Locator.not(newBot)))

@@ -3,7 +3,7 @@ import { chatLifeOf } from "@kira/board/HostedBots"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Schema } from "effect"
+import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ageOf } from "../Code.ts"
 import { SHOWN } from "../CodeRows.ts"
@@ -12,16 +12,7 @@ import { mutedMark } from "../ChannelMark.ts"
 import { BotChatsMine, BotsMuted, HostedBots, HostedBotsShared, MuteBot, People } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { AppRoute, botChatHref, hostedBotHref } from "../routes.ts"
-import {
-	Shelf,
-	shelfShown,
-	sidebar,
-	sidebarHeading,
-	sidebarIcon,
-	sidebarLink,
-	sidebarShelf,
-	toggledShelf,
-} from "../Sidebar.ts"
+import { sidebar, sidebarHeading, sidebarLink } from "../Sidebar.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
@@ -35,10 +26,9 @@ import { BotFace } from "./Face.ts"
 // The Bots sidebar: a way to make a bot, then the bots that need you, those at work, the rest of
 // yours, and the rest teammates share with you. Each bot is a row with its face, its name
 // and what it last did, a dot while it said something its reader has not opened, and a bell that
-// mutes it. At the foot, the pages about every bot in the
-// workspace: what they changed, which are connected, and, folded under Operator, what was refused.
+// mutes it. At the foot, the connectors page: the outside apps a person gave their bots.
 
-/** The most sessions shown under the open bot: the rest are on the bot's own page. */
+/** The most chats shown under the open bot: the rest are on the bot's own page. */
 export const SESSIONS_SHOWN = CHATS_SPEAKING
 
 const styles = stylex.create({
@@ -288,8 +278,6 @@ export const elsewhere = (listed: BotListed): BotChat | undefined =>
 		: undefined)
 
 const BotsSidebarMessage = UiSchema.TaggedEnum({
-	/** Operator's name pressed: its pages shown, or folded away */
-	ToggledOperator: {},
 	/** a bot's bell pressed: mute it, or stop */
 	PressedMute: { id: Schema.String, on: Schema.Boolean },
 })
@@ -301,28 +289,12 @@ export const BotsSidebar = Html.component({
 	props: Schema.Struct({
 		/** the bot whose own page is open, if one is */
 		bot: Schema.NullOr(Schema.String),
-		/** the open session, if one is */
+		/** the open conversation, if one is */
 		chat: Schema.NullOr(Schema.String),
 		/** which of the section's other pages is open, if one is */
-		page: Schema.NullOr(
-			Schema.Literals([
-				"new",
-				"changes",
-				"refused",
-				"connected",
-				"connections",
-				"groups",
-				"skills",
-			]),
-		),
+		page: Schema.NullOr(Schema.Literals(["new", "connectors", "groups"])),
 	}),
-	model: Schema.Struct({
-		/**
-		 * Operator as its person last set it: null until they press it. A sidebar kept in the
-		 * browser's history by an earlier build has none: as if never pressed
-		 */
-		operator: Schema.NullOr(Shelf).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	}),
+	model: Schema.Struct({}),
 	message: BotsSidebarMessage,
 	queries: {
 		bots: { query: HostedBots, args: () => ({}) },
@@ -332,13 +304,9 @@ export const BotsSidebar = Html.component({
 		muted: { query: BotsMuted, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ operator: null }),
+	init: () => ({}),
 	update: ($, message) =>
 		BotsSidebarMessage.match(message, {
-			ToggledOperator: () =>
-				$.evolve({
-					operator: toggledShelf(shelfShown($.model.operator, $.props.page === "refused")),
-				}),
 			PressedMute: ({ id, on }) =>
 				$.set($.model).run(
 					// the bell shows what the server keeps: one that could not be kept is as it was
@@ -350,7 +318,7 @@ export const BotsSidebar = Html.component({
 					),
 				),
 		}),
-	view: (h, model) => {
+	view: (h) => {
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const shared = Option.getOrElse(AsyncResult.value(h.queries.shared), () => [])
 		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
@@ -455,12 +423,6 @@ export const BotsSidebar = Html.component({
 				icon: "people",
 				label: "Groups",
 			}),
-			sidebarLink(h, {
-				href: AppRoute.print(AppRoute.BotsSkills()),
-				current: h.props.page === "skills",
-				icon: "doc",
-				label: "Skills",
-			}),
 			h.nav.attrs({ "aria-label": "Your bots", ...sx(styles.scroll) }).children(
 				groups.flatMap(({ name, bots: these }) => [
 					...(name === null
@@ -474,38 +436,10 @@ export const BotsSidebar = Html.component({
 			),
 			h.nav.attrs({ "aria-label": "All bots", ...sx(styles.foot) }).children(
 				sidebarLink(h, {
-					href: AppRoute.Bots.href(),
-					current: h.props.page === "changes",
-					icon: "clock",
-					label: "Sessions",
-				}),
-				sidebarLink(h, {
-					href: AppRoute.BotsConnected.href(),
-					current: h.props.page === "connected",
+					href: AppRoute.BotsConnectors.href(),
+					current: h.props.page === "connectors",
 					icon: "plug",
-					// the two are named for what each lists: apps that act here as bots, and the tools bots call in other apps
-					label: "Connected apps",
-				}),
-				sidebarLink(h, {
-					href: AppRoute.BotsConnections.href(),
-					current: h.props.page === "connections",
-					icon: "link",
-					label: "Tools from other apps",
-				}),
-				// what the workspace's operator reads, not every member: folded until wanted
-				sidebarShelf(h, {
-					name: "Operator",
-					shelf: shelfShown(model.operator, h.props.page === "refused"),
-					onToggle: BotsSidebarMessage.ToggledOperator(),
-					rows: [
-						{
-							id: "refused",
-							title: "Refused",
-							href: AppRoute.BotsRefused.href(),
-							current: h.props.page === "refused",
-							mark: sidebarIcon(h, "alert"),
-						},
-					],
+					label: "Connectors",
 				}),
 			),
 		)

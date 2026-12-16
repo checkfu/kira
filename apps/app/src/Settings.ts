@@ -247,7 +247,7 @@ const sectionOf = (h: Html.H<SettingsMessage>, section: Section) => {
 		case "backup":
 			return Backup(h, { key: "backup", fallback })
 		case "mcp":
-			return Mcp(h, { key: "mcp", fallback, onEmit: left })
+			return Mcp(h, { key: "mcp", fallback })
 	}
 }
 

@@ -11,24 +11,29 @@ const landsOn = (url: string) =>
 		onSome: (found) => `${AppRoute.print(found.route)}${found.redirected ? " (redirected)" : ""}`,
 	})
 
-describe("a bot's old address", () => {
-	it("goes to the same page under /bots", () => {
+describe("an old address", () => {
+	it("from when bots were called agents goes to the same page under /bots", () => {
 		assert.strictEqual(landsOn("/agents"), "/bots (redirected)")
-		assert.strictEqual(landsOn("/agents/refused"), "/bots/refused (redirected)")
-		assert.strictEqual(landsOn("/agents/connected"), "/bots/connected (redirected)")
-		assert.strictEqual(
-			landsOn("/agents/session/agent_1/2027-01-15"),
-			"/bots/session/agent_1/2027-01-15 (redirected)",
-		)
 		assert.strictEqual(landsOn("/agents/changes/ada/5"), "/bots/changes/ada/5 (redirected)")
 		assert.strictEqual(landsOn("/agents/import/imp_1"), "/bots/import/imp_1 (redirected)")
 	})
 
-	it("and the new one is its own", () => {
+	it("of a page Bots no longer has goes where that page's work went", () => {
+		// a day of changes is found from Bots again
+		assert.strictEqual(landsOn("/bots/session/agent_1/2027-01-15"), "/bots (redirected)")
+		assert.strictEqual(landsOn("/agents/session/agent_1/2027-01-15"), "/bots (redirected)")
+		assert.strictEqual(landsOn("/bots/refused"), "/bots (redirected)")
+		assert.strictEqual(landsOn("/agents/refused"), "/bots (redirected)")
+		assert.strictEqual(landsOn("/bots/skills"), "/bots (redirected)")
+		// the apps connected as bots live in Settings now
+		assert.strictEqual(landsOn("/bots/connected"), "/settings/mcp (redirected)")
+		assert.strictEqual(landsOn("/agents/connected"), "/settings/mcp (redirected)")
+		// the connectors page has its own word
+		assert.strictEqual(landsOn("/bots/connections"), "/bots/connectors (redirected)")
+	})
+
+	it("and the new addresses are their own", () => {
 		assert.strictEqual(landsOn("/bots"), "/bots")
-		assert.strictEqual(
-			landsOn("/bots/session/agent_1/2027-01-15"),
-			"/bots/session/agent_1/2027-01-15",
-		)
+		assert.strictEqual(landsOn("/bots/connectors"), "/bots/connectors")
 	})
 })
