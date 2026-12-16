@@ -7,6 +7,7 @@ import type { CauseFacts } from "../src/InboxRules.ts"
 import { rows } from "../src/Sql.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
+import { MIGRATIONS } from "../src/Tables.ts"
 import type { Actor } from "../src/Values.ts"
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -614,6 +615,59 @@ describe("what the inbox holds", () => {
 		const listed = made.notices.inbox(BEN).entries[0]
 		assert.strictEqual(listed?.snoozedUntil, 5000)
 		assert.strictEqual(listed?.reason, "mention")
+	})
+
+	it("keeps what a person read aside, unless it is a question: the old lists' migration", () => {
+		const sql = memory()
+		const made = makeBoard(sql)
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.people.invite(BEN, person(ADA, 1))
+		made.people.join(BEN, "Ben", person(BEN, 1))
+		made.issues.file({ id: "t", title: "Fix", status: "todo" }, ada(), key())
+		made.issues.file({ id: "u", title: "Other", status: "todo" }, ada(), key())
+		made.hosted.make({ id: BOT, name: "Max", emoji: "🦊", instructions: "" }, ada(2), null)
+		made.code.host(
+			{ id: "h1", title: "Fix login", prompt: "Fix it", model: "sonnet" },
+			ada(3),
+			"k-h",
+		)
+		made.code.attach("h1", "run_1", ada(4), "k-a")
+		say(made, "m1", "issue", "t", `@${BEN} one`, ada())
+		say(made, "m2", "issue", "u", `@${BEN} two`, ada(2000))
+		made.code.stood("h1", "working", 300)
+		made.code.stood("h1", "waiting", 400)
+		const listed = made.notices.inbox(BEN)
+		const readMention = listed.entries.find((entry) => entry.subject === "t")
+		const session = made.notices.inbox(ADA).entries[0]
+		made.notices.mark(readMention?.id ?? 0, "read", ben(3000))
+		made.notices.mark(session?.id ?? 0, "read", ada(4000))
+		// the migration the deployed way: this data could have existed before it ran
+		sql.run(MIGRATIONS.at(-1) ?? "")
+		const after = made.notices.inbox(BEN)
+		assert.deepStrictEqual(
+			after.entries.map((entry) => [entry.subject, entry.state]),
+			[["u", "unread"]],
+		)
+		// a question stands until it is answered, read or not
+		assert.deepStrictEqual(
+			made.notices.inbox(ADA).entries.map((entry) => [entry.excerpt, entry.state]),
+			[[TOLD_WORDS.needs_you, "read"]],
+		)
+		assert.strictEqual(after.entries[0]?.asks, false)
+	})
+
+	it("takes the newest two hundred, and says how many there are", () => {
+		const made = board()
+		for (let n = 1; n <= 201; n++) {
+			made.issues.file({ id: `t${n}`, title: `Fix ${n}`, status: "todo" }, ada(), key())
+			say(made, `m${n}`, "issue", `t${n}`, `@${BEN} number ${n}`, ada(n + 1000))
+		}
+		const inbox = made.notices.inbox(BEN)
+		assert.strictEqual(inbox.unread.all, 201)
+		assert.strictEqual(inbox.entries.length, 200)
+		// oldest first, of the newest two hundred: the very first notice is not in it
+		assert.strictEqual(inbox.entries[0]?.excerpt, "@ben@example.com number 2")
+		assert.strictEqual(inbox.entries.at(-1)?.excerpt, "@ben@example.com number 201")
 	})
 
 	it("counts the rows there are, however they were read", () => {

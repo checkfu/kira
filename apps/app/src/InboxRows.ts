@@ -24,14 +24,6 @@ import type { Actor as InboxActor } from "./ui/uicontext/components/domain/Actor
 // draws what it returns as it is.
 
 /**
- * How many are new, after a row's words: " · 2 new" while the notice is unread and more than one
- * thing happened; nothing once it is read. The board keeps counting what happened there; "new"
- * is what the person has not read.
- */
-export const newCount = (notice: Pick<InboxNotice, "count" | "state">) =>
-	notice.state === "unread" && notice.count > 1 ? ` · ${notice.count} new` : ""
-
-/**
  * Where a status change took an issue or a project, by the status's own name: the board says the status it was
  * given as the change's words. Undefined for any other notice, and from a board before it.
  */
@@ -50,7 +42,6 @@ const movedTo = (notice: Pick<InboxNotice, "subjectType" | "reason" | "latest" |
 
 /** What happened, in the words a row says it: "Ada mentioned you". */
 export const whatHappened = (notice: InboxNotice, who: string) => {
-	const more = newCount(notice)
 	const via = notice.via === null ? "" : ` via ${notice.via}`
 	const to = movedTo(notice)
 	const said = {
@@ -87,9 +78,8 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 	const reason = notice.latest ?? notice.reason
 	const latest = isNoticeReason(reason) ? said[reason] : `${who}${via} did something there`
 	// a row that folds a mention in with other things says so first: it is the one a person must not miss
-	const mentioned =
-		reason !== "mention" && notice.state === "unread" && notice.reasons.includes("mention")
-	return `${mentioned ? `You were mentioned · ${latest}` : latest}${more}`
+	const mentioned = reason !== "mention" && notice.reasons.includes("mention")
+	return mentioned ? `You were mentioned · ${latest}` : latest
 }
 
 /**
@@ -132,7 +122,7 @@ export const rowOf = (
 		title: row === undefined ? notice.title : row.name === "" ? "Untitled row" : row.name,
 		// an automation says why outright: "It turned itself off: 3 runs in a row failed."
 		...(told
-			? { summary: `${notice.excerpt}${newCount(notice)}` }
+			? { summary: notice.excerpt }
 			: {
 					summary: whatHappened({ ...notice, via }, nameOf(actors, notice.by)),
 					// a status's word is said in the summary, by its name

@@ -27,15 +27,12 @@ describe("a notice from a newer version", () => {
 			snoozedUntil: null,
 			asks: false,
 		}
-		assert.strictEqual(whatHappened(notice, "Kira"), "Kira did something there · 2 new")
-		assert.strictEqual(
-			whatHappened({ ...notice, reason: "mention" }, "Ada"),
-			"Ada mentioned you · 2 new",
-		)
+		assert.strictEqual(whatHappened(notice, "Kira"), "Kira did something there")
+		assert.strictEqual(whatHappened({ ...notice, reason: "mention" }, "Ada"), "Ada mentioned you")
 		// a reply after a standing mention says the reply: the words go with who did the latest
 		assert.strictEqual(
 			whatHappened({ ...notice, reason: "mention", latest: "reply" }, "Cat"),
-			"Cat replied · 2 new",
+			"Cat replied",
 		)
 		// put in a project, or taken off an issue, by someone
 		assert.strictEqual(
@@ -49,7 +46,7 @@ describe("a notice from a newer version", () => {
 		// a bot that did something on its own
 		assert.strictEqual(
 			whatHappened({ ...notice, subjectType: "bot", reason: "bot_said" }, "Max"),
-			"Max answered on its own · 2 new",
+			"Max answered on its own",
 		)
 		// a coding session says what happened in its own words
 		assert.strictEqual(
@@ -69,7 +66,7 @@ describe("a notice from a newer version", () => {
 		// row's detail carries what the session said
 		assert.strictEqual(
 			whatHappened({ ...notice, subjectType: "code_session", reason: "from_later" }, "code"),
-			"code did something there · 2 new",
+			"code did something there",
 		)
 	})
 })
