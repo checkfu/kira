@@ -10,6 +10,7 @@ import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { reduce } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
 import type { CanvasViewportProps } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
+import { shownShapes } from "../src/whiteboard/ShownShapes.ts"
 import { WhiteboardSaver } from "../src/whiteboard/Saver.ts"
 import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -117,11 +118,14 @@ describe("a link to a shape", () => {
 
 // SEEN: a link to a box 100 px wide opened its board at 586%, with nothing else of the board in view
 describe("the view a link to a shape opens", () => {
-	const opened = (w: number, more: Partial<CanvasViewportProps>) =>
+	const opened = (w: number, more: Partial<CanvasViewportProps>, reveal = "a") =>
 		reduce(
 			{
 				label: "Board",
-				shapes: [{ id: "a", kind: "rect", name: "Step", x: 900, y: 700, w, h: w }],
+				shapes: [
+					{ id: "a", kind: "rect", name: "Step", x: 900, y: 700, w, h: w },
+					{ id: "b", kind: "rect", name: "Step", x: 100, y: 100, w, h: w },
+				],
 				selection: [],
 				tool: "select",
 				idPrefix: "t",
@@ -145,11 +149,33 @@ describe("the view a link to a shape opens", () => {
 				nonce: "t",
 				counter: 0,
 			},
-			{ _tag: "ChangedReveal", reveal: "a" },
+			{ _tag: "ChangedReveal", reveal },
 		).model.camera
 
 	it("has the shape in its middle, no larger than it is", () => {
 		assert.deepStrictEqual(opened(100, { sketch: true }), { zoom: 1, x: 450, y: 350 })
+	})
+
+	it("takes in every shape a link names, not only the first", () => {
+		const camera = opened(100, { sketch: true }, "a,b:1")
+		// the screen is 1000 by 800: both boxes, 100 to 1000 across, are inside it
+		for (const [x, y] of [
+			[100, 100],
+			[1000, 800],
+		] as const) {
+			const at = { x: (x - camera.x) * camera.zoom, y: (y - camera.y) * camera.zoom }
+			assert.isAtLeast(at.x, 0)
+			assert.isAtMost(at.x, 1000)
+			assert.isAtLeast(at.y, 0)
+			assert.isAtMost(at.y, 800)
+		}
+	})
+
+	it("asks the viewport for all the shapes named, with the count that asks again", () => {
+		assert.strictEqual(shownShapes("n1,n2:3").reveal, "n1,n2:3")
+		assert.strictEqual(shownShapes("n1:0").reveal, "n1:0")
+		assert.strictEqual(shownShapes(null).reveal, null)
+		assert.strictEqual(shownShapes(":2").reveal, null)
 	})
 
 	it("takes in a shape larger than the screen", () => {
