@@ -79,6 +79,7 @@ const setUp = (document: typeof OPENAPI | typeof OPENAPI_WITHOUT = OPENAPI) =>
 		}> = []
 		let broken = false
 		let replaced = 0
+		const failingDeletes = new Set<string>()
 		const agent = {
 			id: "agent_1",
 			version: 1,
@@ -158,6 +159,9 @@ const setUp = (document: typeof OPENAPI | typeof OPENAPI_WITHOUT = OPENAPI) =>
 							return answer(200, { id: found.id })
 						}
 						if (request.method === "DELETE") {
+							if (failingDeletes.has(found.id)) {
+								return answer(500, { error: { message: "the host is down" } })
+							}
 							held.splice(
 								held.findIndex((each) => each.id === found.id),
 								1,
@@ -203,6 +207,9 @@ const setUp = (document: typeof OPENAPI | typeof OPENAPI_WITHOUT = OPENAPI) =>
 			kept,
 			setBroken: (down: boolean) => {
 				broken = down
+			},
+			failDelete: (id: string) => {
+				failingDeletes.add(id)
 			},
 			replacedCount: () => replaced,
 		}
@@ -484,6 +491,35 @@ describe("model keys", () => {
 			assert.strictEqual(yield* t.checkfu.keyFor("anthropic", "pcrd_dash"), "pcrd_2")
 			assert.strictEqual(yield* t.checkfu.keyFor("anthropic", "pcrd_2"), "pcrd_2")
 			assert.strictEqual(yield* t.checkfu.keyFor("anthropic", null), "pcrd_2")
+		}),
+	)
+
+	it.effect("a sibling variant that can't be taken back doesn't fail the save", () =>
+		Effect.gen(function* () {
+			const t = yield* setUp()
+			yield* t.call("PUT", "/api/models/keys/zai", { value: VALUE })
+			// the general API's key refuses to go: the save still stands, and the page still
+			// offers its Remove under "Saved from Kira"
+			t.failDelete("pcrd_1")
+			const saved = yield* t.call("PUT", "/api/models/keys/zai-coding-plan", { value: NEXT })
+			assert.ok(saved.status < 300, `status ${saved.status}`)
+			assert.isDefined(t.sent.find(({ line }) => line === "DELETE /v1/provider_credentials/pcrd_1"))
+			const listed = yield* Schema.decodeUnknownEffect(ModelKeysListed)(
+				JSON.parse((yield* t.call("GET", "/api/models/keys")).said),
+			)
+			const zai = listed.providers.find((each) => each.id === "zai")
+			assert.isDefined(zai)
+			assert.strictEqual(zai.state, "key")
+			// both keys are said: one as the row's key, the other under "Saved from Kira" with its
+			// own Remove — which of the two is "the key" follows the service's list order
+			const standing = [zai.key, ...zai.others].map((each) => each.id).toSorted()
+			assert.deepStrictEqual(standing, ["pcrd_1", "pcrd_2"])
+			assert.strictEqual(zai.others.length, 1)
+			// history says the new key was set; it does not say the old one was taken away
+			const lines = t.history()
+			assert.strictEqual(lines.length, 2)
+			assert.strictEqual(lines[1]?.field, "created")
+			assert.strictEqual(t.kept().length, 2)
 		}),
 	)
 })
