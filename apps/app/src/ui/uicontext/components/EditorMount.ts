@@ -236,6 +236,8 @@ export const EditorArgs = /* @__PURE__ */ Schema.Struct({
 			Schema.Struct({ id: Schema.String, range: Range, color: Schema.String, name: Schema.String }),
 		),
 	),
+	/** where the doc's find bar found its words: each marked, the current one in another color and kept in view */
+	found: Schema.optional(Schema.Array(Schema.Struct({ range: Range, current: Schema.Boolean }))),
 	/** where the comment bubbles are: buttons with `data-comment-bubble` */
 	bubblesId: Schema.String,
 	/** where the app's database views are: elements with `data-database-for`, placed over their blocks */
@@ -453,6 +455,17 @@ const styles = stylex.create({
 		backgroundColor: tint.cautionSoft,
 		boxShadow: `inset 0 -2px 0 color-mix(in srgb, ${color.caution} 60%, transparent)`,
 		pointerEvents: "none",
+	},
+	// what the find bar found, and the one it is on
+	found: {
+		position: "absolute",
+		borderRadius: 2,
+		backgroundColor: `color-mix(in srgb, ${color.caution} 35%, transparent)`,
+		pointerEvents: "none",
+	},
+	foundCurrent: {
+		backgroundColor: `color-mix(in srgb, ${color.accent} 45%, transparent)`,
+		boxShadow: `0 0 0 1px ${color.accent}`,
 	},
 	commentActive: {
 		backgroundColor: tint.cautionEdge,
@@ -3035,6 +3048,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				})),
 			),
 			...held.map((rect) => ({ rect, look: classOf(styles.held) })),
+			...(args.found ?? []).flatMap((place) =>
+				commentRects(place.range).map((rect) => ({
+					rect,
+					look: classOf(styles.found, place.current && styles.foundCurrent),
+				})),
+			),
 			...(args.carets ?? []).flatMap((caret) => {
 				const at = domRange({
 					anchor: caret.range.focus,
@@ -6002,6 +6021,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			: undefined
 	}
 
+	// the place the find bar was last on: its key
+	let lastCurrentFound: string | null = null
 	const update = (next: EditorArgs, discardComposition = false) => {
 		const incomingRevision = next.sync?.revision
 		if (revision !== undefined && incomingRevision !== undefined && incomingRevision < revision) {
@@ -6174,7 +6195,25 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			}
 		}
 		watchLayer()
+		// the find bar's places are in blocks drawn: the rest of a long page is drawn for them
+		if ((next.found?.length ?? 0) > 0) {
+			drawRest()
+		}
 		follow()
+		// the match the bar is on comes into view, once for each time it moves
+		const current = next.found?.find((place) => place.current)?.range
+		const currentKey =
+			current === undefined
+				? null
+				: `${current.anchor.block}:${current.anchor.offset}:${current.focus.offset}`
+		if (currentKey !== lastCurrentFound) {
+			lastCurrentFound = currentKey
+			const spot = current === undefined ? null : domRange(current)
+			const start = spot?.startContainer
+			;(start !== undefined && isElement(start) ? start : start?.parentElement)?.scrollIntoView({
+				block: "center",
+			})
+		}
 		// the menu's active option stays in view as the arrow keys move it
 		if (next.menuOpen) {
 			requestAnimationFrame(() => {
