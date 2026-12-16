@@ -5,7 +5,6 @@ import { refusal } from "@kira/board/Refused"
 import type { Board } from "@kira/board/Board"
 import { BOT_MESSAGE_MOST } from "@kira/board/HostedBots"
 import type { BotChat } from "@kira/board/HostedBots"
-import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { SentFiles } from "@kira/board/SentWith"
 import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
@@ -36,6 +35,7 @@ import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { savedFiles } from "./SavedFiles.ts"
 import { instructionsNote } from "./InstructionsNote.ts"
+import { memberCalling } from "./Callers.ts"
 
 /** A picture sent to a bot at its monthly limit: only words wait. */
 const PICTURES_CANT_WAIT_FOR_LIMIT =
@@ -175,15 +175,7 @@ export const makeBotRoutes = (
 	told: Effect.Effect<void> = Effect.void,
 ) => {
 	/** The member calling, on a screen. */
-	const actorOf = Effect.gen(function* () {
-		const request = yield* HttpServerRequest
-		const email = yield* Effect.mapError(
-			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-			() => new Answered({ status: 401, message: "Signed out" }),
-		)
-		const at = yield* Clock.currentTimeMillis
-		return yield* askBoard(() => board.bots.admit(email, null, "screen", at))
-	})
+	const actorOf = memberCalling(board)
 
 	/** The member calling, and their own chat. */
 	const chatOf = (id: string) =>

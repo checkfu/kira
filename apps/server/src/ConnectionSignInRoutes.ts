@@ -1,6 +1,5 @@
 import type { Board } from "@kira/board/Board"
 import { ownPath } from "@kira/board/ConnectionSignIns"
-import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { emailOf } from "@kira/board/People"
 import * as Clock from "effect/Clock"
 import * as DateTime from "effect/DateTime"
@@ -23,6 +22,7 @@ import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
 import { notOurs, orNotOurs, partsOf } from "./RouteCalls.ts"
+import { memberCalling } from "./Callers.ts"
 
 /**
  * Where a person signs in to an app with an account, at the app's own page, for a connection of theirs:
@@ -164,15 +164,7 @@ export const makeConnectionSignInRoutes = (
 	checkfu: Checkfu | undefined,
 	web: HttpClient.HttpClient,
 ) => {
-	const actorOf = Effect.gen(function* () {
-		const request = yield* HttpServerRequest
-		const email = yield* Effect.mapError(
-			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-			() => new Answered({ status: 401, message: "Signed out" }),
-		)
-		const at = yield* Clock.currentTimeMillis
-		return yield* askBoard(() => board.bots.admit(email, null, "screen", at))
-	})
+	const actorOf = memberCalling(board)
 
 	/** The connection, its bot's vault, and the person: only the person whose bot it is. */
 	const mineFor = (person: string, id: string) =>

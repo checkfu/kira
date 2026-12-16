@@ -9,19 +9,18 @@ import {
 	googleFileAt,
 } from "@kira/board/GoogleFonts"
 import { kindOfBytes } from "@kira/board/FromWeb"
-import { ACTOR_HEADER } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
-import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as Layer from "effect/Layer"
-import { Answered, askBoard } from "./Answered.ts"
+import { Answered } from "./Answered.ts"
 import { bytesAt } from "./FromWeb.ts"
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs } from "./RouteCalls.ts"
+import { memberCalling } from "./Callers.ts"
 
 /** Google's fonts, read for a page by the server (@kira/board/GoogleFonts says why and where). */
 
@@ -43,15 +42,7 @@ export const makeFontRoutes = (board: Pick<Board, "bots">) => {
 	let kept: { readonly at: number; readonly families: ReadonlyArray<string> } | undefined
 
 	/** Only a member's page is answered: this is no way to the web for anyone else. */
-	const member = Effect.gen(function* () {
-		const request = yield* HttpServerRequest
-		const email = yield* Effect.mapError(
-			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-			() => new Answered({ status: 401, message: "Signed out" }),
-		)
-		const at = yield* Clock.currentTimeMillis
-		yield* askBoard(() => board.bots.admit(email, null, "screen", at))
-	})
+	const member = Effect.asVoid(memberCalling(board))
 
 	const families = Effect.gen(function* () {
 		const now = yield* Clock.currentTimeMillis

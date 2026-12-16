@@ -1,5 +1,4 @@
 import type { Board } from "@kira/board/Board"
-import { ACTOR_HEADER } from "@kira/board/Handlers"
 import {
 	frameInOembed,
 	mayBeFramed,
@@ -10,7 +9,6 @@ import {
 	titleIn,
 } from "@kira/board/PageTitle"
 import type { PageTitled } from "@kira/board/PageTitle"
-import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
@@ -18,10 +16,11 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { Answered, askBoard } from "./Answered.ts"
+import { Answered } from "./Answered.ts"
 import { bytesAt } from "./FromWeb.ts"
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs } from "./RouteCalls.ts"
+import { memberCalling } from "./Callers.ts"
 
 /** A page of no type said is one; anything else (a picture, a download) is not shown in a frame. */
 const PAGE_TYPE = /^(?:$|text\/html\b|application\/xhtml\+xml\b)/iu
@@ -67,13 +66,8 @@ const readPage = (asked: string) =>
 export const makePageTitleRoutes = (board: Pick<Board, "bots">) => {
 	const title = Effect.gen(function* () {
 		const request = yield* HttpServerRequest
-		const email = yield* Effect.mapError(
-			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-			() => new Answered({ status: 401, message: "Signed out" }),
-		)
-		const at = yield* Clock.currentTimeMillis
 		// only a member's page is answered: this is no way to the web for anyone else
-		yield* askBoard(() => board.bots.admit(email, null, "screen", at))
+		yield* memberCalling(board)
 		const { url } = yield* Effect.mapError(
 			Effect.flatMap(request.json, Schema.decodeUnknownEffect(PageAsked)),
 			() => new Answered({ status: 400, message: "That isn't an address." }),
