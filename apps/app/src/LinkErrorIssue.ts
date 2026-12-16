@@ -9,7 +9,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { ChoicePicker, choicePickerStyle } from "./ui/uicontext/components/ChoicePicker.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // "Link an issue…", on an error's own page: a search for the issue filed for it. A bot says the same
 // at the door (ErrorLinkIssue). Linked, Kira watches the issue's fix and resolves the error itself.
@@ -24,7 +24,6 @@ const LinkErrorIssueMessage = UiSchema.TaggedEnum({
 
 const styles = stylex.create({
 	positioner: { zIndex: 50 },
-	error: { margin: 0, color: color.danger },
 })
 
 export const LinkErrorIssue = Html.component({
@@ -97,8 +96,7 @@ export const LinkErrorIssue = Html.component({
 						? menu.trigger({ element: button })
 						: button.on("click", LinkErrorIssueMessage.Opened())
 					).children("Link an issue…"),
-					model.error !== null &&
-						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+					model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 					menu
 						.positioner(h.div)
 						.attrs(sx(styles.positioner))

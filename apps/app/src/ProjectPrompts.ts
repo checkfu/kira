@@ -16,6 +16,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // A project's saved prompts, on its page: each a name and the words it puts in a coding session's
 // message when "/" finds it there. With none it is one small button. They are all one field of the
@@ -186,9 +187,7 @@ export const ProjectPrompts = Html.component({
 						.children("New saved prompt")
 				: null
 		const wrong =
-			model.error === null
-				? null
-				: h.p.attrs({ role: "alert", ...sx(styles.note) }).children(model.error)
+			model.error === null ? null : InlineNotice(h, { tone: "danger", text: model.error })
 		// nothing on it yet: a small control, as its docs and links have
 		if (held._tag === "Held" && prompts.length === 0 && writing._tag === "Nothing") {
 			return h.div.children(add, wrong)

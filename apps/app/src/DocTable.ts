@@ -128,6 +128,8 @@ const styles = stylex.create({
 	viewName: { color: color.muted, whiteSpace: "nowrap" },
 	open: { marginInlineStart: "auto" },
 	note: { margin: 0, paddingInline: 12, paddingBlock: 6, color: color.muted, fontSize: font.base },
+	// what could not be read, set in as the notes are
+	unread: { paddingInline: 12, paddingBlock: 6 },
 	foot: { display: "flex", alignItems: "center", gap: 8, paddingInline: 6 },
 })
 
@@ -677,7 +679,11 @@ export const DocTable = Html.component({
 		if (readFailed(h.queries.table) || readFailed(h.queries.rows)) {
 			return block.children(
 				head(null),
-				h.p.attrs({ role: "alert", ...sx(styles.note) }).children("This table could not be read."),
+				InlineNotice(h, {
+					tone: "danger",
+					style: styles.unread,
+					text: "This table could not be read.",
+				}),
 			)
 		}
 		if (table === undefined || view === undefined || loaded === undefined) {

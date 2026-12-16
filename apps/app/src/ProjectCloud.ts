@@ -30,6 +30,7 @@ import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.
 import { Sheet } from "./ui/uicontext/components/Sheet.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // A project's cloud environment, set in its page: what each session's machine has installed and how
 // it may reach out. Saving asks Kira's server, which makes the agent service's environment first and
@@ -251,11 +252,10 @@ export const ProjectCloud = Html.component({
 						h.props.picked === true &&
 							h.p.attrs({ role: "status", ...sx(styles.warn) }).children(PICKED_NOTE),
 						read._tag === "Unreadable" &&
-							h.p
-								.attrs({ role: "alert", ...sx(styles.warn) })
-								.children(
-									"The saved cloud environment could not be read, so sessions of this project do not start. Saving here replaces it.",
-								),
+							InlineNotice(h, {
+								tone: "danger",
+								text: "The saved cloud environment could not be read, so sessions of this project do not start. Saving here replaces it.",
+							}),
 						area("Apt packages", "apt", 3, "ripgrep"),
 						area("npm packages (installed globally)", "npm", 3, "typescript@5.6.2"),
 						area("pip packages", "pip", 3, "httpie"),
@@ -335,8 +335,7 @@ export const ProjectCloud = Html.component({
 							}),
 							h.p.attrs(sx(styles.note)).children(BROWSER_NOTE),
 						],
-						model.error !== null &&
-							h.p.attrs({ role: "alert", ...sx(styles.warn) }).children(model.error),
+						model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 					),
 				],
 				footer: [

@@ -2206,9 +2206,10 @@ export const CodeSessionPage = Html.component({
 						changesHead(h, CodeSessionMessage.ToggledChanges()),
 						LandingLine(h, landing, "panel"),
 						hostUnread !== null &&
-							h.p
-								.attrs({ role: "alert", ...sx(styles.note) })
-								.children(`Couldn't read all it changed. ${hostUnread}`),
+							InlineNotice(h, {
+								tone: "danger",
+								text: `Couldn't read all it changed. ${hostUnread}`,
+							}),
 						changes.files.length > 0 &&
 							h.p
 								.attrs(sx(styles.note))

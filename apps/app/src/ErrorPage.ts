@@ -81,7 +81,6 @@ const styles = stylex.create({
 		fontSize: font.xs,
 		color: color.fg,
 	},
-	error: { margin: 0, color: color.danger },
 })
 
 const ErrorPageMessage = UiSchema.TaggedEnum({
@@ -226,8 +225,7 @@ export const ErrorPage = Html.component({
 							props: { id: group.id, prefix: prefixShown(h.queries.me) },
 						}),
 				),
-				model.error !== null &&
-					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				issue !== null &&
 					h.p.attrs(sx(styles.facts)).children(
 						"Filed as ",

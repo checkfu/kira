@@ -50,7 +50,7 @@ import type { BoardCard } from "./ui/uicontext/components/RecordBoard.ts"
 import { Value } from "./ui/uicontext/components/Property.ts"
 import type { Property } from "./ui/uicontext/components/Property.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // The issues as a board: a column per status, each read a page at a time in board order (priority,
 // then number) like a list's group, so a big column pages on its own. Dropping a card on another
@@ -71,7 +71,7 @@ const IssueBoardMessage = UiSchema.TaggedEnum({
 
 const styles = stylex.create({
 	board: { display: "flex", flexDirection: "column", flexGrow: 1, minHeight: 0 },
-	error: { margin: 0, paddingInline: 16, color: color.danger },
+	error: { paddingInline: 16 },
 })
 
 const decodeStatus = Schema.decodeUnknownOption(Status)
@@ -277,7 +277,7 @@ export const IssueBoard = Html.component({
 			counts._tag === "Success" ? counts.value[status] : undefined
 		return h.div.attrs(sx(styles.board)).children(
 			model.error !== null &&
-				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+				InlineNotice(h, { tone: "danger", text: model.error, style: styles.error }),
 			RecordBoard(h, {
 				props: {
 					label: "Board",

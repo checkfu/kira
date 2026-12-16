@@ -66,6 +66,7 @@ import {
 	space,
 	weight,
 } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // A channel: its name and topic, then what was said in it, with the composer. The messages are
 // the same thread panel an issue has, on the channel as its home. Opening it, and staying on it,
@@ -1097,8 +1098,7 @@ export const ChatPage = Html.component({
 								restore: { pressed: ChatPageMessage.ClickedArchive({ archived: false }) },
 							}),
 						),
-					model.error !== null &&
-						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+					model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 					// on the page, not only in Details: leaving a field may have shut it
 					!channel.direct &&
 						Field.literals.map((field) => {

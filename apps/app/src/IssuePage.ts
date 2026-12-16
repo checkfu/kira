@@ -124,6 +124,7 @@ import {
 	walkPlace,
 	WalkSteps,
 } from "./issue/Walk.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 /**
  * Back to where the issue was opened from: the list, the inbox, a doc. Opened straight from its
@@ -1079,10 +1080,9 @@ const issueView = (
 					},
 				}),
 			),
-			model.error !== null &&
-				h.p.attrs({ role: "alert", ...sx(record.error) }).children(model.error),
+			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 			model.typing[issue.id]?.title?._tag === "NotSaved" &&
-				h.p.attrs({ role: "alert", ...sx(record.error) }).children(TITLE_NOT_SAVED),
+				InlineNotice(h, { tone: "danger", text: TITLE_NOT_SAVED }),
 			// one stream: what changed and what was said, in the order it happened, then the composer
 			RecordActivity(h, {
 				key: `activity:${issue.id}`,

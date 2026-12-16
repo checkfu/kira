@@ -7,7 +7,6 @@ import { issueFields } from "../fields.ts"
 import { issueKey } from "../Issue.ts"
 import { FileIssue, settledAs } from "../Kira.ts"
 import { QuietAction, quiet } from "../QuietRow.ts"
-import { record } from "../RecordPage.ts"
 import { issueHref } from "../routes.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -16,6 +15,7 @@ import { GlyphView } from "../ui/uicontext/components/Glyph.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { RecordKey } from "../ui/uicontext/components/RecordMarks.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 
 // An issue's sub-issues, and the field that adds one. The part keeps what is being typed and
 // files the new issue itself; the page gives it the sub-issues it has read.
@@ -166,8 +166,7 @@ export const SubIssues = Html.component({
 								key === "Escape" ? SubIssuesMessage.Closed() : undefined,
 							),
 					),
-			model.error !== null &&
-				h.p.attrs({ role: "alert", ...sx(record.error) }).children(model.error),
+			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 		)
 	},
 })

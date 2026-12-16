@@ -46,6 +46,7 @@ import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { FormField, Select } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // "Rules" on Triage: what a new issue is given on arrival, rule by rule in the order they are
 // tried, and who is on triage this week. Each rule is an automation, opened by its name.
@@ -78,7 +79,6 @@ const styles = stylex.create({
 		gap: space.sm,
 	},
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
-	error: { margin: 0, fontSize: font.sm, color: color.danger },
 	up: { transform: "rotate(180deg)" },
 })
 
@@ -497,7 +497,7 @@ export const TriageRules = Html.component({
 					.attrs(sx(styles.body))
 					.children(
 						shown._tag === "Adding" ? adding(shown.form) : rules(),
-						failed !== null && h.p.attrs({ role: "alert", ...sx(styles.error) }).children(failed),
+						failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 					),
 			),
 		})

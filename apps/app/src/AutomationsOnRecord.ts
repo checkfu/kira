@@ -16,6 +16,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // The automations for one record, in a dialog the shell holds: those it can be given to, each with
 // Run, and those that watch it, each a way to its page.
@@ -34,7 +35,6 @@ const styles = stylex.create({
 		fontSize: font.base,
 	},
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
-	error: { margin: 0, fontSize: font.sm, color: color.danger },
 })
 
 const Message = UiSchema.TaggedEnum({
@@ -180,7 +180,7 @@ export const AutomationsOnRecord = Html.component({
 													),
 										),
 								],
-					failed !== null && h.p.attrs({ role: "alert", ...sx(styles.error) }).children(failed),
+					failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 				),
 			),
 		})

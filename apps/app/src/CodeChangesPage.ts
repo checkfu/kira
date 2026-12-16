@@ -75,6 +75,7 @@ import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // A session's changes over the whole page: its files at the side, and the one being read beside
 // them, its old text next to its new. On a phone the two take turns: the files, then the file
@@ -205,6 +206,8 @@ const styles = stylex.create({
 		color: color.muted,
 		fontSize: font.sm,
 	},
+	// what could not be read, as the rest of the page's rows are set in
+	unread: { paddingBlock: space.md, paddingInline: space.xl },
 	panes: {
 		flex: 1,
 		minHeight: 0,
@@ -927,25 +930,32 @@ export const CodeChangesPage = Html.component({
 				}),
 			turn === null && commentsBar,
 			turnFailed &&
-				h.p
-					.attrs({ role: "alert", ...sx(styles.note) })
-					.children(
-						Option.getOrElse(
-							AsyncResult.error(h.queries.turnWork),
-							() => "That turn could not be read. Try again in a moment.",
-						),
+				InlineNotice(h, {
+					tone: "danger",
+					style: styles.unread,
+					text: Option.getOrElse(
+						AsyncResult.error(h.queries.turnWork),
+						() => "That turn could not be read. Try again in a moment.",
 					),
+				}),
 			turn === null &&
 				readFailed(h.queries.notes) &&
-				h.p
-					.attrs({ role: "alert", ...sx(styles.note) })
-					.children("Its comments could not be read. Try again in a moment."),
-			failure !== null && h.p.attrs({ role: "alert", ...sx(styles.note) }).children(failure),
+				InlineNotice(h, {
+					tone: "danger",
+					style: styles.unread,
+					text: "Its comments could not be read. Try again in a moment.",
+				}),
+			failure !== null && InlineNotice(h, { tone: "danger", style: styles.unread, text: failure }),
 			hosted &&
 				readFailed(h.queries.work) &&
-				h.p
-					.attrs({ role: "alert", ...sx(styles.note) })
-					.children(Option.getOrNull(Option.map(AsyncResult.error(h.queries.work), refusalWords))),
+				InlineNotice(h, {
+					tone: "danger",
+					style: styles.unread,
+					text: Option.getOrElse(
+						Option.map(AsyncResult.error(h.queries.work), refusalWords),
+						() => "",
+					),
+				}),
 			failed
 				? NotLoaded(h, { key: "not-loaded", props: { what: "its changes", page: true } })
 				: shown === undefined

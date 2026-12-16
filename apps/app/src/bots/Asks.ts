@@ -21,6 +21,7 @@ import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 
 // What a bot's run waits on a yes for, on the agents' host: each tool call it stopped to ask about,
 // in the bot's conversation, for its person to allow once, or deny with a reason the bot is told.
@@ -226,8 +227,7 @@ export const BotAsks = Html.component({
 						.children(
 							"It is waiting on a question that can't be shown: the agent service no longer has it. Drop it and the conversation rests, and you can write to it again.",
 						),
-					model.dropFailed !== null &&
-						h.p.attrs({ role: "alert", ...sx(styles.late) }).children(model.dropFailed),
+					model.dropFailed !== null && InlineNotice(h, { tone: "danger", text: model.dropFailed }),
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.attrs({ disabled: model.dropping ? "" : undefined })
 						.on("click", BotAsksMessage.ClickedDrop())

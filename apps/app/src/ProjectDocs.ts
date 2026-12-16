@@ -32,6 +32,7 @@ import { AppRoute, docHref, tableHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 // A project's docs: every doc at its top, with the docs inside each under it, the way Docs'
 // sidebar shows them under the project, the tables that name the project among them, and one New
@@ -62,7 +63,6 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	error: { margin: 0, color: color.danger, fontSize: font.base },
 })
 
 /** A doc sits further in for each doc it is inside: five levels at most. */
@@ -216,8 +216,7 @@ export const ProjectDocs = Html.component({
 							},
 						}),
 					),
-				model.error !== null &&
-					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				!AsyncResult.isFailure(h.queries.docs) && failedRead(h, "the tables", h.queries.tables),
 				AsyncResult.isFailure(h.queries.docs)
 					? NotLoaded(h, { key: "not-loaded", props: { what: "the docs" } })
