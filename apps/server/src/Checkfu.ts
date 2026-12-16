@@ -1890,9 +1890,20 @@ export const makeCheckfu = (
 				.filter((environment) => !environment.archived_at)
 				.map((environment) => ({ id: environment.id, name: environment.name })),
 		)
-		const vaults = Effect.map(all("/v1/vaults", Vault), (found) =>
+		const liveVaults = Effect.map(all("/v1/vaults", Vault), (found) =>
+			found.filter((vault) => !vault.archived_at),
+		)
+		const vaults = Effect.map(liveVaults, (found) =>
+			found.map((vault) => ({ id: vault.id, name: vault.display_name ?? vault.id })),
+		)
+		/**
+		 * The vaults a person may pick for a project: not the ones Kira made and keeps for its own
+		 * (a project's secrets, a chat app's token), which are named after an internal id and are
+		 * given to a session by the project's settings, never by a pick.
+		 */
+		const vaultsToPick = Effect.map(liveVaults, (found) =>
 			found
-				.filter((vault) => !vault.archived_at)
+				.filter((vault) => vault.metadata?.["kira"] === undefined)
 				.map((vault) => ({ id: vault.id, name: vault.display_name ?? vault.id })),
 		)
 
@@ -3973,6 +3984,7 @@ export const makeCheckfu = (
 			models,
 			environments,
 			vaults,
+			vaultsToPick,
 			latest,
 			words,
 			answerPlans,

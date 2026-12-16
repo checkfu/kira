@@ -433,7 +433,7 @@ export const makeCodeRoutes = (
 	const hostGroup = HttpApiBuilder.group(CodeApi, "host", (handlers) =>
 		handlers
 			.handle("environments", () => declared(Effect.flatMap(caller, () => checkfu.environments)))
-			.handle("vaults", () => declared(Effect.flatMap(caller, () => checkfu.vaults)))
+			.handle("vaults", () => declared(Effect.flatMap(caller, () => checkfu.vaultsToPick)))
 			.handle("offers", () =>
 				declared(
 					Effect.flatMap(caller, () =>

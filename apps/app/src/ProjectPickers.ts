@@ -215,9 +215,15 @@ export const ProjectPickers = <M>(
 		readonly access?: PickersAccess
 		/** which of them this is, on a page that draws them in two places */
 		readonly place?: string
+		/**
+		 * Which rows it draws: the project's own properties, the settings its coding sessions run by
+		 * (the host's), or both. A page keeps the settings apart from the properties.
+		 */
+		readonly parts?: "all" | "properties" | "host"
 	},
 ) => {
 	const { messages, look, host, access, place } = options
+	const parts = options.parts ?? "all"
 	const dateButton = (key: "start" | "target", day: Day | null, empty: string) =>
 		dayPicker(h, {
 			key: place === undefined ? key : `${key}-${place}`,
@@ -230,104 +236,109 @@ export const ProjectPickers = <M>(
 			...(access === undefined ? {} : { access }),
 		})
 
+	const properties = [
+		{
+			key: "status" as const,
+			field: projectStatusField,
+			value: options.status,
+			empty: "Status",
+			unset: { _tag: "Dashes" } as const,
+		},
+		{
+			key: "priority" as const,
+			field: priorityField,
+			value: options.priority,
+			current: options.priority === "none" ? null : options.priority,
+			empty: "Priority",
+			// none reads as an issue's does
+			unset: { _tag: "Bars" } as const,
+		},
+		{
+			key: "lead" as const,
+			field: leadField(options.people),
+			value: options.lead ?? "",
+			empty: "Lead",
+			unset: { _tag: "Person" } as const,
+		},
+	]
+	const settings =
+		host === undefined
+			? []
+			: [
+					{
+						key: "environment" as const,
+						field: environmentField(host.environments),
+						value: host.environment ?? "",
+						empty: "the standard set-up",
+						lead: "Code runs on",
+						tip: "Where bots run this project's code: the set-up its coding sessions start in",
+						unset: { _tag: "Icon", name: "terminal" } as const,
+					},
+					{
+						key: "session_hours" as const,
+						field: sessionHoursField,
+						value: String(host.sessionHours ?? 1),
+						empty: "1 hour",
+						lead: "Time limit",
+						tip: "How long a coding session of this project may work before it is ended",
+						unset: { _tag: "Icon", name: "clock" } as const,
+					},
+					{
+						key: "review_tells" as const,
+						field: reviewTellsField,
+						value: host.reviewTells ?? "ask",
+						empty: "ask me",
+						lead: "Reviews and failed checks",
+						tip: "When a review asks for changes or checks fail on a session's pull request",
+						unset: { _tag: "Icon", name: "branch" } as const,
+					},
+					{
+						key: "merge_method" as const,
+						field: mergeMethodField,
+						value: host.mergeMethod ?? STANDARD_MERGE,
+						empty: "squash",
+						lead: "Merge method",
+						tip: "How a session's pull request is merged when its person presses Merge",
+						unset: { _tag: "Icon", name: "branch" } as const,
+					},
+					...(reviewBotsOf(host.reviewBots).length === 0
+						? []
+						: [
+								{
+									key: "review_bots" as const,
+									field: reviewBotsField(reviewBotsOf(host.reviewBots)),
+									value: host.reviewBots ?? "",
+									values: reviewBotsOf(host.reviewBots),
+									empty: "none",
+									lead: "Bots it listens to",
+									tip: "Bots whose comments on a pull request are sent to the session's agent",
+									unset: { _tag: "Icon", name: "bot" } as const,
+								},
+							]),
+					{
+						key: "vaults" as const,
+						field: vaultsField(host.vaultsToPick),
+						value: host.vaults ?? "",
+						values: vaultsOf(host.vaults),
+						empty: "none",
+						lead: "Passwords and keys",
+						tip: "The passwords and keys this project's coding sessions may use",
+						unset: { _tag: "Icon", name: "lock" } as const,
+					},
+				]
 	return PropertyPickers(h, {
-		rows: [
-			{
-				key: "status",
-				field: projectStatusField,
-				value: options.status,
-				empty: "Status",
-				unset: { _tag: "Dashes" },
-			},
-			{
-				key: "priority",
-				field: priorityField,
-				value: options.priority,
-				current: options.priority === "none" ? null : options.priority,
-				empty: "Priority",
-				// none reads as an issue's does
-				unset: { _tag: "Bars" },
-			},
-			{
-				key: "lead",
-				field: leadField(options.people),
-				value: options.lead ?? "",
-				empty: "Lead",
-				unset: { _tag: "Person" },
-			},
-			...(host === undefined
-				? []
-				: [
-						{
-							key: "environment" as const,
-							field: environmentField(host.environments),
-							value: host.environment ?? "",
-							empty: "the standard set-up",
-							lead: "Code runs on",
-							tip: "Where bots run this project's code: the set-up its coding sessions start in",
-							unset: { _tag: "Icon", name: "terminal" } as const,
-						},
-						{
-							key: "session_hours" as const,
-							field: sessionHoursField,
-							value: String(host.sessionHours ?? 1),
-							empty: "1 hour",
-							lead: "Time limit",
-							tip: "How long a coding session of this project may work before it is ended",
-							unset: { _tag: "Icon", name: "clock" } as const,
-						},
-						{
-							key: "review_tells" as const,
-							field: reviewTellsField,
-							value: host.reviewTells ?? "ask",
-							empty: "ask me",
-							lead: "Reviews and failed checks",
-							tip: "When a review asks for changes or checks fail on a session's pull request",
-							unset: { _tag: "Icon", name: "branch" } as const,
-						},
-						{
-							key: "merge_method" as const,
-							field: mergeMethodField,
-							value: host.mergeMethod ?? STANDARD_MERGE,
-							empty: "squash",
-							lead: "Merge method",
-							tip: "How a session's pull request is merged when its person presses Merge",
-							unset: { _tag: "Icon", name: "branch" } as const,
-						},
-						...(reviewBotsOf(host.reviewBots).length === 0
-							? []
-							: [
-									{
-										key: "review_bots" as const,
-										field: reviewBotsField(reviewBotsOf(host.reviewBots)),
-										value: host.reviewBots ?? "",
-										values: reviewBotsOf(host.reviewBots),
-										empty: "none",
-										lead: "Bots it listens to",
-										tip: "Bots whose comments on a pull request are sent to the session's agent",
-										unset: { _tag: "Icon", name: "bot" } as const,
-									},
-								]),
-						{
-							key: "vaults" as const,
-							field: vaultsField(host.vaultsToPick),
-							value: host.vaults ?? "",
-							values: vaultsOf(host.vaults),
-							empty: "none",
-							lead: "Passwords and keys",
-							tip: "The passwords and keys this project's coding sessions may use",
-							unset: { _tag: "Icon", name: "lock" } as const,
-						},
-					]),
-		],
+		rows: [...(parts === "host" ? [] : properties), ...(parts === "properties" ? [] : settings)],
 		state: options.state,
 		messages,
 		look,
 		...(access === undefined ? {} : { access }),
 		...(place === undefined ? {} : { place }),
-		after: [
-			dateButton("start", options.start, "Start date"),
-			dateButton("target", options.target, "Target date"),
-		],
+		after:
+			parts === "host"
+				? []
+				: [
+						dateButton("start", options.start, "Start date"),
+						dateButton("target", options.target, "Target date"),
+					],
 	})
 }

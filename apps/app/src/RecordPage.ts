@@ -143,6 +143,26 @@ const styles = stylex.create({
 	side: { paddingInline: { default: 0, [NARROW_PAGE]: 8 } },
 	sideIssue: { paddingBlock: { default: "44px 0", [NARROW_PAGE]: "0 32px" } },
 	sideProject: { paddingBlock: { default: "40px 0", [NARROW_PAGE]: "0 32px" } },
+	// a narrow page with settings: the properties still sit under the head, and the settings come last
+	splitSetup: {
+		gridTemplateAreas: {
+			default: '"head side" "main side"',
+			[NARROW_PAGE]: '"head" "side" "main" "setup"',
+		},
+		gridTemplateRows: { default: "auto 1fr", [NARROW_PAGE]: "auto auto auto 1fr" },
+	},
+	// the side's box gives its parts to the page's grid on a narrow page, so each takes its own place
+	sideApart: { display: { default: null, [NARROW_PAGE]: "contents" } },
+	propsApart: {
+		gridArea: { default: null, [NARROW_PAGE]: "side" },
+		paddingInline: { default: null, [NARROW_PAGE]: 16 },
+		paddingBlock: { default: null, [NARROW_PAGE]: "12px 0" },
+	},
+	setupApart: {
+		gridArea: { default: null, [NARROW_PAGE]: "setup" },
+		paddingInline: { default: null, [NARROW_PAGE]: 16 },
+		paddingBlock: { default: null, [NARROW_PAGE]: "0 32px" },
+	},
 	// a page with a head: on a narrow page the properties sit between it and the rest
 	split: {
 		gridTemplateAreas: {
@@ -275,6 +295,7 @@ export const RecordLayout = <
 	// left out, no side: nothing it draws asks for anything
 	const Side extends ReadonlyArray<View.Input<M, unknown>> = [],
 	const Head extends ReadonlyArray<View.Input<M, unknown>> = [],
+	const Setup extends ReadonlyArray<View.Input<M, unknown>> = [],
 	const Banner extends View.Input<M, unknown> = false,
 	const Cover extends View.Input<M, unknown> = false,
 >(
@@ -301,6 +322,12 @@ export const RecordLayout = <
 		 * the side's place stays empty, so the content sits where it does on the record's other pages.
 		 */
 		readonly side?: Side
+		/**
+		 * What is set once and seldom looked at (where a project's code runs, its keys), kept under
+		 * the properties beside the page. Given with a head, a narrow page puts it after everything
+		 * else instead, so the first screen is the record and not its settings.
+		 */
+		readonly setup?: Setup
 		/**
 		 * The side is there when asked for (a doc's Details): closed, the text is in the middle of
 		 * the page; open, the side stays in view beside it. Left out, the side is always there.
@@ -329,11 +356,26 @@ export const RecordLayout = <
 					...options.main,
 				),
 		)
+	const apart = split && options.setup !== undefined
 	const sideStyle = sx(
 		styles.side,
 		split ? styles.sideSplit : issue ? styles.sideIssue : styles.sideProject,
 		options.asked === "open" && styles.sideStays,
+		apart && styles.sideApart,
 	)
+	// with settings, the properties and the settings are two boxes of the side, each a place of the page
+	const sideParts = apart
+		? [
+				h.div
+					.key("properties")
+					.attrs(sx(styles.propsApart))
+					.children(...(options.side ?? [])),
+				h.div
+					.key("setup")
+					.attrs({ role: "group", "aria-label": "Settings", ...sx(styles.setupApart) })
+					.children(...(options.setup ?? [])),
+			]
+		: (options.side ?? [])
 	const sideView =
 		options.side === undefined
 			? h.div.attrs({ "aria-hidden": "true", ...sideStyle })
@@ -344,16 +386,16 @@ export const RecordLayout = <
 								h.fieldset
 									.attrs({ "aria-label": name, ...sx(styles.readOnly) })
 									.disabled(true)
-									.children(...options.side),
+									.children(...sideParts),
 							]
-						: options.side),
+						: sideParts),
 				)
 	return h.div
 		.key(options.id)
 		.attrs(
 			sx(
 				styles.layout,
-				split && styles.split,
+				split && (apart ? styles.splitSetup : styles.split),
 				options.asked === "closed" && styles.centred,
 				covered && styles.covered,
 			),
