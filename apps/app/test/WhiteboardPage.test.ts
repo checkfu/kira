@@ -1,5 +1,5 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -482,6 +482,9 @@ describe("the others on a whiteboard", () => {
 	})
 })
 
+/** What a page tells others of its view: the part of the board on its screen, x first. */
+const Told = Schema.Struct({ view: Schema.optional(Schema.Array(Schema.Finite)) })
+
 describe("a look beside the board", () => {
 	it("brings what is picked out from under it, so it is seen beside it", async () => {
 		// SEEN: a shape at the board's left edge was picked, and the look then covered it
@@ -494,7 +497,7 @@ describe("a look beside the board", () => {
 			yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 800, h: 600 })
 			yield* TestHost.settle
 			const viewX = () =>
-				(sent.at(-1)?.at as { view?: ReadonlyArray<number> } | undefined)?.view?.[0]
+				Option.getOrUndefined(Schema.decodeUnknownOption(Told)(sent.at(-1)?.at))?.view?.[0]
 			// the board is moved so the text is by the left edge, where the look would cover it
 			yield* page.mounted(Track, { _tag: "ScrolledWheel", x: 0, y: 0, dx: 400, dy: 0, zoom: false })
 			yield* TestHost.settle
