@@ -1,5 +1,6 @@
 import { Subscription } from "effect/ui"
-import { Context, Effect, Queue, Stream } from "effect"
+import { Effect, Queue, Stream } from "effect"
+import type { Context } from "effect"
 
 // A page that must hear Search ask for something of it (a New issue, a relation) sits apart from
 // Search in the page, so Search asks here and whichever of them the page has hears it, as a toast's

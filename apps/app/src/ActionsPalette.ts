@@ -12,7 +12,8 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { choice, color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { BotChoice, Label } from "./Kira.ts"
 import { CopyText } from "./Clipboard.ts"
-import { copying, ISSUE_COPIES, type IssueCopy } from "./IssueCopyKeys.ts"
+import { copying, ISSUE_COPIES } from "./IssueCopyKeys.ts"
+import type { IssueCopy } from "./IssueCopyKeys.ts"
 import { archiveIssue, editIssue, restoreIssue, setIssueLabels } from "./kira/Edits.ts"
 import { isMember } from "./Members.ts"
 import type { Issue, IssueChange, Person } from "./Issue.ts"
@@ -145,19 +146,17 @@ export const paletteEntries = (
 					does: { step: "labels" },
 				},
 				...(one
-					? [
-							...ISSUE_COPIES.map(
-								({ id, copy, label }) =>
-									({
-										id,
-										label,
-										glyph: undefined,
-										icon: copy === "link" ? "link" : "copy",
-										key: undefined,
-										does: { copy },
-									}) satisfies PaletteEntry,
-							),
-						]
+					? ISSUE_COPIES.map(
+							({ id, copy, label }) =>
+								({
+									id,
+									label,
+									glyph: undefined,
+									icon: copy === "link" ? "link" : "copy",
+									key: undefined,
+									does: { copy },
+								}) satisfies PaletteEntry,
+						)
 					: []),
 				selected.length > 0 && selected.every((issue) => issue.archived)
 					? {

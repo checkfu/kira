@@ -53,7 +53,7 @@ export const copying = (
 	what: IssueCopy,
 	prefix: string,
 	issue: Pick<Issue, "number" | "title">,
-): { readonly text: string; readonly title: string; readonly here?: true } => {
+) => {
 	const key = issueKey(prefix, issue)
 	switch (what) {
 		case "link":
