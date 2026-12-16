@@ -83,6 +83,7 @@ const rowsOf = (read: {
 	me: string | null
 	actors: ReadonlyArray<Actor>
 	prefix: string
+	rows: ReadonlyArray<RowCard>
 }): ReadonlyArray<InboxItem> =>
 	inboxItems({
 		notices: read.inbox?.entries ?? [],
@@ -379,7 +380,7 @@ const readOf = (
 		connections: AsyncResult.AsyncResult<ReadonlyArray<ToolOf>, unknown>
 	},
 	wants: Readonly<Record<string, HeldCall | null>>,
-	rows: ReadonlyArray<RowCardOf>,
+	rows: ReadonlyArray<RowCard>,
 ) => {
 	const inbox = Option.getOrUndefined(AsyncResult.value(queries.inbox))
 	const me = Option.getOrUndefined(AsyncResult.value(queries.me))?.email ?? null
@@ -397,5 +398,6 @@ const readOf = (
 		me,
 		actors: actorsOf(queries.people, queries.bots, queries.named, queries.contacts),
 		prefix: prefixShown(queries.me),
+		rows,
 	}
 }
