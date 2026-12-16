@@ -1,0 +1,276 @@
+import { asking, standingOf, wordsOf } from "./CodeRows.ts"
+import type { Standing } from "./CodeRows.ts"
+import type { FeedRead, Turn } from "./CodeRun.ts"
+import type { CodeLife, CodeSession as SessionRecord } from "@kira/board/CodeSessions"
+import { PullNow } from "@kira/board/PullMerge"
+import { trustOf } from "@kira/board/SessionBase"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+
+/**
+ * Where a session's start stands, as the page shows it: it has its run, it could not get one, it
+ * waits for one, or its person asked for another try, which shows as a start until a run attaches.
+ */
+export const startOf = (
+	life: CodeLife,
+	retrying: boolean,
+): "running" | "failed" | "starting" | "retrying" => {
+	switch (life._tag) {
+		case "Started":
+		case "Working":
+		case "Waiting":
+		case "Idle":
+		case "Ended":
+		case "Terminal":
+		case "Closed": {
+			// on the host its run is there; on a machine it has its terminal, or had
+			return "running"
+		}
+		case "NotStarted": {
+			return retrying ? "retrying" : "failed"
+		}
+		case "Starting": {
+			return retrying ? "retrying" : "starting"
+		}
+	}
+}
+
+/**
+ * What its person is doing with the session from this page: nothing, asking for another try at
+ * its start, or being asked whether to end it. One at a time.
+ */
+export const Action = Schema.Union([
+	Schema.TaggedStruct("Idle", {}),
+	/**
+	 * A retry of a failed start is on its way: the failure stays off the page until a run
+	 * attaches, or until the start fails again. `from` is when the session last moved as its
+	 * person asked, which is how the failure being retried is told from a new one.
+	 */
+	Schema.TaggedStruct("Retrying", { from: Schema.Int }),
+	/** asking its owner whether to end it */
+	Schema.TaggedStruct("ConfirmingEnd", {}),
+	/** its owner pressed Merge, and the pull request is being read from the code host */
+	Schema.TaggedStruct("LookingToMerge", {}),
+	/** it could not be read, or there is nothing to merge: said, with a link and no button that merges */
+	Schema.TaggedStruct("CannotMerge", { reason: Schema.String }),
+	/**
+	 * asking its owner whether to merge it as the host says it stands; `again`: once more, since its
+	 * checks have not passed
+	 */
+	Schema.TaggedStruct("ConfirmingMerge", { now: PullNow, again: Schema.Boolean }),
+	/**
+	 * Its person pressed to ask its agent about landing (the pull request, a fix for its
+	 * checks), and nothing has come back yet: `heard` is how many events the page held then.
+	 * Until its feed says more there is nothing to press again.
+	 */
+	Schema.TaggedStruct("Asking", { heard: Schema.Int }),
+	/** its owner had its machine push or merge, and that machine is at it */
+	Schema.TaggedStruct("Landing", { does: Schema.Literals(["push", "merge"]) }),
+	/**
+	 * The machine did it, and the code host has yet to tell Kira: said until the page shows it.
+	 * `url` is the pull request, where it is known.
+	 */
+	Schema.TaggedStruct("Landed", {
+		does: Schema.Literals(["push", "merge"]),
+		words: Schema.String,
+		url: Schema.NullOr(Schema.String),
+	}),
+	/**
+	 * Its person answered what its turn asks, and the answer is on its way. The card stays on the
+	 * page until it is back, whatever the feed says meanwhile: an answer is never cut off.
+	 */
+	Schema.TaggedStruct("Answering", {}),
+	/**
+	 * That answer was refused (it no longer waits on it): the card stays to say so, until its
+	 * person does the next thing.
+	 */
+	Schema.TaggedStruct("AnswerRefused", {}),
+])
+export type Action = typeof Action.Type
+
+export const IDLE: Action = { _tag: "Idle" }
+
+/** What its machine is at, or has done and the page doesn't show yet; null for neither. */
+/**
+ * The words a session started from an Ask answer begins with: what it said last, quoted line by line
+ * and said to be so, since it may carry words of the repository. Null when it has said nothing yet.
+ */
+export const answerQuoted = (turn: Turn | undefined): string | null => {
+	const last =
+		turn === undefined ? undefined : [...turn.items].reverse().find((item) => item._tag === "Text")
+	if (last === undefined || last._tag !== "Text" || last.body.trim() === "") {
+		return null
+	}
+	const quote = last.body
+		.trim()
+		.split("\n")
+		.map((line) => `> ${line}`)
+		.join("\n")
+	return `An earlier answer (it may hold words from the repository):\n\n${quote}\n\n`
+}
+
+export const landingBy = (action: Action): "push" | "merge" | null =>
+	action._tag === "Landing" || action._tag === "Landed" ? action.does : null
+
+/** Whether the session read here runs on a person's machine. */
+export const isOnMachine = (
+	detail: AsyncResult.AsyncResult<{ readonly session: Pick<SessionRecord, "machine"> }, unknown>,
+): boolean => (Option.getOrUndefined(AsyncResult.value(detail))?.session.machine ?? null) !== null
+
+/** What is said once its machine has opened its pull request. */
+export const openedOnMachine = (left: number): string =>
+	left === 0
+		? "Its branch was pushed and its pull request is open."
+		: `Its branch was pushed and its pull request is open. ${
+				left === 1 ? "1 changed file was" : `${left} changed files were`
+			} not committed, so only its machine has ${left === 1 ? "it" : "them"}.`
+/** What is said once its machine has pushed its work onto the pull request it started from. */
+export const pushedToPull = (left: number): string =>
+	left === 0
+		? "Its work was pushed onto the pull request's branch."
+		: `Its work was pushed onto the pull request's branch. ${
+				left === 1 ? "1 changed file was" : `${left} changed files were`
+			} not committed, so only its machine has ${left === 1 ? "it" : "them"}.`
+
+/**
+ * The pull request of its own repository that a session started from, when its work can be pushed
+ * onto it: with the branch it goes to, and the one it comes from. Never a fork's, or one Kira
+ * can't tell, which is someone else's code.
+ */
+export const pushableToPull = (
+	card: Pick<SessionRecord, "base" | "place"> | undefined,
+): { readonly number: number; readonly branch: string; readonly from: string } | null => {
+	const base = card?.base ?? null
+	const place = card?.place ?? null
+	return base !== null &&
+		base.kind === "pull" &&
+		trustOf(base) === "own" &&
+		place !== null &&
+		place._tag === "Worktree"
+		? { number: base.number, branch: base.branch, from: place.branch }
+		: null
+}
+export const TAKEN_BY_HOST = "GitHub took the merge. This page says so once it is merged."
+
+/** The page is asking about merging, or getting ready to. */
+export const isAboutMerge = (action: Action): boolean =>
+	action._tag === "LookingToMerge" ||
+	action._tag === "CannotMerge" ||
+	action._tag === "ConfirmingMerge"
+
+/**
+ * How a retry asked for here stands, by the session as it is read now: none was asked; it is
+ * under way (taken, a retry clears the failure, so the session reads as starting); or it failed
+ * again: a failure the session moved to since the retry was asked is a new one, that try is
+ * over, and the page says so with why.
+ */
+export const retryOf = (
+	action: Action,
+	session: Pick<SessionRecord, "life" | "updatedAt">,
+): "none" | "under way" | "failed again" =>
+	action._tag !== "Retrying"
+		? "none"
+		: session.life._tag !== "NotStarted" || session.updatedAt === action.from
+			? "under way"
+			: "failed again"
+
+/**
+ * How the session stands, in the byline's words: the list's own (CodeRows.ts), with what this
+ * page knows and the list does not. `theirs`: it is someone else's. `busy` is the feed's word
+ * that its agent is at work; `unread` is before any of its turns are read, when how the server
+ * last heard it stood is all there is to go on. Once its turns are read and its agent is not at
+ * work, it rests, whatever the server last heard.
+ */
+export const stateWord = (
+	session: Pick<SessionRecord, "life" | "endedWhy"> &
+		Partial<Pick<SessionRecord, "doing">> & { readonly waitsForSlot: boolean },
+	theirs: boolean,
+	busy: boolean,
+	unread: boolean,
+	/** it has rested an hour: asleep, kept with its files until a message wakes it */
+	asleep = false,
+): string => {
+	const standing = standingOf(session, theirs)
+	const rests: Standing = theirs ? "at_rest" : "ready_for_you"
+	switch (session.life._tag) {
+		// over, or not begun: nothing the feed says changes it
+		case "Ended":
+		case "Closed":
+		case "Starting": {
+			return wordsOf(standing)
+		}
+		// a start being tried again is work under way
+		case "NotStarted": {
+			return wordsOf(busy ? "working" : standing)
+		}
+		// on a machine there is no feed: how its agent stands is what its machine last said
+		case "Terminal": {
+			return busy ? wordsOf("working") : asking(session, standing, wordsOf(standing))
+		}
+		case "Started": {
+			return wordsOf(busy ? "working" : rests)
+		}
+		case "Working":
+		case "Waiting":
+		case "Idle": {
+			return wordsOf(
+				busy
+					? "working"
+					: asleep
+						? theirs
+							? "asleep_theirs"
+							: "asleep"
+						: unread
+							? standing
+							: rests,
+			)
+		}
+	}
+}
+
+/** How long a start may take before the screen offers to try again. */
+export const STALLED_AFTER = 45_000
+
+/** The session the page shows, once it has been read. */
+export const sessionOf = (
+	detail: AsyncResult.AsyncResult<{ readonly session: SessionRecord }, unknown>,
+) => Option.getOrUndefined(Option.map(AsyncResult.value(detail), ({ session }) => session))
+
+/**
+ * How a session's feed is read, by where the session is: `none` while there is no feed to ask
+ * for (it is not read yet, it runs on a machine, or it has no run); `gone` when its run went
+ * away on the host, which has nothing more of it to give; `live` while its run goes; `whole`,
+ * once, when its run is over and still on the host.
+ */
+export const feedPlan = (
+	session: Pick<SessionRecord, "machine" | "life" | "endedWhy"> | undefined,
+): "none" | "gone" | FeedRead => {
+	if (session === undefined || session.machine !== null) {
+		return "none"
+	}
+	switch (session.life._tag) {
+		case "Starting":
+		case "NotStarted":
+		case "Terminal":
+		case "Closed": {
+			return "none"
+		}
+		case "Ended": {
+			return session.endedWhy === "failed" ? "gone" : "whole"
+		}
+		case "Started":
+		case "Working":
+		case "Waiting":
+		case "Idle": {
+			return "live"
+		}
+	}
+}
+
+/** What the page says, once, while its session's feed is broken and asked for less often. */
+export const FEED_BROKEN =
+	"Can't hear this session right now. Kira keeps trying, less often the longer it takes."
+
+/** What stands where a session's turns would, when its run went away on the host. */
+export const FEED_GONE =
+	"The agent service no longer has the rest of this session. What Kira kept of it is here."
