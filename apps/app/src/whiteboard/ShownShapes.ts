@@ -2,11 +2,9 @@
 // that asks again. The first is brought into view; every one is picked.
 
 /** Each shape named, and the one to bring into view, as the viewport is asked for it. */
-export const shownShapes = (
-	shown: string | null | undefined,
-): { readonly ids: ReadonlyArray<string>; readonly reveal: string | null } => {
+export const shownShapes = (shown: string | null | undefined) => {
 	if (shown === null || shown === undefined) {
-		return { ids: [], reveal: null }
+		return { ids: [] as ReadonlyArray<string>, reveal: null }
 	}
 	const colon = shown.lastIndexOf(":")
 	const list = colon < 0 ? shown : shown.slice(0, colon)
