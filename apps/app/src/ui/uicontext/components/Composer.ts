@@ -1,6 +1,6 @@
 import { Command, Component, Mount, Subscription, UiSchema } from "effect/ui"
 import { canDictate, hear, saidAfter, withSaid } from "./Dictation.ts"
-import { Html, HtmlCommand } from "effect/ui/html"
+import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import * as Agent from "./agent/Agent.ts"
@@ -87,6 +87,8 @@ const ComposerMessage = UiSchema.TaggedEnum({
 	RestoredDraft: { text: Schema.String },
 	/** the messages kept as sent and not yet confirmed (see `sendingKept`), as read back */
 	RestoredSending: { text: Schema.String },
+	/** the browser went offline or came back */
+	ChangedConnection: { online: Schema.Boolean },
 	/** `draftKey` changed (the person became known): read the draft kept under the new one */
 	ChangedDraftKey: {},
 	ChangedDraft: { text: Schema.String, caret: Schema.optional(Schema.NullOr(Schema.Number)) },
@@ -651,6 +653,8 @@ const Send = Schema.Union([
 		id: Schema.optional(Schema.String),
 		/** the message as sent: its mode, mentions and the rest, to be kept and sent again */
 		message: Schema.optional(Queued),
+		/** written offline: kept as on its way, and sent (as `Sent`) once the browser is back */
+		waiting: Schema.optional(Schema.Boolean),
 	}),
 	Schema.TaggedStruct("PutBack", { why: Schema.String }),
 	Schema.TaggedStruct("Offered", {
@@ -713,6 +717,8 @@ const sendingKept = (
 
 const ComposerModel = Schema.Struct({
 	draft: Schema.String,
+	/** false while the browser is offline (only watched where `keepsSending`) */
+	online: Schema.optional(Schema.Boolean),
 	caret: Schema.optional(Schema.NullOr(Schema.Number)),
 	mode: Schema.NullOr(Schema.String),
 	files: Schema.Array(ComposerFile),
@@ -1015,6 +1021,26 @@ const dispatched = (
 		},
 		sent: { ...sentOf(message, busy), request, id },
 	}
+}
+
+/**
+ * `dispatched`, but offline (where the app keeps what is sent): the message is on its way as
+ * waiting, kept and not yet `Sent`; it goes by itself once the browser is back.
+ */
+const goes = (
+	props: { readonly keepsSending?: boolean | undefined; readonly busy?: boolean | undefined },
+	online: boolean | undefined,
+	submission: NonNullable<ComposerModel["submission"]>,
+	message: Queued,
+	queued: ReadonlyArray<Queued>,
+) => {
+	const go = dispatched(submission, message, queued, props.busy === true)
+	return props.keepsSending === true && online === false
+		? {
+				submission: { ...go.submission, send: { ...go.submission.send, waiting: true } },
+				sent: undefined,
+			}
+		: { submission: go.submission, sent: go.sent }
 }
 
 /** Messages put back together, in order: their words joined by blank lines, their files in turn. */
@@ -1430,6 +1456,8 @@ const ComposerShown = Html.component({
 		const send = $.model.submission?.send
 		return [
 			ComposerAgent($),
+			$.props.keepsSending === true &&
+				HtmlSubscription.onConnectivity((online) => ComposerMessage.ChangedConnection({ online })),
 			outcome !== undefined &&
 				outcome !== null &&
 				outcome._tag !== "Pending" &&
@@ -1469,8 +1497,33 @@ const ComposerShown = Html.component({
 			if (submission === undefined || submission.send._tag !== "Idle" || first === undefined) {
 				return $.model
 			}
-			const go = dispatched(submission, first, rest, $.props.busy === true)
-			return $.evolve({ submission: go.submission }).emit(ComposerEvents.Sent(go.sent))
+			const go = goes($.props, $.model.online, submission, first, rest)
+			const started = $.evolve({ submission: go.submission })
+			return go.sent === undefined ? started : started.emit(ComposerEvents.Sent(go.sent))
+		},
+		ChangedConnection: ($, { online }) => {
+			const { submission } = $.model
+			const send = submission?.send
+			if (
+				submission === undefined ||
+				!online ||
+				send?._tag !== "Sending" ||
+				send.waiting !== true ||
+				send.message === undefined
+			) {
+				return $.evolve({ online })
+			}
+			// back: what was written offline goes now, under the name it was given
+			return $.evolve({
+				online,
+				submission: { ...submission, send: { ...send, waiting: false } },
+			}).emit(
+				ComposerEvents.Sent({
+					...sentOf(send.message, $.props.busy === true),
+					request: send.request,
+					id: send.id ?? send.request,
+				}),
+			)
 		},
 		GaveWords: ($, { text }) => {
 			const draft = [text, $.model.draft].filter((words) => words !== "").join("\n\n")
@@ -1667,7 +1720,7 @@ const ComposerShown = Html.component({
 			const go =
 				submission === undefined
 					? undefined
-					: dispatched(submission, message, [], $.props.busy === true)
+					: goes($.props, $.model.online, submission, message, [])
 			const waiting =
 				submission?.send._tag === "Sending"
 					? {
@@ -1690,7 +1743,11 @@ const ComposerShown = Html.component({
 					? $.evolve(cleared).emit(ComposerEvents.Sent(sentOf(message, $.props.busy === true)))
 					: waiting !== undefined
 						? $.evolve({ ...cleared, submission: waiting })
-						: $.evolve({ ...cleared, submission: go.submission }).emit(ComposerEvents.Sent(go.sent))
+						: go.sent === undefined
+							? $.evolve({ ...cleared, submission: go.submission })
+							: $.evolve({ ...cleared, submission: go.submission }).emit(
+									ComposerEvents.Sent(go.sent),
+								)
 			return next
 				.emit(ComposerEvents.Drafted({ text: "" }))
 				.run(
@@ -1741,15 +1798,11 @@ const ComposerShown = Html.component({
 						submission: { ...submission, send: IDLE, again: undefined },
 					}).run(...sendingKept($.props, IDLE))
 				}
-				const go = dispatched(
-					{ ...submission, again: undefined },
-					first,
-					rest,
-					$.props.busy === true,
+				const go = goes($.props, $.model.online, { ...submission, again: undefined }, first, rest)
+				const next = $.evolve({ submission: go.submission })
+				return (go.sent === undefined ? next : next.emit(ComposerEvents.Sent(go.sent))).run(
+					...sendingKept($.props, go.submission.send),
 				)
-				return $.evolve({ submission: go.submission })
-					.emit(ComposerEvents.Sent(go.sent))
-					.run(...sendingKept($.props, go.submission.send))
 			}
 			// refused: it and all queued behind it, in order; back in the box if nothing was written
 			// since, else offered beside what was
@@ -2202,7 +2255,13 @@ const ComposerShown = Html.component({
 						h.span
 							.key("on-its-way")
 							.attrs({ role: "status", ...sx(styles.progress, styles.late) })
-							.children(h.props.busy === true ? "Queuing…" : "Sending…"),
+							.children(
+								send?.waiting === true
+									? "Waiting to send…"
+									: h.props.busy === true
+										? "Queuing…"
+										: "Sending…",
+							),
 					h.props.hints !== false &&
 						!blocked &&
 						h.span
