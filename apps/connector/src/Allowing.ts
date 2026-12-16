@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect"
 import type { ProjectText } from "./Agreed.ts"
 import type { MachineSession } from "./Bridge.ts"
 
-// `kira-connector setup`: where this machine's owner reads what a project would run and copy here,
+// `bun connector setup`: where this machine's owner reads what a project would run and copy here,
 // and allows it. It is the one way to a yes. Said on this machine, about the text as this machine
 // was given it, so no page, server or teammate can say it for them.
 

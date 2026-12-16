@@ -270,7 +270,7 @@ const ARRANGE_ROUTE = /^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/setup$/u
 const GIVE_ROUTE =
 	/^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/uploads\/(code_[0-9a-z]{8,64})$/u
 /** Said of a machine whose connector would start a session without its files. */
-export const FILES_OUTDATED = `The Kira connector on that machine is too old to take files. Run ${CONNECTOR} update there, then start the session again.`
+export const FILES_OUTDATED = `The Kira connector on that machine is too old to take files. Run git pull in its clone of Kira, restart ${CONNECTOR} run, then start the session again.`
 export const FILES_OFFLINE = "That machine is not connected right now, so it can't take files."
 const ArrangeRequest = Schema.Struct({ change: ArrangeChange })
 const TERMINALS_ROUTE =

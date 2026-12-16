@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
-import { CONNECTOR, INSTALL_CONNECTOR } from "@kira/wire/ConnectorInstall"
+import { CONNECTOR } from "@kira/wire/ConnectorInstall"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
@@ -52,7 +52,11 @@ export const ALLOW_SETUP = `${CONNECTOR} setup`
 
 /** The step that connects: the one the others lead to. */
 const CONNECT_STEP =
-	"2. In the folder your sessions should start in, connect, then approve it in the browser."
+	"2. In that folder, connect, then approve it in the browser. Sessions start there; add --dir <folder> for another."
+
+/** What the connector needs: its packages, and herdr-core, which keeps each session's terminal running. */
+export const PREPARE_CONNECTOR =
+	"bun install && curl -fsSL https://releases.herdr.dev/core/install.sh | sh"
 
 /** The commands that connect a computer, in the order they are run, and what connecting one means. */
 export const ConnectMachine = Html.component({
@@ -96,12 +100,12 @@ export const ConnectMachine = Html.component({
 			h.p
 				.attrs(sx(styles.note))
 				.children(
-					"On the computer that should run your sessions, with git on it. Your coding tools stay signed in there; Kira is given none of those sign-ins.",
+					"On the computer that should run your sessions, with git and Bun on it. Your coding tools stay signed in there; Kira is given none of those sign-ins.",
 				),
 			...step(
 				"copy-get",
-				"1. Install the connector, the small program that links this machine to Kira. With it comes herdr-core, which keeps each session's terminal running when you close the page or the connection drops.",
-				INSTALL_CONNECTOR,
+				"1. In your clone of Kira, install what the connector needs. It links this machine to Kira; herdr-core keeps each session's terminal running when you close the page.",
+				PREPARE_CONNECTOR,
 			),
 			// The command is shown once the door's address is known, so what is copied is what runs.
 			// Until then the step is still said: without it the steps read as one, and it does not connect.

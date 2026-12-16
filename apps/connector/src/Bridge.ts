@@ -518,7 +518,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				if (!(yield* options.scripts?.allows(project.id, script) ?? Effect.succeed(false))) {
 					yield* places.scripted(session, "not_allowed")
 					yield* log(
-						`${scriptWords("not_allowed")} To read it and allow it for the next time, run on this machine: kira-connector setup (${session})`,
+						`${scriptWords("not_allowed")} To read it and allow it for the next time, run on this machine: bun connector setup (${session})`,
 					)
 					return "done" as const
 				}

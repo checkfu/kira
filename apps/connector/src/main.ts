@@ -1,6 +1,5 @@
 #!/usr/bin/env bun
 import { BunRuntime, BunServices, BunSocket } from "@effect/platform-bun"
-import { CONNECTOR, UPDATE_CONNECTOR } from "@kira/wire/ConnectorInstall"
 import * as Clock from "effect/Clock"
 import { CliError } from "effect/cli"
 import * as Console from "effect/Console"
@@ -10,8 +9,6 @@ import * as FileSystem from "effect/FileSystem"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import type { HttpClient } from "effect/http/HttpClient"
 import * as Option from "effect/Option"
-import { ChildProcess } from "effect/process"
-import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import * as Result from "effect/Result"
 import type { WebSocketConstructor } from "effect/socket/Socket"
 import * as Terminal from "effect/Terminal"
@@ -42,11 +39,10 @@ const { resolve } = paths
  * The Kira connector: the small program a person runs on a computer to let
  * Kira show and steer the coding sessions there.
  *
- *   kira-connector connect <kira's door address> [--dir <folder>] [--name <name>] [models]
- *   kira-connector run [--dir <folder>] [models]
- *   kira-connector folder "<project name>" <folder>
- *   kira-connector setup
- *   kira-connector update
+ *   bun connector connect <kira's door address> [--dir <folder>] [--name <name>] [models]
+ *   bun connector run [--dir <folder>] [models]
+ *   bun connector folder "<project name>" <folder>
+ *   bun connector setup
  *
  * Each takes `--help`; what may be typed is declared in Cli.ts.
  *
@@ -68,7 +64,7 @@ const { resolve } = paths
  */
 
 const NOT_CONNECTED =
-	"This machine is not connected yet. Run: kira-connector connect <kira's door address>"
+	"This machine is not connected yet. Run: bun connector connect <kira's door address>"
 
 const SIGNED_OUT =
 	"This machine was disconnected from Kira, or its sign-in ended. To connect it again, run: connect <kira's door address>"
@@ -205,18 +201,6 @@ const cli = runCli<CliError.UserError, Needs>({
 			say: (line) => Console.log(line),
 			ask: asking(yield* Terminal.Terminal),
 		})
-	}).pipe(saying),
-	update: Effect.gen(function* () {
-		const spawner = yield* ChildProcessSpawner
-		const code = yield* spawner.exitCode(
-			ChildProcess.make("sh", ["-c", UPDATE_CONNECTOR], { stdout: "inherit", stderr: "inherit" }),
-		)
-		if (code !== 0) {
-			return yield* notDone("It was not updated: the one that was here still is.")
-		}
-		return yield* Console.log(
-			`A connector that is running goes on as it was until you stop it and run: ${CONNECTOR} run`,
-		)
 	}).pipe(saying),
 })
 
