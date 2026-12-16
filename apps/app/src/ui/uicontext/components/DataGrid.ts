@@ -466,6 +466,10 @@ export const DataGridEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedColumnAction: { key: Schema.String, action: Schema.String },
 	/** Undo took back a row added here, or Redo brought it back: `archived` says which */
 	RequestedArchive: { items: Schema.Array(Schema.String), archived: Schema.Boolean },
+	/** lines were pasted past the last row: each is a new row, its cells by column (only with `create`) */
+	RequestedRows: {
+		rows: Schema.Array(Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.Unknown }))),
+	},
 })
 export type DataGridEvents = typeof DataGridEvents.Type
 
@@ -2285,7 +2289,37 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							readonly value: Value
 						}>,
 						verb: string,
+						/** cells of the paste that had no column to go in */
+						outside = 0,
 					) => {
+						// the edits commitMany leaves alone, and why: a row that is gone, a locked or archived cell
+						const gone = edits.filter(
+							(e) => !layout.byId.has(e.item) || propertyOf(props, e.key) === undefined,
+						)
+						const locked = edits.filter(
+							(e) =>
+								layout.byId.has(e.item) &&
+								propertyOf(props, e.key) !== undefined &&
+								!editable(e.item, e.key),
+						)
+						const lockedIn = [
+							...new Set(locked.map((e) => propertyOf(props, e.key)?.label ?? e.key)),
+						]
+						const left = gone.length + locked.length + outside
+						const leftOut =
+							left === 0
+								? ""
+								: `${left === 1 ? "1 cell" : `${left} cells`} left out: ${[
+										...(locked.length === 0
+											? []
+											: [`${locked.length} locked or archived (${lockedIn.join(", ")})`]),
+										...(gone.length === 0 ? [] : [`${gone.length} in a row that is gone`]),
+										...(outside === 0 ? [] : [`${outside} with no column to go in`]),
+									].join(", ")}.`
+						// a single cell given up has its words said, as they are nowhere else
+						const only = edits.length === 1 && left === 1 ? edits[0] : undefined
+						const yours =
+							only === undefined || only.value === null ? "" : ` Yours was: ${String(only.value)}`
 						const bad = edits.flatMap((e) => {
 							const property = propertyOf(props, e.key)
 							return property !== undefined &&
@@ -2296,8 +2330,20 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						})
 						const step = commitMany(edits, false)
 						const first = bad[0]
-						if (first === undefined) {
+						if (first === undefined && leftOut === "") {
 							return step
+						}
+						if (first === undefined) {
+							const said = `${leftOut}${yours}`
+							return step.evolve({ said }).send(
+								ToastProvider,
+								showToast({
+									id: `${verb}:${model.nonce}.${model.seq}`,
+									title: t($, "table.couldnTVerbEvery", { verb }),
+									description: said,
+									variant: "danger",
+								}),
+							)
 						}
 						const fields = [...new Set(bad.map((b) => b.property.label))]
 						const why = fields
@@ -2308,12 +2354,13 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							bad.length === 1
 								? `${why} ${row?.prefix ?? recordName(row)} kept its ${first.property.label.toLowerCase()}.`
 								: `${why} ${bad.length} of ${edits.length} cells kept their values.`
-						return step.evolve({ said }).send(
+						const saidAll = leftOut === "" ? said : `${said} ${leftOut}`
+						return step.evolve({ said: saidAll }).send(
 							ToastProvider,
 							showToast({
 								id: `${verb}:${model.nonce}.${model.seq}`,
 								title: t($, "table.couldnTVerbEvery", { verb }),
-								description: said,
+								description: saidAll,
 								variant: "danger",
 							}),
 						)
@@ -3414,17 +3461,37 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							}
 							const row = layout.row.get(range.rows[0]!.id) ?? 0
 							const col = layout.cells.indexOf(range.keys[0]!)
+							// a cell with no column to go in is counted; a line with no row makes one
+							let outside = 0
+							const beyond: Array<Array<{ key: string; value: Value }>> = []
 							const edits = lines.flatMap((line, r) =>
 								line.split("\t").flatMap((cell, c) => {
 									const item = layout.visible[row + r]
 									const key = layout.cells[col + c]
 									const property = key === undefined ? undefined : propertyOf(props, key)
-									return item === undefined || key === undefined || property === undefined
-										? []
-										: [{ item: item.id, key, value: pastedValue(property, cell) }]
+									if (key === undefined || property === undefined) {
+										outside += 1
+										return []
+									}
+									const value = pastedValue(property, cell)
+									if (item === undefined) {
+										const line = beyond[r - (layout.visible.length - row)] ?? []
+										line.push({ key, value })
+										beyond[r - (layout.visible.length - row)] = line
+										return []
+									}
+									return [{ item: item.id, key, value }]
 								}),
 							)
-							return commitReporting(edits, "paste")
+							const made =
+								props.create === undefined ? [] : beyond.filter((cells) => cells.length > 0)
+							// without a way to make rows, the cells past the last row are left out, and counted
+							const unplaced =
+								props.create === undefined ? beyond.reduce((n, cells) => n + cells.length, 0) : 0
+							const step = commitReporting(edits, "paste", outside + unplaced)
+							return made.length === 0
+								? step
+								: step.emit(DataGridEvents.RequestedRows({ rows: made }))
 						},
 						PressedResize: ({ key, x }) => {
 							const column = layout.columns.find((c) => c.key === key)

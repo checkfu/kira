@@ -19,6 +19,7 @@ import { ViewChange } from "@kira/board/TableViews"
 import {
 	AddField,
 	AddRow,
+	AddRows,
 	ArchivedRowsOf,
 	ArchiveRows,
 	ArchiveTable,
@@ -119,6 +120,8 @@ import {
 	notKept,
 	overtaken,
 	propertyOf,
+	ROWS_TOO_LONG,
+	rowCellsOf,
 	settled,
 	shown,
 	TABLE_READ_ONLY,
@@ -434,6 +437,11 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	/** `yours`: what this person had written, which the board did not take */
 	Overtaken: { request: Schema.String, yours: Schema.Unknown },
 	AskedRow: { title: Schema.optional(Schema.String) },
+	/** lines pasted past the last row: each is a new row, its cells by column */
+	AskedRows: {
+		rows: Schema.Array(Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.Unknown }))),
+	},
+	MadeRows: { reason: Schema.NullOr(Schema.String) },
 	/**
 	 * Enter in the table's name: a name has one line, and Enter never makes a row. The first row's
 	 * first cell is next; with no rows the field is left, which keeps the name.
@@ -993,6 +1001,25 @@ export const TablePage = Html.component({
 					),
 				)
 			},
+			AskedRows: ({ rows }) => {
+				const prefix = prefixShown($.queries.me)
+				const made = rows.flatMap((entries) => {
+					const cells = rowCellsOf({ table, entries, prefix })
+					return cells === undefined ? [] : [cells]
+				})
+				return made.length === 0
+					? $.evolve({ error: rows.length === 0 ? null : ROWS_TOO_LONG })
+					: $.evolve({ error: made.length < rows.length ? ROWS_TOO_LONG : null }).run(
+							AddRows.make({ table: $.props.id, rows: made }).pipe(
+								Command.match({
+									onSuccess: () => TablePageMessage.MadeRows({ reason: null }),
+									onFailure: (failure) =>
+										TablePageMessage.MadeRows({ reason: failureText(failure) }),
+								}),
+							),
+						)
+			},
+			MadeRows: ({ reason }) => $.evolve({ error: reason }),
 			// a row made while filtered stays shown, whatever it holds, until what narrows the rows does
 			MadeRow: ({ id, reason }) =>
 				$.evolve(
@@ -1804,6 +1831,7 @@ export const TablePage = Html.component({
 								onEmit: only({
 									RequestedEdit: ({ request, item, key, value, before }) =>
 										TablePageMessage.Edited({ request, item, key, value, before }),
+									RequestedRows: ({ rows }) => TablePageMessage.AskedRows({ rows }),
 									RequestedCreate: ({ title: typed }) =>
 										TablePageMessage.AskedRow(typed === undefined ? {} : { title: typed }),
 									RequestedOptions: ({ query }) => TablePageMessage.AskedLinks({ query }),
