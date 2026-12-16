@@ -14,4 +14,6 @@ export const turnFooterLabels = {
 	"turnFooter.branch": "Branch from here",
 	"turnFooter.revert": "Put files back to before this turn",
 	"turnFooter.quote": "Quote in a reply",
+	"turnFooter.again": "Ask again",
+	"turnFooter.edit": "Edit and send again",
 } as const
