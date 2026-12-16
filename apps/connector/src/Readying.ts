@@ -113,7 +113,7 @@ export const makeReadying = (
 						yield* tell(session.id, step.tell)
 						if (step.tell._tag === "Asks") {
 							yield* log(
-								`"${oneLine(session.title)}" waits: its project has files to copy or a script to run here first. To read it and allow it, run on this machine: kira-connector setup`,
+								`"${oneLine(session.title)}" waits: its project has files to copy or a script to run here first. To read it and allow it, run on this machine: bun connector setup`,
 							)
 						}
 					}

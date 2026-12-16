@@ -1,2 +1,2 @@
-/** This connector's version: `kira-connector --version` says it. */
+/** This connector's version: `bun connector --version` says it. */
 export const VERSION = "0.1.0"

@@ -4,7 +4,7 @@ import * as Option from "effect/Option"
 import type { ArrangingOptions } from "./Arranging.ts"
 import { VERSION } from "./Version.ts"
 
-// What a person types after `kira-connector`, and nothing of what each command does (main.ts): help,
+// What a person types after `bun connector`, and nothing of what each command does (main.ts): help,
 // the version, and a refusal of what is misspelled or missing come with it.
 
 type Models = ArrangingOptions["usual"]
@@ -26,8 +26,6 @@ export interface Doing<E, R> {
 	readonly run: (going: Going) => Effect.Effect<void, E, R>
 	readonly folder: (project: string, folder: string) => Effect.Effect<void, E, R>
 	readonly setup: Effect.Effect<void, E, R>
-	/** Puts the newest version in place of this one. */
-	readonly update: Effect.Effect<void, E, R>
 }
 
 const going = {
@@ -92,12 +90,9 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 			"Read what your projects would run and copy on this machine, and say whether they may.",
 		),
 	)
-	const update = Command.make("update", {}, () => doing.update).pipe(
-		Command.withDescription("Put the newest version of this program in place of this one."),
-	)
-	const all = Command.make("kira-connector").pipe(
+	const all = Command.make("connector").pipe(
 		Command.withDescription("Lets Kira show and steer the coding sessions on this computer."),
-		Command.withSubcommands([connect, run, folder, setup, update]),
+		Command.withSubcommands([connect, run, folder, setup]),
 	)
 	return Command.runWith(all, { version: VERSION })
 }

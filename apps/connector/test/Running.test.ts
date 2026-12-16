@@ -64,7 +64,7 @@ const setUp = Effect.gen(function* () {
 			made.change(session, { run })
 			return made.bridge.reconcile
 		})
-	/** Its owner runs `kira-connector setup` here and types this. */
+	/** Its owner runs `bun connector setup` here and types this. */
 	const typesHere = (typed: string) =>
 		Effect.gen(function* () {
 			const said: Array<string> = []

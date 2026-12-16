@@ -63,18 +63,18 @@ describe("The Machines screen", () => {
 		const reading = GetDoor.toLayer(Effect.succeed(() => Effect.never))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(Locator.text("1. Install the connector", { exact: false })).toExist()
+			yield* page.expect(Locator.text("1. In your clone of Kira", { exact: false })).toExist()
 			yield* page
 				.expect(
 					Locator.text(
-						"2. In the folder your sessions should start in, connect, then approve it in the browser.",
+						"2. In that folder, connect, then approve it in the browser. Sessions start there; add --dir <folder> for another.",
 					),
 				)
 				.toExist()
 			yield* page
 				.expect(Locator.text("Reading this workspace's address for that command…"))
 				.toExist()
-			yield* page.expect(Locator.text("kira-connector connect", { exact: false })).toBeAbsent()
+			yield* page.expect(Locator.text("bun connector connect", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([layer, reading]), Effect.runPromise)
 	})
 
@@ -84,12 +84,12 @@ describe("The Machines screen", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(Locator.text(DOOR_UNREAD)).toExist()
-			yield* page.expect(Locator.text("kira-connector connect", { exact: false })).toBeAbsent()
+			yield* page.expect(Locator.text("bun connector connect", { exact: false })).toBeAbsent()
 			yield* page.expect(Locator.text("bun run dev prints", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([layer, failed]), Effect.runPromise)
 	})
 
-	it("connects a machine in two commands that run from any folder: install, then connect", async () => {
+	it("connects a machine in two commands in a clone of Kira: prepare, then connect", async () => {
 		const { layer } = world()
 		const known = GetDoor.toLayer(
 			Effect.succeed(() => Effect.succeed({ url: "https://kira-door.example.workers.dev" })),
@@ -100,21 +100,17 @@ describe("The Machines screen", () => {
 			// and the door's own address, so it runs as pasted from the folder sessions start in
 			yield* page
 				.expect(
-					Locator.text(
-						"curl -fsSL https://raw.githubusercontent.com/checkfu/kira/main/apps/connector/install.sh | sh",
-					),
+					Locator.text("bun install && curl -fsSL https://releases.herdr.dev/core/install.sh | sh"),
 				)
 				.toExist()
 			yield* page
-				.expect(
-					Locator.text("~/.kira/bin/kira-connector connect https://kira-door.example.workers.dev"),
-				)
+				.expect(Locator.text("bun connector connect https://kira-door.example.workers.dev"))
 				.toExist()
 			// each copy button says what it copies: two steps here, and the folder line
 			yield* page
 				.expect(
 					HtmlLocator.role("button", {
-						name: /^Copy: 1\. Install the connector/u,
+						name: /^Copy: 1\. In your clone of Kira/u,
 					}),
 				)
 				.toExist()
