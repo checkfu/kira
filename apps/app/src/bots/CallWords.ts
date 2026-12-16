@@ -199,7 +199,6 @@ const Input = Schema.Struct({
 	title: Schema.optional(Schema.Unknown),
 	name: Schema.optional(Schema.Unknown),
 	mentions: Schema.optional(Schema.Unknown),
-	reviews: Schema.optional(Schema.Unknown),
 	commands: Schema.optional(Schema.Unknown),
 })
 const readInput = Schema.decodeUnknownOption(Schema.fromJsonString(Input))
@@ -371,14 +370,7 @@ export const targetWords = (target: string): string => {
 		input.title,
 		input.name,
 	].find((value): value is string => typeof value === "string" && value.trim() !== "")
-	return (
-		named ??
-		(input.mentions === true
-			? "its mentions"
-			: input.reviews === true
-				? "reviews waiting on a person"
-				: "")
-	)
+	return named ?? (input.mentions === true ? "its mentions" : "")
 }
 
 /** How many commands an act_many call ran, when its input says. */

@@ -6,7 +6,6 @@ import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { Yours } from "../src/bots/Yours.ts"
-import { CodeReviewsPage } from "../src/CodeReviewsPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { ThreadsPage } from "../src/ThreadsPage.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -41,28 +40,6 @@ const TheThreads = Html.component({
 						ToastProvider(h, {
 							props: {},
 							view: () => ThreadsPage(h, { key: "page", props: {} }),
-						}),
-				}),
-		}),
-})
-
-const TheReviews = Html.component({
-	name: "TheReviews",
-	model: Schema.Struct({}),
-	message: StageMessage,
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		LocaleProvider(h, {
-			props: { locale: "en", labels: KIRA_WORDS },
-			view: () =>
-				NowProvider(h, {
-					key: "now",
-					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () => CodeReviewsPage(h, { key: "page", props: {} }),
 						}),
 				}),
 		}),
@@ -129,15 +106,6 @@ describe("a page with nothing in it", () => {
 		const words = emptyKept("No threads yet")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheThreads, {})
-			yield* page.expect(words.locator).toHaveCount(1)
-		}).pipe(Effect.scoped, Effect.provide(empty().layer), Effect.runPromise)
-		assert.isTrue(isPlaced(words.found()))
-	})
-
-	it("says so where every page does: Reviews", async () => {
-		const words = emptyKept("Nothing waits on a review")
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheReviews, {})
 			yield* page.expect(words.locator).toHaveCount(1)
 		}).pipe(Effect.scoped, Effect.provide(empty().layer), Effect.runPromise)
 		assert.isTrue(isPlaced(words.found()))

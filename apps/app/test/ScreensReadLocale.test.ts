@@ -6,7 +6,6 @@ import { Locator } from "effect/ui/testing"
 import { afterEach, assert, describe, it, vi } from "vitest"
 import { Sessions } from "../src/bots/Sessions.ts"
 import { AutomationsPage } from "../src/AutomationsPage.ts"
-import { CodeReviewsPage } from "../src/CodeReviewsPage.ts"
 import { ErrorsPage } from "../src/ErrorsPage.ts"
 import { DeploysPage } from "../src/DeploysPage.ts"
 import { DashboardsPage } from "../src/DashboardsPage.ts"
@@ -128,28 +127,6 @@ const TheAutomations = Html.component({
 						ToastProvider(h, {
 							props: {},
 							view: () => AutomationsPage(h, { key: "page", props: {} }),
-						}),
-				}),
-		}),
-})
-
-const TheReviews = Html.component({
-	name: "TheReviews",
-	model: Schema.Struct({}),
-	message: StageMessage,
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		LocaleProvider(h, {
-			props: { locale: "en", labels: KIRA_WORDS },
-			view: () =>
-				NowProvider(h, {
-					key: "now",
-					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () => CodeReviewsPage(h, { key: "page", props: {} }),
 						}),
 				}),
 		}),
@@ -332,17 +309,6 @@ describe("screens read the reader's locale, so their labels follow the LocalePro
 		)
 		assert.deepStrictEqual(said, [])
 	})
-
-	it("CodeReviewsPage", async () => {
-		const said = await ignoredBy("CodeReviewsPage", () =>
-			Effect.gen(function* () {
-				const page = yield* HtmlPlay.make(TheReviews, {})
-				yield* page.expect(HtmlLocator.role("heading")).toExist()
-			}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise),
-		)
-		assert.deepStrictEqual(said, [])
-	})
-
 	it("ErrorsPage", async () => {
 		const said = await ignoredBy("ErrorsPage", () =>
 			Effect.gen(function* () {

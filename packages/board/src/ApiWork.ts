@@ -57,7 +57,7 @@ import { MessageFound } from "./Messages.ts"
 import { Milestone, MilestoneField, MilestoneListed, NewMilestone } from "./Milestones.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
 import { PullCommentsRead } from "./PullComments.ts"
-import { PullRequest, Review } from "./PullRequests.ts"
+import { PullRequest, SessionPull } from "./PullRequests.ts"
 import { Refused } from "./Refused.ts"
 import { Repeating } from "./Repeats.ts"
 import { SessionLine, UndoGroup, UndoRun } from "./Sessions.ts"
@@ -256,14 +256,14 @@ export class CodeGet extends Rpc.make("CodeGet", {
 }) {}
 
 /**
- * The open pull requests on the workspace's repositories, newest first, with
- * the issues each says it fixes and its checks: what waits on a person.
- * Everyone in the workspace may read them. Their titles are outside text.
+ * The open pull requests from sessions' own branches, newest first: their number, where the
+ * code host shows them, and how their checks stand. Everyone in the workspace may read them.
+ * `seen` is how many pull requests the code host has told of here, open or not: none until
+ * its hook is set up.
  */
-export class CodeReviews extends Rpc.make("CodeReviews", {
+export class SessionPulls extends Rpc.make("SessionPulls", {
 	success: Schema.Struct({
-		open: Schema.Array(Review),
-		/** How many pull requests the code host has told of here, open or not: none until its hook is set up. */
+		pulls: Schema.Array(SessionPull),
 		seen: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	}),
 	error: Refused,
@@ -797,7 +797,7 @@ export const WorkCalls = RpcGroup.make(
 	CodeViewed,
 	CodeList,
 	CodeGet,
-	CodeReviews,
+	SessionPulls,
 	CodeStart,
 	CodeHost,
 	CodeRetry,
