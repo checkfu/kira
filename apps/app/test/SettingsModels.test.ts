@@ -53,7 +53,7 @@ const Stage = Html.component({
 		}),
 })
 
-const serving = (state: ModelKeysListed, sent: Array<string>) =>
+const serving = (state: ModelKeysListed, sent: Array<string>, failRemove = false) =>
 	Layer.mergeAll(
 		world().layer,
 		ModelKeysOf.toLayer(Effect.succeed(() => Effect.succeed(state))),
@@ -73,9 +73,11 @@ const serving = (state: ModelKeysListed, sent: Array<string>) =>
 		),
 		RemoveModelKey.toLayer(
 			Effect.succeed(({ provider, id }: { readonly provider: string; readonly id: string }) =>
-				Effect.sync(() => {
-					sent.push(`removed ${provider} ${id}`)
-				}),
+				failRemove
+					? Effect.fail("The agent service couldn't be reached, so nothing was saved: try again.")
+					: Effect.sync(() => {
+							sent.push(`removed ${provider} ${id}`)
+						}),
 			),
 		),
 	)
@@ -154,6 +156,22 @@ describe("settings: AI models", () => {
 				.toExist()
 			yield* page.expect(addAnthropic).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(serving(alone, sent)), Effect.runPromise)
+		assert.deepStrictEqual(sent, [])
+	})
+
+	it("says what a failed take-away met, under the rows", async () => {
+		const sent: Array<string> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			// the confirmation's own Remove: the row's is named "Remove OpenRouter key"
+			yield* page.click(HtmlLocator.role("button", { name: "Remove OpenRouter key" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Remove", exact: true }))
+			yield* page
+				.expect(
+					Locator.text("The agent service couldn't be reached, so nothing was saved: try again."),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(serving(listed, sent, true)), Effect.runPromise)
 		assert.deepStrictEqual(sent, [])
 	})
 })

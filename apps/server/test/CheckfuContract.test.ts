@@ -425,6 +425,7 @@ const calls = (host: Checkfu) =>
 			host.start({ ...started, repo: "https://github.com/acme/api", askOnly: true }),
 		],
 		models: [host.models],
+		keyFor: [host.keyFor("anthropic", null), host.keyFor("anthropic", "pcrd_1")],
 		modelKeys: [host.modelKeys],
 		addModelKey: [host.addModelKey("openai", value, "Ada")],
 		replaceModelKey: [host.replaceModelKey("pcrd_1", value, "Ada")],
