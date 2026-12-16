@@ -465,6 +465,36 @@ describe("a table's rows", () => {
 		assert.deepStrictEqual(tables.row("r1")?.cells, {})
 	})
 
+	// SEEN: a paste of three lines made three rows in the same moment, and they came back in the
+	// order of their random ids: Third before Second one time in three
+	it("made together in one moment keep the order they were given, whatever their ids, across pages", () => {
+		const { tables } = tasks()
+		const ids = ["r_z", "r_m", "r_a", "r_q", "r_b"]
+		tables.addRows(
+			"t1",
+			ids.map((id) => ({ id, cells: {} })),
+			person(ADA, 20),
+			"k-many",
+		)
+		const first = tables.rows("t1", { take: 3 })
+		const second = tables.rows("t1", { take: 3, after: first.next ?? "" })
+		assert.deepStrictEqual(
+			[...first.rows, ...second.rows].map((row) => row.id),
+			["r1", ...ids],
+		)
+		// archived and restored, a row is where it was
+		for (const id of ["r_m", "r_a"]) {
+			tables.editRow(id, "archived", false, true, person(ADA, 30), `k-away-${id}`)
+		}
+		for (const id of ["r_a", "r_m"]) {
+			tables.editRow(id, "archived", true, false, person(ADA, 31), `k-back-${id}`)
+		}
+		assert.deepStrictEqual(
+			tables.rows("t1", { take: 10 }).rows.map((row) => row.id),
+			["r1", ...ids],
+		)
+	})
+
 	it("stay in their table, page in the order they came, and follow the schema they were written to", () => {
 		const { tables } = tasks()
 		for (let index = 2; index <= 5; index += 1) {
