@@ -38,7 +38,7 @@ type Made = ReturnType<typeof board>
 const under = (made: Made, parent: string) => made.issues.subIssuesOf(parent).map((each) => each.id)
 const manual = (made: Made) =>
 	made.issues.list({}, { order: "manual", take: 100 }).entries.map((each) => each.id)
-const tagOf = (work: () => unknown) => {
+const tagOf = (work: () => void) => {
 	try {
 		work()
 	} catch (error) {
