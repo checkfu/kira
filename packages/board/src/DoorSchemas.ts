@@ -1397,6 +1397,14 @@ export const Acts = {
 		does: "Add a column to a table, after those it has. A column's kind never changes.",
 		input: Schema.Struct({ table: TableId, ...ColumnParts }),
 	},
+	TableArchive: {
+		does: "Put a table away, with its rows: search and get leave it out. Undone by TableRestore.",
+		input: Schema.Struct({ table: TableId }),
+	},
+	TableRestore: {
+		does: "Bring an archived table back.",
+		input: Schema.Struct({ table: TableId }),
+	},
 	RowAdd: {
 		does: `Add 1 to 100 rows to a table: all of them, or none when one is refused. ${CELLS_ARE} A column left out is empty. Answers with the rows' ids in order. One Undo takes all of them back.`,
 		input: Schema.Struct({
@@ -1976,6 +1984,8 @@ export const COMMANDS = [
 	"DocRestore",
 	"TableCreate",
 	"TableAddColumn",
+	"TableArchive",
+	"TableRestore",
 	"RowAdd",
 	"RowSet",
 	"RowArchive",
