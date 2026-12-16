@@ -1179,18 +1179,19 @@ export const makeNotices = (sql: Sql) => {
 				LIMIT ${INBOX_TAKE}`,
 				person,
 				reader,
-			).map((row) => ({
-				...row,
-				kind: "notice" as const,
-				reason: RANK[row.reason] ?? "reply",
-				latest: RANK[row.latest] ?? "reply",
-				reasons: row.reasons
-					.split(",")
-					.filter((rank) => rank !== "")
-					.map(Number)
-					.toSorted((a, b) => a - b)
-					.map((rank) => RANK[rank] ?? "reply"),
-			}))
+			)
+				.map((row) => ({
+					...row,
+					kind: "notice" as const,
+					reason: RANK[row.reason] ?? "reply",
+					latest: RANK[row.latest] ?? "reply",
+					reasons: row.reasons
+						.split(",")
+						.filter((rank) => rank !== "")
+						.map(Number)
+						.toSorted((a, b) => a - b)
+						.map((rank) => RANK[rank] ?? "reply"),
+				}))
 				// a notice read before it slept is read while it sleeps, and new when its time has come:
 				// waking is read here, as the time asked
 				.map((entry) =>
