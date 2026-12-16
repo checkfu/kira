@@ -607,6 +607,88 @@ describe("a description two people have open", () => {
 		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
 	})
 
+	// a write refused as Changed is tried again only over words this page wrote itself: the other's
+	// are never written over, whatever the page sends or tries again
+	it("another person writing in the middle of a run of typing is not written over, by a write or by any try again", async () => {
+		const { board, layer } = made("Old words")
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(read)
+			for (let at = 1; at <= 5; at += 1) {
+				yield* page.type(field, `Typed on, word ${at}`)
+				yield* TestClock.adjust("500 millis")
+				yield* TestHost.settle
+			}
+			assert.isAbove(writesOf(board).length, 0)
+			// the other's words land in the middle of the run, with words typed not yet sent
+			yield* page.type(field, "Typed on, word 6")
+			page.root.send(StageMessage.OtherWrote())
+			yield* TestHost.settle
+			// and typing goes on
+			for (let at = 7; at <= 20; at += 1) {
+				yield* page.type(field, `Typed on, word ${at}`)
+				yield* TestClock.adjust("500 millis")
+				yield* TestHost.settle
+			}
+			// and a long while after, for anything the page does by itself
+			for (let second = 0; second < 30; second += 1) {
+				yield* TestClock.adjust("1 second")
+				yield* TestHost.settle
+			}
+			// theirs are still the description, and the reader is asked
+			assert.strictEqual(
+				board.issues.get("i1")?.description,
+				THEIRS,
+				JSON.stringify(writesOf(board)),
+			)
+			assert.strictEqual(writesOf(board).at(-1), THEIRS)
+			yield* page.expect(Locator.text(DESCRIPTION_MET)).toExist()
+			yield* page.expect(field).toHaveValue("Typed on, word 20")
+		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
+	})
+
+	it("another person's words that land before a write is answered are not written over by the words typed after it", async () => {
+		const { board, layer } = made("Old words")
+		// the board keeps each write at once, and its answer takes three seconds to come
+		const answering = EditIssue.toLayer(
+			Effect.succeed(({ id, field, was, to }) =>
+				Effect.sync(() =>
+					board.issues.edit(id, field, was, to, person(BEA, 60), `late:${String(to)}`),
+				).pipe(Effect.tap(() => Effect.sleep("3 seconds"))),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(read)
+			yield* page.type(field, "First")
+			yield* TestClock.adjust("1 second")
+			yield* TestHost.settle
+			assert.deepStrictEqual(writesOf(board), ["First"])
+			// theirs land while the answer to that is on its way
+			yield* TestClock.adjust("2500 millis")
+			page.root.send(StageMessage.OtherWrote())
+			yield* TestHost.settle
+			// the reader types on, and the answer comes in
+			yield* page.type(field, "First, and more")
+			yield* TestClock.adjust("500 millis")
+			yield* TestHost.settle
+			for (let second = 0; second < 15; second += 1) {
+				yield* TestClock.adjust("1 second")
+				yield* TestHost.settle
+			}
+			assert.strictEqual(
+				board.issues.get("i1")?.description,
+				THEIRS,
+				JSON.stringify(writesOf(board)),
+			)
+			yield* page.expect(Locator.text(DESCRIPTION_MET)).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(services(layer), answering)),
+			Effect.runPromise,
+		)
+	})
+
 	it("the reader can let theirs go and see the other's", async () => {
 		const { board, layer } = made("Old words")
 		await Effect.gen(function* () {
