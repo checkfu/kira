@@ -13,6 +13,7 @@ import { allowing } from "../src/Allowing.ts"
 import { portFor, portOf } from "../src/Ports.ts"
 import { makePlaces } from "../src/Places.ts"
 import { addressIn, makeRunning, SCRIPT_LABEL } from "../src/Running.ts"
+import { here } from "./machine.ts"
 import { saying, setUpWith } from "./fakeBridge.ts"
 
 // A project's run script in a session, over a core held in memory: no script runs here, and what is
@@ -281,7 +282,7 @@ describe("a run in a worktree that is to go", () => {
 			git("commit", "-q", "--allow-empty", "-m", "first")
 			const { bridge, change, ends, held, runs } = yield* setUpWith({
 				cwd: repo,
-				places: makePlaces(),
+				places: makePlaces(here),
 				agreed: { is: () => Effect.succeed(true) },
 			})
 			const cwd = runs[0]?.cwd ?? ""

@@ -16,7 +16,8 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { makeCheckpoints, TURNS_KEPT } from "../src/Checkpoints.ts"
 import type { Terminal } from "../src/Core.ts"
-import { git, makePlaces } from "../src/Places.ts"
+import { makePlaces } from "../src/Places.ts"
+import { git, here } from "./machine.ts"
 import { makeTurning } from "../src/Turning.ts"
 import type { TurnTold, TurnWant } from "@kira/wire/MachineApi"
 
@@ -38,7 +39,7 @@ const put = (root: string, path: string, text: string) => {
 const held = (root: string, path: string) =>
 	existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : null
 
-const checkpoints = makeCheckpoints(git)
+const checkpoints = makeCheckpoints(git, here.files)
 
 /** A session going in a worktree of its own. */
 const going = Effect.gen(function* () {
@@ -52,7 +53,7 @@ const going = Effect.gen(function* () {
 	put(repo, ".gitignore", ".env\nbuilt\n")
 	sh(repo, "add", ".")
 	sh(repo, "commit", "-q", "-m", "first")
-	const places = makePlaces()
+	const places = makePlaces(here)
 	const { cwd } = yield* places.house("code_a", repo)
 	return { places, repo, cwd, at: { top: repo, path: cwd } }
 })
