@@ -26,6 +26,8 @@ export const Told = Schema.Union([
 	Schema.TaggedStruct("InstructionsChanged", { text: Schema.String }),
 	/** the tools of its connected apps changed since this conversation began or last heard them: all of them, by full name; none when the apps are gone */
 	Schema.TaggedStruct("ToolsChanged", { tools: Schema.Array(Schema.String) }),
+	/** its person put its files back to before a turn, since it last heard from them: that turn's first words */
+	Schema.TaggedStruct("FilesPutBack", { asked: Schema.String }),
 ])
 export type Told = typeof Told.Type
 
@@ -120,6 +122,18 @@ const toolsChanged = (
 	return whole.length <= room ? whole : `${whole.slice(0, Math.max(0, room - CUT.length))}${CUT}`
 }
 
+/**
+ * The files put back, said at the head of the next message: a note written to the agent's context
+ * alone was passed over by a model that then wondered why a file it wrote was gone.
+ */
+const filesPutBack = (
+	{ asked }: Extract<Told, { readonly _tag: "FilesPutBack" }>,
+	room: number,
+): string => {
+	const whole = `Your person put the files in /workspace back to how they were before the turn that began ${JSON.stringify(asked)}, since you last heard from them. What you wrote in that turn and after it is gone from the files, though this conversation still tells of it: read a file again before you rely on what it held.`
+	return whole.length <= room ? whole : `${whole.slice(0, Math.max(0, room - CUT.length))}${CUT}`
+}
+
 /** What a note says, in at most `room` characters; empty when it has nothing to say. */
 const wordsOf = (note: Told, room: number): string => {
 	switch (note._tag) {
@@ -131,6 +145,9 @@ const wordsOf = (note: Told, room: number): string => {
 		}
 		case "ToolsChanged": {
 			return toolsChanged(note, room)
+		}
+		case "FilesPutBack": {
+			return filesPutBack(note, room)
 		}
 	}
 }
