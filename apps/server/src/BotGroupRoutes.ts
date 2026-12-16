@@ -18,6 +18,7 @@ import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { groupHeard } from "./GroupHeard.ts"
 import { answeringFault } from "./Recover.ts"
+import { shown } from "./RouteAnswers.ts"
 import { toldWith, TOLD_MOST } from "./ToldWith.ts"
 import type { Told } from "./ToldWith.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
@@ -74,9 +75,6 @@ type Answer = Effect.Effect<
 	Answered | CheckfuError,
 	HttpServerRequest
 >
-
-const shown = (body: unknown, status = 200) =>
-	HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } })
 
 /** What the request carries, read as this. */
 const body = <A, I>(schema: Schema.Codec<A, I>) =>

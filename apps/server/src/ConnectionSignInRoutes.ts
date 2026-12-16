@@ -20,8 +20,9 @@ import { ConnectionSignInApi } from "@kira/wire/ConnectionSignInApi"
 import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
-import { answeringFault } from "./Recover.ts"
-import { notOurs, orNotOurs, partsOf } from "./RouteCalls.ts"
+import { answeringWith, ofConnectionWith, shown } from "./RouteAnswers.ts"
+import type { Answer } from "./RouteAnswers.ts"
+import { notOurs, orNotOurs } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
 
 /**
@@ -113,11 +114,6 @@ const WORDS = {
 	given: "The app didn't give Kira a sign-in. Nothing was connected.",
 } as const
 
-type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, HttpServerRequest>
-
-const shown = (body: unknown) =>
-	HttpServerResponse.jsonUnsafe(body, { headers: { "cache-control": "no-store" } })
-
 const back = (to: string) =>
 	HttpServerResponse.empty({ status: 302, headers: { location: to, "cache-control": "no-store" } })
 
@@ -141,23 +137,11 @@ const originOf = (request: HttpServerRequest): string | undefined => {
  * `web`: asks the app's own servers, which a person named. `checkfu`: undefined where this workspace has
  * no agent service, which is where the tokens would go.
  */
-/** What the part of a route's path must look like: a path that does not is not this file's. */
-const OfConnection = Schema.Struct({
-	id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,200}$/u)),
-})
-
-/** What a route answers with: a refusal in its words, any other fault plainly. */
-const answering = (answer: Answer) =>
-	answer.pipe(
-		Effect.catchTag("Answered", (refused) =>
-			Effect.succeed(
-				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-			),
-		),
-		answeringFault("connections: a sign-in failed", "Kira couldn't finish that sign-in."),
-	)
-const ofConnection = (answer: (id: string) => Answer) =>
-	partsOf(OfConnection).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
+const answering = answeringWith(
+	"connections: a sign-in failed",
+	"Kira couldn't finish that sign-in.",
+)
+const ofConnection = ofConnectionWith(answering)
 
 export const makeConnectionSignInRoutes = (
 	board: Board,
