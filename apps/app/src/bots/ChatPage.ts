@@ -259,6 +259,8 @@ const ChatMessage = UiSchema.TaggedEnum({
 	AskedAgain: { text: Schema.String },
 	/** Edit pressed: the words that began the last turn are put in the box, to change and send */
 	Edited: { text: Schema.String },
+	/** Quote pressed: an answer's words go in the box, each line marked as quoted */
+	Quoted: { text: Schema.String },
 	/** the bot is told its person's answer to what it held: not the composer's message */
 	ToldAnswer: { text: Schema.String },
 	/** a waiting message was taken back: its words go back in the box */
@@ -298,7 +300,16 @@ const ChatMessage = UiSchema.TaggedEnum({
 const TURN_MOVES = {
 	again: (text: string) => ChatMessage.AskedAgain({ text }),
 	edit: (text: string) => ChatMessage.Edited({ text }),
+	quote: (text: string) => ChatMessage.Quoted({ text }),
 }
+
+/** An answer's words as a reply quotes them: each line after a mark. */
+const quotedLines = (text: string): string =>
+	text
+		.trim()
+		.split("\n")
+		.map((line) => `> ${line}`)
+		.join("\n")
 
 /** Putting the chat away: not asked, asked whether to, or sent and waiting for its answer. */
 const Archiving = Schema.Union([
@@ -519,6 +530,11 @@ export const BotChatPage = Html.component({
 			// ... or are put in the box to change first: a new put each press, so a box cleared takes them again
 			Edited: ({ text }) =>
 				$.evolve({ given: { id: `edit:${$.model.edits + 1}`, text }, edits: $.model.edits + 1 }),
+			Quoted: ({ text }) =>
+				$.evolve({
+					given: { id: `edit:${$.model.edits + 1}`, text: `${quotedLines(text)}\n\n` },
+					edits: $.model.edits + 1,
+				}),
 			ToldAnswer: ({ text }) =>
 				$.evolve({
 					error: null,

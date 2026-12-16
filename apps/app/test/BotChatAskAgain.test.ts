@@ -4,6 +4,7 @@ import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { Command } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { SendToBot } from "../src/bots/Chat.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
@@ -132,6 +133,25 @@ describe("a finished answer", () => {
 					const first = givenToBox(s.view)?.id
 					s.click(button("Edit and send again"))
 					assert.notStrictEqual(givenToBox(s.view)?.id, first)
+				}),
+			),
+		)
+	})
+
+	// KIR-672: an answer can be quoted in the next message, each line after a mark
+	it("can be quoted: its words go in the box, each line marked, ready for a reply", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					scene(s)
+					// each answer has its own: the last turn's
+					s.click(
+						Locator.inside(
+							HtmlLocator.label("Turn: What is due?"),
+							HtmlLocator.role("button", { name: "Quote in a reply" }),
+						),
+					)
+					assert.strictEqual(givenToBox(s.view)?.text, "> Nothing is due.\n\n")
 				}),
 			),
 		)
