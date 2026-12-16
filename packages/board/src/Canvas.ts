@@ -20,6 +20,7 @@
 // This file is the engine alone: plain values in, plain values out, no tables. The rules it
 // keeps are tested on generated op sequences in test/Canvas.test.ts.
 
+import { isRulerGuides } from "./RulerGuides.ts"
 import { inOrder, RUN_PROPS, RUNS_MOST, sameRuns } from "./Runs.ts"
 import type { Run } from "./Runs.ts"
 import { shaderIn } from "./Shader.ts"
@@ -48,6 +49,8 @@ export interface Page {
 	readonly deleted: boolean
 	/** the color behind the page's layers: a CSS color or a color token; none draws the canvas's own */
 	readonly background?: string | undefined
+	/** the ruler guides dragged out across the page (RulerGuides.ts), as text; none draws none */
+	readonly guides?: string | undefined
 }
 
 export interface Layer {
@@ -194,7 +197,7 @@ export type Op =
 			readonly id: string
 			readonly _tag: "SetPage"
 			readonly page: string
-			readonly slot: "name" | "place" | "deleted" | "background"
+			readonly slot: "name" | "place" | "deleted" | "background" | "guides"
 			readonly value: string
 	  } & Strict<string>)
 	| {
@@ -840,6 +843,16 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				const { background: _, ...rest } = page
 				return applied(
 					withPage(canvas, op.id, op.value === "" ? rest : { ...rest, background: op.value }),
+				)
+			}
+			if (op.slot === "guides") {
+				// text that is no list of places is refused; nothing clears them
+				if (!isRulerGuides(op.value)) {
+					return refuse("BadValue")
+				}
+				const { guides: _, ...rest } = page
+				return applied(
+					withPage(canvas, op.id, op.value === "" ? rest : { ...rest, guides: op.value }),
 				)
 			}
 			if (op.slot === "deleted") {

@@ -17,6 +17,7 @@ import {
 	textStyled,
 } from "../src/design/Keys.ts"
 import type { Pressed } from "../src/design/Keys.ts"
+import { GuideDrag } from "../src/design/GuideDrag.ts"
 import { Track } from "../src/design/Stage.ts"
 import { inView } from "../src/design/Walk.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -501,7 +502,7 @@ describe("going through the layers by the keyboard", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Framed, {})
 			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
-			const rulers = Locator.attr("data-rulers", "")
+			const rulers = Locator.attr("data-rulers", "20")
 			yield* page.expect(rulers).toBeAbsent()
 			const toggle = { ...press("R", "KeyR", { shift: true }) }
 			yield* page.mounted(Track, { _tag: "PressedStageKey", ...toggle })
@@ -510,6 +511,40 @@ describe("going through the layers by the keyboard", () => {
 			yield* page.expect(Locator.text("100", { exact: true })).toExist()
 			yield* page.mounted(Track, { _tag: "PressedStageKey", ...toggle })
 			yield* page.expect(rulers).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("makes a guide where one is dragged out of a ruler, moves it, and takes it away over a ruler", async () => {
+		const { layer } = twoFrames()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Framed, {})
+			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
+			yield* page.mounted(Track, {
+				_tag: "PressedStageKey",
+				...press("R", "KeyR", { shift: true }),
+			})
+			const guide = Locator.attr("data-guide", "")
+			yield* page.expect(guide).toBeAbsent()
+			// a drag out of the left ruler, let go 150 pixels in, stands a vertical guide
+			const left = Locator.attr("data-ruler", "left")
+			yield* page.mounted(left, GuideDrag, { axis: "x", was: null, local: 150, live: true })
+			yield* page.expect(guide).toExist()
+			yield* page.mounted(left, GuideDrag, { axis: "x", was: null, local: 150, live: false })
+			yield* TestHost.settle
+			// 150 pixels in is where the page is at 86, as the stage first frames it, at the same zoom
+			yield* page.expect(guide).toHaveAttribute("data-was", "86")
+			// the stage is told where it stands, in its own pixels, for what is carried to meet
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			yield* page.expect(canvas).toHaveAttribute("data-snap-guides", '{"xs":[150],"ys":[]}')
+			// dragged by hand it is moved...
+			yield* page.mounted(guide, GuideDrag, { axis: "x", was: 86, local: 250, live: false })
+			yield* TestHost.settle
+			yield* page.expect(guide).toHaveAttribute("data-was", "186")
+			// ...and let go over a ruler it is gone
+			yield* page.mounted(guide, GuideDrag, { axis: "x", was: 186, local: null, live: false })
+			yield* TestHost.settle
+			yield* page.expect(guide).toBeAbsent()
+			yield* page.expect(canvas).toHaveAttribute("data-snap-guides", '{"xs":[],"ys":[]}')
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

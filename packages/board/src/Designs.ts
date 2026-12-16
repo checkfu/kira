@@ -84,7 +84,7 @@ const CHANGES = {
 	AddPage: { page: Part, name: Name, place: Place },
 	SetPage: {
 		page: Part,
-		slot: Schema.Literals(["name", "place", "deleted", "background"]),
+		slot: Schema.Literals(["name", "place", "deleted", "background", "guides"]),
 		value: Schema.String,
 		before: Schema.optional(Schema.String),
 		...strict,
@@ -211,6 +211,8 @@ export const PageTold = Schema.Struct({
 	deleted: Schema.Boolean,
 	/** left out for a page with none: a screen from before pages had one reads it the same */
 	background: Schema.optional(Schema.String),
+	/** the page's ruler guides as text, left out when it has none */
+	guides: Schema.optional(Schema.String),
 })
 
 export const LayerTold = Schema.Struct({
@@ -556,10 +558,11 @@ export const makeDesigns = (
 		pages: pagesOf(sql, file, since)
 			// a caller that holds nothing is not told of what is gone
 			.filter((page) => since > 0 || page.deleted === 0)
-			.map(({ seq: _, deleted, background, ...page }) => ({
+			.map(({ seq: _, deleted, background, guides, ...page }) => ({
 				...page,
 				deleted: deleted === 1,
 				...(background === null ? {} : { background }),
+				...(guides === null ? {} : { guides }),
 			})),
 		layers: layersOf(sql, file, since)
 			.filter((layer) => since > 0 || layer.deleted === 0)
