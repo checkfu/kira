@@ -1,6 +1,9 @@
+import http from "node:http"
+import type { Buffer } from "node:buffer"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Redacted from "effect/Redacted"
+import * as Schema from "effect/Schema"
 import { drifted, matched, startStandin } from "../tools/host-standin.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import type { BotOnHost } from "../src/Checkfu.ts"
@@ -18,6 +21,21 @@ const BOT: BotOnHost = {
 	person: "Ada",
 	again: null,
 }
+
+/** What a call of the stand-in answered with, of the fields these checks read. */
+const Said = Schema.Struct({
+	id: Schema.optional(Schema.String),
+	status: Schema.optional(Schema.String),
+	wait: Schema.optional(
+		Schema.Struct({
+			node: Schema.String,
+			visit: Schema.Finite,
+			message: Schema.NullOr(Schema.String),
+			kind: Schema.String,
+			expires_at: Schema.String,
+		}),
+	),
+})
 
 describe("the stand-in agent service", () => {
 	it("makes a bot, speaks with it, holds a call for a yes and goes on once it is answered", async () => {
@@ -101,6 +119,94 @@ describe("the stand-in agent service", () => {
 			assert.strictEqual((await call("GET", "/v1/automations/nothing")).status, 404)
 		} finally {
 			server.close()
+		}
+		assert.deepStrictEqual(drifted, [])
+	})
+
+	it("plays a run's steps: a request reaches the address in the graph, and a step that asks holds the run", async () => {
+		const reached: Array<{
+			readonly url: string
+			readonly run: string | null
+			readonly body: string
+		}> = []
+		const door = http.createServer((request, response) => {
+			let body = ""
+			request.on("data", (chunk: Buffer) => {
+				body += chunk.toString()
+			})
+			request.on("end", () => {
+				reached.push({
+					url: request.url ?? "",
+					run: String(request.headers["x-kira-run"] ?? "") || null,
+					body,
+				})
+				response.writeHead(200, { "content-type": "application/json" })
+				response.end(JSON.stringify({ made: "issue_1" }))
+			})
+		})
+		await new Promise<void>((done) => {
+			door.listen(0, done)
+		})
+		const doorAddress = door.address()
+		const doorPort = typeof doorAddress === "object" && doorAddress !== null ? doorAddress.port : 0
+		const server = await startStandin(0)
+		const address = server.address()
+		const port = typeof address === "object" && address !== null ? address.port : 0
+		const call = async (method: string, path: string, body: unknown = {}) => {
+			const answered = await fetch(`http://localhost:${port}${path}`, {
+				method,
+				headers: { "content-type": "application/json" },
+				body: method === "GET" ? null : JSON.stringify(body),
+			})
+			return Schema.decodeUnknownSync(Said)(await answered.json())
+		}
+		const until = async (id: string, status: string) => {
+			for (let tries = 0; tries < 50; tries++) {
+				const seen = await call("GET", `/v1/automation_runs/${id}`)
+				if (seen.status === status) {
+					return seen
+				}
+				await new Promise((later) => {
+					setTimeout(later, 20)
+				})
+			}
+			return call("GET", `/v1/automation_runs/${id}`)
+		}
+		try {
+			const made = await call("POST", "/v1/automations", {
+				name: "Play",
+				start: "act",
+				nodes: {
+					act: {
+						type: "http",
+						method: "POST",
+						url: `http://localhost:${doorPort}/act/a1`,
+						headers: { "x-kira-run": "{{trigger.body.run}}" },
+						body: '{"title":"{{trigger.body.title}}"}',
+						then: { out: "ask", error: null },
+					},
+					ask: { type: "approve", message: "Go on?", then: { out: "done" } },
+					done: { type: "end", result: "{{nodes.act.output}}" },
+				},
+			})
+			const id = made.id ?? ""
+			const run = await call("POST", `/v1/automations/${id}/run_with_input`, {
+				input: { run: "run_9", title: "Hello" },
+			})
+			assert.strictEqual(run.status, "queued")
+			const waiting = await until(run.id ?? "", "waiting")
+			assert.deepStrictEqual(reached, [{ url: "/act/a1", run: "run_9", body: '{"title":"Hello"}' }])
+			assert.strictEqual(waiting.status, "waiting")
+			const { expires_at: _expires, ...wait } = waiting.wait ?? {}
+			assert.deepStrictEqual(wait, { node: "ask", visit: 1, message: "Go on?", kind: "approval" })
+			await call("POST", `/v1/automation_runs/${run.id ?? ""}/approval`, {
+				node: "ask",
+				resolution: "approved",
+			})
+			assert.strictEqual((await until(run.id ?? "", "succeeded")).status, "succeeded")
+		} finally {
+			server.close()
+			door.close()
 		}
 		assert.deepStrictEqual(drifted, [])
 	})

@@ -18,6 +18,8 @@ import * as Schema from "effect/Schema"
 import { Buffer } from "node:buffer"
 import http from "node:http"
 import process from "node:process"
+import { play, resolve } from "./standin-runs.ts"
+import type { Run } from "./standin-runs.ts"
 import newest from "../test/fixtures/openapi-bce2a9f6.json" with { type: "json" }
 import release from "../test/fixtures/openapi-fc9c5a06.json" with { type: "json" }
 
@@ -78,7 +80,7 @@ const automations = new Map<
 	string,
 	{ id: string; revision: number; body: { readonly [key: string]: Json }; archived: boolean }
 >()
-const runs = new Map<string, { id: string; automation: string; at: string }>()
+const runs = new Map<string, Run>()
 const agents = new Map<string, Agent>()
 const sessions = new Map<string, Session>()
 const environments = new Map<string, { id: string; name: string; config: Json }>()
@@ -500,8 +502,30 @@ const route = async (
 		}
 		if (automation[2] === "/run_with_input" && method === "POST") {
 			// a run that is over at once: its steps are not played (a step that calls Kira's door is not made here)
-			const run = { id: idOf("arun"), automation: held.id, at: now() }
+			const run: Run = {
+				id: idOf("arun"),
+				automation: held.id,
+				at: now(),
+				input: (body["input"] ?? null) as Json,
+				status: "queued",
+				steps: [],
+				wait: null,
+				error: null,
+				result: null,
+			}
 			runs.set(run.id, run)
+			// its steps are played after the answer is sent: the run is queued as Kira is told of it
+			const start = held.body["start"]
+			const written = held.body["nodes"]
+			setTimeout(() => {
+				void play(run, (written ?? {}) as never, typeof start === "string" ? start : null).catch(
+					(error: unknown) => {
+						process.stdout.write(`RUN ${run.id} failed to play: ${String(error)}\n`)
+						run.status = "failed"
+						run.error = String(error)
+					},
+				)
+			}, 20)
 			// a run has a session of its own
 			const named = held.body["agent"]
 			const opened: Session = {
@@ -537,18 +561,56 @@ const route = async (
 		if (held === undefined) {
 			return missing("The run")
 		}
+		const nodesOf = (): Record<string, never> => {
+			const owner = automations.get(held.automation)
+			return (owner?.body["nodes"] ?? {}) as Record<string, never>
+		}
+		if (automationRun[2] === "/approval" && method === "POST") {
+			const node = String(body["node"] ?? "")
+			const resolution = body["resolution"] === "declined" ? "declined" : "approved"
+			if (!(await resolve(held, nodesOf(), node, resolution))) {
+				return {
+					status: 409,
+					body: {
+						type: "error",
+						error: { type: "conflict_error", message: "It does not wait there." },
+					},
+				}
+			}
+		}
+		if (automationRun[2] === "/approval" && method === "POST") {
+			return ok({
+				run_id: held.id,
+				resolution: body["resolution"] === "declined" ? "declined" : "approved",
+			})
+		}
+		if (automationRun[2] === "/cancel" && method === "POST") {
+			held.status = "cancelled"
+			held.wait = null
+		}
+		// its steps as the wire carries them: plain data
+		const steps: Json = structuredClone(held.steps)
 		return ok({
 			type: "automation_run",
 			id: held.id,
 			automation_id: held.automation,
 			run: 1,
-			status: "succeeded",
+			status: held.status,
 			trigger: { type: "manual" },
 			agent: null,
 			session_id: null,
-			error: null,
+			error: held.error === null ? null : { message: held.error },
 			created_at: held.at,
-			steps: [],
+			steps,
+			...(held.wait === null
+				? {}
+				: {
+						wait: {
+							...held.wait,
+							kind: "approval",
+							expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+						},
+					}),
 		})
 	}
 	if (path === "/v1/sessions" && method === "POST") {
