@@ -1,9 +1,11 @@
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import { copyFile, lstat, stat, utimes } from "node:fs/promises"
-import { join } from "node:path"
+import { paths } from "./Paths.ts"
 import { BY_KIRA, isFiltered, withIndex } from "./Archiving.ts"
 import type { Git, GitAnswer } from "./Places.ts"
+
+const { join } = paths
 
 /**
  * A session's worktree as it was before each of its agent's turns, so a turn can be read on its own

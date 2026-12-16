@@ -4,9 +4,11 @@ import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Schema from "effect/Schema"
-import { basename, dirname, join } from "node:path"
+import { paths } from "./Paths.ts"
 import { isNameable } from "./Places.ts"
 import { keptPath } from "./SignIn.ts"
+
+const { basename, dirname, join } = paths
 
 // The files and pictures a session's owner gives its agent from Kira: files on this machine, whose
 // paths go with the words. Each session has a folder of its own for them beside the sign-in, never
