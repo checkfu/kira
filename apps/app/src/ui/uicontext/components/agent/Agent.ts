@@ -205,12 +205,11 @@ type MessageSchema<Msg> = Schema.Codec<Msg, unknown> & {
 	readonly cases: Record<string, { readonly fields: Schema.Struct.Fields }>
 }
 
-/** What an action's checks are told of the input: its case. A check names the case's own fields. */
-type Heard = { readonly _tag: string }
-/** A check a spec states for its own message cases: bivariant, so one that names them is accepted. */
-type Checks<Model, Props, Out> = {
-	bivarianceHack(model: Model, props: Props, message: Heard): Out
-}["bivarianceHack"]
+/**
+ * A check a spec states for its own message cases: it takes the one case it names, so as a type
+ * it takes none (`never`), and the agent hands it the input it decoded for that action.
+ */
+type Checks<Model, Props, Out> = (model: Model, props: Props, message: never) => Out
 
 export interface ActionSpec<Model, Props> {
 	readonly description: string
@@ -290,6 +289,9 @@ const inputSchemaOf = (message: MessageSchema<unknown>, tag: string): Json => {
 	return jsonSchemaOf(Schema.Struct(fields))
 }
 
+/** A guard, because `Array.isArray` narrows a JSON list to `any[]`. */
+const isArray = (value: Json | undefined): value is ReadonlyArray<Json> => Array.isArray(value)
+
 const same = (a: Json | undefined, b: Json | undefined): boolean => {
 	if (a === b) {
 		return true
@@ -304,15 +306,12 @@ const same = (a: Json | undefined, b: Json | undefined): boolean => {
 	) {
 		return false
 	}
-	if (Array.isArray(a) || Array.isArray(b)) {
+	if (isArray(a) || isArray(b)) {
 		return (
-			Array.isArray(a) &&
-			Array.isArray(b) &&
-			a.length === b.length &&
-			a.every((value, i) => same(value, b[i]))
+			isArray(a) && isArray(b) && a.length === b.length && a.every((value, i) => same(value, b[i]))
 		)
 	}
-	const right = b as { readonly [key: string]: Json }
+	const right = b
 	const entries = Object.entries(a)
 	return (
 		entries.length === Object.keys(right).length &&
@@ -376,6 +375,8 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 									new AgentError({ reason: "invalid-input", message: inputProblem(issue) }),
 							),
 						)
+						// the spec's checks each name the case they are for, so they take it as what no case is
+						const heard = message as never
 						// Every check, against the state right now. `run` repeats them: a person may take a while
 						// to confirm, and the component may change meanwhile.
 						const validate = Effect.fnUntraced(function* () {
@@ -396,19 +397,19 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 								})
 							}
 							if (actionSpec.check !== undefined) {
-								const problem = actionSpec.check(state.model, state.props, message)
+								const problem = actionSpec.check(state.model, state.props, heard)
 								if (problem !== undefined) {
 									return yield* new AgentError({ reason: "invalid-input", message: problem })
 								}
 							}
 							const consequential =
 								typeof actionSpec.consequential === "function"
-									? actionSpec.consequential(state.model, state.props, message)
+									? actionSpec.consequential(state.model, state.props, heard)
 									: actionSpec.consequential === true
 							const current =
 								actionSpec.targetOf === undefined
 									? actionSpec.target?.(state.model, state.props)
-									: actionSpec.targetOf(state.model, state.props, message)
+									: actionSpec.targetOf(state.model, state.props, heard)
 							if (consequential && current !== undefined && !same(current, target)) {
 								return yield* new AgentError({
 									reason: "stale-target",
@@ -419,7 +420,7 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 								})
 							}
 							const confirmationTitle = consequential
-								? actionSpec.confirmationTitle?.(state.model, state.props, message)
+								? actionSpec.confirmationTitle?.(state.model, state.props, heard)
 								: undefined
 							return { consequential, current, confirmationTitle, state }
 						})
@@ -448,7 +449,7 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 								const settled = actionSpec.settled
 								yield* Effect.suspend(() => {
 									const now = latest()
-									return now === undefined || settled(now.model, now.props, message)
+									return now === undefined || settled(now.model, now.props, heard)
 										? Effect.void
 										: Effect.fail("waiting" as const)
 								}).pipe(
