@@ -143,6 +143,7 @@ export const REACH = {
 		],
 	},
 	DocCreate: { act: ["DocCreate", "DesignCreate", "WhiteboardCreate"] },
+	FileDuplicate: { act: ["DesignCopyFile", "WhiteboardCopyFile"] },
 	// a screen sends ops; an agent draws in HTML and names layers by id, on the same canvas
 	DesignEdit: {
 		act: [

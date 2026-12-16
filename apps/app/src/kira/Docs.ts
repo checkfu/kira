@@ -147,6 +147,29 @@ export class EditDoc extends AppCommand.Service<EditDoc>()("kira/EditDoc", {
 	)
 }
 
+/**
+ * Makes a copy of a design file or a whiteboard: "<name> copy", in the same place, with what is
+ * drawn on it. The new file's id is made here and sent with the call's key, so a call sent
+ * again makes one copy.
+ */
+export class DuplicateFile extends AppCommand.Service<DuplicateFile>()("kira/DuplicateFile", {
+	args: { id: Id },
+	success: Doc,
+	error: Failure,
+	invalidates: () => [Docs],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed, newId) =>
+				({ id }) =>
+					Effect.gen(function* () {
+						const copy = yield* newId("doc")
+						return yield* UiRpc.wrap(keyed((key) => client.FileDuplicate({ id, copy, key })))
+					}),
+		),
+	)
+}
+
 /** A doc's place as a move names it: what it is under, and the project it names itself at the top. */
 const DocPlace = Schema.Struct({ home: DocListed.fields.home, project: DocListed.fields.project })
 
@@ -386,6 +409,7 @@ export const DocsData = together(
 	held(CreateDoc),
 	held(ImportMarkdown),
 	held(EditDoc),
+	held(DuplicateFile),
 	held(ReadWebPage),
 	held(MoveDoc),
 	held(DiscardDoc),

@@ -58,7 +58,9 @@ export const CATALOG: ReadonlyArray<CatalogAction> = [
 	action("docs", "DocWrite", "Write in a doc", "Write in a doc"),
 	action("chat", "MessagePost", "Post a message", "Post a message"),
 	action("designs", "DesignCreate", "Create design", "Create a design"),
+	action("designs", "DesignCopyFile", "Copy design", "Copy a design"),
 	action("whiteboards", "WhiteboardCreate", "Create whiteboard", "Create a whiteboard"),
+	action("whiteboards", "WhiteboardCopyFile", "Copy whiteboard", "Copy a whiteboard"),
 	action("code", "CodeStart", "Start a coding session", "Start a coding session"),
 	action("code", "CodeSay", "Say something in a session", "Say something in a coding session"),
 ]
