@@ -50,10 +50,10 @@ export const addressOf = (
  * address goes, which is the person's to fill.
  */
 export const DOOR_LOCAL_PRINTED =
-	"This Kira runs on this machine. `bun run dev` printed a line with `app` and `door`: the door address in it is where AI apps connect."
+	'This Kira runs on this machine. "bun run dev" printed a line with app and door: the door address in it is where AI apps connect.'
 export const DOOR_LOCAL_COMMAND = "claude mcp add --transport http kira <door address>/mcp"
 export const DOOR_LOCAL_SETS =
-	"Set KIRA_DOOR_URL to that address and start `bun run dev` again, and this page shows it from then on."
+	'Set KIRA_DOOR_URL to that address and start "bun run dev" again, and this page shows it from then on.'
 
 /** The command that adds the door to Claude Code. */
 export const connectCommand = (mcp: string): string => `claude mcp add --transport http kira ${mcp}`
