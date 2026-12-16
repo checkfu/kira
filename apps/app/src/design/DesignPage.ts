@@ -2106,6 +2106,20 @@ const DesignPageMade = Html.component({
 						held: arranged(layers, selected.page ?? undefined).inside(selected.id),
 					}
 				: undefined
+		/**
+		 * With Keep proportions on and one layer picked, the other side that a width or a height
+		 * typed or scrubbed takes along, so the layer keeps its shape.
+		 */
+		const alongside = (props: ReadonlyArray<string>, value: string) => {
+			const [only] = props
+			return selected !== undefined &&
+				alsoOf($.model).length === 0 &&
+				props.length === 1 &&
+				(only === "width" || only === "height") &&
+				($.model.eachSide ?? []).includes(KEEP_PROPORTIONS)
+				? proportional(selected.styles, only, value)
+				: undefined
+		}
 		/** The selected frame becomes a component to use again, or stops being one. */
 		const toggleComponent = () =>
 			selected === undefined || selected.kind !== "frame" || readFile($.queries)?.archived === true
@@ -3042,10 +3056,13 @@ const DesignPageMade = Html.component({
 				}
 				const was = shared(selected, props)
 				const tint = { layer: selected.id, props, value, was }
+				// scrubbed with Keep proportions on, the other side goes with it, drawn as it goes
+				const along = alongside(props, value)
+				const alongStyles = along === undefined ? {} : { [along.prop]: along.value }
 				if (live && value !== was) {
 					const gesture = {
 						layer: selected.id,
-						styles: Object.fromEntries(props.map((prop) => [prop, value])),
+						styles: { ...Object.fromEntries(props.map((prop) => [prop, value])), ...alongStyles },
 					}
 					return $.evolve({
 						tint,
@@ -3056,14 +3073,24 @@ const DesignPageMade = Html.component({
 				return (
 					value === was
 						? $.evolve({ tint })
-						: edit(
-								props.map((prop) => ({
+						: edit([
+								...props.map((prop) => ({
 									_tag: "SetStyle" as const,
 									layer: selected.id,
 									prop,
 									value,
 								})),
-							).evolve({ tint })
+								...(along === undefined
+									? []
+									: [
+											{
+												_tag: "SetStyle" as const,
+												layer: selected.id,
+												prop: along.prop,
+												value: along.value,
+											},
+										]),
+							]).evolve({ tint })
 				)
 					.evolve({ drag: released })
 					.run(...untold())
@@ -4125,14 +4152,7 @@ const DesignPageMade = Html.component({
 				const picked = [selected.id, ...alsoOf($.model)]
 				// over a box's sides, "8 16" is CSS's shorthand: 8 above and below, 16 at the sides
 				const values = sidesOf(props, value)
-				const [only] = props
-				const alongside =
-					picked.length === 1 &&
-					props.length === 1 &&
-					(only === "width" || only === "height") &&
-					($.model.eachSide ?? []).includes(KEEP_PROPORTIONS)
-						? proportional(selected.styles, only, value)
-						: undefined
+				const along = alongside(props, value)
 				return edit([
 					...picked.flatMap((layer) =>
 						props.map((prop, index) => {
@@ -4171,14 +4191,14 @@ const DesignPageMade = Html.component({
 								)
 					}),
 					// with Keep proportions on, the other side goes with the one typed, to keep the shape
-					...(alongside === undefined
+					...(along === undefined
 						? []
 						: [
 								{
 									_tag: "SetStyle" as const,
 									layer: selected.id,
-									prop: alongside.prop,
-									value: alongside.value,
+									prop: along.prop,
+									value: along.value,
 								},
 							]),
 					// a width or a height typed past the layer's own least or most size takes it along,
