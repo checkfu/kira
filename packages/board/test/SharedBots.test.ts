@@ -501,6 +501,8 @@ const ROWS = {
 	},
 	DesignDone: { input: (made) => ({ design: made.design }), expect: "answered" },
 	WhiteboardCreate: { input: () => ({ title: "Ben's board" }), expect: "answered" },
+	DesignCopyFile: { input: (made) => ({ design: made.design }), expect: "answered" },
+	WhiteboardCopyFile: { input: (made) => ({ whiteboard: made.whiteboard }), expect: "answered" },
 	WhiteboardDraw: {
 		input: (made) => ({
 			whiteboard: made.whiteboard,

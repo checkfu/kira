@@ -13,6 +13,8 @@ import {
 	CreateDoc,
 	CreateTable,
 	Docs,
+	DuplicateFile,
+	EditDoc,
 	failureText,
 	NOT_LOADED,
 	TablesOf,
@@ -24,11 +26,14 @@ import { nowOf, nowSource } from "./Now.ts"
 import { AppRoute, tableHref } from "./routes.ts"
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { NewEntry } from "./NewEntry.ts"
+import { ARCHIVE, DUPLICATE, FILE_ENTRIES, RENAME } from "./FileRowActions.ts"
+import { RenameEvents, RenameFileDialog } from "./RenameFile.ts"
 import { entriesOf, factsOf } from "./doc/Entries.ts"
 import type { Entry } from "./doc/Entries.ts"
 import { EntryIcon } from "./doc/Icon.ts"
 import { ReadVisited, Visited, VISITS_SHOWN } from "./doc/Visits.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -82,7 +87,14 @@ const DocsPageMessage = UiSchema.TaggedEnum({
 	ClickedNewTable: {},
 	CreatedTable: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	ReadVisits: { visited: Visited },
+	/** a pick in a row's menu: Rename, Duplicate or Archive, for the file of that row */
+	RequestedAction: { action: Schema.String, items: Schema.Array(Schema.String) },
+	ClosedRename: {},
+	/** a file put away, or why it was not */
+	Archived: { reason: Schema.NullOr(Schema.String) },
 })
+
+const FILE_MENU = { fields: [], entries: FILE_ENTRIES }
 
 /** What differs between docs and design files: the words, the picture, and where a new one opens. */
 const KINDS = {
@@ -172,7 +184,13 @@ export const DocsPage = Html.component({
 	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({ kind: Listed }),
 	// a doc on its way: a second press makes nothing
-	model: Schema.Struct({ error: Schema.NullOr(Schema.String), making: Making, visited: Visited }),
+	model: Schema.Struct({
+		error: Schema.NullOr(Schema.String),
+		making: Making,
+		visited: Visited,
+		/** the file a row's Rename is asking a name for */
+		renaming: Schema.NullOr(Schema.Struct({ id: Schema.String, was: Schema.String })),
+	}),
 	message: DocsPageMessage,
 	queries: {
 		docs: { query: Docs, args: ({ props }) => ({ filter: { kind: props.kind } }) },
@@ -183,7 +201,7 @@ export const DocsPage = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ error: null, making: "ready" as const, visited: [] }),
+	init: () => ({ error: null, making: "ready" as const, visited: [], renaming: null }),
 	update: ($, message) =>
 		DocsPageMessage.match(message, {
 			ClickedNew: () =>
@@ -223,6 +241,45 @@ export const DocsPage = Html.component({
 							Router.push(AppRoute, AppRoute.Table({ params: { id } })).pipe(Command.asNoop),
 						),
 			ReadVisits: ({ visited }) => $.evolve({ visited }),
+			RequestedAction: ({ action, items }) => {
+				const id = items[0]
+				const listed = Option.getOrUndefined(AsyncResult.value($.queries.docs))?.find(
+					(doc) => doc.id === id,
+				)
+				if (id === undefined || listed === undefined) {
+					return $.model
+				}
+				switch (action) {
+					case RENAME:
+						return $.evolve({ error: null, renaming: { id, was: listed.title } })
+					case DUPLICATE:
+						return $.model.making === "making"
+							? $.model
+							: $.evolve({ error: null, making: "making" }).run(
+									DuplicateFile.make({ id }).pipe(
+										Command.match({
+											onSuccess: (doc) => DocsPageMessage.Created({ id: doc.id, reason: null }),
+											onFailure: (failure) =>
+												DocsPageMessage.Created({ id: null, reason: failureText(failure) }),
+										}),
+									),
+								)
+					case ARCHIVE:
+						return $.evolve({ error: null }).run(
+							EditDoc.make({ id, field: "archived", was: false, to: true }).pipe(
+								Command.match({
+									onSuccess: () => DocsPageMessage.Archived({ reason: null }),
+									onFailure: (failure) =>
+										DocsPageMessage.Archived({ reason: failureText(failure) }),
+								}),
+							),
+						)
+					default:
+						return $.model
+				}
+			},
+			ClosedRename: () => $.evolve({ renaming: null }),
+			Archived: ({ reason }) => (reason === null ? $.model : $.evolve({ error: reason })),
 		}),
 	head: ({ props }) => [Head.title(KINDS[props.kind].heading)],
 	// SEEN in the bug bash: with some made, the page said "Pick a design" beside the sidebar, unlike
@@ -327,6 +384,8 @@ export const DocsPage = Html.component({
 						barFields: false,
 						noPeekButton: true,
 						selectable: false,
+						// a design or a whiteboard: its row says what a file may be given without opening it
+						...(both ? {} : { menu: FILE_MENU }),
 						noun: kind.noun,
 						// the list's empty state draws the docs picture; designs and whiteboards have none in it
 						empty: {
@@ -340,8 +399,19 @@ export const DocsPage = Html.component({
 						empty:
 							failed !== null ? NotLoaded(h, { key: "not-loaded", props: { what: failed } }) : null,
 					},
+					onEmit: only({
+						RequestedAction: ({ action, items }) =>
+							DocsPageMessage.RequestedAction({ action, items }),
+					}),
 				}),
 			),
+			model.renaming !== null &&
+				RenameFileDialog(h, {
+					key: `rename:${model.renaming.id}`,
+					props: { ...model.renaming, noun: kind.noun.one },
+					onEmit: (event) =>
+						RenameEvents.match(event, { Closed: () => DocsPageMessage.ClosedRename() }),
+				}),
 		)
 	}),
 })

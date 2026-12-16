@@ -121,6 +121,7 @@ import { backup, mustBeEmpty, restore } from "./Backup.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType, repoName } from "./Projects.ts"
 import { makeDesigns } from "./Designs.ts"
+import { makeDuplicates } from "./Duplicates.ts"
 import { makeWhiteboards } from "./Whiteboards.ts"
 import { docPath } from "./DocLinks.ts"
 import { docType, makeDocs } from "./Docs.ts"
@@ -498,6 +499,7 @@ export const makeBoard = (
 		(design, bot, layers) => atWork.did(design, bot, layers, false),
 	)
 	const whiteboards = makeWhiteboards(sql, records, docs)
+	const duplicates = makeDuplicates(sql, records, docs, designs, whiteboards)
 	const suggestions = makeSuggestions(sql, docs, records, (id) =>
 		notices.suggestionStands(id, false),
 	)
@@ -1261,6 +1263,7 @@ export const makeBoard = (
 		suggestions,
 		designs,
 		whiteboards,
+		duplicates,
 		/** Pull requests the code host told of, and the issues they move; see PullRequests.ts. */
 		pullRequests,
 		/** The rules Kira comes with, as each is set; see BuiltInRules.ts. */

@@ -95,6 +95,7 @@ export {
 	CreateDoc,
 	ImportMarkdown,
 	EditDoc,
+	DuplicateFile,
 	MoveDoc,
 	DiscardDoc,
 	UNTITLED,
