@@ -9,6 +9,7 @@ import { Badge } from "./ui/uicontext/components/Badge.ts"
 import { ConfirmDialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { failedToast } from "./Toasts.ts"
 
 /** A field as a sentence names it. */
 const FIELD_NAMES: ReadonlyMap<string, string> = new Map([
@@ -118,10 +119,7 @@ export const GoBackDialog = Html.component({
 			},
 			Failed: ({ reason }) =>
 				$.evolve({ running: false })
-					.send(
-						ToastProvider,
-						showToast({ id: `goback:failed:${$.props.seq}`, title: reason, variant: "danger" }),
-					)
+					.send(ToastProvider, failedToast(`goback:failed:${$.props.seq}`, reason))
 					.emit(GoBackEvents.Closed()),
 		}),
 	view: (h, model) => {

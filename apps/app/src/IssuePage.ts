@@ -122,6 +122,7 @@ import {
 	WalkSteps,
 } from "./issue/Walk.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { failedToast } from "./Toasts.ts"
 
 /**
  * Back to where the issue was opened from: the list, the inbox, a doc. Opened straight from its
@@ -700,15 +701,7 @@ export const IssuePage = Html.component({
 						copiedToast(id, issueKey(prefixShown($.queries.me), { number }), title),
 					),
 				FailedCopy: ({ reason }) =>
-					$.send(
-						ToastProvider,
-						showToast({
-							id: "copy-issue",
-							title: "Couldn't make a copy",
-							description: reason,
-							variant: "danger",
-						}),
-					),
+					$.send(ToastProvider, failedToast("copy-issue", "Couldn't make a copy", reason)),
 				OpenedFiled: ({ key }) => $.run(openFiled(key)),
 				ArchiveSettled: ({ reason, id, number }) =>
 					reason === null

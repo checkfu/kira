@@ -42,6 +42,7 @@ import { formatDate } from "./ui/uicontext/components/domain/RecordQuery.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { failedToast } from "./Toasts.ts"
 
 // A row's own page, /row/:id: its cells under its table's live fields, then what changed and what
 // was said about it, with a composer. Its cells are written on the table's grid; here a change can
@@ -251,10 +252,7 @@ export const RowPage = Html.component({
 				const read = $.evolve({ archiving: AS_READ })
 				return reason === null
 					? read
-					: read.send(
-							ToastProvider,
-							showToast({ id: `row:archive:${$.props.id}`, title: reason, variant: "danger" }),
-						)
+					: read.send(ToastProvider, failedToast(`row:archive:${$.props.id}`, reason))
 			},
 		})
 	},

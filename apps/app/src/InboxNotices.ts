@@ -64,6 +64,7 @@ import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import { saidIn } from "./Mentions.ts"
 import type { InboxItem, InboxProps } from "./ui/uicontext/components/Inbox.core.ts"
 import type { Actor as InboxActor } from "./ui/uicontext/components/domain/Actor.ts"
+import { failedToast } from "./Toasts.ts"
 
 /**
  * What each tab says while it lists nothing: one shape for all four (the kit's EmptyState, its
@@ -556,9 +557,7 @@ export const InboxNotices = Html.component({
 			},
 			Wanted: ({ chat, ask }) => $.evolve({ wants: { ...$.model.wants, [chat]: ask } }),
 			Marked: ({ reason }) =>
-				reason === null
-					? $.model
-					: $.send(ToastProvider, showToast({ id: "inbox", title: reason, variant: "danger" })),
+				reason === null ? $.model : $.send(ToastProvider, failedToast("inbox", reason)),
 		})
 	},
 	view: (h, model) => {
