@@ -247,10 +247,12 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 			}
 			const same = saved.find((key) => key.ours && key.provider === provider)
 			// the service fixes a provider of the workspace's own once saved: a description that
-			// moves its address or format is refused, not quietly ignored
+			// moves its address or format is refused, not quietly ignored. The address is compared
+			// without any trailing slash, since the service may store the one it kept trimmed.
 			if (same !== undefined && definition !== undefined) {
+				const addressOf = (url: string) => url.replace(/\/+$/u, "")
 				const moved =
-					(same.baseUrl !== null && same.baseUrl !== definition.base_url) ||
+					(same.baseUrl !== null && addressOf(same.baseUrl) !== addressOf(definition.base_url)) ||
 					(same.format !== null && same.format !== definition.format)
 				if (moved) {
 					return yield* new Answered({
@@ -288,28 +290,42 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 					`model-key-${provider}-${kept.id}-${once}`,
 				),
 			)
-			// one key of Kira's per row: saving the coding plan's takes the general API's back,
-			// and the other way round, with its own line of history
+			// one key of Kira's per row: saving the coding plan's takes the general API's back, and
+			// the other way round. Best effort: the new key stands either way, and a sibling that
+			// couldn't go still shows on the page under "Saved from Kira" with its own Remove. What
+			// is logged names the provider and the credential, never the value.
 			const row = listedRowOf(provider)
 			if (row !== undefined) {
-				const fresh = yield* Effect.mapError(service.modelKeys, forSave)
 				const siblings = idsOf(row).filter((id) => id !== provider)
-				const extras = fresh.filter((key) => key.ours && siblings.includes(key.provider))
-				for (const extra of extras) {
-					const dropped = SecureRandom.uuidV4Unsafe()
-					yield* Effect.mapError(service.removeModelKey(extra.id), (error) =>
-						refusedAnswer(error, extra.provider),
-					)
-					yield* askBoard(() =>
-						board.modelKeys.dropped(
-							extra.provider,
-							extra.id,
-							actor,
-							`model-key-drop-${extra.id}-${dropped}`,
-						),
+				const cleaned = yield* Effect.result(
+					Effect.mapError(
+						Effect.gen(function* () {
+							const fresh = yield* service.modelKeys
+							const extras = fresh.filter((key) => key.ours && siblings.includes(key.provider))
+							for (const extra of extras) {
+								const dropped = SecureRandom.uuidV4Unsafe()
+								yield* service.removeModelKey(extra.id)
+								yield* askBoard(() =>
+									board.modelKeys.dropped(
+										extra.provider,
+										extra.id,
+										actor,
+										`model-key-drop-${extra.id}-${dropped}`,
+									),
+								)
+							}
+						}),
+						(error) => new Answered({ status: 502, message: `${error.message}` }),
+					),
+				)
+				if (cleaned._tag === "Failure") {
+					yield* Effect.logWarning(
+						"model keys: a sibling variant's key couldn't be taken back; it is said on the page",
+						{ provider, credential: kept.id },
 					)
 				}
 			}
+			// whether the cleanup worked or not, what the pickers hold is stale by now
 			yield* service.forgetModels
 		})
 

@@ -426,6 +426,9 @@ const calls = (host: Checkfu) =>
 		],
 		models: [host.models],
 		keyFor: [host.keyFor("anthropic", null), host.keyFor("anthropic", "pcrd_1")],
+		workspaceVault: [
+			host.workspaceVault("https://door.example.com", "a-workspace-key-at-least-24"),
+		],
 		modelKeys: [host.modelKeys],
 		addModelKey: [host.addModelKey("openai", value, "Ada")],
 		replaceModelKey: [host.replaceModelKey("pcrd_1", value, "Ada")],
