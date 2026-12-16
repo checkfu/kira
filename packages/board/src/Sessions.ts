@@ -408,10 +408,6 @@ export const makeSessions = (sql: Sql, records: Records) => {
 				take,
 			).map((row) => ({ ...row, day: dayOf(row.day * DAY), reviewed: row.reviewed === 1 })),
 
-		/**
-		 * How many issues and projects a bot made or archived in a day: what
-		 * the board counts before it holds the next one for a person's yes.
-		 */
 		/** How many coding sessions this bot started that day, and times it said something to one: counted together. */
 		codeStarted: (bot: string, day: string): number => {
 			const start = startOf(day)
@@ -428,21 +424,6 @@ export const makeSessions = (sql: Sql, records: Records) => {
 			)
 		},
 
-		madeOrArchived: (bot: string, day: string): number => {
-			const start = startOf(day)
-			return (
-				rows(
-					sql,
-					Schema.Struct({ count: Schema.Int }),
-					`SELECT COUNT(*) AS count FROM changes
-				WHERE by = ? AND at >= ? AND at < ? AND type IN ('issue', 'project')
-					AND (field = 'created' OR (field = 'archived' AND now = 'true'))`,
-					bot,
-					start,
-					start + DAY,
-				)[0]?.count ?? 0
-			)
-		},
 
 		/**
 		 * What a session changed, in the order it did, each line with the issue or

@@ -69,19 +69,12 @@ const again = (where: WhereItIs): Done =>
 		: { done: "This key ran before, so nothing new ran. This is how it is now.", ...where }
 
 /** What a held batch is called on its card. */
-/** One command of a batch, as it is sent and as it is held. */
-interface OneOfMany {
-	readonly command: Command
-	readonly input: unknown
-	readonly key?: string | undefined
-}
 const HeldOne = Schema.Struct({
 	command: Schema.Literals(COMMANDS),
 	input: Schema.Unknown,
 	key: Schema.optional(Schema.String),
 })
 
-/** How many issues and projects an agent makes or archives in a day before the next waits for a yes. */
 /** Whether an answer carries anything flagged as from outside: `outside: true`, or the fields that are. */
 const carriesOutside = (value: unknown): boolean => {
 	if (Array.isArray(value)) {
@@ -97,6 +90,7 @@ const carriesOutside = (value: unknown): boolean => {
 	)
 }
 
+/** How many of its changes today an agent may undo at once before the undo waits for a yes. */
 const ALLOWANCE = 20
 /** What a yes is told when what it held can no longer be read by this version of Kira. */
 export const HELD_UNREADABLE =
@@ -105,14 +99,6 @@ const readHeldMany = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Arr
 const readDesignOf = Schema.decodeUnknownOption(Schema.Struct({ design: Schema.String }))
 const readCommand = Schema.decodeUnknownOption(Schema.Literals(COMMANDS))
 const readHeldInput = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
-
-/** The commands that make or archive an issue or a project: the ones that can be held. */
-const MAKES_OR_ARCHIVES: ReadonlySet<Command> = new Set([
-	"IssueFile",
-	"IssueArchive",
-	"ProjectCreate",
-	"ProjectArchive",
-])
 
 /** `hosted`: whether this workspace has an agents' host for a session to run on. */
 /**
@@ -219,9 +205,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 		more,
 	})
 	/**
-	 * Too big waits: once an agent has made or archived 20 issues and projects
-	 * in a day, the next such command is held for a person's yes. Each yes
-	 * that ran allows 20 more. A person's own command is never held.
+	 * What waits for a person's yes: an agent's big undo, and the asks that
+	 * are another person's to answer. How many issues and projects an agent
+	 * makes is never held. A person's own command is never held.
 	 */
 	const hold = (command: Command, input: unknown, call: DoorCall, key: string): void => {
 		const { actor } = call
@@ -250,7 +236,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 			throw refusal(
 				"NeedsApproval",
-				`This waits for a person's approval: undoing ${standing} changes at once (approval ${approval.id}).`,
+				`This waits for a person's approval: undoing ${standing} changes at once ${whereYes(call, approval.id, "a person")}`,
 			)
 		}
 		if (command === "Propose") {
@@ -486,83 +472,6 @@ export const makeDoor = (board: Board, hosted = false) => {
 				`This waits for ${whose}'s yes in Kira: it changes what you should do ${whereYes(call, approval.id, "they")}`,
 			)
 		}
-		if (!MAKES_OR_ARCHIVES.has(command)) {
-			return
-		}
-		const allowed = ALLOWANCE * (1 + board.approvals.used(actor.by, day))
-		if (board.sessions.madeOrArchived(actor.by, day) < allowed) {
-			return
-		}
-		// decoded first, so what waits is a command that could run
-		decode(Acts[command].input, input)
-		const approval = board.approvals.ask(
-			{
-				id: call.newId("approval"),
-				bot: actor.by,
-				for: actor.for,
-				day,
-				why: `${board.botName(actor.by) ?? "This agent"} has made or archived ${allowed} issues and projects today. More than that waits for a yes.`,
-				held: { command, input: JSON.stringify(input), key },
-				shown: shownOf(command, input),
-			},
-			actor.at,
-		)
-		throw refusal(
-			"NeedsApproval",
-			`This waits for a person's approval: you have made or archived ${allowed} issues and projects today ${whereYes(call, approval.id, "a person")}`,
-		)
-	}
-	/**
-	 * The same for a batch: if its makes and archives would pass the day's
-	 * allowance, the whole call waits as one question, so a person answers
-	 * once for all of it.
-	 */
-	const holdMany = (commands: ReadonlyArray<OneOfMany>, call: DoorCall): void => {
-		const { actor } = call
-		if (actor.kind !== "agent" || actor.for === null) {
-			return
-		}
-		const more = commands.filter(
-			(one) =>
-				MAKES_OR_ARCHIVES.has(one.command) &&
-				(one.key === undefined || board.ran(`${actor.by}:${one.key}`) === undefined),
-		).length
-		const day = utcDayOf(actor.at)
-		const allowed = ALLOWANCE * (1 + board.approvals.used(actor.by, day))
-		const made = board.sessions.madeOrArchived(actor.by, day)
-		if (more === 0 || made + more <= allowed) {
-			return
-		}
-		// a held batch's yes is anyone's; what only one person may say yes to goes on its own
-		if (
-			commands.some(
-				(one) =>
-					one.command === "CodeStart" ||
-					one.command === "CodeSay" ||
-					one.command === "InstructionsSet",
-			)
-		) {
-			throw refusal(
-				"BadInput",
-				"This batch would wait for a yes, and CodeStart, CodeSay and InstructionsSet wait for their own person's: send them on their own with act.",
-			)
-		}
-		const approval = board.approvals.ask(
-			{
-				id: call.newId("approval"),
-				bot: actor.by,
-				for: actor.for,
-				day,
-				why: `${board.botName(actor.by) ?? "This agent"} has made or archived ${made} issues and projects today, and this would make or archive ${more} more. More than ${allowed} in a day waits for a yes.`,
-				held: { command: MANY_HELD, input: JSON.stringify(commands), key: "" },
-				shown: commands.map((one) => shownOf(one.command, one.input)).join("\n\n"),
-			},
-			actor.at,
-		)
-		throw refusal(
-			"NeedsApproval",
-			`These wait for a person's approval, all together: they would take you past ${allowed} issues and projects made or archived today ${whereYes(call, approval.id, "a person")}`,
-		)
 	}
 	/** Runs a held batch after its yes: each command on its own, as act_many does. Answers how many ran, and why the rest did not. */
 	const runHeldMany = (
@@ -1251,7 +1160,6 @@ export const makeDoor = (board: Board, hosted = false) => {
 			if (given.commands.length > MANY) {
 				throw refusal("BadInput", `At most ${MANY} commands in one call; send the rest in another.`)
 			}
-			holdMany(given.commands, call)
 			return given.commands.map((one, index) => {
 				// every command makes its own ids: the call's seed, then its place. Unique while a
 				// command makes at most one record of a type, as every command does today.

@@ -908,7 +908,7 @@ describe("what is different today", () => {
 		)
 	})
 
-	it("holds every agent, a maker's and a member's alike, to twenty new issues in a day", () => {
+	it("holds no agent, a maker's or a member's, to a count of new issues in a day", () => {
 		for (const [by, owner] of [
 			[ADA_BOT, ADA],
 			[BEN_BOT, BEN],
@@ -924,7 +924,7 @@ describe("what is different today", () => {
 				)
 				held = Result.isFailure(result) ? result.failure.refused : "ran"
 			}
-			assert.strictEqual(held, "NeedsApproval")
+			assert.strictEqual(held, "ran")
 		}
 	})
 
