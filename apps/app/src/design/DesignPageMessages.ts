@@ -319,6 +319,7 @@ export const pageMessages = {
 	PickedBorderSide: { side: Schema.Literals(BORDER_SIDES) },
 	/** the side's list of versions opened or closed */
 	ToggledVersions: { open: Schema.Boolean },
+	TypedFind: { text: Schema.String },
 	/** ↑ or ↓ on a layer's row: the row above or below is picked, and focus goes with it */
 	SteppedRow: { layer: Schema.String, shift: Schema.Boolean },
 	/** one color of the selection changed to another wherever it is used: shown (live), or kept */

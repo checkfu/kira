@@ -4,6 +4,7 @@ import type { Rich } from "@kira/board/Runs"
 import { keptDrawn, placeKept } from "../Drawn.ts"
 import { aheadAfter } from "./WordsAhead.ts"
 import { AppCommand } from "../AppCommand.ts"
+import { mixedAcross } from "./MixedAcross.ts"
 import { divided, DrawText, marked, shownAs, typedIn, wordsTypedIn } from "./TextParts.ts"
 import type { TextMark } from "./TextMarks.ts"
 import { whenHidden } from "../WhenHidden.ts"
@@ -622,6 +623,8 @@ const DesignPageMade = Html.component({
 		),
 		/** whether the side's list of versions is open */
 		versionsOpen: Schema.optional(Schema.Boolean),
+		// the words typed to find a layer by its name
+		find: Schema.optional(Schema.String),
 		/** what is shown beside the canvas: the pages and layers, until the theme is asked for */
 		sideTab: Schema.optional(Schema.Literals(SIDE_TABS)),
 		/** the names given to tokens and text styles here, which the canvas may not have answered with yet */
@@ -2984,6 +2987,7 @@ const DesignPageMade = Html.component({
 				})
 			},
 			ToggledVersions: ({ open }) => $.evolve({ versionsOpen: open }),
+			TypedFind: ({ text }) => $.evolve({ find: text }),
 			SteppedRow: ({ layer, shift }) => pick(layer, shift).evolve({ stepped: layer }),
 			TogglePicker: ({ prop }) =>
 				$.evolve({ picking: prop, tint: null, recolor: null, drag: released }).run(...untold()),
@@ -4812,9 +4816,15 @@ const DesignPageMade = Html.component({
 		// what the inspector shows: an instance with the styles it is drawn with, its component's under
 		// its own, and a text with how the words picked in it are drawn, or all of them
 		const onShow = drawnAll.find((each) => each.id === selected?.id) ?? selected
-		const inspected =
-			onShow === undefined ? undefined : shownAs(onShow, typedIn(model.mode, layers))
 		const also = new Set(locked ? [] : alsoOf(model))
+		// with several picked, what they hold alike is shown and what differs is "Mixed"
+		const inspected =
+			onShow === undefined
+				? undefined
+				: mixedAcross(
+						shownAs(onShow, typedIn(model.mode, layers)),
+						drawnAll.filter((each) => also.has(each.id) && each.id !== onShow.id),
+					)
 		const pickedId = locked ? null : model.selected
 		// the frame whose layout guides are drawn: the one picked, or the nearest around what is
 		const guided = locked
@@ -5348,6 +5358,7 @@ const DesignPageMade = Html.component({
 												renaming: model.renaming,
 												folded: new Set(model.folded ?? []),
 												versionsOpen: model.versionsOpen === true,
+												find: model.find ?? "",
 												stepped: model.stepped ?? null,
 												versions,
 												byOf,
@@ -5369,6 +5380,7 @@ const DesignPageMade = Html.component({
 													shown: (layer) => DesignPageMessage.ShownPicked({ layer }),
 													versionPicked: (mark) => DesignPageMessage.ClickedVersion({ mark }),
 													versionsToggled: (open) => DesignPageMessage.ToggledVersions({ open }),
+													found: (text) => DesignPageMessage.TypedFind({ text }),
 													stepped: (layer, shift) => DesignPageMessage.SteppedRow({ layer, shift }),
 													idle: () => DesignPageMessage.Pointed(),
 													// ⌘D as the canvas hears it; any other key the canvas answers, as there
