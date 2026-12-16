@@ -15,6 +15,7 @@ import { Track, UNKNOWN_KIND } from "../src/design/Stage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
+import { ariaShortcut } from "../src/ui/uicontext/components/Menu.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -221,6 +222,48 @@ describe("a design's File menu on a phone", () => {
 			for (const name of ["Hide panels", "Nudge settings", "Layout guides"]) {
 				yield* page.expect(Locator.text(name)).toExist()
 			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("a design's zoom menu on a phone", () => {
+	// SEEN in the walk at 390: it named ⌘= and ⇧1 beside each choice, keys a phone has not got
+	const hint = (width: number) =>
+		Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Card" })).toExist()
+			yield* page.mounted(Track, { _tag: "Viewed", width, height: 800, all: null })
+			yield* page.click(
+				Locator.inside(
+					HtmlLocator.role("group", { name: "Zoom" }),
+					HtmlLocator.role("button", { name: /^\d+%$/u }),
+				),
+			)
+			return page
+		})
+
+	it("names no keys", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* hint(390)
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Zoom to fit" })).toExist()
+			yield* page
+				.expect(
+					HtmlLocator.role("menuitem", { name: "Zoom to fit" }).pipe(
+						Locator.and(Locator.attr("aria-keyshortcuts", ariaShortcut("shift+1"))),
+					),
+				)
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("names them on a wide screen", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* hint(1280)
+			yield* page
+				.expect(HtmlLocator.role("menuitem", { name: "Zoom to fit" }))
+				.toHaveAttribute("aria-keyshortcuts", ariaShortcut("shift+1"))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

@@ -5612,6 +5612,8 @@ const DesignPageMade = Html.component({
 														zoom: model.camera.zoom,
 														selection: selected !== undefined,
 														actualSizeKey: keysOf("zoomReset"),
+														// a phone has no keys to name
+														noKeys: onAPhone(model.view),
 														onZoomOut: DesignPageMessage.ClickedZoom({ direction: -1 }),
 														onZoomIn: DesignPageMessage.ClickedZoom({ direction: 1 }),
 														onPick: (value) => DesignPageMessage.PickedZoom({ value }),
