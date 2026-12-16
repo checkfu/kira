@@ -301,6 +301,7 @@ export {
 	AddTableView,
 	EditField,
 	AddRow,
+	AddRows,
 	SetCells,
 	RereadRows,
 	ArchiveRow,

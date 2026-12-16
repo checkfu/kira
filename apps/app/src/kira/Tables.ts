@@ -307,6 +307,26 @@ export class AddRow extends AppCommand.Service<AddRow>()("kira/AddRow", {
 	)
 }
 
+/** Makes rows, one after another in the order given, each with its cells: a paste past the last row. */
+export class AddRows extends AppCommand.Service<AddRows>()("kira/AddRows", {
+	args: { table: Id, rows: Schema.Array(Cells) },
+	success: Schema.Array(Id),
+	error: Failure,
+	invalidates: ({ table }) => [RowsOf.entry({ table }), TableOf.entry({ id: table })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed, newId) =>
+				({ table, rows }) =>
+					Effect.forEach(rows, (cells) =>
+						Effect.tap(newId("row"), (id) =>
+							UiRpc.wrap(keyed((key) => client.RowAdd({ row: { id, table, cells }, key }))),
+						),
+					),
+		),
+	)
+}
+
 /**
  * One write of cells at a time: a second write of a cell names the first's words as what it saw,
  * so it must reach the board after the first has landed, or the board says someone else changed them.
@@ -440,6 +460,7 @@ export const TablesData = together(
 	held(ChangeTableView),
 	held(AddTableView),
 	held(AddRow),
+	held(AddRows),
 	held(SetCells),
 	held(RereadRows),
 	held(ArchiveRow),
