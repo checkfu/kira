@@ -66,6 +66,18 @@ Add emails or `@domain`s to `KIRA_ALLOW` (comma-separated), redeploy, and invite
 
 Members and bots see everything except DMs and private channels, which stay private to participants and their connected apps. The Cloudflare account owner has full access.
 
+## Inbox
+
+> **Your inbox only holds things that are waiting on you.**
+>
+> 1. **Questions for you:** a bot, automation or coding session of yours asks for a yes, someone asks you to decide a suggestion, or someone offers you their automation. *These leave by themselves when they're answered.*
+> 2. **Work given to you:** you're assigned an issue, made lead of a project, or @mentioned in an issue, project, doc or table row, or an error on your issue came back. *These leave when you press Done.*
+> 3. **Something of yours stopped:** your automation turned itself off or dropped triggers, your bot hit its monthly limit or one of its tasks stopped, or your coding session hit its spending limit. *These leave when you press Done, or by themselves once it runs again.*
+>
+> Chat keeps its own unread and mention counts. Everything else you can see on the thing itself.
+
+The screen is one list, oldest first. Rows that are questions have no Done — they are answered on their own card or page.
+
 ## Bots and coding sessions
 
 ### Connect an AI app

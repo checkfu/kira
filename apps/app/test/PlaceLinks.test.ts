@@ -77,7 +77,7 @@ const subject = (notice: string) =>
 								view: () =>
 									InboxSubject(h, {
 										key: "subject",
-										props: { notice, shows: "all", site: "https://kira.test" },
+										props: { notice, site: "https://kira.test" },
 									}),
 							}),
 					}),

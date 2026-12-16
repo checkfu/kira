@@ -1,198 +1,319 @@
+import { waitingIn } from "@kira/board/ApprovalGroups"
+import type { Approval } from "@kira/board/Approvals"
+import type { BotChat, HostedBot } from "@kira/board/HostedBots"
+import type { GroupListed } from "@kira/board/BotGroups"
+import type { Connection } from "@kira/board/Connections"
 import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema, Stream } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import type { Approval } from "@kira/board/Approvals"
-import { waitingIn } from "@kira/board/ApprovalGroups"
-import type { Inbox } from "@kira/board/Notices"
-import { askingCount, BOT_WAITS } from "./InboxBots.ts"
-import { whatHappened } from "./InboxNotices.ts"
 import {
 	ApprovalsOf,
+	actorsOf,
+	Bots,
+	BotNames,
+	CONTACTS_A_READ,
+	Contacts,
 	GetMe,
 	InboxOf,
 	NotifySettingsOf,
 	People,
-	peopleOf,
+	PlaySessionSound,
 	prefixShown,
 	RefreshInbox,
 	ShowBrowserNotice,
-	nameOf,
 } from "./Kira.ts"
-import { noticeHref } from "./routes.ts"
+import { ReadBotAsks } from "./bots/Asks.ts"
+import { ConnectionsOf } from "./kira/Connections.ts"
+import { HeldCall } from "@kira/wire/BotApi"
+import { BOT_WAITS, botAskRows, waitingOn } from "./InboxBots.ts"
+import { inboxItems } from "./InboxRows.ts"
 import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import type { InboxItem } from "./ui/uicontext/components/Inbox.core.ts"
+import type { Actor } from "./Issue.ts"
+import type { MeResult } from "./kira/Selectors.ts"
 
 const styles = stylex.create({
-	count: { marginInlineStart: "auto", fontSize: font.base, color: color.muted },
-	dot: {
-		position: "absolute",
-		insetBlockStart: 6,
-		insetInlineEnd: 6,
-		width: 7,
-		height: 7,
-		borderRadius: 999,
+	count: {
+		minWidth: 18,
+		height: 18,
+		paddingInline: 5,
+		borderRadius: 9,
 		backgroundColor: color.accent,
-		pointerEvents: "none",
+		color: color.fg,
+		fontSize: font.xs,
+		fontWeight: 600,
+		display: "inline-flex",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	dot: {
+		minWidth: 18,
+		height: 18,
+		paddingInline: 5,
+		borderRadius: 9,
+		backgroundColor: color.accent,
+		color: color.fg,
+		fontSize: font.xs,
+		fontWeight: 600,
+		display: "inline-flex",
+		alignItems: "center",
+		justifyContent: "center",
 	},
 })
 
-const unreadOf = (
-	inbox: Inbox | undefined,
-	which: "all" | "mention" | "assigned" | "bots" = "all",
-) => inbox?.unread[which] ?? 0
+const waitingOf = (approvals: ReadonlyArray<Approval> | undefined, me: string | null) =>
+	waitingIn(approvals ?? []).filter(({ approvals }) => approvals.some((each) => each.for === me))
 
-/** Held commands still waiting for a yes, as many as the inbox has rows of them: they need someone as much as an unread mention. */
-const waitingOf = (approvals: ReadonlyArray<Approval> | undefined) =>
-	waitingIn(approvals ?? []).length
+/** The one array the inbox holds, as this tab reads it: what the rail counts and tells. */
+const rowsOf = (read: {
+	inbox: { readonly entries: ReadonlyArray<InboxEntry> } | undefined
+	approvals: ReadonlyArray<Approval> | undefined
+	chats: ReadonlyArray<ChatOfBot> | undefined
+	groups: ReadonlyArray<GroupOfBot> | undefined
+	bots: ReadonlyArray<BotOf>
+	wants: Readonly<Record<string, HeldCall | null>>
+	connections: ReadonlyArray<ToolOf>
+	me: string | null
+	actors: ReadonlyArray<Actor>
+	prefix: string
+}): ReadonlyArray<InboxItem> =>
+	inboxItems({
+		notices: read.inbox?.entries ?? [],
+		waiting: waitingOf(read.approvals, read.me),
+		asks: botAskRows(
+			waitingOn(read.bots, read.chats ?? [], read.groups ?? []),
+			read.wants,
+			read.connections,
+		),
+		me: read.me,
+		actors: read.actors,
+		prefix: read.prefix,
+		rows: [],
+		channels: [],
+	})
 
-/** How many notices are unread, beside an inbox link; nothing when none are. */
+type InboxEntry = Parameters<typeof inboxItems>[0]["notices"][number]
+type ChatOfBot = BotChat
+type GroupOfBot = GroupListed
+type BotOf = Pick<HostedBot, "id" | "name">
+type ToolOf = Pick<Connection, "id" | "server">
+type NamedBot =
+	Parameters<typeof actorsOf>[1] extends AsyncResult.AsyncResult<infer A, unknown> ? A : never
+type WhoResult = Parameters<typeof actorsOf>[0]
+
+/** How many rows the inbox holds, beside an inbox link: nothing at 0. */
 export const InboxCount = Html.component({
 	name: "InboxCount",
 	props: Schema.Struct({
-		which: Schema.Literals(["all", "mention", "assigned", "bots", "approvals"]),
+		which: Schema.Literals(["all"]),
 	}),
 	model: Schema.Struct({}),
 	message: Schema.Never,
 	queries: {
 		inbox: { query: InboxOf, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 		approvals: { query: ApprovalsOf, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
+		named: { query: BotNames, args: () => ({}) },
+		contacts: { query: Contacts, args: () => ({ take: CONTACTS_A_READ }) },
+		connections: { query: ConnectionsOf, args: () => ({}) },
 		...BOT_WAITS,
 	},
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const waiting =
-			waitingOf(Option.getOrUndefined(AsyncResult.value(h.queries.approvals))) +
-			askingCount(
-				[h.queries.hosted, h.queries.hostedShared].flatMap((read) =>
-					Option.getOrElse(AsyncResult.value(read), () => []),
-				),
-				Option.getOrUndefined(AsyncResult.value(h.queries.chats)),
-				Option.getOrUndefined(AsyncResult.value(h.queries.groups))?.groups,
-			)
-		const unread =
-			h.props.which === "approvals"
-				? waiting
-				: unreadOf(Option.getOrUndefined(AsyncResult.value(h.queries.inbox)), h.props.which) +
-					(h.props.which === "all" ? waiting : 0)
-		return unread === 0
+		const rows = rowsOf(readOf(h.queries, {}))
+		return rows.length === 0
 			? h.span.attrs({ hidden: "" })
 			: h.span
-					.attrs({
-						"aria-label": h.props.which === "approvals" ? `${unread} waiting` : `${unread} unread`,
-						...sx(styles.count),
-					})
-					.children(String(unread))
+					.attrs({ "aria-label": `${rows.length} waiting on you`, ...sx(styles.count) })
+					.children(String(rows.length))
 	},
 })
 
 export const InboxDotMessage = UiSchema.TaggedEnum({
 	Shown: { visible: Schema.Boolean },
-	/** the newest unread notice, each time a newer one comes in */
-	Newest: { id: Schema.Int, at: Schema.Int },
+	/** the rows of the inbox, each time any of them is new */
+	Seen: { ids: Schema.Array(Schema.String) },
+	/** conversations of bots that wait on their person, to read what each asks first */
+	Asking: { chats: Schema.Array(Schema.String) },
+	/** what a conversation that waits asks first: nothing where the host holds no call now */
+	Wanted: { chat: Schema.String, ask: Schema.NullOr(HeldCall) },
 	/** the browser's notice was pressed: what it is about opens */
 	PressedNotice: { href: Schema.String },
 })
 
 /**
- * The newest unread notice a browser notice may be about, by when its latest
- * cause came: only a mention or an assignment, never a reply or an update.
- */
-const newestOf = (inbox: Inbox | undefined) =>
-	(inbox?.entries ?? [])
-		.filter(
-			(entry) =>
-				entry.state === "unread" && (entry.reason === "mention" || entry.reason === "assigned"),
-		)
-		.reduce<Inbox["entries"][number] | undefined>(
-			(newest, entry) => (newest === undefined || entry.at > newest.at ? entry : newest),
-			undefined,
-		)
-
-/**
- * A blue dot on the rail's Inbox while any notice in it is unread. A held
- * command waiting for a yes is not a dot: it is counted on its own, beside
- * Approvals. The inbox is read again when the tab comes back.
+ * The rail's Inbox as a number badge: how many rows the inbox holds, and nothing at 0. Every kind
+ * that newly enters the list — a notice, a command that waits on this person's yes, a conversation
+ * of their bot — may say so in a browser notice and with a sound, while the tab is elsewhere and
+ * they asked for it. The inbox is read again when the tab comes back.
  */
 export const InboxDot = Html.component({
 	name: "InboxDot",
 	model: Schema.Struct({
 		visible: Schema.Boolean,
-		/** when the newest notice this tab has heard of came; null until the inbox first loads */
-		heard: Schema.NullOr(Schema.Int),
+		/** the rows heard this session; null until the inbox first loads */
+		heard: Schema.NullOr(Schema.Array(Schema.String)),
+		/** what each waiting conversation asks first, as it was last read */
+		wants: Schema.Record(Schema.String, Schema.NullOr(HeldCall)).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed({})),
+		),
 	}),
 	message: InboxDotMessage,
 	queries: {
 		inbox: { query: InboxOf, args: () => ({}) },
 		notify: { query: NotifySettingsOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
+		named: { query: BotNames, args: () => ({}) },
+		contacts: { query: Contacts, args: () => ({ take: CONTACTS_A_READ }) },
 		me: { query: GetMe, args: () => ({}) },
+		approvals: { query: ApprovalsOf, args: () => ({}) },
+		connections: { query: ConnectionsOf, args: () => ({}) },
+		...BOT_WAITS,
 	},
 }).make({
-	init: () => ({ visible: true, heard: null }),
-	update: ($, message) =>
-		InboxDotMessage.match(message, {
+	init: () => ({ visible: true, heard: null, wants: {} }),
+	update: ($, message) => {
+		const rows = rowsOf(readOf($.queries, $.model.wants))
+		return InboxDotMessage.match(message, {
 			Shown: ({ visible }) =>
 				visible ? $.evolve({ visible }).run(RefreshInbox.make({})) : $.evolve({ visible }),
-			Newest: ({ id, at }) => {
-				const first = $.model.heard === null
-				const heard = Math.max(at, $.model.heard ?? 0)
-				const notice = newestOf(Option.getOrUndefined(AsyncResult.value($.queries.inbox)))
-				const browser = Option.getOrUndefined(AsyncResult.value($.queries.notify))?.browser === true
-				// what was already here when the tab opened, or what comes while it's in front, the dot says enough
-				if (
-					first ||
-					at <= ($.model.heard ?? 0) ||
-					$.model.visible ||
-					!browser ||
-					notice?.id !== id
-				) {
-					return $.evolve({ heard })
-				}
-				const who = nameOf(peopleOf($.queries.people), notice.by)
-				const key =
-					notice.number === null
-						? notice.title
-						: `${prefixShown($.queries.me)}-${notice.number} ${notice.title}`
-				return $.evolve({ heard }).run(
-					ShowBrowserNotice.make({
-						title: key,
-						// who did what, never the words themselves: those stay in Kira
-						body: whatHappened(notice, who),
-						tag: `kira-notice-${notice.id}`,
-					}).pipe(
-						Command.map((pressed) =>
-							pressed
-								? InboxDotMessage.PressedNotice({ href: noticeHref("all", String(notice.id)) })
-								: Component.noop,
-						),
+			// each conversation that waits is asked what it waits on, once as it comes to wait
+			Asking: ({ chats }) => {
+				const [first, ...rest] = chats.map((chat) =>
+					ReadBotAsks.make({ id: chat }).pipe(
+						Command.match({
+							onSuccess: ({ asks }) => InboxDotMessage.Wanted({ chat, ask: asks[0] ?? null }),
+							// one that could not be read is a row that says only that it needs them
+							onFailure: () => Component.noop,
+						}),
 					),
+				)
+				return first === undefined ? $.model : $.run(first, ...rest)
+			},
+			Wanted: ({ chat, ask }) => $.evolve({ wants: { ...$.model.wants, [chat]: ask } }),
+			Seen: ({ ids }) => {
+				const { heard, visible } = $.model
+				const first = heard === null
+				const fresh = ids.filter((id) => !heard?.includes(id))
+				const settings = Option.getOrUndefined(AsyncResult.value($.queries.notify))
+				const browser = settings?.browser === true
+				const sound = settings?.sound === true
+				// what was already here when the tab opened, or what comes while it's in front, the badge says enough
+				if (first || fresh.length === 0 || visible || (!browser && !sound)) {
+					return $.evolve({ heard: ids })
+				}
+				const row = rows.find((each) => fresh.includes(each.id))
+				if (row === undefined) {
+					return $.evolve({ heard: ids })
+				}
+				return $.evolve({ heard: ids }).run(
+					...(browser
+						? [
+								ShowBrowserNotice.make({
+									// what the row is about, by its own name
+									title: row.title,
+									// who did what, never the words themselves: those stay in Kira
+									body: row.summary,
+									tag: `kira-inbox-${row.id}`,
+								}).pipe(
+									Command.map((pressed) =>
+										pressed ? InboxDotMessage.PressedNotice({ href: row.href }) : Component.noop,
+									),
+								),
+							]
+						: []),
+					// the same short sound a session plays: one sound for anything newly waiting
+					...(sound ? [PlaySessionSound.make({}).pipe(Command.asNoop)] : []),
 				)
 			},
 			PressedNotice: ({ href }) => $.run(FollowLink.make({ href }).pipe(Command.asNoop)),
-		}),
+		})
+	},
 	subscriptions: ($) => {
-		const inbox = Option.getOrUndefined(AsyncResult.value($.queries.inbox))
-		const newest = newestOf(inbox)
+		const chats = Option.getOrUndefined(AsyncResult.value($.queries.chats))
+		const groups = Option.getOrUndefined(AsyncResult.value($.queries.groups))?.groups ?? []
+		const bots = [$.queries.hosted, $.queries.hostedShared].flatMap((read) =>
+			Option.getOrElse(AsyncResult.value(read), () => []),
+		)
+		const rows = rowsOf(readOf($.queries, $.model.wants))
 		return [
 			HtmlSubscription.onVisibility((visible: boolean) => InboxDotMessage.Shown({ visible })),
-			// once the inbox is here, even with nothing unread to hear of: that the tab opened with none
+			// once the inbox is here, even with nothing in it: that the tab opened with none
 			// is what makes the first that comes a new one, not one that was there
-			inbox !== undefined &&
+			(inboxReady($) || rows.length > 0) &&
+				Subscription.make("inbox-rows", rows.map((row) => row.id).join(" "), (ids: string) =>
+					Stream.make(InboxDotMessage.Seen({ ids: ids === "" ? [] : ids.split(" ") })),
+				),
+			// each conversation that waits is asked what it waits on, so its row says who wants what
+			chats !== undefined &&
 				Subscription.make(
-					"newest-notice",
-					[newest?.id ?? 0, newest?.at ?? 0],
-					(deps: ReadonlyArray<unknown>) =>
-						Stream.make(InboxDotMessage.Newest({ id: Number(deps[0]), at: Number(deps[1]) })),
+					"dot-bot-asks",
+					waitingOn(bots, chats, groups).map(({ chat, at }) => `${chat}:${at}`),
+					(waiting: ReadonlyArray<string>) =>
+						Stream.make(
+							InboxDotMessage.Asking({ chats: waiting.map((each) => each.split(":")[0] ?? each) }),
+						),
 				),
 		]
 	},
-	view: (h) =>
-		unreadOf(Option.getOrUndefined(AsyncResult.value(h.queries.inbox))) === 0
+	view: (h, model) => {
+		const rows = rowsOf(readOf(h.queries, model.wants))
+		return rows.length === 0
 			? h.span.attrs({ hidden: "" })
-			: h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot) }),
+			: h.span
+					.attrs({ "aria-label": `${rows.length} waiting on you`, ...sx(styles.dot) })
+					.children(String(rows.length))
+	},
 })
+
+const inboxReady = ($: { queries: { inbox: AsyncResult.AsyncResult<unknown, unknown> } }) =>
+	Option.getOrUndefined(AsyncResult.value($.queries.inbox)) !== undefined
+
+/** What the row builder reads off this tab's queries. */
+const readOf = (
+	queries: {
+		inbox: AsyncResult.AsyncResult<{ readonly entries: ReadonlyArray<InboxEntry> }, unknown>
+		approvals: AsyncResult.AsyncResult<ReadonlyArray<Approval>, unknown>
+		chats: AsyncResult.AsyncResult<ReadonlyArray<ChatOfBot>, unknown>
+		groups: AsyncResult.AsyncResult<{ readonly groups?: ReadonlyArray<GroupOfBot> }, unknown>
+		hosted: AsyncResult.AsyncResult<ReadonlyArray<BotOf>, unknown>
+		hostedShared: AsyncResult.AsyncResult<ReadonlyArray<BotOf>, unknown>
+		me: MeResult
+		people: WhoResult
+		bots: AsyncResult.AsyncResult<NamedBot, unknown>
+		named: AsyncResult.AsyncResult<NamedBot, unknown>
+		contacts: AsyncResult.AsyncResult<
+			ReadonlyArray<{ readonly id: string; readonly name: string }>,
+			unknown
+		>
+		connections: AsyncResult.AsyncResult<ReadonlyArray<ToolOf>, unknown>
+	},
+	wants: Readonly<Record<string, HeldCall | null>>,
+) => {
+	const inbox = Option.getOrUndefined(AsyncResult.value(queries.inbox))
+	const me = Option.getOrUndefined(AsyncResult.value(queries.me))?.email ?? null
+	const chats = Option.getOrUndefined(AsyncResult.value(queries.chats))
+	return {
+		inbox,
+		approvals: Option.getOrUndefined(AsyncResult.value(queries.approvals)),
+		chats,
+		groups: Option.getOrUndefined(AsyncResult.value(queries.groups))?.groups,
+		bots: [queries.hosted, queries.hostedShared].flatMap((read) =>
+			Option.getOrElse(AsyncResult.value(read), () => []),
+		),
+		wants,
+		connections: Option.getOrElse(AsyncResult.value(queries.connections), () => []),
+		me,
+		actors: actorsOf(queries.people, queries.bots, queries.named, queries.contacts),
+		prefix: prefixShown(queries.me),
+	}
+}

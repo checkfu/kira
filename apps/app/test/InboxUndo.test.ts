@@ -13,8 +13,8 @@ import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// SEEN on a phone: Done sits beside Mark read on every row, the same size. One tap took a notice
-// out of the list, and nothing offered it back: no bar, and no tab lists a done notice.
+// SEEN on a phone: Done on every row. One tap took a notice out of the list, and nothing offered
+// it back: no bar, and nothing lists a done notice.
 // SEEN by the owner: the offer, a bar at the foot of the list, stayed there and took its own strip of
 // space. It is the kit's toast now, six seconds, held while the pointer or focus is on it; z still
 // takes the last Done back after it has gone.
@@ -34,7 +34,7 @@ const TheInbox = Html.component({
 					key: "now",
 					view: () =>
 						Toaster(h, {
-							children: [InboxNotices(h, { key: "inbox", props: { shows: "all", open: null } })],
+							children: [InboxNotices(h, { key: "inbox", props: { open: null } })],
 						}),
 				}),
 		}),
@@ -42,32 +42,32 @@ const TheInbox = Html.component({
 
 const ADA = "ada@example.com"
 
-/** Bea's inbox with a mention in each of two channels: "general" first made, "launch" after. */
+/** Bea's inbox with a mention on each of two issues: "Sign-in page" first made, "Launch checklist" after. */
 const twoNotices = () =>
 	world((board) => {
 		const bea = person(BEA, 2)
 		board.people.invite(ADA, bea)
 		board.people.join(ADA, "Ada", person(ADA, 2))
-		board.channels.create({ id: "c1", title: "general" }, bea, "c1")
-		board.channels.create({ id: "c2", title: "launch" }, bea, "c2")
+		board.issues.file({ id: "t1", title: "Sign-in page" }, bea, "k-t1")
+		board.issues.file({ id: "t2", title: "Launch checklist" }, bea, "k-t2")
 		board.messages.post(
-			{ id: "m1", homeType: "channel", home: "c1", body: `@${BEA} one` },
+			{ id: "m1", homeType: "issue", home: "t1", body: `@${BEA} one` },
 			person(ADA, 3),
 			"m1",
 		)
 		board.messages.post(
-			{ id: "m2", homeType: "channel", home: "c2", body: `@${BEA} two` },
+			{ id: "m2", homeType: "issue", home: "t2", body: `@${BEA} two` },
 			person(ADA, 4),
 			"m2",
 		)
 	})
 
 type Board = ReturnType<typeof twoNotices>["board"]
-/** Each of Bea's notices that is not done, by its channel's name: what her list shows. */
+/** Each of Bea's notices that is not done, by its subject's title: what her list shows. */
 const listed = (board: Board) =>
 	Object.fromEntries(board.notices.inbox(BEA).entries.map((entry) => [entry.title, entry.state]))
 
-/** The Done button of a row, named for its row as the read toggle beside it is. */
+/** The Done button of a row, named for its row. */
 const doneOn = (title: string) => HtmlLocator.role("button", { name: `Done: ${title}` })
 const undo = HtmlLocator.role("button", { name: "Undo" })
 /** A toast on its way out: the kit marks it as it closes, and takes it from the page when it has faded. */
@@ -81,11 +81,14 @@ describe("a notice marked done", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, {})
 			yield* page.expect(undo).toBeAbsent()
-			yield* page.click(doneOn("general"))
-			assert.deepStrictEqual(listed(board), { launch: "unread" })
-			yield* page.expect(Locator.text("Done: general")).toExist()
+			yield* page.click(doneOn("Sign-in page"))
+			assert.deepStrictEqual(listed(board), { "Launch checklist": "unread" })
+			yield* page.expect(Locator.text("Done: Sign-in page")).toExist()
 			yield* page.click(undo)
-			assert.deepStrictEqual(listed(board), { general: "unread", launch: "unread" })
+			assert.deepStrictEqual(listed(board), {
+				"Sign-in page": "unread",
+				"Launch checklist": "unread",
+			})
 			// taken back, its notice goes with it
 			yield* page.expect(leaving).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
@@ -95,10 +98,14 @@ describe("a notice marked done", () => {
 		const { board, layer } = twoNotices()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Mark read: general" }))
-			yield* page.click(doneOn("general"))
+			// opened, the notice is read; done and taken back, it comes back as it was
+			yield* page.click(HtmlLocator.role("link", { name: /Sign-in page/u }))
+			yield* page.click(doneOn("Sign-in page"))
 			yield* page.click(undo)
-			assert.deepStrictEqual(listed(board), { general: "read", launch: "unread" })
+			assert.deepStrictEqual(listed(board), {
+				"Sign-in page": "read",
+				"Launch checklist": "unread",
+			})
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
@@ -106,13 +113,13 @@ describe("a notice marked done", () => {
 		const { board, layer } = twoNotices()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, {})
-			yield* page.click(doneOn("general"))
-			yield* page.click(doneOn("launch"))
+			yield* page.click(doneOn("Sign-in page"))
+			yield* page.click(doneOn("Launch checklist"))
 			assert.deepStrictEqual(listed(board), {})
-			yield* page.expect(Locator.text("Done: launch")).toExist()
-			yield* page.expect(Locator.text("Done: general")).toBeAbsent()
+			yield* page.expect(Locator.text("Done: Launch checklist")).toExist()
+			yield* page.expect(Locator.text("Done: Sign-in page")).toBeAbsent()
 			yield* page.click(undo)
-			assert.deepStrictEqual(listed(board), { launch: "unread" })
+			assert.deepStrictEqual(listed(board), { "Launch checklist": "unread" })
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
@@ -120,9 +127,12 @@ describe("a notice marked done", () => {
 		const { board, layer } = twoNotices()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, {})
-			yield* page.click(doneOn("general"))
+			yield* page.click(doneOn("Sign-in page"))
 			yield* page.keydown(HtmlLocator.role("list", { name: "Inbox" }), "z")
-			assert.deepStrictEqual(listed(board), { general: "unread", launch: "unread" })
+			assert.deepStrictEqual(listed(board), {
+				"Sign-in page": "unread",
+				"Launch checklist": "unread",
+			})
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
@@ -130,8 +140,8 @@ describe("a notice marked done", () => {
 		const { board, layer } = twoNotices()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, {})
-			yield* page.click(doneOn("general"))
-			yield* page.expect(Locator.text("Done: general")).toExist()
+			yield* page.click(doneOn("Sign-in page"))
+			yield* page.expect(Locator.text("Done: Sign-in page")).toExist()
 			yield* TestClock.adjust("3 seconds")
 			yield* TestHost.settle
 			yield* page.expect(leaving).toBeAbsent()
@@ -140,7 +150,10 @@ describe("a notice marked done", () => {
 			yield* page.expect(leaving).toExist()
 			// gone from the screen, not from reach
 			yield* page.keydown(HtmlLocator.role("list", { name: "Inbox" }), "z")
-			assert.deepStrictEqual(listed(board), { general: "unread", launch: "unread" })
+			assert.deepStrictEqual(listed(board), {
+				"Sign-in page": "unread",
+				"Launch checklist": "unread",
+			})
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
@@ -152,16 +165,16 @@ describe("a notice marked done", () => {
 		const { layer } = twoNotices()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, {})
-			yield* page.click(doneOn("general"))
+			yield* page.click(doneOn("Sign-in page"))
 			yield* TestHost.settle
 			yield* TestClock.adjust("4 seconds")
-			yield* page.click(doneOn("launch"))
+			yield* page.click(doneOn("Launch checklist"))
 			yield* TestHost.settle
 			yield* TestClock.adjust("4 seconds")
 			yield* TestHost.settle
 			// eight seconds after the first, four after the second: the second's words are still up
-			yield* page.expect(Locator.text("Done: launch")).toExist()
-			yield* page.expect(Locator.text("Done: general")).toBeAbsent()
+			yield* page.expect(Locator.text("Done: Launch checklist")).toExist()
+			yield* page.expect(Locator.text("Done: Sign-in page")).toBeAbsent()
 			yield* page.expect(leaving).toBeAbsent()
 			yield* page.click(undo)
 			yield* page.expect(leaving).toExist()

@@ -33,7 +33,7 @@ const TheInbox = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => InboxNotices(h, { key: "inbox", props: { shows: "all", open: null } }),
+							view: () => InboxNotices(h, { key: "inbox", props: { open: null } }),
 						}),
 				}),
 		}),
@@ -57,13 +57,11 @@ describe("a coding session's notice in the inbox", () => {
 			const opens = Option.getOrUndefined(AppRoute.parse(codeSessionHref("code_h1")))
 			assert.deepStrictEqual([opens?._tag, opens?.params], ["CodeSession", { id: "code_h1" }])
 			assert.strictEqual(board.notices.inbox(BEA).unread.all, 1)
-			// it finished since: the same row says so, and that it needs them is said no more
+			// it finished since: nothing on it waits on them any more, and the row is gone
 			board.code.stood("code_h1", "working", 6)
 			board.code.finished("code_h1", 7, "finished")
-			assert.deepStrictEqual(
-				board.notices.inbox(BEA).entries.map((entry) => [entry.excerpt, entry.count]),
-				[[TOLD_WORDS.finished, 1]],
-			)
+			assert.deepStrictEqual(board.notices.inbox(BEA).entries, [])
+			assert.strictEqual(board.notices.inbox(BEA).unread.all, 0)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })

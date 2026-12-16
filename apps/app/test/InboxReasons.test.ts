@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { whatHappened } from "../src/InboxNotices.ts"
+import { whatHappened } from "../src/InboxRows.ts"
 
 // A notice from a version newer than the page: its reason and its kind of subject are open.
 
@@ -25,6 +25,7 @@ describe("a notice from a newer version", () => {
 			subjectKind: null,
 			reasons: [],
 			snoozedUntil: null,
+			asks: false,
 		}
 		assert.strictEqual(whatHappened(notice, "Kira"), "Kira did something there · 2 new")
 		assert.strictEqual(

@@ -43,7 +43,6 @@ export const InboxApproval = Html.component({
 	name: "InboxApproval",
 	props: Schema.Struct({
 		id: Schema.String,
-		shows: Schema.Literals(["all", "approvals"]),
 	}),
 	reads: { locale: localeSource },
 	model: Schema.Struct({ answer: Answer }),
@@ -53,8 +52,7 @@ export const InboxApproval = Html.component({
 	init: () => ({ answer: { _tag: "NotHere" as const } }),
 	update: ($, message) =>
 		InboxApprovalMessage.match(message, {
-			PressedClose: () =>
-				$.run(FollowLink.make({ href: inboxHref($.props.shows) }).pipe(Command.asNoop)),
+			PressedClose: () => $.run(FollowLink.make({ href: inboxHref() }).pipe(Command.asNoop)),
 			Settled: ({ said }) => $.evolve({ answer: { _tag: "Here", said } }),
 		}),
 	subscriptions: () => [
@@ -66,7 +64,7 @@ export const InboxApproval = Html.component({
 		return BesideProvider(h, {
 			key: "beside",
 			props: {
-				back: { href: inboxHref(h.props.shows), label: "Back to Inbox" },
+				back: { href: inboxHref(), label: "Back to Inbox" },
 				own: null,
 			},
 			view: () =>

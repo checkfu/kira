@@ -57,7 +57,7 @@ const TheInbox = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => InboxNotices(h, { key: "page", props: { shows: "all", open: null } }),
+							view: () => InboxNotices(h, { key: "page", props: { open: null } }),
 						}),
 				}),
 		}),
@@ -237,7 +237,7 @@ describe("screens read the reader's locale, so their labels follow the LocalePro
 		const said = await ignoredBy("InboxNotices", () =>
 			Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(TheInbox, {})
-				yield* page.expect(Locator.text("Nothing needs you")).toExist()
+				yield* page.expect(Locator.text("Nothing is waiting on you")).toExist()
 			}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise),
 		)
 		assert.deepStrictEqual(said, [])

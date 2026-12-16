@@ -32,8 +32,7 @@ const TheInbox = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () =>
-								InboxApproval(h, { key: "approval", props: { id: "appr_one", shows: "all" } }),
+							view: () => InboxApproval(h, { key: "approval", props: { id: "appr_one" } }),
 						}),
 				}),
 		}),
