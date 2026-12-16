@@ -100,11 +100,28 @@ export const readMentions = (blocks: ReadonlyArray<Block>): ReadonlyArray<Block>
 						(inline) =>
 							linkedMention(inline, "page", DOC_ADDRESS) ??
 							linkedMention(inline, "project", PROJECT_ADDRESS) ??
+							dateMention(inline) ??
 							(soleLinkLine(block) ? undefined : issueMention(inline)) ??
 							split(inline),
 					),
 				},
 	)
+
+// A date named in a doc's text is kept as a link to its day or instant, "[@Dec 16](/date/2026-12-16)":
+// any markdown reader sees it, and the editor draws it as a date with no address of its own.
+
+const DATE_ADDRESS = /^\/date\/(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z)?)$/u
+
+/** A link a doc wrote for a date, as that mention; undefined for any other inline. */
+const dateMention = (inline: Inline): Inline | undefined => {
+	const id =
+		inline.mention === undefined && inline.href !== undefined && inline.text.startsWith("@")
+			? DATE_ADDRESS.exec(inline.href)?.[1]
+			: undefined
+	return id === undefined
+		? undefined
+		: { text: inline.text.slice(1), mention: { kind: "date", id, label: inline.text.slice(1) } }
+}
 
 /** A doc or a project named: kept as "@" and its name, linking to it. */
 const isLinked = ({ mention }: Inline): boolean =>
@@ -118,7 +135,10 @@ export const writtenMentions = (blocks: ReadonlyArray<Block>): ReadonlyArray<Blo
 	blocks.map((block) =>
 		block.content.some(
 			(inline) =>
-				inline.mention?.kind === "person" || isLinked(inline) || inline.mention?.kind === "issue",
+				inline.mention?.kind === "person" ||
+				isLinked(inline) ||
+				inline.mention?.kind === "issue" ||
+				inline.mention?.kind === "date",
 		)
 			? {
 					...block,
@@ -129,7 +149,9 @@ export const writtenMentions = (blocks: ReadonlyArray<Block>): ReadonlyArray<Blo
 								? { text: `@${inline.mention.label}`, href: inline.mention.href }
 								: inline.mention?.kind === "issue"
 									? { text: inline.mention.id, href: issuePath(inline.mention.id) }
-									: inline,
+									: inline.mention?.kind === "date"
+										? { text: `@${inline.mention.label}`, href: `/date/${inline.mention.id}` }
+										: inline,
 					),
 				}
 			: block,
