@@ -314,6 +314,23 @@ describe("notices", () => {
 		)
 	})
 
+	// KIR-666: a person put in a project follows it, as its lead does, so what happens to it reaches them
+	it("a project's member follows it, and a status change tells them", () => {
+		const made = board()
+		made.projects.create({ id: "p", title: "Launch" }, ada(), key())
+		made.projects.edit("p", "members", null, BEN, ada(), key())
+		made.projects.edit("p", "status", "backlog", "started", cy(), key())
+		assert.strictEqual(inboxOf(made, BEN).entries[0]?.excerpt, "started")
+		// and one who was in it already is not made to follow again by another's coming in
+		made.notices.follow("project", "p", false, ben())
+		made.projects.edit("p", "members", BEN, `${BEN} ${CY}`, ada(), key())
+		made.projects.edit("p", "status", "started", "paused", ada(), key())
+		assert.deepStrictEqual(
+			[inboxOf(made, BEN).entries[0]?.excerpt, inboxOf(made, CY).entries[0]?.excerpt],
+			["started", "paused"],
+		)
+	})
+
 	it("the last open issue of a project done tells its lead, and only the last", () => {
 		const made = board()
 		made.projects.create({ id: "p", title: "Launch", lead: BEN }, ada(), key())
