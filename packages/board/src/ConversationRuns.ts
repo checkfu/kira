@@ -119,14 +119,6 @@ type ConversationRun = typeof Row.Type
 const COLUMNS = `id, source, source_id AS sourceId, bot, person, slot, patience, title, text, kind, state, why,
 	chat, outside, sent_at AS sentAt, ended_at AS endedAt`
 
-/** A run to send now: its message, and where. */
-interface RunToSend {
-	readonly run: ConversationRun
-	/** the conversation's session, and its run on the host */
-	readonly chat: string
-	readonly host: string
-}
-
 export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefined) => {
 	const one = (id: string) =>
 		rows(sql, Row, `SELECT ${COLUMNS} FROM bot_conversation_runs WHERE id = ?`, id)[0]

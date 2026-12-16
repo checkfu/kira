@@ -315,4 +315,3 @@ export const makeStanding = (sql: Sql, records: Records) => {
 			),
 	}
 }
-type StandingApprovals = ReturnType<typeof makeStanding>
