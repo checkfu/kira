@@ -704,8 +704,12 @@ const RESTRICTED = {
 		count: 3,
 		why: "comments on a machine's work are readable by who may read it; only its writer changes a comment's words",
 	},
+	"packages/board/src/CodeSessionRows.ts": {
+		count: 5,
+		why: "a coding session is its owner's: reading what is on their machine, pinning, reviewing, forking, spend and putting files back are theirs; CodeSessions.test.ts",
+	},
 	"packages/board/src/CodeSessions.ts": {
-		count: 26,
+		count: 21,
 		why: "a coding session is its owner's: reading what is on their machine, pinning, reviewing, forking, spend and putting files back are theirs; CodeSessions.test.ts",
 	},
 	"packages/board/src/CodeSetup.ts": {
