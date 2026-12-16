@@ -2328,6 +2328,40 @@ describe("a host that does not answer", () => {
 		}),
 	)
 
+	it.effect("offers a project the host's vaults but not the ones Kira keeps for its own", () =>
+		Effect.gen(function* () {
+			const checkfu = yield* client(
+				slow(() =>
+					Effect.succeed(
+						Response.json({
+							data: [
+								{ id: "vault_team", display_name: "Team keys" },
+								{
+									id: "vault_own",
+									display_name: "Kira project: project_5b8a2",
+									metadata: { kira: "project_vault", kira_project: "project_5b8a2" },
+								},
+								{
+									id: "vault_chat",
+									display_name: "Kira chat app: project_5b8a2",
+									metadata: { kira: "chat_app_vault", kira_project: "project_5b8a2" },
+								},
+								{ id: "vault_other", display_name: "Mine", metadata: { owner: "ada" } },
+							],
+							next_page: null,
+						}),
+					),
+				),
+			)
+			assert.deepStrictEqual(
+				(yield* checkfu.vaultsToPick).map(({ id }) => id),
+				["vault_team", "vault_other"],
+			)
+			// a run still finds every vault the project names, its own among them
+			assert.strictEqual((yield* checkfu.vaults).length, 4)
+		}),
+	)
+
 	it.effect("leaves a call that answers in time as it was", () =>
 		Effect.gen(function* () {
 			const checkfu = yield* client(
