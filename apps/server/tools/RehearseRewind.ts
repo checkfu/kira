@@ -15,6 +15,10 @@ import { BOOKMARK_PREFIX } from "../src/Recovery.ts"
 import { rewind } from "./RewindStep.ts"
 import type { RewindWorld } from "./RewindStep.ts"
 
+/** An object of the JSON the door speaks. */
+export type Fields = Readonly<Record<string, typeof Schema.Json.Type>>
+const Fields = Schema.Record(Schema.String, Schema.Json)
+
 /** What a tool call answered: whether it was done, and what it said. */
 export interface Answer {
 	readonly ok: boolean
@@ -24,7 +28,7 @@ export interface Answer {
 /** What the rehearsal needs of the world, so a test can stand in for it. */
 export interface RehearsalWorld extends RewindWorld {
 	/** One call of the stage's MCP door as its signed-in caller. */
-	readonly call: (tool: "act" | "get", args: Readonly<Record<string, unknown>>) => Promise<Answer>
+	readonly call: (tool: "act" | "get", args: Fields) => Promise<Answer>
 	readonly read: (key: string) => Promise<string>
 	readonly keys: (prefix: string) => Promise<ReadonlyArray<string>>
 	readonly now: () => number
@@ -61,9 +65,7 @@ export const refusalFor = (args: {
 		: `The bucket ${args.bucket} does not name stage ${args.stage}.`
 }
 
-const Fields = Schema.Record(Schema.String, Schema.Unknown)
-
-const objectOf = (value: unknown): Readonly<Record<string, unknown>> | undefined =>
+const objectOf = (value: unknown): Fields | undefined =>
 	Schema.is(Fields)(value) ? value : undefined
 
 const parsed = (text: string) => {
@@ -75,7 +77,7 @@ const parsed = (text: string) => {
 }
 
 /** A thing the door told of (an issue, a doc), as the answer holds it: itself, or under its own name. */
-const thingIn = (text: string): Readonly<Record<string, unknown>> | undefined => {
+const thingIn = (text: string): Fields | undefined => {
 	const answer = parsed(text)
 	return objectOf(answer?.["issue"]) ?? objectOf(answer?.["doc"]) ?? answer
 }
@@ -118,6 +120,10 @@ interface Made {
 }
 
 /** A step that did not come out as it should, and why. */
+/** The note the stage left of where the undo bookmark is, from what the rewind said. */
+const noteIn = (lines: ReadonlyArray<string>) =>
+	lines.join("\n").match(new RegExp(String.raw`${BOOKMARK_PREFIX}\d+-before-rewind\.txt`, "u"))?.[0]
+
 class Failed extends Data.TaggedError("Failed")<{ readonly message: string }> {}
 
 const whyOf = (error: unknown) =>
@@ -134,7 +140,7 @@ const fail = (why: string): never => {
 /** Runs the rehearsal; answers whether every step passed. */
 export const rehearse = async (world: RehearsalWorld): Promise<boolean> => {
 	const say = world.say
-	const act = async (command: string, input: Readonly<Record<string, unknown>>) => {
+	const act = async (command: string, input: Fields) => {
 		const answer = await world.call("act", { command, input })
 		return doneWith(answer)
 			? answer.text
@@ -170,9 +176,6 @@ export const rehearse = async (world: RehearsalWorld): Promise<boolean> => {
 		}
 		fail("the stage did not answer again")
 	}
-	const noteIn = (lines: ReadonlyArray<string>) =>
-		lines.join("\n").match(new RegExp(`${BOOKMARK_PREFIX}\\d+-before-rewind\\.txt`, "u"))?.[0] ??
-		fail("the rewind did not say where the undo bookmark is")
 	/** The rewind step itself, as the CLI runs it, and what it said. */
 	const rewound = async (ask: Parameters<typeof rewind>[0]) => {
 		const lines: Array<string> = []
@@ -228,7 +231,7 @@ export const rehearse = async (world: RehearsalWorld): Promise<boolean> => {
 		await world.pause(APART)
 	})
 	await step("3 change: rename, archive, file, rename the doc, make a doc", async () => {
-		const [first, second] = kept().keys
+		const [first = "", second = ""] = kept().keys
 		await act("IssueRename", { issue: first, title: THINGS.changed })
 		await act("IssueArchive", { issue: second })
 		const filed = fieldOf(await act("IssueFile", { title: THINGS.after }), "key")
@@ -249,7 +252,9 @@ export const rehearse = async (world: RehearsalWorld): Promise<boolean> => {
 		await expect("doc", m.doc, { title: THINGS.docChanged, archived: false }, "doc renamed")
 	})
 	await step("4 rewind to the moment, as the CLI does", async () => {
-		note = noteIn(await rewound({ at: kept().at }))
+		note =
+			noteIn(await rewound({ at: kept().at })) ??
+			fail("the rewind did not say where the undo bookmark is")
 		await ready(kept().keys[0] ?? "")
 	})
 	await step("5 back: every change gone, every earlier thing as it was", async () => {

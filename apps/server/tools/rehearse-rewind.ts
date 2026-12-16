@@ -4,7 +4,7 @@ import process from "node:process"
 import { parseArgs } from "node:util"
 import { cfBucket, rewindWorld } from "./CfWorld.ts"
 import { refusalFor, rehearse, upgradeNoted } from "./RehearseRewind.ts"
-import type { Answer, RehearsalWorld } from "./RehearseRewind.ts"
+import type { Answer, Fields, RehearsalWorld } from "./RehearseRewind.ts"
 
 const { values } = parseArgs({
 	options: {
@@ -55,7 +55,7 @@ const url = `${door}${values.bot ? "/bot/mcp" : "/mcp"}`
 let ids = 0
 
 /** One JSON-RPC call to the door, as an older app makes it: no session, the revision in a header. */
-const rpc = async (method: string, params?: Record<string, unknown>): Promise<Answer> => {
+const rpc = async (method: string, params?: Fields): Promise<Answer> => {
 	ids += 1
 	const response = await fetch(url, {
 		method: "POST",

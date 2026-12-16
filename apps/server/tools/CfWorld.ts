@@ -19,7 +19,8 @@ export interface Bucket {
 /** The keys named in `cf r2 objects list`'s answer, whatever shape it prints them in. */
 export const keysIn = (output: string, prefix: string): ReadonlyArray<string> => [
 	...new Set(
-		output.match(new RegExp(`${prefix.replaceAll("/", "\\/")}[0-9A-Za-z._-]+`, "gu")) ?? [],
+		output.match(new RegExp(`${prefix.replaceAll("/", String.raw`\/`)}[0-9A-Za-z._-]+`, "gu")) ??
+			[],
 	),
 ]
 
