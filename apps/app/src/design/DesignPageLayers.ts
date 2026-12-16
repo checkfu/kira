@@ -1,0 +1,395 @@
+import { foldToggled, openedTo } from "./Folds.ts"
+import { readFile, alsoOf, anchors, nudged, comingOf } from "./DesignPageRead.ts"
+import { ownerOf } from "@kira/board/Instances"
+import { copiedTo, copiesOf, heldIn, after } from "./Copies.ts"
+import { droppedTogether, stays, pageOf } from "./Layers.ts"
+import { contextMenuClosed } from "../ui/uicontext/components/ContextMenu.ts"
+import { layerOfMenuRow } from "./SidePanel.ts"
+import { pageOfMenu } from "./Pages.ts"
+import { RereadCanvas } from "../Kira.ts"
+import { Command } from "effect/ui"
+import { DesignPageMessage } from "./DesignPageMessages.ts"
+import { released, dragging, Drag } from "./Drag.ts"
+import { arranged } from "./Stage.ts"
+import { placeBetween } from "@kira/board/Body"
+import { canTake } from "./Walk.ts"
+import { outOfFlow, carriedInto } from "./Flow.ts"
+import { cropOf, covering } from "./Crop.ts"
+import { kept } from "./Pixels.ts"
+import { constraintOf, shifted } from "./Constraints.ts"
+import { instanced, inserted, detached } from "./Components.ts"
+import { DesignPageSpec } from "./DesignPageSpec.ts"
+import { scopeOf } from "./DesignPageScope.ts"
+import { hintRested } from "./DesignPageParts.ts"
+
+/** What the design page does on each message of the layers group: one handler for each. */
+export const layersUpdates = {
+	ReadFolds: DesignPageSpec.update("ReadFolds", ($, { folded }) => {
+		return $.evolve({ folded: [...folded] })
+	}),
+	ToggledFold: DesignPageSpec.update("ToggledFold", ($, { frame }) => {
+		const { folds, fold } = scopeOf($)
+		return fold(foldToggled(folds, frame))
+	}),
+	ShownPicked: DesignPageSpec.update("ShownPicked", ($, { layer }) => {
+		const { layers, folds, fold } = scopeOf($)
+		return fold(openedTo(folds, layers, layer))
+	}),
+	ToggledFlag: DesignPageSpec.update("ToggledFlag", ($, { layer, slot }) => {
+		const { layers, edit } = scopeOf($)
+		const held = layers.find((each) => each.id === layer)
+		return held === undefined || readFile($.queries)?.archived === true
+			? $.model
+			: edit([{ _tag: "SetLayer", layer, slot, value: held[slot] ? "" : "1" }])
+	}),
+	DraggedOver: DesignPageSpec.update("DraggedOver", ($, { mark }) => {
+		return $.evolve({ drop: mark })
+	}),
+	DroppedLayer: DesignPageSpec.update("DroppedLayer", ($, drop) => {
+		const { minted, layers, edit, addCopies } = scopeOf($)
+		const layer = ownerOf(drop.layer)
+		const own = layers.find((each) => each.id === layer)
+		if (drop.copy === true) {
+			const spot =
+				own === undefined || readFile($.queries)?.archived === true
+					? undefined
+					: copiedTo(layers, own, ownerOf(drop.over), drop.where)
+			if (own === undefined || spot === undefined) {
+				return $.model
+			}
+			const { changes, made: copies } = copiesOf(layers, [{ layer: own, spot }], `copy-${minted}`)
+			return addCopies(changes, copies)
+		}
+		// one of the layers picked takes the others with it; a locked layer stays where it is
+		const picked = [$.model.selected, ...alsoOf($.model)].flatMap((id) =>
+			id === null ? [] : [ownerOf(id)],
+		)
+		const going = new Set(
+			(picked.includes(layer) ? picked : [layer]).filter(
+				(id) => layers.find((each) => each.id === id)?.locked === false,
+			),
+		)
+		const over = ownerOf(drop.over)
+		const moves = droppedTogether(layers, going, over, drop.where)
+		return moves.length === 0 ||
+			over === layer ||
+			own?.locked !== false ||
+			readFile($.queries)?.archived === true
+			? $.model
+			: edit(moves.map((move) => ({ _tag: "MoveLayer" as const, ...move })))
+	}),
+	LetGo: DesignPageSpec.update("LetGo", ($, { layer, over, where }) => {
+		const { layers } = scopeOf($)
+		return stays(layers, ownerOf(layer), over === null ? null : ownerOf(over), where)
+			? $.evolve({ stacking: "saying" })
+			: $.model
+	}),
+	PressedDuplicate: DesignPageSpec.update("PressedDuplicate", ($) => {
+		const { duplicate } = scopeOf($)
+		return duplicate()
+	}),
+	CutLayer: DesignPageSpec.update("CutLayer", ($) => {
+		const { layers, selected, edit } = scopeOf($)
+		if (selected === undefined || readFile($.queries)?.archived === true) {
+			return $.model
+		}
+		const gone = [selected.id, ...alsoOf($.model)].filter(
+			(id) => layers.find((each) => each.id === id)?.locked === false,
+		)
+		return gone.length === 0
+			? $.model
+			: edit(
+					gone.map((id) => ({
+						_tag: "SetLayer" as const,
+						layer: id,
+						slot: "deleted" as const,
+						value: "1",
+					})),
+					// the frame it was cut from is what stays selected: a paste then goes back into
+					// it. With nothing selected the paste would aim at the bare page, which takes
+					// only frames
+				).evolve({ selected: gone.includes(selected.parent ?? "") ? null : selected.parent })
+	}),
+	ClickedDuplicate: DesignPageSpec.update("ClickedDuplicate", ($) => {
+		const { duplicate } = scopeOf($)
+		return duplicate()
+	}),
+	PickedLayer: DesignPageSpec.update("PickedLayer", ($, { layer, shift }) => {
+		const { pick } = scopeOf($)
+		return pick(layer, shift)
+	}),
+	PressedLayer: DesignPageSpec.update("PressedLayer", ($, { layer, shift }) => {
+		const { pick } = scopeOf($)
+		const owner = layer === null ? null : ownerOf(layer)
+		const group = [$.model.selected, ...alsoOf($.model)]
+		return !shift && owner !== null && group.length > 1 && group.includes(owner)
+			? $.evolve({
+					selected: owner,
+					also: {
+						with: owner,
+						layers: group.flatMap((each) => (each === null || each === owner ? [] : [each])),
+					},
+					...hintRested($.model.stacking),
+				})
+			: pick(owner, shift)
+	}),
+	Hovered: DesignPageSpec.update("Hovered", ($, { layer }) => {
+		return $.evolve({ hovered: layer })
+	}),
+	Listed: DesignPageSpec.update("Listed", ($, { layers: under }) => {
+		return $.evolve({ choice: { menu: $.model.choice?.menu ?? contextMenuClosed, under } })
+	}),
+	AskedMenu: DesignPageSpec.update("AskedMenu", ($, { layer }) => {
+		const { menuFor } = scopeOf($)
+		return menuFor(layer === null ? null : ownerOf(layer))
+	}),
+	ChangedChoice: DesignPageSpec.update("ChangedChoice", ($, { menu }) => {
+		const { menuFor } = scopeOf($)
+		const row = menu.open ? layerOfMenuRow(menu.target) : null
+		const opened = row === null ? $.evolve({}) : menuFor(row)
+		// closed, it forgets what was under the pointer: it is the layer menu again
+		const under =
+			menu.open && row === null && pageOfMenu(menu.target) === null
+				? ($.model.choice?.under ?? [])
+				: []
+		return opened.evolve({ choice: { menu, under } })
+	}),
+	TappedLayer: DesignPageSpec.update("TappedLayer", ($, { layer }) => {
+		const { pick } = scopeOf($)
+		const owner = ownerOf(layer)
+		return alsoOf($.model).length > 0 && $.model.selected === owner ? pick(owner, false) : $.model
+	}),
+	ToggledAbsolute: DesignPageSpec.update("ToggledAbsolute", ($) => {
+		const { toggleAbsolute } = scopeOf($)
+		return toggleAbsolute()
+	}),
+	Aligned: DesignPageSpec.update("Aligned", ($, { how }) => {
+		const { alignTo } = scopeOf($)
+		return alignTo(how)
+	}),
+	Nudged: DesignPageSpec.update("Nudged", ($) => {
+		return $.set($.model).run(
+			RereadCanvas.make({ id: $.props.id }).pipe(Command.as(DesignPageMessage.Reread())),
+		)
+	}),
+	TypedFind: DesignPageSpec.update("TypedFind", ($, { text }) => {
+		return $.evolve({ find: text })
+	}),
+	SteppedRow: DesignPageSpec.update("SteppedRow", ($, { layer, shift }) => {
+		const { pick } = scopeOf($)
+		return pick(layer, shift).evolve({ stepped: layer })
+	}),
+	TogglePicker: DesignPageSpec.update("TogglePicker", ($, { prop }) => {
+		const { untold } = scopeOf($)
+		return $.evolve({ picking: prop, tint: null, recolor: null, drag: released }).run(...untold())
+	}),
+	MovedInto: DesignPageSpec.update("MovedInto", ($, { frame }) => {
+		const { layers, selected, edit } = scopeOf($)
+		if (selected === undefined || frame === selected.parent) {
+			return $.model
+		}
+		const { inside } = arranged(layers, selected.page ?? undefined)
+		return edit([
+			{
+				_tag: "MoveLayer",
+				layer: selected.id,
+				home: { parent: frame },
+				place: placeBetween(inside(frame).at(-1)?.place ?? "", null),
+			},
+		])
+	}),
+	Freed: DesignPageSpec.update("Freed", ($, { frame, spot }) => {
+		const { layers, edit } = scopeOf($)
+		const own = layers.find((each) => each.id === spot.layer)
+		if (
+			own === undefined ||
+			own.locked ||
+			readFile($.queries)?.archived === true ||
+			!canTake(layers, frame, own.id)
+		) {
+			return $.model
+		}
+		const last = arranged(layers, own.page ?? undefined)
+			.inside(frame)
+			.at(-1)
+		return edit([
+			...(own.parent === frame
+				? []
+				: [
+						{
+							_tag: "MoveLayer" as const,
+							layer: own.id,
+							home: { parent: frame },
+							place: placeBetween(last?.place ?? "", null),
+						},
+					]),
+			...outOfFlow([own], [spot]),
+			...anchors([...layers, { id: own.id, parent: frame, styles: {} }], [own.id]),
+		])
+	}),
+	MovedLayer: DesignPageSpec.update(
+		"MovedLayer",
+		($, { layer, phase, dx, dy, from, copy, into: entered }) => {
+			const { minted, layers, parentOf, tell, untold, whole, edit, addCopies } = scopeOf($)
+			const zoom = $.model.camera.zoom
+			const crop = cropOf(layers, parentOf(layers.find((each) => each.id === layer)))
+			// a picture carried in its crop is put right under it: it stays in it, and covers it
+			const into = crop === undefined ? entered : null
+			const to = {
+				left: kept(from.x + dx / zoom, whole),
+				top: kept(from.y + dy / zoom, whole),
+			}
+			const { left, top } = crop === undefined ? to : covering(crop, to)
+			// the layers picked with it, placed by offsets in pixels and not locked, go as far
+			const along = nudged(
+				$.model.selected === layer
+					? layers.filter((each) => each.id !== layer && alsoOf($.model).includes(each.id))
+					: [],
+				{ x: kept(dx / zoom, whole), y: kept(dy / zoom, whole) },
+			)
+			const carried = [...new Set(along.map((change) => change.layer))].map((id) => ({
+				layer: id,
+				styles: Object.fromEntries(
+					along.flatMap((change) =>
+						change._tag === "SetStyle" && change.layer === id
+							? [[change.prop, change.value ?? ""]]
+							: [],
+					),
+				),
+			}))
+			const own = layers.find((each) => each.id === layer)
+			const was = own?.styles ?? {}
+			const by = { x: kept(dx / zoom, whole), y: kept(dy / zoom, whole) }
+			// kept to another edge than its frame's left or top, it goes as far by that one
+			const gesture = {
+				layer,
+				styles: {
+					...(constraintOf(was, "x") === "start"
+						? { left: `${left}px` }
+						: shifted(was, "x", by.x, by.x)),
+					...(constraintOf(was, "y") === "start"
+						? { top: `${top}px` }
+						: shifted(was, "y", by.y, by.y)),
+				},
+			}
+			// with alt the layers stay, and copies of them go that far, each just over its own
+			if (copy === true) {
+				const going = [gesture, ...carried]
+				const { changes, made: copies } = copiesOf(
+					layers,
+					going.flatMap(({ layer: id, styles }) => {
+						const own = layers.find((each) => each.id === id)
+						return own === undefined || heldIn(layers, own, going)
+							? []
+							: [{ layer: own, spot: { ...after(layers, own), styles } }]
+					}),
+					`copy-${minted}`,
+				)
+				return phase === "end"
+					? addCopies(changes, copies).run(...untold())
+					: $.evolve({
+							drag: dragging($.model.drag, Drag.Copying({ layers: [...comingOf(changes)] })),
+						}).run(tell(null, $.model.aim))
+			}
+			if (phase !== "end") {
+				return $.evolve({
+					drag: dragging($.model.drag, Drag.Moving({ said: gesture, along: carried })),
+				}).run(tell(gesture, $.model.aim))
+			}
+			// carried alone into another frame, it goes there
+			const { lie } = $.model
+			const size = lie === null ? undefined : { width: lie.width / zoom, height: lie.height / zoom }
+			if (
+				into !== undefined &&
+				into !== null &&
+				own !== undefined &&
+				!own.locked &&
+				alsoOf($.model).length === 0 &&
+				canTake(layers, into.frame, layer)
+			) {
+				return edit([
+					...carriedInto(
+						own,
+						// one kept to the middle is drawn half its size before its left or top
+						{
+							left: left - (constraintOf(was, "x") === "center" ? (size?.width ?? 0) / 2 : 0),
+							top: top - (constraintOf(was, "y") === "center" ? (size?.height ?? 0) / 2 : 0),
+						},
+						into,
+						arranged(layers, own.page ?? undefined).inside(into.frame),
+						size,
+					),
+					...(into.slot === null
+						? anchors([...layers, { id: layer, parent: into.frame, styles: {} }], [layer])
+						: []),
+				])
+					.evolve({ drag: released })
+					.run(...untold())
+			}
+			const placed = Object.entries(gesture.styles).filter(([prop, value]) => was[prop] !== value)
+			const changes = [
+				...placed.map(([prop, value]) => ({
+					_tag: "SetStyle" as const,
+					layer,
+					prop,
+					value,
+				})),
+				...along,
+			]
+			return (changes.length === 0 ? $.evolve({}) : edit(changes))
+				.evolve({ drag: released })
+				.run(...untold())
+		},
+	),
+	ToggledComponent: DesignPageSpec.update("ToggledComponent", ($) => {
+		const { toggleComponent } = scopeOf($)
+		return toggleComponent()
+	}),
+	AddedInstance: DesignPageSpec.update("AddedInstance", ($) => {
+		const { made, minted, layers, selected, edit } = scopeOf($)
+		if (selected === undefined || (!selected.component && selected.master === null)) {
+			return $.model
+		}
+		const fresh = `${selected.id}-i${minted}`
+		return edit(instanced(layers, selected, fresh)).evolve({ selected: fresh, made })
+	}),
+	InsertedInstance: DesignPageSpec.update("InsertedInstance", ($, { component: id }) => {
+		const { made, minted, layers, selected, edit, shownPage } = scopeOf($)
+		const component = layers.find((each) => each.id === id && each.component && !each.deleted)
+		const home = shownPage()
+		if (component === undefined || home === undefined) {
+			return $.model
+		}
+		// in the middle of what the stage shows, each a step from the last so two never hide one
+		// another; unmeasured, a little in from the page's corner
+		const { camera, view } = $.model
+		const step = (made % 8) * 24
+		const spot = {
+			x: (view === null ? camera.x + 48 : camera.x + view.width / 2 / camera.zoom - 100) + step,
+			y: (view === null ? camera.y + 48 : camera.y + view.height / 2 / camera.zoom - 100) + step,
+		}
+		const fresh = `${id}-i${minted}`
+		// a frame picked holds it, laying it out; an instance's parts are not its own to add to
+		const into = selected?.kind === "frame" && selected.master === null ? selected : undefined
+		return edit(inserted(layers, component, fresh, { page: home.id, spot, into })).evolve({
+			selected: fresh,
+			made,
+		})
+	}),
+	WentToComponent: DesignPageSpec.update("WentToComponent", ($) => {
+		const { layers, selected } = scopeOf($)
+		const component = layers.find((each) => each.id === selected?.master && !each.deleted)
+		return component === undefined
+			? $.model
+			: $.evolve({
+					selected: component.id,
+					page: pageOf(layers, component) ?? $.model.page,
+				})
+	}),
+	Detached: DesignPageSpec.update("Detached", ($) => {
+		const { made, minted, layers, selected, edit } = scopeOf($)
+		return selected === undefined || selected.master === null
+			? $.model
+			: edit(detached(layers, selected, `${selected.id}-d${minted}-`)).evolve({ made })
+	}),
+}
