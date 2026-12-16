@@ -20,7 +20,9 @@ import {
 import type { Mail } from "./AutomationMail.ts"
 import { COMPATIBILITY_DATE } from "./CompatibilityDate.ts"
 import { jsonLogs } from "./Logs.ts"
+import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { GateUnanswered } from "./FileGate.ts"
+import { makeFeedRoutes } from "./FeedRoutes.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import { nameIn, UNCLAIMED } from "./MachineRoutes.ts"
 import { KiraServer } from "./Server.ts"
@@ -85,6 +87,34 @@ export default KiraServer.make(
 					Effect.orDie,
 				),
 		)
+		/**
+		 * A session's feed is followed here, on the host's own stream: the workspace says who may and
+		 * which run, and is told only of what the board keeps of it. Without a host there is no feed.
+		 */
+		const settings = yield* Effect.orDie(hostSettings)
+		const host = Option.isSome(settings) ? yield* makeCheckfu(settings.value) : undefined
+		const feeds =
+			host === undefined
+				? undefined
+				: makeFeedRoutes(
+						{
+							opening: (id, caller) => board().feedOpening(id, caller).pipe(asking),
+							saw: (id, item) => board().feedSaw(id, item).pipe(asking),
+							gone: (id) => board().feedGone(id).pipe(asking),
+						},
+						{ follow: host.follow },
+						// for minutes after a deploy the workspace may still be the one from before it
+						({ cause }) =>
+							Effect.logWarning(
+								"feed: the workspace could not be asked, so it answers itself",
+								cause,
+							).pipe(
+								Effect.andThen(
+									Effect.flatMap(HttpServerRequest, (request) => board().fetch(request)),
+								),
+								Effect.orDie,
+							),
+					)
 		return {
 			// errors Kira's collector took from Workers' traces, for the workspace to group
 			errorsSeen: (batch: ReadonlyArray<Seen>) => board().errorsSeen(batch).pipe(Effect.orDie),
@@ -153,6 +183,10 @@ export default KiraServer.make(
 						yield* board().lineOpened().pipe(Effect.orDie)
 					}
 					return line
+				}
+				const fed = feeds?.route(path, request.method) ?? Option.none()
+				if (Option.isSome(fed)) {
+					return yield* fed.value
 				}
 				const filed = files.route(path, request.method)
 				if (Option.isSome(filed)) {

@@ -43,6 +43,7 @@ import { doorMcp } from "./DoorTools.ts"
 import { makeLooks } from "./Looks.ts"
 import { withOlderRevisions } from "./McpRevisions.ts"
 import { makeFileGate } from "./FileGate.ts"
+import type { Decided } from "./FileGate.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import { makeFontRoutes } from "./FontRoutes.ts"
 import { makePageTitleRoutes } from "./PageTitleRoutes.ts"
@@ -78,6 +79,8 @@ import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
 import { withSessionTools } from "./SessionTools.ts"
+import type { CodeFeedItem } from "@kira/board/CodeFeed"
+import { makeCodeFeedGate } from "./CodeFeedGate.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
 import { makeChatAppAdoption } from "./ChatAppAdoption.ts"
@@ -282,6 +285,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					checkfu === undefined
 						? undefined
 						: yield* makeCodeRoutes(
+								board,
+								checkfu,
+								Effect.suspend(() => tell),
+							)
+				// what the server's Worker asks of a session's feed before and as it carries it
+				const codeFeed =
+					checkfu === undefined
+						? undefined
+						: makeCodeFeedGate(
 								board,
 								checkfu,
 								Effect.suspend(() => tell),
@@ -830,6 +842,17 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					fileReading: fileGate.reading,
 					fileWriting: fileGate.writing,
 					fileArrived: fileGate.arrived,
+					/** What the server's Worker asks of a session's feed before it carries it: see CodeFeedGate.ts. */
+					feedOpening: (id: string, caller: string) =>
+						codeFeed === undefined
+							? Effect.succeed<Decided<{ readonly run: string | null }>>({
+									ok: true,
+									value: { run: null },
+								})
+							: codeFeed.opening(id, caller),
+					feedSaw: (id: string, item: CodeFeedItem) =>
+						codeFeed === undefined ? Effect.void : codeFeed.saw(id, item),
+					feedGone: (id: string) => (codeFeed === undefined ? Effect.void : codeFeed.gone(id)),
 					admitMachine: (machine: string, owner: string, name: string) =>
 						Effect.map(Clock.currentTimeMillis, (at) =>
 							gate.admit(machine, owner, name, at)
