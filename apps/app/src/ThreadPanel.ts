@@ -1407,7 +1407,12 @@ const ThreadPanelShown = Html.component({
 		const label = h.props.heading ?? (inDoc ? "Comments" : chat ? "Messages" : "Thread")
 		// a channel reads as a conversation: what was said scrolls above, newest at the bottom, and
 		// the composer stays docked under it; under a record the thread reads down the page
-		const repliesTo = (id: string) => messages.filter((m) => m.parent === id && !m.archived)
+		// (a reply sent to the channel too comes with the channel's page, the others with the thread:
+		// they are put in the order they were said)
+		const repliesTo = (id: string) =>
+			messages
+				.filter((m) => m.parent === id && !m.archived)
+				.toSorted((one, other) => one.createdAt - other.createdAt || one.id.localeCompare(other.id))
 		// a thread in a channel is one row under its first message: who answered, how many, when last
 		const threadRow = (first: Message) => {
 			const replies = first.replies ?? null

@@ -106,6 +106,9 @@ describe("a reply sent also to the channel", () => {
 			const box = Locator.inside(HtmlLocator.label("Write a reply"), Locator.tag("textarea"))
 			const also = HtmlLocator.role("checkbox", { name: "Also send to the channel" })
 			yield* page.expect(Locator.text("Also sent to the channel", { exact: true })).toExist()
+			// the thread reads in the order its replies were said, whichever of them the channel holds too
+			const thread = HtmlLocator.role("region", { name: "Messages in the thread" })
+			yield* page.expect(thread).toHaveText(/Only in the thread[\s\S]*It is in the docs/u)
 			yield* page.type(box, "quiet one")
 			yield* page.keydown(box, "Enter")
 			yield* page.type(box, "loud one")
