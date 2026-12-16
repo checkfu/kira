@@ -371,10 +371,10 @@ export const Board = Html.component({
 		editLine: Schema.NullOr(Schema.Struct({ id: Schema.String, ask: Schema.Int })),
 		/** the picture last asked to be cropped, the same way */
 		crop: Schema.NullOr(Schema.Struct({ id: Schema.String, ask: Schema.Int })),
-		/** the Export image dialog is open */
-		exporting: Schema.Boolean,
-		/** the link field is open, on the one shape picked */
-		linking: Schema.Boolean,
+		/** the dialog open over the board, one at a time: Export image, or the link field on the one shape picked */
+		dialog: Schema.NullOr(Schema.Literals(["export", "link"])).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 		/** what was last looked for on the board, and whether the find field is open */
 		finding: Finding,
 		/** the workspace's library is open beside the board */
@@ -416,8 +416,7 @@ export const Board = Html.component({
 		library: false,
 		zen: false,
 		viewing: false,
-		exporting: false,
-		linking: false,
+		dialog: null,
 		choices: FIRST,
 	}),
 	// Mod+Shift+E exports an image, on an archived board too. Then each tool's digit, and Q to keep
@@ -508,9 +507,9 @@ export const Board = Html.component({
 		const linked = (address: string) => {
 			const [id] = m.canvas.selection
 			return still || id === undefined || m.canvas.selection.length !== 1
-				? $.evolve({ linking: false })
+				? $.evolve({ dialog: null })
 				: stepped(changeCanvas(m.canvas, [patch([{ id, patch: { link: address } }])]), {
-						linking: false,
+						dialog: null,
 					})
 		}
 		// what was just copied, on the system clipboard as well
@@ -552,8 +551,8 @@ export const Board = Html.component({
 			},
 			// the link field: for the one shape picked, unless the board is locked
 			OpenedLink: () =>
-				still || m.canvas.selection.length !== 1 ? m : $.evolve({ linking: true }),
-			ClosedLink: () => $.evolve({ linking: false }),
+				still || m.canvas.selection.length !== 1 ? m : $.evolve({ dialog: "link" }),
+			ClosedLink: () => $.evolve({ dialog: (now) => (now === "link" ? null : now) }),
 			ClickedCopyLink: () =>
 				$.set(m).emit(BoardEvents.AskedLink({ shapes: [...m.canvas.selection] })),
 			SavedLink: ({ address }) => linked(address),
@@ -573,10 +572,10 @@ export const Board = Html.component({
 					finding: steppedTo(m.finding, matchesOf(m.canvas.shapes, m.finding.words).length, by),
 				}),
 			ClosedFind: () => $.evolve({ finding: { ...m.finding, open: false } }),
-			OpenedExport: () => (m.canvas.shapes.length === 0 ? m : $.evolve({ exporting: true })),
-			ClosedExport: () => $.evolve({ exporting: false }),
+			OpenedExport: () => (m.canvas.shapes.length === 0 ? m : $.evolve({ dialog: "export" })),
+			ClosedExport: () => $.evolve({ dialog: (now) => (now === "export" ? null : now) }),
 			Exported: ({ to, svg, w, h, scale }) =>
-				$.evolve({ exporting: false }).run(
+				$.evolve({ dialog: (now) => (now === "export" ? null : now) }).run(
 					to === "clipboard"
 						? CopyPicture.make({ svg, w, h, scale })
 						: SavePicture.make({
@@ -836,7 +835,10 @@ export const Board = Html.component({
 					? $.evolve({ zen: !m.zen })
 					: $.props.locked
 						? m
-						: $.evolve({ viewing: !m.viewing, linking: false }),
+						: $.evolve({
+								viewing: !m.viewing,
+								dialog: (now) => (now === "link" ? null : now),
+							}),
 			ClickedZoom: ({ value }) => $.evolve({ zoomTo: { value, ask: (m.zoomTo?.ask ?? 0) + 1 } }),
 			ClickedHelp: () => $.set(m).run(AskKeys.make({}).pipe(Command.asNoop)),
 			PressedPaletteKey: ({ opens }) =>
@@ -996,8 +998,7 @@ export const Board = Html.component({
 			})
 			.on(
 				"keydown",
-				(payload) =>
-					payload.editable && !m.linking && !m.exporting ? FIND_TYPING(payload) : undefined,
+				(payload) => (payload.editable && m.dialog === null ? FIND_TYPING(payload) : undefined),
 				{
 					preventDefault: true,
 				},
@@ -1114,7 +1115,7 @@ export const Board = Html.component({
 								? BoardMessage.PickedItem({ shapes: event.shapes })
 								: BoardMessage.ToggledLibrary(),
 					}),
-				m.linking &&
+				m.dialog === "link" &&
 					selected.length === 1 &&
 					LinkDialog(h, {
 						key: "link",
@@ -1129,7 +1130,7 @@ export const Board = Html.component({
 									? BoardMessage.RemovedLink()
 									: BoardMessage.ClosedLink(),
 					}),
-				m.exporting &&
+				m.dialog === "export" &&
 					ExportDialog(h, {
 						key: "export",
 						props: {
