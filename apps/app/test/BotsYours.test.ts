@@ -190,6 +190,23 @@ describe("making a bot of your own", () => {
 		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
 	})
 
+	// KIR-226: the four controls the phone's 44px rules reach (TouchTargets.test.ts) are in the dialog, over a
+	// stand-in board with no agent service
+	it("holds, in its dialog, the name field, the switch and the two buttons a finger reaches", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheYours, {})
+			yield* page.click(newBot)
+			for (const control of [
+				HtmlLocator.role("textbox", { name: /Name/u }),
+				HtmlLocator.role("switch", { name: "Let it change things" }),
+				HtmlLocator.role("button", { name: "Cancel" }),
+				HtmlLocator.role("button", { name: "Make bot" }),
+			]) {
+				yield* page.expect(Locator.inside(dialog, control)).toExist()
+			}
+		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
+	})
+
 	it("closes on Discard and keeps nothing that was typed", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})

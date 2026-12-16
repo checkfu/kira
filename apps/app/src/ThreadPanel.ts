@@ -1513,7 +1513,7 @@ const ThreadPanelShown = Html.component({
 				first.parent !== null &&
 					h.button
 						.key(`replied:${first.id}`)
-						.attrs({ type: "button", ...sx(styles.repliedTo) })
+						.attrs({ type: "button", ...sx(touch.target, styles.repliedTo) })
 						.on("click", ThreadMessage.ClickedReply({ id: first.parent }))
 						.children("Replied to a thread"),
 				messageView(

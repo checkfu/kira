@@ -215,7 +215,8 @@ const narrow = "@container composer (max-width: 420px)"
 const mirrorText = {
 	boxSizing: "border-box",
 	width: "100%",
-	paddingBlock: space.xs,
+	// a line is 44px under a finger: its own 24 and the rest as padding
+	paddingBlock: { default: space.xs, "@media (pointer: coarse)": "calc((44px - 1lh) / 2)" },
 	paddingInline: space.sm,
 	borderWidth: 0,
 	fontFamily: "inherit",
@@ -296,7 +297,7 @@ const styles = stylex.create({
 		gridRow: "1",
 		gridColumn: "1",
 		// one line at rest; the text under it (the mirror) grows the cell as lines are written
-		minHeight: `calc(1lh + 2 * ${space.xs})`,
+		minHeight: { default: `calc(1lh + 2 * ${space.xs})`, "@media (pointer: coarse)": 44 },
 		maxHeight: 240,
 		margin: 0,
 		resize: "none",
