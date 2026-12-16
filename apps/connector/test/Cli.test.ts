@@ -19,13 +19,12 @@ const typed = (...words: ReadonlyArray<string>) =>
 				run: (going) => did("run", going),
 				folder: (project, folder) => did("folder", project, folder),
 				setup: did("setup"),
-				update: did("update"),
 			})(words),
 		)
 		return { asked, taken: Exit.isSuccess(exit) }
 	}).pipe(Effect.provide(NodeServices.layer))
 
-describe("what is typed after kira-connector", () => {
+describe("what is typed after bun connector", () => {
 	it.effect("takes the flags before or after the address", () =>
 		Effect.gen(function* () {
 			const going = { dir: DIR, models: { "claude-code": "small", codex: "tiny" } }
@@ -45,7 +44,6 @@ describe("what is typed after kira-connector", () => {
 				taken: true,
 			})
 			assert.deepStrictEqual(yield* typed("setup"), { asked: [["setup"]], taken: true })
-			assert.deepStrictEqual(yield* typed("update"), { asked: [["update"]], taken: true })
 		}),
 	)
 

@@ -96,7 +96,7 @@ export const makeRunning = (
 				if (run.state._tag !== "Asks") {
 					yield* tell(session.id, run.id, { _tag: "Asks" })
 					yield* log(
-						`"${oneLine(session.title)}" waits: its project has a run script. To read it and allow it, run on this machine: kira-connector setup`,
+						`"${oneLine(session.title)}" waits: its project has a run script. To read it and allow it, run on this machine: bun connector setup`,
 					)
 				}
 				return

@@ -270,7 +270,7 @@ describe("A session on a machine, on the session page", () => {
 			yield* page.expect(part("Files to copy into the worktree")).toHaveText(".env")
 			yield* page.expect(Locator.text("Waiting for your yes on Studio.")).toExist()
 			// allowed there, where Kira can't say yes for them: nothing on this page does
-			yield* page.expect(Locator.text("~/.kira/bin/kira-connector setup")).toExist()
+			yield* page.expect(Locator.text("bun connector setup")).toExist()
 			yield* page.expect(press("Run on Studio")).toBeAbsent()
 			yield* page.click(press("Start without it"))
 		}).pipe(Effect.scoped, Effect.provide([layer, setup.layer]), Effect.runPromise)
@@ -1612,7 +1612,7 @@ describe("A project's run script, on the page of a session on a machine", () => 
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(Locator.text("Waiting for your yes on Studio")).toExist()
 			yield* page.expect(Locator.text("bun dev")).toExist()
-			yield* page.expect(Locator.text("~/.kira/bin/kira-connector setup")).toExist()
+			yield* page.expect(Locator.text("bun connector setup")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: /allow|yes/iu })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(asks.layer), Effect.runPromise)
 	})

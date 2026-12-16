@@ -20,6 +20,7 @@
 	},
 	"type": "module",
 	"scripts": {
+		"connector": "bun apps/connector/src/main.ts",
 		"dev": "env -u npm_execpath node node_modules/alchemy/bin/cli.js dev",
 		"deploy": "env -u npm_execpath node node_modules/alchemy/bin/cli.js deploy",
 		"destroy": "env -u npm_execpath node node_modules/alchemy/bin/cli.js destroy",

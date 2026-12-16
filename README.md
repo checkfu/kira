@@ -89,15 +89,13 @@ Its automation runs play their steps: a request step is really sent (set `KIRA_D
 
 Run Claude Code or Codex on your own machine or container using your local logins (no API keys in Kira). Copy the setup commands from **Code → Machines**, or run them yourself:
 
-The installer takes the newest released connector, or, until there is a release, builds it from this repository with Bun. It also installs herdr-core from releases.herdr.dev, which runs the terminals. Read it before you run it.
+From a clone of this repository: `bun install`, and herdr-core, which runs the terminals (`curl -fsSL https://releases.herdr.dev/core/install.sh | sh`). Update with `git pull`.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/checkfu/kira/main/apps/connector/install.sh | sh
-~/.kira/bin/kira-connector connect <door URL>
-~/.kira/bin/kira-connector run                         # reconnect
-~/.kira/bin/kira-connector folder "<project>" <folder> # map project
-~/.kira/bin/kira-connector setup                       # read a project's setup script and allow it here
-~/.kira/bin/kira-connector update                      # install the newest version
+bun connector connect <door URL>
+bun connector run                         # reconnect
+bun connector folder "<project>" <folder> # map project
+bun connector setup                       # read a project's setup script and allow it here
 ```
 
 Options: `--dir`, `--name`, `--claude-model`, `--codex-model`; add `--help` to any of these to read them. In git repos, each session gets its own worktree (`kira/<session id>`) and never pushes. Diffs skip secret files (`.env*`, keys); terminal output stays in R2 until archived.
