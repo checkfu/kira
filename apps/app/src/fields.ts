@@ -195,6 +195,10 @@ export const toItem =
 				createdMonth: monthOf(issue.createdAt),
 				sla: sla?.label ?? null,
 			},
+			// said by a sub-issue that stands apart from its parent: whose it is
+			...(issue.parentNumber === null
+				? {}
+				: { under: `↳ parent ${issueKey(prefix, { number: issue.parentNumber })}` }),
 			cells: {
 				// a row shows two dates side by side: each says on hover which one it is
 				...(issue.due === null

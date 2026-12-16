@@ -119,6 +119,8 @@ export const IssueListed = Schema.Struct({
 	/** How many sub-issues it has that aren't archived, and how many of those are done. */
 	subIssues: Schema.Int,
 	subIssuesDone: Schema.Int,
+	/** The number of its parent, for a row that stands apart from it; none from a board before this. */
+	parentNumber: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type IssueListed = typeof IssueListed.Type
 
@@ -238,7 +240,9 @@ export const ImportedIssue = Schema.Struct({
 export type ImportedIssue = typeof ImportedIssue.Type
 
 const ListedRow = Schema.Struct({
-	...IssueListed.mapFields(({ subIssues: _all, subIssuesDone: _done, ...fields }) => fields).fields,
+	...IssueListed.mapFields(
+		({ subIssues: _all, subIssuesDone: _done, parentNumber: _parent, ...fields }) => fields,
+	).fields,
 	labels: Schema.fromJsonString(Schema.Array(Id)),
 	archived: Flag,
 })
@@ -1312,6 +1316,15 @@ export const makeIssues = (sql: Sql, records: Records) => {
 					JSON.stringify(held.map((row) => row.id)),
 				).map((row) => [row.parent, row]),
 			)
+			// and its parents' numbers, one look-up for the page: a row apart from its parent says whose it is
+			const parents = new Map(
+				rows(
+					sql,
+					Schema.Struct({ id: Schema.String, number: Schema.Int }),
+					"SELECT id, number FROM issues WHERE id IN (SELECT value FROM json_each(?))",
+					JSON.stringify(held.flatMap((row) => (row.parent === null ? [] : [row.parent]))),
+				).map((row) => [row.id, row.number]),
+			)
 			return {
 				entries: held.map(
 					({ statusRank: _s, priorityRank: _p, cursorKeys: _c, archived, ...row }) => ({
@@ -1319,6 +1332,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 						archived: archived === 1,
 						subIssues: progress.get(row.id)?.total ?? 0,
 						subIssuesDone: progress.get(row.id)?.done ?? 0,
+						parentNumber: row.parent === null ? null : (parents.get(row.parent) ?? null),
 					}),
 				),
 				cursor: found.length > page.take && last !== undefined ? last.cursorKeys : null,

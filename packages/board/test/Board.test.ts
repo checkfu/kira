@@ -1312,6 +1312,17 @@ describe("messages", () => {
 })
 
 describe("sub-issues", () => {
+	it("a listed sub-issue names its parent's number, and one that has no parent names none", () => {
+		const { issues } = board()
+		issues.file({ id: "top", title: "Top" }, ada(), "k1")
+		issues.file({ id: "sub", title: "Sub", parent: "top" }, ada(), "k2")
+		const listed = issues.list({}, { take: 10 }).entries
+		assert.deepStrictEqual(listed.map((issue) => [issue.id, issue.parentNumber]).sort(), [
+			["sub", 1],
+			["top", null],
+		])
+	})
+
 	it("a sub-issue shows its top's project, which only the top can change", () => {
 		const { issues, projects } = board()
 		projects.create({ id: "p", title: "Launch" }, ada(), "k0")

@@ -24,7 +24,7 @@ import {
 	TITLE,
 } from "./domain/RecordQuery.ts"
 import type { Group } from "./domain/RecordQuery.ts"
-import { nestRecords } from "./domain/RecordTree.ts"
+import { nestRecords, parentOf } from "./domain/RecordTree.ts"
 import { Completion, completedByRecency, withinCompleted } from "./domain/Completion.ts"
 import { EmptyArtName } from "./EmptyArt.core.ts"
 
@@ -374,8 +374,16 @@ export const layoutOf = (
 		}
 		const open = new Set(nestRecords(items, parent.key, folded).map((row) => row.item.id))
 		for (const row of nestRecords(items, parent.key)) {
-			const item =
+			const nested =
 				row.depth === (row.item.depth ?? 0) ? row.item : { ...row.item, depth: row.depth }
+			// a row apart from its parent says whose it is, unless it says something else
+			const item =
+				row.depth === 0 &&
+				nested.under !== undefined &&
+				nested.note === undefined &&
+				parentOf(nested, parent.key) !== null
+					? { ...nested, note: nested.under }
+					: nested
 			order.push(item)
 			if (shown && open.has(item.id)) {
 				entries.push({
