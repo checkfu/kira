@@ -558,6 +558,12 @@ export const ISSUE_KEYS = [
 	{ key: "m", field: "project" },
 ] as const
 
+/**
+ * The keys a list's rows and an issue's page take: the issue keys, and L for the labels. A board
+ * takes the issue keys alone, since its L goes to the column beside.
+ */
+export const LIST_FIELD_KEYS = [...ISSUE_KEYS, { key: "l", field: "labels" }] as const
+
 /** The key for an issue's field, as the palette shows it. */
-export const issueKeyFor = (field: (typeof ISSUE_KEYS)[number]["field"]) =>
-	ISSUE_KEYS.find((entry) => entry.field === field)?.key
+export const issueKeyFor = (field: (typeof LIST_FIELD_KEYS)[number]["field"]) =>
+	LIST_FIELD_KEYS.find((entry) => entry.field === field)?.key

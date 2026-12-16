@@ -3,7 +3,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { DESCRIPTION_MARKS } from "./DescriptionOn.ts"
 import { DESIGN_PARTS } from "./design/Keys.ts"
-import { ISSUE_KEYS } from "./fields.ts"
+import { ISSUE_KEYS, LIST_FIELD_KEYS } from "./fields.ts"
 import { FIELD_NAMES, ISSUE_LIST_KEYS, ISSUE_PAGE_KEYS } from "./issue/Keys.ts"
 import { IN_SEARCH } from "./Search.ts"
 import { SETTINGS_KEYS } from "./Settings.ts"
@@ -153,7 +153,7 @@ export const keysFor = (page: string): Parts => (hasSheet(page) ? SHEETS[page]()
 /** What works in an issue list. */
 export const IN_A_LIST: ReadonlyArray<KeymapEntry> = [
 	...collectionKeymap(
-		ISSUE_KEYS.map((shortcut) => ({ ...shortcut, label: FIELD_NAMES[shortcut.field] })),
+		LIST_FIELD_KEYS.map((shortcut) => ({ ...shortcut, label: FIELD_NAMES[shortcut.field] })),
 		{ one: "issue", other: "issues" },
 	),
 	// the list's own keys, read from the table the list binds them from
