@@ -30,7 +30,16 @@ import {
 } from "./Kira.ts"
 import { ReadMarkdown } from "./ReadMarkdown.ts"
 import { record } from "./RecordPage.ts"
-import { leavePrompt, SAVED, saveAfterPause, savedFades } from "./SaveAfterPause.ts"
+import {
+	leavePrompt,
+	SAVE_AT_MOST,
+	NOT_SAVED,
+	SAVED,
+	SAVING,
+	saveAfterPause,
+	saveAtMost,
+	savedFades,
+} from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -306,6 +315,10 @@ export const DescriptionOn = Html.component({
 				waiting &&
 				save.typed !== $.props.text &&
 				saveAfterPause("description-save", save.typed, () => DescriptionMessage.SaveDue()),
+			// and typing that never pauses is written as it goes: one wait for the whole run
+			save._tag === "Dirty" &&
+				waiting &&
+				saveAtMost("description-save-at-most", SAVE_AT_MOST, () => DescriptionMessage.SaveDue()),
 			// and at once when the reader looks away or closes the page
 			save._tag === "Dirty" && waiting && whenHidden(DescriptionMessage.SaveDue()),
 			// a move to another page waits until the words are kept
@@ -661,10 +674,18 @@ export const DescriptionOn = Html.component({
 											pictures,
 										}),
 									),
-					// a save that landed is said, dim, under the text's end, for a moment
+					// what the save is doing is said, dim, under the text's end (a landed one for a moment)
 					h.p
 						.attrs({ role: "status", ...sx(styles.saved) })
-						.children(save._tag === "Saved" ? SAVED : ""),
+						.children(
+							save._tag === "Saved"
+								? SAVED
+								: save._tag === "Saving"
+									? SAVING
+									: save._tag === "Dirty"
+										? NOT_SAVED
+										: "",
+						),
 				),
 			FilesOn(h, {
 				key: `files:${h.props.home.id}`,
