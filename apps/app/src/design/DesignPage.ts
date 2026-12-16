@@ -292,6 +292,7 @@ import { ThreadPanel } from "../ThreadPanel.ts"
 import { fontChanges, fontKindOf, fontsOf, fontStack } from "./Fonts.ts"
 import { Inspector, shared } from "./Inspector.ts"
 import { PanelTop } from "./PanelTop.ts"
+import { Rulers } from "./Rulers.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { CLOSE_REACH, drawingOf, framedDrawingOf, penShown } from "./Pen.ts"
@@ -449,6 +450,7 @@ const PIXEL_GRID = "pixel-grid"
 const PIXEL_SNAP = "pixel-snap"
 const NUDGE = "nudge-settings"
 const LAYOUT_GUIDES = "layout-guides"
+const RULERS = "rulers"
 const POINTERS = "pointers"
 const PINS = "pins"
 
@@ -480,6 +482,9 @@ const exportOf = (value: string) => {
 	}
 	if (value === LAYOUT_GUIDES) {
 		return DesignPageMessage.ToggledGuides()
+	}
+	if (value === RULERS) {
+		return DesignPageMessage.ToggledRulers()
 	}
 	if (value === POINTERS) {
 		return DesignPageMessage.ToggledPointers()
@@ -680,6 +685,8 @@ const DesignPageMade = Html.component({
 		guidedBox: Schema.optional(Schema.NullOr(Box)),
 		/** the layout guides are hidden: not drawn, and not met by what is carried */
 		guidesHidden: Schema.optional(Schema.Boolean),
+		/** whether the rulers are drawn along the stage's top and left edges */
+		rulers: Schema.optional(Schema.Boolean),
 		/**
 		 * What is being sized by a handle, or was last: how each layer was when it began, and what
 		 * each is drawn with without being kept, for as long as it still holds what it held then.
@@ -2826,6 +2833,7 @@ const DesignPageMade = Html.component({
 			MeasuredLone: ({ box }) => $.evolve({ loneBox: box }),
 			MeasuredGuided: ({ box }) => $.evolve({ guidedBox: box }),
 			ToggledGuides: () => $.evolve({ guidesHidden: $.model.guidesHidden !== true }),
+			ToggledRulers: () => $.evolve({ rulers: $.model.rulers !== true }),
 			ToggledPointers: () => $.evolve({ pointersHidden: $.model.pointersHidden !== true }),
 			ToggledPins: () => $.evolve({ pinsHidden: $.model.pinsHidden !== true }),
 			GuidesSet: ({ text }) =>
@@ -3611,6 +3619,8 @@ const DesignPageMade = Html.component({
 						return $.evolve({ pinsHidden: $.model.pinsHidden !== true })
 					case "toggleGuides":
 						return $.evolve({ guidesHidden: $.model.guidesHidden !== true })
+					case "toggleRulers":
+						return $.evolve({ rulers: $.model.rulers !== true })
 					case "togglePointers":
 						return $.evolve({ pointersHidden: $.model.pointersHidden !== true })
 					case "zoomIn":
@@ -5224,6 +5234,12 @@ const DesignPageMade = Html.component({
 										checked: model.guidesHidden !== true,
 									},
 									{
+										value: RULERS,
+										label: "Rulers",
+										disabled: false,
+										checked: model.rulers === true,
+									},
+									{
 										value: CALM_BOTS,
 										label: "Show bots at work without motion",
 										disabled: false,
@@ -5580,6 +5596,8 @@ const DesignPageMade = Html.component({
 													zoom: model.camera.zoom,
 												}),
 												model.pixelsOff?.includes("grid") !== true && PixelGrid(h, model.camera),
+												model.rulers === true &&
+													Rulers(h, { camera: model.camera, view: model.view }),
 												// the space between a flex frame's layers and inside its edges, to drag
 												SpacingHandles(h, {
 													zones:
@@ -5841,6 +5859,11 @@ const DesignPageMade = Html.component({
 													value: LAYOUT_GUIDES,
 													label: "Layout guides",
 													checked: model.guidesHidden !== true,
+												},
+												{
+													value: RULERS,
+													label: "Rulers",
+													checked: model.rulers === true,
 												},
 												{
 													value: POINTERS,

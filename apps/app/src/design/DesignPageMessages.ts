@@ -72,6 +72,7 @@ export const pageMessages = {
 	ToggledPixels: { choice: PixelChoice },
 	/** the layout guides are hidden, or shown again */
 	ToggledGuides: {},
+	ToggledRulers: {},
 	ToggledPointers: {},
 	ToggledPins: {},
 	/** the selected frame's layout guides are these, as the text a layer keeps them in; "" for none */

@@ -495,6 +495,24 @@ describe("going through the layers by the keyboard", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("shows the rulers on Shift+R, and takes them away on the same", async () => {
+		assert.strictEqual(actionOf(press("R", "KeyR", { shift: true })), "toggleRulers")
+		const { layer } = twoFrames()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Framed, {})
+			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
+			const rulers = Locator.attr("data-rulers", "")
+			yield* page.expect(rulers).toBeAbsent()
+			const toggle = { ...press("R", "KeyR", { shift: true }) }
+			yield* page.mounted(Track, { _tag: "PressedStageKey", ...toggle })
+			yield* page.expect(rulers).toExist()
+			// labelled where the canvas is: 0 at the camera's own origin, in both rulers
+			yield* page.expect(Locator.text("100", { exact: true })).toExist()
+			yield* page.mounted(Track, { _tag: "PressedStageKey", ...toggle })
+			yield* page.expect(rulers).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("looks elsewhere only for what is not in view", () => {
 		const view = { width: 1000, height: 800 }
 		const camera = { x: 10, y: 20, zoom: 2 }
