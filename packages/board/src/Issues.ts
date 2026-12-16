@@ -154,6 +154,8 @@ export const IssueFilter = Schema.Struct({
 	outside: Schema.optional(Schema.Boolean),
 	/** Only issues carrying any of these labels, by id. */
 	labels: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(LABELS_ON_AN_ISSUE))),
+	/** Only the issues of projects this person is a member of (a project's lead is not by that one). */
+	projectMember: Schema.optional(Email),
 	/** Only the issues this person filed, as themselves or by an agent for them. */
 	createdBy: Schema.optional(Email),
 	/** Only the issues this person follows: the ones they filed, wrote in, or chose to. */
@@ -518,6 +520,13 @@ const whereOf = (filter: IssueFilter, prefix: string) => {
 			"EXISTS (SELECT 1 FROM json_each(issues.labels) WHERE value IN (SELECT value FROM json_each(?)))",
 		)
 		binds.push(JSON.stringify(filter.labels))
+	}
+	if (filter.projectMember !== undefined) {
+		// the stored list is emails with a space between each: a whole one, not a part of another
+		where.push(
+			"issues.project IN (SELECT id FROM projects WHERE instr(' ' || COALESCE(members, '') || ' ', ' ' || ? || ' ') > 0)",
+		)
+		binds.push(filter.projectMember)
 	}
 	if (filter.createdBy !== undefined) {
 		where.push(`EXISTS (SELECT 1 FROM changes AS c

@@ -541,6 +541,7 @@ export const ProjectPage = Html.component({
 					value,
 					shown()?.vaults ?? null,
 					shown()?.review_bots ?? null,
+					shown()?.members ?? null,
 				)
 				return change === undefined ? $.evolve({ picker: null }) : save(change)
 			},
@@ -867,6 +868,7 @@ const pickersOf = (
 	status: project.status,
 	priority: project.priority,
 	lead: project.lead,
+	members: project.members ?? null,
 	start: project.start,
 	target: project.target,
 	people,

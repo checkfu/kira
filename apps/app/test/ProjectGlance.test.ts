@@ -85,3 +85,26 @@ describe("a project's properties under its name", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })
+
+describe("a project's members", () => {
+	// KIR-666: the people in a project beside its lead: picked from the people, picked again to leave
+	const ADA = "ada@example.com"
+	it("are picked in the side column, and picked again to leave", async () => {
+		const { board, layer } = world((made) => {
+			made.people.invite(ADA, person(BEA, 1))
+			made.people.join(ADA, "Ada", person(ADA, 2))
+			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "p")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(row("Members: No members"))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Ada" }))
+			yield* page.expect(row("Members: Ada")).toExist()
+			assert.strictEqual(board.projects.get("p1")?.members, ADA)
+			yield* page.click(row("Members: Ada"))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Ada" }))
+			yield* page.expect(row("Members: No members")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		assert.isNull(board.projects.get("p1")?.members)
+	})
+})

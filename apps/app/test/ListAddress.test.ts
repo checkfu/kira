@@ -82,4 +82,9 @@ describe("a list's filter in its address", () => {
 		assert.isFalse(narrows(chosenOf({ status: "flying" })))
 		assert.isTrue(narrows(chosen))
 	})
+
+	// KIR-666: the people in the issue's project
+	it("keeps a project's member", () => {
+		assert.deepStrictEqual(chosenOf({ member: "ben@example.com" }).member, ["ben@example.com"])
+	})
 })

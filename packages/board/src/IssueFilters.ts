@@ -14,6 +14,7 @@ export const FILTER_FIELD_KEYS = [
 	"creator",
 	"delegate",
 	"project",
+	"member",
 	"milestone",
 	"labels",
 	"due",
@@ -36,6 +37,7 @@ export const FILTER_LABELS = {
 	creator: "Creator",
 	delegate: "Handed to a bot",
 	project: "Project",
+	member: "Project member",
 	milestone: "Milestone",
 	labels: "Labels",
 	due: "Due date",
@@ -58,6 +60,7 @@ export const FILTER_TAKES = {
 	creator: "one",
 	delegate: "one",
 	project: "one",
+	member: "one",
 	milestone: "one",
 	labels: "many",
 	due: "preset",
@@ -69,8 +72,9 @@ export const FILTER_TAKES = {
 	archived: "preset",
 } as const satisfies Readonly<Record<FilterField, "many" | "one" | "preset" | "typed">>
 
-/** The fields that may be turned round, "is not": every one but the two whose choice is a sentence. */
-export const canBeNot = (field: FilterField): boolean => field !== "archived" && field !== "outside"
+/** The fields that may be turned round, "is not": every one but the two whose choice is a sentence, and the project's member. */
+export const canBeNot = (field: FilterField): boolean =>
+	field !== "archived" && field !== "outside" && field !== "member"
 
 /** The ready-made choices of the date fields, by the words the address and saved views keep. */
 export const DUE_PRESETS = ["overdue", "week", "none"] as const

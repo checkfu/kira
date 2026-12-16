@@ -134,12 +134,35 @@ export const SessionHours = Schema.Int.check(
 	Schema.isBetween({ minimum: 1, maximum: SESSION_HOURS_MOST }),
 )
 
+const MEMBER_MOST = 50
+
+/**
+ * The people in a project beside its lead: their emails, a space between each, none twice. A field
+ * holds one value, so a list is one string.
+ */
+export const Members = Schema.String.check(
+	Schema.makeFilter((members: string) => {
+		const each = members.split(" ")
+		return (
+			(each.length <= MEMBER_MOST &&
+				new Set(each).size === each.length &&
+				each.every(Schema.is(Email))) ||
+			"A project's members are people's emails, each once."
+		)
+	}),
+)
+
+/** A project's members as a list. */
+export const membersOf = (members: string | null | undefined): ReadonlyArray<string> =>
+	members === null || members === undefined ? [] : members.split(" ")
+
 export const ProjectFields = {
 	title: Title,
 	description: Description,
 	status: ProjectStatus,
 	priority: Priority,
 	lead: Schema.NullOr(Email),
+	members: Schema.NullOr(Members),
 	start: Schema.NullOr(Day),
 	target: Schema.NullOr(Day),
 	repo: Schema.NullOr(Repo),
@@ -181,6 +204,7 @@ export const ProjectField = Schema.Literals([
 	"status",
 	"priority",
 	"lead",
+	"members",
 	"start",
 	"target",
 	"repo",
@@ -221,6 +245,8 @@ export const Project = Schema.Struct({
 	 * from a server from before it was a setting
 	 */
 	cloud: Schema.optional(Schema.NullOr(Schema.String)),
+	/** absent from a server from before projects had members: none */
+	members: Schema.optional(Schema.NullOr(Members)),
 	/** absent from a server from before they were settings: it asks, and listens to no bot */
 	review_tells: Schema.optional(Schema.NullOr(ReviewTells)),
 	review_bots: Schema.optional(Schema.NullOr(ReviewBots)),
@@ -320,6 +346,15 @@ export const projectType = (sql: Sql): RecordType => ({
 		) {
 			throw refusal("NotFound", "Nobody here has that email.")
 		}
+		if (
+			field === "members" &&
+			typeof value === "string" &&
+			!membersOf(value).every((email) =>
+				any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'active'", email),
+			)
+		) {
+			throw refusal("NotFound", "Nobody here has one of those emails.")
+		}
 	},
 	// which secrets its sessions get is its lead's to say, or, with no lead, whoever made it
 	mayChange: (record, actor, field) => {
@@ -360,16 +395,41 @@ export const projectType = (sql: Sql): RecordType => ({
 
 export const makeProjects = (sql: Sql, records: Records) => {
 	const type = projectType(sql)
+	/**
+	 * Who of a project's members is still here: a person who left drops off when it is read, the
+	 * stored list is not rewritten.
+	 */
+	const present = (members: string | null | undefined): string | null => {
+		if (members === null || members === undefined) {
+			return null
+		}
+		const here = membersOf(members).filter((email) =>
+			any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'active'", email),
+		)
+		return here.length === 0 ? null : here.join(" ")
+	}
+	const rawMembers = (id: string): string | null =>
+		rows(
+			sql,
+			Schema.Struct({ members: Schema.NullOr(Schema.String) }),
+			"SELECT members FROM projects WHERE id = ?",
+			id,
+		)[0]?.members ?? null
 	const read = (id: string): Project | undefined => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, cloud, review_tells, review_bots, setup_script, copy_files, run_script, run_alone, merge_method, base_branch, archive_script, delete_branch, review_looks, spend_limit, effort, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, members, start, target, repo, environment, vaults, session_hours, prompts, cloud, review_tells, review_bots, setup_script, copy_files, run_script, run_alone, merge_method, base_branch, archive_script, delete_branch, review_looks, spend_limit, effort, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined
 			? undefined
-			: { ...row, delete_branch: row.delete_branch === 1, archived: row.archived === 1 }
+			: {
+					...row,
+					members: present(row.members),
+					delete_branch: row.delete_branch === 1,
+					archived: row.archived === 1,
+				}
 	}
 	/**
 	 * Bots name projects, so no two live projects share a name: a second
@@ -507,7 +567,9 @@ export const makeProjects = (sql: Sql, records: Records) => {
 							`${key}${TAKEN_ALONG}target`,
 						)
 					}
-					records.edit("project", id, field, was, to, actor, key)
+					// what the page saw is who is here; the stored list may still name one who left
+					const stored = field === "members" && was === before.members ? rawMembers(id) : was
+					records.edit("project", id, field, stored, to, actor, key)
 					return id
 				}),
 			),
@@ -557,7 +619,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 			const listed = rows(
 				sql,
 				ListedRow,
-				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, start, target, repo, environment, vaults, session_hours, review_tells, review_bots, merge_method, projects.spend_limit, projects.effort,
+				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, members, start, target, repo, environment, vaults, session_hours, review_tells, review_bots, merge_method, projects.spend_limit, projects.effort,
 					projects.archived, projects.created_at AS createdAt, projects.updated_at AS updatedAt,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status NOT IN ('canceled', 'duplicate')) AS issues,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status = 'done') AS done
@@ -569,7 +631,12 @@ export const makeProjects = (sql: Sql, records: Records) => {
 			const held = listed.slice(0, page.take)
 			const last = held.at(-1)
 			return {
-				entries: held.map((row) => ({ ...row, archived: row.archived === 1, health: null })),
+				entries: held.map((row) => ({
+					...row,
+					members: present(row.members),
+					archived: row.archived === 1,
+					health: null,
+				})),
 				cursor:
 					listed.length > page.take && last !== undefined ? `${last.createdAt}:${last.id}` : null,
 			}

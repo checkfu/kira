@@ -21,6 +21,7 @@ export interface ProjectChange {
 	readonly status?: ProjectStatus
 	readonly priority?: Priority
 	readonly lead?: string | null
+	readonly members?: string | null
 	readonly start?: Day | null
 	readonly target?: Day | null
 	readonly repo?: string | null

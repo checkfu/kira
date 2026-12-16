@@ -22,6 +22,7 @@ export const ListSearch = {
 	outside: Schema.optional(Schema.String),
 	labels: Schema.optional(Schema.String),
 	creator: Schema.optional(Schema.String),
+	member: Schema.optional(Schema.String),
 	due: Schema.optional(Schema.String),
 	created: Schema.optional(Schema.String),
 	updated: Schema.optional(Schema.String),

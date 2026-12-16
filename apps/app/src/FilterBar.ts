@@ -49,6 +49,8 @@ export const Chosen = Schema.Struct({
 	labels: Schema.Array(Schema.String),
 	/** who filed it, by email */
 	creator: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** a member of the issue's project, by email */
+	member: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** "overdue", "week" or "none" */
 	due: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** "today", "week" or "month": when it was filed, and when it last changed */
@@ -72,6 +74,7 @@ export const nothingChosen: Chosen = {
 	outside: [],
 	labels: [],
 	creator: [],
+	member: [],
 	due: [],
 	created: [],
 	updated: [],
@@ -278,6 +281,9 @@ export const filterOf = (chosen: Chosen, now: Date = new Date()) => {
 		...(chosen.creator.length > 0 && !not("creator") && one(chosen.creator) !== null
 			? { createdBy: one(chosen.creator) ?? "" }
 			: {}),
+		...(chosen.member.length > 0 && one(chosen.member) !== null
+			? { projectMember: one(chosen.member) ?? "" }
+			: {}),
 		...(Object.keys(without).length > 0 ? { without } : {}),
 		...(due === undefined
 			? {}
@@ -321,6 +327,7 @@ const FIELD_MARKS: Readonly<Record<FilterField, IconName>> = {
 	outside: "plug",
 	labels: "tag",
 	creator: "person",
+	member: "cube",
 	due: "calendar",
 	created: "clock",
 	updated: "clock",
@@ -411,6 +418,8 @@ const fieldsOf = (options: FilterData): ReadonlyArray<Property> => [
 	outsideField,
 	// who filed it: the people, as the assignee's are
 	{ ...assigneeField(options.people), key: "creator", label: LABELS.creator },
+	// the people in the issue's project, as the assignee's are
+	{ ...assigneeField(options.people), key: "member", label: LABELS.member, empty: "Anyone" },
 	presetField("due", DUE_WORDS),
 	presetField("created", WHEN_WORDS),
 	presetField("updated", WHEN_WORDS),
