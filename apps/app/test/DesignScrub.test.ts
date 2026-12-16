@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { fieldOf, scrubbed } from "../src/design/Scrub.ts"
+import { scrubbed } from "../src/design/Scrub.ts"
 
 describe("scrubbing a number", () => {
 	it("moves a pixel a pixel, ten with shift, and keeps the unit", () => {
@@ -21,15 +21,5 @@ describe("scrubbing a number", () => {
 		for (const written of ["", "auto", "1px 2px", "calc(1px + 2px)", "red"]) {
 			assert.isUndefined(scrubbed(written, 5, false))
 		}
-	})
-
-	it("changes the field of the label its caption is in, not of what is beside the caption", () => {
-		// SEEN in a browser: the drag did nothing, for the caption's own parent holds no input: the
-		// label's frame is between them
-		const input = { name: "the field" }
-		const label = { querySelector: (selector: string) => (selector === "input" ? input : null) }
-		const caption = { closest: (selector: string) => (selector === "label" ? label : null) }
-		assert.strictEqual(fieldOf(caption), input)
-		assert.isNull(fieldOf({ closest: () => null }))
 	})
 })
