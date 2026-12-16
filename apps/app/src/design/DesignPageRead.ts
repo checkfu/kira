@@ -583,7 +583,12 @@ export const designTrail = (file: {
 		| { readonly type: "issue"; readonly number: number; readonly title: string }
 		| null
 	readonly prefix: string
+	/** a phone's header has room for the file's name alone: the drawer has the way back */
+	readonly phone?: boolean
 }): ReadonlyArray<{ readonly label: string; readonly href?: string }> => {
+	if (file.phone === true) {
+		return [{ label: file.title }]
+	}
 	const above = [
 		...(file.project === undefined
 			? []
