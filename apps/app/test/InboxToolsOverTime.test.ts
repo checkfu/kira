@@ -42,23 +42,25 @@ describe("an inbox row's tools, shown in place of its time", () => {
 		assert.notMatch(source, /when\.ancestor\("[^"]+"\)/u)
 	})
 
-	// SEEN in the side column: the tools lay over the end of the title and of the line under it, on
-	// the row under the pointer and on the one that takes focus after a Done
-	it("stand beside a side row's words, not over them", () => {
-		// the row makes a column for them, and they come into it, for a pointer and for focus alike
-		assert.match(style("rowSideTools"), /":hover": \{[^}]*"28px minmax\(0, 1fr\) auto",?\s*\}/u)
-		assert.match(style("rowSideTools"), /":focus-within": "28px minmax\(0, 1fr\) auto"/u)
-		for (const [name, shown] of [
-			["sideOver", "relative"],
-			["toolsSide", "static"],
-		] as const) {
-			const position = /position: \{([\s\S]*?)^\t\t\},/mu.exec(style(name))?.[1] ?? ""
-			assert.match(
-				position,
-				new RegExp(`ancestor\\(":hover", inboxRow\\)\\]: \\{[^}]*"${shown}",?\\s*\\}`, "u"),
-			)
-			assert.match(position, new RegExp(`":focus-within", inboxRow\\)\\]: "${shown}"`, "u"))
-		}
+	// SEEN live at the default sidebar width: with a column for the tools on hover, a title showed about
+	// twelve characters and fewer while hovered. The title now takes two lines always, and the tools
+	// float at the foot of the row, over its time, and take no room from it.
+	it("float over the time at the foot of a side row, and take no column from its words", () => {
+		const columns = style("rowSideTools")
+		assert.notMatch(columns, /":hover"/u)
+		assert.notMatch(columns, /":focus-within"/u)
+		// a finger has no hover: its tools keep a column beside the words
+		assert.match(columns, /"@media \(pointer: coarse\)": "28px minmax\(0, 1fr\) auto"/u)
+		assert.match(style("sideOver"), /position: \{ default: "absolute"/u)
+		assert.match(style("toolsSide"), /position: \{ default: "absolute"/u)
+		assert.match(style("toolsSide"), /top: \{ default: "auto"/u)
+		// the time keeps its room while it fades, so the words do not move under the pointer
+		assert.notMatch(style("timeSide"), /ancestor/u)
+	})
+
+	it("let a side row's title wrap to a second line before it is cut", () => {
+		assert.match(source, /\(item\.fixed === true \|\| side\) && styles\.titleAsks/u)
+		assert.match(style("titleAsks"), /WebkitLineClamp: 2/u)
 	})
 
 	it("reads the styles it is meant to read", () => {
@@ -75,9 +77,7 @@ describe("an inbox row's tools, shown in place of its time", () => {
 			style("rowSideTools"),
 			/"@media \(pointer: coarse\)": "28px minmax\(0, 1fr\) auto"/u,
 		)
-		const column = /gridColumn: \{([\s\S]*?)^\t\t\},/mu.exec(style("sideOver"))?.[1] ?? ""
-		const row = /gridRow: \{([\s\S]*?)^\t\t\},/mu.exec(style("sideOver"))?.[1] ?? ""
-		assert.match(column, /"@media \(pointer: coarse\)": "3"/u)
-		assert.match(row, /"@media \(pointer: coarse\)": "1"/u)
+		assert.match(style("sideOver"), /gridColumn: \{[^}]*"@media \(pointer: coarse\)": "3"/u)
+		assert.match(style("sideOver"), /gridRow: \{[^}]*"@media \(pointer: coarse\)": "1"/u)
 	})
 })
