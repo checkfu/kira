@@ -585,6 +585,14 @@ export const Acts = {
 		does: "Take a layer off a design, with the layers in it. Undone by Undo.",
 		input: Schema.Struct({ design: DocId, layer: Schema.String }),
 	},
+	DesignDetach: {
+		does: "Detach an instance of a component: it becomes a plain frame that looks exactly as it did, holding layers of its own, and no longer follows the component. An instance inside it stays an instance. Name it by its data-layer id. Undone by Undo.",
+		input: Schema.Struct({ design: DocId, layer: Schema.String }),
+	},
+	DesignResetInstance: {
+		does: "Reset an instance of a component: every change it made to what its component draws is taken back, so it looks as its component does, where it stands. Its prop values and where it stands stay. Name it by its data-layer id. Undone by Undo.",
+		input: Schema.Struct({ design: DocId, layer: Schema.String }),
+	},
 	DesignMove: {
 		does: "Move a layer of a design, with the layers in it: before another layer (`before`, its data-layer id: beside it, in what holds it), or at the end of a frame (`into`), or at the end of a page (`page`, by name: only a frame sits straight on a page). Name one. Undone by Undo.",
 		input: Schema.Struct({

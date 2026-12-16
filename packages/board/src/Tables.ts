@@ -2833,4 +2833,11 @@ WHERE state = 'read' AND NOT EXISTS (
 	WHERE ask_c.notice = notices.id AND ask_c.live = 1 AND ${inboxAsksSql("notices", "ask_c")}
 );
 `,
+	// Components: what an instance changes of the layers its component draws, and
+	// its values for the component's props, each by the path or prop's id, as the JSON text
+	// CanvasStore writes and reads (Instances.ts, Canvas.ts)
+	`
+ALTER TABLE design_layers ADD COLUMN parts TEXT;
+ALTER TABLE design_layers ADD COLUMN given TEXT;
+`,
 ]

@@ -103,8 +103,17 @@ const recency = (one: CodeSessionListed, other: CodeSessionListed): number =>
  * sessions start, what they spend, the scripts its machines run, and the workspace's end. */
 const settings = (
 	h: Html.H<Message>,
-	model: { readonly settings: boolean; readonly typed: { readonly title: string | null; readonly repo: string | null }; readonly said: string | null },
-	project: { readonly id: string; readonly title: string; readonly repo: string | null; readonly archived: boolean },
+	model: {
+		readonly settings: boolean
+		readonly typed: { readonly title: string | null; readonly repo: string | null }
+		readonly said: string | null
+	},
+	project: {
+		readonly id: string
+		readonly title: string
+		readonly repo: string | null
+		readonly archived: boolean
+	},
 ) =>
 	h.div.attrs(sx(styles.sessions)).children(
 		model.said !== null && InlineNotice(h, { tone: "danger", text: model.said }),
@@ -114,7 +123,9 @@ const settings = (
 				.attrs({ id: `name-${project.id}`, value: model.typed.title ?? project.title })
 				.on("input", ({ value }) => Message.TypedTitle({ text: value }))
 				.on("change", ({ value }) =>
-					value !== project.title ? Message.SavedTitle({ was: project.title, to: value }) : Message.Said({ said: null }),
+					value !== project.title
+						? Message.SavedTitle({ was: project.title, to: value })
+						: Message.Said({ said: null }),
 				),
 		),
 		h.div.attrs(sx(styles.field)).children(
@@ -131,13 +142,26 @@ const settings = (
 				})
 				.on("input", ({ value }) => Message.TypedRepo({ text: value }))
 				.on("change", ({ value }) =>
-					value !== (project.repo ?? "") ? Message.SavedRepo({ was: project.repo ?? "", to: value }) : Message.Said({ said: null }),
+					value !== (project.repo ?? "")
+						? Message.SavedRepo({ was: project.repo ?? "", to: value })
+						: Message.Said({ said: null }),
 				),
 		),
-		ProjectBase(h, { key: `base:${project.id}`, props: { project: project.id, archived: project.archived } }),
-		ProjectSpend(h, { key: `spend:${project.id}`, props: { project: project.id, archived: project.archived } }),
-		ProjectSetup(h, { key: `setup:${project.id}`, props: { project: project.id, archived: project.archived } }),
-		h.div.attrs(sx(styles.note)).children("On your machines: sessions use the agents and folders each machine already has."),
+		ProjectBase(h, {
+			key: `base:${project.id}`,
+			props: { project: project.id, archived: project.archived },
+		}),
+		ProjectSpend(h, {
+			key: `spend:${project.id}`,
+			props: { project: project.id, archived: project.archived },
+		}),
+		ProjectSetup(h, {
+			key: `setup:${project.id}`,
+			props: { project: project.id, archived: project.archived },
+		}),
+		h.div
+			.attrs(sx(styles.note))
+			.children("On your machines: sessions use the agents and folders each machine already has."),
 	)
 
 export const CodeWorkspacePage = Html.component({
@@ -149,7 +173,10 @@ export const CodeWorkspacePage = Html.component({
 		starting: Schema.Boolean,
 		settings: Schema.Boolean,
 		/** the name and the repository as typed, until each is saved */
-		typed: Schema.Struct({ title: Schema.NullOr(Schema.String), repo: Schema.NullOr(Schema.String) }),
+		typed: Schema.Struct({
+			title: Schema.NullOr(Schema.String),
+			repo: Schema.NullOr(Schema.String),
+		}),
 		said: Schema.NullOr(Schema.String),
 	}),
 	message: Message,
@@ -229,9 +256,16 @@ export const CodeWorkspacePage = Html.component({
 				.attrs({ "aria-label": `${session.title || session.id}, ${standing}` })
 				.on("click", Message.Opened({ id: session.id }))
 				.children(
-					h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot) }).attrs({ style: { background: tone } }),
+					h.span
+						.attrs({ "aria-hidden": "true", ...sx(styles.dot) })
+						.attrs({ style: { background: tone } }),
 					h.span.children(session.title || session.id),
-					theirs && PersonaAvatar(h, { persona: personaFor(session.owner), size: "xs", label: session.owner }),
+					theirs &&
+						PersonaAvatar(h, {
+							persona: personaFor(session.owner),
+							size: "xs",
+							label: session.owner,
+						}),
 					h.span.attrs(sx(styles.age)).children(ageOf(session.updatedAt, now) ?? ""),
 				)
 		}

@@ -5,6 +5,7 @@ import { sameRuns } from "@kira/board/Runs"
 import type { Rich } from "@kira/board/Runs"
 import { placeBetween } from "@kira/board/Body"
 import type { Canvas as EngineCanvas } from "@kira/board/Canvas"
+import { engineLayer } from "@kira/board/Designs"
 import { aloneHtml as writeAlone, layerHtml as writeLayer } from "@kira/board/CanvasHtml"
 import type { CanvasChange, CanvasEdited } from "@kira/board/Designs"
 import { parseColor } from "../ui/uicontext/components/canvas/CssColor.ts"
@@ -91,16 +92,7 @@ export const pageOf = (layers: ReadonlyArray<Layer>, layer: Layer): string | und
 /** The canvas as the engine holds it, to write a layer out as HTML. */
 export const engineCanvas = (canvas: CanvasEdited | undefined): EngineCanvas => ({
 	pages: new Map((canvas?.pages ?? []).map((page) => [page.id, page])),
-	layers: new Map(
-		(canvas?.layers ?? []).map((layer) => [
-			layer.id,
-			{
-				...layer,
-				guides: layer.guides ?? null,
-				styles: new Map(Object.entries(layer.styles)),
-			},
-		]),
-	),
+	layers: new Map((canvas?.layers ?? []).map((layer) => [layer.id, engineLayer(layer)])),
 	tokens: new Map((canvas?.tokens ?? []).map((token) => [token.name, token])),
 	fonts: new Map((canvas?.fonts ?? []).map((font) => [font.family, font])),
 	textStyles: new Map((canvas?.textStyles ?? []).map((style) => [style.name, style])),

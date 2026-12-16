@@ -1,5 +1,17 @@
 import { Effect, Schema } from "effect"
-import type { Canvas, Font, Layer, LayerKind, Page, TextStyle, Token } from "./Canvas.ts"
+import { noGiven, noParts } from "./Canvas.ts"
+import type { Writable } from "./Canvas.ts"
+import type {
+	Canvas,
+	Font,
+	Layer,
+	LayerKind,
+	Page,
+	PartOverride,
+	TextStyle,
+	Token,
+} from "./Canvas.ts"
+import { Option } from "effect"
 import { FontFaces, sameFaces } from "./FontFile.ts"
 import { Run, sameRuns } from "./Runs.ts"
 import { Flag, rows } from "./Sql.ts"
@@ -41,12 +53,87 @@ const LayerRow = Schema.Struct({
 	locked: Flag,
 	component: Flag,
 	master: Schema.NullOr(Schema.String),
+	parts: Schema.NullOr(Schema.String),
+	given: Schema.NullOr(Schema.String),
 	styles: Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
 	textStyle: Schema.NullOr(Schema.String),
 	link: Schema.NullOr(Schema.String),
 	guides: Schema.NullOr(Schema.String),
 	seq: Schema.Int,
 })
+/** What one instance change of a drawn layer holds, as it is written into a row and read back. */
+const PartChanges = Schema.Struct({
+	styles: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+	content: Schema.optional(Schema.String),
+	runs: Schema.optional(Schema.Array(Run)),
+	hidden: Schema.optional(Schema.Boolean),
+	master: Schema.optional(Schema.String),
+	given: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+})
+export type PartChanges = typeof PartChanges.Type
+
+/** A layer's part changes, as the JSON text a row holds; null for none. */
+export const partsText = (parts: ReadonlyMap<string, PartOverride>): string | null =>
+	parts.size === 0
+		? null
+		: JSON.stringify(
+				Object.fromEntries(
+					[...parts].map(([path, change]) => [
+						path,
+						{
+							...(change.styles === undefined ? {} : { styles: Object.fromEntries(change.styles) }),
+							...(change.content === undefined ? {} : { content: change.content }),
+							...(change.runs === undefined ? {} : { runs: change.runs }),
+							...(change.hidden === undefined ? {} : { hidden: change.hidden }),
+							...(change.master === undefined ? {} : { master: change.master }),
+							...(change.given === undefined ? {} : { given: Object.fromEntries(change.given) }),
+						},
+					]),
+				),
+			)
+
+/** The part changes a row's JSON text holds; none when it holds none, or one this reader does not know. */
+export const partsOfText = (text: string | null): ReadonlyMap<string, PartOverride> => {
+	if (text === null) {
+		return noParts
+	}
+	const read = Schema.decodeUnknownOption(
+		Schema.fromJsonString(Schema.Record(Schema.String, PartChanges)),
+	)(text)
+	return new Map(
+		Object.entries(Option.getOrElse(read, () => ({}))).map(
+			([path, change]): [string, PartOverride] => [
+				path,
+				{
+					...(change.styles === undefined
+						? {}
+						: { styles: new Map(Object.entries(change.styles)) }),
+					...(change.content === undefined ? {} : { content: change.content }),
+					...(change.runs === undefined ? {} : { runs: change.runs }),
+					...(change.hidden === undefined ? {} : { hidden: change.hidden }),
+					...(change.master === undefined ? {} : { master: change.master }),
+					...(change.given === undefined ? {} : { given: new Map(Object.entries(change.given)) }),
+				},
+			],
+		),
+	)
+}
+
+/** An instance's prop values, as the JSON text a row holds; null for none. */
+export const givenText = (given: ReadonlyMap<string, string>): string | null =>
+	given.size === 0 ? null : JSON.stringify(Object.fromEntries(given))
+
+/** The prop values a row's JSON text holds; none when it holds none. */
+export const givenOfText = (text: string | null): ReadonlyMap<string, string> => {
+	if (text === null) {
+		return noGiven
+	}
+	const read = Schema.decodeUnknownOption(
+		Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
+	)(text)
+	return new Map(Object.entries(Option.getOrElse(read, () => ({}))))
+}
+
 const TokenRow = Schema.Struct({
 	name: Schema.String,
 	value: Schema.String,
@@ -86,12 +173,17 @@ export const layersOf = (sql: Sql, file: string, after: number) =>
 	rows(
 		sql,
 		LayerRow,
-		`SELECT layer AS id, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, master, styles,
+		`SELECT layer AS id, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, master, parts, given, styles,
 			text_style AS textStyle, link, guides, seq
 		FROM design_layers WHERE file = ? AND seq > ?`,
 		file,
 		after,
-	).map(({ runs, ...layer }) => ({ ...layer, ...(runs !== null && { runs }) }))
+	).map(({ runs, parts, given, ...layer }) => ({
+		...layer,
+		...(runs !== null && { runs }),
+		parts: partsOfText(parts),
+		given: givenOfText(given),
+	}))
 
 export const tokensOf = (sql: Sql, file: string, after: number) =>
 	rows(
@@ -245,12 +337,13 @@ const sameTextStyle = (one: TextStyle, other: TextStyle): boolean =>
 
 const writeLayer = (sql: Sql, file: string, layer: Layer, kind: LayerKind, seq: number) =>
 	sql.run(
-		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, master, styles, text_style, link, guides, seq)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, master, parts, given, styles, text_style, link, guides, seq)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (file, layer) DO UPDATE SET page = excluded.page, parent = excluded.parent,
 			place = excluded.place, name = excluded.name, content = excluded.content, runs = excluded.runs,
 			deleted = excluded.deleted, hidden = excluded.hidden, locked = excluded.locked,
 			component = excluded.component, master = excluded.master,
+			parts = excluded.parts, given = excluded.given,
 			styles = excluded.styles, text_style = excluded.text_style,
 			link = excluded.link, guides = excluded.guides, seq = excluded.seq`,
 		file,
@@ -267,6 +360,8 @@ const writeLayer = (sql: Sql, file: string, layer: Layer, kind: LayerKind, seq: 
 		layer.locked ? 1 : 0,
 		layer.component ? 1 : 0,
 		layer.master,
+		partsText(layer.parts),
+		givenText(layer.given),
 		JSON.stringify(Object.fromEntries(layer.styles)),
 		layer.textStyle,
 		layer.link,
@@ -323,6 +418,14 @@ const Version = Schema.fromJsonString(
 				master: Schema.NullOr(Schema.String).pipe(
 					Schema.withDecodingDefaultKey(Effect.succeed(null)),
 				),
+				// nor what an instance changes of its component's layers, before there were any
+				parts: Schema.Record(Schema.String, PartChanges).pipe(
+					Schema.withDecodingDefaultKey(Effect.succeed({})),
+				),
+				// nor prop values
+				given: Schema.Record(Schema.String, Schema.String).pipe(
+					Schema.withDecodingDefaultKey(Effect.succeed({})),
+				),
 				styles: Schema.Record(Schema.String, Schema.String),
 				// nor text styles, before a file had any
 				textStyle: Schema.NullOr(Schema.String).pipe(
@@ -371,6 +474,59 @@ const Version = Schema.fromJsonString(
 	}),
 )
 
+/** What one change of a drawn layer is, as a version's JSON holds it. */
+type KeptChange = {
+	styles?: Record<string, string> | undefined
+	content?: string | undefined
+	runs?: ReadonlyArray<Run> | undefined
+	hidden?: boolean | undefined
+	master?: string | undefined
+	given?: Record<string, string> | undefined
+}
+
+/** A layer as a version's JSON holds it. */
+type KeptLayer = Omit<Layer, "styles" | "parts" | "given" | "runs"> & {
+	styles: Record<string, string>
+	parts: Record<string, KeptChange>
+	given: Record<string, string>
+	runs?: ReadonlyArray<Run> | undefined
+}
+
+/** A layer a version holds, as the engine holds one: its maps made. */
+const keptLayer = (layer: KeptLayer): Layer => {
+	const made: Layer = {
+		...layer,
+		runs: layer.runs,
+		styles: new Map(Object.entries(layer.styles)),
+		given: new Map(Object.entries(layer.given)),
+		parts: new Map(
+			Object.entries(layer.parts).map(([path, change]): [string, PartOverride] => {
+				const made: Writable<PartOverride> = {}
+				if (change.styles !== undefined) {
+					made.styles = new Map(Object.entries(change.styles))
+				}
+				if (change.content !== undefined) {
+					made.content = change.content
+				}
+				if (change.runs !== undefined) {
+					made.runs = change.runs
+				}
+				if (change.hidden !== undefined) {
+					made.hidden = change.hidden
+				}
+				if (change.master !== undefined) {
+					made.master = change.master
+				}
+				if (change.given !== undefined) {
+					made.given = new Map(Object.entries(change.given))
+				}
+				return [path, made]
+			}),
+		),
+	}
+	return made
+}
+
 const VersionRow = Schema.Struct({ canvas: Version })
 
 /** The canvas kept as the version under a mark; undefined when it is not kept. */
@@ -387,10 +543,7 @@ export const versionOf = (sql: Sql, file: string, mark: number): Canvas | undefi
 		: {
 				pages: new Map(kept.canvas.pages.map((page) => [page.id, page])),
 				layers: new Map(
-					kept.canvas.layers.map((layer): [string, Layer] => [
-						layer.id,
-						{ ...layer, styles: new Map(Object.entries(layer.styles)) },
-					]),
+					kept.canvas.layers.map((layer): [string, Layer] => [layer.id, keptLayer(layer)]),
 				),
 				tokens: new Map(kept.canvas.tokens.map((token) => [token.name, token])),
 				fonts: new Map(kept.canvas.fonts.map((font) => [font.family, font])),
@@ -416,7 +569,33 @@ export const versionText = (canvas: Canvas): string =>
 		pages: [...canvas.pages.values()],
 		layers: [...canvas.layers.values()].map((layer) => ({
 			...layer,
+			runs: layer.runs,
 			styles: Object.fromEntries(layer.styles),
+			given: Object.fromEntries(layer.given),
+			parts: Object.fromEntries(
+				[...layer.parts].map(([path, change]) => {
+					const made: KeptChange = {}
+					if (change.styles !== undefined) {
+						made.styles = Object.fromEntries(change.styles)
+					}
+					if (change.content !== undefined) {
+						made.content = change.content
+					}
+					if (change.runs !== undefined) {
+						made.runs = [...change.runs]
+					}
+					if (change.hidden !== undefined) {
+						made.hidden = change.hidden
+					}
+					if (change.master !== undefined) {
+						made.master = change.master
+					}
+					if (change.given !== undefined) {
+						made.given = Object.fromEntries(change.given)
+					}
+					return [path, made]
+				}),
+			),
 		})),
 		tokens: [...canvas.tokens.values()],
 		fonts: [...canvas.fonts.values()],
@@ -458,6 +637,39 @@ const samePage = (one: Page, other: Page): boolean =>
 	(one.background ?? "") === (other.background ?? "") &&
 	(one.guides ?? "") === (other.guides ?? "")
 
+export const sameGiven = (
+	one: ReadonlyMap<string, string> | undefined,
+	other: ReadonlyMap<string, string> | undefined,
+): boolean => {
+	const left = one ?? noGiven
+	const right = other ?? noGiven
+	return left.size === right.size && [...left].every(([prop, value]) => right.get(prop) === value)
+}
+
+export const sameParts = (
+	one: ReadonlyMap<string, PartOverride> | undefined,
+	other: ReadonlyMap<string, PartOverride> | undefined,
+): boolean => {
+	const left = one ?? noParts
+	const right = other ?? noParts
+	return (
+		left.size === right.size &&
+		[...left].every(([path, change]) => {
+			const held = right.get(path)
+			return (
+				held !== undefined &&
+				(held.content ?? undefined) === (change.content ?? undefined) &&
+				(held.hidden ?? undefined) === (change.hidden ?? undefined) &&
+				(held.master ?? undefined) === (change.master ?? undefined) &&
+				sameRuns(change.runs, held.runs) &&
+				sameGiven(change.given, held.given) &&
+				(change.styles?.size ?? 0) === (held.styles?.size ?? 0) &&
+				[...(change.styles ?? [])].every(([prop, value]) => held.styles?.get(prop) === value)
+			)
+		})
+	)
+}
+
 const sameLayer = (one: Layer, other: Layer): boolean =>
 	one.page === other.page &&
 	one.parent === other.parent &&
@@ -473,6 +685,8 @@ const sameLayer = (one: Layer, other: Layer): boolean =>
 	one.textStyle === other.textStyle &&
 	one.link === other.link &&
 	one.guides === other.guides &&
+	sameGiven(one.given, other.given) &&
+	sameParts(one.parts, other.parts) &&
 	one.styles.size === other.styles.size &&
 	[...one.styles].every(([prop, value]) => other.styles.get(prop) === value)
 
@@ -498,10 +712,7 @@ export const show = (sql: Sql, file: string, mark: number): boolean => {
 	let wrote = false
 	const pages = new Map(kept.canvas.pages.map((page) => [page.id, page]))
 	const layers = new Map(
-		kept.canvas.layers.map((layer): [string, Layer] => [
-			layer.id,
-			{ ...layer, styles: new Map(Object.entries(layer.styles)) },
-		]),
+		kept.canvas.layers.map((layer): [string, Layer] => [layer.id, keptLayer(layer)]),
 	)
 	for (const page of pages.values()) {
 		const held = now.pages.get(page.id)

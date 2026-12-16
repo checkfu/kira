@@ -62,18 +62,57 @@ describe("components on the design page", () => {
 	it("gives an instance its own words, and gives the component's back for none or the same", () => {
 		const use = LAYERS[4]!
 		const label = LAYERS[1]!
+		// its own words are the instance's change to the part the component draws
 		assert.deepStrictEqual(worded(use, label, "Save"), [
-			{ _tag: "SetLayer", layer: "use", slot: "content", value: '{"label":"Save"}' },
+			{
+				_tag: "SetPartLayer",
+				layer: "use",
+				part: "label",
+				slot: "content",
+				value: "Save",
+			},
 		])
-		assert.deepStrictEqual(worded(use, label, "Send"), [])
+		// the component's own words again: the change is taken back
+		assert.deepStrictEqual(worded(use, label, "Send"), [
+			{
+				_tag: "SetPartLayer",
+				layer: "use",
+				part: "label",
+				slot: "content",
+				value: null,
+			},
+		])
+		// words the instance held the old way (in its content) leave in the same edit
 		assert.deepStrictEqual(worded({ ...use, content: '{"label":"Save"}' }, label, ""), [
+			{
+				_tag: "SetPartLayer",
+				layer: "use",
+				part: "label",
+				slot: "content",
+				value: null,
+			},
 			{ _tag: "SetLayer", layer: "use", slot: "content", value: "" },
 		])
 		// emptied where it is typed on the canvas, a field says it holds a lone line break: none
 		assert.deepStrictEqual(worded({ ...use, content: '{"label":"Save"}' }, label, "\n"), [
+			{
+				_tag: "SetPartLayer",
+				layer: "use",
+				part: "label",
+				slot: "content",
+				value: null,
+			},
 			{ _tag: "SetLayer", layer: "use", slot: "content", value: "" },
 		])
-		assert.deepStrictEqual(worded(use, label, " \n"), [])
+		assert.deepStrictEqual(worded(use, label, " \n"), [
+			{
+				_tag: "SetPartLayer",
+				layer: "use",
+				part: "label",
+				slot: "content",
+				value: null,
+			},
+		])
 	})
 
 	it("makes an instance beside a component, or a copy of an instance with its own look", () => {

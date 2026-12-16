@@ -20,6 +20,8 @@ const layer = (id: string, name: string, extra: Partial<Layer> = {}): Layer => (
 	textStyle: null,
 	link: null,
 	guides: null,
+	parts: new Map(),
+	given: new Map(),
 	...extra,
 })
 

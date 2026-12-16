@@ -66,6 +66,46 @@ export const copiesOf = (
 				changes.push({ _tag: "SetLayer", layer: id, slot, value })
 			}
 		}
+		// an instance's changes to what its component draws go with it, each its own op
+		for (const [path, change] of Object.entries(layer.parts ?? {})) {
+			for (const [prop, value] of Object.entries(change.styles ?? {})) {
+				changes.push({
+					_tag: "SetPartStyle",
+					layer: id,
+					part: path,
+					prop,
+					value,
+				})
+			}
+			if (change.content !== undefined) {
+				changes.push({
+					_tag: "SetPartLayer",
+					layer: id,
+					part: path,
+					slot: "content",
+					value: change.content,
+					...(change.runs !== undefined && { runs: change.runs }),
+				})
+			}
+			if (change.hidden !== undefined) {
+				changes.push({
+					_tag: "SetPartLayer",
+					layer: id,
+					part: path,
+					slot: "hidden",
+					value: change.hidden ? "1" : "",
+				})
+			}
+			if (change.master !== undefined) {
+				changes.push({
+					_tag: "SetPartLayer",
+					layer: id,
+					part: path,
+					slot: "master",
+					value: change.master,
+				})
+			}
+		}
 		// an instance holds no layers of its own: its component's are drawn in it
 		if (layer.master === null) {
 			for (const each of layers

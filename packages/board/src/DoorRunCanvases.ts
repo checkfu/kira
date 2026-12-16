@@ -3,6 +3,7 @@ import { TEXT_STYLE_PARTS, TOKEN_NAME, checkFamily, checkTokenValue, pagesOf } f
 import { DEPTH_LIMIT } from "./CanvasHtml.ts"
 import { layerOutline } from "./CanvasOutline.ts"
 import { changeOps } from "./DesignWrites.ts"
+import { detached, resetInstance } from "./InstanceEdits.ts"
 import { CANVAS_OPS, TextStyleValue, stemOf } from "./Designs.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
@@ -38,6 +39,8 @@ type CanvasesCommand = Extract<
 	| "DesignSetPageBackground"
 	| "DesignRenamePage"
 	| "DesignRemove"
+	| "DesignDetach"
+	| "DesignResetInstance"
 >
 
 /** The door's canvases commands. */
@@ -268,8 +271,9 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				if (new Set(each.map(({ layer }) => layer)).size < each.length) {
 					throw refusal("BadInput", "A layer is named twice in changes: give it once.")
 				}
+				const held = board.designs.canvas(design.id)
 				const ops = each.flatMap((change, at) =>
-					changeOps(change, changes === undefined ? stemOf(key) : `${stemOf(key)}${at}:`),
+					changeOps(change, changes === undefined ? stemOf(key) : `${stemOf(key)}${at}:`, held),
 				)
 				if (ops.length > CANVAS_OPS) {
 					throw refusal(
@@ -609,6 +613,38 @@ export const makeCanvasesActs = (core: DoorCore) => {
 					key,
 				)
 				return { done: `Took the layer ${given.layer} off ${design.title}`, doc: design.id }
+			}
+			case "DesignDetach": {
+				const given = decode(Acts.DesignDetach.input, input)
+				const design = findDesign(given.design)
+				const ops = detached(board.designs.canvas(design.id), given.layer, stemOf(key))
+				if (ops.length === 0) {
+					throw refusal(
+						"BadInput",
+						`The layer ${given.layer} of ${design.title} is not an instance to detach.`,
+					)
+				}
+				board.designs.change(design.id, ops, call.actor, key)
+				return {
+					done: `Detached the instance ${given.layer} of ${design.title}: it is a plain frame now`,
+					doc: design.id,
+				}
+			}
+			case "DesignResetInstance": {
+				const given = decode(Acts.DesignResetInstance.input, input)
+				const design = findDesign(given.design)
+				const ops = resetInstance(board.designs.canvas(design.id), given.layer)
+				if (ops.length === 0) {
+					throw refusal(
+						"BadInput",
+						`The layer ${given.layer} of ${design.title} is not an instance, or holds nothing of its own.`,
+					)
+				}
+				board.designs.change(design.id, ops, call.actor, key)
+				return {
+					done: `Reset the instance ${given.layer} of ${design.title}`,
+					doc: design.id,
+				}
 			}
 		}
 	}
