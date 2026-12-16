@@ -39,14 +39,11 @@ type Rand = () => number
 /** A value in [-1, 1). */
 const spread = (rand: Rand) => rand() * 2 - 1
 
-/**
- * One hand-drawn line from a to b: a cubic bow with ends that miss by a pixel or two. `roughness`
- * scales the wobble; 1 reads as a marker on a whiteboard.
- */
-const wobblyLine = (a: Point, b: Point, rand: Rand, roughness: number, move = true) => {
+/** A hand-drawn line's ends and bends: a cubic bow with ends that miss by a pixel or two. */
+const wobble = (a: Point, b: Point, rand: Rand, roughness: number) => {
 	const len = Math.hypot(b.x - a.x, b.y - a.y)
 	if (len === 0) {
-		return move ? `M${pt(a)}` : ""
+		return null
 	}
 	const off = Math.min(len * 0.04, 2.4) * roughness
 	const nx = -(b.y - a.y) / len,
@@ -54,20 +51,59 @@ const wobblyLine = (a: Point, b: Point, rand: Rand, roughness: number, move = tr
 	const bow = spread(rand) * off * 1.6
 	const s = { x: a.x + spread(rand) * off * 0.6, y: a.y + spread(rand) * off * 0.6 }
 	const e = { x: b.x + spread(rand) * off * 0.6, y: b.y + spread(rand) * off * 0.6 }
+	// each bend sits along the line by one share of it, so only the bow takes it off the line
+	const t1 = 0.3 + spread(rand) * 0.06
 	const c1 = {
-		x: a.x + (b.x - a.x) * (0.3 + spread(rand) * 0.06) + nx * bow,
-		y: a.y + (b.y - a.y) * (0.3 + spread(rand) * 0.06) + ny * bow,
+		x: a.x + (b.x - a.x) * t1 + nx * bow,
+		y: a.y + (b.y - a.y) * t1 + ny * bow,
 	}
+	const t2 = 0.7 + spread(rand) * 0.06
+	const lift = bow * (0.6 + rand() * 0.6)
 	const c2 = {
-		x: a.x + (b.x - a.x) * (0.7 + spread(rand) * 0.06) + nx * bow * (0.6 + rand() * 0.6),
-		y: a.y + (b.y - a.y) * (0.7 + spread(rand) * 0.06) + ny * bow * (0.6 + rand() * 0.6),
+		x: a.x + (b.x - a.x) * t2 + nx * lift,
+		y: a.y + (b.y - a.y) * t2 + ny * lift,
 	}
-	return `${move ? `M${pt(s)} ` : ""}C${pt(c1)} ${pt(c2)} ${pt(e)}`
+	return { s, c1, c2, e }
+}
+
+type Wobble = NonNullable<ReturnType<typeof wobble>>
+
+const wobblePath = ({ s, c1, c2, e }: Wobble) => `M${pt(s)} C${pt(c1)} ${pt(c2)} ${pt(e)}`
+
+/**
+ * One hand-drawn line from a to b: a cubic bow with ends that miss by a pixel or two. `roughness`
+ * scales the wobble; 1 reads as a marker on a whiteboard.
+ */
+const wobblyLine = (a: Point, b: Point, rand: Rand, roughness: number, move = true) => {
+	const line = wobble(a, b, rand, roughness)
+	if (line === null) {
+		return move ? `M${pt(a)}` : ""
+	}
+	return move ? wobblePath(line) : `C${pt(line.c1)} ${pt(line.c2)} ${pt(line.e)}`
 }
 
 /** A hand-drawn line drawn twice, as a marker goes over it again. */
 export const sketchLine = (a: Point, b: Point, rand: Rand, roughness = 1) =>
 	`${wobblyLine(a, b, rand, roughness)} ${wobblyLine(a, b, rand, roughness * 0.9)}`
+
+/** How far a pass of a route's line is from the one before it, at most, on each side: a pen goes over its own line. */
+const OVER = 0.8
+
+/**
+ * A route's straight run by hand: the line once, and again just beside itself, however long it is.
+ * Each pass of `sketchLine` bows on its own, which on a long arrow reads as two arrows.
+ */
+const sketchRun = (a: Point, b: Point, rand: Rand, roughness: number) => {
+	const first = wobble(a, b, rand, roughness)
+	if (first === null) {
+		return `M${pt(a)}`
+	}
+	const near = (p: Point) => ({
+		x: p.x + spread(rand) * OVER * roughness,
+		y: p.y + spread(rand) * OVER * roughness,
+	})
+	return `${wobblePath(first)} ${wobblePath({ s: near(first.s), c1: near(first.c1), c2: near(first.c2), e: near(first.e) })}`
+}
 
 /** A smooth closed curve through points (Catmull-Rom as cubic Béziers). */
 const closedCurve = (points: ReadonlyArray<Point>, close = true) => {
@@ -443,7 +479,7 @@ export const sketchRoute = (
 		if (route !== "curved") {
 			return pts
 				.slice(1)
-				.map((p, i) => sketchLine(pts[i]!, p, rand, roughness))
+				.map((p, i) => sketchRun(pts[i]!, p, rand, roughness))
 				.join(" ")
 		}
 		// the second pass wanders off the first between the points, and each piece starts where the last one ended
@@ -463,11 +499,11 @@ export const sketchRoute = (
 	if (route === "elbow") {
 		const { runs, turns } = rounded(squarePoints(a, b, via))
 		return [
-			...runs.map(([p, q]) => sketchLine(p, q, rand, roughness * 0.8)),
+			...runs.map(([p, q]) => sketchRun(p, q, rand, roughness * 0.8)),
 			...turns.map((turn) => `M${pt(turn[0])}${turnPath(turn)}`),
 		].join(" ")
 	}
-	return sketchLine(a, b, rand, roughness)
+	return sketchRun(a, b, rand, roughness)
 }
 
 // --- freehand ink -------------------------------------------------------------------------------
