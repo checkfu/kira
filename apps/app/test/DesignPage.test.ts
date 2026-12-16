@@ -4207,6 +4207,19 @@ describe("a design file's page", () => {
 		assert.isUndefined(alone[1]?.href)
 	})
 
+	// SEEN at 390 wide: "Designs ›" and the name beside Share, File, Present and Comments ran 17px past the
+	// edge, so Comments was cut. The way back is the drawer's: the header has room for the name alone
+	it("is the file's name alone on a phone", () => {
+		const trail = designTrail({
+			title: "Flows",
+			prefix: "KIR",
+			project: { id: "p1", title: "Billing v2" },
+			under: { type: "doc", id: "d1", title: "Spec" },
+			phone: true,
+		})
+		assert.deepStrictEqual(labels(trail), ["Flows"])
+	})
+
 	it("widens a selection with shift: adds, takes away, and hands the inspector on", () => {
 		assert.deepStrictEqual(widened(null, [], "a"), { selected: "a", also: [] })
 		assert.deepStrictEqual(widened("a", [], "b"), { selected: "a", also: ["b"] })

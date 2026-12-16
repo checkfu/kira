@@ -167,9 +167,14 @@ export const FileTitle = <M>(
 							: undefined,
 				)
 		: archived
-			? h.span.key("title").attrs(sx(styles.plain)).children(title)
+			? h.span
+					.key("title")
+					.attrs({ title, ...sx(styles.plain) })
+					.children(title)
 			: Button(h, { size: "sm", emphasis: "ghost", style: styles.name })
 					.key("title")
+					// a long name is cut short in the header: its whole is here
+					.attrs({ title })
 					.on("click", wrap(NameStep.Opened({ was: title })))
 					.children(title)
 }
