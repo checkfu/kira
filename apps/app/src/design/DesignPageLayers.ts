@@ -367,6 +367,18 @@ export const layersUpdates = {
 	CanceledStopComponent: DesignPageSpec.update("CanceledStopComponent", ($) => {
 		return $.evolve({ stopComponent: undefined })
 	}),
+	ResetPart: DesignPageSpec.update("ResetPart", ($, { path }) => {
+		const { layers, selected, edit } = scopeOf($)
+		if (selected === undefined || selected.master === null) {
+			return $.model
+		}
+		const changes = resetPart(canvasOfLayers(layers), selected.id, path)
+		return changes.length === 0 ? $.model : edit(changes)
+	}),
+	ResetInstance: DesignPageSpec.update("ResetInstance", ($) => {
+		const { resetted } = scopeOf($)
+		return resetted()
+	}),
 	PushedToComponent: DesignPageSpec.update("PushedToComponent", ($) => {
 		const { pushedInstance } = scopeOf($)
 		return pushedInstance()

@@ -2,7 +2,7 @@ import { assert, describe, it } from "vitest"
 import { applyAll, empty } from "../src/Canvas.ts"
 import type { Canvas, Layer, Op } from "../src/Canvas.ts"
 import { drawnCanvas } from "../src/Instances.ts"
-import { detached, PLACEMENT, pushed, resetInstance } from "../src/InstanceEdits.ts"
+import { detached, PLACEMENT, pushed, resetInstance, resetPart } from "../src/InstanceEdits.ts"
 import { layerHtml } from "../src/CanvasHtml.ts"
 
 // The edits shared by the page and the door: a detach that keeps the look, and a reset that
@@ -204,5 +204,22 @@ describe("pushing an instance's changes to its component", () => {
 		assert.isFalse(JSON.stringify(ops).includes('"prop":"left"'))
 		assert.deepStrictEqual(pushed(made, "button", "u"), [])
 		assert.deepStrictEqual(pushed(made, "nothere", "u"), [])
+	})
+})
+
+describe("resetting one part", () => {
+	it("takes that part's change back, and only that one", () => {
+		const ops = resetPart(made, "use", "label")
+		const said = JSON.stringify(ops)
+		assert.isTrue(said.includes("color"))
+		assert.isFalse(said.includes("hidden"))
+		const after = edit(made, ops)
+		assert.strictEqual(after.layers.get("use")?.parts.size, 0)
+		// the instance's own look stays: it is not a part's change
+		assert.strictEqual(after.layers.get("use")?.styles.get("background-color"), "black")
+	})
+	it("is nothing for a part that is not changed, or a layer that is not an instance", () => {
+		assert.deepStrictEqual(resetPart(made, "use", "nothere"), [])
+		assert.deepStrictEqual(resetPart(made, "button", "label"), [])
 	})
 })

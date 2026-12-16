@@ -54,11 +54,11 @@ const escapeAttr = (text: string): string => escapeText(text).replaceAll('"', "&
 const entriesOf = (
 	parts: ReadonlyMap<string, PartOverride> | Readonly<Record<string, PartOverride>> | undefined,
 ): ReadonlyArray<readonly [string, PartOverride]> =>
-	parts === undefined ? [] : parts instanceof Map ? [...parts] : Object.entries(parts)
+	parts === undefined ? [] : Symbol.iterator in parts ? [...parts] : Object.entries(parts)
 const stylesOf = (change: PartOverride): ReadonlyArray<readonly [string, string]> =>
 	change.styles === undefined
 		? []
-		: change.styles instanceof Map
+		: Symbol.iterator in change.styles
 			? [...change.styles]
 			: Object.entries(change.styles)
 

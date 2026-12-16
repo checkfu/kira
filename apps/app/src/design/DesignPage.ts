@@ -1580,6 +1580,8 @@ const DesignPageMade = DesignPageSpec.make({
 											wentToComponent: () => DesignPageMessage.WentToComponent(),
 											detached: () => DesignPageMessage.Detached(),
 											worded: (text, words) => DesignPageMessage.Worded({ text, words }),
+											partReset: (path) => DesignPageMessage.ResetPart({ path }),
+											instanceReset: () => DesignPageMessage.ResetInstance(),
 											fontWanted: (from) =>
 												DesignPageMessage.WantedFont({
 													from,

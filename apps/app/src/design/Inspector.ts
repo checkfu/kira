@@ -268,6 +268,10 @@ interface InspectorTo<M> {
 	readonly wentToComponent: () => M
 	/** the instance becomes a plain frame holding copies of its component's layers */
 	readonly detached: () => M
+	/** one part of what the instance draws is drawn as its component's again */
+	readonly partReset: (path: string) => M
+	/** the instance holds nothing it changed of its component's layers any more */
+	readonly instanceReset: () => M
 	/** the instance's own words for one of its component's texts; "" gives back the component's */
 	readonly worded: (text: string, words: string) => M
 	/** a font the design doesn't have was chosen for the picked texts */
@@ -876,6 +880,35 @@ export const Inspector = <M, R>(
 		.onMount(leaveOnEscape())
 		.children(
 			options.top ?? false,
+			// what the instance changed of each layer its component draws, one row per part with
+			// the properties it holds there; the cross takes that part back to the component's own
+			layer.master !== null &&
+				Object.keys(layer.parts ?? {}).length > 0 &&
+				h.section
+					.key("overrides")
+					.attrs({ "aria-label": "Overrides", ...sx(styles.field, styles.wide) })
+					.children(
+						Object.entries(layer.parts ?? {}).map(([path, change]) => {
+							const holds = [
+								...Object.keys(change.styles ?? {}),
+								...(change.content !== undefined ? ["words"] : []),
+								...(change.hidden !== undefined ? ["shown"] : []),
+								...(change.master !== undefined ? ["component"] : []),
+							]
+							return h.div
+								.key(path)
+								.attrs(sx(styles.field, styles.wide))
+								.children(
+									h.span.attrs(sx(styles.name)).children(path.split("~").at(-1) ?? path),
+									h.span.attrs(sx(styles.kind)).children(holds.join(", ")),
+									!locked &&
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.attrs({ "aria-label": `Reset ${path.split("~").at(-1) ?? path}` })
+											.on("click", to.partReset(path))
+											.children("✕"),
+								)
+						}),
+					),
 			// what the layer is, over how it looks: its name, the frame it is in, where a click goes
 			group(
 				"Layer",

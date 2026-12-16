@@ -1875,6 +1875,37 @@ describe("a design file's page", () => {
 		assert.isUndefined(again.find((each) => each.parent === plain?.id && !each.deleted))
 	})
 
+	it("lists what an instance changed of its component, and resets one part or all", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Make component" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Create instance" }))
+			yield* page.expect(Locator.text("Instance of Card")).toExist()
+			// the instance's own words for the card's text: an override on the label part
+			yield* page.change(HtmlLocator.label("Text"), "Hi again")
+			yield* page.expect(canvasText("Hi again")).toExist()
+			yield* page.expect(canvasText("Hi again")).toExist()
+			// the changes are listed, and the cross takes the words back
+			yield* page.expect(Locator.text("words")).toExist()
+			const overrides = HtmlLocator.role("region", { name: "Overrides" })
+			yield* page.expect(Locator.inside(overrides, Locator.text("label"))).toExist()
+			yield* page.click(
+				Locator.inside(overrides, HtmlLocator.role("button", { name: "Reset label" })),
+			)
+			yield* page.expect(canvasText("Hello there")).toExist()
+			yield* page.expect(overrides).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const layers = read(board)
+		const use = layers.find((each) => each.master === "card")
+		assert.isDefined(use)
+		assert.deepStrictEqual(
+			layers.filter((each) => each.id === use?.id).flatMap((each) => Object.keys(each.parts ?? {})),
+			[],
+		)
+	}, 30_000)
+
 	it("makes a layer fill its frame, then fit its words, then as wide as is typed", async () => {
 		const { board, layer } = seeded()
 		const title = () => read(board).find((each) => each.id === "title")

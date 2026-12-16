@@ -52,6 +52,16 @@ const Change = Schema.Union([
 	Schema.TaggedStruct("Token", { value: Schema.NullOr(Schema.Literals(["red", "10px"])) }),
 	Schema.TaggedStruct("TextStyle", { size: Schema.NullOr(Schema.Literals(["10px", "20px"])) }),
 	Schema.TaggedStruct("UseTextStyle", { layer: Which, on: Schema.Boolean }),
+	Schema.TaggedStruct("PartStyle", {
+		layer: Which,
+		prop: Schema.Literals(["color", "width"]),
+		value: Schema.NullOr(Schema.Literals(["red", "10px", ""])),
+	}),
+	Schema.TaggedStruct("PartLayer", {
+		layer: Which,
+		slot: Schema.Literals(["content", "hidden", "master"]),
+		value: Schema.NullOr(Schema.Literals(["Send", "1", "", "a", "b"])),
+	}),
 ])
 type Change = typeof Change.Type
 const changes = (most: number) => Schema.Array(Change).check(Schema.isMaxLength(most))
@@ -123,6 +133,24 @@ const opOf = (part: Part, change: Change, id: string): Op => {
 			const value = change.on ? part.name : ""
 			return { id, _tag: "SetLayer", layer: part.layers[change.layer], slot: "textStyle", value }
 		}
+		case "PartStyle":
+			return {
+				id,
+				_tag: "SetPartStyle",
+				layer: part.layers[change.layer],
+				part: part.layers[0],
+				prop: change.prop,
+				value: change.value,
+			}
+		case "PartLayer":
+			return {
+				id,
+				_tag: "SetPartLayer",
+				layer: part.layers[change.layer],
+				part: part.layers[0],
+				slot: change.slot,
+				value: change.value,
+			}
 	}
 }
 

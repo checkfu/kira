@@ -181,6 +181,16 @@ const partOff = (instance: string, path: string, change: PartOverride): Array<Ch
 	return ops
 }
 
+/** The instance with one part's change taken back: nothing at that path any more. */
+export const resetPart = (
+	canvas: Canvas,
+	instance: string,
+	part: string,
+): ReadonlyArray<Change> => {
+	const change = canvas.layers.get(instance)?.parts.get(part)
+	return change === undefined ? [] : partOff(instance, part, change)
+}
+
 /** The instance with nothing it changed of its component's layers, and none of its own words. */
 export const resetInstance = (canvas: Canvas, instance: string): ReadonlyArray<Change> => {
 	const held = canvas.layers.get(instance)
@@ -520,20 +530,22 @@ export const pushed = (canvas: Canvas, instance: string, stem: string): Readonly
 	// instance holds none of it any more
 	for (const [prop, value] of held.styles) {
 		if (!PLACEMENT.has(prop)) {
-			ops.push({
-				_tag: "SetStyle",
-				id: `${stem}root:${prop}`,
-				layer: component.id,
-				prop,
-				value,
-			})
-			ops.push({
-				_tag: "SetStyle",
-				id: `${stem}own:${prop}`,
-				layer: instance,
-				prop,
-				value: null,
-			})
+			ops.push(
+				{
+					_tag: "SetStyle",
+					id: `${stem}root:${prop}`,
+					layer: component.id,
+					prop,
+					value,
+				},
+				{
+					_tag: "SetStyle",
+					id: `${stem}own:${prop}`,
+					layer: instance,
+					prop,
+					value: null,
+				},
+			)
 		}
 	}
 	// words the instance held the old way are its own words for the component's text

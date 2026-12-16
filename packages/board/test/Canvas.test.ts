@@ -133,7 +133,7 @@ const sequence = (seed: number, length = 60): ReadonlyArray<Op> => {
 				slot: pick(["name", "content", "deleted"]),
 				value: pick(["", "1", "words"]),
 			})
-		} else if (roll < 0.82) {
+		} else if (roll < 0.8) {
 			// components, and instances of them: the layers name each other
 			const component = next() < 0.4
 			const layer = pick(LAYERS)
@@ -160,6 +160,30 @@ const sequence = (seed: number, length = 60): ReadonlyArray<Op> => {
 				slot: component ? "component" : "master",
 				value,
 			})
+		} else if (roll < 0.9) {
+			// an instance's change to what its component draws, at the first part of it: often
+			// refused, since the layer named is not always an instance that draws such a part
+			const layer = mastered ?? pick(LAYERS)
+			const part = pick(LAYERS)
+			if (next() < 0.5) {
+				ops.push({
+					id,
+					_tag: "SetPartStyle",
+					layer,
+					part,
+					prop: pick(["color", "width"]),
+					value: next() < 0.2 ? null : pick(["red", "10px", ""]),
+				})
+			} else {
+				ops.push({
+					id,
+					_tag: "SetPartLayer",
+					layer,
+					part,
+					slot: pick(["content", "hidden", "master"]),
+					value: next() < 0.15 ? null : pick(["words", "1", "", "a"]),
+				})
+			}
 		} else {
 			ops.push({
 				id,

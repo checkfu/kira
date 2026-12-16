@@ -8,10 +8,8 @@ import {
 	TEXT_STYLE_PARTS,
 	TEXT_STYLE_PROPS,
 } from "./Canvas.ts"
-import type { Canvas, Home, Layer, Op, PartOverride } from "./Canvas.ts"
+import type { Canvas, Home, Layer, Op, PartOverride, Writable } from "./Canvas.ts"
 import { DESCRIPTION_LIMIT } from "./ThemeCss.ts"
-import { sameGiven, sameParts } from "./CanvasStore.ts"
-import type { Writable } from "./Canvas.ts"
 import { fromHtml, pageHtml } from "./CanvasHtml.ts"
 import { outlineOf } from "./CanvasOutline.ts"
 import type { Drawn } from "./CanvasHtml.ts"
@@ -27,6 +25,8 @@ import {
 	versionText,
 	layersOf,
 	opened,
+	sameGiven,
+	sameParts,
 	textStylesOf,
 	pagesOf,
 	tokensOf,

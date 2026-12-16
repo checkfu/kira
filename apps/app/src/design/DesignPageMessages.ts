@@ -310,6 +310,8 @@ export const pageMessages = {
 	WentToComponent: {},
 	Detached: {},
 	/** the component picked has instances: stopping is asked about, and confirmed here */
+	ResetPart: { path: Schema.String },
+	ResetInstance: {},
 	PushedToComponent: {},
 	ConfirmedStopComponent: {},
 	CanceledStopComponent: {},

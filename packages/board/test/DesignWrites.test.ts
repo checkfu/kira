@@ -81,3 +81,53 @@ describe("an agent's writes to a design", () => {
 		assert.strictEqual(after.layers.get("title")?.textStyle, "heading")
 	})
 })
+
+describe("an agent's changes to what an instance draws", () => {
+	const instance = made(empty, [
+		{ id: "1", _tag: "AddPage", page: "one", name: "Page 1", place: "a" },
+		add("button", "frame", "one", "", true),
+		add("label", "text", "button", "Send"),
+		{ id: "3", _tag: "SetLayer", layer: "button", slot: "component", value: "1" },
+		add("use", "frame", "one", "", true),
+		set("use", "master", "button"),
+	])
+
+	it("a parts change writes the instance's overrides, each part and property its own", () => {
+		const after = made(
+			instance,
+			changeOps(
+				{
+					layer: "use",
+					parts: {
+						label: { styles: { color: "red", "font-size": null }, text: "<b>Say</b>" },
+					},
+				},
+				"s-",
+			),
+		)
+		const change = after.layers.get("use")?.parts.get("label")
+		assert.isDefined(change)
+		assert.strictEqual(change?.styles?.get("color"), "red")
+		// a null style takes that change off: the component's own draws again
+		assert.strictEqual(change?.styles?.has("font-size"), false)
+		assert.strictEqual(change?.content, "Say")
+	})
+
+	it("a drawn id names a part, and its styles become the instance's", () => {
+		const after = made(
+			instance,
+			changeOps({ layer: "use~label", styles: { color: "red" } }, "s-", instance),
+		)
+		const change = after.layers.get("use")?.parts.get("label")
+		assert.strictEqual(change?.styles?.get("color"), "red")
+		// with the canvas read, the words the instance held the old way leave too
+		assert.strictEqual(after.layers.get("use")?.parts.get("label")?.content, undefined)
+	})
+
+	it("a part's change at a path the component does not draw is refused", () => {
+		const [op] = changeOps({ layer: "use", parts: { nothere: { styles: { color: "red" } } } }, "s-")
+		assert.isDefined(op)
+		const { outcome } = op === undefined ? { outcome: "NotAPart" } : apply(instance, op)
+		assert.strictEqual(outcome, "NotAPart")
+	})
+})

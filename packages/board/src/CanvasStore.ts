@@ -1,6 +1,5 @@
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { noGiven, noParts } from "./Canvas.ts"
-import type { Writable } from "./Canvas.ts"
 import type {
 	Canvas,
 	Font,
@@ -10,8 +9,8 @@ import type {
 	PartOverride,
 	TextStyle,
 	Token,
+	Writable,
 } from "./Canvas.ts"
-import { Option } from "effect"
 import { FontFaces, sameFaces } from "./FontFile.ts"
 import { Run, sameRuns } from "./Runs.ts"
 import { Flag, rows } from "./Sql.ts"
@@ -97,7 +96,7 @@ export const partsOfText = (text: string | null): ReadonlyMap<string, PartOverri
 	if (text === null) {
 		return noParts
 	}
-	const read = Schema.decodeUnknownOption(
+	const read = Schema.decodeOption(
 		Schema.fromJsonString(Schema.Record(Schema.String, PartChanges)),
 	)(text)
 	return new Map(
@@ -128,7 +127,7 @@ export const givenOfText = (text: string | null): ReadonlyMap<string, string> =>
 	if (text === null) {
 		return noGiven
 	}
-	const read = Schema.decodeUnknownOption(
+	const read = Schema.decodeOption(
 		Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
 	)(text)
 	return new Map(Object.entries(Option.getOrElse(read, () => ({}))))

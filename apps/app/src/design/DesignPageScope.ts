@@ -73,7 +73,7 @@ import { closed, openComment, opening } from "./Side.ts"
 import type { Points } from "./Mode.ts"
 import { duplicatesOf } from "./Copies.ts"
 import { canvasOfLayers } from "./Components.ts"
-import { detached, pushed } from "@kira/board/InstanceEdits"
+import { detached, pushed, resetInstance } from "@kira/board/InstanceEdits"
 import { refitted, standing } from "./Drawing.ts"
 import type { Found, Began } from "./Resize.ts"
 import { KeepFolds } from "./Folds.ts"
@@ -1174,6 +1174,15 @@ export const scopeOf = ($: PageUpdate) => {
 			? proportional(selected.styles, only, value)
 			: undefined
 	}
+	/** The selected instance holds nothing it changed of its component's layers any more. */
+	const resetted = () => {
+		const { made, layers, selected, edit } = scopeOf($)
+		if (selected === undefined || selected.master === null) {
+			return $.model
+		}
+		const changes = resetInstance(canvasOfLayers(layers), selected.id)
+		return changes.length === 0 ? $.model : edit(changes).evolve({ made })
+	}
 	/** The selected instance becomes a plain frame that looks exactly as it did. */
 	const detachedInstance = () => {
 		const { made, minted, layers, selected, edit } = scopeOf($)
@@ -1519,6 +1528,7 @@ export const scopeOf = ($: PageUpdate) => {
 		toggleComponent,
 		detachedInstance,
 		pushedInstance,
+		resetted,
 		wrap,
 		flexed,
 		unflexed,

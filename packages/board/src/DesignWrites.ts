@@ -14,6 +14,14 @@ import { refusal } from "./Refused.ts"
  */
 
 /** What may be changed of a layer. */
+/** What an instance changes of one layer its component draws; null takes the change back. */
+export const PartChange = Schema.Struct({
+	styles: Schema.optional(Schema.Record(Schema.String, Schema.NullOr(Schema.String))),
+	text: Schema.optional(Schema.NullOr(Schema.String)),
+	hidden: Schema.optional(Schema.NullOr(Schema.Boolean)),
+	instanceOf: Schema.optional(Schema.NullOr(Schema.String)),
+})
+
 const PARTS = {
 	styles: Schema.optional(Schema.Record(Schema.String, Schema.NullOr(Schema.String))),
 	text: Schema.optional(
@@ -37,6 +45,12 @@ const PARTS = {
 	component: Schema.optional(
 		Schema.Boolean.annotate({
 			description: "A component: a frame made to be used again, as instances of it",
+		}),
+	),
+	parts: Schema.optional(
+		Schema.Record(Schema.String, PartChange).annotate({
+			description:
+				"What this instance (a frame with data-instance-of) changes of the layers its component draws, by the drawn path: frame~label. A style set to null, or text, hidden or instanceOf null, takes that change back",
 		}),
 	),
 	instanceOf: Schema.optional(
@@ -115,6 +129,12 @@ export const changeOps = (
 		if (change.hidden !== undefined) {
 			ops.push(...hiddenSet(layer, change.hidden).map((op) => ({ ...op, id: `${stem}${op.id}` })))
 		}
+		if (change.parts !== undefined) {
+			throw refusal(
+				"BadInput",
+				`The layer ${layer} is drawn in an instance: parts changes go on the instance itself (its data-layer id), not on a part.`,
+			)
+		}
 		const kept = ["name", "component", "instanceOf", "textStyle", "linkTo", "locked"] as const
 		for (const field of kept) {
 			if (change[field] !== undefined) {
@@ -131,6 +151,68 @@ export const changeOps = (
 			)
 		}
 		return ops
+	}
+	const partOps: Array<Op> = []
+	for (const [path, part] of Object.entries(change.parts ?? {})) {
+		for (const [prop, value] of Object.entries(part.styles ?? {})) {
+			partOps.push({
+				_tag: "SetPartStyle",
+				id: `${stem}part:${path}:${prop}`,
+				layer,
+				part: path,
+				prop,
+				value,
+			})
+		}
+		if (part.text !== undefined) {
+			if (part.text === null) {
+				partOps.push({
+					_tag: "SetPartLayer",
+					id: `${stem}part:${path}:content`,
+					layer,
+					part: path,
+					slot: "content",
+					value: null,
+				})
+			} else {
+				const words = readWords(part.text)
+				if (words.left.length > 0) {
+					throw refusal(
+						"BadInput",
+						`Not allowed on the part ${path} of ${layer}, so nothing was changed: ${words.left.join("; ")}.`,
+					)
+				}
+				partOps.push({
+					_tag: "SetPartLayer",
+					id: `${stem}part:${path}:content`,
+					layer,
+					part: path,
+					slot: "content",
+					value: words.content,
+					...(words.runs !== undefined && { runs: words.runs }),
+				})
+			}
+		}
+		if (part.hidden !== undefined) {
+			partOps.push({
+				_tag: "SetPartLayer",
+				id: `${stem}part:${path}:hidden`,
+				layer,
+				part: path,
+				slot: "hidden",
+				value: part.hidden === null ? null : part.hidden ? "1" : "",
+			})
+		}
+		if (part.instanceOf !== undefined) {
+			partOps.push({
+				_tag: "SetPartLayer",
+				id: `${stem}part:${path}:master`,
+				layer,
+				part: path,
+				slot: "master",
+				value: part.instanceOf,
+			})
+		}
 	}
 	const styles = Object.entries(change.styles ?? {})
 	const read = readStyles(
@@ -182,11 +264,12 @@ export const changeOps = (
 		...slot("hidden", "hidden", flag(change.hidden)),
 		...slot("locked", "locked", flag(change.locked)),
 		...slot("component", "component", flag(change.component)),
+		...partOps,
 	]
 	if (ops.length === 0) {
 		throw refusal(
 			"BadInput",
-			"Give styles, text, a name, hidden, locked, component, instanceOf, textStyle or linkTo to change.",
+			"Give styles, text, a name, hidden, locked, component, instanceOf, parts, textStyle or linkTo to change.",
 		)
 	}
 	return ops

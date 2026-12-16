@@ -239,3 +239,91 @@ describe("a component's instances", () => {
 		assert.strictEqual(outcome(taken, set("screen", "button")), "NotAComponent")
 	})
 })
+
+describe("an instance inside a component", () => {
+	// icon (opacity 0.5) made a component; card holds an instance of it; use is an instance of card
+	const nested = applyAll(empty, [
+		{ id: "1", _tag: "AddPage", page: "p", name: "Page 1", place: "5" },
+		{
+			id: "2",
+			_tag: "AddLayer",
+			layer: "icon",
+			kind: "frame",
+			home: { page: "p" },
+			place: "1",
+			styles: { opacity: "0.5" },
+		},
+		{ id: "3", _tag: "AddLayer", layer: "card", kind: "frame", home: { page: "p" }, place: "5" },
+		{ id: "4", _tag: "AddLayer", layer: "ic", kind: "frame", home: { parent: "card" }, place: "5" },
+		{
+			id: "5",
+			_tag: "AddLayer",
+			layer: "use",
+			kind: "frame",
+			home: { page: "p" },
+			place: "7",
+		},
+		{ id: "6", _tag: "SetLayer", layer: "icon", slot: "component", value: "1" },
+		{ id: "7", _tag: "SetLayer", layer: "card", slot: "component", value: "1" },
+		{ id: "8", _tag: "SetLayer", layer: "ic", slot: "master", value: "icon" },
+		{ id: "9", _tag: "SetLayer", layer: "use", slot: "master", value: "card" },
+	]).canvas
+
+	it("draws the nested instance with its component's styles under its own", () => {
+		const drawn = drawnCanvas(nested).layers
+		// the nested instance ic, drawn inside use, is drawn as icon: opacity comes with it
+		assert.strictEqual(drawn.get("use~ic")?.styles.get("opacity"), "0.5")
+	})
+})
+
+describe("a part shown where its component hides it", () => {
+	// a button whose caption the component hides; an instance shows it again
+	const shown = applyAll(empty, [
+		{ id: "1", _tag: "AddPage", page: "p", name: "Page 1", place: "5" },
+		{
+			id: "2",
+			_tag: "AddLayer",
+			layer: "button",
+			kind: "frame",
+			home: { page: "p" },
+			place: "1",
+		},
+		{
+			id: "3",
+			_tag: "AddLayer",
+			layer: "caption",
+			kind: "text",
+			home: { parent: "button" },
+			place: "5",
+			content: "Send",
+		},
+		{ id: "4", _tag: "SetLayer", layer: "caption", slot: "hidden", value: "1" },
+		{ id: "5", _tag: "AddLayer", layer: "use", kind: "frame", home: { page: "p" }, place: "5" },
+		{ id: "6", _tag: "SetLayer", layer: "button", slot: "component", value: "1" },
+		{ id: "7", _tag: "SetLayer", layer: "use", slot: "master", value: "button" },
+		{
+			id: "8",
+			_tag: "SetPartLayer",
+			layer: "use",
+			part: "caption",
+			slot: "hidden",
+			value: "",
+		},
+	]).canvas
+
+	it("draws it shown, and hides it again when the change is taken back", () => {
+		const drawn = drawnCanvas(shown).layers
+		assert.strictEqual(drawn.get("use~caption")?.hidden, false)
+		const back = applyAll(shown, [
+			{
+				id: "a",
+				_tag: "SetPartLayer",
+				layer: "use",
+				part: "caption",
+				slot: "hidden",
+				value: null,
+			},
+		]).canvas
+		assert.strictEqual(drawnCanvas(back).layers.get("use~caption")?.hidden, true)
+	})
+})

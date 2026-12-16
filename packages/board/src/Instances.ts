@@ -1,7 +1,6 @@
 import { Option, Schema } from "effect"
 import { DRAWN_APART, TAKEN } from "./Canvas.ts"
-import type { Writable } from "./Canvas.ts"
-import type { Canvas, Layer, PartOverride } from "./Canvas.ts"
+import type { Canvas, Layer, PartOverride, Writable } from "./Canvas.ts"
 import type { Run } from "./Runs.ts"
 
 // How an instance is drawn: as its component's layers, copied into it.
@@ -92,18 +91,21 @@ type PartOverrideLike = {
 }
 
 /** The change an instance holds at a path, by the path, from a map or a record. */
-const changeAt = (parts: Parts | undefined, path: string): PartOverrideLike | undefined =>
-	parts === undefined
-		? undefined
-		: parts instanceof Map
-			? parts.get(path)
-			: (parts as Readonly<Record<string, PartOverrideLike>>)[path]
+const changeAt = (parts: Parts | undefined, path: string): PartOverrideLike | undefined => {
+	if (parts === undefined) {
+		return undefined
+	}
+	if (Symbol.iterator in parts) {
+		return parts.get(path)
+	}
+	return parts[path]
+}
 
 /** A change's own styles as entries, from a map or a record. */
 const stylesOf = (change: PartOverrideLike | undefined): ReadonlyArray<readonly [string, string]> =>
 	change?.styles === undefined
 		? []
-		: change.styles instanceof Map
+		: Symbol.iterator in change.styles
 			? [...change.styles]
 			: Object.entries(change.styles)
 
@@ -111,7 +113,7 @@ const stylesOf = (change: PartOverrideLike | undefined): ReadonlyArray<readonly 
 const givenOf = (change: PartOverrideLike | undefined): ReadonlyArray<readonly [string, string]> =>
 	change?.given === undefined
 		? []
-		: change.given instanceof Map
+		: Symbol.iterator in change.given
 			? [...change.given]
 			: Object.entries(change.given)
 
@@ -242,10 +244,11 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 		depth: number,
 		through: ReadonlySet<string>,
 	): void => {
+		const words = wordsOf(instance.content)
 		for (const layer of inside.get(frame.id) ?? []) {
 			const here = `${under}${DRAWN_APART}${layer.id}`
 			const part = mergedPart(scopes, here)
-			const own = wordsOf(instance.content).get(layer.id)
+			const own = words.get(layer.id)
 			const master = live(drawnMaster(scopes, here, layer.master))
 			const each: L = {
 				...layer,
@@ -253,7 +256,7 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 				parent: under,
 				page: null,
 				component: false,
-				hidden: layer.hidden || (part?.hidden ?? false),
+				hidden: part?.hidden ?? layer.hidden,
 				...(part?.content !== undefined
 					? {
 							content: part.content,
@@ -262,13 +265,16 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 					: own !== undefined
 						? { content: own, runs: undefined }
 						: {}),
-				styles: withPart(layer.styles, Object.fromEntries(stylesOf(part))),
+				styles: withPart(
+					master === undefined ? layer.styles : over(master.styles, layer.styles),
+					Object.fromEntries(stylesOf(part)),
+				),
 				...(master !== undefined
 					? {
 							given: new Map([
 								...(layer.given === undefined
 									? []
-									: layer.given instanceof Map
+									: Symbol.iterator in layer.given
 										? layer.given
 										: Object.entries(layer.given)),
 								...givenOf(part),
