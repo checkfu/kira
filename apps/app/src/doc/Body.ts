@@ -159,6 +159,7 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { Editor } from "../ui/uicontext/components/Editor.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { nowOf, nowSource } from "../Now.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -611,7 +612,7 @@ const AskOpened = AppCommand.make("DocBody.AskOpened", { args: { id: Schema.Stri
 
 export const DocBody = Html.component({
 	name: "DocBody",
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({
 		id: Schema.String,
 		title: Schema.String,
@@ -2140,6 +2141,11 @@ export const DocBody = Html.component({
 					// @ names a member: the text keeps their address, and the board tells them. @ and [[
 					// name another doc, and @ a project: the text keeps a link to it
 					mentions: !props.archived,
+					// @ also reads a date in plain words ("friday", "dec 25"), from the minute it is now; a doc
+					// keeps it as a link to its day (Mentions.ts)
+					...(nowOf(h) === null
+						? {}
+						: { dates: { now: new Date(Math.floor(nowOf(h) / 60_000) * 60_000).toISOString() } }),
 					// while the issues for what was typed are on their way, the menu says so, not "No results"
 					mentionsLoading:
 						model.mentionQuery.trim() !== "" &&
