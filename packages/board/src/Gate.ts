@@ -386,9 +386,8 @@ export const REACH = {
 	RowGet: "read",
 	RowCards: "read",
 	TableCreate: { act: ["TableCreate"] },
-	TableEdit: {
-		notYet: "a door act to rename or archive a table comes with the table screen (KIR-194)",
-	},
+	// archiving and restoring come through the door; renaming and naming a project come with the table screen (KIR-194)
+	TableEdit: { act: ["TableArchive", "TableRestore"] },
 	FieldAdd: { act: ["TableAddColumn"] },
 	FieldEdit: { notYet: "a door act to change a field comes with the table screen (KIR-194)" },
 	TableViewChange: {

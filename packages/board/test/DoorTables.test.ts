@@ -285,6 +285,22 @@ describe("a connected agent and tables", () => {
 		)
 	})
 
+	it("puts a table away and back, leaving it out of a search while it is away", () => {
+		const made = door()
+		const table = leads(made)
+		const found = () => made.search({ text: "lead" }, made.call()).tables.map(({ id }) => id)
+		assert.deepStrictEqual(found(), [table])
+		const away = made.act("TableArchive", { table })
+		assert.strictEqual(away.table?.id, table)
+		assert.include(away.done, "Archived")
+		assert.isTrue(made.board.tables.get(table)?.archived)
+		assert.deepStrictEqual(found(), [])
+		const back = made.act("TableRestore", { table })
+		assert.include(back.done, "Restored")
+		assert.isFalse(made.board.tables.get(table)?.archived)
+		assert.deepStrictEqual(found(), [table])
+	})
+
 	it("adds a column, puts a row away and back, and finds the table by its name", () => {
 		const made = door()
 		const table = leads(made)

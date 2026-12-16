@@ -167,6 +167,12 @@ const DOOR_CASES: ReadonlyArray<DoorCase> = [
 	{ command: "TableAddColumn", input: (w) => ({ table: w.tableId, name: "Notes", kind: "text" }) },
 	{ command: "RowAdd", input: (w) => ({ table: w.tableId, rows: [{ Name: "Second" }] }) },
 	{ command: "RowSet", input: (w) => ({ row: w.row, set: { Name: "Changed" } }) },
+	{ command: "TableArchive", input: (w) => ({ table: w.tableId }) },
+	{
+		command: "TableRestore",
+		input: (w) => ({ table: w.tableId }),
+		after: (w) => w.adaDoes("TableArchive", { table: w.tableId }, "pre"),
+	},
 	{ command: "RowArchive", input: (w) => ({ row: w.row }) },
 	{
 		command: "RowRestore",
