@@ -33,7 +33,7 @@ export class SetHostedBot extends UiRpc.CommandService<SetHostedBot>()("kira/Set
 	group: Api,
 	client: KiraClient,
 	tag: "BotSet",
-	invalidates: () => [Bots, BotNames, HostedBots, HostedBotsShared],
+	invalidates: () => [Bots, BotNames, ...MADE_BOTS],
 }) {}
 
 /** The bots teammates share with the caller, newest first: theirs to chat with, not to change. */
@@ -54,6 +54,13 @@ export class BotChats extends UiRpc.QueryService<BotChats>()("kira/BotChats", {
 	tag: "BotChats",
 	staleTime: "10 seconds",
 }) {}
+
+/**
+ * What a change to a made bot reads again: the bots as their person sees them and as a teammate
+ * does. The page of a shared bot reads it through the second, so a command that left it out
+ * changed the bot for everyone and showed it to a teammate only after a reload.
+ */
+export const MADE_BOTS = [HostedBots, HostedBotsShared] as const
 
 /** All the caller's chats, with every bot of theirs, newest first. */
 export class BotChatsMine extends UiRpc.QueryService<BotChatsMine>()("kira/BotChatsMine", {
@@ -107,7 +114,7 @@ export class MakeHostedBot extends AppCommand.Service<MakeHostedBot>()("kira/Mak
 	},
 	success: HostedBot,
 	error: Failure,
-	invalidates: () => [HostedBots, Bots, BotNames],
+	invalidates: () => [...MADE_BOTS, Bots, BotNames],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -148,7 +155,7 @@ export class CopyBotTemplate extends AppCommand.Service<CopyBotTemplate>()("kira
 	args: { template: BotTemplateWhole },
 	success: HostedBotCopied,
 	error: Failure,
-	invalidates: () => [HostedBots, Bots, BotNames],
+	invalidates: () => [...MADE_BOTS, Bots, BotNames],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -174,7 +181,7 @@ export class EditHostedBot extends UiRpc.CommandService<EditHostedBot>()("kira/E
 	group: Api,
 	client: KiraClient,
 	tag: "HostedBotEdit",
-	invalidates: () => [HostedBots, Bots, BotNames, BotSpend],
+	invalidates: () => [...MADE_BOTS, Bots, BotNames, BotSpend],
 }) {}
 
 /**
@@ -198,7 +205,7 @@ export class RestoreHostedBot extends UiRpc.CommandService<RestoreHostedBot>()(
 		group: Api,
 		client: KiraClient,
 		tag: "HostedBotRestore",
-		invalidates: () => [HostedBots, HostedBotsRetired, Bots, BotNames, BotChats, BotChatsMine],
+		invalidates: () => [...MADE_BOTS, HostedBotsRetired, Bots, BotNames, BotChats, BotChatsMine],
 	},
 ) {}
 
@@ -218,7 +225,7 @@ export class RetryHostedBot extends UiRpc.CommandService<RetryHostedBot>()("kira
 	group: Api,
 	client: KiraClient,
 	tag: "HostedBotRetry",
-	invalidates: () => [HostedBots],
+	invalidates: () => [...MADE_BOTS],
 }) {}
 
 /** Starts a chat with a bot: its id made here, its run started by the server. */
