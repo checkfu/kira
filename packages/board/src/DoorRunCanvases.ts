@@ -3,7 +3,7 @@ import { TEXT_STYLE_PARTS, TOKEN_NAME, checkFamily, checkTokenValue, pagesOf } f
 import { DEPTH_LIMIT } from "./CanvasHtml.ts"
 import { layerOutline } from "./CanvasOutline.ts"
 import { changeOps } from "./DesignWrites.ts"
-import { detached, resetInstance } from "./InstanceEdits.ts"
+import { detached, pushed, resetInstance } from "./InstanceEdits.ts"
 import { CANVAS_OPS, TextStyleValue, stemOf } from "./Designs.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
@@ -39,6 +39,7 @@ type CanvasesCommand = Extract<
 	| "DesignSetPageBackground"
 	| "DesignRenamePage"
 	| "DesignRemove"
+	| "DesignPushToComponent"
 	| "DesignDetach"
 	| "DesignResetInstance"
 >
@@ -627,6 +628,22 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				board.designs.change(design.id, ops, call.actor, key)
 				return {
 					done: `Detached the instance ${given.layer} of ${design.title}: it is a plain frame now`,
+					doc: design.id,
+				}
+			}
+			case "DesignPushToComponent": {
+				const given = decode(Acts.DesignPushToComponent.input, input)
+				const design = findDesign(given.design)
+				const ops = pushed(board.designs.canvas(design.id), given.layer, stemOf(key))
+				if (ops.length === 0) {
+					throw refusal(
+						"BadInput",
+						`The layer ${given.layer} of ${design.title} is not an instance, or changes nothing of its component.`,
+					)
+				}
+				board.designs.change(design.id, ops, call.actor, key)
+				return {
+					done: `The component of ${given.layer} took what it changed: every instance follows it now`,
 					doc: design.id,
 				}
 			}

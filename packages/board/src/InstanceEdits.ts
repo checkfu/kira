@@ -372,3 +372,193 @@ export const detached = (canvas: Canvas, instance: string, stem: string): Readon
 	}
 	return [...plain, ...ops]
 }
+
+/**
+ * The edit that makes the component take what one instance changed: each change is written where
+ * the component holds it (a part of a nested instance, on that instance), the instance's own
+ * look but for where it stands goes on the component, and the instance's changes are taken back.
+ * Other instances follow, but for what they change themselves. Prop values and what an instance
+ * holds in its own layers are not the component's to take. `stem` names the ops: it must be new
+ * to the file.
+ */
+export const pushed = (canvas: Canvas, instance: string, stem: string): ReadonlyArray<Change> => {
+	const held = canvas.layers.get(instance)
+	if (held === undefined || held.master === null) {
+		return []
+	}
+	const component = canvas.layers.get(held.master)
+	if (component === undefined || component.deleted || !component.component) {
+		return []
+	}
+	const inside = new Map<string, Array<Layer>>()
+	for (const layer of canvas.layers.values()) {
+		if (layer.parent !== null && !layer.deleted) {
+			inside.set(layer.parent, [...(inside.get(layer.parent) ?? []), layer])
+		}
+	}
+	const ops: Array<Change> = []
+	const changeOf = (path: string, change: PartOverride): void => {
+		const steps = path.split(DRAWN_APART)
+		const [head, ...rest] = steps
+		const layer = (inside.get(component.id) ?? []).find((each) => each.id === head)
+		if (layer === undefined) {
+			return
+		}
+		if (layer.master !== null) {
+			// a nested instance of the component: the change is that instance's own, on it
+			for (const [prop, value] of change.styles ?? []) {
+				ops.push({
+					_tag: "SetPartStyle",
+					id: `${stem}part:${path}:${prop}`,
+					layer: layer.id,
+					part: rest.join(DRAWN_APART),
+					prop,
+					value,
+				})
+			}
+			if (change.content !== undefined) {
+				ops.push({
+					_tag: "SetPartLayer",
+					id: `${stem}part:${path}:content`,
+					layer: layer.id,
+					part: rest.join(DRAWN_APART),
+					slot: "content",
+					value: change.content,
+					...(change.runs !== undefined && { runs: change.runs }),
+				})
+			}
+			if (change.hidden !== undefined) {
+				ops.push({
+					_tag: "SetPartLayer",
+					id: `${stem}part:${path}:hidden`,
+					layer: layer.id,
+					part: rest.join(DRAWN_APART),
+					slot: "hidden",
+					value: change.hidden ? "1" : "",
+				})
+			}
+			if (change.master !== undefined) {
+				ops.push({
+					_tag: "SetPartLayer",
+					id: `${stem}part:${path}:master`,
+					layer: layer.id,
+					part: rest.join(DRAWN_APART),
+					slot: "master",
+					value: change.master,
+				})
+			}
+			return
+		}
+		if (rest.length === 0) {
+			// a layer of the component itself: the change is the layer's own
+			for (const [prop, value] of change.styles ?? []) {
+				ops.push({
+					_tag: "SetStyle",
+					id: `${stem}${path}:${prop}`,
+					layer: path,
+					prop,
+					value,
+				})
+			}
+			if (change.content !== undefined) {
+				ops.push({
+					_tag: "SetLayer",
+					id: `${stem}${path}:content`,
+					layer: path,
+					slot: "content",
+					value: change.content,
+					...(change.runs !== undefined && { runs: change.runs }),
+				})
+			}
+			if (change.hidden !== undefined) {
+				ops.push({
+					_tag: "SetLayer",
+					id: `${stem}${path}:hidden`,
+					layer: path,
+					slot: "hidden",
+					value: change.hidden ? "1" : "",
+				})
+			}
+			if (change.master !== undefined) {
+				ops.push({
+					_tag: "SetLayer",
+					id: `${stem}${path}:master`,
+					layer: path,
+					slot: "master",
+					value: change.master,
+				})
+			}
+			return
+		}
+		// a frame of the component holds the rest
+		const onto = (at: string, rest: ReadonlyArray<string>): void => {
+			const [step, ...further] = rest
+			const layer = (inside.get(at) ?? []).find((each) => each.id === step)
+			if (layer === undefined) {
+				return
+			}
+			if (layer.master !== null) {
+				for (const each of changeOps(layer.id, further.join(DRAWN_APART), change)) {
+					ops.push({ ...each, id: `${stem}part:${path}:${each.id}` })
+				}
+				return
+			}
+			if (further.length === 0) {
+				for (const each of changeOps(layer.id, "", change)) {
+					ops.push({ ...each, id: `${stem}${layer.id}:${each.id}` })
+				}
+				return
+			}
+			onto(layer.id, further)
+		}
+		onto(layer.id, rest)
+	}
+	for (const [path, change] of held.parts) {
+		changeOf(path, change)
+	}
+	// its own look but for where it stands is what the component's look is now, and the
+	// instance holds none of it any more
+	for (const [prop, value] of held.styles) {
+		if (!PLACEMENT.has(prop)) {
+			ops.push({
+				_tag: "SetStyle",
+				id: `${stem}root:${prop}`,
+				layer: component.id,
+				prop,
+				value,
+			})
+			ops.push({
+				_tag: "SetStyle",
+				id: `${stem}own:${prop}`,
+				layer: instance,
+				prop,
+				value: null,
+			})
+		}
+	}
+	// words the instance held the old way are its own words for the component's text
+	const words = wordsOf(held.content)
+	for (const [text, said] of words) {
+		ops.push({
+			_tag: "SetLayer",
+			id: `${stem}words:${text}`,
+			layer: text,
+			slot: "content",
+			value: said,
+		})
+	}
+	if (words.size > 0) {
+		ops.push({
+			_tag: "SetLayer",
+			id: `${stem}content`,
+			layer: instance,
+			slot: "content",
+			value: "",
+		})
+	}
+	// last, nothing it changed of its component any more
+	for (const [path, change] of held.parts) {
+		ops.push(...partOff(instance, path, change))
+	}
+	return ops
+}

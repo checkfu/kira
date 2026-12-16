@@ -150,6 +150,7 @@ export const REACH = {
 			"DesignChange",
 			"DesignDuplicate",
 			"DesignRemove",
+			"DesignPushToComponent",
 			"DesignDetach",
 			"DesignResetInstance",
 			"DesignMove",

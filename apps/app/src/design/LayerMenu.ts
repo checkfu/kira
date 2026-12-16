@@ -78,7 +78,12 @@ const componentItems = (layer: Layer): ReadonlyArray<Item> => [
 	...(layer.master === null
 		? []
 		: [
-				{ label: "Detach instance", sends: DesignPageMessage.Detached() },
+				keyed("Detach instance", "detachInstance"),
+				{
+					label: "Push changes to component",
+					off: layer.locked,
+					sends: DesignPageMessage.PushedToComponent(),
+				},
 				{ label: "Go to component", sends: DesignPageMessage.WentToComponent() },
 			]),
 ]
