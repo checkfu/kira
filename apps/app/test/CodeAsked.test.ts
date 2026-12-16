@@ -62,7 +62,7 @@ const ASKED = [SAID, RUNNING, WRITE, RESTS]
 
 /** The one tool call of the one turn, the group's sentence for it, and the files changed. */
 const read = (events: ReadonlyArray<CodeEvent>) => {
-	const [turn] = turnsOf(events, null, undefined, "its person")
+	const [turn] = turnsOf(events, null, undefined, "a coding session")
 	const calls = turn?.items.flatMap((item) => (item._tag === "Tools" ? item.calls : [])) ?? []
 	const call = calls[0]
 	return {
