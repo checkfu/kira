@@ -1258,6 +1258,13 @@ const link = <M>(
 					size: "sm",
 					emphasis: "outline",
 					entries: stepEntries(last),
+					// by what a step does, across every app: the list is long, and walked app by app
+					search: {
+						placeholder: last
+							? "Find a step…"
+							: `Find a step before step ${numberOf(options_.form, stepsIn(options_.form, within)[at])}…`,
+						empty: "No step by that name",
+					},
 				},
 				onEmit: only({
 					RequestedPick: ({ value }) => {

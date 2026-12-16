@@ -962,6 +962,20 @@ describe("a new automation", () => {
 		})
 	})
 
+	// KIR-671: the step list is searched by what a step does, across every app, not walked app by app
+	it("finds a step by typing what it does, across the apps", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.click(HtmlLocator.role("button", { name: /^Add a step at the end$/u }))
+			yield* page.type(HtmlLocator.label("Find a step…"), "post a mess")
+			yield* page.click(HtmlLocator.role("menuitem", { name: /Post a message/u }))
+			yield* page.expect(Locator.text("Step 2 · Post a message", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("offers a webhook's sample fields to a step, beside the whole delivery", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
