@@ -150,7 +150,7 @@ export const AppRoute = Route.union(
 			search: { page: Schema.optional(Schema.String), layer: Schema.optional(Schema.String) },
 		}),
 		Whiteboards: Route.make("/whiteboards"),
-		// shape: the shapes on the board to pick, their ids joined by commas; the first is brought into view as it opens
+		// shape: the shapes on the board to pick, their ids joined by commas, all brought into view as it opens
 		Whiteboard: Route.make("/whiteboard/:id", {
 			params: { id: Schema.String },
 			search: { shape: Schema.optional(Schema.String) },
