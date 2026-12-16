@@ -54,7 +54,6 @@ const anyNewBot = HtmlLocator.role("button", { name: "New bot" })
 const newBot = Locator.inside(Locator.tag("header"), anyNewBot)
 const dialog = HtmlLocator.role("dialog", { name: "Make a bot" })
 /** what a bot is made without, until More is pressed */
-const more = Locator.inside(dialog, HtmlLocator.role("button", { name: "Say what it should do" }))
 
 /** A workspace with a host: the form that makes a bot is there. */
 const hosted = () => world(undefined, MODELS)
@@ -121,23 +120,17 @@ describe("your bots when the agents' host does not answer", () => {
 
 describe("making a bot of your own", () => {
 	// SEEN: the choice listed the host's ids, and one model twice: once plain, once by a route
-	// BOTS-15: a bot is made with a name and a face; the rest is said to it afterwards
-	it("asks a name and a face first, and keeps what it should do and its model under More", async () => {
+	// KIR-672: a first bot is made with what it should do, what it runs on and what it may do, all in the dialog
+	it("asks a name, a face, what it should do, its model and whether it may change things, all at once", async () => {
 		const { layer } = world(undefined, ["claude-sonnet-5-5", "claude-haiku-5-5"])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
 			yield* page.click(newBot)
 			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toExist()
 			yield* page.expect(HtmlLocator.role("radiogroup")).toExist()
-			yield* page.expect(HtmlLocator.role("textbox", { name: "What it should do" })).toBeAbsent()
-			yield* page.expect(HtmlLocator.label("Model")).toBeAbsent()
-			yield* page.click(more)
 			yield* page.expect(HtmlLocator.role("textbox", { name: "What it should do" })).toExist()
 			yield* page.expect(HtmlLocator.label("Model")).toExist()
-			yield* page.click(
-				Locator.inside(dialog, HtmlLocator.role("button", { name: "Hide instructions" })),
-			)
-			yield* page.expect(HtmlLocator.role("textbox", { name: "What it should do" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("switch", { name: "Let it change things" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -150,7 +143,6 @@ describe("making a bot of your own", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
 			yield* page.click(newBot)
-			yield* page.click(more)
 			const model = HtmlLocator.label("Model")
 			yield* page.expect(Locator.inside(model, HtmlLocator.role("option"))).toHaveCount(2)
 			yield* page
@@ -171,7 +163,6 @@ describe("making a bot of your own", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
 			yield* page.click(newBot)
-			yield* page.click(more)
 			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toExist()
 			yield* page.expect(HtmlLocator.label("Model")).toBeAbsent()
 			// SEEN: making a bot said nothing of what it runs on or what a chat costs. The one model
@@ -284,7 +275,6 @@ describe("making a bot of your own", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
 			yield* page.click(newBot)
-			yield* page.click(more)
 			const field = HtmlLocator.role("textbox", { name: "What it should do" })
 			// a sentence goes under the field, not squeezed onto the label's line as a hint
 			yield* page.expect(field).toHaveAttribute("aria-describedby", "bot-instructions-description")
@@ -391,14 +381,46 @@ describe("Make a bot, as every form has its words", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
 			yield* page.click(newBot)
-			yield* page.click(more)
 			yield* page.type(todo, "Keep the board tidy.")
 			yield* page.click(inDialog("Discard"))
 			yield* page.expect(dialog).toBeAbsent()
 			yield* page.click(newBot)
-			yield* page.click(more)
 			yield* page.expect(todo).toHaveValue("")
 			yield* page.expect(notSaved).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
+	})
+})
+
+describe("a bot made to only read", () => {
+	it("is made with its switch for changing things off, and asks nothing more", () => {
+		const asked = Command.match({
+			onSuccess: (_: HostedBot) => "made",
+			onFailure: (_: typeof Failure.Type) => "failed",
+		})
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Yours, {}), (s) => {
+					s.loaded("me", SCENE_ME)
+						.loaded("bots", [])
+						.loaded("chats", [])
+						.loaded("models", MODELS)
+						.expectMount(DialogFrame({}))
+						.click(Locator.and(anyNewBot, Locator.not(newBot)))
+						.type(HtmlLocator.role("textbox", { name: /Name/u }), "Max")
+						.click(HtmlLocator.role("switch", { name: "Let it change things" }))
+						.click(HtmlLocator.role("button", { name: "Make bot" }))
+						.expectExact(
+							MakeHostedBot.make({
+								name: "Max",
+								emoji: "blob-orange",
+								instructions: "",
+								model: null,
+								mayWrite: false,
+							}).pipe(asked),
+						)
+						.fail(MakeHostedBot, new Refused({ tag: "Unavailable", message: "Not now." }))
+				}),
+			),
+		)
 	})
 })
