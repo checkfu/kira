@@ -34,8 +34,13 @@ export const aiInputMaxBytes: Readonly<Record<AiInputKind, number>> = {
 /** How many go with one ask. */
 export const AI_INPUTS_MAX = 4
 
-const IMAGE_TYPES: ReadonlyArray<string> = ["image/png", "image/jpeg", "image/gif", "image/webp"]
-const AUDIO_TYPES: ReadonlyArray<string> = [
+const IMAGE_TYPES: ReadonlySet<string> = new Set([
+	"image/png",
+	"image/jpeg",
+	"image/gif",
+	"image/webp",
+])
+const AUDIO_TYPES: ReadonlySet<string> = new Set([
 	"audio/webm",
 	"audio/ogg",
 	"audio/mpeg",
@@ -44,7 +49,7 @@ const AUDIO_TYPES: ReadonlyArray<string> = [
 	"audio/aac",
 	"audio/wav",
 	"audio/x-wav",
-]
+])
 const EXTENSIONS: Readonly<Record<string, string>> = {
 	png: "image/png",
 	jpg: "image/jpeg",
@@ -69,11 +74,11 @@ export const baseType = (type: string, name = ""): string => {
 /** The kind a file is, or null when the AI can't take it. */
 export const kindOfType = (type: string, name = ""): AiInputKind | null => {
 	const t = baseType(type, name)
-	return IMAGE_TYPES.includes(t)
+	return IMAGE_TYPES.has(t)
 		? "image"
 		: t === "application/pdf"
 			? "document"
-			: AUDIO_TYPES.includes(t)
+			: AUDIO_TYPES.has(t)
 				? "audio"
 				: null
 }

@@ -1,7 +1,6 @@
 import { Schema } from "effect"
-import { FieldSet, settable, setValues } from "./Automation.ts"
-import type { SetContext } from "./Automation.ts"
-import type { Property, Value } from "./Record.ts"
+import { FieldSet, settable } from "./Automation.ts"
+import type { Property } from "./Record.ts"
 
 // A button in a page: pressing it runs its steps in order. It can put blocks under itself (a
 // checklist, a meeting's headings), add a row to a database with fields set ("Add a task, set

@@ -275,11 +275,3 @@ export const dateMentions = (
 				.filter((phrase) => phrase.startsWith(typed))
 				.flatMap((phrase) => optionsFor(phrase, now, reminders, options.locale))
 }
-
-const what = (rest: ReadonlyArray<string>) =>
-	rest
-		.join(" ")
-		.replace(/^me\b\s*/iu, "")
-		.replace(/^to\b\s*/iu, "")
-		.replace(/\s+(?:at|on|in)$/iu, "")
-		.trim()

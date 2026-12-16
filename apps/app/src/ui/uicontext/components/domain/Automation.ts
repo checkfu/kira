@@ -245,10 +245,3 @@ export const DraftPart = /* @__PURE__ */ Schema.Literals([
 	"message",
 ])
 export type DraftPart = typeof DraftPart.Type
-
-const PERSON = "The person who changed it"
-const targetsIn = (fields: ReadonlyArray<Property>, key: string) =>
-	fieldTargets(
-		fields.find((f) => f.key === key),
-		PERSON,
-	)
