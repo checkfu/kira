@@ -646,17 +646,32 @@ const actOf = (step: Extract<Step, { readonly kind: "act" }>, id: string): Made 
  * failure: only a person says a tool may be, and nothing here does.
  */
 const toolOf = (step: Extract<Step, { readonly kind: "tool" }>): Made => {
-	const { connection, tool, input } = step
-	if (connection === null || tool === null) {
-		return { why: "Name its connection and its tool." }
+	const { connection, input } = step
+	// a stored step names only its tool: it reads as an MCP action with no schema known here
+	const action =
+		step.action ??
+		(step.tool === null ? null : { _tag: "Mcp" as const, tool: step.tool, inputSchema: {} })
+	if (connection === null || action === null) {
+		return { why: "Name its connection and its action." }
 	}
 	if (typeof input !== "object" || input === null || Array.isArray(input)) {
 		return { why: "A tool's input is an object of its arguments by name." }
 	}
+	// an API action's snapshot says whether a retry is safe: a read is, so the host may repeat it
+	const idempotent =
+		action._tag === "Api" && isRecord(action.operation) && action.operation["effect"] === "read"
 	return {
 		node: {
 			type: "tool",
-			target: { type: "mcp", url: toolServerAt(connection), name: tool },
+			target:
+				action._tag === "Mcp"
+					? { type: "mcp", url: toolServerAt(connection), name: action.tool }
+					: {
+							type: "openapi",
+							url: toolServerAt(connection),
+							operation: action.operation,
+							...(idempotent ? { idempotent: true } : {}),
+						},
 			vault_id: TOOL_VAULT_AT,
 			credential_id: TOOL_CREDENTIAL_AT,
 			arguments: input,
@@ -669,7 +684,7 @@ const toolOf = (step: Extract<Step, { readonly kind: "tool" }>): Made => {
 const dryToolOf = (step: Extract<Step, { readonly kind: "tool" }>) =>
 	({
 		type: "code",
-		script: `${FILL}\nconst text = ${filled(JSON.stringify(step.input))};\nlet input;\ntry { input = JSON.parse(text); } catch (_) { input = text; }\nreturn { dry: true, would_do: { connection: ${JSON.stringify(step.connection)}, tool: ${JSON.stringify(step.tool)}, input } };`,
+		script: `${FILL}\nconst text = ${filled(JSON.stringify(step.input))};\nlet input;\ntry { input = JSON.parse(text); } catch (_) { input = text; }\nreturn { dry: true, would_do: { connection: ${JSON.stringify(step.connection)}, action: ${JSON.stringify(step.action)}, input } };`,
 	}) satisfies Node
 
 /** What a dry run says of an act step: what it would do, with its texts filled; nothing is sent. */
