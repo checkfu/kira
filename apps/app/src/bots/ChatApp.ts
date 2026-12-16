@@ -18,6 +18,7 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { part } from "./parts.ts"
 import { space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { fullMoment } from "../Dates.ts"
 
 // A member's own private conversation in their team's chat app, linked to a bot: what they write
 // there starts the bot under their own vault, never anyone else's. The app's token and its signing
@@ -169,9 +170,7 @@ export const linkWords = (
 		.at(0)
 	return [
 		`Your private conversation ${state.link.space} is linked: ${reaches}. The app's token and signing secret are never shown again.`,
-		last === undefined
-			? null
-			: `Last message from the app: ${last.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.`,
+		last === undefined ? null : `Last message from the app: ${fullMoment(last.getTime())}.`,
 	]
 		.filter((part) => part !== null)
 		.join(" ")

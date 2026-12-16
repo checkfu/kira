@@ -29,6 +29,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { fullMoment } from "./Dates.ts"
 
 // Import from another tracker, or from GitHub's issues: paste its key (for GitHub, name the
 // repositories, and give a token only for a private one), say who is who, and watch it come in.
@@ -90,9 +91,6 @@ const countsText = (counts: Import["counts"]) => {
 		.map(([kind, count]) => `${count} ${kind}`)
 	return said.length === 0 ? "nothing" : said.join(", ")
 }
-
-const when = (at: number) =>
-	new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
 
 /** The ending of an import, in a line. */
 const endedText = (each: Import) =>
@@ -439,7 +437,7 @@ export const ImportTracker = Html.component({
 								.children(
 									h.span
 										.attrs(sx(styles.name))
-										.children(`${when(each.startedAt)} · ${endedText(each)}`),
+										.children(`${fullMoment(each.startedAt)} · ${endedText(each)}`),
 									// named for what the page shows, which is true before and after it is
 									// undone there: this list does not know whether it was
 									each.done > 0 &&

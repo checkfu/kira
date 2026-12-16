@@ -20,6 +20,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { shortMoment } from "./Dates.ts"
 
 // The turns of a machine session's agent, for its owner: one of them is picked, so the page shows
 // what it alone changed, and the files can be put back to before it. All of it is read from the
@@ -119,14 +120,6 @@ export const TurnLayers = Layer.mergeAll(
 	PutTurnBack.layer,
 )
 
-const momentWords = (at: number) =>
-	new Date(at).toLocaleString(undefined, {
-		month: "short",
-		day: "numeric",
-		hour: "numeric",
-		minute: "2-digit",
-	})
-
 /** Every turn by the name its owner picks it by. */
 export const turnNames = (
 	turns: ReadonlyArray<Turn>,
@@ -134,7 +127,7 @@ export const turnNames = (
 ): ReadonlyArray<{ readonly turn: Turn; readonly name: string; readonly when: string }> => {
 	const last = turns.find(({ why }) => why === "turn")
 	return turns.map((turn) => {
-		const when = momentWords(turn.at)
+		const when = shortMoment(turn.at)
 		return {
 			turn,
 			when,

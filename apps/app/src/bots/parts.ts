@@ -13,6 +13,7 @@ import { NotLoaded } from "../NotLoaded.ts"
 import { FormField, Select } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font, weight } from "../ui/uicontext/components/tokens.stylex.ts"
+import { fullMoment } from "../Dates.ts"
 
 // What the Bots app's screens share: their look, and how they name a session.
 
@@ -181,8 +182,7 @@ export const CHOICE_HINTS = {
 } as const
 
 /** A moment, as the page names it: "Dec 11, 9:00 AM". */
-export const sinceText = (at: number) =>
-	new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+export const sinceText = fullMoment
 
 /** "Claude for Ada": the bot's app, and the person it acted for. */
 export const sessionName = (
