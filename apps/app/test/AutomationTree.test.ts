@@ -180,7 +180,7 @@ describe("an automation's steps as a tree", () => {
 			lost: { kind: "end" },
 		})
 		assert.deepStrictEqual(flowOf(stray), {
-			why: "Some of its steps aren't reached from its start, so it is written as text.",
+			why: "Some of its steps aren't reached from its start.",
 		})
 	})
 

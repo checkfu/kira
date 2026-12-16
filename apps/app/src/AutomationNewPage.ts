@@ -397,14 +397,13 @@ export const AutomationNewPage = Html.component({
 				if ($.model.made._tag === "Made") {
 					return opened($.model.made.id)
 				}
-				if ($.model.draft._tag !== "Building") {
+				// an untouched starter is saved as it stands, on the first bot of theirs that can run one
+				if ($.model.draft._tag === "Unbuildable") {
 					return $.model
 				}
 				// the first of theirs that can run one, in the place of a bot that isn't: a copy keeps
 				// the bot it was saved with until its person saves it as theirs
-				const saved = savedOf(
-					onBot($.model.draft, theirs(), Option.isSome(AsyncResult.value($.queries.bots))).form,
-				)
+				const saved = savedOf(draft().form)
 				if ("refused" in saved) {
 					return $.evolve({ asked: ended(saved.refused) })
 				}

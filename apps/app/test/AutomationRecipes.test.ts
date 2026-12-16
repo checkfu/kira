@@ -85,6 +85,25 @@ const TheNew = Html.component({
 		}),
 })
 
+/** The new page opened for the label-assigns recipe, as the empty list's gallery opens it. */
+const TheLabelled = Html.component({
+	name: "TheLabelled",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () => AutomationNewPage(h, { key: "page", props: { from: "label-assigns" } }),
+				}),
+		}),
+})
+
 describe("the recipes a new automation can start from", () => {
 	it("each is shown in the builder and saves as it is, on the person's bot and clock", () => {
 		for (const recipe of RECIPES) {
@@ -124,9 +143,8 @@ describe("the recipes a new automation can start from", () => {
 	it("asks for a recipe's blanks, then saves it with what was picked", async () => {
 		const { board, layer } = ready()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheNew, {})
+			const page = yield* HtmlPlay.make(TheLabelled, {})
 			const use = HtmlLocator.role("button", { name: "Use this" })
-			yield* page.click(HtmlLocator.role("button", { name: "Assign an issue by its label" }))
 			yield* page.change(HtmlLocator.label("Label it is filed with"), "lbl_bug")
 			yield* page.change(HtmlLocator.label("Who gets it"), BEA)
 			// one blank is still empty
