@@ -19,7 +19,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 // in that toolbar too; once there are some, it follows their chips.
 
 /** A thread on its page: a channel's messages, or the comments on a doc, a design or a whiteboard. */
-const threadOn = (homeType: "channel" | "doc", home: string) =>
+const threadOn = (homeType: "channel" | "doc" | "issue", home: string) =>
 	Html.component({
 		name: "ThreadOn",
 		model: Schema.Struct({}),
@@ -48,6 +48,7 @@ const threadOn = (homeType: "channel" | "doc", home: string) =>
 
 const General = threadOn("channel", "c1")
 const Comments = threadOn("doc", "doc_a")
+const OnAnIssue = threadOn("issue", "issue_a")
 
 const message = (author: string) => HtmlLocator.role("article", { name: `${author}'s message` })
 const toolbar = (author: string) =>
@@ -143,6 +144,40 @@ describe("a message's actions", () => {
 			floating,
 			/pointerEvents: \{[\s\S]*?":has\(:popover-open\)": \{[^}]*\[HOVERS\]: "auto"/u,
 		)
+	})
+
+	it("settle a comment on an issue, as on a doc: Resolve takes it out of the way, Show resolved brings it back", async () => {
+		const { layer } = world((made) => {
+			const bea = person(BEA, 2)
+			made.issues.file({ id: "issue_a", title: "Plan" }, bea, "k1")
+			made.messages.post(
+				{ id: "m1", homeType: "issue", home: "issue_a", body: "Looks right" },
+				bea,
+				"m1",
+			)
+			made.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			made.messages.post({ id: "m2", homeType: "channel", home: "c1", body: "Lunch?" }, bea, "m2")
+		})
+		await Effect.gen(function* () {
+			const resolve = Locator.inside(
+				toolbar("Bea"),
+				HtmlLocator.role("button", { name: "Resolve" }),
+			)
+			const issue = yield* HtmlPlay.make(OnAnIssue, {})
+			yield* issue.expect(Locator.text("Looks right")).toExist()
+			yield* issue.expect(resolve).toExist()
+			yield* issue.click(resolve)
+			yield* issue.expect(Locator.text("Looks right")).toBeAbsent()
+			yield* issue.click(HtmlLocator.role("button", { name: "Show resolved (1)" }))
+			yield* issue.expect(Locator.text("Looks right")).toExist()
+			yield* issue
+				.expect(Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Reopen" })))
+				.toExist()
+			// a channel's message is talk, which is never settled
+			const talk = yield* HtmlPlay.make(General, {})
+			yield* talk.expect(Locator.text("Lunch?")).toExist()
+			yield* talk.expect(resolve).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("offer a Code session on a message, and only the link on a comment about a page", async () => {
