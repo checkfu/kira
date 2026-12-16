@@ -116,7 +116,6 @@ export const PERSON_ONLY = [
 	"Label",
 	"LibraryItem",
 	"Skill",
-	"Template",
 ] as const
 export type PersonOnly = (typeof PERSON_ONLY)[number]
 
