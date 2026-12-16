@@ -131,22 +131,36 @@ export const clientOver = (
 		),
 	)
 
-/**
- * What the server answers besides the board's calls, as one with an agents' host set up: a model
- * to run, no environments or vaults, no door.
- */
-const SERVER = {
+const SERVER = (board: Board) => ({
 	"/api/code/models": { models: ["model-one"] },
 	"/api/code/offers": { savedFiles: true },
 	"/api/code/environments": { environments: [] },
 	"/api/code/vaults": { vaults: [] },
 	"/api/door": { url: null },
-}
+	// a person's groups, as the landing and the conversations' pages read them: the members named
+	// as the server names them, from what the board holds
+	"/api/bots/groups": {
+		groups: board.botGroups.of(BEA).map(({ id, title, lead, updatedAt, members }) => ({
+			id,
+			title,
+			lead,
+			updatedAt,
+			speaking: null,
+			members: members.map((member) => ({
+				bot: member.bot,
+				name: board.hosted.nameOf(member.bot) ?? member.bot,
+				emoji: board.hosted.get(member.bot)?.emoji ?? "",
+				position: member.position,
+				chat: member.chat,
+				standing: null,
+				failure: null,
+			})),
+		})),
+	},
+})
 
 /** An address is one the server answers above. */
-const isServerPath = (path: string): path is keyof typeof SERVER => Object.hasOwn(SERVER, path)
 
-/** An import's start, as the page asks for it. */
 const ImportAsked = Schema.Struct({
 	id: Schema.String,
 	source: Schema.String,
@@ -228,8 +242,10 @@ export const serverOver =
 						)
 			return why === null ? Response.json({}) : Response.json({ error: why }, { status: 409 })
 		}
+		const served = SERVER(board)
+		const isServerPath = (path: string): path is keyof typeof served => Object.hasOwn(served, path)
 		return isServerPath(url.pathname)
-			? Response.json(SERVER[url.pathname])
+			? Response.json(served[url.pathname])
 			: new Response(null, { status: 404 })
 	}
 

@@ -109,7 +109,7 @@ export const PagesAhead = Html.component({
 			AutomationRun: fileOf(Pages.AutomationRunPage),
 			Dashboards: fileOf(Pages.DashboardsPage),
 			Dashboard: fileOf(Pages.DashboardPage),
-			Bots: fileOf(Pages.BotsPage),
+			Bots: fileOf(Pages.BotsLanding),
 			BotsYours: fileOf(Pages.Yours),
 			BotsGroups: fileOf(Pages.BotGroups),
 			BotGroup: fileOf(Pages.BotGroupPage),

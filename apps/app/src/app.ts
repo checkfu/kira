@@ -32,6 +32,7 @@ import {
 	CodeFromMessage,
 	CodeHome,
 	CodeMachinesPage,
+	CodeReviewsPage,
 	CodeSessionPage,
 	DashboardPage,
 	DashboardsPage,
@@ -50,6 +51,7 @@ import {
 	ThreadsPage,
 	WhiteboardPage,
 	Yours,
+	BotsLanding,
 	channelProps,
 	docProps,
 	issueProps,
@@ -289,6 +291,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	CodeSession: "code",
 	CodeChanges: "code",
 	CodeMachines: "code",
+	CodeReviews: "code",
 	Errors: "code",
 	Deploys: "code",
 	Dashboards: "home",
@@ -578,6 +581,8 @@ export const app = createApp({
 				})
 			case "CodeMachines":
 				return CodeMachinesPage(h, { fallback: arriving(h), key: "code-machines", props: {} })
+			case "CodeReviews":
+				return CodeReviewsPage(h, { fallback: arriving(h), key: "code-reviews", props: {} })
 			case "CodeChanges":
 				return CodeChangesPage(h, {
 					fallback: arriving(h),
@@ -591,10 +596,8 @@ export const app = createApp({
 					props: { id: route.params.id },
 				})
 			case "Bots":
-				// the landing opens a conversation; until then, the bots a person made
-				return Yours(h, { fallback: arriving(h), key: "bots-yours" })
-			case "BotsYours":
-				return Yours(h, { fallback: arriving(h), key: "bots-yours" })
+				// the landing opens the person's newest conversation, or makes them a bot of their own
+				return BotsLanding(h, { fallback: arriving(h), key: "bots-landing" })
 			case "HostedBot":
 				// asked for a name that can't be a bot's, its reads throw and the page stops
 				return Schema.is(BotId)(route.params.id)
@@ -702,6 +705,7 @@ export const app = createApp({
 									route._tag === "CodeFromIssue" ||
 									route._tag === "CodeAfter",
 								machines: route._tag === "CodeMachines",
+								reviews: route._tag === "CodeReviews",
 								errors: route._tag === "Errors" || route._tag === "Error",
 								deploys: route._tag === "Deploys",
 							},
