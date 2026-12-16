@@ -247,6 +247,20 @@ interface BuilderOptions<M> {
 	readonly onOpen: (step: string | null) => M
 }
 
+/** What the fields of each run take: the draft they edit, and where a person makes a bot. */
+export interface RunsOptions<M> {
+	readonly form: Form
+	readonly bots: ReadonlyArray<RunsAsChoice>
+	/** where a person makes a bot, when none of theirs can run one */
+	readonly botsHref: string
+	readonly channels: ReadonlyArray<{ readonly id: string; readonly name: string }>
+	/** the bot it runs as already, named: one of someone else's may stay, for them to turn on */
+	readonly heldBot?: { readonly id: string; readonly name: string } | undefined
+	/** the person's bots are not read yet: none is said to be unable to run one until they are */
+	readonly readingBots?: boolean
+	readonly edit: (edit: FormEdit) => M
+}
+
 const TRIGGER_WORDS = [
 	["manual", "By hand"],
 	["schedule", "On a schedule"],
@@ -1591,7 +1605,8 @@ const pathPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M,
 	)
 }
 
-const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> => {
+/** The fields of each run: who it acts as, what it may spend, and how it tells and paces itself. */
+export const RunsPart = <M>(h: Html.H<M>, options_: RunsOptions<M>): View.Content<M> => {
 	const { form } = options_
 	const set = (field: "bot" | "budget" | "errorLimit", value: string) =>
 		options_.edit({ _tag: "Set", field, value })
@@ -1668,9 +1683,8 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 	)
 }
 
-/** The draft as the path a run takes, and each run's bot and budget. */
+/** The draft as the path a run takes: what starts it, then each step on a line. */
 export const Builder = <M>(
 	h: Html.H<M>,
 	options_: BuilderOptions<M>,
-): View.Content<M, QueueNeeds> =>
-	h.div.attrs(sx(styles.builder)).children(pathPart(h, options_), runsPart(h, options_))
+): View.Content<M, QueueNeeds> => pathPart(h, options_)

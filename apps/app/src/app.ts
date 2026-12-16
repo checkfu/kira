@@ -527,7 +527,7 @@ export const app = createApp({
 					key: AppRoute.printPath(route),
 					props: {
 						id: route.params.id,
-						drafting: route.search.drafting ?? null,
+						tab: route.search.tab ?? "build",
 					},
 				})
 			case "AutomationRun":

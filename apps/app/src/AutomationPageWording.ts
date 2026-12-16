@@ -1,23 +1,22 @@
 import { archivedWords } from "./ArchivedBanner.ts"
-import { Building, Writing } from "./AutomationForm.ts"
+import { Building } from "./AutomationForm.ts"
 import { money } from "./AutomationPageWords.ts"
 import { madeFrom, ringOf, standing, standingWords } from "./AutomationWords.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import { actWords } from "@kira/board/ActCatalog"
 import { HOOK_OVERLAP } from "@kira/board/Automations"
 import type { Automation } from "@kira/board/Automations"
-import { chatLifeOf } from "@kira/board/HostedBots"
-import type { BotChat } from "@kira/board/HostedBots"
 import { isRecord } from "@kira/board/JsonValues"
 import { Schema } from "effect"
 
 /**
  * An open draft as the tab keeps it while it holds changes: where it started and what it holds. A
- * reload brings it back, until it is saved, discarded or left on purpose.
+ * reload brings it back, until it is saved, discarded or left on purpose. A kept draft written as
+ * text, from a build that had that, no longer decodes: it is read as none, and dropped.
  */
 const KeptOpenDraft = Schema.Struct({
 	from: Schema.Int,
-	draft: Schema.Union([Building, Writing]),
+	draft: Building,
 })
 
 export const keptOpenDraftText = Schema.encodeSync(Schema.fromJsonString(KeptOpenDraft))
@@ -27,77 +26,9 @@ export const keptOpenDraftFrom = Schema.decodeUnknownOption(Schema.fromJsonStrin
 /** Where the person's open draft of an automation is kept in the tab. */
 export const keptPlace = (id: string) => `automation-draft:${id}`
 
-/**
- * A bot asked to draft it, as the chat the address names stands: at work on it, stopped to wait
- * for its person, or never started, and why. None with no such chat of the reader's, or once it
- * rests: its draft shows as a version, or the chat says why there is none.
- */
-export type Drafting =
-	| { readonly _tag: "None" }
-	| { readonly _tag: "Drafting"; readonly bot: string; readonly chat: string }
-	| { readonly _tag: "Waiting"; readonly bot: string; readonly chat: string }
-	| {
-			readonly _tag: "DidNotStart"
-			readonly bot: string
-			readonly chat: string
-			readonly why: string
-	  }
-
-export const NOT_DRAFTING: Drafting = { _tag: "None" }
-
-/** How the chat drafting it stands, as its page says it. */
-export const draftingOf = (chat: BotChat | undefined): Drafting => {
-	if (chat === undefined) {
-		return NOT_DRAFTING
-	}
-	const life = chatLifeOf(chat)
-	switch (life._tag) {
-		case "Starting":
-		case "Working": {
-			return { _tag: "Drafting", bot: chat.bot, chat: chat.id }
-		}
-		case "Waiting": {
-			return { _tag: "Waiting", bot: chat.bot, chat: chat.id }
-		}
-		case "NotStarted": {
-			return { _tag: "DidNotStart", bot: chat.bot, chat: chat.id, why: life.why }
-		}
-		case "Resting": {
-			return NOT_DRAFTING
-		}
-	}
-}
-
-type AskedToDraft = Exclude<Drafting, { readonly _tag: "None" }>
-
-/** What the page says of a bot asked to draft it, by the bot's name. */
-export const draftingTitle = (drafting: AskedToDraft, bot: string): string => {
-	switch (drafting._tag) {
-		case "Drafting": {
-			return `${bot} is drafting it…`
-		}
-		case "Waiting": {
-			return `${bot} is waiting for you`
-		}
-		case "DidNotStart": {
-			return `${bot}'s chat didn't start`
-		}
-	}
-}
-
-export const draftingHint = (drafting: AskedToDraft): string => {
-	switch (drafting._tag) {
-		case "Drafting": {
-			return "The draft shows here as a new version when it's saved. Nothing runs until a person turns a version on."
-		}
-		case "Waiting": {
-			return "It needs you in the chat before it saves a draft. Nothing runs until a person turns a version on."
-		}
-		case "DidNotStart": {
-			return drafting.why
-		}
-	}
-}
+/** What a definition the builder can't hold says of itself, where it was written. */
+export const UNBUILDABLE_SAYS =
+	"This automation was written outside the builder, so it can only be changed through the Kira MCP."
 
 /** How long the address before keeps working once a new one is made, as the board keeps it. */
 const OVERLAP_MINUTES = HOOK_OVERLAP / 60_000
