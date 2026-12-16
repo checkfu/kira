@@ -5,6 +5,7 @@ import { Effect, Layer, Option, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import type { Found } from "@kira/board/Api"
 import { branchOf } from "@kira/board/CodeSessions"
+import { markedParts } from "@kira/board/DocLine"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import type { BotChat, HostedBot } from "@kira/board/HostedBots"
 import { namesAnIssueHere, numberIn } from "@kira/board/Issues"
@@ -146,6 +147,8 @@ interface Hit {
 	/** Where it is, dim after the title: an issue's key, a file's kind, where a message was said. */
 	readonly context: string | undefined
 	readonly archived: boolean
+	/** A doc's line that holds the words, under its title, cut into the parts that are the words and those that are not. */
+	readonly line?: ReadonlyArray<{ readonly text: string; readonly marked: boolean }> | undefined
 	/** Where the search's one order puts it (see SearchOrder): the lower, the higher up. */
 	readonly rank: number
 }
@@ -290,6 +293,7 @@ const groupsOf = (
 									? "Whiteboard"
 									: undefined,
 						archived: doc.archived,
+						...(doc.line === undefined ? {} : { line: markedParts(doc.line, query) }),
 						rank: searchRank(doc, query),
 					},
 				),
@@ -611,6 +615,19 @@ const styles = stylex.create({
 		fontWeight: 400,
 	},
 	archived: { flexShrink: 0, whiteSpace: "nowrap", color: color.muted, fontWeight: 400 },
+	// a hit with a line under its title is as tall as the two
+	withLine: { height: "auto", minHeight: density.row, paddingBlock: 6 },
+	stack: { display: "flex", flexDirection: "column", flexGrow: 1, minWidth: 0, gap: 2 },
+	line: {
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		color: color.muted,
+		fontSize: font.sm,
+		fontWeight: 400,
+	},
+	// the words asked, in the line: bolder, not a fill, so the row's own light is not lost
+	found: { backgroundColor: "transparent", color: color.fg, fontWeight: 600 },
 	groups: { display: "flex", flexDirection: "column", maxHeight: "60vh", overflowY: "auto" },
 	group: {
 		margin: 0,
@@ -1248,7 +1265,11 @@ const SearchShown = Html.component({
 						.attrs({
 							href: hit.href,
 							...option(index),
-							...sx(styles.result, index === active && styles.active),
+							...sx(
+								styles.result,
+								hit.line !== undefined && styles.withLine,
+								index === active && styles.active,
+							),
 						})
 						.on("pointermove", SearchMessage.Moved({ to: index }))
 						.on("click", SearchMessage.ChangedOpen({ open: false }))
@@ -1264,7 +1285,22 @@ const SearchShown = Html.component({
 										? GlyphView(h, hit.lead.glyph, 14)
 										: FrameIcon(h, hit.lead.icon, 14),
 								),
-							h.span.attrs(sx(styles.title)).children(hit.title),
+							hit.line === undefined
+								? h.span.attrs(sx(styles.title)).children(hit.title)
+								: h.span
+										.attrs(sx(styles.stack))
+										.children(
+											h.span.attrs(sx(styles.title)).children(hit.title),
+											h.span
+												.attrs(sx(styles.line))
+												.children(
+													hit.line.map((part, at) =>
+														part.marked
+															? h.mark.key(`${at}`).attrs(sx(styles.found)).children(part.text)
+															: part.text,
+													),
+												),
+										),
 							hit.context === undefined
 								? null
 								: hit.key === ""
