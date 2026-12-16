@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
+import { clipboardItems, refused, textOf } from "../Clipboard.ts"
 import { heldPictures, pastedHtml, pastesPictures } from "./Pictures.ts"
 
 // The menu's Paste. The paste key is given the clipboard by the browser; a menu has to ask for it,
@@ -17,19 +18,6 @@ export const Clipped = UiSchema.TaggedEnum({
 })
 export type Clipped = typeof Clipped.Type
 
-/** Why a read of the clipboard fails: the browser, or the person it asked, would not. */
-const refused = () => "refused" as const
-
-const textOf = (items: ReadonlyArray<ClipboardItem>, type: string) => {
-	const item = items.find((each) => each.types.includes(type))
-	return item === undefined
-		? Effect.succeed("")
-		: Effect.tryPromise({
-				try: () => item.getType(type).then((blob) => blob.text()),
-				catch: refused,
-			})
-}
-
 const picturesIn = (items: ReadonlyArray<ClipboardItem>) =>
 	Effect.forEach(
 		items.flatMap((item) => {
@@ -44,10 +32,7 @@ const picturesIn = (items: ReadonlyArray<ClipboardItem>) =>
 	)
 
 const read = Effect.gen(function* () {
-	const items = yield* Effect.tryPromise({
-		try: () => navigator.clipboard.read(),
-		catch: refused,
-	})
+	const items = yield* clipboardItems
 	const plain = yield* textOf(items, "text/plain")
 	const rich = yield* textOf(items, "text/html")
 	const pictures = pastesPictures({ plain, rich }) ? heldPictures(yield* picturesIn(items)) : []

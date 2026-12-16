@@ -1,5 +1,6 @@
 import { Effect } from "effect"
 import { AppCommand } from "../AppCommand.ts"
+import { clipboardItems, refused, textOf } from "../Clipboard.ts"
 import { readPaste } from "../ui/uicontext/components/canvas/Clipboard.ts"
 import type { PasteAsk } from "../ui/uicontext/components/canvas/PasteAsk.ts"
 import { readImage } from "../ui/uicontext/components/canvas/Viewport.ts"
@@ -11,20 +12,6 @@ import { BoardMessage } from "./BoardMessages.ts"
 // board's own last copy is pasted, as Mod+V does.
 
 const OWN: PasteAsk["what"] = { _tag: "Own" }
-
-/** Why a read of the clipboard fails: the browser, or the person it asked, would not. */
-const refused = () => "refused" as const
-
-/** The clipboard's text of one type, or nothing when it holds none. */
-const textOf = (items: ReadonlyArray<ClipboardItem>, type: string) => {
-	const item = items.find((each) => each.types.includes(type))
-	return item === undefined
-		? Effect.succeed("")
-		: Effect.tryPromise({
-				try: () => item.getType(type).then((blob) => blob.text()),
-				catch: refused,
-			})
-}
 
 /** The clipboard's picture as a file, or null. */
 const pictureIn = (items: ReadonlyArray<ClipboardItem>) => {
@@ -48,10 +35,7 @@ const measured = (file: File) =>
 	})
 
 const read = Effect.gen(function* () {
-	const items = yield* Effect.tryPromise({
-		try: () => navigator.clipboard.read(),
-		catch: refused,
-	})
+	const items = yield* clipboardItems
 	const pasted = readPaste({
 		html: yield* textOf(items, "text/html"),
 		text: yield* textOf(items, "text/plain"),

@@ -44,3 +44,26 @@ export class CopyText extends AppCommand.Service<CopyText>()("kira/CopyText", {
 		),
 	)
 }
+
+// What a canvas's menu Paste reads: the browser gives the paste key its clipboard, but a menu has to
+// ask for it, and the browser may ask the person first or refuse.
+
+/** Why a read of the clipboard fails: the browser, or the person it asked, would not. */
+export const refused = () => "refused" as const
+
+/** The clipboard's items, as the browser gives them to a menu that asks. */
+export const clipboardItems = Effect.tryPromise({
+	try: () => navigator.clipboard.read(),
+	catch: refused,
+})
+
+/** The clipboard's text of one type, or nothing when it holds none. */
+export const textOf = (items: ReadonlyArray<ClipboardItem>, type: string) => {
+	const item = items.find((each) => each.types.includes(type))
+	return item === undefined
+		? Effect.succeed("")
+		: Effect.tryPromise({
+				try: () => item.getType(type).then((blob) => blob.text()),
+				catch: refused,
+			})
+}
