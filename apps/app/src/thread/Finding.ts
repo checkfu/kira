@@ -16,7 +16,7 @@ interface Said {
 	readonly id: string
 	readonly parent: string | null
 	/** a reply in a channel that was sent to the channel too: among its messages */
-	readonly alsoInChannel?: boolean
+	readonly alsoInChannel?: boolean | undefined
 	readonly body: string
 	readonly archived: boolean
 	readonly resolved: boolean
