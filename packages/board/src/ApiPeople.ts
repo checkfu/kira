@@ -1,0 +1,820 @@
+import { Approval } from "./Approvals.ts"
+import { BudgetStanding } from "./BotBudgets.ts"
+import { HandoffCard } from "./BotHandoffs.ts"
+import { NoteProposal } from "./BotNoteProposals.ts"
+import { Note, NoteChange, NoteLine, NotePath } from "./BotNotes.ts"
+import { BotSuggestion, BotCheckIn as CheckIn, SuggestionAnswer } from "./BotSuggestions.ts"
+import { BotTask, BotTaskChanges, NewBotTask, TaskId, TaskRun } from "./BotTasks.ts"
+import { Timeline, TimelineAsked } from "./BotTimeline.ts"
+import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
+import { Bot, BotChoice, BotId, BotName } from "./Bots.ts"
+import { Made, MadeAsked } from "./ChatMade.ts"
+import { Connection, NewConnection } from "./Connections.ts"
+import { RunsIn } from "./ConversationRuns.ts"
+import { Cost, TaskSpent, TurnSpent } from "./Costs.ts"
+import {
+	BotChat,
+	BotChatField,
+	BotTemplate,
+	ChatId,
+	HostedBot,
+	HostedBotChanges,
+	NewBotChat,
+	NewHostedBot,
+	RetiredBot,
+} from "./HostedBots.ts"
+import { Machine, MachineId, MachineListed, MachineName } from "./Machines.ts"
+import { OutwardPolicy } from "./Outward.ts"
+import { Person } from "./People.ts"
+import { RefusalNoted } from "./Refusals.ts"
+import { Refused } from "./Refused.ts"
+import { Day, Session, SessionLine, UndoRun } from "./Sessions.ts"
+import { NewSkill, Skill, SkillChange, SkillIds, SkillLine } from "./Skills.ts"
+import { Value } from "./Sql.ts"
+import { NewStanding, Standing } from "./Standing.ts"
+import { Change, Id } from "./Values.ts"
+import { Effect, Schema } from "effect"
+import { Rpc, RpcGroup } from "effect/rpc"
+import { Gated, Key, Take } from "./ApiShared.ts"
+
+export class Me extends Rpc.make("Me", {
+	success: Schema.Struct({
+		email: Schema.String,
+		/** Null for someone signed in who has not joined yet. */
+		name: Schema.NullOr(Schema.String),
+		/** The letters before an issue's number. */
+		prefix: Schema.String,
+		/** Whether they may join: false for someone signed in who hasn't been invited. */
+		mayJoin: Schema.Boolean,
+		/** Nobody has joined yet: whoever joins first claims the workspace and picks its prefix. */
+		claiming: Schema.Boolean,
+	}),
+	/** SignedOut when the request names nobody: a refusal like any other, not a broken call. */
+	error: Refused,
+}) {}
+
+export class Join extends Rpc.make("Join", {
+	payload: {
+		name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+		/** The issue prefix, chosen once by whoever claims the workspace: one to five capitals. */
+		prefix: Schema.optional(Schema.String),
+	},
+	error: Refused,
+}) {}
+
+export class People extends Rpc.make("People", {
+	success: Schema.Array(Person),
+	error: Refused,
+}) {}
+
+/** The apps the caller connected, newest first. */
+/**
+ * Every connected bot in the workspace, by its app's name and its person: what a
+ * member needs to name someone else's bot in a message. `Bots` is the caller's own, in full.
+ */
+export class BotNames extends Rpc.make("BotNames", {
+	success: Schema.Array(BotName),
+	error: Refused,
+}) {}
+
+/** A connected bot as its person's list shows it: with its memory doc, once it has one. */
+export const BotListed = Schema.Struct({
+	...Bot.fields,
+	memory: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+})
+
+export type BotListed = typeof BotListed.Type
+
+export class Bots extends Rpc.make("Bots", {
+	success: Schema.Array(BotListed),
+	error: Refused,
+}) {}
+
+/** Ends an app's access. Only its person, on a screen. */
+export class BotDisconnect extends Rpc.make("BotDisconnect", {
+	payload: { id: BotId },
+	success: Bot,
+	error: Refused,
+}) {}
+
+/** The caller's own bots that live in Kira, newest first. */
+export class HostedBots extends Rpc.make("HostedBots", {
+	success: Schema.Array(HostedBot),
+	error: Refused,
+}) {}
+
+/** The bots teammates share with the caller, newest first: theirs to chat with, not to change. */
+export class HostedBotsShared extends Rpc.make("HostedBotsShared", {
+	success: Schema.Array(HostedBot),
+	error: Refused,
+}) {}
+
+/** A template with what it does on its own: what a copy is given. */
+export const BotTemplateWhole = Schema.Struct({
+	...BotTemplate.fields,
+	/** its person's name, to say whose it is */
+	byName: Schema.String,
+	tasks: Schema.Array(
+		Schema.Struct({ prompt: Schema.String, cron: Schema.String, timezone: Schema.String }),
+	),
+	watches: Schema.Array(Schema.Struct({ prompt: Schema.String, phrase: Schema.String })),
+})
+
+export type BotTemplateWhole = typeof BotTemplateWhole.Type
+
+/** The bots teammates offer as templates: each with what a copy of it starts with. */
+export class BotTemplates extends Rpc.make("BotTemplates", {
+	success: Schema.Array(BotTemplateWhole),
+	error: Refused,
+}) {}
+
+/** The notes a shared bot proposed from a teammate's conversation, waiting for its person: each whole. */
+export class BotNoteProposals extends Rpc.make("BotNoteProposals", {
+	payload: { bot: BotId },
+	success: Schema.Array(NoteProposal),
+	error: Refused,
+}) {}
+
+/** Its person adds a proposed note, or dismisses it. Answers where it was kept (nowhere, if dismissed). */
+export class BotNoteProposalAnswer extends Rpc.make("BotNoteProposalAnswer", {
+	payload: { id: Schema.String, add: Schema.Boolean },
+	success: Schema.Struct({ path: Schema.NullOr(Schema.String) }),
+	error: Refused,
+}) {}
+
+/** The cards a bot put in its conversation with the caller: what it suggests, oldest first. */
+export class BotSuggestions extends Rpc.make("BotSuggestions", {
+	payload: { bot: BotId },
+	success: Schema.Array(BotSuggestion),
+	error: Refused,
+}) {}
+
+/** The caller adds what a bot suggests (the task is made, or the issue is the bot's), dismisses it, or undoes either. */
+export class BotSuggestionAnswer extends Rpc.make("BotSuggestionAnswer", {
+	payload: { id: Schema.String, answer: SuggestionAnswer },
+	error: Refused,
+}) {}
+
+/** Whether a bot is the caller's main bot, which checks in with them on weekday mornings. */
+export class BotCheckIn extends Rpc.make("BotCheckIn", {
+	payload: { bot: BotId },
+	success: CheckIn,
+	error: Refused,
+}) {}
+
+/** Makes a bot the caller's one main bot, or stops it checking in. */
+export class BotCheckInSet extends Rpc.make("BotCheckInSet", {
+	payload: { bot: BotId, on: Schema.Boolean, timezone: Schema.String },
+	error: Refused,
+}) {}
+
+/** The workspace's skills: how a job is done, for any bot. Drafts first, then by name. */
+export class SkillList extends Rpc.make("SkillList", {
+	payload: { archived: Schema.Boolean },
+	success: Schema.Array(SkillLine),
+	error: Refused,
+}) {}
+
+/** One skill whole, with its history. */
+export class SkillGet extends Rpc.make("SkillGet", {
+	payload: { id: Id },
+	success: Schema.Struct({ skill: Skill, history: Schema.Array(Change) }),
+	error: Refused,
+}) {}
+
+/** Writes a skill. Any member, on a screen: a bot's are drafts, written at the door. */
+export class SkillMake extends Rpc.make("SkillMake", {
+	payload: { skill: NewSkill, key: Key },
+	success: Skill,
+	error: Refused,
+}) {}
+
+/** Saves what a person made of a skill, all of it or none: a draft becomes one bots can be given. */
+export class SkillEdit extends Rpc.make("SkillEdit", {
+	payload: { change: SkillChange, key: Key },
+	success: Skill,
+	error: Refused,
+}) {}
+
+/** Puts a skill away, or back. */
+export class SkillArchive extends Rpc.make("SkillArchive", {
+	payload: { id: Id, archived: Schema.Boolean, key: Key },
+	success: Skill,
+	error: Refused,
+}) {}
+
+/** Sets which skills a bot has. Only its person. */
+export class HostedBotSkills extends Rpc.make("HostedBotSkills", {
+	payload: { id: BotId, was: SkillIds, to: SkillIds, key: Key },
+	success: HostedBot,
+	error: Refused,
+}) {}
+
+/** The hand-offs a chat's bot made in it: the other bot with its mark, what it was handed, how its chat stands. */
+export class BotChatHandoffs extends Rpc.make("BotChatHandoffs", {
+	payload: { id: Schema.String },
+	success: Schema.Array(HandoffCard),
+	error: Refused,
+}) {}
+
+/** What a copy of a teammate's bot is: the bot, and what did not come with it, each said. */
+export const HostedBotCopied = Schema.Struct({ bot: HostedBot, left: Schema.Array(Schema.String) })
+
+export type HostedBotCopied = typeof HostedBotCopied.Type
+
+/**
+ * Copies a bot a teammate offers: the bot, its tasks and its watches, in one change that makes
+ * all of it or none. Only a member, on a screen, where this workspace has a host.
+ */
+export class HostedBotCopy extends Rpc.make("HostedBotCopy", {
+	payload: { from: BotId, id: BotId, zone: Schema.String },
+	success: HostedBotCopied,
+	error: Refused,
+}) {}
+
+/** Makes a bot that lives in Kira. Only a member, on a screen, where this workspace has a host. */
+export class HostedBotMake extends Rpc.make("HostedBotMake", {
+	payload: { bot: NewHostedBot },
+	success: HostedBot,
+	error: Refused,
+}) {}
+
+/** Changes a bot's name, look, instructions or model. Only its person. */
+export class HostedBotEdit extends Rpc.make("HostedBotEdit", {
+	payload: { id: BotId, edit: HostedBotChanges },
+	success: HostedBot,
+	error: Refused,
+}) {}
+
+/** The bots no longer here whose conversations the caller can read, and their own to bring back. */
+export class HostedBotsRetired extends Rpc.make("HostedBotsRetired", {
+	success: Schema.Array(RetiredBot),
+	error: Refused,
+}) {}
+
+/** Brings a retired bot back as it was. Only its person. */
+export class HostedBotRestore extends Rpc.make("HostedBotRestore", {
+	payload: { id: BotId },
+	success: HostedBot,
+	error: Refused,
+}) {}
+
+/** Deletes a retired bot for good: nothing undoes it. Only its person. */
+export class HostedBotDelete extends Rpc.make("HostedBotDelete", {
+	payload: { id: BotId },
+	error: Refused,
+}) {}
+
+/**
+ * Retires a bot that lives in Kira: its access ends, and its person can give it back. Only its
+ * person. A page retires one through the server's own route, which stops its turns first.
+ */
+export class HostedBotRemove extends Rpc.make("HostedBotRemove", {
+	payload: { id: BotId },
+	success: Bot,
+	error: Refused,
+}) {}
+
+/** Asks the host to make a bot again, after it refused or couldn't be reached. */
+export class HostedBotRetry extends Rpc.make("HostedBotRetry", {
+	payload: { id: BotId },
+	error: Refused,
+}) {}
+
+/** The caller's chats with one of their bots, newest first. */
+export class BotChats extends Rpc.make("BotChats", {
+	payload: { bot: BotId },
+	success: Schema.Array(BotChat),
+	error: Refused,
+}) {}
+
+/** All the caller's chats, with every bot of theirs, newest first: what a list of their bots shows under each. */
+export class BotChatsMine extends Rpc.make("BotChatsMine", {
+	success: Schema.Array(BotChat),
+	error: Refused,
+}) {}
+
+/** One of the caller's chats. */
+export class BotChatGet extends Rpc.make("BotChatGet", {
+	payload: { id: ChatId },
+	success: BotChat,
+	error: Refused,
+}) {}
+
+/** What each turn of one of the caller's chats cost, in order: those whose cost was read. */
+export class BotChatCosts extends Rpc.make("BotChatCosts", {
+	payload: { id: ChatId },
+	success: Schema.Array(TurnSpent),
+	error: Refused,
+}) {}
+
+/**
+ * What a bot costs, to everyone who can open it: the money is the workspace's. `tasks` are its
+ * person's, so a teammate is given none.
+ */
+export class BotSpend extends Rpc.make("BotSpend", {
+	payload: { bot: BotId },
+	success: Schema.Struct({
+		/** what its conversations cost this calendar month (UTC), with everyone; null when none was read */
+		month: Schema.NullOr(Cost),
+		standing: BudgetStanding,
+		tasks: Schema.Array(TaskSpent),
+	}),
+	error: Refused,
+}) {}
+
+/** What its bot made or changed in Kira from one of the caller's chats, as its cards show it. */
+export class BotChatMade extends Rpc.make("BotChatMade", {
+	payload: { id: ChatId, asked: MadeAsked },
+	success: Schema.Array(Made),
+	error: Refused,
+}) {}
+
+/** Starts a chat with one of the caller's bots, with its first message. */
+export class BotChatStart extends Rpc.make("BotChatStart", {
+	payload: { chat: NewBotChat },
+	success: BotChat,
+	error: Refused,
+}) {}
+
+/** Renames one of the caller's chats with a bot, or puts it away or back: put away, it leaves their lists. */
+export class BotChatEdit extends Rpc.make("BotChatEdit", {
+	payload: { id: ChatId, field: BotChatField, was: Value, to: Value, key: Key },
+	success: BotChat,
+	error: Refused,
+}) {}
+
+/**
+ * The caller has a chat with a bot open, with the answer of `at` in it: it is unread no more.
+ * Personal state: no history, and it never moves back.
+ */
+export class BotChatSeen extends Rpc.make("BotChatSeen", {
+	payload: { id: ChatId, at: Schema.Int },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** The bots the caller muted, by id. */
+export class BotsMuted extends Rpc.make("BotsMuted", {
+	success: Schema.Array(BotId),
+	error: Refused,
+}) {}
+
+/** Mutes a bot for the caller, or stops: muted, its answers go to no inbox of theirs. Personal state. */
+export class BotMute extends Rpc.make("BotMute", {
+	payload: { id: BotId, on: Schema.Boolean },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** Asks for a chat's run again, after the host wouldn't start it. */
+export class BotChatRetry extends Rpc.make("BotChatRetry", {
+	payload: { id: ChatId },
+	error: Refused,
+}) {}
+
+/** What one of the caller's bots does on its own, on a schedule, soonest first. */
+export class BotTasks extends Rpc.make("BotTasks", {
+	payload: { bot: BotId },
+	success: Schema.Array(BotTask),
+	error: Refused,
+}) {}
+
+/** Sets one of the caller's bots a task. */
+export class BotTaskAdd extends Rpc.make("BotTaskAdd", {
+	payload: { task: NewBotTask },
+	success: BotTask,
+	error: Refused,
+}) {}
+
+/** Changes a task's words or schedule, or pauses it. */
+export class BotTaskEdit extends Rpc.make("BotTaskEdit", {
+	payload: { id: TaskId, edit: BotTaskChanges },
+	success: BotTask,
+	error: Refused,
+}) {}
+
+/** Runs a task now: a chat starts with its words, and its person hears the answer in their inbox. */
+export class BotTaskRun extends Rpc.make("BotTaskRun", {
+	payload: { id: TaskId },
+	success: BotTask,
+	error: Refused,
+}) {}
+
+/** The latest times a task ran, newest first. */
+export class BotTaskRuns extends Rpc.make("BotTaskRuns", {
+	payload: { id: TaskId },
+	success: Schema.Array(TaskRun),
+	error: Refused,
+}) {}
+
+/** Takes a task away; the chats it started stay. */
+export class BotTaskRemove extends Rpc.make("BotTaskRemove", {
+	payload: { id: TaskId },
+	error: Refused,
+}) {}
+
+/** What one of the caller's bots does when a message in a channel says something, oldest first. */
+export class BotWatches extends Rpc.make("BotWatches", {
+	payload: { bot: BotId },
+	success: Schema.Array(BotWatch),
+	error: Refused,
+}) {}
+
+/** Sets one of the caller's bots to start a chat when a message says a phrase. */
+export class BotWatchAdd extends Rpc.make("BotWatchAdd", {
+	payload: { watch: NewBotWatch },
+	success: BotWatch,
+	error: Refused,
+}) {}
+
+/** Pauses a watch, or turns it back on. */
+export class BotWatchPause extends Rpc.make("BotWatchPause", {
+	payload: { id: WatchId, paused: Schema.Boolean },
+	success: BotWatch,
+	error: Refused,
+}) {}
+
+/** A webhook watch's address, made anew: its path with the secret in it, shown once and never kept. */
+export class BotWatchAddress extends Rpc.make("BotWatchAddress", {
+	payload: { id: WatchId },
+	success: Schema.Struct({ path: Schema.String }),
+	error: Refused,
+}) {}
+
+/** Says where a watch runs: a chat of its own, or its person's conversation with the bot. */
+export class BotWatchRunsIn extends Rpc.make("BotWatchRunsIn", {
+	payload: { id: WatchId, runsIn: RunsIn },
+	success: BotWatch,
+	error: Refused,
+}) {}
+
+/** Takes a watch away; the chats it started stay. */
+export class BotWatchRemove extends Rpc.make("BotWatchRemove", {
+	payload: { id: WatchId },
+	error: Refused,
+}) {}
+
+/** What a bot of the caller's keeps: its notes by path, and whether its old memory could not be moved. */
+const BotNotesListed = Schema.Struct({
+	notes: Schema.Array(NoteLine),
+	/** the old memory doc holds words that were not moved into a note (they are too long to be one) */
+	unmoved: Schema.Boolean,
+})
+
+export class BotNotes extends Rpc.make("BotNotes", {
+	payload: { bot: BotId },
+	success: BotNotesListed,
+	error: Refused,
+}) {}
+
+/** One note, whole: its bot's person reads it, nobody else. */
+export class BotNoteGet extends Rpc.make("BotNoteGet", {
+	payload: { bot: BotId, path: Schema.String },
+	success: Schema.NullOr(Note),
+	error: Refused,
+}) {}
+
+/** Saves a note as its person edited it: `base` is what they read, "" for a new note. */
+export class BotNoteSave extends Rpc.make("BotNoteSave", {
+	payload: { bot: BotId, path: NotePath, text: Schema.String, base: Schema.String },
+	success: Note,
+	error: Refused,
+}) {}
+
+/** Drops a note. Its text stays in its history, to undo. */
+export class BotNoteDrop extends Rpc.make("BotNoteDrop", {
+	payload: { bot: BotId, path: Schema.String },
+	error: Refused,
+}) {}
+
+/** The latest changes of one note, or of all a bot's, newest first. */
+export class BotNoteHistory extends Rpc.make("BotNoteHistory", {
+	payload: { bot: BotId, path: Schema.NullOr(Schema.String) },
+	success: Schema.Array(NoteChange),
+	error: Refused,
+}) {}
+
+/** Undoes the newest change of a note. */
+export class BotNoteUndo extends Rpc.make("BotNoteUndo", {
+	payload: { bot: BotId, seq: Schema.Int },
+	error: Refused,
+}) {}
+
+/** The last change's number. A screen holding an older one reads its lists again. */
+export class Pulse extends Rpc.make("Pulse", { success: Schema.Int, error: Refused }) {}
+
+/** The newest refused commands: who sent each, which command, and why. Never what it was sent with. */
+export class Refusals extends Rpc.make("Refusals", {
+	payload: { take: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 })) },
+	success: Schema.Array(RefusalNoted),
+	error: Refused,
+}) {}
+
+/** Bots' sessions, the latest first: what each connected bot changed in one day. */
+export class Sessions extends Rpc.make("Sessions", {
+	payload: { take: Take },
+	success: Schema.Array(Session),
+	error: Refused,
+}) {}
+
+/** What one session changed, in the order it did. */
+export class SessionChanges extends Rpc.make("SessionChanges", {
+	payload: { bot: BotId, day: Day },
+	success: Schema.Array(SessionLine),
+	error: Refused,
+}) {}
+
+/** Everything one of the caller's bots did, newest first: its runs, changes, refusals and asks. */
+export class BotTimeline extends Rpc.make("BotTimeline", {
+	payload: { asked: TimelineAsked },
+	success: Timeline,
+	error: Refused,
+}) {}
+
+/** Puts back everything a session changed that still stands. People only. */
+export class SessionUndo extends Rpc.make("SessionUndo", {
+	payload: { bot: BotId, day: Day, key: Key },
+	success: UndoRun,
+	error: Refused,
+}) {}
+
+/** What undoing a session would do, line by line, without doing it. People only. */
+export class SessionUndoPlan extends Rpc.make("SessionUndoPlan", {
+	payload: { bot: BotId, day: Day },
+	success: UndoRun,
+	error: Refused,
+}) {}
+
+/** Marks a bot's session looked over, or takes the mark off. People only. */
+export class SessionReview extends Rpc.make("SessionReview", {
+	payload: { bot: BotId, day: Day, on: Schema.Boolean },
+	error: Refused,
+}) {}
+
+/** The signed-in person names themselves anew: a member only, by the rule a name keeps at Join. */
+export class PersonRename extends Rpc.make("PersonRename", {
+	payload: { name: Schema.String },
+	success: Person,
+	error: Refused,
+}) {}
+
+/** Invites an address: its person becomes a member when they first sign in, within 7 days. */
+export class PersonInvite extends Rpc.make("PersonInvite", {
+	payload: { email: Schema.String },
+	success: Person,
+	error: Refused,
+}) {}
+
+/** Takes an invitation back before its person has signed in. */
+export class PersonWithdraw extends Rpc.make("PersonWithdraw", {
+	payload: { email: Schema.String },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/**
+ * Removes a member: their bots are disconnected, their work is unassigned, and the automations that
+ * run as them turn off. Not the last member.
+ */
+export class PersonRemove extends Rpc.make("PersonRemove", {
+	payload: {
+		email: Schema.String,
+		key: Key,
+		/** the member asked to take those automations over; left out, whoever removes them */
+		automationsTo: Schema.optional(Schema.String),
+	},
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** Changes one of the choices a person has about their own bot: paused, may write, trusted. */
+export class BotSet extends Rpc.make("BotSet", {
+	payload: { id: BotId, choice: BotChoice, to: Schema.Boolean },
+	success: Bot,
+	error: Refused,
+}) {}
+
+/** The held commands waiting for a person's yes or no, oldest first. Every member sees them. */
+export class Approvals extends Rpc.make("Approvals", {
+	success: Schema.Array(Approval),
+	error: Refused,
+}) {}
+
+/** The latest approvals, whatever became of them. */
+export class ApprovalsPast extends Rpc.make("ApprovalsPast", {
+	payload: { take: Take },
+	success: Schema.Array(Approval),
+	error: Refused,
+}) {}
+
+/** A person's yes or no to a held command. On a yes it runs once, as the bot that sent it. */
+export class ApprovalAnswer extends Rpc.make("ApprovalAnswer", {
+	payload: { id: Id, yes: Schema.Boolean },
+	success: Approval,
+	error: Refused,
+}) {}
+
+/**
+ * Every machine in the workspace, the newest first, each with whether its line is up.
+ * A person's to read, never a bot's.
+ */
+export class Machines extends Rpc.make("Machines", {
+	success: Schema.Array(MachineListed),
+	error: Refused,
+}) {}
+
+/** Renames one of the caller's machines. Personal state: no history. */
+export class MachineRename extends Rpc.make("MachineRename", {
+	payload: { id: MachineId, name: MachineName },
+	success: Machine,
+	error: Refused,
+}) {}
+
+/** Revokes one of the caller's machines: it may not connect again. */
+export class MachineRevoke extends Rpc.make("MachineRevoke", {
+	payload: { id: MachineId },
+	success: Machine,
+	error: Refused,
+}) {}
+
+/** An agent's connections, or every one: servers, states and the tools a person confirmed. */
+export class Connections extends Rpc.make("Connections", {
+	payload: { owner: Schema.optional(Schema.String) },
+	success: Schema.Array(Connection),
+	error: Refused,
+}) {}
+
+/** One connection. */
+export class ConnectionGet extends Rpc.make("ConnectionGet", {
+	payload: { id: Id },
+	success: Connection,
+	error: Refused,
+}) {}
+
+/** Gives one of the person's own agents (or the workspace) an outside server, to be checked. People only. */
+export class ConnectionStart extends Rpc.make("ConnectionStart", {
+	payload: { connection: NewConnection, key: Key },
+	success: Connection,
+	error: Refused,
+}) {}
+
+/** Confirms the tools a check found, by the found list's digest: those named are listed. People only. */
+export class ConnectionConfirm extends Rpc.make("ConnectionConfirm", {
+	payload: { id: Id, was: Schema.String, tools: Schema.Array(Schema.String), key: Key },
+	success: Connection,
+	error: Refused,
+}) {}
+
+/**
+ * Confirms one tool by its name, once the agent service has found it through the connection's
+ * credential: the host can check a tool by name but can't list them. People only.
+ */
+export class ConnectionToolName extends Rpc.make("ConnectionToolName", {
+	payload: { id: Id, tool: Schema.String, key: Key },
+	success: Connection,
+	error: Refused,
+}) {}
+
+/** Whether what a connection reads may carry words from outside. People only. */
+export class ConnectionBringsOutside extends Rpc.make("ConnectionBringsOutside", {
+	payload: { id: Id, was: Schema.Boolean, to: Schema.Boolean, key: Key },
+	success: Connection,
+	error: Refused,
+}) {}
+
+/** A tool's policy (Outward.ts). People only. */
+export class ToolPolicySet extends Rpc.make("ToolPolicySet", {
+	payload: { connection: Id, tool: Schema.String, was: OutwardPolicy, to: OutwardPolicy, key: Key },
+	success: Connection,
+	error: Refused,
+}) {}
+
+/** Checks a broken connection again. People only. */
+export class ConnectionReconnect extends Rpc.make("ConnectionReconnect", {
+	payload: { id: Id, key: Key },
+	success: Connection,
+	error: Refused,
+}) {}
+
+/** Disconnects a connection for good. People only. */
+export class ConnectionDisconnect extends Rpc.make("ConnectionDisconnect", {
+	payload: { id: Id, key: Key },
+	success: Connection,
+	error: Refused,
+}) {}
+
+/** A connection's standing approvals, active first. */
+export class StandingList extends Rpc.make("StandingList", {
+	payload: { connection: Id },
+	success: Schema.Array(Standing),
+	error: Refused,
+}) {}
+
+/** Lets a bot use one tool without asking, within the fields fixed, for so many uses. People only. */
+export class StandingGrant extends Rpc.make("StandingGrant", {
+	payload: { standing: NewStanding, key: Key },
+	success: Standing,
+	error: Refused,
+}) {}
+
+/** Takes a standing approval back. People only. */
+export class StandingRevoke extends Rpc.make("StandingRevoke", {
+	payload: { id: Id, key: Key },
+	success: Standing,
+	error: Refused,
+}) {}
+
+export const PeopleCalls = RpcGroup.make(
+	People,
+	Bots,
+	BotNames,
+	BotDisconnect,
+	HostedBots,
+	HostedBotsShared,
+	HostedBotMake,
+	HostedBotCopy,
+	HostedBotEdit,
+	HostedBotRemove,
+	HostedBotsRetired,
+	HostedBotRestore,
+	HostedBotDelete,
+	HostedBotRetry,
+	BotChats,
+	BotChatsMine,
+	BotChatGet,
+	BotChatMade,
+	BotChatCosts,
+	BotSpend,
+	BotChatHandoffs,
+	BotChatStart,
+	BotChatEdit,
+	BotChatSeen,
+	BotsMuted,
+	BotMute,
+	BotChatRetry,
+	BotTasks,
+	BotTaskAdd,
+	BotTaskEdit,
+	BotTaskRun,
+	BotTaskRuns,
+	BotNotes,
+	BotNoteGet,
+	BotNoteSave,
+	BotNoteDrop,
+	BotNoteHistory,
+	BotNoteUndo,
+	BotNoteProposals,
+	BotNoteProposalAnswer,
+	BotSuggestions,
+	BotSuggestionAnswer,
+	BotCheckIn,
+	BotCheckInSet,
+	SkillList,
+	SkillGet,
+	SkillMake,
+	SkillEdit,
+	SkillArchive,
+	HostedBotSkills,
+	BotTaskRemove,
+	BotTemplates,
+	BotWatches,
+	BotWatchAdd,
+	BotWatchPause,
+	BotWatchRunsIn,
+	BotWatchAddress,
+	BotWatchRemove,
+	Pulse,
+	Connections,
+	ConnectionGet,
+	ConnectionStart,
+	ConnectionConfirm,
+	ConnectionToolName,
+	ConnectionBringsOutside,
+	ToolPolicySet,
+	ConnectionReconnect,
+	ConnectionDisconnect,
+	StandingList,
+	StandingGrant,
+	StandingRevoke,
+	PersonRename,
+	PersonInvite,
+	PersonWithdraw,
+	PersonRemove,
+	BotSet,
+	Approvals,
+	ApprovalsPast,
+	ApprovalAnswer,
+	Refusals,
+	Sessions,
+	SessionChanges,
+	BotTimeline,
+	SessionUndo,
+	SessionUndoPlan,
+	SessionReview,
+	Machines,
+	MachineRename,
+	MachineRevoke,
+)
+	.middleware(Gated)
+	.add(Me, Join)
