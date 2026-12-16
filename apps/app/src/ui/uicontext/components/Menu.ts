@@ -671,37 +671,41 @@ export const Menu = /* @__PURE__ */ Html.component(MenuLogic).make({
 						.children(
 							...(props.iconOnly === true
 								? [
-										props.icon === "chevron"
-											? h.svg
-													.attrs({
-														viewBox: "0 0 12 12",
-														"aria-hidden": "true",
-														...sx(styles.chevronIcon),
-													})
-													.children(h.path.attrs({ d: "M3 4.75l3 3 3-3", ...sx(styles.stroke) }))
-											: props.icon === "grip"
-												? Grip(h, styles.chevronIcon)
-												: props.icon === "sliders"
-													? h.svg
-															.attrs({
-																viewBox: "0 0 24 24",
-																"aria-hidden": "true",
-																...sx(styles.markIcon),
-															})
-															.children(h.path.attrs({ d: slidersMark }))
-													: props.icon !== undefined && props.icon in iconPaths
+										props.glyph !== undefined
+											? h.span
+													.attrs({ "aria-hidden": "true", ...sx(styles.glyph) })
+													.children(GlyphView(h, props.glyph, 14))
+											: props.icon === "chevron"
+												? h.svg
+														.attrs({
+															viewBox: "0 0 12 12",
+															"aria-hidden": "true",
+															...sx(styles.chevronIcon),
+														})
+														.children(h.path.attrs({ d: "M3 4.75l3 3 3-3", ...sx(styles.stroke) }))
+												: props.icon === "grip"
+													? Grip(h, styles.chevronIcon)
+													: props.icon === "sliders"
 														? h.svg
 																.attrs({
 																	viewBox: "0 0 24 24",
 																	"aria-hidden": "true",
 																	...sx(styles.markIcon),
 																})
-																.children(
-																	h.path.attrs({
-																		d: iconPaths[props.icon as keyof typeof iconPaths],
-																	}),
-																)
-														: h.span.attrs({ "aria-hidden": "true" }).children(props.icon ?? "⋯"),
+																.children(h.path.attrs({ d: slidersMark }))
+														: props.icon !== undefined && props.icon in iconPaths
+															? h.svg
+																	.attrs({
+																		viewBox: "0 0 24 24",
+																		"aria-hidden": "true",
+																		...sx(styles.markIcon),
+																	})
+																	.children(
+																		h.path.attrs({
+																			d: iconPaths[props.icon as keyof typeof iconPaths],
+																		}),
+																	)
+															: h.span.attrs({ "aria-hidden": "true" }).children(props.icon ?? "⋯"),
 									]
 								: [
 										props.label,

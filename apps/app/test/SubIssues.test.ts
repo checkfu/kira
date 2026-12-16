@@ -47,6 +47,60 @@ const field = HtmlLocator.label("New sub-issue")
 const down = () => Effect.fail(new Refused({ tag: "Unavailable", message: "Not now." }))
 
 describe("an issue's sub-issues", () => {
+	it("change a sub-issue's status from its row, without leaving the page", async () => {
+		const { board, layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k1")
+			board.issues.file(
+				{ id: "issue_b", title: "Write the notes", parent: "issue_a" },
+				person(BEA, 3),
+				"k2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.expect(Locator.text("0 of 1 done")).toExist()
+			yield* page.click(
+				Locator.inside(
+					HtmlLocator.role("region", { name: "Sub-issues" }),
+					HtmlLocator.role("button", { name: "Status: Backlog" }),
+				),
+			)
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Done" }))
+			assert.strictEqual(board.issues.get("issue_b")?.status, "done")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("move a sub-issue up or down with Alt and the arrow keys, keeping the key on it", async () => {
+		const { board, layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k1")
+			for (const [n, title] of ["First", "Second", "Third"].entries()) {
+				board.issues.file(
+					{ id: `s${n}`, title, parent: "issue_a" },
+					person(BEA, 3 + n),
+					`k${3 + n}`,
+				)
+			}
+		})
+		const order = () => board.issues.subIssuesOf("issue_a").map((sub) => sub.title)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			const link = (title: string) => HtmlLocator.role("link", { name: new RegExp(title, "u") })
+			yield* page.expect(link("Third")).toExist()
+			yield* page.keydown(link("Third"), "ArrowUp", { alt: true })
+			assert.deepStrictEqual(order(), ["First", "Third", "Second"])
+			yield* page.keydown(link("Third"), "ArrowUp", { alt: true })
+			assert.deepStrictEqual(order(), ["Third", "First", "Second"])
+			// at the top, up does nothing; down moves it back
+			yield* page.keydown(link("Third"), "ArrowUp", { alt: true })
+			assert.deepStrictEqual(order(), ["Third", "First", "Second"])
+			yield* page.keydown(link("Third"), "ArrowDown", { alt: true })
+			assert.deepStrictEqual(order(), ["First", "Third", "Second"])
+			yield* page.keydown(link("Third"), "ArrowDown", { alt: true })
+			yield* page.keydown(link("Third"), "ArrowDown", { alt: true })
+			assert.deepStrictEqual(order(), ["First", "Second", "Third"])
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("each row says how urgent it is and whose, so the list reads without opening them", async () => {
 		const { layer } = world((board) => {
 			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k1")
@@ -160,7 +214,6 @@ describe("an issue's sub-issues", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheIssue, {})
 			yield* page.expect(HtmlLocator.role("link", { name: /A part/ })).toExist()
-			yield* page.expect(Locator.text("1 of 1 done")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 

@@ -1,17 +1,19 @@
-import { SubIssue } from "@kira/board/Issues"
+import { Status, SubIssue } from "@kira/board/Issues"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { Component, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { issueFields } from "../fields.ts"
 import { issueKey } from "../Issue.ts"
-import { FileIssue, settledAs } from "../Kira.ts"
+import { EditIssue, FileIssue, ReorderIssue, settledAs } from "../Kira.ts"
 import { QuietAction, quiet } from "../QuietRow.ts"
 import { issueHref } from "../routes.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { Avatar, GlyphView } from "../ui/uicontext/components/Glyph.ts"
+import { only } from "../ui/uicontext/components/Emit.ts"
+import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { RecordKey } from "../ui/uicontext/components/RecordMarks.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -27,6 +29,12 @@ const SubIssuesMessage = UiSchema.TaggedEnum({
 	Closed: {},
 	/** the filing of `title` has its answer: kept, or why not */
 	Settled: { title: Schema.String, reason: Schema.NullOr(Schema.String) },
+	/** a status picked in a row's menu */
+	PickedStatus: { id: Schema.String, number: Schema.Int, was: Status, to: Schema.String },
+	/** Alt and an arrow on a row: it goes a place up or down among its siblings */
+	Moved: { id: Schema.String, by: Schema.Literals([1, -1]) },
+	/** a change made from a row has its answer: done, or why not */
+	Changed: { reason: Schema.NullOr(Schema.String) },
 })
 
 const Field = Html.ref("SubIssues.field", "input")
@@ -92,6 +100,33 @@ export const SubIssues = Html.component({
 						)
 			},
 			Closed: () => $.evolve({ typing: null }),
+			PickedStatus: ({ id, number, was, to }) => {
+				const status = Schema.decodeUnknownOption(Status)(to)
+				return status._tag === "None" || status.value === was
+					? $.model
+					: $.evolve({ error: null }).run(
+							EditIssue.make({ id, number, field: "status", was, to: status.value }).pipe(
+								settledAs((reason) => SubIssuesMessage.Changed({ reason })),
+							),
+						)
+			},
+			// up: before the one above it; down: before the one two places down, or last when there is none.
+			// At an end already, nothing moves.
+			Moved: ({ id, by }) => {
+				const list = $.props.subIssues
+				const at = list.findIndex((sub) => sub.id === id)
+				const target = at + by
+				if (at < 0 || target < 0 || target >= list.length) {
+					return $.model
+				}
+				const before = by === -1 ? (list[target]?.id ?? null) : (list[target + 1]?.id ?? null)
+				return $.evolve({ error: null }).run(
+					ReorderIssue.make({ id, before, under: $.props.parent }).pipe(
+						settledAs((reason) => SubIssuesMessage.Changed({ reason })),
+					),
+				)
+			},
+			Changed: ({ reason }) => $.evolve({ error: reason }),
 			// not filed: the title is back in the field, to send again. A next title already being
 			// typed is left alone, and the line names the one that was not filed
 			Settled: ({ title, reason }) => {
@@ -135,13 +170,57 @@ export const SubIssues = Html.component({
 				),
 			...subIssues.map((sub) => {
 				const glyph = glyphOf("status", sub.status)
+				const statuses = issueFields.find((f) => f.key === "status")?.options ?? []
 				const urgency = sub.priority === "none" ? undefined : glyphOf("priority", sub.priority)
 				return h.div
+					.key(sub.id)
 					.attrs(sx(styles.row))
 					.children(
-						glyph === undefined ? null : GlyphView(h, glyph, 14),
+						glyph === undefined
+							? null
+							: archived
+								? GlyphView(h, glyph, 14)
+								: Menu(h, {
+										key: `status:${sub.id}`,
+										props: {
+											label: statuses.find((o) => o.value === sub.status)?.label ?? sub.status,
+											names: "Status",
+											iconOnly: true,
+											glyph,
+											emphasis: "ghost",
+											size: "xs",
+											closeOnPick: true,
+											entries: [
+												{
+													_tag: "Radio",
+													group: "status",
+													value: sub.status,
+													options: statuses.map((option) => ({
+														value: option.value,
+														label: option.label,
+														...(option.glyph === undefined ? {} : { glyph: option.glyph }),
+													})),
+												},
+											],
+										},
+										onEmit: only({
+											RequestedPickRadio: ({ value }) =>
+												SubIssuesMessage.PickedStatus({
+													id: sub.id,
+													number: sub.number,
+													was: sub.status,
+													to: value,
+												}),
+										}),
+									}),
 						h.a
 							.attrs({ href: issueHref(prefix, sub), ...sx(styles.link) })
+							// Alt and an arrow move the row among its siblings; the focus stays on it
+							.on("keydown", ({ key, alt }) =>
+								alt && (key === "ArrowUp" || key === "ArrowDown")
+									? SubIssuesMessage.Moved({ id: sub.id, by: key === "ArrowUp" ? -1 : 1 })
+									: undefined,
+							)
 							.children(
 								RecordKey(h, issueKey(prefix, sub)),
 								" ",

@@ -94,6 +94,8 @@ export const MenuProps = /* @__PURE__ */ Schema.Struct({
 	iconOnly: Schema.optional(Schema.Boolean),
 	/** the icon the button shows instead of its label, by name; "chevron" draws a down chevron, "grip" six dots for a drag handle, "sliders" a Display menu's mark, "funnel" a filter's */
 	icon: Schema.optional(Schema.String),
+	/** with `iconOnly`: a mark the button shows in place of the icon, such as a status's */
+	glyph: Schema.optional(Glyph),
 	/** outline (the default) or ghost, as Button's */
 	emphasis: Schema.optional(Schema.Literals(["outline", "ghost"])),
 	/** a quiet button: the muted text colour at rest, the text colour on hover, on focus and while open; off by default */
