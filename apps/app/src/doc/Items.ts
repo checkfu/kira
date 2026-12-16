@@ -6,6 +6,7 @@ import {
 	fromMarkdown,
 	isTextBlock,
 	plainText,
+	tableRows,
 	toMarkdown,
 } from "../ui/uicontext/components/Blocks.ts"
 import { readMentions, writtenMentions } from "./Mentions.ts"
@@ -454,8 +455,21 @@ export const clashes = (
  */
 export const readWords = (content: string): string =>
 	readMentions(fromMarkdown(content))
-		.flatMap((block) => (isTextBlock(block) ? [plainText(block.content)] : []))
+		.flatMap((block) =>
+			isTextBlock(block)
+				? [plainText(block.content)]
+				: block.type === "table"
+					? tableLines(block)
+					: [],
+		)
 		.join("\n")
+
+/** A table's rows as lines, the cells of one side by side: what a notice quotes of it. A row with no words is no line. */
+const tableLines = (block: Block): ReadonlyArray<string> =>
+	tableRows(block).flatMap((row) => {
+		const cells = row.map((cell) => plainText(cell).replaceAll("\n", " "))
+		return cells.every((cell) => cell === "") ? [] : [cells.join(" | ")]
+	})
 
 /** The reader's words for the items that clash, as the editor would write them: shown, to copy, when they take the other's. */
 export const wordsOf = (
