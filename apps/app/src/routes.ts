@@ -176,19 +176,14 @@ export const AppRoute = Route.union(
 		/** What a session changed, over the whole page. */
 		CodeChanges: Route.make("/code/:id/changes", { params: { id: Schema.String } }),
 		Bots: Route.make("/bots"),
-		BotSession: Route.make("/bots/session/:bot/:day", {
-			params: { bot: Schema.String, day: Schema.String },
-		}),
 		BotsChanges: Route.make("/bots/changes/:by/:from", {
 			params: { by: Schema.String, from: Schema.FiniteFromString },
 		}),
 		BotsImport: Route.make("/bots/import/:id", { params: { id: Schema.String } }),
 		/** What one run of an automation changed. */
 		BotsRun: Route.make("/bots/run/:id", { params: { id: Schema.String } }),
-		BotsRefused: Route.make("/bots/refused"),
-		BotsConnected: Route.make("/bots/connected"),
 		// the outside servers a person gave their bots, and the tools on each
-		BotsConnections: Route.make("/bots/connections"),
+		BotsConnectors: Route.make("/bots/connectors"),
 		// the bots that live in Kira: a person's own, one of them, and a chat with one
 		BotsYours: Route.make("/bots/yours"),
 		HostedBot: Route.make("/bots/yours/:id", { params: { id: Schema.String } }),
@@ -198,8 +193,6 @@ export const AppRoute = Route.union(
 		BotChat: Route.make("/bots/chats/:id", { params: { id: ChatId } }),
 		// a person's groups of their own bots, and one of them
 		BotsGroups: Route.make("/bots/groups"),
-		// how jobs are done, written once for any bot
-		BotsSkills: Route.make("/bots/skills"),
 		BotGroup: Route.make("/bots/groups/:id", { params: { id: Schema.String } }),
 		// Settings is a dialog over the home list; these give it an address to link to and reload
 		Settings: Route.make("/settings"),
@@ -220,12 +213,22 @@ export const AppRoute = Route.union(
 	Route.redirect("/issues", () => ({ _tag: "Issues", search: {} })),
 	// links from when bots were called agents: each goes to the same page under /bots
 	Route.redirect("/agents", () => ({ _tag: "Bots" })),
-	Route.redirect("/agents/refused", () => ({ _tag: "BotsRefused" })),
-	Route.redirect("/agents/connected", () => ({ _tag: "BotsConnected" })),
-	Route.redirect("/agents/session/:bot/:day", ({ bot, day }) => ({
-		_tag: "BotSession",
-		params: { bot, day },
+	// pages gone from Bots: a day of changes is under Bots again, the rest have another home
+	Route.redirect("/bots/session/:bot/:day", () => ({ _tag: "Bots" })),
+	Route.redirect("/agents/session/:bot/:day", () => ({ _tag: "Bots" })),
+	Route.redirect("/bots/refused", () => ({ _tag: "Bots" })),
+	Route.redirect("/agents/refused", () => ({ _tag: "Bots" })),
+	Route.redirect("/bots/skills", () => ({ _tag: "Bots" })),
+	Route.redirect("/bots/connected", () => ({
+		_tag: "SettingsSection",
+		params: { section: "mcp" },
 	})),
+	Route.redirect("/agents/connected", () => ({
+		_tag: "SettingsSection",
+		params: { section: "mcp" },
+	})),
+	// the connectors page has its own word now
+	Route.redirect("/bots/connections", () => ({ _tag: "BotsConnectors" })),
 	Route.redirect("/agents/changes/:by/:from", ({ by, from }) => ({
 		_tag: "BotsChanges",
 		params: { by, from: Number(from) },
@@ -523,10 +526,6 @@ export const runChangesHref = (run: string) => AppRoute.BotsRun.href({ params: {
 export const changesSinceHref = (by: string, from: number) =>
 	AppRoute.BotsChanges.href({ params: { by, from } })
 
-/** One bot's session: what it changed in a day. */
-export const botSessionHref = (bot: string, day: string) =>
-	AppRoute.BotSession.href({ params: { bot, day } })
-
 /** The caller's own bots that live in Kira. */
 export const botsYoursHref = () => AppRoute.BotsYours.href()
 
@@ -535,9 +534,6 @@ export const hostedBotHref = (id: string) => AppRoute.HostedBot.href({ params: {
 
 /** The caller's groups of their own bots. */
 export const botsGroupsHref = () => AppRoute.BotsGroups.href()
-
-/** The workspace's skills. */
-export const botsSkillsHref = () => AppRoute.print(AppRoute.BotsSkills())
 
 /** One group of bots. */
 export const botGroupHref = (id: string) => AppRoute.BotGroup.href({ params: { id } })
