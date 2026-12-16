@@ -36,6 +36,7 @@ import { AppRoute, automationFromHref, automationHref, automationsArchivedHref }
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
+import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -60,6 +61,14 @@ const styles = stylex.create({
 		paddingBlock: space.sm,
 	},
 	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
+	/** the find field, in from the edge as the rows are */
+	find: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.sm,
+		paddingInline: { default: space.xl, "@media (max-width: 639px)": space.lg },
+		paddingBlock: space.sm,
+	},
 	/** none yet: what one is, then the rules to start from, in one column */
 	recipes: {
 		display: "flex",
@@ -303,7 +312,28 @@ const itemOf = (automation: Automation, values: Readonly<Record<string, string |
 
 const AutomationsMessage = UiSchema.TaggedEnum({
 	ClickedNew: {},
+	/** the find field's words, typed */
+	TypedFind: { words: Schema.String },
+	ClearedFind: {},
 })
+
+/**
+ * What the words find: every word is in the name, in what it says it does, or in its bot's name.
+ * No words find everything.
+ */
+export const foundBy = (records: ReadonlyArray<Item>, words: string): ReadonlyArray<Item> => {
+	const wanted = words
+		.toLowerCase()
+		.split(/\s+/u)
+		.filter((each) => each !== "")
+	return wanted.length === 0
+		? records
+		: records.filter((record) => {
+				const text =
+					`${record.title} ${record.note ?? ""} ${record.values["bot"] ?? ""}`.toLowerCase()
+				return wanted.every((word) => text.includes(word))
+			})
+}
 
 /**
  * The automations, newest first; with `on`, only the turned-on ones; with `archived`, only the
@@ -318,7 +348,11 @@ export const AutomationsPage = Html.component({
 		/** from the address (`?state=archived`): the archived ones, which the others leave out */
 		archived: Schema.optional(Schema.Boolean),
 	}),
-	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
+	model: Schema.Struct({
+		error: Schema.NullOr(Schema.String),
+		/** the words the list is narrowed by; none from a model kept before this had them */
+		find: Schema.optional(Schema.String),
+	}),
 	message: AutomationsMessage,
 	queries: {
 		automations: {
@@ -341,7 +375,7 @@ export const AutomationsPage = Html.component({
 		stale: { query: StaleRulesOf, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ error: null }),
+	init: () => ({ error: null, find: "" }),
 	update: ($, message) =>
 		AutomationsMessage.match(message, {
 			// nothing is made until its first save: the new one's page makes it
@@ -349,6 +383,8 @@ export const AutomationsPage = Html.component({
 				$.evolve({ error: null }).run(
 					Router.push(AppRoute, AppRoute.AutomationNew()).pipe(Command.asNoop),
 				),
+			TypedFind: ({ words }) => $.evolve({ find: words }),
+			ClearedFind: () => $.evolve({ find: "" }),
 		}),
 	head: () => [Head.title("Automations")],
 	view: keptDrawn((h, model) => {
@@ -389,12 +425,14 @@ export const AutomationsPage = Html.component({
 					].filter((item) => !on || item.values["state"] === "On")
 		// SEEN: "No automations yet" while Archived held one
 		const onlyArchived = !failed && !on && all.length === 0 && away > 0
-		const records = [
+		const everything = [
 			...failingFirst(on ? all.filter(isOn) : all).map((automation) =>
 				itemOf(automation, glanceValues(glances.get(automation.id), botName, now)),
 			),
 			...builtIn,
 		]
+		const find = model.find ?? ""
+		const records = foundBy(everything, find)
 		const noneYet =
 			!failed &&
 			!archived &&
@@ -416,6 +454,24 @@ export const AutomationsPage = Html.component({
 					text: listHostNotice(h.queries.models, needing) ?? "",
 					style: styles.notice,
 				}),
+			everything.length > 0 &&
+				h.div.attrs(sx(styles.find)).children(
+					Input(h)
+						.attrs({
+							type: "search",
+							"aria-label": "Find an automation",
+							placeholder: "Find an automation…",
+						})
+						.value(find)
+						.on("input", ({ value }) => AutomationsMessage.TypedFind({ words: value }))
+						.on("keydown", ({ key }) =>
+							key === "Escape" ? AutomationsMessage.ClearedFind() : undefined,
+						),
+					find !== "" &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", AutomationsMessage.ClearedFind())
+							.children("Clear find"),
+				),
 			h.div.attrs(sx(styles.list)).children(
 				RecordList(h, {
 					props: {
@@ -486,17 +542,23 @@ export const AutomationsPage = Html.component({
 											hint: "An archived automation is off, and its versions and runs are kept. Archive one from its page's More menu, and restore it from its page here.",
 											art: "statuses",
 										}
-									: on && all.length > 0
+									: find !== "" && everything.length > 0
 										? {
-												title: "No automation is on",
-												hint: "One runs once it is turned on, from its own page.",
+												title: `No automation matches “${find}”`,
+												hint: "Try other words, or clear the find.",
 												art: "statuses",
 											}
-										: {
-												title: NONE_YET.title,
-												hint: NONE_YET.hint,
-												art: "statuses",
-											},
+										: on && all.length > 0
+											? {
+													title: "No automation is on",
+													hint: "One runs once it is turned on, from its own page.",
+													art: "statuses",
+												}
+											: {
+													title: NONE_YET.title,
+													hint: NONE_YET.hint,
+													art: "statuses",
+												},
 					},
 					slots: {
 						empty: failed
