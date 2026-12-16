@@ -328,10 +328,25 @@ export class AddRows extends AppCommand.Service<AddRows>()("kira/AddRows", {
 }
 
 /**
- * One write of cells at a time: a second write of a cell names the first's words as what it saw,
- * so it must reach the board after the first has landed, or the board says someone else changed them.
+ * One write of cells at a time to a row: a second write of a cell names the first's words as what
+ * it saw, so it must reach the board after the first has landed, or the board says someone else
+ * changed them. Writes to other rows name other cells, and go on beside it (a paste down a few
+ * hundred rows is not one queue of them).
  */
-const oneAtATime = Semaphore.makeUnsafe(1)
+const rowQueues = new Map<string, Semaphore.Semaphore>()
+const queueOf = (row: string): Semaphore.Semaphore => {
+	const kept = rowQueues.get(row)
+	if (kept !== undefined) {
+		return kept
+	}
+	const made = Semaphore.makeUnsafe(1)
+	rowQueues.set(row, made)
+	return made
+}
+
+/** How many writes of cells are on their way to the board at once, whatever rows they are for. */
+const WRITES_AT_ONCE = 8
+const onTheWay = Semaphore.makeUnsafe(WRITES_AT_ONCE)
 
 /** Writes some cells of a row, each as the writer saw it. */
 export class SetCells extends AppCommand.Service<SetCells>()("kira/SetCells", {
@@ -344,8 +359,10 @@ export class SetCells extends AppCommand.Service<SetCells>()("kira/SetCells", {
 		withClient(
 			(client, keyed) =>
 				({ id, was, now }) =>
-					oneAtATime.withPermits(1)(
-						Effect.asVoid(UiRpc.wrap(keyed((key) => client.RowCells({ id, was, now, key })))),
+					queueOf(id).withPermits(1)(
+						onTheWay.withPermits(1)(
+							Effect.asVoid(UiRpc.wrap(keyed((key) => client.RowCells({ id, was, now, key })))),
+						),
 					),
 		),
 	)
