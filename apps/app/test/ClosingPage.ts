@@ -3,8 +3,8 @@ import { Effect } from "effect"
 type Closing = { preventDefault: () => void }
 type Asking = (event: Closing) => void
 type Window = {
-	addEventListener?: (kind: string, listener: Asking) => void
-	removeEventListener?: (kind: string, listener: Asking) => void
+	addEventListener?: ((kind: string, listener: Asking) => void) | undefined
+	removeEventListener?: ((kind: string, listener: Asking) => void) | undefined
 }
 
 /**
