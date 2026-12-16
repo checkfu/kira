@@ -134,6 +134,8 @@ export const makeHostCall = (
 	adopt?: (run: string, at: number) => Effect.Effect<Adopted>,
 	/** a session's turn ended: one the bot's agent changed under is given its tools (SessionTools.ts) */
 	turnEnded?: (run: string) => Effect.Effect<void>,
+	/** the host said a session moved: the clocks that ask it after sessions on a timer ask at once (HostMoved.ts) */
+	moved?: (now: number) => void,
 ) =>
 	Effect.gen(function* () {
 		const secret = board.hostHook.secret()
@@ -173,6 +175,9 @@ export const makeHostCall = (
 		if (Option.isNone(event) || !HOST_HOOK_EVENTS.includes(event.value.data.type)) {
 			return answer(202, "Not read")
 		}
+		// any session's move is heard, a bot's chat's or an automation's run as well as a code session's:
+		// what Kira asks the host about on a timer it asks about now
+		moved?.(now)
 		// a session Kira did not start: one a chat app's channel did is taken up, when its channel is Kira's
 		// own and standing, and ended when it is not. Only a session starting says so, once.
 		const adopted =

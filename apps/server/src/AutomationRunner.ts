@@ -26,7 +26,9 @@ import { forgets, hostSaid, hostWords } from "./Checkfu.ts"
 import type { Checkfu, CheckfuError, CheckfuRun } from "./Checkfu.ts"
 import { faultOf } from "./HostWhy.ts"
 import { isGone } from "./CodeRuns.ts"
-import { Board, Host } from "./Services.ts"
+import { askedAgainAt, NEVER_MOVED } from "./HostMoved.ts"
+import type { HostMoved as Moved } from "./HostMoved.ts"
+import { Board, Host, HostMoved } from "./Services.ts"
 
 /**
  * Automations run on Checkfu. Each pass, in order: queued runs that will never start end; the live
@@ -271,14 +273,27 @@ export const makeAutomationRunner = (
 	/** the key an act step's proof is made with; none, no act step can be sent */
 	actKey?: string,
 ) =>
-	Effect.map(Effect.all([Board, Effect.serviceOption(Host)]), ([board, host]) =>
-		runnerOf(board, Option.getOrUndefined(host), actKey),
+	Effect.map(
+		Effect.all([Board, Effect.serviceOption(Host), Effect.serviceOption(HostMoved)]),
+		([board, host, moved]) =>
+			runnerOf(
+				board,
+				Option.getOrUndefined(host),
+				actKey,
+				Option.getOrElse(moved, () => NEVER_MOVED),
+			),
 	)
 
 /** What a runner is: when its next pass is due, and the pass. */
 export type AutomationRunner = ReturnType<typeof runnerOf>
 
-const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | undefined) => {
+const runnerOf = (
+	board: TheBoard,
+	checkfu: Calls | undefined,
+	actKey: string | undefined,
+	/** when the agent service last said a session moved: runs going are read at once then */
+	moved: Moved,
+) => {
 	// When the last pass ran. Runs going are read again FOLLOW_EVERY after it: counted from the time
 	// of asking, the moment would slide each time the alarm asked, and never come due. Kept in
 	// memory: a workspace that slept reads them at once.
@@ -314,7 +329,7 @@ const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | 
 		}
 		const dues = work.unstopped.map((left) => stopDue(left, at))
 		if (work.follow.length > 0 || board.automations.copiesOver(at).length > 0) {
-			dues.push(passedAt + FOLLOW_EVERY)
+			dues.push(askedAgainAt(moved, passedAt, FOLLOW_EVERY))
 		}
 		return dues.length === 0 ? null : Math.min(...dues)
 	}
