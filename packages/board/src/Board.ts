@@ -1562,6 +1562,9 @@ export const makeBoard = (
 			/** The workspace's vault on the agent service, once it was made there; null before. */
 			workspaceVaultId: () => setting("workspace_vault") ?? null,
 			sayWorkspaceVaultId: (id: string) => setSetting("workspace_vault", id),
+			/** The digest of the key the workspace's vault holds to its door; null before. */
+			workspaceVaultKeyDigest: () => setting("workspace_vault_key") ?? null,
+			sayWorkspaceVaultKeyDigest: (digest: string) => setSetting("workspace_vault_key", digest),
 		},
 
 		/**

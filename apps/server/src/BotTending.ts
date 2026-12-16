@@ -92,6 +92,7 @@ export const makeBotTending = (
 		| Pick<
 				Checkfu,
 				| "makeBot"
+				| "workspaceVault"
 				| "updateBot"
 				| "putSkill"
 				| "lacksRoute"
@@ -120,6 +121,7 @@ const tending = (
 		| Pick<
 				Checkfu,
 				| "makeBot"
+				| "workspaceVault"
 				| "updateBot"
 				| "putSkill"
 				| "lacksRoute"
@@ -591,8 +593,21 @@ const tending = (
 			}),
 		)
 
+	/** The workspace's vault at its own door: made once the workspace says where its door is. */
+	const tendWorkspaceVault = Effect.gen(function* () {
+		const door = board.settings.doorUrl()
+		if (door === null || board.settings.workspaceVaultId() !== null) {
+			return
+		}
+		const key = `kwv_${(yield* newHookSecret).secret}`
+		const vault = yield* checkfu.workspaceVault(door, key).pipe(Effect.timeout(ASK_FOR))
+		board.settings.sayWorkspaceVaultId(vault)
+		return true
+	}).pipe(Effect.catch(() => Effect.succeed(false)))
+
 	const tend: Effect.Effect<void> = Effect.gen(function* () {
 		const jobs = [
+			["workspace:vault", tendWorkspaceVault] as const,
 			...board.hosted.work().map((work) => [`bot:${work.bot.id}`, tendBot(work)] as const),
 			...board.hosted
 				.unstarted(BOTS_A_TEND)
