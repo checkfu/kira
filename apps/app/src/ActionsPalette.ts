@@ -141,7 +141,7 @@ export const paletteEntries = (
 					label: "Add label…",
 					glyph: undefined,
 					icon: "tag",
-					key: undefined,
+					key: issueKeyFor("labels"),
 					does: { step: "labels" },
 				},
 				...(one

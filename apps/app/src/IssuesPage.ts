@@ -38,7 +38,7 @@ import { IssueCalendar } from "./IssueCalendar.ts"
 import { ViewLayout } from "@kira/board/IssueLayouts"
 import type { LAYOUTS_IN_ADDRESS } from "@kira/board/IssueLayouts"
 import { OpenRows } from "./OpenRows.ts"
-import { changeOf, listFields, ISSUE_KEYS, toItem, today } from "./fields.ts"
+import { changeOf, listFields, LIST_FIELD_KEYS, toItem, today } from "./fields.ts"
 import type { Status as StatusType } from "./Issue.ts"
 import { Status, issueKey } from "./Issue.ts"
 import type { Writing } from "./NewIssue.ts"
@@ -1379,7 +1379,7 @@ const IssuesPageShown = Html.component({
 										// there is no due day
 										{ key: "created", trail: true, narrowYieldsTo: "due" },
 									]),
-									shortcuts: ISSUE_KEYS,
+									shortcuts: LIST_FIELD_KEYS,
 									actions: [{ id: "actions", label: "Actions" }],
 									menu: rowMenu(
 										issues.filter((issue) => model.menuFor.includes(issue.id)),
