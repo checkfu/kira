@@ -8,7 +8,7 @@
  * and what such a key begins with. The beginning is a soft warning while typing, never a rule:
  * the agent service's own check of the key is the one that counts.
  */
-export interface ModelProvider {
+interface ModelProvider {
 	readonly id: string
 	readonly label: string
 	/** Where a key of this provider's is made, linked from the sheet that asks for one. */

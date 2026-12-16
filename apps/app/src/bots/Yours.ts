@@ -11,7 +11,7 @@ import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { modelChoices } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
-import { ModelKeysOf } from "../settings/Models.ts"
+import { ModelKeysOf } from "../ModelKeys.ts"
 import { BotChatsMine, failureText, GetMe, HostedBots, MakeHostedBot, readFailed } from "../Kira.ts"
 import {
 	discardedUndo,

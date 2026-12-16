@@ -7,11 +7,9 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { NO_HOST } from "@kira/board/CodeSessions"
 import { MODEL_PROVIDERS, labelOf } from "@kira/board/ModelProviders"
-import { ModelKeysApi, ModelProviderDefinition } from "@kira/wire/ModelKeysApi"
-import type { GivenModelKey, ModelProviderShown } from "@kira/wire/ModelKeysApi"
-import { AppCommand } from "../AppCommand.ts"
-import { CodeModels, call } from "../CodeRun.ts"
-import { ModelKeysClient } from "../ModelKeysClient.ts"
+import { ModelProviderDefinition } from "@kira/wire/ModelKeysApi"
+import type { ModelProviderShown } from "@kira/wire/ModelKeysApi"
+import { ModelKeysOf, RemoveModelKey, SetModelKey } from "../ModelKeys.ts"
 import { setBy, valueFrom } from "../ProjectSecretsForm.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -71,71 +69,6 @@ const removalWords = (row: ModelProviderShown): string =>
 
 /** Whether an id may be a provider of the workspace's own: the service's own rule for one. */
 const isOwnId = (id: string): boolean => /^[a-z][a-z0-9-]{0,63}$/u.test(id)
-
-/** What the page reads of the keys and of the service that keeps them. */
-export class ModelKeysOf extends UiHttpApi.QueryService<ModelKeysOf>()("kira/ModelKeysOf", {
-	api: ModelKeysApi,
-	client: ModelKeysClient,
-	group: "modelKeys",
-	endpoint: "list",
-	// a key is saved and its row is read right after; the answer is cheap
-	staleTime: "10 seconds",
-}) {}
-
-/** Saves a key for a provider, or replaces the one this workspace saved. */
-export class SetModelKey extends AppCommand.Service<SetModelKey>()("kira/SetModelKey", {
-	args: {
-		provider: Schema.String,
-		value: Schema.Redacted(Schema.String),
-		definition: Schema.optionalKey(ModelProviderDefinition),
-	},
-	success: Schema.Void,
-	/** the server's words for why not */
-	error: Schema.String,
-	// the pickers read what the service can run: they have it the moment a key is kept
-	invalidates: () => [CodeModels, ModelKeysOf],
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(Effect.service(HttpClient.HttpClient), (http) => {
-			const send = (provider: string, body: GivenModelKey) =>
-				call(
-					http,
-					HttpClientRequest.put(`/api/models/keys/${encodeURIComponent(provider)}`).pipe(
-						HttpClientRequest.bodyJsonUnsafe(body),
-					),
-					Schema.Unknown,
-				)
-			return ({ provider, value, definition }) =>
-				send(provider, {
-					value: Redacted.value(value),
-					...(definition === undefined ? {} : { definition }),
-				}).pipe(Effect.asVoid)
-		}),
-	)
-}
-
-/** Takes one key away — this workspace's own, or one saved on the agent service. */
-export class RemoveModelKey extends AppCommand.Service<RemoveModelKey>()("kira/RemoveModelKey", {
-	args: { provider: Schema.String, id: Schema.String },
-	success: Schema.Void,
-	error: Schema.String,
-	invalidates: () => [CodeModels, ModelKeysOf],
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ provider, id }: { readonly provider: string; readonly id: string }) =>
-					call(
-						http,
-						HttpClientRequest.delete(
-							`/api/models/keys/${encodeURIComponent(provider)}/${encodeURIComponent(id)}`,
-						),
-						Schema.Unknown,
-					).pipe(Effect.asVoid),
-		),
-	)
-}
 
 const ModelsMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.NullOr(Schema.String), variant: Schema.NullOr(Schema.String) },
@@ -248,6 +181,8 @@ export const Models = Html.component({
 	}),
 	message: ModelsMessage,
 	events: ModelsEvents,
+	// a key being typed is never written to the browser's history: Back finds the sheet shut
+	restore: false,
 	queries: { keys: { query: ModelKeysOf, args: () => ({}) } },
 }).make({
 	init: () => ({
@@ -625,10 +560,12 @@ export const Models = Html.component({
 				: null,
 			h.div.attrs(sx(part.card)).children(listed.providers.map(rowView)),
 			service.connected && service.canKeepKeys
-				? Button(h, { size: "sm", emphasis: "outline" })
-						.attrs({ "aria-label": "Describe a provider of your own", ...sx(styles.adding) })
-						.on("click", ModelsMessage.ChangedOpen({ open: "custom", variant: null }))
-						.children(FrameIcon(h, "plus", 14), "A provider of your own…")
+				? h.div.attrs(sx(styles.adding)).children(
+						Button(h, { size: "sm", emphasis: "outline" })
+							.attrs({ "aria-label": "Describe a provider of your own" })
+							.on("click", ModelsMessage.ChangedOpen({ open: "custom", variant: null }))
+							.children(FrameIcon(h, "plus", 14), "A provider of your own…"),
+					)
 				: null,
 			model.open === "custom" ? customSheet : null,
 			model.open !== null && model.open !== "custom" ? keySheet(model.open) : null,

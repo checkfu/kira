@@ -315,6 +315,7 @@ describe("a bot that could not be made", () => {
 						.loaded("bots", [])
 						.loaded("chats", [])
 						.loaded("models", MODELS)
+						.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 						// the dialog's frame is there, closed, from the start
 						.expectMount(DialogFrame({}))
 						// the empty list's New bot: the header's is the dialog's own trigger
@@ -421,6 +422,7 @@ describe("a bot made to only read", () => {
 						.loaded("bots", [])
 						.loaded("chats", [])
 						.loaded("models", MODELS)
+						.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 						.expectMount(DialogFrame({}))
 						.click(Locator.and(anyNewBot, Locator.not(newBot)))
 						.type(HtmlLocator.role("textbox", { name: /Name/u }), "Max")

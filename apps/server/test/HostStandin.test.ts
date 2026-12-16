@@ -141,11 +141,10 @@ describe("the stand-in agent service", () => {
 				assert.strictEqual(listed[0]?.ours, true)
 				assert.strictEqual(listed[0]?.setBy, "Ada")
 				// a key the provider does not take is refused, as the contract's own 400 says it
-				const refused = yield* Effect.result(
+				const refused = yield* Effect.flip(
 					checkfu.addModelKey("anthropic", Redacted.make("bad"), "Ben"),
 				)
-				assert.strictEqual(refused._tag, "Failure")
-				assert.strictEqual(refused.failure.status, 400)
+				assert.strictEqual(refused.status, 400)
 				yield* checkfu.replaceModelKey(made.id, Redacted.make("sk-standin-0001"), "Ada")
 				yield* checkfu.removeModelKey(made.id)
 				assert.deepStrictEqual(yield* checkfu.modelKeys, [])

@@ -97,10 +97,7 @@ const vaults = new Map<
 	string,
 	{ id: string; display_name: string; metadata: Json; credentials: Array<Json> }
 >()
-const providerCredentials = new Map<
-	string,
-	{ id: string; body: { readonly [key: string]: Json } }
->()
+const providerCredentials = new Map<string, { id: string; body: { [key: string]: Json } }>()
 
 // ---- what the contract says of a reply -------------------------------------------------------------
 

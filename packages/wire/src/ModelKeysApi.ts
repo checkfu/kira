@@ -11,7 +11,7 @@ import { CodeRefused, listOf } from "./CodeApi.ts"
  */
 
 /** What a provider's id looks like: the agent service's own rule for one. */
-export const ModelProviderId = Schema.String.check(
+const ModelProviderId = Schema.String.check(
 	Schema.isMinLength(1),
 	Schema.isMaxLength(64),
 	Schema.isPattern(/^[a-z][a-z0-9-]*$/u),
@@ -31,8 +31,7 @@ export const ModelKeyShown = Schema.Struct({
 export type ModelKeyShown = typeof ModelKeyShown.Type
 
 /** How a provider stands: a key of this workspace's, the service's own key, or none at all. */
-export const ModelKeyState = Schema.Literals(["key", "service_key", "none"])
-export type ModelKeyState = typeof ModelKeyState.Type
+const ModelKeyState = Schema.Literals(["key", "service_key", "none"])
 
 /** One provider's row: what keys it has (never values), and how many models run on them. */
 export const ModelProviderShown = Schema.Struct({

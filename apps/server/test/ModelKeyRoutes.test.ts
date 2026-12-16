@@ -64,7 +64,7 @@ const asked = (routes: ReturnType<typeof builtOf>, method: string, path: string,
 	)
 
 /** The agent service: provider keys it lists, saves, replaces and deletes, with `broken` failing everything. */
-const setUp = (document: typeof OPENAPI = OPENAPI) =>
+const setUp = (document: typeof OPENAPI | typeof OPENAPI_WITHOUT = OPENAPI) =>
 	Effect.gen(function* () {
 		const sql = memory()
 		const board = makeBoard(sql)
@@ -75,6 +75,7 @@ const setUp = (document: typeof OPENAPI = OPENAPI) =>
 			readonly provider: string
 			readonly metadata: unknown
 			readonly display_name: string
+			readonly base_url: string | null
 		}> = []
 		let broken = false
 		let replaced = 0
@@ -241,6 +242,7 @@ describe("model keys", () => {
 			assert.strictEqual(said.service.connected, true)
 			assert.strictEqual(said.service.canKeepKeys, true)
 			const openai = said.providers.find((each) => each.id === "openai")
+			assert.isDefined(openai)
 			assert.strictEqual(openai.state, "key")
 			assert.strictEqual(openai.key.by, "Ada")
 			const lines = t.history()
@@ -345,6 +347,7 @@ describe("model keys", () => {
 			)
 			const own = listed.providers.find((each) => each.id === "acme-ai")
 			assert.isDefined(own)
+			assert.isDefined(own.baseUrl)
 			assert.strictEqual(own.baseUrl, "https://api.acme.example/v1")
 			const taken = yield* t.call("PUT", "/api/models/keys/openai", {
 				value: VALUE,
@@ -375,6 +378,7 @@ describe("model keys", () => {
 				JSON.parse((yield* t.call("GET", "/api/models/keys")).said),
 			)
 			const anthropic = listed.providers.find((each) => each.id === "anthropic")
+			assert.isDefined(anthropic)
 			assert.strictEqual(anthropic.state, "key")
 			const mine = anthropic.key.id
 			const again = yield* t.call("PUT", "/api/models/keys/anthropic", { value: NEXT })
@@ -386,6 +390,8 @@ describe("model keys", () => {
 				JSON.parse((yield* t.call("GET", "/api/models/keys")).said),
 			)
 			const standing = relisted.providers.find((each) => each.id === "anthropic")
+			assert.isDefined(standing)
+			assert.isDefined(standing.key)
 			assert.strictEqual(standing.key.id, mine)
 			assert.ok(standing.others.some((other: { id: string }) => other.id === "pcrd_dash"))
 		}),
