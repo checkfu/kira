@@ -503,6 +503,8 @@ const styles = stylex.create({
 	},
 	// at the end of a side row's second line
 	// it fades while the tools cover it, and keeps its room so the words do not move
+	// a snoozed row's "Until …" starts where the title and the preview do, on the line it drops to
+	timeSnoozed: { marginInlineStart: 0 },
 	timeSide: {
 		marginInlineStart: "auto",
 		flexShrink: 0,
@@ -771,7 +773,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 						{ locale: localeOf(h, props.locale), timeZone: timeZoneOf(h, props.timeZone) },
 						{ dateStyle: "medium", timeStyle: "short" },
 					),
-					...sx(styles.time, side && styles.timeSide),
+					...sx(styles.time, side && styles.timeSide, isSnoozed && styles.timeSnoozed),
 				})
 				.children(
 					isSnoozed && item.snoozedUntil !== undefined
