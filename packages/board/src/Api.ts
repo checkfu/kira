@@ -1361,6 +1361,13 @@ export const AutomationFound = Schema.Struct({
 })
 export type AutomationFound = typeof AutomationFound.Type
 
+/** A doc a search found, with the line of its text that holds the words, when one does. */
+export const DocFound = Schema.Struct({
+	...DocListed.fields,
+	line: Schema.optional(Schema.String),
+})
+export type DocFound = typeof DocFound.Type
+
 /**
  * What one search over issues, projects, docs, messages, table rows and automations found: at
  * most `take` of each kind. An issue's number ("KIR-12") puts that issue first. Rows and
@@ -1369,7 +1376,7 @@ export type AutomationFound = typeof AutomationFound.Type
 export const Found = Schema.Struct({
 	issues: Schema.Array(IssueListed),
 	projects: Schema.Array(ProjectListed),
-	docs: Schema.Array(DocListed),
+	docs: Schema.Array(DocFound),
 	messages: Schema.Array(MessageFound),
 	rows: Schema.Array(RowFound).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	automations: Schema.Array(AutomationFound).pipe(
