@@ -5,6 +5,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { dayFromIso } from "../src/Project.ts"
 import { closeDraft, dueOn, newIssueOf, writing } from "../src/NewIssue.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
 import { NewIssueKey } from "../src/NewIssueKey.ts"
@@ -113,13 +114,15 @@ describe.each(stages)("the New issue form, opened by $name", ({ list }) => {
 	})
 })
 
+const DAY = dayFromIso("2026-12-24") ?? 0
+
 describe("the draft's due day", () => {
 	it("is filed as picked, kept with the draft, and let go when cleared", () => {
 		const draft = { ...writing(), title: "Ship it" }
-		const due = dueOn(draft, "2026-12-24")
-		assert.strictEqual(due._tag === "Writing" ? newIssueOf(due).due : undefined, "2026-12-24")
+		const due = dueOn(draft, DAY)
+		assert.strictEqual(due._tag === "Writing" ? newIssueOf(due).due : undefined, DAY)
 		// a draft holding only a day was written: it is kept when the dialog closes
-		assert.strictEqual(closeDraft(dueOn(writing(), "2026-12-24"))._tag, "Kept")
+		assert.strictEqual(closeDraft(dueOn(writing(), DAY))._tag, "Kept")
 		const cleared = dueOn(due, null)
 		assert.isFalse(cleared._tag === "Writing" && "due" in newIssueOf(cleared))
 	})
