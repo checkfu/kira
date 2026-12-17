@@ -98,12 +98,14 @@ const listOf = (linking: boolean) =>
 	})
 
 /** The page with an issue loaded and everything else it reads answered with nothing. */
-const start = (loaded: Detail) =>
-	Effect.map(HtmlScene.make(IssuePage, { number: 9 }), (s) =>
+const answered = (loaded: Detail, props: PageProps) =>
+	Effect.map(HtmlScene.make(IssuePage, props), (s) =>
 		s
 			// opened on its own, from no list
 			.resolve(ReadWalk, noWalk)
 			.loaded("me", me)
+			// the workspace is KIR, and was ACME before
+			.loaded("prefixes", { prefix: "KIR", next: 10, former: ["ACME"] })
 			.loaded("detail", loaded)
 			.loaded("place", { place: null, of: 0, near: [] })
 			.loaded("projects", [])
@@ -112,17 +114,50 @@ const start = (loaded: Detail) =>
 			.loaded("hosted", [])
 			.loaded("labels", [])
 			.loaded("named", [])
-			.loaded("contacts", [])
-			// on the page from the start, closed: the two pickers' menus
+			.loaded("contacts", []),
+	)
+type PageProps = { readonly number: number; readonly prefix?: string }
+const start = (loaded: Detail, props: PageProps = { number: 9 }) =>
+	Effect.map(answered(loaded, props), (s) =>
+		// on the page from the start, closed: the two pickers' menus
+		s
 			.expectMount(searchOf(false), EnterAddsChoice({}))
 			.expectMount(searchOf(true), EnterAddsChoice({}))
 			.expectMount(listOf(false), LastTriggerTakesFocusBack({}))
 			.expectMount(listOf(true), LastTriggerTakesFocusBack({})),
 	)
-const scene = (loaded: Detail, work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
-	Effect.runSync(Effect.scoped(Effect.map(start(loaded), work)))
+const scene = (
+	loaded: Detail,
+	work: (s: Effect.Success<ReturnType<typeof start>>) => void,
+	props?: PageProps,
+) => Effect.runSync(Effect.scoped(Effect.map(start(loaded, props), work)))
 
 const heading = (name: string) => HtmlLocator.role("heading", { name })
+
+describe("the issue page, opened by a key", () => {
+	// the key's letters are the workspace's now, or were before: one issue under any of them
+	it.each(["KIR", "ACME"])("opens the issue by its key under %s", (prefix) => {
+		scene(
+			detail,
+			(s) => {
+				s.expect(HtmlLocator.label("Title")).toHaveValue("Ship it")
+			},
+			{ number: 9, prefix },
+		)
+	})
+
+	it("is the not-found page under a prefix the workspace never had", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(answered(detail, { number: 9, prefix: "NOPE" }), (s) => {
+					// the not-found page stands in its place (a component of its own: the scene draws
+					// none of it), and nothing of the issue is shown
+					s.expect(HtmlLocator.label("Title")).toBeAbsent()
+				}),
+			),
+		)
+	})
+})
 
 describe("the issue page, under the description", () => {
 	it("shows no empty headings", () => {

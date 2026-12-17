@@ -17,7 +17,7 @@ import {
 const say = (words: ToPage) => JSON.stringify(words)
 const typed = (text: string) => new TextEncoder().encode(text)
 
-/** A line as it stands once Kira has said who the page is to it. */
+/** A line as it stands once kira has said who the page is to it. */
 const lineFor = (steer: boolean) =>
 	heard(UNHEARD, say({ _tag: "state", online: true, steer })).state
 

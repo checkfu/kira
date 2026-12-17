@@ -17,12 +17,12 @@ import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
 import { pullFromHost } from "./PullFromHost.ts"
 
-// What must hold before a session's pull request is merged from Kira, wherever the session runs: its
+// What must hold before a session's pull request is merged from kira, wherever the session runs: its
 // owner pressed, at the commit the code host still says is its head, and its checks stand no worse
 // than they said yes to. Who runs the merge is each route's: the agent on the host, or the
 // connector on a person's machine.
 
-/** What Kira says when somebody pushed between the question and the press. */
+/** What kira says when somebody pushed between the question and the press. */
 const PULL_MOVED =
 	"Somebody pushed to it since you looked, so it was not merged. Press Merge to see it as it is now."
 
@@ -50,7 +50,7 @@ export const makePullMerging = (
 	/** a pull request as the code host says it stands now */
 	readPull: typeof pullFromHost = pullFromHost,
 ) => {
-	/** A pull request of this session, read from the code host now: never as Kira kept it. */
+	/** A pull request of this session, read from the code host now: never as kira kept it. */
 	const pullNow = (session: string, pull: string) =>
 		Effect.gen(function* () {
 			const kept = yield* askBoard(() => board.pullRequests.ofTheSession(pull, session))
@@ -78,7 +78,7 @@ export const makePullMerging = (
 		 */
 		asked: <S extends Mine, E, R>(mine: Effect.Effect<S, E, R>) =>
 			Effect.gen(function* () {
-				yield* personsPress("Only a person merges from Kira.")
+				yield* personsPress("Only a person merges from kira.")
 				const request = yield* HttpServerRequest
 				const { pull, head, anyway } = yield* Effect.mapError(
 					Effect.flatMap(request.json, Schema.decodeUnknownEffect(MergeRequest)),

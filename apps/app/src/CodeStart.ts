@@ -47,12 +47,12 @@ export const REMADE_SAID_FOR = 7 * 24 * 60 * 60 * 1000
 
 /**
  * What a bot's or an automation's page says once its host no longer knew it (a host replaced) and
- * Kira made it there again, as it does by itself.
+ * kira made it there again, as it does by itself.
  */
 export const remadeWords = (at: number, now: number | null): string => {
 	const when = ago(at, now)
 	// said for its person, who never set up a host: what happened to theirs, and what it means
-	return `Kira set it up again${when === "" ? "" : ` ${when}`}, because the agent service was replaced. Its chats and runs from before stay here to read.`
+	return `kira set it up again${when === "" ? "" : ` ${when}`}, because the agent service was replaced. Its chats and runs from before stay here to read.`
 }
 
 // Starting a session: what to ask, in which project, and where it runs: on the agents' host,
@@ -369,7 +369,7 @@ export type StartAfter = typeof StartAfter.Type
 
 /** What is said of a pull request to start from: the host may not say whether it is from a fork. */
 const FORK_WORDS =
-	"If this pull request is from a fork, or Kira can't tell, it is someone else's code: the session reads it with none of the project's secrets and none of its repository access."
+	"If this pull request is from a fork, or kira can't tell, it is someone else's code: the session reads it with none of the project's secrets and none of its repository access."
 
 const pullTyped = (typed: string) =>
 	startFromOf(typed)._tag === "From" && typed.trim().startsWith("#")
@@ -500,7 +500,7 @@ export const StartSession = Html.component({
 		/** Words the box starts with, for its person to change: never sent by themselves. */
 		draft: Schema.optional(Schema.String),
 	}),
-	// the pickers' words: Kira's, from the shell
+	// the pickers' words: kira's, from the shell
 	reads: { locale: localeSource },
 	model: Schema.Struct({
 		harness: MachineHarness,
@@ -716,7 +716,7 @@ export const StartSession = Html.component({
 		view: (h, model) => {
 			const mine = mineOf(h.queries)
 			const models = modelsOf(h.queries.models)
-			// the service is there and takes keys from Kira: a session with nothing to run on is a
+			// the service is there and takes keys from kira: a session with nothing to run on is a
 			// key to be added, not a service to be set up
 			const keysConnected =
 				AsyncResult.isSuccess(h.queries.keys) &&
@@ -740,7 +740,7 @@ export const StartSession = Html.component({
 				)
 				const yours =
 					mine.length > 0
-						? `${mine.length === 1 ? `${mine[0]?.name ?? "Your machine"} is` : "Your machines are"} offline. Run the Kira connector there and a session can start on it.`
+						? `${mine.length === 1 ? `${mine[0]?.name ?? "Your machine"} is` : "Your machines are"} offline. Run the kira connector there and a session can start on it.`
 						: null
 				// a host is set up and did not answer: that is not a workspace with none
 				if (AsyncResult.isFailure(h.queries.models)) {
@@ -756,7 +756,7 @@ export const StartSession = Html.component({
 								.attrs(sx(styles.note))
 								.children(
 									yours ??
-										"Or run sessions on a machine of your own: your computer, or any machine or container that runs the Kira connector (the small program that links a machine to Kira).",
+										"Or run sessions on a machine of your own: your computer, or any machine or container that runs the kira connector (the small program that links a machine to kira).",
 								),
 							connect,
 						)
@@ -766,7 +766,7 @@ export const StartSession = Html.component({
 						.attrs(sx(styles.note))
 						.children(
 							yours ??
-								"Nothing here can run a session yet. Connect a machine of your own: your computer, or any machine or container that runs the Kira connector (the small program that links a machine to Kira), with the coding tools signed in there.",
+								"Nothing here can run a session yet. Connect a machine of your own: your computer, or any machine or container that runs the kira connector (the small program that links a machine to kira), with the coding tools signed in there.",
 						),
 					connect,
 					h.p.attrs(sx(styles.note)).children(

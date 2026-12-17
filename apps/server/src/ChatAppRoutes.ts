@@ -21,7 +21,7 @@ import { memberCalling } from "./Callers.ts"
 
 /**
  * Where a member links their private conversation in their team's chat app to a bot, the one time
- * Kira sees the app's token and signing secret:
+ * kira sees the app's token and signing secret:
  *
  *   GET    /api/chat-apps                             the chat apps the agent service can bind
  *   GET    /api/bots/:bot/chat-app                    their link, if they have one
@@ -73,7 +73,7 @@ const OfBot = Schema.Struct({
 	bot: Schema.String.check(Schema.isPattern(/^agent_[0-9a-z]{8,64}$/u)),
 })
 
-const answering = answeringWith("chat app: linking failed", "Kira couldn't link that.")
+const answering = answeringWith("chat app: linking failed", "kira couldn't link that.")
 const ofBot = (answer: (bot: string) => Answer) =>
 	partsOf(OfBot).pipe(Effect.flatMap(({ bot }) => answering(answer(bot))))
 
@@ -214,7 +214,7 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 				),
 			).pipe(
 				// the board refused it (the member pressed twice): the channel just made on the service is let
-				// go, with the token it holds, so none is left that nothing of Kira's names
+				// go, with the token it holds, so none is left that nothing of kira's names
 				Effect.tapError(() =>
 					Effect.andThen(
 						Effect.ignore(service.revokeChannel(bound.id)),

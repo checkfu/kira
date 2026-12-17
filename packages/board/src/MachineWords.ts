@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema"
 
 /**
- * The words a machine and Kira say to each other about a session: the
+ * The words a machine and kira say to each other about a session: the
  * board's own, and what the wire's declaration of a machine's calls is
  * written in.
  *
@@ -10,7 +10,7 @@ import * as Schema from "effect/Schema"
  * the board.
  */
 
-/** The coding tools Kira knows by name: each takes a model, and is told how to go on. */
+/** The coding tools kira knows by name: each takes a model, and is told how to go on. */
 export const NamedTool = Schema.Literals(["claude-code", "codex"])
 export type NamedTool = typeof NamedTool.Type
 
@@ -189,7 +189,7 @@ export const SessionWork = Schema.Struct({
 export type SessionWork = typeof SessionWork.Type
 
 /**
- * What a person is told where the agents' host is an older release without the call Kira makes:
+ * What a person is told where the agents' host is an older release without the call kira makes:
  * said by the server for every such answer, so a page knows it by these words, and never shows
  * what it could not ask for as empty.
  */
@@ -272,7 +272,7 @@ const PatchWhy = Schema.String.check(Schema.isMaxLength(300))
 /**
  * One changed file as its session's person asked to read it, answered by the machine then
  * and there: what it held where the session's branch began and what it holds now. Passed on
- * to that person's page and forgotten: Kira keeps none of it.
+ * to that person's page and forgotten: kira keeps none of it.
  *
  * - `Shown`: its two texts. A new file's `before` is empty, a removed one's `after`.
  * - `TooLarge`: the two together are past PATCH_MOST.
@@ -291,7 +291,7 @@ export type FilePatch = typeof FilePatch.Type
 
 /** Why a file whose name says it holds a secret is not shown. */
 export const SECRET_HIDDEN =
-	"Its name says it holds a secret, so Kira never reads it. Open it on its machine."
+	"Its name says it holds a secret, so kira never reads it. Open it on its machine."
 
 /** A terminal a session has besides its agent's, as its machine is told of it. */
 export const ExtraTerminal = Schema.Struct({

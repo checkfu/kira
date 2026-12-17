@@ -86,7 +86,6 @@ type Move = keyof typeof MOVES
  */
 const MOVED_BY = [
 	"make",
-	"ensureDefault",
 	"edit",
 	"made",
 	"heard",
@@ -139,7 +138,7 @@ const NOT_MOVES = {
 	vaultsGone: "a read: host vaults of keys that went",
 	vaultDropped: "a chore done on the host",
 	teammate: "a read: whether a person is a teammate of a bot",
-	doorOf: "a read: the bot's own door, for a step Kira sends as it",
+	doorOf: "a read: the bot's own door, for a step kira sends as it",
 	used: "a count of what a chat has used: where the chat or its bot stands is not changed",
 	onTheHost:
 		"a read: the bots on the host whose agents' connections are kept as the board has them",

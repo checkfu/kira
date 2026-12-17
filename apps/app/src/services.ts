@@ -64,6 +64,7 @@ import { KeepFolds } from "./doc/Folds.ts"
 import { KeepDetailsOpen } from "./doc/DetailsOpen.ts"
 import { KeepWalk, ReadWalk } from "./issue/Walk.ts"
 import { KeepEnter, ReadEnter } from "./EnterKept.ts"
+import { KeepOnboarding, ReadOnboarding } from "./Onboarding.ts"
 import { Kept } from "./Kept.ts"
 import { filePickerLayer } from "./ui/uicontext/components/FilePicker.core.ts"
 
@@ -73,6 +74,8 @@ const KeptLayers = Layer.mergeAll(
 	KeepDisplay.layer,
 	ReadEnter.layer,
 	KeepEnter.layer,
+	ReadOnboarding.layer,
+	KeepOnboarding.layer,
 	KeepDiffLayout.layer,
 	ReadFavorites.layer,
 	KeepFold.layer,
@@ -139,7 +142,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		CatalogEntryOf.layer,
 		// a project's repository access and secrets: each value goes to the agent service's vault, kept nowhere else
 		RepoAccessOf.layer.pipe(Layer.provide(ProjectClient.layer)),
-		// whether Kira hears from the agent service as sessions move: a person's press registers it
+		// whether kira hears from the agent service as sessions move: a person's press registers it
 		HostHookOf.layer,
 		RegisterHostHook.layer,
 		ForgetHostHook.layer,

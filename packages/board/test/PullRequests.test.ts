@@ -55,16 +55,25 @@ const tag = (work: () => void) => {
 	return "ran"
 }
 
+const ownKey = (letters: string) => letters.toUpperCase() === "KIR"
+
 describe("pull requests from the code host", () => {
 	it("reads the issues a body says it fixes, under the workspace's prefix only", () => {
 		assert.deepStrictEqual(
 			fixedIn(
 				"Fixes KIR-1, closes kir-2. Resolves: KIR-3. Fixes ABC-4. KIR-5 alone. Fixed KIR-1",
-				"KIR",
+				ownKey,
 			),
 			[1, 2, 3],
 		)
-		assert.deepStrictEqual(fixedIn("fixes KIRBY-1 and prefixes KIR-2", "KIR"), [])
+		assert.deepStrictEqual(fixedIn("fixes KIRBY-1 and prefixes KIR-2", ownKey), [])
+		// a prefix the workspace had still names its issues
+		assert.deepStrictEqual(
+			fixedIn("Fixes OLD-7 and fixes KIR-8, fixes NEW-9", (letters) =>
+				["OLD", "KIR"].includes(letters.toUpperCase()),
+			),
+			[7, 8],
+		)
 	})
 
 	it("moves a fixed issue on to in progress when it opens and to done when it merges, as GitHub", () => {

@@ -237,7 +237,7 @@ const styles = stylex.create({
 
 export const ProjectsPage = Html.component({
 	name: "ProjectsPage",
-	// the pieces' words: Kira's, from the shell
+	// the pieces' words: kira's, from the shell
 	reads: { locale: localeSource },
 	model: Schema.Struct({
 		tab: TabSchema,

@@ -30,7 +30,7 @@ export const NewHostedBot = Schema.Struct({
 	instructions: Instructions,
 	/** None: the first model the host lists. */
 	model: Schema.optional(Schema.NullOr(Model)),
-	/** Whether it may change things in Kira: left out, it may. Off, it only reads and posts messages. */
+	/** Whether it may change things in kira: left out, it may. Off, it only reads and posts messages. */
 	mayWrite: Schema.optional(Schema.Boolean),
 })
 
@@ -67,7 +67,7 @@ export const HostedState = Schema.Literals(["making", "ready", "failed"])
 export type HostedState = typeof HostedState.Type
 
 /**
- * A bot's stay in Kira. Live: it is here. Retired: its person ended its access and can give it
+ * A bot's stay in kira. Live: it is here. Retired: its person ended its access and can give it
  * back, and nothing of it is lost. Gone: deleted for good. Retired or gone, it does nothing, and
  * what was said with it can still be read by whoever said it.
  */
@@ -100,7 +100,7 @@ export const HostedBot = Schema.Struct({
 	 * so teammates never get half an edit. Null when there is none.
 	 */
 	draft: Schema.NullOr(Instructions).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	/** When its host was found not to know it any more, and Kira made it there again; null if never. */
+	/** When its host was found not to know it any more, and kira made it there again; null if never. */
 	remadeAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** The skills it has, by id (Skills.ts). */
 	skills: SkillIds.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
@@ -384,7 +384,7 @@ export const HeldFileInput = Schema.Struct({
 })
 
 /** A chat waiting for its run, with what starting one needs. */
-/** A chat whose bot is at work as far as Kira knows, with the run to ask the host about. */
+/** A chat whose bot is at work as far as kira knows, with the run to ask the host about. */
 export interface ChatAtWork {
 	readonly chat: string
 	readonly run: string
@@ -402,7 +402,7 @@ export interface UnstartedChat {
 	/** what its person gave it before it started, to place in its session */
 	readonly files: ReadonlyArray<HeldFile>
 	readonly first: string
-	/** what goes with its first message: that Kira wrote it, or what Kira tells the bot before it */
+	/** what goes with its first message: that kira wrote it, or what kira tells the bot before it */
 	readonly sentWith: KeptWith | null
 	readonly agent: string
 	readonly vault: string

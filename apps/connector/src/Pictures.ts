@@ -10,9 +10,9 @@ import { keptPath } from "./SignIn.ts"
 
 const { basename, dirname, join } = paths
 
-// The files and pictures a session's owner gives its agent from Kira: files on this machine, whose
+// The files and pictures a session's owner gives its agent from kira: files on this machine, whose
 // paths go with the words. Each session has a folder of its own for them beside the sign-in, never
-// in its worktree, so none can end up in a commit. They stay while the session is in Kira's list,
+// in its worktree, so none can end up in a commit. They stay while the session is in kira's list,
 // ended or not, and go once it is archived.
 
 export class PicturesError extends Data.TaggedError("PicturesError")<{
@@ -21,7 +21,7 @@ export class PicturesError extends Data.TaggedError("PicturesError")<{
 
 const bytesOf = Schema.decodeEffect(Schema.Uint8ArrayFromBase64)
 
-/** Where the pictures sent from one Kira are kept: its own folder in `pictures`, beside the sign-in. */
+/** Where the pictures sent from one kira are kept: its own folder in `pictures`, beside the sign-in. */
 export const picturesPath = (door: string) =>
 	join(dirname(keptPath()), "pictures", door.replaceAll(/[^A-Za-z0-9]+/gu, "_"))
 
@@ -99,7 +99,7 @@ export const makePictures = (root: string) =>
 					}
 					const folder = join(root, session, `given-${at + 1}`)
 					yield* files.makeDirectory(folder, { recursive: true, mode: 0o700 })
-					// Kira cleaned the name already: it is a name here too, or it is not used
+					// kira cleaned the name already: it is a name here too, or it is not used
 					const path = join(folder, isFileName(name) ? name : `file-${at + 1}`)
 					yield* files.writeFile(path, bytes, { mode: 0o600 })
 					return path

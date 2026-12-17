@@ -115,7 +115,7 @@ describe("how a terminal's agent stands", () => {
 	})
 })
 
-describe("what Kira is told of how a session stands", () => {
+describe("what kira is told of how a session stands", () => {
 	it.effect("is told again when only what it asks changed, and not when nothing did", () =>
 		Effect.gen(function* () {
 			const { bridge, says, details } = yield* setUp

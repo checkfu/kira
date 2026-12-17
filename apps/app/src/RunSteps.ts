@@ -16,9 +16,9 @@ import type { ToolCall } from "./ui/uicontext/components/ToolCall.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { clockTime } from "./Dates.ts"
 
-// A run's steps, read through Kira: each with what it is, what it was given, what went wrong there
+// A run's steps, read through kira: each with what it is, what it was given, what went wrong there
 // and what it gave back, with credentials hidden and long values cut. Each opens to read. Checkfu
-// keeps no step's filled-in input: what a step was given is its text as Kira fills it in, and says
+// keeps no step's filled-in input: what a step was given is its text as kira fills it in, and says
 // so; where nothing was filled, it is the text as its version wrote it. Steps the run never came
 // to are listed too, saying so.
 
@@ -178,7 +178,7 @@ const FailureWords = <M>(h: Html.H<M>, raw: ReadonlyArray<string>, words: string
 	)
 
 /**
- * How Kira's own reasons for a failed run begin, as apps/server's AutomationRunner writes them:
+ * How kira's own reasons for a failed run begin, as apps/server's AutomationRunner writes them:
  * plain words already, so shown as they are. Any other reason is the agent host's line.
  */
 const KIRA_SAYS = [
@@ -212,7 +212,7 @@ export const runFailedWords = (raw: string, steps: Definition["steps"] | undefin
 		: `Failed at ${stepTitle(named, step.kind)}${item === null ? "" : `, item ${item[1]} of ${item[2]}`}.${why === null ? "" : ` ${why}`}`
 }
 
-/** What a failed run says, once: its words, and the raw lines behind Details (none: Kira's own). */
+/** What a failed run says, once: its words, and the raw lines behind Details (none: kira's own). */
 export const RunFailed = Schema.Struct({
 	words: Schema.String,
 	raw: Schema.Array(Schema.String),
@@ -220,7 +220,7 @@ export const RunFailed = Schema.Struct({
 export type RunFailed = typeof RunFailed.Type
 
 /**
- * Why a run Kira ran itself failed: plain words already, so all of it is shown, with the step it
+ * Why a run kira ran itself failed: plain words already, so all of it is shown, with the step it
  * opens with by its title. SEEN: "Failed at Set it." with "That isn't here" behind Details.
  */
 const inKiraWords = (raw: string, steps: Definition["steps"] | undefined): string => {
@@ -235,11 +235,11 @@ const inKiraWords = (raw: string, steps: Definition["steps"] | undefined): strin
 		: `Failed at ${stepTitle(named, step?.kind ?? null)}. ${raw.slice(opening[0].length)}`
 }
 
-/** A failed run's line, and whether Kira ran it itself. */
+/** A failed run's line, and whether kira ran it itself. */
 type FailedLine = { readonly why: string; readonly inKira: boolean }
 
 /**
- * Why a run failed in a few plain words: Kira's own reason as it is, else what a person can do
+ * Why a run failed in a few plain words: kira's own reason as it is, else what a person can do
  * about it; never the agent host's own line. The runs list says this after a failed run's title
  */
 export const runWhyWords = ({ why, inKira }: FailedLine): string =>
@@ -250,7 +250,7 @@ export const runWhyWords = ({ why, inKira }: FailedLine): string =>
 			: runFailedWords(why, undefined)
 
 /**
- * What a failed run says from its own line: Kira's own reason as it is, or else plain words with
+ * What a failed run says from its own line: kira's own reason as it is, or else plain words with
  * the agent host's line behind Details. `steps` are the version it ran's, to name the step it
  * failed at.
  */
@@ -268,7 +268,7 @@ export const runFailed = (
  * What a failed run says once its steps are read: the step they failed at, with that step's line
  * and the run's own behind one Details; else what its own line says. SEEN: a run whose line named
  * no step said "The run failed before a step finished." over its steps' "Failed at Ask a bot."
- * Kira's own reason, which has no raw line, stands as it is.
+ * kira's own reason, which has no raw line, stands as it is.
  */
 const runFailedWithSteps = (
 	failed: RunFailed | null,
@@ -331,7 +331,7 @@ const stepCost = (micros: number): string =>
  * A run's steps as rows that open: each step it came to, then the
  * version's steps it never came to. `going` says the run has not ended, so a step not reached may
  * still be. The agent service lists a step only once it is over, so one at work reads the same as
- * one not begun: "Not done yet" is true of both. `inKira` says Kira ran them itself: a step's
+ * one not begun: "Not done yet" is true of both. `inKira` says kira ran them itself: a step's
  * failure is then in plain words already.
  */
 export const stepRows = (
@@ -360,7 +360,7 @@ export const stepRows = (
 			status: !step.reached ? "skipped" : step.failed !== null ? "failed" : "succeeded",
 			...(mark === undefined ? {} : { tool: mark }),
 			...(notes.length === 0 ? {} : { summary: notes.join(" · ") }),
-			// what it was given, filled in from what Kira holds; else its words as the version wrote them
+			// what it was given, filled in from what kira holds; else its words as the version wrote them
 			...(step.filled !== null
 				? { input: step.filled, inputLabel: "As kira reads it" }
 				: step.written === null
@@ -396,7 +396,7 @@ export const RunSteps = Html.component({
 		began: Schema.Int,
 		/** what it failed with, by its own line: said here once, with the step its steps failed at */
 		failed: Schema.NullOr(RunFailed),
-		/** Kira ran it itself: its steps' failures are in plain words already */
+		/** kira ran it itself: its steps' failures are in plain words already */
 		inKira: Schema.Boolean,
 	}),
 	model: Schema.Struct({}),

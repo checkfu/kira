@@ -84,7 +84,7 @@ const setUp = (
 	let starts = 0
 	const asked: Array<string> = []
 	const told: Array<{ run: string; text: string; once?: string | undefined }> = []
-	/** what went with each message: who wrote it, when Kira did */
+	/** what went with each message: who wrote it, when kira did */
 	const notes: Array<SentWith["kira"] | undefined> = []
 	const stopped: Array<string> = []
 	/** what the host's events say of a turn that ended `retries_exhausted`; and what it was sent */
@@ -212,7 +212,7 @@ const started = (
 	return { ...made, session: follow?.code ?? "" }
 }
 
-describe("the clocks of bots that live in Kira", () => {
+describe("the clocks of bots that live in kira", () => {
 	it("has none without a host", () => {
 		assert.deepStrictEqual(
 			Effect.runSync(
@@ -668,7 +668,7 @@ describe("the clocks of bots that live in Kira", () => {
 		}),
 	)
 
-	// The agent service calls when a session moves: what Kira asked it about on a 30-second timer is
+	// The agent service calls when a session moves: what kira asked it about on a 30-second timer is
 	// asked about at once, a chat that moved a moment ago too.
 	it.effect("asks at once after the host said a session moved, not at its timer", () =>
 		Effect.gen(function* () {
@@ -739,7 +739,7 @@ describe("the clocks of bots that live in Kira", () => {
 				yield* rest.tend(NINE + GIVE_UP_AFTER)
 				assert.strictEqual(board.hosted.chats(MAX, ADA)[0]?.standing, "working")
 				yield* rest.tend(NINE + GIVE_UP_AFTER + ASK_EVERY)
-				// at rest as far as Kira can tell: its page, opened, asks the host itself
+				// at rest as far as kira can tell: its page, opened, asks the host itself
 				assert.strictEqual(board.hosted.chats(MAX, ADA)[0]?.standing, "idle")
 				assert.strictEqual(yield* rest.nextDue(NINE + GIVE_UP_AFTER + ASK_EVERY), null)
 				assert.strictEqual(asked.length, 2)
@@ -1100,7 +1100,7 @@ describe("a task or a watch that runs in its person's conversation", () => {
 				yield* said.tend(NINE + 2 * ASK_EVERY)
 				// one message names both, and it is no outside words: members' own changes
 				assert.strictEqual(told.length, 1)
-				assert.include(told[0]?.text ?? "", "2 things happened in Kira")
+				assert.include(told[0]?.text ?? "", "2 things happened in kira")
 				assert.match(told[0]?.text ?? "", /^Kira run: Watch: Triage them\./u)
 				assert.deepStrictEqual(
 					board.conversationRuns
@@ -1172,7 +1172,7 @@ describe("a task or a watch that runs in its person's conversation", () => {
 				assert.match(told[0]?.text ?? "", /^Kira run: Watch: Look into it\./u)
 				// named by the watch and the message that set it off
 				assert.match(told[0]?.once ?? "", /^kira-run-watch-watch_1+-m1$/u)
-				assert.include(told[0]?.text ?? "", "Kira here, not your person")
+				assert.include(told[0]?.text ?? "", "kira here, not your person")
 				assert.include(told[0]?.text ?? "", "An outage in billing")
 				// the bot's day is marked: what it writes today is marked as from outside
 				assert.isDefined(board.bots.marked(MAX, NINE + 2 * ASK_EVERY))

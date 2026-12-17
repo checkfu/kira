@@ -14,7 +14,7 @@ import { Option, Schema } from "effect"
 type Json = Schema.Json
 
 // A run's steps as a person reads them. Checkfu answers each step it ran with what went wrong
-// there and what it gave back, and keeps no step's filled-in input. So beside each, Kira puts the
+// there and what it gave back, and keeps no step's filled-in input. So beside each, kira puts the
 // step as its version wrote it, and that text filled in from what it holds (AutomationFill.ts),
 // never a value it would have to guess. Steps of the version the run never came to are listed
 // after, saying so.
@@ -258,7 +258,7 @@ export const withWritten = (
 	const filled = filledIn(definition, all, trigger, wordsOf)
 	const rows = all.map((step, index): TraceStep => {
 		const wrote = definition.steps[step.step]
-		// a yes Kira put before a step stands where that step does
+		// a yes kira put before a step stands where that step does
 		const within = step.within ?? holders.get(step.step.replace(/__[a-z]+$/u, "")) ?? null
 		return wrote === undefined
 			? { ...shown(step), within }

@@ -3,7 +3,7 @@ import type { Connection } from "./Connections.ts"
 import { isRecord } from "./JsonValues.ts"
 
 // A tool step calls one tool of a connected app. The graph cannot name the credential that signs
-// the call: the host knows it, and Kira keeps no copy of its id. So the node carries placeholders
+// the call: the host knows it, and kira keeps no copy of its id. So the node carries placeholders
 // the runner replaces as it sends, by asking the host which credential in the bot's vault is for
 // the connection's server.
 

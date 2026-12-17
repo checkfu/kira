@@ -184,7 +184,7 @@ export const Watches = Html.component({
 	model: Schema.Struct({
 		prompt: Schema.String,
 		phrase: Schema.String,
-		/** what starts a new watch: a message, something that happens in Kira, a webhook; or, the same form's
+		/** what starts a new watch: a message, something that happens in kira, a webhook; or, the same form's
 		 * other kind, a page opened each morning */
 		when: Schema.Literals(["message", "event", "webhook", "page"]),
 		/** the form is open: Add opens it, and a watch set (or Cancel) closes it */
@@ -443,7 +443,7 @@ export const Watches = Html.component({
 			h.p
 				.attrs(sx(part.hint, styles.said))
 				.children(
-					`A watch starts ${h.props.name} when someone writes words you choose in a channel ${h.props.name} can read, when something you pick happens in Kira, or when a webhook is delivered to its address. You hear its answer in your inbox.`,
+					`A watch starts ${h.props.name} when someone writes words you choose in a channel ${h.props.name} can read, when something you pick happens in kira, or when a webhook is delivered to its address. You hear its answer in your inbox.`,
 				),
 			// what came of "Watch this page": the automation is made, off, for its person to turn on
 			model.made !== null &&
@@ -495,7 +495,7 @@ export const Watches = Html.component({
 													h.span
 														.attrs(sx(part.hint))
 														.children(
-															"Copy it now: Kira keeps only a digest of it and won't show it again. Whatever it receives reaches the bot as words from outside.",
+															"Copy it now: kira keeps only a digest of it and won't show it again. Whatever it receives reaches the bot as words from outside.",
 														),
 												),
 										h.div.attrs(sx(styles.buttons)).children(
@@ -592,7 +592,7 @@ export const Watches = Html.component({
 										h.option
 											.key("event")
 											.attrs({ value: "event", selected: model.when === "event" ? "" : undefined })
-											.children("Something happens in Kira"),
+											.children("Something happens in kira"),
 										h.option
 											.key("webhook")
 											.attrs({

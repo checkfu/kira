@@ -25,7 +25,7 @@ import { memberCalling } from "./Callers.ts"
 
 /**
  * Where a member links their own private conversation in their team's chat app to a project's coding
- * sessions, the one time Kira sees the app's token and signing secret:
+ * sessions, the one time kira sees the app's token and signing secret:
  *
  *   GET    /api/projects/:id/chat-app                    their link, if they have one
  *   POST   /api/projects/:id/chat-app { app, application, team, space, token, signing }   links it
@@ -33,7 +33,7 @@ import { memberCalling } from "./Callers.ts"
  *
  * One channel on the agent service for each linked member, bound to the project's code agent, its
  * environment, repository and vaults, and the member's own vault (which holds the app's token). A
- * session the channel starts is that member's: Kira takes it up because the channel is its own and
+ * session the channel starts is that member's: kira takes it up because the channel is its own and
  * standing (ChatAppAdoption.ts). The service never says who wrote in a shared conversation, so none is
  * linked. The token goes to the member's vault and the signing secret to the service: neither is kept
  * here, in a row, an answer or a log line, nor what the service said of a request that carried them.
@@ -71,7 +71,7 @@ const OfProject = Schema.Struct({
 	id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,200}$/u)),
 })
 
-const answering = answeringWith("chat app: linking failed", "Kira couldn't link that.")
+const answering = answeringWith("chat app: linking failed", "kira couldn't link that.")
 const ofProject = (answer: (id: string) => Answer) =>
 	partsOf(OfProject).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
 
@@ -240,7 +240,7 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 			).pipe(
 				// the board refused it (the project holds the most links, or the member pressed twice): the
 				// channel just made on the service is let go, with the token it holds, so none is left that
-				// nothing of Kira's names
+				// nothing of kira's names
 				Effect.tapError(() =>
 					Effect.andThen(
 						Effect.ignore(service.revokeChannel(bound.id)),

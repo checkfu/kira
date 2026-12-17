@@ -28,7 +28,7 @@ describe("the files given with a session's first words", () => {
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
-	it.effect("are named as missing when Kira no longer has one, or it can't be written", () =>
+	it.effect("are named as missing when kira no longer has one, or it can't be written", () =>
 		Effect.gen(function* () {
 			const { bridge, sessions, kira, kept, runs } = yield* setUp
 			kira.files.set(LOG.id, "the log")
@@ -48,7 +48,7 @@ describe("the files given with a session's first words", () => {
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
-	it.effect("hold their session back while Kira doesn't answer, and no other", () =>
+	it.effect("hold their session back while kira doesn't answer, and no other", () =>
 		Effect.gen(function* () {
 			const { bridge, sessions, kira, runs } = yield* setUp
 			kira.files.set(SPEC.id, "the spec")

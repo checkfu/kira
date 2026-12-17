@@ -2409,7 +2409,7 @@ describe("a tracker import's pages", () => {
 			made.projects.get("tracker:p")?.description,
 			"Ship it.\n\nInitiative: Growth, Q1",
 		)
-		// a chain seven deep: Kira takes five
+		// a chain seven deep: kira takes five
 		const chain = ["1", "2", "3", "4", "5", "6", "7"].map((id, at) =>
 			issue(id, { parentId: at === 0 ? null : String(at), createdAt: 20 + at }),
 		)
@@ -2449,20 +2449,23 @@ describe("stars as an answer carries them", () => {
 	})
 })
 
-// KIR-279: a new workspace starts with #general, made where it is claimed, in the first person's
-// name and in the same change; a person joining later does not make another.
+// A new workspace starts empty: claiming sets the prefix and adds the first person, and makes no
+// channel and no bot for anyone.
 describe("claiming a workspace", () => {
-	it("makes #general once, as the first person's, and a second person joining makes no other", () => {
+	it("makes no channel and no bot, and the backup of a new workspace holds neither", () => {
 		const made = makeBoard(memory())
 		const first = person("ada@example.com", 1)
 		made.claim("KIR", "ada@example.com", "Ada", first)
-		const named = () =>
-			made.channels.list("ada@example.com").filter((each) => each.title === "general")
-		assert.lengthOf(named(), 1)
-		assert.strictEqual(named()[0]?.createdBy, "ada@example.com")
+		assert.lengthOf(made.channels.list("ada@example.com"), 0)
+		assert.lengthOf(made.hosted.of("ada@example.com"), 0)
+		// the backup of it holds no channel and no bot either
+		const kept = made.backup()
+		assert.lengthOf(kept.tables["channels"] ?? [], 0)
+		assert.lengthOf(kept.tables["hosted_bots"] ?? [], 0)
+		assert.lengthOf(kept.tables["hosted_bot_defaults"] ?? [], 0)
 		made.people.invite("ben@example.com", person("ada@example.com", 2))
 		made.people.join("ben@example.com", "Ben", person("ben@example.com", 3))
-		assert.lengthOf(named(), 1)
+		assert.lengthOf(made.channels.list("ben@example.com"), 0)
 		// a refused claim leaves nothing behind
 		const other = makeBoard(memory())
 		other.people.join("ada@example.com", "Ada", person("ada@example.com", 1))

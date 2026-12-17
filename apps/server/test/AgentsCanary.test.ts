@@ -22,7 +22,7 @@ interface Service {
 	noCookie?: boolean
 }
 
-/** The agents' service and Kira over it, as far as the canary asks of them. */
+/** The agents' service and kira over it, as far as the canary asks of them. */
 const world = (service: Service = {}) => {
 	const said: Array<string> = []
 	const channel: Array<string> = []
@@ -107,7 +107,7 @@ const statuses = (outcomes: Awaited<ReturnType<typeof canary>>) =>
 	Object.fromEntries(outcomes.map((each) => [each.flow, each.status]))
 
 describe("the agents' canary", () => {
-	it("passes every flow on a service that does what Kira asks, and exits 0", async () => {
+	it("passes every flow on a service that does what kira asks, and exits 0", async () => {
 		const { stage, said } = world()
 		const outcomes = await canary(stage, WHERE)
 		assert.deepStrictEqual(statuses(outcomes), {

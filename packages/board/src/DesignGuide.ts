@@ -14,7 +14,7 @@ import {
 } from "./Shader.ts"
 
 /**
- * How to design in Kira, for an agent that is about to: read with describe, before the first
+ * How to design in kira, for an agent that is about to: read with describe, before the first
  * drawing. What it says of limits and of what is kept is taken from where each is enforced, so
  * the two can't come apart, and a test draws its example.
  */
@@ -50,7 +50,7 @@ const count = (value: number) => value.toLocaleString("en-US")
 const name = (shorthand: string) => shorthand.slice(0, shorthand.indexOf(":"))
 
 /** The guide, as describe answers it. */
-export const DESIGN_GUIDE = `# Designing in Kira
+export const DESIGN_GUIDE = `# Designing in kira
 
 People can have the design open while you work, and see each thing you draw as you draw it.
 

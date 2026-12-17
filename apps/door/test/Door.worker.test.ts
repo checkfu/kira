@@ -169,7 +169,7 @@ describe("a machine's token, spelled as a subprotocol", () => {
 	})
 })
 
-describe("the door, to a bot that lives in Kira", () => {
+describe("the door, to a bot that lives in kira", () => {
 	const KEY = `kbt_${"0a".repeat(32)}`
 	it("passes its key on unread for the server to check, with nothing else that names anyone", async () => {
 		const { sent, ask } = setUp()

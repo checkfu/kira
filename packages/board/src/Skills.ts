@@ -7,7 +7,7 @@ import type { Sql, Value } from "./Sql.ts"
 import { Id, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
-// Skills: how a job is done, written once and given to any bot that lives in Kira. They are the
+// Skills: how a job is done, written once and given to any bot that lives in kira. They are the
 // workspace's: any member writes, changes and puts away one, and each change is a line of history
 // that can be undone. What a bot writes, or what came from a page, is a draft: no bot is given it
 // until a person saved it.

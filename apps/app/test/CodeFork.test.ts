@@ -18,7 +18,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 import { serverOf } from "./Hearing.ts"
 
 // Forking a hosted session from one of its turns (CODE-26), on its page: the real commands, over a
-// server that answers as Kira's does.
+// server that answers as kira's does.
 
 const SESSION = "code_one"
 const FORK = "code_two"
@@ -48,7 +48,7 @@ const EVENTS = [
 	event(8, "session.status_running", ""),
 ]
 
-/** Kira's server: whether a fork is offered, what it answers one, and each fork asked of it. */
+/** kira's server: whether a fork is offered, what it answers one, and each fork asked of it. */
 const server = (offered: boolean, refuses: string | null = null) => {
 	const asked: Array<{ readonly path: string; readonly body: unknown }> = []
 	const client = HttpClient.make((request) =>

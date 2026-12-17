@@ -185,7 +185,7 @@ const tints = stylex.create({
 })
 
 /**
- * Each kind's family, by its colour: a bot's step is the bots' violet, what reaches outside Kira blue, code indigo, what decides
+ * Each kind's family, by its colour: a bot's step is the bots' violet, what reaches outside kira blue, code indigo, what decides
  * the way amber, a wait orange, an approval green. SEEN by the owner: every tile was the same grey,
  * so a run of steps read as one
  */

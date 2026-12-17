@@ -10,7 +10,7 @@ const ImportTracker = lazyPage("ImportTracker", () =>
 	import("../ImportTracker.ts").then((module) => module.ImportTracker),
 )
 
-/** Bringing work in: from another tracker, or from another Kira's export. */
+/** Bringing work in: from another tracker, or from another kira's export. */
 export const Import = <M>(h: Html.H<M>) =>
 	h.div
 		.attrs(sx(part.section))

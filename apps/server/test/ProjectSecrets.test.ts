@@ -24,8 +24,8 @@ const SecretsListed = Schema.fromJsonString(
 	}),
 )
 
-// A project's repository access and secrets: typed on Kira's page, sent to the agent service into the
-// project's own vault, and kept nowhere in Kira.
+// A project's repository access and secrets: typed on kira's page, sent to the agent service into the
+// project's own vault, and kept nowhere in kira.
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -173,7 +173,7 @@ const SECRETS = "/api/projects/pa/secrets"
 
 describe("a project's repository access", () => {
 	it.effect(
-		"goes to the project's own vault, scoped to its repository, and is kept nowhere in Kira",
+		"goes to the project's own vault, scoped to its repository, and is kept nowhere in kira",
 		() =>
 			Effect.gen(function* () {
 				const { sql, board, sent, held, call, everything } = yield* setUp()

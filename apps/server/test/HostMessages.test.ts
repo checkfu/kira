@@ -65,7 +65,7 @@ describe("a message too long for the host", () => {
 		)
 		assert.isAtMost(opening.length, 50)
 		assert.deepStrictEqual(asked(opening), [prompt])
-		// what Kira told it is known by its note, and can still be read
+		// what kira told it is known by its note, and can still be read
 		const about = aboutSession(feedOf(opening)) ?? ""
 		assert.include(about, "b".repeat(10_000))
 		assert.include(about, "g".repeat(10_000))

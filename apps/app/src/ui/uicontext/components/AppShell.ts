@@ -109,12 +109,6 @@ export const AppShellProps = /* @__PURE__ */ Schema.Struct({
 	panelWidth: Schema.optional(Schema.Number),
 	/** start with the sidebar collapsed */
 	collapsed: Schema.optional(Schema.Boolean),
-	/**
-	 * The page is a workspace of its own, a canvas, named by this: the sidebar steps aside while it
-	 * shows, so the page has the width. Its button and ⌘B bring it back for this page only; another
-	 * wide page starts with it aside again, and what the person keeps for other pages does not change.
-	 */
-	wide: Schema.optional(Schema.String),
 	/** keeps the widths and whether the sidebar is collapsed in this browser, under this key */
 	storageKey: Schema.optional(Schema.String),
 	/** this shell's id for agents */
@@ -131,10 +125,11 @@ export const AppShellProps = /* @__PURE__ */ Schema.Struct({
 	 */
 	sidebarToggle: Schema.optional(Schema.Boolean),
 	/**
-	 * Where the button that brings a hidden sidebar back sits on a frame wide enough to have it beside
-	 * the page: "rail" (the default), on top of the rail; "page", at the start of the page's header
-	 * row, where `PageBar` draws it (`ShowSidebarButton`), so the rail's own items never move. A
-	 * phone's button stays where it was.
+	 * Where the button that shows and hides the sidebar sits on a frame wide enough to have it beside
+	 * the page: "rail" (the default), on top of the rail while it is hidden; "page", at the start of
+	 * the page's header row, where `PageBar` draws it (`ShowSidebarButton`), shown or not, so the rail's
+	 * own items never move and the control is in one place on every page. A phone's button stays where
+	 * it was.
 	 */
 	showSidebarAt: Schema.optional(Schema.Literals(["rail", "page"])),
 	/** the sidebar's element id, for a `SidebarButton` the page draws; made from the frame's when left out */
@@ -171,8 +166,6 @@ const ShellModel = /* @__PURE__ */ Schema.Struct({
 	overlay: Schema.Boolean,
 	/** what this browser kept is read: until then the frame shows the page's widths (layoutScript's, or the defaults) */
 	heard: Schema.Boolean,
-	/** the wide page the sidebar was brought back on */
-	summoned: Schema.optional(Schema.NullOr(Schema.String)),
 })
 type ShellModel = typeof ShellModel.Type
 
@@ -223,8 +216,10 @@ const ShellSidebar = /* @__PURE__ */ Schema.Struct({
 	id: Schema.String,
 	/** the sidebar's name: "Designs" */
 	name: Schema.String,
-	/** the page draws the button now: the sidebar is hidden on a wide frame, and `showSidebarAt` is "page" */
+	/** the page draws the button now: the frame is wide enough for the sidebar to sit beside it, and `showSidebarAt` is "page" */
 	offered: Schema.Boolean,
+	/** the sidebar shows: the button hides it; otherwise it shows it */
+	shown: Schema.Boolean,
 })
 
 type ShellSidebar = typeof ShellSidebar.Type
@@ -1199,14 +1194,14 @@ const ShowSidebarOwner = /* @__PURE__ */ Html.component({
 		if (shell === undefined || !shell.offered) {
 			return h.span.attrs({ hidden: "" })
 		}
-		const label = toggleLabelOf(shell.name, false)
+		const label = toggleLabelOf(shell.name, shell.shown)
 		return h.button
 			.attrs({
 				type: "button",
 				"aria-label": label,
 				title: `${label} (⌘B)`,
 				"aria-controls": shell.id,
-				"aria-expanded": "false",
+				"aria-expanded": `${shell.shown}`,
 				// the frame hears the press (`HearFrameButtons`), as it does a `HelpButton`'s
 				"data-shell-sidebar": "",
 				...sx(styles.toggle, styles.pageToggle),
@@ -1216,9 +1211,9 @@ const ShowSidebarOwner = /* @__PURE__ */ Html.component({
 })
 
 /**
- * The hidden sidebar's button, for the start of a page's header row (`PageBar` draws it), in a
- * shell with `showSidebarAt: "page"`. It shows only while the sidebar is hidden on a wide frame,
- * and the shell around it brings it back when it is pressed, as it does for the rail's button.
+ * The sidebar's button, for the start of a page's header row (`PageBar` draws it), in a shell with
+ * `showSidebarAt: "page"`. It shows and hides the sidebar from the same place on every page of a
+ * wide frame, and the shell around it hears the press, as it does the rail's button.
  */
 export const ShowSidebarButton = <M>(h: Html.H<M>) => ShowSidebarOwner(h, { key: "show-sidebar" })
 
@@ -1310,13 +1305,8 @@ const sidebarNameOf = (props: AppShellProps) => props.label ?? "Sidebar"
 const toggleLabelOf = (name: string, shown: boolean) =>
 	`${shown ? "Hide" : "Show"} ${name.toLowerCase()}`
 
-/** Whether the sidebar is out of the way: a wide page's unless brought back, otherwise as kept. */
-const collapsedOf = (props: AppShellProps, model: ShellModel) =>
-	props.wide === undefined ? model.collapsed : model.summoned !== props.wide
-/** The sidebar brought back on the wide page, or put aside again. */
-const summon = (props: AppShellProps, model: ShellModel) => ({
-	summoned: model.summoned === props.wide ? null : (props.wide ?? null),
-})
+/** Whether the sidebar is out of the way: as the person left it, on every page. */
+const collapsedOf = (_props: AppShellProps, model: ShellModel) => model.collapsed
 
 const toggledSidebar = (
 	$: { readonly model: ShellModel; readonly props: AppShellProps },
@@ -1361,30 +1351,30 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 			if ($.model.narrow) {
 				return $.evolve({ drawer: !$.model.drawer })
 			}
-			if ($.props.wide !== undefined) {
-				return $.evolve(summon($.props, $.model))
-			}
 			const collapsed = !$.model.collapsed
 			return $.evolve({ collapsed })
 				.emit(AppShellEvents.RequestedToggleSidebar({ collapsed }))
 				.run(...toggledSidebar($, collapsed))
 		},
-		// the button pressed disappears with what it hid, so focus moves to the one that brings it back
+		// the button pressed disappears with what it hid (the rail's, the sidebar's own), so focus moves to the one that brings it back
 		ClickedSidebarToggle: ($, { place }) => {
 			if ($.model.narrow) {
 				return $.evolve({ drawer: !$.model.drawer })
 			}
-			const focusOther = HtmlCommand.focus(
-				place === "sidebar" ? RailToggle : SidebarToggle,
-				() => Component.noop,
-			)
-			if ($.props.wide !== undefined) {
-				return $.evolve(summon($.props, $.model)).run(focusOther)
-			}
 			const collapsed = !$.model.collapsed
-			return $.evolve({ collapsed })
-				.emit(AppShellEvents.RequestedToggleSidebar({ collapsed }))
-				.run(focusOther, ...toggledSidebar($, collapsed))
+			const next = $.evolve({ collapsed }).emit(
+				AppShellEvents.RequestedToggleSidebar({ collapsed }),
+			)
+			// a page's button stays where it is, shown or hidden: nothing to move focus to
+			return place === "page"
+				? next.run(...toggledSidebar($, collapsed))
+				: next.run(
+						HtmlCommand.focus(
+							place === "sidebar" ? RailToggle : SidebarToggle,
+							() => Component.noop,
+						),
+						...toggledSidebar($, collapsed),
+					)
 		},
 		ToggledDrawer: ($, { open }) => $.evolve({ drawer: open && $.model.narrow }),
 		ClickedSidebarLink: ($) => ($.model.drawer ? $.evolve({ drawer: false }) : $.model),
@@ -1453,9 +1443,6 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 				case "sidebar": {
 					if ($.model.narrow) {
 						return $.evolve({ drawer: !$.model.drawer })
-					}
-					if ($.props.wide !== undefined) {
-						return $.evolve(summon($.props, $.model))
 					}
 					const collapsed = !$.model.collapsed
 					return $.evolve({ collapsed })
@@ -1793,11 +1780,8 @@ const ShellSidebarOwner = /* @__PURE__ */ Component.define({
 const sidebarOf = (props: AppShellProps, model: ShellModel): ShellSidebar => ({
 	id: sidebarIdOf(props),
 	name: sidebarNameOf(props),
-	offered:
-		props.showSidebarAt === "page" &&
-		props.filled?.sidebar !== false &&
-		!model.narrow &&
-		collapsedOf(props, model),
+	offered: props.showSidebarAt === "page" && props.filled?.sidebar !== false && !model.narrow,
+	shown: !collapsedOf(props, model),
 })
 
 /**

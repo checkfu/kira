@@ -19,7 +19,7 @@ import type { Checkfu } from "../src/Checkfu.ts"
 import live from "./fixtures/openapi-fc9c5a06.json" with { type: "json" }
 import newest from "./fixtures/openapi-bce2a9f6.json" with { type: "json" }
 
-// Every request Kira sends the agent service, read by the service's own contract. The service
+// Every request kira sends the agent service, read by the service's own contract. The service
 // refuses a field it doesn't know, so a body written by hand and checked only against a host
 // written by hand can be wrong for weeks: a teammate's chat with a shared bot was (KIR-538).
 // `@checkfu/sdk` is here for its types of a request alone; no Worker imports it.
@@ -175,7 +175,7 @@ const refusalOf = (sent: Sent): string | null => {
 	return read._tag === "Success" ? null : `${line}: ${read.failure.message}`
 }
 
-/** An automation with a step of every kind the service runs, as Kira sends it. */
+/** An automation with a step of every kind the service runs, as kira sends it. */
 const everyStep = (): Graph => {
 	const made = graphOf(
 		{
@@ -618,7 +618,7 @@ const NEW = {
 	},
 }
 
-/** One Kira has used before: what it finds there it changes or uses, and makes no second of. */
+/** One kira has used before: what it finds there it changes or uses, and makes no second of. */
 const USED = {
 	...NEW,
 	"/v1/automations/test": {
@@ -657,8 +657,9 @@ const USED = {
 	],
 }
 
-// What Kira sends that the release pinned here doesn't know and 0.0.6 does. The pin is 0.0.6 and
-// its contract takes everything Kira sends, so the list is empty; the test asks that it stays so.
+// What kira sends that the release pinned here doesn't know and 0.0.6 does. Each was read against
+// 0.0.6 by hand; on an older host the routes say so in words (README, "Agent service"). With the
+// pin moved to 0.0.6 this list is empty, and the test asks for that.
 const SINCE_0_0_6: ReadonlyArray<RegExp> = []
 
 // Sent under no key, so a lost answer may leave two: a person's own words to a session, and a stop,
@@ -684,7 +685,7 @@ const sentTo = (lists: Lists, release: Release = newest) =>
 		return sent.filter(({ path }) => path !== "/openapi.json")
 	})
 
-describe("what Kira sends the agent service", () => {
+describe("what kira sends the agent service", () => {
 	for (const [which, lists] of [
 		["new", NEW],
 		["used before", USED],
@@ -709,7 +710,7 @@ describe("what Kira sends the agent service", () => {
 		)
 	}
 
-	// the release live runs: what Kira can ask of it another way it does, so what is left is only the
+	// the release live runs: what kira can ask of it another way it does, so what is left is only the
 	// calls that release has no route for, which its pages don't offer
 	it.effect("is taken whole by the older release, but for the calls it has no route for", () =>
 		Effect.gen(function* () {

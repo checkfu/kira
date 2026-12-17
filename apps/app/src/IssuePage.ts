@@ -87,6 +87,7 @@ import {
 	readFailed,
 	prefixShown,
 	refusedAs,
+	WorkspacePrefixOf,
 	SetLink,
 	botsOf,
 	settledAs,
@@ -232,6 +233,26 @@ const placeOf = (
 				Option.getOrUndefined(AsyncResult.value(page.queries.place)),
 			)
 
+/**
+ * Whether the key a page was opened by has letters the workspace never had: its prefix now, or one
+ * it had, names its issues; any other is no issue here. False until the prefixes are read.
+ */
+const hadNever = (
+	letters: string | undefined,
+	prefixes: AsyncResult.AsyncResult<
+		{ readonly prefix: string; readonly former: ReadonlyArray<string> },
+		unknown
+	>,
+) => {
+	const had = Option.getOrUndefined(AsyncResult.value(prefixes))
+	return (
+		letters !== undefined &&
+		had !== undefined &&
+		letters !== had.prefix &&
+		!had.former.includes(letters)
+	)
+}
+
 /** The page's own container: where focus goes when Escape lets go of a field or a control. */
 const PageRoot = Html.ref("IssuePage.root", "div")
 
@@ -347,10 +368,12 @@ const setLink = (link: NewLink, on: boolean) =>
 
 export const IssuePage = Html.component({
 	name: "IssuePage",
-	// the pieces' words: Kira's, from the shell
+	// the pieces' words: kira's, from the shell
 	reads: { locale: localeSource, now: nowSource, beside: besideSource },
 	props: Schema.Struct({
 		number: Schema.NullOr(Schema.Int),
+		/** the letters of the key it was opened by: no issue here unless the workspace has had them */
+		prefix: Schema.optional(Schema.String),
 		/** drawn beside a list with its own j and k (the inbox): it has no place in another */
 		beside: Schema.optional(Schema.Boolean),
 	}),
@@ -370,6 +393,8 @@ export const IssuePage = Html.component({
 	restore: (model) => ({ ...model, making: noNewLabel }),
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
+		// the prefixes the workspace has had: any of them names its issues
+		prefixes: { query: WorkspacePrefixOf, args: () => ({}) },
 		// The page is named by the issue's number, archived or not.
 		detail: {
 			query: IssueGet,
@@ -388,7 +413,7 @@ export const IssuePage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
-		// the faces of the ones made in Kira
+		// the faces of the ones made in kira
 		hosted: { query: HostedBots, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ALL_LABELS },
 		// the milestones of the issue's project, once it is read and has one
@@ -762,8 +787,9 @@ export const IssuePage = Html.component({
 			const issue = issueOf(h.queries.detail)
 			const prefix = prefixShown(h.queries.me)
 			if (
-				Option.isNone(issue) &&
-				(h.props.number === null || refusedAs(h.queries.detail, "NotFound"))
+				(Option.isNone(issue) &&
+					(h.props.number === null || refusedAs(h.queries.detail, "NotFound"))) ||
+				hadNever(h.props.prefix, h.queries.prefixes)
 			) {
 				return NoSuchPage(h, { key: "no-such-issue", props: { what: "issue" } })
 			}

@@ -22,7 +22,7 @@ import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
 
 /**
- * Where a person gives a project its repository's access and its secrets, the one time Kira sees a
+ * Where a person gives a project its repository's access and its secrets, the one time kira sees a
  * value. Each goes straight to the agent service, into the project's own vault, and nowhere else:
  *
  *   GET    /api/projects/:id/repo-access            whether access is set, for which repository, by whom, when
@@ -33,7 +33,7 @@ import { memberCalling } from "./Callers.ts"
  *   DELETE /api/projects/:id/secrets/:name          takes it away
  *
  * Who may change them is the board's rule for a project's vaults (HOST_FIELDS), asked before
- * anything is sent. Kira keeps no part of a value, nor of what the service said of a request that
+ * anything is sent. kira keeps no part of a value, nor of what the service said of a request that
  * carried it (a refusal there can repeat what it was sent): what a page shows of them is read from
  * the service's own credential, a name, hosts, who set it and when.
  */
@@ -77,7 +77,7 @@ const answering = (answer: Answer) =>
 				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 			),
 		),
-		answeringFault("projects: keeping a secret failed", "Kira couldn't keep that."),
+		answeringFault("projects: keeping a secret failed", "kira couldn't keep that."),
 	)
 const ofProject = (answer: (project: string) => Answer) =>
 	partsOf(OfProject).pipe(Effect.flatMap(({ project }) => answering(answer(project))))

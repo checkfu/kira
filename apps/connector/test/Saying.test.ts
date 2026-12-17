@@ -4,7 +4,7 @@ import type { SaidPicture } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
 import { saying, setUp } from "./fakeBridge.ts"
 
-// What a session's owner says to its agent from Kira, over a core held in memory.
+// What a session's owner says to its agent from kira, over a core held in memory.
 
 /** The same bridge, with what was typed into its terminals and a way to say something. */
 const talking = Effect.gen(function* () {
@@ -17,7 +17,7 @@ const talking = Effect.gen(function* () {
 	return { ...made, say, typed }
 })
 
-describe("what its owner says to an agent from Kira", () => {
+describe("what its owner says to an agent from kira", () => {
 	it.effect("is typed in at once when it rests, with no key hidden in the words", () =>
 		Effect.gen(function* () {
 			const { say, typed, says } = yield* talking

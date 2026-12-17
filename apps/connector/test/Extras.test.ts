@@ -90,7 +90,7 @@ describe("a session's other terminals", () => {
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
-	it.effect("end with their own program, or once Kira no longer has them", () =>
+	it.effect("end with their own program, or once kira no longer has them", () =>
 		Effect.gen(function* () {
 			const { bridge, change, ends, extras, held } = yield* having(SHELL, AGENT)
 			ends("t2", "exited")
@@ -118,7 +118,7 @@ describe("a session's other terminals", () => {
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
-	it.effect("stay when Kira does not name their session, or is too old to know of them", () =>
+	it.effect("stay when kira does not name their session, or is too old to know of them", () =>
 		Effect.gen(function* () {
 			const { bridge, change, live, sessions } = yield* having(SHELL)
 			change("s1", { terminals: undefined })

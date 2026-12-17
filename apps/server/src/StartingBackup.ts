@@ -23,10 +23,7 @@ export const startFrom = (board: Board, text: string | undefined): Effect.Effect
 		if (text === undefined || text === "") {
 			return "None"
 		}
-		const holds = yield* Effect.match(
-			asking(() => board.mustBeEmpty()),
-			{ onFailure: () => true, onSuccess: () => false },
-		)
+		const holds = yield* Effect.isFailure(asking(() => board.mustBeEmpty()))
 		if (holds) {
 			return "Holds"
 		}

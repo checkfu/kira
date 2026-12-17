@@ -11,7 +11,7 @@ import type { Mail, MailAnswer } from "./AutomationMail.ts"
 export class KiraServer extends Cloudflare.Worker<
 	KiraServer,
 	{
-		/** An email to an automation, from Kira's mail worker: what became of it. */
+		/** An email to an automation, from kira's mail worker: what became of it. */
 		readonly mailed: (mail: Mail) => Effect.Effect<MailAnswer>
 		/** Whether an address is an automation's: asked before a message is read, so a stranger's costs nothing. */
 		readonly knows: (to: string) => Effect.Effect<boolean>

@@ -17,7 +17,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Automations' sidebar: its views, as the issues' sidebar has them. Every automation, the ones that
-// are turned on, the rules Kira comes with, the archived ones, and the runs: every one, those that
+// are turned on, the rules kira comes with, the archived ones, and the runs: every one, those that
 // failed and those waiting on the reader's yes. The automations themselves are the list beside it.
 
 const styles = stylex.create({

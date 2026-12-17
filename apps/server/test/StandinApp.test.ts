@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { standinApp } from "../tools/standin-app.ts"
 
 // The stand-in app's side of connecting an app with an account (tools/standin-app.ts): the page a person
-// sees at the app's own address, with Allow and Deny, and what Kira registers and trades there. It is
+// sees at the app's own address, with Allow and Deny, and what kira registers and trades there. It is
 // served here on a port of its own, as the agent-service stand-in serves it on its.
 
 const serving = () =>
@@ -26,7 +26,7 @@ const serving = () =>
 const BACK = "https://kira.example.com/api/connections/oauth/callback"
 
 describe("the stand-in app that signs people in", () => {
-	it("says where it signs in, registers Kira, and trades a code for tokens that are made up", async () => {
+	it("says where it signs in, registers kira, and trades a code for tokens that are made up", async () => {
 		const { server, app } = await serving()
 		try {
 			const where = await (await fetch(`${app}/.well-known/oauth-authorization-server`)).text()

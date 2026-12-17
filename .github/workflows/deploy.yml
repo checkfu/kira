@@ -84,10 +84,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TRACKER_API_URL: ${{ vars.TRACKER_API_URL }}
-          # the address automations are sent email at; unset, Kira takes no email
+          # the address automations are sent email at; unset, kira takes no email
           KIRA_EMAIL_ADDRESS: ${{ vars.KIRA_EMAIL_ADDRESS }}
-          # the agents' host, for Code's hosted sessions and bots that live in Kira; both
-          # left out, Kira says they are not set up
+          # the agents' host, for Code's hosted sessions and bots that live in kira; both
+          # left out, kira says they are not set up
           CHECKFU_URL: ${{ secrets.CHECKFU_URL }}
           CHECKFU_API_KEY: ${{ secrets.CHECKFU_API_KEY }}
           # the code host's webhook secret; left out, nothing listens for pull requests

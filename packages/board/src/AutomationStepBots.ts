@@ -1,7 +1,7 @@
 import type { Definition } from "./Automations.ts"
 
 // An agent step may name its own bot. The graph cannot hold the agent's id and version on the host:
-// Kira keeps the first and has to read the second, so a step's node carries a placeholder the
+// kira keeps the first and has to read the second, so a step's node carries a placeholder the
 // runner replaces as it sends, as an action's address is (AutomationActWire.ts).
 
 /** What stands for a step's bot in the graph: this and the bot's id. */

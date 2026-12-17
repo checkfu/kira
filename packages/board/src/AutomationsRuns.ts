@@ -260,7 +260,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 			if (known === undefined || known.automation !== automation) {
 				return undefined
 			}
-			// a run Kira runs itself may be marked waiting for a person while it takes a step
+			// a run kira runs itself may be marked waiting for a person while it takes a step
 			if ((known.state !== "running" && known.state !== "waiting") || known.dry) {
 				return undefined
 			}
@@ -621,7 +621,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 						failed.automation,
 						failed.dry ? failed.version : (automation.live ?? 0),
 					)
-					// what a run had done is kept where it ran: in Kira, or on the agent service
+					// what a run had done is kept where it ran: in kira, or on the agent service
 					if (
 						failed.startedAt !== null &&
 						next !== undefined &&
@@ -720,7 +720,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 					AND automations.live_digest IS NOT NULL
 					AND automations.checkfu_digest IS NOT ${SENT_NEXT}`,
 			)
-			// a flow with no step that needs the agent service has no twin there: Kira runs it
+			// a flow with no step that needs the agent service has no twin there: kira runs it
 			const send = twins
 				.filter(({ definition }) => !localSafe(definition))
 				.map(({ definition, policies, next, from, ...twin }) => {

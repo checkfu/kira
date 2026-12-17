@@ -32,7 +32,7 @@ import { RunState, RunWanted } from "@kira/board/RunWords"
 import { SetupState, SetupWanted } from "@kira/board/SetupWords"
 
 /**
- * What a person's machine asks Kira, declared once: the server answers from
+ * What a person's machine asks kira, declared once: the server answers from
  * this and the connector calls through it, so neither writes the other's
  * shapes again.
  *
@@ -47,7 +47,7 @@ export * from "@kira/board/SessionTurns"
 export * from "@kira/board/RunWords"
 export * from "@kira/board/CarryWords"
 
-/** The board's words, for whoever speaks to Kira through this declaration. */
+/** The board's words, for whoever speaks to kira through this declaration. */
 export {
 	ASKED_MOST,
 	ExtraState,
@@ -114,13 +114,13 @@ export const MachineSession = Schema.Struct({
 	prompt: Schema.NullOr(Schema.String),
 	/** The project it is filed under: the machine may keep a folder of its own for it. */
 	project: Schema.NullOr(MachineProject),
-	/** Its owner asked for it to end: the machine ends its terminal. A Kira built before this says nothing. */
+	/** Its owner asked for it to end: the machine ends its terminal. A kira built before this says nothing. */
 	ending: Schema.optionalKey(Schema.Boolean),
-	/** The terminals wanted besides its agent's. A Kira built before them says nothing, and none is closed. */
+	/** The terminals wanted besides its agent's. A kira built before them says nothing, and none is closed. */
 	terminals: Schema.optionalKey(Schema.Array(ExtraTerminal)),
-	/** What makes its worktree ready, only until its terminal has started. A Kira built before it says nothing. */
+	/** What makes its worktree ready, only until its terminal has started. A kira built before it says nothing. */
 	setup: Schema.optionalKey(SetupWanted),
-	/** The run of its project's run script it is to have; null for none. A Kira built before runs says nothing. */
+	/** The run of its project's run script it is to have; null for none. A kira built before runs says nothing. */
 	run: Schema.optionalKey(Schema.NullOr(RunWanted)),
 	/** It is to be carried on where its agent left it, in another terminal; left out when it is not. */
 	carry: Schema.optionalKey(CarryWanted),
@@ -128,7 +128,7 @@ export const MachineSession = Schema.Struct({
 	start: Schema.optionalKey(MachineStart),
 	/**
 	 * The files its person gave with its first words, only until its terminal has started: the machine
-	 * fetches each (`file`). Left out when there are none, and by a Kira built before them.
+	 * fetches each (`file`). Left out when there are none, and by a kira built before them.
 	 */
 	files: Schema.optionalKey(Schema.Array(MachineFile)),
 })
@@ -162,7 +162,7 @@ export class MachineConflict extends Schema.TaggedError<
 	{ readonly brand: unique symbol }
 >()("MachineConflict", said, { httpApiStatus: 409 }) {}
 
-/** Every way Kira refuses a machine, each with the status it has always had. */
+/** Every way kira refuses a machine, each with the status it has always had. */
 export const MachineRefused = [
 	MachineSignedOut,
 	MachineNotAllowed,
@@ -172,7 +172,7 @@ export const MachineRefused = [
 ] as const
 export type MachineRefused = InstanceType<(typeof MachineRefused)[number]>
 
-/** The machine a call is from and the person it is for, once Kira has checked both, and when. */
+/** The machine a call is from and the person it is for, once kira has checked both, and when. */
 export class CallingMachine extends Context.Service<
 	CallingMachine,
 	{ readonly machine: string; readonly owner: string; readonly at: number }
@@ -195,11 +195,11 @@ class MachineCalls extends HttpApiGroup.make("machine")
 				sessions: Schema.Array(MachineSession),
 				/**
 				 * The archived sessions that still have a worktree here, for the machine to put away. Named
-				 * one by one: that a session is not among the live ones is never read as archived. A Kira
+				 * one by one: that a session is not among the live ones is never read as archived. A kira
 				 * built before this says nothing.
 				 */
 				archived: Schema.optionalKey(Schema.Array(Schema.String)),
-				/** The projects of sessions here that set either; left out by a Kira built before they could. */
+				/** The projects of sessions here that set either; left out by a kira built before they could. */
 				archiving: Schema.optionalKey(Schema.Array(MachineArchiving)),
 			}),
 		}),
@@ -234,7 +234,7 @@ class MachineCalls extends HttpApiGroup.make("machine")
 				why: Schema.optional(StartFailed),
 				/**
 				 * What the standing alone does not say. A machine built before it says none, and a
-				 * Kira built before it leaves it unread.
+				 * kira built before it leaves it unread.
 				 */
 				detail: Schema.optional(StandingDetail),
 				/**
@@ -248,7 +248,7 @@ class MachineCalls extends HttpApiGroup.make("machine")
 		}),
 		/**
 		 * How far making a session's worktree ready is. A call of its own, so a machine built before it
-		 * says nothing, and a Kira built before it answers 404 to one that does.
+		 * says nothing, and a kira built before it answers 404 to one that does.
 		 */
 		HttpApiEndpoint.post("setup", "/setup", {
 			payload: Schema.Struct({ session: Schema.String, state: SetupState }),
@@ -258,7 +258,7 @@ class MachineCalls extends HttpApiGroup.make("machine")
 		/**
 		 * Where on the machine a session works: the folder, a worktree and branch of its own,
 		 * or that its empty worktree was removed. A call of its own, so a machine built before
-		 * it says nothing, and a Kira built before it answers 404 to one that does.
+		 * it says nothing, and a kira built before it answers 404 to one that does.
 		 */
 		HttpApiEndpoint.post("housed", "/housed", {
 			payload: Schema.Struct({ session: Schema.String, place: SessionPlace }),
@@ -268,7 +268,7 @@ class MachineCalls extends HttpApiGroup.make("machine")
 		/**
 		 * What a session's work changed in its worktree: its files against where its branch
 		 * began, names and line counts only. A call of its own for the reason `housed` is: a
-		 * machine built before it says nothing, and a Kira built before it answers 404.
+		 * machine built before it says nothing, and a kira built before it answers 404.
 		 */
 		HttpApiEndpoint.post("worked", "/worked", {
 			payload: Schema.Struct({ session: Schema.String, work: SessionWork }),
@@ -279,7 +279,7 @@ class MachineCalls extends HttpApiGroup.make("machine")
 		 * What a session's terminal showed: the end of its screen and history, as text, at most
 		 * SHOWN_MOST bytes. Kept in the workspace's bucket so its page can show it once the
 		 * terminal is gone; the latest replaces the one before. A call of its own for the reason
-		 * `housed` is: a machine built before it sends nothing, and a Kira built before it
+		 * `housed` is: a machine built before it sends nothing, and a kira built before it
 		 * answers 404.
 		 */
 		HttpApiEndpoint.post("shown", "/shown", {
@@ -293,7 +293,7 @@ class MachineCalls extends HttpApiGroup.make("machine")
 		}),
 		/**
 		 * Where a terminal a session has besides its agent's is, and how it stands: "ended" when it is
-		 * over, "failed" when it could not start. Said only of the ones Kira named with the session, so
+		 * over, "failed" when it could not start. Said only of the ones kira named with the session, so
 		 * a machine built before them says nothing.
 		 */
 		HttpApiEndpoint.post("extra", "/extra", {
@@ -319,7 +319,7 @@ class MachineCalls extends HttpApiGroup.make("machine")
 			success: Schema.Struct({ wanted: Schema.Boolean }),
 			error: MachineRefused,
 		}),
-		/** How a session's run of its project's run script stands. Said only of the one Kira named. */
+		/** How a session's run of its project's run script stands. Said only of the one kira named. */
 		HttpApiEndpoint.post("run", "/run", {
 			payload: Schema.Struct({ session: Schema.String, id: Schema.String, state: RunState }),
 			success: Schema.Struct({}),
@@ -329,5 +329,5 @@ class MachineCalls extends HttpApiGroup.make("machine")
 	.middleware(Admitted)
 	.prefix("/machine") {}
 
-/** Everything a machine asks Kira over HTTP. Its line is a WebSocket beside this (see Machine.ts). */
+/** Everything a machine asks kira over HTTP. Its line is a WebSocket beside this (see Machine.ts). */
 export class MachineApi extends HttpApi.make("kira-machine").add(MachineCalls) {}

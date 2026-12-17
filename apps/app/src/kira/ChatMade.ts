@@ -6,7 +6,7 @@ import { Failure, held, KiraClient, refreshed, together, withClient } from "./Cl
 import { DocGet, Docs } from "./Docs.ts"
 import { IssueCounts, IssueGet, Issues, ProjectGet, Projects } from "./Issues.ts"
 
-// What a bot made or changed in Kira from one of the caller's chats, and putting it back.
+// What a bot made or changed in kira from one of the caller's chats, and putting it back.
 
 /** What the acts of a chat made, by their receipts: each record as it is now. */
 export class BotChatMadeOf extends UiRpc.QueryService<BotChatMadeOf>()("kira/BotChatMade", {

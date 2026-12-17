@@ -11,7 +11,7 @@ import { codeEventOf, makeCheckfu, StoredEvent } from "../src/Checkfu.ts"
 
 // A tool call that has to ask, as the agents' host says it: the call, the turn resting on a yes,
 // the person's answer, and what came of it. These are the host's own events from a real session
-// (ids and values cut), read as Kira's feed carries them, so a call that only asked or was denied
+// (ids and values cut), read as kira's feed carries them, so a call that only asked or was denied
 // is never read as one that ran.
 
 const read = (events: ReadonlyArray<object>) =>

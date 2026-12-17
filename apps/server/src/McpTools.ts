@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema"
 import { publicHttps } from "./ConnectionSignInRoutes.ts"
 
 /**
- * The tools a server lists, asked of the server itself, with no key: for one that needs none. Kira says hello
+ * The tools a server lists, asked of the server itself, with no key: for one that needs none. kira says hello
  * the way an MCP client does (initialize, then initialized, then tools/list), over https to a public address
  * only (the rule the account sign-in holds to), and reads names alone. A server that wants a key, answers
  * badly or is not reachable is none: undefined, never a guess. What it says is data, shown as text.
@@ -76,7 +76,7 @@ export interface Listed {
 	readonly inputSchema: Schema.Json
 }
 
-/** A name Kira can hold: letters, digits and . _ - only, up to 64 (a connection's tool). */
+/** A name kira can hold: letters, digits and . _ - only, up to 64 (a connection's tool). */
 const NAME = /^[A-Za-z0-9_.-]{1,64}$/u
 
 export const askTools = (

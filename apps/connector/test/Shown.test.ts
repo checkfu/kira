@@ -27,7 +27,7 @@ describe("the end of what a terminal showed", () => {
 	})
 })
 
-describe("what Kira keeps of a reading", () => {
+describe("what kira keeps of a reading", () => {
 	it("is what was read when all of it was", () => {
 		expect(keptOf({ text: "one\ntwo", complete: true, why: null })).toBe("one\ntwo")
 		// a core that does not say whether it read all of it

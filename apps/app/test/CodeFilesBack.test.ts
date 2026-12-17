@@ -20,7 +20,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 import { serverOf } from "./Hearing.ts"
 
 // Putting a hosted session's files back to before one of its turns (CODE-25), on its page: the real
-// commands, over a server that answers as Kira's does.
+// commands, over a server that answers as kira's does.
 
 const SESSION = "code_one"
 const ADA = "ada@example.com"
@@ -58,7 +58,7 @@ const OFFER: FilesBackOffer = {
 	},
 }
 
-/** Kira's server: what putting back would change, what doing it answers, and each time it was asked. */
+/** kira's server: what putting back would change, what doing it answers, and each time it was asked. */
 const server = (
 	offer: FilesBackOffer = OFFER,
 	does: { readonly told: boolean } | { readonly error: string } = { told: true },

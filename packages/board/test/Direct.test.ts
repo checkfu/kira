@@ -26,7 +26,7 @@ const BOB = "bob@example.com"
 const CY = "cy@example.com"
 const SECRET = "zebraplan"
 const AGENT_OF_CY = `agent_${"d".repeat(32)}`
-/** A bot hosted in Kira, made by Bob: the workspace's, so it reads as itself even acting for Bob. */
+/** A bot hosted in kira, made by Bob: the workspace's, so it reads as itself even acting for Bob. */
 const MAX = `agent_${"a".repeat(32)}`
 const DIGEST = "a".repeat(64)
 
@@ -236,7 +236,6 @@ const ROWS = {
 	HostedBots: { none: "bots" },
 	HostedBotsShared: { none: "bots" },
 	HostedBotMake: { none: "bots" },
-	HostedBotEnsureDefault: { none: "bots" },
 	HostedBotEdit: { none: "bots" },
 	HostedBotCopy: { none: "bots" },
 	BotNoteProposals: {
@@ -473,6 +472,8 @@ const ROWS = {
 		ask: (api, as) => api.FileEdit({ id: "file1", was: false, to: true, key: "fe" }, as),
 	},
 	ContactEdit: { none: "contacts" },
+	WorkspacePrefix: { none: "the workspace's issue prefix: never a conversation's" },
+	WorkspacePrefixSet: { none: "the workspace's issue prefix: never a conversation's" },
 	Connections: { none: "connections" },
 	ConversationsOpened: { none: "where the caller last was" },
 	ConnectionGet: { none: "connections" },

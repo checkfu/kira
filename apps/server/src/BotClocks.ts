@@ -38,7 +38,7 @@ const CODE_SAID_MOST = 2000
 /**
  * How a coding session a bot started came to stop, each its own case: it never started; its
  * turn ended, with its last words if it said any; or it stopped to ask for a yes, which nobody
- * on Kira's host is there to give, and was stopped. `what` is the tool it wanted the yes for.
+ * on kira's host is there to give, and was stopped. `what` is the tool it wanted the yes for.
  */
 type CodeStopped =
 	| { readonly _tag: "Failed"; readonly failure: string }
@@ -48,11 +48,11 @@ type CodeStopped =
 /** What a bot is told when the bot it handed work to has stopped: what came of it, to tell its person. */
 const handedBackText = (to: string, person: string, how: CodeStopped): string =>
 	[
-		`Kira here, not ${person}: ${to}, the bot of theirs you handed work to, ${
+		`kira here, not ${person}: ${to}, the bot of theirs you handed work to, ${
 			how._tag === "Failed"
 				? `couldn't start: ${how.failure}`
 				: how._tag === "Asked"
-					? "stopped before it finished: it asked for a yes nobody there can give, so Kira stopped its turn."
+					? "stopped before it finished: it asked for a yes nobody there can give, so kira stopped its turn."
 					: "has stopped."
 		}`,
 		how._tag !== "Said" || how.said === null
@@ -75,11 +75,11 @@ const codeStoppedText = (
 	follow.handedTo !== null && follow.handedTo !== undefined
 		? handedBackText(follow.handedTo, follow.person, how)
 		: [
-				`Kira here, not ${follow.person}: the coding session "${follow.title}" (${follow.code}) that you started on Kira's host ${
+				`kira here, not ${follow.person}: the coding session "${follow.title}" (${follow.code}) that you started on kira's host ${
 					how._tag === "Failed"
 						? `couldn't start: ${how.failure}`
 						: how._tag === "Asked"
-							? `stopped before it finished: it asked for a yes nobody there can give${how.what === null ? "" : ` (to use ${how.what.slice(0, 40)})`}, so Kira stopped its turn.`
+							? `stopped before it finished: it asked for a yes nobody there can give${how.what === null ? "" : ` (to use ${how.what.slice(0, 40)})`}, so kira stopped its turn.`
 							: "has stopped."
 				}`,
 				how._tag !== "Said" || how.said === null
@@ -111,7 +111,7 @@ const codeStoppedNote = (
 }
 
 /**
- * The clocks of bots that live in Kira: one that starts each task's chat when its time comes,
+ * The clocks of bots that live in kira: one that starts each task's chat when its time comes,
  * one that asks the host after those chats until each bot has answered, then tells its
  * person in their inbox, one for the coding sessions bots started, and one that wakes a bot
  * that messages name. `started` runs after chats were started: the server starts their runs
@@ -283,7 +283,7 @@ const botClocksOf = (
 							: carried === "limit"
 								? Effect.sync(() => board.tasks.told(chat.chat, { _tag: "Capped" }, now))
 								: // At rest on a yes: the host waits for someone to allow a tool. Nobody is in a
-									// chat Kira started to give one, so the turn would wait for ever. It is stopped on
+									// chat kira started to give one, so the turn would wait for ever. It is stopped on
 									// the host, and its person told it stopped to ask: never that it finished.
 									turn.turn === "ready" && turn.asks
 									? Effect.gen(function* () {
@@ -546,7 +546,7 @@ const botClocksOf = (
 				),
 			{ discard: true, concurrency: 4 },
 		).pipe(Effect.andThen(started))
-	// a bot named in Kira's chat is woken to read what names it, and answers in the threads
+	// a bot named in kira's chat is woken to read what names it, and answers in the threads
 	const named: Clock = {
 		name: "bot mentions",
 		nextDue: (now) => Effect.sync(() => board.tasks.namedDue(now)),

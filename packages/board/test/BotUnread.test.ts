@@ -128,7 +128,7 @@ describe("a muted bot", () => {
 		)
 	const told = (b: ReturnType<typeof board>, who = ADA) =>
 		b.notices.inbox(who).entries.filter((entry) => entry.subjectType === "bot").length
-	/** A run Kira woke, in the conversation: what its answer tells its person. */
+	/** A run kira woke, in the conversation: what its answer tells its person. */
 	const woken = (b: ReturnType<typeof board>, sql: ReturnType<typeof memory>, at: number) => {
 		sql.run("UPDATE code_sessions SET woken_at = ?, standing = 'working' WHERE id = ?", at, CHAT)
 		return b

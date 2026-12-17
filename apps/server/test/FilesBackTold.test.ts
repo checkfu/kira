@@ -14,7 +14,7 @@ import { backWords, putBackNote, undoneWords } from "../src/FilesBackNote.ts"
 import { TOLD, toldWith } from "../src/ToldWith.ts"
 
 // A session's agent is told, in a system note, that its person put its files back. A model passes
-// over a note at that level, so the next message of its person's carries a line of Kira's too, once.
+// over a note at that level, so the next message of its person's carries a line of kira's too, once.
 
 const AT = "2026-12-16T09:33:39.663Z"
 const ASKED = "Check: with one shell command write later.txt holding epsilon, then stop."
@@ -93,7 +93,7 @@ describe("the note of putting files back", () => {
 		assert.isNull(putBackNote("This session was forked from an earlier one."))
 	})
 
-	it("says to the agent, as Kira's, what was put back and to read a file again", () => {
+	it("says to the agent, as kira's, what was put back and to read a file again", () => {
 		const words = toldWith([{ _tag: "FilesPutBack", asked: ASKED }], 8000) ?? ""
 		assert.isTrue(words.startsWith(TOLD))
 		assert.include(words, ASKED)
@@ -107,7 +107,7 @@ describe("a message after putting files back", () => {
 	const forked = { type: "system.message", text: "This session was forked from an earlier one." }
 	const said = { type: "user.message", text: "Check: run ls" }
 
-	it.effect("carries a line of Kira's before the person's words, once", () =>
+	it.effect("carries a line of kira's before the person's words, once", () =>
 		Effect.gen(function* () {
 			const blocks = yield* sent([put])
 			assert.strictEqual(blocks.length, 2)

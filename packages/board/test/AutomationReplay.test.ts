@@ -98,7 +98,7 @@ const refused = (run: () => void): string => {
 	return "not refused"
 }
 
-describe("a step filled in as Kira reads it", () => {
+describe("a step filled in as kira reads it", () => {
 	it("fills from what started it and the steps before, with credentials hidden", () => {
 		const steps = withWritten(
 			triage,
@@ -119,7 +119,7 @@ describe("a step filled in as Kira reads it", () => {
 		assert.ok("graph" in made)
 		const script = made.graph.nodes["file"]?.["script"]
 		assert.ok(typeof script === "string")
-		// the script Checkfu runs for a try, run here: what Kira fills must be what it would send
+		// the script Checkfu runs for a try, run here: what kira fills must be what it would send
 		const sent = Schema.decodeUnknownSync(
 			Schema.Struct({ would_send: Schema.Struct({ url: Schema.String, body: Schema.String }) }),
 		)(ranScript(script, { body: trigger }, { read: { output: read } })).would_send

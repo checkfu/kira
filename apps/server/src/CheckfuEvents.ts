@@ -8,7 +8,7 @@ import type { LostEvent } from "./LostTurns.ts"
 import { TOLD } from "./ToldWith.ts"
 
 /**
- * A session's events as the host stores them, and how Kira reads them: the decoders (`StoredEvent`,
+ * A session's events as the host stores them, and how kira reads them: the decoders (`StoredEvent`,
  * the streamed previews) and the one shape they come out as (`CodeEvent`, `CodeFeedItem`). Nothing
  * here calls the host, so each decoder can be read and tested on its own.
  */
@@ -18,14 +18,14 @@ const Block = Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.
 /** The most of a no's reason the feed carries. */
 export const DENY_REASON_SHOWN = 2000
 
-/** One thing mounted in a session: what Kira reads of it. */
+/** One thing mounted in a session: what kira reads of it. */
 export const HostResource = Schema.Struct({
 	type: Schema.String,
 	file_id: Schema.optional(Schema.String),
 	mount_path: Schema.optional(Schema.String),
 })
 
-/** One event of a session as the host stores it: what Kira reads of it. */
+/** One event of a session as the host stores it: what kira reads of it. */
 export const StoredEvent = Schema.Struct({
 	id: Schema.String,
 	seq: Schema.Int,
@@ -192,7 +192,7 @@ export const changeOf = (input: unknown): CodeChange | null =>
 	})
 
 /**
- * A message's words, and the note with it when Kira wrote it. What Kira tells the agent of turns it
+ * A message's words, and the note with it when kira wrote it. What kira tells the agent of turns it
  * lost, or beside the words (ToldWith.ts), is a block of its own too, and is in neither.
  */
 export const saidIn = (content: (typeof StoredEvent.Type)["content"]) => {
@@ -274,7 +274,7 @@ const gateOf = (event: typeof StoredEvent.Type, isCall: boolean): CodeGate | nul
 		: null
 }
 
-/** A host's event as Kira's feed carries it. */
+/** A host's event as kira's feed carries it. */
 export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 	const isCall =
 		event.type === "agent.tool_use" ||

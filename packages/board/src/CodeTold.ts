@@ -66,7 +66,7 @@ export const standOf = (
 		case "Idle": {
 			return limitStop === null ? "idle" : limitStop === "reached" ? "at_limit" : "no_price"
 		}
-		// one that ended before Kira kept why reads as finished: it is never told again. One that
+		// one that ended before kira kept why reads as finished: it is never told again. One that
 		// ended waiting on a yes is told as one that finished: it ended at rest, as such a one does
 		case "Ended": {
 			return endedWhy === null || endedWhy === "unanswered" ? "finished" : endedWhy

@@ -9,7 +9,7 @@ import { firstAsked } from "../src/CodeCarryOn.ts"
 import { openedLabel, openedBy } from "../src/KiraSaid.ts"
 import { sentAs } from "../src/SentFiles.ts"
 
-// A message Kira wrote by itself opens its turn as Kira's, by the note it carried.
+// A message kira wrote by itself opens its turn as kira's, by the note it carried.
 
 const event = (
 	seq: number,
@@ -46,7 +46,7 @@ describe("a message kira wrote by itself", () => {
 				turns.map((turn) => openedBy(turn)),
 				[
 					{ _tag: "Person", words: "Hand it on" },
-					{ _tag: "Kira", line: "The line", words: "kira's own words" },
+					{ _tag: "kira", line: "The line", words: "kira's own words" },
 				],
 			)
 		})
@@ -85,12 +85,12 @@ describe("a message kira wrote by itself", () => {
 
 	it("is still known when it was sent before messages carried a note", () => {
 		assert.deepStrictEqual(openedBy({ prompt: CARRY_ON }), {
-			_tag: "Kira",
+			_tag: "kira",
 			line: "Carried on by itself",
 			words: "",
 		})
 		const run = openedBy({ prompt: runMessage("task", "What's due", "9:00", "List it.") })
-		assert.deepStrictEqual(run, { _tag: "Kira", line: "Task: What's due, 9:00", words: "List it." })
+		assert.deepStrictEqual(run, { _tag: "kira", line: "Task: What's due, 9:00", words: "List it." })
 		assert.strictEqual(openedLabel(run), "Turn: Task: What's due, 9:00")
 	})
 

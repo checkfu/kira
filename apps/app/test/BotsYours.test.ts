@@ -249,7 +249,7 @@ describe("making a bot of your own", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
 			yield* page.expect(Locator.text("You have no bots yet")).toExist()
-			// "works in Kira as you" is said once at the top; what that lets it do waits for a first bot
+			// "works in kira as you" is said once at the top; what that lets it do waits for a first bot
 			yield* page.expect(Locator.text("works in kira as you", { exact: false })).toExist()
 			yield* page.expect(Locator.text(AS_YOU_MEANS)).toBeAbsent()
 			yield* page.expect(Locator.text("Make one, then say something to it.")).toExist()

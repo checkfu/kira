@@ -8,8 +8,8 @@ import { memory } from "./sqlite.ts"
 const ADA = "ada@example.com"
 const SECRET = "whsec_c2lnbmluZyBzZWNyZXQgdGhhdCBpcyBsb25nIGVub3VnaA=="
 
-// KIR-520: whether Kira hears from the agent service as sessions move, as one named state.
-describe("how Kira stands with the agent service's webhook", () => {
+// KIR-520: whether kira hears from the agent service as sessions move, as one named state.
+describe("how kira stands with the agent service's webhook", () => {
 	it("is one state: off, waiting for a first call, hearing, or missed", () => {
 		assert.strictEqual(hearingOf(undefined), "off")
 		assert.strictEqual(hearingOf({ heardAt: null, missedAt: null }), "waiting")

@@ -4,7 +4,7 @@ import { recovering } from "./Recover.ts"
 
 // The platform keeps thirty days of a workspace's database, to the write: a bookmark names a
 // moment of it that the whole database can be taken back to. One is noted in the bucket before an
-// upgrade changes the tables, so that moment can be found again by whoever deployed Kira.
+// upgrade changes the tables, so that moment can be found again by whoever deployed kira.
 
 /** Where bookmarks are noted. */
 export const BOOKMARK_PREFIX = "bookmarks/"

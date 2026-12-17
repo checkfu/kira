@@ -37,7 +37,7 @@ import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 
-// The agent service's own catalogue, read live through Kira's server (never copied into Kira), and
+// The agent service's own catalogue, read live through kira's server (never copied into kira), and
 // the form that connects one of its apps. Each entry says how the app signs in before anyone
 // chooses it: a key (which goes to the workspace's vault on the agent service, from the card the
 // connection gets), no sign-in, or an account sign-in, begun at the app's own page. An entry fills
@@ -89,11 +89,11 @@ const APP_WRITES_NOTE =
 
 /** What an app that signs in with an account asks of the person: nothing but a sign-in at its own page. */
 export const SIGN_IN_WORDS =
-	"It signs in with an account. Press Connect, sign in at the app's own page, and you come back here with it connected. Kira never sees your password, and no token is shown or kept in Kira."
+	"It signs in with an account. Press Connect, sign in at the app's own page, and you come back here with it connected. kira never sees your password, and no token is shown or kept in kira."
 
 /** What a key app asks of the person after it is connected. */
 export const keyWords = (header: string | null): string =>
-	`It signs in with a key. Once it is connected and its tools are checked, give its key on its card: it goes straight to the agent service's vault for the workspace, for this app's address alone, and Kira keeps none of it. The key goes in ${header === null ? "the Authorization header, as a bearer" : `the ${header} header`}.`
+	`It signs in with a key. Once it is connected and its tools are checked, give its key on its card: it goes straight to the agent service's vault for the workspace, for this app's address alone, and kira keeps none of it. The key goes in ${header === null ? "the Authorization header, as a bearer" : `the ${header} header`}.`
 
 const Message = UiSchema.TaggedEnum({
 	TypedSetting: { id: Schema.String, value: Schema.String },
@@ -178,7 +178,7 @@ export const ConnectForm = Html.component({
 				}
 				if (!isHttpsAddress(made.url)) {
 					return $.evolve({
-						asked: ended("Its address isn't an https one, so Kira won't connect to it."),
+						asked: ended("Its address isn't an https one, so kira won't connect to it."),
 					})
 				}
 				return $.evolve({ asked: BUSY }).run(
@@ -186,6 +186,7 @@ export const ConnectForm = Html.component({
 						// the workspace's connection: a bot takes the ones it uses on its page
 						owner: WORKSPACE,
 						server: made.url,
+						// what an app reads may carry words written by people outside kira
 						bringsOutside: true,
 						ownAccount: null,
 						// an app of the catalogue is an API app, known to the agent service by its entry

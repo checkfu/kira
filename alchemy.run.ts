@@ -42,7 +42,7 @@ const accountPeople = CloudflareEnvironment.current.pipe(
 )
 
 export default Alchemy.Stack(
-	"Kira",
+	"kira",
 	{
 		providers: Cloudflare.providers(),
 		state: Layer.unwrap(
@@ -81,7 +81,7 @@ export default Alchemy.Stack(
 				),
 			),
 		)
-		// Kira's mail worker, for automations started by an email: made only for a workspace with a
+		// kira's mail worker, for automations started by an email: made only for a workspace with a
 		// mail address. It changes nothing of the domain's own routing, where its person points that
 		// one address at the worker by hand (see the README). Set to what is no address, or one with a
 		// "+" of its own, it fails the deploy.
@@ -103,8 +103,8 @@ export default Alchemy.Stack(
 			? undefined
 			: yield* Cloudflare.Access.Application("SignIn", {
 					// what the sign-in page says it logs in to: without it the page names the
-					// resource ("Kira-SignIn-<stage>-<letters>"), which reads as nothing a person knows
-					name: "Kira",
+					// resource ("kira-SignIn-<stage>-<letters>"), which reads as nothing a person knows
+					name: "kira",
 					type: "self_hosted",
 					policies: [{ decision: "allow", include: ["everyone"] }],
 					// A deployment made before this was its own resource keeps its application.

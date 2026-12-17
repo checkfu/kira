@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect"
 import type { SayAsked } from "./Machine.ts"
 import type { Said } from "./Relay.ts"
 
-// What waits for the agent of a session on a machine, sent as it comes to rest. Kira holds the
+// What waits for the agent of a session on a machine, sent as it comes to rest. kira holds the
 // messages (CodeWaiting.ts), so their owner reads them and takes them back until they go. The
 // machine is handed one when it can be typed in now, and turns it away otherwise.
 
@@ -32,7 +32,7 @@ export const makeMachineWaiting = (
 	 * not known stays claimed, for its person to look and decide.
 	 *
 	 * One that goes with nobody pressing Send says so (`byItself`), and its machine then types it only
-	 * to the agent Kira knows of: one that was started again there may not know what it is about.
+	 * to the agent kira knows of: one that was started again there may not know what it is about.
 	 */
 	const send = (
 		machine: string,
@@ -56,7 +56,7 @@ export const makeMachineWaiting = (
 				board.codeWaiting.putBack(claimed.id, claimed.sentBefore)
 			} else if (asked._tag === "Answered") {
 				switch (asked.outcome) {
-					// queued: a connector from before Kira held what waits has it, and types it later
+					// queued: a connector from before kira held what waits has it, and types it later
 					case "sent":
 					case "steered":
 					case "queued": {

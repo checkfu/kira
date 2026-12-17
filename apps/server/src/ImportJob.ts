@@ -78,13 +78,13 @@ const NOW: Next = { _tag: "Now" }
 export const BACK_OFF: ReadonlyArray<number> = [30_000, 120_000]
 
 /** Said after a source's failure while the job waits to try it again. */
-export const TRYING_AGAIN = "Kira will try again shortly."
+export const TRYING_AGAIN = "kira will try again shortly."
 
 /** What the importing person is told when the source stopped answering. */
 const GAVE_UP = "The source stopped answering, three times in a row. What came in stays."
 const UNCONFIRMED = "Nobody confirmed it within a day."
 const KEY_REFUSED = "The source refused that key."
-const KEY_GONE = "Kira no longer holds this import's key. Start it again."
+const KEY_GONE = "kira no longer holds this import's key. Start it again."
 const BROKE = "One record couldn't be brought in. What came in stays."
 
 /** How long an import waits for the person's say before it ends and its key is let go. */

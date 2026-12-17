@@ -4,8 +4,8 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { CodeRefused, listOf } from "./CodeApi.ts"
 
 /**
- * What the app asks Kira's server about a workspace's model keys, declared once: the server
- * answers from this and the app calls through it (UIX-11). A key goes through Kira once, on to
+ * What the app asks kira's server about a workspace's model keys, declared once: the server
+ * answers from this and the app calls through it (UIX-11). A key goes through kira once, on to
  * the agent service's vault of provider keys, and every answer says of one only what the service
  * keeps — never a value.
  */
@@ -23,7 +23,7 @@ export const ModelKeyShown = Schema.Struct({
 	label: Schema.String,
 	/** the provider's id it is saved under; a Z.ai row stands for two */
 	provider: Schema.optionalKey(Schema.String),
-	/** whether Kira saved it; a key saved on the service's own pages reads as false */
+	/** whether kira saved it; a key saved on the service's own pages reads as false */
 	ours: Schema.optionalKey(Schema.Boolean),
 	by: Schema.NullOr(Schema.String),
 	at: Schema.NullOr(Schema.String),
@@ -56,16 +56,16 @@ export type ModelProviderShown = typeof ModelProviderShown.Type
 export const ModelKeysListed = Schema.Struct({
 	service: Schema.Struct({
 		connected: Schema.Boolean,
-		/** whether its release takes keys from Kira; read as true from a Kira built before it was said */
+		/** whether its release takes keys from kira; read as true from a kira built before it was said */
 		canKeepKeys: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 	}),
 	providers: listOf(ModelProviderShown),
 })
 export type ModelKeysListed = typeof ModelKeysListed.Type
 
-/** What a page says where the service's release takes no keys from Kira: the changes too are refused. */
+/** What a page says where the service's release takes no keys from kira: the changes too are refused. */
 export const NOT_KEPT_HERE =
-	"Model keys can't be managed from Kira on this agent service: update Checkfu."
+	"Model keys can't be managed from kira on this agent service: update Checkfu."
 
 /** How a provider of the workspace's own is called: its words for one. */
 export const ModelProviderDefinition = Schema.Struct({
@@ -114,5 +114,5 @@ const ModelKeysGroup = HttpApiGroup.make("modelKeys")
 		}),
 	)
 
-/** Everything the app asks Kira's server about model keys that is declared here so far. */
+/** Everything the app asks kira's server about model keys that is declared here so far. */
 export class ModelKeysApi extends HttpApi.make("kira-model-keys").add(ModelKeysGroup) {}

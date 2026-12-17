@@ -76,17 +76,17 @@ import { COMMANDS, launchOf, otherArgv, SESSION_LABEL } from "./Starting.ts"
 import { makeTurning } from "./Turning.ts"
 
 /**
- * The bridge: what the connector does between Kira and herdr-core.
+ * The bridge: what the connector does between kira and herdr-core.
  *
  * It starts a terminal for each session the board says is waiting on this
  * machine, and tells the board where it is. When a page asks to see a
  * session's terminal it attaches to it and passes bytes both ways.
  *
- * Two rules it keeps for itself, whatever Kira says:
+ * Two rules it keeps for itself, whatever kira says:
  *
  * - It shows only terminals it started for a session. Each is marked with
- *   the session's id, or its own in Kira (see Extras.ts), when it starts; a terminal without the mark is never
- *   attached, so nothing else on the machine can be reached through Kira.
+ *   the session's id, or its own in kira (see Extras.ts), when it starts; a terminal without the mark is never
+ *   attached, so nothing else on the machine can be reached through kira.
  * - A view opened without `steer` only watches: the core is told so, and
  *   keys for it are dropped here too.
  */
@@ -99,17 +99,17 @@ export interface MachineSession {
 	readonly terminal: string | null
 	/** How the board last heard it stands. */
 	readonly state?: string | null
-	/** What to ask its coding agent first, if the person wrote it in Kira. */
+	/** What to ask its coding agent first, if the person wrote it in kira. */
 	readonly prompt?: string | null
 	/** The project it is filed under, if any: this machine may keep a folder for it. */
 	readonly project?: { readonly id: string; readonly title: string } | null
-	/** Its owner asked in Kira for it to end: its terminal is ended here. */
+	/** Its owner asked in kira for it to end: its terminal is ended here. */
 	readonly ending?: boolean
-	/** The terminals wanted besides its agent's. Left out by a Kira that knows of none. */
+	/** The terminals wanted besides its agent's. Left out by a kira that knows of none. */
 	readonly terminals?: ReadonlyArray<ExtraTerminal> | undefined
-	/** What readies its folder before its agent starts. Left out by a Kira that knows of none. */
+	/** What readies its folder before its agent starts. Left out by a kira that knows of none. */
 	readonly setup?: SetupWanted | undefined
-	/** The run of its project's run script it is to have; null for none. Left out by a Kira that knows of none. */
+	/** The run of its project's run script it is to have; null for none. Left out by a kira that knows of none. */
 	readonly run?: RunWanted | null | undefined
 	/** It is to be carried on where its agent left it. */
 	readonly carry?: CarryWanted | undefined
@@ -119,7 +119,7 @@ export interface MachineSession {
 	readonly files?: ReadonlyArray<MachineFile> | undefined
 }
 
-/** What the bridge asks of Kira. */
+/** What the bridge asks of kira. */
 export interface Kira {
 	readonly sessions: Effect.Effect<ReadonlyArray<MachineSession>, KiraError>
 	/** The archived sessions whose worktrees are to be put away, as the last reading of `sessions` said. */
@@ -137,26 +137,26 @@ export interface Kira {
 		why?: StartFailed,
 		/** what the standing alone does not say: what it waits on, or how it came to rest */
 		detail?: StandingDetail,
-		/** another program runs there than the one Kira knew of, or nobody can say it is the same */
+		/** another program runs there than the one kira knew of, or nobody can say it is the same */
 		restarted?: true,
 	) => Effect.Effect<void, KiraError>
-	/** Where on this machine a session works. A Kira built before it could be said answers 404. */
+	/** Where on this machine a session works. A kira built before it could be said answers 404. */
 	readonly housed: (session: string, place: SessionPlace) => Effect.Effect<void, KiraError>
-	/** What a session's work changed in its worktree. A Kira built before it could be said answers 404. */
+	/** What a session's work changed in its worktree. A kira built before it could be said answers 404. */
 	readonly worked: (session: string, work: SessionWork) => Effect.Effect<void, KiraError>
-	/** The end of what a session's terminal showed, as text. A Kira built before it could be sent answers 404. */
+	/** The end of what a session's terminal showed, as text. A kira built before it could be sent answers 404. */
 	readonly shown: (session: string, text: string) => Effect.Effect<void, KiraError>
-	/** How far making a session's worktree ready is. Only of one Kira named the plan of. */
+	/** How far making a session's worktree ready is. Only of one kira named the plan of. */
 	readonly setup: (session: string, state: SetupState) => Effect.Effect<void, KiraError>
-	/** Where a session's other terminal is and how it stands. Only of one Kira named. */
+	/** Where a session's other terminal is and how it stands. Only of one kira named. */
 	readonly extra: TellExtra
-	/** What came of carrying a session on. Only of one Kira named. */
+	/** What came of carrying a session on. Only of one kira named. */
 	readonly carried: TellCarried
-	/** How a session's run stands. Only of one Kira named. */
+	/** How a session's run stands. Only of one kira named. */
 	readonly ran: TellRun
 }
 
-/** What the `folder` command asks of Kira: the live projects with a name, each by its id. */
+/** What the `folder` command asks of kira: the live projects with a name, each by its id. */
 export interface MachineProjects {
 	readonly projects: (
 		name: string,
@@ -196,7 +196,7 @@ const STAYS_FOR = 10 * 60 * 1000
 const markOf = (shown: string) => `${shown.length}:${shown.slice(-200)}`
 /** What sending the end of what a terminal showed came to. */
 type ShownTold = "kept" | "refused" | "again"
-/** How many seconds an agent told to stop is watched for stopping: less than Kira waits to hear. */
+/** How many seconds an agent told to stop is watched for stopping: less than kira waits to hear. */
 const STOP_SECONDS = 8
 /** How many lines above the screen a page that opens a terminal is given to scroll back to. */
 const HISTORY_LINES = 1000
@@ -213,11 +213,11 @@ const SETTLE = "1 second"
 export interface KiraError {
 	readonly _tag: "KiraError"
 	readonly message: string
-	/** The HTTP status Kira answered with, when it answered. */
+	/** The HTTP status kira answered with, when it answered. */
 	readonly status?: number
 }
 
-/** The machine's line to Kira. */
+/** The machine's line to kira. */
 export interface Line {
 	readonly incoming: Stream.Stream<string | Uint8Array>
 	readonly send: (message: string | Uint8Array) => Effect.Effect<void>
@@ -225,7 +225,7 @@ export interface Line {
 
 const isNamed = Schema.is(NamedTool)
 
-/** Whether Kira's answer is a no that asking again will not change: not a fault, nor a sign-in that ended. */
+/** Whether kira's answer is a no that asking again will not change: not a fault, nor a sign-in that ended. */
 const isFinal = (status: number | undefined) => status === 400 || status === 403 || status === 404
 
 export interface BridgeOptions {
@@ -236,7 +236,7 @@ export interface BridgeOptions {
 	/** The person's own shell. Left out, a plain one. */
 	readonly shell?: ReadonlyArray<string>
 	/**
-	 * The folders and models this machine keeps, which its owner may read and change from Kira. Left
+	 * The folders and models this machine keeps, which its owner may read and change from kira. Left
 	 * out, every session starts in `cwd` and each tool on a model of its own choice.
 	 */
 	readonly arranging?: Arranging
@@ -293,7 +293,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 
 		const { places, pictures } = options
 		/**
-		 * Says a session's place to Kira. A place Kira will never take (it was built before
+		 * Says a session's place to kira. A place kira will never take (it was built before
 		 * places, or no longer has the session) is not said again; one it could not be
 		 * reached for is said at the next reading.
 		 */
@@ -309,14 +309,14 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 			)
 
 		/**
-		 * Whether Kira takes what a session's work changed. One built before it could be said
+		 * Whether kira takes what a session's work changed. One built before it could be said
 		 * answers 404, and is not asked again while this program runs.
 		 */
 		let takesWork: "yes" | "no" = "yes"
 		/** When each going session's worktree was last read. */
 		const workReadAt = new Map<string, number>()
 		/**
-		 * Says what a session's work changed. What Kira will never take as it is (the session is
+		 * Says what a session's work changed. What kira will never take as it is (the session is
 		 * gone, or the reading is refused) is not said again; when it could not be reached it is
 		 * said at the next reading.
 		 */
@@ -337,7 +337,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 			)
 
 		/**
-		 * Whether Kira takes what a terminal showed. One built before it could be sent answers
+		 * Whether kira takes what a terminal showed. One built before it could be sent answers
 		 * 404, and is not asked again while this program runs.
 		 */
 		let takesShown: "yes" | "no" = "yes"
@@ -346,7 +346,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 		const shownEvery = options.shownEvery ?? SHOWN_EVERY
 		/** When each going session's terminal was last read and what it showed was taken, or was nothing new. */
 		const shownReadAt = new Map<string, number>()
-		/** What each session's terminal showed when Kira last took it. Only its length and its end: enough to tell a change. */
+		/** What each session's terminal showed when kira last took it. Only its length and its end: enough to tell a change. */
 		const shownTaken = new Map<string, string>()
 		/** The finished terminals read as they were left and not removed: ones the core may bring back. */
 		const shownLeft = new Set<string>()
@@ -356,9 +356,9 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 		let pageSize = FIRST_SIZE
 		/**
 		 * Reads a session's terminal and sends the end of what it showed, when that is not what
-		 * Kira last took. Answers "kept" when Kira has all it showed (or it showed nothing, or
-		 * is gone), "refused" when Kira will never take it, and "again" when it could not be
-		 * read or Kira could not be reached: it is read again at the next reading.
+		 * kira last took. Answers "kept" when kira has all it showed (or it showed nothing, or
+		 * is gone), "refused" when kira will never take it, and "again" when it could not be
+		 * read or kira could not be reached: it is read again at the next reading.
 		 */
 		const tellShown = (session: string, terminal: string) =>
 			core.read(terminal, SHOWN_LINES).pipe(
@@ -385,7 +385,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 								if (error.status === 404) {
 									takesShown = "no"
 								}
-								// what Kira will never take as it is (the session is gone or put away, the
+								// what kira will never take as it is (the session is gone or put away, the
 								// text refused) is not sent again; when it could not be reached it is
 								return Effect.succeed(
 									error.status === 404 || error.status === 400 || error.status === 403
@@ -608,8 +608,8 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 
 		/**
 		 * Brings the files given to a session here, one at a time, before its agent starts: its first
-		 * words say where each is. One Kira no longer has, or that cannot be written here, is named in
-		 * them as missing. A Kira that does not answer is asked again at the next reading, and the
+		 * words say where each is. One kira no longer has, or that cannot be written here, is named in
+		 * them as missing. A kira that does not answer is asked again at the next reading, and the
 		 * session waits: started now, its agent would be told its files are missing when they are not.
 		 */
 		const filesOf = (session: MachineSession) =>
@@ -743,7 +743,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						}
 					}
 					// a worktree whose terminal is over is removed if nothing was left in it, and kept
-					// otherwise; then Kira is told every place it has not taken
+					// otherwise; then kira is told every place it has not taken
 					if (places !== undefined) {
 						const going = new Set(
 							terminals.flatMap((terminal) =>
@@ -776,7 +776,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						yield* places.measure
 						// what each one's work changed: read now and then while it goes, and once more
 						// as it was left when it ended. Before its place is said: a cleared one is
-						// forgotten once Kira knows it is
+						// forgotten once kira knows it is
 						if (takesWork === "yes") {
 							const now = yield* Clock.currentTimeMillis
 							const due = (session: string) =>
@@ -812,7 +812,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						}
 						const { state, detail } = standingOf(terminal)
 						const said = JSON.stringify(detail)
-						// what waits in Kira was written for the one before: it is told before this one is
+						// what waits in kira was written for the one before: it is told before this one is
 						// written down as known, so a word that does not arrive is said at the next reading
 						const other = terminal === undefined || isKnown(terminal) ? null : replacedAs(terminal)
 						// the board answers the state it has; what was said beside it is known here, so
@@ -867,7 +867,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 								!isShownTaken() ||
 								id === undefined ||
 								shownLeft.has(terminal.address) ||
-								// one of another Kira this machine is signed in to is not this one's to remove
+								// one of another kira this machine is signed in to is not this one's to remove
 								!sessions.some((each) => each.id === id)
 							) {
 								continue
@@ -878,7 +878,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							}
 							shownReadAt.delete(id)
 							shownTaken.delete(id)
-							// what Kira would not take stays where it is: here is the only place it is
+							// what kira would not take stays where it is: here is the only place it is
 							if (told === "kept" && isOver(terminal)) {
 								yield* Effect.ignore(core.remove(terminal.address))
 							} else {
@@ -943,7 +943,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				const fibers = yield* FiberMap.make<number>()
 				const views = new Map<number, View>()
 				const say = (words: FromMachine) => line.send(JSON.stringify(words))
-				// first: Kira hands words only to a connector that says it checks what it types to (Delivering.ts)
+				// first: kira hands words only to a connector that says it checks what it types to (Delivering.ts)
 				yield* say({
 					_tag: "hello",
 					can: [
@@ -972,7 +972,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							return yield* say({
 								_tag: "closed",
 								view,
-								reason: "That terminal is not a Kira session's.",
+								reason: "That terminal is not a kira session's.",
 							})
 						}
 						const attached = yield* core.attach(terminal, size, {
@@ -1064,7 +1064,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						case "say": {
 							// typed apart from the line: the core may wait for its person to finish typing
 							return Effect.forkScoped(
-								// a Kira from before modes means to wait for rest; nothing waits here, and it is told so
+								// a kira from before modes means to wait for rest; nothing waits here, and it is told so
 								deliver(words.session, { ...words, mode: words.mode ?? "rest" }).pipe(
 									Effect.catch((error: CoreError | PicturesError) =>
 										Effect.as(

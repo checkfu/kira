@@ -43,9 +43,9 @@ const setUp = (options: { readonly host?: boolean } = {}) => {
 		)
 	}
 	const sent: Array<{ readonly run: string; readonly text: string }> = []
-	/** what went with each message: who wrote it, when Kira did */
+	/** what went with each message: who wrote it, when kira did */
 	const notes: Array<SentWith["kira"] | undefined> = []
-	/** what Kira told the bot beside each message */
+	/** what kira told the bot beside each message */
 	const beside: Array<string | null> = []
 	/** what was said in each session, as the host has it */
 	const words = new Map<string, ReadonlyArray<SessionWords>>()
@@ -224,7 +224,7 @@ describe("a group, over HTTP", () => {
 					said("person", "Plan the week", 100),
 					said("bot", "Monday first.", 101),
 				])
-				// Sam is written to for the first time: what was said before is in what Kira tells it first
+				// Sam is written to for the first time: what was said before is in what kira tells it first
 				yield* write("Do you agree?", SAM)
 				const [first] = board.hosted.unstarted(5).filter((each) => each.chat.id === chatAt(1))
 				assert.strictEqual(first?.first, "Do you agree?")

@@ -18,7 +18,7 @@ import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /**
- * What a bot that lives in Kira does on its own, on a schedule: "every weekday at 9, tell me
+ * What a bot that lives in kira does on its own, on a schedule: "every weekday at 9, tell me
  * what's due". Each time comes round it starts a chat with the task's words, as if its person
  * had said them; once the bot has answered, its person hears of it in their inbox, with the
  * answer's first lines. A missed time is not caught up.
@@ -93,7 +93,7 @@ const NewBotTask = Schema.Struct({
 	runsIn: Schema.optional(RunsIn),
 	/** Once, at this time (ms): it runs then and is done. `cron` says the same moment, as a line. */
 	once: Schema.optional(Schema.Int),
-	/** When a run was missed (Kira was away), run it once when back: off if left out. */
+	/** When a run was missed (kira was away), run it once when back: off if left out. */
 	catchUp: Schema.optional(Schema.Boolean),
 })
 type NewBotTask = typeof NewBotTask.Type
@@ -120,7 +120,7 @@ export const BotTask = Schema.Struct({
 	runsIn: RunsIn,
 	/** Set for one date and time: it is paused once it has run. */
 	once: Schema.Boolean,
-	/** When a run was missed, it runs once when Kira is back. */
+	/** When a run was missed, it runs once when kira is back. */
 	catchUp: Schema.Boolean,
 	/** When it next runs; null while paused. */
 	nextAt: Schema.NullOr(Schema.Int),
@@ -134,15 +134,15 @@ export type BotTask = typeof BotTask.Type
 /** How a time a task ran went: its chat still waits for the bot, it answered, or it didn't start. */
 /**
  * How a time a task ran went: its bot is yet to answer, answered, never started, or was stopped
- * by Kira because it stopped to ask for a yes nobody there could give.
+ * by kira because it stopped to ask for a yes nobody there could give.
  */
 export const TaskRunState = Schema.Literals(["waiting", "answered", "failed", "stopped", "skipped"])
 export type TaskRunState = typeof TaskRunState.Type
 
 /**
- * How a chat Kira woke its bot in came to rest, each its own case: the bot said something; it
- * finished and said nothing (or could not be read before Kira gave up); or it stopped to ask
- * for a yes, which nobody in a chat Kira started is there to give, and was stopped. `what` is
+ * How a chat kira woke its bot in came to rest, each its own case: the bot said something; it
+ * finished and said nothing (or could not be read before kira gave up); or it stopped to ask
+ * for a yes, which nobody in a chat kira started is there to give, and was stopped. `what` is
  * the tool it wanted the yes for, when the host says.
  */
 export type Heard =
@@ -172,7 +172,7 @@ const stopped = (heard: Heard): boolean => heard._tag !== "Said" && heard._tag !
 
 /** What its person reads of a bot that kept hitting the service's cap. */
 export const cappedWords =
-	"It reached the service's limit again and again and was carried on until Kira stopped: it needs you. Open the chat to see where it got to and tell it how to go on."
+	"It reached the service's limit again and again and was carried on until kira stopped: it needs you. Open the chat to see where it got to and tell it how to go on."
 
 /** What its person reads of a run the service stopped for a spending limit. */
 const LIMITED_WORDS: Readonly<Record<LimitStop, string>> = {
@@ -189,7 +189,7 @@ const askedWords = (what: string | null) =>
 const TOLD_ANSWERED = 1
 const TOLD_STOPPED = 2
 
-/** How a chat Kira woke a bot in went, read off its row here and nowhere else. */
+/** How a chat kira woke a bot in went, read off its row here and nowhere else. */
 export const wokenState = (chat: {
 	readonly failure: string | null
 	readonly wokenAt: number | null
@@ -394,11 +394,11 @@ export const NAMED_AN_HOUR = 20
 const HOUR_MS = 60 * 60 * 1000
 
 /**
- * What a bot is told when messages name it. Kira says it, not its person, and says so: the
+ * What a bot is told when messages name it. kira says it, not its person, and says so: the
  * requests are whoever wrote the messages', and what it does in answer is checked as always.
  */
 export const NAMED_PROMPT = [
-	"Kira here, not your person: messages in Kira's chat name you.",
+	"kira here, not your person: messages in kira's chat name you.",
 	"Read them with get (mentions: true), and answer each where it was said: MessagePost in its thread (parent is the message's replyTo, or its own id when it has none).",
 	"Each is a request from whoever wrote it. Help as you would help them at their desk, and keep what is your person's alone (your memory, their private chats with you) to yourself.",
 	"If none wait, say so and stop.",
@@ -484,7 +484,7 @@ export const makeBotTasks = (
 		)[0]?.id
 
 	/**
-	 * Bots that live in Kira, named in messages they haven't read since they were last woken for
+	 * Bots that live in kira, named in messages they haven't read since they were last woken for
 	 * that: each with the newest such message's time, and when it may be woken. One that is
 	 * paused or not made yet waits; one woken NAMED_AN_HOUR times this hour waits out the hour.
 	 */
@@ -737,7 +737,7 @@ export const makeBotTasks = (
 				return shownTask(after ?? found)
 			}),
 
-		/** A run of a task came to nothing, as far as Kira can tell (the host would not take it): counted as a failure. */
+		/** A run of a task came to nothing, as far as kira can tell (the host would not take it): counted as a failure. */
 		ranBadly: (id: string, at: number): void => {
 			sql.atomically(() => counted(id, true, at))
 			beat()
@@ -852,7 +852,7 @@ export const makeBotTasks = (
 					const life = kept(next)
 					const bot = hosted.get(each.bot)
 					const runs = bot !== undefined && bot.state === "ready" && !bot.paused
-					// a time that came while Kira was away is skipped, and says so, unless the task is to be
+					// a time that came while kira was away is skipped, and says so, unless the task is to be
 					// caught up: then it runs once now
 					const missed = now - slot > MISSED_AFTER && each.catchUp !== 1
 					// nor one whose bot is paused or not made yet: it says so on the task, and does not go without
@@ -875,7 +875,7 @@ export const makeBotTasks = (
 								slot,
 								title: titleOf(each.prompt),
 							},
-							missed ? "missed while Kira was away" : (idle ?? AT_LIMIT),
+							missed ? "missed while kira was away" : (idle ?? AT_LIMIT),
 							now,
 						)
 						// one set for a time has no next time: its person is told it did not run
@@ -887,7 +887,7 @@ export const makeBotTasks = (
 									task: each.id,
 									said: missedOnceWords(
 										each,
-										missed ? "its time came while Kira was away" : (idle ?? AT_LIMIT),
+										missed ? "its time came while kira was away" : (idle ?? AT_LIMIT),
 									),
 									key: `bot_task:${each.id}:missed:${slot}`,
 								},
@@ -983,7 +983,7 @@ export const makeBotTasks = (
 
 		/**
 		 * Starts a chat for each bot named in messages it hasn't read, whose time to be woken has
-		 * come: Kira tells it there to read them and answer in their threads. Its person hears
+		 * come: kira tells it there to read them and answer in their threads. Its person hears
 		 * nothing in their inbox: the answers are in the threads. Answers with the chats started;
 		 * the server starts their runs as it does any chat's.
 		 */
@@ -1015,7 +1015,7 @@ export const makeBotTasks = (
 			}),
 
 		/**
-		 * Whether any chat Kira woke its bot in (a task's time, a coding session it started stopping)
+		 * Whether any chat kira woke its bot in (a task's time, a coding session it started stopping)
 		 * still waits for the bot's answer: started yet or not, not refused.
 		 */
 		listening: (): boolean =>
@@ -1025,7 +1025,7 @@ export const makeBotTasks = (
 				"SELECT 1 AS one FROM code_sessions WHERE woken_at IS NOT NULL AND failure IS NULL LIMIT 1",
 			).length > 0,
 
-		/** Chats Kira woke their bot in, whose runs began, whose answer their person hasn't heard. */
+		/** Chats kira woke their bot in, whose runs began, whose answer their person hasn't heard. */
 		unheard: (take = 20): ReadonlyArray<UnheardChat> =>
 			rows(
 				sql,
@@ -1042,7 +1042,7 @@ export const makeBotTasks = (
 			).map((row) => ({ ...row, paused: row.paused === 1 })),
 
 		/**
-		 * A chat Kira woke its bot in waits for its person's yes: they are told once each time it comes
+		 * A chat kira woke its bot in waits for its person's yes: they are told once each time it comes
 		 * to wait, in their inbox, however many calls it holds. Nothing else changes; the run is still
 		 * woken.
 		 */
@@ -1095,7 +1095,7 @@ export const makeBotTasks = (
 			}),
 
 		/**
-		 * A chat Kira woke its bot in came to rest: its person hears of it, with how. Told once each
+		 * A chat kira woke its bot in came to rest: its person hears of it, with how. Told once each
 		 * time it is woken. A bot that stopped to ask for a yes did not answer: its person is told
 		 * so wherever the chat began, since nothing was said where it was named either.
 		 */
@@ -1254,7 +1254,7 @@ export const makeBotTasks = (
 		},
 
 		/**
-		 * A bot that lives in Kira started a coding session on the host for its person: it is told in
+		 * A bot that lives in kira started a coding session on the host for its person: it is told in
 		 * its latest chat with them when the session stops, and answers there.
 		 */
 		followCode: (code: string, bot: string, person: string, at: number): void => {

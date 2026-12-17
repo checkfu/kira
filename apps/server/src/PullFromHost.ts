@@ -39,7 +39,7 @@ const read = (path: string) =>
 			new SourceError({
 				why:
 					refused === true
-						? "GitHub doesn't show Kira this pull request: its repository may be private."
+						? "GitHub doesn't show kira this pull request: its repository may be private."
 						: "GitHub couldn't be read just now.",
 			}),
 	)
@@ -62,7 +62,7 @@ const runsOn = (repo: string, sha: string) =>
 		const first = yield* page(1)
 		const pages = Math.ceil(first.total_count / PAGE)
 		if (pages > PAGES_MOST) {
-			return yield* new SourceError({ why: "It has more checks than Kira reads." })
+			return yield* new SourceError({ why: "It has more checks than kira reads." })
 		}
 		const rest = yield* Effect.forEach(
 			Array.from({ length: Math.max(0, pages - 1) }, (_, index) => index + 2),

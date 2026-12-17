@@ -56,10 +56,10 @@ const machineConsent = (id: string, waiting: Waiting, person: string) =>
 	page(
 		200,
 		`Connect ${waiting.client.name}?`,
-		`<h1>Connect ${escape(waiting.client.name)} to Kira as you?</h1>
-<p>This computer will run your Code sessions in its own terminals, with the coding tools you are signed in to there. Kira is given none of those sign-ins.</p>
-<p class="warn"><strong>Everyone in this workspace can watch</strong> the Code sessions on this machine as they happen, and read the end of what each terminal showed once it is over: Kira keeps that text until the session is archived. Only you, <strong>${escape(person)}</strong>, can type in them.</p>
-<p>It cannot read or change issues, messages or files in Kira. You can disconnect it in Kira at any time.</p>
+		`<h1>Connect ${escape(waiting.client.name)} to kira as you?</h1>
+<p>This computer will run your Code sessions in its own terminals, with the coding tools you are signed in to there. kira is given none of those sign-ins.</p>
+<p class="warn"><strong>Everyone in this workspace can watch</strong> the Code sessions on this machine as they happen, and read the end of what each terminal showed once it is over: kira keeps that text until the session is archived. Only you, <strong>${escape(person)}</strong>, can type in them.</p>
+<p>It cannot read or change issues, messages or files in kira. You can disconnect it in kira at any time.</p>
 <p>Access goes to <strong>${escape(waiting.client.redirectHost)}</strong>. Continue only if you just started this from that computer.</p>
 <form method="post" action="${CONSENT_PATH}">
 	<input type="hidden" name="sign-in" value="${escape(id)}">
@@ -85,7 +85,7 @@ const consent = (id: string, waiting: Waiting, person: string) => {
 	return page(
 		200,
 		`Allow ${waiting.client.name}?`,
-		`<h1>Allow ${name} to use Kira as you?</h1>
+		`<h1>Allow ${name} to use kira as you?</h1>
 ${origin}
 <p>It can read everything in this workspace that you can, your direct conversations included, as <strong>${escape(person)}</strong>. Everything it does is recorded as this app, acting for you, and can be undone.</p>
 <p>Access goes to <strong>${escape(waiting.client.redirectHost)}</strong>.</p>
@@ -122,7 +122,7 @@ export const handleConsent = async (
 		return page(
 			401,
 			"Signed out",
-			"<h1>You're signed out</h1><p>Sign in to Kira, then start again from your app.</p>",
+			"<h1>You're signed out</h1><p>Sign in to kira, then start again from your app.</p>",
 		)
 	}
 	if (request.method === "GET") {

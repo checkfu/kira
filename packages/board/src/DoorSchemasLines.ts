@@ -89,7 +89,7 @@ export const RowsMade = {
 /** Where a command's lines stand in the workspace's history: read back from a run's sessions. */
 export const Receipt = Schema.optional(
 	Schema.String.annotate({
-		description: "For Kira's own records: nothing for you to do with it",
+		description: "For kira's own records: nothing for you to do with it",
 	}),
 )
 

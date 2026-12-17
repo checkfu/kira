@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema"
 
 // What a session on the agents' host changed in its workspace, by its edit tool or by its
 // commands alike: the host saves the workspace when each turn (a run) ends, and says what each
-// run changed against the save it began from, with a unified diff of the text files. Kira
+// run changed against the save it began from, with a unified diff of the text files. kira
 // keeps none of it: a page asks, and is answered from the host then.
 //
 // The host answers run by run. The session's whole change is put together here: its files,
@@ -288,7 +288,7 @@ export const fileChange = (
 	diffsNewestFirst: ReadonlyArray<HostRunDiff>,
 ): FilePatch => {
 	if (holdsSecret(path)) {
-		return { _tag: "Hidden", why: "Its name says it holds a secret, so Kira never reads it." }
+		return { _tag: "Hidden", why: "Its name says it holds a secret, so kira never reads it." }
 	}
 	if (now !== null && now.encoding === "base64") {
 		return { _tag: "Binary" }

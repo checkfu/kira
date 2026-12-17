@@ -1,13 +1,16 @@
 import { Component, UiSchema } from "effect/ui"
+import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import * as stylex from "@stylexjs/stylex"
 import { CopyText } from "../Clipboard.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
-import { part } from "./parts.ts"
+import { DOOR_UNREAD, GetDoor } from "./Door.ts"
+import { part, row } from "./parts.ts"
 
 // How each common AI app is given this workspace's address: one entry for each, written from that
 // app's own documentation (the comment on an entry names its page). A new app is one entry in
@@ -93,7 +96,7 @@ export const CLIENTS: ReadonlyArray<McpClient> = [
 			[
 				"1. Open Customize, then Connectors (claude.ai/customize/connectors).",
 				"2. Select Add, then Add custom connector.",
-				`3. Enter the address ${mcp} and the name Kira, then Continue.`,
+				`3. Enter the address ${mcp} and the name kira, then Continue.`,
 				"4. Keep the sign-in settings Claude detects, then Add.",
 				"5. Select Connect, and sign in.",
 			].join("\n"),
@@ -106,7 +109,7 @@ export const CLIENTS: ReadonlyArray<McpClient> = [
 		text: (mcp) =>
 			[
 				"1. Open chatgpt.com/plugins, select the plus button, then Add custom MCP server.",
-				`2. Enter the name Kira and, under Connection, the Server URL ${mcp}.`,
+				`2. Enter the name kira and, under Connection, the Server URL ${mcp}.`,
 				"3. Choose OAuth for authentication, confirm the warning, then Create as a plugin.",
 				"4. Install it, and sign in when asked.",
 			].join("\n"),
@@ -123,10 +126,60 @@ export const CLIENTS: ReadonlyArray<McpClient> = [
 /** What the blocks say in place of an address this page does not know. */
 export const MCP_GAP = "<door address>/mcp"
 
+/** What the page says where this workspace has not said where AI apps connect: nothing to run or read. */
+export const DOOR_UNKNOWN =
+	"This workspace hasn't said where AI apps connect. Ask whoever set it up for the address."
+
+/**
+ * Where an AI app connects, as far as the page knows: still reading; the read failed; the door's
+ * MCP address; or this kira does not say (the door answered no address).
+ */
+export type Address =
+	| { readonly _tag: "Reading" }
+	| { readonly _tag: "Unread" }
+	| { readonly _tag: "Known"; readonly mcp: string }
+	| { readonly _tag: "Unknown" }
+	/** a run on this machine that was not told its door: its person is whoever started it */
+	| { readonly _tag: "Local" }
+
+export const addressOf = (
+	door: AsyncResult.AsyncResult<
+		{ readonly url: string | null; readonly local?: boolean | undefined },
+		unknown
+	>,
+): Address =>
+	AsyncResult.isFailure(door)
+		? { _tag: "Unread" }
+		: Option.match(AsyncResult.value(door), {
+				onNone: () => ({ _tag: "Reading" }),
+				onSome: ({ url, local }) =>
+					url !== null
+						? { _tag: "Known", mcp: `${url}/mcp` }
+						: local === true
+							? { _tag: "Local" }
+							: { _tag: "Unknown" },
+			})
+
+/**
+ * What a run on this machine says where it was not told its door: the address is in what it printed
+ * as it started, and a setting makes this page say it from then on. The blocks below it have a gap
+ * where the address goes, which is the person's to fill.
+ */
+export const DOOR_LOCAL_PRINTED =
+	'This kira runs on this machine. "bun run dev" printed a line with app and door: the door address in it is where AI apps connect.'
+export const DOOR_LOCAL_COMMAND = connectCommand(MCP_GAP)
+export const DOOR_LOCAL_SETS =
+	'Set KIRA_DOOR_URL to that address and start "bun run dev" again, and this page shows it from then on.'
+
+/** Said once above the blocks: the sign-in is the same for every app. */
+export const SIGN_IN_ONCE =
+	"Each app signs in as you, in your browser, the first time it connects. Pick yours and paste the address in."
+
 const McpClientsMessage = UiSchema.TaggedEnum({
 	ClickedCopy: { text: Schema.String, title: Schema.String },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 })
+type McpClientsMessage = typeof McpClientsMessage.Type
 
 const styles = stylex.create({
 	block: {
@@ -155,15 +208,17 @@ const styles = stylex.create({
 })
 
 /**
- * One block for each app in CLIENTS, with the address filled in and a Copy button that puts that
- * block's text on the clipboard. With no address (`mcp` null) each block shows a gap where it goes,
- * and nothing to copy: a text with a gap in it is not one to paste.
+ * Where this workspace's address is, and one block for each app in CLIENTS: its setup with the
+ * address filled in and a Copy that puts that block's text on the clipboard. Settings and the
+ * setup after starting the workspace both place it. With no address known it says why, and a run on
+ * this machine shows the blocks with a gap where it goes and nothing to copy: a text with a gap in
+ * it is not one to paste.
  */
 export const ConnectClients = Html.component({
 	name: "SettingsConnectClients",
-	props: Schema.Struct({ mcp: Schema.NullOr(Schema.String) }),
 	model: Schema.Struct({}),
 	message: McpClientsMessage,
+	queries: { door: { query: GetDoor, args: () => ({}) } },
 })
 	.make({
 		init: () => ({}),
@@ -177,38 +232,69 @@ export const ConnectClients = Html.component({
 					),
 			}),
 		view: (h) => {
-			const { mcp } = h.props
-			return h.div.attrs(sx(part.card)).children(
-				CLIENTS.map((client) => {
-					const text = client.text(mcp ?? MCP_GAP)
-					return h.section
-						.key(client.name)
-						.attrs({ "aria-label": client.name, ...sx(styles.block) })
-						.children(
-							h.div.attrs(sx(styles.head)).children(
+			const copyButton = (label: string, text: string, title: string) =>
+				Button(h, { size: "sm", emphasis: "outline" })
+					.attrs({ "aria-label": label })
+					.on("click", McpClientsMessage.ClickedCopy({ text, title }))
+					.children("Copy")
+			const said = (words: string) =>
+				h.p.attrs({ role: "status", ...sx(part.empty) }).children(words)
+			const card = (...children: Array<View.Input<McpClientsMessage>>) =>
+				h.div.attrs(sx(part.card)).children(...children)
+			const blocks = (mcp: string | null) =>
+				card(
+					CLIENTS.map((client) => {
+						const text = client.text(mcp ?? MCP_GAP)
+						return h.section
+							.key(client.name)
+							.attrs({ "aria-label": client.name, ...sx(styles.block) })
+							.children(
 								h.div
-									.attrs(sx(styles.name))
+									.attrs(sx(styles.head))
 									.children(
-										h.span.attrs(sx(styles.label)).children(client.name),
-										h.span.attrs(sx(styles.how)).children(client.how),
+										h.div
+											.attrs(sx(styles.name))
+											.children(
+												h.span.attrs(sx(styles.label)).children(client.name),
+												h.span.attrs(sx(styles.how)).children(client.how),
+											),
+										mcp === null
+											? null
+											: copyButton(`Copy for ${client.name}`, text, `${client.name} setup copied`),
 									),
-								mcp === null
-									? null
-									: Button(h, { size: "sm", emphasis: "outline" })
-											.attrs({ "aria-label": `Copy for ${client.name}` })
-											.on(
-												"click",
-												McpClientsMessage.ClickedCopy({
-													text,
-													title: `${client.name} setup copied`,
-												}),
-											)
-											.children("Copy"),
+								h.pre.attrs(sx(styles.text)).children(text),
+							)
+					}),
+				)
+			const at = addressOf(h.queries.door)
+			switch (at._tag) {
+				case "Reading": {
+					return card(said("Reading this workspace's address…"))
+				}
+				case "Unread": {
+					return card(said(DOOR_UNREAD))
+				}
+				case "Unknown": {
+					return card(said(DOOR_UNKNOWN))
+				}
+				case "Local": {
+					return h.div.children(card(said(DOOR_LOCAL_PRINTED)), blocks(null), said(DOOR_LOCAL_SETS))
+				}
+				case "Known": {
+					return h.div.children(
+						card(
+							row(
+								h,
+								"Server URL",
+								h.span.attrs(sx(part.code)).children(at.mcp),
+								copyButton("Copy", at.mcp, "Server URL copied"),
 							),
-							h.pre.attrs(sx(styles.text)).children(text),
-						)
-				}),
-			)
+						),
+						h.p.attrs(sx(part.formHint)).children(SIGN_IN_ONCE),
+						blocks(at.mcp),
+					)
+				}
+			}
 		},
 	})
 	.pipe(Component.provide(CopyText.layer))

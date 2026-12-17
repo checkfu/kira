@@ -18,7 +18,7 @@ export const SubjectType = Schema.Literals([
 	"row",
 	"error",
 	"automation",
-	// a bot that lives in Kira, telling its person what it did on its own
+	// a bot that lives in kira, telling its person what it did on its own
 	"bot",
 	// a coding session, telling its person it rests, needs them, or is over
 	"code_session",
@@ -149,7 +149,7 @@ export type InboxNotice = typeof InboxNotice.Type
 
 /** How a person hears of what needs them. */
 export const NotifySettings = Schema.Struct({
-	/** a notice from the browser while Kira is open in a tab that isn't in front */
+	/** a notice from the browser while kira is open in a tab that isn't in front */
 	browser: Schema.Boolean,
 	/** a short sound when a session of theirs comes to rest or asks; false from a server before it */
 	sound: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
@@ -216,7 +216,7 @@ export type Inbox = typeof Inbox.Type
 /** Whether a subject's notices are what a bot or a coding session told its person. */
 const toldByBots = (subjectType: string) => subjectType === "bot" || subjectType === "code_session"
 
-/** The errors clock's actor: the one part of Kira itself whose lines tell people. */
+/** The errors clock's actor: the one part of kira itself whose lines tell people. */
 const ERRORS_CLOCK = "errors"
 
 /** One line of history as it is written: what `tell` reads to know who hears of it. */
@@ -382,7 +382,7 @@ const inboxRowsSql = (take: number): string => {
 		CASE WHEN last.source_type = 'automation' THEN '${AUTOMATIONS_BY}' WHEN last.source_type IN ('bot_chat', 'bot_task', 'bot_limit', 'bot_left') THEN n.subject WHEN last.source_type = '${CODE_STANDS}' THEN '${CODE_BY}' ELSE COALESCE(latest.on_behalf, latest.by) END AS by,
 		CASE WHEN last.source_type IN ('automation', 'bot_chat', 'bot_task', 'bot_limit', 'bot_left', '${CODE_STANDS}') THEN NULL WHEN latest.kind = 'agent' THEN latest.by END AS via,
 		COALESCE(last.at, latest.at) AS at,
-		-- a session's words are Kira's own sentences, said whole; a person's words are cut
+		-- a session's words are kira's own sentences, said whole; a person's words are cut
 		CASE WHEN last.source_type = '${CODE_STANDS}' THEN
 			-- what came to rest says how the session stands now once it has ended, as a person last left it
 			CASE WHEN last.why = '${TOLD_WORDS.ready}' AND told_sessions.reviewed = 1 THEN '${STANDS_NOW.reviewed}' WHEN last.why IN ('${TOLD_WORDS.ready}', '${TOLD_WORDS.needs_you}') AND told_sessions.state = 'ended' THEN '${STANDS_NOW.ended}' ELSE last.why END
@@ -831,7 +831,7 @@ export const makeNotices = (sql: Sql) => {
 
 	/**
 	 * What a line of history makes no longer so is withdrawn from whoever was told it, whoever wrote
-	 * the line: Kira itself, or history brought in, puts a thing right as a person does. What a
+	 * the line: kira itself, or history brought in, puts a thing right as a person does. What a
 	 * message or update caused goes while it is down, and is back when it is up.
 	 */
 	const pastBy = (line: Line) => {
@@ -912,7 +912,7 @@ export const makeNotices = (sql: Sql) => {
 
 	const tell = (line: Line) => {
 		pastBy(line)
-		// history brought in or written by Kira itself tells nobody, but for the errors clock:
+		// history brought in or written by kira itself tells nobody, but for the errors clock:
 		// the issue it files and an error that came back tell whoever has them
 		if (
 			line.actor.door === "import" ||
@@ -1157,7 +1157,7 @@ export const makeNotices = (sql: Sql) => {
 		 * may change many times within one line of history. Called after every change to that text,
 		 * with whoever it newly names (often nobody). Each hears once for that line, however
 		 * often the text is saved with their name in it; whoever wrote it is not told, and
-		 * history brought in or written by Kira itself tells nobody.
+		 * history brought in or written by kira itself tells nobody.
 		 */
 		mentionedIn: (
 			type: SubjectType,
@@ -1374,7 +1374,7 @@ export const makeNotices = (sql: Sql) => {
 		},
 
 		/**
-		 * A bot that lives in Kira tells its person what it answered on its own: one notice per bot,
+		 * A bot that lives in kira tells its person what it answered on its own: one notice per bot,
 		 * a cause per chat, its words the excerpt. The key makes it once.
 		 */
 		fromBot: (

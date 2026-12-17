@@ -24,7 +24,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 import type { Board } from "@kira/board/Board"
 
 // A message waiting for an agent, pressed on the page it is on: the real commands, over a server that
-// answers as Kira's does (a list, and 204 with nothing in it). A command replaced by a test's own
+// answers as kira's does (a list, and 204 with nothing in it). A command replaced by a test's own
 // can't tell that the one the app has asks for what isn't there.
 
 const SESSION = "code_one"
@@ -43,7 +43,7 @@ const one = (more: Partial<WaitingOne> = {}): WaitingOne => ({
 /** Claimed long ago and never heard of: the clock of these tests stands at 0. */
 const unsure = one({ state: "Sending", sendingAt: -(UNSURE_AFTER + 1) })
 
-/** Kira's server, for what waits: what was asked of it, and the list as it then is. */
+/** kira's server, for what waits: what was asked of it, and the list as it then is. */
 const server = (waiting: ReadonlyArray<WaitingOne>) => {
 	const asked: Array<string> = []
 	let left = waiting

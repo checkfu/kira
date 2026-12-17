@@ -84,7 +84,7 @@ export const makePageTitleRoutes = (board: Pick<Board, "bots">) => {
 					HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 				),
 			),
-			answeringFault("page title: a read failed", "Kira couldn't read that page."),
+			answeringFault("page title: a read failed", "kira couldn't read that page."),
 		),
 	)
 

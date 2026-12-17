@@ -4,7 +4,7 @@ import type { Canvas, Layer } from "@kira/board/Canvas"
 import { standing } from "./Drawing.ts"
 
 /**
- * The ways to copy the selected layer to use outside Kira, once: what each menu offers, the key
+ * The ways to copy the selected layer to use outside kira, once: what each menu offers, the key
  * each has, and what is written. The picture is drawn by the page (CopyLayerPng).
  */
 export type Code = "react" | "tailwind" | "svg"

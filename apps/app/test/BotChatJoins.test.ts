@@ -25,7 +25,7 @@ const beas = (): Board => {
 	board.people.join(BEA, "Bea", person(BEA, 1))
 	for (const [id, name] of [
 		[MAX, "Max"],
-		[KIRA, "Kira"],
+		[KIRA, "kira"],
 	] as const) {
 		board.hosted.make({ id, name, emoji: "🦊", instructions: "" }, person(BEA, 3), null)
 		board.hosted.made(id, { agent: `a${name}`, vault: `v${name}`, keyDigest: `k${name}` }, 4)
@@ -45,7 +45,7 @@ describe("a bot joins a one-bot conversation", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Add a bot" }))
 			yield* page.click(HtmlLocator.role("button", { name: /Add Kira/u }))
 			// the group's page says what the conversation is; the chat stays Max's own in it
-			yield* page.expect(Locator.text("Max and Kira")).toExist()
+			yield* page.expect(Locator.text("Max and kira")).toExist()
 			const groups = board.botGroups.list(person(BEA, 6))
 			assert.strictEqual(groups.length, 1)
 			assert.deepStrictEqual(

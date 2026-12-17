@@ -6,7 +6,7 @@ import type { DoorCall } from "../src/Door.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
-// Delegating an issue to a bot that lives in Kira starts a coding session on it; a session
+// Delegating an issue to a bot that lives in kira starts a coding session on it; a session
 // that ends without a pull request that fixes the issue leaves the issue without its bot.
 
 const ADA = "ada@example.com"
@@ -61,7 +61,7 @@ const runs = (made: Made, session: string, at: number) => {
 	return made.code.finished(session, at + 1, "finished")
 }
 
-describe("delegating an issue to a bot that lives in Kira", () => {
+describe("delegating an issue to a bot that lives in kira", () => {
 	it("starts one session on the issue for the person who delegated, told the bot's instructions", () => {
 		const made = board()
 		delegate(made, MAX, 10)

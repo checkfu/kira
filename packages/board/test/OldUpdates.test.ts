@@ -95,7 +95,7 @@ describe("a project update from before", () => {
 		assert.deepStrictEqual(saved.problems, [
 			{
 				step: null,
-				why: "It waits for a project update, and Kira has none any more, so nothing starts it. Pick another event.",
+				why: "It waits for a project update, and kira has none any more, so nothing starts it. Pick another event.",
 			},
 		])
 		assert.strictEqual(startsNothing(trigger), saved.problems[0]?.why)

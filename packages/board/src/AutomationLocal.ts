@@ -6,15 +6,15 @@ import { comparisonsOf } from "./RuleTests.ts"
 import type { RuleComparison, RuleTest } from "./RuleTests.ts"
 import { isList } from "./JsonValues.ts"
 
-// A run Kira drives itself, with no agent service: the steps that need no model and no outside
+// A run kira drives itself, with no agent service: the steps that need no model and no outside
 // call, read here as pure decisions. What a step does next is decided from the trigger's body and
-// what the steps before it gave; what it does to Kira (an action, a wait, an approval, another
+// what the steps before it gave; what it does to kira (an action, a wait, an approval, another
 // automation) is the runner's, which calls the one act executor (ActRun.ts) for an action, so a
 // local run and one on the agent service are held, marked and chained the same.
 
 type Json = Schema.Json
 
-/** The kinds of step Kira runs itself: they need no model, no connection and nothing outside. */
+/** The kinds of step kira runs itself: they need no model, no connection and nothing outside. */
 const LOCAL_STEPS: ReadonlySet<Step["kind"]> = new Set([
 	"act",
 	"if",
@@ -26,8 +26,8 @@ const LOCAL_STEPS: ReadonlySet<Step["kind"]> = new Set([
 ])
 
 /**
- * The first step Kira's own runner can't run, by its id, its kind and its place as its page numbers
- * it (the first is 1): the one that needs the agent service. None when every step is one Kira runs
+ * The first step kira's own runner can't run, by its id, its kind and its place as its page numbers
+ * it (the first is 1): the one that needs the agent service. None when every step is one kira runs
  * itself. SEEN: "Step 2, For each" of a For each at step 1, whose item's step was kept before it.
  */
 export const needsHostAt = (
@@ -50,7 +50,7 @@ export const needsHostWords = (needs: {
 	return `Step ${needs.number}, ${word.slice(0, 1).toUpperCase()}${word.slice(1)}, needs the agent service`
 }
 
-/** Whether every step of a definition is one Kira runs itself: then its runs need no agent service. */
+/** Whether every step of a definition is one kira runs itself: then its runs need no agent service. */
 export const localSafe = (definition: Definition): boolean =>
 	Object.values(definition.steps).every((step) => LOCAL_STEPS.has(step.kind))
 

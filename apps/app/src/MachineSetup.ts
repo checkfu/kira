@@ -25,7 +25,7 @@ import { color, family, font, space } from "./ui/uicontext/components/tokens.sty
 
 // How one of the reader's own machines is set up, on the Machines page: the folder each project's
 // sessions start in, and the model each tool starts on. Read from the machine as the page opens and
-// changed there: the machine keeps both, and Kira keeps neither. Nobody else is shown any of it.
+// changed there: the machine keeps both, and kira keeps neither. Nobody else is shown any of it.
 
 /** How a machine is set up, as it says now. */
 export class MachineSetupOf extends Query.Service<MachineSetupOf>()("kira/MachineSetupOf", {

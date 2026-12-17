@@ -5,8 +5,16 @@ import { parse } from "smol-toml"
 import { assert, describe, it } from "vitest"
 import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { CopySettled, CopyText } from "../src/Clipboard.ts"
-import { CLIENTS, ConnectClients, MCP_GAP } from "../src/settings/McpClients.ts"
-import { DOOR_LOCAL_COMMAND } from "../src/settings/Mcp.ts"
+import {
+	CLIENTS,
+	ConnectClients,
+	DOOR_LOCAL_COMMAND,
+	DOOR_LOCAL_PRINTED,
+	DOOR_LOCAL_SETS,
+	DOOR_UNKNOWN,
+	MCP_GAP,
+	SIGN_IN_ONCE,
+} from "../src/settings/McpClients.ts"
 
 // Every app Settings offers is one entry of data: its text for an address holds the address, and
 // the entries that are a settings file read back as what they say they are.
@@ -48,35 +56,87 @@ describe("the apps that connect", () => {
 	})
 })
 
-describe("the blocks of the apps", () => {
-	const start = (mcp: string | null) => HtmlScene.make(ConnectClients, { mcp })
-	const scene = (mcp: string | null, work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
-		Effect.runSync(Effect.scoped(Effect.map(start(mcp), work)))
+describe("the address and the blocks of the apps", () => {
+	const DOOR = "https://door.example.com"
+	const start = () => HtmlScene.make(ConnectClients, {})
+	const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
+		Effect.runSync(Effect.scoped(Effect.map(start(), work)))
 
+	// SEEN by the captain: a deployed workspace was told about `bun run dev`
+	it("shows the address with its copy button when the door's address is known", () => {
+		scene((s) => {
+			s.loaded("door", { url: DOOR })
+				.expect(Locator.text(`${DOOR}/mcp`))
+				.toExist()
+				.expect(HtmlLocator.role("button", { name: "Copy" }))
+				.toHaveCount(1)
+				.expect(Locator.text("bun", { exact: false }))
+				.toBeAbsent()
+				.expect(Locator.text(DOOR_UNKNOWN))
+				.toBeAbsent()
+				// the sign-in is the same for every app, and said once
+				.expect(Locator.text(SIGN_IN_ONCE))
+				.toHaveCount(1)
+		})
+	})
+
+	// SEEN in onboarding: one command-line client was offered, and every other app had to work out its own way
 	it("shows a block for each app with its text, and Copy puts that block's text on the clipboard", () => {
-		scene(SAMPLE, (s) => {
+		scene((s) => {
+			s.loaded("door", { url: DOOR })
 			for (const client of CLIENTS) {
-				s.expect(HtmlLocator.role("region", { name: client.name }))
-					.toExist()
-					.expect(HtmlLocator.role("region", { name: client.name }))
-					.toHaveText(new RegExp(client.name))
+				s.expect(HtmlLocator.role("region", { name: client.name })).toExist()
 			}
 			s.expect(HtmlLocator.role("button", { name: /^Copy for / })).toHaveCount(CLIENTS.length)
 			for (const client of CLIENTS) {
 				const title = `${client.name} setup copied`
 				s.click(HtmlLocator.role("button", { name: `Copy for ${client.name}` }))
-					.expectExact(CopyText.make({ text: client.text(SAMPLE), title }))
+					.expectExact(CopyText.make({ text: client.text(`${DOOR}/mcp`), title }))
 					.resolve(CopyText, CopySettled.make({ title, copied: true }))
 					.sent(ToastProvider, showToast({ id: `copy:${title}`, title, variant: "success" }))
 			}
 		})
 	})
 
-	it("shows a gap where the address goes, and nothing to copy", () => {
-		scene(null, (s) => {
-			s.expect(Locator.text(DOOR_LOCAL_COMMAND))
+	// SEEN by a newcomer on a fresh clone: they are whoever set it up, and were told to ask them
+	it("tells a run on this machine where the address is, with the blocks' gap and the setting", () => {
+		scene((s) => {
+			s.loaded("door", { url: null, local: true })
+				.expect(Locator.text(DOOR_LOCAL_PRINTED))
 				.toExist()
+				.expect(Locator.text(DOOR_LOCAL_COMMAND))
+				.toExist()
+				.expect(Locator.text(DOOR_LOCAL_SETS))
+				.toExist()
+				.expect(Locator.text(DOOR_UNKNOWN))
+				.toBeAbsent()
+				// a text with a gap in it is not one to copy
 				.expect(HtmlLocator.role("button", { name: /^Copy/ }))
+				.toBeAbsent()
+		})
+		// told its door, a local run shows it as any run does; and a deployed one is as it was
+		scene((s) => {
+			s.loaded("door", { url: "http://localhost:1337", local: true })
+				.expect(Locator.text("http://localhost:1337/mcp"))
+				.toExist()
+				.expect(Locator.text(DOOR_LOCAL_PRINTED))
+				.toBeAbsent()
+		})
+	})
+
+	it("says who knows the address when this kira has not said it, and offers no block", () => {
+		scene((s) => {
+			s.loaded("door", { url: null, local: false })
+				.expect(HtmlLocator.role("status"))
+				.toHaveText(DOOR_UNKNOWN)
+				.expect(HtmlLocator.role("button", { name: /^Copy/ }))
+				.toBeAbsent()
+				.expect(HtmlLocator.role("region", { name: "Claude Code" }))
+				.toBeAbsent()
+				// nothing a person on a deployed workspace cannot act on: no README, no commands
+				.expect(Locator.text("README", { exact: false }))
+				.toBeAbsent()
+				.expect(Locator.text(DOOR_LOCAL_PRINTED))
 				.toBeAbsent()
 		})
 	})

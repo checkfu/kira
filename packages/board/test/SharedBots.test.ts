@@ -75,7 +75,7 @@ describe("a shared bot's keys", () => {
 		assert.deepStrictEqual(board.hosted.byKey("digest_ada"), { bot: MAX, person: ADA })
 		assert.isTrue(board.bots.signedIn(BEN, MAX))
 		assert.strictEqual(board.bots.admit(BEN, MAX, "mcp", 6).for, BEN)
-		// and it reads as itself, as every bot that lives in Kira does: never the teammate's direct
+		// and it reads as itself, as every bot that lives in kira does: never the teammate's direct
 		// conversations, nor its person's
 		assert.strictEqual(
 			board.readerOf({ by: MAX, kind: "agent", for: BEN, door: "mcp", at: 6 }),

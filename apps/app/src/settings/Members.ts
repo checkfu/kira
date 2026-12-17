@@ -55,7 +55,7 @@ const inviteRefusal = (failure: Parameters<typeof failureText>[0]) =>
 		: failureText(failure)
 
 /**
- * What an invited person is told, by the one who invited them: Kira sends no email, and an
+ * What an invited person is told, by the one who invited them: kira sends no email, and an
  * invitation is taken up by signing in at this workspace's address as the address invited
  * (People.invite and its join on first sign-in, in the board).
  */
@@ -80,7 +80,7 @@ const stoppingWords = (automations: ReadonlyArray<{ readonly title: string }>): 
 
 const MembersShown = Html.component({
 	name: "SettingsMembers",
-	// the pieces' words: Kira's, from the shell
+	// the pieces' words: kira's, from the shell
 	reads: { locale: localeSource, now: nowSource },
 	model: Schema.Struct({
 		/** the address being typed to invite */

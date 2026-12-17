@@ -12,7 +12,7 @@ const { dirname, join } = paths
 
 // What this machine's owner agreed may run or be copied here for a project: for each project, a hash of
 // the last text of each kind they said yes to. Kept on this machine, beside
-// the folders, so Kira can't say that something was agreed to. Written by `bun connector setup` alone
+// the folders, so kira can't say that something was agreed to. Written by `bun connector setup` alone
 // (Allowing.ts). Another text has another hash, and is asked about again.
 
 /** A text of a project that acts on this machine: each is allowed for itself. */

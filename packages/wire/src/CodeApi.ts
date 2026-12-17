@@ -5,7 +5,7 @@ import { FileRead, FilesFound, FolderRead, SessionWork } from "@kira/board/Machi
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 
 /**
- * What the app asks Kira's server about Code, declared once: the server answers from this and the
+ * What the app asks kira's server about Code, declared once: the server answers from this and the
  * app calls through it (UIX-11), so neither writes the other's shapes again. A call moves here
  * when its screen does; the paths, methods and bodies are the ones the app has always used.
  */
@@ -75,7 +75,7 @@ export const CodeRefused = [
 ] as const
 export type CodeRefused = InstanceType<(typeof CodeRefused)[number]>
 
-/** A list as an answer carries it: a Kira built before the list says nothing, and none is listed. */
+/** A list as an answer carries it: a kira built before the list says nothing, and none is listed. */
 export const listOf = <S extends Schema.Top>(item: S) =>
 	Schema.Array(item).pipe(Schema.withDecodingDefaultKey(Effect.succeed([])))
 
@@ -115,7 +115,7 @@ const VaultsListed = Schema.Struct({ vaults: listOf(HostThing) }).pipe(
 	),
 )
 
-/** What the agents' host can answer, as its release says. Not said by a Kira built before it: none offered. */
+/** What the agents' host can answer, as its release says. Not said by a kira built before it: none offered. */
 const HostOffered = Schema.Struct({
 	savedFiles: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
@@ -137,7 +137,7 @@ export const AsksListed = Schema.Struct({
 	answerable: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 
-/** Whether a session may be forked on its host, sent as `{ offered }` and read as that. A Kira built before it offers none. */
+/** Whether a session may be forked on its host, sent as `{ offered }` and read as that. A kira built before it offers none. */
 const ForkOfferedAnswer = Schema.Struct({
 	offered: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 }).pipe(
@@ -274,7 +274,7 @@ const CodeSavedGroup = HttpApiGroup.make("saved").add(
 	}),
 )
 
-/** Everything the app asks Kira's server about Code that is declared here so far. */
+/** Everything the app asks kira's server about Code that is declared here so far. */
 export class CodeApi extends HttpApi.make("kira-code")
 	.add(CodeModelsGroup)
 	.add(CodeHostGroup)

@@ -2,7 +2,7 @@ import type { Definition, Step } from "@kira/board/Automations"
 
 // The rules a team usually wants, ready to start from: each a whole definition but for the bot it
 // runs as, and for the blanks only a person can fill (which channel, which label, who). Where one
-// of Kira's own actions does it, no bot is asked; a rule that has to read and judge asks the bot,
+// of kira's own actions does it, no bot is asked; a rule that has to read and judge asks the bot,
 // and says so. Each starts in a way that delivers today.
 
 /** What a recipe leaves to the person: filled with a channel's name, a label's id, an email or a priority. */
@@ -41,7 +41,7 @@ export type RecipeGroup = keyof typeof RECIPE_GROUPS
 
 const CHANNEL: RecipeBlank = { key: "channel", of: "channel", label: "Channel to post in" }
 
-/** An action in Kira, then what follows it. */
+/** An action in kira, then what follows it. */
 const act = (
 	command: string,
 	input: Extract<Step, { kind: "act" }>["input"],
@@ -61,7 +61,7 @@ const ifForIssue = (next: string) => {
 	} as const
 }
 
-/** What a run of Kira's own actions may spend: nothing in it uses a model. */
+/** What a run of kira's own actions may spend: nothing in it uses a model. */
 const NO_MODEL = 25
 
 export const RECIPES: ReadonlyArray<Recipe> = [

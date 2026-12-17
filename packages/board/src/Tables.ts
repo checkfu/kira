@@ -1066,7 +1066,7 @@ CREATE TABLE code_change_checks (
 	PRIMARY KEY (change, name)
 ) WITHOUT ROWID;
 `,
-	// a deploy of the team's Workers, as Kira first saw each version serve a call; an error
+	// a deploy of the team's Workers, as kira first saw each version serve a call; an error
 	// group resolved as quiet keeps the deploy that quieted it
 	`CREATE TABLE deploys (
 	id TEXT PRIMARY KEY,
@@ -1866,7 +1866,7 @@ ALTER TABLE issues ADD COLUMN due INTEGER;
 	`
 ALTER TABLE channels ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
 `,
-	// what each step of a run that Kira runs itself took in and gave back, one row for each visit
+	// what each step of a run that kira runs itself took in and gave back, one row for each visit
 	// of a step (a loop back visits again). A step that waits has a row with no `finished_at`;
 	// what it waits for is in `output`. Gone with its run.
 	`
@@ -2104,10 +2104,10 @@ CREATE TABLE code_viewed (
 	PRIMARY KEY (session, person, path)
 ) STRICT, WITHOUT ROWID;
 `,
-	// runs still to stop on the host: over in Kira, where a person stopped each while it was being
+	// runs still to stop on the host: over in kira, where a person stopped each while it was being
 	// started, and the host failed to stop it. Each pass asks again; once it is stopped, or the host no
 	// longer has it, the row goes. Apart from the run's own row: the host's run may spend whether or
-	// not Kira still holds its automation.
+	// not kira still holds its automation.
 	`
 CREATE TABLE host_runs_to_stop (
 	checkfu_run TEXT PRIMARY KEY,
@@ -2333,7 +2333,7 @@ ALTER TABLE code_sessions ADD COLUMN planning INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE code_sessions ADD COLUMN ask_only INTEGER NOT NULL DEFAULT 0;
 `,
 	// what starts a watch (BotWatches.ts): a phrase said in a channel, as every watch did until now; an
-	// event in Kira, named as the automations name theirs (`event`), with `field = value` lines
+	// event in kira, named as the automations name theirs (`event`), with `field = value` lines
 	// (`filters`, JSON); or a delivery to a webhook address of its own, of which only the digest of the
 	// secret is kept (`hook_digest`). What a watch is to start on piles up as hits, which one run
 	// names together; a run that holds words from outside says so (`outside`, kept 1 for the runs
@@ -2400,7 +2400,7 @@ CREATE TABLE bot_mutes (
 ) STRICT, WITHOUT ROWID;
 `,
 	// how a task is set and goes (BotTasks.ts): `once`, set for one date and time, which it is done after;
-	// `catch_up`, a time that came while Kira was away is run once when back (off: it is skipped, and
+	// `catch_up`, a time that came while kira was away is run once when back (off: it is skipped, and
 	// says so in the task's runs); `failures`, its runs in a row that stopped short, which three
 	// of pause it. Every task set before keeps what it had, but catches nothing up. A run says what
 	// it is (`kind`): due, tried by hand, or missed
@@ -2595,7 +2595,7 @@ CREATE UNIQUE INDEX bot_chat_channels_live ON bot_chat_channels (bot, person) WH
 	// a member's private conversation in a team chat app, linked to a project (ProjectChatApp.ts): the channel
 	// on the agent service bound to the project's code agent, whose it is, which conversation. Nothing secret:
 	// the app's token is in the member's own vault and its signing secret went to the service. And which of
-	// the sessions Kira took up a channel started (they say "From the chat app")
+	// the sessions kira took up a channel started (they say "From the chat app")
 	`
 CREATE TABLE project_chat_channels (
 	id TEXT PRIMARY KEY,
@@ -2667,12 +2667,12 @@ CREATE INDEX messages_firsts ON messages (home_type, home, created_at, id) WHERE
 CREATE INDEX code_sessions_asked_in ON code_sessions (asked_in) WHERE asked_in IS NOT NULL;
 `,
 	// where a file given to a session before it began waits (CODE-32): on the agents' host, as all of them
-	// did, or in Kira's own bucket ('kira') for a session on a person's machine, which fetches it
+	// did, or in kira's own bucket ('kira') for a session on a person's machine, which fetches it
 	`
 ALTER TABLE code_start_files ADD COLUMN kept TEXT NOT NULL DEFAULT 'host';
 `,
 	// a person signing in to an app at its own page, for a connection (ConnectionSignIns.ts): who pressed, how
-	// it stands, where to bring them back to, and what the app made of Kira to finish with. Nothing secret: the
+	// it stands, where to bring them back to, and what the app made of kira to finish with. Nothing secret: the
 	// code and the tokens pass through to the bot's own vault and are written nowhere here
 	`
 CREATE TABLE connection_signins (
@@ -2719,7 +2719,7 @@ CREATE TABLE skills (
 ALTER TABLE hosted_bots ADD COLUMN skills TEXT NOT NULL DEFAULT '[]';
 `,
 	// what goes with a message that is yet to be sent and is not its words (SentWith.ts), as JSON: that
-	// Kira wrote it, and what it is told before it. Null for a person's plain words. The first message
+	// kira wrote it, and what it is told before it. Null for a person's plain words. The first message
 	// of a chat or a session, and one that waits its turn
 	`
 ALTER TABLE code_sessions ADD COLUMN sent_with TEXT;
@@ -2805,7 +2805,7 @@ CREATE TABLE model_keys (
 	updated_at INTEGER NOT NULL
 ) STRICT;
 `,
-	// the bot Kira made for a person the first time they opened Bots with none of their own: one
+	// the bot kira made for a person the first time they opened Bots with none of their own: one
 	// each, so retiring it keeps it retired and it is never made again (HostedBots.ts)
 	`
 CREATE TABLE hosted_bot_defaults (person TEXT PRIMARY KEY, bot TEXT NOT NULL);
@@ -2852,7 +2852,7 @@ CREATE TABLE conversation_opened (
 ) WITHOUT ROWID;
 `,
 	// the bot made for each person is named kira, as the product is spelled: a default bot still
-	// named exactly Kira is renamed, and its instructions say kira where they are still the text it
+	// named exactly kira is renamed, and its instructions say kira where they are still the text it
 	// was made with. A bot its person renamed or rewrote is left as it is. The agents' host hears
 	// of each before the bot's next chat.
 	`
@@ -2942,4 +2942,21 @@ WHERE NOT EXISTS (SELECT 1 FROM main_bots WHERE task = bot_tasks.id);
 	// a confirmed tool keeps the schema of what it takes, as the check listed it, so a step that
 	// picks it can offer its fields without asking the server again
 	`ALTER TABLE connection_tools ADD COLUMN input_schema TEXT;`,
+	// the issue prefix is a field of the workspace's one row, so changing it is a line of history,
+	// and every prefix the workspace has had is kept, each naming the same issues (Prefixes.ts);
+	// the row of a workspace that picked its prefix moves here from its settings
+	`
+CREATE TABLE workspace (
+	id TEXT PRIMARY KEY,
+	prefix TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE prefixes (prefix TEXT PRIMARY KEY) STRICT;
+INSERT INTO workspace (id, prefix, created_at, updated_at)
+	SELECT 'workspace', value, 0, 0 FROM settings WHERE name = 'prefix';
+INSERT INTO prefixes (prefix) SELECT value FROM settings WHERE name = 'prefix';
+DELETE FROM settings WHERE name = 'prefix';
+`,
 ]

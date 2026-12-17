@@ -336,7 +336,7 @@ describe("a session tells its person", () => {
 		made.code.fail("h1", "unreachable", ada(5), "k2")
 		const on = { tool: "Pi", machine: "its machine" }
 		const unreachable = `${TOLD_WORDS.not_started} ${startFailedWords("unreachable", on)}`
-		// the words are Kira's sentences, said whole
+		// the words are kira's sentences, said whole
 		assert.strictEqual(
 			unreachable,
 			"Didn't start. The agent service could not be reached. Try again in a moment.",
@@ -423,7 +423,7 @@ describe("a session tells its person", () => {
 		// which tool, on which machine, as its page says it
 		assert.strictEqual(
 			startFailedWords("tool_missing", { tool: "Claude Code", machine: MINI.name }),
-			`Claude Code is not installed on ${MINI.name}, or the connector there cannot find it. The Kira connector's output on that machine says more. Fix it there, then start a new session.`,
+			`Claude Code is not installed on ${MINI.name}, or the connector there cannot find it. The kira connector's output on that machine says more. Fix it there, then start a new session.`,
 		)
 		assert.deepStrictEqual(toldTo(made), [])
 	})

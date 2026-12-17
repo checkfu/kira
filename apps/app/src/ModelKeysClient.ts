@@ -3,7 +3,7 @@ import { HttpApiClient } from "effect/http-api"
 import { ModelKeysApi } from "@kira/wire/ModelKeysApi"
 
 /**
- * The app's client for what Kira's server declares about a workspace's model keys
+ * The app's client for what kira's server declares about a workspace's model keys
  * (`ModelKeysApi`): the query made from the settings page and its answers, declared once. The
  * keys themselves are never here: a value is typed once and sent on to the agent service.
  */

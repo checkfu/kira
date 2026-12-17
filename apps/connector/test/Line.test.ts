@@ -15,7 +15,7 @@ import { toldTo } from "../../../packages/board/test/Told.ts"
 import { kiraOf } from "../src/Line.ts"
 
 /**
- * The machine's client for Kira against what really answers it: the
+ * The machine's client for kira against what really answers it: the
  * server's handlers over a board in memory, with a stand-in for the door
  * that checks the token and names the machine and its person.
  */
@@ -83,7 +83,7 @@ const setUp = Effect.gen(function* () {
 	return { board, sql, seen, http, kept }
 })
 
-describe("the machine's client for Kira", () => {
+describe("the machine's client for kira", () => {
 	it.effect("reads its sessions, says where one started and how it stands", () =>
 		Effect.gen(function* () {
 			const { board, seen, http } = yield* setUp
@@ -216,14 +216,14 @@ describe("the machine's client for Kira", () => {
 		}),
 	)
 
-	it.effect("tells a refusal by its status and Kira's sentence", () =>
+	it.effect("tells a refusal by its status and kira's sentence", () =>
 		Effect.gen(function* () {
 			const { http } = yield* setUp
 			const kira = kiraOf(holding(TOKEN), http)
 			yield* kira.sessions
 			assert.deepStrictEqual(yield* Effect.flip(kira.told("none", "idle")), {
 				_tag: "KiraError",
-				message: "Kira answered 403: That session is not on this machine.",
+				message: "kira answered 403: That session is not on this machine.",
 				status: 403,
 			})
 		}),

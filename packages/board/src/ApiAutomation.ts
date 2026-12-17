@@ -79,7 +79,7 @@ export class AutomationGet extends Rpc.make("AutomationGet", {
 		),
 		/** why it is off, when it turned itself off: what it told its person; null otherwise */
 		offWhy: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-		/** when its host was found not to know it, and Kira made it there again; null if never */
+		/** when its host was found not to know it, and kira made it there again; null if never */
 		remadeAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/**
 		 * the person it acts and spends as, by email, whoever runs it; null in an answer from
@@ -188,7 +188,7 @@ export class AutomationRunsListed extends Rpc.make("AutomationRunsListed", {
 	error: Refused,
 }) {}
 
-/** A run's steps as Checkfu ran them, read through Kira: a person's read alone. */
+/** A run's steps as Checkfu ran them, read through kira: a person's read alone. */
 export class AutomationRunTrace extends Rpc.make("AutomationRunTrace", {
 	payload: { run: Schema.String },
 	success: Schema.Struct({
@@ -389,7 +389,7 @@ export class AutomationsPause extends Rpc.make("AutomationsPause", {
 	error: Refused,
 }) {}
 
-/** The rules Kira comes with: each one a person set, for everywhere or one project. */
+/** The rules kira comes with: each one a person set, for everywhere or one project. */
 export class BuiltInRules extends Rpc.make("BuiltInRules", {
 	success: RulesShown,
 	error: Refused,

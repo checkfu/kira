@@ -408,7 +408,7 @@ describe("a task's schedules, limits and failures", () => {
 		)
 	})
 
-	it("skips a time that came while Kira was away, and says so; one set to catch up runs it once", () => {
+	it("skips a time that came while kira was away, and says so; one set to catch up runs it once", () => {
 		const b = board()
 		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
 		b.tasks.add({ ...MORNINGS, id: `task_${"2".repeat(32)}`, catchUp: true }, person(ADA, MONDAY_8))
@@ -419,7 +419,7 @@ describe("a task's schedules, limits and failures", () => {
 		const skipped = b.tasks.history(TASK, person(ADA, back))
 		assert.deepStrictEqual(
 			skipped.map((each) => [each.state, each.why]),
-			[["skipped", "missed while Kira was away"]],
+			[["skipped", "missed while kira was away"]],
 		)
 		assert.deepStrictEqual(
 			b.tasks.history(`task_${"2".repeat(32)}`, person(ADA, back)).map((each) => each.state),
@@ -491,18 +491,18 @@ describe("a task's schedules, limits and failures", () => {
 		b.tasks.due(at + HOUR)
 		assert.deepStrictEqual(
 			b.conversationRuns.of("task", TASK, 5).map((run) => [run.kind, run.state, run.why]),
-			[["missed", "skipped", "missed while Kira was away"]],
+			[["missed", "skipped", "missed while kira was away"]],
 		)
 		const told = b.notices
 			.inbox(ADA)
 			.entries.filter((entry) => entry.subjectType === "bot")
 			.map((entry) => entry.excerpt)
 		assert.isTrue(
-			told.some((words) => words?.includes("its time came while Kira was away") === true),
+			told.some((words) => words?.includes("its time came while kira was away") === true),
 		)
 		// done: it never runs, and nothing is due
 		assert.isNull(b.tasks.nextDue())
-		// one set to catch up runs it, whenever Kira is back
+		// one set to catch up runs it, whenever kira is back
 		const other = board()
 		other.tasks.add({ ...MORNINGS, once: at, catchUp: true }, person(ADA, MONDAY_8))
 		assert.strictEqual(other.tasks.due(at + HOUR).length, 1)
@@ -592,7 +592,7 @@ describe("a task's schedules, limits and failures", () => {
 	})
 })
 
-describe("a bot named in Kira's chat", () => {
+describe("a bot named in kira's chat", () => {
 	it("is woken in a chat of its own, once for what names it, and again only for something newer", () => {
 		const { b, say } = withChannel()
 		assert.isNull(b.tasks.namedDue(MONDAY_8))
@@ -600,7 +600,7 @@ describe("a bot named in Kira's chat", () => {
 		assert.isAtMost(b.tasks.namedDue(MONDAY_8) ?? Infinity, MONDAY_8)
 		const [chat] = b.tasks.wakeNamed(MONDAY_8)
 		assert.strictEqual(chat, namedChatId(MAX, MONDAY_8))
-		// started as any chat is, for its person, with Kira's words
+		// started as any chat is, for its person, with kira's words
 		const [waiting] = b.hosted.unstarted(5)
 		assert.deepStrictEqual(
 			[waiting?.chat.id, waiting?.chat.person, waiting?.first],
@@ -609,7 +609,7 @@ describe("a bot named in Kira's chat", () => {
 		assert.deepStrictEqual(waiting?.sentWith, {
 			kira: { kind: "named", line: "Messages in chat named it" },
 		})
-		// Kira listens for it to finish, so the chat comes to rest: it answered where it was named,
+		// kira listens for it to finish, so the chat comes to rest: it answered where it was named,
 		// so nothing goes to its person's inbox
 		assert.isTrue(b.tasks.listening())
 		b.hosted.attach(chat ?? "", "sesn_named", MONDAY_8 + 5)
@@ -930,7 +930,7 @@ describe("a bot following a coding session it started", () => {
 		)
 	})
 
-	it("isn't followed for a bot that doesn't live in Kira, or with no chat to be told in", () => {
+	it("isn't followed for a bot that doesn't live in kira, or with no chat to be told in", () => {
 		const b = board()
 		b.tasks.followCode("code_1", MAX, ADA, 1)
 		assert.isFalse(b.tasks.following())

@@ -3,7 +3,7 @@ import { Context, Layer } from "effect"
 import { HttpApiClient } from "effect/http-api"
 
 /**
- * The app's clients for what Kira's server declares about a member's link of the chat app, to a bot
+ * The app's clients for what kira's server declares about a member's link of the chat app, to a bot
  * (`ChatAppApi`) and to a project (`ProjectChatAppApi`): the queries made from their endpoints call
  * through them, over the app's own HTTP client.
  */

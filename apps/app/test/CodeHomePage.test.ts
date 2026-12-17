@@ -618,6 +618,15 @@ describe("Carrying a session on from Code's home", () => {
 			// the host step stands, and the machine's is its own, optional and not done
 			yield* page.expect(steps("The agent service is connected: done")).toExist()
 			yield* page.expect(steps("Run sessions on your computer (optional): to do")).toExist()
+			// the step carries the same link, drawn while the step is to do
+			yield* page
+				.expect(
+					Locator.inside(
+						steps("Run sessions on your computer (optional): to do"),
+						HtmlLocator.role("button", { name: "Connect a machine" }),
+					),
+				)
+				.toExist()
 			// Local is off, and the note beside it opens the panel here: nothing typed is lost
 			yield* page.type(HtmlLocator.role("textbox", { name: "Start a session" }), "Tidy up")
 			yield* page.click(startBoxConnect)

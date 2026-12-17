@@ -108,7 +108,7 @@ const after = (state: State, move: Move): string => {
  * - Paused, its calls are refused as paused: it keeps its sign-in. Its other choices (read-only,
  *   trusted) change without resuming it.
  * - Disconnected is for good for an app: its id is never signed in again. Only a bot that lives in
- *   Kira is given its access back, by its person (Board.ts, `restoreBot`). Its calls are refused as signed
+ *   kira is given its access back, by its person (Board.ts, `restoreBot`). Its calls are refused as signed
  *   out, and pausing or resuming it changes nothing a caller can see.
  * - Removing its person from the workspace disconnects it.
  */

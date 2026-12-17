@@ -275,7 +275,7 @@ const writeStep = (step: FormStep, next: string | null, asIs: boolean): Step | U
 			}
 			const command = (step.command ?? "").trim()
 			if (command === "" || actOf(command) === undefined) {
-				return { step: step.id, why: "Pick what it does in Kira." }
+				return { step: step.id, why: "Pick what it does in kira." }
 			}
 			const problem = asIs ? null : actProblem(command, read.value)
 			return problem === null

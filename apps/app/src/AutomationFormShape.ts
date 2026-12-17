@@ -61,7 +61,7 @@ export const KIND_WORDS = {
 	code: "Code",
 	wait: "Wait",
 	end: "End",
-	act: "Action in Kira",
+	act: "Action in kira",
 	if: "If",
 	decide: "Decide",
 	approve: "Approval",

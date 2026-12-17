@@ -9,7 +9,7 @@ import { makeCheckfu } from "../src/Checkfu.ts"
 import type { BotOnHost } from "../src/Checkfu.ts"
 
 // The stand-in agent service (tools/host-standin.ts) is for looking at pages on a dev stage, never deployed.
-// It is kept in step with Kira's own client and the service's contract here: Kira's client makes a bot on
+// It is kept in step with kira's own client and the service's contract here: kira's client makes a bot on
 // it, starts a chat, is held for a yes, answers it, and no reply the stand-in gave was one the contract of
 // `@checkfu/sdk` would not read (it says so in `drifted`).
 
@@ -74,7 +74,7 @@ describe("the stand-in agent service", () => {
 			server.close()
 		}
 		assert.deepStrictEqual(drifted, [])
-		// the routes Kira's client used were read against the contract
+		// the routes kira's client used were read against the contract
 		for (const route of ["POST /v1/agents", "POST /v1/sessions", "GET /v1/models"]) {
 			assert.isTrue(
 				[...matched].some((each) => each.startsWith(route.split(" ")[0] ?? "")),
@@ -308,7 +308,7 @@ describe("the stand-in agent service", () => {
 	})
 
 	it("makes ids a restart does not make again", () => {
-		// the same count under a new start is another id: Kira keeps them, and holds each only once
+		// the same count under a new start is another id: kira keeps them, and holds each only once
 		const before = idsOf("aaaaaaaa")
 		const after = idsOf("bbbbbbbb")
 		assert.notStrictEqual(before("sess"), after("sess"))

@@ -149,7 +149,7 @@ const answering = <R>(answer: Effect.Effect<HttpServerResponse.HttpServerRespons
 				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 			),
 		),
-		answeringFault("fonts: a read failed", "Kira couldn't read Google's fonts."),
+		answeringFault("fonts: a read failed", "kira couldn't read Google's fonts."),
 	)
 
 /** A name as an address has it: one written wrong is no font's. */

@@ -55,7 +55,7 @@ const go = (route: typeof AppRoute.Type) => Router.push(AppRoute, route).pipe(Co
 
 export const CodeSidebar = Html.component({
 	name: "CodeSidebar",
-	// the pieces' words: Kira's, from the shell
+	// the pieces' words: kira's, from the shell
 	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({
 		current: Schema.NullOr(Schema.String),

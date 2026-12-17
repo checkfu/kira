@@ -5,12 +5,12 @@ import { HttpClient, HttpClientResponse } from "effect/http"
 /** What a screen says where the door's address could not be read. */
 export const DOOR_UNREAD = "Couldn't read this workspace's address. Reload the page to try again."
 
-/** Where outside senders reach Kira: the door's address, and the address automations are sent email at. */
+/** Where outside senders reach kira: the door's address, and the address automations are sent email at. */
 const DoorTold = Schema.Struct({
 	url: Schema.NullOr(Schema.String),
 	/** absent when this workspace takes no email */
 	mail: Schema.optionalKey(Schema.String),
-	/** whether this Kira is a run on this machine (its worker is served from localhost): absent on an older worker */
+	/** whether this kira is a run on this machine (its worker is served from localhost): absent on an older worker */
 	local: Schema.optionalKey(Schema.Boolean),
 })
 

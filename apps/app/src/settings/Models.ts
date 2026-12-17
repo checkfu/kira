@@ -21,8 +21,8 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { header, part } from "./parts.ts"
 
-// The workspace's model keys, kept by the agent service (Checkfu) and never by Kira. A key is
-// typed here once, sent to Kira's server, which sends it to the service under the member's name,
+// The workspace's model keys, kept by the agent service (Checkfu) and never by kira. A key is
+// typed here once, sent to kira's server, which sends it to the service under the member's name,
 // and is let go of: what the page shows afterwards is what the service keeps of it — a provider,
 // how many models run on it, who set it and when. Each provider's row says how it stands, and a
 // sheet saves a key, replaces one, or describes a provider of the workspace's own.

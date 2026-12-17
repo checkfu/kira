@@ -15,7 +15,7 @@ const AppearanceMessage = UiSchema.TaggedEnum({
 	PickedScheme: { scheme: SchemeChoice },
 })
 
-/** How Kira looks on this device: the system's theme, light, or dark. */
+/** How kira looks on this device: the system's theme, light, or dark. */
 export const Appearance = Html.component({
 	name: "SettingsAppearance",
 	model: Schema.Struct({ scheme: SchemeChoice }),

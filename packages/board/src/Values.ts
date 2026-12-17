@@ -43,7 +43,7 @@ export const SYSTEM_NAMES = {
 	reviewer: "Reviewer",
 } as const satisfies Readonly<Record<string, string>>
 
-/** A system actor's name, or the word for one Kira does not know. */
+/** A system actor's name, or the word for one kira does not know. */
 export const systemName = (by: string): string =>
 	Object.entries(SYSTEM_NAMES).find(([id]) => id === by)?.[1] ?? "kira"
 export const Door = Schema.Literals(["screen", "mcp", "import", "system"])

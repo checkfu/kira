@@ -5,7 +5,7 @@
 //   bun run escaped --weeks 8            as many weeks as asked
 //   bun run escaped --errors groups.json counts the error groups that opened again too
 //
-// `groups.json` is a list of error groups as Kira lists them (each with `opened`: how many times it
+// `groups.json` is a list of error groups as kira lists them (each with `opened`: how many times it
 // opened). The report ends with the title of the issue to file for the class that escaped most,
 // named by the layer that should catch it: a type, a lint rule, a test, or a look in a browser.
 
@@ -169,7 +169,7 @@ export const report = (
 	].join("\n")
 }
 
-/** A list of error groups, as Kira's answer holds them. */
+/** A list of error groups, as kira's answer holds them. */
 const readGroups = Schema.decodeSync(
 	Schema.fromJsonString(Schema.Array(Schema.Struct({ opened: Schema.Finite }))),
 )

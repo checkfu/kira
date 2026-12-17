@@ -10,10 +10,10 @@ const { dirname, join } = paths
 /**
  * The folders this machine keeps for projects: a project's sessions start
  * in its folder, and every other session in the folder the connector was
- * started with. Kept here, beside the sign-in, and nowhere in Kira: Kira
+ * started with. Kept here, beside the sign-in, and nowhere in kira: kira
  * knows nothing of this machine's disk.
  *
- * A folder is kept under the project's id, so renaming a project in Kira
+ * A folder is kept under the project's id, so renaming a project in kira
  * never sends a session into another project's folder. The title is a label
  * for the person reading the file.
  */

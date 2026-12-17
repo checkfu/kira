@@ -10,9 +10,9 @@ import { person } from "../src/Values.ts"
 import { channelType } from "../src/Channels.ts"
 import { memory } from "./sqlite.ts"
 
-// What keeps Kira's parts apart, checked over the whole repo on every run. The board is the core;
+// What keeps kira's parts apart, checked over the whole repo on every run. The board is the core;
 // `wire` is the one contract the apps share. An app imports the core and the contract and never
-// another app, by name or by path; the board imports nothing of Kira's. Each rule is shown to
+// another app, by name or by path; the board imports nothing of kira's. Each rule is shown to
 // catch a planted violation, so a checker that quietly passes everything fails here. Only what
 // ships is held to it: a test may drive two parts together, as the connector's drives the server.
 
@@ -22,7 +22,7 @@ const APPS = ["app", "server", "door", "connector"] as const
 /** Where a source file lives: an app by name, or a package. */
 type Home = { readonly kind: "app" | "package"; readonly name: string }
 
-/** What each part may import of Kira's, besides its own files. */
+/** What each part may import of kira's, besides its own files. */
 const MAY_IMPORT = new Map<string, ReadonlyArray<string>>([
 	["package:board", []],
 	["package:wire", ["board"]],
@@ -32,7 +32,7 @@ const MAY_IMPORT = new Map<string, ReadonlyArray<string>>([
 	["app:connector", ["wire"]],
 ])
 
-/** The Kira parts a file's imports reach, by package name or by a path that leaves its home. */
+/** The kira parts a file's imports reach, by package name or by a path that leaves its home. */
 export const reachedBy = (source: string, file: string, home: Home): ReadonlyArray<string> => {
 	const reached: Array<string> = []
 	for (const [, spec] of source.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/gu)) {
@@ -89,8 +89,8 @@ const homes: ReadonlyArray<Home & { readonly dir: string }> = [
 	...APPS.map((name) => ({ kind: "app" as const, name, dir: join(ROOT, "apps", name) })),
 ]
 
-describe("what keeps Kira's parts apart", () => {
-	it("an app imports only the core and the shared contract, never another app; the board imports nothing of Kira's", () => {
+describe("what keeps kira's parts apart", () => {
+	it("an app imports only the core and the shared contract, never another app; the board imports nothing of kira's", () => {
 		const found = homes.flatMap((home) =>
 			sourcesUnder(join(home.dir, "src")).flatMap((file) =>
 				breaches(readFileSync(file, "utf8"), file, home).map(

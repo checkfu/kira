@@ -2,9 +2,9 @@ import cloudflare from "@cloudflare/oxlint-config"
 import { strict as effectStrict } from "@effect/tsgo/oxlint-presets"
 import { defineConfig } from "oxlint"
 
-// The board is the bottom of the repo: it imports no other Kira package, by name or by path.
+// The board is the bottom of the repo: it imports no other kira package, by name or by path.
 const boardStandsAlone = [
-	{ group: ["@kira/**"], message: "The board imports no other Kira package." },
+	{ group: ["@kira/**"], message: "The board imports no other kira package." },
 	{ group: ["**/apps/**"], message: "The board imports nothing from an app." },
 ]
 

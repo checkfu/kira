@@ -161,7 +161,7 @@ export const SecretAskCards = Html.component({
 						h.p.attrs(sx(styles.title)).children(`${h.props.name} asks for ${ask.name}`),
 						h.p.attrs(sx(styles.note)).children(`${h.props.name} says: ${ask.why}`),
 						h.p.attrs(sx(styles.note)).children(wherewords(ask)),
-						// Kira's own words, from the connection it holds: not the bot's
+						// kira's own words, from the connection it holds: not the bot's
 						ask.connection !== null &&
 							h.p
 								.attrs(sx(styles.note))

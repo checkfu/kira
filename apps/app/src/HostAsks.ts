@@ -30,7 +30,7 @@ import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 // yes it is. The same card a bot's held change is answered with.
 
 const styles = stylex.create({
-	// the agent's question: its words in a quote, so they are not read as Kira's
+	// the agent's question: its words in a quote, so they are not read as kira's
 	quote: {
 		margin: 0,
 		paddingInline: 12,

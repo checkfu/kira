@@ -6,7 +6,7 @@ import type { Sql } from "./Sql.ts"
 
 // A member's private conversation in their team's chat app, linked to a project: one channel on the agent
 // service for each linked member, bound to the project's code agent with that member's own vault. A session
-// the channel starts is that member's, and Kira takes it up because the channel is in this table, live. A
+// the channel starts is that member's, and kira takes it up because the channel is in this table, live. A
 // session by a channel not here, or one taken away, is ended and taken up by nobody. Nothing secret is kept:
 // the app's token is in the member's own vault, and its signing secret went to the service.
 

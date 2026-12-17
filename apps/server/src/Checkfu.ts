@@ -113,7 +113,7 @@ export type { BotOnHost, SkillKept, AppTools } from "./CheckfuTools.ts"
 /**
  * The few calls Code makes to Checkfu, the host that runs its agents: find or make an agent and an
  * environment, start a session, send it events, and follow its events. Responses are decoded here,
- * and a session's events leave here in Kira's own shape (`CodeFeedItem`), so nothing past this file
+ * and a session's events leave here in kira's own shape (`CodeFeedItem`), so nothing past this file
  * reads Checkfu's.
  */
 
@@ -142,7 +142,7 @@ export class MachinesUnread extends Data.TaggedError("MachinesUnread") {}
 
 /**
  * The host's own words for a failure, as it sends every one: `{type: "error", error: {type,
- * message, code?}, request_id}`. Everything Kira decides from a failed answer is read from this,
+ * message, code?}, request_id}`. Everything kira decides from a failed answer is read from this,
  * once and whole, here.
  */
 const HostFailure = Schema.fromJsonString(
@@ -176,7 +176,7 @@ export const failureOf = (status: number, text: string): CheckfuError =>
 			}),
 	})
 
-/** What a failed answer was, as far as Kira acts on it. */
+/** What a failed answer was, as far as kira acts on it. */
 type HostSaid =
 	/**
 	 * it knows no agent, vault or automation of this id: "Agent agent_… not found." An automation
@@ -206,7 +206,7 @@ const NO_ROUTE = /^Route [A-Z]+ \S+ not found\.$/u
 
 /**
  * Reads a failed answer once. A 404 without the host's own words (a wrong address, a proxy, a host
- * mid-deploy) is Other: it says nothing of what Kira made. Nor does a call the host's release does
+ * mid-deploy) is Other: it says nothing of what kira made. Nor does a call the host's release does
  * not have, or a path it has not saved: each is its own, so neither reads as the other.
  */
 export const hostSaid = (error: {
@@ -279,7 +279,7 @@ export const forgets = (
 }
 
 /**
- * A failed answer of the host's as Kira's server passes it on. A call the host's release does not
+ * A failed answer of the host's as kira's server passes it on. A call the host's release does not
  * have is said as that, in one sentence (`OLDER_HOST`); any other failure, a true "not found" too,
  * is in the host's own words.
  */
@@ -367,7 +367,7 @@ const Environment = Schema.Struct({
 const LiveView = Schema.Struct({ url: Schema.String, expires_at: Schema.String })
 
 /**
- * A model provider's key as the host lists one: where it applies, and what Kira said of the ones
+ * A model provider's key as the host lists one: where it applies, and what kira said of the ones
  * it saved, never a secret. A release names none of what it may not say, so every field but the
  * id and the provider's is read as it comes.
  */
@@ -383,17 +383,17 @@ const Credential = Schema.Struct({
 	format: Schema.optional(Schema.NullOr(Schema.String)),
 	created_at: Schema.optional(Schema.NullOr(Schema.String)),
 	updated_at: Schema.optional(Schema.NullOr(Schema.String)),
-	/** what Kira said of a key it saved: its kind, and by whom (a name, never an address) */
+	/** what kira said of a key it saved: its kind, and by whom (a name, never an address) */
 	metadata: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
 })
-/** A key Kira saved for a model provider, as `metadata` says of the ones it keeps. */
+/** A key kira saved for a model provider, as `metadata` says of the ones it keeps. */
 const isKiraModelKey = (each: typeof Credential.Type) => each.metadata?.["kira"] === "model_key"
 
 const Vault = Schema.Struct({
 	id: Schema.String,
 	display_name: Schema.optional(Schema.String),
 	archived_at: Schema.optional(Schema.NullOr(Schema.String)),
-	/** what Kira said of a vault it made: whose it is */
+	/** what kira said of a vault it made: whose it is */
 	metadata: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
 })
 
@@ -414,7 +414,7 @@ const VaultCredential = Schema.Struct({
 	}),
 	archived_at: Schema.optional(Schema.NullOr(Schema.String)),
 	created_at: Schema.optional(Schema.String),
-	/** what Kira said of a key it put there: its kind, and by whom (a name, never an address) */
+	/** what kira said of a key it put there: its kind, and by whom (a name, never an address) */
 	metadata: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
 })
 
@@ -446,7 +446,7 @@ const CatalogSettingRead = Schema.Struct({
 		Schema.Array(Schema.Struct({ value: Schema.String, label: Schema.String })),
 	),
 })
-/** One entry as the service gives it whole: only what a connection of Kira's uses of it. */
+/** One entry as the service gives it whole: only what a connection of kira's uses of it. */
 const CatalogEntryRead = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
@@ -698,7 +698,7 @@ const ChannelConversations = Schema.Struct({
 		}),
 	),
 })
-/** A session as the service says who made it: its agent, and what Kira said of it when it made it. */
+/** A session as the service says who made it: its agent, and what kira said of it when it made it. */
 const SessionOwner = Schema.Struct({
 	id: Schema.String,
 	agent: Schema.Struct({ id: Schema.String }),
@@ -748,7 +748,7 @@ const RunStep = Schema.Struct({
 	branch_runs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 })
 
-/** What a run waits at: a time, a yes, or Kira's own word that another automation is done. */
+/** What a run waits at: a time, a yes, or kira's own word that another automation is done. */
 const RunWait = Schema.Struct({
 	node: Schema.String,
 	kind: Schema.String,
@@ -756,7 +756,7 @@ const RunWait = Schema.Struct({
 	message: Schema.optional(Schema.NullOr(Schema.String)),
 })
 
-/** A run on Checkfu, with the fields Kira mirrors; the rest are ignored. */
+/** A run on Checkfu, with the fields kira mirrors; the rest are ignored. */
 export const CheckfuRun = Schema.Struct({
 	id: Schema.String,
 	status: Schema.String,
@@ -950,9 +950,9 @@ const RequestSpent = Schema.Struct({
 	cost: Schema.Struct({ micro_usd: Schema.NullOr(Schema.Finite) }),
 })
 
-/** What Kira's budgets count: every dollar a request is billed for, in millionths. */
+/** What kira's budgets count: every dollar a request is billed for, in millionths. */
 const SPEND_METRIC = "total_spend_micro_usd"
-/** A budget on the host, as much of it as Kira reads. */
+/** A budget on the host, as much of it as kira reads. */
 const Budget = Schema.Struct({
 	id: Schema.String,
 	scope_kind: Schema.String,
@@ -964,7 +964,7 @@ const Budget = Schema.Struct({
 	spent_units: Schema.Int,
 })
 
-/** An agent's monthly budget as Kira asks for it, in millionths of a dollar; `budget` is its name on the host once made. */
+/** An agent's monthly budget as kira asks for it, in millionths of a dollar; `budget` is its name on the host once made. */
 export interface AgentBudget {
 	readonly agent: string
 	readonly name: string
@@ -1021,7 +1021,7 @@ export interface HostTurn {
 interface CapRead {
 	/** the turn ended by the host's own limit of tool calls or time, which a person need not see */
 	readonly capped: boolean
-	/** how many turns in a row, newest first, Kira carried on without a person's message */
+	/** how many turns in a row, newest first, kira carried on without a person's message */
 	readonly carried: number
 }
 
@@ -1125,7 +1125,7 @@ const userMessage = (
 	account: string | null = null,
 	/** what is sent with it when it is not only a person's words: first, where `saidIn` looks */
 	sent: SentWith | null = null,
-	/** what Kira tells the agent beside the words (ToldWith.ts) */
+	/** what kira tells the agent beside the words (ToldWith.ts) */
 	told: string | null = null,
 ) => ({
 	type: "user.message",
@@ -1144,7 +1144,7 @@ const userMessage = (
 
 /**
  * Where the host is and the key to it, when this workspace was given both. Without them Code's
- * hosted sessions are refused in words and the rest of Kira runs as it does.
+ * hosted sessions are refused in words and the rest of kira runs as it does.
  */
 export const hostSettings = Effect.gen(function* () {
 	const url = yield* Config.option(Config.String("CHECKFU_URL"))
@@ -1401,7 +1401,7 @@ export const makeCheckfu = (
 			{ readonly turn: Semaphore.Semaphore; id?: string | undefined; at?: number | undefined }
 		>()
 		/**
-		 * A thing of Kira's on the host by name: found or made once, however many ask at one time.
+		 * A thing of kira's on the host by name: found or made once, however many ask at one time.
 		 * With `lasts`, in ms, it is looked for again after that long.
 		 */
 		const keptAs = <E>(name: string, find: Effect.Effect<string, E>, lasts = Infinity) =>
@@ -1469,7 +1469,7 @@ export const makeCheckfu = (
 				return release.known
 			}),
 		)
-		/** What this host can do, which how Kira asks it is chosen from. */
+		/** What this host can do, which how kira asks it is chosen from. */
 		const hostCan = Effect.map(releaseOfHost, (known) => known?.can ?? CURRENT_HOST)
 		const setsMachines = Effect.map(releaseOfHost, (known) => known?.can.machines ?? null)
 		const setsBudgets = Effect.map(releaseOfHost, (known) => known && takesBudgets(known))
@@ -1486,7 +1486,7 @@ export const makeCheckfu = (
 				),
 			)
 		/**
-		 * The key an agent of Kira's own was made with may be gone since, or one saved: it pays with the
+		 * The key an agent of kira's own was made with may be gone since, or one saved: it pays with the
 		 * one there is now. A host that will not say or take it is no reason for a session not to begin:
 		 * it is used as it is.
 		 */
@@ -1574,7 +1574,7 @@ export const makeCheckfu = (
 			if (asks === "commands_and_files" && !can.asks) {
 				return yield* new CantAsk({})
 			}
-			// a release without tools of Kira's own makes it with its defaults; any other refusal is the
+			// a release without tools of kira's own makes it with its defaults; any other refusal is the
 			// host's own, and makes nothing
 			const tools = asks === "never" ? codeTools : askingCodeTools
 			const created = yield* make(
@@ -1599,7 +1599,7 @@ export const makeCheckfu = (
 			found.map((vault) => ({ id: vault.id, name: vault.display_name ?? vault.id })),
 		)
 		/**
-		 * The vaults a person may pick for a project: not the ones Kira made and keeps for its own
+		 * The vaults a person may pick for a project: not the ones kira made and keeps for its own
 		 * (a project's secrets, a chat app's token), which are named after an internal id and are
 		 * given to a session by the project's settings, never by a pick.
 		 */
@@ -1638,10 +1638,10 @@ export const makeCheckfu = (
 			})
 		/**
 		 * The saved key an agent's model is paid with, by its name on the host; null for the host's
-		 * own. One Kira saved wins over whatever the agent was pinned to before — a key added in
+		 * own. One kira saved wins over whatever the agent was pinned to before — a key added in
 		 * Settings takes over from a dashboard key the moment it stands — and among a provider's
-		 * keys one Kira saved wins over one saved elsewhere. The pinned one is honored only while
-		 * nothing of Kira's speaks for the provider.
+		 * keys one kira saved wins over one saved elsewhere. The pinned one is honored only while
+		 * nothing of kira's speaks for the provider.
 		 */
 		const keyFor = (provider: string, pinned: string | null = null) =>
 			Effect.map(all("/v1/provider_credentials", Credential), (credentials) => {
@@ -1677,7 +1677,7 @@ export const makeCheckfu = (
 				})),
 		)
 		/**
-		 * Saves a model key for a provider, as one of Kira's own. The value passes through here
+		 * Saves a model key for a provider, as one of kira's own. The value passes through here
 		 * once, on to the host, and is let go of: what answers is its id, nothing of what was sent.
 		 * Under a key of this one saving's, a send whose answer was lost and the send after it make
 		 * one key, not two — and one workspace's saving can never answer for another's, though they
@@ -1854,7 +1854,7 @@ export const makeCheckfu = (
 
 		/**
 		 * A project's own vault, where its repository's access and its secrets are kept: found by what
-		 * Kira said of it when it was made, or made now. No other project's session is given it.
+		 * kira said of it when it was made, or made now. No other project's session is given it.
 		 */
 		const findProjectVault = (project: string) =>
 			Effect.map(
@@ -1889,7 +1889,7 @@ export const makeCheckfu = (
 
 		/**
 		 * Puts the token for a project's repository in its vault, scoped to that repository's address
-		 * (the shape `accessTo` finds), with what Kira says of it: whose project, which repository, who
+		 * (the shape `accessTo` finds), with what kira says of it: whose project, which repository, who
 		 * set it (a name, never an address). The value is in this one request and nowhere else.
 		 */
 		const addRepoAccess = (
@@ -1971,7 +1971,7 @@ export const makeCheckfu = (
 			readonly text: string
 			/** what goes with `text` when it is not only a person's words (SentWith.ts) */
 			readonly sent?: SentWith | undefined
-			/** what Kira tells its agent before that: its project, its issue, how it is to work */
+			/** what kira tells its agent before that: its project, its issue, how it is to work */
 			readonly about?: string | undefined
 			/** The repository it works on, cloned into its workspace; none for an empty one. */
 			readonly repo?: string | undefined
@@ -1981,7 +1981,7 @@ export const makeCheckfu = (
 			readonly branch?: string | undefined
 			/** Someone else's code (a fork's): none of its repository's access is given, whoever saved it. */
 			readonly bare?: true | undefined
-			/** The host's environment it runs in; none for Kira's own. */
+			/** The host's environment it runs in; none for kira's own. */
 			readonly environment?: string | undefined
 			/** The host's vaults whose secrets it gets. */
 			readonly vaults?: ReadonlyArray<string> | undefined
@@ -2165,7 +2165,7 @@ export const makeCheckfu = (
 
 		/**
 		 * Whether the turn that just ended did so at the host's cap (its error before the idle says a
-		 * limit of tool calls or time), and how many turns in a row Kira has carried on since a person
+		 * limit of tool calls or time), and how many turns in a row kira has carried on since a person
 		 * last spoke. Asked only of a turn that ended `retries_exhausted`.
 		 */
 		const capRead = (session: string): Effect.Effect<CapRead, CheckfuError> =>
@@ -2222,7 +2222,7 @@ export const makeCheckfu = (
 			)
 
 		/**
-		 * The newest words said in a session, oldest first: its person's, its bot's, and those Kira wrote.
+		 * The newest words said in a session, oldest first: its person's, its bot's, and those kira wrote.
 		 * `lost` on a person's that the bot remembers nothing of, since its turn was dropped.
 		 */
 		const words = (session: string): Effect.Effect<ReadonlyArray<SessionWords>, CheckfuError> =>
@@ -2314,7 +2314,7 @@ export const makeCheckfu = (
 		/**
 		 * That a session's person put its files back since they last wrote to it, as a note for the
 		 * message that follows: the note the host keeps of it (CodeRoutes) is context a model can pass
-		 * over. Read from what the host keeps, so any Kira that sends the message says it, once: their
+		 * over. Read from what the host keeps, so any kira that sends the message says it, once: their
 		 * own message ends it. Nothing when it can't be read: a person's words are never held up for it.
 		 */
 		const putBackSince = (session: string): Effect.Effect<ReadonlyArray<Told>> =>
@@ -2378,7 +2378,7 @@ export const makeCheckfu = (
 			)
 
 		/**
-		 * What Kira's door answered each act of a session, in its own words: what the session
+		 * What kira's door answered each act of a session, in its own words: what the session
 		 * changed is read from them (RunReceipts.ts). A session it no longer has says nothing.
 		 */
 		const actAnswers = (session: string): Effect.Effect<ReadonlyArray<string>, CheckfuError> =>
@@ -2527,7 +2527,7 @@ export const makeCheckfu = (
 					)
 					return (status.stop_reason.event_ids ?? []).flatMap((id) => {
 						const call = data.find((event) => event.id === id)
-						// a custom tool of Kira's own that is not a question (the plan) is answered at once, not asked
+						// a custom tool of kira's own that is not a question (the plan) is answered at once, not asked
 						return call === undefined ||
 							answered.has(id) ||
 							(call.type === "agent.custom_tool_use" &&
@@ -2567,7 +2567,7 @@ export const makeCheckfu = (
 			)
 
 		/**
-		 * A session's tool calls and their results, oldest first, as Kira's feed
+		 * A session's tool calls and their results, oldest first, as kira's feed
 		 * events: what its changes are read from. At most CHANGE_EVENTS_READ, a
 		 * page of 100 at a time; `more` says the session had others after them.
 		 */
@@ -2664,7 +2664,7 @@ export const makeCheckfu = (
 			)
 		}
 
-		/** The calls of one of Kira's own tools a session's agent made that nothing has answered, the newest first. */
+		/** The calls of one of kira's own tools a session's agent made that nothing has answered, the newest first. */
 		const unanswered = (session: string, tool: string) =>
 			Effect.gen(function* () {
 				const recent = yield* json(
@@ -2715,7 +2715,7 @@ export const makeCheckfu = (
 			})
 
 		/**
-		 * A session's events after `after`, as Kira's feed: stored events, then live ones with the reply
+		 * A session's events after `after`, as kira's feed: stored events, then live ones with the reply
 		 * previewed as it's written. Checkfu ends each stream after a few minutes; the screen reconnects.
 		 */
 		const follow = (session: string, after: number) =>
@@ -2734,7 +2734,7 @@ export const makeCheckfu = (
 							: response.stream.pipe(
 									Stream.decodeText,
 									Stream.pipeThroughChannel(Sse.decode()),
-									// One event Kira cannot read is left out, and said: failing the whole
+									// One event kira cannot read is left out, and said: failing the whole
 									// stream on it would end the feed there, and the screen, asking again
 									// from the event before it, would meet it again for ever.
 									Stream.filterMapEffect((event) =>
@@ -2832,9 +2832,9 @@ export const makeCheckfu = (
 			})
 
 		/**
-		 * Makes a bot that lives in Kira on the host: a vault that keeps the key it opens the door with,
+		 * Makes a bot that lives in kira on the host: a vault that keeps the key it opens the door with,
 		 * sent only to the door's address, and an agent with its instructions whose tools are the
-		 * door's. Kira asks before each change the bot makes, so the host lets every call through.
+		 * door's. kira asks before each change the bot makes, so the host lets every call through.
 		 * Made again with the same bot, the host answers with the same vault and agent.
 		 */
 		/**
@@ -2963,7 +2963,7 @@ export const makeCheckfu = (
 		const workspaceVault = (door: string, key: string) =>
 			doorVault({
 				idempotency: "kira-workspace-vault",
-				name: "Kira workspace vault",
+				name: "kira workspace vault",
 				metadata: { kira_workspace: "workspace" },
 				url: door,
 				key,
@@ -3004,7 +3004,7 @@ export const makeCheckfu = (
 					Created,
 					HttpClientRequest.post("/v1/vaults").pipe(
 						HttpClientRequest.bodyJsonUnsafe({
-							display_name: `Kira automation secret: ${secret.name}`,
+							display_name: `kira automation secret: ${secret.name}`,
 							metadata: { kira: "automation_secret" },
 						}),
 					),
@@ -3191,7 +3191,7 @@ export const makeCheckfu = (
 				),
 			).pipe(Effect.map(({ id }) => id))
 
-		/** What the service says of a session: its agent, and whether Kira made it. */
+		/** What the service says of a session: its agent, and whether kira made it. */
 		const sessionOwner = (session: string) =>
 			json(SessionOwner, HttpClientRequest.get(`/v1/sessions/${encodeURIComponent(session)}`))
 
@@ -3439,7 +3439,7 @@ export const makeCheckfu = (
 			readonly vault: string
 			readonly title: string
 			readonly text: string
-			/** what Kira tells the bot before it, in a message of its own */
+			/** what kira tells the bot before it, in a message of its own */
 			readonly about?: string | undefined
 			/** what goes with `text` when it is not only a person's words (SentWith.ts) */
 			readonly sent?: SentWith | undefined
@@ -3502,8 +3502,8 @@ export const makeCheckfu = (
 		/**
 		 * An automation's copy on Checkfu: made the first time with this digest as its idempotency key,
 		 * so a lost answer never leaves two; after that its workflow is replaced. Agent steps run in
-		 * Kira's environment as its bot's own agent, with the vault its door key is in, when its bot
-		 * lives in Kira: so they can work in Kira. Else as the agent of the first model the host lists.
+		 * kira's environment as its bot's own agent, with the vault its door key is in, when its bot
+		 * lives in kira: so they can work in kira. Else as the agent of the first model the host lists.
 		 */
 		const twin = (options: {
 			readonly kiraId: string
@@ -3513,7 +3513,7 @@ export const makeCheckfu = (
 			/** how many copies of it were let go before this one */
 			readonly copiesGone: number
 			readonly graph: Graph
-			/** the bot's own agent and vault on the host, when it lives in Kira */
+			/** the bot's own agent and vault on the host, when it lives in kira */
 			readonly as: { readonly agent: string; readonly vault: string } | null
 		}) =>
 			Effect.gen(function* () {
@@ -3601,7 +3601,7 @@ export const makeCheckfu = (
 				),
 			)
 
-		/** Queues a run with this input; the Kira run's id is the idempotency key, so a retry is one run. */
+		/** Queues a run with this input; the kira run's id is the idempotency key, so a retry is one run. */
 		const runAutomation = (checkfuId: string, run: string, input: unknown) =>
 			Effect.map(
 				json(
@@ -3683,7 +3683,7 @@ export const makeCheckfu = (
 							Created,
 							HttpClientRequest.post("/v1/agents").pipe(
 								HttpClientRequest.bodyJsonUnsafe({
-									name: `Kira decisions (${model.id})`.slice(0, 200),
+									name: `kira decisions (${model.id})`.slice(0, 200),
 									harness: HOSTED_HARNESS,
 									model:
 										key === null ? { id: model.id } : { id: model.id, provider_credential_id: key },
@@ -3871,7 +3871,7 @@ export const makeCheckfu = (
 				whileRunning?: WhileRunning,
 				/** what is sent with the words when they are not only a person's (SentWith.ts) */
 				sent?: SentWith,
-				/** what Kira tells the agent beside them (ToldWith.ts) */
+				/** what kira tells the agent beside them (ToldWith.ts) */
 				notes?: ReadonlyArray<Told>,
 			): Effect.Effect<"asked" | "without", CheckfuError> =>
 				say(session, text, { pictures, once, whileRunning, sent, notes }).pipe(
@@ -3970,7 +3970,7 @@ export const makeCheckfu = (
 				).pipe(Effect.asVoid),
 			/**
 			 * Holds an agent to the most it may spend in a calendar month, over all its sessions: the host
-			 * refuses its next request once it has. `budget` is the one it has, if Kira knows of one. Else
+			 * refuses its next request once it has. `budget` is the one it has, if kira knows of one. Else
 			 * one the host lists for it is taken up, for a make whose answer was lost. Answers how it stands.
 			 */
 			setBudget: ({
@@ -3999,7 +3999,7 @@ export const makeCheckfu = (
 								HttpClientRequest.bodyJsonUnsafe(
 									known === undefined
 										? {
-												name: `${name} in Kira`,
+												name: `${name} in kira`,
 												scope_kind: "agent",
 												scope_resource_id: agent,
 												metric: SPEND_METRIC,
@@ -4202,7 +4202,7 @@ export const makeCheckfu = (
 			/**
 			 * Whether this host's release has a route, by the method and the path as its OpenAPI
 			 * document writes it ("POST", "/v1/sessions/{session_id}/workspace/restore"): the one place
-			 * Kira asks what a host can do, so a screen offers only what it will answer. A document that
+			 * kira asks what a host can do, so a screen offers only what it will answer. A document that
 			 * could not be read says no, and is read again soon.
 			 */
 			hasRoute: (method: string, path: string) =>
@@ -4236,7 +4236,7 @@ export const makeCheckfu = (
 						HttpClientRequest.bodyJsonUnsafe({
 							url,
 							event_types: events,
-							description: "Kira: hear of a session as it moves",
+							description: "kira: hear of a session as it moves",
 						}),
 					),
 				),

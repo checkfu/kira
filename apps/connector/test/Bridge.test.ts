@@ -47,7 +47,7 @@ const text = new TextDecoder()
 let made = 0
 const fresh = () => `code_test_${process.pid}_${++made}`
 
-/** How often a place was said, and the status Kira refuses one with, if it does. */
+/** How often a place was said, and the status kira refuses one with, if it does. */
 interface Asked {
 	housed: number
 	worked: number
@@ -146,7 +146,7 @@ const setUp = (
 						if (asked.refuses !== null) {
 							return Effect.fail({
 								_tag: "KiraError" as const,
-								message: `Kira answered ${asked.refuses}`,
+								message: `kira answered ${asked.refuses}`,
 								status: asked.refuses,
 							})
 						}
@@ -159,7 +159,7 @@ const setUp = (
 						if (asked.refuses !== null) {
 							return Effect.fail({
 								_tag: "KiraError" as const,
-								message: `Kira answered ${asked.refuses}`,
+								message: `kira answered ${asked.refuses}`,
 								status: asked.refuses,
 							})
 						}
@@ -172,7 +172,7 @@ const setUp = (
 						if (asked.refuses !== null) {
 							return Effect.fail({
 								_tag: "KiraError" as const,
-								message: `Kira answered ${asked.refuses}`,
+								message: `kira answered ${asked.refuses}`,
 								status: asked.refuses,
 							})
 						}
@@ -593,7 +593,7 @@ describe.skipIf(!installed)("the bridge", () => {
 	)
 
 	it.live(
-		"answers Kira's question for one changed file under the number it was asked, and in words where it cannot",
+		"answers kira's question for one changed file under the number it was asked, and in words where it cannot",
 		() =>
 			Effect.gen(function* () {
 				const { repo, places } = repository()
@@ -751,7 +751,7 @@ describe.skipIf(!installed)("the bridge", () => {
 	)
 
 	it.live(
-		"says a session's work again to a Kira it could not reach, and never again to one built before it",
+		"says a session's work again to a kira it could not reach, and never again to one built before it",
 		() =>
 			Effect.gen(function* () {
 				const { repo, places } = repository()
@@ -767,7 +767,7 @@ describe.skipIf(!installed)("the bridge", () => {
 				yield* bridge.reconcile
 				const unreached = asked.worked
 				expect(unreached).toBe(1)
-				// ended, so it is due at every reading: said again while Kira cannot be reached
+				// ended, so it is due at every reading: said again while kira cannot be reached
 				yield* core.kill(sessions[0]?.terminal ?? "")
 				yield* bridge.reconcile.pipe(
 					Effect.repeat({
@@ -788,7 +788,7 @@ describe.skipIf(!installed)("the bridge", () => {
 	)
 
 	it.live(
-		"says a place again to a Kira it could not reach, and not to one built before places",
+		"says a place again to a kira it could not reach, and not to one built before places",
 		() =>
 			Effect.gen(function* () {
 				const { repo, places } = repository()
@@ -861,7 +861,7 @@ describe.skipIf(!installed)("the bridge", () => {
 	)
 
 	it.live(
-		"sends what a terminal showed again to a Kira it could not reach, and never again to one built before it",
+		"sends what a terminal showed again to a kira it could not reach, and never again to one built before it",
 		() =>
 			Effect.gen(function* () {
 				const id = fresh()
@@ -1084,7 +1084,7 @@ describe.skipIf(!installed)("the bridge", () => {
 				rows: 24,
 			})
 			const refused = yield* until(7, (state) => state.closed !== null)
-			expect(refused.closed).toBe("That terminal is not a Kira session's.")
+			expect(refused.closed).toBe("That terminal is not a kira session's.")
 			expect(refused.shown).toBe("")
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)

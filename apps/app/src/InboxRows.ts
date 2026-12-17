@@ -61,7 +61,7 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 		run_waiting_long: "One of its runs still waits for your yes",
 		run_done: "One of its runs is done",
 		bot_said: `${who} answered on its own`,
-		// a session says what happened in Kira's own words, not a person's: a browser notice may too
+		// a session says what happened in kira's own words, not a person's: a browser notice may too
 		session: notice.excerpt ?? "It changed how it stands",
 		lead: `${who}${via} finished the last open issue`,
 		update: `${who}${via} posted an update`,

@@ -266,7 +266,7 @@ export const ToolCallGroup = /* @__PURE__ */ Html.component(ToolCallGroupLogic).
 		const current =
 			props.calls.find((c) => c.status === "running") ?? props.calls.find((c) => live(c.status))
 		// nothing runs, and the session waits on its ask: the header says what it wants, with no spinner.
-		// A call Kira held for approval is said in the summary ("1 waits for approval"), never as
+		// A call kira held for approval is said in the summary ("1 waits for approval"), never as
 		// failed. SEEN: a bot's held command read "· 1 failed" in red
 		const waiting =
 			current === undefined ? props.calls.find((c) => c.status === "waiting") : undefined

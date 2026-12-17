@@ -733,7 +733,7 @@ describe("a bot its host forgot", () => {
 		board.hosted.edit(MAX, { shared: true }, person(ADA, 5))
 		board.hosted.hostLost(MAX, "host-agent", 6)
 		board.hosted.made(MAX, { agent: "host-agent-2", vault: "host-vault-2", keyDigest: "d2" }, 7)
-		const said = Locator.text("Kira set it up again")
+		const said = Locator.text("kira set it up again")
 		// its person is told; a teammate isn't
 		for (const [viewer, told] of [
 			[ADA, true],

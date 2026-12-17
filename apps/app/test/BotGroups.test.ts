@@ -60,7 +60,7 @@ const PageStage = staged("GroupPageStage", (h) =>
 	BotGroupPage(h, { key: "group", props: { id: GROUP } }),
 )
 
-/** Bea's two bots that live in Kira, ready to answer. */
+/** Bea's two bots that live in kira, ready to answer. */
 const twoBots = (board: Board, names: readonly [string, string] = ["Max", "Sam"]) => {
 	for (const [id, name, emoji] of [
 		[MAX, names[0], "hexagon-teal"],
@@ -204,7 +204,7 @@ const box = HtmlLocator.role("combobox", { name: "Write to the conversation" })
 const bubble = (name: RegExp) => HtmlLocator.role("article", { name })
 
 describe("a group's page", () => {
-	it("is one conversation: each message with its bot's name and its answer under it, and none of Kira's own words", async () => {
+	it("is one conversation: each message with its bot's name and its answer under it, and none of kira's own words", async () => {
 		const feeds: Record<string, ReadonlyArray<CodeEvent>> = {}
 		const layer = serving(
 			(board) => {
@@ -242,7 +242,7 @@ describe("a group's page", () => {
 			yield* page
 				.expect(Locator.inside(bubble(/To Sam/u), Locator.text("Sam", { exact: true })))
 				.toExist()
-			yield* page.expect(Locator.text("Kira here", { exact: false })).toBeAbsent()
+			yield* page.expect(Locator.text("kira here", { exact: false })).toBeAbsent()
 			yield* page.expect(Locator.text("hexagon-teal", { exact: false })).toBeAbsent()
 			assert.strictEqual(page.root.head().title, "Planning")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

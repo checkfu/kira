@@ -209,6 +209,7 @@ const MERGED: ReadonlyArray<string> = [
 	"7c2f04935c2a5ec7",
 	"d3555491c4c58cde",
 	"784975aebd7e51e3",
+	"25311c2f0506a456",
 ]
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
@@ -244,10 +245,12 @@ describe("migrations", () => {
 		const samples = MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE webhook_samples"))
 		const moved = MIGRATIONS.findIndex((entry) => entry.includes("made_by_bot"))
 		assert.isAbove(samples, 0)
-		// the newest entry of all is the confirmed tools' schema column; the two before it are
-		// the samples' table and the moved tasks — all last, whatever else lands between
-		assert.strictEqual(moved, MIGRATIONS.length - 2)
-		assert.strictEqual(MIGRATIONS.length - 1, MIGRATIONS.findIndex((entry) => entry.includes("input_schema")))
+		// the newest entry of all is the workspace's prefix one main added; before it the
+		// confirmed tools' schema column, the moved tasks and the samples' table — this
+		// branch's entries all last but for what lands after them, and nothing before moved
+		assert.strictEqual(moved, MIGRATIONS.length - 3)
+		assert.strictEqual(MIGRATIONS.length - 2, MIGRATIONS.findIndex((entry) => entry.includes("input_schema")))
+		assert.strictEqual(MIGRATIONS.length - 1, MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE workspace")))
 		const sql = memory()
 		migrate(sql, MIGRATIONS.slice(0, samples))
 		migrate(sql, MIGRATIONS)

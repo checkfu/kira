@@ -29,6 +29,10 @@ export const numberOfKey = (key: string) => {
 	return digits === undefined ? undefined : Number(digits)
 }
 
+/** The letters a key starts with: "KIR" of "KIR-12"; none of "12". */
+export const prefixOfKey = (key: string) =>
+	/^([A-Za-z]+)-\d+$/u.exec(key.trim())?.[1]?.toUpperCase()
+
 /** Someone the workspace knows: a member, or someone invited or removed, named in history all the same. */
 export interface Person {
 	readonly email: string

@@ -168,7 +168,7 @@ const NOT_MOVES = {
 	copyArchived: "the host archived a copy with no run going on it",
 	remade: "its copy was made again on the host: its page says so",
 	remadeAt: "a read: when its copy was made again",
-	outputs: "what each step Kira ran itself gave back: where the run stands is not changed",
+	outputs: "what each step kira ran itself gave back: where the run stands is not changed",
 	spentMonth: "a read: what its runs have spent this month",
 	mailedTo: "a read: which automation an address is of",
 	nextWaiting: "a read: when an unanswered approval is next looked at",

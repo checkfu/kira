@@ -1,12 +1,12 @@
 import { Effect, Option, Schema } from "effect"
 import type { Sql } from "./Sql.ts"
 
-// What goes to an agent with a message's words and is not among them: that Kira wrote it, not the
+// What goes to an agent with a message's words and is not among them: that kira wrote it, not the
 // agent's person; and the files its person sent with it, by where the agent finds each. The agent service keeps a message's content and nothing else, so this is a text
 // block of its own, the first in the message. A person cannot write one: what they say is always one
 // block, so a message that begins like this and has no words after it is their own.
 
-/** A message Kira wrote by itself: what it is for, and the line a conversation shows in its place. */
+/** A message kira wrote by itself: what it is for, and the line a conversation shows in its place. */
 export const KiraNote = Schema.Struct({
 	/** one of KIRA_NOTES; any string, so a page from before a new one still reads the message */
 	kind: Schema.String,
@@ -15,7 +15,7 @@ export const KiraNote = Schema.Struct({
 export type KiraNote = typeof KiraNote.Type
 
 /**
- * Every kind of message Kira writes by itself: what it tells an agent of its session as it begins; a
+ * Every kind of message kira writes by itself: what it tells an agent of its session as it begins; a
  * turn carried on after the service's cap; what came of work a bot handed on, or of a coding session
  * it started; a task's run, a watch's and an automation chat step's; what was written on a pull
  * request; its owner's press on Merge; a turn taken in a group, on another bot's word; work another
@@ -75,7 +75,7 @@ export const SentFiles = Schema.Array(SentFile).check(Schema.isMaxLength(FILES_S
 
 /** What is sent with a message's words. */
 export const SentWith = Schema.Struct({
-	/** set when Kira wrote them */
+	/** set when kira wrote them */
 	kira: Schema.optionalKey(KnownNote),
 	files: Schema.optionalKey(SentFiles),
 })
@@ -84,7 +84,7 @@ export type SentWith = typeof SentWith.Type
 /** What is kept for a message that is yet to be sent: the first of a chat or a session. */
 export const KeptWith = Schema.Struct({
 	...SentWith.fields,
-	/** what Kira tells the agent before it, in a message of its own: the group it speaks in */
+	/** what kira tells the agent before it, in a message of its own: the group it speaks in */
 	about: Schema.optionalKey(Schema.String),
 })
 export type KeptWith = typeof KeptWith.Type
@@ -113,7 +113,7 @@ export const sentWithBlock = (sent: SentWith): string => `${MARK}${write(sent)}\
 
 /**
  * A message's text blocks as what was sent with it and the words: nothing was when the first block is
- * not Kira's, or when nothing follows it. One that is Kira's and cannot be read (a kind from a newer
+ * not kira's, or when nothing follows it. One that is kira's and cannot be read (a kind from a newer
  * release) leaves the words plain, and is still not among them.
  */
 export const readSentWith = (

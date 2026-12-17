@@ -1,7 +1,7 @@
 import { Effect, Queue, Stream } from "effect"
 
 // Dictation: what a person says, as words in the field they are writing in. The browser does the
-// hearing (its own speech recognition), so Kira keeps no sound and sends none anywhere itself; a
+// hearing (its own speech recognition), so kira keeps no sound and sends none anywhere itself; a
 // browser may send the sound to its maker to turn it into words, which the mic's hint says. Where a
 // browser has no speech recognition there is no mic.
 
@@ -61,9 +61,9 @@ const WHY: Readonly<Record<string, string | null>> = {
 	"no-speech": null,
 	aborted: null,
 	"not-allowed":
-		"The browser didn't let Kira use the microphone. Allow it for this page, then try again.",
+		"The browser didn't let kira use the microphone. Allow it for this page, then try again.",
 	"service-not-allowed":
-		"The browser didn't let Kira use the microphone. Allow it for this page, then try again.",
+		"The browser didn't let kira use the microphone. Allow it for this page, then try again.",
 	"audio-capture": "No microphone was found.",
 	network: "The browser couldn't reach its speech service. Check the connection, then try again.",
 	"language-not-supported": "The browser can't take dictation in this language.",

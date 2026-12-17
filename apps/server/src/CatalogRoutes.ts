@@ -21,7 +21,7 @@ import { memberCalling } from "./Callers.ts"
 /**
  * The apps a bot can be connected to: the agent service's own catalogue, read live when asked and
  * kept for an hour, so a person searching types without a call to the service for each letter. It
- * is the service's list and never copied into Kira. Each line says how the app signs in, read from
+ * is the service's list and never copied into kira. Each line says how the app signs in, read from
  * its entry (a page of the list reads its entries, a few at once).
  *
  *   GET /api/catalog?query=&page=   a page of the list, or that the service has no catalogue
@@ -98,7 +98,7 @@ const answering = (answer: Answer) =>
 				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 			),
 		),
-		answeringFault("catalog: reading the catalogue failed", "Kira couldn't read the catalogue."),
+		answeringFault("catalog: reading the catalogue failed", "kira couldn't read the catalogue."),
 	)
 
 export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) => {
@@ -112,7 +112,7 @@ export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 
 	const signedIn = Effect.flatMap(memberCalling(board), () => HttpServerRequest)
 
-	/** One entry, read once an hour; null when it is not a server Kira can connect or could not be read. */
+	/** One entry, read once an hour; null when it is not a server kira can connect or could not be read. */
 	const detail = (service: Checkfu, id: string) =>
 		Effect.gen(function* () {
 			const now = yield* Clock.currentTimeMillis

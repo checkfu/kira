@@ -189,7 +189,7 @@ export type GroupSend =
 			readonly chat: string
 			readonly bot: string
 			readonly text: string
-			/** set when the words are Kira's, for a suggestion its person took */
+			/** set when the words are kira's, for a suggestion its person took */
 			readonly note: KnownNote | null
 	  }
 
@@ -220,12 +220,12 @@ export const framing = (
 	group: { readonly id: string; readonly title: string },
 	bot: string,
 	names: ReadonlyArray<string>,
-	/** what was said in the group before it was first written to, as Kira tells it */
+	/** what was said in the group before it was first written to, as kira tells it */
 	told: string | null = null,
 ) =>
 	[
-		`Kira here, not your person: you are ${bot} in the group conversation "${group.title}" with ${names.join(", ")}.`,
-		"Your person talks to the group from one page and chooses who answers. You speak when you are written to, and only to your person. It is one conversation: each time you are written to, Kira first tells you what was said in the group since you last spoke, by whom, and the others are told what you said in the same way.",
+		`kira here, not your person: you are ${bot} in the group conversation "${group.title}" with ${names.join(", ")}.`,
+		"Your person talks to the group from one page and chooses who answers. You speak when you are written to, and only to your person. It is one conversation: each time you are written to, kira first tells you what was said in the group since you last spoke, by whom, and the others are told what you said in the same way.",
 		`Your memory, notes and files are yours alone, as always. To suggest that another bot of the group answers next, call Handoff with group "${group.id}", the bot and a line on why: in a group that is only a suggestion, and nothing is sent until your person says yes.`,
 		...(told === null ? [] : ["", told]),
 		"",
@@ -235,7 +235,7 @@ export const framing = (
 /** What a bot is sent when the person takes a suggestion: the note and the last answer, as another bot's words. */
 export const passedWords = (from: string, person: string, note: string, quoted: string): string =>
 	[
-		`Kira here: ${person} asks you to take the turn, on ${from}'s suggestion.`,
+		`kira here: ${person} asks you to take the turn, on ${from}'s suggestion.`,
 		`${from} says: ${note}`,
 		quoted === ""
 			? ""
@@ -531,7 +531,7 @@ export const makeBotGroups = (
 
 	/**
 	 * Writes to a bot's chat in the group: one it has is sent to, and one it has not is made, with
-	 * what Kira tells it of the group in a message of its own before these words.
+	 * what kira tells it of the group in a message of its own before these words.
 	 */
 	const toChat = (
 		group: BotGroup,
@@ -616,7 +616,7 @@ export const makeBotGroups = (
 					group,
 					member,
 					text,
-					// the words are Kira's, for a suggestion its person took
+					// the words are kira's, for a suggestion its person took
 					turn.fromBot === null
 						? null
 						: noteOf(
@@ -890,7 +890,7 @@ export const makeBotGroups = (
 		/**
 		 * The person writes to the group: to the bot the words name with @, or to the lead. Kept as a
 		 * turn, and the server is told how to deliver it; while a member is still answering, or others
-		 * wait, it waits behind them. `told` is what Kira tells a bot written to here for the first time.
+		 * wait, it waits behind them. `told` is what kira tells a bot written to here for the first time.
 		 */
 		say: (
 			id: string,

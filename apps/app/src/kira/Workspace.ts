@@ -1,3 +1,4 @@
+import { PrefixShown } from "@kira/board/Prefixes"
 import { Api } from "@kira/board/Api"
 import { AppCommand } from "../AppCommand.ts"
 import { saveFile } from "../Download.ts"
@@ -164,6 +165,31 @@ export class RenameMe extends UiRpc.CommandService<RenameMe>()("kira/RenameMe", 
 	invalidates: () => [GetMe, Whoami, People],
 }) {}
 
+/** The issue prefix, what the next issue will be called, and the prefixes it had before. */
+export class WorkspacePrefixOf extends UiRpc.QueryService<WorkspacePrefixOf>()(
+	"kira/WorkspacePrefix",
+	{ group: Api, client: KiraClient, tag: "WorkspacePrefix", staleTime: "1 minute" },
+) {}
+
+/**
+ * Changes the issue prefix: every issue takes the new key, and the old one keeps working. `was` is
+ * the prefix the person saw. Who they are is read again, which carries the prefix every screen shows.
+ */
+export class SetPrefix extends AppCommand.Service<SetPrefix>()("kira/SetPrefix", {
+	args: { to: Schema.String, was: Schema.String },
+	success: PrefixShown,
+	error: Failure,
+	invalidates: () => [GetMe, Whoami, WorkspacePrefixOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ to, was }) =>
+					UiRpc.wrap(keyed((key) => client.WorkspacePrefixSet({ to, was, key }))),
+		),
+	)
+}
+
 /** Invites an address: it may join within 7 days. */
 export class InvitePerson extends UiRpc.CommandService<InvitePerson>()("kira/InvitePerson", {
 	group: Api,
@@ -219,6 +245,7 @@ export class SetBot extends UiRpc.CommandService<SetBot>()("kira/SetBot", {
 export const WorkspaceData = together(
 	// read again by a refresh
 	refreshed(People),
+	refreshed(WorkspacePrefixOf),
 	refreshed(WorkspaceSizeOf),
 	refreshed(Bots),
 	refreshed(BotNames),
@@ -231,6 +258,7 @@ export const WorkspaceData = together(
 	held(DownloadBackup),
 	held(DisconnectBot),
 	held(RenameMe),
+	held(SetPrefix),
 	held(InvitePerson),
 	held(WithdrawInvite),
 	held(RemovePerson),

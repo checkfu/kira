@@ -12,7 +12,7 @@ import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 import { personFor } from "./Values.ts"
 
-// What a bot that lives in Kira suggests to its person, as a card in their conversation: a task it
+// What a bot that lives in kira suggests to its person, as a card in their conversation: a task it
 // would do on its own, or an issue it would take. A suggestion changes nothing, and nothing of it
 // reaches the inbox. Its person adds it with one press, which makes the task or gives the bot the
 // issue as that person, or dismisses it; either can be undone from the card.
@@ -151,7 +151,7 @@ export const makeBotSuggestions = (
 	const itself = (actor: Actor): string => {
 		const found = hosted.get(actor.by)
 		if (actor.kind !== "agent" || found === undefined) {
-			throw refusal("BadInput", "Only a bot that lives in Kira makes suggestions.")
+			throw refusal("BadInput", "Only a bot that lives in kira makes suggestions.")
 		}
 		if (actor.for !== found.owner) {
 			throw refusal("NotYours", "A bot suggests only to its own person.")

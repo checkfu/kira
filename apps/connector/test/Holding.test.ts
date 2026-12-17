@@ -22,10 +22,10 @@ afterAll(stopCore)
 const again = Schedule.spaced("10 millis")
 const silent = () => Effect.void
 
-describe("what Kira's first answer to a try says of it", () => {
+describe("what kira's first answer to a try says of it", () => {
 	const said = (status: number | undefined) => ({
 		_tag: "KiraError" as const,
-		message: "Kira answered 403: Sign in to Kira once to claim this workspace, then connect again.",
+		message: "kira answered 403: Sign in to kira once to claim this workspace, then connect again.",
 		...(status === undefined ? {} : { status }),
 	})
 
@@ -65,7 +65,7 @@ describe("holding the line", () => {
 							return Effect.succeed({ ended: Effect.succeed({ code: 1006, reason: "" }) })
 						}
 						return tries === 2
-							? Effect.fail({ _tag: "KiraError" as const, message: "Kira is away" })
+							? Effect.fail({ _tag: "KiraError" as const, message: "kira is away" })
 							: Effect.fail(new SignedOut({ message: "signed out" }))
 					},
 					again,
@@ -73,13 +73,13 @@ describe("holding the line", () => {
 				}).pipe(Effect.flip)
 				// a sign-in that is over is the program's own failure, so it ends with one
 				assert.strictEqual(end._tag, "SignedOut")
-				assert.deepStrictEqual(said, ["The line to Kira closed (1006).", "Kira is away"])
+				assert.deepStrictEqual(said, ["The line to kira closed (1006).", "kira is away"])
 				// one look before the first try, and one for each
 				assert.deepStrictEqual([cores, tries], [4, 3])
 			}),
 	)
 
-	it.live("tries again when Kira refused a call while the line was up", () =>
+	it.live("tries again when kira refused a call while the line was up", () =>
 		Effect.gen(function* () {
 			let tries = 0
 			const end = yield* holding({
@@ -88,7 +88,7 @@ describe("holding the line", () => {
 					tries += 1
 					return tries === 1
 						? Effect.succeed({
-								ended: Effect.fail({ _tag: "KiraError" as const, message: "Kira answered 401" }),
+								ended: Effect.fail({ _tag: "KiraError" as const, message: "kira answered 401" }),
 							})
 						: Effect.fail(new SignedOut({ message: "signed out" }))
 				},
@@ -157,7 +157,7 @@ describe("when a line is dialed again", () => {
 })
 
 describe.skipIf(!installed)("holding the line over herdr-core itself", () => {
-	it.live("gets another core when its own is stopped, though the line to Kira is well", () =>
+	it.live("gets another core when its own is stopped, though the line to kira is well", () =>
 		Effect.gen(function* () {
 			const started = yield* Queue.unbounded<Core>()
 			const closed = yield* Deferred.make<never>()

@@ -4,11 +4,11 @@ import type { Terminal } from "./Core.ts"
 import { withoutSecrets } from "./Standing.ts"
 
 // Making a new worktree ready before its agent starts: the files its project names are copied in and
-// its project's script is run. Both come from Kira, where anyone in the workspace may write them, and
+// its project's script is run. Both come from kira, where anyone in the workspace may write them, and
 // this is one person's computer. So neither is used until this machine's owner said yes to that very
-// text on this machine (Allowing.ts), which keeps it. Nothing Kira says stands for that yes.
+// text on this machine (Allowing.ts), which keeps it. Nothing kira says stands for that yes.
 //
-// What to do next is worked out anew at each reading, from what Kira holds and which terminals are
+// What to do next is worked out anew at each reading, from what kira holds and which terminals are
 // here, so nothing is lost when this program starts again.
 
 /** The session whose setup script runs in a terminal. Never the session's own label: it is no agent. */
@@ -26,7 +26,7 @@ type Started = Extract<SetupState, { readonly _tag: "Ready" }>["script"]
 
 /** The next thing to do for a session that has not started. */
 export type Step =
-	/** tell Kira, if it has not heard, and look again later */
+	/** tell kira, if it has not heard, and look again later */
 	| { readonly _tag: "Wait"; readonly tell: SetupState | null }
 	/** copy what the plan names and run its script */
 	| { readonly _tag: "Run"; readonly run: number }

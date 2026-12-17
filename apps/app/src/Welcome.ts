@@ -5,8 +5,17 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { REFUSALS } from "@kira/board/Refused"
-import { JoinWorkspace, RefreshAll, Whoami } from "./Kira.ts"
+import { JoinWorkspace, Machines, RefreshAll, Whoami } from "./Kira.ts"
+import {
+	answered,
+	asking,
+	KeepOnboarding,
+	Onboarding,
+	ReadOnboarding,
+	STARTED,
+} from "./Onboarding.ts"
 import { tabIcon } from "./SessionsMark.ts"
+import { SetupConnect, SetupKey, SetupMachine } from "./SetupScreens.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -29,9 +38,12 @@ const WelcomeMessage = UiSchema.TaggedEnum({
 	TypedName: { name: Schema.String },
 	TypedPrefix: { prefix: Schema.String },
 	ClickedJoin: {},
-	/** the board answered the join: joined (null), or not, with why */
-	JoinSettled: { error: Schema.NullOr(Schema.String) },
+	/** the board answered the join: joined (null), or not, with why; and whether it started the workspace */
+	JoinSettled: { error: Schema.NullOr(Schema.String), starting: Schema.Boolean },
 })
+
+/** The person started the workspace, and it has an agent service: the setup is theirs to be offered. */
+export const WelcomeEvents = UiSchema.TaggedEnum({ Started: {} })
 
 /**
  * Joining, one state at a time: an ask's own (Idle, Busy, Failed), and
@@ -130,6 +142,7 @@ export const Welcome = Html.component({
 		asked: Joining,
 	}),
 	message: WelcomeMessage,
+	events: WelcomeEvents,
 	queries: { whoami: { query: Whoami, args: () => ({}) } },
 }).make({
 	init: () => ({ name: null, prefix: null, asked: IDLE }),
@@ -161,17 +174,24 @@ export const Welcome = Html.component({
 				if (prefix === "") {
 					return $.evolve({ asked: ended(PREFIX_NEEDED) })
 				}
+				// read now, not when the board answers: by then the join has made them a member
+				const starting = prefix !== undefined && me?.agentService === true
 				return $.evolve({ asked: BUSY }).run(
 					JoinWorkspace.make(prefix === undefined ? { name } : { name, prefix }).pipe(
-						Command.map(({ error }) => WelcomeMessage.JoinSettled({ error })),
+						Command.map(({ error }) => WelcomeMessage.JoinSettled({ error, starting })),
 					),
 				)
 			},
 			// joined: what the screens hold is read again for a member, and the welcome stays until
 			// the app takes the screen
-			JoinSettled: ({ error }) =>
+			JoinSettled: ({ error, starting }) =>
 				error === null
-					? $.evolve({ asked: JOINED }).run(RefreshAll.make({}).pipe(Command.asNoop))
+					? starting
+						? // the setup is kept before the app takes the screen, so it is what they see next
+							$.evolve({ asked: JOINED })
+								.emit(WelcomeEvents.Started())
+								.run(RefreshAll.make({}).pipe(Command.asNoop))
+						: $.evolve({ asked: JOINED }).run(RefreshAll.make({}).pipe(Command.asNoop))
 					: $.evolve({ asked: ended(error) }),
 		})
 	},
@@ -248,7 +268,7 @@ export const Welcome = Html.component({
 							h.span
 								.attrs({ id: "welcome-prefix-hint", ...sx(styles.hint) })
 								.children(
-									`One to five capitals, as in ${model.prefix === null || model.prefix === "" ? me.prefix : model.prefix}-12. It can't change later.`,
+									`One to five capitals, as in ${model.prefix === null || model.prefix === "" ? me.prefix : model.prefix}-12. You can change it later, in Settings.`,
 								),
 						),
 					h.div.attrs(sx(styles.row)).children(
@@ -262,29 +282,121 @@ export const Welcome = Html.component({
 	},
 })
 
+const ForMembersMessage = UiSchema.TaggedEnum({
+	/** what this browser kept of the setup, read as the app starts */
+	ReadSetup: { stage: Schema.NullOr(Onboarding) },
+	/** the owners of the machines that are online, as the board read them while the machine step is asked */
+	SawMachines: { owners: Schema.Array(Schema.String) },
+	/** the person started the workspace here: the setup is offered to them */
+	Started: {},
+	/** the step being asked ended, done or skipped */
+	Answered: { answer: Schema.Literals(["Done", "Skipped"]) },
+})
+
 /**
  * The app for a member; for anyone else, the welcome alone. Someone who has not joined sees no
  * rail, sidebar, bottom bar, Search or Settings, by address or by key: none of it is drawn, so
  * nothing behind the welcome offers them a way in or asks the board for what it would refuse
  * them. Until the board has said who they are, the app draws as for a member: the board refuses
  * what they may not read, and a failed read is not a reason to show nothing.
+ *
+ * The person who has just started the workspace, where it has an agent service, is asked three
+ * things before the app (Onboarding.ts): where that stands is kept by this browser, and the app
+ * takes the screen once all are answered or skipped.
  */
 export const ForMembers = Html.component({
 	name: "ForMembers",
-	model: Schema.Struct({}),
-	message: Schema.Never,
+	model: Schema.Struct({
+		/** where the setup stands; null when it was never offered here, or is not read yet */
+		setup: Schema.NullOr(Onboarding),
+		/**
+		 * whether the machine step has looked for the reader's machines yet. Only that first look
+		 * can skip the step: one who connects a machine on the step stays to see it connected.
+		 */
+		machines: Schema.Literals(["NotRead", "Read"]),
+	}),
+	message: ForMembersMessage,
 	slots: ["content"],
-	queries: { whoami: { query: Whoami, args: () => ({}) } },
+	queries: {
+		whoami: { query: Whoami, args: () => ({}) },
+		// read only while the machine step is asked: one who already has a machine is not asked
+		machines: {
+			query: Machines,
+			args: ({ model }) => (model.setup?._tag === "AskingMachine" ? {} : undefined),
+			onChange: (result) => {
+				const list = Option.getOrUndefined(AsyncResult.value(result))
+				return list === undefined
+					? undefined
+					: ForMembersMessage.SawMachines({
+							owners: list.filter((each) => each.online).map((each) => each.owner),
+						})
+			},
+		},
+	},
 }).make({
-	init: () => ({}),
-	update: ($) => $.model,
+	init: ($) =>
+		$.set({ setup: null, machines: "NotRead" }).run(
+			ReadOnboarding.make({}).pipe(Command.map((stage) => ForMembersMessage.ReadSetup({ stage }))),
+		),
+	update: ($, message) =>
+		ForMembersMessage.match(message, {
+			// what the browser kept is read once; a setup begun since is not replaced by it
+			ReadSetup: ({ stage }) => ($.model.setup === null ? $.evolve({ setup: stage }) : $.model),
+			// a machine of theirs is already connected: the step is not asked, it is answered as done
+			SawMachines: ({ owners }) => {
+				const me = Option.getOrUndefined(AsyncResult.value($.queries.whoami))
+				const stage = $.model.setup
+				if (
+					$.model.machines === "Read" ||
+					stage === null ||
+					stage._tag !== "AskingMachine" ||
+					me === undefined
+				) {
+					return $.model
+				}
+				if (!owners.includes(me.email)) {
+					return $.evolve({ machines: "Read" })
+				}
+				const next = answered(stage, "Done")
+				return $.evolve({ setup: next, machines: "Read" }).run(
+					KeepOnboarding.make({ stage: next }).pipe(Command.asNoop),
+				)
+			},
+			Started: () =>
+				$.evolve({ setup: STARTED }).run(
+					KeepOnboarding.make({ stage: STARTED }).pipe(Command.asNoop),
+				),
+			Answered: ({ answer }) => {
+				if ($.model.setup === null) {
+					return $.model
+				}
+				const next = answered($.model.setup, answer)
+				return $.evolve({ setup: next }).run(
+					KeepOnboarding.make({ stage: next }).pipe(Command.asNoop),
+				)
+			},
+		}),
 	head: () => [
 		HtmlHead.link({ rel: "icon", type: "image/svg+xml", href: tabIcon("none"), key: "icon" }),
 	],
-	view: (h) => {
+	view: (h, model) => {
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.whoami))
-		return me === undefined || standingOf(me)._tag === "Member"
-			? h.slots.content
-			: Welcome(h, { key: "welcome" })
+		if (me !== undefined && standingOf(me)._tag !== "Member") {
+			return Welcome(h, {
+				key: "welcome",
+				onEmit: { Started: () => ForMembersMessage.Started() },
+			})
+		}
+		const onEnd = {
+			Answered: ({ answer }: { readonly answer: "Done" | "Skipped" }) =>
+				ForMembersMessage.Answered({ answer }),
+		}
+		return me !== undefined && asking(model.setup)
+			? model.setup._tag === "AskingKey"
+				? SetupKey(h, { key: "setup-key", onEmit: onEnd })
+				: model.setup._tag === "AskingConnect"
+					? SetupConnect(h, { key: "setup-connect", onEmit: onEnd })
+					: SetupMachine(h, { key: "setup-machine", onEmit: onEnd })
+			: h.slots.content
 	},
 })

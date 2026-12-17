@@ -47,6 +47,11 @@ export class Me extends Rpc.make("Me", {
 		mayJoin: Schema.Boolean,
 		/** Nobody has joined yet: whoever joins first claims the workspace and picks its prefix. */
 		claiming: Schema.Boolean,
+		/**
+		 * Whether this workspace has an agent service, which bots and coding sessions run on. A page
+		 * that meets an older server reads it as none (withDecodingDefaultKey).
+		 */
+		agentService: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	/** SignedOut when the request names nobody: a refusal like any other, not a broken call. */
 	error: Refused,
@@ -96,7 +101,7 @@ export class BotDisconnect extends Rpc.make("BotDisconnect", {
 	error: Refused,
 }) {}
 
-/** The caller's own bots that live in Kira, newest first. */
+/** The caller's own bots that live in kira, newest first. */
 export class HostedBots extends Rpc.make("HostedBots", {
 	success: Schema.Array(HostedBot),
 	error: Refused,
@@ -231,18 +236,9 @@ export class HostedBotCopy extends Rpc.make("HostedBotCopy", {
 	error: Refused,
 }) {}
 
-/** Makes a bot that lives in Kira. Only a member, on a screen, where this workspace has a host. */
+/** Makes a bot that lives in kira. Only a member, on a screen, where this workspace has a host. */
 export class HostedBotMake extends Rpc.make("HostedBotMake", {
 	payload: { bot: NewHostedBot },
-	success: HostedBot,
-	error: Refused,
-}) {}
-
-/**
- * The bot of the caller's own to open when they have none: the first they have, else Kira, made
- * for them the first time only. Only a member, on a screen, where this workspace has a host.
- */
-export class HostedBotEnsureDefault extends Rpc.make("HostedBotEnsureDefault", {
 	success: HostedBot,
 	error: Refused,
 }) {}
@@ -274,7 +270,7 @@ export class HostedBotDelete extends Rpc.make("HostedBotDelete", {
 }) {}
 
 /**
- * Retires a bot that lives in Kira: its access ends, and its person can give it back. Only its
+ * Retires a bot that lives in kira: its access ends, and its person can give it back. Only its
  * person. A page retires one through the server's own route, which stops its turns first.
  */
 export class HostedBotRemove extends Rpc.make("HostedBotRemove", {
@@ -331,7 +327,7 @@ export class BotSpend extends Rpc.make("BotSpend", {
 	error: Refused,
 }) {}
 
-/** What its bot made or changed in Kira from one of the caller's chats, as its cards show it. */
+/** What its bot made or changed in kira from one of the caller's chats, as its cards show it. */
 export class BotChatMade extends Rpc.make("BotChatMade", {
 	payload: { id: ChatId, asked: MadeAsked },
 	success: Schema.Array(Made),
@@ -712,7 +708,6 @@ export const PeopleCalls = RpcGroup.make(
 	HostedBots,
 	HostedBotsShared,
 	HostedBotMake,
-	HostedBotEnsureDefault,
 	HostedBots,
 	HostedBotsShared,
 	HostedBotMake,

@@ -58,6 +58,8 @@ export {
 	RefusalsOf,
 	DisconnectBot,
 	RenameMe,
+	WorkspacePrefixOf,
+	SetPrefix,
 	InvitePerson,
 	WithdrawInvite,
 	RemovePerson,

@@ -175,7 +175,7 @@ export default KiraServer.make(
 					if (admitted === "ended") {
 						// its sign-in has ended: the door's worker ends its grant on this answer
 						return HttpServerResponse.jsonUnsafe(
-							{ error: "This machine is no longer connected to Kira" },
+							{ error: "This machine is no longer connected to kira" },
 							{ status: 401, headers: { [SIGNED_OUT_HEADER]: "machine" } },
 						)
 					}

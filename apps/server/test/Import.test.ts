@@ -737,7 +737,7 @@ const privateGitHub = (refuse: boolean) => {
 		const auth = request.headers.get("authorization")
 		sent.push({ host: url.host, method: request.method, auth })
 		if (refuse) {
-			// a GitHub that says back what it was sent: none of it may reach Kira's words
+			// a GitHub that says back what it was sent: none of it may reach kira's words
 			return Promise.resolve(
 				Response.json({ message: `Bad credentials: ${auth ?? ""}` }, { status: 401 }),
 			)

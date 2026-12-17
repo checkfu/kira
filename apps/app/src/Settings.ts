@@ -260,7 +260,7 @@ const sectionOf = (h: Html.H<SettingsMessage>, section: Section) => {
 
 export const Settings = Html.component({
 	name: "Settings",
-	// the pieces' words: Kira's, from the shell
+	// the pieces' words: kira's, from the shell
 	reads: { locale: localeSource },
 	/** the section its address names (/settings/members), when it was opened by an address */
 	props: Schema.Struct({ at: Schema.NullOr(Schema.String) }),

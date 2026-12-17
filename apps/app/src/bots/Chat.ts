@@ -13,7 +13,7 @@ import { sentAs, wordsFor } from "../SentFiles.ts"
 import type { GivenFile } from "../SentFiles.ts"
 import { picturesOf } from "./Pictures.ts"
 
-// A chat with a bot that lives in Kira, as its page follows it: what the bot says and does,
+// A chat with a bot that lives in kira, as its page follows it: what the bot says and does,
 // streamed from the server, and what its person sends it. The same shape as a coding session's.
 
 /**

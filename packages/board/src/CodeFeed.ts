@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema"
 import { KiraNote, SentFile } from "./SentWith.ts"
 
 /**
- * What a Code session's live feed carries, from Kira's server to the screen: each thing that happened
+ * What a Code session's live feed carries, from kira's server to the screen: each thing that happened
  * in the session (`Event`), and pieces of the reply the agent is still writing (`Preview`). The
  * server reads them from the agent's host and passes them on in this shape, so the screen never
  * depends on the host's.
@@ -59,7 +59,7 @@ export const CodeEvent = Schema.Struct({
 	change: Schema.optional(Schema.NullOr(CodeChange)),
 	/** for a call that asked, the answer it got, and a denied call's result: where the yes stands */
 	gate: Schema.optional(Schema.NullOr(CodeGate)),
-	/** for a message Kira wrote by itself: what it is, read from what was sent with it and never from its words */
+	/** for a message kira wrote by itself: what it is, read from what was sent with it and never from its words */
 	kira: Schema.optional(Schema.NullOr(KiraNote)),
 	/** the files a person sent with a message: they are no part of its words */
 	files: Schema.optional(Schema.Array(SentFile)),
@@ -91,14 +91,14 @@ const openingOf = (events: ReadonlyArray<CodeEvent>) => {
 	return { from, until, opening: from === -1 ? [] : events.slice(from, until) }
 }
 
-/** What Kira told a session's agent as it began, or null when it told it nothing. */
+/** What kira told a session's agent as it began, or null when it told it nothing. */
 export const aboutSession = (events: ReadonlyArray<CodeEvent>): string | null => {
 	const about = openingOf(events).opening.filter(isAbout)
 	return about.length === 0 ? null : about.map((event) => aboutWords(event.text)).join("\n\n")
 }
 
 /**
- * The events with a session's first messages as the one its person sent: what Kira told the agent
+ * The events with a session's first messages as the one its person sent: what kira told the agent
  * is left out (`aboutSession` has it), and a prompt that went in several is put together, under the
  * first one's id. A session from before ABOUT_SESSION has one first message, left as it is.
  */
@@ -106,7 +106,7 @@ export const withOneOpening = (events: ReadonlyArray<CodeEvent>): ReadonlyArray<
 	const { from, until, opening } = openingOf(events)
 	const asked = opening.filter((event) => !isAbout(event))
 	const first = asked[0]
-	// nothing of Kira's among them: each is a message of its own, as its person sent it
+	// nothing of kira's among them: each is a message of its own, as its person sent it
 	if (first === undefined || asked.length === opening.length) {
 		return events
 	}
@@ -258,7 +258,7 @@ export const changedFiles = (events: ReadonlyArray<CodeEvent>, root?: string) =>
 	return { files: [...counts].map(([path, edits]) => ({ path, edits })), more }
 }
 
-/** The tool a hosted coding agent keeps its plan with: Kira answers each call at once and shows the latest plan. */
+/** The tool a hosted coding agent keeps its plan with: kira answers each call at once and shows the latest plan. */
 export const PLAN_TOOL = "set_plan"
 
 /** The most steps of a plan that are read, and the most characters of a step. */
@@ -308,7 +308,7 @@ export const planProgress = (plan: ReadonlyArray<PlanStep>) => ({
 })
 
 /**
- * The tool the host's agent asks its person a question with. Kira does not answer it by itself: the
+ * The tool the host's agent asks its person a question with. kira does not answer it by itself: the
  * session rests on it as on a held command, until its owner answers (or sends a message instead,
  * which skips it).
  */

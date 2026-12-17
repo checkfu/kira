@@ -72,7 +72,7 @@ export class PauseAutomations extends AppCommand.Service<PauseAutomations>()(
 	)
 }
 
-/** The rules Kira comes with, as each is set. */
+/** The rules kira comes with, as each is set. */
 export class BuiltInRulesOf extends UiRpc.QueryService<BuiltInRulesOf>()("kira/BuiltInRules", {
 	group: Api,
 	client: KiraClient,
@@ -572,7 +572,7 @@ export class AutomationRunOf extends UiRpc.QueryService<AutomationRunOf>()("kira
 	staleTime: "15 seconds",
 }) {}
 
-/** A run's steps as Checkfu ran them, read through Kira: a person's read alone. */
+/** A run's steps as Checkfu ran them, read through kira: a person's read alone. */
 export class AutomationRunStepsOf extends UiRpc.QueryService<AutomationRunStepsOf>()(
 	"kira/AutomationRunSteps",
 	{ group: Api, client: KiraClient, tag: "AutomationRunTrace", staleTime: "10 seconds" },

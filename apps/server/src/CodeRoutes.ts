@@ -129,19 +129,19 @@ const MessageRequest = Schema.Struct({
 	/** what the host does with it while the agent works; none, from a page that cannot say: as before */
 	mode: Schema.optional(Schema.Literals(["steer", "queue"])),
 })
-/** What Kira says of a picture sent to wait: only words are kept. */
+/** What kira says of a picture sent to wait: only words are kept. */
 export const PICTURES_CANT_WAIT =
 	"A picture can't wait for its turn. Send it with Steer, or once the agent has finished."
 /** One thing a session's turn waits on: its id is the host's, as the host's events name it. */
-/** What Kira says of a session whose turn waits on a yes. */
+/** What kira says of a session whose turn waits on a yes. */
 export const WAITS_ON_A_YES =
 	"It waits on a yes first: allow or deny what it asks, then send your message."
 
-/** What Kira says of a message the host could only queue: its release does not know how to steer. */
+/** What kira says of a message the host could only queue: its release does not know how to steer. */
 export const WAITED_ITS_TURN =
 	"The agent service can't steer a turn yet, so your message waits for its turn to end."
 
-/** What Kira says where a fork would begin with none of the turns it was made from. */
+/** What kira says where a fork would begin with none of the turns it was made from. */
 const CANT_FORK = "The agent service can't fork a session yet: it needs a newer release."
 
 const ForkRequest = Schema.Struct({
@@ -166,7 +166,7 @@ const FilesBackRequest = Schema.Struct({
 const cannotDo = ({ why }: { readonly why: string }) => new Answered({ status: 409, message: why })
 const FilesBackUndo = Schema.Struct({ key: FilesBackRequest.fields.key })
 
-/** What Kira says to someone who writes to a session the host no longer has. */
+/** What kira says to someone who writes to a session the host no longer has. */
 const GONE_FROM_THE_HOST =
 	"The agent service no longer has this session, so your message did not go. Carry on in a new session."
 

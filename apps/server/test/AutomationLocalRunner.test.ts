@@ -102,7 +102,7 @@ const setUp = (definition: Definition = big, manual = false) => {
 	}
 }
 
-describe("a flow Kira runs itself", () => {
+describe("a flow kira runs itself", () => {
 	it.effect("says which filter stopped it, and not when the filter let it on", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(1000)
@@ -493,7 +493,7 @@ describe("a flow Kira runs itself", () => {
 	)
 })
 
-describe("a retry of a run Kira ran itself", () => {
+describe("a retry of a run kira ran itself", () => {
 	it.effect("goes on from the step that failed, and does nothing done again", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(1000)

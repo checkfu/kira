@@ -92,9 +92,9 @@ const carriesOutside = (value: unknown): boolean => {
 
 /** How many of its changes today an agent may undo at once before the undo waits for a yes. */
 const ALLOWANCE = 20
-/** What a yes is told when what it held can no longer be read by this version of Kira. */
+/** What a yes is told when what it held can no longer be read by this version of kira. */
 export const HELD_UNREADABLE =
-	"This can't be run any more: Kira has changed since it was asked. Ask for it again."
+	"This can't be run any more: kira has changed since it was asked. Ask for it again."
 const readHeldMany = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(HeldOne)))
 const readDesignOf = Schema.decodeUnknownOption(Schema.Struct({ design: Schema.String }))
 const readCommand = Schema.decodeUnknownOption(Schema.Literals(COMMANDS))
@@ -167,7 +167,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			.slice(0, TEMPLATES_FOUND)
 			.map(templateHitOf)
 	/**
-	 * Where a held command's yes is given, said to whoever asked. A bot that lives in Kira has its
+	 * Where a held command's yes is given, said to whoever asked. A bot that lives in kira has its
 	 * person's chat, where the card shows under its answer; any other agent sends its person to the
 	 * inbox, and has only the link for it.
 	 */
@@ -263,7 +263,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 			throw refusal(
 				"NeedsApproval",
-				`This waits for your teammate's yes in Kira: it proposes a note ${whereYes(call, approval.id, "they")}`,
+				`This waits for your teammate's yes in kira: it proposes a note ${whereYes(call, approval.id, "they")}`,
 			)
 		}
 		if (command === "Handoff") {
@@ -301,7 +301,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 			throw refusal(
 				"NeedsApproval",
-				`This waits for ${whose}'s yes in Kira: it hands work to ${to.name} ${whereYes(call, approval.id, "they")}`,
+				`This waits for ${whose}'s yes in kira: it hands work to ${to.name} ${whereYes(call, approval.id, "they")}`,
 			)
 		}
 		if (command === "CodeStart") {
@@ -363,7 +363,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 							? [
 									"Runs on: the agent service",
 									`Model: ${given.model ?? "the agent service's first"}`,
-									// what a yes sends out of Kira, said where the yes is given
+									// what a yes sends out of kira, said where the yes is given
 									SENT_TO_HOST,
 									// a project with a repository: a yes lets the session push a branch there
 									...(project === undefined || project.repo === null
@@ -386,8 +386,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 			throw refusal(
 				"NeedsApproval",
 				machine === undefined
-					? `This waits for ${whose}'s yes in Kira: it starts a coding session on Kira's host for them ${whereYes(call, approval.id, "they")}`
-					: `This waits for ${whose}'s yes in Kira: it starts a coding tool on their machine ${whereYes(call, approval.id, "they")}`,
+					? `This waits for ${whose}'s yes in kira: it starts a coding session on kira's host for them ${whereYes(call, approval.id, "they")}`
+					: `This waits for ${whose}'s yes in kira: it starts a coding tool on their machine ${whereYes(call, approval.id, "they")}`,
 			)
 		}
 		if (command === "CodeSay") {
@@ -427,7 +427,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 			throw refusal(
 				"NeedsApproval",
-				`This waits for ${whose}'s yes in Kira: it speaks in their coding session ${whereYes(call, approval.id, "they")}`,
+				`This waits for ${whose}'s yes in kira: it speaks in their coding session ${whereYes(call, approval.id, "they")}`,
 			)
 		}
 		if (command === "InstructionsSet") {
@@ -457,7 +457,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 			throw refusal(
 				"NeedsApproval",
-				`This waits for ${whose}'s yes in Kira: it changes what you should do ${whereYes(call, approval.id, "they")}`,
+				`This waits for ${whose}'s yes in kira: it changes what you should do ${whereYes(call, approval.id, "they")}`,
 			)
 		}
 	}
@@ -672,7 +672,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				notes: kept === null ? null : { all: kept.all, latest: kept.notes },
 				// what an automation may run as for its person: AutomationSaveDraft's bot names one
 				bots: runsAsOf(person),
-				// a bot that lives in Kira: what it does on its own for its person, on a schedule
+				// a bot that lives in kira: what it does on its own for its person, on a schedule
 				...(board.hosted.get(call.actor.by) === undefined
 					? {}
 					: {
@@ -703,7 +703,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 								})),
 							// what it was told to do, whole: InstructionsSet writes the new words over these
 							instructions: board.hosted.get(call.actor.by)?.instructions ?? "",
-							// where its person's clock is, once Kira knows: the zone to set tasks in
+							// where its person's clock is, once kira knows: the zone to set tasks in
 							timezone: board.hosted.zoneOf(person),
 						}),
 			}
@@ -747,7 +747,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 			// the issue a number or this workspace's key names leads the first page, read by itself: a
 			// page of what holds the words may not reach it; it takes one of the page's places, and
 			// later pages leave it out
-			const named = namedIssue(board.issues, words, filter, board.settings.prefix())
+			const named = namedIssue(board.issues, words, filter, (letters) =>
+				board.prefixes.has(letters),
+			)
 			const take = given.limit ?? 50
 			const page = board.issues.list(
 				{ ...filter, ...(words === "" ? {} : { text: words }) },

@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 
-// Changes inside Kira apply at once and can be undone. Whatever leaves Kira is an outward action,
+// Changes inside kira apply at once and can be undone. Whatever leaves kira is an outward action,
 // and this one pure function decides every one: from the policy on the thing that holds it, and
 // whether the actor is marked (its words may be from outside), it answers run, ask or refuse.
 // Marking never turns an ask into a run. Who acts is an agent's session or an automation's run;
@@ -46,7 +46,7 @@ type OutwardKind =
 	| "merge"
 	/** an automation's outward step */
 	| "step"
-	/** Kira's reply on a messenger */
+	/** kira's reply on a messenger */
 	| "reply"
 
 /** The policy each kind of action starts with, before a person changes it. */

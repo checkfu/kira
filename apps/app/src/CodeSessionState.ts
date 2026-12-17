@@ -67,7 +67,7 @@ export const Action = Schema.Union([
 	/** its owner had its machine push or merge, and that machine is at it */
 	Schema.TaggedStruct("Landing", { does: Schema.Literals(["push", "merge"]) }),
 	/**
-	 * The machine did it, and the code host has yet to tell Kira: said until the page shows it.
+	 * The machine did it, and the code host has yet to tell kira: said until the page shows it.
 	 * `url` is the pull request, where it is known.
 	 */
 	Schema.TaggedStruct("Landed", {
@@ -134,7 +134,7 @@ export const pushedToPull = (left: number): string =>
 
 /**
  * The pull request of its own repository that a session started from, when its work can be pushed
- * onto it: with the branch it goes to, and the one it comes from. Never a fork's, or one Kira
+ * onto it: with the branch it goes to, and the one it comes from. Never a fork's, or one kira
  * can't tell, which is someone else's code.
  */
 export const pushableToPull = (

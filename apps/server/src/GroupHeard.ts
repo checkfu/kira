@@ -7,7 +7,7 @@ import type { GroupWords, Told } from "./ToldWith.ts"
 
 // A group is one conversation, though each of its bots talks in a chat of its own. So a bot that is
 // written to is told what was said there since it last spoke: what the person wrote to the others,
-// and what they answered, as the agent service has it. Nothing of it is kept in Kira.
+// and what they answered, as the agent service has it. Nothing of it is kept in kira.
 
 /** How long a message waits for what the others said: past it, it goes and says so. */
 const READ_MOST = "4 seconds"
