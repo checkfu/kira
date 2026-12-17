@@ -43,6 +43,9 @@ const json = (value: unknown): string => JSON.stringify(value, null, 2)
 export const connectCommand = (mcp: string): string =>
 	`claude mcp add --transport http ${NAME} ${mcp}`
 
+/** How many of CLIENTS are shown first: the ones most people use. The rest are one press away. */
+export const COMMON_CLIENTS = 2
+
 /** Where an app is added by address: every entry here is one of the apps people use today. */
 export const CLIENTS: ReadonlyArray<McpClient> = [
 	{
@@ -178,6 +181,7 @@ export const SIGN_IN_ONCE =
 const McpClientsMessage = UiSchema.TaggedEnum({
 	ClickedCopy: { text: Schema.String, title: Schema.String },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
+	ClickedOtherApps: {},
 })
 type McpClientsMessage = typeof McpClientsMessage.Type
 
@@ -216,14 +220,16 @@ const styles = stylex.create({
  */
 export const ConnectClients = Html.component({
 	name: "SettingsConnectClients",
-	model: Schema.Struct({}),
+	model: Schema.Struct({ showing: Schema.Literals(["Common", "All"]) }),
 	message: McpClientsMessage,
 	queries: { door: { query: GetDoor, args: () => ({}) } },
 })
 	.make({
-		init: () => ({}),
+		init: () => ({ showing: "Common" as const }),
 		update: ($, message) =>
 			McpClientsMessage.match(message, {
+				ClickedOtherApps: () =>
+					$.evolve({ showing: $.model.showing === "Common" ? "All" : "Common" }),
 				ClickedCopy: ({ text, title }) => $.run(CopyText.make({ text, title })),
 				CopySettled: ({ title, copied }) =>
 					$.send(
@@ -231,7 +237,7 @@ export const ConnectClients = Html.component({
 						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 					),
 			}),
-		view: (h) => {
+		view: (h, model) => {
 			const copyButton = (label: string, text: string, title: string) =>
 				Button(h, { size: "sm", emphasis: "outline" })
 					.attrs({ "aria-label": label })
@@ -243,7 +249,7 @@ export const ConnectClients = Html.component({
 				h.div.attrs(sx(part.card)).children(...children)
 			const blocks = (mcp: string | null) =>
 				card(
-					CLIENTS.map((client) => {
+					(model.showing === "All" ? CLIENTS : CLIENTS.slice(0, COMMON_CLIENTS)).map((client) => {
 						const text = client.text(mcp ?? MCP_GAP)
 						return h.section
 							.key(client.name)
@@ -265,6 +271,9 @@ export const ConnectClients = Html.component({
 								h.pre.attrs(sx(styles.text)).children(text),
 							)
 					}),
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", McpClientsMessage.ClickedOtherApps())
+						.children(model.showing === "All" ? "Fewer apps" : "Other apps"),
 				)
 			const at = addressOf(h.queries.door)
 			switch (at._tag) {

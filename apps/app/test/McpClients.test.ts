@@ -7,6 +7,7 @@ import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.t
 import { CopySettled, CopyText } from "../src/Clipboard.ts"
 import {
 	CLIENTS,
+	COMMON_CLIENTS,
 	ConnectClients,
 	DOOR_LOCAL_COMMAND,
 	DOOR_LOCAL_PRINTED,
@@ -80,10 +81,27 @@ describe("the address and the blocks of the apps", () => {
 		})
 	})
 
+	it("shows the two most used apps first, and the rest after Other apps, then folds them again", () => {
+		scene((s) => {
+			s.loaded("door", { url: DOOR })
+				.expect(HtmlLocator.role("button", { name: /^Copy for / }))
+				.toHaveCount(COMMON_CLIENTS)
+			for (const client of CLIENTS.slice(COMMON_CLIENTS)) {
+				s.expect(HtmlLocator.role("region", { name: client.name })).toBeAbsent()
+			}
+			s.click(HtmlLocator.role("button", { name: "Other apps" }))
+				.expect(HtmlLocator.role("button", { name: /^Copy for / }))
+				.toHaveCount(CLIENTS.length)
+				.click(HtmlLocator.role("button", { name: "Fewer apps" }))
+				.expect(HtmlLocator.role("button", { name: /^Copy for / }))
+				.toHaveCount(COMMON_CLIENTS)
+		})
+	})
+
 	// SEEN in onboarding: one command-line client was offered, and every other app had to work out its own way
 	it("shows a block for each app with its text, and Copy puts that block's text on the clipboard", () => {
 		scene((s) => {
-			s.loaded("door", { url: DOOR })
+			s.loaded("door", { url: DOOR }).click(HtmlLocator.role("button", { name: "Other apps" }))
 			for (const client of CLIENTS) {
 				s.expect(HtmlLocator.role("region", { name: client.name })).toExist()
 			}
