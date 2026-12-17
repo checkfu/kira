@@ -189,7 +189,7 @@ const clippedAt = (index: SceneIndex, shape: Shape, point: Point) =>
 export interface HitOptions {
 	/** the camera's zoom: how far a screen pixel reaches in the world */
 	readonly zoom: number
-	/** how far from a thin line still hits it, in screen pixels: 4 for a mouse, 12 for a finger */
+	/** how far from a thin line still hits it, in screen pixels (`HIT` for a mouse, `HIT_COARSE` for a finger): the same at every zoom */
 	readonly slop?: number
 	/** a shape with no color and no words is found on its line only, so what it goes round can be reached */
 	readonly outline?: boolean
@@ -201,7 +201,7 @@ export interface HitOptions {
  * locked shapes are found, so the rules can refuse them.
  */
 export const shapeAt = (index: SceneIndex, point: Point, options: HitOptions): string | null => {
-	const reach = (options.slop ?? 4) / options.zoom
+	const reach = (options.slop ?? HIT) / options.zoom
 	const visit = (parent: string | null): string | null => {
 		const kids = index.children.get(parent) ?? []
 		for (let i = kids.length - 1; i >= 0; i--) {
@@ -412,7 +412,12 @@ export const handleAt = (
 	const near = (p: Point, r: number) => Math.hypot(screen.x - p.x, screen.y - p.y) <= r
 	const corners = ["nw", "ne", "se", "sw"] as const
 	if (options.resizable) {
-		const hit = corners.find((name) => near(at[name], reach))
+		// a box too small on the screen to have a corner apart from its middle keeps itself for
+		// moving: its corners are taken from outside it alone, as its sides are
+		const small = Math.min(distance(at.nw, at.ne), distance(at.ne, at.se)) <= reach * 4
+		const inside =
+			small && containsPoint(b, rotatePoint(toWorld(camera, screen), center(b), -rotation))
+		const hit = inside ? undefined : corners.find((name) => near(at[name], reach))
 		if (hit !== undefined) {
 			return hit
 		}
@@ -549,30 +554,31 @@ export interface AimInput {
 	readonly handles: SelectionHandles | null
 }
 
-/** The deepest shape whose whole box covers the point: the empty shape the browser would have found, whose middle is looked through. */
+/**
+ * The smallest empty shape the point is inside, by its true outline (an ellipse's curve, a
+ * diamond's sides, a turned box's turn): the one a press means when it lands in a room of
+ * several, whose middle is looked through. The topmost of equals.
+ */
 export const bareAt = (index: SceneIndex, point: Point): Shape | null => {
-	const visit = (parent: string | null): Shape | null => {
-		const kids = index.children.get(parent) ?? []
-		for (let i = kids.length - 1; i >= 0; i--) {
-			const shape = kids[i]!
+	let smallest: Shape | null = null
+	const visit = (parent: string | null) => {
+		for (const shape of index.children.get(parent) ?? []) {
 			if (shape.hidden === true) {
 				continue
 			}
-			const inner = visit(shape.id)
-			if (inner !== null) {
-				return inner
-			}
+			visit(shape.id)
 			if (
 				isBare(index, shape) &&
-				containsPoint({ x: shape.x, y: shape.y, w: shape.w, h: shape.h }, point) &&
-				!clippedAt(index, shape, point)
+				hitsShape(index, shape, point, 0) &&
+				!clippedAt(index, shape, point) &&
+				(smallest === null || shape.w * shape.h <= smallest.w * smallest.h)
 			) {
-				return shape
+				smallest = shape
 			}
 		}
-		return null
 	}
-	return visit(null)
+	visit(null)
+	return smallest
 }
 
 /**
@@ -626,7 +632,9 @@ export const frameTitleAt = (index: SceneIndex, camera: Camera, screen: Point): 
  * itself.
  */
 export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: AimInput): Aim => {
-	const slop = (input.fine ? HIT : HIT_COARSE) / camera.zoom
+	// the reach in screen pixels, which shapeAt turns into the world's; `reach` is the same in the world
+	const slop = input.fine ? HIT : HIT_COARSE
+	const reach = slop / camera.zoom
 	const world = toWorld(camera, screen)
 	const h = input.handles
 	if (h !== null) {
@@ -676,7 +684,7 @@ export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: Aim
 	if (found !== null) {
 		const shape = index.byId.get(found)!
 		// a frame is its line: the room inside it marquees, taken up by nothing
-		if (input.sketch && isBoard(shape) && onOutline(index, shape, world, slop)) {
+		if (input.sketch && isBoard(shape) && onOutline(index, shape, world, reach)) {
 			return { _tag: "Shape", id: found, carry: true, title: false, leaf: found }
 		}
 		const root = pickTarget(index, found, input.scope, input.deep)

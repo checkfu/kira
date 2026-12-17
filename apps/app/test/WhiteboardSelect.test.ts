@@ -73,6 +73,7 @@ const board = (
 		nonce: "t",
 		counter: 0,
 	}
+	const asked: Array<string> = []
 	const send = (message: CanvasViewportMessage) => {
 		const result = reduce(
 			{
@@ -89,6 +90,9 @@ const board = (
 		)
 		model = result.model
 		for (const event of result.events) {
+			if (event._tag === "RequestedMenu") {
+				asked.push(String(event.target))
+			}
 			state = answerCanvas(state, event, "t")
 		}
 	}
@@ -120,6 +124,8 @@ const board = (
 		},
 		state: () => state,
 		model: () => model,
+		/** the targets the menu was asked for, in order */
+		asked: () => asked,
 	}
 }
 
@@ -206,16 +212,29 @@ describe("an empty shape on a whiteboard", () => {
 		assert.deepStrictEqual(made.state().selection, ["a"])
 	})
 
+	it("keeps what is picked when the menu is opened inside it", () => {
+		const made = board()
+		made.click(180, 180)
+		made.send({ _tag: "OpenedMenu", x: 180, y: 180, mod: false })
+		assert.deepStrictEqual(made.state().selection, ["a"])
+		assert.deepStrictEqual(made.asked(), ["a"])
+		// and on the room inside the selection's box that no shape fills
+		made.send({ _tag: "OpenedMenu", x: 195, y: 205, mod: false })
+		assert.deepStrictEqual(made.state().selection, ["a"])
+		assert.deepStrictEqual(made.asked(), ["a", "a"])
+	})
+
 	it("is found on the line of an ellipse, a diamond and a turned box", () => {
 		assert.isTrue(on({ kind: "ellipse" }, 300, 101))
 		// an empty shape that holds nothing is picked from its middle, like a filled one
 		assert.isTrue(on({ kind: "ellipse" }, 300, 250))
-		assert.isTrue(on({ kind: "ellipse" }, 110, 110))
+		// …but not across the box it is drawn in: the corner of an ellipse's box is outside it
+		assert.isFalse(on({ kind: "ellipse" }, 110, 110))
 		assert.isTrue(on({ kind: "diamond" }, 200, 175))
 		assert.isTrue(on({ kind: "diamond" }, 300, 250))
 		// turned a quarter, its long sides stand at x 150 and 450; alone, its middle picks it too
 		assert.isTrue(on({ rotation: 90 }, 151, 250))
-		assert.isTrue(on({ rotation: 90 }, 101, 250))
+		assert.isFalse(on({ rotation: 90 }, 101, 250))
 	})
 })
 

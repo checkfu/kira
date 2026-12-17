@@ -1276,7 +1276,7 @@ const crossed = (
 		return shapeAt(
 			index,
 			{ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t },
-			{ zoom, outline: true, slop: (touch ? HIT_COARSE : HIT) / zoom },
+			{ zoom, outline: true, slop: touch ? HIT_COARSE : HIT },
 		)
 	})
 }
@@ -1963,7 +1963,7 @@ const step = (
 			index,
 			shapeAt(index, p, {
 				zoom: m.camera.zoom,
-				slop: (fine ? HIT : HIT_COARSE) / m.camera.zoom,
+				slop: fine ? HIT : HIT_COARSE,
 				outline: props.sketch !== undefined,
 			}),
 			null,
@@ -4724,6 +4724,15 @@ const step = (
 			)
 			// a layer outside the selection becomes it; one inside keeps the whole selection; the page clears it
 			// a press inside a selected layer, a board's empty area too, is for the selection
+			if (landed._tag === "Selection") {
+				const under = landed.leaf === null ? undefined : index.byId.get(landed.leaf)
+				const held =
+					under === undefined
+						? undefined
+						: [under, ...ancestorsOf(index, under.id)].find((s) => props.selection.includes(s.id))
+				const target = held?.id ?? props.selection[0] ?? null
+				return { model: opened, events: [CanvasViewportEvents.RequestedMenu({ target })] }
+			}
 			const leaf = landed._tag === "Shape" ? index.byId.get(landed.leaf) : undefined
 			const held =
 				leaf === undefined
