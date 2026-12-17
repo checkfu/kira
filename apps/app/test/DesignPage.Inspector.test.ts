@@ -1463,13 +1463,13 @@ describe("a design file's page", () => {
 			yield* page.expect(canvasText("Hello there")).toHaveCount(2)
 			yield* page.click(insert.pipe(Locator.inside(list)))
 			yield* page.expect(canvasText("Hello there")).toHaveCount(3)
-			// the count beside the name picks its instances together, as a press on it says
+			// the count beside the name picks its instances together, as many as it says: not the component
 			yield* page.click(
 				HtmlLocator.role("button", { name: "Pick the 2 instances of Card" }).pipe(
 					Locator.inside(list),
 				),
 			)
-			yield* page.expect(HtmlLocator.label("Name")).toHaveAttribute("placeholder", "3 layers")
+			yield* page.expect(HtmlLocator.label("Name")).toHaveAttribute("placeholder", "2 layers")
 			// dragged from the panel and let go on the canvas, it is another instance, where it was let go
 			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
 			yield* page.mounted(Track, {
