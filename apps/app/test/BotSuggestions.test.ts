@@ -72,13 +72,13 @@ describe("what a bot suggests, in its conversation", () => {
 		])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.expect(Locator.text("Suggested task")).toExist()
+			yield* page.expect(Locator.text("Suggested automation")).toExist()
 			yield* page
 				.expect(Locator.text("Every weekday at 9:00 (UTC). You ask me each morning."))
 				.toExist()
 			assert.deepStrictEqual(board.tasks.of(MAX, BEA), [])
 			yield* page.click(button("Add: List what is due."))
-			yield* page.expect(Locator.text("Added to its tasks")).toExist()
+			yield* page.expect(Locator.text("Added to its automations")).toExist()
 			// added, it is an automation now, as TaskAdd makes one: no task of its own any more
 			const [made] = board.automations.list()
 			assert.deepStrictEqual([made?.madeByBot, made?.on], [MAX, true])

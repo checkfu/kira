@@ -79,7 +79,7 @@ const styles = stylex.create({
 
 /** What its two buttons say, and what the card says once one was pressed. */
 const WORDS = {
-	Task: { add: "Add", dismiss: "Dismiss", added: "Added to its tasks", dismissed: "Dismissed" },
+	Task: { add: "Add", dismiss: "Dismiss", added: "Added to its automations", dismissed: "Dismissed" },
 	Work: {
 		add: "Go ahead",
 		dismiss: "Not now",
@@ -162,7 +162,7 @@ export const Suggestions = Html.component({
 					.attrs(sx(styles.card))
 					.children(
 						card.of._tag === "Task"
-							? h.span.attrs(sx(styles.title)).children("Suggested task")
+							? h.span.attrs(sx(styles.title)).children("Suggested automation")
 							: h.span.attrs(sx(styles.title)).children(
 									"I can take ",
 									h.a
