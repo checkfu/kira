@@ -290,7 +290,7 @@ describe("a step that messages a bot", () => {
 				assert.deepStrictEqual([ended?.endedHow, ended?.why], ["done", null])
 				const [output] = board.automations.outputs.list(queued?.id ?? "")
 				assert.deepStrictEqual(
-					Schema.decodeSync(Schema.fromJsonString(Schema.Json))(output?.output ?? "null"),
+					yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Json))(output?.output ?? "null"),
 					{ said: "Three cards are due." },
 				)
 				// Ada hears the answer, and the alarm waits for tomorrow's nine: nothing is left to ring for
