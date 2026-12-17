@@ -20,6 +20,7 @@ import {
 	MakeGroup,
 	PutAwayGroup,
 	RemoveGroupMember,
+	SeeGroupChat,
 	TakeBackFromGroup,
 	SayToGroup,
 } from "./bots/GroupCalls.ts"
@@ -133,6 +134,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		// a person's groups of their own bots: read as the bots work, written to one bot at a time
 		GroupsOf.layer.pipe(Layer.provide(GroupClient.layer)),
 		GroupOf.layer.pipe(Layer.provide(GroupClient.layer)),
+		SeeGroupChat.layer.pipe(Layer.provide(kira)),
 		MakeGroup.layer,
 		SayToGroup.layer,
 		AddGroupMember.layer,
