@@ -399,9 +399,12 @@ const describeOf = <
 	return {
 		...whole,
 		// one line each: the first sentence, cut where a line would run on
+		// `input` stays as a key, null: a client connected before the index kept the schema it was
+		// given then, where every command has an input, and refuses an answer with none
 		commands: whole.commands.map(({ input: _input, does, ...each }) => ({
 			...each,
 			does: firstLine(does),
+			input: null,
 		})),
 		next: "This is the index. Name one command to read what it takes: describe with command, such as IssueFile.",
 	}
