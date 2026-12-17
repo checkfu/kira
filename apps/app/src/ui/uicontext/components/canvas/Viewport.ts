@@ -932,7 +932,7 @@ const pulse = stylex.keyframes({
 	"100%": { opacity: 1 },
 })
 
-const styles = stylex.create({
+export const styles = stylex.create({
 	root: {
 		position: "relative",
 		overflow: "hidden",
@@ -964,6 +964,9 @@ const styles = stylex.create({
 	shape: { position: "absolute", boxSizing: "border-box", transformOrigin: "center" },
 	clip: { overflow: "hidden" },
 	textBody: { whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: 0 },
+	// a text whose box is kept — it was kept before its words could be measured — draws its words
+	// inside the box it owns: what is drawn is what the hand can take (W4)
+	keptWords: { position: "absolute", inset: 0, overflow: "hidden" },
 	labelBody: { whiteSpace: "pre" },
 	// fixed shape: a sticky note is drawn on the canvas, the same paper in every theme
 	sticky: {
@@ -1909,7 +1912,15 @@ const ShapeView = (
 			? editing === s.id
 				? null
 				: words === undefined
-					? h.p.attrs(sx(styles.textBody)).children(s.text ?? "")
+					? h.p
+							.attrs(
+								sx(
+									styles.textBody,
+									// a kept text's words draw inside the box it owns (W4)
+									s.kind === "text" && styles.keptWords,
+								),
+							)
+							.children(s.text ?? "")
 					: h.p.attrs(sx(styles.textBody, styles.labelBody)).children(words.join("\n"))
 			: null
 	// a cropped picture is drawn whole, and its box shows the part it was cropped to

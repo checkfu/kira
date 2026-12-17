@@ -9,14 +9,21 @@ export interface Known {
 }
 
 export const known: Known = {
-	// a small shape's own corners still reach its middle at a finger's zoom, so a press that
-	// means to move it takes the corner instead; the edge bands themselves lie outside now
-	W4: "the handles cover a small or thin shape, so its middle resizes",
-	// every kind must move from its middle once picked: the sweep shares the findings above
-	I5: "a picked shape must move from its middle: the sweep shares W1 and W4",
+	// a small shape's own middle is still the handles' or a second press's: a press that means
+	// to move it resizes it, and a picked tiny stroke or connector takes the second press at the
+	// same point for words or a label instead of the carry
+	W4: "a small shape is covered by its handles, and a tiny stroke's or connector's second press starts words or a label",
+	// a picked stroke of ink takes the second press at the same point as its label's, not a
+	// carry, at 100% and closer
+	I5: "a picked stroke of ink's second press at the same point starts its label, so the drag does not carry it",
+	// a layer drawn on empty canvas is sometimes wrapped in a stacking frame only it fills
+	// (#850) before the drag begins, and the frame lays it out instead of the drag carrying it
+	D1: "a rectangle drawn on empty canvas is sometimes laid out by the frame that wraps it, so the drag does not carry it",
 	// a layer drawn on empty canvas is wrapped in a stacking frame only it fills (#850), so a drag
-	// a drag among a frame's flow says where it will drop only when it is let go
-	D3: "a drag in a frame says where it will drop only when it is let go",
-	// a layer under its own handles is resized by a press that means to carry it
-	D4: "a thin layer is covered by its own handles, and a press resizes",
+	// among a frame's flow says where it will drop only when it is let go; the runner's read finds
+	// no layer of the seeded card when the acts begin
+	D3: "the seeded card's layers are not found when the acts begin, so the drag never says where it will drop",
+	// a layer under its own handles is resized by a press that means to carry it; the runner's
+	// read finds no seeded divider when the acts begin
+	D4: "the seeded divider is not found when the acts begin, so it is never carried",
 }

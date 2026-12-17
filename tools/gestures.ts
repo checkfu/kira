@@ -30,7 +30,7 @@ of known.ts that fails nothing any more.`
 
 const OUT = new URL("../.look/gestures", import.meta.url).pathname
 
-/** How far a box may be off, in page pixels, and still be where it was said to be. */
+/** How far a shape may be off, in world pixels, and still be where it was said to be. */
 const TOLERANCE = 2
 
 /** How long a gesture's changes have to settle before they are read. */
@@ -49,9 +49,25 @@ interface Snapshot {
 	readonly boxes: Record<string, Box>
 	/** what the picked selection draws, by its handle's name: where each of its elements stands */
 	readonly handles: Record<string, ReadonlyArray<Box>>
-	/** where the plane's own corner stands on the page: how far the board was panned or zoomed */
-	readonly plane: { readonly x: number; readonly y: number }
+	/** where the camera stands: the pan in world units, the zoom, and the plane's own corner
+	 * on the page, where its layout puts it before the camera moves it */
+	readonly plane: {
+		readonly x: number
+		readonly y: number
+		readonly s: number
+		readonly left: number
+		readonly top: number
+	}
 }
+
+/** A page box read back into the world, through the plane it was read by: the page place is the
+ * plane's own corner, then the world carried by the zoom, then the camera's translate. */
+const worldOf = (b: Box, plane: Snapshot["plane"]) => ({
+	x: (b.x - plane.left) / plane.s - plane.x,
+	y: (b.y - plane.top) / plane.s - plane.y,
+	w: b.w / plane.s,
+	h: b.h / plane.s,
+})
 
 /** A scenario's own file on the board, seeded with its scene and nothing else. */
 const asScene = (id: string, seed: SceneSeed, title: string): Scene => {
@@ -109,39 +125,47 @@ const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapsho
 					? (document.querySelector("[data-selection]")?.getAttribute("data-selection") ?? "")
 					: `${stage?.getAttribute("data-selected") ?? ""} ${stage?.getAttribute("data-also") ?? ""}`
 			// where the camera stands: the board's shapes hang off a plane the animated transform
-			// moves, and the design's plane says its own
+			// moves, and the design's plane says its own. A connector is an svg, and an svg has no
+			// offsetParent, so the plane is named by a top-level shape's own parent
 			const plane =
 				attribute === "shape"
-					? (document.querySelector("[data-shape]")?.offsetParent ?? null)
+					? (document.querySelector("[data-canvas] > div > [data-shape]")?.parentElement ??
+						(document.querySelector("[data-shape]") as HTMLElement | null)?.offsetParent ??
+						null)
 					: document.querySelector("[data-plane]")
-			// the camera stands where it is drawn: the canvas root carries the animated transform, and
-			// the plane beside it the placed one (the design's). Whichever moves is the pan
+			// the camera stands where it is drawn: the plane carries translate then scale, and its
+			// scale is the zoom. Whichever moves is the pan, in the world's own units. The plane's
+			// own corner on the page — where its layout puts it, before the camera moves it — is
+			// what the world's read is taken from: a page place is the corner, then the world
+			// carried by the zoom, then the camera's translate
 			const matrixOf = (style: string): RegExpExecArray | null =>
 				/matrix\(([-0-9.]+),\s*([-0-9.]+),\s*[-0-9.]+,\s*[-0-9.]+,\s*([-0-9.]+),\s*([-0-9.]+)\)/u.exec(
 					style,
 				)
-			const at =
-				matrixOf(plane === null || plane === undefined ? "" : getComputedStyle(plane).transform) ??
-				/translate\(([-0-9.]+)px,\s*([-0-9.]+)px\)\s*scale\(/u.exec(
-					plane === null || plane === undefined ? "" : getComputedStyle(plane).transform,
-				)
-			const pan =
+			const style = plane === null || plane === undefined ? "" : getComputedStyle(plane).transform
+			const at = matrixOf(style)
+			const rect = plane === null || plane === undefined ? null : plane.getBoundingClientRect()
+			const camera =
 				at === null
-					? { x: 0, y: 0 }
-					: at[0].startsWith("matrix")
-						? { x: Number(at[3]) / Number(at[1]), y: Number(at[4]) / Number(at[1]) }
-						: { x: Number(at[1]), y: Number(at[2]) }
+					? { x: 0, y: 0, s: 1, left: rect?.left ?? 0, top: rect?.top ?? 0 }
+					: {
+							x: Number(at[3]) / Number(at[1]),
+							y: Number(at[4]) / Number(at[1]),
+							s: Number(at[1]),
+							left: rect.left - Number(at[3]),
+							top: rect.top - Number(at[4]),
+						}
 			if (debug === true) {
 				console.log(
 					"DEBUG camera",
 					JSON.stringify({
-						app: application === null ? "" : getComputedStyle(application).transform,
 						planeFound: plane !== null && plane !== undefined,
-						plane: plane === null || plane === undefined ? "" : getComputedStyle(plane).transform,
-						pan,
+						plane: style,
+						camera,
 					}),
 				)
 			}
+			const round2 = (v: number) => Math.round(v * 100) / 100
 			const boxes: Record<string, { x: number; y: number; w: number; h: number }> = {}
 			for (const el of document.querySelectorAll(`[data-${attribute}]`)) {
 				const id = el.getAttribute(`data-${attribute}`)
@@ -149,15 +173,23 @@ const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapsho
 					continue
 				}
 				const all = [el, ...el.querySelectorAll("*")].map((each) => each.getBoundingClientRect())
-				const kept = all.filter((r) => r.width >= 2 || r.height >= 2)
-				const rects = kept.length > 0 ? kept : all
+				// an svg of a line is a one-pixel viewport with its line drawn outside it, so its own
+				// rect never bounds the shape. What is drawn in it is the shape's geometry at every
+				// zoom alike — a head of an arrow is a pixel far off and eleven close up, and it is
+				// the shape's own either way — so an svg counts every drawn piece
+				const isSvg = el.tagName === "svg" || el.tagName === "SVG"
+				const drawn = isSvg ? all.slice(1) : all
+				const kept = drawn.filter((r) => r.width >= 2 || r.height >= 2)
+				const rects = isSvg ? (drawn.length > 0 ? drawn : all) : kept.length > 0 ? kept : all
 				const left = Math.min(...rects.map((r) => r.left))
 				const top = Math.min(...rects.map((r) => r.top))
 				boxes[id] = {
-					x: Math.round(left),
-					y: Math.round(top),
-					w: Math.round(Math.max(...rects.map((r) => r.right)) - left),
-					h: Math.round(Math.max(...rects.map((r) => r.bottom)) - top),
+					// the hundredth stays: a world place read off a far-off zoom carries the page's own
+					// fractions, and a whole page pixel of one is several of the world's
+					x: round2(left),
+					y: round2(top),
+					w: round2(Math.max(...rects.map((r) => r.right)) - left),
+					h: round2(Math.max(...rects.map((r) => r.bottom)) - top),
 				}
 			}
 			// what the picked selection draws for the hand to take: each handle's own piece of the page
@@ -181,7 +213,7 @@ const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapsho
 				picked: [...new Set(said.split(" ").filter((each) => each !== ""))],
 				boxes,
 				handles,
-				plane: pan,
+				plane: camera,
 			}
 		},
 		{ attribute, debug: process.env["GESTURE_DEBUG"] === "1" },
@@ -255,6 +287,9 @@ const run = async (kits: {
 	let mark = false
 	let gestured = false
 
+	// the zoom the live press began at, read off the plane when the press lands: what a carried
+	// `by` of page pixels moved in the world is that zoom's to divide
+	let pressedAt = 1
 	const byId = (shape: string) => named[shape] ?? shape
 	const placeNow = async (place: Place) => {
 		if ("x" in place) {
@@ -273,10 +308,15 @@ const run = async (kits: {
 				type: "touchStart",
 				touchPoints: [{ x: p.x, y: p.y }],
 			})
-			return
+		} else {
+			await page.mouse.move(p.x, p.y)
+			await page.mouse.down()
 		}
-		await page.mouse.move(p.x, p.y)
-		await page.mouse.down()
+		// what a carried `by` of page pixels says in the world is told by the zoom the press began
+		// at: a press that picks at a far-off zoom may bring what it took close at once, so the
+		// zoom is read after the press has landed, once the camera has had a frame to answer
+		await page.waitForTimeout(100)
+		pressedAt = (await readSnapshot(page, attribute)).plane.s
 	}
 	const carry = async (p: { readonly x: number; readonly y: number }) => {
 		if (scenario.pointer === "touch") {
@@ -457,8 +497,12 @@ const run = async (kits: {
 	// the camera comes to rest before what the acts did is read: a pick at a zoom can bring the
 	// shape into view, and the pan animates for a few frames
 	await page.evaluate(async () => {
-		const el = (document.querySelector("[data-shape]") ?? document.querySelector("[data-layer]"))
-			?.offsetParent as HTMLElement | null
+		// the same plane readSnapshot reads: a top-level shape's own parent, for a connector is
+		// an svg and an svg has no offsetParent
+		const el =
+			document.querySelector("[data-canvas] > div > [data-shape]")?.parentElement ??
+			(document.querySelector("[data-shape]") as HTMLElement | null)?.offsetParent ??
+			document.querySelector("[data-plane]")
 		if (el == null) {
 			return
 		}
@@ -499,16 +543,34 @@ const run = async (kits: {
 			wrong.push(`${move.shape} has no box ${was === undefined ? "before" : "after"}`)
 			continue
 		}
-		const dx = now.x - was.x
-		const dy = now.y - was.y
-		if (Math.abs(dx - move.by[0]) > TOLERANCE || Math.abs(dy - move.by[1]) > TOLERANCE) {
+		// the two boxes were read through different cameras, so both come back to the world
+		// before they are compared: a page place is a world place carried by the plane it was
+		// read through
+		const from = worldOf(was, before.plane)
+		const to = worldOf(now, after.plane)
+		const wx = to.x - from.x
+		const wy = to.y - from.y
+		// the drag carried so many page pixels at the zoom the press began at
+		const want = { x: move.by[0] / pressedAt, y: move.by[1] / pressedAt }
+		if (Math.abs(wx - want.x) > TOLERANCE || Math.abs(wy - want.y) > TOLERANCE) {
 			if (process.env["GESTURE_DEBUG"] === "1") {
 				console.log(
 					"DEBUG moved",
-					JSON.stringify({ was, now, pan: after.plane, panBefore: before.plane }),
+					JSON.stringify({
+						from,
+						to,
+						wx,
+						wy,
+						want,
+						pressedAt,
+						plane: after.plane,
+						planeBefore: before.plane,
+					}),
 				)
 			}
-			wrong.push(`${move.shape} went ${dx},${dy}, wanted ${move.by[0]},${move.by[1]}`)
+			wrong.push(
+				`${move.shape} went ${wx.toFixed(1)},${wy.toFixed(1)} in the world, wanted ${want.x.toFixed(1)},${want.y.toFixed(1)}`,
+			)
 		}
 	}
 	const movedNames = new Set((scenario.expect.moved ?? []).map((m) => m.shape))
@@ -522,22 +584,16 @@ const run = async (kits: {
 			wrong.push(`${id} is gone`)
 			continue
 		}
-		// the board may have panned under the acts: a shape that only travelled with the plane
-		// went nowhere
-		// a picking at a far-off zoom asks the board to bring what is picked close: the camera
-		// jumps, and page boxes of the two zooms are not comparable
-		const jumped =
-			Math.abs(after.plane.x - before.plane.x) > 200 ||
-			Math.abs(after.plane.y - before.plane.y) > 200
-		const travelled =
-			!jumped &&
-			(Math.abs(now.x - was.x - (after.plane.x - before.plane.x)) > TOLERANCE ||
-				Math.abs(now.y - was.y - (after.plane.y - before.plane.y)) > TOLERANCE)
-		const grown =
-			!jumped && (Math.abs(now.w - was.w) > TOLERANCE || Math.abs(now.h - was.h) > TOLERANCE)
+		// both boxes come back to the world through the plane each was read by, so a camera
+		// that panned or zoomed under the acts — a pick at a far-off zoom brings what it took
+		// close — cancels: only a shape moved in the world shows here
+		const from = worldOf(was, before.plane)
+		const to = worldOf(now, after.plane)
+		const travelled = Math.abs(to.x - from.x) > TOLERANCE || Math.abs(to.y - from.y) > TOLERANCE
+		const grown = Math.abs(to.w - from.w) > TOLERANCE || Math.abs(to.h - from.h) > TOLERANCE
 		if (travelled || grown) {
 			wrong.push(
-				`${id} went from ${was.x},${was.y} to ${now.x},${now.y} unasked (plane ${before.plane.x},${before.plane.y} -> ${after.plane.x},${after.plane.y})`,
+				`${id} went from ${from.x.toFixed(1)},${from.y.toFixed(1)} to ${to.x.toFixed(1)},${to.y.toFixed(1)} unasked in the world`,
 			)
 		}
 	}
@@ -628,6 +684,10 @@ const main = Effect.gen(function* () {
 		})
 		const broken: Array<string> = []
 		page.on("pageerror", (error) => broken.push(`the page threw: ${error.message}`))
+		// the page's own sayings — the DEBUG camera lines of readSnapshot — reach the run's output
+		if (process.env["GESTURE_DEBUG"] === "1") {
+			page.on("console", (said) => process.stdout.write(`${said.text()}\n`))
+		}
 		const touch = yield* Effect.tryPromise({
 			try: () => context.newCDPSession(page),
 			catch: (error) =>
@@ -665,10 +725,11 @@ const main = Effect.gen(function* () {
 		}
 		const failed = runs.filter((each) => !each.run.ok)
 		const unlisted = failed.filter((each) => known[each.scenario.id] === undefined)
-		const passing = new Set(runs.flatMap((each) => (each.run.ok ? [each.scenario.id] : [])))
-		const fixed = Object.keys(known).filter(
-			(id) => passing.has(id) && boardSeeds.some((each) => each.scenario.id === id),
-		)
+		// a finding is past due when every scenario of its own holds, in the run as it ran
+		const fixed = Object.keys(known).filter((id) => {
+			const own = runs.filter((each) => each.scenario.id === id)
+			return own.length > 0 && own.every((each) => each.run.ok)
+		})
 		const unserved =
 			values.grep === undefined
 				? Object.keys(known).filter((id) => !boardSeeds.some((each) => each.scenario.id === id))

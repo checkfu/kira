@@ -514,6 +514,12 @@ for (const each of KINDS) {
 			// handles' (W4): the same gestures serve each
 			const empty = each.id === "rect" || each.id === "diamond" || each.id === "ellipse"
 			const id = empty ? (w < 100 ? "W4" : "W1") : w < 100 ? "W4" : "I5"
+			// a picked connector's middle keeps its bend and, once a second press lands there, its
+			// words: the pair takes a point of the line away from it, where a drag carries the
+			// line (as I3 does). A big box only: a tiny one's drawn route owns its whole box, and
+			// its middle picks
+			const part =
+				(each.id === "arrow" || each.id === "line") && w >= 100 ? "quarter-left" : "middle"
 			scenarios.push({
 				id,
 				name: `a picked ${each.word} ${size} at ${said} is moved by a drag from its middle`,
@@ -522,8 +528,8 @@ for (const each of KINDS) {
 				pointer: "mouse",
 				acts: [
 					{ act: "zoom", zoom },
-					{ act: "click", at: { shape: each.id, part: "middle" } },
-					{ act: "drag", from: { shape: each.id, part: "middle" }, by: [30, 15] },
+					{ act: "click", at: { shape: each.id, part } },
+					{ act: "drag", from: { shape: each.id, part }, by: [30, 15] },
 				],
 				expect: { picked: [each.id], moved: [{ shape: each.id, by: [30, 15] }] },
 			})
@@ -535,13 +541,15 @@ for (const each of KINDS) {
 // shape the same distance. What a press means is said by where it lands, not by what came
 // before it. One kind of every rule-3 shape, at 100%; rule 4's containers and the handles keep
 // their own ways, and a line's middle keeps its bend handle (W12), so the line and the arrow
-// take the pair from a point of the line away from it, where a drag carries the line.
+// take the pair from a point of the line away from it, where a drag carries the line. A stroke
+// of ink is bare: its second press at the same point starts a label of its own, wherever on the
+// stroke the pair lands, so the pair is the label's and keeps out of this rule — the ink's own
+// way to move is the sweep's (W4 and I5).
 for (const [id, part, by, scene] of [
 	["rect", "middle", [40, 20], "rect-200"],
 	["filled-rect", "middle", [40, 20], "filled-rect-200"],
 	["ellipse", "middle", [40, 20], "ellipse-200"],
 	["diamond", "middle", [40, 20], "diamond-200"],
-	["pen", "top", [40, 20], "pen-200"],
 	["sticky", "middle", [40, 20], "sticky-200"],
 	["text", "middle", [40, 20], "text-200"],
 	["picture", "middle", [40, 20], "picture-200"],
