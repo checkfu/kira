@@ -30,6 +30,7 @@ import {
 	ReadRunOutputs,
 	RetryAutomationRun,
 	StopAutomationRun,
+	TryAutomationStep,
 	RunAutomationNow,
 	TablesOf,
 	Docs,
@@ -443,6 +444,19 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ClickedSampleFromRun: {},
 	/** the fields of what a test's steps gave back, taken from its newest run */
 	ClickedFieldsFromRun: {},
+	/** one step of the draft tried without a run: its samples go with it */
+	ClickedTryStep: { step: Schema.String, samples: Schema.Record(Schema.String, Schema.Json) },
+	/** what a try's sample field holds, as it is typed */
+	TypedTrySample: { step: Schema.String, path: Schema.String, value: Schema.String },
+	/** the try came back: what the step would call, as the host resolved it */
+	TriedStep: {
+		step: Schema.String,
+		verdict: Schema.String,
+		actionName: Schema.NullOr(Schema.String),
+		arguments: Schema.NullOr(Schema.Json),
+	},
+	/** the try came to nothing: the host refused it, or there is no host to ask */
+	TryRefused: { step: Schema.String, why: Schema.String },
 	/** what each step gave back, as JSON text by step id; empty when none gave fields */
 	ReadOutputs: { outputs: Schema.Record(Schema.String, Schema.String) },
 	/** that input, as it was read: empty when the run kept none to show */
@@ -487,6 +501,23 @@ const undoesOrDiscards = (message: typeof AutomationPageMessage.Type) =>
 
 /** No test request is listened for on the webhook's card. */
 const LISTEN_IDLE: Listen["Type"] = { _tag: "Idle" }
+
+/** One step of the draft tried without a run: nothing yet, on its way, what it would call, or why not. */
+const Trying = Schema.Union([
+	Schema.TaggedStruct("Idle", {}),
+	Schema.TaggedStruct("Asking", { step: Schema.String }),
+	Schema.TaggedStruct("Tested", {
+		step: Schema.String,
+		verdict: Schema.String,
+		actionName: Schema.NullOr(Schema.String),
+		arguments: Schema.NullOr(Schema.Json),
+	}),
+	Schema.TaggedStruct("Refused", { step: Schema.String, why: Schema.String }),
+])
+const NOT_TRYING: Trying["Type"] = { _tag: "Idle" }
+
+/** What a try says where this workspace has no agents' host to ask. */
+const NO_HOST_TO_TRY = "There is no agent service in this workspace, so a step can't be tried."
 
 /**
  * Reads the clock, so a listen on the webhook's card starts at the moment it began, and the
@@ -666,6 +697,12 @@ export const AutomationPage = Html.component({
 		askingHook: Schema.Boolean,
 		/** a test request listened for on the webhook's card: Idle, Listening since a moment, or Heard one */
 		listen: Listen.pipe(Schema.withDecodingDefaultKey(Effect.succeed(LISTEN_IDLE))),
+		/** one step of the draft tried without a run: how its try stands, by its step */
+		trying: Trying.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NOT_TRYING))),
+		/** what is typed for a try's samples, by the step and the field path each fills */
+		trySamples: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed({})),
+		),
 		/**
 		 * What is typed in its title, until it is kept; null when nothing is. `saw` is the title
 		 * it was typed over: the one shown as the typing began, then each one a pause saved.
@@ -788,6 +825,8 @@ export const AutomationPage = Html.component({
 			turning: AS_READ,
 			refused: null,
 			listen: LISTEN_IDLE,
+			trying: NOT_TRYING,
+			trySamples: {},
 		}),
 		subscriptions: ($) => {
 			const naming = $.model.naming
@@ -1204,6 +1243,57 @@ export const AutomationPage = Html.component({
 									}
 								: $.model.draft,
 					}),
+				// what is typed for a try's sample, kept by the step and the field it fills
+				TypedTrySample: ({ step, path, value }) =>
+					$.evolve({
+						trySamples: {
+							...$.model.trySamples,
+							[step]: { ...($.model.trySamples[step] ?? {}), [path]: value },
+						},
+					}),
+				// the try is asked with the draft as it stands, saved or not: nothing is saved, nothing runs
+				ClickedTryStep: ({ step, samples }) => {
+					if (
+						detail === undefined ||
+						$.model.draft._tag !== "Building" ||
+						$.model.trying._tag === "Asking"
+					) {
+						return $.model
+					}
+					const saved = savedOf($.model.draft.form)
+					if ("refused" in saved) {
+						return $.evolve({ trying: { _tag: "Refused", step, why: saved.refused } })
+					}
+					return $.evolve({ trying: { _tag: "Asking", step } }).run(
+						TryAutomationStep.make({ definition: saved.definition, step, samples }).pipe(
+							Command.match({
+								onSuccess: (tried) =>
+									tried._tag === "Tested"
+										? AutomationPageMessage.TriedStep({
+												step,
+												verdict: tried.verdict,
+												actionName: tried.actionName,
+												arguments: tried.arguments,
+											})
+										: tried._tag === "NoHost"
+											? AutomationPageMessage.TryRefused({ step, why: NO_HOST_TO_TRY })
+											: AutomationPageMessage.TryRefused({ step, why: tried.why }),
+								onFailure: (failure: typeof Failure.Type) =>
+									AutomationPageMessage.TryRefused({ step, why: failureText(failure) }),
+							}),
+						),
+					)
+				},
+				TriedStep: ({ step, verdict, actionName, arguments: resolved }) =>
+					$.model.trying._tag === "Asking" && $.model.trying.step === step
+						? $.evolve({
+								trying: { _tag: "Tested", step, verdict, actionName, arguments: resolved },
+							})
+						: $.model,
+				TryRefused: ({ step, why }) =>
+					$.model.trying._tag === "Asking" && $.model.trying.step === step
+						? $.evolve({ trying: { _tag: "Refused", step, why } })
+						: $.model,
 				RecordArrived: hookUnasked,
 				// read-only, as it was written outside the builder
 				OpenedUnbuildable: ({ definition, why }) =>
@@ -1974,6 +2064,16 @@ export const AutomationPage = Html.component({
 												onListen: AutomationPageMessage.ClickedListen(),
 												onForget: AutomationPageMessage.ClickedRemoveSample(),
 											},
+										},
+										// a tool step tried without a run: its samples, and what the try came to
+										tryStep: {
+											step: model.trying._tag === "Idle" ? null : model.trying.step,
+											state: model.trying,
+											samples: model.trySamples[model.step ?? ""] ?? {},
+											ask: (step, samples) =>
+												AutomationPageMessage.ClickedTryStep({ step, samples }),
+											typed: (step, path, value) =>
+												AutomationPageMessage.TypedTrySample({ step, path, value }),
 										},
 										open: model.step,
 										onOpen: (step) => AutomationPageMessage.OpenedStep({ step }),

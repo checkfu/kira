@@ -4,7 +4,7 @@ import { BackOr, FollowLink } from "../src/ui/uicontext/components/app/FollowLin
 import { makeBoard } from "@kira/board/Board"
 import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
-import type { Refused } from "@kira/board/Refused"
+import type { HandlerOptions } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, PubSub, Stream } from "effect"
 import { Headers } from "effect/http"
@@ -99,6 +99,8 @@ export const world = (
 	cellWrites: Effect.Effect<void> | null = null,
 	/** What a new row waits for before the board makes it, as `designEdits`: a test types meanwhile. */
 	rowAdds: Effect.Effect<void> | null = null,
+	/** What a step's try resolves to, where a test holds the agents' host; null, as where there is none. */
+	testStep: HandlerOptions["testStep"] | null = null,
 ) => {
 	const sql = memory()
 	const board = makeBoard(sql)
@@ -174,6 +176,7 @@ export const world = (
 						...(steps === null
 							? {}
 							: { stepsOf: (run: string) => Effect.sync(() => steps(run).map(ranStep)) }),
+						...(testStep !== null && { testStep }),
 					})
 					return {
 						...answers,

@@ -340,6 +340,7 @@ export {
 	AutomationsOf,
 	AutomationOf,
 	AutomationSamplesOf,
+	TryAutomationStep,
 	AutomationGlancesOf,
 	AutomationsHereOf,
 	CreateAutomation,
