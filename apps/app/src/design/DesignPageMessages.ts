@@ -258,8 +258,10 @@ export const pageMessages = {
 	/** what the side shows: the pages and layers, or the theme */
 	PickedSideTab: { tab: Schema.Literals(SIDE_TABS) },
 	/** the sidebar's column: the list of designs was asked for in the design's place, or the design again */
-	ClickedBackToList: {},
-	ClickedBackInside: {},
+	// the way up from a design: its column shows the list of designs. The list has no way back
+	ClickedUp: {},
+	// a press on the open design in the list: it is opened, and the column shows its layers
+	OpenedDesign: {},
 	SearchedTheme: { query: Schema.String },
 	PressedFindTheme: {},
 	UsedTextStyle: { style: Schema.String },
