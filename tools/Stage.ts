@@ -1,17 +1,15 @@
-import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
-import { Data, Deferred, Effect, FileSystem, Ref, Schedule, Stream } from "effect"
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
+import { STARTING_BACKUP_KEY } from "@kira/server/StartingBackup"
+import { Data, Deferred, Effect, FileSystem, Ref, Stream } from "effect"
 import { ChildProcess } from "effect/process"
-import { RpcClient, RpcSerialization } from "effect/rpc"
 import { stripVTControlCharacters } from "node:util"
 import { BEA } from "../apps/app/scenes/scene.ts"
 import type { Scene } from "../apps/app/scenes/scene.ts"
 import { seeded } from "../apps/app/scenes/index.ts"
 import { memory } from "../packages/board/test/sqlite.ts"
 
-// A workspace of its own on this machine, holding one scene: a local stage started empty, and the
-// scene put in it as a backup, the one way a whole workspace goes in.
+// A workspace of its own on this machine, holding one scene: a local stage started empty, handed
+// the scene as a backup, which its workspace takes before anyone asks it anything.
 
 /** A look that could not be taken, and why. */
 export class LookFailed extends Data.TaggedError("LookFailed")<{ readonly message: string }> {}
@@ -38,7 +36,7 @@ const emptied = (stage: string) =>
 	})
 
 /** A local stage of this name, running until the scope closes; answers the app's address. */
-const started = (stage: string, standin: boolean) =>
+const started = (stage: string, standin: boolean, startingBackup: string) =>
 	Effect.gen(function* () {
 		yield* emptied(stage)
 		const withKeys = standin
@@ -93,6 +91,8 @@ const started = (stage: string, standin: boolean) =>
 				cwd: ROOT,
 				env: {
 					KIRA_OWNER_EMAIL: BEA,
+					// the workspace takes it as its first act, while it holds nothing (StartingBackup.ts)
+					[STARTING_BACKUP_KEY]: startingBackup,
 					CI: "1",
 					npm_execpath: undefined,
 					...withKeys,
@@ -146,33 +146,11 @@ export const staged = (
 	options?: { readonly standin?: boolean },
 ) =>
 	Effect.gen(function* () {
-		const app = yield* started(`look_${name.replaceAll("-", "_")}`, options?.standin === true)
 		const backup = seeded(makeBoard(memory()), scenes).backup()
-		const at = new URL("/api/rpc", app).href
-		yield* Effect.gen(function* () {
-			const client = yield* RpcClient.make(Api)
-			yield* client.BackupRestore({ backup })
-		}).pipe(
-			Effect.scoped,
-			// the address is printed a moment before the workers behind it answer
-			Effect.retry({
-				while: (error) => error._tag === "RpcClientError",
-				times: 20,
-				schedule: Schedule.spaced("1 second"),
-			}),
-			Effect.provide(
-				RpcClient.layerProtocolHttp({
-					url: at,
-					// the app takes a command only from its own page, by the origin it names (ScreensDoor.ts)
-					transformClient: HttpClient.mapRequest(
-						HttpClientRequest.setHeader("origin", new URL(app).origin),
-					),
-				}),
-			),
-			Effect.provide([RpcSerialization.layerNdjson, FetchHttpClient.layer]),
-			Effect.mapError(
-				(error) => new LookFailed({ message: `${at} did not take the scene: ${error.message}` }),
-			),
+		const app = yield* started(
+			`look_${name.replaceAll("-", "_")}`,
+			options?.standin === true,
+			JSON.stringify(backup),
 		)
 		return app
 	})

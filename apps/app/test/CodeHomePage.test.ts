@@ -7,6 +7,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { LiveIssues } from "../src/LiveIssues.ts"
 import { CodeAfter, CodeFromMessage, CodeHome } from "../src/CodeHomePage.ts"
 import { READ_BY_ALL } from "../src/CodeStart.ts"
 import { carriedFrom } from "../src/CodeCarryOn.ts"
@@ -48,6 +49,44 @@ const Home = Html.component({
 				}),
 		}),
 })
+
+/** Code's home beside what listens for the board's pulse, so a change made elsewhere reaches it. */
+const LiveHome = Html.component({
+	name: "LiveHome",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								h.div.children(
+									LiveIssues(h, { key: "live" }),
+									CodeHome(h, { key: "page", props: { project: null, from: null } }),
+								),
+						}),
+				}),
+		}),
+})
+
+/** The "Connect a machine" beside Local in the start box: the checklist has one of its own. */
+const startBoxConnect = Locator.and(
+	HtmlLocator.role("button", { name: "Connect a machine" }),
+	Locator.not(
+		Locator.inside(
+			HtmlLocator.role("listitem", { name: /^Run sessions on your computer/u }),
+			HtmlLocator.role("button", { name: "Connect a machine" }),
+		),
+	),
+)
 
 /** Code's start in the project "p1", as the shell draws it. */
 const InProject = Html.component({
@@ -560,5 +599,85 @@ describe("Carrying a session on from Code's home", () => {
 				yield* page.expect(prompt).toHaveValue("")
 			}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 		}
+	})
+
+	it("with a host and no machine, the checklist offers a machine of your own apart from the host, and the panel opens in place and waits for it", async () => {
+		const known = GetDoor.toLayer(
+			Effect.succeed(() => Effect.succeed({ url: "https://kira-door.example.workers.dev" })),
+		)
+		// the machine's line is up once it connects; the board learns of it by the pulse
+		const { board, layer, pulse } = world(
+			(b) => b.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1"),
+			["sonnet"],
+			undefined,
+			null,
+			[STUDIO],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(LiveHome, {})
+			// the host step stands, and the machine's is its own, optional and not done
+			yield* page.expect(steps("The agent service is connected: done")).toExist()
+			yield* page.expect(steps("Run sessions on your computer (optional): to do")).toExist()
+			// Local is off, and the note beside it opens the panel here: nothing typed is lost
+			yield* page.type(HtmlLocator.role("textbox", { name: "Start a session" }), "Tidy up")
+			yield* page.click(startBoxConnect)
+			yield* page.expect(HtmlLocator.role("region", { name: "Connect a machine" })).toExist()
+			yield* page
+				.expect(Locator.text("bun connector connect https://kira-door.example.workers.dev"))
+				.toExist()
+			yield* page
+				.expect(Locator.text("git clone https://github.com/checkfu/kira", { exact: false }))
+				.toExist()
+			yield* page
+				.expect(Locator.text("Cloud runs a session on the agent service", { exact: false }))
+				.toExist()
+			yield* page.expect(Locator.text("Waiting for your machine…")).toExist()
+			// the machine connects: the line turns, with no reload
+			board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 5))
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* page.expect(Locator.text("Studio is connected")).toExist()
+			yield* page.expect(Locator.text("Waiting for your machine…")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Done" }))
+			// Local is on, the way to connect is gone, the step is done, and the words are still there
+			yield* page.expect(HtmlLocator.role("button", { name: "Connect a machine" })).toBeAbsent()
+			yield* page.expect(steps("Run sessions on your computer (optional): done")).toExist()
+			// Local, which was off, now takes the press
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Local" }))
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Local" }))
+				.toHaveAttribute("aria-pressed", "true")
+			yield* page
+				.expect(HtmlLocator.role("textbox", { name: "Start a session" }))
+				.toHaveValue("Tidy up")
+		}).pipe(Effect.scoped, Effect.provide([layer, known, TestClock.layer()]), Effect.runPromise)
+	})
+
+	it("the machine step is done only for a machine of the reader's own", async () => {
+		const ADA = "ada@example.com"
+		const { layer } = world(
+			(board) => {
+				board.people.invite(ADA, person(BEA, 1))
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				board.machines.connect({ id: STUDIO, name: "Ada's laptop" }, person(ADA, 2))
+			},
+			["sonnet"],
+			undefined,
+			null,
+			[STUDIO],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.expect(steps("Run sessions on your computer (optional): to do")).toExist()
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+	})
+
+	it("with no host the machine step is not added: the first step says how to connect one", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.expect(steps("Run sessions on your computer (optional): to do")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([world(undefined).layer, door]), Effect.runPromise)
 	})
 })

@@ -5,16 +5,14 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { REFUSALS } from "@kira/board/Refused"
-import { JoinWorkspace, RefreshAll, RestoreBackup, Whoami } from "./Kira.ts"
+import { JoinWorkspace, RefreshAll, Whoami } from "./Kira.ts"
 import { tabIcon } from "./SessionsMark.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
-import { only } from "./ui/uicontext/components/Emit.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
-import { FileField } from "./ui/uicontext/components/upload/FileField.ts"
 
 /** A first name to offer from an address: "vivian.huang@x.com" is "Vivian Huang". */
 const nameFromEmail = (email: string): string =>
@@ -24,23 +22,19 @@ const nameFromEmail = (email: string): string =>
 		.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
 		.join(" ")
 
-// Welcome: the screen someone the gate let in sees until they join. They join under a name, or,
-// while the workspace holds nothing yet, bring a backup in first: a backup is refused once anyone
-// has joined, so this is the one place to restore one (how a workspace moves to a new home).
+// Welcome: the screen someone the gate let in sees until they join: they join under a name, and
+// whoever is first starts the workspace and picks its issue prefix.
 
 const WelcomeMessage = UiSchema.TaggedEnum({
 	TypedName: { name: Schema.String },
 	TypedPrefix: { prefix: Schema.String },
 	ClickedJoin: {},
-	PickedBackup: { file: Schema.instanceOf(File) },
 	/** the board answered the join: joined (null), or not, with why */
 	JoinSettled: { error: Schema.NullOr(Schema.String) },
-	/** a backup that came in reloads the page; only a failure is heard */
-	Settled: { error: Schema.NullOr(Schema.String) },
 })
 
 /**
- * Joining, or restoring a backup, one state at a time: an ask's own (Idle, Busy, Failed), and
+ * Joining, one state at a time: an ask's own (Idle, Busy, Failed), and
  * Joined: the board took the join, and the welcome stays, its button still saying so, until the
  * app reads them as a member and takes the screen. Never a bare page between the two.
  */
@@ -80,8 +74,6 @@ const styles = stylex.create({
 	field: { display: "flex", flexDirection: "column", gap: space.xs },
 	label: { fontSize: font.sm, color: color.fg },
 	prefix: { width: "96px", textTransform: "uppercase" },
-	section: { display: "flex", flexDirection: "column", gap: space.md },
-	subheading: { margin: 0, fontSize: font.base, color: color.fg },
 })
 
 /**
@@ -134,7 +126,7 @@ export const Welcome = Html.component({
 		name: Schema.NullOr(Schema.String),
 		/** the issue prefix the claimer picks; null until they type, so KIR shows */
 		prefix: Schema.NullOr(Schema.String),
-		/** joining, or restoring a backup: on its way, joined, or why it did not happen */
+		/** joining: on its way, joined, or why it did not happen */
 		asked: Joining,
 	}),
 	message: WelcomeMessage,
@@ -142,9 +134,6 @@ export const Welcome = Html.component({
 }).make({
 	init: () => ({ name: null, prefix: null, asked: IDLE }),
 	update: ($, message) => {
-		const settle = Command.map(({ error }: { readonly error: string | null }) =>
-			WelcomeMessage.Settled({ error }),
-		)
 		return WelcomeMessage.match(message, {
 			// typing again takes down why the last Join did not go on
 			TypedName: ({ name }) => $.evolve({ name, asked: withoutFailure($.model.asked) }),
@@ -184,12 +173,6 @@ export const Welcome = Html.component({
 				error === null
 					? $.evolve({ asked: JOINED }).run(RefreshAll.make({}).pipe(Command.asNoop))
 					: $.evolve({ asked: ended(error) }),
-			PickedBackup: ({ file }) =>
-				waiting($.model.asked)
-					? $.model
-					: $.evolve({ asked: BUSY }).run(RestoreBackup.make({ file }).pipe(settle)),
-			// success reloads the page; only a failure comes back here
-			Settled: ({ error }) => $.evolve({ asked: ended(error) }),
 		})
 	},
 	view: (h, model) => {
@@ -273,32 +256,6 @@ export const Welcome = Html.component({
 							.attrs({ disabled: busy ? "" : undefined })
 							.children(joinWords(claiming, busy)),
 					),
-					// only whoever starts the workspace: a backup is refused once anyone has joined
-					claiming &&
-						h.div.attrs(sx(styles.section)).children(
-							h.h2.attrs(sx(styles.subheading)).children("Restore from a backup"),
-							h.p
-								.attrs(sx(styles.hint))
-								.children(
-									"Moving a workspace? Bring its backup in before anyone joins: everything comes back as it was, and you join as yourself.",
-								),
-							FileField(h, {
-								key: "backup",
-								props: {
-									label: "Backup file",
-									accept: { types: [".json", "application/json"], typeLabel: "JSON" },
-									value: [],
-									placeholder: busy ? "Restoring…" : "Drop a kira backup, or pick one",
-									disabled: busy,
-								},
-								onEmit: only({
-									RequestedPick: ({ files }) => {
-										const [file] = files
-										return file === undefined ? undefined : WelcomeMessage.PickedBackup({ file })
-									},
-								}),
-							}),
-						),
 					failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 				),
 		)

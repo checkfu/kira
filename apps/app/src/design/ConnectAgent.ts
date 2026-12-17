@@ -4,9 +4,9 @@ import { Schema } from "effect"
 import * as stylex from "@stylexjs/stylex"
 import { CopyText } from "../Clipboard.ts"
 import { DOOR_UNREAD, GetDoor } from "../settings/Door.ts"
+import { connectCommand } from "../settings/McpClients.ts"
 import {
 	addressOf,
-	connectCommand,
 	DOOR_LOCAL_COMMAND,
 	DOOR_LOCAL_PRINTED,
 	DOOR_LOCAL_SETS,

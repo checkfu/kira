@@ -37,6 +37,8 @@ describe("the welcome screen", () => {
 				.toHaveValue("Bea")
 				.expect(Locator.text("Restore from a backup"))
 				.toBeAbsent()
+				.expect(Locator.text("Backup file"))
+				.toBeAbsent()
 				.click(join)
 				.expectExact(JoinWorkspace.make({ name: "Bea" }))
 				.resolve(JoinWorkspace, { error: null })
@@ -135,11 +137,11 @@ describe("the welcome screen", () => {
 		})
 	})
 
-	it("lets whoever is first pick the prefix and bring a backup in", () => {
+	it("lets whoever is first pick the prefix, and offers no backup to bring in", () => {
 		scene((s) => {
 			s.loaded("whoami", { ...person, claiming: true })
 				.expect(Locator.text("Restore from a backup"))
-				.toExist()
+				.toBeAbsent()
 				.type(HtmlLocator.label("Issue prefix"), "ab1c")
 				// the first person starts the workspace: the button says so, and no "Join" is offered
 				.expect(join)

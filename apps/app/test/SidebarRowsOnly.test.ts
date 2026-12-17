@@ -46,7 +46,7 @@ const kindOf = (kind: "doc" | "design" | "whiteboard") =>
 
 describe("a sidebar with nothing in it yet", () => {
 	for (const [kind, words, create] of [
-		["doc", "No docs yet.", "New"],
+		["doc", "No docs yet.", "New doc"],
 		["design", "No designs yet.", "New design"],
 		["whiteboard", "No whiteboards yet.", "New whiteboard"],
 	] as const) {

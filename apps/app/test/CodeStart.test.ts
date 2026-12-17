@@ -205,6 +205,18 @@ describe("starting a session", () => {
 		})
 	})
 
+	it("with a machine of yours that is offline, says so", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA, false)])
+				.loaded("projects", [])
+				.loaded("models", ["sonnet"])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.expect(Locator.text("Machine offline"))
+				.toExist()
+		})
+	})
+
 	it("with two machines of yours, Local runs on one, and says which when there are more", () => {
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })

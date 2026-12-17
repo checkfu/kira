@@ -71,8 +71,8 @@ const ACTS: ReadonlyArray<readonly [name: string, at: string, steps: ReadonlyArr
 		"/projects",
 		[press("New project", main), fill("Project name", "Beta"), press("Create project")],
 	],
-	["a new doc", "/docs", [press("New", main), pick("Doc")]],
-	["a new table", "/docs", [press("New", main), pick("Table")]],
+	["a new doc", "/docs", [press("New doc", main)]],
+	["a new table", "/docs", [press("New table or import", main), pick("Table")]],
 	["a new row", "/table/t1", [press("New row", main)]],
 	[
 		"pasted rows",

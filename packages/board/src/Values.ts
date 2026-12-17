@@ -45,7 +45,7 @@ export const SYSTEM_NAMES = {
 
 /** A system actor's name, or the word for one Kira does not know. */
 export const systemName = (by: string): string =>
-	Object.entries(SYSTEM_NAMES).find(([id]) => id === by)?.[1] ?? "Kira"
+	Object.entries(SYSTEM_NAMES).find(([id]) => id === by)?.[1] ?? "kira"
 export const Door = Schema.Literals(["screen", "mcp", "import", "system"])
 
 /**

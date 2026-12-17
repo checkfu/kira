@@ -230,7 +230,7 @@ export const handlers = (
 			return yield* asking(() => board.bots.admit(email, bot, bot === null ? "screen" : "mcp", at))
 		})
 	/**
-	 * The gate (Gate.ts), which every RPC but Me, Join and BackupRestore passes: a member, then
+	 * The gate (Gate.ts), which every RPC but Me and Join passes: a member, then
 	 * whether this one may send it. A refusal of its own is noted in the gate log.
 	 */
 	const gate = (name: Rpc, headers: Headers.Headers) =>
@@ -707,17 +707,6 @@ export const handlers = (
 				// a person's own copy: the direct conversations they are not in are left out
 				return board.backup(actor.by)
 			}),
-		// Whoever the gate lets in may fill an empty workspace: there is no member yet to ask.
-		BackupRestore: ({ backup }, { headers }) =>
-			Effect.flatMap(signedIn(headers), (email) =>
-				asking(() => {
-					// a backup fills an empty workspace, so only someone who may start one may restore it
-					if (!mayCome(email)) {
-						throw refusal("NotInvited")
-					}
-					return board.restore(backup)
-				}),
-			),
 		CodeList: ({ filter, after, take }) =>
 			acting((actor) => {
 				const page = board.code.list(
@@ -1345,7 +1334,7 @@ export const handlers = (
 			acting((actor) => board.undoLast(actor, since, key, inside)),
 	})
 	/**
-	 * The gate (Gate.ts), once, for every call but `Me`, `Join` and `BackupRestore`: a member, then
+	 * The gate (Gate.ts), once, for every call but `Me` and `Join`: a member, then
 	 * whether they may send this call, then the call with them as `Caller`. A refusal of the gate's own,
 	 * and of the board's after it, is noted in the gate's log under the call's name. A read the board could
 	 * not answer (a database that can't) is Unavailable, which a screen can word, not a defect that fails

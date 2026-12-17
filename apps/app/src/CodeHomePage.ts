@@ -185,6 +185,14 @@ export const CodeHome = Html.component({
 									(each) =>
 										each.owner === Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email,
 								),
+								machineOnline: Option.getOrElse(
+									AsyncResult.value(h.queries.machines),
+									() => [],
+								).some(
+									(each) =>
+										each.online &&
+										each.owner === Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email,
+								),
 								repoProject,
 								prefix: prefixShown(h.queries.me),
 								github: Option.exists(

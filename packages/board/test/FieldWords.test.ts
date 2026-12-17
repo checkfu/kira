@@ -3,7 +3,8 @@ import { EVENT_CATALOG, EVENT_FACTS, EventOn } from "../src/AutomationEvents.ts"
 import { EVENT_FIELDS } from "../src/Automations.ts"
 import type { Condition } from "../src/Conditions.ts"
 import type { NamedKind } from "../src/FieldWords.ts"
-import { changeWords, conditionWords, FIELDS } from "../src/FieldWords.ts"
+import { changeWords, conditionWords, fieldAsked, FIELDS } from "../src/FieldWords.ts"
+import { systemName } from "../src/Values.ts"
 
 // What a condition asks is read by a person: never a column's name, never an id.
 
@@ -96,5 +97,12 @@ describe("a field in words", () => {
 		assert.strictEqual(changeWords("issue", "due"), "due date changes")
 		assert.strictEqual(changeWords("issue", "status"), "status changes")
 		assert.strictEqual(changeWords("table", "fields"), "columns change")
+	})
+})
+
+describe("the system actor's words", () => {
+	it("are kira, spelled as the product is, for who made a change and for one not known", () => {
+		assert.include(JSON.stringify(fieldAsked("issue", "by_kind").words), '"system":"kira"')
+		assert.strictEqual(systemName("something_new"), "kira")
 	})
 })

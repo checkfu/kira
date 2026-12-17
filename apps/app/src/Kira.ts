@@ -48,7 +48,6 @@ export {
 	GetMe,
 	Whoami,
 	JoinWorkspace,
-	RestoreBackup,
 	DownloadBackup,
 	WorkspaceSizeOf,
 	People,

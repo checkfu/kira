@@ -45,6 +45,9 @@ import { approvalRow, inboxItems } from "./InboxRows.ts"
 import type { InboxProps } from "./ui/uicontext/components/Inbox.core.ts"
 import { failedToast } from "./Toasts.ts"
 
+/** What the side column says, beside the page, when the list holds nothing: one quiet line. */
+const BESIDE_EMPTY = "Nothing waiting on you"
+
 /** What the inbox says where a list would be, or beside one that lists nothing. */
 export const emptyState = <M>(h: Html.H<M>) =>
 	EmptyState(h, {
@@ -354,7 +357,7 @@ export const InboxNotices = Html.component({
 			}
 			return null
 		}
-		// beside the open page, that page has the empty words: the column leaves them to it
+		// beside the page, the page has the longer empty words: the column says one short line
 		const silent = h.props.stands === "beside"
 		// the empty words wait for what the list holds to be read: until then something may yet come
 		const reading =
@@ -372,7 +375,7 @@ export const InboxNotices = Html.component({
 				pageKeys: true,
 				items,
 				current,
-				...(silent ? { empty: "" } : {}),
+				...(silent ? { empty: BESIDE_EMPTY } : {}),
 				// the shell's shared time; before its first reading the list goes without
 				...(now === null ? {} : { now: new Date(now).toISOString() }),
 				loading: reading,
