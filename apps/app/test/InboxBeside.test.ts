@@ -20,7 +20,7 @@ import { BEA } from "./world.ts"
 // The inbox on a wide frame: its list is the side column, and the page beside it is the open
 // notice's own record, by its address. The whole app is mounted, as the browser gets it.
 
-/** What the shell reads of the browser as it mounts, as EveryPageMounts.test.ts gives it. */
+/** What the shell reads of the browser as it mounts, as the EveryPageMounts tests give it. */
 class ClosedSocket extends EventTarget {
 	close() {}
 	send() {}
