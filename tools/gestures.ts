@@ -256,11 +256,18 @@ const run = async (kits: {
 	const seedIds = seed?.app === "board" ? seed.shapes.map((s) => s.id) : []
 	// the stage prints its address a moment before its workers answer: the first page waits for them
 	const url = `${address}/${scenario.app === "board" ? "whiteboard" : "design"}/${doc}`
+	const waited = Date.now()
 	for (let tries = 0; ; tries++) {
 		try {
-			await page.goto(url, { waitUntil: "domcontentloaded" })
+			// a hard limit on each try: a page that neither loads nor refuses must not hold the suite
+			await page.goto(url, { waitUntil: "domcontentloaded", timeout: 15_000 })
 			break
 		} catch (error) {
+			if (tries % 10 === 0) {
+				console.log(
+					`        ${doc}: the page is not up yet after ${Math.round((Date.now() - waited) / 1000)}s (${String(error).slice(0, 90)})`,
+				)
+			}
 			if (tries >= 150 || !String(error).includes("ERR_CONNECTION_REFUSED")) {
 				throw error
 			}
