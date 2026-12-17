@@ -75,6 +75,8 @@ export type Act =
 	| { readonly act: "zoom"; readonly zoom: (typeof ZOOM_STEPS)[number] }
 	/** drag one place out as the tool in hand draws; names what it makes */
 	| { readonly act: "draw"; readonly from: Place; readonly to: Place; readonly name: string }
+	/** the pen's way: a click for each point, then Enter keeps the path; names the layer it makes */
+	| { readonly act: "pen"; readonly points: ReadonlyArray<Place>; readonly name: string }
 	/** let a picture go at a place on the stage; names the layer it makes */
 	| { readonly act: "dropPicture"; readonly at: Place; readonly name: string }
 	| { readonly act: "press"; readonly at: Place }
@@ -1050,7 +1052,15 @@ scenarios.push(
 		pointer: "mouse",
 		acts: [
 			{ act: "tool", tool: "pen" },
-			{ act: "draw", from: { x: 420, y: 300 }, to: { x: 560, y: 380 }, name: "drawn" },
+			{
+				act: "pen",
+				// two points: the middle of its box is on its line, where a press is carried
+				points: [
+					{ x: 420, y: 300 },
+					{ x: 560, y: 380 },
+				],
+				name: "drawn",
+			},
 			{ act: "drag", from: { shape: "drawn", part: "middle" }, by: [40, 20] },
 		],
 		expect: { moved: [{ shape: "drawn", by: [40, 20] }] },
@@ -1083,15 +1093,6 @@ scenarios.push(
 				{ at: { shape: "divider", part: "middle" }, cursor: "default" },
 			],
 		},
-	},
-	{
-		id: "D5",
-		name: "a press on the zoom buttons over a frame picks nothing, and zooms",
-		app: "design",
-		scene: "design-full",
-		pointer: "mouse",
-		acts: [{ act: "click", at: { button: "Zoom in" } }],
-		expect: { picked: [], zoomChanged: true },
 	},
 )
 

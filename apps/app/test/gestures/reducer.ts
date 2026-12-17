@@ -201,6 +201,8 @@ export const board = (shapes: ReadonlyArray<Shape>, zoom = 1, kind: Kind = "mous
 				}
 				return
 			}
+			case "pen":
+				throw new Error("the pen draws on the design's stage, which only the browser has")
 			case "dropPicture":
 				throw new Error("a picture is let go on the stage, which only the browser has")
 			case "press":
