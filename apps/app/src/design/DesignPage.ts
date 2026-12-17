@@ -432,7 +432,19 @@ const DesignPageMade = DesignPageSpec.make({
 		const canvas = readCanvas(h.queries)
 		const missing = unread(h.queries.file, h.queries.canvas)
 		if (canvas === undefined && missing === "none") {
-			return NoSuchPage(h, { key: "no-such-design", props: { what: "design" } })
+			const none = NoSuchPage(h, { key: "no-such-design", props: { what: "design" } })
+			return h.props.framed === true
+				? AppShell(h, {
+						key: "shell",
+						props: { label: "Designs", ...SHELL_FRAME },
+						onEmit: {},
+						slots: {
+							rail: h.slots.rail,
+							sidebar: h.div.attrs(sx(sidebar.frame)).children(h.slots.list),
+							main: none,
+						},
+					})
+				: none
 		}
 		const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 		const tint = model.tint

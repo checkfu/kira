@@ -4,6 +4,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
+import type { Play, TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "vitest"
 import { DesignPage } from "../src/design/DesignPage.ts"
 import { HearOpenRow } from "../src/design/SideLevel.ts"
@@ -100,7 +101,9 @@ const tools = HtmlLocator.role("toolbar", { name: "Tools" })
 const hide = HtmlLocator.role("button", { name: "Hide designs" })
 
 const onPage = (
-	work: (page: Effect.Success<ReturnType<typeof start>>) => Effect.Effect<void, any, any>,
+	work: (
+		page: Effect.Success<ReturnType<typeof start>>,
+	) => Effect.Effect<void, Play.StepError, TestHost.TestHost>,
 ) =>
 	Effect.gen(function* () {
 		const page = yield* start()
