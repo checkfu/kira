@@ -15,6 +15,7 @@ part=${1:?say which part}
 pull_request=false
 [ "${GITHUB_EVENT_NAME:-}" = pull_request ] && pull_request=true
 types=$(mktemp)
+WORKERS=--maxWorkers=4
 
 # try <command>: the command, shown first; its status is the answer
 try() {
@@ -75,7 +76,16 @@ lane_types() {
 }
 
 lane_app_lint() {
-	lane "bun run lint app tests --budget"
+	lane "bun run lint app --budget"
+}
+
+# the specs are mostly waiting on a Java process, so the lint of the tests goes after them on the
+# machine that has the room
+lane_specs_and_tests_lint() {
+	local status=0
+	specs || status=1
+	lane "bun run lint tests --budget" || status=1
+	return "$status"
 }
 
 # about a second for the format, so it runs first: an unformatted file is named even when the
@@ -126,9 +136,9 @@ lane_lint_changed_and_conformance() {
 # tests <package dir> <shard> <how>: how is test (all of it) or changed (what the branch reaches)
 tests() {
 	if [ "$3" = changed ]; then
-		try "tools/changed-tests.sh $1 --shard=$2"
+		try "tools/changed-tests.sh $1 --shard=$2 $WORKERS"
 	else
-		try "bun run --cwd $1 test --shard=$2"
+		try "bun run --cwd $1 test --shard=$2 $WORKERS"
 	fi
 }
 
@@ -164,7 +174,7 @@ case "$part" in
 "test server, door, connector") small_packages test ;;
 "changed server, door, connector") small_packages changed ;;
 "types and app lint") together lane_types lane_app_lint ;;
-"lint rest, specs, conformance") together lane_lint_and_conformance specs ;;
+"lint rest, specs, conformance") together lane_lint_and_conformance lane_specs_and_tests_lint ;;
 "types, lint, conformance") together lane_types lane_lint_changed_and_conformance ;;
 *)
 	echo "No part is called $part" >&2
