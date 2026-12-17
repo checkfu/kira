@@ -16,6 +16,9 @@ export class LookFailed extends Data.TaggedError("LookFailed")<{ readonly messag
 
 const ROOT = new URL("..", import.meta.url).pathname
 
+/** Whether the stage's own output goes to this run's, as it is said. */
+const LOOK_DEBUG = process.env["LOOK_DEBUG"] === "1"
+
 /** Where a local stage keeps what its workers stored, one folder for each store. */
 const STORED = `${ROOT}.alchemy/local`
 
@@ -130,6 +133,8 @@ const started = (stage: string, standin: boolean, startingBackup: string) =>
 			Stream.decodeText(),
 			Stream.runForEach((text) =>
 				Ref.updateAndGet(said, (before) => (before + text).slice(-20_000)).pipe(
+					// LOOK_DEBUG=1 says the stage's own words as they come, for the one debugging a stage
+					Effect.tap(() => (LOOK_DEBUG ? Console.error(text.trimEnd()) : Effect.void)),
 					Effect.flatMap((all) => {
 						const found = addressIn(all)
 						return found === undefined ? Effect.void : Deferred.succeed(address, found)

@@ -761,7 +761,7 @@ const main = Effect.gen(function* () {
 			"gestures",
 			boardSeeds.map((one) => asScene(one.doc, one.seed, one.scenario.name)),
 		).pipe(
-			Effect.scoped,
+			// no scope of its own here: the run's scope holds the stage until the last scenario has run
 			Effect.flatMap((address) =>
 				Effect.gen(function* () {
 					for (const [index, each] of boardSeeds.entries()) {
