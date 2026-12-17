@@ -99,6 +99,14 @@ export const NewConnection = Schema.Struct({
 })
 export type NewConnection = typeof NewConnection.Type
 
+/**
+ * The bots a connection's `attached` column names, as it is read back: a JSON list of bot ids.
+ * Null, or anything this code cannot read (a row from before, a hand's edit), names none.
+ */
+const Attached = Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))).pipe(
+	Schema.catchDecoding(() => Effect.succeedSome(null)),
+)
+
 const Row = Schema.Struct({
 	id: Schema.String,
 	owner: Schema.String,
@@ -119,7 +127,7 @@ const Row = Schema.Struct({
 	attempt: Schema.Int,
 	checked: Schema.NullOr(Schema.fromJsonString(Schema.Array(FoundTool))),
 	checkingSince: Schema.NullOr(Schema.Int),
-	attached: Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))),
+	attached: Attached,
 	createdBy: Schema.String,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -162,14 +170,8 @@ export const yoursAlone = (sql: Sql, ownAccount: unknown, actor: Actor) => {
 }
 
 /** Only a person changes a connection, and a disconnected one changes no more. */
-/** The bot ids a recorded `attached` field names: only strings are kept, anything else is none. */
-const attachedNames = (value: unknown): ReadonlyArray<string> => {
-	if (typeof value !== "string" || value === "") {
-		return []
-	}
-	const read: unknown = JSON.parse(value)
-	return Array.isArray(read) ? read.filter((one) => typeof one === "string") : []
-}
+const attachedNames = (value: unknown): ReadonlyArray<string> =>
+	Schema.decodeUnknownSync(Attached)(value) ?? []
 
 export const connectionType = (sql: Sql): RecordType => ({
 	name: "connection",
@@ -197,8 +199,8 @@ export const connectionType = (sql: Sql): RecordType => ({
 		personOnly("Connection", actor)
 		yoursAlone(sql, record["own_account"], actor)
 	},
-	// the bots that take it, as rows beside the recorded field: the field is the history (an undo
-	// of it undoes the rows), and this is the one place the rows follow it
+	// the bots that take it, as rows beside the recorded field, in the same write: the field is the
+	// line of history (a fact, which no undo puts back), and this is the one place the rows follow it
 	follow: (record, field, to) => {
 		if (field !== "attached") {
 			return

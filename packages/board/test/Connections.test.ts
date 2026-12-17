@@ -317,6 +317,23 @@ describe("connections", () => {
 			[board.connections.get("c-ws")?.attached, board.connections.listForBot(AGENT).length],
 			[[], 0],
 		)
+		// a taker's line is a fact's, which no undo puts back: the rows and the recorded field change
+		// together, in the one write above, and nowhere else
+		assert.strictEqual(
+			refusedOf(() =>
+				board.undo(
+					board.history("connection", "c-ws").findLast((line) => line.field === "attached")?.seq ??
+						0,
+					person(ADA, 15),
+					"undo-detach",
+				),
+			),
+			"CannotUndo",
+		)
+		assert.deepStrictEqual(
+			[board.connections.get("c-ws")?.attached, board.connections.listForBot(AGENT).length],
+			[[], 0],
+		)
 		// one given to a bot is that bot's own: the workspace's bots take none of it
 		board.connections.start({ id: "c-own", owner: AGENT, server: SERVER }, person(ADA, 15), "k-own")
 		assert.strictEqual(
@@ -462,6 +479,29 @@ describe("connections", () => {
 				),
 			),
 			"PeopleOnly",
+		)
+	})
+})
+
+describe("which bots take a connection", () => {
+	it("are read from what was recorded with a schema: a field that cannot be read names none", () => {
+		const sql = memory()
+		const board = makeBoard(sql)
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.bots.connect(AGENT, "Claude", person(ADA, 2))
+		board.connections.start(
+			{ id: "c-ws", owner: WORKSPACE, server: SERVER },
+			person(ADA, 3),
+			"k-ws",
+		)
+		board.connections.attach("c-ws", AGENT, true, person(ADA, 4), "k-attach")
+		assert.deepStrictEqual(board.connections.get("c-ws")?.attached, [AGENT])
+		// a row from before, or a hand's edit, that is no list: none is named, and nothing throws
+		sql.run("UPDATE connections SET attached = 'not a list' WHERE id = 'c-ws'")
+		assert.deepStrictEqual(board.connections.get("c-ws")?.attached, [])
+		assert.deepStrictEqual(
+			board.connections.list().map((each) => each.attached),
+			[[]],
 		)
 	})
 })

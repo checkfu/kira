@@ -119,7 +119,7 @@ const listOf = Schema.decodeUnknownSync(Schema.fromJsonString(Listed))
 describe("a group, over HTTP", () => {
 	it.effect("is made, listed and read by its person alone", () =>
 		Effect.gen(function* () {
-			const { call, make } = setUp()
+			const { board, call, make } = setUp()
 			assert.strictEqual((yield* call(null, "POST", "/api/bots/groups", {})).status, 401)
 			const made = yield* make()
 			assert.strictEqual(made.status, 201)
@@ -145,6 +145,19 @@ describe("a group, over HTTP", () => {
 				key: "g2",
 			})
 			assert.strictEqual(one.status, 400)
+			// the roster is no field a caller edits: it changes through a member's add and leave, each
+			// checked as its own; a direct write of it is not read
+			const roster = yield* call(ADA, "PUT", `/api/bots/groups/${GROUP}`, {
+				field: "members",
+				was: `${MAX},${SAM}`,
+				to: MAX,
+				key: "g3",
+			})
+			assert.strictEqual(roster.status, 400)
+			assert.deepStrictEqual(
+				board.botGroups.get(GROUP)?.members.map((member) => member.bot),
+				[MAX, SAM],
+			)
 		}),
 	)
 

@@ -2,7 +2,7 @@ import type { Opened } from "./Opened.ts"
 import { WAITING_MOST } from "./CodeWaiting.ts"
 import { cantBeginWords } from "./BotBudgets.ts"
 import type { AtLimit } from "./BotBudgets.ts"
-import { Effect, Schema } from "effect"
+import { Effect, Schema, SchemaTransformation } from "effect"
 import { BotId } from "./Bots.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import { BOT_MESSAGE_MOST } from "./HostedBots.ts"
@@ -66,8 +66,28 @@ export const NewBotGroup = Schema.Struct({
 })
 export type NewBotGroup = typeof NewBotGroup.Type
 
-export const GroupField = Schema.Literals(["title", "lead", "archived", "members"])
+/** The fields of a group a caller edits one at a time; the roster changes through `addMember` and `removeMember`. */
+export const GroupField = Schema.Literals(["title", "lead", "archived"])
 export type GroupField = typeof GroupField.Type
+
+/**
+ * The roster as the group's row keeps it: the member rows are the record, and this is them, joined
+ * with a comma in the order shown. It is written whenever they change, so that the change has its
+ * line in history and an undo of it puts the rows back (`follow`, the one reader of the column).
+ * One codec reads and writes it: nothing else splits or joins it.
+ */
+const ROSTER = "members"
+const Roster = Schema.String.pipe(
+	Schema.decodeTo(
+		Schema.Array(Schema.String),
+		SchemaTransformation.transform({
+			decode: (text: string): ReadonlyArray<string> => (text === "" ? [] : text.split(",")),
+			encode: (bots: ReadonlyArray<string>): string => bots.join(","),
+		}),
+	),
+)
+const rosterOf = Schema.decodeSync(Roster)
+const rosterAs = Schema.encodeSync(Roster)
 
 /** A bot in a group, with the chat it talks in once it has been spoken to. */
 const GroupMember = Schema.Struct({
@@ -308,7 +328,10 @@ export const botGroupType = (sql: Sql): RecordType => ({
 		title: GroupTitle,
 		lead: BotId,
 		archived: Schema.Boolean,
-		/** the roster, its bots joined with a comma, in the order shown: the member rows follow it */
+		/**
+		 * the roster, as `Roster` writes it: read by `follow` alone, when a change of it or its undo
+		 * puts the member rows in its order
+		 */
 		members: Schema.String,
 	},
 	// the lead is one of the group's bots
@@ -337,16 +360,13 @@ export const botGroupType = (sql: Sql): RecordType => ({
 			}
 		}
 	},
-	// the member rows are the roster's, so an undo of it undoes them too
+	// the member rows follow the roster's column: a change of it, or an undo of one, puts them as it says
 	follow: (group, field, to) => {
-		if (field !== "members") {
+		if (field !== ROSTER) {
 			return
 		}
 		const id = String(group["id"])
-		const kept = String(to)
-			.split(",")
-			.filter((each) => each !== "")
-			.slice(0, GROUP_MEMBERS_MOST)
+		const kept = rosterOf(String(to)).slice(0, GROUP_MEMBERS_MOST)
 		// a member that leaves takes its conversation with it: the words stay in the bot's chats
 		for (const left of rows(
 			sql,
@@ -445,9 +465,9 @@ export const makeBotGroups = (
 		records.edit(
 			"bot_group",
 			id,
-			"members",
-			group.members.map((member) => member.bot).join(","),
-			kept.join(","),
+			ROSTER,
+			rosterAs(group.members.map((member) => member.bot)),
+			rosterAs(kept),
 			actor,
 			key,
 		)
@@ -822,7 +842,7 @@ export const makeBotGroups = (
 					emailOf(actor.by),
 					input.title,
 					lead,
-					input.bots.join(","),
+					rosterAs(input.bots),
 					actor.at,
 					actor.at,
 				)
