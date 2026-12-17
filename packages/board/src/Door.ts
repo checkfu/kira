@@ -673,12 +673,20 @@ export const makeDoor = (board: Board, hosted = false) => {
 							automations: board.automations
 								.glances(call.actor.at)
 								.filter((glance) => glance.madeByBot === call.actor.by)
-								.map((glance) => ({
-									id: glance.id,
-									runsAs: glance.bot ?? "",
-									trigger: glance.trigger,
-									next: glance.nextRunAt === null ? null : new Date(glance.nextRunAt).toISOString(),
-								})),
+								.map((glance) => {
+									// the glance names the trigger only by its kind; the bot is told the
+									// whole schedule, since TaskChange rewrites it
+									const newest = board.automations.versions(glance.id).at(0)
+									return {
+										id: glance.id,
+										runsAs: glance.bot ?? "",
+										trigger: newest?.definition.trigger ?? null,
+										next:
+											glance.nextRunAt === null
+												? null
+												: new Date(glance.nextRunAt).toISOString(),
+									}
+								}),
 							// and what it starts on when someone says something
 							watches: board.watches
 								.of(call.actor.by, person)
