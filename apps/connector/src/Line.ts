@@ -130,8 +130,6 @@ export const kiraOf = (
 				),
 			),
 		file: (session, file) => asking((calls) => calls.file({ query: { session, file } })),
-		setup: (session, state) =>
-			Effect.asVoid(asking((calls) => calls.setup({ payload: { session, state } }))),
 		placed: (session, terminal) =>
 			Effect.asVoid(asking((calls) => calls.placed({ payload: { session, terminal } }))),
 		housed: (session, place) =>
@@ -144,18 +142,8 @@ export const kiraOf = (
 			Effect.asVoid(asking((calls) => calls.preview({ payload: { session, id, text } }))),
 		previewClear: (session, id) =>
 			Effect.asVoid(asking((calls) => calls.previewClear({ payload: { session, id } }))),
-		forget: (session) => Effect.asVoid(asking((calls) => calls.forget({ payload: { session } }))),
-		extra: (session, id, terminal, state) =>
-			Effect.asVoid(asking((calls) => calls.extra({ payload: { session, id, terminal, state } }))),
-		carried: (session, id, outcome) =>
-			Effect.map(
-				asking((calls) => calls.carried({ payload: { session, id, outcome } })),
-				({ wanted }) => wanted,
-			),
 		ran: (session, id, state) =>
 			Effect.asVoid(asking((calls) => calls.run({ payload: { session, id, state } }))),
-		shown: (session, text) =>
-			Effect.asVoid(asking((calls) => calls.shown({ payload: { session, text } }))),
 	}
 }
 

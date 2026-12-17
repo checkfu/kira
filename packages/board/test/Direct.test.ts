@@ -133,6 +133,7 @@ const ROWS = {
 	DocMentionedIn: { ask: (api, as) => api.DocMentionedIn({ id: "plan" }, as), bobSees: true },
 	DocSuggestions: { none: "a doc's suggestions" },
 	CodeList: { none: "sessions: none starts from a direct conversation (CodeStart)" },
+	CodePurge: { none: "a session's purge: none starts from a direct conversation" },
 	CodeGet: {
 		ask: (api, as) => api.CodeGet({ id: "nosuch" }, as),
 	},

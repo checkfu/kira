@@ -83,7 +83,7 @@ import { makeBotTending } from "./BotTending.ts"
 import { withSessionTools } from "./SessionTools.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { makeBotFeedGate } from "./BotFeedGate.ts"
-import { makeCodeFeedGate } from "./CodeFeedGate.ts"
+import { makeCodeFeedGate, makeFeedOpening } from "./CodeFeedGate.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
 import { makeChatAppAdoption } from "./ChatAppAdoption.ts"
@@ -312,6 +312,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								checkfu,
 								Effect.suspend(() => tell),
 							)
+				// a session on a machine has its feed from the board, with or without a host
+				const openingOfFeed = makeFeedOpening(board)
 				const botFeed =
 					checkfu === undefined
 						? undefined
@@ -896,13 +898,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					fileWriting: fileGate.writing,
 					fileArrived: fileGate.arrived,
 					/** What the server's Worker asks of a session's feed before it carries it: see CodeFeedGate.ts. */
-					feedOpening: (id: string, caller: string) =>
-						codeFeed === undefined
-							? Effect.succeed<Decided<{ readonly run: string | null }>>({
-									ok: true,
-									value: { run: null },
-								})
-							: codeFeed.opening(id, caller),
+					feedOpening: openingOfFeed,
+					/** What an agent that is not in a terminal said in a session, after a place: the feed of one. */
+					feedEvents: (id: string, after: number) =>
+						Effect.sync(() => board.code.eventsOf(id, after)),
 					/** A reply being written on a machine, for the live page; not stored. */
 					previewSet: (id: string, text: string) =>
 						Effect.sync(() => {

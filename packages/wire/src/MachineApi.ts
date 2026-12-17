@@ -355,12 +355,6 @@ class MachineCalls extends HttpApiGroup.make("machine")
 			success: Schema.Struct({}),
 			error: MachineRefused,
 		}),
-		/** A purged session's leftovers on this machine: the worktree, the branch, the state. */
-		HttpApiEndpoint.post("forget", "/forget", {
-			payload: Schema.Struct({ session: Schema.String }),
-			success: Schema.Struct({}),
-			error: MachineRefused,
-		}),
 		HttpApiEndpoint.post("previewClear", "/preview/clear", {
 			payload: Schema.Struct({ session: Schema.String, id: Schema.String }),
 			success: Schema.Struct({}),

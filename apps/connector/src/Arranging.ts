@@ -175,9 +175,7 @@ export const makeArranging = (options: ArrangingOptions) =>
 				}
 				if (wanted._tag === "TestAgent") {
 					const probe = yield* probeAgent(wanted.command, options.start)
-					return probe === null
-						? ({ _tag: "Refused", why: "not_kept" } as const)
-						: ({ _tag: "Probe", words: probe } as const)
+					return probe === null ? ("not_kept" as const) : ({ _tag: "Probe", words: probe } as const)
 				}
 				if (wanted._tag === "Clone") {
 					// cloned where this machine keeps its folders, with the machine's own git:
@@ -211,10 +209,11 @@ export const makeArranging = (options: ArrangingOptions) =>
 				title: string | null,
 			): Effect.Effect<Arranged, never, FileSystem.FileSystem> =>
 				Effect.gen(function* () {
-					const fault = wanted === null ? null : yield* change(wanted, title)
-					return fault === null
-						? ({ _tag: "Stands", arrangement: yield* read } as const)
-						: ({ _tag: "Refused", why: fault } as const)
+					const came = wanted === null ? null : yield* change(wanted, title)
+					if (came === null) {
+						return { _tag: "Stands", arrangement: yield* read } as const
+					}
+					return typeof came === "string" ? ({ _tag: "Refused", why: came } as const) : came
 				}).pipe(
 					Effect.orElseSucceed(() => ({ _tag: "Refused", why: "not_kept" }) as const),
 					one.withPermits(1),

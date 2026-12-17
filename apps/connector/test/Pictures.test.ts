@@ -95,9 +95,9 @@ describe("the pictures sent to a session", () => {
 
 	it.effect("stay when their session ends, and go once it is archived", () =>
 		Effect.gen(function* () {
-			const { bridge, sessions, kept, ends } = yield* setUp
+			const { bridge, change, sessions, kept } = yield* setUp
 			yield* kept.keep("s1", [PNG])
-			ends("t1", "exited")
+			change("s1", { state: "ended" })
 			yield* bridge.reconcile
 			assert.deepStrictEqual([...kept.of.keys()], ["s1"])
 			// an archived session is no longer among the ones kira names

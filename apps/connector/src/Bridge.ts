@@ -5,16 +5,9 @@ import type {
 	SessionWork,
 	StartFailed,
 	StandingDetail,
-	SetupState,
 } from "@kira/board/MachineWords"
-import type {
-	MachineArchiving,
-	MachineFile,
-	RunState,
-	RunWanted,
-	SetupWanted,
-} from "@kira/wire/MachineApi"
-import { oneLine } from "@kira/wire/MachineApi"
+import type { MachineArchiving, MachineSession, RunState, RunWanted } from "@kira/wire/MachineApi"
+import { oneLine, scriptWords, stayWords } from "@kira/wire/MachineApi"
 import {
 	ACP_SESSIONS,
 	ARRANGES,
@@ -23,6 +16,7 @@ import {
 	TAKES_FILES,
 	readToMachine,
 } from "@kira/wire/Machine"
+import * as Clock from "effect/Clock"
 import * as Console from "effect/Console"
 import * as Effect from "effect/Effect"
 import * as FiberMap from "effect/FiberMap"
@@ -45,9 +39,8 @@ import { FromMachine } from "@kira/wire/Machine"
 import type { ArchiveScripts } from "./ArchiveScripts.ts"
 import type { Arranging } from "./Arranging.ts"
 import type { Landing } from "./Landing.ts"
-import type { TellCarried } from "./Carrying.ts"
-import type { TellExtra } from "./Extras.ts"
-import type { TellRun } from "./Running.ts"
+import type { Stays } from "./Archiving.ts"
+import { worktreesPath } from "./Places.ts"
 import type { Places } from "./Places.ts"
 
 /**
@@ -59,35 +52,8 @@ import type { Places } from "./Places.ts"
  * on the same line.
  */
 
-/** A session on this machine, as the board tells it. */
-export interface MachineSession {
-	readonly id: string
-	readonly title: string
-	readonly harness: string
-	readonly terminal: string | null
-	/** How the board last heard it stands. */
-	readonly state?: string | null
-	/** What to ask its coding agent first, if the person wrote it in kira. */
-	readonly prompt?: string | null
-	/** The project it is filed under, if any: this machine may keep a folder for it. */
-	readonly project?: { readonly id: string; readonly title: string } | null
-	/** Its owner asked in kira for it to end: it is ended here. */
-	readonly ending?: boolean
-	/** Which of this machine's agents runs it, when it is not in a terminal. */
-	readonly agent?: string | undefined
-	/** What makes its worktree ready, until it is going. Left out by a kira that knows of none. */
-	readonly setup?: SetupWanted | undefined
-	/** The run of its project's run script it is to have; left out by a kira that knows of none. */
-	readonly run?:
-		| {
-				readonly id: string
-				readonly script: string | null
-				readonly alone: boolean
-				readonly stopping: boolean
-				readonly state: RunState
-		  }
-		| undefined
-}
+/** A session on this machine, as the board tells it: the very shape the wire declares. */
+export type { MachineSession }
 
 export interface MachineProjects {
 	readonly projects: (
@@ -96,6 +62,11 @@ export interface MachineProjects {
 }
 
 export type { SessionState, StartFailed }
+
+/** How often a going session's worktree is read for what its work changed. */
+const WORK_EVERY = 30_000
+/** How long a worktree that could not be put away or brought back is left before it is tried again. */
+const STAYS_FOR = 10 * 60 * 1000
 
 /** How often the sessions are read when nothing prompts it. */
 const READ_EVERY = "20 seconds"
@@ -146,17 +117,7 @@ export interface Kira {
 	readonly preview?: (session: string, id: string, text: string) => Effect.Effect<void, KiraError>
 	readonly previewClear?: (session: string, id: string) => Effect.Effect<void, KiraError>
 	/** How a session's run of its project's run script stands. */
-	readonly ran: TellRun
-	/** A purged session's leftovers go from this machine. A kira built before it answers 404. */
-	readonly forget?: (session: string) => Effect.Effect<void, KiraError>
-	/** The end of what a session's terminal showed, as text. A kira built before it could be sent answers 404. */
-	readonly shown: (session: string, text: string) => Effect.Effect<void, KiraError>
-	/** How far making a session's worktree ready is. Only of one kira named the plan of. */
-	readonly setup: (session: string, state: SetupState) => Effect.Effect<void, KiraError>
-	/** Where a session's other terminal is and how it stands. Only of one kira named. */
-	readonly extra: TellExtra
-	/** What came of carrying a session on. Only of one kira named. */
-	readonly carried: TellCarried
+	readonly ran: (session: string, id: string, state: RunState) => Effect.Effect<void, KiraError>
 }
 
 export interface BridgeOptions {
@@ -178,6 +139,9 @@ export interface BridgeOptions {
 	readonly log?: (line: string) => Effect.Effect<void>
 }
 
+/** The address the board is told for a session that is not in a terminal. */
+const ACP_TERMINAL = "acp"
+
 const NO_WORKTREES = { _tag: "Refused", why: "no_worktree", said: "" } as const
 
 export const makeBridge = (kira: Kira, options: BridgeOptions) =>
@@ -196,13 +160,174 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 				end(): Effect.Effect<void>
 			}
 		>()
+		const { places, pictures } = options
+		/**
+		 * Says a session's place to kira. A place kira will never take (it was built before
+		 * places, or no longer has the session) is not said again; one it could not be
+		 * reached for is said at the next reading.
+		 */
+		const house = (session: string, place: SessionPlace) =>
+			kira.housed(session, place).pipe(
+				Effect.matchEffect({
+					onSuccess: () => places?.said(session, place) ?? Effect.void,
+					onFailure: (error) =>
+						error.status === 404 || error.status === 400
+							? (places?.said(session, place) ?? Effect.void)
+							: Effect.void,
+				}),
+			)
+
+		/**
+		 * Whether kira takes what a session's work changed. One built before it could be said
+		 * answers 404, and is not asked again while this program runs.
+		 */
+		let takesWork: "yes" | "no" = "yes"
+		/** When each going session's worktree was last read. */
+		const workReadAt = new Map<string, number>()
+		/**
+		 * Says what a session's work changed. What kira will never take as it is (the session is
+		 * gone, or the reading is refused) is not said again; when it could not be reached it is
+		 * said at the next reading.
+		 */
+		const tellWork = (session: string, work: SessionWork) =>
+			kira.worked(session, work).pipe(
+				Effect.matchEffect({
+					onSuccess: () => places?.worked(session, work) ?? Effect.void,
+					onFailure: (error) => {
+						if (error.status === 404) {
+							takesWork = "no"
+							return Effect.void
+						}
+						return error.status === 400 || error.status === 403
+							? (places?.worked(session, work) ?? Effect.void)
+							: Effect.void
+					},
+				}),
+			)
+
+		/** When a worktree that could not be put away or brought back was last tried, and why it could not. */
+		const stayed = new Map<string, { readonly at: number; readonly why: string }>()
+		/** One that stays is not read through again at every look, and why is said once. */
+		const tried = <A extends { readonly _tag: string }>(
+			what: string,
+			work: Effect.Effect<A | Stays | undefined>,
+			saysSo: (why: string) => string,
+		) =>
+			Effect.gen(function* () {
+				const now = yield* Clock.currentTimeMillis
+				const before = stayed.get(what)
+				if (before !== undefined && now - before.at < STAYS_FOR) {
+					return undefined
+				}
+				const came = yield* work
+				if (came?._tag !== "Stays") {
+					stayed.delete(what)
+					return came
+				}
+				const why = "why" in came ? came.why : ""
+				stayed.set(what, { at: now, why })
+				if (before?.why !== why) {
+					yield* log(saysSo(stayWords(why)))
+				}
+				return undefined
+			})
+
+		/** Takes an archived session's script as far as it goes now: its worktree waits while it runs. */
+		const scripted = (session: string, { project, script }: MachineArchiving) =>
+			Effect.gen(function* () {
+				if (places === undefined || script === null) {
+					return "done" as const
+				}
+				const came = yield* options.scripts?.came(session) ?? Effect.undefined
+				if (came === "going") {
+					return "not_yet" as const
+				}
+				if (came !== undefined) {
+					yield* places.scripted(session, came)
+					yield* log(`${scriptWords(came)} (${session})`)
+					return "done" as const
+				}
+				const run = yield* places.scripting(session)
+				if (run === undefined) {
+					return "done" as const
+				}
+				if (!(yield* options.scripts?.allows(project.id, script) ?? Effect.succeed(false))) {
+					yield* places.scripted(session, "not_allowed")
+					yield* log(
+						`${scriptWords("not_allowed")} To read it and allow it for the next time, run on this machine: bun connector setup (${session})`,
+					)
+					return "done" as const
+				}
+				// cut off with this program, it counts as failed and is not run twice
+				yield* places.scripted(session, "failed")
+				yield* log(`Running the archive script of ${oneLine(project.title)} (${session})`)
+				yield* options.scripts?.start(session, { ...run, script }) ?? Effect.void
+				return "not_yet" as const
+			})
+
+		/** Puts away the worktrees of archived sessions, once nothing of theirs runs here. */
+		const putAway = (archived: ReadonlyArray<string>) =>
+			Effect.gen(function* () {
+				yield* options.scripts?.stopBut(archived) ?? Effect.void
+				if (places === undefined || archived.length === 0) {
+					return
+				}
+				const said = yield* kira.archiving ?? Effect.succeed([])
+				for (const session of archived) {
+					if (runners.has(session) || runningOf(session)) {
+						continue
+					}
+					const how = said.find(({ sessions }) => sessions.includes(session))
+					if (how !== undefined && (yield* scripted(session, how)) === "not_yet") {
+						continue
+					}
+					const place = yield* tried(
+						session,
+						places.putAway(session, how?.deleteBranch === true),
+						(why) => `An archived session's worktree stays where it is: ${why}. (${session})`,
+					)
+					if (place !== undefined) {
+						yield* log(
+							`Saved the work of an archived session and removed its worktree (${session})`,
+						)
+					}
+				}
+			})
+
+		/** Brings back the worktrees of sessions that are archived no more. */
+		const bringBack = (live: ReadonlySet<string>) =>
+			Effect.gen(function* () {
+				if (places === undefined) {
+					return
+				}
+				for (const session of yield* places.away) {
+					if (!live.has(session)) {
+						continue
+					}
+					const back = yield* tried(
+						`back ${session}`,
+						places.restore(session),
+						(why) => `A restored session's worktree could not be made again: ${why}. (${session})`,
+					)
+					if (back !== undefined && "whole" in back) {
+						yield* log(
+							back.whole
+								? `Brought back the worktree of a restored session (${session})`
+								: `Brought back the worktree of a restored session, but not all of it. The rest is still saved, in its repository under refs/kira/saved/${session} and in ${worktreesPath()}/${session}.saved`,
+						)
+					}
+				}
+			})
 		const makeAcps = yield* makeAcp
-		const agents = (yield* options.arranging?.agentsOf ?? Effect.succeed([])) ?? []
 
 		const acpSessions = {
 			has: (session: string) => runners.has(session),
 			// the runner lives on its own: unsupervised, its scope for the session's life
-			start: (session: MachineSession, cwd: string) =>
+			start: (
+				session: MachineSession,
+				cwd: string,
+				agents: ReadonlyArray<{ readonly id: string; readonly command: string }>,
+			) =>
 				Effect.forkChild(
 					Effect.scoped(
 						Effect.gen(function* () {
@@ -215,7 +340,7 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 								agentName: session.agent ?? null,
 								cwd,
 								prompt: session.prompt ?? null,
-								kept: yield* keptRead(cwd, session.id),
+								kept: yield* keptRead(session.id),
 								said: (events) =>
 									(kira.said?.(session.id, events) ?? Effect.void).pipe(Effect.ignore),
 								preview: (text) =>
@@ -223,13 +348,14 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 								previewClear: () =>
 									(kira.previewClear?.(session.id, session.id) ?? Effect.void).pipe(Effect.ignore),
 								told: (state) => kira.told(session.id, state).pipe(Effect.ignore),
-								placed: (id) => kira.placed(id, "acp").pipe(Effect.ignore),
-								keptRead: () => keptRead(cwd, session.id),
-								keptWrite: (kept) => keptWrite(cwd, session.id, kept),
+								keptRead: () => keptRead(session.id),
+								keptWrite: (kept) => keptWrite(session.id, kept),
 								log: (line) => Console.log(line),
 								run: makeAcps,
 							})
 							runners.set(session.id, runner)
+							// the board learns the session is started here, so it is not offered again
+							yield* kira.placed(session.id, ACP_TERMINAL).pipe(Effect.ignore)
 							yield* Effect.flatMap(runner.exited, () => {
 								runners.delete(session.id)
 								return kira.told(session.id, "ended").pipe(Effect.ignore)
@@ -256,16 +382,16 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 		}
 
 		/** The acp state of a session, in the connector's config dir, never in the worktree. */
-		const keptRead = (cwd: string, session: string) =>
+		const keptRead = (session: string) =>
 			Effect.gen(function* () {
 				const text = yield* files
-					.readFileString(keptPath(join(dirname(keptPath()), "sessions"), `${session}.json`))
+					.readFileString(join(dirname(keptPath()), "sessions", `${session}.json`))
 					.pipe(Effect.option)
 				return Option.isSome(text)
 					? Schema.decodeUnknownSync(SessionKept)(JSON.parse(text.value))
 					: null
 			}).pipe(Effect.catch(() => Effect.succeed(null)))
-		const keptWrite = (cwd: string, session: string, kept: SessionKept) =>
+		const keptWrite = (session: string, kept: SessionKept) =>
 			Effect.gen(function* () {
 				const dir = join(dirname(keptPath()), "sessions")
 				yield* files.makeDirectory(dir, { recursive: true }).pipe(Effect.ignore)
@@ -273,15 +399,17 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 			}).pipe(Effect.ignore)
 
 		/** Run scripts: one child process a project, in the session's folder. */
-		const runChildren = new Map<string, { id: string; kill(): Effect.Effect<void> }>()
+		const runChildren = new Map<
+			string,
+			{ id: string; session: string; kill(): Effect.Effect<void> }
+		>()
+		/** Whether a script of this session's project still goes. */
+		const runningOf = (session: string) =>
+			[...runChildren.values()].some((each) => each.session === session)
 		const tellRun = (session: string, id: string, state: RunState) =>
 			kira.ran(session, id, state).pipe(Effect.catch(() => Effect.void))
 
-		const runStart = (
-			session: MachineSession,
-			run: { id: string; script: string | null },
-			cwd: string,
-		) =>
+		const runStart = (session: MachineSession, run: RunWanted, cwd: string) =>
 			Effect.gen(function* () {
 				if (run.script === null) {
 					return yield* tellRun(session.id, run.id, {
@@ -291,8 +419,42 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 						output: "",
 					})
 				}
+				// the script comes from kira, where anyone in the workspace may write it: it runs
+				// only once this machine's owner allowed that very text here (bun connector setup)
+				const project = session.project?.id ?? ""
+				if (
+					!(yield* (
+						options.agreed?.is(project, { _tag: "Run", script: run.script }) ??
+						Effect.succeed(false)
+					))
+				) {
+					if (run.state._tag !== "Asks") {
+						yield* tellRun(session.id, run.id, { _tag: "Asks" })
+						yield* log(
+							`"${oneLine(session.title)}" waits: its project has a run script. To read it and allow it, run on this machine: bun connector setup`,
+						)
+					}
+					return
+				}
+				// a project has one run at a time on a machine: starting this one stops its other
+				const key = session.project?.id ?? session.id
+				const other = runChildren.get(key)
+				if (other !== undefined && other.id !== run.id) {
+					if (!run.alone) {
+						return
+					}
+					runChildren.delete(key)
+					yield* other.kill()
+					yield* tellRun(other.session, other.id, {
+						_tag: "Over",
+						why: "replaced",
+						code: null,
+						output: "",
+					})
+				}
 				const spawner = yield* ChildProcessSpawner
 				const port = 39_400 + (runChildren.size % 20)
+				const place = yield* places?.made(session.id) ?? Effect.undefined
 				const child = yield* spawner
 					.spawn(
 						// the run script runs in the session's folder, told which session and port
@@ -304,6 +466,14 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 								KIRA_SESSION: session.id,
 								KIRA_PORT: String(port),
 								KIRA_PROJECT: session.project?.id ?? "",
+								...(place === undefined
+									? {}
+									: {
+											KIRA_WORKTREE: place.path,
+											KIRA_ROOT: place.root,
+											KIRA_BRANCH: place.branch,
+											KIRA_BASE: place.base,
+										}),
 							},
 							extendEnv: true,
 							stdin: "ignore",
@@ -320,6 +490,7 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 				}
 				runChildren.set(session.project?.id ?? session.id, {
 					id: run.id,
+					session: session.id,
 					kill: () => child.kill({ killSignal: "SIGTERM" }).pipe(Effect.asVoid, Effect.ignore),
 				})
 				yield* tellRun(session.id, run.id, {
@@ -331,7 +502,11 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 				yield* Effect.forkScoped(
 					Effect.flatMap(child.exitCode, (code) =>
 						Effect.gen(function* () {
-							runChildren.delete(session.project?.id ?? session.id)
+							// stopped or replaced on purpose, it was said then
+							if (runChildren.get(key)?.id !== run.id) {
+								return
+							}
+							runChildren.delete(key)
 							yield* tellRun(session.id, run.id, {
 								_tag: "Over",
 								why: code === 0 ? "exited" : "stopped",
@@ -343,15 +518,16 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 				)
 			})
 
-		const runStop = (session: MachineSession, run: { id: string }) =>
+		const runStop = (session: MachineSession) =>
 			Effect.gen(function* () {
-				const held = runChildren.get(session.project?.id ?? session.id)
+				const key = session.project?.id ?? session.id
+				const held = runChildren.get(key)
 				if (held === undefined) {
 					return
 				}
-				runChildren.delete(session.project?.id ?? session.id)
+				runChildren.delete(key)
 				yield* held.kill()
-				yield* tellRun(session.id, run.id, {
+				yield* tellRun(session.id, held.id, {
 					_tag: "Over",
 					why: "stopped",
 					code: null,
@@ -365,13 +541,7 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 					if (session.ending !== true || session.state === "ended") {
 						continue
 					}
-					if (
-						session.run !== undefined &&
-						session.run !== null &&
-						session.run.state._tag === "Going"
-					) {
-						yield* runStop(session, session.run).pipe(Effect.ignore)
-					}
+					yield* runStop(session).pipe(Effect.ignore)
 					if (runners.has(session.id)) {
 						yield* acpSessions.end(session.id).pipe(Effect.catch(() => Effect.void))
 					}
@@ -379,18 +549,66 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 				}
 			})
 
+		/** Where each session's agent was started on this machine: its run script goes there too. */
+		const cwds = new Map<string, string>()
+
+		/** Makes each session's run what kira wants of it, and says how it stands where kira has not heard. */
+		const runs = (sessions: ReadonlyArray<MachineSession>) =>
+			Effect.gen(function* () {
+				for (const session of sessions) {
+					const { run } = session
+					if (run === undefined || run === null) {
+						continue
+					}
+					const held = runChildren.get(session.project?.id ?? session.id)
+					if (
+						session.state === "ended" ||
+						session.ending === true ||
+						run.stopping ||
+						run.state._tag === "Over"
+					) {
+						if (held?.id === run.id) {
+							yield* runStop(session).pipe(Effect.ignore)
+						}
+						continue
+					}
+					if (held?.id === run.id) {
+						continue
+					}
+					if (run.state._tag === "Going") {
+						// nothing here holds it: this program started again since, and nobody saw how it ended
+						yield* tellRun(session.id, run.id, {
+							_tag: "Over",
+							why: "exited",
+							code: null,
+							output: "",
+						})
+						continue
+					}
+					const cwd = cwds.get(session.id)
+					if (cwd !== undefined) {
+						yield* runStart(session, run, cwd).pipe(Effect.ignore)
+					}
+				}
+			})
+
 		/** Start an agent for every acp session that waits for one. One at a time, so none starts twice. */
 		const reconcile = one.withPermits(1)(
 			Effect.gen(function* () {
 				const sessions = yield* kira.sessions
+				const archived = yield* kira.archived ?? Effect.succeed([])
+				const live = new Set(sessions.map(({ id }) => id))
 				// agents are read at each look: one added in kira runs without a restart
 				const agents = yield* options.arranging?.agentsOf ?? Effect.succeed([])
+				yield* bringBack(live)
+				// an archived session is not among them: the pictures sent to it go
+				yield* pictures?.clearBut(live) ?? Effect.void
 				yield* endAsked(sessions)
 				for (const session of sessions) {
-					// herdr terminals are gone: only agent sessions that are not in a terminal run.
+					// terminals are gone: only agent sessions that are not in a terminal run.
 					// An old terminal-era row decodes, and ends here with why, so its page says so.
 					if (session.harness !== "acp") {
-						if (session.terminal === null && session.state !== "ended") {
+						if (session.state !== "ended") {
 							yield* kira.told(session.id, "ended", "other").pipe(Effect.catch(() => Effect.void))
 						}
 						continue
@@ -406,12 +624,14 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 							? undefined
 							: yield* options.arranging.folderOf(session.project.id)
 					const folder = kept ?? options.cwd
+					// in a worktree and on a branch of its own, where the folder is a repository
 					const housed =
 						places === undefined
 							? { place: { _tag: "Folder", path: folder } as const, cwd: folder }
 							: yield* places.house(session.id, folder, session.start)
+					cwds.set(session.id, housed.cwd)
 					yield* acpSessions
-						.start(session, housed.cwd)
+						.start(session, housed.cwd, agents)
 						.pipe(
 							Effect.catch((error: unknown) =>
 								Effect.as(
@@ -426,18 +646,55 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 								),
 							),
 						)
-					// its project's run script goes with it
-					if (session.run !== undefined && session.run !== null) {
-						yield* runStart(session, session.run, housed.cwd).pipe(Effect.ignore)
+					yield* house(session.id, housed.place)
+					if ("note" in housed && housed.note !== undefined) {
+						yield* log(`"${session.title}": ${housed.note}`)
 					}
 				}
-				// runs that kira stopped or that its person took back
-				for (const session of sessions) {
-					if (session.run === undefined || session.run === null) {
-						continue
+				yield* runs(sessions)
+				// a worktree whose agent is over is removed if nothing was left in it, and kept
+				// otherwise; then kira is told every place it has not taken
+				if (places !== undefined) {
+					const waiting = new Set(
+						sessions.flatMap(({ id, harness, state }) =>
+							harness === "acp" && state !== "ended" && !runners.has(id) ? [id] : [],
+						),
+					)
+					for (const session of yield* places.open) {
+						if (!runners.has(session) && !waiting.has(session) && !runningOf(session)) {
+							const place = yield* places.settle(session)
+							if (place?._tag === "Worktree") {
+								yield* log(
+									`Kept the work of a session that ended, in ${place.path} on ${place.branch}`,
+								)
+							}
+						}
 					}
-					if (session.run.stopping || session.run.state._tag === "Over") {
-						yield* runStop(session, session.run).pipe(Effect.ignore)
+					yield* putAway(archived)
+					yield* places.measure
+					// what each one's work changed: read now and then while it goes, and once more
+					// as it was left when it ended
+					if (takesWork === "yes") {
+						const now = yield* Clock.currentTimeMillis
+						const due = (session: string) =>
+							live.has(session) &&
+							!waiting.has(session) &&
+							(!runners.has(session) || now - (workReadAt.get(session) ?? 0) >= WORK_EVERY)
+						for (const { session, work } of yield* places.unworked(due)) {
+							if (takesWork === "yes") {
+								yield* tellWork(session, work)
+							}
+						}
+						for (const session of runners.keys()) {
+							if (due(session)) {
+								workReadAt.set(session, now)
+							}
+						}
+					}
+					for (const { session, place } of yield* places.unsaid) {
+						if (live.has(session) || archived.includes(session)) {
+							yield* house(session, place)
+						}
 					}
 				}
 			}),
@@ -485,7 +742,7 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 											Effect.ignore,
 										) ?? Effect.void
 									)
-									yield* say({ _tag: "stopped", ask: words.ask, outcome: { _tag: "Ok" } as const })
+									yield* say({ _tag: "stopped", ask: words.ask, outcome: "stopped" as const })
 								}),
 							)
 						}
@@ -500,14 +757,14 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 									).pipe(
 										Effect.catch(() => Effect.void),
 										Effect.flatMap(() =>
-											say({ _tag: "said", ask: words.ask, outcome: { _tag: "sent" } as const }),
+											say({ _tag: "said", ask: words.ask, outcome: "sent" as const }),
 										),
 									),
 								)
 							}
 							// an old terminal-era session: there is no agent to say it to
 							return Effect.forkScoped(
-								say({ _tag: "said", ask: words.ask, outcome: { _tag: "no_terminal" } as const }),
+								say({ _tag: "said", ask: words.ask, outcome: "no_terminal" as const }),
 							)
 						}
 						case "stop": {
@@ -517,13 +774,13 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 									acpSessions.stop(words.session).pipe(
 										Effect.catch(() => Effect.void),
 										Effect.flatMap(() =>
-											say({ _tag: "stopped", ask: words.ask, outcome: { _tag: "Ok" } as const }),
+											say({ _tag: "stopped", ask: words.ask, outcome: "stopped" as const }),
 										),
 									),
 								)
 							}
 							return Effect.forkScoped(
-								say({ _tag: "stopped", ask: words.ask, outcome: { _tag: "Ok" } as const }),
+								say({ _tag: "stopped", ask: words.ask, outcome: "no_terminal" as const }),
 							)
 						}
 						case "push": {
@@ -546,8 +803,7 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 						case "merge": {
 							return Effect.forkScoped(
 								Effect.flatMap(
-									options.landing?.merge(words.session, words.number) ??
-										Effect.succeed(NO_WORKTREES),
+									options.landing?.merge(words.session, words.pull) ?? Effect.succeed(NO_WORKTREES),
 									(outcome) => say({ _tag: "merged", ask: words.ask, outcome }),
 								),
 							)
@@ -576,6 +832,21 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 									(patch) => say({ _tag: "patched", ask: words.ask, patch }),
 								),
 							)
+						}
+						case "open": {
+							// there are no terminals here to show
+							return say({
+								_tag: "closed",
+								view: words.view,
+								reason: "A session here is not in a terminal.",
+							})
+						}
+						case "resize":
+						case "close":
+						case "turns": {
+							// a terminal's size and a terminal's turns: this machine keeps none, and
+							// never said it does, so kira does not ask
+							return Effect.void
 						}
 					}
 				})

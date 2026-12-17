@@ -740,6 +740,7 @@ describe("the server's answers", () => {
 				),
 				TakeBackup: refusedTag(api.BackupTake(undefined, CLAUDE)),
 				PurgeProject: refusedTag(api.ProjectPurge({ id: "p", key: "x" }, CLAUDE)),
+				PurgeSession: refusedTag(api.CodePurge({ id: "s", key: "x5" }, CLAUDE)),
 				PurgeIssue: refusedTag(api.IssuePurge({ id: "t", key: "y" }, CLAUDE)),
 				PurgeDoc: refusedTag(api.DocPurge({ id: "d", key: "y2" }, CLAUDE)),
 				DocDiscard: refusedTag(api.DocDiscard({ id: "d", key: "y3" }, CLAUDE)),

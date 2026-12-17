@@ -3,7 +3,6 @@ import { BunRuntime, BunServices, BunSocket } from "@effect/platform-bun"
 import * as Clock from "effect/Clock"
 import { CliError } from "effect/cli"
 import * as Console from "effect/Console"
-import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
@@ -12,19 +11,17 @@ import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import type { WebSocketConstructor } from "effect/socket/Socket"
 import * as Terminal from "effect/Terminal"
-import { homedir } from "node:os"
-import { join } from "node:path"
 import { paths } from "./Paths.ts"
 import { isAgreed, isArchiveAgreed, keepAgreed } from "./Agreed.ts"
 import type { ProjectText } from "./Agreed.ts"
 import { allowing } from "./Allowing.ts"
 import { makeArchiveScripts } from "./ArchiveScripts.ts"
 import { makeArranging } from "./Arranging.ts"
-import * as Schema from "effect/Schema"
 import { makeBridge } from "./Bridge.ts"
 import { runCli } from "./Cli.ts"
 import type { Going } from "./Cli.ts"
 import { foldersPath, keepFolder } from "./Folders.ts"
+import { holding, REDIAL, refusedFirst, SignedOut } from "./Holding.ts"
 import { makeLanding, runningHere } from "./Landing.ts"
 import { dial, kiraOf } from "./Line.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
@@ -32,8 +29,6 @@ import { thisMachine } from "./Machine.ts"
 import { makePlaces } from "./Places.ts"
 import { keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
-
-class SignedOut extends Error {}
 
 const { resolve } = paths
 
@@ -105,16 +100,11 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 				// kira answers 401 once this machine was disconnected there
 				const asked = yield* Effect.result(kira.sessions)
 				const refused = Result.isFailure(asked)
-					? Console.error(
-							asked.failure.message.startsWith(SIGNED_OUT.slice(0, 20))
-								? asked.failure.message
-								: SIGNED_OUT,
-						)
+					? refusedFirst(asked.failure, SIGNED_OUT)
 					: undefined
 				if (refused !== undefined) {
 					return yield* Effect.fail(refused)
 				}
-				const shell = yield* Effect.orElseSucceed(Config.String("SHELL"), () => "/bin/sh")
 				const arranging = yield* makeArranging({ start: cwd, usual })
 				const places = makePlaces(yield* thisMachine)
 				const bridge = yield* makeBridge(kira, {
@@ -140,8 +130,11 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 					"ended" in error && error.ended ? new SignedOut({ message: SIGNED_OUT }) : error,
 				),
 			)
-		// no herdr-core to lose: the line's own end and kira's refusal are the whole story
-		return start().pipe(Effect.scoped)
+		return yield* holding({
+			start,
+			again: REDIAL,
+			say: (line) => Console.error(line),
+		})
 	}).pipe(Effect.scoped)
 
 /** What the commands need of this computer. */
