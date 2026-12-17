@@ -2851,6 +2851,7 @@ ALTER TABLE design_layers ADD COLUMN opening INTEGER NOT NULL DEFAULT 0;
 	`
 ALTER TABLE design_layers ADD COLUMN props TEXT;
 ALTER TABLE design_layers ADD COLUMN source TEXT;
+`,
 	// a group's roster, its bots joined with a comma, in the order shown: the member rows follow
 	// it, so an undo of it undoes them (BotGroups.ts)
 	`
