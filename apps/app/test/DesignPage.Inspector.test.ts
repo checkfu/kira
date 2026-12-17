@@ -22,6 +22,7 @@ import { TypeWords } from "../src/design/TypeWords.ts"
 import { FocusRow } from "../src/design/SidePanel.ts"
 import { CopyLayerPng, ExportLayers } from "../src/kira/DesignExport.ts"
 import type { ExportFile } from "../src/kira/DesignExport.ts"
+import { FIRST_PAGE } from "@kira/board/Designs"
 import { BEA } from "./world.ts"
 import {
 	File,
@@ -2295,5 +2296,60 @@ describe("a design file's page", () => {
 		// the rename did not land: the component's own text keeps its name and its words
 		assert.strictEqual(read(board).find((each) => each.id === "title")?.name, "")
 		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
+	}, 30_000)
+	it("shows a component's props on its instance, and the panel counts and picks them", async () => {
+		const { board, layer } = seeded()
+		// the card becomes a component whose Title text is a prop, then an instance is made
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Make component" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// the component is given a Text prop bound to its own text, and an instance is made:
+		// the definitions whole, the way the door writes them
+		board.designs.change(
+			"f",
+			[
+				{
+					_tag: "SetLayer",
+					id: "defs",
+					layer: "card",
+					slot: "props",
+					value: JSON.stringify([
+						{ _tag: "Text", id: "prop-title", name: "Title", layer: "title" },
+					]),
+				},
+				{
+					_tag: "AddLayer",
+					id: "inst",
+					layer: "use",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "u",
+					styles: { "background-color": "#fff" },
+				},
+				{ _tag: "SetLayer", id: "inst-master", layer: "use", slot: "master", value: "card" },
+			],
+			person(BEA, 21),
+			"k-props",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			// the instance is picked: its props are here, one control each, in order
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "use", shift: false })
+			yield* page.expect(HtmlLocator.label("Title")).toExist()
+			// a value set on the instance is its component's prop held, and the canvas shows it
+			yield* page.change(HtmlLocator.label("Title"), "Changed")
+			yield* page.expect(canvasText("Changed")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const use = read(board).find((each) => each.master === "card")
+		const held = use?.given
+		const value =
+			held === undefined
+				? null
+				: Symbol.iterator in held
+					? (held.get("prop-title") ?? null)
+					: (held["prop-title"] ?? null)
+		assert.strictEqual(value, "Changed")
 	}, 30_000)
 })
