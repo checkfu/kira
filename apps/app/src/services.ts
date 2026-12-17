@@ -50,6 +50,7 @@ import { MachineSetupLayers } from "./MachineSetup.ts"
 import { OpenInEditor, ReadEditor } from "./OpenIn.ts"
 import { CarryLayers } from "./SessionCarry.ts"
 import { RunLayers } from "./SessionRun.ts"
+import { CheckRepo } from "./RepoCheck.ts"
 import { SetupLayers } from "./SessionSetup.ts"
 import { WaitingLayers } from "./WaitingMessages.ts"
 import { KiraClient } from "./kira/Client.ts"
@@ -117,6 +118,8 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		TurnLayers,
 		// running a project's run script in a session on a person's machine
 		RunLayers,
+		// whether a repository can be seen, asked as a workspace is made
+		CheckRepo.layer,
 		CarryLayers,
 		// sending to a session, ending it, starting it again: from its page or a thread
 		CodeCommands.pipe(Layer.provide(kira)),

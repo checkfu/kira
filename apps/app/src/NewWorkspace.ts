@@ -1,9 +1,10 @@
 import { repoFrom, repoName } from "@kira/board/Projects"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { CreateProject, failureText, Projects } from "./Kira.ts"
+import { CheckRepo, RepoSeen } from "./RepoCheck.ts"
 import { AppRoute } from "../src/routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -17,9 +18,21 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 // The address must be a GitHub repository; a project that has the address
 // already is opened, not made twice.
 
+/** Where the making of a workspace stands: nothing asked, GitHub being asked, or the repository not seen. */
+const Check = Schema.Union([
+	Schema.TaggedStruct("Idle", {}),
+	Schema.TaggedStruct("Looking", { repo: Schema.String }),
+	Schema.TaggedStruct("Unseen", { repo: Schema.String }),
+])
+const IDLE = { _tag: "Idle" } as const
+
 const Message = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
 	Submitted: {},
+	/** what the check of the address saw, and the address it was of */
+	Checked: { repo: Schema.String, seen: RepoSeen },
+	/** made though the repository was not seen: its person said so */
+	ConfirmedUnseen: {},
 	Opened: { id: Schema.String },
 	Created: { id: Schema.String },
 	Settled: { reason: Schema.NullOr(Schema.String) },
@@ -65,16 +78,30 @@ export const NewWorkspace = Html.component({
 	model: Schema.Struct({
 		typed: Schema.String,
 		reason: Schema.NullOr(Schema.String),
+		/** the address being looked at, or one that was not seen and waits for its person's word */
+		check: Check.pipe(Schema.withDecodingDefaultKey(Effect.succeed(IDLE))),
 	}),
 	message: Message,
 	queries: {
 		projects: { query: Projects, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ typed: "", reason: null }),
-	update: ($, message) =>
-		Message.match(message, {
-			Typed: ({ text }) => $.evolve({ typed: text, reason: null }),
+	init: () => ({ typed: "", reason: null, check: IDLE }),
+	update: ($, message) => {
+		/** The workspace for a repository, made now. */
+		const create = (repo: string) =>
+			$.evolve({ check: IDLE }).run(
+				CreateProject.make({
+					project: { title: repoName(repo), repo, code: true },
+				}).pipe(
+					Command.match({
+						onSuccess: (project) => Message.Created({ id: project.id }),
+						onFailure: (failure) => Message.Settled({ reason: failureText(failure) }),
+					}),
+				),
+			)
+		return Message.match(message, {
+			Typed: ({ text }) => $.evolve({ typed: text, reason: null, check: IDLE }),
 			Submitted: () =>
 				(() => {
 					const repo = repoFrom($.model.typed.trim())
@@ -88,20 +115,22 @@ export const NewWorkspace = Html.component({
 						// Enter on an empty field: said, not ignored
 						return $.evolve({ reason: "Paste the repository's address first." })
 					}
-					if (repo === undefined || taken !== undefined) {
+					if (repo === undefined || taken !== undefined || $.model.check._tag === "Looking") {
 						return $.model
 					}
-					return $.run(
-						CreateProject.make({
-							project: { title: repoName(repo), repo, code: true },
-						}).pipe(
-							Command.match({
-								onSuccess: (project) => Message.Created({ id: project.id }),
-								onFailure: (failure) => Message.Settled({ reason: failureText(failure) }),
-							}),
-						),
+					// GitHub is asked first, so a repository that cannot be seen is said before it is made
+					return $.evolve({ check: { _tag: "Looking", repo }, reason: null }).run(
+						CheckRepo.make({ repo }).pipe(Command.map((seen) => Message.Checked({ repo, seen }))),
 					)
 				})(),
+			Checked: ({ repo, seen }) =>
+				$.model.check._tag === "Looking" && $.model.check.repo === repo
+					? seen === "NotSeen"
+						? $.evolve({ check: { _tag: "Unseen", repo } })
+						: create(repo)
+					: $.model,
+			ConfirmedUnseen: () =>
+				$.model.check._tag === "Unseen" ? create($.model.check.repo) : $.model,
 			Opened: ({ id }) =>
 				$.run(
 					Router.push(AppRoute, AppRoute.CodeWorkspace({ params: { project: id } })).pipe(
@@ -115,7 +144,8 @@ export const NewWorkspace = Html.component({
 					),
 				),
 			Settled: ({ reason }) => $.evolve({ reason }),
-		}),
+		})
+	},
 	head: () => [Head.title("New workspace")],
 	view: (h, model) => {
 		const address = model.typed.trim()
@@ -127,7 +157,7 @@ export const NewWorkspace = Html.component({
 				: Option.getOrUndefined(AsyncResult.value(h.queries.projects))?.find(
 						(each) => each.repo !== null && each.repo.toLowerCase() === repo.toLowerCase(),
 					)
-		const busy = h.isRunning(CreateProject)
+		const busy = h.isRunning(CreateProject) || model.check._tag === "Looking"
 		return Page(
 			h,
 			{ trail: [{ label: "Code" }, { label: "New workspace" }] },
@@ -165,6 +195,22 @@ export const NewWorkspace = Html.component({
 									.on("click", Message.Opened({ id: taken.id }))
 									.children("Open it"),
 							),
+						model.check._tag === "Unseen" &&
+							h.div
+								.attrs({ role: "status", ...sx(styles.said) })
+								.children(
+									h.p.children(
+										`kira can't see ${model.check.repo}: it may be misspelled, or it may be private. `,
+										"A private repository works once the workspace has GitHub access; otherwise a session on it fails when it first clones.",
+									),
+									h.p.children(
+										h.button
+											.attrs({ type: "button" })
+											.on("click", Message.ConfirmedUnseen())
+											.children("Make the workspace anyway"),
+										" or change the address above.",
+									),
+								),
 						model.reason !== null && InlineNotice(h, { tone: "danger", text: model.reason }),
 					),
 			),
