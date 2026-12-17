@@ -1468,6 +1468,16 @@ export const CodeSessionPage = Html.component({
 										.on("click", CodeSessionMessage.ClickedArchive())
 										.children("Archive session"),
 							),
+						// once it is over, its owner can put it away from here at any time, not only as the
+						// last of the next steps: archiving is undone with Restore, so it asks nothing
+						card !== undefined &&
+							card.owner === me?.email &&
+							!card.archived &&
+							!isLive(card.life) &&
+							step._tag !== "Archive" &&
+							Button(h, { size: "sm", emphasis: "ghost", style: styles.end })
+								.on("click", CodeSessionMessage.ClickedArchive())
+								.children("Archive session"),
 						// its owner ends it for good: its run on the host, or its terminal on their machine
 						card !== undefined &&
 							((card.owner === me?.email && !card.archived && isLive(card.life)) || steers) &&
