@@ -269,12 +269,7 @@ export const makeBoard = (
 	// what a chat said stays between its person and the bot: only which task it was is told
 	const taskHappened: TaskHappened = ({ bot, person: whose, task, chat }, event, at) =>
 		toBot(bot, event, `${chat}:${at}`, actorOf(whose, bot, "system", at), { about: { task } })
-	// where a person last was. A group's member lane (chat_g…) is the group's own mechanism:
-	// it is reached through the group and never named on its own, so writing into a group moves
-	// the group, not the lane (Opened.ts, BotGroups.ts).
-	const openedEarly = makeOpened(sql, {
-		skip: (conversation) => conversation.startsWith("chat_g"),
-	})
+	const openedEarly = makeOpened(sql)
 	const hosted = makeHostedBots(
 		sql,
 		people,
