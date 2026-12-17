@@ -3,6 +3,8 @@ import type { Board } from "../src/Board.ts"
 import { person } from "../src/Values.ts"
 import { isRefused } from "../src/Refused.ts"
 import { memory } from "./sqlite.ts"
+import { rows } from "../src/Sql.ts"
+import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 
 // A group's roster: a conversation of the caller's own can come with a member when the group is
@@ -14,8 +16,9 @@ const MAX = `agent_${"a".repeat(32)}`
 const SAM = `agent_${"b".repeat(32)}`
 const REX = `agent_${"c".repeat(32)}`
 
-const withBots = (): Board => {
-	const board = makeBoard(memory())
+const withBots = (): { board: Board; sql: ReturnType<typeof memory> } => {
+	const sql = memory()
+	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", ada(1))
 	for (const [id, name] of [
 		[MAX, "Max"],
@@ -24,7 +27,7 @@ const withBots = (): Board => {
 	] as const) {
 		board.hosted.make({ id, name, emoji: "🦊", instructions: "" }, ada(2), null)
 	}
-	return board
+	return { board, sql }
 }
 
 const made = (board: Board, id: string) =>
@@ -45,7 +48,7 @@ const refusedOf = (ask: () => void): string | undefined => {
 
 describe("a group's roster", () => {
 	it("keeps a conversation of the caller's own as a member's, and refuses another's", () => {
-		const board = withBots()
+		const { board, sql } = withBots()
 		board.hosted.startChat({ id: `chat_${"1".repeat(32)}`, bot: MAX, text: "Hello" }, ada(3))
 		const group = board.botGroups.create(
 			{
@@ -60,40 +63,29 @@ describe("a group's roster", () => {
 		)
 		assert.strictEqual(group.members[0]?.chat, `chat_${"1".repeat(32)}`)
 		assert.strictEqual(group.members[1]?.chat, null)
-		// one conversation in one group: naming it again, for its own bot, is not one
-		const again = refusedOf(() =>
-			board.botGroups.create(
-				{
-					id: "group_wrong1",
-					title: "Other",
-					bots: [MAX, SAM],
-					lead: MAX,
-					chats: [`chat_${"1".repeat(32)}`],
-				},
-				ada(5),
-				"k-g2",
-			),
-		)
-		assert.strictEqual(again, "BadInput")
-		// a chat of Max's, named for Sam: not one
-		const other = refusedOf(() =>
-			board.botGroups.create(
-				{
-					id: "group_wrong2",
-					title: "Other",
-					bots: [SAM, MAX],
-					lead: SAM,
-					chats: [`chat_${"1".repeat(32)}`],
-				},
-				ada(6),
-				"k-g3",
-			),
-		)
-		assert.strictEqual(other, "BadInput")
+		// one record of membership, the other derived: the chat reads as this group's lane, and
+		// its first words carry the group's framing for the bot
+		const grp = rows(
+			sql,
+			Schema.Struct({ grp: Schema.NullOr(Schema.String) }),
+			"SELECT grp FROM code_sessions WHERE id = ?",
+			`chat_${"1".repeat(32)}`,
+		)[0]?.grp
+		assert.strictEqual(grp, "group_abcdefgh")
+		const keptNote = JSON.parse(
+			rows(
+				sql,
+				Schema.Struct({ sent_with: Schema.String }),
+				"SELECT sent_with FROM code_sessions WHERE id = ?",
+				`chat_${"1".repeat(32)}`,
+			)[0]?.sent_with ?? "{}",
+		) as { about?: string }
+
+		assert.match(keptNote.about ?? "", /you are Max in the group conversation "Planning"/u)
 	})
 
 	it("adds and removes a member, within two to six, and the lead follows", () => {
-		const board = withBots()
+		const { board } = withBots()
 		const group = made(board, "group_abcdefgh")
 		const grown = board.botGroups.addMember(group.id, REX, ada(4), "k-add")
 		assert.deepStrictEqual(

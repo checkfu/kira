@@ -689,6 +689,12 @@
 		"error": "095eb234760d0b2f",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"ConversationOpened": {
+		"payload": "eeb724f98ae24fca",
+		"success": "3eacb7e067800267",
+		"error": "095eb234760d0b2f",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"ConversationsOpened": {
 		"payload": "3eacb7e067800267",
 		"success": "750d395745720a9a",
