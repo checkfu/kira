@@ -537,7 +537,7 @@ const DesignPageMade = DesignPageSpec.make({
 		const propsEditor = (
 			componentPicked === undefined
 				? []
-				: componentPicked.props.map((prop) => {
+				: (componentPicked.props ?? []).map((prop) => {
 						const bound =
 							prop._tag === "Toggle" ? prop.layers : prop._tag === "Choice" ? [] : [prop.layer]
 						return {
