@@ -316,7 +316,8 @@ const WhereToggle = <M>(
 				return first === undefined || local ? undefined : options.picked(first.id)
 			})
 			.children("Local"),
-		// the reason Local is off, in view and not only on hover
+		// the reasons Cloud and Local are off, in view and not only on hover
+		!options.cloudReady && h.span.attrs(sx(styles.whyNot)).children("Cloud isn't set up"),
 		localNote !== undefined && h.span.attrs(sx(styles.whyNot)).children(localNote),
 		// the way to connect one is drawn whether or not it is offered: the panel it opens must
 		// outlast the machine it waits for, which is the moment the way to connect goes
