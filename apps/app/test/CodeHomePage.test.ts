@@ -208,6 +208,27 @@ describe("Code's home", () => {
 		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
 	})
 
+	it("on Code's own page asks which workspace a session is for, and starts it there", async () => {
+		const { board, layer } = world(
+			(board) => {
+				board.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
+			},
+			["sonnet"],
+		)
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.change(HtmlLocator.role("combobox", { name: "Workspace" }), "p1")
+			const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
+			yield* page.type(prompt, "Fix the login bug")
+			yield* page.keydown(prompt, "Enter")
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+		const [session] = board.code.list(BEA, {}, { take: 10 }).entries
+		assert.strictEqual(session?.project, "p1")
+		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
+	})
+
 	it("offers files with a session's first words on the agent service: they go ahead of its start", async () => {
 		const { layer } = world(undefined, ["sonnet"])
 		await Effect.gen(function* () {
@@ -396,7 +417,7 @@ describe("Code's home", () => {
 				.toHaveAttribute("href", codeMachinesHref())
 			yield* page
 				.expect(HtmlLocator.role("status"))
-				.toHaveText(/Nothing here can run a session yet.*CHECKFU_URL and CHECKFU_API_KEY/u)
+				.toHaveText(/Nothing here can run a session yet.*turn on the agent service/u)
 			yield* page.expect(steps("Add a workspace for your repository (optional): to do")).toExist()
 			yield* page
 				.expect(steps("Let GitHub tell kira about pull requests (optional): to do"))

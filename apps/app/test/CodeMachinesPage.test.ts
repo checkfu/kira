@@ -236,16 +236,16 @@ describe("The Machines screen", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(Locator.text("Worktree on kira/code_done, 1.2 GB")).toExist()
-			yield* page.expect(Locator.text("Worktree on kira/code_hers, 1.2 GB")).toExist()
+			yield* page.expect(Locator.text("Folder for kira/code_done, 1.2 GB")).toExist()
+			yield* page.expect(Locator.text("Folder for kira/code_hers, 1.2 GB")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Archive Ship it" })).toBeAbsent()
 			// over: archived at once. Going: asked first, since its terminal closes
 			yield* page.click(HtmlLocator.role("button", { name: "Archive Fix login" }))
-			yield* page.expect(Locator.text("Worktree on kira/code_done, 1.2 GB")).toBeAbsent()
+			yield* page.expect(Locator.text("Folder for kira/code_done, 1.2 GB")).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Archive Add search" }))
 			assert.isFalse(board.code.get("code_going")?.archived)
 			yield* page.click(HtmlLocator.role("button", { name: "Archive and close" }))
-			yield* page.expect(Locator.text("Worktree on kira/code_going, 1.2 GB")).toBeAbsent()
+			yield* page.expect(Locator.text("Folder for kira/code_going, 1.2 GB")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 		assert.isTrue(board.code.get("code_done")?.archived)
 		assert.isTrue(board.code.get("code_going")?.archived)
@@ -279,12 +279,20 @@ describe("The Machines screen", () => {
 			yield* page.type(name, "Desk")
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
 			yield* page.expect(HtmlLocator.role("region", { name: "Desk" })).toExist()
-			yield* page.click(
+			const box = (name: string) =>
 				Locator.inside(
 					HtmlLocator.role("region", { name: "Build box" }),
-					HtmlLocator.role("button", { name: "Disconnect" }),
-				),
-			)
+					HtmlLocator.role("button", { name }),
+				)
+			// asked first: Keep leaves it connected, and only the second Disconnect ends it
+			yield* page.click(box("Disconnect"))
+			yield* page
+				.expect(Locator.text("Its sessions stop being reachable", { exact: false }))
+				.toExist()
+			yield* page.click(box("Keep"))
+			yield* page.expect(HtmlLocator.role("region", { name: "Build box" })).toExist()
+			yield* page.click(box("Disconnect"))
+			yield* page.click(box("Disconnect"))
 			yield* page.expect(HtmlLocator.role("region", { name: "Build box" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 		assert.deepStrictEqual(

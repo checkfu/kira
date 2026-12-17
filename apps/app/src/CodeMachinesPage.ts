@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
@@ -176,6 +176,8 @@ const NameField = Html.ref("CodeMachines.name", "input")
 
 const MachinesMessage = UiSchema.TaggedEnum({
 	ClickedDisconnect: { id: Schema.String },
+	CanceledDisconnect: {},
+	ConfirmedDisconnect: { id: Schema.String },
 	Disconnected: { error: Schema.NullOr(Schema.String) },
 	ClickedRename: { id: Schema.String, name: Schema.String },
 	TypedName: { name: Schema.String },
@@ -197,6 +199,10 @@ export const CodeMachinesPage = Html.component({
 		naming: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
 		/** the session asked about before it is archived: its terminals are open */
 		archiving: Schema.NullOr(Schema.String),
+		/** the machine asked about before it is disconnected: its sessions stop being reachable */
+		disconnecting: Schema.NullOr(Schema.String).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 	}),
 	message: MachinesMessage,
 	reads: { now: nowSource },
@@ -209,7 +215,7 @@ export const CodeMachinesPage = Html.component({
 	},
 })
 	.make({
-		init: () => ({ error: null, naming: null, archiving: null }),
+		init: () => ({ error: null, naming: null, archiving: null, disconnecting: null }),
 		update: ($, message) => {
 			const archive = (id: string) =>
 				$.evolve({ error: null, archiving: null }).run(
@@ -234,8 +240,10 @@ export const CodeMachinesPage = Html.component({
 				CanceledArchive: () => $.evolve({ archiving: null }),
 				ConfirmedArchive: () => ($.model.archiving === null ? $.model : archive($.model.archiving)),
 				Archived: ({ error }) => $.evolve({ error }),
-				ClickedDisconnect: ({ id }) =>
-					$.evolve({ error: null }).run(
+				ClickedDisconnect: ({ id }) => $.evolve({ error: null, disconnecting: id }),
+				CanceledDisconnect: () => $.evolve({ disconnecting: null }),
+				ConfirmedDisconnect: ({ id }) =>
+					$.evolve({ error: null, disconnecting: null }).run(
 						RevokeMachine.make({ id }).pipe(
 							Command.match({
 								onSuccess: () => MachinesMessage.Disconnected({ error: null }),
@@ -291,7 +299,7 @@ export const CodeMachinesPage = Html.component({
 					h.p
 						.attrs(sx(styles.note))
 						.children(
-							"Everyone in this workspace can watch the sessions on a connected machine. Only its owner can type in them.",
+							"Everyone in this workspace can watch the sessions on a connected machine. Only its owner can message them.",
 						),
 					// said once the list is read, not while it loads
 					AsyncResult.isSuccess(h.queries.machines) &&
@@ -354,9 +362,23 @@ export const CodeMachinesPage = Html.component({
 														MachinesMessage.ClickedRename({ id: machine.id, name: machine.name }),
 													)
 													.children("Rename"),
-											Button(h, { size: "sm" })
-												.on("click", MachinesMessage.ClickedDisconnect({ id: machine.id }))
-												.children("Disconnect"),
+											model.disconnecting === machine.id
+												? h.span.attrs(sx(styles.tools)).children(
+														h.span
+															.attrs({ role: "status", ...sx(styles.meta) })
+															.children(
+																"Its sessions stop being reachable, and the machine must be connected again to run more.",
+															),
+														Button(h, { size: "sm", tone: "danger" })
+															.on("click", MachinesMessage.ConfirmedDisconnect({ id: machine.id }))
+															.children("Disconnect"),
+														Button(h, { size: "sm", emphasis: "ghost" })
+															.on("click", MachinesMessage.CanceledDisconnect())
+															.children("Keep"),
+													)
+												: Button(h, { size: "sm" })
+														.on("click", MachinesMessage.ClickedDisconnect({ id: machine.id }))
+														.children("Disconnect"),
 										),
 								),
 								// its owner's alone, and read from the machine: only while it is there to answer
@@ -388,7 +410,7 @@ export const CodeMachinesPage = Html.component({
 															h.span
 																.attrs(sx(styles.meta, styles.worktree))
 																.children(
-																	`Worktree on ${session.place.branch}${session.place.size === undefined ? "" : `, ${bytesWords(session.place.size)}`}`,
+																	`Folder for ${session.place.branch}${session.place.size === undefined ? "" : `, ${bytesWords(session.place.size)}`}`,
 																),
 														// it saves the work and removes the worktree, so its owner gets the space back
 														session.owner === me?.email &&
