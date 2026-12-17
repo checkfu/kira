@@ -533,6 +533,7 @@ const DesignPageMade = DesignPageSpec.make({
 				: undefined
 		// the component's props resolved for the instance: what each control shows, and writes
 		const componentPicked = selected !== undefined && selected.component ? selected : undefined
+		const pickedComponent = componentPicked ?? { id: "" }
 		const propsEditor = (
 			componentPicked === undefined
 				? []
@@ -551,16 +552,43 @@ const DesignPageMade = DesignPageSpec.make({
 			prop: import("@kira/board/Canvas").PropDef
 			drives: ReadonlyArray<{ id: string; name: string }>
 		}>
-		const instanceProps = (() => {
+		const instanceProps: ReadonlyArray<
+			| {
+					readonly kind: "text" | "picture"
+					readonly prop: string
+					readonly name: string
+					readonly said: string
+			  }
+			| {
+					readonly kind: "toggle"
+					readonly prop: string
+					readonly name: string
+					readonly said: boolean
+			  }
+			| {
+					readonly kind: "choice"
+					readonly prop: string
+					readonly name: string
+					readonly said: string
+					readonly options: ReadonlyArray<{ readonly id: string; readonly name: string }>
+			  }
+			| {
+					readonly kind: "swap"
+					readonly prop: string
+					readonly name: string
+					readonly said: string
+					readonly among: ReadonlyArray<{ readonly id: string; readonly name: string }>
+			  }
+		> = (() => {
 			const instance = selected !== undefined && selected.master !== null ? selected : undefined
 			const component =
 				instance === undefined ? undefined : layers.find((each) => each.id === instance.master)
 			if (instance === undefined || component === undefined || component.props.length === 0) {
 				return []
 			}
-			const said = (id: string) => instance.given.get(id) ?? null
+			const said = (id: string) => instance.given?.get(id) ?? null
 			const named = (id: string) => layers.find((each) => each.id === id)?.name || id
-			return component.props.flatMap((prop) => {
+			return (component.props ?? []).flatMap((prop) => {
 				const held = said(prop.id)
 				switch (prop._tag) {
 					case "Text":
