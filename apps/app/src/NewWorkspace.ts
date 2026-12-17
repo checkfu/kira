@@ -120,12 +120,7 @@ export const NewWorkspace = Html.component({
 					}
 					// GitHub is asked first, so a repository that cannot be seen is said before it is made
 					return $.evolve({ check: { _tag: "Looking", repo }, reason: null }).run(
-						CheckRepo.make({ repo }).pipe(
-							Command.match({
-								onSuccess: (seen) => Message.Checked({ repo, seen }),
-								onFailure: () => Message.Checked({ repo, seen: "Unknown" }),
-							}),
-						),
+						CheckRepo.make({ repo }).pipe(Command.map((seen) => Message.Checked({ repo, seen }))),
 					)
 				})(),
 			Checked: ({ repo, seen }) =>
