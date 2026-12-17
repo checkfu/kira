@@ -45,7 +45,6 @@ import type { Decided } from "./FileGate.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import { makeFontRoutes } from "./FontRoutes.ts"
 import { makePageTitleRoutes } from "./PageTitleRoutes.ts"
-import { makeLogoRoutes } from "./LogoRoutes.ts"
 import type { JobStore } from "./ImportJob.ts"
 import { IMPORT_START_PATH } from "./ImportRoutes.ts"
 import { makeImportScheduling } from "./ImportScheduling.ts"
@@ -60,7 +59,8 @@ import { notFound } from "./SignedDoor.ts"
 import { AUTOMATION_HOOK_PATH, makeAutomationHook } from "./AutomationHook.ts"
 import { makeAutomationKnows, makeAutomationMail } from "./AutomationMail.ts"
 import type { Mail } from "./AutomationMail.ts"
-import { refusal } from "@kira/board/Refused"
+import { refusal, isRefused } from "@kira/board/Refused"
+import { onScreen } from "./Callers.ts"
 import { VOUCH_KEY, vouchingOf } from "@kira/board/Vouching"
 import { askTools, listTools } from "./McpTools.ts"
 import { checkTool } from "./ToolCredentials.ts"
@@ -401,7 +401,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const looks = makeLooks(board, room.ask)
 				const lookCalls = yield* looks.calls
 				const fonts = yield* makeFontRoutes(board)
-				const logos = yield* makeLogoRoutes(board)
 				const pageTitles = yield* makePageTitleRoutes(board)
 				let sent = board.pulse()
 				/** Tells every open page the pulse, if it moved since they were last told. */
@@ -832,10 +831,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (Option.isSome(lettered)) {
 							return lettered.value
 						}
-						const drawn = yield* logos
-						if (Option.isSome(drawn)) {
-							return drawn.value
-						}
 						const titled = yield* pageTitles
 						if (Option.isSome(titled)) {
 							return titled.value
@@ -899,6 +894,19 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 									? ("unclaimed" as const)
 									: ("ended" as const),
 						),
+					/** The member on a page's logo call, or why not: the Worker's logo route asks this,
+					 * since the fetch of the logo goes out there, not here. */
+					screenMember: (email: string, at: number) =>
+						Effect.sync(() => {
+							try {
+								return { ok: true as const, actor: onScreen(board, email, at) }
+							} catch (cause) {
+								if (isRefused(cause)) {
+									return { ok: false as const, tag: cause.tag, why: cause.message }
+								}
+								throw cause
+							}
+						}),
 					/** A machine's line came up: a reading, so a beat, and open pages are told. */
 					lineOpened: () => Effect.andThen(Effect.sync(board.beat), tell),
 					// A page says only where it is; anything else is dropped unread.

@@ -1,4 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
+import { isRefused } from "@kira/board/Refused"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { person } from "@kira/board/Values"
@@ -36,7 +37,18 @@ const setUp = () => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	const asked: Array<string> = []
-	const routes = builtOf(makeLogoRoutes(board))
+	const member = (email: string, at: number) =>
+		Effect.sync(() => {
+			try {
+				return { ok: true as const, actor: board.bots.admit(email, null, "screen", at) }
+			} catch (cause) {
+				if (isRefused(cause)) {
+					return { ok: false as const, tag: cause.tag, why: cause.message }
+				}
+				throw cause
+			}
+		})
+	const routes = builtOf(makeLogoRoutes(member))
 	const get = (path: string, who: string | null = ADA) =>
 		Effect.gen(function* () {
 			const answer = yield* Effect.map(

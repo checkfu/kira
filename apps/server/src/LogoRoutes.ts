@@ -1,4 +1,5 @@
-import type { Board } from "@kira/board/Board"
+import { REFUSAL_STATUS, type RefusalTag } from "@kira/board/Refused"
+import type { Actor } from "@kira/board/Values"
 import { kindOfBytes } from "@kira/board/FromWeb"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -6,7 +7,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as Schema from "effect/Schema"
 import { Answered } from "./Answered.ts"
-import { memberCalling } from "./Callers.ts"
+import { signedInAs } from "./Callers.ts"
 import { bytesAt } from "./FromWeb.ts"
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
@@ -117,7 +118,15 @@ const iconLink = (home: string, domain: string): string | undefined => {
 	}
 }
 
-export const makeLogoRoutes = (board: Pick<Board, "bots">) => {
+/** What the member check answers: the actor on the page, or the refusal named. */
+export type MemberAnswer =
+	| { readonly ok: true; readonly actor: Actor }
+	| { readonly ok: false; readonly tag: RefusalTag; readonly why: string }
+
+/** Who on a page may ask for a logo: answered wherever the workspace is not, so it is asked. */
+export type Member = (email: string, at: number) => Effect.Effect<MemberAnswer>
+
+export const makeLogoRoutes = (member: Member) => {
 	// what was fetched, by domain: a week, for a picture and for the answer that there is none
 	const keptLogos = new Map<string, { readonly at: number; readonly found: Picture | null }>()
 
@@ -150,7 +159,12 @@ export const makeLogoRoutes = (board: Pick<Board, "bots">) => {
 				return yield* new Answered({ status: 404, message: "That isn't a domain Kira asks for." })
 			}
 			// only a member's page asks: this is no way to the web for anyone else
-			yield* memberCalling(board)
+			const email = yield* signedInAs
+			const at = yield* Clock.currentTimeMillis
+			const who = yield* member(email, at)
+			if (!who.ok) {
+				return yield* new Answered({ status: REFUSAL_STATUS[who.tag], message: who.why })
+			}
 			const found = yield* logoOf(domain)
 			return found === null ? tile(domain) : kept(found)
 		})

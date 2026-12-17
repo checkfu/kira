@@ -894,7 +894,7 @@ export const makeBotGroups = (
 		 * Adds a bot of the caller's own to the group, at the end: two to six, each theirs, one that
 		 * could not be made answers nobody. Kept as the roster's change, so an undo undoes it.
 		 */
-		addMember: (id: string, bot: string, actor: Actor, key: string): BotGroup =>
+		addMember: (id: string, bot: string, actor: Actor, key: string): BotGroup => {
 			sql.atomically(() =>
 				records.once(key, () => {
 					const group = mine(id, actor)
@@ -909,15 +909,23 @@ export const makeBotGroups = (
 							`A group is ${GROUP_MEMBERS_LEAST} to ${GROUP_MEMBERS_MOST} bots.`,
 						)
 					}
-					return roster(id, actor, key, group, [...was, bot])
+					roster(id, actor, key, group, [...was, bot])
+					return id
 				}),
-			),
+			)
+			// read again: asked twice with one key, the second answer is the roster as it stands
+			const added = read(id)
+			if (added === undefined) {
+				throw refusal("NotFound")
+			}
+			return added
+		},
 
 		/**
 		 * Takes a bot out of the group, its conversation with it: the words stay in the bot's chats.
 		 * One bot left, the group goes away with it: put aside here, so the person's live ones stay.
 		 */
-		removeMember: (id: string, bot: string, actor: Actor, key: string): BotGroup =>
+		removeMember: (id: string, bot: string, actor: Actor, key: string): BotGroup => {
 			sql.atomically(() =>
 				records.once(key, () => {
 					const group = mine(id, actor)
@@ -926,15 +934,20 @@ export const makeBotGroups = (
 						throw refusal("NotFound", "That bot is not in the group.")
 					}
 					const kept = was.filter((each) => each !== bot)
+					roster(id, actor, key, group, kept)
 					if (kept.length < GROUP_MEMBERS_LEAST) {
-						roster(id, actor, key, group, kept)
 						records.edit("bot_group", id, "archived", false, true, actor, `${key}:away`)
-						// read again: the group is put away, and the view says where its person lands
-						return viewOf(id, actor)
 					}
-					return roster(id, actor, key, group, kept)
+					return id
 				}),
-			),
+			)
+			// read again: asked twice with one key, the second answer is the roster as it stands
+			const now = read(id)
+			if (now === undefined) {
+				throw refusal("NotFound")
+			}
+			return now
+		},
 
 		/**
 		 * The person writes to the group: to the bot the words name with @, or to the lead. Kept as a

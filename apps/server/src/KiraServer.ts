@@ -25,6 +25,7 @@ import { feedKinds, makeFeedRoutes } from "./FeedRoutes.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import { nameIn, UNCLAIMED } from "./MachineRoutes.ts"
 import { KiraServer, VouchingText } from "./Server.ts"
+import { makeLogoRoutes } from "./LogoRoutes.ts"
 import { CONNECT_PATH, Files, MCP_PATH, pathOf, workspace } from "./Workspace.ts"
 
 /**
@@ -102,6 +103,9 @@ export default KiraServer.make(
 		 */
 		const settings = yield* Effect.orDie(hostSettings)
 		const host = Option.isSome(settings) ? yield* makeCheckfu(settings.value) : undefined
+		// a connected app's logo is answered here, on the Worker: the fetch of it goes out from
+		// here, and the workspace is asked only who the member is
+		const logos = yield* makeLogoRoutes((email, at) => board().screenMember(email, at))
 		const feeds =
 			host === undefined
 				? undefined
@@ -191,6 +195,12 @@ export default KiraServer.make(
 				const filed = files.route(path, request.method)
 				if (Option.isSome(filed)) {
 					return yield* filed.value
+				}
+				// an app's logo is fetched and kept here, on the Worker: the workspace says who may,
+				// and its own thread is not held while another site is asked
+				const drawn = yield* logos
+				if (Option.isSome(drawn)) {
+					return drawn.value
 				}
 				if (
 					path.startsWith("/api/") ||

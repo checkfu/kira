@@ -479,6 +479,7 @@ const ROWS = {
 	ContactEdit: { none: "contacts" },
 	Connections: { none: "connections" },
 	ConversationsOpened: { none: "where the caller last was" },
+	ConversationOpened: { none: "where to land, and that the caller opened it" },
 	ConnectionGet: { none: "connections" },
 	ConnectionStart: { none: "connections" },
 	ConnectionAttach: { none: "connections" },
