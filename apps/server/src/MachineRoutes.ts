@@ -777,9 +777,6 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						return { wanted: true }
 					}),
 				),
-			// a machine says a purged session's leftovers are gone from it: kira keeps nothing of a purged
-			// session, so there is nothing to mark, and the call is answered for the machine to go on
-			forget: () => Effect.flatMap(CallingMachine, () => asked(() => ({}))),
 			run: ({ payload: { session, id, state } }) =>
 				Effect.flatMap(CallingMachine, ({ machine }) =>
 					asked(() => {

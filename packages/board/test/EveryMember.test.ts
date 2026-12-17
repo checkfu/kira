@@ -586,7 +586,6 @@ const PERSON_ONLY_WHY: Readonly<
 		why: "a backup holds everything its person may read, and a restore replaces the workspace",
 	},
 	PurgeProject: { why: "erasing for good cannot be undone: a person, not an agent" },
-	PurgeSession: { why: "erasing for good cannot be undone: a person, not an agent" },
 	PurgeDoc: { why: "erasing for good cannot be undone: a person, not an agent" },
 	DocDiscard: { why: "erasing for good cannot be undone: a person, not an agent" },
 	TableDiscard: { why: "erasing for good cannot be undone: a person, not an agent" },
