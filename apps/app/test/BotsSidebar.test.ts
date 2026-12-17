@@ -101,6 +101,21 @@ describe("the Bots sidebar's conversations", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says there is none, and how to begin one, while the list is empty", async () => {
+		const { layer } = world((made) => {
+			made.people.join(BEA, "Bea", person(BEA, 1))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(
+				sidebarAt({ bot: null, chat: null, group: null, page: null }),
+				{},
+			)
+			yield* page
+				.expect(Locator.text("No conversations yet. Begin one with New conversation."))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("marks the conversation that is open, by its chat or by its group", async () => {
 		const { board, layer } = world((made) => {
 			made.hosted.make(

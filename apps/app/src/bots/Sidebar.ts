@@ -99,6 +99,8 @@ const styles = stylex.create({
 		color: color.muted,
 	},
 	needs: { color: color.warning },
+	// what the list says while it is empty: it wraps, a row's preview does not
+	none: { margin: 0, paddingInline: 8, paddingBlock: 6, fontSize: font.meta, color: color.muted },
 	// the bell's room, beside the second line
 	second: { marginInlineEnd: 22 },
 	unread: { fontWeight: 650 },
@@ -735,13 +737,18 @@ export const BotsSidebar = Html.component({
 				label: "Your bots",
 			}),
 			begin,
-			h.nav
-				.attrs({ "aria-label": "Conversations", ...sx(styles.scroll) })
-				.children(
-					h.ul
-						.attrs({ "aria-label": "Conversations", ...sx(styles.list) })
-						.children(conversations.flatMap((each) => each.row())),
-				),
+			h.nav.attrs({ "aria-label": "Conversations", ...sx(styles.scroll) }).children(
+				h.ul
+					.attrs({ "aria-label": "Conversations", ...sx(styles.list) })
+					.children(conversations.flatMap((each) => each.row())),
+				// said once the reads are in, not while they load
+				conversations.length === 0 &&
+					AsyncResult.isSuccess(h.queries.chats) &&
+					AsyncResult.isSuccess(h.queries.bots) &&
+					h.p
+						.attrs({ role: "status", ...sx(styles.none) })
+						.children("No conversations yet. Begin one with New conversation."),
+			),
 			h.nav.attrs({ "aria-label": "All bots", ...sx(styles.foot) }).children(
 				sidebarLink(h, {
 					href: AppRoute.BotsConnectors.href(),
