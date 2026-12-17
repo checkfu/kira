@@ -280,11 +280,16 @@ export const make = (
 				case "plan": {
 					// the gathered words are said before the plan
 					const spoken = flush()
-					const card = event({
+					// the card's own id names its call: no place is taken for the id, or the count would have a hole
+					const at = next()
+					const card = CodeEvent.make({
+						seq: at.seq,
+						id: at.id,
+						at: now(),
 						type: "agent.custom_tool_use",
 						text: said(update.entries.join("\n")),
 						tool: PLAN_TOOL,
-						toolId: next().id,
+						toolId: at.id,
 						kind: null,
 						isError: false,
 						tokens: 0,

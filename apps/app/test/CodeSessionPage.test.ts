@@ -166,7 +166,9 @@ const feeding = (changes: ReadonlyArray<CodeChange>) => {
 }
 
 /** A server whose feed for the session sends these events once, then nothing new. */
-const serving = (events: ReadonlyArray<{ readonly seq: number }>) => {
+const serving = (
+	events: ReadonlyArray<{ readonly seq: number } & Readonly<Record<string, Schema.Json>>>,
+) => {
 	return HttpClient.make((request) => {
 		const after = Number(new URL(request.url, "http://kira").searchParams.get("after") ?? "0")
 		const body = events

@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import type { ArrangeChange, Arrangement } from "@kira/board/MachineArranging"
+import type { ArrangeChange, Arranged, Arrangement } from "@kira/board/MachineArranging"
 import { CodeMachinesPage } from "../src/CodeMachinesPage.ts"
 import { ArrangeMachine, MachineSetupOf } from "../src/MachineSetup.ts"
 import { DOOR_UNREAD, GetDoor } from "../src/settings/Door.ts"
@@ -328,7 +328,7 @@ describe("The Machines screen", () => {
 		})
 		const keep = (kept: Map<string, string>, key: string, value: string | null) =>
 			value === null ? kept.delete(key) : kept.set(key, value)
-		const change = (asked: ArrangeChange) => {
+		const change = (asked: ArrangeChange): Arranged => {
 			if (asked._tag === "Folder" && asked.path === "/gone") {
 				return { _tag: "Refused", why: "missing" } as const
 			}
@@ -344,7 +344,7 @@ describe("The Machines screen", () => {
 								loadSession: true,
 							} as const)
 						: ({ _tag: "NotInstalled", detail: "not found" } as const),
-				} as const
+				}
 			}
 			if (asked._tag === "Folder") {
 				keep(folders, asked.project, asked.path)

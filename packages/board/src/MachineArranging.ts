@@ -79,6 +79,18 @@ export type ProbeResult = typeof ProbeResult.Type
 /** The most repositories a machine offers to pick from. */
 export const OFFERED_MOST = 100
 
+/**
+ * One agent a machine runs, as its machine keeps it: an id, the name its person gave it, and the
+ * command that starts it speaking the protocol. The command never leaves the machine except to
+ * come back to its own owner.
+ */
+export const MachineAgent = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	command: Schema.String,
+})
+export type MachineAgent = typeof MachineAgent.Type
+
 export const Arrangement = Schema.Struct({
 	/** where the sessions of every other project start */
 	start: Schema.String,
@@ -87,9 +99,7 @@ export const Arrangement = Schema.Struct({
 	offered: Schema.Array(Schema.String).check(Schema.isMaxLength(OFFERED_MOST)),
 	tools: Schema.Array(ArrangedTool),
 	/** the agents this machine runs, each its own command (an agent session that is not a terminal) */
-	agents: Schema.Array(
-		Schema.Struct({ id: Schema.String, name: Schema.String, command: Schema.String }),
-	).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	agents: Schema.Array(MachineAgent).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type Arrangement = typeof Arrangement.Type
 
@@ -108,9 +118,7 @@ export const ArrangeChange = Schema.Union([
 	Schema.TaggedStruct("Command", { command: Schema.NullOr(CommandLine) }),
 	/** replace the agents list wholesale: add, remove and edit are all one write */
 	Schema.TaggedStruct("Agents", {
-		agents: Schema.Array(
-			Schema.Struct({ id: Schema.String, name: Schema.String, command: Schema.String }),
-		).check(Schema.isMaxLength(50)),
+		agents: Schema.Array(MachineAgent).check(Schema.isMaxLength(50)),
 	}),
 	/** try an agent's command here, and say what it is */
 	Schema.TaggedStruct("TestAgent", { command: Schema.String.check(Schema.isMaxLength(400)) }),

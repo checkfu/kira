@@ -1,12 +1,18 @@
 import type { CodeEvent, SessionState } from "@kira/wire/MachineApi"
 import { NodeServices } from "@effect/platform-node"
+import * as Clock from "effect/Clock"
 import { Effect } from "effect"
+import type * as FileSystem from "effect/FileSystem"
 import type { Scope } from "effect/Scope"
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { assert, describe, it } from "vitest"
+import { assert, describe, it, vi } from "vitest"
 import { makeAcp } from "../src/Acp.ts"
-import { runAcpSession, type SessionKept } from "../src/AcpSessions.ts"
+import { readKept, runAcpSession, writeKept } from "../src/AcpSessions.ts"
+import type { SessionKept } from "../src/AcpSessions.ts"
 
 // The runner of one agent session, on a real fake agent over real pipes: how a
 // session starts (a kept one picked back up, a refused one begun again), how
@@ -42,7 +48,6 @@ const world = (mode: string, kept: SessionKept | null = null, delay = 500) => {
 				Effect.sync(() => {
 					told.push(state)
 				}),
-			keptRead: () => Effect.succeed(kept),
 			keptWrite: (value) =>
 				Effect.sync(() => {
 					written.push(value)
@@ -61,17 +66,47 @@ const world = (mode: string, kept: SessionKept | null = null, delay = 500) => {
 /** Waits, on the real clock, until the thing is so. */
 const until = (check: () => boolean, what: string, takes = 8000) =>
 	Effect.gen(function* () {
-		const began = Date.now()
+		const clock = yield* Clock.Clock
+		const began = clock.currentTimeMillisUnsafe()
 		while (!check()) {
-			if (Date.now() - began > takes) {
+			if (clock.currentTimeMillisUnsafe() - began > takes) {
 				return yield* Effect.die(new Error(`never came to be: ${what}`))
 			}
 			yield* Effect.sleep("20 millis")
 		}
 	})
 
-const run = <A, E>(effect: Effect.Effect<A, E, Scope | ChildProcessSpawner>) =>
-	Effect.runPromise(Effect.scoped(effect).pipe(Effect.provide(NodeServices.layer)))
+const run = <A, E>(
+	effect: Effect.Effect<A, E, Scope | ChildProcessSpawner | FileSystem.FileSystem>,
+) => Effect.runPromise(Effect.scoped(effect).pipe(Effect.provide(NodeServices.layer)))
+
+describe("what a run keeps of a session", () => {
+	it("is read whole, and a file that cannot be read is none, never a fault", () =>
+		run(
+			Effect.gen(function* () {
+				const root = realpathSync(mkdtempSync(join(tmpdir(), "kira-kept-")))
+				vi.stubEnv("KIRA_CONFIG_DIR", join(root, "config"))
+				const kept: SessionKept = { sessionId: "agent_s1", loadSession: true, lastSeq: 7 }
+				// none yet
+				assert.isNull(yield* readKept("code_t1"))
+				yield* writeKept("code_t1", kept)
+				assert.deepStrictEqual(yield* readKept("code_t1"), kept)
+				assert.strictEqual(
+					readFileSync(join(root, "config", "sessions", "code_t1.json"), "utf8"),
+					`${JSON.stringify(kept)}\n`,
+				)
+				// half-written, as a run cut off may leave it
+				writeFileSync(join(root, "config", "sessions", "code_t2.json"), "{ half")
+				assert.isNull(yield* readKept("code_t2"))
+				// of another shape, from an older build
+				writeFileSync(
+					join(root, "config", "sessions", "code_t2.json"),
+					'{"sessionId": 5, "loadSession": "yes"}',
+				)
+				assert.isNull(yield* readKept("code_t2"))
+			}),
+		))
+})
 
 describe("a session's runner", () => {
 	it("says what the person says at once, and the turns go in order", async () => {
@@ -79,15 +114,16 @@ describe("a session's runner", () => {
 		const took = await run(
 			Effect.gen(function* () {
 				const runner = yield* seen.make.pipe(Effect.flatMap(runAcpSession))
-				const began = Date.now()
+				const clock = yield* Clock.Clock
+				const began = clock.currentTimeMillisUnsafe()
 				yield* runner.say("one")
 				yield* runner.say("two")
-				const took = Date.now() - began
+				const took = clock.currentTimeMillisUnsafe() - began
 				yield* until(
 					() => seen.events.filter((each) => each.type === "session.status_idle").length === 2,
 					"both turns ended",
 				)
-				yield* runner.end()
+				yield* runner.end
 				return took
 			}),
 		)
@@ -149,7 +185,7 @@ describe("a session's runner", () => {
 					() => seen.events.some((each) => each.type === "session.status_idle"),
 					"the turn ended",
 				)
-				yield* runner.end()
+				yield* runner.end
 			}),
 		)
 		// the feed went on from where the last run stopped
@@ -164,7 +200,7 @@ describe("a session's runner", () => {
 			Effect.gen(function* () {
 				const runner = yield* seen.make.pipe(Effect.flatMap(runAcpSession))
 				yield* until(() => seen.events.some((each) => each.gate === "asked"), "the ask was said")
-				yield* runner.end()
+				yield* runner.end
 			}),
 		)
 		assert.include(seen.told, "waiting")

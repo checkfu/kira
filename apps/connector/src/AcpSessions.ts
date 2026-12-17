@@ -1,8 +1,10 @@
 import type { CodeEvent, SessionState } from "@kira/wire/MachineApi"
+import type * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
+import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
 import * as Queue from "effect/Queue"
 import * as Ref from "effect/Ref"
@@ -10,9 +12,12 @@ import * as Schema from "effect/Schema"
 import type { Scope } from "effect/Scope"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
-import type * as Cause from "effect/Cause"
+import type { PlatformError } from "effect/PlatformError"
+import { dirname, join } from "node:path"
 import type { AcpError, AcpFactory, PermissionAsk, Update } from "./Acp.ts"
+import { wantsSignIn } from "./Acp.ts"
 import { make as makeFeed } from "./AcpFeed.ts"
+import { keptPath } from "./SignIn.ts"
 
 // An agent session that is not in a terminal: the agent speaks the protocol
 // over its stdio, and this carries its words to kira as feed events, and the
@@ -34,6 +39,35 @@ export const SessionKept = Schema.Struct({
 })
 export type SessionKept = typeof SessionKept.Type
 
+/** Where a session's kept state is: `sessions/<id>.json`, beside the sign-in and never in the worktree. */
+const keptFile = (session: string) => join(dirname(keptPath()), "sessions", `${session}.json`)
+
+/**
+ * What a previous run kept of a session: null for none, and for one that cannot be read, so a
+ * half-written or older file never stops the session starting.
+ */
+export const readKept = (
+	session: string,
+): Effect.Effect<SessionKept | null, never, FileSystem.FileSystem> =>
+	FileSystem.FileSystem.pipe(
+		Effect.flatMap((files) => files.readFileString(keptFile(session))),
+		Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(SessionKept))),
+		Effect.orElseSucceed(() => null),
+	)
+
+/** Keeps what a run kept of a session, for the next one. */
+export const writeKept = (
+	session: string,
+	kept: SessionKept,
+): Effect.Effect<void, PlatformError, FileSystem.FileSystem> =>
+	Effect.flatMap(FileSystem.FileSystem, (files) =>
+		Effect.gen(function* () {
+			const file = keptFile(session)
+			yield* files.makeDirectory(dirname(file), { recursive: true })
+			yield* files.writeFileString(file, `${JSON.stringify(kept)}\n`)
+		}),
+	)
+
 /** How a session stands, as one case at a time; a session that has ended stays ended. */
 type Phase =
 	| { readonly _tag: "Idle" }
@@ -41,18 +75,18 @@ type Phase =
 	| { readonly _tag: "Asking"; readonly ask: PermissionAsk }
 	| { readonly _tag: "Ended" }
 
-interface AcpRunner {
+export interface AcpRunner {
 	readonly session: string
 	/** The person said something: it waits its turn, or answers an ask by its name. Returns at once. */
 	readonly say: (text: string) => Effect.Effect<void>
 	/** The person answered an ask of the agent: the gate goes on the call it belongs to. */
 	readonly pick: (askId: string, option: string | null) => Effect.Effect<void>
 	/** Stop the turn under way: the agent stays for the next words. */
-	readonly stop: () => Effect.Effect<void>
+	readonly stop: Effect.Effect<void>
 	/** Kill the agent now, where stopping kindly did not work. */
-	readonly forceStop: () => Effect.Effect<void>
+	readonly forceStop: Effect.Effect<void>
 	/** The session is asked to end: the agent is stopped, kindly first. */
-	readonly end: () => Effect.Effect<void>
+	readonly end: Effect.Effect<void>
 	/** When the runner is over, and why it stopped. */
 	readonly exited: Effect.Effect<"ended" | "died", never>
 }
@@ -98,7 +132,7 @@ const wordsOf = (error: AcpError, agent: string): string => {
 				? `${agent} is not installed on this machine: its command was not found. Install it, then start a new session.`
 				: `${error.message}${error.tail.trim() === "" ? "" : ` ${error.tail.trim().slice(-300)}`}`
 		case "AcpRefused":
-			return /auth|sign|log ?in/iu.test(error.message)
+			return wantsSignIn(error.message)
 				? `${error.message} Sign in to ${agent} on this machine, then start a new session.`
 				: error.message
 		case "AcpLost":
@@ -147,9 +181,9 @@ export const runAcpSession = (
 				session: options.session,
 				say: () => Effect.void,
 				pick: () => Effect.void,
-				stop: () => Effect.void,
-				forceStop: () => Effect.void,
-				end: () => Effect.void,
+				stop: Effect.void,
+				forceStop: Effect.void,
+				end: Effect.void,
 				exited: Effect.succeed("ended" as const),
 			}
 			return none
@@ -225,7 +259,7 @@ export const runAcpSession = (
 				return
 			}
 			yield* Ref.set(previewed, text)
-			yield* (text === "" ? options.previewClear() : options.preview(text))
+			yield* text === "" ? options.previewClear() : options.preview(text)
 		})
 		const clearWriting = Effect.gen(function* () {
 			yield* Ref.set(writing, "")
@@ -321,7 +355,10 @@ export const runAcpSession = (
 							yield* said()
 						}
 						yield* clearWriting
-						yield* Deferred.succeed(exited, how === "closed" ? ("ended" as const) : ("died" as const))
+						yield* Deferred.succeed(
+							exited,
+							how === "closed" ? ("ended" as const) : ("died" as const),
+						)
 					}),
 				),
 				Effect.ignore({ log: true }),
@@ -331,8 +368,11 @@ export const runAcpSession = (
 		/** the person's way for an ask: taken at once, so two answers never go to one ask */
 		const answer = (ask: PermissionAsk, optionId: string | null, kind: string | undefined) =>
 			Effect.gen(function* () {
-				const gate = feed.answered(ask.id, optionId, kind)
-				yield* said(() => (gate === null ? [] : [gate]))
+				// the gate is counted where every event is, so it is said in the order it was counted
+				yield* said(() => {
+					const gate = feed.answered(ask.id, optionId, kind)
+					return gate === null ? [] : [gate]
+				})
 				yield* connection.answerPermission(ask.id, optionId)
 				// the turn goes on once its person said
 				yield* options.told("working")
@@ -355,7 +395,9 @@ export const runAcpSession = (
 				Effect.gen(function* () {
 					// a yes said while it waits on one: matched by the ask's own ways, answered on
 					// the call it belongs to
-					const way = yield* claimAsk((ask) => ask.options.some((each) => each.name === text.trim()))
+					const way = yield* claimAsk((ask) =>
+						ask.options.some((each) => each.name === text.trim()),
+					)
 					if (Option.isSome(way)) {
 						const found = way.value.options.find((each) => each.name === text.trim())
 						if (found !== undefined) {
@@ -378,27 +420,27 @@ export const runAcpSession = (
 					const found = ask.value.options.find((each) => each.id === option)
 					yield* answer(ask.value, option, found?.kind)
 				}),
-			stop: () =>
-				Effect.gen(function* () {
-					// an ask left open is taken back, and the turn under way is cancelled; the
-					// agent stays for the next words
-					const open = yield* claimAsk(() => true)
-					if (Option.isSome(open)) {
+			stop: Effect.gen(function* () {
+				// an ask left open is taken back, and the turn under way is cancelled; the
+				// agent stays for the next words
+				const open = yield* claimAsk(() => true)
+				if (Option.isSome(open)) {
+					yield* said(() => {
 						const gate = feed.answered(open.value.id, null)
-						yield* said(() => (gate === null ? [] : [gate]))
-					}
-					yield* connection.cancel(sessionId)
-				}),
-			forceStop: () => connection.forceKill,
-			end: () =>
-				Effect.gen(function* () {
-					if (!(yield* markEnded)) {
-						return
-					}
-					yield* Queue.end(waiting)
-					yield* connection.cancel(sessionId)
-					yield* connection.kill
-				}),
+						return gate === null ? [] : [gate]
+					})
+				}
+				yield* connection.cancel(sessionId)
+			}),
+			forceStop: connection.forceKill,
+			end: Effect.gen(function* () {
+				if (!(yield* markEnded)) {
+					return
+				}
+				yield* Queue.end(waiting)
+				yield* connection.cancel(sessionId)
+				yield* connection.kill
+			}),
 			exited: Deferred.await(exited),
 		}
 

@@ -3,10 +3,16 @@
 // it does is chosen by FAKE_ACP_MODE, never by arguments.
 
 import * as Schema from "effect/Schema"
+import { writeFileSync } from "node:fs"
 
 const mode = process.env.FAKE_ACP_MODE ?? "ok"
 // how long a "slow" turn takes, in milliseconds
 const delay = Number(process.env.FAKE_ACP_DELAY ?? "500")
+// where a test has this say its process id, to see when it is gone
+const pidFile = process.env.FAKE_ACP_PID
+if (pidFile !== undefined) {
+	writeFileSync(pidFile, String(process.pid))
+}
 
 const write = (message: unknown) => {
 	process.stdout.write(`${JSON.stringify(message)}\n`)
@@ -92,7 +98,7 @@ const onMessage = (message: Wire) => {
 				// an ask that arrives while the session is still being loaded
 				write({
 					jsonrpc: "2.0",
-					id: 9_002,
+					id: 9002,
 					method: "session/request_permission",
 					params: {
 						sessionId: message.params?.sessionId ?? "old_session",
@@ -138,7 +144,7 @@ const onMessage = (message: Wire) => {
 			}
 			if (mode === "ask") {
 				promptId = id
-				askId = 9_001
+				askId = 9001
 				write({
 					jsonrpc: "2.0",
 					id: askId,

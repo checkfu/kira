@@ -532,11 +532,11 @@ const answering = <R2>(
 		answeringFault("code: a request failed", fault, call),
 	)
 
-/** The replies being written on machines, by session and by the event each will become. */
 /** The most a machine's call may carry: a batch of 500 events, or a terminal's picture. */
 const MACHINE_BODY_MOST = 4_000_000
 
-export interface Previews {
+/** The replies being written on machines, by session and by the event each will become. */
+interface Previews {
 	readonly set: (session: string, id: string, text: string) => void
 	readonly clear: (session: string, id: string) => void
 	/** all of a session's: it ended, or was purged */
@@ -671,7 +671,6 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		const given = board.code.heldFiles(session.id, session.owner, "kira")
 		return given.length === 0 ? {} : { files: given.map(({ file, name }) => ({ id: file, name })) }
 	}
-	/** That a session is to be carried on; nothing to say of one that is not. */
 	/** The machine's own agent that runs a session not in a terminal; nothing said when none is named. */
 	const agentOf = (session: string) => {
 		const agent = board.code.agentOf(session)

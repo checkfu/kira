@@ -2493,6 +2493,8 @@ const turnView = <M, R = never>(
 							},
 						})
 					}
+					default:
+						return null
 				}
 			}),
 			waits !== undefined && h.p.attrs(sx(styles.waits)).children(waits),

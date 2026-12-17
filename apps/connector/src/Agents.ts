@@ -1,63 +1,55 @@
+import { MachineAgent } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
-import * as Option from "effect/Option"
 import * as FileSystem from "effect/FileSystem"
+import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { join, dirname } from "node:path"
+import { dirname, join } from "node:path"
 import { keptPath } from "./SignIn.ts"
+
+// The agents a machine runs, each by the command that starts it speaking the protocol. They are
+// kept in the machine's own file beside its sign-in: the usual ones until its owner keeps a
+// list, and exactly their list after.
 
 /** Where the agents are kept: `agents.json`, beside the sign-in. */
 const agentsPath = () => join(dirname(keptPath()), "agents.json")
 
 /**
- * The usual agents, offered the first time: the person picks and edits from here. Each command is
- * the one the ACP registry (agentclientprotocol/registry) or the tool's own documentation gives
- * for speaking the protocol over stdio.
+ * The usual agents, offered until its owner keeps a list. Each command is the one the protocol's
+ * registry, or the tool's own documentation, gives for speaking it over stdio.
  */
-const AGENT_PRESETS: ReadonlyArray<{
-	readonly id: string
-	readonly name: string
-	readonly command: string
-}> = [
-	{
-		id: "claude-acp",
-		name: "Claude Code",
-		command: "npx -y @agentclientprotocol/claude-agent-acp",
-	},
-	{ id: "codex-acp", name: "Codex", command: "npx -y @agentclientprotocol/codex-acp" },
-	{ id: "gemini", name: "Gemini CLI", command: "npx -y @google/gemini-cli --acp" },
-	{ id: "antigravity-acp", name: "Google Antigravity", command: "agy acp" },
-	{ id: "factory-droid", name: "Factory Droid", command: "droid exec --output-format acp" },
+const AGENT_PRESETS: ReadonlyArray<MachineAgent> = [
+	{ id: "claude", name: "Claude Code", command: "npx -y @agentclientprotocol/claude-agent-acp" },
+	{ id: "codex", name: "Codex", command: "npx -y @agentclientprotocol/codex-acp" },
+	{ id: "gemini", name: "Gemini CLI", command: "gemini --acp" },
+	{ id: "antigravity", name: "Google Antigravity", command: "agy acp" },
+	{ id: "droid", name: "Factory Droid", command: "droid exec --output-format acp" },
 	{ id: "opencode", name: "OpenCode", command: "opencode acp" },
-	{ id: "github-copilot-cli", name: "GitHub Copilot", command: "npx -y @github/copilot --acp" },
+	{ id: "copilot", name: "GitHub Copilot", command: "copilot --acp" },
 	{ id: "omp", name: "omp", command: "omp acp" },
 ]
 
-const AgentEntry = Schema.Struct({ id: Schema.String, name: Schema.String, command: Schema.String })
-export type AgentEntry = typeof AgentEntry.Type
+/** The agents file as kept: a list of the machine's agents. */
+const Kept = Schema.fromJsonString(Schema.Array(MachineAgent))
 
-/** The agents file as kept; one that cannot be read is none, and the presets stand. */
-const readEntries = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(AgentEntry)))
-
-const readAgentsFile = Effect.gen(function* () {
+const readKept = Effect.gen(function* () {
 	const files = yield* FileSystem.FileSystem
 	const stored = yield* Effect.option(files.readFileString(agentsPath()))
-	return Option.isSome(stored) ? Option.getOrNull(readEntries(stored.value)) : null
+	// none, or one that cannot be read: the usual ones stand until the next save replaces it
+	return Option.flatMap(stored, Schema.decodeOption(Kept))
 })
 
-/** The agents this machine runs: the ones its owner set, then the presets it hasn't replaced.
- * A preset whose id was saved as a custom entry is the owner's word now, not the preset's. */
+/**
+ * The agents this machine runs: what its owner kept, or the usual ones until they keep any. A list
+ * once kept is the whole of it, so an agent its owner took out stays out.
+ */
 export const readAgents = Effect.gen(function* () {
-	const saved = yield* readAgentsFile
-	if (saved === null) {
-		return AGENT_PRESETS
-	}
-	const savedIds = new Set(saved.map((each) => each.id))
-	return [...saved, ...AGENT_PRESETS.filter((each) => !savedIds.has(each.id))]
+	const kept = yield* readKept
+	return Option.getOrElse(kept, () => AGENT_PRESETS)
 })
 
-export const writeAgents = (agents: ReadonlyArray<AgentEntry>) =>
+export const writeAgents = (agents: ReadonlyArray<MachineAgent>) =>
 	Effect.gen(function* () {
 		const files = yield* FileSystem.FileSystem
-		yield* files.makeDirectory(dirname(agentsPath()), { recursive: true }).pipe(Effect.ignore)
+		yield* files.makeDirectory(dirname(agentsPath()), { recursive: true })
 		yield* files.writeFileString(agentsPath(), `${JSON.stringify(agents, null, "\t")}\n`)
 	})

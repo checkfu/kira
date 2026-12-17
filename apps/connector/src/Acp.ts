@@ -325,7 +325,7 @@ const NewSessionAnswer = Schema.Struct({ sessionId: Schema.String })
 const PromptAnswer = Schema.Struct({ stopReason: Schema.optionalKey(Schema.String) })
 
 /** A spoken line with the agent: a connection, for as long as its scope lasts. */
-export interface AcpConnection {
+interface AcpConnection {
 	/** Says hello. The agent's answer, or why there was none. */
 	readonly initialize: Effect.Effect<AgentAbout, AcpError>
 	/** A session in a folder. */
@@ -543,7 +543,7 @@ export const makeAcp = Effect.gen(function* () {
 							yield* send({
 								jsonrpc: "2.0",
 								id,
-								error: { code: -32602, message: "Invalid params" },
+								error: { code: -32_602, message: "Invalid params" },
 							})
 							return
 						}
@@ -574,7 +574,7 @@ export const makeAcp = Effect.gen(function* () {
 					yield* send({
 						jsonrpc: "2.0",
 						id,
-						error: { code: -32601, message: `Method not found: ${method}` },
+						error: { code: -32_601, message: `Method not found: ${method}` },
 					})
 				})
 
@@ -779,55 +779,71 @@ export const makeAcp = Effect.gen(function* () {
 	return { run }
 })
 
+/** Whether the agent's own words say it wants its person signed in before it will work. */
+export const wantsSignIn = (message: string): boolean => /auth|sign|log ?in/iu.test(message)
+
+/** What an agent that started says of itself: hello, and whether it opens a session. It never fails:
+ * each way it could not is said as one of the ways a person is told, and it is stopped after. */
+const probe = (connection: AcpConnection, dir: string): Effect.Effect<ProbeResult> => {
+	/** No hello: what it wrote, and whether it talked plainly, tell a tool from an app. */
+	const worded = (error: AcpError): Effect.Effect<ProbeResult> =>
+		connection.saidPlainly.pipe(Effect.map((plain) => classify(error, plain)))
+	return connection.initialize.pipe(
+		Effect.flatMap((about) =>
+			connection.newSession(dir).pipe(
+				Effect.map((): ProbeResult => ({
+					_tag: "Works",
+					name: about.name,
+					version: about.version,
+					authMethods: about.authMethods,
+					loadSession: about.loadSession,
+				})),
+				// a session it will not open until its person signed in says so; any other way it
+				// refused is its own words, as are a lost or dead agent
+				Effect.catchTags({
+					AcpRefused: (refused): Effect.Effect<ProbeResult> =>
+						Effect.succeed(
+							wantsSignIn(refused.message)
+								? { _tag: "SignInFirst", detail: refused.message }
+								: { _tag: "NoAnswer", detail: refused.message },
+						),
+					AcpLost: (lost): Effect.Effect<ProbeResult> =>
+						Effect.succeed({ _tag: "NoAnswer", detail: lost.message }),
+					AcpGone: (gone): Effect.Effect<ProbeResult> =>
+						Effect.succeed({ _tag: "NoAnswer", detail: gone.message }),
+				}),
+			),
+		),
+		// each way it did not say hello is its own to word
+		Effect.catch(worded),
+		// the agent is stopped whichever way the probe ends
+		Effect.ensuring(connection.kill),
+	)
+}
+
 /** Asks a start command whether it speaks the protocol, in a folder of its own. */
 export const probeWith =
 	(acp: AcpFactory) =>
 	(
 		command: string,
 		cwd: string,
-		env?: Readonly<Record<string, string>> | undefined,
+		env?: Readonly<Record<string, string>>,
 	): Effect.Effect<ProbeResult, never, FileSystem.FileSystem> =>
 		Effect.scoped(
 			Effect.flatMap(FileSystem.FileSystem, (fs) =>
 				fs.makeTempDirectoryScoped().pipe(
 					Effect.flatMap((dir) =>
 						acp.run({ command, cwd: dir, env }).pipe(
-							Effect.flatMap((connection) =>
-								connection.initialize.pipe(
-									Effect.flatMap((about) =>
-										connection.newSession(dir).pipe(
-											Effect.map((): ProbeResult => ({
-												_tag: "Works",
-												name: about.name,
-												version: about.version,
-												authMethods: about.authMethods,
-												loadSession: about.loadSession,
-											})),
-											// a session it will not open until its person signed in says so
-											Effect.catch((error): Effect.Effect<ProbeResult, never> =>
-												Effect.succeed(
-													error._tag === "AcpRefused" && /auth|sign|log ?in/iu.test(error.message)
-														? { _tag: "SignInFirst", detail: error.message }
-														: { _tag: "NoAnswer", detail: error.message },
-												),
-											),
-										),
-									),
-									Effect.catch((error) =>
-										connection.saidPlainly.pipe(Effect.map((plain) => classify(error, plain))),
-									),
-									// the agent is stopped whichever way the probe ends
-									Effect.ensuring(connection.kill),
-								),
+							Effect.flatMap((connection) => probe(connection, dir)),
+							// the shell itself would not start it: the one way `run` fails, said as the shell said
+							Effect.catch((error: AcpError): Effect.Effect<ProbeResult> =>
+								Effect.succeed(classify(error, false)),
 							),
 						),
 					),
-					Effect.catch((error): Effect.Effect<ProbeResult, never> =>
-						Effect.succeed(
-							error._tag === "PlatformError"
-								? { _tag: "NoAnswer", detail: error.message }
-								: classify(error, false),
-						),
+					// a folder that could not be made is no word about the tool
+					Effect.catchTag("PlatformError", (error): Effect.Effect<ProbeResult> =>
+						Effect.succeed({ _tag: "NoAnswer", detail: error.message }),
 					),
 				),
 			),

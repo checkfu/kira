@@ -56,8 +56,8 @@ const { resolve } = paths
  * model here, a cheaper one say; left out, each tool picks its own.
  *
  * The coding agents run here, as the person, on the sign-ins already on
- * this machine. kira is never given one. herdr-core keeps the terminals, so
- * sessions go on when this program, or the line to kira, stops.
+ * this machine. kira is never given one. Each runs as a process of its own
+ * over the protocol (Acp.ts), for as long as this program holds the line.
  */
 
 const NOT_CONNECTED =

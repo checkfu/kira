@@ -192,6 +192,14 @@ describe("the ACP feed mapping", () => {
 		expect(events[0]?.tool).toBe(PLAN_TOOL)
 	})
 
+	it("the plan's card takes one place, like any event: the count has no hole in it", () => {
+		const feed = make(at)
+		const plan = feed.update({ _tag: "plan", entries: ["first"] })
+		expect(plan.map((each) => each.seq)).toEqual([1])
+		expect(feed.nextSeq()).toBe(2)
+		expect(feed.userSaid("go").seq).toBe(2)
+	})
+
 	it("commands and the mode are kept, and nothing says them in chat", () => {
 		const feed = make(at)
 		expect(feed.update({ _tag: "command", commands: ["lint", "test"] })).toEqual([])
