@@ -70,7 +70,7 @@ export const HARNESS_LABELS: Readonly<Record<CodeHarness, string>> = {
 	pi: "Pi",
 	"claude-code": "Claude Code",
 	codex: "Codex",
-	acp: "Agent (ACP)",
+	acp: "Agent",
 	other: "Other command",
 }
 
@@ -584,7 +584,14 @@ export const CodeSession = Schema.Struct({
 	askedIn: Schema.NullOr(Schema.String),
 	/** The issue it works on, when it was started from one; null otherwise. */
 	issue: Schema.NullOr(Id),
-	/** Whether its person has looked over what it did, once it ended (ReviewedOnlyOnceEnded). */
+	/** The model it runs on, on the host; null for the host's first, and on a machine, where the person's own tool picks. */
+	model: Schema.NullOr(CodeModel),
+	/**
+	 * The agent that runs it on its machine, by the name its person knew when it started: the
+	 * name lives on the machine, so it is kept here too, to say to everyone and while the machine
+	 * is away. Null for any other session, and for one that started before this was kept.
+	 */
+	agentName: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	reviewed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/** Where it starts from when not its project's base branch: a branch, or a pull request's own branch. */
 	base: Schema.NullOr(SessionBase).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
@@ -691,6 +698,8 @@ export const NewCodeSession = Schema.Struct({
 	base: Schema.optional(StartFrom),
 	/** Which of its machine's agents runs it: only for an agent that is not in a terminal (harness acp). */
 	agent: Schema.optionalKey(CodeModel),
+	/** The name of that agent, as its person knew it when starting the session; an older page sends none. */
+	agentName: Schema.optionalKey(CodeModel),
 })
 
 export type NewCodeSession = typeof NewCodeSession.Type

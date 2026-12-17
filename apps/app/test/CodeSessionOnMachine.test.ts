@@ -229,7 +229,9 @@ describe("A session on a machine, on the session page", () => {
 					yield* page.expect(stop).toBeAbsent()
 				}
 				yield* page.click(HtmlLocator.role("button", { name: "End session" }))
-				yield* page.expect(Locator.text("its worktree and its branch are kept there")).toExist()
+				yield* page
+					.expect(Locator.text("its own copy of the folder and its branch are kept there"))
+					.toExist()
 				yield* page.click(HtmlLocator.role("button", { name: "End for good" }))
 			}).pipe(Effect.scoped, Effect.provide([layer, commands]), Effect.runPromise)
 			assert.deepStrictEqual(ended, ["code_one"])

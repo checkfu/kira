@@ -102,7 +102,10 @@ const starts = (harness: "claude-code" | "codex" | "other") =>
 		askedIn: null,
 	}).pipe(answered)
 
-/** A session on one of the machine's agents: an agent session of the machine, told which. */
+/**
+ * A session on one of the machine's agents: an agent session of the machine, told which, with the
+ * name its person knows it by.
+ */
 const startsOnAgent = (agent: string) =>
 	StartCode.make({
 		prompt: "Tidy up",
@@ -110,6 +113,7 @@ const startsOnAgent = (agent: string) =>
 		machine: STUDIO,
 		harness: "acp",
 		agent,
+		agentName: AGENTS.find((each) => each.id === agent)?.name ?? agent,
 		askedIn: null,
 	}).pipe(answered)
 

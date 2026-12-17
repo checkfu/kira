@@ -5,8 +5,10 @@ import { makeBoard } from "../src/Board.ts"
 import {
 	EVENT_TEXT_MOST,
 	EVENTS_PAGE,
+	HARNESS_LABELS,
 	SESSION_EVENTS_MOST,
 	SHOWN_MOST,
+	startFailedWords,
 	terminalIn,
 } from "../src/CodeSessions.ts"
 import { migrate, rows } from "../src/Sql.ts"
@@ -115,16 +117,44 @@ describe("code sessions", () => {
 		])
 	})
 
-	it("keeps which of its machine's agents runs an agent session, and takes none named for a terminal", () => {
+	it("keeps which of its machine's agents runs an agent session, and its name, and takes none named for a terminal", () => {
 		const { code, machines } = board()
 		refused("BadInput", () => code.start({ ...NEW, id: "a0", harness: "acp" }, ada(), "k0"))
 		machines.saidAcp(MINI.id, true)
-		const named = { ...NEW, id: "a1", harness: "acp", agent: "gemini" } as const
+		const named = {
+			...NEW,
+			id: "a1",
+			harness: "acp",
+			agent: "gemini",
+			agentName: "Gemini CLI",
+		} as const
 		code.start(named, ada(), "k1")
 		assert.strictEqual(code.agentOf("a1"), "gemini")
+		// the name is kept with the session: said to everyone, and while its machine is away
+		assert.strictEqual(code.get("a1")?.agentName, "Gemini CLI")
 		code.start({ ...NEW, id: "a2", harness: "acp" }, ada(), "k2")
 		assert.strictEqual(code.agentOf("a2"), null)
+		assert.strictEqual(code.get("a2")?.agentName, null)
 		refused("BadInput", () => code.start({ ...NEW, id: "a3", agent: "gemini" }, ada(), "k3"))
+		refused("BadInput", () =>
+			code.start({ ...NEW, id: "a4", harness: "acp", agentName: "Gemini CLI" }, ada(), "k4"),
+		)
+	})
+
+	it("refuses a session on a machine that has not said it runs agents in words that say what to do", () => {
+		const { code } = board()
+		try {
+			code.start({ ...NEW, id: "a0", harness: "acp" }, ada(), "k0")
+			assert.fail("expected a refusal")
+		} catch (error) {
+			assert.ok(isRefused(error))
+			assert.strictEqual(error.tag, "BadInput")
+			assert.strictEqual(
+				error.message,
+				startFailedWords("machine_too_old", { tool: HARNESS_LABELS.acp, machine: MINI.name }),
+			)
+			assert.notInclude(error.message, "machine_too_old")
+		}
 	})
 
 	it("starts once for its person, keeping the prompt, and a retry answers the same session", () => {

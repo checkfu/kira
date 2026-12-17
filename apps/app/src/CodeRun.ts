@@ -734,9 +734,17 @@ export const END_WORDS =
 export const closesWords = (machine: string, up: boolean, others: number): string =>
 	`Its agent stops and ${others === 0 ? "its terminal closes" : `all ${others + 1} of its terminals close`} on ${machine}${up ? "" : ", once that machine is back"}.`
 
-/** What ending a session on a person's own machine costs, said before it is done. */
+/** What ending a session on a person's machine keeps, said before it is done: its work stays there. */
+const KEPT_THERE =
+	"If it changed anything, its own copy of the folder and its branch are kept there. This can't be undone."
+
+/** What ending a session in a terminal on a person's own machine costs, said before it is done. */
 export const endOnMachineWords = (machine: string, up: boolean, others = 0): string =>
-	`${closesWords(machine, up, others)} If it changed anything, its worktree and its branch are kept there. This can't be undone.`
+	`${closesWords(machine, up, others)} ${KEPT_THERE}`
+
+/** What ending a session an agent runs on a person's machine costs, said before it is done. */
+export const endAgentWords = (machine: string, up: boolean): string =>
+	`Its agent stops on ${machine}${up ? "" : ", once that machine is back"}. ${KEPT_THERE}`
 
 /** How long a machine that is connected is given to end a session before its page says it has not. */
 const ENDS_WITHIN = 60_000
@@ -747,10 +755,12 @@ export const endingWords = (on: {
 	readonly up: boolean
 	readonly askedAt: number
 	readonly now: number | null
+	/** it runs in a terminal, where its person can end it by hand; an agent that is not in one has none */
+	readonly inTerminal: boolean
 }): string =>
 	on.up
 		? on.now !== null && on.now - on.askedAt > ENDS_WITHIN
-			? `${on.machine} hasn't ended it yet. Update the kira connector there, or end it in its terminal.`
+			? `${on.machine} hasn't ended it yet. Update the kira connector there${on.inTerminal ? ", or end it in its terminal" : ""}.`
 			: `Ending on ${on.machine}…`
 		: `Ends when ${on.machine} is back.`
 

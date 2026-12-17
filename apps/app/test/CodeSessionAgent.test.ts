@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Html } from "effect/ui/html"
-import { HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
@@ -98,10 +98,16 @@ const serving = (events: ReadonlyArray<Fed>) =>
 	)
 
 /**
- * A session an agent runs on Studio, owned by `owner`; Studio has said it runs such sessions, and
- * its line is up when `up` says so (offline by default).
+ * A session an agent runs on Studio, owned by `owner`, started with the agent named "Codex" unless
+ * `named` says otherwise; Studio has said it runs such sessions, and its line is up when `up` says
+ * so (offline by default).
  */
-const onStudio = (owner: string, then: (board: Board) => void = () => undefined, up = false) =>
+const onStudio = (
+	owner: string,
+	then: (board: Board) => void = () => undefined,
+	up = false,
+	named: string | null = "Codex",
+) =>
 	world(
 		(board) => {
 			const who = person(owner, 2)
@@ -118,6 +124,7 @@ const onStudio = (owner: string, then: (board: Board) => void = () => undefined,
 					machine: STUDIO,
 					harness: "acp",
 					agent: "codex",
+					...(named === null ? {} : { agentName: named }),
 				},
 				who,
 				"s1",
@@ -130,6 +137,12 @@ const onStudio = (owner: string, then: (board: Board) => void = () => undefined,
 		up ? [STUDIO] : [],
 	)
 
+const box = HtmlLocator.role("combobox", { name: "Message the agent" })
+const OFFLINE =
+	"Studio is offline. The agent can't answer until it is back. A message you send now is kept here, for you to send once it is."
+const END_WORDS =
+	"Its agent stops on Studio. If it changed anything, its own copy of the folder and its branch are kept there. This can't be undone."
+
 describe("A session an agent runs on a machine, on the session page", () => {
 	it("draws what its agent said as the conversation, from its feed", async () => {
 		const { layer } = onStudio(BEA, placed("idle"), true)
@@ -138,5 +151,65 @@ describe("A session an agent runs on a machine, on the session page", () => {
 			yield* page.expect(Locator.text("Fix the login bug")).toExist()
 			yield* page.expect(Locator.text("Fixed it.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide([layer, serving(ONE_TURN)]), Effect.runPromise)
+	})
+
+	it("offers one box to write in, and sends its person to no terminal", async () => {
+		const { layer } = onStudio(BEA, placed("idle"), true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(box).toHaveCount(1)
+			yield* page.expect(Locator.text("Answer in the terminal first")).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide([layer, serving(ONE_TURN)]), Effect.runPromise)
+	})
+
+	it("says in its header where it runs: Local, the agent it started with, and its machine", async () => {
+		const { layer } = onStudio(BEA, placed("idle"), true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Local · Codex")).toExist()
+			// the machine's own chip is the link to it, and its dot says on hover how the machine stands
+			const machine = HtmlLocator.role("link", { name: "Runs on Studio, online" })
+			yield* page.expect(machine).toExist()
+			yield* page.expect(machine).toHaveAttribute("title", "Studio is online")
+			yield* page.expect(Locator.text("Agent (ACP)")).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says the plain word for a session that kept no agent's name", async () => {
+		const { layer } = onStudio(BEA, placed("idle"), true, null)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Local · an agent")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says over its conversation that its machine is offline, and what becomes of a message", async () => {
+		const away = onStudio(BEA, placed("working"))
+		const home = onStudio(BEA, placed("working"), true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text(OFFLINE)).toExist()
+			// how it last stood is not how it stands while its machine is away
+			yield* page
+				.expect(box)
+				.toHaveAttribute(
+					"placeholder",
+					"Studio is offline. Write a message to send when it is back…",
+				)
+		}).pipe(Effect.scoped, Effect.provide(away.layer), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Studio is offline")).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(home.layer), Effect.runPromise)
+	})
+
+	it("asks before ending it in plain words, with what stays on its machine", async () => {
+		const { layer } = onStudio(BEA, placed("idle"), true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(HtmlLocator.role("button", { name: "End session" }))
+			yield* page.expect(Locator.text(END_WORDS)).toExist()
+			yield* page.expect(Locator.text("worktree")).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

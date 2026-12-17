@@ -60,6 +60,7 @@ import {
 	ForkOffered,
 	END_WORDS,
 	endingWords,
+	endAgentWords,
 	endOnMachineWords,
 	HostWork,
 	CodeAsks,
@@ -153,7 +154,7 @@ import { changeCount, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
 import { MachineComposer } from "./MachineComposer.ts"
 import { StartSession } from "./CodeStart.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
-import { endedAs, endedSentence, standingOf, wordsOf, worksIn } from "./CodeRows.ts"
+import { agentNameOf, endedAs, endedSentence, standingOf, wordsOf, worksIn } from "./CodeRows.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { plural } from "./Plural.ts"
 import {
@@ -468,6 +469,8 @@ const styles = stylex.create({
 		animationIterationCount: "infinite",
 	},
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
+	// the banner over an agent session's conversation while its machine is away
+	offline: { margin: 0, paddingInline: space.xl, paddingBlockStart: space.md },
 })
 
 const CodeSessionMessage = UiSchema.TaggedEnum({
@@ -1143,10 +1146,17 @@ export const CodeSessionPage = Html.component({
 				),
 			)
 		}
-		// on a person's machine: the same page, with its terminal where the conversation is -
-		// unless the agent there is not in a terminal, for then the conversation is its line
-		const onMachine = card !== undefined && card.machine !== null && card.harness !== "acp"
-		const onMachineAcp = card !== undefined && card.machine !== null && card.harness === "acp"
+		// where it runs: on the agents' host; in a terminal on a person's machine, where the terminal
+		// is the conversation; or as an agent on a machine that is not in a terminal, whose line is
+		// the conversation, read from its feed as a hosted one's is
+		const runs =
+			card === undefined || card.machine === null
+				? "host"
+				: card.harness === "acp"
+					? "agent"
+					: "terminal"
+		const onMachine = runs !== "host"
+		const onAgent = runs === "agent"
 		const itsMachine = Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
 			(each) => each.id === card?.machine,
 		)
@@ -1158,7 +1168,7 @@ export const CodeSessionPage = Html.component({
 			card !== undefined &&
 			card.owner === me?.email &&
 			!card.archived &&
-			(onMachineAcp ? standingIn(card.life) !== null : card.life._tag === "Terminal") &&
+			(onAgent ? standingIn(card.life) !== null : card.life._tag === "Terminal") &&
 			card.endAskedAt === null
 		const project =
 			card?.project === null || card === undefined
@@ -1168,6 +1178,9 @@ export const CodeSessionPage = Html.component({
 		const root =
 			project?.repo === null || project === undefined ? "/workspace" : cloneRoot(project.repo)
 		const ended = card?.life._tag === "Ended" || card?.life._tag === "Closed"
+		// an agent's machine is away: while the session is not over and its machine is not up, how
+		// it last stood is not how it stands
+		const machineAway = onAgent && !ended && !machineUp
 		// on its page a turn's yes is its person's to give: the card under the conversation
 		const told = heardIn(h.queries.feed)
 		const { events } = told
@@ -1221,7 +1234,7 @@ export const CodeSessionPage = Html.component({
 			now !== null &&
 			now - card.updatedAt > STALLED_AFTER
 		const working = onMachine
-			? starting || (card !== undefined && standingIn(card.life) === "working")
+			? starting || (card !== undefined && !machineAway && standingIn(card.life) === "working")
 			: isWorking(turns) || starting
 		// what its person asked: the lines kira adds for one that carries a session on are in
 		// its header, as the link to that session
@@ -1242,7 +1255,7 @@ export const CodeSessionPage = Html.component({
 		// as the server last heard. A machine's agent asks in its terminal, and is answered there.
 		const asking =
 			card !== undefined &&
-			!onMachine &&
+			runs !== "terminal" &&
 			!ended &&
 			run === "running" &&
 			(turns.length === 0 ? standingIn(card.life) === "waiting" : turns.at(-1)?.state === "asked")
@@ -1614,12 +1627,16 @@ export const CodeSessionPage = Html.component({
 							h.span
 								.attrs({ title: ASKS_TITLE, ...sx(...factLook()) })
 								.children(FrameIcon(h, "alert", 12), ASKS_CHIP),
-						// on a machine: the tool its person runs there, where the host's model is said
+						// on a machine, where the host's model is said: the tool its person runs there in
+						// a terminal; for an agent, that it is Local and which agent, before its machine
 						card !== undefined &&
 							onMachine &&
 							h.span
 								.attrs(sx(...factLook()))
-								.children(FrameIcon(h, "bot", 12), harnessLabel(card.harness)),
+								.children(
+									FrameIcon(h, "bot", 12),
+									onAgent ? `Local · ${agentNameOf(card)}` : harnessLabel(card.harness),
+								),
 						// and where it runs: the machine's name, and whether its line is up
 						card !== undefined &&
 							card.machine !== null &&
@@ -1673,9 +1690,12 @@ export const CodeSessionPage = Html.component({
 					key: "end-session",
 					open: model.action._tag === "ConfirmingEnd",
 					title: "End this session?",
-					description: onMachine
-						? endOnMachineWords(machineName, machineUp, detail?.terminals?.length ?? 0)
-						: END_WORDS,
+					description:
+						runs === "agent"
+							? endAgentWords(machineName, machineUp)
+							: runs === "terminal"
+								? endOnMachineWords(machineName, machineUp, detail?.terminals?.length ?? 0)
+								: END_WORDS,
 					confirmLabel: "End for good",
 					onCancel: CodeSessionMessage.CanceledEnd(),
 					onConfirm: CodeSessionMessage.ConfirmedEnd(),
@@ -1714,7 +1734,15 @@ export const CodeSessionPage = Html.component({
 				h.div.attrs(sx(styles.viewport)).children(
 					onMachine &&
 						SessionRestore(h, { key: `restore:${h.props.id}`, props: { id: h.props.id } }),
-					onMachine && !onMachineAcp
+					// an agent's machine is away: said over its conversation, with what becomes of a message
+					onAgent &&
+						machineAway &&
+						InlineNotice(h, {
+							tone: "warning",
+							style: styles.offline,
+							text: `${machineName} is offline. The agent can't answer until it is back. A message you send now is kept here, for you to send once it is.`,
+						}),
+					runs === "terminal"
 						? SessionTerminal(h, { key: `terminal:${h.props.id}`, props: { id: h.props.id } })
 						: ConversationViewport(h, {
 								key: h.props.id,
@@ -2059,11 +2087,12 @@ export const CodeSessionPage = Html.component({
 								up: machineUp,
 								askedAt: card.endAskedAt,
 								now,
+								inTerminal: runs === "terminal",
 							}),
 						),
 					!ended &&
 						card !== undefined &&
-						onMachine &&
+						runs === "terminal" &&
 						card.endAskedAt === null &&
 						machineUp &&
 						run === "running" &&
@@ -2077,7 +2106,7 @@ export const CodeSessionPage = Html.component({
 						),
 					// what is typed into its terminal may also be said from here, by its owner alone
 					card !== undefined &&
-						onMachine &&
+						runs === "terminal" &&
 						card.owner === me?.email &&
 						!card.archived &&
 						(ended || card.life._tag === "Terminal") &&
@@ -2087,6 +2116,7 @@ export const CodeSessionPage = Html.component({
 							onEmit: ({ given }) => CodeSessionMessage.TookBack({ given }),
 						}),
 					steers &&
+						runs === "terminal" &&
 						MachineComposer(h, {
 							key: `say:${h.props.id}`,
 							props: {
@@ -2115,7 +2145,11 @@ export const CodeSessionPage = Html.component({
 						}),
 					// what its turn waits on a yes for, where its person acts: allowed or denied here.
 					// It draws nothing once nothing waits.
-					(asking || model.action._tag === "Answering" || model.action._tag === "AnswerRefused") &&
+					// For an agent on a machine the ask is a card in its turn, with the agent's own ways.
+					!onAgent &&
+						(asking ||
+							model.action._tag === "Answering" ||
+							model.action._tag === "AnswerRefused") &&
 						HostAsks(h, {
 							key: `asks:${h.props.id}`,
 							props: { session: h.props.id },
@@ -2182,7 +2216,7 @@ export const CodeSessionPage = Html.component({
 						}),
 					// what was written while it worked and has not been read yet: above the box, in order
 					card !== undefined &&
-						!onMachine &&
+						runs !== "terminal" &&
 						card.owner === me?.email &&
 						WaitingMessages(h, {
 							key: `waiting:${h.props.id}`,
@@ -2191,7 +2225,7 @@ export const CodeSessionPage = Html.component({
 						}),
 					!ended &&
 						card !== undefined &&
-						!onMachine &&
+						runs !== "terminal" &&
 						Composer(h, {
 							key: h.props.id,
 							props: {
@@ -2201,16 +2235,18 @@ export const CodeSessionPage = Html.component({
 								...keptAs(h.queries.me, `code:${h.props.id}`),
 								placeholder: starting
 									? "The agent is starting…"
-									: card.owner !== me?.email
-										? // not theirs to message, whatever it waits on: the line under it says whose it is
-											""
-										: asking
-											? "Answer what it asks first…"
-											: working
-												? model.enter === "steer"
-													? "Tell it something now…"
-													: "Queue another message…"
-												: "Tell the agent what to do next…",
+									: machineAway
+										? `${machineName} is offline. Write a message to send when it is back…`
+										: card.owner !== me?.email
+											? // not theirs to message, whatever it waits on: the line under it says whose it is
+												""
+											: asking
+												? "Answer what it asks first…"
+												: working
+													? model.enter === "steer"
+														? "Tell it something now…"
+														: "Queue another message…"
+													: "Tell the agent what to do next…",
 								busy: working,
 								running: working,
 								// Enter steers the turn it is in or waits for it to end, as this person chose
@@ -2231,8 +2267,11 @@ export const CodeSessionPage = Html.component({
 										: card !== undefined && card.owner !== me?.email
 											? `Only ${person} can message this session.`
 											: asking && !questionsOnly
-												? // one thing at a time: a Deny says why, which is how it is told another way
-													"Allow or deny what it asks, above. A Deny can say why."
+												? // one thing at a time: a Deny says why, which is how it is told another way;
+													// an agent's own ways are on its card
+													onAgent
+													? "Answer what it asks, above."
+													: "Allow or deny what it asks, above. A Deny can say why."
 												: run === "failed"
 													? // no agent is coming: the way on is above, or a new session
 														"This session didn't start. Try again above, or start a new session."
@@ -2263,7 +2302,8 @@ export const CodeSessionPage = Html.component({
 											text: event.text,
 											files: (event.files ?? []).map((file) => file.id),
 											request: event.request ?? "send",
-											...(event.how === undefined ? {} : { how: event.how }),
+											// while its machine is away nothing steers: what is sent waits for its person to send
+											...(event.how === undefined || machineAway ? {} : { how: event.how }),
 										})
 									: event._tag === "Attached"
 										? CodeSessionMessage.Attached({
@@ -2279,7 +2319,7 @@ export const CodeSessionPage = Html.component({
 					// what became of the last message, and what Enter does while it works: this person's to swap
 					!ended &&
 						card !== undefined &&
-						!onMachine &&
+						runs !== "terminal" &&
 						card.owner === me?.email &&
 						(model.note !== null || (working && !starting)) &&
 						h.div

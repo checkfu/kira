@@ -2895,4 +2895,8 @@ CREATE TABLE session_events (session TEXT NOT NULL, seq INTEGER NOT NULL, type T
 	`ALTER TABLE machines ADD COLUMN can_acp INTEGER NOT NULL DEFAULT 0;`,
 	// which of the machine's agents runs a session that is not in a terminal (CodeSessions.ts)
 	`ALTER TABLE code_sessions ADD COLUMN agent TEXT;`,
+	// the name of the agent that runs a session that is not in a terminal, as its person knew it
+	// when it started (CodeSessions.ts): the name lives on its machine, so it is kept here too, said
+	// to everyone and while the machine is away. Null for a session that started before this
+	`ALTER TABLE code_sessions ADD COLUMN agent_name TEXT;`,
 ]
