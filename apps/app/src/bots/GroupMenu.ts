@@ -1,7 +1,7 @@
 import type { MenuEntry } from "../ui/uicontext/components/Menu.ts"
 
 /** What decides what a conversation of several bots keeps in its menu on a phone. */
-export interface GroupMenuState {
+interface GroupMenuState {
 	/** the bots in it, in the order they stand */
 	readonly members: ReadonlyArray<{ readonly bot: string; readonly name: string }>
 	/** a change is on its way: nothing is offered to take out meanwhile */
