@@ -1,6 +1,6 @@
 import { keptDrawn } from "./Drawn.ts"
 import { archiveSaid } from "./ActivityFeed.ts"
-import { PageLoading } from "./PageLoading.ts"
+import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -275,7 +275,7 @@ export const RowPage = Html.component({
 					{ width: "reading" },
 					readFailed(h.queries.row)
 						? NotLoaded(h, { key: "not-loaded", props: { what: "this row", page: true } })
-						: PageLoading(h, "this row"),
+						: PageLoading(h, "this row", LoadingShape.Issue()),
 				),
 			)
 		}

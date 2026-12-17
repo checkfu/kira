@@ -1,6 +1,6 @@
 import type { Doc } from "@kira/board/Docs"
 import { keptDrawn } from "./Drawn.ts"
-import { PageLoading } from "./PageLoading.ts"
+import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -177,7 +177,7 @@ export const DocPage = Html.component({
 				{ width: "reading" },
 				readFailed(h.queries.detail)
 					? NotLoaded(h, { key: "not-loaded", props: { what: "this doc", page: true } })
-					: PageLoading(h, "this doc"),
+					: PageLoading(h, "this doc", LoadingShape.Doc()),
 			),
 		)
 	}),

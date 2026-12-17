@@ -77,6 +77,7 @@ import { AutomationsOnRecord } from "./AutomationsOnRecord.ts"
 import { RepeatDialog } from "./RepeatDialog.ts"
 import { recordOfRoute } from "./AutomationsOnAsked.ts"
 import { arriving } from "./LazyPage.ts"
+import { LoadingShape } from "./PageLoading.ts"
 import { LiveIssues } from "./LiveIssues.ts"
 import { FaultNote } from "./FaultNote.ts"
 import { UpdatingNote } from "./UpdatingNote.ts"
@@ -312,7 +313,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 
 const issuePage = <M>(h: Parameters<typeof IssuePage>[0] & Html.H<M>, key: string) =>
 	IssuePage(h, {
-		fallback: arriving(h),
+		fallback: arriving(h, LoadingShape.Issue()),
 		key: `issue:${key}`,
 		props: issueProps(key),
 	})
@@ -351,19 +352,19 @@ export const app = createApp({
 				})
 			case "Inbox":
 				return InboxPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.List()),
 					key: "inbox",
 					props: { open: { _tag: "None" }, site },
 				})
 			case "InboxNotice":
 				return InboxPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.List()),
 					key: "inbox",
 					props: { open: { _tag: "Notice", id: route.params.notice }, site },
 				})
 			case "InboxApproval":
 				return InboxPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.List()),
 					key: "inbox",
 					props: { open: { _tag: "Approval", id: route.params.approval }, site },
 				})
@@ -377,13 +378,13 @@ export const app = createApp({
 			case "Project":
 			case "OldProjectUpdates":
 				return ProjectPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Project()),
 					key: `project:${route.params.id}`,
 					props: { id: route.params.id },
 				})
 			case "ProjectDocs":
 				return ProjectDocs(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.List()),
 					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
@@ -398,12 +399,20 @@ export const app = createApp({
 			case "OldIssueByKey":
 				return issuePage(h, route.params.key)
 			case "Docs":
-				return DocsPage(h, { fallback: arriving(h), key: "docs", props: { kind: "doc" } })
+				return DocsPage(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: "docs",
+					props: { kind: "doc" },
+				})
 			case "Designs":
-				return DocsPage(h, { fallback: arriving(h), key: "designs", props: { kind: "design" } })
+				return DocsPage(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: "designs",
+					props: { kind: "design" },
+				})
 			case "Design":
 				return DesignPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Canvas()),
 					key: AppRoute.printPath(route),
 					props: {
 						id: route.params.id,
@@ -413,25 +422,25 @@ export const app = createApp({
 				})
 			case "Whiteboards":
 				return DocsPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.List()),
 					key: "whiteboards",
 					props: { kind: "whiteboard" },
 				})
 			case "Whiteboard":
 				return WhiteboardPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Canvas()),
 					key: AppRoute.printPath(route),
 					props: { id: route.params.id, shape: route.search.shape ?? null },
 				})
 			case "Row":
 				return RowPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Issue()),
 					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "Table":
 				return TablePage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.List()),
 					key: AppRoute.printPath(route),
 					props: {
 						id: route.params.id,
@@ -441,58 +450,74 @@ export const app = createApp({
 				})
 			case "Doc":
 				return DocPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Doc()),
 					key: AppRoute.printPath(route),
 					props: docProps(route, site),
 				})
 			case "Code":
 				return CodeHome(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.List()),
 					key: "code",
 					props: { project: null, from: null },
 				})
 			case "CodeNew":
-				return CodeNewPage(h, { fallback: arriving(h), key: "code-new", props: {} })
+				return CodeNewPage(h, {
+					fallback: arriving(h, LoadingShape.Generic()),
+					key: "code-new",
+					props: {},
+				})
 			case "CodeWorkspace":
 				return CodeWorkspacePage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.List()),
 					key: "code-workspace",
 					props: { project: route.params.project },
 				})
 			case "CodeFromMessage":
 				return CodeFromMessage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Generic()),
 					key: AppRoute.printPath(route),
 					props: { message: route.params.message },
 				})
 			case "CodeAfter":
 				return CodeAfter(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Generic()),
 					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "CodeInProject":
 				return CodeHome(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.List()),
 					key: AppRoute.printPath(route),
 					props: { project: route.params.project, from: null },
 				})
 			case "Chat":
-				return ChatPage(h, { fallback: arriving(h), key: "chat", props: { id: null } })
+				return ChatPage(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: "chat",
+					props: { id: null },
+				})
 			case "Threads":
-				return ThreadsPage(h, { fallback: arriving(h), key: "threads", props: {} })
+				return ThreadsPage(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: "threads",
+					props: {},
+				})
 			case "Channel":
 				return ChatPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.List()),
 					key: AppRoute.printPath(route),
 					props: channelProps(route),
 				})
 			case "Automations":
 				if (route.search.state === "built_in") {
-					return BuiltInRulesPage(h, { fallback: arriving(h), key: "built-in-rules", props: {} })
+					return BuiltInRulesPage(h, {
+						fallback: arriving(h, LoadingShape.List()),
+						key: "built-in-rules",
+						props: {},
+					})
 				}
 				return AutomationsPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.List()),
 					key: route.search.state === "archived" ? "automations-archived" : "automations",
 					props: {
 						on: route.search.state === "on",
@@ -501,25 +526,25 @@ export const app = createApp({
 				})
 			case "AutomationRuns":
 				return AutomationRunsPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.List()),
 					key: "automation-runs",
 					props: { chosen: runsChosenOf(route.search) },
 				})
 			case "AutomationNew":
 				return AutomationNewPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Generic()),
 					key: "automation-new",
 					props: newAutomationProps(route.search),
 				})
 			case "AutomationCopy":
 				return AutomationCopyPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Generic()),
 					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "Automation":
 				return AutomationPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Generic()),
 					key: AppRoute.printPath(route),
 					props: {
 						id: route.params.id,
@@ -528,13 +553,13 @@ export const app = createApp({
 				})
 			case "AutomationRun":
 				return AutomationRunPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Issue()),
 					key: AppRoute.printPath(route),
 					props: { id: route.params.id, number: route.params.number },
 				})
 			case "AutomationVersion":
 				return AutomationVersionPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Issue()),
 					key: AppRoute.printPath(route),
 					props: {
 						id: route.params.id,
@@ -543,44 +568,52 @@ export const app = createApp({
 					},
 				})
 			case "Dashboards":
-				return DashboardsPage(h, { fallback: arriving(h), key: "dashboards", props: {} })
+				return DashboardsPage(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: "dashboards",
+					props: {},
+				})
 			case "Dashboard":
 				return DashboardPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Generic()),
 					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "CodeMachines":
-				return CodeMachinesPage(h, { fallback: arriving(h), key: "code-machines", props: {} })
+				return CodeMachinesPage(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: "code-machines",
+					props: {},
+				})
 			case "CodeChanges":
 				return CodeChangesPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.List()),
 					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "CodeSession":
 				return CodeSessionPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Generic()),
 					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "Bots":
 				// the landing opens the person's newest conversation, or makes them a bot of their own
-				return BotsLanding(h, { fallback: arriving(h), key: "bots-landing" })
+				return BotsLanding(h, { fallback: arriving(h, LoadingShape.Bot()), key: "bots-landing" })
 			case "BotsYours":
-				return Yours(h, { fallback: arriving(h), key: "bots-yours" })
+				return Yours(h, { fallback: arriving(h, LoadingShape.List()), key: "bots-yours" })
 			case "HostedBot":
 				// asked for a name that can't be a bot's, its reads throw and the page stops
 				return Schema.is(BotId)(route.params.id)
 					? BotHome(h, {
-							fallback: arriving(h),
+							fallback: arriving(h, LoadingShape.Bot()),
 							key: AppRoute.printPath(route),
 							props: { id: route.params.id },
 						})
 					: NoSuchPage(h, { key: "no-such-bot", props: { what: "bot" } })
 			case "BotGroup":
 				return BotGroupPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Bot()),
 					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
@@ -588,20 +621,20 @@ export const app = createApp({
 				// asked for a name that can't be a bot's, its reads throw and the page stops
 				return Schema.is(BotId)(route.params.id)
 					? BotActivity(h, {
-							fallback: arriving(h),
+							fallback: arriving(h, LoadingShape.Bot()),
 							key: AppRoute.printPath(route),
 							props: { id: route.params.id },
 						})
 					: NoSuchPage(h, { key: "no-such-bot", props: { what: "bot" } })
 			case "BotChat":
 				return BotChatPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Bot()),
 					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "BotsChanges":
 				return BotsPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.List()),
 					key: "bots",
 					props: {
 						shows: { _tag: "Changes", by: route.params.by, from: route.params.from },
@@ -609,19 +642,19 @@ export const app = createApp({
 				})
 			case "BotsConnectors":
 				return BotsPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.List()),
 					key: "bots",
 					props: { shows: { _tag: "Connectors" } },
 				})
 			case "BotsImport":
 				return BotsPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Generic()),
 					key: "bots",
 					props: { shows: { _tag: "Import", id: route.params.id } },
 				})
 			case "BotsRun":
 				return BotsPage(h, {
-					fallback: arriving(h),
+					fallback: arriving(h, LoadingShape.Generic()),
 					key: "bots",
 					props: { shows: { _tag: "Run", id: route.params.id } },
 				})
@@ -906,7 +939,9 @@ export const app = createApp({
 																slots: {
 																	rail,
 																	sidebar: h.div.attrs(sx(sidebar.frame)).children(sidebarOf()),
-																	main: h.div.attrs(sx(styles.main)).children(arriving(h)(result)),
+																	main: h.div
+																		.attrs(sx(styles.main))
+																		.children(arriving(h, LoadingShape.Canvas())(result)),
 																},
 															}),
 													}),
