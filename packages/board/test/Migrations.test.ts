@@ -210,6 +210,7 @@ const MERGED: ReadonlyArray<string> = [
 	"7c2f04935c2a5ec7",
 	"d3555491c4c58cde",
 	"784975aebd7e51e3",
+	"f66a118c087f762f",
 ]
 
 /**
@@ -248,19 +249,21 @@ describe("migrations", () => {
 	// SEEN: this branch's entries sat before main's last, the workspace's prefix entry. A stage that
 	// had run main's list then ran that entry again (its table already stood), made none of the
 	// new tables, and never started.
-	it("come after main's last entry, so a stage that ran main's list takes them and nothing else", () => {
+	it("come after the list as it stood, so a stage that ran that list takes them and nothing else", () => {
 		const added = ["CREATE TABLE webhook_samples", "made_by_bot", "input_schema"]
-		// main's list: every entry but this branch's three, in its order; its last is the workspace's
-		// prefix entry
-		const ofMain = MIGRATIONS.filter((entry) => !added.some((word) => entry.includes(word)))
-		assert.strictEqual(ofMain.length, MAIN)
+		// the list as it stood before these three: the first MAIN entries, in their order; its last
+		// is the workspace's prefix entry. Later entries may stand after the three.
+		const ofMain = MIGRATIONS.slice(0, MAIN)
+		assert.isTrue(ofMain.every((entry) => !added.some((word) => entry.includes(word))))
 		assert.isTrue(ofMain[MAIN - 1]?.includes("CREATE TABLE workspace"))
-		// the three stand after all of it, in this order
+		// the three stand right after all of it, in this order
 		assert.deepStrictEqual(
-			MIGRATIONS.slice(MAIN).map((entry) => added.filter((word) => entry.includes(word))),
+			MIGRATIONS.slice(MAIN, MAIN + added.length).map((entry) =>
+				added.filter((word) => entry.includes(word)),
+			),
 			[["CREATE TABLE webhook_samples"], ["made_by_bot"], ["input_schema"]],
 		)
-		// a stage that ran main's list as it was, then this one: nothing of main's runs again
+		// a stage that ran that list as it stood, then this one: nothing of it runs again
 		const sql = memory()
 		migrate(sql, ofMain)
 		assert.strictEqual(stepsDone(sql), MAIN)

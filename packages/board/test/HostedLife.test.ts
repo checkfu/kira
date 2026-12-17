@@ -156,6 +156,7 @@ const NOT_MOVES = {
 	toolsTold: "what a conversation was told of its bot's tools: the bot's own state is not changed",
 	doorSeen: "a read: the door address any request through the door last said",
 	seenDoor: "the workspace's door address, kept in its settings: nothing of a bot or a chat",
+	open: "the person has a chat open: where they last were, nothing of a bot or a chat",
 } as const
 type Unplaced = Exclude<keyof Board["hosted"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>
 const EVERY_METHOD: [Unplaced] extends [never] ? true : Unplaced = true

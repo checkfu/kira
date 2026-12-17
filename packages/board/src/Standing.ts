@@ -155,7 +155,7 @@ export const makeStanding = (sql: Sql, records: Records) => {
 							WHERE connections.id = ? AND connections.state = 'working'
 								AND (connections.owner = ? OR (
 									connections.owner = 'workspace' AND EXISTS (
-										SELECT 1 FROM json_each(connections.attached) WHERE json_each.value = ?
+										SELECT 1 FROM connection_bots WHERE connection = connections.id AND bot = ?
 									)
 								))
 								AND connection_tools.name = ? AND connection_tools.archived = 0`,

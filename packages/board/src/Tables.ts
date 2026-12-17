@@ -2959,4 +2959,18 @@ WHERE NOT EXISTS (SELECT 1 FROM main_bots WHERE task = bot_tasks.id);
 	// a confirmed tool keeps the schema of what it takes, as the check listed it, so a step that
 	// picks it can offer its fields without asking the server again
 	`ALTER TABLE connection_tools ADD COLUMN input_schema TEXT;`,
+
+	// which of a person's bots take a workspace connection's tools, as rows beside the recorded
+	// field: the field is the history (an undo of it undoes the rows), the rows are what reads
+	// join (Connections.ts, Standing.ts)
+	`
+CREATE TABLE connection_bots (
+	connection TEXT NOT NULL REFERENCES connections (id) ON DELETE CASCADE,
+	bot TEXT NOT NULL,
+	PRIMARY KEY (connection, bot)
+) WITHOUT ROWID;
+INSERT OR IGNORE INTO connection_bots (connection, bot)
+SELECT c.id, je.value FROM connections AS c, json_each(c.attached) AS je
+WHERE c.attached IS NOT NULL;
+`,
 ]

@@ -2,6 +2,7 @@ import type { Schema } from "effect"
 import { actorOf } from "@kira/board/Bots"
 import { makeDoor } from "@kira/board/Door"
 import type { Command } from "@kira/board/DoorSchemas"
+import { person } from "@kira/board/Values"
 import { bea, BEA } from "./scene.ts"
 import type { Scene } from "./scene.ts"
 
@@ -387,5 +388,69 @@ export const automationMade: Scene = {
 			bea(1),
 			"look-plain",
 		)
+	},
+}
+
+const PIP = `agent_${"c".repeat(32)}`
+const OWL = `agent_${"d".repeat(32)}`
+const REX = `agent_${"e".repeat(32)}`
+const SAM = `agent_${"f".repeat(32)}`
+const KEPT = `chat_${"4".repeat(32)}`
+const WITH_REX = `chat_${"5".repeat(32)}`
+const PLANNING = `group_${"2".repeat(24)}`
+const ADA = "ada@example.com"
+
+/**
+ * Bots as a messaging app: three of Bea's own bots and a teammate's shared one, two conversations
+ * each with a turn behind it, and a conversation of two bots whose lead's lane is the first of
+ * those chats. The landing opens the one Bea was last in, the list shows the rest, the picker
+ * offers Sam alone, and taking Owl out of Planning puts it away and sends Bea to Pip's chat.
+ */
+export const bots: Scene = {
+	path: "/bots",
+	seed: (board) => {
+		for (const [id, name, emoji] of [
+			[PIP, "Pip", "🦊"],
+			[OWL, "Owl", "🦉"],
+			[REX, "Rex", "🐕"],
+		] as const) {
+			board.hosted.make({ id, name, emoji, instructions: "" }, bea(1), null)
+			board.hosted.made(
+				id,
+				{
+					agent: `look-agent-${name.toLowerCase()}`,
+					vault: "look-vault",
+					keyDigest: `look-${name}`,
+				},
+				2,
+			)
+		}
+		// a teammate's bot, shared with everyone: theirs to talk to, not to put beside others
+		board.people.invite(ADA, bea(3))
+		board.people.join(ADA, "Ada", person(ADA, 3))
+		board.hosted.make({ id: SAM, name: "Sam", emoji: "🦉", instructions: "" }, person(ADA, 3), null)
+		board.hosted.made(
+			SAM,
+			{ agent: "look-agent-sam", vault: "look-vault", keyDigest: "look-sam" },
+			3,
+		)
+		board.hosted.edit(SAM, { shared: true }, person(ADA, 3))
+		// two conversations, each begun and answered once; the first becomes the group's lane
+		board.hosted.startChat({ id: KEPT, bot: PIP, text: "Morning, Pip.", main: true }, bea(4))
+		board.hosted.attach(KEPT, "look-run-kept", 4)
+		board.hosted.stood(KEPT, "idle", 5)
+		board.hosted.startChat(
+			{ id: WITH_REX, bot: REX, text: "What's on this week?", main: true },
+			bea(6),
+		)
+		board.hosted.attach(WITH_REX, "look-run-rex", 6)
+		board.hosted.stood(WITH_REX, "idle", 7)
+		board.botGroups.create(
+			{ id: PLANNING, title: "Planning", bots: [PIP, OWL], lead: PIP, chats: [KEPT] },
+			bea(8),
+			"look-planning",
+		)
+		// where Bea last was: with Rex, though the group is the newer by its clock
+		board.opened.mark(BEA, WITH_REX, bea(9).at)
 	},
 }

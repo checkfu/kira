@@ -17,6 +17,8 @@ export type GroupWords = typeof GroupWords.Type
 
 /** One thing kira tells a bot with a message. A new kind is a new case here, and its words in `wordsOf`. */
 export const Told = Schema.Union([
+	/** the group conversation these words are said in, for a chat that began outside it (kept as a lane at the group's making): where it is and how the group works, as the board wrote it; said once, with its first words here */
+	Schema.TaggedStruct("InGroup", { text: Schema.String }),
 	/** what was said in its group since it last spoke, oldest first, and the bots that could not be read */
 	Schema.TaggedStruct("GroupSaid", {
 		words: Schema.Array(GroupWords),
@@ -30,6 +32,13 @@ export const Told = Schema.Union([
 	Schema.TaggedStruct("FilesPutBack", { asked: Schema.String }),
 ])
 export type Told = typeof Told.Type
+
+/**
+ * What a group's send tells its bot beside its words: the group itself first, where the board says
+ * the chat was never yet written to in it (`about`), then what was said since it last spoke.
+ */
+export const groupTold = (about: string | null, notes: ReadonlyArray<Told>): ReadonlyArray<Told> =>
+	about === null ? notes : [{ _tag: "InGroup", text: about }, ...notes]
 
 /** How the block begins, by which it is known for kira's and kept out of what is shown. */
 export const TOLD =
@@ -137,6 +146,12 @@ const filesPutBack = (
 /** What a note says, in at most `room` characters; empty when it has nothing to say. */
 const wordsOf = (note: Told, room: number): string => {
 	switch (note._tag) {
+		case "InGroup": {
+			// written by the board (BotGroups.ts framing): said as it is, cut to the room
+			return note.text.length <= room
+				? note.text
+				: `${note.text.slice(0, Math.max(0, room - CUT.length))}${CUT}`
+		}
 		case "GroupSaid": {
 			return groupSaid(note, room)
 		}

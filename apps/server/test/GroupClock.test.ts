@@ -7,6 +7,7 @@ import { memory } from "../../../packages/board/test/sqlite.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
 import { GROUP_AGAIN_AFTER, makeGroupClock } from "../src/GroupClock.ts"
 import { Board, Host } from "../src/Services.ts"
+import type { Told } from "../src/ToldWith.ts"
 
 // What a person wrote to a group while a bot answered: sent by the clock once its bots are at rest.
 
@@ -116,6 +117,88 @@ describe("what waits in a group", () => {
 				waiting().map((each) => [each.text, each._tag]),
 				[["And you?", "Waiting"]],
 			)
+		}),
+	)
+})
+
+// A conversation the person already had with a bot, kept as its lane when the group was made,
+// hears of the group beside the first words sent to it in the group, though they waited.
+
+describe("a chat kept at the group's making", () => {
+	it.effect("is told of the group beside the first words that waited for it", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			board.people.join(ADA, "Ada", person(ADA, 1))
+			for (const [id, name] of [
+				[MAX, "Max"],
+				[SAM, "Sam"],
+			] as const) {
+				board.hosted.make(
+					{ id, name, emoji: "🦊", instructions: "" },
+					person(ADA, 2),
+					"https://door",
+				)
+				board.hosted.made(id, { agent: `host_${name}`, vault: `vlt_${name}`, keyDigest: name }, 3)
+			}
+			const kept = `chat_${"1".repeat(32)}`
+			board.hosted.startChat({ id: kept, bot: MAX, text: "Hello" }, person(ADA, 4))
+			board.hosted.attach(kept, "run_kept", 5)
+			board.hosted.stood(kept, "idle", 6)
+			board.botGroups.create(
+				{ id: GROUP, title: "Planning", bots: [MAX, SAM], chats: [kept] },
+				person(ADA, 7),
+				"made",
+			)
+			// Sam answers first, in a lane of its own; words for Max wait behind them
+			const toSam = board.botGroups.say(GROUP, `@${SAM} your view?`, person(ADA, 10), SAM)
+			if (toSam._tag === "Start") {
+				board.hosted.attach(toSam.chat, "run_sam", 11)
+				board.hosted.stood(toSam.chat, "working", 12)
+			}
+			assert.strictEqual(
+				board.botGroups.say(GROUP, "Plan the week", person(ADA, 13), MAX)._tag,
+				"Waits",
+			)
+			const sent: Array<{ readonly run: string; readonly text: string }> = []
+			const beside: Array<ReadonlyArray<Told>> = []
+			const [clock] = yield* makeGroupClock(Effect.void).pipe(
+				Effect.provide([
+					Layer.succeed(Board, board),
+					Layer.mock(Host)({
+						words: () => Effect.succeed([]),
+						message: (
+							run: string,
+							text: string,
+							_pictures?: unknown,
+							_once?: unknown,
+							_mode?: unknown,
+							_sent?: unknown,
+							notes: ReadonlyArray<Told> = [],
+						) =>
+							Effect.sync(() => {
+								sent.push({ run, text })
+								beside.push(notes)
+								return "asked" as const
+							}),
+					}),
+				]),
+			)
+			if (clock === undefined) {
+				throw new Error("no clock")
+			}
+			if (toSam._tag === "Start") {
+				board.hosted.stood(toSam.chat, "idle", 14)
+			}
+			yield* clock.tend(15)
+			assert.deepStrictEqual(sent, [{ run: "run_kept", text: "Plan the week" }])
+			// the group first, in the board's words; nothing else to tell, as nobody said anything yet
+			const [first] = beside[0] ?? []
+			assert.strictEqual(first?._tag, "InGroup")
+			assert.include(
+				first?._tag === "InGroup" ? first.text : "",
+				'in the group conversation "Planning"',
+			)
+			assert.strictEqual(beside[0]?.length, 1)
 		}),
 	)
 })

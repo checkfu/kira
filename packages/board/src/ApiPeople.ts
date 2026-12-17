@@ -364,6 +364,16 @@ export class ConversationsOpened extends Rpc.make("ConversationsOpened", {
 	error: Refused,
 }) {}
 
+/**
+ * The caller has a conversation open: a chat of theirs or a group. It is where they last were.
+ * Personal state: no history, and it only moves forward.
+ */
+export class ConversationOpen extends Rpc.make("ConversationOpen", {
+	payload: { id: Schema.String },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** The bots the caller muted, by id. */
 export class BotsMuted extends Rpc.make("BotsMuted", {
 	success: Schema.Array(BotId),
@@ -708,9 +718,6 @@ export const PeopleCalls = RpcGroup.make(
 	HostedBots,
 	HostedBotsShared,
 	HostedBotMake,
-	HostedBots,
-	HostedBotsShared,
-	HostedBotMake,
 	HostedBotCopy,
 	HostedBotEdit,
 	HostedBotRemove,
@@ -729,6 +736,7 @@ export const PeopleCalls = RpcGroup.make(
 	BotChatEdit,
 	BotChatSeen,
 	ConversationsOpened,
+	ConversationOpen,
 	BotsMuted,
 	BotMute,
 	BotChatRetry,
