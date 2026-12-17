@@ -2345,13 +2345,7 @@ describe("a design file's page", () => {
 			yield* page.expect(canvasText("Changed")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const use = read(board).find((each) => each.master === "card")
-		const held = use?.given
-		const value =
-			held === undefined
-				? null
-				: Symbol.iterator in held
-					? (held.get("prop-title") ?? null)
-					: (held["prop-title"] ?? null)
+		const value = use?.given?.["prop-title"] ?? null
 		assert.strictEqual(value, "Changed")
 	}, 30_000)
 })

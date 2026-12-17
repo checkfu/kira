@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect"
 import { placeBetween } from "./Body.ts"
 import {
 	apply,
+	ComponentSource,
 	DRAWN_APART,
 	layersIn,
 	partAt,
@@ -311,9 +312,7 @@ export const LayerTold = Schema.Struct({
 	/** for a component, the inputs its instances may set, as the door wrote them; left out, none */
 	props: Schema.optional(Schema.Array(PropDefJson)),
 	/** for a component, where it lives in code; left out, none */
-	source: Schema.optional(
-		Schema.NullOr(Schema.Struct({ path: Schema.String, export: Schema.String })),
-	),
+	source: Schema.optional(Schema.NullOr(ComponentSource)),
 	styles: Schema.Record(Schema.String, Schema.String),
 	// and before text styles
 	textStyle: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),

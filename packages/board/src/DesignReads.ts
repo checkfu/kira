@@ -1,5 +1,14 @@
-import { Schema } from "effect"
-import { fontsOf, layersIn, pageOf, pagesOf, textStylesOf, TOKEN_NAME, tokensOf } from "./Canvas.ts"
+import { Effect, Schema } from "effect"
+import {
+	ComponentSource,
+	fontsOf,
+	layersIn,
+	pageOf,
+	pagesOf,
+	textStylesOf,
+	TOKEN_NAME,
+	tokensOf,
+} from "./Canvas.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
 import { keeps, layerHtml } from "./CanvasHtml.ts"
 import { layerOutline } from "./CanvasOutline.ts"
@@ -145,7 +154,33 @@ export const DesignAnswer = Schema.Union([
 				),
 			}),
 		).annotate({ description: "width and height are the frame's styles: info reads them drawn" }),
-		components: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+		components: Schema.Array(
+			Schema.Struct({
+				id: Schema.String,
+				name: Schema.String,
+				props: Schema.Array(
+					Schema.Struct({
+						id: Schema.String,
+						name: Schema.String,
+						kind: Schema.Literals(["Text", "Toggle", "Choice", "Swap", "Picture"]),
+						options: Schema.optional(Schema.Array(Schema.String)),
+						default: Schema.optional(Schema.String),
+					}),
+				)
+					.annotate({
+						description:
+							"The inputs an instance may set (DesignChange's given, by name); a choice lists its options",
+					})
+					.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+				slots: Schema.Array(Schema.String)
+					.annotate({ description: "The frames instances may draw their own layers into" })
+					.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+				instances: Schema.Number.annotate({ description: "How many instances use it" }).pipe(
+					Schema.withDecodingDefaultKey(Effect.succeed(0)),
+				),
+				source: Schema.optional(ComponentSource),
+			}),
+		),
 		tokens: Schema.Array(
 			Schema.Struct({
 				name: Schema.String,
@@ -290,13 +325,14 @@ const overview = (canvas: Canvas): DesignAnswer => {
 				}
 			}),
 		})),
-		components: live.flatMap(({ component, id, name }) =>
-			component
+		components: live.flatMap((layer) => {
+			const { id, name } = layer
+			return layer.component
 				? [
 						{
 							id,
 							name,
-							props: (component.props ?? []).map((prop) => ({
+							props: layer.props.map((prop) => ({
 								id: prop.id,
 								name: prop.name,
 								kind: prop._tag,
@@ -308,13 +344,11 @@ const overview = (canvas: Canvas): DesignAnswer => {
 								.filter((each) => each.opening && each.parent === id)
 								.map((each) => each.name),
 							instances: live.filter((each) => each.master === id).length,
-							...(component.source === undefined || component.source === null
-								? {}
-								: { source: component.source }),
+							...(layer.source === null ? {} : { source: layer.source }),
 						},
 					]
-				: [],
-		),
+				: []
+		}),
 		tokens: tokensOf(canvas).map(({ name, value, description }) => ({
 			name,
 			value,

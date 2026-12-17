@@ -1,6 +1,14 @@
 import { Schema } from "effect"
 import { placeBetween } from "./Body.ts"
-import { DRAWN_APART, fontsOf, layersIn, pagesOf, textStylesOf, tokensOf } from "./Canvas.ts"
+import {
+	ComponentSource,
+	DRAWN_APART,
+	fontsOf,
+	layersIn,
+	pagesOf,
+	textStylesOf,
+	tokensOf,
+} from "./Canvas.ts"
 import { hiddenSet, reworded, restyled } from "./InstanceEdits.ts"
 import type { Canvas, Home, Layer, Op } from "./Canvas.ts"
 import { readStyles, readWords } from "./CanvasHtml.ts"
@@ -49,7 +57,7 @@ const PARTS = {
 		}),
 	),
 	source: Schema.optional(
-		Schema.NullOr(Schema.Struct({ path: Schema.String, export: Schema.String })).annotate({
+		Schema.NullOr(ComponentSource).annotate({
 			description: "On a component: where it lives in code (the file and exported name)",
 		}),
 	),

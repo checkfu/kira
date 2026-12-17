@@ -1091,7 +1091,7 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 		}
 		let given: Record<string, string> | undefined
 		const rawProps = element.attrs.get("data-props")
-		if (of !== "" && rawProps !== null) {
+		if (of !== "" && rawProps !== undefined) {
 			try {
 				const read: unknown = JSON.parse(rawProps)
 				if (typeof read === "object" && read !== null && !Array.isArray(read)) {

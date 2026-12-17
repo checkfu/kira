@@ -1,7 +1,9 @@
+import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { applyAll, empty } from "../src/Canvas.ts"
 import type { Canvas, Layer, Op } from "../src/Canvas.ts"
 import { undoOps } from "../src/CanvasUndo.ts"
+import { DesignAnswer, readDesign } from "../src/DesignReads.ts"
 import { combined } from "../src/InstanceEdits.ts"
 import { drawnCanvas, drawnLayers } from "../src/Instances.ts"
 
@@ -316,5 +318,30 @@ describe("a swap prop", () => {
 		const back = edit(done.canvas, undoOps(swappable, done.canvas, "u:"))
 		assert.isUndefined(drawnCanvas(back).layers.get("use~ic~iconB-t"))
 		assert.strictEqual(drawnCanvas(back).layers.get("use~ic~iconA-t")?.content, "A")
+	})
+})
+
+describe("the overview of a design", () => {
+	it("tells each component's props, slots, instances and code link through the door's schema", () => {
+		const linked = edit(card, [
+			{
+				id: "20",
+				_tag: "SetLayer",
+				layer: "card",
+				slot: "source",
+				value: JSON.stringify({ path: "src/Card.tsx", export: "Card" }),
+			},
+		])
+		const told = Schema.encodeSync(DesignAnswer)(readDesign(linked, { what: "overview" }, ""))
+		assert.deepStrictEqual(told.what === "overview" ? told.components : [], [
+			{
+				id: "card",
+				name: "",
+				props: [{ id: "title", name: "Title", kind: "Text" }],
+				slots: [],
+				instances: 0,
+				source: { path: "src/Card.tsx", export: "Card" },
+			},
+		])
 	})
 })

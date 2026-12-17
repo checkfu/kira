@@ -648,7 +648,7 @@ export const givenSet = (
 ]
 
 /** What an option changes of one part, as the JSON a prop definition holds it. */
-export interface PartJson {
+interface PartJson {
 	styles?: Record<string, string>
 	content?: string
 	hidden?: boolean

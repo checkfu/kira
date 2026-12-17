@@ -1783,7 +1783,7 @@ it("pastes an instance whose HTML gives props and draws into a slot", () => {
 					{ _tag: "Text", id: "prop-heading", name: "Heading", layer: "well" },
 				]),
 			},
-			{ id: "o4", _tag: "SetLayer", layer: "card", slot: "opening", value: "1" },
+			{ id: "o4", _tag: "SetLayer", layer: "card", slot: "component", value: "1" },
 			{ id: "o5", _tag: "SetLayer", layer: "well", slot: "opening", value: "1" },
 		],
 		ada(20),
@@ -1807,12 +1807,7 @@ it("pastes an instance whose HTML gives props and draws into a slot", () => {
 	const after = made.designs.edit("f", 0, [], ada(24))
 	const instance = after.layers.find((each) => each.id === useId)
 	assert.strictEqual(instance?.master, "card")
-	const held =
-		instance?.given === undefined
-			? null
-			: Symbol.iterator in instance.given
-				? (instance.given.get("prop-heading") ?? null)
-				: (instance.given["prop-heading"] ?? null)
+	const held = instance?.given?.["prop-heading"] ?? null
 	assert.strictEqual(held, "Hello")
 	// what was drawn into the slot is kept in the design at the drawn path
 	const slotted = after.layers.find((each) => each.parent === `${useId}~well`)
