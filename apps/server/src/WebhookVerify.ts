@@ -47,9 +47,11 @@ const keyOf = (secret: string, hash: "SHA-256" | "SHA-1") =>
 	crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash }, false, ["verify"])
 
 /** Whether `signature` is the key's HMAC of `message`. */
-const matches = async (key: CryptoKey, signature: Uint8Array<ArrayBuffer>, message: Uint8Array) =>
-	crypto.subtle.verify("HMAC", key, signature, message)
-
+const matches = async (
+	key: CryptoKey,
+	signature: Uint8Array<ArrayBuffer>,
+	message: Uint8Array<ArrayBuffer>,
+) => crypto.subtle.verify("HMAC", key, signature, message)
 /** Whether a time the scheme says is within how old a delivery may be. */
 const fresh = (said: string, nowSeconds: number, toleranceSeconds: number): boolean => {
 	if (!/^\d{1,12}$/u.test(said.trim())) {

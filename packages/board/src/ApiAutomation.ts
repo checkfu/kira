@@ -211,6 +211,7 @@ export const StepTested = Schema.Union([
 		actionName: Schema.NullOr(Schema.String),
 	}),
 ])
+export type StepTested = typeof StepTested.Type
 
 /**
  * A draft step tried without a run, by a person: the draft is compiled as it stands and the host

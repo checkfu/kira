@@ -567,8 +567,6 @@ export const StartSession = Html.component({
 					project: $.props.project,
 					model,
 					askedIn: $.props.from?.id ?? null,
-					// the start form no longer names an issue; the board keeps the field
-					issue: null,
 				})
 			}
 			// the session on a person's own machine, on the tool picked there

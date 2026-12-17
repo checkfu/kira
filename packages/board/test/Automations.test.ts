@@ -2132,6 +2132,7 @@ describe("an automation at a glance", () => {
 				trigger: "schedule",
 				lastTestAt: null,
 				local: false,
+				madeByBot: null,
 			},
 		])
 	})

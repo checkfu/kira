@@ -431,7 +431,7 @@ export const WEBHOOK_VERIFY_WORDS = [
 			"In Stripe: Developers → Webhooks. Set the endpoint's signing secret to the value of the secret you picked.",
 	},
 ] as const satisfies ReadonlyArray<{
-	readonly _tag: WebhookVerification["Type"]["_tag"]
+	readonly _tag: WebhookVerification["_tag"]
 	readonly name: string
 	readonly setup: string
 }>

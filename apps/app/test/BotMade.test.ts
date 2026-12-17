@@ -19,7 +19,11 @@ import { hearing } from "./Hearing.ts"
 
 const MAX = `agent_${"d".repeat(32)}`
 const CHAT = `chat_${"1".repeat(32)}`
-const KNOWN = { prefix: "KIR", nameOf: (email: string) => (email === BEA ? "Bea" : email) }
+const KNOWN = {
+	prefix: "KIR",
+	nameOf: (email: string) => (email === BEA ? "Bea" : email),
+	now: null,
+}
 
 const event = (seq: number, type: string, more: Partial<CodeEvent>): CodeEvent => ({
 	seq,

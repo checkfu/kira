@@ -803,7 +803,10 @@ const applied = (form: Form, edit: FormEdit): Form => {
 					...step,
 					connection: edit.connection,
 					tool:
-						edit.action !== null && "tool" in edit.action && typeof edit.action.tool === "string"
+						edit.action !== null &&
+						typeof edit.action === "object" &&
+						"tool" in edit.action &&
+						typeof edit.action.tool === "string"
 							? edit.action.tool
 							: "",
 					action: edit.action === null ? "" : JSON.stringify(edit.action, null, 2),

@@ -194,7 +194,10 @@ const readsOf = (
 			held.chats.filter((chat) => chat.person === me),
 			(chat) => `code_sessions ${chat.id}`,
 			(chat) =>
-				api.BotChatMade({ id: chat.id, asked: { receipts: [], tasks: [], watches: [] } }, who),
+				api.BotChatMade(
+					{ id: chat.id, asked: { receipts: [], automations: [], tasks: [], watches: [] } },
+					who,
+				),
 		),
 		BotChatHandoffs: each(
 			held.chats.filter((chat) => chat.person === me),
@@ -537,6 +540,16 @@ const readsOf = (
 			(id) => `automations ${id}`,
 			(id) => api.AutomationGet({ id }, who),
 		),
+		AutomationActionsOf: each(
+			held.connections,
+			(id) => `connections ${id}`,
+			(id) => api.AutomationActionsOf({ connection: id }, who),
+		),
+		AutomationSamples: each(
+			held.automations,
+			(id) => `automations ${id}`,
+			(id) => api.AutomationSamples({ id }, who),
+		),
 		AutomationsPaused: [one("", api.AutomationsPaused(undefined, who))],
 		BuiltInRules: [one("", api.BuiltInRules(undefined, who))],
 		TriageRules: [one("", api.TriageRules(undefined, who))],
@@ -566,6 +579,9 @@ const readsOf = (
 		AutomationRunTrace: [],
 		// the list above reads every run's row; one run's page reads the same row
 		AutomationRunGet: [],
+		// a try compiles the draft its writer sees: none is kept to try, and one with problems
+		// refuses where the Builder says so, so there is nothing of a workspace to try here
+		AutomationStepTest: [],
 		// asking a question runs a query a person wrote: there is no default one, and none is kept
 		QuestionAsk: [],
 		TableList: [

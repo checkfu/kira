@@ -1030,7 +1030,7 @@ export const handlers = (
 				}),
 				(graph) =>
 					!hosted || testStep === undefined
-						? Effect.succeed<StepTested.Type>({ _tag: "NoHost" })
+						? Effect.succeed<StepTested>({ _tag: "NoHost" })
 						: Effect.match(testStep(graph, step, samples), {
 								onSuccess: (said) => ({
 									_tag: "Tested" as const,
@@ -1053,7 +1053,7 @@ export const handlers = (
 				(found) => {
 					const entry = found.kind === "api" ? found.catalogId : null
 					if (entry === null || catalogActions === undefined) {
-						return Effect.succeed<ActionsOf.Type>({ _tag: "NotFound" })
+						return Effect.succeed<ActionsOf>({ _tag: "NotFound" })
 					}
 					return Effect.map(catalogActions(entry), (actions) => ({
 						_tag: "Actions" as const,
@@ -1061,7 +1061,7 @@ export const handlers = (
 						actions,
 					})).pipe(
 						Effect.catch((error) =>
-							Effect.succeed<ActionsOf.Type>({
+							Effect.succeed<ActionsOf>({
 								_tag: "Refused",
 								why: error.message,
 							}),

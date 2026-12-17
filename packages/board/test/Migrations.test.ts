@@ -584,7 +584,10 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 			FROM automations AS a JOIN automation_versions AS v ON v.automation = a.id AND v.number = a.live`,
 		)
 		assert.deepStrictEqual(
-			moved.map(({ definition, ...rest }) => ({ ...rest, ...stored(definition) })),
+			moved.map(({ definition, ...rest }): typeof rest & Record<string, Schema.Json> => ({
+				...rest,
+				...stored(definition),
+			})),
 			[
 				{
 					id: "auto_task_1",
@@ -674,7 +677,10 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 			JOIN automation_versions AS v ON v.automation = a.id AND v.number = a.live`,
 		)
 		assert.deepStrictEqual(
-			moved.map(({ definition, ...rest }) => ({ ...rest, ...stored(definition) })),
+			moved.map(({ definition, ...rest }): typeof rest & Record<string, Schema.Json> => ({
+				...rest,
+				...stored(definition),
+			})),
 			[
 				{
 					id: "auto_task_move",

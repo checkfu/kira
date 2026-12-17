@@ -35,7 +35,7 @@ const Sidebar = Html.component({
 							LiveIssues(h, { key: "live" }),
 							CodeSidebar(h, {
 								key: "sidebar",
-								props: { current: null, home: true, machines: false },
+								props: { current: null, new: true, machines: false },
 							}),
 						),
 				}),

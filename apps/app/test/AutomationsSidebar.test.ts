@@ -22,7 +22,14 @@ const TheSidebar = Html.component({
 	view: (h) =>
 		AutomationsSidebar(h, {
 			key: "sidebar",
-			props: { list: false, on: true, archived: false, builtIn: false, runs: "failed" },
+			props: {
+				list: false,
+				on: true,
+				bots: false,
+				archived: false,
+				builtIn: false,
+				runs: "failed",
+			},
 		}),
 })
 

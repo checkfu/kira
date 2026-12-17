@@ -1042,7 +1042,7 @@ describe("the server's answers", () => {
 													type: "tool" as const,
 													node: "send",
 													name: "send",
-													arguments: { text: samples.text },
+													arguments: { text: samples.text ?? null },
 												},
 											}
 										}),

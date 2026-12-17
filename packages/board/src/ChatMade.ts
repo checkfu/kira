@@ -132,7 +132,10 @@ const Line = Schema.Struct({
 /** What a card reads of each kind of record, by its id. */
 interface Reads {
 	readonly hosted: Pick<HostedBots, "readChat">
-	readonly automations: (ids: ReadonlyArray<string>, at: number) => ReadonlyArray<AutomationGlance>
+	readonly automations: (
+		ids: ReadonlyArray<string>,
+		at: number,
+	) => ReadonlyArray<AutomationGlance & { readonly title: string; readonly on: boolean }>
 	readonly tasks: Pick<BotTasks, "of">
 	readonly watches: Pick<BotWatches, "of">
 	readonly issue: (id: string) =>
@@ -250,7 +253,12 @@ export const makeChatMade =
 		const watches = new Set(given.watches)
 		return [
 			...made,
-			...made_.map((glance): Made => ({ _tag: "Automation", glance })),
+			...made_.map((glance): Made => ({
+				_tag: "Automation",
+				glance,
+				title: glance.title,
+				on: glance.on,
+			})),
 			...(tasks.size === 0 ? [] : reads.tasks.of(bot, person))
 				.filter((task) => tasks.has(task.id))
 				.map((task): Made => ({ _tag: "Task", task })),

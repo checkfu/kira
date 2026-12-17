@@ -275,6 +275,8 @@ describe("a bot's watches on its page", () => {
 							liveDigest: null,
 							on: false,
 							turnedOnBy: null,
+							madeByBot: null,
+							standing: null,
 							errorLimit: 0,
 							errorsInRow: 0,
 							runs: 0,

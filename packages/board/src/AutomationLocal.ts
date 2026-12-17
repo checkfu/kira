@@ -199,7 +199,8 @@ export const turnOf = (definition: Definition, id: string, scope: Scope): Turn =
 			return {
 				_tag: "Chat",
 				prompt: fillAll(step.prompt, scope),
-				runsIn: step.runsIn,
+				bot: step.bot ?? null,
+				runsIn: step.runsIn ?? "chat",
 				conversationId: step.conversationId ?? null,
 				queue: step.queue === true,
 				to: step.next,

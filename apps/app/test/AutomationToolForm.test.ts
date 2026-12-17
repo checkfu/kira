@@ -83,7 +83,7 @@ describe("an action's input schema, as a form", () => {
 		const query = fields.find((field) => field.path === "query")!
 		const urgent = fields.find((field) => field.path === "urgent")!
 		const zip = fields.find((field) => field.path === "address.zip")!
-		const input = withToolInput(withToolInput("{}", query, "paid"), urgent, "no")
+		const input = withToolInput(withToolInput("{}", query, "paid") ?? "", urgent, "no")
 		assert.strictEqual(toolInputText(input ?? "", query), "paid")
 		assert.strictEqual(toolInputText(input ?? "", urgent), "no")
 		assert.strictEqual(toolInputText(input ?? "", zip), "")
@@ -94,7 +94,7 @@ describe("an action's input schema, as a form", () => {
 		const fields = toolFieldsOf(SCHEMA)
 		const query = fields.find((field) => field.path === "query")!
 		const limit = fields.find((field) => field.path === "limit")!
-		const input = withToolInput(withToolInput("{}", query, "paid"), limit, "5")
+		const input = withToolInput(withToolInput("{}", query, "paid") ?? "", limit, "5")
 		const emptied = withToolInput(input ?? "", query, "")
 		const held = JSON.parse(emptied ?? "{}")
 		assert.strictEqual(held.query, undefined)
@@ -113,7 +113,7 @@ describe("an action's input schema, as a form", () => {
 		const query = fields.find((field) => field.path === "query")!
 		const zip = fields.find((field) => field.path === "address.zip")!
 		assert.deepStrictEqual(unfilledOf("{}", fields), ["query", "address.zip"])
-		const input = withToolInput(withToolInput("{}", query, "paid"), zip, "94107")
+		const input = withToolInput(withToolInput("{}", query, "paid") ?? "", zip, "94107")
 		assert.deepStrictEqual(unfilledOf(input ?? "", fields), [])
 	})
 })

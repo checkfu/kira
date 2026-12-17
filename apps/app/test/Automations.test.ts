@@ -1786,7 +1786,14 @@ describe("an automation's page", () => {
 		steps: {
 			...morning.steps,
 			summarize: { kind: "agent", prompt: "Summarize yesterday's issues.", next: "call" },
-			call: { kind: "tool", connection: "c_api", action: null, input: {}, next: "post" },
+			call: {
+				kind: "tool",
+				connection: "c_api",
+				tool: null,
+				action: null,
+				input: {},
+				next: "post",
+			},
 		},
 	}
 
@@ -1830,10 +1837,12 @@ describe("an automation's page", () => {
 			)
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [createIssue] = OPERATIONS
+		assert(createIssue !== undefined)
 		assert.deepStrictEqual(board.automations.version("a1", 1)?.definition.steps["call"], {
 			kind: "tool",
 			connection: "c_api",
-			action: { _tag: "Api", operation: OPERATIONS[0] },
+			action: { _tag: "Api", operation: createIssue },
 			tool: null,
 			input: {},
 			next: "post",

@@ -267,7 +267,7 @@ interface BuilderOptions<M> {
 	 * The operations of the open tool step's API app, as Kira read them: null when it read none or
 	 * couldn't read, left out while the read is on its way.
 	 */
-	readonly apiActions?: ReadonlyArray<ApiOperation> | null
+	readonly apiActions?: ReadonlyArray<ApiOperation> | null | undefined
 	/** the API app's name from the catalogue, for the link that connects it; null when it didn't say */
 	readonly appName?: string | null
 	/** the step a problem is at, to say it there */
@@ -900,6 +900,7 @@ type TextField =
 	| "message"
 	| "items"
 	| "template"
+	| "conversationId"
 
 /** What a step can take from what started its run: its fields, and a sample's when one is given. */
 const startedFrom = ({ form, names }: { readonly form: Form; readonly names: Names }) => [

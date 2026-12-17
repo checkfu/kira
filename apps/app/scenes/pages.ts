@@ -244,6 +244,7 @@ export const automationTool: Scene = {
 					call: {
 						kind: "tool",
 						connection: "look_connection",
+						tool: "search",
 						action: {
 							_tag: "Mcp",
 							tool: "search",
