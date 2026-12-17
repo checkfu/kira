@@ -118,32 +118,6 @@ describe("the Bots landing", () => {
 		}).pipe(Effect.scoped, Effect.provide(appLayer("/bots", { board, history })), Effect.runPromise)
 	})
 
-	it("lands in the group the person opened last, when it moved after the chat", async () => {
-		const board = beas()
-		for (const [id, name] of [
-			[MAX, "Max"],
-			[SAM, "Sam"],
-		] as const) {
-			board.hosted.make({ id, name, emoji: "🦊", instructions: "" }, person(BEA, 2), null)
-		}
-		board.hosted.startChat(
-			{ id: `chat_${"1".repeat(32)}`, bot: MAX, text: "A chat" },
-			person(BEA, 5),
-		)
-		board.botGroups.create(
-			{ id: `group_${"1".repeat(24)}`, title: "Planning", bots: [MAX, SAM], lead: MAX },
-			person(BEA, 9),
-			"k-g1",
-		)
-		// the person opens the group afterwards: it is where they last were
-		board.botGroups.view(`group_${"1".repeat(24)}`, person(BEA, 20))
-		const history = Router.memoryHistory("/bots")
-		await Effect.gen(function* () {
-			yield* opened
-			assert.strictEqual(history.current().url, `/bots/groups/group_${"1".repeat(24)}`)
-		}).pipe(Effect.scoped, Effect.provide(appLayer("/bots", { board, history })), Effect.runPromise)
-	})
-
 	it("lands on the first bot they have, where no conversation has begun", async () => {
 		const board = beas()
 		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 2), null)

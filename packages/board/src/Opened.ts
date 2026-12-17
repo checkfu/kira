@@ -9,9 +9,16 @@ import type { Sql } from "./Sql.ts"
 /** One person's row per conversation: the last time they had it open, or wrote in it. */
 const Row = Schema.Struct({ conversation: Schema.String, at: Schema.Int })
 
-export const makeOpened = (sql: Sql) => ({
+export const makeOpened = (
+	sql: Sql,
+	/** Conversations reached through another (a group's member lane) name that other, never themselves. */
+	options: { readonly skip?: (conversation: string) => boolean } = {},
+) => ({
 	/** The person was in the conversation at `at`. */
 	mark: (person: string, conversation: string, at: number): void => {
+		if (options.skip?.(conversation)) {
+			return
+		}
 		sql.run(
 			`INSERT INTO conversation_opened (person, conversation, at) VALUES (?, ?, ?)
 			ON CONFLICT(person, conversation) DO UPDATE SET at = excluded.at WHERE excluded.at > at`,

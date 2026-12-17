@@ -1,13 +1,13 @@
 import type { GroupTurn, GroupView } from "@kira/board/BotGroups"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Head, Router, UiSchema } from "effect/ui"
+import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { keptDrawn } from "../Drawn.ts"
 import { keptAs } from "../Drafts.ts"
-import { GetMe, HostedBots } from "../Kira.ts"
+import { ConversationOpened, GetMe, HostedBots } from "../Kira.ts"
 import { AppRoute, botChatHref, hostedBotHref } from "../routes.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
@@ -131,6 +131,8 @@ const PageMessage = UiSchema.TaggedEnum({
 	ClickedPutAway: {},
 	/** a bot is asked to join, or is taken out: kept as the roster's change */
 	OpenedAddBot: { open: Schema.Boolean },
+	/** the page opened: where the person last was moves here */
+	AnnouncedOpen: {},
 	ClickedAddBot: { bot: Schema.String, key: Schema.String },
 	/** the bot asked for joined: the picker closes */
 	Joined: {},
@@ -175,8 +177,15 @@ export const BotGroupPage = Html.component({
 	head: ($) => [
 		Head.title(Option.getOrUndefined(AsyncResult.value($.queries.group))?.title ?? "Conversation"),
 	],
+	subscriptions: ($) => {
+		const groupIn = AsyncResult.isSuccess($.queries.group) || AsyncResult.isFailure($.queries.group)
+		return [
+			...(groupIn ? [Subscription.make("opened", Stream.make(PageMessage.AnnouncedOpen()))] : []),
+		]
+	},
 	update: ($, message) =>
 		PageMessage.match(message, {
+			AnnouncedOpen: () => $.run(ConversationOpened.make({ id: $.props.id }).pipe(Command.asNoop)),
 			SentMessage: ({ text, to, request }) =>
 				$.evolve({
 					to,

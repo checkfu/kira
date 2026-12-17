@@ -31,22 +31,28 @@ describe("where a person last was", () => {
 		assert.deepStrictEqual(board.opened.list(BEA), [
 			{ conversation: `chat_${"1".repeat(32)}`, at: 6 },
 		])
-		// a newer group, read once, is the last place they were
+		// a newer group, read once, marks nothing: reads don't write where they were
 		board.botGroups.create(
 			{ id: `group_${"1".repeat(24)}`, title: "Planning", bots: [MAX, SAM], lead: MAX },
 			person(BEA, 9),
 			"k-g1",
 		)
 		board.botGroups.view(`group_${"1".repeat(24)}`, person(BEA, 10))
+		assert.deepStrictEqual(
+			board.opened.list(BEA).some((each) => each.conversation === `group_${"1".repeat(24)}`),
+			false,
+		)
+		// written in: the group is where they last were
+		board.botGroups.say(`group_${"1".repeat(24)}`, "Plan the week", person(BEA, 11), MAX, null)
 		assert.deepStrictEqual(board.opened.list(BEA)[0], {
 			conversation: `group_${"1".repeat(24)}`,
-			at: 10,
+			at: 11,
 		})
-		// seen marks a chat again, later; nothing but their own move brings it back to the top
+		// seen does not mark: reading marks nothing; the page says where the person is
 		board.hosted.seen(`chat_${"1".repeat(32)}`, 20, person(BEA, 20))
 		assert.deepStrictEqual(board.opened.list(BEA)[0], {
-			conversation: `chat_${"1".repeat(32)}`,
-			at: 20,
+			conversation: `group_${"1".repeat(24)}`,
+			at: 11,
 		})
 	})
 })

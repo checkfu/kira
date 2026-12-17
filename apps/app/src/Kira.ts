@@ -386,6 +386,7 @@ export {
 	HostedBotsShared,
 	BotChats,
 	BotChatsMine,
+	ConversationOpened,
 	ConversationsOpenedOf,
 	BotChatGet,
 	BotChatHandoffs,
