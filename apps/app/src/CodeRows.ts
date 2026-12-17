@@ -167,14 +167,6 @@ export const DISPLAY_STATE_OF: Readonly<Record<Standing, DisplayState>> = {
 	checks_failed: "error",
 }
 
-/** A display state as the list's own status. */
-const STATE_STATUS: Record<DisplayState, WorkspaceStatus> = {
-	working: "running",
-	needs_you: "waiting",
-	unseen: "idle",
-	error: "failed",
-}
-
 /**
  * A session as a sidebar row: a status dot and its title, nothing more. `theirs`: someone
  * else's, so its finished-but-unread mark is not the reader's to see.
@@ -188,7 +180,9 @@ export const sidebarRowOf = (
 	title: session.title || "Session",
 	branch: "",
 	href: codeSessionHref(session.id),
-	status: STATE_STATUS[DISPLAY_STATE_OF[standing]],
+	// the table's own mark, the one the session's page and every list use: a turn that simply ended
+	// is a calm mark with its one phrase, not the amber one that says it needs the reader
+	status: SHOWN[standing].status,
 	...(theirs === false && isOver(session.life) && !session.reviewed ? { unread: true } : {}),
 })
 

@@ -14,6 +14,7 @@ import {
 	rowOf,
 	SHOWN,
 	shownAs,
+	sidebarRowOf,
 	STANDINGS,
 	standingOf,
 	waitsOnReader,
@@ -178,6 +179,15 @@ const endedRow = sessionRow({
 })
 
 describe("how a session reads", () => {
+	it("marks a sidebar row with the table's own mark: a turn that ended is calm, only what needs the reader is amber", () => {
+		const session = sessionRow({})
+		assert.strictEqual(sidebarRowOf(session, "ready_for_you").status, "rested")
+		assert.strictEqual(sidebarRowOf(session, "turn_done").status, "rested")
+		assert.strictEqual(sidebarRowOf(session, "has_question").status, "waiting")
+		assert.strictEqual(sidebarRowOf(session, "hit_error").status, "failed")
+		assert.strictEqual(sidebarRowOf(session, "working").status, "running")
+	})
+
 	it("gives every standing its own mark, tone and words", () => {
 		assert.deepStrictEqual(Object.keys(MARKS), [...STANDINGS])
 		for (const standing of STANDINGS) {
