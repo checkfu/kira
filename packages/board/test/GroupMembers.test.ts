@@ -1,9 +1,8 @@
 import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
 import { person } from "../src/Values.ts"
+import { isRefused } from "../src/Refused.ts"
 import { memory } from "./sqlite.ts"
-import { rows } from "../src/Sql.ts"
-import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 
 // A group's roster: a conversation of the caller's own can come with a member when the group is
@@ -15,9 +14,8 @@ const MAX = `agent_${"a".repeat(32)}`
 const SAM = `agent_${"b".repeat(32)}`
 const REX = `agent_${"c".repeat(32)}`
 
-const withBots = () => {
-	const sql = memory()
-	const board = makeBoard(sql)
+const withBots = (): Board => {
+	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", ada(1))
 	for (const [id, name] of [
 		[MAX, "Max"],
@@ -26,15 +24,28 @@ const withBots = () => {
 	] as const) {
 		board.hosted.make({ id, name, emoji: "🦊", instructions: "" }, ada(2), null)
 	}
-	return { board, sql }
+	return board
 }
 
 const made = (board: Board, id: string) =>
 	board.botGroups.create({ id, title: "Planning", bots: [MAX, SAM], lead: MAX }, ada(3), `k-${id}`)
 
+/** What a board call refused, when it refused it. */
+const refusedOf = (ask: () => void): string | undefined => {
+	try {
+		ask()
+		return "ran"
+	} catch (error) {
+		if (isRefused(error)) {
+			return error.tag
+		}
+		throw error
+	}
+}
+
 describe("a group's roster", () => {
 	it("keeps a conversation of the caller's own as a member's, and refuses another's", () => {
-		const { board, sql } = withBots()
+		const board = withBots()
 		board.hosted.startChat({ id: `chat_${"1".repeat(32)}`, bot: MAX, text: "Hello" }, ada(3))
 		const group = board.botGroups.create(
 			{
@@ -49,115 +60,168 @@ describe("a group's roster", () => {
 		)
 		assert.strictEqual(group.members[0]?.chat, `chat_${"1".repeat(32)}`)
 		assert.strictEqual(group.members[1]?.chat, null)
-		// one record of membership, the other derived: the chat reads as this group's lane, and
-		// its first words carry the group's framing for the bot
-		const grp = rows(
-			sql,
-			Schema.Struct({ grp: Schema.NullOr(Schema.String) }),
-			"SELECT grp FROM code_sessions WHERE id = ?",
+		// one conversation in one group: naming it again, for its own bot, is not one
+		const again = refusedOf(() =>
+			board.botGroups.create(
+				{
+					id: "group_wrong1",
+					title: "Other",
+					bots: [MAX, SAM],
+					lead: MAX,
+					chats: [`chat_${"1".repeat(32)}`],
+				},
+				ada(5),
+				"k-g2",
+			),
+		)
+		assert.strictEqual(again, "BadInput")
+		// a chat of Max's, named for Sam: not one
+		const other = refusedOf(() =>
+			board.botGroups.create(
+				{
+					id: "group_wrong2",
+					title: "Other",
+					bots: [SAM, MAX],
+					lead: SAM,
+					chats: [`chat_${"1".repeat(32)}`],
+				},
+				ada(6),
+				"k-g3",
+			),
+		)
+		assert.strictEqual(other, "BadInput")
+	})
+
+	it("adds and removes a member, within two to six, and the lead follows", () => {
+		const board = withBots()
+		const group = made(board, "group_abcdefgh")
+		const grown = board.botGroups.addMember(group.id, REX, ada(4), "k-add")
+		assert.deepStrictEqual(
+			grown.members.map((member) => member.bot),
+			[MAX, SAM, REX],
+		)
+		// already in
+		const again = refusedOf(() => board.botGroups.addMember(group.id, REX, ada(5), "k-add2"))
+		assert.strictEqual(again, "BadInput")
+		// the lead leaves: the first left leads
+		const less = board.botGroups.removeMember(group.id, MAX, ada(6), "k-rem")
+		assert.deepStrictEqual(
+			less.members.map((member) => member.bot),
+			[SAM, REX],
+		)
+		assert.strictEqual(less.lead, SAM)
+		// one left: put away with it
+		const one = board.botGroups.removeMember(group.id, REX, ada(7), "k-rem2")
+		assert.deepStrictEqual(
+			one.members.map((member) => member.bot),
+			[SAM],
+		)
+		const read = board.botGroups.get(group.id)
+		assert.strictEqual(read?.archived, true)
+		// and a put-away group takes no more
+		const closed = refusedOf(() => board.botGroups.addMember(group.id, MAX, ada(8), "k-add3"))
+		assert.strictEqual(closed, "Archived")
+	})
+
+	it("keeps a chat out of the list while it is a live group's lane, and gives it back when the group goes", () => {
+		const board = withBots()
+		board.hosted.startChat({ id: `chat_${"1".repeat(32)}`, bot: MAX, text: "Hello" }, ada(3))
+		board.hosted.startChat({ id: `chat_${"2".repeat(32)}`, bot: SAM, text: "Hi" }, ada(3))
+		const listed = () => board.hosted.chatsOf(ADA).map((chat) => chat.id)
+		assert.deepStrictEqual(listed().toSorted(), [
 			`chat_${"1".repeat(32)}`,
-		)[0]?.grp
-		assert.strictEqual(grp, "group_abcdefgh")
-		const keptNote = JSON.parse(
-			rows(
-				sql,
-				Schema.Struct({ sent_with: Schema.String }),
-				"SELECT sent_with FROM code_sessions WHERE id = ?",
-				`chat_${"1".repeat(32)}`,
-			)[0]?.sent_with ?? "{}",
-		) satisfies { about?: string }
-
-		assert.match(keptNote.about ?? "", /you are Max in the group conversation "Planning"/u)
-	})
-
-	it("put away with one left frees its lane, and answers where to land", () => {
-		const { board, sql } = withBots()
-		made(board, "group_abcdefgh")
-		for (const [id, name] of [
-			[MAX, "Max"],
-			[SAM, "Sam"],
-		] as const) {
-			board.hosted.made(id, { agent: `a-${name}`, vault: `v-${name}`, keyDigest: `d-${name}` }, 3)
-		}
-		// Sam's lane begins with its first write, named as the group's
-		board.botGroups.say("group_abcdefgh", "Plan the week", ada(4), SAM, null)
-		const lane = `chat_gabcdefgh${SAM.slice(-16)}`
-		const laneGrp = rows(
-			sql,
-			Schema.Struct({ grp: Schema.NullOr(Schema.String) }),
-			"SELECT grp FROM code_sessions WHERE id = ?",
-			lane,
-		)[0]?.grp
-		assert.strictEqual(laneGrp, "group_abcdefgh")
-		// taking bots out to one puts the group away, and the lane is the bot's own again
-		board.botGroups.removeMember("group_abcdefgh", MAX, ada(6), "k-rem1")
-		const view = board.botGroups.view("group_abcdefgh", ada(7))
-		assert.strictEqual(view.archived, true)
-		assert.deepStrictEqual(view.landedAt, { bot: SAM, chat: lane })
-		const laneGrpAfter = rows(
-			sql,
-			Schema.Struct({ grp: Schema.NullOr(Schema.String) }),
-			"SELECT grp FROM code_sessions WHERE id = ?",
-			lane,
-		)[0]?.grp
-		assert.strictEqual(laneGrpAfter, null)
-	})
-
-	it("a roster's undo puts the member back, and leaves its own chat free", () => {
-		const { board, sql } = withBots()
-		const KEPT = `chat_${"1".repeat(32)}`
-		board.hosted.startChat({ id: KEPT, bot: MAX, text: "Hello" }, ada(3))
-		board.botGroups.create(
+			`chat_${"2".repeat(32)}`,
+		])
+		// kept as Max's lane at the start: it is the group's, and the list has one conversation less
+		const group = board.botGroups.create(
 			{
 				id: "group_abcdefgh",
 				title: "Planning",
-				bots: [MAX, SAM, REX],
+				bots: [MAX, SAM],
 				lead: MAX,
-				chats: [KEPT],
+				chats: [`chat_${"1".repeat(32)}`],
 			},
 			ada(4),
 			"k-g1",
 		)
-		// MAX leaves with his chat; the undo goes back to before the members change
-		board.botGroups.removeMember("group_abcdefgh", MAX, ada(5), "k-rem")
-		const lines = board.history("bot_group", "group_abcdefgh")
-		const members = lines.filter((line) => line.field === "members")
-		const seq = (members.at(-1)?.seq ?? 1) - 1
-		// the removal freed the lane for its bot
-		const laneGrp = rows(
-			sql,
-			Schema.Struct({ grp: Schema.NullOr(Schema.String) }),
-			"SELECT grp FROM code_sessions WHERE id = ?",
-			KEPT,
-		)[0]?.grp
-		assert.strictEqual(laneGrp, null)
-		board.goBack.run("bot_group", "group_abcdefgh", seq, ada(6), "k-undo")
-		const view = board.botGroups.view("group_abcdefgh", ada(7))
+		assert.deepStrictEqual(listed(), [`chat_${"2".repeat(32)}`])
 		assert.deepStrictEqual(
-			view.members.map((member) => member.bot),
-			[MAX, SAM, REX],
+			board.hosted.chats(MAX, ADA).map((chat) => chat.id),
+			[],
 		)
-		// MAX's own chat is still his own: free of the group, nothing stranded in it
-		const grp = rows(
-			sql,
-			Schema.Struct({ grp: Schema.NullOr(Schema.String) }),
-			"SELECT grp FROM code_sessions WHERE id = ?",
-			KEPT,
-		)[0]?.grp
-		assert.strictEqual(grp, null)
+		// a bot taken out takes its lane with it: that chat is an ordinary one again
+		board.botGroups.addMember(group.id, REX, ada(5), "k-add")
+		board.botGroups.removeMember(group.id, MAX, ada(6), "k-rem")
+		assert.deepStrictEqual(listed().toSorted(), [
+			`chat_${"1".repeat(32)}`,
+			`chat_${"2".repeat(32)}`,
+		])
 	})
 
-	it("a member asked in twice with one key is added once", () => {
-		const { board } = withBots()
+	it("leaves the bot it is down to with a chat that is listed, not one hidden in the put-away group", () => {
+		const board = withBots()
+		board.hosted.startChat({ id: `chat_${"1".repeat(32)}`, bot: MAX, text: "Hello" }, ada(3))
+		const group = board.botGroups.create(
+			{
+				id: "group_abcdefgh",
+				title: "Planning",
+				bots: [MAX, SAM],
+				lead: MAX,
+				chats: [`chat_${"1".repeat(32)}`],
+			},
+			ada(4),
+			"k-g1",
+		)
+		assert.deepStrictEqual(board.hosted.chatsOf(ADA), [])
+		const alone = board.botGroups.removeMember(group.id, SAM, ada(5), "k-rem")
+		assert.strictEqual(alone.archived, true)
+		// where the person is sent: the bot left, and its conversation, which the list shows
+		assert.strictEqual(alone.members[0]?.chat, `chat_${"1".repeat(32)}`)
+		assert.deepStrictEqual(
+			board.hosted.chatsOf(ADA).map((chat) => chat.id),
+			[`chat_${"1".repeat(32)}`],
+		)
+	})
+
+	it("changes the roster once for its key and whole: a retry of the same press adds no line", () => {
+		const board = withBots()
 		const group = made(board, "group_abcdefgh")
-		board.botGroups.addMember(group.id, REX, ada(4), "k-same")
-		const afterOne = board.history("bot_group", "group_abcdefgh").length
-		board.botGroups.addMember(group.id, REX, ada(5), "k-same")
-		assert.strictEqual(board.history("bot_group", "group_abcdefgh").length, afterOne)
-		// and removeMember with one key runs once too
-		board.botGroups.removeMember(group.id, REX, ada(6), "k-rm")
-		const afterRemove = board.history("bot_group", "group_abcdefgh").length
-		board.botGroups.removeMember(group.id, REX, ada(7), "k-rm")
-		assert.strictEqual(board.history("bot_group", "group_abcdefgh").length, afterRemove)
+		const lines = () => board.lastLine()
+		board.botGroups.addMember(group.id, REX, ada(4), "k-add")
+		const after = lines()
+		const again = board.botGroups.addMember(group.id, REX, ada(5), "k-add")
+		assert.deepStrictEqual(
+			again.members.map((member) => member.bot),
+			[MAX, SAM, REX],
+		)
+		assert.strictEqual(lines(), after)
+		board.botGroups.removeMember(group.id, SAM, ada(6), "k-rem")
+		board.botGroups.removeMember(group.id, MAX, ada(7), "k-rem2")
+		const settled = lines()
+		// the same press again, as a retry: nothing more is said
+		const replay = board.botGroups.removeMember(group.id, MAX, ada(8), "k-rem2")
+		assert.strictEqual(replay.archived, true)
+		assert.strictEqual(lines(), settled)
+	})
+
+	it("puts a member back with the lane it made, when an undo undoes its leaving", () => {
+		const board = withBots()
+		board.hosted.made(SAM, { agent: "a-sam", vault: "v-sam", keyDigest: "k-sam" }, 3)
+		const group = made(board, "group_abcdefgh")
+		// Sam is written to: it has a lane in the group
+		const sent = board.botGroups.say(group.id, `@${SAM} hello`, ada(4), SAM)
+		assert.strictEqual(sent._tag, "Start")
+		const lane = board.botGroups.get(group.id)?.members.find((member) => member.bot === SAM)?.chat
+		assert.isString(lane)
+		const before = board.lastLine()
+		board.botGroups.addMember(group.id, REX, ada(5), "k-add")
+		board.botGroups.removeMember(group.id, SAM, ada(6), "k-rem")
+		const leaving = board
+			.history("bot_group", group.id)
+			.find((line) => line.field === "members" && line.seq > before && line.now === `${MAX},${REX}`)
+		assert.isDefined(leaving)
+		board.undo(leaving?.seq ?? 0, ada(7), "undo-leaving")
+		const back = board.botGroups.get(group.id)?.members.find((member) => member.bot === SAM)
+		assert.strictEqual(back?.chat, lane)
 	})
 })

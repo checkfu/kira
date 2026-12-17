@@ -414,6 +414,7 @@ export const handlers = (
 		BotChatStart: ({ chat }) =>
 			acting((actor) => {
 				personOnly("ChatWithBot", actor)
+				board.opened.mark(personFor(actor), chat.id, actor.at)
 				if (!hosted) {
 					throw refusal("Unavailable", NO_HOST)
 				}
@@ -518,10 +519,10 @@ export const handlers = (
 			acting((actor) => board.editChat(id, field, was, to, actor, key)),
 		BotChatSeen: ({ id, at }) => acting((actor) => board.hosted.seen(id, at, actor)),
 		ConversationsOpened: (_) => acting((actor) => board.opened.list(personFor(actor))),
-		ConversationOpened: ({ id }) =>
-			acting((actor) => {
-				board.opened.mark(personFor(actor), id, actor.at)
-			}),
+		ConversationOpen: ({ id }) =>
+			acting((actor) =>
+				id.startsWith("group_") ? board.botGroups.open(id, actor) : board.hosted.open(id, actor),
+			),
 		BotsMuted: (_) => acting((actor) => board.hosted.muted(personFor(actor))),
 		BotMute: ({ id, on }) => acting((actor) => board.hosted.mute(id, on, actor)),
 		BotChatRetry: ({ id }) => acting((actor) => board.hosted.retryChat(id, actor)),

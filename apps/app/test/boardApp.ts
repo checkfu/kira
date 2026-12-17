@@ -243,26 +243,6 @@ export const serverOver =
 			return Response.json({ id: asked.id }, { status: 201 })
 		}
 		// a bot asked to join a group
-		const one = /^\/api\/bots\/groups\/([0-9a-z_]+)$/.exec(url.pathname)
-		if (one !== null && (init?.method === "GET" || init === undefined)) {
-			const actor = bea(1)
-			board.opened.mark(actor.by ?? BEA, one[1] ?? "", actor.at)
-			const view = board.botGroups.view(one[1] ?? "", actor)
-			return Response.json({
-				...view,
-				members: view.members.map((member) => ({
-					bot: member.bot,
-					name: board.hosted.nameOf(member.bot) ?? member.bot,
-					emoji: board.hosted.get(member.bot)?.emoji ?? "",
-					position: member.position,
-					chat: member.chat,
-					standing: null,
-					failure: null,
-				})),
-				speaking: null,
-				waiting: [],
-			})
-		}
 		const joined = /^\/api\/bots\/groups\/([0-9a-z_]+)\/members$/.exec(url.pathname)
 		if (joined !== null && init?.method === "POST") {
 			const given = await bodyOf(MemberAsked, init.body)

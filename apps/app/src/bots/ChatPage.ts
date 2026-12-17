@@ -5,10 +5,10 @@ import { keptAs } from "../Drafts.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { ShowSidebarButton } from "../ui/uicontext/components/AppShell.ts"
 import { factLook } from "../HeaderFacts.ts"
-import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Schema, Stream } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { chatLifeOf, chatLifeSeen, chatWord } from "@kira/board/HostedBots"
 import { heardIn, isWorking, turnsOf, withAnswers } from "../CodeRun.ts"
@@ -21,7 +21,6 @@ import {
 	EditBotChat,
 	GetMe,
 	prefixShown,
-	ConversationOpened,
 	HostedBots,
 	HostedBotsRetired,
 	HostedBotsShared,
@@ -33,6 +32,7 @@ import {
 import { Given, WaitingMessages } from "../WaitingMessages.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { record } from "../RecordPage.ts"
+import { ConversationOpened } from "./ConversationOpened.ts"
 import { AppRoute, botsYoursHref, hostedBotHref } from "../routes.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
@@ -279,8 +279,6 @@ const ChatMessage = UiSchema.TaggedEnum({
 	ClickedAddBot: { bot: Schema.String },
 	/** the group made of this chat: the person is taken to it */
 	MadeGroup: { id: Schema.String },
-	/** the page opened: where the person last was moves here */
-	AnnouncedOpen: {},
 	/** the group was refused: said in place */
 	NotMade: { reason: Schema.String },
 	ClickedWatch: {},
@@ -494,26 +492,10 @@ export const BotChatPage = Html.component({
 		beside: "none",
 		narrow: false,
 	}),
-	subscriptions: ($) => {
-		const chatIn = AsyncResult.isSuccess($.queries.chat) || AsyncResult.isFailure($.queries.chat)
-		return [
-			onNarrow((narrow) => ChatMessage.ChangedWidth({ narrow })),
-			...(chatIn ? [Subscription.make("opened", Stream.make(ChatMessage.AnnouncedOpen()))] : []),
-		]
-	},
+	subscriptions: () => [onNarrow((narrow) => ChatMessage.ChangedWidth({ narrow }))],
 	update: ($, message) => {
 		const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
 		return ChatMessage.match(message, {
-			// the opening is marked, and nothing comes back for the page to show
-			AnnouncedOpen: () =>
-				$.run(
-					ConversationOpened.make({ id: $.props.id }).pipe(
-						Command.match({
-							onSuccess: () => Component.noop,
-							onFailure: () => Component.noop,
-						}),
-					),
-				),
 			SentMessage: ({ text, files, request, interrupts, how }) => {
 				const pictures = files.flatMap(
 					(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
@@ -814,6 +796,8 @@ export const BotChatPage = Html.component({
 			}
 		}
 		return h.div.attrs(sx(styles.chat, model.beside !== "none" && styles.withPanel)).children(
+			// this is where the person is: Bots opens here next time
+			ConversationOpened(h, { key: `opened:${chat.id}`, props: { id: chat.id } }),
 			// the hidden sidebar comes back from the row's start, as a page's bar has it
 			h.header.attrs(sx(styles.header)).children(
 				ShowSidebarButton(h),

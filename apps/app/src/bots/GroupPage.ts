@@ -1,13 +1,13 @@
 import type { GroupTurn, GroupView } from "@kira/board/BotGroups"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Schema, Stream } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
+import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { keptDrawn } from "../Drawn.ts"
 import { keptAs } from "../Drafts.ts"
-import { ConversationOpened, GetMe, HostedBots } from "../Kira.ts"
+import { GetMe, HostedBots } from "../Kira.ts"
 import { AppRoute, botChatHref, hostedBotHref } from "../routes.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
@@ -21,6 +21,7 @@ import { Checkbox } from "../ui/uicontext/components/Checkbox.ts"
 import { Given } from "../WaitingMessages.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { ConversationOpened } from "./ConversationOpened.ts"
 import { SendToBot } from "./Chat.ts"
 import { BotFace } from "./Face.ts"
 import {
@@ -131,8 +132,6 @@ const PageMessage = UiSchema.TaggedEnum({
 	ClickedPutAway: {},
 	/** a bot is asked to join, or is taken out: kept as the roster's change */
 	OpenedAddBot: { open: Schema.Boolean },
-	/** the page opened: where the person last was moves here */
-	AnnouncedOpen: {},
 	ClickedAddBot: { bot: Schema.String, key: Schema.String },
 	/** the bot asked for joined: the picker closes */
 	Joined: {},
@@ -177,29 +176,8 @@ export const BotGroupPage = Html.component({
 	head: ($) => [
 		Head.title(Option.getOrUndefined(AsyncResult.value($.queries.group))?.title ?? "Conversation"),
 	],
-	subscriptions: ($) => {
-		const groupIn = AsyncResult.isSuccess($.queries.group) || AsyncResult.isFailure($.queries.group)
-		// put away with one bot left goes from the removing itself: the answer names where the
-		// person lands, and the page replaces itself with that conversation then
-		const group = Option.getOrUndefined(AsyncResult.value($.queries.group))
-		const announce =
-			groupIn && group === undefined
-				? [Subscription.make("opened", Stream.make(PageMessage.AnnouncedOpen()))]
-				: []
-		return announce
-	},
 	update: ($, message) =>
 		PageMessage.match(message, {
-			// the opening is marked, and nothing comes back for the page to show
-			AnnouncedOpen: () =>
-				$.run(
-					ConversationOpened.make({ id: $.props.id }).pipe(
-						Command.match({
-							onSuccess: () => Component.noop,
-							onFailure: () => Component.noop,
-						}),
-					),
-				),
 			SentMessage: ({ text, to, request }) =>
 				$.evolve({
 					to,
@@ -243,12 +221,11 @@ export const BotGroupPage = Html.component({
 				$.evolve({ asked: BUSY }).run(
 					RemoveGroupMember.make({ id: $.props.id, bot }).pipe(
 						Command.match({
-							onSuccess: () => {
-								// read before the change: the roster it had. One bot left, the group is put
-								// away, and the person goes to that bot's conversation; more stay here.
-								const group = Option.getOrUndefined(AsyncResult.value($.queries.group))
-								const left = group?.members.find((member) => member.bot !== bot)
-								return (group?.members.length ?? 0) - 1 <= 1 && left !== undefined
+							// as the server answered: one bot left, the group is put away, and the person
+							// goes to that bot's conversation; more stay here
+							onSuccess: (group) => {
+								const [left] = group.members
+								return group.archived && left !== undefined
 									? PageMessage.LeftAlone({ chat: left.chat, bot: left.bot })
 									: PageMessage.Settled({ error: null })
 							},
@@ -438,6 +415,7 @@ export const BotGroupPage = Html.component({
 					},
 				}),
 			),
+			ConversationOpened(h, { key: `opened:${group.id}`, props: { id: group.id } }),
 			h.div.attrs(sx(styles.dock)).children(
 				group.members.map(
 					(member) =>

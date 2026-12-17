@@ -162,20 +162,18 @@ export const makeBotGroupRoutes = (
 			const actor = yield* actorOf
 			return yield* askBoard(() => board.botGroups.view(id, actor))
 		})
-	const add = (id: string): Answer =>
-		Effect.gen(function* () {
-			const actor = yield* actorOf
-			const given = yield* body(MemberAsked)
-			yield* askBoard(() => board.botGroups.addMember(id, given.bot, actor, given.key))
-			return shown(yield* askBoard(() => board.botGroups.view(id, actor)))
-		})
-	const leave = (id: string, bot: string): Answer =>
-		Effect.gen(function* () {
-			const actor = yield* actorOf
-			const given = yield* body(Schema.Struct({ key: Edited.fields.key }))
-			yield* askBoard(() => board.botGroups.removeMember(id, bot, actor, given.key))
-			return shown(yield* askBoard(() => board.botGroups.view(id, actor)))
-		})
+	const add = Effect.fn("BotGroups.add")(function* (id: string) {
+		const actor = yield* actorOf
+		const given = yield* body(MemberAsked)
+		yield* askBoard(() => board.botGroups.addMember(id, given.bot, actor, given.key))
+		return shown(yield* askBoard(() => board.botGroups.view(id, actor)))
+	})
+	const leave = Effect.fn("BotGroups.leave")(function* (id: string, bot: string) {
+		const actor = yield* actorOf
+		const given = yield* body(Schema.Struct({ key: Edited.fields.key }))
+		yield* askBoard(() => board.botGroups.removeMember(id, bot, actor, given.key))
+		return shown(yield* askBoard(() => board.botGroups.view(id, actor)))
+	})
 	const edit = (id: string): Answer =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
