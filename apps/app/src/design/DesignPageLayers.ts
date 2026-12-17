@@ -1,6 +1,7 @@
 import { foldToggled, openedTo } from "./Folds.ts"
 import { readFile, alsoOf, anchors, nudged, comingOf } from "./DesignPageRead.ts"
 import { ownerOf } from "@kira/board/Instances"
+import { carriedOf } from "./Carried.ts"
 import { copiedTo, copiesOf, heldIn, after } from "./Copies.ts"
 import { droppedTogether, stays, pageOf } from "./Layers.ts"
 import { contextMenuClosed } from "../ui/uicontext/components/ContextMenu.ts"
@@ -127,8 +128,8 @@ export const layersUpdates = {
 		return pick(layer, shift)
 	}),
 	PressedLayer: DesignPageSpec.update("PressedLayer", ($, { layer, shift }) => {
-		const { pick } = scopeOf($)
-		const owner = layer === null ? null : ownerOf(layer)
+		const { pick, layers } = scopeOf($)
+		const owner = layer === null ? null : carriedOf(layers, ownerOf(layer))
 		const group = [$.model.selected, ...alsoOf($.model)]
 		return !shift && owner !== null && group.length > 1 && group.includes(owner)
 			? $.evolve({
@@ -163,8 +164,8 @@ export const layersUpdates = {
 		return opened.evolve({ choice: { menu, under } })
 	}),
 	TappedLayer: DesignPageSpec.update("TappedLayer", ($, { layer }) => {
-		const { pick } = scopeOf($)
-		const owner = ownerOf(layer)
+		const { pick, layers } = scopeOf($)
+		const owner = carriedOf(layers, ownerOf(layer))
 		return alsoOf($.model).length > 0 && $.model.selected === owner ? pick(owner, false) : $.model
 	}),
 	ToggledAbsolute: DesignPageSpec.update("ToggledAbsolute", ($) => {

@@ -535,8 +535,6 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				layer.kind === "frame" && options.guidesHidden !== true
 					? (layer.guides ?? undefined)
 					: undefined,
-			// the frame the page made of its own: what its only child is carried with
-			"data-around": layer.kind === "frame" && layer.around === true ? "" : undefined,
 			...sx(
 				(layer.kind === "image" || layer.kind === "vector" || !KNOWN.has(layer.kind)) &&
 					styles.placeholder,

@@ -13,6 +13,7 @@ import type { Places } from "../src/design/ViewKept.ts"
 import type { Box as StageBox } from "../src/design/StageTypes.ts"
 import { boardBox, ReadPlaces, stillOnPage, withPlace } from "../src/design/ViewKept.ts"
 import { dropped, droppedTogether, widened } from "../src/design/Layers.ts"
+import { carriedOf } from "../src/design/Carried.ts"
 import {
 	framedOnView,
 	onAPhone,
@@ -1960,10 +1961,28 @@ describe("a design file's page", () => {
 		)
 	})
 
+	// What a press on a layer carries: the frame the page made of its own about it, for as long
+	// as that holds just the one layer; else the layer itself.
+	it("carries the frame made about a layer from a press on its only child, and the layer itself otherwise", () => {
+		const around = { id: "around-1", parent: null, around: true, deleted: false }
+		const box = { id: "around-1-box", parent: "around-1", around: false, deleted: false }
+		assert.strictEqual(carriedOf([around, box], box.id), around.id)
+		// another layer in the frame: the child is carried alone
+		const note = { id: "around-1-note", parent: "around-1", around: false, deleted: false }
+		assert.strictEqual(carriedOf([around, box, note], box.id), box.id)
+		// a layer gone from the frame does not count as held
+		assert.strictEqual(carriedOf([around, box, { ...note, deleted: true }], box.id), around.id)
+		// a frame made before the around column says so by its name alone: the child is carried alone
+		const card = { id: "card", parent: null, around: false, deleted: false }
+		const title = { id: "title", parent: "card", around: false, deleted: false }
+		assert.strictEqual(carriedOf([card, title], title.id), title.id)
+	})
+
 	it("carries a shape drawn on empty canvas with the frame made of its own", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
 			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
 			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
 			yield* page.mounted(Track, {
@@ -1977,12 +1996,14 @@ describe("a design file's page", () => {
 			const frame = made().find((each) => each.id === shape?.parent)
 			assert.strictEqual(frame?.around, true)
 			const at = [frame?.styles["left"], frame?.styles["top"]]
-			// pressed and carried: the frame is what moves, and the shape rides in it
+			// pressed on the shape: the page picks the frame made about it, so that is what is
+			// carried, and the shape rides in it
 			yield* page.mounted(Track, {
 				_tag: "PressedLayer",
-				layer: frame?.id ?? "",
+				layer: shape?.id ?? "",
 				shift: false,
 			})
+			yield* page.expect(canvas).toHaveAttribute("data-selected", frame?.id ?? "")
 			for (const phase of ["start", "move", "end"] as const) {
 				yield* page.mounted(Track, {
 					_tag: "MovedLayer",

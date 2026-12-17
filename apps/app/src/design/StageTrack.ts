@@ -3,6 +3,7 @@ import { Mount } from "effect/ui"
 import { textKeyOf } from "./Keys.ts"
 import { pinchBetween } from "../ui/uicontext/components/canvas/Viewport.core.ts"
 import { carriedTo } from "./Gaps.ts"
+import type { Targets } from "./Gaps.ts"
 import {
 	frameUnder,
 	freedAt,
@@ -25,7 +26,6 @@ import { isHtml, lieOf } from "./LieOf.ts"
 import { isMac } from "../ui/uicontext/components/Kbd.ts"
 import { heldPictures, pastedHtml, pastesPictures } from "./Pictures.ts"
 import { doublePressed, layersAt, layersUnder, pickedOn, pressed } from "./Reach.ts"
-import { ownerOf } from "@kira/board/Instances"
 import type { Measure } from "./Measure.ts"
 import type { Guide } from "./Snap.ts"
 import { StageMessage, aimedWhere } from "./StageTypes.ts"
@@ -52,29 +52,29 @@ import {
 } from "./StageReads.ts"
 import type { Pulled } from "./StageReads.ts"
 
-/** As much of an element as reading what a press on it carries needs. */
-/** What a layer's element is, at the least: enough to find the frame made of its own about it. */
-interface Carrying<E> {
-	readonly parentElement: { closest(selector: string): E | null } | null
-	querySelectorAll(selector: string): ArrayLike<E>
-	getAttribute(name: string): string | null
+/**
+ * A press on a layer, until it is let go. What it carries is the page's to say: it picks on the
+ * press, and the mount reads that back once the carry begins.
+ */
+interface Press {
+	readonly x: number
+	readonly y: number
+	far: boolean
+	/** the layer pressed, as drawn */
+	readonly hit: Element | null
+	/** what the page picked on the press: undefined until it is read, null for nothing drawn */
+	carried?: Carry | null
 }
 
-/**
- * The automatic frame a press on this layer carries: the frame a design made of its own about
- * what was added on empty canvas carries its only child's drag, for as long as it holds just
- * that child. Null for a layer that carries itself.
- */
-export const carriedWithFrame = <E extends Carrying<E>>(layer: E | null | undefined): E | null => {
-	const frame = layer?.parentElement?.closest("[data-kind='frame'][data-around]") ?? null
-	if (frame === null) {
-		return null
-	}
-	const own = Array.from(frame.querySelectorAll("[data-kind][data-layer]")).filter((each) => {
-		const id = each.getAttribute("data-layer") ?? ""
-		return id === ownerOf(id) && each.parentElement?.closest("[data-layer]") === frame
-	})
-	return own.length === 1 && own[0] === layer ? frame : null
+/** What a press carries, and where that one was as pressed. */
+interface Carry {
+	readonly id: string
+	/** where it was placed by its offsets; null for one its frame lays out, which follows the pointer */
+	readonly from: { x: number; y: number } | null
+	/** what it may snap to as pressed: its own box, and the lines and layers about it */
+	readonly snap: (Targets & { readonly box: Box }) | null
+	/** the frame under it as it was pressed */
+	readonly over: HTMLElement | null
 }
 
 export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
@@ -422,16 +422,10 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					}
 					const start = { x: event.clientX, y: event.clientY, far: false }
 					const typed = under.closest("[contenteditable]") !== null
-					// a frame made of its own about what was added on empty canvas is carried with what
-					// it holds: a press on its only child carries the frame, for as long as it holds
-					// just that child. With shift a box adds what is pressed, and ⌘ asks for the
-					// deepest: both take the child itself, and words being typed take the caret.
-					const frame = typed || event.shiftKey || deeply(event) ? null : carriedWithFrame(layer)
-					const id = frame?.getAttribute("data-layer") ?? wanted
 					// a drag from a frame's empty part, or with ⌘ from anywhere, draws a box in it: what is
 					// pressed is picked when let go in place, so a box leaves what was picked alone till then
 					const home =
-						id === null || typed || onNothing(event.pointerType) === "pan"
+						wanted === null || typed || onNothing(event.pointerType) === "pan"
 							? null
 							: sweepHome(
 									reached.map(({ layer: each, top, element }) => ({
@@ -442,42 +436,26 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 									{ always: deepKey(event), adds: event.shiftKey, picked: pickedOn(node).layers },
 								)
 					if (home !== null) {
-						sweep = { ...start, home, tap: { layer: id } }
+						sweep = { ...start, home, tap: { layer: wanted } }
 						return
 					}
 					// with shift a box on the page adds to what is picked, so that stays until it is let go
-					if (id === null && event.shiftKey && onNothing(event.pointerType) === "sweep") {
+					if (wanted === null && event.shiftKey && onNothing(event.pointerType) === "sweep") {
 						sweep = { ...start, home: { frame: null }, tap: { layer: null } }
 						return
 					}
-					offer(StageMessage.PressedLayer({ layer: id, shift: event.shiftKey }))
+					offer(StageMessage.PressedLayer({ layer: wanted, shift: event.shiftKey }))
 					// a press on nothing may become a box drawn around frames, to pick them all; a
 					// finger's moves the canvas instead, as a finger does everywhere else
-					if (id === null && onNothing(event.pointerType) === "pan") {
+					if (wanted === null && onNothing(event.pointerType) === "pan") {
 						panning = { x: event.clientX, y: event.clientY }
 						return
 					}
-					sweep = id === null ? { ...start, home: { frame: null } } : null
-					// a press on a layer may become a drag of it; words being typed are not dragged
-					if (id !== null && !event.shiftKey && !typed) {
-						// what the press carries is what its place and its snaps are read from: the frame
-						// made of its own is carried by the child, and the child's own place is none
-						const carried = frame ?? layer
-						press = {
-							layer: id,
-							x: event.clientX,
-							y: event.clientY,
-							far: false,
-							// a frame on the canvas itself is carried too: the canvas stacks nothing
-							// (asked first: a frame's label is itself placed by offsets, over its frame)
-							from: carried === null ? null : (onCanvasAt(carried) ?? placedAt(carried)),
-							// (a frame on the canvas meets only the guides dragged out of the rulers)
-							snap:
-								carried === null || (onCanvasAt(carried) === null && placedAt(carried) === null)
-									? null
-									: snapsOf(carried),
-							over: frameUnder(event, carried),
-						}
+					sweep = wanted === null ? { ...start, home: { frame: null } } : null
+					// a press on a layer may become a drag of what the page picks on it; words being typed
+					// are not dragged. What is carried is read back once the carry begins
+					if (wanted !== null && !event.shiftKey && !typed) {
+						press = { hit: layer, x: event.clientX, y: event.clientY, far: false }
 					}
 				}
 				// A drag of a layer: once the pointer has gone DRAG_START from the press, the place
@@ -485,17 +463,35 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				// frame it goes inside; over the start or end of any layer, before or after it,
 				// along the way its frame lays things out.
 				// a layer placed by its offsets is carried to a new place, not moved among the others
-				let press: {
-					layer: string
-					x: number
-					y: number
-					far: boolean
-					from: { x: number; y: number } | null
-					snap: ReturnType<typeof snapsOf>
-					/** the frame under it as it was pressed */
-					over: HTMLElement | null
-				} | null = null
+				let press: Press | null = null
 				const snapsOf = (layer: Element) => snapsIn(node, layer)
+				/**
+				 * What a press carries: the element of the stage's `data-selected`, the page having picked
+				 * on the press (it draws what its update picked in a microtask, before any later pointer
+				 * event), and where that one was placed as pressed. Read once for a press.
+				 */
+				const carrying = (held: Press): Carry | null => {
+					if (held.carried === undefined) {
+						const id = node.getAttribute("data-selected")
+						const drawn =
+							id === null
+								? null
+								: node.querySelector(`[data-plane] [data-kind][data-layer="${CSS.escape(id)}"]`)
+						const from = onCanvasAt(drawn) ?? placedAt(drawn)
+						held.carried =
+							drawn === null || id === null
+								? null
+								: {
+										id,
+										// a frame on the canvas itself is carried too: the canvas stacks nothing
+										from,
+										// (a frame on the canvas meets only the guides dragged out of the rulers)
+										snap: from === null ? null : snapsOf(drawn),
+										over: frameUnder({ clientX: held.x, clientY: held.y }, drawn),
+									}
+					}
+					return held.carried ?? null
+				}
 				let guided = "[]"
 				const guide = (lines: ReadonlyArray<Guide>) => {
 					const said = JSON.stringify(lines)
@@ -516,34 +512,35 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				const moved = (
 					event: Pulled,
 					phase: "start" | "move" | "end",
-					held: NonNullable<typeof press>,
+					carry: Carry,
+					pressed: { readonly x: number; readonly y: number },
 				) => {
-					if (held.from === null) {
+					if (carry.from === null) {
 						return
 					}
-					const dx = event.clientX - held.x
-					const dy = event.clientY - held.y
+					const dx = event.clientX - pressed.x
+					const dy = event.clientY - pressed.y
 					carried = event
 					// ⌘ carries it freely, without snapping; alt carries a copy of it
 					const snap =
-						held.snap === null || event.metaKey || event.ctrlKey
+						carry.snap === null || event.metaKey || event.ctrlKey
 							? null
 							: carriedTo(
-									{ ...held.snap.box, x: held.snap.box.x + dx, y: held.snap.box.y + dy },
-									held.snap,
+									{ ...carry.snap.box, x: carry.snap.box.x + dx, y: carry.snap.box.y + dy },
+									carry.snap,
 									Number(node.getAttribute("data-zoom") ?? "1") || 1,
 								)
 					guide(phase === "end" || snap === null ? [] : snap.guides)
 					spaced(phase === "end" || snap === null ? [] : snap.gaps)
-					const into = event.altKey ? null : entered(event, held)
+					const into = event.altKey ? null : entered(event, carry)
 					showMark(phase === "end" ? null : (into?.mark ?? null))
 					offer(
 						StageMessage.MovedLayer({
-							layer: held.layer,
+							layer: carry.id,
 							phase,
 							dx: dx + (snap?.dx ?? 0),
 							dy: dy + (snap?.dy ?? 0),
-							from: held.from,
+							from: carry.from,
 							copy: event.altKey,
 							into: into?.into ?? null,
 						}),
@@ -558,11 +555,11 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				// The other frame a layer is carried over, and the mark of where it goes in it. The frame
 				// that was under it when it was pressed is not another: a badge over a card, moved a
 				// little, stays over it
-				const entered = (event: Pulled, held: NonNullable<typeof press>) => {
-					const layer = drawnAs(held.layer)
+				const entered = (event: Pulled, carry: Carry) => {
+					const layer = drawnAs(carry.id)
 					const home = layer?.parentElement?.closest<HTMLElement>("[data-kind][data-layer]") ?? null
 					const frame = home === null ? null : frameUnder(event, layer)
-					if (home === null || frame === null || frame === home || frame === held.over) {
+					if (home === null || frame === null || frame === home || frame === carry.over) {
 						return null
 					}
 					const slot = deepKey(event) ? null : slotIn(frame, { x: event.clientX, y: event.clientY })
@@ -571,11 +568,11 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				const markOf = (frame: Element, slot: Slot | null) =>
 					slotMark(frame, slot ?? { beside: null, where: "after" }, node.getBoundingClientRect())
 				// The frame a layer in a flow is put in at an absolute position, let go here
-				const freeing = (event: Pulled, held: NonNullable<typeof press>) => {
+				const freeing = (event: Pulled, carry: Carry) => {
 					if (event.altKey) {
 						return null
 					}
-					const layer = drawnAs(held.layer)
+					const layer = drawnAs(carry.id)
 					const frame = frameUnder(event, layer)
 					return layer === null ||
 						frame === null ||
@@ -588,7 +585,10 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				let carried: Pulled | null = null
 				const onHeldKey = (event: KeyboardEvent) => {
 					if (press?.far === true && carried !== null && MODIFIERS.has(event.key)) {
-						moved(withKeys(carried, event), "move", press)
+						const carry = carrying(press)
+						if (carry !== null) {
+							moved(withKeys(carried, event), "move", carry, press)
+						}
 					}
 				}
 				let marked = "null"
@@ -732,30 +732,34 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						return
 					}
 					const starting = !press.far
-					press.far = true
-					if (press.from !== null) {
-						moved(event, starting ? "start" : "move", press)
+					const carry = carrying(press)
+					// the page picked nothing on the press that is drawn: nothing is carried
+					if (carry === null) {
 						return
 					}
-					const free = freeing(event, press)
+					press.far = true
+					if (carry.from !== null) {
+						moved(event, starting ? "start" : "move", carry, press)
+						return
+					}
+					const free = freeing(event, carry)
 					if (free !== null) {
 						showMark(markOf(free.frame, null))
 						return
 					}
-					// A layer its frame lays out follows the pointer while it is carried, and comes back
 					// to where it lands when it is let go: nothing of the following is kept.
 					offer(
 						StageMessage.MovedLayer({
-							layer: press.layer,
+							layer: carry.id,
 							phase: starting ? "start" : "move",
 							dx: event.clientX - press.x,
 							dy: event.clientY - press.y,
 						}),
 					)
-					const aimed = aim(event, press.layer)
-					if (aimed === null || aimed.over === press.layer) {
+					const aimed = aim(event, carry.id)
+					if (aimed === null || aimed.over === carry.id) {
 						// over itself: where it would land among its own frame's layers
-						const drawn = drawnAs(press.layer)
+						const drawn = drawnAs(carry.id)
 						const home =
 							drawn?.parentElement?.closest<HTMLElement>("[data-kind='frame'][data-layer]") ?? null
 						const slot =
@@ -838,23 +842,29 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					const was = press
 					press = null
 					carried = null
-					if (was !== null && !was.far) {
-						// pressed and let go in place: that layer alone, if it was one of several
-						offer(StageMessage.TappedLayer({ layer: was.layer }))
-						return
-					}
+					// nothing was pressed
 					if (was === null) {
 						return
 					}
-					if (was.from !== null) {
-						moved(event, "end", was)
+					const carry = carrying(was)
+					// pressed and let go in place: that layer alone, if it was one of several
+					if (!was.far || carry === null) {
+						offer(
+							StageMessage.TappedLayer({
+								layer: carry?.id ?? was.hit?.getAttribute("data-layer") ?? "",
+							}),
+						)
+						return
+					}
+					if (carry.from !== null) {
+						moved(event, "end", carry, was)
 						carried = null
 						return
 					}
 					showMark(null)
 					// the following comes home before anything is kept of where it landed
-					offer(StageMessage.MovedLayer({ layer: was.layer, phase: "end", dx: 0, dy: 0 }))
-					const free = freeing(event, was)
+					offer(StageMessage.MovedLayer({ layer: carry.id, phase: "end", dx: 0, dy: 0 }))
+					const free = freeing(event, carry)
 					const spot =
 						free === null
 							? null
@@ -866,14 +876,14 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						offer(StageMessage.Freed({ frame: free.frame.getAttribute("data-layer") ?? "", spot }))
 						return
 					}
-					const aimed = aim(event, was.layer)
+					const aimed = aim(event, carry.id)
 					// over another layer it goes where the pointer says; over itself, where its mark
 					// said it would land among its own frame's layers
-					const drawn = drawnAs(was.layer)
+					const drawn = drawnAs(carry.id)
 					const home =
 						drawn?.parentElement?.closest<HTMLElement>("[data-kind='frame'][data-layer]") ?? null
 					let landed: Slot | null = null
-					if (aimed === null || aimed.over === was.layer) {
+					if (aimed === null || aimed.over === carry.id) {
 						if (drawn !== null && home !== null) {
 							landed = slotIn(home, { x: event.clientX, y: event.clientY }, drawn)
 						}
@@ -882,11 +892,11 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					const where = landed !== null ? landed.where : (aimed?.where ?? "inside")
 					const copy = event.altKey
 					if (!copy) {
-						offer(StageMessage.LetGo({ layer: was.layer, over, where }))
+						offer(StageMessage.LetGo({ layer: carry.id, over, where }))
 					}
 					// let go over itself, a layer stays and a copy of it goes after it
-					if (over !== null && (copy || over !== was.layer)) {
-						offer(StageMessage.DroppedLayer({ layer: was.layer, over, where, copy }))
+					if (over !== null && (copy || over !== carry.id)) {
+						offer(StageMessage.DroppedLayer({ layer: carry.id, over, where, copy }))
 					}
 				}
 				// A carry given up: Escape, or the browser took the pointer. Nothing is dropped and
