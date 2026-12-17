@@ -13,7 +13,8 @@ import { keepWith, noteOf } from "./SentWith.ts"
 import type { KnownNote } from "./SentWith.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
-import { personFor, person, type Actor } from "./Values.ts"
+import { personFor, person } from "./Values.ts"
+import type { Actor } from "./Values.ts"
 
 // A group conversation: two to six of a person's own bots, talked to from one page. Each bot talks
 // in a chat of its own (one conversation of the person's with that bot, made on its first turn), so

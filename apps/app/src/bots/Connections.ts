@@ -1,4 +1,5 @@
-import { WORKSPACE, type Connection } from "@kira/board/Connections"
+import { WORKSPACE } from "@kira/board/Connections"
+import type { Connection } from "@kira/board/Connections"
 import { isHttpsAddress } from "@kira/board/Catalog"
 import { Command, Head } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -53,8 +54,8 @@ import {
 	customForm,
 	settled,
 	styles,
-	type View,
 } from "./ConnectionsParts.ts"
+import type { View } from "./ConnectionsParts.ts"
 
 export const Connections = Html.component({
 	name: "Connectors",
