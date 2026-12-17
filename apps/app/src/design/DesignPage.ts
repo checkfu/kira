@@ -1742,40 +1742,40 @@ const DesignPageMade = DesignPageSpec.make({
 										},
 							to: {
 								colorNamed: (color) => DesignPageMessage.NamedColor({ color }),
-								propSet: (prop, value) => DesignPageMessage.GivenSet({ prop, value }),
+								propSet: (prop, value) => DesignPageMessage.ChangedPropValue({ prop, value }),
 								propRenamed: (prop, name) =>
-									DesignPageMessage.PropRenamed({
+									DesignPageMessage.RenamedProp({
 										component: pickedComponent.id,
 										prop,
 										name,
 									}),
 								propDeleted: (prop) =>
-									DesignPageMessage.PropDeleted({ component: pickedComponent.id, prop }),
+									DesignPageMessage.ClickedDeleteProp({ component: pickedComponent.id, prop }),
 								propDefault: (prop, option) =>
-									DesignPageMessage.PropDefault({
+									DesignPageMessage.ClickedMakeDefault({
 										component: pickedComponent.id,
 										prop,
 										option,
 									}),
 								propOptionAdded: (prop) =>
-									DesignPageMessage.PropOptionAdded({ component: pickedComponent.id, prop }),
+									DesignPageMessage.ClickedAddOption({ component: pickedComponent.id, prop }),
 								propOptionRenamed: (prop, option, name) =>
-									DesignPageMessage.PropOptionRenamed({
+									DesignPageMessage.RenamedOption({
 										component: pickedComponent.id,
 										prop,
 										option,
 										name,
 									}),
 								propOptionDeleted: (prop, option) =>
-									DesignPageMessage.PropOptionDeleted({
+									DesignPageMessage.ClickedDeleteOption({
 										component: pickedComponent.id,
 										prop,
 										option,
 									}),
 								propPicked: (layer) => DesignPageMessage.PressedLayer({ layer, shift: false }),
-								codeCopied: () => DesignPageMessage.CopySourcePrompt(),
+								codeCopied: () => DesignPageMessage.ClickedUpdateInCode(),
 								editingOption: (prop, option) =>
-									DesignPageMessage.EditingOption({
+									DesignPageMessage.PickedVariant({
 										component: pickedComponent.id,
 										prop,
 										option,
@@ -1792,8 +1792,8 @@ const DesignPageMade = DesignPageSpec.make({
 								wentToComponent: () => DesignPageMessage.WentToComponent(),
 								detached: () => DesignPageMessage.Detached(),
 								worded: (text, words) => DesignPageMessage.Worded({ text, words }),
-								partReset: (path) => DesignPageMessage.ResetPart({ path }),
-								instanceReset: () => DesignPageMessage.ResetInstance(),
+								partReset: (path) => DesignPageMessage.ClickedResetPart({ path }),
+								instanceReset: () => DesignPageMessage.ClickedResetInstance(),
 								fontWanted: (from) =>
 									DesignPageMessage.WantedFont({
 										from,

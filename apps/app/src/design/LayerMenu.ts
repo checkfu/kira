@@ -81,7 +81,7 @@ const slotItems = (layer: Layer, layers: ReadonlyArray<Layer> | undefined): Read
 	}
 	if (layer.opening) {
 		return [
-			{ label: "Reset slots", sends: DesignPageMessage.ResetSlots({ path: null }) },
+			{ label: "Reset slots", sends: DesignPageMessage.ClickedResetSlots({ path: null }) },
 			{
 				label: "Stop being a slot",
 				sends: DesignPageMessage.ToggledFlag({ layer: layer.id, slot: "opening" }),
@@ -103,7 +103,7 @@ const slotItems = (layer: Layer, layers: ReadonlyArray<Layer> | undefined): Read
 const propItems = (layer: Layer): ReadonlyArray<Part> => {
 	const one = (kind: "text" | "toggle" | "swap" | "picture", label: string): Item => ({
 		label,
-		sends: DesignPageMessage.PropMade({ layer: layer.id, kind }),
+		sends: DesignPageMessage.ClickedMakeProp({ layer: layer.id, kind }),
 	})
 	const props: Array<Item> = [
 		...(layer.kind === "text" ? [one("text", "Make text prop")] : []),

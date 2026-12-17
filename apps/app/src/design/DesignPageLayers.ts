@@ -49,7 +49,7 @@ export const layersUpdates = {
 		}
 		return edit([{ _tag: "SetLayer", layer, slot, value: held[slot] ? "" : "1" }])
 	}),
-	ResetSlots: DesignPageSpec.update("ResetSlots", ($, { path }) => {
+	ClickedResetSlots: DesignPageSpec.update("ClickedResetSlots", ($, { path }) => {
 		const { made, minted, layers, selected, edit } = scopeOf($)
 		if (selected === undefined || selected.master === null) {
 			return $.model
@@ -158,7 +158,7 @@ export const layersUpdates = {
 	SearchedComponents: DesignPageSpec.update("SearchedComponents", ($, { text }) => {
 		return $.evolve({ componentFind: text })
 	}),
-	CopySourcePrompt: DesignPageSpec.update("CopySourcePrompt", ($) => {
+	ClickedUpdateInCode: DesignPageSpec.update("ClickedUpdateInCode", ($) => {
 		const { copyPrompt, selected, canvas } = scopeOf($)
 		const component = selected !== undefined && selected.component ? selected : undefined
 		const source = component?.source
@@ -424,7 +424,7 @@ export const layersUpdates = {
 	CanceledStopComponent: DesignPageSpec.update("CanceledStopComponent", ($) => {
 		return $.evolve({ stopComponent: undefined })
 	}),
-	ResetPart: DesignPageSpec.update("ResetPart", ($, { path }) => {
+	ClickedResetPart: DesignPageSpec.update("ClickedResetPart", ($, { path }) => {
 		const { made, minted, layers, selected, edit } = scopeOf($)
 		if (selected === undefined || selected.master === null) {
 			return $.model
@@ -432,11 +432,11 @@ export const layersUpdates = {
 		const changes = resetPart(canvasOfLayers(layers), selected.id, path, `p${minted}-`)
 		return changes.length === 0 ? $.model : edit(changes).evolve({ made })
 	}),
-	ResetInstance: DesignPageSpec.update("ResetInstance", ($) => {
+	ClickedResetInstance: DesignPageSpec.update("ClickedResetInstance", ($) => {
 		const { resetted } = scopeOf($)
 		return resetted()
 	}),
-	GivenSet: DesignPageSpec.update("GivenSet", ($, { prop, value }) => {
+	ChangedPropValue: DesignPageSpec.update("ChangedPropValue", ($, { prop, value }) => {
 		const { made, minted, selected, edit } = scopeOf($)
 		if (selected === undefined || selected.master === null) {
 			return $.model

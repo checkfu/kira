@@ -86,8 +86,8 @@ const definitionFor = (
 }
 
 export const propsUpdates = {
-	PropMade: DesignPageSpec.update(
-		"PropMade",
+	ClickedMakeProp: DesignPageSpec.update(
+		"ClickedMakeProp",
 		(
 			$,
 			{ layer: bound, kind }: { layer: string; kind: "text" | "toggle" | "swap" | "picture" },
@@ -104,8 +104,8 @@ export const propsUpdates = {
 			return withDefs($, component, (defs) => [...defs, def])
 		},
 	),
-	PropRenamed: DesignPageSpec.update(
-		"PropRenamed",
+	RenamedProp: DesignPageSpec.update(
+		"RenamedProp",
 		($, { component, prop, name }: { component: string; prop: string; name: string }) =>
 			withDefs($, component, (defs) =>
 				defs.some((each) => each.id === prop) &&
@@ -115,15 +115,15 @@ export const propsUpdates = {
 					: null,
 			),
 	),
-	PropDeleted: DesignPageSpec.update(
-		"PropDeleted",
+	ClickedDeleteProp: DesignPageSpec.update(
+		"ClickedDeleteProp",
 		($, { component, prop }: { component: string; prop: string }) =>
 			withDefs($, component, (defs) =>
 				defs.some((each) => each.id === prop) ? defs.filter((each) => each.id !== prop) : null,
 			),
 	),
-	PropDefault: DesignPageSpec.update(
-		"PropDefault",
+	ClickedMakeDefault: DesignPageSpec.update(
+		"ClickedMakeDefault",
 		($, { component, prop, option }: { component: string; prop: string; option: string }) =>
 			withDefs($, component, (defs) =>
 				defs.map((each) =>
@@ -135,8 +135,8 @@ export const propsUpdates = {
 				),
 			),
 	),
-	PropOptionAdded: DesignPageSpec.update(
-		"PropOptionAdded",
+	ClickedAddOption: DesignPageSpec.update(
+		"ClickedAddOption",
 		($, { component, prop }: { component: string; prop: string }) => {
 			const { minted } = scopeOf($)
 			return withDefs($, component, (defs) =>
@@ -158,8 +158,8 @@ export const propsUpdates = {
 			)
 		},
 	),
-	PropOptionRenamed: DesignPageSpec.update(
-		"PropOptionRenamed",
+	RenamedOption: DesignPageSpec.update(
+		"RenamedOption",
 		(
 			$,
 			{
@@ -184,15 +184,15 @@ export const propsUpdates = {
 						),
 			),
 	),
-	EditingOption: DesignPageSpec.update(
-		"EditingOption",
+	PickedVariant: DesignPageSpec.update(
+		"PickedVariant",
 		($, { component, prop, option }: { component: string; prop: string; option: string | null }) =>
 			option === null
 				? $.evolve({ editing: undefined })
 				: $.evolve({ editing: { component, prop, option } }),
 	),
-	PropOptionDeleted: DesignPageSpec.update(
-		"PropOptionDeleted",
+	ClickedDeleteOption: DesignPageSpec.update(
+		"ClickedDeleteOption",
 		($, { component, prop, option }: { component: string; prop: string; option: string }) =>
 			withDefs($, component, (defs) =>
 				defs.map((each) => {

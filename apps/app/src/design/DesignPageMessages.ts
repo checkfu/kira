@@ -318,32 +318,35 @@ export const pageMessages = {
 	WentToComponent: {},
 	Detached: {},
 	/** the component picked has instances: stopping is asked about, and confirmed here */
-	ResetPart: { path: Schema.String },
-	ResetSlots: { path: Schema.NullOr(Schema.String) },
-	ResetInstance: {},
+	ClickedResetPart: { path: Schema.String },
+	ClickedResetSlots: { path: Schema.NullOr(Schema.String) },
+	ClickedResetInstance: {},
 	/** an instance's value for one of its component's props: "" or null gives the default back */
-	GivenSet: { prop: Schema.String, value: Schema.NullOr(Schema.String) },
+	ChangedPropValue: { prop: Schema.String, value: Schema.NullOr(Schema.String) },
 	/** a layer of a component becomes one of its props, of a kind that fits the layer */
-	PropMade: { layer: Schema.String, kind: Schema.Literals(["text", "toggle", "swap", "picture"]) },
-	PropRenamed: { component: Schema.String, prop: Schema.String, name: Schema.String },
-	PropDeleted: { component: Schema.String, prop: Schema.String },
-	PropDefault: { component: Schema.String, prop: Schema.String, option: Schema.String },
-	PropOptionAdded: { component: Schema.String, prop: Schema.String },
-	PropOptionRenamed: {
+	ClickedMakeProp: {
+		layer: Schema.String,
+		kind: Schema.Literals(["text", "toggle", "swap", "picture"]),
+	},
+	RenamedProp: { component: Schema.String, prop: Schema.String, name: Schema.String },
+	ClickedDeleteProp: { component: Schema.String, prop: Schema.String },
+	ClickedMakeDefault: { component: Schema.String, prop: Schema.String, option: Schema.String },
+	ClickedAddOption: { component: Schema.String, prop: Schema.String },
+	RenamedOption: {
 		component: Schema.String,
 		prop: Schema.String,
 		option: Schema.String,
 		name: Schema.String,
 	},
-	PropOptionDeleted: { component: Schema.String, prop: Schema.String, option: Schema.String },
+	ClickedDeleteOption: { component: Schema.String, prop: Schema.String, option: Schema.String },
 	/** the words typed to find a component of the design by its name */
 	SearchedComponents: { text: Schema.String },
 	/** the prompt that updates the picked component in code, copied for the person's agent */
-	CopySourcePrompt: {},
+	ClickedUpdateInCode: {},
 	/** every instance of the component on the shown page is picked */
 	PickedInstances: { component: Schema.String },
 	/** which variant of the picked component the next edits go into; null edits the base */
-	EditingOption: {
+	PickedVariant: {
 		component: Schema.String,
 		prop: Schema.String,
 		option: Schema.NullOr(Schema.String),
