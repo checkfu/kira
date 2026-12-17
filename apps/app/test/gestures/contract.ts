@@ -198,19 +198,19 @@ export interface Seen {
 	/** whether a drop mark showed on the way; a runner that cannot say leaves it out */
 	readonly mark?: boolean
 	/** the layer or shape the menu opened for; a runner that cannot say leaves it out */
-	readonly menuTarget?: string | null
+	readonly menuTarget?: string | null | undefined
 	/** whether a menu stands open over the canvas; a runner that cannot see leaves it out */
-	readonly menuOpen?: boolean
+	readonly menuOpen?: boolean | undefined
 	/** the shape the last comment was asked on; a runner that cannot say leaves it out */
-	readonly commentOn?: string | null
+	readonly commentOn?: string | null | undefined
 	/** the shapes the arrow the acts drew has its ends on; a runner that cannot say leaves it out */
-	readonly arrowEnds?: { readonly from: string | null; readonly to: string | null }
+	readonly arrowEnds?: { readonly from: string | null; readonly to: string | null } | undefined
 	/** whether words are being typed in place; a runner that cannot say leaves it out */
-	readonly typing?: boolean
+	readonly typing?: boolean | undefined
 	/** the cursor at a place, as the page computes it; a runner that cannot see leaves it out */
-	readonly cursorAt?: (at: Place) => string | null
+	readonly cursorAt?: ((at: Place) => string | null) | undefined
 	/** the zoom the page stands at once the acts are done; a runner that cannot see leaves it out */
-	readonly zoomAfter?: number
+	readonly zoomAfter?: number | undefined
 }
 
 /** What a scenario's expectations find wrong with what was seen, said in words: none when it holds. One judge for the reducer and the browser. */

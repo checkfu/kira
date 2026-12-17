@@ -261,10 +261,10 @@ const run = async (kits: {
 			await page.goto(url, { waitUntil: "domcontentloaded" })
 			break
 		} catch (error) {
-			if (tries >= 20 || !String(error).includes("ERR_CONNECTION_REFUSED")) {
+			if (tries >= 150 || !String(error).includes("ERR_CONNECTION_REFUSED")) {
 				throw error
 			}
-			await page.waitForTimeout(500)
+			await page.waitForTimeout(1000)
 		}
 	}
 	try {

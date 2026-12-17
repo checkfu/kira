@@ -107,8 +107,7 @@ const board = (
 			...(touch && { touch }),
 			...keys,
 		})
-	const move = (x: number, y: number, pressed = true) =>
-		send({ _tag: "MovedPointer", by: "mouse", x, y, pressed, ...keys })
+	const move = (x: number, y: number) => send({ _tag: "MovedPointer", by: "mouse", x, y, ...keys })
 	const release = (x: number, y: number) => send({ _tag: "ReleasedPointer", x, y, ...keys })
 	return {
 		send,
@@ -152,7 +151,7 @@ const on = (more: Partial<Shape>, x: number, y: number) =>
 describe("an empty shape on a whiteboard", () => {
 	it("is looked through, to the box inside it", () => {
 		const made = board()
-		made.move(180, 180, false)
+		made.move(180, 180)
 		assert.strictEqual(made.model().hover, "a")
 		made.click(180, 180)
 		assert.deepStrictEqual(made.state().selection, ["a"])
@@ -208,7 +207,7 @@ describe("an empty shape on a whiteboard", () => {
 
 	it("opens the menu for what is under it", () => {
 		const made = board()
-		made.move(180, 180, false)
+		made.move(180, 180)
 		made.send({ _tag: "OpenedMenu", x: 180, y: 180, mod: false })
 		assert.deepStrictEqual(made.state().selection, ["a"])
 	})

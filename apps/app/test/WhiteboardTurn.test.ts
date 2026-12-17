@@ -139,6 +139,7 @@ describe("the turn handle", () => {
 				CanvasViewportMessage.PressedPointer({
 					x: 50,
 					y: -TURN_PX,
+					by: "mouse",
 					button: 0,
 					clicks: 1,
 					...none,
