@@ -385,9 +385,7 @@ export const makeBotGroups = (
 	hosted: HostedBots,
 	atLimit: (bot: string, reader: string, now: number) => AtLimit | null,
 	/** Where the person last was: a group read or written in marks it (Opened.ts). */
-	opened: { mark: (person: string, conversation: string, at: number) => void } = {
-		mark: () => undefined,
-	},
+	opened: { mark: (person: string, conversation: string, at: number) => void },
 ) => {
 	const membersOf = (id: string) =>
 		rows(
