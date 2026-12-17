@@ -23,7 +23,8 @@ type Made = ReturnType<typeof worked>
 const arrow = (made: Made, key: string, held: Partial<typeof keys>, repeat = false) =>
 	made.send({ _tag: "PressedKey", key: `Arrow${key}`, repeat, ...keys, ...held })
 const grow = (made: Made, key: string) => arrow(made, key, { mod: true })
-const letGo = (made: Made) => made.send({ _tag: "ReleasedKey", key: "Meta" })
+const letGo = (made: Made) =>
+	made.send({ _tag: "ReleasedKey", key: "Meta", shift: false, alt: false, mod: false })
 
 const steps = (made: Made) =>
 	made

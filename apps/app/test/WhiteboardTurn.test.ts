@@ -147,7 +147,7 @@ describe("the turn handle", () => {
 			const moved = reduce(
 				props,
 				pressed,
-				CanvasViewportMessage.MovedPointer({ x, y, pressed: true, ...none, shift }),
+				CanvasViewportMessage.MovedPointer({ x, y, by: "mouse", ...none, shift }),
 			).model
 			return reduce(
 				props,

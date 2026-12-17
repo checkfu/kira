@@ -116,6 +116,7 @@ describe("the whiteboard library", () => {
 			const at = { x: 450, y: 300, shift: false, alt: false, mod: false }
 			yield* page.mounted(Track, {
 				_tag: "PressedPointer",
+				by: "mouse",
 				...at,
 				button: 0,
 				clicks: 1,

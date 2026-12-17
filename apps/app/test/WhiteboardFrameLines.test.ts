@@ -45,8 +45,8 @@ const moved = (made: Made, id: string, dx: number) => {
 	const y = (at?.y ?? 0) + 50
 	const went = worked(made.shapes(), "select", [id])
 	for (const message of [
-		{ _tag: "PressedPointer", x, y, button: 0, clicks: 1 } as const,
-		{ _tag: "MovedPointer", x: x + dx, y, pressed: true } as const,
+		{ _tag: "PressedPointer", by: "mouse", x, y, button: 0, clicks: 1 } as const,
+		{ _tag: "MovedPointer", by: "mouse", x: x + dx, y } as const,
 		{ _tag: "ReleasedPointer", x: x + dx, y } as const,
 	]) {
 		went.send({ ...message, ...keys })

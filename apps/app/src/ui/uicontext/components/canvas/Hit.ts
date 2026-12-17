@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Data, Schema } from "effect"
 import { toScreen, toWorld } from "./Camera.ts"
 import type { Camera } from "./Camera.ts"
 import {
@@ -518,23 +518,27 @@ export interface SelectionHandles {
 	}
 }
 
-/** What a press at a screen point lands on. One decider for every path that asks: a press, a hover, a menu, an eraser, an arrow's end (I6). */
-export type Aim =
-	| { readonly _tag: "Handle"; readonly handle: PressedHandle }
-	| {
-			readonly _tag: "Selection"
-			readonly ids: ReadonlyArray<string>
-			/** the shape the press was found on, whose root the press would carry */
-			readonly leaf: string | null
-	  }
-	| {
-			readonly _tag: "Shape"
-			readonly id: string
-			readonly title: boolean
-			readonly leaf: string
-	  }
-	| { readonly _tag: "Container"; readonly id: string; readonly scope: string | null }
-	| { readonly _tag: "Canvas"; readonly scope: string | null; readonly leaf: string | null }
+/**
+ * What a press at a screen point lands on. One decider for every path that asks: a press, a hover,
+ * a menu, an eraser, an arrow's end (I6).
+ */
+export type Aim = Data.TaggedEnum<{
+	/** a handle of the picked selection */
+	Handle: { handle: PressedHandle }
+	/** inside what is picked: the press moves the selection, whatever lies under it */
+	Selection: {
+		ids: ReadonlyArray<string>
+		/** the shape the press was found on, whose root the press would carry */
+		leaf: string | null
+	}
+	/** a shape by its line, its inside or its name */
+	Shape: { id: string; title: boolean; leaf: string }
+	/** an empty shape that holds others: its click is its own, and a drag in it draws a box */
+	Container: { id: string; scope: string | null }
+	/** the canvas itself: a selection box */
+	Canvas: { scope: string | null; leaf: string | null }
+}>
+export const Aim = Data.taggedEnum<Aim>()
 
 export interface AimInput {
 	readonly tool: CanvasTool
@@ -639,15 +643,15 @@ export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: Aim
 	const world = toWorld(camera, screen)
 	const h = input.handles
 	if (h !== null) {
-		const on = handlesAt(h, camera, screen, input.fine)
+		const on = handleUnder(h, camera, screen, input.fine)
 		if (on !== null) {
-			return { _tag: "Handle", handle: on }
+			return Aim.Handle({ handle: on })
 		}
 	}
 	if (input.tool === "select" || input.tool === "comment") {
 		const title = frameTitleAt(index, camera, screen)
 		if (title !== null) {
-			return { _tag: "Shape", id: title, title: true, leaf: title }
+			return Aim.Shape({ id: title, title: true, leaf: title })
 		}
 	}
 	const found = shapeAt(index, world, { zoom: camera.zoom, slop, outline: input.sketch })
@@ -665,7 +669,7 @@ export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: Aim
 			)
 			const shape = held === undefined ? undefined : index.byId.get(held)
 			if (held !== undefined && shape !== undefined && !isBoard(shape)) {
-				return { _tag: "Selection", ids: input.selection, leaf: found }
+				return Aim.Selection({ ids: input.selection, leaf: found })
 			}
 		}
 		const covered = input.selection.some((id) => {
@@ -673,12 +677,12 @@ export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: Aim
 			return s !== undefined && !isBoard(s) && containsPoint(boundsOf(index, s), world)
 		})
 		if (covered) {
-			return { _tag: "Selection", ids: input.selection, leaf: found }
+			return Aim.Selection({ ids: input.selection, leaf: found })
 		}
 		if (input.selection.length > 1) {
 			const bounds = selectionBounds(index, input.selection)
 			if (bounds !== null && containsPoint(bounds, world)) {
-				return { _tag: "Selection", ids: input.selection, leaf: found }
+				return Aim.Selection({ ids: input.selection, leaf: found })
 			}
 		}
 	}
@@ -686,40 +690,43 @@ export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: Aim
 		const shape = index.byId.get(found)!
 		// a frame is its line: the room inside it marquees, taken up by nothing
 		if (input.sketch && isBoard(shape) && onOutline(index, shape, world, reach)) {
-			return { _tag: "Shape", id: found, title: false, leaf: found }
+			return Aim.Shape({ id: found, title: false, leaf: found })
 		}
 		const root = pickTarget(index, found, input.scope, input.deep)
 		if (root === null) {
-			return {
-				_tag: "Canvas",
+			return Aim.Canvas({
 				scope: input.sketch && isBoard(shape) && !isLocked(index, shape) ? found : input.scope,
 				leaf: found,
-			}
+			})
 		}
-		return { _tag: "Shape", id: root, title: false, leaf: found }
+		return Aim.Shape({ id: root, title: false, leaf: found })
 	}
 	const seen = bareAt(index, world)
 	if (seen !== null) {
 		// a double press opens it, and what is already picked moves from its middle
 		if (input.double || (input.tool === "select" && input.selection.includes(seen.id))) {
 			const root = pickTarget(index, seen.id, input.scope, input.deep) ?? seen.id
-			return { _tag: "Shape", id: root, title: false, leaf: seen.id }
+			return Aim.Shape({ id: root, title: false, leaf: seen.id })
 		}
 		if (input.tool === "select" && input.edit && !isLocked(index, seen)) {
 			// an empty shape that holds nothing takes a press like a filled one; one that holds
 			// things keeps them in reach, and a click on it picks it when the drag comes to nothing
 			if (enclosesNothing(index, seen)) {
 				const root = pickTarget(index, seen.id, input.scope, input.deep) ?? seen.id
-				return { _tag: "Shape", id: root, title: false, leaf: seen.id }
+				return Aim.Shape({ id: root, title: false, leaf: seen.id })
 			}
-			return { _tag: "Container", id: seen.id, scope: input.scope }
+			return Aim.Container({ id: seen.id, scope: input.scope })
 		}
 	}
-	return { _tag: "Canvas", scope: input.scope, leaf: null }
+	return Aim.Canvas({ scope: input.scope, leaf: null })
 }
 
-/** The handle a press on the screen takes, in the order they are drawn: a line's points over its middles over its ends, a box's corners over its edges, the link over them all, and the frame's paddings and gaps under the box. */
-const handlesAt = (
+/**
+ * The handle a press on the screen takes, in the order they are drawn: a line's points over its
+ * middles over its ends, a box's corners over its edges, the link over them all, and the frame's
+ * paddings and gaps under the box. `aim` asks it first, and the cursor asks it the same way.
+ */
+export const handleUnder = (
 	h: SelectionHandles,
 	camera: Camera,
 	screen: Point,

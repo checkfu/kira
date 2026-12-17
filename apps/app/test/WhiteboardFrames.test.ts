@@ -61,6 +61,7 @@ const board = (shapes: ReadonlyArray<Shape> = []) => {
 	const drag = (from: readonly [number, number], to: readonly [number, number]) => {
 		send({
 			_tag: "PressedPointer",
+			by: "mouse",
 			x: from[0],
 			y: from[1],
 			button: 0,
@@ -69,12 +70,12 @@ const board = (shapes: ReadonlyArray<Shape> = []) => {
 		})
 		send({
 			_tag: "MovedPointer",
+			by: "mouse",
 			x: (from[0] + to[0]) / 2,
 			y: (from[1] + to[1]) / 2,
-			pressed: true,
 			...keys,
 		})
-		send({ _tag: "MovedPointer", x: to[0], y: to[1], pressed: true, ...keys })
+		send({ _tag: "MovedPointer", by: "mouse", x: to[0], y: to[1], ...keys })
 		send({ _tag: "ReleasedPointer", x: to[0], y: to[1], ...keys })
 	}
 	return {
@@ -91,6 +92,7 @@ const board = (shapes: ReadonlyArray<Shape> = []) => {
 			for (const clicks of [1, 2]) {
 				send({
 					_tag: "PressedPointer",
+					by: "mouse",
 					x: at[0],
 					y: at[1],
 					button: 0,
@@ -277,13 +279,14 @@ describe("a design file's frame", () => {
 		for (const message of [
 			{
 				_tag: "PressedPointer",
+				by: "mouse",
 				x: 100,
 				y: 100,
 				button: 0,
 				clicks: 1,
 				...keys,
 			},
-			{ _tag: "MovedPointer", x: 400, y: 300, pressed: true, ...keys },
+			{ _tag: "MovedPointer", by: "mouse", x: 400, y: 300, ...keys },
 			{ _tag: "ReleasedPointer", x: 400, y: 300, ...keys },
 		] satisfies ReadonlyArray<CanvasViewportMessage>) {
 			const result = reduce(

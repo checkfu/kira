@@ -64,6 +64,7 @@ const drawn = (tool: "rect" | "diamond" | "ellipse") => {
 	const at = { ...keys }
 	const pressed = reduce(props, rested, {
 		_tag: "PressedPointer",
+		by: "mouse",
 		x: 0,
 		y: 0,
 		button: 0,
@@ -72,9 +73,9 @@ const drawn = (tool: "rect" | "diamond" | "ellipse") => {
 	}).model
 	const dragged = reduce(props, pressed, {
 		_tag: "MovedPointer",
+		by: "mouse",
 		x: 400,
 		y: 200,
-		pressed: true,
 		...at,
 	}).model
 	const event = reduce(props, dragged, { _tag: "ReleasedPointer", x: 400, y: 200, ...at }).events[0]

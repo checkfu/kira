@@ -23,8 +23,14 @@ const drawn = (pressures: ReadonlyArray<number | null>, tool: "pen" | "highlight
 		const here = { x: 100 + at * 20, y: 100, ...(each !== null && { pressure: each }) }
 		board.send(
 			at === 0
-				? { _tag: "PressedPointer", ...here, ...press, ...(each !== null && { pen: true }) }
-				: { _tag: "MovedPointer", ...here, pressed: true, ...keys },
+				? {
+						_tag: "PressedPointer",
+						by: "pen",
+						...here,
+						...press,
+						...(each !== null && { pressure: each }),
+					}
+				: { _tag: "MovedPointer", by: "pen", ...here, ...keys },
 		)
 	})
 	board.send({ _tag: "ReleasedPointer", x: 100, y: 100, ...keys })
@@ -33,10 +39,10 @@ const drawn = (pressures: ReadonlyArray<number | null>, tool: "pen" | "highlight
 
 const gesture = (
 	tool: "pen" | "rect" | "select",
-	by: { readonly touch?: true; readonly pen?: true },
+	by: { readonly by?: "mouse" | "pen" | "touch" },
 ) => {
 	const board = worked([], tool, [], {}, { penMode: true })
-	board.send({ _tag: "PressedPointer", x: 0, y: 0, ...press, ...by })
+	board.send({ _tag: "PressedPointer", by: "mouse", x: 0, y: 0, ...press, ...by })
 	return board.gesture()._tag
 }
 
@@ -50,14 +56,14 @@ describe("a stylus on a whiteboard", () => {
 
 	it("keeps one pressure for each point when points too near are left out", () => {
 		const board = worked([], "pen", [])
-		board.send({ _tag: "PressedPointer", x: 0, y: 0, pressure: 0.1, pen: true, ...press })
+		board.send({ _tag: "PressedPointer", x: 0, y: 0, pressure: 0.1, by: "pen", ...press })
 		for (const [x, pressure] of [
 			[10, 0.2],
 			[10.5, 0.3],
 			[11, 0.4],
 			[30, 0.5],
 		] as const) {
-			board.send({ _tag: "MovedPointer", x, y: 0, pressure, pressed: true, ...keys })
+			board.send({ _tag: "MovedPointer", by: "pen", x, y: 0, pressure, ...keys })
 		}
 		const gesture = board.gesture()
 		assert.deepStrictEqual(gesture._tag === "Drawing" ? [gesture.points, gesture.pressures] : [], [
@@ -97,12 +103,12 @@ describe("a stylus on a whiteboard", () => {
 	})
 
 	it("in pen mode leaves the fingers to move around, with a tool that draws", () => {
-		assert.strictEqual(gesture("pen", { touch: true }), "Panning")
-		assert.strictEqual(gesture("rect", { touch: true }), "Panning")
-		assert.strictEqual(gesture("pen", { pen: true }), "Drawing")
+		assert.strictEqual(gesture("pen", { by: "touch" }), "Panning")
+		assert.strictEqual(gesture("rect", { by: "touch" }), "Panning")
+		assert.strictEqual(gesture("pen", { by: "mouse" }), "Drawing")
 		assert.strictEqual(gesture("pen", {}), "Drawing")
 		// a finger still picks
-		assert.strictEqual(gesture("select", { touch: true }), "Marquee")
+		assert.strictEqual(gesture("select", { by: "touch" }), "Marquee")
 	})
 
 	it("turns pen mode on when first used, with a button to turn it off", async () => {
@@ -123,14 +129,14 @@ describe("a stylus on a whiteboard", () => {
 			})
 			yield* TestHost.settle
 			const mode = HtmlLocator.role("button", { name: "Draw with the pen, move with fingers" })
-			yield* page.mounted(Track, { _tag: "PressedPointer", x: 0, y: 0, ...press })
+			yield* page.mounted(Track, { _tag: "PressedPointer", by: "mouse", x: 0, y: 0, ...press })
 			yield* page.expect(mode).toBeAbsent()
-			yield* page.mounted(Track, { _tag: "PressedPointer", x: 0, y: 0, pen: true, ...press })
+			yield* page.mounted(Track, { _tag: "PressedPointer", x: 0, y: 0, by: "pen", ...press })
 			yield* page.expect(mode).toHaveAttribute("aria-pressed", "true")
 			yield* page.click(mode)
 			yield* page.expect(mode).toHaveAttribute("aria-pressed", "false")
 			// turned off, the pen does not turn it on again
-			yield* page.mounted(Track, { _tag: "PressedPointer", x: 0, y: 0, pen: true, ...press })
+			yield* page.mounted(Track, { _tag: "PressedPointer", x: 0, y: 0, by: "pen", ...press })
 			yield* page.expect(mode).toHaveAttribute("aria-pressed", "false")
 			// on a phone its button takes a tool's place, so what is after it stays on the screen: the
 			// tool is in More

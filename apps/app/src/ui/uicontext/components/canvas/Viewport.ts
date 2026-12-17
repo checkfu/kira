@@ -32,7 +32,7 @@ import { canvasColor } from "./canvas.stylex.ts"
 import { boardCss, defaultInk, defaultSticky, inkOn, toCss } from "./Color.ts"
 import { box, boxFromPoints, center, inkPath, intersects, round, union } from "./Geometry.ts"
 import type { Box, Point } from "./Geometry.ts"
-import { cornersOnScreen, handleAt, handlePoints, HIT, turnPoint, shapesIn } from "./Hit.ts"
+import { cornersOnScreen, handlePoints, handleUnder, HIT, turnPoint, shapesIn } from "./Hit.ts"
 import { spacingBar, spacingLabel, spacingTargets, spacingValue, spacingZones } from "./Spacing.ts"
 import { GRID_COLOR, GRID_FILL_OPACITY, GRID_LINE_OPACITY, gridPaths } from "./LayoutGrid.ts"
 import { dropGuide, guideOnScreen, markLabel, RULER, rulerMarks, rulerStep } from "./Rulers.ts"
@@ -93,7 +93,7 @@ import {
 	worksControl,
 } from "./Viewport.core.ts"
 import type { KeyFocus, CanvasViewportModel, CanvasViewportProps } from "./Viewport.core.ts"
-import type { Kind } from "./Track.ts"
+import type { Kind, TrackEffect } from "./Track.ts"
 import { pendingOf, Press, step, TrackEvent } from "./Track.ts"
 import { TextBar } from "./TextBar.ts"
 import { paintImage } from "./Paint.ts"
@@ -371,6 +371,19 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 
 			const blurField = () => offer(CanvasViewportMessage.BlurredWindow())
 
+			// a modifier let go is told with the keys still held: a drag in hand is told again by the reducer
+			const keyup = (e: KeyboardEvent) => {
+				if (
+					e.key === " " ||
+					e.key === "Alt" ||
+					e.key === "Shift" ||
+					e.key === "Meta" ||
+					e.key === "Control"
+				) {
+					offer(CanvasViewportMessage.ReleasedKey({ key: e.key, ...modifiersOf(e) }))
+				}
+			}
+
 			return Effect.acquireRelease(
 				Effect.sync(() => {
 					const local = (event: { clientX: number; clientY: number }) => {
@@ -379,10 +392,10 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 					}
 					// the press, as one state value: every event the DOM says is `step`'s to answer, and the
 					// press it returns is kept. What stays here is what a pure function cannot hold: the
-					// animation frame, the pointer capture, the focus, and the long-press timer.
+					// animation frame, and the long-press timer. What the browser must be told comes back
+					// from `step` as an effect, and is carried out here, where the DOM is.
 					let press: Press = Press.Idle({
 						pending: null,
-						last: null,
 						clicks: { x: 0, y: 0, t: -Infinity, n: 0 },
 						fingers: new Map<number, Point>(),
 					})
@@ -423,7 +436,8 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 					}
 					// A finger held still asks for the menu, as a right click does: `HOLD` and `HOLD_SLOP` are
 					// the menu's own, so what the press began stops as the menu opens. It runs alongside the
-					// press, so it stays here, outside the pure `step`.
+					// press, so it stays here, outside the pure `step`: `step` says when it starts and when
+					// it is let go.
 					let holding: { readonly timer: number; readonly x: number; readonly y: number } | null =
 						null
 					const letGo = () => {
@@ -432,12 +446,11 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						}
 						holding = null
 					}
-					const hold = (e: PointerEvent) => {
-						const at = local(e)
+					const hold = (at: Point, client: Point) => {
 						letGo()
 						holding = {
-							x: e.clientX,
-							y: e.clientY,
+							x: client.x,
+							y: client.y,
 							timer: window.setTimeout(() => {
 								holding = null
 								offer(
@@ -446,12 +459,36 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							}, HOLD),
 						}
 					}
+					/** Carries out what `step` decided the browser must be told; decides nothing itself. */
+					const carry = (e: Event, effects: ReadonlyArray<TrackEffect>) => {
+						for (const each of effects) {
+							switch (each._tag) {
+								case "PreventDefault":
+									e.preventDefault()
+									break
+								case "Capture":
+									node.setPointerCapture(each.id)
+									break
+								case "Focus":
+									// a press focuses the canvas for its keys without the keyboard's focus ring
+									node.focus({ preventScroll: true, focusVisible: false })
+									break
+								case "StartHold":
+									hold(each.at, each.client)
+									break
+								case "CancelHold":
+									letGo()
+									break
+							}
+						}
+					}
 					const downOf = (e: PointerEvent): Extract<TrackEvent, { _tag: "Down" }> => {
 						const el = (e.target as Element | null)?.closest?.("[data-minimap]") ?? null
 						pressedMinimap = el
 						return TrackEvent.Down({
 							id: e.pointerId,
 							at: local(e),
+							client: { x: e.clientX, y: e.clientY },
 							kind: kindOf(e),
 							button: e.button,
 							pressure: e.pressure,
@@ -466,64 +503,11 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						})
 					}
 					const down = (e: PointerEvent) => {
-						const was = press
-						const event = downOf(e)
-						if (
-							event.kind === "touch" &&
-							(was._tag === "Canvas" || was._tag === "Minimap") &&
-							was.by === "pen"
-						) {
-							// a palm resting while the pen draws is no finger of its own
-							e.preventDefault()
-							return
-						}
-						// a Mac's Control click is its right click, and the browser opens the menu for it
-						const menu = event.button === 2 || (event.button === 0 && event.ctrl && event.mac)
-						// two fingers take the board back, and the browser's own pinch is refused; so is its
-						// answer to any press the track takes, and its capture of the pointer with it
-						const second =
-							event.kind === "touch" &&
-							!event.ui &&
-							was.fingers.size + (was.fingers.has(event.id) ? 0 : 1) === 2
-						const takes =
-							second ||
-							(event.minimap !== null && event.button === 0) ||
-							(!event.ui &&
-								event.minimap === null &&
-								!menu &&
-								(event.button === 0 || event.button === 1) &&
-								(was._tag === "Idle" ||
-									was._tag === "Pinch" ||
-									(was._tag === "Canvas" &&
-										was.by === "touch" &&
-										event.kind === "pen" &&
-										was.fingers.size > 0)))
-						if (event.kind === "touch" && !event.ui) {
-							// one finger held still asks for the menu; more than one lets the hold go
-							if (was.fingers.has(event.id) || was.fingers.size === 0) {
-								hold(e)
-							} else {
-								letGo()
-							}
-						}
-						// the pen takes over from the hand that came down before it
-						if (event.kind === "pen" && was.fingers.size > 0 && !event.ui) {
-							letGo()
-						}
-						if (second || takes) {
-							e.preventDefault()
-						}
-						const [next, messages] = step(was, event)
+						const [next, messages, effects] = step(press, downOf(e))
 						keep(next)
+						carry(e, effects)
 						for (const message of messages) {
 							offer(message)
-						}
-						if (next !== was && (next._tag === "Canvas" || next._tag === "Minimap")) {
-							node.setPointerCapture(event.id)
-							if (next._tag === "Canvas") {
-								// a press focuses the canvas for its keys without the keyboard's focus ring
-								node.focus({ preventScroll: true, focusVisible: false })
-							}
 						}
 					}
 					const move = (e: PointerEvent) => {
@@ -726,7 +710,6 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						if (handled(e)) {
 							e.preventDefault()
 						}
-						remake(e)
 						offer(
 							CanvasViewportMessage.PressedKey({
 								key: keyOf(e),
@@ -862,29 +845,6 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 								offer(CanvasViewportMessage.DroppedImage({ ...image, ...at, at: true, index: i })),
 							),
 						)
-					}
-					// Shift, Alt or Mod pressed or let go mid-drag changes the gesture now, not at the next move
-					const remake = (e: KeyboardEvent) => {
-						const [next, messages] = step(
-							press,
-							TrackEvent.Modify({ key: e.key, ...modifiersOf(e) }),
-						)
-						press = next
-						for (const message of messages) {
-							offer(message)
-						}
-					}
-					const keyup = (e: KeyboardEvent) => {
-						remake(e)
-						if (
-							e.key === " " ||
-							e.key === "Alt" ||
-							e.key === "Shift" ||
-							e.key === "Meta" ||
-							e.key === "Control"
-						) {
-							offer(CanvasViewportMessage.ReleasedKey({ key: e.key }))
-						}
 					}
 					const observer = new ResizeObserver(() =>
 						offer(
@@ -1564,31 +1524,23 @@ const cursorFor = (props: CanvasViewportProps, model: CanvasViewportModel) => {
 		props.selection.length > 0
 	) {
 		const screen = {
-			x: (model.pointer.x - model.camera.x) * model.camera.zoom,
-			y: (model.pointer.y - model.camera.y) * model.camera.zoom,
+			x: (model.pointer.at.x - model.camera.x) * model.camera.zoom,
+			y: (model.pointer.at.y - model.camera.y) * model.camera.zoom,
 		}
 		const handles = handlesShown(indexScene(props.shapes), model.camera, props, model)
+		// the same handles a press would take, read by the same rule (`handleUnder`, as `aim` does)
 		const on =
 			handles === null
 				? null
-				: handles.line.ends !== null || handles.line.points.length > 0
-					? "move"
-					: handles.box === null
-						? null
-						: handleAt(model.camera, handles.box.b, handles.box.rotation, screen, {
-								resizable: handles.box.resizable,
-								rotatable: handles.box.rotatable,
-								reach: 6,
-							})
+				: handleUnder(handles, model.camera, screen, model.pointer.by !== "touch")
 		if (on === "rotate") {
 			return handleStyles.rotate
-		}
-		if (on === "move") {
-			return styles.endHandle
 		}
 		if (on !== null && on in handleStyles) {
 			return handleStyles[on as keyof typeof handleStyles]
 		}
+		// a line's point, run or end, a link, a spacing bar: something to drag
+		return on === null ? styles.select : styles.endHandle
 	}
 	return styles.select
 }
@@ -3525,7 +3477,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 								.attrs(sx(overlayTone.measure))
 								.children(MeasureLines(h, camera, allMeasures)),
 							gesture._tag === "Penning" &&
-								PenPreview(h, camera, gesture.nodes, model.pointer, gesture.dragging),
+								PenPreview(h, camera, gesture.nodes, model.pointer?.at ?? null, gesture.dragging),
 							gesture._tag === "PathEditing" &&
 								(() => {
 									const s = live.byId.get(gesture.id)

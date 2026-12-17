@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { handlesShown, pinchBetween } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
-import { aim } from "../src/ui/uicontext/components/canvas/Hit.ts"
+import { aim, Aim } from "../src/ui/uicontext/components/canvas/Hit.ts"
 import { indexScene } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type {
@@ -107,11 +107,11 @@ describe("a finger near a corner handle", () => {
 	}
 
 	it("takes hold of the corner from just inside the shape, where it would have moved it", () => {
-		assert.deepStrictEqual(on(254, 614), { _tag: "Handle", handle: "se" })
+		assert.deepStrictEqual(on(254, 614), Aim.Handle({ handle: "se" }))
 	})
 
 	it("takes the corner over the turn handle when it is close to the corner", () => {
-		assert.deepStrictEqual(on(263, 623), { _tag: "Handle", handle: "se" })
+		assert.deepStrictEqual(on(263, 623), Aim.Handle({ handle: "se" }))
 	})
 
 	it("leaves the turn handle its touches further out", () => {

@@ -220,6 +220,7 @@ describe("a picture on a whiteboard", () => {
 			const keys = { shift: false, alt: false, mod: false }
 			yield* page.mounted(Track, {
 				_tag: "PressedPointer",
+				by: "mouse",
 				...corner,
 				button: 0,
 				clicks: 1,
@@ -227,9 +228,9 @@ describe("a picture on a whiteboard", () => {
 			})
 			yield* page.mounted(Track, {
 				_tag: "MovedPointer",
+				by: "mouse",
 				x: corner.x + 200,
 				y: corner.y + 20,
-				pressed: true,
 				...keys,
 			})
 			yield* page.mounted(Track, {

@@ -25,7 +25,7 @@ const box = (id: string, x: number, more: Partial<Shape> = {}): Shape => ({
 })
 const filled = { fills: [{ id: "f", color: "#FFC9C9" }] }
 const point = (x: number, y: number) =>
-	({ _tag: "MovedPointer", x, y, pressed: false, ...keys }) as const
+	({ _tag: "MovedPointer", by: "mouse", x, y, ...keys }) as const
 const key = (name: string) =>
 	({ _tag: "PressedKey", key: name, repeat: false, ...keys, mod: true }) as const
 
@@ -62,7 +62,7 @@ describe("a paste on a whiteboard", () => {
 			const page = yield* opened([box("a", 300, filled), frame])
 			const shapes = () => page.root.model()?.canvas.shapes
 			yield* page.mounted(Track, point(350, 150))
-			yield* page.mounted(Track, { _tag: "PressedPointer", ...press(350) })
+			yield* page.mounted(Track, { _tag: "PressedPointer", by: "mouse", ...press(350) })
 			yield* page.mounted(Track, { _tag: "ReleasedPointer", x: 350, y: 150, ...keys })
 			yield* page.mounted(Track, key("c"))
 			yield* page.mounted(Track, point(300, 500))
@@ -121,8 +121,8 @@ describe("the eraser", () => {
 				).values(),
 			].map((each) => [each.id, each.opacity])
 		const over = (x: number, alt = false) =>
-			board.send({ _tag: "MovedPointer", x, y: 150, pressed: true, ...keys, alt })
-		board.send({ _tag: "PressedPointer", ...press() })
+			board.send({ _tag: "MovedPointer", by: "mouse", x, y: 150, ...keys, alt })
+		board.send({ _tag: "PressedPointer", by: "mouse", ...press() })
 		assert.deepStrictEqual(faint(), [["a", 0.2]])
 		// a group is faint by what is in it
 		over(250)

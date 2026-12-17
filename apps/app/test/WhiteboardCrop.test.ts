@@ -33,12 +33,12 @@ const opened = (shape: Shape = picture) => {
 	const board = worked([shape], "select", ["p"])
 	board.press("Enter")
 	const drag = (from: readonly [number, number], to: readonly [number, number]) => {
-		board.send({ _tag: "PressedPointer", x: from[0], y: from[1], ...at })
+		board.send({ _tag: "PressedPointer", by: "mouse", x: from[0], y: from[1], ...at })
 		board.send({
 			_tag: "MovedPointer",
+			by: "mouse",
 			x: to[0],
 			y: to[1],
-			pressed: true,
 			...keys,
 		})
 		board.send({ _tag: "ReleasedPointer", x: to[0], y: to[1], ...keys })

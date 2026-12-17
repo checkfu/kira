@@ -46,7 +46,7 @@ const opened = (shapes: ReadonlyArray<Shape>, locked = false) =>
 
 const held = { shift: false, alt: false, mod: false }
 const press = (x: number, y: number) =>
-	({ _tag: "PressedPointer", x, y, button: 0, clicks: 1, ...held }) as const
+	({ _tag: "PressedPointer", by: "mouse", x, y, button: 0, clicks: 1, ...held }) as const
 const letGo = (x: number, y: number) => ({ _tag: "ReleasedPointer", x, y, ...held }) as const
 // on a, on b (in the locked group g), and on nothing
 const onA = [50, 150] as const

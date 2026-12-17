@@ -1,25 +1,32 @@
 import { Data } from "effect"
 import type { Point } from "./Geometry.ts"
 import { CanvasViewportMessage, pinchBetween } from "./Viewport.core.ts"
+import type { PointerKind } from "./Viewport.core.ts"
 
 // The pointer's press, as one state value. What the DOM says arrives as a `TrackEvent`; what the
-// board hears leaves as `CanvasViewportMessage`s; between the two sits `step`, a pure function from
-// the press and the event to the press that follows and the messages to offer. The Track mount
-// (in Viewport.ts) reads the DOM, builds the event, keeps the press it returns, offers the
-// messages, and owns what a pure function cannot: the animation frame, the pointer capture, the
-// focus, the browser's own answers, and the long-press timer that runs alongside a press.
+// board hears leaves as `CanvasViewportMessage`s, and what the browser must be told leaves as
+// `TrackEffect`s; between the two sits `step`, a pure function from the press and the event to the
+// press that follows, the messages to offer and the effects to carry out. The Track mount (in
+// Viewport.ts) reads the DOM, builds the event, keeps the press it returns, offers the messages and
+// carries the effects out, and owns what a pure function cannot: the animation frame, the pointer
+// capture, the focus, the browser's own answers, and the long-press timer that runs alongside a
+// press. It decides nothing: every "takes the board", "capture it", "hold for the menu" is said
+// here, where a test can read it without a page.
 //
 // One press at a time, held by whoever holds it: nothing, the canvas, the minimap, or the fingers —
 // two or more pinch and pan, one rests. Every shape carries the same small memory: the move queued
-// for its frame, the last move told (a modifier pressed mid-drag re-tells it), where and when the
-// last press landed (near and soon counts up), and the fingers on the glass, each at its place. A
-// resting finger is remembered through a mouse's or a pen's press, so a second finger still takes
-// the board back from either, as it does from a press of its own kind.
+// for its frame, where and when the last press landed (near and soon counts up), and the fingers on
+// the glass, each at its place. A resting finger is remembered through a mouse's or a pen's press,
+// so a second finger still takes the board back from either, as it does from a press of its own kind.
 
 /** How a pointer presses: with a mouse, a stylus, or a finger. */
-export type Kind = "mouse" | "pen" | "touch"
+export type Kind = PointerKind
 
-/** A move the track holds onto: a message owed to its frame, or the point a modifier re-tells. */
+/** How near the last press, in pixels, and how soon after it, in milliseconds, a press counts as the next click of a double. */
+export const DOUBLE_PX = 6
+export const DOUBLE_MS = 450
+
+/** A move the track holds onto: a message owed to its frame. */
 interface Held {
 	readonly x: number
 	readonly y: number
@@ -42,19 +49,13 @@ interface Clicks {
 interface Memory {
 	/** the move waiting for its animation frame */
 	readonly pending: Held | null
-	/** the last move told, for a modifier pressed or let go mid-drag */
-	readonly last: Held | null
 	/** where and when the last press landed, for the click count */
 	readonly clicks: Clicks
 	/** the fingers on the glass, each at its place; the press's own finger among them */
 	readonly fingers: ReadonlyMap<number, Point>
 }
 
-/**
- * The press. Nothing, the canvas, the minimap, or the fingers — one at a time, whoever holds it,
- * with the memory beside it.
- */
-
+/** The press. Nothing, the canvas, the minimap, or the fingers — one at a time, whoever holds it, with the memory beside it. */
 export type Press = Data.TaggedEnum<{
 	/** nothing is down */
 	Idle: Memory
@@ -67,12 +68,15 @@ export type Press = Data.TaggedEnum<{
 }>
 export const Press = Data.taggedEnum<Press>()
 
-/** What the DOM gives, and the animation frame and the modifier keys beside it. */
+/** What the DOM gives, and the animation frame beside it. */
 export type TrackEvent = Data.TaggedEnum<{
 	/** a pointer went down */
 	Down: {
 		readonly id: number
+		/** where on the canvas, in its own pixels */
 		readonly at: Point
+		/** where on the page: a finger held for the menu may stray, and is watched from here */
+		readonly client: Point
 		readonly kind: Kind
 		readonly button: number
 		readonly pressure: number
@@ -116,15 +120,33 @@ export type TrackEvent = Data.TaggedEnum<{
 	Leave: Record<never, never>
 	/** the animation frame the track owed came due */
 	Frame: Record<never, never>
-	/** a modifier key was pressed or let go while a press is held */
-	Modify: {
-		readonly key: string
-		readonly shift: boolean
-		readonly alt: boolean
-		readonly mod: boolean
-	}
 }>
 export const TrackEvent = Data.taggedEnum<TrackEvent>()
+
+/**
+ * What the mount must do about an event, as far as the press decides it. The mount carries each
+ * out and decides nothing.
+ */
+export type TrackEffect = Data.TaggedEnum<{
+	/** the browser's own answer to the press is refused: its menu, its pinch, its scroll */
+	PreventDefault: Record<never, never>
+	/** the pointer is captured, so a drag keeps tracking it outside the canvas */
+	Capture: { readonly id: number }
+	/** the canvas takes the keyboard's focus for its keys */
+	Focus: Record<never, never>
+	/** a finger is held still for the menu, from this place on the canvas and this place on the page */
+	StartHold: { readonly at: Point; readonly client: Point }
+	/** the hold is let go: another finger landed, or the pen took over */
+	CancelHold: Record<never, never>
+}>
+export const TrackEffect = Data.taggedEnum<TrackEffect>()
+
+/** What an event makes of the press: the press that follows, the messages to offer, and the effects to carry out. */
+export type Step = readonly [
+	Press,
+	ReadonlyArray<CanvasViewportMessage>,
+	ReadonlyArray<TrackEffect>,
+]
 
 /** The move a press holds for its frame, if any is waiting. */
 export const pendingOf = (press: Press): Held | null => press.pending
@@ -146,32 +168,33 @@ const keep = (press: Press, over: Partial<Memory>): Press => {
 const released = (press: Press, fingers: ReadonlyMap<number, Point>): Press =>
 	Press.Idle({
 		pending: null,
-		last: press.last,
 		clicks: press.clicks,
 		fingers,
 	})
 
-/** The move a held frame owes the board: told unpressed before a press, pressed through a drag. */
-const movedPointer = (hold: Held, pressed: boolean): CanvasViewportMessage =>
+/** The move a held frame owes the board. */
+const movedPointer = (hold: Held): CanvasViewportMessage =>
 	CanvasViewportMessage.MovedPointer({
 		x: hold.x,
 		y: hold.y,
-		pressed,
-		...(hold.kind === "touch" && { touch: true }),
+		by: hold.kind,
 		...(hold.kind === "pen" && hold.pressure > 0 && { pressure: hold.pressure }),
 		shift: hold.shift,
 		alt: hold.alt,
 		mod: hold.mod,
 	})
 
+const PREVENT = [TrackEffect.PreventDefault()]
+const taken = (id: number): ReadonlyArray<TrackEffect> => [
+	...PREVENT,
+	TrackEffect.Capture({ id }),
+	TrackEffect.Focus(),
+]
+
 /**
- * What an event makes of the press: the press that follows, and the messages to offer, in the
- * order the DOM said them. Pure, so the tests run it without a page.
+ * What an event makes of the press. Pure, so the tests run it without a page.
  */
-export const step = (
-	press: Press,
-	event: TrackEvent,
-): readonly [Press, ReadonlyArray<CanvasViewportMessage>] => {
+export const step = (press: Press, event: TrackEvent): Step => {
 	switch (event._tag) {
 		case "Down": {
 			// a palm resting while the pen draws is no finger of its own
@@ -180,12 +203,14 @@ export const step = (
 				(press._tag === "Canvas" || press._tag === "Minimap") &&
 				press.by === "pen"
 			) {
-				return [press, []]
+				return [press, [], PREVENT]
 			}
 			let work = press
 			const told: Array<CanvasViewportMessage> = []
+			const effects: Array<TrackEffect> = []
 			// the pen takes over from the hand that came down before it
 			if (event.kind === "pen" && work.fingers.size > 0 && !event.ui) {
+				effects.push(TrackEffect.CancelHold())
 				const fingers = new Map<number, Point>()
 				if (work._tag === "Canvas" && work.by === "touch") {
 					told.push(CanvasViewportMessage.CancelledPointer())
@@ -194,8 +219,15 @@ export const step = (
 					work = keep(work, { fingers })
 				}
 			}
-			// a finger joins the glass, at the place it landed
+			// a finger joins the glass, at the place it landed: the first, or one pressed again,
+			// is held for the menu; one more lets that hold go
 			if (event.kind === "touch" && !event.ui) {
+				const again = work.fingers.has(event.id)
+				effects.push(
+					again || work.fingers.size === 0
+						? TrackEffect.StartHold({ at: event.at, client: event.client })
+						: TrackEffect.CancelHold(),
+				)
 				const fingers = new Map(work.fingers)
 				fingers.set(event.id, event.at)
 				work = keep(work, { fingers })
@@ -208,22 +240,22 @@ export const step = (
 					return [
 						Press.Pinch({
 							pending: work.pending,
-							last: work.last,
 							clicks: work.clicks,
 							fingers,
 						}),
 						told,
+						[...effects, ...PREVENT],
 					]
 				}
 				if (fingers.size > 2) {
-					return [work, told]
+					return [work, told, effects]
 				}
 			}
 			// a hover move queued before this press belongs to the unpressed pointer: it is
-			// told to the board before the press is, never as a pressed move at a stale point
+			// told to the board before the press is, at the place it hovered
 			const wait = work.pending
 			if (wait !== null) {
-				told.push(movedPointer(wait, work._tag === "Canvas"))
+				told.push(movedPointer(wait))
 				work = keep(work, { pending: null })
 			}
 			if (event.minimap !== null && event.button === 0) {
@@ -240,11 +272,12 @@ export const step = (
 							y: event.minimap.y,
 						}),
 					],
+					[...effects, ...PREVENT, TrackEffect.Capture({ id: event.id })],
 				]
 			}
 			// the canvas's own controls keep their press, and so does the one in hand
 			if (event.ui || work._tag === "Canvas" || work._tag === "Minimap") {
-				return [work, told]
+				return [work, told, effects]
 			}
 			// a Mac's Control click is its right click, and the browser opens the menu for it
 			const control = event.button === 0 && event.ctrl && event.mac
@@ -259,15 +292,16 @@ export const step = (
 							mod: event.meta || (event.ctrl && !control),
 						}),
 					],
+					effects,
 				]
 			}
 			if (event.button !== 0 && event.button !== 1) {
-				return [work, told]
+				return [work, told, effects]
 			}
 			// pointer events carry no click count: a press near the last one, soon after, counts up
 			const near =
-				Math.hypot(event.at.x - work.clicks.x, event.at.y - work.clicks.y) < 6 &&
-				event.t - work.clicks.t < 450
+				Math.hypot(event.at.x - work.clicks.x, event.at.y - work.clicks.y) < DOUBLE_PX &&
+				event.t - work.clicks.t < DOUBLE_MS
 			const clicks = near ? work.clicks.n + 1 : 1
 			return [
 				Press.Canvas({
@@ -284,32 +318,32 @@ export const step = (
 						y: event.at.y,
 						button: event.button,
 						clicks,
-						...(event.kind === "touch" && { touch: true }),
-						...(event.kind === "pen" && { pen: true }),
+						by: event.kind,
 						...(event.kind === "pen" && event.pressure > 0 && { pressure: event.pressure }),
 						shift: event.shift,
 						alt: event.alt,
 						mod: event.meta || event.ctrl,
 					}),
 				],
+				[...effects, ...taken(event.id)],
 			]
 		}
 		case "Move": {
 			// two fingers on the glass: a move of either pinches and pans about the pair
 			if (press.fingers.size >= 2 && press.fingers.has(event.id)) {
-				const [a, b] = [...press.fingers.values()]
 				const fingers = new Map(press.fingers)
 				fingers.set(event.id, event.at)
 				const [c, d] = [...fingers.values()]
+				const [a, b] = [...press.fingers.values()]
 				const told =
 					a === undefined || b === undefined || c === undefined || d === undefined
 						? []
 						: [CanvasViewportMessage.PinchedViewport(pinchBetween([a, b], [c, d]))]
-				return [Press.Pinch({ ...press, fingers }), told]
+				return [Press.Pinch({ ...press, fingers }), told, []]
 			}
 			// a move of another pointer while one presses is not the press's move
 			if ((press._tag === "Canvas" || press._tag === "Minimap") && event.id !== press.id) {
-				return [press, []]
+				return [press, [], []]
 			}
 			const hold: Held = {
 				x: event.at.x,
@@ -331,15 +365,15 @@ export const step = (
 									y: event.minimap.y,
 								}),
 							]
-				return [keep(press, { last: hold }), told]
+				return [keep(press, {}), told, []]
 			}
 			// over the canvas's own controls, an unpressed pointer is no move of the board
 			if (press._tag === "Idle" && event.ui) {
-				return [keep(press, { last: hold }), []]
+				return [press, [], []]
 			}
 			// moves and their modifiers fold into one message per animation frame, so the Model
 			// changes at most once a frame however fast the input arrives
-			return [keep(press, { last: hold, pending: hold }), []]
+			return [keep(press, { pending: hold }), [], []]
 		}
 		case "Up": {
 			const fingers = new Map(press.fingers)
@@ -347,15 +381,15 @@ export const step = (
 			const work = keep(press, { fingers })
 			// the last finger off the glass ends the pinch
 			if (press._tag === "Pinch" && fingers.size === 0) {
-				return [released(work, fingers), []]
+				return [released(work, fingers), [], []]
 			}
 			if (press._tag === "Minimap" && press.id === event.id) {
 				// the minimap's release is its own: nothing is told of it
-				return [released(work, fingers), []]
+				return [released(work, fingers), [], []]
 			}
 			if (press._tag === "Canvas" && press.id === event.id) {
 				// the move in flight belongs to the press: it is told before the release is
-				const told = press.pending === null ? [] : [movedPointer(press.pending, true)]
+				const told = press.pending === null ? [] : [movedPointer(press.pending)]
 				return [
 					released(work, fingers),
 					[
@@ -368,61 +402,35 @@ export const step = (
 							mod: event.mod,
 						}),
 					],
+					[],
 				]
 			}
-			return [work, []]
+			return [work, [], []]
 		}
 		case "Cancel": {
 			const fingers = new Map(press.fingers)
 			fingers.delete(event.id)
 			const work = keep(press, { fingers })
 			if (press._tag === "Pinch" && fingers.size === 0) {
-				return [released(work, fingers), []]
+				return [released(work, fingers), [], []]
 			}
 			if ((press._tag === "Canvas" || press._tag === "Minimap") && press.id === event.id) {
-				return [released(work, fingers), [CanvasViewportMessage.CancelledPointer()]]
+				return [released(work, fingers), [CanvasViewportMessage.CancelledPointer()], []]
 			}
-			return [work, []]
+			return [work, [], []]
 		}
-		case "Leave": {
+		case "Leave":
 			// a pointer leaving while a press of another pointer holds is no leave of the board
 			if (press._tag === "Idle" || press._tag === "Pinch") {
-				return [press, [CanvasViewportMessage.LeftViewport()]]
+				return [press, [CanvasViewportMessage.LeftViewport()], []]
 			}
-			return [press, []]
-		}
+			return [press, [], []]
 		case "Frame": {
 			const wait = press.pending
 			if (wait === null) {
-				return [press, []]
+				return [press, [], []]
 			}
-			return [keep(press, { pending: null }), [movedPointer(wait, press._tag === "Canvas")]]
-		}
-		case "Modify": {
-			// Shift, Alt or Mod pressed or let go mid-drag changes the gesture now, not at the next move
-			if (
-				(event.key === "Shift" ||
-					event.key === "Alt" ||
-					event.key === "Meta" ||
-					event.key === "Control") &&
-				press._tag === "Canvas" &&
-				press.last !== null
-			) {
-				return [
-					press,
-					[
-						CanvasViewportMessage.MovedPointer({
-							x: press.last.x,
-							y: press.last.y,
-							pressed: true,
-							shift: event.shift,
-							alt: event.alt,
-							mod: event.mod,
-						}),
-					],
-				]
-			}
-			return [press, []]
+			return [keep(press, { pending: null }), [movedPointer(wait)], []]
 		}
 	}
 }

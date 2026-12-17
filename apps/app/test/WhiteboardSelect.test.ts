@@ -99,6 +99,7 @@ const board = (
 	const press = (x: number, y: number, clicks = 1, touch = false) =>
 		send({
 			_tag: "PressedPointer",
+			by: "mouse",
 			x,
 			y,
 			button: 0,
@@ -107,7 +108,7 @@ const board = (
 			...keys,
 		})
 	const move = (x: number, y: number, pressed = true) =>
-		send({ _tag: "MovedPointer", x, y, pressed, ...keys })
+		send({ _tag: "MovedPointer", by: "mouse", x, y, pressed, ...keys })
 	const release = (x: number, y: number) => send({ _tag: "ReleasedPointer", x, y, ...keys })
 	return {
 		send,
