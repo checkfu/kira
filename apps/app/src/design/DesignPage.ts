@@ -531,6 +531,12 @@ const DesignPageMade = DesignPageSpec.make({
 			count: 1 + also.size,
 			look: model.copiedStyles !== null,
 			drawn: model.box !== null,
+			// two plain frames picked or more can be combined as variants
+			combine:
+				also.size >= 1 &&
+				[selected, ...[...also].map((id) => layers.find((each) => each.id === id))].every(
+					(one) => one !== undefined && one.kind === "frame" && one.master === null,
+				),
 		}
 		// the others who have this design open, by name; this person's own tabs are not others
 		const mine = meOf(h.queries.me)?.email

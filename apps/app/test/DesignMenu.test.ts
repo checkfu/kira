@@ -124,3 +124,35 @@ describe("the design's right-click menu", () => {
 		assert.strictEqual(pastedHtml({ plain: " ", rich: "" }), "")
 	})
 })
+
+describe("combining picked frames as variants", () => {
+	const other: Layer = { ...card, id: "ghost", name: "Ghost", place: "u" }
+
+	it("offers Combine as variants only for two plain frames picked or more", () => {
+		const both = items(on(card, { count: 2, combine: true })).map((entry) => entry.label)
+		assert.include(both, "Combine as variants")
+		// one frame alone is not a combining
+		assert.notInclude(
+			items(on(card, { count: 1, combine: true })).map((entry) => entry.label),
+			"Combine as variants",
+		)
+		// an instance is not a variant to combine
+		assert.notInclude(
+			items(on({ ...card, master: "card" }, { count: 2, combine: true })).map(
+				(entry) => entry.label,
+			),
+			"Combine as variants",
+		)
+		// without the flag the item is not there at all
+		assert.notInclude(
+			items(on(card, { count: 2 })).map((entry) => entry.label),
+			"Combine as variants",
+		)
+	})
+
+	it("sends CombinedVariants, which combines the picked frames under one component", () => {
+		assert.deepStrictEqual(picked("Combine as variants", on(card, { count: 2, combine: true })), {
+			_tag: "CombinedVariants",
+		})
+	})
+})

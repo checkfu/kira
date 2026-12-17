@@ -21,6 +21,8 @@ export interface OnLayers {
 	readonly look: boolean
 	/** the picked layer is drawn, so a picture can be made of it */
 	readonly drawn: boolean
+	/** every layer picked is a plain frame, so they can be combined as variants */
+	readonly combine?: boolean | undefined
 }
 
 type Message = typeof DesignPageMessage.Type
@@ -123,7 +125,10 @@ const componentItems = (layer: Layer): ReadonlyArray<Item> => [
 			]),
 ]
 
-const onLayer = (layer: Layer, { count, look, drawn, layers }: OnLayers): ReadonlyArray<Part> => [
+const onLayer = (
+	layer: Layer,
+	{ count, look, drawn, layers, combine }: OnLayers,
+): ReadonlyArray<Part> => [
 	{ label: "Copy", shortcut: "mod+c", sends: DesignPageMessage.ClickedCopy() },
 	PASTE,
 	keyed("Paste on top", "pasteOnTop"),
@@ -157,6 +162,13 @@ const onLayer = (layer: Layer, { count, look, drawn, layers }: OnLayers): Readon
 	"line",
 	...slotItems(layer, layers),
 	...componentItems(layer),
+	...(combine === true &&
+	count >= 2 &&
+	layer.kind === "frame" &&
+	layer.master === null &&
+	layer.component === false
+		? [{ label: "Combine as variants", sends: DesignPageMessage.CombinedVariants() }]
+		: []),
 	"line",
 	keyed("Bring to front", "toFront"),
 	keyed("Send to back", "toBack"),

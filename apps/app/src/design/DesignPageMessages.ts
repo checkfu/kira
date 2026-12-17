@@ -316,6 +316,7 @@ export const pageMessages = {
 	ResetPart: { path: Schema.String },
 	ResetSlots: { path: Schema.NullOr(Schema.String) },
 	ResetInstance: {},
+	CombinedVariants: {},
 	PushedToComponent: {},
 	ConfirmedStopComponent: {},
 	CanceledStopComponent: {},

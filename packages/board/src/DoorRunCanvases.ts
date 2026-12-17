@@ -3,7 +3,7 @@ import { TEXT_STYLE_PARTS, TOKEN_NAME, checkFamily, checkTokenValue, pagesOf } f
 import { DEPTH_LIMIT } from "./CanvasHtml.ts"
 import { layerOutline } from "./CanvasOutline.ts"
 import { changeOps } from "./DesignWrites.ts"
-import { detached, pushed, resetInstance, resetSlots } from "./InstanceEdits.ts"
+import { combined, detached, pushed, resetInstance, resetSlots } from "./InstanceEdits.ts"
 import { CANVAS_OPS, TextStyleValue, stemOf } from "./Designs.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
@@ -709,6 +709,28 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				board.designs.change(design.id, ops, call.actor, key)
 				return {
 					done: `Reset the instance ${given.layer} of ${design.title}`,
+					doc: design.id,
+				}
+			}
+			case "DesignCombineVariants": {
+				const given = decode(Acts.DesignCombineVariants.input, input)
+				const design = findDesign(given.design)
+				const name = given.prop ?? "Variant"
+				const ops = combined(
+					board.designs.canvas(design.id),
+					given.frames,
+					name,
+					`cv${given.frames.length}`,
+				)
+				if (ops.length === 0) {
+					throw refusal(
+						"BadInput",
+						`The frames of ${design.title} cannot be combined: they must be plain frames that draw the same layers in the same order.`,
+					)
+				}
+				board.designs.change(design.id, ops, call.actor, key)
+				return {
+					done: `Combined ${given.frames.length} frames of ${design.title} under one component, with the choice ${name}`,
 					doc: design.id,
 				}
 			}

@@ -1538,11 +1538,10 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			if (instance === undefined || instance.deleted || instance.master === null) {
 				return refuse("NotAnInstance")
 			}
-			// the component whose props the value is set against: the layer's own for "", else
-			// the component drawn at that path
-			const at =
-				op.part === "" ? liveMaster(canvas, instance) : partAt(canvas, instance, op.part)?.layer
-			const component = at === undefined ? undefined : canvas.layers.get(at.master ?? "")
+			// the component whose props the value is set against: the instance's own for "", else
+			// the component the nested instance at that path draws
+			const drawn = op.part === "" ? instance : partAt(canvas, instance, op.part)?.layer
+			const component = drawn === undefined ? undefined : liveMaster(canvas, drawn)
 			if (component === undefined || component.deleted || !component.component) {
 				return refuse("NotAProp")
 			}

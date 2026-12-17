@@ -607,6 +607,18 @@ export const Acts = {
 		does: "Reset an instance of a component: every change it made to what its component draws is taken back, so it looks as its component does, where it stands. Its prop values and where it stands stay. Name it by its data-layer id. Undone by Undo.",
 		input: Schema.Struct({ design: DocId, layer: Schema.String }),
 	},
+	DesignCombineVariants: {
+		does: "Make the first of two or more frames the component, and each of the others an instance of it set to its own look, where it stands: one choice prop holds, per frame, what differs from the first, so choosing it on any instance shows that look. The frames must be plain frames that draw the same layers in the same order; their names become the choices. The others' own layers are taken away in the same step. Undone by Undo.",
+		input: Schema.Struct({
+			design: DocId,
+			frames: Schema.Array(Schema.String).check(Schema.isMinLength(2)).annotate({
+				description: "The frames' data-layer ids, the first one becomes the component",
+			}),
+			prop: Schema.optional(
+				Schema.String.annotate({ description: "The choice's name. Left out, Variant" }),
+			),
+		}),
+	},
 	DesignMove: {
 		does: "Move a layer of a design, with the layers in it: before another layer (`before`, its data-layer id: beside it, in what holds it), or at the end of a frame (`into`), or at the end of a page (`page`, by name: only a frame sits straight on a page). Name one. Undone by Undo.",
 		input: Schema.Struct({

@@ -2,7 +2,14 @@ import { assert, describe, it } from "vitest"
 import { applyAll, empty } from "../src/Canvas.ts"
 import type { Canvas, Layer, Op } from "../src/Canvas.ts"
 import { drawnCanvas } from "../src/Instances.ts"
-import { detached, PLACEMENT, pushed, resetInstance, resetPart } from "../src/InstanceEdits.ts"
+import {
+	combined,
+	detached,
+	PLACEMENT,
+	pushed,
+	resetInstance,
+	resetPart,
+} from "../src/InstanceEdits.ts"
 import { layerHtml } from "../src/CanvasHtml.ts"
 
 // The edits shared by the page and the door: a detach that keeps the look, and a reset that
@@ -221,5 +228,84 @@ describe("resetting one part", () => {
 	it("is nothing for a part that is not changed, or a layer that is not an instance", () => {
 		assert.deepStrictEqual(resetPart(made, "use", "nothere"), [])
 		assert.deepStrictEqual(resetPart(made, "button", "label"), [])
+	})
+})
+
+describe("combining frames as variants", () => {
+	// two buttons differing in colour and words
+	const two = applyAll(empty, [
+		{ id: "1", _tag: "AddPage", page: "p", name: "Page 1", place: "5" },
+		{
+			id: "2",
+			_tag: "AddLayer",
+			layer: "one",
+			kind: "frame",
+			home: { page: "p" },
+			place: "1",
+			styles: { "background-color": "black" },
+		},
+		{
+			id: "3",
+			_tag: "AddLayer",
+			layer: "one-text",
+			kind: "text",
+			home: { parent: "one" },
+			place: "5",
+			content: "Buy",
+		},
+		{
+			id: "4",
+			_tag: "AddLayer",
+			layer: "two",
+			kind: "frame",
+			home: { page: "p" },
+			place: "7",
+			styles: { "background-color": "white" },
+		},
+		{
+			id: "5",
+			_tag: "AddLayer",
+			layer: "two-text",
+			kind: "text",
+			home: { parent: "two" },
+			place: "5",
+			content: "Try",
+		},
+	]).canvas
+
+	it("makes the first the component, the others instances set to their looks", () => {
+		const after = edit(two, combined(two, ["one", "two"], "Variant", "v"))
+		const one = after.layers.get("one")
+		assert.strictEqual(one?.component, true)
+		const choice = one?.props.find((prop) => prop._tag === "Choice")
+		assert.isDefined(choice)
+		assert.strictEqual(choice?.options.length, 2)
+		// the second frame is now an instance set to the white option
+		const second = after.layers.get("two")
+		assert.strictEqual(second?.master, "one")
+		const said = second?.given.get(`choice-v`)
+		assert.isDefined(said)
+		// its own look is held as the option's change: black stays the default
+		const drawn = after.layers.get("two")
+		assert.strictEqual(drawn?.styles.get("background-color"), undefined)
+	})
+
+	it("refuses frames whose structures differ, and frames that are instances", () => {
+		const odd = applyAll(two, [
+			{
+				id: "a",
+				_tag: "AddLayer",
+				layer: "extra",
+				kind: "text",
+				home: { parent: "two" },
+				place: "7",
+				content: "Extra",
+			},
+		]).canvas
+		assert.deepStrictEqual(combined(odd, ["one", "two"], "Variant", "v"), [])
+		// one is a component after the earlier combine, so it is refused as a base that is an instance...
+		const after = edit(two, combined(two, ["one", "two"], "Variant", "v"))
+		assert.strictEqual(after.layers.get("two")?.master, "one")
+		assert.deepStrictEqual(combined(after, ["two", "one"], "Variant", "w"), [])
 	})
 })

@@ -154,6 +154,7 @@ export const REACH = {
 			"DesignDetach",
 			"DesignResetSlots",
 			"DesignResetInstance",
+			"DesignCombineVariants",
 			"DesignMove",
 			"DesignAddPage",
 			"DesignRenamePage",

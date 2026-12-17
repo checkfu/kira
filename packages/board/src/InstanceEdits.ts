@@ -647,3 +647,144 @@ export const givenSet = (
 		value,
 	},
 ]
+
+/** The styles, words and hiding of a frame's whole drawing, by the paths its component names. */
+const drawingOf = (canvas: Canvas, frame: string): Record<string, PartOverride> => {
+	const changes: Record<string, PartOverride> = {}
+	const layer = canvas.layers.get(frame)
+	if (layer === undefined) {
+		return changes
+	}
+	if (Object.keys(layer.styles).length > 0 || layer.content !== "" || layer.hidden) {
+		changes[""] = {
+			...(Object.keys(layer.styles).length > 0 ? { styles: { ...layer.styles } } : {}),
+			...(layer.content !== "" ? { content: layer.content } : {}),
+			...(layer.hidden ? { hidden: true } : {}),
+		} as PartOverride
+	}
+	for (const child of canvas.layers.values()) {
+		if (child.deleted || child.parent !== frame) {
+			continue
+		}
+		changes[child.id] = {
+			...(Object.keys(child.styles).length > 0 ? { styles: { ...child.styles } } : {}),
+			...(child.content !== "" ? { content: child.content } : {}),
+			...(child.hidden ? { hidden: true } : {}),
+		} as PartOverride
+	}
+	return changes
+}
+
+/**
+ * The ops that make the first of the frames the component, and each of the others an instance
+ * of it set to its own look: one choice prop holds, per frame, what differs from the first.
+ * The structures must match at every position; the first mismatch refuses whole. `propName`
+ * is the choice's name; `stem` names what is made.
+ */
+export const combined = (
+	canvas: Canvas,
+	frames: ReadonlyArray<string>,
+	propName: string,
+	stem: string,
+): ReadonlyArray<Change> => {
+	if (frames.length < 2) {
+		return []
+	}
+	const held = frames.map((id) => canvas.layers.get(id))
+	if (held.some((one) => one === undefined || one.deleted || one.master !== null)) {
+		return []
+	}
+	const childrenOf = (frame: string): ReadonlyArray<Layer> =>
+		[...canvas.layers.values()]
+			.filter((each) => !each.deleted && each.parent === frame)
+			.sort((one, other) => (one.place < other.place ? -1 : 1))
+	const first = childrenOf(frames[0] ?? "")
+	for (const id of frames.slice(1)) {
+		const others = childrenOf(id)
+		if (others.length !== first.length) {
+			return []
+		}
+		for (let index = 0; index < first.length; index += 1) {
+			if (
+				first[index]?.kind !== others[index]?.kind ||
+				(first[index]?.master ?? null) !== (others[index]?.master ?? null)
+			) {
+				return []
+			}
+		}
+	}
+	const choiceId = `choice-${stem}`
+	const options = frames.map((id, at) => {
+		const name = canvas.layers.get(id)?.name || `Variant ${at + 1}`
+		return {
+			id: `${stem}opt${at}`,
+			name,
+			parts:
+				at === 0
+					? {}
+					: Object.fromEntries(
+							Object.entries(drawingOf(canvas, id)).map(
+								([path, change]: readonly [string, PartOverride]) => [path, change],
+							) as ReadonlyArray<readonly [string, PartOverride]>,
+						),
+		}
+	})
+	const ops: Array<Change> = [
+		{
+			_tag: "SetLayer",
+			id: `${stem}comp`,
+			layer: frames[0] ?? "",
+			slot: "component",
+			value: "1",
+		},
+		{
+			_tag: "SetLayer",
+			id: `${stem}props`,
+			layer: frames[0] ?? "",
+			slot: "props",
+			value: JSON.stringify([
+				{ _tag: "Choice", id: choiceId, name: propName, options, default: options[0]?.id ?? "" },
+			]),
+		},
+	]
+	frames.slice(1).forEach((id, at) => {
+		// the frame's own children go: the instance holds the component's drawing instead
+		for (const child of childrenOf(id)) {
+			ops.push({
+				_tag: "SetLayer",
+				id: `${stem}gone:${child.id}`,
+				layer: child.id,
+				slot: "deleted",
+				value: "1",
+			})
+		}
+		// its own look is now the option's change, so the instance holds none of it
+		for (const [prop, value] of canvas.layers.get(id)?.styles ?? []) {
+			ops.push({
+				_tag: "SetStyle",
+				id: `${stem}off:${id}:${prop}`,
+				layer: id,
+				prop,
+				value: null,
+			})
+		}
+		ops.push(
+			{
+				_tag: "SetLayer",
+				id: `${stem}master:${id}`,
+				layer: id,
+				slot: "master",
+				value: frames[0] ?? "",
+			},
+			{
+				_tag: "SetGiven",
+				id: `${stem}given:${id}`,
+				layer: id,
+				part: "",
+				prop: choiceId,
+				value: options[at + 1]?.id ?? "",
+			},
+		)
+	})
+	return ops
+}
