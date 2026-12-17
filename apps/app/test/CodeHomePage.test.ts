@@ -418,10 +418,10 @@ describe("Code's home", () => {
 			yield* page
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(/Nothing here can run a session yet.*turn on the agent service/u)
-			yield* page.expect(steps("Add a workspace for your repository (optional): to do")).toExist()
+			yield* page.expect(steps("Add a workspace for your repository: to do")).toExist()
 			yield* page
 				.expect(steps("Let GitHub tell kira about pull requests (optional): to do"))
-				.toHaveText(/says "Fixes KIR-12"/u)
+				.toHaveText(/shows its pull request and how its checks stand/u)
 			yield* page.expect(steps("Start your first session: to do")).toExist()
 		}).pipe(Effect.scoped, Effect.provide([world(undefined).layer, door]), Effect.runPromise)
 		// no host, and a machine of the person's own: somewhere to run one, so that step is done

@@ -21,7 +21,6 @@ import {
 	liveProjectsOf,
 	Machines,
 } from "./Kira.ts"
-import { prefixShown } from "./kira/Selectors.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { AppRoute, codeSessionHref } from "./routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
@@ -195,7 +194,6 @@ export const CodeHome = Html.component({
 										each.owner === Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email,
 								),
 								repoProject,
-								prefix: prefixShown(h.queries.me),
 								github: Option.exists(
 									AsyncResult.value(h.queries.pulls),
 									(answer) => answer.seen > 0,
