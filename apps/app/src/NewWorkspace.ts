@@ -84,6 +84,10 @@ export const NewWorkspace = Html.component({
 							: Option.getOrUndefined(AsyncResult.value($.queries.projects))?.find(
 									(each) => each.repo !== null && each.repo.toLowerCase() === repo.toLowerCase(),
 								)
+					if (repo === undefined && $.model.typed.trim() === "") {
+						// Enter on an empty field: said, not ignored
+						return $.evolve({ reason: "Paste the repository's address first." })
+					}
 					if (repo === undefined || taken !== undefined) {
 						return $.model
 					}
