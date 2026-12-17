@@ -299,6 +299,9 @@ const run = async (kits: {
 	// what a draw made, by the name the scenario gives it; the pointer's place, kept for moveBy
 	const named: Record<string, string> = {}
 	const drawnBox: Record<string, Box | undefined> = {}
+	// the plane each drawn box was read on: the view may move between the start and a draw (a picture
+	// laid out again brings it into view), so what a box is in the world is its own plane's to say
+	const drawnPlane: Record<string, Snapshot["plane"] | undefined> = {}
 	let pointer = { x: 0, y: 0 }
 	let mark = false
 	let gestured = false
@@ -525,7 +528,9 @@ const run = async (kits: {
 					named[act.name] = last
 					// where what the draw made stands, for a move said of it: it had no box before
 					// the scenario began, so its own first place is the one the drag is measured from
-					drawnBox[act.name] = (await readSnapshot(page, attribute)).boxes[last]
+					const read = await readSnapshot(page, attribute)
+					drawnBox[act.name] = read.boxes[last]
+					drawnPlane[act.name] = read.plane
 					break
 				}
 				case "menu": {
@@ -579,7 +584,9 @@ const run = async (kits: {
 						throw new Error(`The picture let go at ${at.x},${at.y} made nothing`)
 					}
 					named[act.name] = made
-					drawnBox[act.name] = (await readSnapshot(page, attribute)).boxes[made]
+					const read = await readSnapshot(page, attribute)
+					drawnBox[act.name] = read.boxes[made]
+					drawnPlane[act.name] = read.plane
 					break
 				}
 			}
@@ -641,9 +648,13 @@ const run = async (kits: {
 			}
 		}
 		for (const move of scenario.expect.moved ?? []) {
-			const b = snapshot.boxes[byId(move.shape)] ?? drawn[move.shape]
+			const seen = snapshot.boxes[byId(move.shape)]
+			const b = seen ?? drawn[move.shape]
 			if (b !== undefined) {
-				out[move.shape] = worldOf(b, snapshot.plane)
+				out[move.shape] = worldOf(
+					b,
+					seen === undefined ? (drawnPlane[move.shape] ?? snapshot.plane) : snapshot.plane,
+				)
 			}
 		}
 		return out
