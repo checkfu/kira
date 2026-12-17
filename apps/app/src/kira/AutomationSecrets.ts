@@ -5,7 +5,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { AutomationOf, AutomationsOf } from "./Automations.ts"
-import { held, KiraClient, problemOf, refreshed, Settled, together } from "./Client.ts"
+import { Failure, held, KiraClient, problemOf, refreshed, Settled, together } from "./Client.ts"
 
 // The secrets a person's automations sign in with, as the screens read and change them. A value
 // goes one way: to the server, which hands it on to the agent service — but for a webhook's
