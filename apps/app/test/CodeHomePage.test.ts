@@ -229,6 +229,21 @@ describe("Code's home", () => {
 		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
 	})
 
+	it("says in view, not only on hover, why Cloud is off when there is no agent service", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.expect(Locator.text("Cloud isn't set up")).toExist()
+		}).pipe(Effect.scoped, Effect.provide([world(undefined).layer, door]), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.expect(Locator.text("Cloud isn't set up")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([world(undefined, ["sonnet"]).layer, door]),
+			Effect.runPromise,
+		)
+	})
+
 	it("offers files with a session's first words on the agent service: they go ahead of its start", async () => {
 		const { layer } = world(undefined, ["sonnet"])
 		await Effect.gen(function* () {
