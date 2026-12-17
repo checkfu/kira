@@ -15,7 +15,7 @@ export const Import = <M>(h: Html.H<M>) =>
 	h.div
 		.attrs(sx(part.section))
 		.children(
-			...header(h, "Import", "Bring in your work from another tracker, or another Kira's export."),
+			...header(h, "Import", "Bring in your work from another tracker, or another kira's export."),
 			h.div
 				.attrs(sx(part.sections))
 				.children(

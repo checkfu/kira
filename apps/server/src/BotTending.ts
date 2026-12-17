@@ -360,7 +360,7 @@ const tending = (
 			}
 			const agent = work.agent
 			const door = work.door
-			const all = board.connections.list(id)
+			const all = board.connections.listForBot(id)
 			const working = all.filter((each) => each.state === "working")
 			// being checked with nothing found yet: a server that needs no key can list its tools itself
 			const checking = all.filter((each) => each.state === "checking" && each.foundDigest === null)

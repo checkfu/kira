@@ -136,6 +136,14 @@ describe("an automation's act step, called by the agent service", () => {
 		}),
 	)
 
+	it.effect("with no bot named, runs the command as the run's person", () =>
+		Effect.gen(function* () {
+			const { board, asked } = yield* setUp({ ...filing, bot: "" })
+			assert.strictEqual((yield* asked(["Card declined"])).status, 200)
+			assert.strictEqual(board.issues.byNumber(1)?.title, "Card declined")
+		}),
+	)
+
 	it.effect("says which run made the change, and undoes all the run did", () =>
 		Effect.gen(function* () {
 			const { board, run, asked } = yield* setUp()

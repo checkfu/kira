@@ -158,7 +158,7 @@ export const linkWords = (
 	// a project's session is a run on the agent service: it costs money, and the workspace pays for it
 	const costs =
 		kind === "project"
-			? " Each message there can start a coding session, and a session costs money: this workspace pays for it, as for any session started in Kira."
+			? " Each message there can start a coding session, and a session costs money: this workspace pays for it, as for any session started in kira."
 			: ""
 	if (state.link === null) {
 		return `Link your own private conversation in your team's chat app: ${reaches}, never a teammate's.${costs} The app itself is made once by someone on your team, which is their own step. A group conversation in it can't be linked: the agent service doesn't say who wrote in one.`

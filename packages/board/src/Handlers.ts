@@ -38,6 +38,8 @@ import type { Message } from "./Messages.ts"
 import type { Actor } from "./Values.ts"
 import { NO_HOST } from "./CodeSessions.ts"
 import { personFor } from "./Values.ts"
+import { ANYONE, vouches } from "./Vouching.ts"
+import type { Vouching } from "./Vouching.ts"
 
 /**
  * The headers that say who is calling. Only the server may set them, and a
@@ -157,10 +159,17 @@ export interface HandlerOptions {
 	 */
 	readonly checkTool?: (connection: Connection, tool: string) => Effect.Effect<string | null>
 	/**
+	/**
 	 * An API app's operations, from the document its host keeps for its catalogue entry. Whoever
 	 * holds the board reads the agents' host; unsaid, there is none to ask.
 	 */
 	readonly catalogActions?: (entry: string) => Effect.Effect<ReadonlyArray<ApiOperation>, Refused>
+	/**
+	 * Whom the deployment vouches for: an address nobody here has seen is let in, to start the
+	 * workspace or to join it without an invitation, only when it says so. A deployment always says;
+	 * left out, here, it is anyone (a test, a tool, a local run).
+	 */
+	readonly vouching?: Vouching
 }
 
 /**
@@ -178,8 +187,17 @@ export const handlers = (
 		testStep,
 		catalogActions,
 		checkTool = () => Effect.succeed("Tools can't be checked here: there is no agent service."),
+		vouching = ANYONE,
 	}: HandlerOptions = {},
 ) => {
+	/** Whether the deployment vouches for this address. */
+	const vouched = (email: string) => vouches(vouching, email)
+	/**
+	 * Whether this address may come in as a new face: the board already knows it (invited, or a
+	 * person before), or the deployment vouches for it. The board's own rules go on from there:
+	 * a removed person stays out, an invited one joins by accepting.
+	 */
+	const mayCome = (email: string) => board.people.get(email) !== undefined || vouched(email)
 	/** A refusal in words where there is no host: the caller is a member already, the gate saw to it. */
 	const hosting = hosted ? Effect.void : Effect.fail(refusal("Unavailable", NO_HOST))
 	// a person's yes runs the held command through the door it came in by
@@ -323,7 +341,7 @@ export const handlers = (
 							board.people.get(email),
 						),
 						prefix: board.settings.prefix(),
-						mayJoin: board.people.mayJoin(email, at),
+						mayJoin: mayCome(email) && board.people.mayJoin(email, at, vouched(email)),
 						claiming: board.people.claiming(),
 					})),
 				)
@@ -334,11 +352,14 @@ export const handlers = (
 				const bot = Option.getOrNull(Headers.get(headers, names.bot))
 				const at = yield* Clock.currentTimeMillis
 				const actor = actorOf(email, bot, bot === null ? "screen" : "mcp", at)
-				yield* asking(() =>
-					prefix === undefined
-						? board.people.join(email, name, actor)
-						: board.claim(prefix, email, name, actor),
-				)
+				yield* asking(() => {
+					if (!mayCome(email)) {
+						throw refusal("NotInvited")
+					}
+					return prefix === undefined
+						? board.people.join(email, name, actor, vouched(email))
+						: board.claim(prefix, email, name, actor)
+				})
 			}),
 		// everyone the workspace knows, each with their state: the invited and the removed too,
 		// since history still names them
@@ -437,6 +458,7 @@ export const handlers = (
 		BotChatStart: ({ chat }) =>
 			acting((actor) => {
 				personOnly("ChatWithBot", actor)
+				board.opened.mark(personFor(actor), chat.id, actor.at)
 				if (!hosted) {
 					throw refusal("Unavailable", NO_HOST)
 				}
@@ -528,6 +550,7 @@ export const handlers = (
 		BotChatEdit: ({ id, field, was, to, key }) =>
 			acting((actor) => board.editChat(id, field, was, to, actor, key)),
 		BotChatSeen: ({ id, at }) => acting((actor) => board.hosted.seen(id, at, actor)),
+		ConversationsOpened: (_) => acting((actor) => board.opened.list(personFor(actor))),
 		BotsMuted: (_) => acting((actor) => board.hosted.muted(personFor(actor))),
 		BotMute: ({ id, on }) => acting((actor) => board.hosted.mute(id, on, actor)),
 		BotChatRetry: ({ id }) => acting((actor) => board.hosted.retryChat(id, actor)),
@@ -686,9 +709,14 @@ export const handlers = (
 			}),
 		// Whoever the gate lets in may fill an empty workspace: there is no member yet to ask.
 		BackupRestore: ({ backup }, { headers }) =>
-			Effect.andThen(
-				signedIn(headers),
-				asking(() => board.restore(backup)),
+			Effect.flatMap(signedIn(headers), (email) =>
+				asking(() => {
+					// a backup fills an empty workspace, so only someone who may start one may restore it
+					if (!mayCome(email)) {
+						throw refusal("NotInvited")
+					}
+					return board.restore(backup)
+				}),
 			),
 		CodeList: ({ filter, after, take }) =>
 			acting((actor) => {
@@ -819,6 +847,8 @@ export const handlers = (
 			}),
 		ConnectionStart: ({ connection, key }) =>
 			acting((actor) => board.connections.start(connection, actor, key)),
+		ConnectionAttach: ({ id, bot, on, key }) =>
+			acting((actor) => board.connections.attach(id, bot, on, actor, key)),
 		ConnectionConfirm: ({ id, was, tools, key }) =>
 			acting((actor) => board.connections.confirm(id, was, tools, actor, key)),
 		ConnectionToolName: ({ id, tool, key }) =>

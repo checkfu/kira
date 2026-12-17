@@ -97,7 +97,7 @@ export const Profile = Html.component({
 				: (peopleOf(h.queries.directory).find((p) => p.email === me.email)?.name ?? me.name)
 		const naming = model.naming
 		return h.div.attrs(sx(part.section)).children(
-			...header(h, "Profile", "You sign in to Kira with Cloudflare Access."),
+			...header(h, "Profile", "You sign in to kira with Cloudflare Access."),
 			h.div.attrs(sx(part.card)).children(
 				row(
 					h,

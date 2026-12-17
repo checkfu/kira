@@ -13,11 +13,13 @@ import { AnswerBotAsk, BrowserLink } from "./BrowserPane.ts"
 import { SaveCloud } from "./ProjectCloud.ts"
 import { CatalogEntryOf, CatalogOf } from "./bots/ConnectApp.ts"
 import {
+	AddGroupMember,
 	AnswerPass,
 	GroupOf,
 	GroupsOf,
 	MakeGroup,
 	PutAwayGroup,
+	RemoveGroupMember,
 	TakeBackFromGroup,
 	SayToGroup,
 } from "./bots/GroupCalls.ts"
@@ -127,9 +129,11 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		GroupOf.layer.pipe(Layer.provide(GroupClient.layer)),
 		MakeGroup.layer,
 		SayToGroup.layer,
+		AddGroupMember.layer,
+		RemoveGroupMember.layer,
+		TakeBackFromGroup.layer,
 		AnswerPass.layer,
 		PutAwayGroup.layer,
-		TakeBackFromGroup.layer,
 		// the apps a bot can be connected to: the agent service's own list, read through the server
 		CatalogOf.layer.pipe(Layer.provide(CatalogClient.layer)),
 		CatalogEntryOf.layer,

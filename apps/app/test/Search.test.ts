@@ -641,12 +641,16 @@ describe("search", () => {
 		assert.match(seen.empty[0] ?? "", /^New issue\s*C/u)
 		assert.deepStrictEqual(seen.empty.slice(1), [
 			"New doc",
+			"New design",
+			"New whiteboard",
 			"New channel",
 			"New coding session",
 			"Go to Issues",
 			"Go to All issues",
 			"Go to Inbox",
 			"Go to Docs",
+			"Go to Designs",
+			"Go to Whiteboards",
 			"Go to Chat",
 			"Go to Code",
 			"Go to Automations",
@@ -694,6 +698,29 @@ describe("search", () => {
 		assert.match(seen.channel, new RegExp(`/chat/${made?.id}$`, "u"))
 		const docId = /\/doc\/([^/?#]+)$/u.exec(seen.doc)?.[1]
 		assert.strictEqual(board.docs.get(docId ?? "")?.title, "Untitled")
+	})
+
+	it("starts a new design and a new whiteboard, each opened as it is made", async () => {
+		const { layer, board } = world()
+		const box = HtmlLocator.role("combobox", { name: "Search" })
+		const seen = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			const router = yield* Effect.service(Router.Router)
+			yield* page.press("k", { meta: true })
+			yield* page.type(box, "new design")
+			yield* page.submit(box)
+			yield* TestHost.settle
+			const design = router.location().url
+			yield* page.press("k", { meta: true })
+			yield* page.type(box, "new whiteboard")
+			yield* page.submit(box)
+			yield* TestHost.settle
+			return { design, whiteboard: router.location().url }
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+		const designId = /\/design\/([^/?#]+)$/u.exec(seen.design)?.[1]
+		const whiteboardId = /\/whiteboard\/([^/?#]+)$/u.exec(seen.whiteboard)?.[1]
+		assert.strictEqual(board.docs.get(designId ?? "")?.kind, "design")
+		assert.strictEqual(board.docs.get(whiteboardId ?? "")?.kind, "whiteboard")
 	})
 
 	// SEEN by a tester against the reference: New issue was not in ⌘K. It opens the very New issue

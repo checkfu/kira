@@ -84,6 +84,10 @@ export const Connection = Schema.Struct({
 	foundDigest: Schema.NullOr(Schema.String),
 	/** The tools a person confirmed. */
 	tools: Schema.Array(Tool),
+	/** The bots of this workspace that take its tools; empty unless it is the workspace's. */
+	attached: Schema.Array(Schema.String).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed([] as ReadonlyArray<string>)),
+	),
 	createdBy: Schema.String,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -119,12 +123,13 @@ const Row = Schema.Struct({
 	attempt: Schema.Int,
 	checked: Schema.NullOr(Schema.fromJsonString(Schema.Array(FoundTool))),
 	checkingSince: Schema.NullOr(Schema.Int),
+	attached: Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))),
 	createdBy: Schema.String,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
 })
 const COLUMNS =
-	"id, owner, server, kind, catalog_id AS catalogId, credential_id AS credentialId, signed_in_by AS signedInBy, brings_outside AS bringsOutside, own_account AS ownAccount, state, why, attempt, checked, checking_since AS checkingSince, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, server, kind, catalog_id AS catalogId, credential_id AS credentialId, signed_in_by AS signedInBy, brings_outside AS bringsOutside, own_account AS ownAccount, state, why, attempt, checked, checking_since AS checkingSince, attached, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt"
 
 const ToolRow = Schema.Struct({
 	id: Schema.String,
@@ -165,7 +170,16 @@ export const connectionType = (sql: Sql): RecordType => ({
 	name: "connection",
 	table: "connections",
 	fields: { brings_outside: Schema.Boolean },
-	facts: ["state", "why", "attempt", "checked", "checking_since", "signed_in_by", "tools_digest"],
+	facts: [
+		"state",
+		"why",
+		"attempt",
+		"checked",
+		"checking_since",
+		"signed_in_by",
+		"tools_digest",
+		"attached",
+	],
 	checkChange: (record) => {
 		if (record["state"] === "disconnected") {
 			throw refusal(
@@ -256,6 +270,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 					readOnly: readOnly === 1,
 					policy,
 				})),
+			attached: stored.attached ?? [],
 			createdBy: stored.createdBy,
 			createdAt: stored.createdAt,
 			updatedAt: stored.updatedAt,
@@ -300,6 +315,23 @@ export const makeConnections = (sql: Sql, records: Records) => {
 		}
 	}
 
+	/**
+	 * What one agent holds: the connections given to it, and the workspace's ones its person has
+	 * it take. Disconnected ones last, as list has them.
+	 */
+	const listForBot = (owner: string): ReadonlyArray<Connection> =>
+		rows(
+			sql,
+			Row,
+			`SELECT ${COLUMNS} FROM connections
+			WHERE owner = ? OR (owner = ? AND attached IS NOT NULL)
+			ORDER BY state = 'disconnected', created_at DESC LIMIT 200`,
+			owner,
+			WORKSPACE,
+		)
+			.map(shaped)
+			.filter((each) => each.owner === owner || each.attached.includes(owner))
+
 	return {
 		get: (id: string): Connection | undefined => {
 			const stored = row(id)
@@ -315,6 +347,8 @@ export const makeConnections = (sql: Sql, records: Records) => {
 				ORDER BY state = 'disconnected', created_at DESC LIMIT 200`,
 				...(owner === undefined ? [] : [owner]),
 			).map(shaped),
+
+		listForBot,
 
 		/** A person gives an agent a server: it is checked before anything is listed. */
 		start: (connection: NewConnection, actor: Actor, key: string): Connection =>
@@ -337,12 +371,18 @@ export const makeConnections = (sql: Sql, records: Records) => {
 						) {
 							throw refusal("NotYourAccount", "Only you can say an account is your own.")
 						}
-						const held = rows(
-							sql,
-							Schema.Struct({ count: Schema.Int }),
-							"SELECT COUNT(*) AS count FROM connections WHERE owner = ? AND state != 'disconnected'",
-							connection.owner,
-						)[0]?.count
+						// what the bot would hold: its own live ones, and the live workspace ones it
+						// takes — the same ceiling attach holds a bot to, so starts and takes agree
+						const held =
+							connection.owner === WORKSPACE
+								? rows(
+										sql,
+										Schema.Struct({ count: Schema.Int }),
+										"SELECT COUNT(*) AS count FROM connections WHERE owner = ? AND state != 'disconnected'",
+										connection.owner,
+									)[0]?.count
+								: listForBot(connection.owner).filter((each) => each.state !== "disconnected")
+										.length
 						if ((held ?? 0) >= CONNECTIONS_MOST) {
 							throw refusal(
 								"NotAllowedHere",
@@ -680,6 +720,77 @@ export const makeConnections = (sql: Sql, records: Records) => {
 					}),
 				),
 			),
+
+		/**
+		 * A person's bot takes, or lets go of, a workspace connection's tools. Only the workspace's
+		 * connections are taken: one given to a bot already is that bot's own. An agent holds at
+		 * most CONNECTIONS_MOST connections, given and taken together, so a bot at the limit takes
+		 * no more.
+		 */
+		attach: (id: string, bot: string, on: boolean, actor: Actor, key: string): Connection =>
+			shaped(
+				existing(
+					records.once(key, () => {
+						personOnly("Connection", actor)
+						const stored = existing(id)
+						if (stored.owner !== WORKSPACE) {
+							throw refusal(
+								"NotAllowedHere",
+								"This connection is a bot's own: connect the workspace's instead.",
+							)
+						}
+						if (stored.state === "disconnected") {
+							throw refusal("NotAllowedHere", "This connection is disconnected.")
+						}
+						if (!any(sql, "SELECT 1 FROM bots WHERE id = ? AND owner = ?", bot, personFor(actor))) {
+							throw refusal("NotFound", "Take a connection for one of your own bots.")
+						}
+						const now = stored.attached ?? []
+						const taken = now.includes(bot)
+						if (on === taken) {
+							return id
+						}
+						if (
+							on &&
+							listForBot(bot).filter((each) => each.state !== "disconnected").length >=
+								CONNECTIONS_MOST
+						) {
+							throw refusal(
+								"NotAllowedHere",
+								`A bot holds at most ${CONNECTIONS_MOST} connections: let one go first.`,
+							)
+						}
+						const next = on ? [...now, bot] : now.filter((each) => each !== bot)
+						records.set("connection", id, "attached", JSON.stringify(next), actor, key)
+						return id
+					}),
+				),
+			),
+
+		/**
+		 * A bot is gone: nothing takes its connections any more. The workspace's ones it took keep
+		 * working for the bots that still take them.
+		 */
+		detachBot: (bot: string, actor: Actor, key: string): void => {
+			for (const stored of rows(
+				sql,
+				Row,
+				"SELECT " + COLUMNS + " FROM connections WHERE owner = ? AND attached IS NOT NULL",
+				WORKSPACE,
+			)) {
+				const now = stored.attached ?? []
+				if (now.includes(bot)) {
+					records.set(
+						"connection",
+						stored.id,
+						"attached",
+						JSON.stringify(now.filter((each) => each !== bot)),
+						actor,
+						`${key}:${stored.id}`,
+					)
+				}
+			}
+		},
 
 		/** A tool's policy: only a person sets it. */
 		setPolicy: (

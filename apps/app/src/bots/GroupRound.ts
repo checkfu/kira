@@ -153,7 +153,7 @@ export const GroupRound = Html.component({
 								.attrs({ role: "status", ...sx(styles.note) })
 								.children(
 									lost
-										? `Can't hear ${name} right now. Kira keeps trying.`
+										? `Can't hear ${name} right now. kira keeps trying.`
 										: coming
 											? life?._tag === "Starting"
 												? `Starting ${name}…`
@@ -192,7 +192,7 @@ export const GroupRound = Html.component({
 			lost &&
 				h.p
 					.attrs({ role: "status", ...sx(styles.note) })
-					.children(`Can't hear ${name} right now. Kira keeps trying.`),
+					.children(`Can't hear ${name} right now. kira keeps trying.`),
 		)
 	},
 })

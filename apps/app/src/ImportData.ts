@@ -31,7 +31,7 @@ export const Imported = Schema.TaggedStruct("Imported", {
 	error: Schema.NullOr(Schema.String),
 })
 
-const NOT_AN_EXPORT = "This isn't a Kira export: it needs projects and issues."
+const NOT_AN_EXPORT = "This isn't a kira export: it needs projects and issues."
 const UNREACHABLE = "Couldn't reach the workspace. Try again."
 
 /** What became of one row: added, already here, or refused with the board's reason. */
@@ -176,7 +176,7 @@ export const ImportData = Html.component({
 		view: (h, model) => {
 			const result = model.result
 			return h.div.attrs(sx(styles.root)).children(
-				h.h3.attrs(sx(styles.heading)).children("From a Kira export"),
+				h.h3.attrs(sx(styles.heading)).children("From a kira export"),
 				h.p
 					.attrs(sx(styles.hint))
 					.children(
@@ -190,7 +190,7 @@ export const ImportData = Html.component({
 						value: [],
 						placeholder: model.busy
 							? `Importing ${model.name ?? ""}…`
-							: "Drop a Kira export, or pick one",
+							: "Drop a kira export, or pick one",
 						disabled: model.busy,
 					},
 					onEmit: only({

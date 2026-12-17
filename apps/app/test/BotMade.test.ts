@@ -115,7 +115,7 @@ const cardsDrawn = (view: unknown) => {
 	return found
 }
 
-describe("what a bot makes in Kira, in its chat", () => {
+describe("what a bot makes in kira, in its chat", () => {
 	it("is a card of each kind, with the record's own state", () => {
 		const { act, madeOf } = chatting()
 		const calls = [

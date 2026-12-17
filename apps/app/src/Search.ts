@@ -112,9 +112,9 @@ const SearchMessage = UiSchema.TaggedEnum({
 		id: Schema.String,
 		number: Schema.Int,
 	},
-	/** a doc or a channel a command started: made, to open, or why not */
+	/** a doc, design, whiteboard or channel a command started: made, to open, or why not */
 	Made: {
-		kind: Schema.Literals(["doc", "channel"]),
+		kind: Schema.Literals(["doc", "design", "whiteboard", "channel"]),
 		id: Schema.NullOr(Schema.String),
 		reason: Schema.NullOr(Schema.String),
 	},
@@ -959,6 +959,15 @@ const SearchShown = Html.component({
 						$.evolve({ open: false, query: "", step: "commands", active: 0, leaving: "away" })
 			).run(...runs.map(({ run }) => run))
 		}
+		/** a new doc, design or whiteboard, made and opened as the Docs sidebar's New does */
+		const making = (kind: "doc" | "design" | "whiteboard") =>
+			CreateDoc.make({ doc: { kind, title: UNTITLED } }).pipe(
+				Command.match({
+					onSuccess: (doc) => SearchMessage.Made({ kind, id: doc.id, reason: null }),
+					onFailure: (failure) =>
+						SearchMessage.Made({ kind, id: null, reason: failureText(failure) }),
+				}),
+			)
 		/** a command of every page: the palette closes and it is done */
 		const runShell = (command: ShellCommand) => {
 			// the page it opens keeps the focus
@@ -973,15 +982,11 @@ const SearchShown = Html.component({
 				case "Go":
 					return away.run(FollowLink.make({ href: command.does.href }).pipe(Command.asNoop))
 				case "NewDoc":
-					return away.run(
-						CreateDoc.make({ doc: { kind: "doc", title: UNTITLED } }).pipe(
-							Command.match({
-								onSuccess: (doc) => SearchMessage.Made({ kind: "doc", id: doc.id, reason: null }),
-								onFailure: (failure) =>
-									SearchMessage.Made({ kind: "doc", id: null, reason: failureText(failure) }),
-							}),
-						),
-					)
+					return away.run(making("doc"))
+				case "NewDesign":
+					return away.run(making("design"))
+				case "NewWhiteboard":
+					return away.run(making("whiteboard"))
 				case "NewChannel":
 					return $.evolve({ step: "channel", query: "", active: 0 })
 				// the shell's dialog of this record's automations opens and takes the focus
@@ -1041,7 +1046,11 @@ const SearchShown = Html.component({
 								AppRoute,
 								kind === "doc"
 									? AppRoute.Doc({ params: { id } })
-									: AppRoute.Channel({ params: { id } }),
+									: kind === "design"
+										? AppRoute.Design({ params: { id } })
+										: kind === "whiteboard"
+											? AppRoute.Whiteboard({ params: { id } })
+											: AppRoute.Channel({ params: { id } }),
 							).pipe(Command.asNoop),
 						),
 			Ran: ({ id }) => {

@@ -50,7 +50,15 @@ const setUp = () => {
 			)
 			const response = HttpServerResponse.toWeb(answer)
 			const bytes = new Uint8Array(yield* Effect.promise(() => response.arrayBuffer()))
-			return { status: response.status, bytes, type: response.headers.get("content-type") }
+			return {
+				status: response.status,
+				bytes,
+				type: response.headers.get("content-type"),
+				headers: {
+					"x-content-type-options": response.headers.get("x-content-type-options"),
+					"content-security-policy": response.headers.get("content-security-policy"),
+				},
+			}
 		}).pipe(
 			Effect.provideService(FetchHttpClient.Fetch, (async (input: URL | string | Request) => {
 				const address = new Request(input).url
@@ -103,6 +111,19 @@ describe("an app's logo, fetched by the server", () => {
 			// one that would weigh too much is no picture either
 			const tooBig = yield* get("/api/logo/huge.example")
 			assert.strictEqual(tooBig.type, "image/svg+xml")
+		}),
+	)
+
+	it.effect("answers with headers that make nothing of it run, fetched or drawn", () =>
+		Effect.gen(function* () {
+			const { get } = setUp()
+			// a fetched picture and a drawn tile are both another site's or own svg served from
+			// Kira's origin: neither is sniffed into a runnable kind, and both are sandboxed
+			for (const domain of ["good.example", "bare.example"]) {
+				const answer = yield* get(`/api/logo/${domain}`)
+				assert.strictEqual(answer.headers["x-content-type-options"], "nosniff")
+				assert.strictEqual(answer.headers["content-security-policy"], "default-src 'none'; sandbox")
+			}
 		}),
 	)
 

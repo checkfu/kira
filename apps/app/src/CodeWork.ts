@@ -87,7 +87,7 @@ export const workNote = (shown: WorkShown, mine = false): string => {
 			return "It works in its folder itself, not in a worktree of its own, so there is nothing to compare its work with. What it changed is in that folder on its machine."
 		}
 		case "files": {
-			return `What its work changed against where its branch began, as its machine last read it. Kira keeps the names and line counts only. ${
+			return `What its work changed against where its branch began, as its machine last read it. kira keeps the names and line counts only. ${
 				mine
 					? "Open a file to read its change: it is read from your machine then, and not kept."
 					: "Only its person opens a file here: it is read from their machine."

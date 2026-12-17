@@ -33,7 +33,7 @@ export const Appearance = Html.component({
 		}),
 	view: (h, model) =>
 		h.div.attrs(sx(part.section)).children(
-			...header(h, "Appearance", "How Kira looks on this device."),
+			...header(h, "Appearance", "How kira looks on this device."),
 			h.div.attrs(sx(part.card)).children(
 				row(
 					h,

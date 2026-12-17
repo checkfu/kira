@@ -21,6 +21,17 @@ describe("an address nothing answers", () => {
 		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
 	})
 
+	it("sends a missing doc back to Docs, and a missing bot to Bots", async () => {
+		await Effect.gen(function* () {
+			const doc = yield* HtmlPlay.make(NoSuchPage, { what: "doc" })
+			yield* doc
+				.expect(HtmlLocator.role("link", { name: "Go to Docs" }))
+				.toHaveAttribute("href", "/docs")
+			const bot = yield* HtmlPlay.make(NoSuchPage, { what: "bot" })
+			yield* bot.expect(HtmlLocator.role("link", { name: "Go to Bots" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
+	})
+
 	it("names what the address was for, where the page knows", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(NoSuchPage, { what: "view" })

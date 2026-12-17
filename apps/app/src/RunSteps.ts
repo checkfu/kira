@@ -125,7 +125,7 @@ const KINDS = new Map<string, string>(
 	Object.entries({
 		agent: "Bot session",
 		tool: "App action",
-		act: "Kira action",
+		act: "kira action",
 		web: "Web request",
 		code: "Code",
 		if: "Paths by rule",
@@ -362,7 +362,7 @@ export const stepRows = (
 			...(notes.length === 0 ? {} : { summary: notes.join(" · ") }),
 			// what it was given, filled in from what Kira holds; else its words as the version wrote them
 			...(step.filled !== null
-				? { input: step.filled, inputLabel: "As Kira reads it" }
+				? { input: step.filled, inputLabel: "As kira reads it" }
 				: step.written === null
 					? {}
 					: { input: step.written, inputLabel: "As written" }),

@@ -27,7 +27,7 @@ const asked = (turn: Turn): ReadonlyArray<string> => {
 	const opening = openedBy(turn)
 	return opening._tag === "Person"
 		? [`## You${at(turn.startedAt)}`, opening.words.trim()]
-		: [`## Kira${at(turn.startedAt)}`, opening.line, opening.words]
+		: [`## kira${at(turn.startedAt)}`, opening.line, opening.words]
 }
 
 /** What is said of a turn that did not simply finish; nothing of one that did. */

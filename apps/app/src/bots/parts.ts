@@ -205,6 +205,6 @@ export const countsOf = (session: Pick<Session, "changes" | "standing">) => {
  * reading), and how its changes are recorded (its session, "<bot> for <you>").
  */
 export const AS_YOU_MEANS =
-	"It can do what you can in Kira, as far as its switches allow, except what only a person does: invite or remove people, change bots, delete for good, or undo. Each change it makes is recorded as made by it for you, and can be undone."
+	"It can do what you can in kira, as far as its switches allow, except what only a person does: invite or remove people, change bots, delete for good, or undo. Each change it makes is recorded as made by it for you, and can be undone."
 
 export const changes = (n: number) => plural(n, "change")

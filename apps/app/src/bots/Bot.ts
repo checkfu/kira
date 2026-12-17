@@ -67,6 +67,7 @@ import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { RETIRE_MEANS, RetireBot, RetiredHome } from "./Retired.ts"
 import { CheckIn } from "./Suggestions.ts"
 import { Spend } from "./Spend.ts"
+import { BotConnections } from "./BotConnections.ts"
 import { ChatApp } from "./ChatApp.ts"
 import { Memory } from "./Memory.ts"
 import { Publish } from "./Publish.ts"
@@ -676,6 +677,15 @@ const BotHomeShown = Html.component({
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it may do"),
 					BotChoices(h, { key: `choices:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
 				)
+		const mayUse =
+			!teammate &&
+			h.section.attrs({ "aria-label": "What it may use", ...sx(styles.section) }).children(
+				h.h2.attrs(sx(styles.sectionTitle)).children("What it may use"),
+				BotConnections(h, {
+					key: `connections:${bot.id}`,
+					props: { bot: bot.id, name: bot.name },
+				}),
+			)
 		const onItsOwn =
 			!teammate &&
 			h.section
@@ -939,6 +949,7 @@ const BotHomeShown = Html.component({
 					),
 				!stopped && !beginning && spending,
 				!beginning && mayDo,
+				!beginning && mayUse,
 				// none yet, once the read says so: nothing to list, and the page is shorter by its heading
 				(earlier.length > 0 || notRead(h, h.queries.chats) !== null) &&
 					h.section
@@ -1027,6 +1038,7 @@ const BotHomeShown = Html.component({
 						h.div.ref(MoreAt),
 						beginning && !stopped && spending,
 						beginning && mayDo,
+						beginning && mayUse,
 						beginning && onItsOwn,
 						beginning && whenSays,
 						!teammate &&

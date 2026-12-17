@@ -283,6 +283,9 @@ export const TriageRules = Html.component({
 			tables: [],
 		})
 		const members = (names.person ?? []).filter((each) => each.stands)
+		// only those who have signed in can take a week on triage: an invited person is not yet there
+		const joined = new Set(people.flatMap((each) => (each.state === "active" ? [each.email] : [])))
+		const turns = members.filter((each) => joined.has(each.id))
 		const standing = (of: "label" | "project") =>
 			(names[of] ?? []).flatMap((each) => (each.stands ? [[each.id, each.name] as const] : []))
 		const choices: Readonly<Record<Pick, ReadonlyArray<readonly [string, string]>>> = {
@@ -382,7 +385,7 @@ export const TriageRules = Html.component({
 						h.p
 							.attrs(sx(styles.note))
 							.children("Those who take turns have a week each, Monday to Sunday."),
-						members.map((each) =>
+						turns.map((each) =>
 							Checkbox(h, {
 								key: `turn:${each.id}`,
 								checked: read.rota.includes(each.id),

@@ -22,6 +22,7 @@ import { toolProblem } from "./AutomationTools.ts"
 import { makeStanding, standingType } from "./Standing.ts"
 import { makeBridge } from "./Bridge.ts"
 import { connectionType, makeConnections, toolType } from "./Connections.ts"
+import { makeOpened } from "./Opened.ts"
 import { Schema } from "effect"
 import { botsIn, makeBotMentions } from "./BotMentions.ts"
 import { actorOf, cannotRun, makeBots } from "./Bots.ts"
@@ -270,6 +271,7 @@ export const makeBoard = (
 	// what a chat said stays between its person and the bot: only which task it was is told
 	const taskHappened: TaskHappened = ({ bot, person: whose, task, chat }, event, at) =>
 		toBot(bot, event, `${chat}:${at}`, actorOf(whose, bot, "system", at), { about: { task } })
+	const openedEarly = makeOpened(sql)
 	const hosted = makeHostedBots(
 		sql,
 		people,
@@ -277,6 +279,7 @@ export const makeBoard = (
 		() => records.beat(),
 		taskHappened,
 		(id, field, was, to, actor, key) => records.edit("hosted_bot", id, field, was, to, actor, key),
+		openedEarly,
 	)
 	const botBudgets = makeBotBudgets(sql, () => records.beat())
 	/**
@@ -566,7 +569,7 @@ export const makeBoard = (
 					raiser: at.owner === emailOf(reader) ? null : nameOf(at.owner),
 				}
 	}
-	const botGroups = makeBotGroups(sql, records, hosted, atLimit)
+	const botGroups = makeBotGroups(sql, records, hosted, atLimit, openedEarly)
 	const pins = makePins(sql, records, channels, (id) => messages.get(id))
 	const links = makeLinks(sql, records)
 	const stars = makeStars(sql)
@@ -1721,6 +1724,7 @@ export const makeBoard = (
 
 		/** A record's history, oldest first. */
 		history: records.history,
+		opened: openedEarly,
 		/** The records, for what runs many changes as one: a group undo. */
 		records,
 		standingBy: records.standingBy,
@@ -1908,6 +1912,7 @@ export const makeBoard = (
 						connections.disconnect(connection.id, actor, `${id}:deleted:${connection.id}`)
 					}
 				}
+				connections.detachBot(id, actor, `${id}:deleted`)
 				sql.run(
 					"DELETE FROM bot_watch_hits WHERE watch IN (SELECT id FROM bot_watches WHERE bot = ?)",
 					id,

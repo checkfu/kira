@@ -860,7 +860,7 @@ describe("what the page is doing with its bot", () => {
 				.toBeAbsent()
 				.click(button("Retire"))
 				.expect(question)
-				.toHaveText(/can't act in Kira/u)
+				.toHaveText(/can't act in kira/u)
 				.expect(question)
 				.toHaveText(/Every conversation with it stays to read/u)
 				.click(button("Cancel"))

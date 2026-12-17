@@ -44,7 +44,7 @@ const start = (
 	)
 
 describe("hearing from the agent service at once", () => {
-	it("says how Kira asks now, and a press registers at the door's address", () => {
+	it("says how kira asks now, and a press registers at the door's address", () => {
 		scene({ state: "off", registeredAt: null, heardAt: null }, DOOR, (s) => {
 			s.expect(Locator.text(HOOK_WORDS.off))
 				.toExist()

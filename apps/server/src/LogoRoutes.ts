@@ -50,14 +50,25 @@ const tile = (domain: string) => {
 	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" rx="10" fill="hsl(${hue} 70% 93%)"/><text x="24" y="31" font-family="system-ui, sans-serif" font-size="20" font-weight="600" text-anchor="middle" fill="hsl(${hue} 45% 30%)">${letters}</text></svg>`
 	return HttpServerResponse.uint8Array(new TextEncoder().encode(svg), {
 		contentType: "image/svg+xml",
-		headers: { "cache-control": `private, max-age=${LOGO_KEPT_FOR / 1000}` },
+		headers: KEPT_HEADERS,
 	})
 }
+
+/**
+ * Every logo answer's headers: kept a week, and — because a fetched one is another site's own
+ * bytes served from Kira's origin — never sniffed into a runnable kind and sandboxed so nothing
+ * in it runs even as the signed-in member (the file routes' own, FileRoutes.ts).
+ */
+const KEPT_HEADERS = {
+	"cache-control": `private, max-age=${LOGO_KEPT_FOR / 1000}`,
+	"x-content-type-options": "nosniff",
+	"content-security-policy": "default-src 'none'; sandbox",
+} as const
 
 const kept = (picture: Picture) =>
 	HttpServerResponse.uint8Array(picture.bytes, {
 		contentType: picture.type,
-		headers: { "cache-control": `private, max-age=${LOGO_KEPT_FOR / 1000}` },
+		headers: KEPT_HEADERS,
 	})
 
 // An .ico starts with its own four numbers: no magic the board's kinds name, though it is the

@@ -80,7 +80,7 @@ describe("settings: connect an AI app", () => {
 		})
 	})
 
-	it("says who knows the address when this Kira has not said it", () => {
+	it("says who knows the address when this kira has not said it", () => {
 		scene((s) => {
 			s.loaded("door", { url: null })
 				.expect(Locator.text(DOOR_UNKNOWN))

@@ -253,7 +253,7 @@ const METHOD_WORDS = {
 
 /** What merging does, in words: at which commit, how its checks stand there, and how. */
 export const mergeWords = (now: PullNow, method: MergeMethod, by: "agent" | "machine"): string =>
-	`${now.repo} at commit ${now.head.slice(0, 10)}. ${checksSentence(now.checks)} Its ${by} merges it ${METHOD_WORDS[method]}${by === "machine" ? " with the gh signed in there" : ""}, if GitHub's rules for the branch allow it. Kira can't undo a merge.`
+	`${now.repo} at commit ${now.head.slice(0, 10)}. ${checksSentence(now.checks)} Its ${by} merges it ${METHOD_WORDS[method]}${by === "machine" ? " with the gh signed in there" : ""}, if GitHub's rules for the branch allow it. kira can't undo a merge.`
 
 const styles = stylex.create({
 	line: {

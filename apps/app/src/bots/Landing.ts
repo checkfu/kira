@@ -4,7 +4,7 @@ import { Effect, Option, Schema, Stream } from "effect"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, IDLE, isBusy } from "../Asked.ts"
 import { BotChatsMine, HostedBots, HostedBotsShared } from "../Kira.ts"
-import { EnsureDefaultHostedBot } from "../kira/HostedBots.ts"
+import { ConversationsOpenedOf, EnsureDefaultHostedBot } from "../kira/HostedBots.ts"
 import { isRefused } from "@kira/board/Refused"
 import { AppRoute } from "../routes.ts"
 import { ButtonLink } from "../ui/uicontext/components/Button.ts"
@@ -13,25 +13,31 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { part } from "./parts.ts"
 import { GroupsOf } from "./GroupCalls.ts"
 
-// Where Bots opens: into a conversation, never a list. The newest of the person's chats and
-// groups is theirs; with none of their own, the first bot they have, or one made for them —
-// Kira, once, so retiring it keeps it retired. Where there is no agent service to make it on,
-// the page says so instead of asking again and again.
+// Where Bots opens: into a conversation, never a list. The one the person last had open, or
+// wrote in, is theirs — a bot's answer or a task run in the background moves no conversation to
+// the top here. With none they were in, the newest of their chats and groups, and with none of
+// their own, the first bot they have, or one made for them — Kira, once, so retiring it keeps it
+// retired. Where there is no agent service to make it on, the page says so instead of asking
+// again and again.
 
 interface Read {
 	readonly id: string
 	readonly updatedAt: number
+	/** the lanes a group took, when this read is a group's: chat ids keyed to nothing else */
+	readonly members?: ReadonlyArray<{ readonly chat: string | null }>
 }
 
 /**
- * Where the landing sends a person, once its reads are in: the newest of their chats and groups,
- * else the first bot they have, else Kira asked for. Null while a read is still on its way.
+ * Where the landing sends a person, once its reads are in: the conversation they last opened or
+ * wrote in (`opened`, by id to when), else the newest of their chats and groups, else the first
+ * bot they have, else Kira asked for. Null while a read is still on its way.
  */
 export const whereTo = (
 	chats: ReadonlyArray<Read> | undefined,
 	groups: ReadonlyArray<Read> | undefined,
 	bots: ReadonlyArray<{ readonly id: string }> | undefined,
 	shared: ReadonlyArray<{ readonly id: string }> | undefined,
+	opened?: ReadonlyArray<{ readonly conversation: string; readonly at: number }>,
 ):
 	| { readonly _tag: "chat"; readonly id: string }
 	| { readonly _tag: "group"; readonly id: string }
@@ -41,11 +47,39 @@ export const whereTo = (
 	if (bots === undefined || shared === undefined || chats === undefined || groups === undefined) {
 		return null
 	}
-	// a page may meet an older server with no groups: none, then, and the chats decide
-	const chat = chats.reduce<Read | undefined>(
-		(newest, each) => (newest === undefined || each.updatedAt > newest.updatedAt ? each : newest),
-		undefined,
+	// a chat a group took as a member's own is that conversation's lane: the group is where
+	// the person goes, never the lane on its own
+	const taken = new Set(
+		(groups ?? []).flatMap((group) =>
+			(group.members ?? []).flatMap((member) => (member.chat === null ? [] : [member.chat])),
+		),
 	)
+	// where the person last was, before any clock a bot's background work moved
+	const been = (opened ?? [])
+		.filter((each) => chats.some((chat) => chat.id === each.conversation && !taken.has(chat.id)))
+		.reduce<{ readonly conversation: string; readonly at: number } | undefined>(
+			(last, each) => (last === undefined || each.at > last.at ? each : last),
+			undefined,
+		)
+	if (been !== undefined) {
+		return { _tag: "chat", id: been.conversation }
+	}
+	const beenGroup = (opened ?? [])
+		.filter((each) => (groups ?? []).some((group) => group.id === each.conversation))
+		.reduce<{ readonly conversation: string; readonly at: number } | undefined>(
+			(last, each) => (last === undefined || each.at > last.at ? each : last),
+			undefined,
+		)
+	if (beenGroup !== undefined) {
+		return { _tag: "group", id: beenGroup.conversation }
+	}
+	// a page may meet an older server with no groups: none, then, and the chats decide
+	const chat = chats
+		.filter((each) => !taken.has(each.id))
+		.reduce<Read | undefined>(
+			(newest, each) => (newest === undefined || each.updatedAt > newest.updatedAt ? each : newest),
+			undefined,
+		)
 	const group = groups.reduce<Read | undefined>(
 		(newest, each) => (newest === undefined || each.updatedAt > newest.updatedAt ? each : newest),
 		undefined,
@@ -93,6 +127,7 @@ export const Landing = Html.component({
 		chats: { query: BotChatsMine, args: () => ({}) },
 		// a page may meet an older server with no groups: none, then, and the chats decide
 		groups: { query: GroupsOf, args: () => ({}) },
+		opened: { query: ConversationsOpenedOf, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ going: false, noHost: false, asked: IDLE }),

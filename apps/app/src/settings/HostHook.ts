@@ -77,13 +77,13 @@ export class ForgetHostHook extends AppCommand.Service<ForgetHostHook>()("kira/F
 
 /** What each state says, in the words a person reads under the row's name. */
 export const HOOK_WORDS: Record<HookHearing, string> = {
-	off: "Kira asks the agent service about each running session every minute. Press to have it tell Kira the moment a session stops or asks for you.",
+	off: "kira asks the agent service about each running session every minute. Press to have it tell kira the moment a session stops or asks for you.",
 	waiting:
-		"Registered. Kira hasn't heard from the agent service yet, so it still asks every minute.",
+		"Registered. kira hasn't heard from the agent service yet, so it still asks every minute.",
 	hearing:
-		"The agent service tells Kira as sessions move. Kira asks only every five minutes, as a backup.",
+		"The agent service tells kira as sessions move. kira asks only every five minutes, as a backup.",
 	missed:
-		"A session moved and no call came, so Kira asks every minute again until the agent service calls.",
+		"A session moved and no call came, so kira asks every minute again until the agent service calls.",
 }
 
 /** Said after what the agent service's release lacks. */

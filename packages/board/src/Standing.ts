@@ -152,9 +152,15 @@ export const makeStanding = (sql: Sql, records: Records) => {
 						!any(
 							sql,
 							`SELECT 1 FROM connections JOIN connection_tools ON connection_tools.connection = connections.id
-							WHERE connections.id = ? AND connections.owner = ? AND connections.state = 'working'
+							WHERE connections.id = ? AND connections.state = 'working'
+								AND (connections.owner = ? OR (
+									connections.owner = 'workspace' AND EXISTS (
+										SELECT 1 FROM json_each(connections.attached) WHERE json_each.value = ?
+									)
+								))
 								AND connection_tools.name = ? AND connection_tools.archived = 0`,
 							standing.connection,
+							standing.bot,
 							standing.bot,
 							standing.tool,
 						)

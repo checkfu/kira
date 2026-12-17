@@ -21,7 +21,6 @@ import {
 	BotActivity,
 	BotChatPage,
 	BotGroupPage,
-	BotGroups,
 	BotHome,
 	BotsPage,
 	BuiltInRulesPage,
@@ -231,6 +230,7 @@ const sessionOpen = (route: typeof AppRoute.Type): string | null =>
 const botOpen = (route: typeof AppRoute.Type) => ({
 	bot: route._tag === "HostedBot" || route._tag === "HostedBotActivity" ? route.params.id : null,
 	chat: route._tag === "BotChat" ? route.params.id : null,
+	group: route._tag === "BotGroup" ? route.params.id : null,
 })
 
 /** The open section's own acts, as Search offers them: Code's and Bots'. */
@@ -306,7 +306,6 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	HostedBot: "bots",
 	HostedBotActivity: "bots",
 	BotChat: "bots",
-	BotsGroups: "bots",
 	BotGroup: "bots",
 }
 
@@ -584,8 +583,6 @@ export const app = createApp({
 							props: { id: route.params.id },
 						})
 					: NoSuchPage(h, { key: "no-such-bot", props: { what: "bot" } })
-			case "BotsGroups":
-				return BotGroups(h, { fallback: arriving(h), key: "bots-groups" })
 			case "BotGroup":
 				return BotGroupPage(h, {
 					fallback: arriving(h),
@@ -741,9 +738,7 @@ export const app = createApp({
 										? "new"
 										: route._tag === "BotsConnectors"
 											? "connectors"
-											: route._tag === "BotsGroups" || route._tag === "BotGroup"
-												? "groups"
-												: null,
+											: null,
 							},
 						}),
 					]

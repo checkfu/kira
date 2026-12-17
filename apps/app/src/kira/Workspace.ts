@@ -95,7 +95,7 @@ export class RestoreBackup extends AppCommand.Service<RestoreBackup>()("kira/Res
 							Effect.flatMap((text) =>
 								Effect.mapError(
 									Schema.decodeEffect(Schema.fromJsonString(Backup))(text),
-									() => "This isn't a Kira backup file.",
+									() => "This isn't a kira backup file.",
 								),
 							),
 							Effect.flatMap((backup) => client.BackupRestore({ backup })),

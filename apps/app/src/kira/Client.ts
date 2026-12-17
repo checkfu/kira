@@ -36,7 +36,7 @@ export const SERVER_FAILED =
  * minutes to reach a workspace, and nothing is broken meanwhile.
  */
 export const MAYBE_UPDATING =
-	"Kira may still be updating: its server doesn't have this yet. Try again in a minute."
+	"kira may still be updating: its server doesn't have this yet. Try again in a minute."
 
 /**
  * An answer in which the server died, as the refusal every call is ready for; any other answer

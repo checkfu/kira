@@ -1,4 +1,5 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
+import * as Context from "effect/Context"
 import type * as Effect from "effect/Effect"
 import type { Mail, MailAnswer } from "./AutomationMail.ts"
 
@@ -16,3 +17,10 @@ export class KiraServer extends Cloudflare.Worker<
 		readonly knows: (to: string) => Effect.Effect<boolean>
 	}
 >()("KiraServer") {}
+
+/**
+ * Whom the deployment vouches for, as the one text the server reads it from (`vouchingSetting`).
+ * The stack that deploys the server says it: the server's settings are made from it, so it is not
+ * a variable a person sets.
+ */
+export class VouchingText extends Context.Service<VouchingText, string>()("Kira/VouchingText") {}

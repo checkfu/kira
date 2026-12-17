@@ -387,7 +387,7 @@ export const AutomationRunPage = Html.component({
 					stillOnHost &&
 						InlineNotice(h, {
 							tone: "warning",
-							text: "It was stopped here, but the agent service has not stopped it yet, so it may still be spending. Kira keeps asking until it has.",
+							text: "It was stopped here, but the agent service has not stopped it yet, so it may still be spending. kira keeps asking until it has.",
 						}),
 					// answered here, where the run is read, as in the Inbox
 					asks !== undefined &&

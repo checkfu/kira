@@ -202,7 +202,7 @@ export const InboxSubject = Html.component({
 							.attrs(sx(styles.gone))
 							.children(
 								href === undefined
-									? "Reload Kira to open this: it is newer than this page."
+									? "Reload kira to open this: it is newer than this page."
 									: h.a.attrs({ href, ...sx(styles.link) }).children(`Open ${about.title}`),
 							),
 					)

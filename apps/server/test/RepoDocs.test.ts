@@ -1,10 +1,22 @@
 import { assert, describe, it } from "@effect/vitest"
-import { readdirSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { AGENTS_SERVICE } from "../src/AgentsPin.ts"
 
-// The README and .env.example say nothing the code does not already say: the release is the
-// pinned one, and every key is one the code reads and the README explains.
+// The README says nothing the code does not already say: the release is the pinned one, nothing is
+// set before a deploy, and each setting a deployment may add is one the code reads and the README
+// explains.
+
+/** What a deployment may add, each for one feature. Nothing else is read from the environment. */
+const OPTIONAL_SETTINGS = [
+	"KIRA_OWNER_EMAIL",
+	"KIRA_EMAIL_ADDRESS",
+	"TRACKER_API_URL",
+	"CHECKFU_URL",
+	"CHECKFU_API_KEY",
+	"KIRA_DOOR_URL",
+	"GITHUB_WEBHOOK_SECRET",
+] as const
 
 const inRepo = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url))
 const read = (path: string) => readFileSync(inRepo(path), "utf8")
@@ -17,35 +29,35 @@ const sourceFiles = ["apps", "packages"].flatMap((group) =>
 	),
 )
 
-describe("the README and .env.example", () => {
+describe("the README", () => {
 	it("name the release of the agents' service the code is pinned to", () => {
 		const said = /\[Checkfu\]\([^)]*\) `(\d+\.\d+\.\d+)\+`/u.exec(read("README.md"))?.[1]
 		assert.strictEqual(said, AGENTS_SERVICE.release.replace(/^v/u, ""))
 	})
 
-	it("hold nothing in .env.example but keys, each read by the code and explained in the README", () => {
-		const lines = read(".env.example")
-			.split("\n")
-			.filter((line) => line.trim() !== "")
-		const KEY_LINE = /^(?:# )?([A-Z][A-Z0-9_]*)=$/u
-		const keys = lines.flatMap((line) => KEY_LINE.exec(line)?.slice(1, 2) ?? [])
-		assert.deepStrictEqual(
-			lines.filter((line) => !KEY_LINE.test(line)),
-			[],
-			"a line that is not a key",
-		)
+	it("leave no setting to make before a deploy: there is no .env.example", () => {
+		assert.isFalse(existsSync(inRepo(".env.example")))
+		assert.isFalse(read("README.md").includes(".env"), "the README sends someone to a .env")
+	})
+
+	it("explain each optional setting, and each is one the code reads", () => {
 		const code = ["alchemy.run.ts", ...sourceFiles.filter((file) => !file.includes("/test/"))].map(
 			read,
 		)
 		const readme = read("README.md")
-		// the assertion above says every line named a key: what is left are names
-		const named = keys.filter((key): key is string => key !== undefined)
-		for (const key of named) {
+		for (const key of OPTIONAL_SETTINGS) {
 			assert.isTrue(
-				code.some((text) => text.includes(key)),
+				code.some((text) => text.includes(`"${key}"`)),
 				`${key} is read by no source file`,
 			)
 			assert.isTrue(readme.includes(`\`${key}\``), `${key} is not in the README`)
+		}
+	})
+
+	it("name no setting that was removed", () => {
+		const text = [read("README.md"), read(".github/workflows/deploy.yml")].join("\n")
+		for (const key of ["KIRA_ALLOW", "KIRA_ACCESS_TEAM"]) {
+			assert.isFalse(text.includes(key), `${key} is gone`)
 		}
 	})
 })

@@ -65,12 +65,12 @@ export const MEMBERS_LEDE = "Invite people to this workspace and see who is in i
 /** By the invite field: what an invitation gives the person who takes it up. */
 export const JOINED_CAN = "Whoever joins can do all a member can, inviting and removing people too."
 
-/** Under the invite field: who to ask when the person invited cannot sign in. */
-export const SIGN_IN_REFUSED =
-	"If sign-in refuses an invited person, whoever set up this Kira needs to allow the address."
+/** Under the invite field: who needs no invitation, and so who does. */
+export const JOIN_WITHOUT_INVITE =
+	"People on the Cloudflare account kira runs on join without an invitation. Anyone else needs one."
 
 export const INVITE_NEXT =
-	"Kira sends no email. Send them this workspace's address; they join by signing in there with the email invited, within 7 days."
+	"kira sends no email. Send them this workspace's address; they join by signing in there with the email invited, within 7 days."
 
 /** What stops when someone is removed, by name: the automations that act as them. */
 const stoppingWords = (automations: ReadonlyArray<{ readonly title: string }>): string =>
@@ -222,7 +222,7 @@ const MembersShown = Html.component({
 						.children("Invite"),
 				),
 			// said where it matters: by the field an invitation starts from
-			h.p.attrs(sx(part.formHint)).children(JOINED_CAN, " ", SIGN_IN_REFUSED),
+			h.p.attrs(sx(part.formHint)).children(JOINED_CAN, " ", JOIN_WITHOUT_INVITE),
 			model.error === null
 				? null
 				: h.p.attrs({ role: "alert", ...sx(part.empty) }).children(model.error),

@@ -127,7 +127,7 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 					"github",
 					3,
 					run.github,
-					"Let GitHub tell Kira about pull requests (optional)",
+					"Let GitHub tell kira about pull requests (optional)",
 					`Whoever runs this workspace adds a webhook to the repository, for pull requests and their checks. A pull request that says "Fixes ${run.prefix}-12" then moves that issue along, and its checks show on the issue and the session.`,
 				),
 				step(

@@ -309,7 +309,7 @@ export const Models = Html.component({
 				size: "sm",
 				title: `${row.label} key`,
 				description:
-					"Kira keeps none of it: the key goes to the agent service, which checks it as it is saved.",
+					"kira keeps none of it: the key goes to the agent service, which checks it as it is saved.",
 				onOpenChange: (open) =>
 					ModelsMessage.ChangedOpen({ open: open ? id : null, variant: null }),
 				children: [
@@ -519,7 +519,7 @@ export const Models = Html.component({
 									.attrs(sx(part.hint))
 									.children(
 										`${
-											other.ours === true ? "Saved from Kira" : "Added in the agent service"
+											other.ours === true ? "Saved from kira" : "Added in the agent service"
 										}${other.by === null ? "" : ` · set ${setBy(other.by, other.at)}`}`,
 									),
 							),
@@ -556,7 +556,7 @@ export const Models = Html.component({
 			...header(
 				h,
 				"AI models",
-				"Keys are kept by the agent service, never by Kira. Kira only sees a key while it is saving it.",
+				"Keys are kept by the agent service, never by kira. kira only sees a key while it is saving it.",
 			),
 			service.connected ? null : h.p.attrs({ role: "status", ...sx(part.empty) }).children(NO_HOST),
 			service.connected && !service.canKeepKeys
