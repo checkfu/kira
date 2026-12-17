@@ -361,6 +361,48 @@ export const Inspector = <M, R>(
 			readonly label: string
 		} | null
 		/** how to connect an agent, shown while nothing is picked */
+		/** the variant being edited of the picked component: which choice prop, and the option */
+		readonly editing: { readonly prop: string; readonly option: string | null } | null
+		/** the choice props of the picked component, for the variant select */
+		readonly choices: ReadonlyArray<{
+			readonly prop: string
+			readonly name: string
+			readonly options: ReadonlyArray<{ readonly id: string; readonly name: string }>
+		}>
+		/** a picked component's prop definitions, each with the layers it drives by name */
+		readonly propsEditor: ReadonlyArray<{
+			readonly prop: PropDef
+			readonly drives: ReadonlyArray<{ readonly id: string; readonly name: string }>
+		}>
+		/** the component's props, resolved for the instance: one control each, in order */
+		readonly props: ReadonlyArray<
+			| {
+					readonly kind: "text" | "picture"
+					readonly prop: string
+					readonly name: string
+					readonly said: string
+			  }
+			| {
+					readonly kind: "toggle"
+					readonly prop: string
+					readonly name: string
+					readonly said: boolean
+			  }
+			| {
+					readonly kind: "choice"
+					readonly prop: string
+					readonly name: string
+					readonly said: string
+					readonly options: ReadonlyArray<{ readonly id: string; readonly name: string }>
+			  }
+			| {
+					readonly kind: "swap"
+					readonly prop: string
+					readonly name: string
+					readonly said: string
+					readonly among: ReadonlyArray<{ readonly id: string; readonly name: string }>
+			  }
+		>
 		readonly connect: View.Content<M, R>
 		/** how the selected layer is saved and copied: the last section */
 		readonly saves: View.Content<M, R> | false
