@@ -1,3 +1,4 @@
+import { failureSaid } from "./CloneFailure.ts"
 import { Query, UiHttpApi, UiRpc } from "effect/ui"
 import { BOT_CARRY_ON_MOST, CAP_ERRORS, CODE_CARRY_ON_MOST, isCarryOn } from "@kira/board/CarryOn"
 import { Data, Effect, Equal, Layer, Option, Ref, Schema, Stream } from "effect"
@@ -1726,7 +1727,7 @@ export const turnsOf = (
 				turn.items.push({
 					_tag: "Text",
 					id: event.id,
-					body: `**Something went wrong.** ${event.text}`,
+					body: `**Something went wrong.** ${failureSaid(event.text)}`,
 				})
 				break
 			case "agent.message":
