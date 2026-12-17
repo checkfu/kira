@@ -1,5 +1,7 @@
+import * as stylex from "@stylexjs/stylex"
 import type { Html } from "effect/ui/html"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { panel } from "./SidePanel.ts"
 import { side } from "./SideRows.ts"
@@ -7,6 +9,24 @@ import { side } from "./SideRows.ts"
 // The design's components, listed under its pages: pressed, one puts a new instance of it on the
 // page, or in the frame picked; typed, the list is narrowed; with none yet, the panel says so and
 // asks for one.
+
+const styles = stylex.create({
+	// the row that inserts, and beside it the count that picks the instances
+	pair: { display: "flex", alignItems: "center", gap: 2 },
+	count: {
+		flexShrink: 0,
+		minHeight: 28,
+		paddingInline: 8,
+		borderWidth: 0,
+		borderRadius: 6,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		color: color.muted,
+		fontFamily: "inherit",
+		fontSize: font.base,
+		fontVariantNumeric: "tabular-nums",
+		cursor: "pointer",
+	},
+})
 
 interface ComponentListTo<M> {
 	readonly inserted: (component: string) => M
@@ -54,23 +74,30 @@ export const ComponentList = <M>(
 						const name = each.name === "" ? "Component" : each.name
 						const count = options.instances.filter((one) => one.master === each.id).length
 						return h.li.key(each.id).children(
-							h.button
-								.attrs({
-									type: "button",
-									"aria-label": `Insert ${name}`,
-									title: "Put an instance of it on the page, or in the frame picked",
-									disabled: options.locked ? "" : undefined,
-									"data-row": each.id,
-									...sx(panel.row),
-								})
-								.on("click", options.to.inserted(each.id))
-								.children(
-									h.span.attrs(sx(side.name)).children(name),
-									count > 0 &&
-										h.span
-											.attrs({ "aria-label": `${count} instances`, ...sx(panel.linked) })
-											.children(String(count)),
-								),
+							h.div.attrs(sx(styles.pair)).children(
+								h.button
+									.attrs({
+										type: "button",
+										"aria-label": `Insert ${name}`,
+										title: "Put an instance of it on the page, or in the frame picked",
+										disabled: options.locked ? "" : undefined,
+										"data-row": each.id,
+										...sx(panel.row),
+									})
+									.on("click", options.to.inserted(each.id))
+									.children(h.span.attrs(sx(side.name)).children(name)),
+								// its instances on the page, picked together by pressing their count
+								count > 0 &&
+									h.button
+										.attrs({
+											type: "button",
+											"aria-label": `Pick the ${count === 1 ? "instance" : `${count} instances`} of ${name}`,
+											title: "Pick them on the page",
+											...sx(styles.count),
+										})
+										.on("click", options.to.instancesPicked(each.id))
+										.children(String(count)),
+							),
 						)
 					}),
 				),

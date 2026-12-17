@@ -1463,6 +1463,13 @@ describe("a design file's page", () => {
 			yield* page.expect(canvasText("Hello there")).toHaveCount(2)
 			yield* page.click(insert.pipe(Locator.inside(list)))
 			yield* page.expect(canvasText("Hello there")).toHaveCount(3)
+			// the count beside the name picks its instances together, as a press on it says
+			yield* page.click(
+				HtmlLocator.role("button", { name: "Pick the 2 instances of Card" }).pipe(
+					Locator.inside(list),
+				),
+			)
+			yield* page.expect(HtmlLocator.label("Name")).toHaveAttribute("placeholder", "3 layers")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const instances = read(board).filter((each) => each.master === "card" && !each.deleted)
 		assert.strictEqual(instances.length, 2)
