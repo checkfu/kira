@@ -177,9 +177,6 @@ const leftWords = (each: LeftBehind): string => {
 			return `its branch ${each.name} is still there, checked out at ${each.at}: switch that checkout to another branch`
 		case "Saved":
 			return `what was saved of it is still under ${each.name}`
-		case "Connector":
-			// kira's own word for a connector too old to say, never a machine's
-			return "its connector could not say what it removed"
 	}
 }
 

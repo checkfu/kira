@@ -179,7 +179,7 @@ describe("code sessions", () => {
 
 	it("says nothing of a deleted session's leftovers once its machine is disconnected", () => {
 		const { code, machines } = purgedOnMachine()
-		code.couldNotForget(MINI.id, "s1", [{ _tag: "Connector" }], 1000)
+		code.couldNotForget(MINI.id, "s1", [{ _tag: "Saved", name: "refs/kira/saved/s1/abc" }], 1000)
 		assert.lengthOf(code.leftOn("p1"), 1)
 		machines.revoke(MINI.id, person(ADA, 7))
 		assert.deepStrictEqual(code.leftOn("p1"), [])

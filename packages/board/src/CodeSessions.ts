@@ -111,8 +111,7 @@ export const LEFT_BEHIND_MOST = 8
 /**
  * What a deleted session's machine could not remove, for its person to let go: the session's
  * folder, which something else holds open; its branch, checked out in the person's own checkout at
- * `at`; or what was saved of it, under a name of kira's own in its repository. `Connector` is never
- * a machine's: kira says it of one too old to remove a deleted session's work.
+ * `at`; or what was saved of it, under a name of kira's own in its repository.
  */
 export const LeftBehind = Schema.Union([
 	Schema.TaggedStruct("Folder", { path: Schema.String.check(Schema.isMaxLength(1024)) }),
@@ -121,7 +120,6 @@ export const LeftBehind = Schema.Union([
 		at: Schema.String.check(Schema.isMaxLength(1024)),
 	}),
 	Schema.TaggedStruct("Saved", { name: Schema.String.check(Schema.isMaxLength(200)) }),
-	Schema.TaggedStruct("Connector", {}),
 ])
 export type LeftBehind = typeof LeftBehind.Type
 

@@ -2401,19 +2401,13 @@ describe("a deleted session, its machine told of it", () => {
 	)
 
 	it.effect(
-		"a connector too old to say what it removed is said so to its person, and asked again later",
+		"a machine that says nothing of what it removed is asked again later, and nothing is said of it",
 		() =>
 			Effect.gen(function* () {
 				const { board, heard, gate, look } = deleted(() => ({ _tag: "Outdated" }))
 				const send = yield* sending(gate)
 				yield* look(send)
-				assert.deepStrictEqual(
-					board.code.leftOn("p1").map(({ session, left }) => [session, left]),
-					[
-						["s1", [{ _tag: "Connector" }]],
-						["s2", [{ _tag: "Connector" }]],
-					],
-				)
+				assert.deepStrictEqual(board.code.leftOn("p1"), [])
 				yield* look(send)
 				assert.lengthOf(heard, 2)
 			}),

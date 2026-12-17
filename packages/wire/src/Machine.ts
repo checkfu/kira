@@ -349,13 +349,12 @@ const Refused = Schema.TaggedStruct("Refused", {
  * What a `forget` came to, as the machine saw it: everything of the session is gone from it; or
  * what stayed (`LeftBehind`). A connector from before it said which is taken as having forgotten all.
  */
-export const ForgetOutcome = Schema.Union([
+const ForgetOutcome = Schema.Union([
 	Schema.TaggedStruct("Forgotten", {}),
 	Schema.TaggedStruct("Left", {
 		left: Schema.Array(LeftBehind).check(Schema.isMaxLength(LEFT_BEHIND_MOST)),
 	}),
 ])
-export type ForgetOutcome = typeof ForgetOutcome.Type
 /** What a `push` came to. `left`: how many files in its worktree are changed and not committed. */
 export const PushOutcome = Schema.Union([
 	Schema.TaggedStruct("Opened", {

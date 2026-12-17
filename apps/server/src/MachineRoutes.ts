@@ -596,13 +596,6 @@ export const makeMachineRoutes = <E, R, BodyE>(
 										case "Left":
 											return board.code.couldNotForget(machine, session, answer.left, now)
 										case "Outdated":
-											// its connector cannot say what it removed: its person is told to update it
-											return board.code.couldNotForget(
-												machine,
-												session,
-												[{ _tag: "Connector" }],
-												now,
-											)
 										case "Unanswered":
 											return board.code.couldNotForget(machine, session, null, now)
 										case "Offline":
