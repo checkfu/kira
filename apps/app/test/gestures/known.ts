@@ -12,14 +12,9 @@ export interface Open {
 }
 
 export const known = {
-	"a press on the zoom buttons over a frame picks nothing, and zooms": {
-		reason:
-			"KIR-821: the design's zoom is a menu, it has no Zoom in button for the scenario to press",
-		where: "browser",
-	},
 	"a path drawn with the pen on empty canvas is moved by dragging it straight after": {
 		reason:
-			"KIR-821: the pen adds a point by click and keeps the path on Enter; the scenario drags",
+			"KIR-830: the pen's frame is not marked as made about its path (`around`), so a press on the path picks the path and the drag moves it inside its frame, which grows; Pictures and shapes are carried whole",
 		where: "browser",
 	},
 } satisfies Record<string, Open>

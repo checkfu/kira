@@ -555,6 +555,25 @@ const run = async (kits: {
 					await page.waitForTimeout(SETTLE)
 					break
 				}
+				case "pen": {
+					for (const point of act.points) {
+						const at = await placeNow(point)
+						await tap(at)
+						await page.waitForTimeout(150)
+					}
+					// Enter keeps the path the clicks made, and the path is what is picked
+					await page.keyboard.press("Enter")
+					await page.waitForTimeout(SETTLE)
+					const last = (await readSnapshot(page, attribute)).picked.at(-1)
+					if (last === undefined) {
+						throw new Error(`The pen's path ${act.name} picked nothing`)
+					}
+					named[act.name] = last
+					const read = await readSnapshot(page, attribute)
+					drawnBox[act.name] = read.boxes[last]
+					drawnPlane[act.name] = read.plane
+					break
+				}
 				case "dropPicture": {
 					const at = await placeNow(act.at)
 					// a picture made in the page, let go on the stage as a file from outside is
