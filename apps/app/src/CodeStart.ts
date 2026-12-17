@@ -19,7 +19,7 @@ import { ModelKeysOf } from "./ModelKeys.ts"
 import { AppRoute, codeMachinesHref } from "./routes.ts"
 import { HoldForNewSession, NotGiven } from "./CodeStartFiles.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
-import { failureText, GetMe, liveProjectsOf, Machines, Projects } from "./Kira.ts"
+import { CodeProjects, failureText, GetMe, liveProjectsOf, Machines } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
 import { MachineSetupOf } from "./MachineSetup.ts"
 
@@ -260,7 +260,6 @@ const pickers = <M>(
 		/** The tools its machine has. */
 		readonly harnesses: ReadonlyArray<MachineHarness>
 		readonly picked: (choice: { readonly harness: string; readonly model: string }) => M
-		readonly pickedProject: (project: string | null) => M
 		/** The caller's own machines, and which are reachable now. */
 		readonly machines: ReadonlyArray<Mine>
 		/** Where the person said it runs, as the toggle shows it. */
@@ -519,7 +518,7 @@ export const StartSession = Html.component({
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		machines: { query: Machines, args: () => ({}) },
-		projects: { query: Projects, args: () => ({}) },
+		projects: { query: CodeProjects, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
 		// what the workspace's keys pay for: said when the host has nothing to run a session on
 		keys: { query: ModelKeysOf, args: () => ({}) },

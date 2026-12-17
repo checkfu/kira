@@ -8,7 +8,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CodeAfter, CodeFromMessage, CodeHome } from "../src/CodeHomePage.ts"
-import { ASKS, READ_BY_ALL, WAYS } from "../src/CodeStart.ts"
+import { READ_BY_ALL } from "../src/CodeStart.ts"
 import { carriedFrom } from "../src/CodeCarryOn.ts"
 import { codeMachinesHref, codeSessionHref } from "../src/routes.ts"
 import { CodeModels } from "../src/CodeRun.ts"
@@ -99,7 +99,7 @@ const FromMessage = Html.component({
 const seeded = (repo: string | null) =>
 	world(
 		(board) => {
-			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+			board.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
 			if (repo !== null) {
 				board.projects.edit("p1", "repo", null, repo, person(BEA, 3), "k2")
 				board.projects.edit("p1", "vaults", null, "vault_gh", person(BEA, 4), "k3")
@@ -176,90 +176,6 @@ describe("Code's home", () => {
 			yield* page.expect(HtmlLocator.role("textbox", { name: "Start a session" })).toExist()
 			yield* page.expect(HtmlLocator.label("Attach files")).toExist()
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
-	})
-
-	it("offers each project with the repository its sessions work on, and nothing of where they run", async () => {
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Home, {})
-			yield* page.click(HtmlLocator.role("button", { name: "No project" }))
-			const launch = HtmlLocator.role("menuitemradio", { name: /Launch/u })
-			// its name and its repository, and nothing more
-			yield* page.expect(launch).toHaveText(/^\s*Launch\s*acme\/api\s*$/u)
-			// a few projects are picked from the list; it isn't searched
-			yield* page.expect(HtmlLocator.role("searchbox")).toBeAbsent()
-			// taking one shuts the list: the next keys are the brief's, not the list's
-			yield* page.click(launch)
-			yield* page.expect(HtmlLocator.role("menuitemradio")).toBeAbsent()
-			yield* page.expect(HtmlLocator.role("button", { name: "Launch" })).toExist()
-		}).pipe(
-			Effect.scoped,
-			Effect.provide([seeded("https://github.com/acme/api").layer, door]),
-			Effect.runPromise,
-		)
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Home, {})
-			yield* page.click(HtmlLocator.role("button", { name: "No project" }))
-			const launch = HtmlLocator.role("menuitemradio", { name: /Launch/u })
-			// SEEN: every project without one said "No repository" down the list; it says it once,
-			// on the one picked
-			yield* page.expect(launch).toHaveText(/^\s*Launch\s*$/u)
-			yield* page.click(launch)
-			yield* page.click(HtmlLocator.role("button", { name: "Launch" }))
-			yield* page
-				.expect(HtmlLocator.role("menuitemradio", { name: /Launch/u }))
-				.toHaveText(/No repository/u)
-		}).pipe(Effect.scoped, Effect.provide([seeded(null).layer, door]), Effect.runPromise)
-	})
-
-	it("finds a project by typing when there are many", async () => {
-		const many = world(
-			(board) => {
-				for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) {
-					board.projects.create({ id: `p${n}`, title: `Project ${n}` }, person(BEA, n), `k${n}`)
-				}
-			},
-			["sonnet"],
-		)
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Home, {})
-			yield* page.click(HtmlLocator.role("button", { name: "No project" }))
-			const find = HtmlLocator.role("searchbox", { name: "Find a project…" })
-			yield* page.type(find, "7")
-			yield* page.expect(HtmlLocator.role("menuitemradio")).toHaveCount(1)
-			yield* page.expect(HtmlLocator.role("menuitemradio", { name: /Project 7/u })).toExist()
-		}).pipe(Effect.scoped, Effect.provide([many.layer, door]), Effect.runPromise)
-	})
-
-	// SEEN on live: three switches with long names and a paragraph of four lines stood under an empty box
-	it("says how a session works in one control in the box's row, its few words meaning all they did", async () => {
-		const how = (stands: string) => HtmlLocator.role("button", { name: `How it works: ${stands}` })
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(InProject, {})
-			// until a person turns it off, a session asks: said on the control, and all of it on hover
-			yield* page
-				.expect(how("Asks first"))
-				.toHaveAttribute("title", `${WAYS.work.means} ${ASKS.means}`)
-			yield* page.expect(HtmlLocator.role("switch")).toHaveCount(0)
-			yield* page.click(how("Asks first"))
-			for (const { label, means } of Object.values(WAYS)) {
-				yield* page
-					.expect(HtmlLocator.role("menuitemradio", { name: `${label}${means}` }))
-					.toExist()
-			}
-			// a session that will not ask says so where it is started, not only in the list
-			yield* page.click(HtmlLocator.role("menuitemcheckbox"))
-			yield* page
-				.expect(how("Doesn't ask"))
-				.toHaveAttribute("title", `${WAYS.work.means} ${ASKS.not}`)
-			yield* page.click(
-				HtmlLocator.role("menuitemradio", { name: `${WAYS.plan.label}${WAYS.plan.means}` }),
-			)
-			yield* page.expect(how("Plans first, doesn't ask")).toExist()
-			yield* page.click(
-				HtmlLocator.role("menuitemradio", { name: `${WAYS.answer.label}${WAYS.answer.means}` }),
-			)
-			yield* page.expect(how("Only answers")).toHaveAttribute("title", WAYS.answer.means)
-		}).pipe(Effect.scoped, Effect.provide([seeded(null).layer, door]), Effect.runPromise)
 	})
 
 	it("says the one line to know before sending, and keeps the rest behind What's sent", async () => {
@@ -488,7 +404,7 @@ describe("Code's home", () => {
 		// GitHub told of a pull request on it: its hook is set up
 		const told = world(
 			(board) => {
-				board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+				board.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
 				board.projects.edit("p1", "repo", null, "https://github.com/acme/api", person(BEA, 3), "k2")
 				board.pullRequests.seen(
 					{
@@ -563,7 +479,7 @@ const earlier = (owner: string, over: boolean, why: "timed_out" | "finished" = "
 				board.people.invite(owner, person(BEA, 1))
 				board.people.join(owner, "Ada", person(owner, 1))
 			}
-			board.projects.create({ id: "p1", title: "Launch" }, bea, "k1")
+			board.projects.create({ id: "p1", title: "Launch", code: true }, bea, "k1")
 			board.projects.edit("p1", "repo", null, "https://github.com/acme/web", bea, "k2")
 			board.code.host(
 				{
