@@ -275,6 +275,7 @@ export const Connections = Html.component({
 			bots,
 			mine,
 			busy,
+			failed,
 			model,
 			accountWords,
 			personName,

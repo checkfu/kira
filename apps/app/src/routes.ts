@@ -213,12 +213,16 @@ export const AppRoute = Route.union(
 	Route.redirect("/issues", () => ({ _tag: "Issues", search: {} })),
 	// links from when bots were called agents: each goes to the same page under /bots
 	Route.redirect("/agents", () => ({ _tag: "Bots" })),
-	// pages gone from Bots: a day of changes is under Bots again, the rest have another home
+	// pages gone from Bots: the rest have another home, or the conversation list is the way in
 	Route.redirect("/bots/session/:bot/:day", () => ({ _tag: "Bots" })),
 	Route.redirect("/agents/session/:bot/:day", () => ({ _tag: "Bots" })),
 	Route.redirect("/bots/refused", () => ({ _tag: "Bots" })),
 	Route.redirect("/agents/refused", () => ({ _tag: "Bots" })),
 	Route.redirect("/bots/skills", () => ({ _tag: "Bots" })),
+	Route.redirect("/agents/skills", () => ({ _tag: "Bots" })),
+	// the groups' own list is gone: a group is a conversation in the one list
+	Route.redirect("/bots/groups", () => ({ _tag: "Bots" })),
+	Route.redirect("/agents/groups", () => ({ _tag: "Bots" })),
 	Route.redirect("/bots/connected", () => ({
 		_tag: "SettingsSection",
 		params: { section: "mcp" },
@@ -229,6 +233,7 @@ export const AppRoute = Route.union(
 	})),
 	// the connectors page has its own word now
 	Route.redirect("/bots/connections", () => ({ _tag: "BotsConnectors" })),
+	Route.redirect("/agents/connections", () => ({ _tag: "BotsConnectors" })),
 	Route.redirect("/agents/changes/:by/:from", ({ by, from }) => ({
 		_tag: "BotsChanges",
 		params: { by, from: Number(from) },

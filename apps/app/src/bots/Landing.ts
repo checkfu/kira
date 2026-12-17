@@ -106,6 +106,13 @@ export const LandingMessage = UiSchema.TaggedEnum({
 const settledOf = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
 	AsyncResult.isSuccess(result) || AsyncResult.isFailure(result)
 
+/**
+ * What a settled read gave: its answer, or none where it failed. A failed read must not keep the
+ * page on "Opening…" for good: the others decide, and Yours says how to make a bot.
+ */
+const settledOr = <A>(result: AsyncResult.AsyncResult<A, unknown>, none: A): A | undefined =>
+	AsyncResult.isFailure(result) ? none : Option.getOrUndefined(AsyncResult.value(result))
+
 /** What a read's change tells the page: that it finished, once it has. */
 const whenSettled = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
 	settledOf(result) ? LandingMessage.SettledRead() : undefined
@@ -137,14 +144,14 @@ export const Landing = Html.component({
 					return $.model
 				}
 				const at = whereTo(
-					Option.getOrUndefined(AsyncResult.value($.queries.chats)),
-					Option.getOrUndefined(AsyncResult.value($.queries.groups))?.groups,
-					Option.getOrUndefined(AsyncResult.value($.queries.bots)),
-					Option.getOrUndefined(AsyncResult.value($.queries.shared)),
-					// an older server knows no opened rows: none, then, and the newest decides
-					AsyncResult.isFailure($.queries.opened)
+					settledOr($.queries.chats, []),
+					// an older server knows no groups, or no opened rows: none, then, and the chats decide
+					AsyncResult.isFailure($.queries.groups)
 						? []
-						: Option.getOrUndefined(AsyncResult.value($.queries.opened)),
+						: Option.getOrUndefined(AsyncResult.value($.queries.groups))?.groups,
+					settledOr($.queries.bots, []),
+					settledOr($.queries.shared, []),
+					settledOr($.queries.opened, []),
 				)
 				return at === null
 					? $.model
