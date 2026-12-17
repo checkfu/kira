@@ -1,9 +1,18 @@
-import { ConnectionKey } from "./ConnectionKey.ts"
-import { ConnectionSignIn } from "./ConnectionSignIn.ts"
-import { unseenWritten } from "@kira/board/Approvals"
-import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
+import type { CatalogRow } from "@kira/board/Catalog"
 import type { Connection, FoundTool, Tool } from "@kira/board/Connections"
+import { canConnect, HOW_WORDS, isHttpsAddress, whyNot } from "@kira/board/Catalog"
 import { OutwardPolicy, POLICY_WORDS } from "@kira/board/Outward"
+import { unseenWritten } from "@kira/board/Approvals"
+import {
+	Asked,
+	askedAtRest,
+	BUSY,
+	ended,
+	failureOf,
+	IDLE,
+	isBusy,
+	withoutFailure,
+} from "../Asked.ts"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -26,26 +35,40 @@ import {
 import type { Failure } from "../kira/Client.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
+import { Avatar } from "../ui/uicontext/components/Glyph.ts"
+import { Badge } from "../ui/uicontext/components/Badge.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
+import { only } from "../ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
+import { Sheet } from "../ui/uicontext/components/Sheet.ts"
+import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { peopleOf } from "../kira/Selectors.ts"
 import { loading, part } from "./parts.ts"
 import { runsAsChoices } from "../RunsAs.ts"
 import { runsAsOptions } from "../RunsAsOptions.ts"
 import { StandingList } from "./StandingList.ts"
+import { ConnectionKey } from "./ConnectionKey.ts"
+import { ConnectionSignIn } from "./ConnectionSignIn.ts"
+import { CatalogOf, ConnectForm } from "./ConnectApp.ts"
 
-// The outside servers a person gave their bots, and the tools on each. A server is checked before
-// anything is listed; its tools come in only once a person confirms them, reading each one's
-// description in full, with characters nobody can see written out. Each tool has the policy that
-// decides its calls. The words are the server's: shown as data.
+// Connectors: the outside apps a person gave their bots. The page asks first which bot the wall is
+// about — connections are given to one bot each — then shows what that bot is already connected to,
+// and a wall of the apps the agent service knows, with a tile for any other server by its address.
+// A tile opens what connecting it needs; a connected card opens its tools, and what each may do.
 
 const ConnectionsMessage = UiSchema.TaggedEnum({
-	PickedOwner: { value: Schema.String },
+	PickedBot: { value: Schema.String },
+	Chose: { id: Schema.String },
+	TypedSearch: { value: Schema.String },
+	SubmittedSearch: {},
+	ClickedNext: { page: Schema.String },
+	ClickedPrevious: {},
+	PickedCategory: { value: Schema.String },
 	TypedServer: { value: Schema.String },
 	ToggledOutside: { on: Schema.Boolean },
 	ToggledOwn: { on: Schema.Boolean },
@@ -72,35 +95,105 @@ const ConnectionsMessage = UiSchema.TaggedEnum({
 })
 
 const styles = stylex.create({
+	lede: { margin: 0, marginBlockEnd: 16, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
+	section: { margin: 0, fontSize: font.base, fontWeight: 600, color: color.fg },
+	// the connected cards: tiles that grow as their names need
+	cards: {
+		display: "flex",
+		flexWrap: "wrap",
+		gap: space.sm,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+	},
+	card: {
+		display: "flex",
+		flexDirection: "column",
+		alignItems: "start",
+		gap: 6,
+		width: 220,
+		padding: space.sm,
+		textAlign: "start",
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: 8,
+		backgroundColor: { default: "transparent", ":hover": color.raised },
+		color: color.fg,
+		cursor: "pointer",
+	},
+	cardHead: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 },
+	server: { fontSize: font.sm, fontWeight: 600, color: color.fg, overflowWrap: "anywhere" },
+	// the wall of apps: square tiles in a grid that wraps
+	wall: {
+		display: "grid",
+		gridTemplateColumns: "repeat(auto-fill, minmax(112px, 1fr))",
+		gap: space.sm,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+	},
+	tile: {
+		display: "flex",
+		flexDirection: "column",
+		alignItems: "center",
+		gap: 6,
+		padding: space.sm,
+		textAlign: "center",
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: 8,
+		backgroundColor: { default: "transparent", ":hover": color.raised },
+		color: color.fg,
+		cursor: "pointer",
+	},
+	tileOff: { cursor: "default", color: color.muted, opacity: 0.55 },
+	tileName: {
+		fontSize: font.sm,
+		fontWeight: 500,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		maxWidth: "100%",
+	},
+	tileKind: {
+		fontSize: font.sm,
+		color: color.muted,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		maxWidth: "100%",
+	},
+	chips: { display: "flex", flexWrap: "wrap", gap: 6 },
+	chip: {
+		fontSize: font.sm,
+		paddingBlock: 2,
+		paddingInline: 8,
+		borderRadius: 999,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		color: color.muted,
+		cursor: "pointer",
+	},
+	chipOn: { borderColor: color.accent, color: color.fg },
+	// the form for a server by its address, in its sheet
 	form: {
 		display: "flex",
 		flexDirection: "column",
 		gap: 12,
 		padding: 16,
-		marginBlockEnd: 24,
 		borderWidth: 1,
 		borderStyle: "solid",
 		borderColor: color.line,
 		borderRadius: 8,
 		backgroundColor: color.panel,
 	},
-	title: { margin: 0, fontSize: font.base, fontWeight: 600, color: color.fg },
 	warn: { margin: 0, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
 	// what is true of the card as a whole, small, under its buttons
 	hint: { margin: 0, fontSize: font.sm, color: color.faint, lineHeight: 1.5 },
-	card: {
-		display: "flex",
-		flexDirection: "column",
-		gap: 10,
-		padding: 16,
-		marginBlockEnd: 12,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		borderRadius: 8,
-	},
 	head: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 },
-	server: { fontSize: font.base, fontWeight: 600, color: color.fg, overflowWrap: "anywhere" },
 	state: { fontSize: font.base, color: color.muted, flexShrink: 0 },
 	// a long list scrolls, and a person narrows it
 	scrolled: {
@@ -141,13 +234,21 @@ const styles = stylex.create({
 		overflowWrap: "anywhere",
 	},
 	actions: { display: "flex", justifyContent: "flex-end", gap: 8 },
+	body: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
+	note: { margin: 0, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
 })
 
-const STATE_WORDS: Readonly<Record<Connection["state"], string>> = {
-	checking: "Checking",
-	working: "Working",
-	broken: "Broken",
-	disconnected: "Disconnected",
+/** How a connection stands, as its pill says it. */
+const STATE_PILL: Readonly<
+	Record<
+		Connection["state"],
+		{ readonly words: string; readonly tone: "success" | "warning" | "neutral" }
+	>
+> = {
+	checking: { words: "Checking", tone: "neutral" },
+	working: { words: "Working", tone: "success" },
+	broken: { words: "Needs attention", tone: "warning" },
+	disconnected: { words: "Disconnected", tone: "neutral" },
 }
 
 /** Whether a server can change things, said plainly where its tools are read: from what each tool says of itself. */
@@ -177,11 +278,37 @@ const settled = Command.match({
 		ConnectionsMessage.Settled({ error: failureText(failure), connected: false }),
 })
 
+/** The host a connection's server is at, for its logo. */
+const hostOf = (server: string): string | undefined => {
+	try {
+		return new URL(server).hostname
+	} catch {
+		return undefined
+	}
+}
+
+/** An app's face: its logo, fetched by this server from the app's own site, or its initials. */
+const logo = <M>(h: Html.H<M>, id: string, name: string, host: string | undefined, size = 28) =>
+	Avatar(
+		h,
+		{ id, name, app: true, ...(host === undefined ? {} : { image: `/api/logo/${host}` }) },
+		size,
+	)
+
 export const Connections = Html.component({
 	name: "BotConnections",
 	reads: { locale: localeSource },
 	model: Schema.Struct({
-		owner: Schema.String,
+		/** the bot the wall and the cards are about */
+		bot: Schema.String,
+		/** a tile or card chosen: an app of the catalogue, "custom", or a connection whose drawer is open */
+		chosen: Schema.String,
+		/** what is typed in the wall's search box, and what was last searched */
+		typed: Schema.String,
+		query: Schema.String,
+		category: Schema.String,
+		/** the pages gone through, the last being the one shown; null is the first */
+		pages: Schema.Array(Schema.NullOr(Schema.String)),
 		server: Schema.String,
 		bringsOutside: Schema.Boolean,
 		/** whether it is the person's own account: their mailbox, their calendar */
@@ -204,10 +331,19 @@ export const Connections = Html.component({
 		connections: { query: ConnectionsOf, args: () => ({}) },
 		// the bots made here, to name each as the automation builder does
 		hosted: { query: HostedBots, args: () => ({}) },
+		wall: {
+			query: CatalogOf,
+			args: ({ model }) => ({ query: model.query, page: model.pages.at(-1) ?? null }),
+		},
 	},
 }).make({
 	init: () => ({
-		owner: "",
+		bot: "",
+		chosen: "",
+		typed: "",
+		query: "",
+		category: "",
+		pages: [null],
 		server: "",
 		bringsOutside: true,
 		own: false,
@@ -219,27 +355,42 @@ export const Connections = Html.component({
 	head: () => [Head.title("Connectors")],
 	update: ($, message) =>
 		ConnectionsMessage.match(message, {
-			PickedOwner: ({ value }) => $.evolve({ owner: value }),
+			PickedBot: ({ value }) => $.evolve({ bot: value }),
+			Chose: ({ id }) => $.evolve({ chosen: id, asked: withoutFailure($.model.asked) }),
+			TypedSearch: ({ value }) => $.evolve({ typed: value }),
+			SubmittedSearch: () => $.evolve({ query: $.model.typed.trim(), pages: [null] }),
+			ClickedNext: ({ page }) => $.evolve({ pages: [...$.model.pages, page] }),
+			ClickedPrevious: () =>
+				$.evolve({ pages: $.model.pages.length > 1 ? $.model.pages.slice(0, -1) : $.model.pages }),
+			PickedCategory: ({ value }) => $.evolve({ category: value }),
 			TypedServer: ({ value }) => $.evolve({ server: value }),
 			ToggledOutside: ({ on }) => $.evolve({ bringsOutside: on }),
 			ToggledOwn: ({ on }) => $.evolve({ own: on }),
-			ClickedConnect: ({ owner, me }) =>
-				isBusy($.model.asked) || owner === "" || $.model.server.trim() === ""
-					? $.model
-					: $.evolve({ asked: BUSY }).run(
-							StartConnection.make({
-								owner,
-								server: $.model.server.trim(),
-								bringsOutside: $.model.bringsOutside,
-								ownAccount: $.model.own ? me : null,
-							}).pipe(
-								Command.match({
-									onSuccess: () => ConnectionsMessage.Settled({ error: null, connected: true }),
-									onFailure: (failure: typeof Failure.Type) =>
-										ConnectionsMessage.Settled({ error: failureText(failure), connected: false }),
-								}),
-							),
-						),
+			ClickedConnect: ({ owner, me }) => {
+				const server = $.model.server.trim()
+				if (isBusy($.model.asked) || owner === "" || server === "") {
+					return $.model
+				}
+				if (!isHttpsAddress(server)) {
+					return $.evolve({
+						asked: ended("Its address isn't an https one, so Kira won't connect to it."),
+					})
+				}
+				return $.evolve({ asked: BUSY }).run(
+					StartConnection.make({
+						owner,
+						server,
+						bringsOutside: $.model.bringsOutside,
+						ownAccount: $.model.own ? me : null,
+					}).pipe(
+						Command.match({
+							onSuccess: () => ConnectionsMessage.Settled({ error: null, connected: true }),
+							onFailure: (failure: typeof Failure.Type) =>
+								ConnectionsMessage.Settled({ error: failureText(failure), connected: false }),
+						}),
+					),
+				)
+			},
 			ToggledTool: ({ connection, tool, on }) => {
 				const out = ($.model.leftOut[connection] ?? []).filter((name) => name !== tool)
 				return $.evolve({
@@ -297,7 +448,7 @@ export const Connections = Html.component({
 			ClickedReconnect: ({ connection }) =>
 				$.evolve({ asked: BUSY }).run(ReconnectTool.make({ id: connection }).pipe(settled)),
 			ClickedDisconnect: ({ connection, server }) =>
-				$.evolve({ asked: BUSY }).run(
+				$.evolve({ asked: BUSY, chosen: "" }).run(
 					DisconnectTool.make({ id: connection }).pipe(
 						Command.match({
 							onSuccess: () => ConnectionsMessage.Disconnected({ server }),
@@ -318,7 +469,7 @@ export const Connections = Html.component({
 				),
 			Settled: ({ error, connected }) =>
 				connected
-					? $.evolve({ asked: ended(error), server: "" })
+					? $.evolve({ asked: ended(error), server: "", chosen: "" })
 					: $.evolve({ asked: ended(error) }),
 		}),
 	view: (h, model) => {
@@ -327,6 +478,15 @@ export const Connections = Html.component({
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const mine = bots.filter((bot) => bot.owner === me?.email && bot.connected)
+		// the wall is about one bot: the one chosen, else the one most recently connected to, else the first
+		const chosenBot =
+			model.bot !== "" && mine.some((bot) => bot.id === model.bot)
+				? model.bot
+				: (Option.getOrUndefined(AsyncResult.value(h.queries.connections))?.find(
+						(each) => each.owner === mine[0]?.id,
+					)?.owner ??
+					mine[0]?.id ??
+					"")
 		const nameOfOwner = (owner: string) =>
 			owner === "workspace"
 				? "The workspace"
@@ -341,17 +501,303 @@ export const Connections = Html.component({
 			ownAccount === me?.email
 				? " · your own account"
 				: ` · ${people.find((person) => person.email === ownAccount)?.name ?? "someone else"}'s own account`
-		const owner = model.owner === "" ? (mine[0]?.id ?? "") : model.owner
-		// named and grouped as the automation builder's "Runs as" is: its own bots, then connected apps by their day
+		const personName = (email: string) =>
+			people.find((one) => one.email === email)?.name ?? "A teammate"
+		const wall = Option.getOrUndefined(AsyncResult.value(h.queries.wall))
+		// named and grouped as the automation builder's "Runs as" is: its own bots, then connected apps
 		const ownChoices = runsAsChoices(
 			mine,
 			Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []),
 		)
+		const rows =
+			wall === undefined || wall._tag !== "Listed"
+				? []
+				: model.category === ""
+					? wall.rows
+					: wall.rows.filter((row) => row.categories.includes(model.category))
+		const categories =
+			wall === undefined || wall._tag !== "Listed"
+				? []
+				: [...new Set(wall.rows.flatMap((row) => row.categories))].sort()
+		const chosenApp = model.chosen !== "" && model.chosen !== "custom" ? model.chosen : ""
+		const drawer = connections?.find((each) => each.id === model.chosen)
+		const owner = chosenBot
+		// a teammate's connection: read here, changed by them in Settings
+		const teammates =
+			connections?.filter((each) => !mine.some((bot) => bot.id === each.owner)) ?? []
+
+		/** A connected server's card: its logo, its name, how it stands. The drawer holds its tools. */
+		const card = (connection: Connection) => {
+			const pill = STATE_PILL[connection.state]
+			const host = hostOf(connection.server)
+			return h.li.key(connection.id).children(
+				h.button
+					.attrs({
+						type: "button",
+						"aria-label": `${connection.server}, ${pill.words}`,
+						"aria-haspopup": "dialog",
+						...sx(styles.card),
+					})
+					.on("click", ConnectionsMessage.Chose({ id: connection.id }))
+					.children(
+						h.span
+							.attrs(sx(styles.cardHead))
+							.children(
+								logo(h, connection.id, connection.server, host),
+								h.span.attrs(sx(styles.server)).children(connection.server),
+							),
+						Badge(h, { size: "sm", tone: pill.tone, emphasis: "soft" }).children(pill.words),
+					),
+			)
+		}
+		/** One app's tile of the wall. */
+		const tileOf = (app: CatalogRow) => {
+			const off = app.how !== null && !canConnect(app.how)
+			const kind = [app.domain, ...app.categories].find((one) => one !== null && one !== "")
+			const inside = [
+				logo(h, app.id, app.name, app.domain, 40),
+				h.span.attrs(sx(styles.tileName)).children(app.name),
+				h.span.attrs(sx(styles.tileKind)).children(off ? (whyNot(app.how) ?? "") : (kind ?? "")),
+			]
+			return h.li.key(app.id).children(
+				off
+					? h.div
+							.attrs({ title: whyNot(app.how) ?? "", ...sx(styles.tile, styles.tileOff) })
+							.children(inside)
+					: h.button
+							.attrs({
+								type: "button",
+								"aria-label": `${app.name}${app.how === null ? "" : `, ${HOW_WORDS[app.how]}`}`,
+								"aria-haspopup": "dialog",
+								...sx(styles.tile),
+							})
+							.on("click", ConnectionsMessage.Chose({ id: app.id }))
+							.children(inside),
+			)
+		}
+
+		const customTile = h.li.key(":custom").children(
+			h.button
+				.attrs({
+					type: "button",
+					"aria-label": "Add a server by its address",
+					"aria-haspopup": "dialog",
+					...sx(styles.tile),
+				})
+				.on("click", ConnectionsMessage.Chose({ id: "custom" }))
+				.children(
+					h.span.attrs(sx(styles.tileName)).children("+ Add custom MCP"),
+					h.span.attrs(sx(styles.tileKind)).children("any server"),
+				),
+		)
+
+		/** A connection's tools and choices, as the drawer holds them. */
+		const detail = (connection: Connection) => {
+			const out = new Set(model.leftOut[connection.id] ?? [])
+			// someone's own account is theirs to change: anyone else sees it, and changes nothing
+			const theirs = connection.ownAccount !== null && connection.ownAccount !== me?.email
+			return h.div.attrs(sx(styles.body)).children(
+				connection.why === null
+					? h.div.attrs({ hidden: "" })
+					: InlineNotice(h, { tone: "warning", text: connection.why }),
+				// a bot's key for its server: given here, kept on the agent service, never shown again
+				connection.owner === "workspace"
+					? h.div.attrs({ hidden: "" })
+					: ConnectionKey(h, { key: `key:${connection.id}`, props: { id: connection.id } }),
+				// or an account: signed in at the app's own page, and back here with the app connected
+				connection.owner === "workspace"
+					? h.div.attrs({ hidden: "" })
+					: ConnectionSignIn(h, {
+							key: `signin:${connection.id}`,
+							props: { id: connection.id, broken: connection.state === "broken" },
+						}),
+				// a passing check waits for a person to read what it found and confirm it
+				connection.foundDigest === null || theirs
+					? h.div.attrs({ hidden: "" })
+					: h.div.attrs(sx(styles.stack)).children(
+							h.p
+								.attrs(sx(styles.warn))
+								.children(
+									"This server lists these tools. The ones switched on are used: read each, and switch off any you do not want.",
+								),
+							h.p.attrs(sx(styles.warn)).children(writeWords(connection.found)),
+							// the one press first: what is switched on is used, and the switches are for picking fewer
+							h.div.attrs(sx(styles.actions)).children(
+								Button(h, { size: "sm" })
+									.attrs({
+										disabled: busy || connection.found.length === out.size ? "" : undefined,
+									})
+									.on(
+										"click",
+										ConnectionsMessage.ClickedConfirm({
+											connection: connection.id,
+											was: connection.foundDigest,
+										}),
+									)
+									.children(
+										connection.found.length - out.size === 1
+											? "Use this tool"
+											: `Use these ${connection.found.length - out.size} tools`,
+									),
+							),
+							connection.found.length > 8 &&
+								Input(h, { size: "sm" })
+									.attrs({ "aria-label": "Filter tools", placeholder: "Filter tools" })
+									.value(model.filter[connection.id] ?? "")
+									.on("input", ({ value }) =>
+										ConnectionsMessage.TypedFilter({ connection: connection.id, value }),
+									),
+							h.ul
+								.attrs({ "aria-label": "Found tools", ...sx(styles.tools, styles.scrolled) })
+								.children(
+									connection.found
+										.filter((tool) => {
+											const narrow = (model.filter[connection.id] ?? "").trim().toLowerCase()
+											return (
+												narrow === "" ||
+												`${tool.name} ${tool.description}`.toLowerCase().includes(narrow)
+											)
+										})
+										.map((tool) =>
+											h.li
+												.key(tool.name)
+												.attrs(sx(styles.tool))
+												.children(
+													toolWords(h, tool),
+													Switch(h, {
+														ariaLabel: `List ${tool.name}`,
+														checked: !out.has(tool.name),
+														onToggle: (on) =>
+															ConnectionsMessage.ToggledTool({
+																connection: connection.id,
+																tool: tool.name,
+																on,
+															}),
+													}),
+												),
+										),
+								),
+						),
+				connection.tools.length === 0
+					? h.div.attrs({ hidden: "" })
+					: h.p.attrs(sx(styles.warn)).children(writeWords(connection.tools)),
+				connection.tools.length === 0
+					? h.div.attrs({ hidden: "" })
+					: h.ul.attrs({ "aria-label": "Tools", ...sx(styles.tools) }).children(
+							connection.tools.map((tool) =>
+								h.li
+									.key(tool.name)
+									.attrs(sx(styles.tool))
+									.children(
+										toolWords(h, tool),
+										theirs
+											? h.span.attrs(sx(styles.state)).children(POLICY_WORDS[tool.policy])
+											: h.div.attrs(sx(styles.policy)).children(
+													Select(h, { size: "sm" })
+														.attrs({ "aria-label": `${tool.name}: each call` })
+														.value(tool.policy)
+														.on("change", ({ value }) =>
+															ConnectionsMessage.PickedPolicy({
+																connection: connection.id,
+																tool: tool.name,
+																was: tool.policy,
+																to: Schema.is(OutwardPolicy)(value) ? value : tool.policy,
+															}),
+														)
+														.children(
+															OutwardPolicy.literals.map((policy) =>
+																h.option
+																	.key(policy)
+																	.attrs({
+																		value: policy,
+																		selected: policy === tool.policy ? "" : undefined,
+																	})
+																	.children(POLICY_WORDS[policy]),
+															),
+														),
+												),
+									),
+							),
+						),
+				// the agent service checks a tool by its name and can't list a server's tools: a person
+				// types the name, and it is listed only when the service finds no problem calling it
+				theirs ||
+					connection.state === "disconnected" ||
+					connection.state === "broken" ||
+					// one that listed its tools needs no name typed
+					connection.foundDigest !== null
+					? h.div.attrs({ hidden: "" })
+					: h.div.attrs(sx(styles.stack)).children(
+							h.p
+								.attrs(sx(styles.warn))
+								.children(
+									"This server did not list its tools. If you know one, type its name: it is used only once it is found. A call that may change something asks first until you let it run.",
+								),
+							h.div.attrs(sx(styles.actions)).children(
+								Input(h, { size: "sm" })
+									.attrs({ "aria-label": "A tool's name", placeholder: "search" })
+									.value(model.named[connection.id] ?? "")
+									.on("input", ({ value }) =>
+										ConnectionsMessage.TypedToolName({ connection: connection.id, value }),
+									),
+								Button(h, { size: "sm" })
+									.attrs({
+										disabled:
+											busy || (model.named[connection.id] ?? "").trim() === "" ? "" : undefined,
+									})
+									.on("click", ConnectionsMessage.ClickedNameTool({ connection: connection.id }))
+									.children("Check and confirm"),
+							),
+						),
+				// what may run without a yes: only on a working connection, for tools set to ask
+				connection.state === "working" && connection.tools.length > 0 && !theirs
+					? StandingList(h, {
+							key: `standing:${connection.id}`,
+							props: {
+								connection: connection.id,
+								bot: connection.owner,
+								tools: connection.tools
+									.filter((tool) => tool.policy === "ask" || tool.policy === "each")
+									.map((tool) => tool.name),
+							},
+						})
+					: h.div.attrs({ hidden: "" }),
+				connection.state === "disconnected" || theirs
+					? h.div.attrs({ hidden: "" })
+					: h.div.attrs(sx(styles.actions)).children(
+							connection.state === "broken"
+								? Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ disabled: busy ? "" : undefined })
+										.on("click", ConnectionsMessage.ClickedReconnect({ connection: connection.id }))
+										.children("Check again")
+								: h.span.attrs({ hidden: "" }),
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ disabled: busy ? "" : undefined })
+								.on(
+									"click",
+									ConnectionsMessage.ClickedDisconnect({
+										connection: connection.id,
+										server: connection.server,
+									}),
+								)
+								.children("Disconnect"),
+						),
+				// said once under what is listed: what a change to a tool does to a conversation already begun
+				connection.state === "disconnected" || theirs
+					? h.div.attrs({ hidden: "" })
+					: h.p
+							.attrs(sx(styles.hint))
+							.children(
+								"A change to a tool, or a new one, holds from the bot's next turn, in your conversations with it too: a turn already running finishes under the rules it started with. Where the agent service can't change a conversation already begun, it holds in the ones begun after.",
+							),
+			)
+		}
+
+		/** The form for a server by its address, as the custom tile's sheet holds it. */
 		const form = h.form
 			.attrs({ "aria-label": "Connect a server", ...sx(styles.form) })
 			.on("submit", ConnectionsMessage.ClickedConnect({ owner, me: me?.email ?? null }))
 			.children(
-				h.h2.attrs(sx(styles.title)).children("Connect a server"),
 				h.p
 					.attrs(sx(styles.warn))
 					.children(
@@ -365,7 +811,7 @@ export const Connections = Html.component({
 							Select(h, { size: "sm" })
 								.attrs(attrs)
 								.value(owner)
-								.on("change", ({ value }) => ConnectionsMessage.PickedOwner({ value }))
+								.on("change", ({ value }) => ConnectionsMessage.PickedBot({ value }))
 								.children(runsAsOptions(h, ownChoices, owner)),
 						),
 				FormField(h, { id: "connection-server", label: "Server address" }, (attrs) =>
@@ -406,248 +852,154 @@ export const Connections = Html.component({
 						.children("Connect"),
 				),
 			)
-		const card = (connection: Connection) => {
-			const out = new Set(model.leftOut[connection.id] ?? [])
-			// someone's own account is theirs to change: anyone else sees it, and changes nothing
-			const theirs = connection.ownAccount !== null && connection.ownAccount !== me?.email
-			return h.li
-				.key(connection.id)
-				.attrs({ "aria-label": connection.server, ...sx(styles.card) })
-				.children(
-					h.div
-						.attrs(sx(styles.head))
-						.children(
-							h.span
-								.attrs(sx(styles.server))
-								.children(
-									`${connection.server} · ${nameOfOwner(connection.owner)}${connection.ownAccount === null ? "" : ownWords(connection.ownAccount)}`,
-								),
-							h.span.attrs(sx(styles.state)).children(STATE_WORDS[connection.state]),
-						),
-					connection.why === null
-						? h.div.attrs({ hidden: "" })
-						: InlineNotice(h, { tone: "warning", text: connection.why }),
-					// a bot's key for its server: given here, kept on the agent service, never shown again
-					connection.owner === "workspace"
-						? h.div.attrs({ hidden: "" })
-						: ConnectionKey(h, { key: `key:${connection.id}`, props: { id: connection.id } }),
-					// or an account: signed in at the app's own page, and back here with the app connected
-					connection.owner === "workspace"
-						? h.div.attrs({ hidden: "" })
-						: ConnectionSignIn(h, {
-								key: `signin:${connection.id}`,
-								props: { id: connection.id, broken: connection.state === "broken" },
-							}),
-					// a passing check waits for a person to read what it found and confirm it
-					connection.foundDigest === null || theirs
-						? h.div.attrs({ hidden: "" })
-						: h.div.attrs(sx(styles.stack)).children(
-								h.p
-									.attrs(sx(styles.warn))
-									.children(
-										"This server lists these tools. The ones switched on are used: read each, and switch off any you do not want.",
-									),
-								h.p.attrs(sx(styles.warn)).children(writeWords(connection.found)),
-								// the one press first: what is switched on is used, and the switches are for picking fewer
-								h.div.attrs(sx(styles.actions)).children(
-									Button(h, { size: "sm" })
-										.attrs({
-											disabled: busy || connection.found.length === out.size ? "" : undefined,
-										})
-										.on(
-											"click",
-											ConnectionsMessage.ClickedConfirm({
-												connection: connection.id,
-												was: connection.foundDigest,
-											}),
-										)
-										.children(
-											connection.found.length - out.size === 1
-												? "Use this tool"
-												: `Use these ${connection.found.length - out.size} tools`,
-										),
-								),
-								connection.found.length > 8 &&
-									Input(h, { size: "sm" })
-										.attrs({ "aria-label": "Filter tools", placeholder: "Filter tools" })
-										.value(model.filter[connection.id] ?? "")
-										.on("input", ({ value }) =>
-											ConnectionsMessage.TypedFilter({ connection: connection.id, value }),
-										),
-								h.ul
-									.attrs({ "aria-label": "Found tools", ...sx(styles.tools, styles.scrolled) })
-									.children(
-										connection.found
-											.filter((tool) => {
-												const narrow = (model.filter[connection.id] ?? "").trim().toLowerCase()
-												return (
-													narrow === "" ||
-													`${tool.name} ${tool.description}`.toLowerCase().includes(narrow)
-												)
-											})
-											.map((tool) =>
-												h.li
-													.key(tool.name)
-													.attrs(sx(styles.tool))
-													.children(
-														toolWords(h, tool),
-														Switch(h, {
-															ariaLabel: `List ${tool.name}`,
-															checked: !out.has(tool.name),
-															onToggle: (on) =>
-																ConnectionsMessage.ToggledTool({
-																	connection: connection.id,
-																	tool: tool.name,
-																	on,
-																}),
-														}),
-													),
-											),
-									),
-							),
-					connection.tools.length === 0
-						? h.div.attrs({ hidden: "" })
-						: h.p.attrs(sx(styles.warn)).children(writeWords(connection.tools)),
-					connection.tools.length === 0
-						? h.div.attrs({ hidden: "" })
-						: h.ul.attrs({ "aria-label": "Tools", ...sx(styles.tools) }).children(
-								connection.tools.map((tool) =>
-									h.li
-										.key(tool.name)
-										.attrs(sx(styles.tool))
-										.children(
-											toolWords(h, tool),
-											theirs
-												? h.span.attrs(sx(styles.state)).children(POLICY_WORDS[tool.policy])
-												: h.div.attrs(sx(styles.policy)).children(
-														Select(h, { size: "sm" })
-															.attrs({ "aria-label": `${tool.name}: each call` })
-															.value(tool.policy)
-															.on("change", ({ value }) =>
-																ConnectionsMessage.PickedPolicy({
-																	connection: connection.id,
-																	tool: tool.name,
-																	was: tool.policy,
-																	to: Schema.is(OutwardPolicy)(value) ? value : tool.policy,
-																}),
-															)
-															.children(
-																OutwardPolicy.literals.map((policy) =>
-																	h.option
-																		.key(policy)
-																		.attrs({
-																			value: policy,
-																			selected: policy === tool.policy ? "" : undefined,
-																		})
-																		.children(POLICY_WORDS[policy]),
-																),
-															),
-													),
-										),
-								),
-							),
-					// the agent service checks a tool by its name and can't list a server's tools: a person
-					// types the name, and it is listed only when the service finds no problem calling it
-					theirs ||
-						connection.state === "disconnected" ||
-						connection.state === "broken" ||
-						// one that listed its tools needs no name typed
-						connection.foundDigest !== null
-						? h.div.attrs({ hidden: "" })
-						: h.div.attrs(sx(styles.stack)).children(
-								h.p
-									.attrs(sx(styles.warn))
-									.children(
-										"This server did not list its tools. If you know one, type its name: it is used only once it is found. A call that may change something asks first until you let it run.",
-									),
-								h.div.attrs(sx(styles.actions)).children(
-									Input(h, { size: "sm" })
-										.attrs({ "aria-label": "A tool's name", placeholder: "search" })
-										.value(model.named[connection.id] ?? "")
-										.on("input", ({ value }) =>
-											ConnectionsMessage.TypedToolName({ connection: connection.id, value }),
-										),
-									Button(h, { size: "sm" })
-										.attrs({
-											disabled:
-												busy || (model.named[connection.id] ?? "").trim() === "" ? "" : undefined,
-										})
-										.on("click", ConnectionsMessage.ClickedNameTool({ connection: connection.id }))
-										.children("Check and confirm"),
-								),
-							),
-					// what may run without a yes: only on a working connection, for tools set to ask
-					connection.state === "working" && connection.tools.length > 0 && !theirs
-						? StandingList(h, {
-								key: `standing:${connection.id}`,
-								props: {
-									connection: connection.id,
-									bot: connection.owner,
-									tools: connection.tools
-										.filter((tool) => tool.policy === "ask" || tool.policy === "each")
-										.map((tool) => tool.name),
-								},
-							})
-						: h.div.attrs({ hidden: "" }),
-					connection.state === "disconnected" || theirs
-						? h.div.attrs({ hidden: "" })
-						: h.div.attrs(sx(styles.actions)).children(
-								connection.state === "broken"
-									? Button(h, { size: "sm", emphasis: "ghost" })
-											.attrs({ disabled: busy ? "" : undefined })
-											.on(
-												"click",
-												ConnectionsMessage.ClickedReconnect({ connection: connection.id }),
-											)
-											.children("Check again")
-									: h.span.attrs({ hidden: "" }),
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ disabled: busy ? "" : undefined })
-									.on(
-										"click",
-										ConnectionsMessage.ClickedDisconnect({
-											connection: connection.id,
-											server: connection.server,
-										}),
-									)
-									.children("Disconnect"),
-							),
-					// said once under what is listed: what a change to a tool does to a conversation already begun
-					connection.state === "disconnected" || theirs
-						? h.div.attrs({ hidden: "" })
-						: h.p
-								.attrs(sx(styles.hint))
-								.children(
-									"A change to a tool, or a new one, holds from the bot's next turn, in your conversations with it too: a turn already running finishes under the rules it started with. Where the agent service can't change a conversation already begun, it holds in the ones begun after.",
-								),
-				)
-		}
+
+		/** A kind's chip, lit while it is the one the wall is narrowed to. */
+		const chip = (on: boolean) => sx(styles.chip, on && styles.chipOn)
+
 		return Page(
 			h,
-			{
-				trail: [{ label: "Connectors" }],
-				// an app from the agent service's list; a server by its address is below, for anything else
-			},
+			{ trail: [{ label: "Connectors" }] },
 			PageColumn(
 				h,
 				{ style: part.body },
-				h.p
-					.attrs(sx(part.lede))
-					.children(
-						"Connect your bots to other apps, so they can read from them or act in them. For each thing a bot can do there, you choose whether it goes ahead, waits for your yes, or is refused.",
-					),
-				form,
+				h.p.attrs(sx(styles.lede)).children("Let your bots use other apps."),
+				mine.length === 0
+					? h.p
+							.attrs(sx(styles.warn))
+							.children("Connect or make a bot first: an app is given to a bot.")
+					: FormField(h, { id: "connectors-bot", label: "Bot" }, (attrs) =>
+							Select(h, { size: "sm" })
+								.attrs(attrs)
+								.value(chosenBot)
+								.on("change", ({ value }) => ConnectionsMessage.PickedBot({ value }))
+								.children(runsAsOptions(h, ownChoices, chosenBot)),
+						),
+				h.h2.attrs(sx(styles.section)).children("Connected"),
+				connections === undefined
+					? loading(h, h.queries.connections)
+					: h.div.attrs(sx(styles.body)).children(
+							connections.filter((each) => each.owner === chosenBot).length === 0
+								? h.p.attrs(sx(styles.note)).children("Nothing is connected to this bot yet.")
+								: h.ul
+										.attrs({ "aria-label": "Connected", ...sx(styles.cards) })
+										.children(connections.filter((each) => each.owner === chosenBot).map(card)),
+							// a teammate's connection is theirs to change: it is here to read, in a drawer of its own
+							...(teammates.length > 0
+								? [
+										h.h3.key(":shared").attrs(sx(styles.section)).children("Teammates' bots"),
+										h.ul
+											.key(":shared-list")
+											.attrs({ "aria-label": "Teammates' bots", ...sx(styles.cards) })
+											.children(teammates.map(card)),
+									]
+								: []),
+						),
+				h.h2.attrs(sx(styles.section)).children("Add an app"),
 				failed === null
 					? h.div.attrs({ hidden: "" })
 					: InlineNotice(h, { tone: "danger", text: failed }),
-				connections === undefined
-					? loading(h, h.queries.connections)
-					: connections.length === 0
-						? h.p.attrs(sx(part.empty)).children("No servers are connected yet.")
-						: h.ul
-								.attrs({ "aria-label": "Connections", ...sx(part.list) })
-								.children(connections.map(card)),
+				h.form
+					.attrs({ "aria-label": "Find an app", role: "search" })
+					.on("submit", ConnectionsMessage.SubmittedSearch())
+					.children(
+						Input(h, { size: "sm" })
+							.attrs({ "aria-label": "Search apps", type: "search", placeholder: "Search by name" })
+							.value(model.typed)
+							.on("input", ({ value }) => ConnectionsMessage.TypedSearch({ value })),
+					),
+				categories.length > 0 &&
+					h.div.attrs({ role: "group", "aria-label": "Kinds", ...sx(styles.chips) }).children(
+						h.button
+							.key(":all")
+							.attrs({ type: "button", ...chip(model.category === "") })
+							.on("click", ConnectionsMessage.PickedCategory({ value: "" }))
+							.children("All"),
+						categories.map((one) =>
+							h.button
+								.key(one)
+								.attrs({ type: "button", ...chip(model.category === one) })
+								.on("click", ConnectionsMessage.PickedCategory({ value: one }))
+								.children(one),
+						),
+					),
+				// the wall: every app the service lists, and first the tile for a server by its address,
+				// which stands however the list stands
+				h.ul
+					.attrs({ "aria-label": "Apps", ...sx(styles.wall) })
+					.children([
+						customTile,
+						...(wall === undefined ? [] : wall._tag === "Listed" ? rows.map(tileOf) : []),
+					]),
+				wall === undefined
+					? AsyncResult.isFailure(h.queries.wall)
+						? h.p.attrs(sx(styles.note)).children("The list couldn't be read just now; try again.")
+						: SkeletonList(h, { label: "Reading the apps", shape: "rows" })
+					: wall._tag === "Unavailable"
+						? h.p
+								.attrs(sx(styles.note))
+								.children(
+									"The agent service has no list of apps, so connect a server by its address.",
+								)
+						: rows.length === 0
+							? h.p.attrs(sx(styles.note)).children("No app matches that.")
+							: h.div.attrs({ hidden: "" }),
+				wall !== undefined &&
+					wall._tag === "Listed" &&
+					h.div.attrs(sx(styles.actions)).children(
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ "aria-disabled": model.pages.length > 1 ? "false" : "true" })
+							.on("click", ConnectionsMessage.ClickedPrevious())
+							.children("Previous"),
+						wall.next !== null &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", ConnectionsMessage.ClickedNext({ page: wall.next }))
+								.children("Next"),
+					),
 			),
+			Sheet(h, {
+				key: "connect-custom",
+				open: model.chosen === "custom",
+				side: "end",
+				size: "sm",
+				title: "Add a server by its address",
+				description: "Its tools are checked first, and none is listed until you have read them.",
+				onOpenChange: (open) => ConnectionsMessage.Chose({ id: open ? "custom" : "" }),
+				children: [form],
+			}),
+			Sheet(h, {
+				key: "connect-app",
+				open: chosenApp !== "",
+				side: "end",
+				size: "sm",
+				title: "Connect an app",
+				description: "Its tools are checked first, and none is listed until you have read them.",
+				onOpenChange: (open) => ConnectionsMessage.Chose({ id: open ? chosenApp : "" }),
+				children: [
+					chosenApp === ""
+						? h.div.attrs({ hidden: "" })
+						: ConnectForm(h, {
+								key: chosenApp,
+								props: { id: chosenApp, open: chosenApp !== "" },
+								onEmit: only({ Connected: () => ConnectionsMessage.Chose({ id: "" }) }),
+							}),
+				],
+			}),
+			Sheet(h, {
+				key: "connection-drawer",
+				open: drawer !== undefined,
+				side: "end",
+				size: "md",
+				title:
+					drawer === undefined
+						? ""
+						: `${drawer.server} · ${nameOfOwner(drawer.owner)}${drawer.ownAccount === null ? "" : ownWords(drawer.ownAccount)}`,
+				description:
+					drawer === undefined || drawer.ownAccount === null
+						? "What it may do there, and what each thing asks first."
+						: `Its tools, and the account of ${personName(drawer.ownAccount)} they run under.`,
+				onOpenChange: (open) => ConnectionsMessage.Chose({ id: open ? (drawer?.id ?? "") : "" }),
+				children: [drawer === undefined ? h.div.attrs({ hidden: "" }) : detail(drawer)],
+			}),
 		)
 	},
 })
