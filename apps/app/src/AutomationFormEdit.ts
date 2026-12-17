@@ -1,3 +1,4 @@
+import { momentOf } from "./OnceMoment.ts"
 import { actFieldsOf, inputForCommand, withFieldText } from "./AutomationActForm.ts"
 import { actionOfText, actionSchemaOf, toolFieldsOf, withToolInput } from "./AutomationToolForms.ts"
 import { pickInChat } from "./AutomationChatPick.ts"
@@ -144,6 +145,7 @@ const TRIGGER_FIELDS = [
 	"cron",
 	"timezone",
 	"catchUp",
+	"once",
 	"on",
 	"app",
 	"event",
@@ -442,6 +444,11 @@ const setTrigger = (
 		}
 		case "runOn":
 			return { ...trigger, runOn: oneOf(RunOn.literals, value) ?? null }
+		case "once": {
+			// a moment typed as the schedule's own wall clock: none, or one that is none, clears it
+			const moment = momentOf(value, trigger.timezone)
+			return { ...trigger, once: moment === undefined ? null : moment }
+		}
 		case "catchUp":
 			// a switch: "1" for on, anything else for off
 			return { ...trigger, catchUp: value === "1" }
