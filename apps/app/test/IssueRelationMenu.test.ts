@@ -5,6 +5,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { commandsMatching } from "../src/PaletteCommands.ts"
+import { repeatsWay } from "../src/LinksPanel.ts"
 import { IssuePage } from "../src/IssuePage.ts"
 import { RelationAsks } from "../src/RelationAsked.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
@@ -93,5 +94,19 @@ describe("Search's Add relation…", () => {
 			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("Blocked by, blocks or related…")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("a way picked twice", () => {
+	// SEEN on live in a real browser: a mouse picks a menu item on release and the click that follows
+	// picks it again. The first opens the search of issues for that way; the second arrived as a choice
+	// of an issue called "blocks", which links nothing and closed the picker.
+	it("is the same press arriving again, not a choice, once its search is open", () => {
+		assert.isTrue(repeatsWay("blocks", "blocks"))
+		assert.isTrue(repeatsWay("blocked_by", "blocked_by"))
+		assert.isTrue(repeatsWay("relates", "blocks"))
+		assert.isFalse(repeatsWay("blocks", "issue:issue_b"))
+		assert.isFalse(repeatsWay("link", "blocks"))
+		assert.isFalse(repeatsWay("labels", "blocks"))
 	})
 })
