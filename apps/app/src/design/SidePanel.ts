@@ -152,6 +152,7 @@ export const panel = stylex.create({
 	// the sidebar's column holds it: that is its width, edge and padding, and it fills the column
 	inColumn: {
 		flexGrow: 1,
+		minWidth: 0,
 		minHeight: 0,
 		display: "flex",
 		flexDirection: "column",
@@ -166,6 +167,7 @@ export const panel = stylex.create({
 		alignItems: "center",
 		gap: 6,
 		width: "100%",
+		minWidth: 0,
 		minHeight: 28,
 		paddingInline: 8,
 		borderWidth: 0,
@@ -521,89 +523,98 @@ export const SidePanel = <M, R = never>(
 	// one side with either in it, so the tab just pressed keeps the focus
 	if (options.tab === "theme") {
 		return h.aside
-			.attrs({ "aria-label": "Theme", ...sx(panel.side) })
+			.attrs({
+				"aria-label": "Theme",
+				...sx(options.inColumn === true ? panel.inColumn : panel.side),
+			})
 			.children(tabs, ...options.theme)
 	}
-	return h.aside.attrs({ "aria-label": "Pages and layers", ...sx(panel.side) }).children(
-		tabs,
-		options.pages,
-		options.components,
-		h.section
-			.attrs({ "aria-label": "Layers" })
-			.onMount(ShowPicked({ layer: options.selected }).pipe(Mount.map(to.shown)))
-			.children(
-				h.h2.attrs(sx(side.heading)).children("Layers"),
-				tops.length > 0 &&
-					Input(h, { size: "sm" })
-						.key("find-layer")
-						.attrs({
-							type: "search",
-							"aria-label": "Find a layer",
-							placeholder: "Find a layer…",
-						})
-						.value(options.find)
-						.on("input", ({ value }) => to.found(value)),
-				tops.length === 0
-					? h.p.attrs(sx(panel.none)).children("No layers on this page.")
-					: options.find.trim() !== ""
-						? hits.length === 0
-							? h.p.attrs(sx(panel.none)).children("No layer has that in its name.")
+	return h.aside
+		.attrs({
+			"aria-label": "Pages and layers",
+			...sx(options.inColumn === true ? panel.inColumn : panel.side),
+		})
+		.children(
+			tabs,
+			options.pages,
+			options.components,
+			h.section
+				.attrs({ "aria-label": "Layers" })
+				.onMount(ShowPicked({ layer: options.selected }).pipe(Mount.map(to.shown)))
+				.children(
+					h.h2.attrs(sx(side.heading)).children("Layers"),
+					tops.length > 0 &&
+						Input(h, { size: "sm" })
+							.key("find-layer")
+							.attrs({
+								type: "search",
+								"aria-label": "Find a layer",
+								placeholder: "Find a layer…",
+							})
+							.value(options.find)
+							.on("input", ({ value }) => to.found(value)),
+					tops.length === 0
+						? h.p.attrs(sx(panel.none)).children("No layers on this page.")
+						: options.find.trim() !== ""
+							? hits.length === 0
+								? h.p.attrs(sx(panel.none)).children("No layer has that in its name.")
+								: h.ul
+										.attrs(sx(side.list))
+										.children(hits.flatMap((layer) => rows(layer, 0, null, true)))
 							: h.ul
 									.attrs(sx(side.list))
-									.children(hits.flatMap((layer) => rows(layer, 0, null, true)))
-						: h.ul
-								.attrs(sx(side.list))
-								.onMount(treeDrag(to.dropped))
-								.children(tops.toReversed().flatMap((layer) => rows(layer, 0))),
-			),
-		// out of the layers' way: a button at the foot of the side, and the list over it when pressed
-		versions.length > 1 &&
-			h.div.attrs(sx(panel.versions)).children(
-				PopoverTrigger(h, {
-					target: VERSIONS,
-					style: buttonStyle({ size: "sm", emphasis: "ghost" }),
-				})
-					.attrs({ "aria-label": `Versions ${versions.length}`, title: VERSIONS_SAY })
-					.children("Versions", h.span.attrs(sx(panel.count)).children(String(versions.length))),
-				Popover(h, {
-					id: VERSIONS,
-					open: options.versionsOpen,
-					onToggle: to.versionsToggled,
-					placement: "top-start",
-					label: "Versions",
-					style: panel.versionsList,
-					children: [
-						h.ul.attrs(sx(side.list)).children(
-							(options.versionsOpen ? versions : versions.slice(0, READY_VERSIONS)).map((version) =>
-								h.li
-									.key(String(version.mark))
-									.attrs(sx(side.row))
-									.children(
-										// when, and under it who: each whole, however narrow the side
-										h.span
-											.attrs({
-												title: `${byOf(version.by)} · ${new Date(version.at).toLocaleString()}`,
-												...sx(side.rowText),
-											})
+									.onMount(treeDrag(to.dropped))
+									.children(tops.toReversed().flatMap((layer) => rows(layer, 0))),
+				),
+			// out of the layers' way: a button at the foot of the side, and the list over it when pressed
+			versions.length > 1 &&
+				h.div.attrs(sx(panel.versions)).children(
+					PopoverTrigger(h, {
+						target: VERSIONS,
+						style: buttonStyle({ size: "sm", emphasis: "ghost" }),
+					})
+						.attrs({ "aria-label": `Versions ${versions.length}`, title: VERSIONS_SAY })
+						.children("Versions", h.span.attrs(sx(panel.count)).children(String(versions.length))),
+					Popover(h, {
+						id: VERSIONS,
+						open: options.versionsOpen,
+						onToggle: to.versionsToggled,
+						placement: "top-start",
+						label: "Versions",
+						style: panel.versionsList,
+						children: [
+							h.ul.attrs(sx(side.list)).children(
+								(options.versionsOpen ? versions : versions.slice(0, READY_VERSIONS)).map(
+									(version) =>
+										h.li
+											.key(String(version.mark))
+											.attrs(sx(side.row))
 											.children(
-												h.span.attrs(sx(side.name)).children(shortWhen(version.at)),
-												h.span.attrs(sx(side.name, side.rowBy)).children(byOf(version.by)),
+												// when, and under it who: each whole, however narrow the side
+												h.span
+													.attrs({
+														title: `${byOf(version.by)} · ${new Date(version.at).toLocaleString()}`,
+														...sx(side.rowText),
+													})
+													.children(
+														h.span.attrs(sx(side.name)).children(shortWhen(version.at)),
+														h.span.attrs(sx(side.name, side.rowBy)).children(byOf(version.by)),
+													),
+												version.shown
+													? h.span.attrs(sx(side.rowEnd)).children("Shown")
+													: !locked &&
+															Button(h, { size: "sm", emphasis: "ghost" })
+																.attrs({
+																	"aria-label": `Bring back the version of ${shortWhen(version.at)}`,
+																})
+																.on("click", to.versionPicked(version.mark))
+																.children("Bring back"),
 											),
-										version.shown
-											? h.span.attrs(sx(side.rowEnd)).children("Shown")
-											: !locked &&
-													Button(h, { size: "sm", emphasis: "ghost" })
-														.attrs({
-															"aria-label": `Bring back the version of ${shortWhen(version.at)}`,
-														})
-														.on("click", to.versionPicked(version.mark))
-														.children("Bring back"),
-									),
+								),
 							),
-						),
-					],
-				}),
-			),
-		options.after,
-	)
+						],
+					}),
+				),
+			options.after,
+		)
 }
