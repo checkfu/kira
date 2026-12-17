@@ -15,7 +15,6 @@ part=${1:?say which part}
 pull_request=false
 [ "${GITHUB_EVENT_NAME:-}" = pull_request ] && pull_request=true
 types=$(mktemp)
-WORKERS=--maxWorkers=4
 
 # try <command>: the command, shown first; its status is the answer
 try() {
@@ -79,13 +78,8 @@ lane_app_lint() {
 	lane "bun run lint app --budget"
 }
 
-# the specs are mostly waiting on a Java process, so the lint of the tests goes after them on the
-# machine that has the room
-lane_specs_and_tests_lint() {
-	local status=0
-	specs || status=1
-	lane "bun run lint tests --budget" || status=1
-	return "$status"
+lane_tests_lint() {
+	lane "bun run lint tests --budget"
 }
 
 # about a second for the format, so it runs first: an unformatted file is named even when the
@@ -133,12 +127,17 @@ lane_lint_changed_and_conformance() {
 	return "$status"
 }
 
-# tests <package dir> <shard> <how>: how is test (all of it) or changed (what the branch reaches)
+# tests <package dir> <shard> <how>: how is test (all of it) or changed (what the branch reaches).
+# The app's tests wait on the machine's disk and its modules as much as on its cores, and go a
+# sixth faster with a worker for each of the four; the board's do not (a share took 190 and 235
+# seconds, against 130 and 185 with the usual three).
 tests() {
+	local workers=
+	[ "$1" = apps/app ] && workers=--maxWorkers=4
 	if [ "$3" = changed ]; then
-		try "tools/changed-tests.sh $1 --shard=$2 $WORKERS"
+		try "tools/changed-tests.sh $1 --shard=$2 $workers"
 	else
-		try "bun run --cwd $1 test --shard=$2 $WORKERS"
+		try "bun run --cwd $1 test --shard=$2 $workers"
 	fi
 }
 
@@ -174,7 +173,7 @@ case "$part" in
 "test server, door, connector") small_packages test ;;
 "changed server, door, connector") small_packages changed ;;
 "types and app lint") together lane_types lane_app_lint ;;
-"lint rest, specs, conformance") together lane_lint_and_conformance lane_specs_and_tests_lint ;;
+"lint rest, specs, conformance") together lane_lint_and_conformance lane_tests_lint specs ;;
 "types, lint, conformance") together lane_types lane_lint_changed_and_conformance ;;
 *)
 	echo "No part is called $part" >&2
