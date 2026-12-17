@@ -30,6 +30,7 @@ const picking = (): Model => ({
 	sends: 0,
 	asked: IDLE,
 	adding: true,
+	narrow: false,
 })
 
 /** One Story, its scope closed when the test ends. */
@@ -96,5 +97,21 @@ describe("a bot of the conversation's roster", () => {
 			s.fail(RemoveGroupMember, "That bot is not in the group.").expectNone()
 			assert.strictEqual(failureOf(s.model.asked), "That bot is not in the group.")
 		}),
+	)
+
+	story(
+		"turned phone-wide, takes the roster's buttons into its menu, and back when wide again",
+		() =>
+			Effect.gen(function* () {
+				const s = yield* Story.make(BotGroupPage, { id: GROUP })
+				s.given(picking())
+					.keepPending("group")
+					.keepPending("bots")
+					.keepPending("me")
+					.send(PageMessage.ChangedWidth({ narrow: true }))
+				assert.isTrue(s.model.narrow)
+				s.send(PageMessage.ChangedWidth({ narrow: false }))
+				assert.isFalse(s.model.narrow)
+			}),
 	)
 })
