@@ -35,12 +35,29 @@ export type CodeChange = typeof CodeChange.Type
 export const CodeGate = Schema.Literals(["asked", "allowed", "denied"])
 export type CodeGate = typeof CodeGate.Type
 
+/**
+ * What an agent that is not in a terminal asks its person, and the ways they may answer: each way
+ * is the agent's own (`id`, `name`) and the kind of answer it is, so the page words and orders them
+ * the same for every agent.
+ */
+export const AgentAsk = Schema.Struct({
+	id: Schema.String.check(Schema.isMaxLength(200)),
+	choices: Schema.Array(
+		Schema.Struct({
+			id: Schema.String.check(Schema.isMaxLength(200)),
+			name: Schema.String.check(Schema.isMaxLength(200)),
+			kind: Schema.Literals(["allow_once", "allow_always", "reject_once", "reject_always"]),
+		}),
+	).check(Schema.isMaxLength(8)),
+})
+export type AgentAsk = typeof AgentAsk.Type
+
 /** One thing that happened in a session. */
 export const CodeEvent = Schema.Struct({
 	/** its place in the session, counting from 1; the feed resumes after the last one seen */
 	seq: Schema.Int,
 	id: Schema.String,
-	/** user.message, agent.message, agent.tool_use, agent.tool_result, session.status_idle, … */
+	/** user.message, agent.message, agent.thinking, agent.tool_use, agent.tool_result, session.status_idle, … */
 	type: Schema.String,
 	/** ISO time */
 	at: Schema.String,
@@ -59,6 +76,8 @@ export const CodeEvent = Schema.Struct({
 	change: Schema.optional(Schema.NullOr(CodeChange)),
 	/** for a call that asked, the answer it got, and a denied call's result: where the yes stands */
 	gate: Schema.optional(Schema.NullOr(CodeGate)),
+	/** for a call that asked: which ask it is and the ways to answer it; an agent in a terminal says none */
+	ask: Schema.optional(Schema.NullOr(AgentAsk)),
 	/** for a message kira wrote by itself: what it is, read from what was sent with it and never from its words */
 	kira: Schema.optional(Schema.NullOr(KiraNote)),
 	/** the files a person sent with a message: they are no part of its words */

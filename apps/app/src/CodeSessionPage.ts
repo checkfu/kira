@@ -116,6 +116,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Prose } from "./ui/uicontext/components/Prose.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { AgentApproval } from "./AgentApproval.ts"
 import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
 import { changesOf, firstChangedIn } from "./CodeChanges.ts"
@@ -402,6 +403,8 @@ const styles = stylex.create({
 		overflowWrap: "anywhere",
 	},
 	text: { fontSize: font.base, lineHeight: 1.6, color: color.fg, minWidth: 0 },
+	// thinking is one quiet line that folds: it is never what the turn says
+	thinking: { fontSize: font.sm, color: color.muted, minWidth: 0, whiteSpace: "pre-wrap" },
 	dock: {
 		gridColumn: "1",
 		gridRow: "3",
@@ -1839,6 +1842,8 @@ export const CodeSessionPage = Html.component({
 												// the release whose forks remember is the one that puts files back
 												forkable && card?.life._tag !== "Ended",
 												h.reads.locale,
+												// whose yes an approval is, when it is not the reader's
+												card?.owner === me?.email ? null : person,
 												putBackHere?.map((line) =>
 													FilesBackSaid(h, {
 														key: `files-back:${line.seq}`,
@@ -2374,6 +2379,8 @@ const turnShown = <R = never>(
 	forkable: boolean,
 	revertable: boolean,
 	_locale: unknown,
+	/** whose yes an approval is, when it is not the reader's */
+	theirs: string | null,
 	putBack?: ReadonlyArray<View.Content<typeof CodeSessionMessage.Type, R>>,
 ) =>
 	turnView(
@@ -2394,6 +2401,7 @@ const turnShown = <R = never>(
 			? CodeSessionMessage.OpenedFilesBack({ turn: turn.endSeq, asked: turn.prompt })
 			: undefined,
 		putBack,
+		theirs,
 	)
 
 const turnView = <M, R = never>(
@@ -2418,6 +2426,8 @@ const turnView = <M, R = never>(
 	reverted?: M,
 	/** what is said under it: each time the files were put back while it was the newest */
 	putBack: ReadonlyArray<View.Content<M, R>> = [],
+	/** whose yes an approval is, when it is not the reader's */
+	theirs: string | null = null,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	const opening = openedBy(turn)
@@ -2438,9 +2448,10 @@ const turnView = <M, R = never>(
 			turn.files !== undefined &&
 				SentFilesView(h, turn.files, (path) => sentFileHref("code", session, path)),
 			turn.about !== undefined && KiraLine(h, { line: ABOUT_LINE, words: turn.about }),
-			items.map((item) =>
-				item._tag === "Text"
-					? h.div
+			items.map((item) => {
+				switch (item._tag) {
+					case "Text": {
+						return h.div
 							.key(item.id)
 							.attrs(sx(styles.text))
 							.children(
@@ -2452,15 +2463,38 @@ const turnView = <M, R = never>(
 									},
 								}),
 							)
-					: ToolCallGroup(h, {
+					}
+					case "Thinking": {
+						// one quiet line, folded: what it thought is there to read, not in the way
+						return h.details
+							.key(item.id)
+							.attrs(sx(styles.thinking))
+							.children(h.summary.children("Thinking…"), h.p.children(item.body))
+					}
+					case "Tools": {
+						return ToolCallGroup(h, {
 							key: `${turn.id}:${item.id}`,
 							props: {
 								id: `${session}:${turn.id}:${item.id}`,
 								calls: item.calls,
 								agentId: `code-calls:${session}:${turn.id}:${item.id}`,
 							},
-						}),
-			),
+						})
+					}
+					case "Approval": {
+						return AgentApproval(h, {
+							key: `${turn.id}:${item.id}`,
+							props: {
+								session,
+								ask: item.ask,
+								title: item.title,
+								standing: item.standing,
+								owner: theirs,
+							},
+						})
+					}
+				}
+			}),
 			waits !== undefined && h.p.attrs(sx(styles.waits)).children(waits),
 			turnNote(h, turn, last),
 			(turn.state !== "running" || last) &&

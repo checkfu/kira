@@ -1,0 +1,152 @@
+import * as stylex from "@stylexjs/stylex"
+import type { AgentAsk } from "@kira/board/CodeFeed"
+import { Schema } from "effect"
+import { Command, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { PickCodeAsk } from "./CodeRun.ts"
+import type { ApprovalStanding } from "./CodeRun.ts"
+import { Approval } from "./ui/uicontext/components/Approval.ts"
+import type { ApprovalChoice } from "./ui/uicontext/components/Approval.ts"
+import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// What an agent that is not in a terminal asks about one of its calls, tied to that call: the ways
+// the agent itself offered, worded and ordered the same for every agent (Allow once, Always allow,
+// Deny), and, once answered, a quiet badge in its place. Only the session's person answers.
+
+const styles = stylex.create({
+	badge: {
+		margin: 0,
+		display: "flex",
+		gap: space.xs,
+		fontSize: font.sm,
+		color: color.muted,
+	},
+	needs: { color: color.warning, fontWeight: 500 },
+})
+
+type Kind = AgentAsk["choices"][number]["kind"]
+
+/** How each kind of answer reads on its button, and once it is given. */
+const WORDS: Record<Kind, { readonly label: string; readonly answered: string }> = {
+	allow_once: { label: "Allow once", answered: "Allowed once" },
+	allow_always: { label: "Always allow", answered: "Always allowed" },
+	reject_once: { label: "Deny", answered: "Denied" },
+	reject_always: { label: "Always deny", answered: "Always denied" },
+}
+
+/** The order they show in: the main yes last, the no first, as a card's secondary choices are. */
+const ORDER: ReadonlyArray<Kind> = ["reject_always", "reject_once", "allow_always", "allow_once"]
+
+/** The agent's own ways to answer, as the card's choices: only the kinds it offered, one of each. */
+export const choicesOf = (ask: AgentAsk): ReadonlyArray<ApprovalChoice> =>
+	ORDER.flatMap((kind) => {
+		const offered = ask.choices.find((choice) => choice.kind === kind)
+		return offered === undefined
+			? []
+			: [
+					{
+						id: offered.id,
+						label: WORDS[kind].label,
+						answered: WORDS[kind].answered,
+						...(kind === "allow_once" ? { primary: true } : {}),
+						...(kind === "reject_once" ? { dismiss: true } : {}),
+					},
+				]
+	})
+
+const Message = UiSchema.TaggedEnum({
+	/** a way was pressed */
+	Picked: { option: Schema.String },
+	/** the machine took the answer, or the server said why not */
+	Answered: { failed: Schema.Boolean, text: Schema.String },
+})
+
+export const AgentApproval = Html.component({
+	name: "AgentApproval",
+	props: Schema.Struct({
+		session: Schema.String,
+		ask: Schema.Struct({
+			id: Schema.String,
+			choices: Schema.Array(
+				Schema.Struct({
+					id: Schema.String,
+					name: Schema.String,
+					kind: Schema.Literals(["allow_once", "allow_always", "reject_once", "reject_always"]),
+				}),
+			),
+		}),
+		/** the call it is about, as its row says it */
+		title: Schema.String,
+		standing: Schema.Literals(["Waiting", "Allowed", "Denied", "Unanswered"]),
+		/** whose yes it is, when the reader's own is not */
+		owner: Schema.NullOr(Schema.String),
+	}),
+	model: Schema.Struct({ outcome: Schema.NullOr(Outcome) }),
+	message: Message,
+}).make({
+	init: () => ({ outcome: null }),
+	update: ($, message) =>
+		Message.match(message, {
+			Picked: ({ option }) =>
+				// one answer is sent once: nothing while it is on its way
+				$.model.outcome?._tag === "Pending"
+					? $.model
+					: $.evolve({ outcome: pending($.props.ask.id) }).run(
+							PickCodeAsk.make({ id: $.props.session, ask: $.props.ask.id, option }).pipe(
+								Command.match({
+									onSuccess: () => Message.Answered({ failed: false, text: "" }),
+									onFailure: (why) => Message.Answered({ failed: true, text: why }),
+								}),
+							),
+						),
+			Answered: ({ failed, text }) =>
+				$.evolve({
+					outcome: failed ? refused($.props.ask.id, text) : accepted($.props.ask.id),
+				}),
+		}),
+	view: (h, model) => {
+		const standing: ApprovalStanding = h.props.standing
+		if (standing !== "Waiting") {
+			return h.p
+				.attrs({
+					role: "status",
+					"aria-label": `${h.props.title}: ${standing}`,
+					...sx(styles.badge),
+				})
+				.children(
+					standing === "Allowed"
+						? "Allowed"
+						: standing === "Denied"
+							? "Denied"
+							: "Not answered: its turn ended first",
+				)
+		}
+		const mine = h.props.owner === null
+		return h.div.attrs({ role: "group", "aria-label": `Approval for ${h.props.title}` }).children(
+			h.p.attrs(sx(styles.badge, styles.needs)).children("Needs you"),
+			Approval(h, {
+				key: `approval:${h.props.ask.id}`,
+				props: {
+					id: h.props.ask.id,
+					title: h.props.title,
+					fields: [],
+					digest: h.props.ask.id,
+					actor: { id: h.props.session, name: "The agent", kind: "agent" },
+					choices: choicesOf(h.props.ask),
+					can: mine ? ["answer"] : [],
+					whoMayAnswer: `Only ${h.props.owner ?? "its person"}: it's their session`,
+					state: { _tag: "Pending" },
+					listed: true,
+					askedAbove: true,
+					outcome: model.outcome,
+				},
+				onEmit: only({
+					RequestedPick: ({ choice }) => Message.Picked({ option: choice }),
+				}),
+			}),
+		)
+	},
+})
