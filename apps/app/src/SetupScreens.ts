@@ -6,6 +6,7 @@ import { MODEL_PROVIDERS } from "@kira/board/ModelProviders"
 import { SetModelKey } from "./ModelKeys.ts"
 import { cleared, failed, IDLE, isSaving, SAVING, SaveField, whyOf } from "./Save.ts"
 import { valueFrom } from "./ProjectSecretsForm.ts"
+import { ConnectMachine } from "./CodeConnect.ts"
 import { ConnectClients } from "./settings/McpClients.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
@@ -23,6 +24,10 @@ export const SKIP_KEY =
 /** What skipping the connection costs, said beside the button that skips it. */
 export const SKIP_CONNECT =
 	"Apps like Claude Code can't reach this workspace until you connect them. Settings → Connect an AI app has this again."
+
+/** What skipping the machine costs, said beside the button that skips it. */
+export const SKIP_MACHINE =
+	"Without a computer connected, sessions run in the cloud only. Code has this again."
 
 /** How a step ended, for the screen that placed it. */
 export const SetupEvents = UiSchema.TaggedEnum({
@@ -237,4 +242,49 @@ export const SetupConnect = Html.component({
 						h.p.attrs(sx(styles.hint)).children(SKIP_CONNECT),
 					),
 			),
+})
+
+const MachineMessage = UiSchema.TaggedEnum({ ClickedDone: {}, ClickedSkip: {} })
+
+/** Step three: connecting this computer, so coding sessions can run on it too. */
+export const SetupMachine = Html.component({
+	name: "SetupMachine",
+	model: Schema.Struct({}),
+	message: MachineMessage,
+	events: SetupEvents,
+}).make({
+	init: () => ({}),
+	update: ($, message) =>
+		MachineMessage.match(message, {
+			ClickedDone: () => $.set($.model).emit(SetupEvents.Answered({ answer: "Done" })),
+			ClickedSkip: () => $.set($.model).emit(SetupEvents.Answered({ answer: "Skipped" })),
+		}),
+	view: (h) =>
+		h.div.attrs(sx(styles.cover)).children(
+			h.section
+				.attrs({
+					"aria-label": "Run coding sessions on this computer",
+					...sx(styles.card, styles.wide),
+				})
+				.children(
+					h.h1.attrs(sx(styles.heading)).children("Run coding sessions on this computer"),
+					h.p
+						.attrs(sx(styles.hint))
+						.children(
+							"Coding sessions can run on the agent service, or on a computer of yours, on the coding tools signed in there.",
+						),
+					ConnectMachine(h, { key: "machine", props: {} }),
+					h.div
+						.attrs(sx(styles.row))
+						.children(
+							Button(h, { tone: "primary" })
+								.on("click", MachineMessage.ClickedDone())
+								.children("Done"),
+							Button(h, { emphasis: "ghost" })
+								.on("click", MachineMessage.ClickedSkip())
+								.children("Skip"),
+						),
+					h.p.attrs(sx(styles.hint)).children(SKIP_MACHINE),
+				),
+		),
 })

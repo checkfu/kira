@@ -4,7 +4,7 @@ import { Kept } from "./Kept.ts"
 import type { KeptValue } from "./Kept.ts"
 
 // The setup offered once to the person who started the workspace, after they started it: a model
-// key, then connecting an AI app, each skippable. Where they stand is one state with a case for
+// key, then connecting an AI app, then running coding sessions on this computer, each skippable. Where they stand is one state with a case for
 // each step, kept by this browser so a reload goes on where it was, and a step answered or skipped
 // is not asked again. What was skipped stays in it (`Done` holds each answer), for Settings to say
 // what is not set up.
@@ -17,13 +17,20 @@ type Answer = typeof Answer.Type
  * Where the setup stands:
  * - AskingKey: the model key is being asked.
  * - AskingConnect: the key is answered (`key`); connecting an AI app is being asked.
- * - Done: both are answered, and nothing is asked again.
- * A step that comes later (running coding sessions on this computer) is one more case.
+ * - AskingMachine: both are answered; running coding sessions on this computer is being asked.
+ * - Done: all are answered, and nothing is asked again. A state kept before the machine step
+ *   existed has no `machine`: it reads as done, since that person has finished.
+ * A step that comes later is one more case.
  */
 export const Onboarding = Schema.Union([
 	Schema.TaggedStruct("AskingKey", {}),
 	Schema.TaggedStruct("AskingConnect", { key: Answer }),
-	Schema.TaggedStruct("Done", { key: Answer, connect: Answer }),
+	Schema.TaggedStruct("AskingMachine", { key: Answer, connect: Answer }),
+	Schema.TaggedStruct("Done", {
+		key: Answer,
+		connect: Answer,
+		machine: Answer.pipe(Schema.withDecodingDefaultKey(Effect.succeed("Done" as const))),
+	}),
 ])
 export type Onboarding = typeof Onboarding.Type
 
@@ -37,7 +44,10 @@ export const answered = (stage: Onboarding, answer: Answer): Onboarding => {
 			return { _tag: "AskingConnect", key: answer }
 		}
 		case "AskingConnect": {
-			return { _tag: "Done", key: stage.key, connect: answer }
+			return { _tag: "AskingMachine", key: stage.key, connect: answer }
+		}
+		case "AskingMachine": {
+			return { _tag: "Done", key: stage.key, connect: stage.connect, machine: answer }
 		}
 		case "Done": {
 			return stage
