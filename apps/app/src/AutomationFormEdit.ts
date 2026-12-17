@@ -1,5 +1,10 @@
 import { actFieldsOf, inputForCommand, withFieldText } from "./AutomationActForm.ts"
-import { toolFieldsOf, withToolInput } from "./AutomationToolForms.ts"
+import {
+	actionPickedOf,
+	actionSchemaOf,
+	toolFieldsOf,
+	withToolInput,
+} from "./AutomationToolForms.ts"
 import { pickInChat } from "./AutomationChatPick.ts"
 import { conditionWith, newCondition } from "./AutomationConditionForm.ts"
 import { DATE_SIDES, DATE_UNITS, FormDate, dateFor, dateOn } from "./AutomationDateForm.ts"
@@ -823,13 +828,13 @@ const applied = (form: Form, edit: FormEdit): Form => {
 						return step
 					}
 					const held = Option.getOrUndefined(
-						Schema.decodeOption(Schema.fromJsonString(Schema.JsonObject))(step.action),
+						Schema.decodeOption(Schema.fromJsonString(Schema.Json))(step.action),
 					)
 					if (held === undefined) {
 						return step
 					}
-					const said: Schema.Json | undefined = held["input_schema"]
-					const schemaJson: Schema.Json = said === undefined || said === null ? null : said
+					const picked = actionPickedOf(held)
+					const schemaJson: Schema.Json = picked === undefined ? null : actionSchemaOf(picked)
 					const field = toolFieldsOf(schemaJson).find((each) => each.path === edit.path)
 					const input =
 						field === undefined ? undefined : withToolInput(step.input, field, edit.value)

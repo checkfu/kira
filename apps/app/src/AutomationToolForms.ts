@@ -22,6 +22,54 @@ export interface ToolField {
 	readonly required: boolean
 	readonly kind: ToolFieldKind
 }
+/** One action a tool step names: an MCP tool of the connection, or an operation of its API. */
+export type ToolAction =
+	| { readonly _tag: "Mcp"; readonly tool: string; readonly inputSchema: Schema.Json }
+	| { readonly _tag: "Api"; readonly operation: Schema.Json }
+
+/**
+ * The action a step keeps, as its JSON says it: an MCP one names its tool and its schema, an API
+ * one names the operation, whose name says it was picked; none for anything else.
+ */
+export const actionPickedOf = (held: Schema.Json): ToolAction | undefined => {
+	if (held === null || typeof held !== "object" || Array.isArray(held) || !("_tag" in held)) {
+		return undefined
+	}
+	if (held._tag === "Mcp" && typeof held.tool === "string" && "inputSchema" in held) {
+		return { _tag: "Mcp", tool: held.tool, inputSchema: held.inputSchema }
+	}
+	if (
+		held._tag === "Api" &&
+		typeof held.operation === "object" &&
+		held.operation !== null &&
+		"name" in held.operation &&
+		typeof held.operation.name === "string"
+	) {
+		return { _tag: "Api", operation: held.operation }
+	}
+	return undefined
+}
+
+/**
+ * What an action's fields start from: an MCP action's own schema, or an API operation's
+ * input_schema — the one place both the view and the edit read it, so a field typed is a field
+ * kept wherever it is looked at from.
+ */
+export const actionSchemaOf = (picked: ToolAction): Schema.Json => {
+	if (picked._tag !== "Api") {
+		return typeof picked.inputSchema === "object" && picked.inputSchema !== null
+			? picked.inputSchema
+			: null
+	}
+	const said = picked.operation
+	return said !== null &&
+		typeof said === "object" &&
+		!Array.isArray(said) &&
+		"input_schema" in said &&
+		isJsonObject(said.input_schema)
+		? said.input_schema
+		: null
+}
 
 /** Whether a value of JSON is an object of it: what a field's schema walks into. */
 const isJsonObject = (value: Schema.Json | undefined): value is Schema.JsonObject =>

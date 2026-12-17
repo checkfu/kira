@@ -5,7 +5,15 @@ import { RunOn } from "@kira/board/AutomationHere"
 import * as stylex from "@stylexjs/stylex"
 import type { RunsAsChoice } from "./RunsAs.ts"
 import { Option, Schema } from "effect"
-import { samplesOf, toolFieldsOf, toolInputText, unfilledOf } from "./AutomationToolForms.ts"
+import {
+	actionPickedOf,
+	actionSchemaOf,
+	samplesOf,
+	toolFieldsOf,
+	toolInputText,
+	unfilledOf,
+} from "./AutomationToolForms.ts"
+import type { ToolAction } from "./AutomationToolForms.ts"
 import type { NewSecret } from "@kira/board/SecretRefs"
 import { secretRef } from "@kira/board/SecretRefs"
 import type { WebhookVerification } from "@kira/board/AutomationDefinition"
@@ -1596,11 +1604,6 @@ const link = <M>(
 			!last && h.span.attrs({ "aria-hidden": "true", ...sx(flow.line, flow.short) }),
 		)
 
-/** The action a tool step says: an MCP tool of the connection, or an API operation. */
-type ToolAction =
-	| { readonly _tag: "Mcp"; readonly tool: string; readonly inputSchema: Schema.Json }
-	| { readonly _tag: "Api"; readonly operation: Schema.Json }
-
 /** The open step's connection, when the open step is a tool step with one picked; null otherwise. */
 export const openToolConnectionOf = (form: Form | null, open: string | null): string | null => {
 	if (form === null || open === null) {
@@ -1614,57 +1617,12 @@ export const openToolConnectionOf = (form: Form | null, open: string | null): st
 }
 
 /** A tool step's picked action, as the step keeps it; none when it doesn't read as one. */
-const actionPicked = (step: FormStep): ToolAction | undefined => {
-	if (step.action === undefined || step.action === "") {
-		return undefined
-	}
-	const held = Option.getOrUndefined(
-		Schema.decodeOption(Schema.fromJsonString(Schema.Json))(step.action),
-	)
-	if (held === null || typeof held !== "object" || Array.isArray(held)) {
-		return undefined
-	}
-	// an MCP action names its tool; an API action names the operation, whose name says it was picked
-	if (!("_tag" in held)) {
-		return undefined
-	}
-	if (held._tag === "Mcp" && typeof held.tool === "string" && "inputSchema" in held) {
-		return { _tag: "Mcp", tool: held.tool, inputSchema: held.inputSchema }
-	}
-	if (held._tag === "Mcp") {
-		return undefined
-	}
-	if (
-		held._tag === "Api" &&
-		typeof held.operation === "object" &&
-		held.operation !== null &&
-		"name" in held.operation &&
-		typeof held.operation.name === "string"
-	) {
-		return { _tag: "Api", operation: held.operation }
-	}
-	return undefined
-}
-
-/** Whether a value is a JSON value the form can hold. */
-const isJson = Schema.is(Schema.Json)
-
-/** What an action's fields start from: its input schema, or an API operation's own. */
-const actionSchemaOf = (picked: ToolAction): Schema.Json => {
-	if (picked._tag !== "Api") {
-		return typeof picked.inputSchema === "object" && picked.inputSchema !== null
-			? picked.inputSchema
-			: null
-	}
-	const said = picked.operation
-	return said !== null &&
-		typeof said === "object" &&
-		!Array.isArray(said) &&
-		"input_schema" in said &&
-		isJson(said.input_schema)
-		? said.input_schema
-		: null
-}
+const actionPicked = (step: FormStep): ToolAction | undefined =>
+	step.action === undefined || step.action === ""
+		? undefined
+		: Option.getOrUndefined(
+				Schema.decodeOption(Schema.fromJsonString(Schema.Json))(step.action),
+			).pipe((held) => (held === undefined ? undefined : actionPickedOf(held)))
 
 /** An API action's operation's name, as the select and the card say it; empty when it says none. */
 const operationName = (operation: Schema.Json): string =>
