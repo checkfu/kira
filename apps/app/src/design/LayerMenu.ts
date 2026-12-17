@@ -98,6 +98,24 @@ const slotItems = (layer: Layer, layers: ReadonlyArray<Layer> | undefined): Read
 		: []
 }
 
+/** The props a layer of a component can be: a text's words, showing and hiding, what an
+ * instance it is draws, a picture's address. */
+const propItems = (layer: Layer): ReadonlyArray<Part> => {
+	const one = (kind: "text" | "toggle" | "swap" | "picture", label: string) => ({
+		label,
+		sends: DesignPageMessage.PropMade({ layer: layer.id, kind }),
+	})
+	const props: ReadonlyArray<Part> = [
+		layer.kind === "text" ? one("text", "Make text prop") : [],
+		one("toggle", "Make toggle prop"),
+		layer.master !== null ? one("swap", "Make swap prop") : [],
+		layer.kind === "image" && PICTURE.test(layer.content)
+			? one("picture", "Make picture prop")
+			: [],
+	]
+	return props.length > 0 ? [{ label: "Make prop", parts: props.flatMap((each) => each) }] : []
+}
+
 /** What an instance or a component offers: those that do not apply are left out, not dimmed. */
 const componentItems = (layer: Layer): ReadonlyArray<Item> => [
 	...(layer.master === null
@@ -161,6 +179,7 @@ const onLayer = (
 	keyed("Ungroup", "ungroup", layer.kind !== "frame" || layer.master !== null),
 	"line",
 	...slotItems(layer, layers),
+	...(insideComponent(layer, layers ?? []) && layer.component === false ? propItems(layer) : []),
 	...componentItems(layer),
 	...(combine === true &&
 	count >= 2 &&

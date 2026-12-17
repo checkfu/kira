@@ -155,6 +155,7 @@ import { presenceUpdates } from "./DesignPagePresence.ts"
 import { guidesUpdates } from "./DesignPageGuides.ts"
 import { layersUpdates } from "./DesignPageLayers.ts"
 import { namingUpdates } from "./DesignPageNaming.ts"
+import { propsUpdates } from "./DesignPageProps.ts"
 import { picturesUpdates } from "./DesignPagePictures.ts"
 import { pagesUpdates } from "./DesignPagePages.ts"
 import { settingsUpdates } from "./DesignPageSettings.ts"
@@ -425,6 +426,7 @@ const DesignPageMade = DesignPageSpec.make({
 		...guidesUpdates,
 		...layersUpdates,
 		...namingUpdates,
+		...propsUpdates,
 		...picturesUpdates,
 		...pagesUpdates,
 		...settingsUpdates,
@@ -530,6 +532,25 @@ const DesignPageMade = DesignPageSpec.make({
 				? layers.find((each) => each.id === ownerOf(selected.id))
 				: undefined
 		// the component's props resolved for the instance: what each control shows, and writes
+		const componentPicked = selected !== undefined && selected.component ? selected : undefined
+		const propsEditor = (
+			componentPicked === undefined
+				? []
+				: componentPicked.props.map((prop) => {
+						const bound =
+							prop._tag === "Toggle" ? prop.layers : prop._tag === "Choice" ? [] : [prop.layer]
+						return {
+							prop,
+							drives: bound.map((id) => ({
+								id,
+								name: layers.find((each) => each.id === id)?.name || id,
+							})),
+						}
+					})
+		) as ReadonlyArray<{
+			prop: import("@kira/board/Canvas").PropDef
+			drives: ReadonlyArray<{ id: string; name: string }>
+		}>
 		const instanceProps = (() => {
 			const instance = selected !== undefined && selected.master !== null ? selected : undefined
 			const component =
@@ -1670,6 +1691,7 @@ const DesignPageMade = DesignPageSpec.make({
 													}),
 										part: partPicked(model, layers),
 										props: instanceProps,
+										propsEditor,
 										connect: ConnectAgent(h, { key: "connect-agent", props: {} }),
 										computed: model.computed,
 										drawn:

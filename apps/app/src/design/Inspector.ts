@@ -270,6 +270,14 @@ interface InspectorTo<M> {
 	readonly partInstance: () => M
 	/** the instance's value for one prop of its component; null gives the default back */
 	readonly propSet: (prop: string, value: string | null) => M
+	/** the component's prop list, authored here */
+	readonly propRenamed: (prop: string, name: string) => M
+	readonly propDeleted: (prop: string) => M
+	readonly propDefault: (prop: string, option: string) => M
+	readonly propOptionAdded: (prop: string) => M
+	readonly propOptionRenamed: (prop: string, option: string, name: string) => M
+	readonly propOptionDeleted: (prop: string, option: string) => M
+	readonly propPicked: (layer: string) => M
 	/** the instance becomes a plain frame holding copies of its component's layers */
 	readonly detached: () => M
 	/** one part of what the instance draws is drawn as its component's again */
@@ -908,6 +916,87 @@ export const Inspector = <M, R>(
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.on("click", to.partInstance())
 							.children("Select instance"),
+					),
+			layer.component &&
+				options.propsEditor.length > 0 &&
+				h.section
+					.key("props-editor")
+					.attrs({ "aria-label": "Props editor", ...sx(styles.field, styles.wide) })
+					.children(
+						h.span.attrs(sx(styles.holds)).children("Props"),
+						options.propsEditor.map(({ prop, drives }) =>
+							h.div
+								.key(prop.id)
+								.attrs(sx(styles.field, styles.wide))
+								.children(
+									h.div.attrs(sx(styles.actions)).children(
+										Input(h, { size: "sm", style: styles.control })
+											.key(`${prop.id}:name:${prop.name}`)
+											.attrs({
+												value: prop.name,
+												"aria-label": `Prop ${prop.name} name`,
+											})
+											.on("change", ({ value }) => to.propRenamed(prop.id, value)),
+										h.span
+											.attrs(sx(styles.holds))
+											.children(
+												prop._tag === "Toggle"
+													? "shown or hidden"
+													: prop._tag === "Choice"
+														? `one of ${prop.options.length}`
+														: prop._tag === "Swap"
+															? "a component to draw"
+															: "words",
+											),
+										...drives.map((one) =>
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.key(`drive:${one.id}`)
+												.attrs({ title: `Pick ${one.name}` })
+												.on("click", () => to.propPicked(one.id))
+												.children(one.name),
+										),
+										Button(h, { size: "sm", emphasis: "ghost", tone: "danger" })
+											.on("click", () => to.propDeleted(prop.id))
+											.children("Delete"),
+									),
+									prop._tag === "Choice" &&
+										h.div.attrs(sx(styles.actions)).children(
+											...prop.options.map((option) =>
+												h.div
+													.key(option.id)
+													.attrs(sx(styles.actions))
+													.children(
+														Button(h, {
+															size: "sm",
+															emphasis: option.id === prop.default ? "outline" : "ghost",
+														})
+															.attrs({
+																title:
+																	option.id === prop.default ? "The default" : "Make the default",
+																"aria-pressed": option.id === prop.default ? "true" : "false",
+															})
+															.on("click", () => to.propDefault(prop.id, option.id))
+															.children(option.id === prop.default ? "Default" : "Set default"),
+														Input(h, { size: "sm", style: styles.control })
+															.key(`${option.id}:name:${option.name}`)
+															.attrs({
+																value: option.name,
+																"aria-label": `Option ${option.name} name`,
+															})
+															.on("change", ({ value }) =>
+																to.propOptionRenamed(prop.id, option.id, value),
+															),
+														Button(h, { size: "sm", emphasis: "ghost", tone: "danger" })
+															.on("click", () => to.propOptionDeleted(prop.id, option.id))
+															.children("Delete"),
+													),
+											),
+											Button(h, { size: "sm", emphasis: "outline" })
+												.on("click", () => to.propOptionAdded(prop.id))
+												.children("Add option"),
+										),
+								),
+						),
 					),
 			options.props.length > 0 &&
 				h.section
