@@ -113,20 +113,18 @@ describe("one of your bots", () => {
 				null,
 			)
 			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-			made.tasks.add(
+			made.watches.add(
 				{
-					id: `task_${"1".repeat(32)}`,
+					id: `watch_${"1".repeat(32)}`,
 					bot: MAX,
-					prompt: "What is due?",
-					cron: "0 9 * * *",
-					timezone: "UTC",
+					prompt: "Look into it and tell me.",
+					phrase: "Outage",
 				},
 				person(BEA, 5),
 			)
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
-			const run = HtmlLocator.role("button", { name: "Try it: What is due?" })
 			yield* page.expect(Locator.text("Ready")).toExist()
 			// SEEN: a switch's row said what it does only while it was off the usual. Each says it
 			// steadily, as a row in Settings does
@@ -136,12 +134,9 @@ describe("one of your bots", () => {
 			yield* page.click(HtmlLocator.role("switch", { name: "Pause" }))
 			yield* page.expect(Locator.text(CHOICE_HINTS.pausedHere)).toExist()
 			assert.strictEqual(board.bots.get(MAX)?.paused, true)
-			// SEEN: the page went on saying Ready, inviting a message and offering to run it. Paused,
-			// its header says so, and its task says it waits and is not run by hand
+			// SEEN: the page went on saying Ready, inviting a message. Paused, its header says so
 			yield* page.expect(Locator.text("Paused")).toExist()
 			yield* page.expect(Locator.text("Ready")).toBeAbsent()
-			yield* page.expect(Locator.text("waits while Max is paused", { exact: false })).toExist()
-			yield* page.expect(run).toBeDisabled()
 			yield* page.click(HtmlLocator.role("switch", { name: "Pause" }))
 			yield* page.expect(Locator.text(CHOICE_HINTS.pausedHere)).toExist()
 			assert.strictEqual(board.bots.get(MAX)?.paused, false)
@@ -248,9 +243,9 @@ it("shows no list of chats for a bot with none, only once its chats have been re
 					.loaded("spend", NO_SPEND)
 					.loaded("people", [])
 					.loaded("models", ["anthropic/model-1"])
-					.loaded("tasks", [])
 					.loaded("watches", [])
 					.loaded("connections", [])
+					.loaded("automations", [])
 					.expectMount(DialogFrame({}))
 					.expect(Locator.text("Reading…"))
 					.toExist()
@@ -277,9 +272,9 @@ const home = () => {
 			.loaded("spend", NO_SPEND)
 			.loaded("people", [])
 			.loaded("chats", [])
-			.loaded("tasks", [])
 			.loaded("watches", [])
 			.loaded("connections", [])
+			.loaded("automations", [])
 			.loaded("models", ["anthropic/model-1"])
 			.expectMount(DialogFrame({})),
 	)
@@ -327,9 +322,9 @@ describe("finding one of a bot's chats", () => {
 						.loaded("spend", NO_SPEND)
 						.loaded("people", [])
 						.loaded("models", ["anthropic/model-1"])
-						.loaded("tasks", [])
 						.loaded("watches", [])
 						.loaded("connections", [])
+						.loaded("automations", [])
 						// as few as the sidebar lists: nothing to find them with
 						.loaded("chats", chats.slice(0, 2))
 						.expectMount(DialogFrame({}))
@@ -471,21 +466,6 @@ describe("a bot with no conversation yet, but something set", () => {
 		})
 
 	seen(
-		"a task",
-		(made) =>
-			made.tasks.add(
-				{
-					id: `task_${"1".repeat(32)}`,
-					bot: MAX,
-					prompt: "What is due?",
-					cron: "0 9 * * *",
-					timezone: "UTC",
-				},
-				person(BEA, 5),
-			),
-		"On its own",
-	)
-	seen(
 		"a watch",
 		(made) =>
 			made.watches.add(
@@ -620,9 +600,9 @@ describe("a bot's model", () => {
 	it("offers no picker while the host lists one model only", () => {
 		scene((s) => {
 			s.loaded("models", ["anthropic/model-1"])
-				.loaded("tasks", [])
 				.loaded("watches", [])
 				.loaded("connections", [])
+				.loaded("automations", [])
 				.expect(HtmlLocator.role("region", { name: "Model" }))
 				.toBeAbsent()
 				.loaded("models", ["anthropic/model-1", "anthropic/model-2"])
@@ -674,9 +654,9 @@ describe("a bot shared with teammates", () => {
 						.loaded("people", board.people.list())
 						.loaded("chats", [])
 						.loaded("models", ["anthropic/model-1"])
-						.loaded("tasks", [])
 						.loaded("watches", [])
 						.loaded("connections", [])
+						.loaded("automations", [])
 						.expectMount(DialogFrame({}))
 						.expect(
 							Locator.text(
@@ -729,9 +709,9 @@ describe("a shared bot that failed", () => {
 						.loaded("people", board.people.list())
 						.loaded("chats", [])
 						.loaded("models", ["anthropic/model-1"])
-						.loaded("tasks", [])
 						.loaded("watches", [])
 						.loaded("connections", [])
+						.loaded("automations", [])
 						.expectMount(DialogFrame({}))
 						.expect(
 							Locator.text("Max isn't working right now. Ada, its person, needs to look at it."),
@@ -776,9 +756,9 @@ describe("a bot its host forgot", () => {
 							.loaded("people", board.people.list())
 							.loaded("chats", [])
 							.loaded("models", ["anthropic/model-1"])
-							.loaded("tasks", [])
 							.loaded("watches", [])
 							.loaded("connections", [])
+							.loaded("automations", [])
 							.expectMount(DialogFrame({}))
 							.expect(said)
 						if (told) {
@@ -1160,7 +1140,7 @@ describe("what a bot costs", () => {
 			["anthropic/model-1"],
 		)
 
-	it("says this month's, what it can't price, and what a run of a task comes to", async () => {
+	it("says this month's, the tasks' runs among its conversations, and what it can't price", async () => {
 		const { board, layer } = limited(null, 0)
 		board.tasks.add(
 			{
@@ -1189,7 +1169,7 @@ describe("what a bot costs", () => {
 					),
 				)
 				.toExist()
-			yield* page.expect(Locator.text("about $0.12 a run")).toExist()
+			// the task's own row is gone; what its runs spent stays in the month's count
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

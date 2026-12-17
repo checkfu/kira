@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { dayOf } from "./Values.ts"
 import { noteOf } from "./SentWith.ts"
 import type { KnownNote } from "./SentWith.ts"
@@ -34,9 +34,9 @@ export const RunState = Schema.Literals(["due", "sent", "answered", "stopped", "
 export type RunState = typeof RunState.Type
 
 /**
- * What a run is, as every reader matches it: `due`, one that came at its time (a task's or a watch's);
- * `tried`, a task tried by hand, no scheduled run; `missed`, a time that came while kira was away
- * and was never run.
+ * What a run is, as every reader matches it: `due`, one that came at its time (a task's, a watch's
+ * or an automation chat step's); `tried`, a task tried by hand, no scheduled run; `missed`, a time
+ * that came while kira was away and was never run.
  */
 const RunKind = Schema.Literals(["due", "tried", "missed"])
 type RunKind = typeof RunKind.Type
@@ -59,8 +59,13 @@ const RUN_MARK = "Kira run: "
  * A run's message as the bot reads it, and the feed shows it: the mark and its title first.
  * `words` is what the task or watch says, and for a watch what was said, as a watch's chat has it.
  */
-export const runMessage = (what: "task" | "watch", title: string, at: string, words: string) =>
-	`${RUN_MARK}${what === "task" ? "Task" : "Watch"}: ${title.replaceAll(/\s+/gu, " ").slice(0, 80)}, ${at}\n\n${words}`
+export const runMessage = (
+	what: "task" | "watch" | "automation",
+	title: string,
+	at: string,
+	words: string,
+) =>
+	`${RUN_MARK}${what === "task" ? "Task" : what === "watch" ? "Watch" : "Automation"}: ${title.replaceAll(/\s+/gu, " ").slice(0, 80)}, ${at}\n\n${words}`
 
 /** What goes with a run's message: the line its card shows, which is how it is known for kira's. */
 export const runNote = (run: Pick<ConversationRun, "source" | "title" | "text">): KnownNote => {
@@ -81,7 +86,7 @@ export const runCardOf = (
 		return undefined
 	}
 	const [first = "", ...more] = text.slice(RUN_MARK.length).split("\n")
-	const found = /^(Task|Watch): (.*), ([^,]*)$/u.exec(first)
+	const found = /^(Task|Watch|Automation): (.*), ([^,]*)$/u.exec(first)
 	return found === null
 		? undefined
 		: {
@@ -93,12 +98,12 @@ export const runCardOf = (
 }
 
 /** The name a run is sent under: a task and its minute, or a watch and the message it matched. */
-export const runIdOf = (what: "task" | "watch", id: string, at: number | string) =>
+export const runIdOf = (what: "task" | "watch" | "automation", id: string, at: number | string) =>
 	`kira-run-${what}-${id}-${typeof at === "number" ? Math.floor(at / 60_000).toString(36) : at}`
 
 const Row = Schema.Struct({
 	id: Schema.String,
-	source: Schema.Literals(["task", "watch"]),
+	source: Schema.Literals(["task", "watch", "automation"]),
 	sourceId: Schema.String,
 	bot: Schema.String,
 	person: Schema.String,
@@ -112,24 +117,28 @@ const Row = Schema.Struct({
 	chat: Schema.NullOr(Schema.String),
 	/** what it holds was written from outside: 1; sending it marks the bot's day as having read it */
 	outside: Schema.Int,
+	/** what the bot answered, once it has: the chat step that asked reads it as its output */
+	answer: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	sentAt: Schema.NullOr(Schema.Int),
 	endedAt: Schema.NullOr(Schema.Int),
 })
 type ConversationRun = typeof Row.Type
 const COLUMNS = `id, source, source_id AS sourceId, bot, person, slot, patience, title, text, kind, state, why,
-	chat, outside, sent_at AS sentAt, ended_at AS endedAt`
+	chat, outside, sent_at AS sentAt, ended_at AS endedAt, answer`
 
 export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefined) => {
 	const one = (id: string) =>
 		rows(sql, Row, `SELECT ${COLUMNS} FROM bot_conversation_runs WHERE id = ?`, id)[0]
 	return {
+		/** One run, as its row holds it: where a chat step waits on its bot's answer. */
+		get: one,
 		/**
 		 * A run, made once: the same name again is the run it was. Answers whether it is new.
 		 */
 		queue: (
 			run: {
 				readonly id: string
-				readonly source: "task" | "watch"
+				readonly source: "task" | "watch" | "automation"
 				readonly sourceId: string
 				readonly bot: string
 				readonly person: string
@@ -164,16 +173,10 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 			beat()
 			return true
 		},
-
-		get: one,
-
-		/**
-		 * A task tried by hand: a run that is sent as soon as it is made, in a chat of its own, and is
-		 * no scheduled run. Named `kira-try-…`, so it is told from the others.
-		 */
 		tried: (
 			run: {
 				readonly id: string
+				readonly source: "task" | "automation"
 				readonly sourceId: string
 				readonly bot: string
 				readonly person: string
@@ -188,8 +191,9 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 			sql.run(
 				`INSERT INTO bot_conversation_runs
 					(id, source, source_id, bot, person, slot, patience, title, text, outside, kind, state, chat, created_at, sent_at)
-				VALUES (?, 'task', ?, ?, ?, ?, 0, ?, '', 0, 'tried', 'sent', ?, ?, ?)`,
+				VALUES (?, ?, ?, ?, ?, ?, 0, ?, '', 0, 'tried', 'sent', ?, ?, ?)`,
 				run.id,
+				run.source,
 				run.sourceId,
 				run.bot,
 				run.person,
@@ -206,7 +210,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 		skipped: (
 			run: {
 				readonly id: string
-				readonly source: "task" | "watch"
+				readonly source: "task" | "watch" | "automation"
 				readonly sourceId: string
 				readonly bot: string
 				readonly person: string
@@ -350,6 +354,8 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 			how: "answered" | "stopped" | "failed",
 			why: string | null,
 			at: number,
+			/** what the bot said, kept with the run for the chat step that asked */
+			said: string | null = null,
 		): ConversationRun | undefined => {
 			const run = rows(
 				sql,
@@ -361,9 +367,10 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 				return undefined
 			}
 			sql.run(
-				"UPDATE bot_conversation_runs SET state = ?, why = ?, ended_at = ? WHERE id = ?",
+				"UPDATE bot_conversation_runs SET state = ?, why = ?, answer = ?, ended_at = ? WHERE id = ?",
 				how,
 				why,
+				said,
 				at,
 				run.id,
 			)
@@ -372,7 +379,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 
 		/** A source's latest runs in the conversation, newest first. */
 		of: (
-			source: "task" | "watch",
+			source: "task" | "watch" | "automation",
 			sourceId: string,
 			take: number,
 		): ReadonlyArray<ConversationRun> =>

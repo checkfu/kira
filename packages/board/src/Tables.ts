@@ -2885,6 +2885,81 @@ INSERT INTO workspace (id, prefix, created_at, updated_at)
 INSERT INTO prefixes (prefix) SELECT value FROM settings WHERE name = 'prefix';
 DELETE FROM settings WHERE name = 'prefix';
 `,
+	// what an automation's webhook has delivered: the last few, headers without their secrets, so
+	// a draft can take its fields from one, with why one was not taken (a signature that didn't
+	// match); they go with the automation. And the signing secret a checked address verifies
+	// deliveries with: the check is made at the door, on this server, so the value is kept here —
+	// the once a person gives it — never shown again, and never in a backup
+	`
+CREATE TABLE webhook_samples (
+	automation TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	headers TEXT NOT NULL,
+	body TEXT NOT NULL,
+	note TEXT,
+	-- what the sender named the delivery, so one sent again arrives as the one it was
+	delivery TEXT
+) STRICT;
+CREATE INDEX webhook_samples_of ON webhook_samples (automation, at);
+CREATE TRIGGER webhook_samples_purged AFTER DELETE ON automations BEGIN
+	DELETE FROM webhook_samples WHERE automation = old.id;
+END;
+-- the check is the automation's, not its maker's: it is taken over, and handed over, with the rest
+CREATE TABLE webhook_verify_secrets (
+	automation TEXT NOT NULL,
+	name TEXT NOT NULL,
+	value TEXT NOT NULL,
+	PRIMARY KEY (automation, name)
+) STRICT;
+`,
+	// Bot tasks become automations: each task that is not a main bot's check-in moves over as an
+	// automation with a schedule and one chat step saying its words, where the words ran (its own
+	// chat, or the conversation with its person), made by its bot, on by its person unless it was
+	// paused. Its runs so far are the automation's, and a line of history says it moved: the slot
+	// it was due at stays its to run, the versions are named so turning it on works, and the
+	// person it was for made it, as TaskAdd writes them. The check-ins stay tasks, and the table
+	// keeps serving them.
+	`
+ALTER TABLE automations ADD COLUMN made_by_bot TEXT;
+ALTER TABLE bot_conversation_runs ADD COLUMN answer TEXT;
+INSERT INTO automations (id, title, description, latest, latest_digest, latest_problems, live,
+	live_digest, turned_on, turned_on_by, policies, error_limit, errors_in_row, runs, last_slot,
+	made_by_bot, created_by, created_at, updated_at)
+SELECT 'auto_' || t.id,
+	CASE WHEN length(trim(substr(replace(t.prompt, char(10), ' '), 1, 60))) = 0 THEN 'Moved'
+		ELSE trim(substr(replace(t.prompt, char(10), ' '), 1, 60)) END,
+	'', 1, 'moved:' || t.id, 0, 1, 'moved:' || t.id, 1 - t.paused, t.person, '{}', 3, 0, t.runs,
+	t.next_at - 1, t.bot, t.person, t.created_at, t.updated_at
+FROM bot_tasks AS t
+WHERE NOT EXISTS (SELECT 1 FROM main_bots WHERE task = t.id);
+INSERT INTO automation_versions (automation, number, digest, definition, problems, by, outside, at)
+SELECT 'auto_' || t.id, 1, 'moved:' || t.id, json_object(
+		'trigger', json_object('kind', 'schedule', 'cron', t.cron, 'timezone', t.timezone,
+			'once', CASE WHEN t.once = 1 THEN t.next_at ELSE json('null') END,
+			'catchUp', json(CASE WHEN t.catch_up = 1 THEN 'true' ELSE 'false' END)),
+		'start', 'chat',
+		'steps', json_object('chat', json_object('kind', 'chat', 'prompt', t.prompt,
+			'bot', t.bot,
+			'runsIn', CASE WHEN t.runs_in = 'chat' THEN 'local' ELSE 'chat' END,
+			'next', json('null'))),
+		'bot', '', 'budget', 0),
+	json('[]'), t.bot, 0, t.created_at
+FROM bot_tasks AS t
+WHERE NOT EXISTS (SELECT 1 FROM main_bots WHERE task = t.id);
+INSERT INTO changes (key, type, record, field, was, now, by, kind, on_behalf, door, at, undoes, outside)
+SELECT 'moved:' || t.id, 'automation', 'auto_' || t.id, 'created', NULL,
+	json_object('title', trim(substr(replace(t.prompt, char(10), ' '), 1, 60)),
+		'description', '', 'movedFrom', t.id),
+	t.bot, 'agent', t.person, 'system', t.created_at, NULL, 0
+FROM bot_tasks AS t
+WHERE NOT EXISTS (SELECT 1 FROM main_bots WHERE task = t.id);
+DELETE FROM bot_tasks
+WHERE NOT EXISTS (SELECT 1 FROM main_bots WHERE task = bot_tasks.id);
+`,
+	// a confirmed tool keeps the schema of what it takes, as the check listed it, so a step that
+	// picks it can offer its fields without asking the server again
+	`ALTER TABLE connection_tools ADD COLUMN input_schema TEXT;`,
+
 	// which of a person's bots take a workspace connection's tools, as rows beside the recorded
 	// field: the field is the history (an undo of it undoes the rows), the rows are what reads
 	// join (Connections.ts, Standing.ts)

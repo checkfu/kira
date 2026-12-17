@@ -17,7 +17,7 @@ const MAX = `agent_${"d".repeat(32)}`
 const REX = `agent_${"e".repeat(32)}`
 const CHAT = "chat_00000001"
 const T0 = Date.UTC(2026, 0, 5, 9)
-const NOTHING = { receipts: [], tasks: [], watches: [] }
+const NOTHING = { receipts: [], automations: [], tasks: [], watches: [] }
 
 /** Ada's bots Max and Rex, her chat with Max, and the door each acts through, answering as text. */
 const board = () => {
@@ -97,9 +97,9 @@ describe("what a bot made from a chat", () => {
 		const made = b.chatMade(CHAT, asked, person(ADA, T0 + 50))
 		assert.deepStrictEqual(
 			made.map((each) => each._tag),
-			["Task", "Watch"],
+			["Automation", "Watch"],
 		)
-		act("TaskRemove", { task: asked.tasks[0] })
+		act("TaskRemove", { task: asked.automations[0] })
 		assert.deepStrictEqual(
 			b.chatMade(CHAT, asked, person(ADA, T0 + 60)).map((each) => each._tag),
 			["Watch"],

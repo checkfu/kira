@@ -341,6 +341,9 @@ export {
 export {
 	AutomationsOf,
 	AutomationOf,
+	AutomationSamplesOf,
+	TryAutomationStep,
+	AutomationActionsOf,
 	AutomationGlancesOf,
 	AutomationsHereOf,
 	CreateAutomation,
@@ -406,10 +409,6 @@ export {
 	BotsMuted,
 	MuteBot,
 	SeeBotChat,
-	BotTasks,
-	AddBotTask,
-	EditBotTask,
-	RunBotTask,
 	BotTemplates,
 	CopyBotTemplate,
 	BotWatches,
@@ -419,7 +418,6 @@ export {
 	MakeWatchAddress,
 	SetHostedBot,
 	RemoveBotWatch,
-	BotTaskRuns,
 	BotNotes,
 	BotNoteProposals,
 	AnswerNoteProposal,
@@ -432,7 +430,6 @@ export {
 	SaveBotNote,
 	DropBotNote,
 	UndoBotNote,
-	RemoveBotTask,
 	HostedBotsData,
 } from "./kira/HostedBots.ts"
 export {

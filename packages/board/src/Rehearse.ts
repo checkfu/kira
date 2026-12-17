@@ -195,7 +195,10 @@ const readsOf = (
 			held.chats.filter((chat) => chat.person === me),
 			(chat) => `code_sessions ${chat.id}`,
 			(chat) =>
-				api.BotChatMade({ id: chat.id, asked: { receipts: [], tasks: [], watches: [] } }, who),
+				api.BotChatMade(
+					{ id: chat.id, asked: { receipts: [], automations: [], tasks: [], watches: [] } },
+					who,
+				),
 		),
 		BotChatHandoffs: each(
 			held.chats.filter((chat) => chat.person === me),
@@ -211,11 +214,6 @@ const readsOf = (
 			held.botOwners.filter((bot) => bot.owner === me && held.hosted.includes(bot.id)),
 			(bot) => `hosted_bots ${bot.id}`,
 			(bot) => api.BotSpend({ bot: bot.id }, who),
-		),
-		BotTasks: each(
-			held.hosted,
-			(bot) => `hosted_bots ${bot}`,
-			(bot) => api.BotTasks({ bot }, who),
 		),
 		SecretAsks: each(
 			held.hosted,
@@ -275,11 +273,6 @@ const readsOf = (
 			held.botOwners.filter((bot) => bot.owner === me),
 			(bot) => `bots ${bot.id}`,
 			(bot) => api.BotNoteHistory({ bot: bot.id, path: null }, who),
-		),
-		BotTaskRuns: each(
-			held.tasks.filter((task) => task.person === me),
-			(task) => `bot_tasks ${task.id}`,
-			(task) => api.BotTaskRuns({ id: task.id }, who),
 		),
 		Pulse: [one("", api.Pulse(undefined, who))],
 		IssueList: [
@@ -556,6 +549,16 @@ const readsOf = (
 			(id) => `automations ${id}`,
 			(id) => api.AutomationGet({ id }, who),
 		),
+		AutomationActionsOf: each(
+			held.connections,
+			(id) => `connections ${id}`,
+			(id) => api.AutomationActionsOf({ connection: id }, who),
+		),
+		AutomationSamples: each(
+			held.automations,
+			(id) => `automations ${id}`,
+			(id) => api.AutomationSamples({ id }, who),
+		),
 		AutomationsPaused: [one("", api.AutomationsPaused(undefined, who))],
 		BuiltInRules: [one("", api.BuiltInRules(undefined, who))],
 		TriageRules: [one("", api.TriageRules(undefined, who))],
@@ -585,6 +588,9 @@ const readsOf = (
 		AutomationRunTrace: [],
 		// the list above reads every run's row; one run's page reads the same row
 		AutomationRunGet: [],
+		// a try compiles the draft its writer sees: none is kept to try, and one with problems
+		// refuses where the Builder says so, so there is nothing of a workspace to try here
+		AutomationStepTest: [],
 		// asking a question runs a query a person wrote: there is no default one, and none is kept
 		QuestionAsk: [],
 		TableList: [

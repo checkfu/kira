@@ -181,9 +181,11 @@ const HAPPENS = {
 		leaves: said("issue", "i1"),
 		as: ["test failed on [Make it work](https://github.com/acme/web/pull/7)."],
 	},
-	"daily-summary": { comes: (board) => void board.automations.tendSchedules(START + 26 * HOUR) },
+	// the scheduler looks at a slot as its alarm rings it: one missed by more than ten minutes is
+	// dropped, unless the version says a missed slot runs late (Automations.test.ts)
+	"daily-summary": { comes: (board) => void board.automations.tendSchedules(START + 25 * HOUR) },
 	"weekly-digest": {
-		comes: (board) => void board.automations.tendSchedules(START + 8 * 24 * HOUR),
+		comes: (board) => void board.automations.tendSchedules(START + 7 * 24 * HOUR + HOUR),
 	},
 	"webhook-issue": {
 		comes: (board) =>

@@ -10,6 +10,7 @@ import { KIND_WORDS } from "./AutomationForm.ts"
 /** What steers a run: the kinds that are no app's. */
 const FLOW: ReadonlyArray<FormKind> = [
 	"agent",
+	"chat",
 	"wait",
 	"if",
 	"decide",
@@ -23,7 +24,7 @@ const FLOW: ReadonlyArray<FormKind> = [
 ]
 
 /** What reaches beyond kira. */
-const OUTSIDE: ReadonlyArray<FormKind> = ["web", "code"]
+const OUTSIDE: ReadonlyArray<FormKind> = ["tool", "web", "code"]
 
 const ACT = "act:"
 

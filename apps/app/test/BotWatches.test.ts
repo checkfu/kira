@@ -8,11 +8,12 @@ import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import {
-	AddBotTask,
 	AddBotWatch,
+	CreateAutomation,
 	MakeWatchAddress,
 	PauseBotWatch,
 	RemoveBotWatch,
+	SaveAutomationDraft,
 	SetWatchRunsIn,
 } from "../src/Kira.ts"
 import { pagePrompt, Watches } from "../src/bots/Watches.ts"
@@ -237,7 +238,7 @@ describe("a bot's watches on its page", () => {
 		)
 	})
 
-	it("watches a page by setting a daily task that keeps a note of what it saw", () => {
+	it("watches a page by making an automation that keeps a note of what it saw", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
@@ -255,14 +256,63 @@ describe("a bot's watches on its page", () => {
 						.type(HtmlLocator.label("What to look for"), "the prices")
 						.click(HtmlLocator.role("button", { name: "Watch this page" }))
 						.expectExact(
-							AddBotTask.make({
-								bot: MAX,
-								prompt: pagePrompt("https://example.com/pricing", "the prices"),
-								cron: "0 9 * * *",
-								timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+							CreateAutomation.make({
+								automation: {
+									title: "Watch https://example.com/pricing",
+									description: "the prices",
+									madeByBot: MAX,
+								},
 							}).pipe(asked),
 						)
-						.fail(AddBotTask, new Refused({ tag: "BadInput", message: "Not now." }))
+						.resolve(CreateAutomation, {
+							id: "a1",
+							title: "Watch https://example.com/pricing",
+							description: "the prices",
+							project: null,
+							latest: 0,
+							latestDigest: null,
+							latestProblems: 0,
+							live: null,
+							liveDigest: null,
+							on: false,
+							turnedOnBy: null,
+							standing: null,
+							errorLimit: 0,
+							errorsInRow: 0,
+							madeByBot: MAX,
+							runs: 0,
+							hookMadeAt: null,
+							archived: false,
+							createdBy: "bea@example.com",
+							createdAt: 1,
+							updatedAt: 1,
+						})
+						.expectExact(
+							SaveAutomationDraft.make({
+								id: "a1",
+								was: 0,
+								definition: {
+									trigger: {
+										kind: "schedule",
+										cron: "0 9 * * *",
+										timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+									},
+									start: "chat",
+									steps: {
+										chat: {
+											kind: "chat",
+											prompt: pagePrompt("https://example.com/pricing", "the prices"),
+											bot: MAX,
+											next: null,
+										},
+									},
+									bot: "",
+									budget: 0,
+								},
+							}).pipe(asked),
+						)
+						// what the server says when it can't is shown, and what was typed stays
+						.fail(SaveAutomationDraft, new Refused({ tag: "BadInput", message: "Not now." }))
 				}),
 			),
 		)

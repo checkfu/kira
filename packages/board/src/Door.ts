@@ -1,13 +1,13 @@
 import { CODE_STARTS } from "./CodeStarts.ts"
 import { admitCommand } from "./Gate.ts"
 import { batchRan } from "./ApprovalGroups.ts"
+import { Trigger } from "./AutomationDefinition.ts"
 import { STEP_HELD } from "./Automations.ts"
 import { Result, Schema } from "effect"
 import { botsIn } from "./BotMentions.ts"
 import { MANY_HELD, personsOwn } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
-import type { BotTask } from "./BotTasks.ts"
 import { digestOf } from "./Docs.ts"
 import type { Note } from "./BotNotes.ts"
 import { emailOf, personOnly } from "./People.ts"
@@ -111,15 +111,11 @@ const memoryLine = (doc: string, memory: Note | null) => ({
 	text: memory?.text ?? "",
 })
 
-/** A bot's task as whoami gives it: enough to change or remove it. */
-const taskLine = (task: BotTask) => ({
-	id: task.id,
-	prompt: task.prompt,
-	cron: task.cron,
-	timezone: task.timezone,
-	paused: task.paused,
-	next: task.nextAt === null ? null : new Date(task.nextAt).toISOString(),
-})
+/**
+ * A trigger as JSON: its schema's words, with the fields it leaves unset taken out, read as JSON
+ * again so a Tool that answers it as JSON is given no key that holds nothing.
+ */
+const triggerAsJson = Schema.encodeUnknownSync(Schema.Json)
 
 /** Why someone else is refused answering a question only its person may answer, by its command. */
 const notYoursWords = (command: string, whose: string): string =>
@@ -680,7 +676,21 @@ export const makeDoor = (board: Board, hosted = false) => {
 				...(board.hosted.get(call.actor.by) === undefined
 					? {}
 					: {
-							tasks: board.tasks.of(call.actor.by, person).map(taskLine),
+							// the automations it made with TaskAdd: what TaskChange and TaskRemove take. One
+							// read, only theirs: not a page of glances and each one's versions
+							automations: board.automations.ofBot(call.actor.by, call.actor.at).map((made) => ({
+								id: made.id,
+								title: made.title,
+								prompt: made.prompt,
+								on: made.on,
+								runsAs: made.runsAs,
+								// the schedule whole, since TaskChange rewrites it
+								trigger:
+									made.trigger === null
+										? null
+										: triggerAsJson(Schema.encodeSync(Trigger)(made.trigger)),
+								next: made.next,
+							})),
 							// and what it starts on when someone says something
 							watches: board.watches
 								.of(call.actor.by, person)

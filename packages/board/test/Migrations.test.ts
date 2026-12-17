@@ -1,9 +1,13 @@
 import { createHash } from "node:crypto"
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { migrate, rows } from "../src/Sql.ts"
+import { migrate, rows, stepsDone } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { memory } from "./sqlite.ts"
+
+/** A definition as a row's JSON holds it, read as what a spread may take. */
+const stored = (definition: string): Record<string, Schema.Json> =>
+	Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Json))(JSON.parse(definition))
 
 // Migrations run by position: a stage records how many it has run and runs only those after.
 // An entry already merged has run on some stage, so changing its text changes nothing there, and
@@ -203,8 +207,17 @@ const MERGED: ReadonlyArray<string> = [
 	"8de3edd53fe36509",
 	"0770efda78d54cad",
 	"25311c2f0506a456",
+	"7c2f04935c2a5ec7",
+	"d3555491c4c58cde",
+	"784975aebd7e51e3",
 	"f66a118c087f762f",
 ]
+
+/**
+ * How many entries main's list has. Its last is the workspace's prefix entry: what this branch
+ * adds comes after it, so a stage that ran main's list as it was takes the new entries alone.
+ */
+const MAIN = 191
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
 
@@ -231,6 +244,34 @@ describe("migrations", () => {
 			MERGED.length,
 			"a new entry: add its digest at the end of MERGED",
 		)
+	})
+
+	// SEEN: this branch's entries sat before main's last, the workspace's prefix entry. A stage that
+	// had run main's list then ran that entry again (its table already stood), made none of the
+	// new tables, and never started.
+	it("come after the list as it stood, so a stage that ran that list takes them and nothing else", () => {
+		const added = ["CREATE TABLE webhook_samples", "made_by_bot", "input_schema"]
+		// the list as it stood before these three: the first MAIN entries, in their order; its last
+		// is the workspace's prefix entry. Later entries may stand after the three.
+		const ofMain = MIGRATIONS.slice(0, MAIN)
+		assert.isTrue(ofMain.every((entry) => !added.some((word) => entry.includes(word))))
+		assert.isTrue(ofMain[MAIN - 1]?.includes("CREATE TABLE workspace"))
+		// the three stand right after all of it, in this order
+		assert.deepStrictEqual(
+			MIGRATIONS.slice(MAIN, MAIN + added.length).map((entry) =>
+				added.filter((word) => entry.includes(word)),
+			),
+			[["CREATE TABLE webhook_samples"], ["made_by_bot"], ["input_schema"]],
+		)
+		// a stage that ran that list as it stood, then this one: nothing of it runs again
+		const sql = memory()
+		migrate(sql, ofMain)
+		assert.strictEqual(stepsDone(sql), MAIN)
+		migrate(sql, MIGRATIONS)
+		assert.strictEqual(stepsDone(sql), MIGRATIONS.length)
+		const fresh = memory()
+		migrate(fresh, MIGRATIONS)
+		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
 	})
 
 	// #504 first put the hosted bots' tables inside the entry before the queue's, which stages
@@ -530,8 +571,7 @@ describe("migrations", () => {
 				Schema.Struct({ runsIn: Schema.String }),
 				`SELECT runs_in AS runsIn FROM ${table}`,
 			).map((row) => row.runsIn)
-		assert.deepStrictEqual([kept("bot_tasks"), kept("bot_watches")], [["chat"], ["chat"]])
-		// and every watch set before starts on a phrase said in a channel, as it always did
+		assert.deepStrictEqual([kept("bot_tasks"), kept("bot_watches")], [[], ["chat"]])
 		assert.deepStrictEqual(
 			rows(sql, Schema.Struct({ kind: Schema.String }), "SELECT kind FROM bot_watches").map(
 				(row) => row.kind,
@@ -540,10 +580,12 @@ describe("migrations", () => {
 		)
 	})
 
-	// A task set before keeps its times; a run in the conversation from before is a run that came at its time.
-	it("keep every task's times as they were, and the runs before as runs that came at their time", () => {
+	// A task set before becomes an automation with a schedule and one chat step saying its words;
+	// a run in the conversation from before is a run that came at its time, and stays.
+	it("move a task that is no check-in into an automation, and keep its run", () => {
 		const sql = memory()
-		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN catch_up"))
+		// after every entry the move needs is in: the task's once and catch_up columns exist
+		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN credential_id"))
 		assert.isAbove(step, 0)
 		migrate(sql, MIGRATIONS.slice(0, step))
 		sql.run("INSERT INTO people (email, name, joined_at) VALUES ('ada@example.com', 'Ada', 1)")
@@ -551,8 +593,9 @@ describe("migrations", () => {
 			"INSERT INTO bots (id, client, owner, connected, connected_at, may_write, trusted) VALUES ('agent_a', 'Max', 'ada@example.com', 1, 1, 1, 1)",
 		)
 		sql.run(
-			`INSERT INTO bot_tasks (id, bot, person, prompt, cron, timezone, paused, runs_in, next_at, created_at, updated_at)
-			VALUES ('task_1', 'agent_a', 'ada@example.com', 'p', '0 9 * * 1-5', 'UTC', 0, 'conversation', 1800000, 1, 1)`,
+			`INSERT INTO bot_tasks (id, bot, person, prompt, cron, timezone, paused, runs_in, once, catch_up, next_at, runs, created_at, updated_at)
+			VALUES ('task_1', 'agent_a', 'ada@example.com', 'Read the queue
+and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 1, 2)`,
 		)
 		sql.run(
 			`INSERT INTO bot_conversation_runs (id, source, source_id, bot, person, slot, patience, title, text, state, created_at, outside)
@@ -560,18 +603,86 @@ describe("migrations", () => {
 		)
 		migrate(sql, MIGRATIONS)
 		assert.deepStrictEqual(
+			rows(sql, Schema.Struct({ id: Schema.String }), "SELECT id FROM bot_tasks"),
+			[],
+		)
+		const moved = rows(
+			sql,
+			Schema.Struct({
+				id: Schema.String,
+				title: Schema.String,
+				on: Schema.Int,
+				turnedOnBy: Schema.NullOr(Schema.String),
+				madeByBot: Schema.NullOr(Schema.String),
+				createdBy: Schema.String,
+				runs: Schema.Int,
+				lastSlot: Schema.NullOr(Schema.Int),
+				latestDigest: Schema.NullOr(Schema.String),
+				liveDigest: Schema.NullOr(Schema.String),
+				definition: Schema.String,
+			}),
+			`SELECT a.id, a.title, a.turned_on AS "on", a.turned_on_by AS turnedOnBy,
+				a.made_by_bot AS madeByBot, a.created_by AS createdBy, a.runs,
+				a.last_slot AS lastSlot, a.latest_digest AS latestDigest, a.live_digest AS liveDigest,
+				v.definition
+			FROM automations AS a JOIN automation_versions AS v ON v.automation = a.id AND v.number = a.live`,
+		)
+		assert.deepStrictEqual(
+			moved.map(({ definition, ...rest }): typeof rest & Record<string, Schema.Json> => ({
+				...rest,
+				...stored(definition),
+			})),
+			[
+				{
+					id: "auto_task_1",
+					title: "Read the queue and say what waits",
+					on: 1,
+					turnedOnBy: "ada@example.com",
+					madeByBot: "agent_a",
+					createdBy: "ada@example.com",
+					latestDigest: "moved:task_1",
+					liveDigest: "moved:task_1",
+					runs: 4,
+					lastSlot: 1_799_999,
+					trigger: {
+						kind: "schedule",
+						cron: "0 9 * * 1-5",
+						timezone: "UTC",
+						once: null,
+						catchUp: true,
+					},
+					start: "chat",
+					steps: {
+						chat: {
+							kind: "chat",
+							prompt: "Read the queue\nand say what waits",
+							bot: "agent_a",
+							runsIn: "chat",
+							next: null,
+						},
+					},
+					bot: "",
+					budget: 0,
+				},
+			],
+		)
+		assert.deepStrictEqual(
 			rows(
 				sql,
-				Schema.Struct({
-					nextAt: Schema.Int,
-					once: Schema.Int,
-					catchUp: Schema.Int,
-					failures: Schema.Int,
-					runsIn: Schema.String,
-				}),
-				"SELECT next_at AS nextAt, once, catch_up AS catchUp, failures, runs_in AS runsIn FROM bot_tasks",
+				Schema.Struct({ field: Schema.String, now: Schema.String, by: Schema.String }),
+				"SELECT field, now, by FROM changes WHERE type = 'automation'",
 			),
-			[{ nextAt: 1_800_000, once: 0, catchUp: 0, failures: 0, runsIn: "conversation" }],
+			[
+				{
+					field: "created",
+					by: "agent_a",
+					now: JSON.stringify({
+						title: "Read the queue and say what waits",
+						description: "",
+						movedFrom: "task_1",
+					}),
+				},
+			],
 		)
 		assert.deepStrictEqual(
 			rows(
@@ -580,6 +691,114 @@ describe("migrations", () => {
 				"SELECT kind FROM bot_conversation_runs",
 			).map((row) => row.kind),
 			["due"],
+		)
+	})
+
+	// A one-time task moves as one that runs at its moment, once, and turns itself off after; the
+	// moment it was due is not marked taken, so it still runs.
+	it("move a one-time task into an automation that runs at its moment once", () => {
+		const sql = memory()
+		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN credential_id"))
+		assert.isAbove(step, 0)
+		migrate(sql, MIGRATIONS.slice(0, step))
+		sql.run("INSERT INTO people (email, name, joined_at) VALUES ('ada@example.com', 'Ada', 1)")
+		sql.run(
+			"INSERT INTO bots (id, client, owner, connected, connected_at, may_write, trusted) VALUES ('agent_a', 'Max', 'ada@example.com', 1, 1, 1, 1)",
+		)
+		sql.run(
+			`INSERT INTO bot_tasks (id, bot, person, prompt, cron, timezone, paused, runs_in, once, catch_up, next_at, runs, created_at, updated_at)
+			VALUES ('task_2', 'agent_a', 'ada@example.com', 'p', '30 14 20 12 *', 'UTC', 0, 'chat', 1, 0, 1800000, 0, 1, 2)`,
+		)
+		migrate(sql, MIGRATIONS)
+		const moved = rows(
+			sql,
+			Schema.Struct({
+				on: Schema.Int,
+				createdBy: Schema.String,
+				lastSlot: Schema.NullOr(Schema.Int),
+				definition: Schema.String,
+			}),
+			`SELECT a.turned_on AS "on", a.created_by AS createdBy, a.last_slot AS lastSlot,
+				v.definition
+			FROM automations AS a JOIN automation_versions AS v ON v.automation = a.id AND v.number = a.live`,
+		)
+		assert.deepStrictEqual(
+			moved.map(({ definition, ...rest }) => ({ ...rest, trigger: stored(definition).trigger })),
+			[
+				{
+					on: 1,
+					createdBy: "ada@example.com",
+					lastSlot: 1_799_999,
+					trigger: {
+						kind: "schedule",
+						cron: "30 14 20 12 *",
+						timezone: "UTC",
+						once: 1_800_000,
+						catchUp: false,
+					},
+				},
+			],
+		)
+	})
+
+	// A main bot's check-in stays a task: only the tasks nobody checks in with move over.
+	it("keep a main bot's check-in a task", () => {
+		const sql = memory()
+		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN credential_id"))
+		assert.isAbove(step, 0)
+		migrate(sql, MIGRATIONS.slice(0, step))
+		sql.run(
+			`INSERT INTO bot_tasks (id, bot, person, prompt, cron, timezone, paused, runs_in, next_at, created_at, updated_at)
+			VALUES ('task_check', 'agent_a', 'ada@example.com', 'Good morning', '0 9 * * 1-5', 'UTC', 0, 'conversation', 1800000, 1, 1)`,
+		)
+		sql.run(
+			`INSERT INTO bot_tasks (id, bot, person, prompt, cron, timezone, paused, runs_in, next_at, created_at, updated_at)
+			VALUES ('task_move', 'agent_a', 'ada@example.com', 'Water the plants', '0 9 * * *', 'UTC', 1, 'chat', NULL, 1, 1)`,
+		)
+		sql.run(
+			"INSERT INTO main_bots (person, bot, task, at) VALUES ('ada@example.com', 'agent_a', 'task_check', 1)",
+		)
+		migrate(sql, MIGRATIONS)
+		assert.deepStrictEqual(
+			rows(sql, Schema.Struct({ id: Schema.String }), "SELECT id FROM bot_tasks ORDER BY id"),
+			[{ id: "task_check" }],
+		)
+		const moved = rows(
+			sql,
+			Schema.Struct({ id: Schema.String, on: Schema.Int, definition: Schema.String }),
+			`SELECT a.id, a.turned_on AS "on", v.definition FROM automations AS a
+			JOIN automation_versions AS v ON v.automation = a.id AND v.number = a.live`,
+		)
+		assert.deepStrictEqual(
+			moved.map(({ definition, ...rest }): typeof rest & Record<string, Schema.Json> => ({
+				...rest,
+				...stored(definition),
+			})),
+			[
+				{
+					id: "auto_task_move",
+					on: 0,
+					start: "chat",
+					bot: "",
+					budget: 0,
+					trigger: {
+						kind: "schedule",
+						cron: "0 9 * * *",
+						timezone: "UTC",
+						once: null,
+						catchUp: false,
+					},
+					steps: {
+						chat: {
+							kind: "chat",
+							prompt: "Water the plants",
+							bot: "agent_a",
+							runsIn: "local",
+							next: null,
+						},
+					},
+				},
+			],
 		)
 	})
 })

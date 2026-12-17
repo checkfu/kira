@@ -22,7 +22,6 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
-	AddBotTask,
 	AddBotWatch,
 	MakeWatchAddress,
 	BotWatches,
@@ -32,6 +31,7 @@ import {
 	SetWatchRunsIn,
 	settledAs,
 } from "../Kira.ts"
+import { CreateAutomation, SaveAutomationDraft } from "../kira/Automations.ts"
 import {
 	Kept,
 	KEPT,
@@ -46,7 +46,7 @@ import {
 	unsavedKey,
 	unsavedOf,
 } from "../UnsavedText.ts"
-import { botChatHref } from "../routes.ts"
+import { automationHref, botChatHref } from "../routes.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
@@ -98,6 +98,8 @@ const WatchesMessage = UiSchema.TaggedEnum({
 	TypedPageAbout: { value: Schema.String },
 	ClickedWatchPage: {},
 	PageWatched: { reason: Schema.NullOr(Schema.String) },
+	/** the automation that watches a page is made; its draft is saved next */
+	MadePage: { id: Schema.String },
 	PickedRunsIn: { value: RunsIn },
 	ClickedAdd: {},
 	/** the one Add button: the form opens in place, with the caret in what starts the watch */
@@ -158,6 +160,7 @@ const styles = stylex.create({
 	addRow: { marginBlockStart: 8 },
 	form: { display: "flex", flexDirection: "column", gap: 8, marginBlockStart: 12 },
 	said: { marginBlock: 0, marginBlockEnd: 12 },
+	link: { color: color.accent, textDecoration: "underline" },
 })
 
 const WhenField = Html.ref("BotWatches.when", "select")
@@ -196,6 +199,8 @@ export const Watches = Html.component({
 		pageAbout: Schema.String,
 		/** where a new watch runs */
 		runsIn: RunsIn,
+		/** the automation made for a page watch, said with a link until another watch begins */
+		made: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the add on its way, or the last thing asked here that did not happen */
 		asked: Asked,
 		/** the watch whose removal is being asked about, if any */
@@ -228,10 +233,11 @@ export const Watches = Html.component({
 		page: "",
 		pageAbout: "",
 		runsIn: "conversation",
-		asked: IDLE,
+		made: null,
 		removing: null,
 		leaving: STAYING,
 		letGo: KEPT,
+		asked: IDLE,
 	}),
 	subscriptions: ($) =>
 		unsavedGuard(`watch:${$.props.bot}`, unsavedHere($.model), $.model.leaving, (attempt) =>
@@ -252,7 +258,7 @@ export const Watches = Html.component({
 			PickedRunsIn: ({ value }) => $.evolve({ runsIn: value }),
 			PickedWhen: ({ value }) => $.evolve({ when: value }),
 			OpenedForm: () =>
-				$.evolve({ adding: true }).run(
+				$.evolve({ adding: true, made: null }).run(
 					HtmlCommand.Focus.make({ ref: WhenField }).pipe(Command.asNoop),
 				),
 			ClosedForm: () =>
@@ -325,17 +331,53 @@ export const Watches = Html.component({
 				isBusy($.model.asked) || $.model.page.trim() === "" || $.model.pageAbout.trim() === ""
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
-							AddBotTask.make({
-								bot: $.props.bot,
-								prompt: pagePrompt($.model.page.trim(), $.model.pageAbout.trim()),
+							// a page is watched by an automation now: made with its words for the bot's
+							// chat, its person turns it on from its page. Made by the bot, so it is
+							// listed as one of its ("From bots", its page's On its own)
+							CreateAutomation.make({
+								automation: {
+									title: `Watch ${$.model.page.trim()}`,
+									description: $.model.pageAbout.trim(),
+									madeByBot: $.props.bot,
+								},
+							}).pipe(
+								Command.match({
+									onSuccess: (made) => WatchesMessage.MadePage({ id: made.id }),
+									onFailure: (failure: typeof Failure.Type) =>
+										WatchesMessage.PageWatched({ reason: failureText(failure) }),
+								}),
+							),
+						),
+			MadePage: ({ id }) =>
+				$.evolve({ asked: BUSY, made: id }).run(
+					SaveAutomationDraft.make({
+						id,
+						was: 0,
+						definition: {
+							trigger: {
+								kind: "schedule",
 								cron: "0 9 * * *",
 								timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-							}).pipe(settledAs((reason) => WatchesMessage.PageWatched({ reason }))),
-						),
+							},
+							start: "chat",
+							steps: {
+								chat: {
+									kind: "chat",
+									prompt: pagePrompt($.model.page.trim(), $.model.pageAbout.trim()),
+									bot: $.props.bot,
+									next: null,
+								},
+							},
+							bot: "",
+							budget: 0,
+						},
+					}).pipe(settledAs((reason) => WatchesMessage.PageWatched({ reason }))),
+				),
 			PageWatched: ({ reason }) =>
 				reason === null
 					? $.evolve({ asked: IDLE, page: "", pageAbout: "", adding: false })
-					: $.evolve({ asked: ended(reason) }),
+					: // a failed draft save leaves nothing made: the link would point nowhere
+						$.evolve({ asked: ended(reason), made: null }),
 			ChangedRunsIn: ({ id, value }) =>
 				$.evolve({ asked: withoutFailure($.model.asked) }).run(
 					SetWatchRunsIn.make({ id, runsIn: value }).pipe(settled),
@@ -404,6 +446,17 @@ export const Watches = Html.component({
 				.children(
 					`A watch starts ${h.props.name} when someone writes words you choose in a channel ${h.props.name} can read, when something you pick happens in kira, or when a webhook is delivered to its address. You hear its answer in your inbox.`,
 				),
+			// what came of "Watch this page": the automation is made, off, for its person to turn on
+			model.made !== null &&
+				h.p
+					.attrs(sx(part.hint))
+					.children(
+						"Made. It is off: turn it on from ",
+						h.a
+							.attrs({ href: automationHref(model.made), ...sx(styles.link) })
+							.children("its page"),
+						".",
+					),
 			unread !== null
 				? unread
 				: watches.length === 0

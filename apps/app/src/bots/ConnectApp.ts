@@ -39,11 +39,11 @@ import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // The agent service's own catalogue, read live through kira's server (never copied into kira), and
 // the form that connects one of its apps. Each entry says how the app signs in before anyone
-// chooses it: a key (which goes to the bot's own vault on the agent service, from the card the
+// chooses it: a key (which goes to the workspace's vault on the agent service, from the card the
 // connection gets), no sign-in, or an account sign-in, begun at the app's own page. An entry fills
 // its address from itself (and the few settings it asks for) and makes the connection the usual
 // way: checked first, its tools read before any is listed. An app's own words are data, shown as
-// text. The wall of apps these come from is the connectors page (Connections.ts).
+// text. Connecting asks no bot: what is connected here is the workspace's.
 
 /** A page of the list, for a search. */
 export class CatalogOf extends UiHttpApi.QueryService<CatalogOf>()("kira/CatalogOf", {
@@ -93,7 +93,7 @@ export const SIGN_IN_WORDS =
 
 /** What a key app asks of the person after it is connected. */
 export const keyWords = (header: string | null): string =>
-	`It signs in with a key. Once it is connected and its tools are checked, give its key on its card: it goes straight to the agent service's vault for this bot, for this app's address alone, and kira keeps none of it. The key goes in ${header === null ? "the Authorization header, as a bearer" : `the ${header} header`}.`
+	`It signs in with a key. Once it is connected and its tools are checked, give its key on its card: it goes straight to the agent service's vault for the workspace, for this app's address alone, and kira keeps none of it. The key goes in ${header === null ? "the Authorization header, as a bearer" : `the ${header} header`}.`
 
 const Message = UiSchema.TaggedEnum({
 	TypedSetting: { id: Schema.String, value: Schema.String },
@@ -195,6 +195,9 @@ export const ConnectForm = Html.component({
 						// what an app reads may carry words written by people outside kira
 						bringsOutside: true,
 						ownAccount: null,
+						// an app of the catalogue is an API app, known to the agent service by its entry
+						kind: "api",
+						catalogId: found.id,
 					}).pipe(
 						Command.match({
 							onSuccess: (id: string) =>

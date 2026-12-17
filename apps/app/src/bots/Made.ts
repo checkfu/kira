@@ -8,9 +8,11 @@ import { Html } from "effect/ui/html"
 import { lifeWords } from "../CodeRows.ts"
 import { statusGlyph } from "../fields.ts"
 import { statusLabel } from "../Issue.ts"
+import { ago } from "../Dates.ts"
+import { nowOf, nowSource } from "../Now.ts"
 import { failureText, GetMe, nameOf, People, peopleOf, prefixShown } from "../Kira.ts"
-import { UndoMade } from "../kira/ChatMade.ts"
 import {
+	automationHref,
 	codeSessionHref,
 	designHref,
 	docHref,
@@ -19,6 +21,7 @@ import {
 	projectHref,
 	whiteboardHref,
 } from "../routes.ts"
+import { UndoMade } from "../kira/ChatMade.ts"
 import { capitalized, cronWords } from "../ScheduleWords.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "../ui/uicontext/components/AppFrame.ts"
@@ -27,6 +30,7 @@ import { GlyphView } from "../ui/uicontext/components/Glyph.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { localeSource } from "../ui/uicontext/components/Locale.ts"
 
 // What a bot made or changed in kira, as cards under the calls that did it: the issue, the doc,
 // the task, each as it is now, a link to it, and Undo where the change can be put back. The calls
@@ -121,7 +125,13 @@ export const doorAnswers = (events: ReadonlyArray<CodeEvent>): ReadonlyMap<strin
 /** What to ask the board of a chat's calls; undefined while they made nothing. */
 export const askedOf = (answers: ReadonlyMap<string, string>): MadeAsked | undefined => {
 	const asked = madeIn([...answers.values()])
-	return asked.receipts.length + asked.tasks.length + asked.watches.length === 0 ? undefined : asked
+	return asked.receipts.length +
+		asked.automations.length +
+		asked.tasks.length +
+		asked.watches.length ===
+		0
+		? undefined
+		: asked
 }
 
 /** Of all a chat made, what these calls did: each record once, with the lines they wrote on it. */
@@ -135,8 +145,11 @@ export const madeBy = (
 		return []
 	}
 	const receipts = said.flatMap(receiptsOf)
-	const { tasks, watches } = madeIn(said)
+	const { automations, tasks, watches } = madeIn(said)
 	return all.flatMap((made): ReadonlyArray<Made> => {
+		if (made._tag === "Automation") {
+			return automations.includes(made.glance.id) ? [made] : []
+		}
 		if (made._tag === "Task") {
 			return tasks.includes(made.task.id) ? [made] : []
 		}
@@ -160,8 +173,14 @@ type PuttingBack =
 	| { readonly _tag: "Cannot" }
 
 const puttingBack = (made: Made): PuttingBack => {
-	// a coding session has run by now, and a task or a watch keeps no history: each is stopped on its own page
-	if (made._tag === "Code" || made._tag === "Task" || made._tag === "Watch") {
+	// a coding session has run by now, and an automation, a task, or a watch keeps no history: each
+	// is stopped on its own page
+	if (
+		made._tag === "Code" ||
+		made._tag === "Automation" ||
+		made._tag === "Task" ||
+		made._tag === "Watch"
+	) {
 		return { _tag: "Cannot" }
 	}
 	const creation = made.lines.find((line) => line.created)
@@ -173,7 +192,13 @@ const puttingBack = (made: Made): PuttingBack => {
 }
 
 const idOf = (made: Made): string =>
-	made._tag === "Task" ? made.task.id : made._tag === "Watch" ? made.watch.id : made.id
+	made._tag === "Task"
+		? made.task.id
+		: made._tag === "Watch"
+			? made.watch.id
+			: made._tag === "Automation"
+				? made.glance.id
+				: made.id
 
 /** What a card says of its record. */
 interface Card {
@@ -189,7 +214,11 @@ const archivedOr = (archived: boolean, words: string) => (archived ? "Archived" 
 
 export const cardOf = (
 	made: Made,
-	known: { readonly prefix: string; readonly nameOf: (email: string) => string },
+	known: {
+		readonly prefix: string
+		readonly nameOf: (email: string) => string
+		readonly now: number | null
+	},
 ): Card => {
 	switch (made._tag) {
 		case "Issue":
@@ -243,6 +272,21 @@ export const cardOf = (
 				detail: made.task.paused ? "Paused" : capitalized(cronWords(made.task.cron)),
 				href: hostedBotHref(made.task.bot),
 			}
+		case "Automation":
+			return {
+				icon: "flow",
+				key: null,
+				title: made.title,
+				detail: made.on
+					? made.glance.trigger === "schedule"
+						? // nothing said where the time has not been read yet: "· next" alone is broken
+							made.glance.nextRunAt === null || known.now === null
+							? "On a schedule"
+							: `On a schedule · next ${ago(made.glance.nextRunAt, known.now)}`
+						: "On"
+					: "Paused",
+				href: automationHref(made.glance.id),
+			}
 		case "Watch":
 			return {
 				icon: "bell",
@@ -273,6 +317,7 @@ export const MadeCards = Html.component({
 	props: Schema.Struct({ made: Schema.Array(Made) }),
 	model: Schema.Struct({ undoing: Undoing, all: Schema.Boolean }),
 	message: MadeMessage,
+	reads: { locale: localeSource, now: nowSource },
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
@@ -307,6 +352,7 @@ export const MadeCards = Html.component({
 		const known = {
 			prefix: prefixShown(h.queries.me),
 			nameOf: (email: string) => nameOf(people, email),
+			now: nowOf(h),
 		}
 		const shown = all ? h.props.made : h.props.made.slice(0, CARDS_SHOWN)
 		const more = h.props.made.length - shown.length
