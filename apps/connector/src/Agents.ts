@@ -7,19 +7,28 @@ import { keptPath } from "./SignIn.ts"
 /** Where the agents are kept: `agents.json`, beside the sign-in. */
 export const agentsPath = () => join(dirname(keptPath()), "agents.json")
 
-/** The usual agents, offered the first time: the person picks and edits from here. */
+/**
+ * The usual agents, offered the first time: the person picks and edits from here. Each command is
+ * the one the ACP registry (agentclientprotocol/registry) or the tool's own documentation gives
+ * for speaking the protocol over stdio.
+ */
 export const AGENT_PRESETS: ReadonlyArray<{
 	readonly id: string
 	readonly name: string
 	readonly command: string
 }> = [
-	{ id: "omp", name: "omp", command: "omp acp" },
 	{
-		id: "claude-code-acp",
-		name: "Claude Code (ACP)",
-		command: "npx -y @zed-industries/claude-code-acp",
+		id: "claude-acp",
+		name: "Claude Code",
+		command: "npx -y @agentclientprotocol/claude-agent-acp",
 	},
-	{ id: "codex-acp", name: "Codex (ACP)", command: "npx -y codex-acp" },
+	{ id: "codex-acp", name: "Codex", command: "npx -y @agentclientprotocol/codex-acp" },
+	{ id: "gemini", name: "Gemini CLI", command: "npx -y @google/gemini-cli --acp" },
+	{ id: "antigravity-acp", name: "Google Antigravity", command: "agy acp" },
+	{ id: "factory-droid", name: "Factory Droid", command: "droid exec --output-format acp" },
+	{ id: "opencode", name: "OpenCode", command: "opencode acp" },
+	{ id: "github-copilot-cli", name: "GitHub Copilot", command: "npx -y @github/copilot --acp" },
+	{ id: "omp", name: "omp", command: "omp acp" },
 ]
 
 export interface AgentEntry {
