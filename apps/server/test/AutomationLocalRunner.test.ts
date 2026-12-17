@@ -544,7 +544,11 @@ describe("a chat step of a bot's automation", () => {
 		Effect.gen(function* () {
 			const board = makeBoard(memory())
 			board.people.join(ADA, "Ada", person(ADA, 1))
-			board.hosted.make({ id: BOT, name: "Max", emoji: "", instructions: "" }, person(ADA, 2), DOOR)
+			board.hosted.make(
+				{ id: BOT, name: "Max", emoji: "🦊", instructions: "" },
+				person(ADA, 2),
+				DOOR,
+			)
 			board.hosted.made(BOT, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 3)
 			const runner = makeLocalRunner(board)
 			const door = makeDoor(board)
@@ -579,6 +583,10 @@ describe("a chat step of a bot's automation", () => {
 			// sent: no clock hurries it — its answer is the wake
 			assert.isNull(runner.nextDue(SLOT + 3))
 			board.tasks.told(CHAT, { _tag: "Said", text: "Three cards are due." }, SLOT + HOUR)
+			// answered, the run waits on nothing but the runner's next look: due now, with no other
+			// run's write to ring the clock (a Durable Object has one alarm, and the scheduler runs
+			// only the clocks whose next look is due)
+			assert.strictEqual(runner.nextDue(SLOT + HOUR), SLOT + HOUR)
 			yield* runner.pass
 			// the run is done, the answer is kept with the conversation run it ended, and what the
 			// bot said is the step's output
@@ -592,10 +600,11 @@ describe("a chat step of a bot's automation", () => {
 			)
 			const [chat] = board.automations.outputs.list(run)
 			assert.deepStrictEqual(JSON.parse(chat?.output ?? "null"), { said: "Three cards are due." })
-			// and Ada hears of it in her inbox, with the answer's first lines
-			const heard = board.notices.inbox(ADA).entries.filter((entry) => entry.subjectType === "bot")
-			assert.lengthOf(heard, 1)
-			assert.include(heard[0]?.excerpt ?? "", "Three cards are due.")
+			// the bot's answer stays in its conversation with Ada, unread there: the inbox lists only
+			// what waits on her (InboxRules.ts), and a bot's answer in a chat is not that
+			assert.isEmpty(
+				board.notices.inbox(ADA).entries.filter((entry) => entry.subjectType === "bot"),
+			)
 		}),
 	)
 })
