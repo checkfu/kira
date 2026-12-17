@@ -441,6 +441,8 @@ const main = Effect.gen(function* () {
 		const runs: Array<{ readonly scenario: Scenario; readonly run: Run }> = []
 		for (const [index, each] of boardSeeds.entries()) {
 			broken.length = 0
+			// a scenario that breaks (its page never showed its design, a read that did not settle)
+			// fails that scenario and says why: the rest of the suite still answers
 			const one = yield* Effect.tryPromise({
 				try: () =>
 					run({
@@ -452,7 +454,11 @@ const main = Effect.gen(function* () {
 						threw: () => broken.splice(0),
 					}),
 				catch: (error) => new LookFailed({ message: `${each.doc} broke: ${String(error)}` }),
-			})
+			}).pipe(
+				Effect.catchTag("LookFailed", (broke) =>
+					Effect.succeed<Run>({ ok: false, why: broke.message, mark: false }),
+				),
+			)
 			runs.push({ scenario: each.scenario, run: one })
 			yield* Console.log(
 				`${one.ok ? "  ok  " : " FAIL "} [${each.scenario.id}] ${each.scenario.name}` +
