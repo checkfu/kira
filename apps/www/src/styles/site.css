@@ -256,6 +256,8 @@ body {
 	box-shadow:
 		0 1px 2px rgba(0, 0, 0, 0.04),
 		0 24px 48px -28px rgba(28, 27, 24, 0.2);
+	--lightningcss-light: initial;
+	--lightningcss-dark: ;
 	color-scheme: light;
 	isolation: isolate;
 	touch-action: pan-y;
@@ -513,7 +515,79 @@ body {
 }
 
 .dep-log {
-	height: 248px;
+	height: 332px;
+}
+
+.dep-step {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	padding-left: 14px;
+	margin-bottom: 4px;
+	color: #d4d4d8;
+}
+
+.dep-step .dep-icon {
+	width: 12px;
+	flex-shrink: 0;
+	color: #60a5fa;
+}
+
+.dep-step.done .dep-icon {
+	color: #4ade80;
+}
+
+.dep-step .dep-name {
+	color: #f4f4f5;
+	font-weight: 500;
+	min-width: 132px;
+	flex-shrink: 0;
+}
+
+.dep-step .dep-meta {
+	color: #8b919d;
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.dep-step .dep-time {
+	color: #525866;
+	font-size: 11px;
+	flex-shrink: 0;
+}
+
+.dep-card {
+	margin: 10px 0 8px;
+	padding: 10px 12px;
+	border-radius: 8px;
+	border: 1px solid rgba(74, 222, 128, 0.24);
+	background: rgba(74, 222, 128, 0.06);
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.dep-card-row {
+	display: flex;
+	gap: 12px;
+	font-size: 11.5px;
+	line-height: 1.5;
+}
+
+.dep-card-k {
+	color: #8b919d;
+	width: 34px;
+	flex-shrink: 0;
+}
+
+.dep-card-v {
+	color: #4ade80;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .log .call {
@@ -909,7 +983,17 @@ body {
 		display: none;
 	}
 	.dep-log {
-		height: 188px;
+		height: 264px;
+	}
+	.dep-step {
+		padding-left: 8px;
+		gap: 6px;
+	}
+	.dep-step .dep-name {
+		min-width: 112px;
+	}
+	.dep-step .dep-time {
+		display: none;
 	}
 }
 
