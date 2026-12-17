@@ -94,6 +94,8 @@ describe("your bots on a workspace with no agents' host", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
 			yield* page.expect(HtmlLocator.role("status")).toHaveText(NO_HOST)
+			// and the empty list does not tell a person to make a bot they cannot make
+			yield* page.expect(Locator.text("Make one, then say something to it.")).toBeAbsent()
 			// nothing to make a bot on: the header offers no New bot, and the empty list none either
 			yield* page.expect(anyNewBot).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)

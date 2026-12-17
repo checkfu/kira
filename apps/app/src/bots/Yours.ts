@@ -427,7 +427,9 @@ const YoursShown = Html.component({
 						!AsyncResult.isInitial(h.queries.bots) &&
 						EmptyState(h, {
 							title: "You have no bots yet",
-							hint: "Make one, then say something to it.",
+							hint: canMake
+								? "Make one, then say something to it."
+								: "Bots need the agent service, which this workspace has not set up.",
 							art: "statuses",
 							density: "comfortable",
 							// a whole page's empty sits where every page's does
