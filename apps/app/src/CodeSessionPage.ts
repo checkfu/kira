@@ -82,12 +82,12 @@ import {
 	EditCode,
 	failureText,
 	GetMe,
-	liveProjectsOf,
 	Machines,
 	nameOf,
 	People,
 	ProjectGet,
 	CodeProjects,
+	projectsOf,
 	readFailed,
 	refusedAs,
 } from "./Kira.ts"
@@ -796,20 +796,12 @@ export const CodeSessionPage = Html.component({
 		folder: {
 			query: FolderOf,
 			args: ({ props, model, queries }) =>
-				folderNamed(
-					props.id,
-					rootIn(queries.detail, liveProjectsOf(queries.projects)),
-					model.naming,
-				),
+				folderNamed(props.id, rootIn(queries.detail, projectsOf(queries.projects)), model.naming),
 		},
 		found: {
 			query: FoundIn,
 			args: ({ props, model, queries }) =>
-				wordsNamed(
-					props.id,
-					rootIn(queries.detail, liveProjectsOf(queries.projects)),
-					model.naming,
-				),
+				wordsNamed(props.id, rootIn(queries.detail, projectsOf(queries.projects)), model.naming),
 		},
 		// the session a fork was made from, for its title; nothing for any other
 		first: {
@@ -1179,7 +1171,7 @@ export const CodeSessionPage = Html.component({
 			!card.archived &&
 			(onAgent ? standingIn(card.life) !== null : card.life._tag === "Terminal") &&
 			card.endAskedAt === null
-		const projectsHere = liveProjectsOf(h.queries.projects)
+		const projectsHere = projectsOf(h.queries.projects)
 		const project =
 			card?.project === null || card === undefined
 				? undefined

@@ -11,7 +11,7 @@ import { LiveIssues } from "../src/LiveIssues.ts"
 import { CodeAfter, CodeFromMessage, CodeHome } from "../src/CodeHomePage.ts"
 import { READ_BY_ALL } from "../src/CodeStart.ts"
 import { carriedFrom } from "../src/CodeCarryOn.ts"
-import { codeMachinesHref, codeSessionHref } from "../src/routes.ts"
+import { codeMachinesHref, codeSessionHref, codeWorkspaceHref } from "../src/routes.ts"
 import { CodeModels } from "../src/CodeRun.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -177,6 +177,38 @@ describe("Code's home", () => {
 		)
 		assert.strictEqual(board.code.get(session?.id ?? "")?.prompt, "Fix the login bug")
 		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
+	})
+
+	it("lists archived workspaces folded, each leading to its page where Restore is", async () => {
+		const { layer } = world((made) => {
+			made.people.join(BEA, "Bea", person(BEA, 1))
+			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
+			made.projects.create({ id: "p2", title: "Old site", code: true }, person(BEA, 2), "k2")
+			made.projects.edit("p2", "archived", false, true, person(BEA, 3), "k3")
+		})
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			// folded: the archived one is not in the list until it is opened
+			yield* page.expect(Locator.text("Old site")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Archived workspaces (1)" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Old site" }))
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+		assert.strictEqual(at, codeWorkspaceHref("p2"))
+	})
+
+	it("offers no Archived workspaces while none is archived", async () => {
+		const { layer } = world((made) => {
+			made.people.join(BEA, "Bea", person(BEA, 1))
+			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			// the page has read its workspaces: the list of them is there
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Workspace" })).toExist()
+			yield* page.expect(Locator.text("Archived workspaces")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
 
 	it("starts a session on the agents' host where there is one, on its first model", async () => {

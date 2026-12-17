@@ -9,7 +9,7 @@ import { assert, describe, it } from "vitest"
 import { CodeWorkspacePage } from "../src/CodeWorkspacePage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { GetDoor } from "../src/settings/Door.ts"
-import { codeSessionHref } from "../src/routes.ts"
+import { codeHref, codeSessionHref } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { wordsOf } from "../src/CodeRows.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -126,6 +126,55 @@ describe("a Code workspace's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Restore Old" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Archived (1)" })).toBeAbsent()
 			assert.isFalse(board.code.get("s1")?.archived)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("archives a workspace only after saying what it does, leaves its sessions readable, and takes the person to Code", async () => {
+		const { layer, board } = world((made) => {
+			made.people.join(BEA, "Bea", person(BEA, 1))
+			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
+			made.code.host({ id: "s1", title: "Mine", prompt: "Go", project: "p1" }, person(BEA, 3), "k2")
+		})
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Settings" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Archive workspace" }))
+			// asked, not done: what it does is on the screen, and nothing has changed yet
+			yield* page
+				.expect(
+					Locator.text(
+						"It leaves the sidebar and Code's list. Its sessions stay readable, and Restore brings it back.",
+					),
+				)
+				.toExist()
+			assert.isFalse(board.projects.get("p1")?.archived)
+			yield* page.click(HtmlLocator.role("button", { name: "Keep" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Archive workspace" })).toExist()
+			assert.isFalse(board.projects.get("p1")?.archived)
+			yield* page.click(HtmlLocator.role("button", { name: "Archive workspace" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Confirm archive workspace" }))
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.isTrue(board.projects.get("p1")?.archived)
+		assert.strictEqual(at, codeHref())
+		assert.isFalse(board.code.get("s1")?.archived)
+	})
+
+	it("an archived workspace says so and offers Restore, which brings it back", async () => {
+		const { layer, board } = world((made) => {
+			made.people.join(BEA, "Bea", person(BEA, 1))
+			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
+			made.projects.edit("p1", "archived", false, true, person(BEA, 3), "k2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(Locator.text("This workspace is archived.")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Settings" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Archive workspace" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Restore workspace" }))
+			yield* page.expect(Locator.text("This workspace is archived.")).toBeAbsent()
+			assert.isFalse(board.projects.get("p1")?.archived)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

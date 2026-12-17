@@ -54,6 +54,11 @@ const Message = UiSchema.TaggedEnum({
 	TypedRepo: { text: Schema.String },
 	SavedTitle: { was: Schema.String, to: Schema.String },
 	SavedRepo: { was: Schema.String, to: Schema.String },
+	AskedArchive: {},
+	KeptWorkspace: {},
+	ConfirmedArchive: {},
+	ClickedRestoreWorkspace: {},
+	Archived: { said: Schema.NullOr(Schema.String) },
 	Said: { said: Schema.NullOr(Schema.String) },
 })
 
@@ -64,6 +69,9 @@ const Deleting = Schema.Union([
 	Schema.TaggedStruct("Purging", { id: Schema.String }),
 ])
 const IDLE = { _tag: "Idle" } as const
+
+/** Archiving the workspace: nothing asked, or asked to be sure of what it does. */
+const Ending = Schema.Union([Schema.TaggedStruct("Idle", {}), Schema.TaggedStruct("Asking", {})])
 
 const styles = stylex.create({
 	body: {
@@ -164,6 +172,7 @@ const settings = (
 	h: Html.H<typeof Message.Type>,
 	model: {
 		readonly settings: boolean
+		readonly ending: typeof Ending.Type
 		readonly typed: { readonly title: string | null; readonly repo: string | null }
 		readonly said: string | null
 	},
@@ -222,6 +231,27 @@ const settings = (
 		h.div
 			.attrs(sx(styles.note))
 			.children("On your machines: sessions use the agents and folders each machine already has."),
+		// the workspace's end: reversible, and its sessions stay readable
+		project.archived
+			? Button(h, { size: "sm", emphasis: "ghost" })
+					.on("click", Message.ClickedRestoreWorkspace())
+					.children("Restore workspace")
+			: model.ending._tag === "Asking"
+				? h.div
+						.attrs({ role: "group", "aria-label": "Archive workspace" })
+						.children(
+							h.p.children(
+								"It leaves the sidebar and Code's list. Its sessions stay readable, and Restore brings it back.",
+							),
+							h.button
+								.attrs({ "aria-label": "Confirm archive workspace" })
+								.on("click", Message.ConfirmedArchive())
+								.children("Archive"),
+							h.button.on("click", Message.KeptWorkspace()).children("Keep"),
+						)
+				: Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", Message.AskedArchive())
+						.children("Archive workspace"),
 	)
 
 export const CodeWorkspacePage = Html.component({
@@ -240,6 +270,8 @@ export const CodeWorkspacePage = Html.component({
 		said: Schema.NullOr(Schema.String),
 		/** the delete being asked or run: a session's removal can't be undone */
 		deleting: Deleting.pipe(Schema.withDecodingDefaultKey(Effect.succeed(IDLE))),
+		/** the workspace's own archive, asked before it is done */
+		ending: Ending.pipe(Schema.withDecodingDefaultKey(Effect.succeed(IDLE))),
 	}),
 	message: Message,
 	queries: {
@@ -261,6 +293,7 @@ export const CodeWorkspacePage = Html.component({
 		typed: { title: null, repo: null },
 		said: null,
 		deleting: IDLE,
+		ending: IDLE,
 	}),
 	update: ($, message) =>
 		Message.match(message, {
@@ -309,6 +342,31 @@ export const CodeWorkspacePage = Html.component({
 			SavedRepo: ({ was, to }) =>
 				$.evolve({ typed: { ...$.model.typed, repo: null }, said: null }).run(
 					EditProject.make({ id: $.props.project, field: "repo", was, to }).pipe(
+						Command.match({
+							onSuccess: () => Message.Said({ said: null }),
+							onFailure: (failure) => Message.Said({ said: failureText(failure) }),
+						}),
+					),
+				),
+			AskedArchive: () => $.evolve({ ending: { _tag: "Asking" }, said: null }),
+			KeptWorkspace: () => $.evolve({ ending: IDLE }),
+			ConfirmedArchive: () =>
+				$.evolve({ ending: IDLE, said: null }).run(
+					EditProject.make({ id: $.props.project, field: "archived", was: false, to: true }).pipe(
+						Command.match({
+							onSuccess: () => Message.Archived({ said: null }),
+							onFailure: (failure) => Message.Archived({ said: failureText(failure) }),
+						}),
+					),
+				),
+			// archived, it is no longer in the sidebar: the person goes to Code's own page
+			Archived: ({ said }) =>
+				said === null
+					? $.run(Router.push(AppRoute, AppRoute.Code()).pipe(Command.asNoop))
+					: $.evolve({ said }),
+			ClickedRestoreWorkspace: () =>
+				$.evolve({ said: null }).run(
+					EditProject.make({ id: $.props.project, field: "archived", was: true, to: false }).pipe(
 						Command.match({
 							onSuccess: () => Message.Said({ said: null }),
 							onFailure: (failure) => Message.Said({ said: failureText(failure) }),
@@ -438,6 +496,8 @@ export const CodeWorkspacePage = Html.component({
 							project?.repo !== undefined &&
 							h.a.attrs({ href: project.repo, ...sx(styles.repo) }).children(project.repo),
 					),
+				project?.archived === true &&
+					h.p.attrs({ role: "status", ...sx(styles.note) }).children("This workspace is archived."),
 				active.length === 0
 					? h.div
 							.attrs(sx(styles.note))

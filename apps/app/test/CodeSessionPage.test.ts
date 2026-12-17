@@ -1731,6 +1731,33 @@ describe("A hosted session with no branch for its work", () => {
 		)
 	})
 
+	it("says nothing of a missing repository for a session on a workspace that was archived: its sessions stay readable", async () => {
+		const { layer } = hosted(BEA, false, "running", (board) => {
+			const bea = person(BEA, Date.now())
+			board.projects.create(
+				{
+					id: "p1",
+					title: "octocat/Hello-World",
+					repo: "https://github.com/octocat/Hello-World",
+					code: true,
+				},
+				bea,
+				"p1",
+			)
+			board.code.edit("code_one", "project", null, "p1", bea, "e1")
+			board.projects.edit("p1", "archived", false, true, bea, "p1a")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Nothing to change there.")).toExist()
+			yield* page.expect(Locator.text("has no repository")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, serving(TWO_TURNS)))]),
+			Effect.runPromise,
+		)
+	})
+
 	it("says nothing of a repository for a session started with no project: there is no project's page to give one on", async () => {
 		const { layer } = hosted(BEA, false, "running")
 		await Effect.gen(function* () {

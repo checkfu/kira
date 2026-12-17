@@ -20,12 +20,14 @@ import {
 	GetMessage,
 	liveProjectsOf,
 	Machines,
+	projectsOf,
 } from "./Kira.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { AppRoute, codeSessionHref } from "./routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Select } from "./ui/uicontext/components/FormControls.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -78,6 +80,9 @@ const CodeHomeMessage = UiSchema.TaggedEnum({
 	PickedProject: { project: Schema.NullOr(Schema.String) },
 	/** A session to go to: one just started, or one of the recent ones. */
 	RequestedOpen: { id: Schema.String },
+	ToggledArchived: { open: Schema.Boolean },
+	/** An archived workspace to go to: its page is where it is restored. */
+	RequestedWorkspace: { id: Schema.String },
 })
 
 /** A row was opened: the session its address names. */
@@ -104,7 +109,7 @@ export const CodeHome = Html.component({
 		after: Schema.optional(Schema.NullOr(StartAfter)),
 	}),
 	reads: { now: nowSource },
-	model: Schema.Struct({ project: Schema.NullOr(Schema.String) }),
+	model: Schema.Struct({ project: Schema.NullOr(Schema.String), archivedOpen: Schema.Boolean }),
 	message: CodeHomeMessage,
 	queries: {
 		projects: { query: CodeProjects, args: () => ({}) },
@@ -116,16 +121,24 @@ export const CodeHome = Html.component({
 		machines: { query: Machines, args: () => ({}) },
 	},
 }).make({
-	init: ($) => ({ project: $.props.project }),
+	init: ($) => ({ project: $.props.project, archivedOpen: false }),
 	update: ($, message) =>
 		CodeHomeMessage.match(message, {
 			PickedProject: ({ project }) => $.evolve({ project }),
+			ToggledArchived: ({ open }) => $.evolve({ archivedOpen: open }),
+			RequestedWorkspace: ({ id }) =>
+				$.run(
+					Router.push(AppRoute, AppRoute.CodeWorkspace({ params: { project: id } })).pipe(
+						Command.asNoop,
+					),
+				),
 			RequestedOpen: ({ id }) =>
 				$.run(Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop)),
 		}),
 	head: () => [Head.title("Code")],
 	view: keptDrawn((h, model) => {
 		const project = liveProjectsOf(h.queries.projects).find((p) => p.id === model.project)
+		const archivedWorkspaces = projectsOf(h.queries.projects).filter((p) => p.archived)
 		const now = nowOf(h)
 		// your latest sessions, in this project when one is picked
 		const mine = codeSessionsOf(h.queries.sessions)
@@ -229,6 +242,25 @@ export const CodeHome = Html.component({
 											})
 											.children(each.title),
 									),
+								),
+						),
+				// the archived workspaces, folded: where one is found to be restored
+				h.props.project === null &&
+					archivedWorkspaces.length > 0 &&
+					h.div
+						.key("archived-workspaces")
+						.attrs(sx(styles.column))
+						.children(
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ "aria-expanded": model.archivedOpen ? "true" : "false" })
+								.on("click", CodeHomeMessage.ToggledArchived({ open: !model.archivedOpen }))
+								.children(`Archived workspaces (${archivedWorkspaces.length})`),
+							model.archivedOpen &&
+								archivedWorkspaces.map((each) =>
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.key(each.id)
+										.on("click", CodeHomeMessage.RequestedWorkspace({ id: each.id }))
+										.children(each.title),
 								),
 						),
 				// keyed, so the field keeps what is in it as the checklist above it comes and goes
