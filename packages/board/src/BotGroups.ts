@@ -814,6 +814,17 @@ export const makeBotGroups = (
 						position,
 						kept,
 					)
+					// the member row is the one record of membership: the chat's own mark is derived
+					// from it, and its first words carry the group's framing for the bot
+					sql.run("UPDATE code_sessions SET grp = ? WHERE id = ?", input.id, kept)
+					keepWith(sql, kept, {
+						about: framing(
+							{ id: input.id, title: input.title },
+							hostedName(bot),
+							input.bots.map((each) => hostedName(each)),
+							null,
+						),
+					})
 				})
 				records.created("bot_group", input.id, { title: input.title, lead }, actor, key)
 				return input.id
