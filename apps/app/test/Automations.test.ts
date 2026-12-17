@@ -3146,6 +3146,33 @@ describe("a webhook's trigger card", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// a delivery whose signature did not match is kept with why, and fills nothing
+	it("says why a request it heard was not taken, and fills the sample with nothing of it", async () => {
+		const { board, layer } = webhookWorld()
+		await Effect.gen(function* () {
+			const page = yield* opens
+			yield* page.click(HtmlLocator.role("button", { name: "Listen for a test request" }))
+			board.webhookSamples.kept(
+				"a1",
+				yield* Clock.currentTimeMillis,
+				"{}",
+				JSON.stringify({ customer: { email: "a@b.test" } }),
+				"The signature did not match.",
+			)
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page
+				.expect(
+					Locator.text("but it was not taken: The signature did not match.", { exact: false }),
+				)
+				.toExist()
+			yield* page
+				.expect(HtmlLocator.label("A sample of what it receives (optional)"))
+				.toHaveValue("")
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	// a request that came before the press is no answer to it: the listen takes what arrives after
 	it("leaves a sample kept before the listen began unheard", async () => {
 		const { board, layer } = webhookWorld()

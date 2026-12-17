@@ -1209,8 +1209,10 @@ export const AutomationPage = Html.component({
 					}
 					return $.evolve({
 						listen: { _tag: "Heard", sample },
+						// a delivery that was not taken (its signature did not match) says why on the card and
+						// fills nothing: its fields are not what the sender will send
 						draft:
-							$.model.draft._tag === "Building"
+							$.model.draft._tag === "Building" && sample.note === null
 								? {
 										_tag: "Building",
 										form: edited($.model.draft.form, {
