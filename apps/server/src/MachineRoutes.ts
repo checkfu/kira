@@ -22,7 +22,13 @@ import type {
 	PullPushOutcome,
 	PushOutcome,
 } from "@kira/wire/Machine"
-import { MACHINE_HEADER, MACHINE_NAME_HEADER, SAID_MOST } from "@kira/wire/Machine"
+import {
+	ACP_SESSIONS,
+	MACHINE_CAN_HEADER,
+	MACHINE_HEADER,
+	MACHINE_NAME_HEADER,
+	SAID_MOST,
+} from "@kira/wire/Machine"
 import { CONNECTOR } from "@kira/wire/ConnectorInstall"
 import {
 	Admitted,
@@ -604,6 +610,16 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				return yield* Effect.die("A machine's call named no machine or no person")
 			}
 			const { id } = yield* asked(() => admitted(machine, owner, nameIn(request.headers), at))
+			// what it can do, said on every call: a kira starts an agent session only where it is said
+			const can = Option.getOrUndefined(Headers.get(request.headers, MACHINE_CAN_HEADER))
+			if (can !== undefined) {
+				const acp = can.split(",").includes(ACP_SESSIONS)
+				yield* asked(() => {
+					if (board.machines.saidAcpOf(id) !== acp) {
+						board.machines.saidAcp(id, acp)
+					}
+				})
+			}
 			return yield* Effect.provideService(answering, CallingMachine, { machine: id, owner, at })
 		}),
 	)

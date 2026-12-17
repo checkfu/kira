@@ -26,6 +26,12 @@ import * as SchemaTransformation from "effect/SchemaTransformation"
 /** The header that names the machine a request comes from. Only a gate sets it. */
 export const MACHINE_HEADER = "x-kira-machine"
 
+/**
+ * The header on every call a connector makes, naming what it can do, comma by comma, as its hello
+ * on the line does: the board learns from it that a machine runs agent sessions (ACP_SESSIONS).
+ */
+export const MACHINE_CAN_HEADER = "x-kira-machine-can"
+
 /** The header that carries what the machine called itself when it signed in, URI-encoded. */
 export const MACHINE_NAME_HEADER = "x-kira-machine-name"
 

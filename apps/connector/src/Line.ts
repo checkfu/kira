@@ -1,4 +1,11 @@
-import { MACHINE_PING, MACHINE_PONG, MACHINE_PROTOCOL, tokenProtocol } from "@kira/wire/Machine"
+import {
+	ACP_SESSIONS,
+	MACHINE_CAN_HEADER,
+	MACHINE_PING,
+	MACHINE_PONG,
+	MACHINE_PROTOCOL,
+	tokenProtocol,
+} from "@kira/wire/Machine"
 import { MachineApi, MachineRefused } from "@kira/wire/MachineApi"
 import type { MachineArchiving } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
@@ -87,7 +94,11 @@ export const kiraOf = (
 			Effect.flatMap(({ access }) =>
 				HttpApiClient.make(MachineApi, {
 					baseUrl: signedIn.door,
-					transformClient: HttpClient.mapRequest(HttpClientRequest.bearerToken(access)),
+					transformClient: HttpClient.mapRequest((request) =>
+						HttpClientRequest.bearerToken(access)(request).pipe(
+							HttpClientRequest.setHeader(MACHINE_CAN_HEADER, ACP_SESSIONS),
+						),
+					),
 				}),
 			),
 			Effect.flatMap((client) => ask(client.machine)),

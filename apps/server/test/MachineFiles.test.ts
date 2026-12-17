@@ -2,7 +2,7 @@ import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
-import { MACHINE_HEADER } from "@kira/wire/Machine"
+import { ACP_SESSIONS, MACHINE_CAN_HEADER, MACHINE_HEADER } from "@kira/wire/Machine"
 import { MachineApi } from "@kira/wire/MachineApi"
 import { assert, describe, it } from "@effect/vitest"
 import { SecureRandom } from "effect/crypto"
@@ -115,7 +115,7 @@ const setUp = () => {
 		)
 	}
 	/** The calls a machine makes, through the client the connector has. */
-	const asMachine = (machine: string) =>
+	const asMachine = (machine: string, can?: string) =>
 		Effect.gen(function* () {
 			const calls = yield* gate.calls
 			const http = HttpClient.make((request, url) =>
@@ -125,7 +125,11 @@ const setUp = () => {
 						HttpServerRequest.fromWeb(
 							new Request(url, {
 								method: request.method,
-								headers: { [ACTOR_HEADER]: ADA, [MACHINE_HEADER]: machine },
+								headers: {
+									[ACTOR_HEADER]: ADA,
+									[MACHINE_HEADER]: machine,
+									...(can === undefined ? {} : { [MACHINE_CAN_HEADER]: can }),
+								},
 							}),
 						),
 					),
@@ -207,5 +211,25 @@ describe("a file for a session on a person's machine", () => {
 			assert.strictEqual((yield* give("a.txt", new Uint8Array())).status, 400)
 			assert.strictEqual(kept.size, 0)
 		}),
+	)
+})
+
+describe("what a machine says it can do", () => {
+	it.effect(
+		"is read from every call it makes: agent sessions are started only where it says so",
+		() =>
+			Effect.gen(function* () {
+				const { board, asMachine } = setUp()
+				assert.isFalse(board.machines.saidAcpOf(MINI))
+				// a call that says nothing changes nothing
+				yield* (yield* asMachine(MINI)).sessions()
+				assert.isFalse(board.machines.saidAcpOf(MINI))
+				yield* (yield* asMachine(MINI, `other,${ACP_SESSIONS}`)).sessions()
+				assert.isTrue(board.machines.saidAcpOf(MINI))
+				yield* (yield* asMachine(MINI)).sessions()
+				assert.isTrue(board.machines.saidAcpOf(MINI))
+				yield* (yield* asMachine(MINI, "other")).sessions()
+				assert.isFalse(board.machines.saidAcpOf(MINI))
+			}),
 	)
 })
