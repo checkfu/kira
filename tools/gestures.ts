@@ -640,12 +640,14 @@ const main = Effect.gen(function* () {
 			: [{ scenario: each, doc: `look_g_${String(i).padStart(3, "0")}`, seed }]
 	})
 	mkdirSync(OUT, { recursive: true })
-	// the stage, the browser and the tab live as long as the run does
+	// a stage holds a chunk of the scenes at a time: a whole suite's scenes, carried to the
+	// stage's server as one starting backup, are bigger than an environment variable may be
+	const chunks: Array<Array<(typeof boardSeeds)[number]>> = []
+	for (let i = 0; i < boardSeeds.length; i += 8) {
+		chunks.push(boardSeeds.slice(i, i + 8))
+	}
+	// the browser and the tab live as long as the run does; each stage lives as long as its chunk
 	yield* Effect.gen(function* () {
-		const address = yield* staged(
-			"gestures",
-			boardSeeds.map((each) => asScene(each.doc, each.seed, each.scenario.name)),
-		)
 		const app = yield* Effect.acquireRelease(
 			Effect.tryPromise({
 				try: () => chromium.launch(),
@@ -680,7 +682,17 @@ const main = Effect.gen(function* () {
 				new LookFailed({ message: `The touch session did not open: ${String(error)}` }),
 		})
 		const runs: Array<{ readonly scenario: Scenario; readonly run: Run }> = []
+		let stage = 0
+		let address = ""
 		for (const [index, each] of boardSeeds.entries()) {
+			// a new stage for the first scenario of a chunk, and every eighth one after it
+			if (index % 8 === 0 && stage < chunks.length) {
+				address = yield* staged(
+					`gestures_${String(stage).padStart(2, "0")}`,
+					chunks[stage].map((one) => asScene(one.doc, one.seed, one.scenario.name)),
+				).pipe(Effect.scoped)
+				stage += 1
+			}
 			broken.length = 0
 			const one = yield* Effect.tryPromise({
 				try: () =>
