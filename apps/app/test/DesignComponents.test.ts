@@ -12,6 +12,7 @@ import {
 } from "../src/design/Components.ts"
 import { pickedOf, restyled } from "../src/design/Picked.ts"
 import type { Layer } from "../src/design/StageTypes.ts"
+import { partLabel } from "../src/design/Layers.ts"
 
 // Components on the design page: what is drawn for an instance, and the edits made for one.
 
@@ -296,5 +297,18 @@ describe("a part picked inside an instance", () => {
 		])
 		assert.isTrue(naming.refused)
 		assert.deepStrictEqual(naming.changes, [])
+	})
+})
+
+// SEEN on live: an instance's overrides list named its part "lmpa6f6vpa0qc-2", the layer's id
+describe("what an instance's change calls its part", () => {
+	it("is the name or words of that layer of the component, at any depth, and the id only when it is gone", () => {
+		const layers = [
+			{ ...LAYERS[0]!, id: "card", name: "Card" },
+			{ ...LAYERS[0]!, id: "caption", name: "", kind: "text" as const, content: "Save" },
+		]
+		assert.strictEqual(partLabel(layers, "card"), "Card")
+		assert.strictEqual(partLabel(layers, "card~caption"), "Save")
+		assert.strictEqual(partLabel(layers, "card~gone"), "gone")
 	})
 })
