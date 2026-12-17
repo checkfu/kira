@@ -155,7 +155,7 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("keeps what makes its new worktrees ready: a script, and files from inside the repository", async () => {
+	it("keeps what makes its new folders ready: a script, and files from inside the repository", async () => {
 		const { board, layer } = world((made) => {
 			made.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
 		})
@@ -168,8 +168,8 @@ describe("a project's page", () => {
 		const copies = HtmlLocator.role("textbox", { name: "Files to copy" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
-			yield* page.expect(heading("Worktrees")).toBeAbsent()
-			yield* page.click(button("Set up worktrees"))
+			yield* page.expect(heading("Session folders")).toBeAbsent()
+			yield* page.click(button("Set up session folders"))
 			yield* page.type(script, "bun install")
 			yield* page.click(button("Save"))
 			yield* page.expect(script).toBeAbsent()
@@ -263,7 +263,7 @@ describe("a project's page", () => {
 			yield* page.expect(Locator.text("had it run one at a time")).toExist()
 			assert.deepStrictEqual(held(), ["bun dev --port $KIRA_PORT", "yes"])
 			// the setup of new worktrees is asked for apart, and is not shown for this
-			yield* page.expect(heading("Worktrees")).toBeAbsent()
+			yield* page.expect(heading("Session folders")).toBeAbsent()
 			yield* page.click(button("Remove run script"))
 			yield* page.expect(heading("Run the app")).toBeAbsent()
 			assert.isNull(held()[0])
@@ -292,7 +292,7 @@ describe("a project's page", () => {
 			for (const name of [
 				"Repository",
 				"New saved prompt",
-				"Set up worktrees",
+				"Set up session folders",
 				"Add a run script",
 			]) {
 				yield* page.expect(HtmlLocator.role("button", { name })).toBeAbsent()

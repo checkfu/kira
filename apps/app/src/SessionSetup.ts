@@ -117,7 +117,7 @@ const setupWords = (state: SetupState, machine: string, yours: boolean): string 
 	switch (state._tag) {
 		case "Asks": {
 			return yours
-				? `Waiting for your yes on ${machine}. This project makes a new worktree ready before the agent starts. It runs on ${machine} as you, and anyone here can change it, so read it first. You allow it on ${machine} itself, and again if it changes.`
+				? `Waiting for your yes on ${machine}. This project makes a new folder ready before the agent starts. It runs on ${machine} as you, and anyone here can change it, so read it first. You allow it on ${machine} itself, and again if it changes.`
 				: `Waiting for the owner of ${machine} to allow this project's setup. With no answer in 10 minutes the agent starts without it.`
 		}
 		case "Running": {
@@ -133,7 +133,7 @@ const setupWords = (state: SetupState, machine: string, yours: boolean): string 
 		case "Ready": {
 			switch (state.script) {
 				case "none": {
-					return "The worktree was made ready. There was no setup script."
+					return "The folder was made ready. There was no setup script."
 				}
 				case "refused": {
 					return "The agent started without this project's setup."
@@ -219,7 +219,7 @@ export const SessionSetup = Html.component({
 				.attrs({ role: "status", ...sx(styles.note) })
 				.children(setupWords(state, machine, shown.yours)),
 			asked !== null && asked.script !== null && part("Script to run", asked.script),
-			asked !== null && asked.copy !== null && part("Files to copy into the worktree", asked.copy),
+			asked !== null && asked.copy !== null && part("Files to copy into the folder", asked.copy),
 			asked !== null &&
 				h.div
 					.key("allow")

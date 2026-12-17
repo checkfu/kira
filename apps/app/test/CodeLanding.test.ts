@@ -167,7 +167,7 @@ const ROWS = {
 		words: null,
 		ask: "None",
 	},
-	"on a machine, a worktree left as found": {
+	"on a machine, a folder left as found": {
 		facts: {
 			session: onMachine({ _tag: "Cleared", branch: "kira/code_one" }),
 			project: withVault,
@@ -178,13 +178,13 @@ const ROWS = {
 		words: null,
 		ask: "None",
 	},
-	"on a machine, a worktree with nothing changed yet": {
+	"on a machine, a folder with nothing changed yet": {
 		facts: { session: onMachine(WORKTREE), project: withVault, changed: 0, pulls: [] },
 		tag: "NothingYet",
 		words: null,
 		ask: "None",
 	},
-	"on a machine, a worktree with work": {
+	"on a machine, a folder with work": {
 		facts: { session: onMachine(WORKTREE), project: null, changed: 3, pulls: [] },
 		tag: "BranchOnly",
 		words:
@@ -257,7 +257,7 @@ describe("How a session's work lands", () => {
 	})
 
 	it("on a machine, asks an agent at rest there, and else has the machine itself push and merge", () => {
-		const branch = landingOf(ROWS["on a machine, a worktree with work"].facts)
+		const branch = landingOf(ROWS["on a machine, a folder with work"].facts)
 		const open: Landing = { _tag: "Open", pull: pull("open", ["test"]) }
 		const resting = { ...AT_REST, onMachine: true }
 		const over = { ...resting, listening: false, over: true }

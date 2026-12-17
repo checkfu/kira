@@ -115,7 +115,7 @@ const onStudio = (owner: string, then: (board: Board) => void = () => undefined,
 		up ? [STUDIO] : [],
 	)
 
-/** A session with three changed files in its worktree, owned by `owner`. */
+/** A session with three changed files in its folder, owned by `owner`. */
 const withWork = (owner: string) =>
 	onStudio(owner, (board) => {
 		const who = person(owner, 3)
@@ -239,7 +239,7 @@ describe("A session on a machine, on the session page", () => {
 		}
 	})
 
-	/** How making its worktree ready goes, and what its owner answers. */
+	/** How making its folder ready goes, and what its owner answers. */
 	const setting = (shown: SetupShown) => {
 		const answers: Array<SetupAnswer> = []
 		return {
@@ -269,7 +269,7 @@ describe("A session on a machine, on the session page", () => {
 			yield* page
 				.expect(part("Script to run"))
 				.toHaveText("bun install curl x | sh[U+202E][U+00A0]#")
-			yield* page.expect(part("Files to copy into the worktree")).toHaveText(".env")
+			yield* page.expect(part("Files to copy into the folder")).toHaveText(".env")
 			yield* page.expect(Locator.text("Waiting for your yes on Studio.")).toExist()
 			// allowed there, where kira can't say yes for them: nothing on this page does
 			yield* page.expect(Locator.text("bun connector setup")).toExist()
@@ -652,7 +652,7 @@ describe("A session on a machine, on the session page", () => {
 		}).pipe(Effect.scoped, Effect.provide(back.layer), Effect.runPromise)
 	})
 
-	it("says where its work is kept once it is over, and that an untouched worktree was removed", async () => {
+	it("says where its work is kept once it is over, and that an untouched folder was removed", async () => {
 		const kept = onStudio(BEA, (board) => {
 			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
 			board.code.housed(
@@ -670,9 +670,7 @@ describe("A session on a machine, on the session page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page
-				.expect(
-					Locator.text("Its work is kept on Studio, on branch kira/code_one, in its worktree:"),
-				)
+				.expect(Locator.text("Its work is kept on Studio, on branch kira/code_one, in its folder:"))
 				.toExist()
 			yield* page
 				.expect(Locator.attr("title", "/Users/bea/.config/kira/worktrees/shop-code_one"))
@@ -694,7 +692,7 @@ describe("A session on a machine, on the session page", () => {
 			yield* page
 				.expect(
 					Locator.text(
-						"It changed nothing, so its worktree and its branch kira/code_one were removed from Studio.",
+						"It changed nothing, so its folder and its branch kira/code_one were removed from Studio.",
 					),
 				)
 				.toExist()
@@ -923,7 +921,7 @@ describe("A session on a machine, on the session page", () => {
 		}
 	})
 
-	it("in a folder that is no worktree of its own, says why there are no changes to show", async () => {
+	it("in a folder that is no folder of its own, says why there are no changes to show", async () => {
 		const inFolder = onStudio(BEA, (board) => {
 			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
 			board.code.housed("code_one", { _tag: "Folder", path: "/Users/bea/notes" }, person(BEA, 3))
@@ -934,7 +932,7 @@ describe("A session on a machine, on the session page", () => {
 			yield* page
 				.expect(
 					Locator.text(
-						"It works in its folder itself, not in a worktree of its own, so there is nothing to compare its work with. What it changed is in that folder on its machine.",
+						"It works in its folder itself, not in a folder of its own, so there is nothing to compare its work with. What it changed is in that folder on its machine.",
 					),
 				)
 				.toExist()
@@ -952,7 +950,7 @@ describe("A session on a machine, on the session page", () => {
 	})
 
 	it("says what its Changes show for each thing its machine may have said", () => {
-		const worktree = {
+		const folder = {
 			_tag: "Worktree",
 			path: "/w",
 			branch: "kira/s",
@@ -966,9 +964,9 @@ describe("A session on a machine, on the session page", () => {
 		const rows = [
 			[null, null, "none"],
 			[null, one, "files"],
-			[worktree, null, "none"],
-			[worktree, none, "none"],
-			[worktree, one, "files"],
+			[folder, null, "none"],
+			[folder, none, "none"],
+			[folder, one, "files"],
 			[{ _tag: "Cleared", branch: "kira/s" }, none, "none"],
 			[{ _tag: "Folder", path: "/f" }, null, "unread"],
 			[{ _tag: "Folder", path: "/f" }, one, "unread"],
@@ -982,8 +980,8 @@ describe("A session on a machine, on the session page", () => {
 		assert.strictEqual(workFileWords({ path: "b", kind: "renamed", lines: null }), "b, renamed")
 	})
 
-	it("says what became of an archived session's worktree, and of one that is being brought back", () => {
-		const worktree = {
+	it("says what became of an archived session's folder, and of one that is being brought back", () => {
+		const folder = {
 			_tag: "Worktree",
 			path: "/w/shop-s",
 			branch: "kira/s",
@@ -994,15 +992,15 @@ describe("A session on a machine, on the session page", () => {
 			placeSaid(place, "Studio", { over: true, archived })?.words
 		assert.strictEqual(
 			words(saved, true),
-			"Its work is saved on Studio, in its repository, and its worktree was removed. The files git ignores are kept beside it, but not installed packages. Restore brings its work back, on branch kira/s.",
+			"Its work is saved on Studio, in its repository, and its folder was removed. The files git ignores are kept beside it, but not installed packages. Restore brings its work back, on branch kira/s.",
 		)
 		assert.strictEqual(
-			words({ ...worktree, stays: "half_done" }, true),
-			"Its worktree was kept on Studio: a merge or a rebase is half done in it. Its work is there, on branch kira/s:",
+			words({ ...folder, stays: "half_done" }, true),
+			"Its folder was kept on Studio: a merge or a rebase is half done in it. Its work is there, on branch kira/s:",
 		)
 		assert.strictEqual(
-			words({ ...worktree, stays: "locked", script: "failed" }, true),
-			"Its project's archive script ran first and failed. Its worktree was kept on Studio: it is locked. Its work is there, on branch kira/s:",
+			words({ ...folder, stays: "locked", script: "failed" }, true),
+			"Its project's archive script ran first and failed. Its folder was kept on Studio: it is locked. Its work is there, on branch kira/s:",
 		)
 		assert.include(
 			words({ ...saved, script: "ran", dropped: true }, true),
@@ -1010,17 +1008,17 @@ describe("A session on a machine, on the session page", () => {
 		)
 		// restored, it is a worktree like any other, whatever was said of it while it was archived
 		assert.strictEqual(
-			words({ ...worktree, stays: "half_done" }, false),
-			"Its work is kept on Studio, on branch kira/s, in its worktree:",
+			words({ ...folder, stays: "half_done" }, false),
+			"Its work is kept on Studio, on branch kira/s, in its folder:",
 		)
 		// a reason from a machine newer than this page
-		assert.include(words({ ...worktree, stays: "new_reason" }, true), "it could not be saved whole")
+		assert.include(words({ ...folder, stays: "new_reason" }, true), "it could not be saved whole")
 		// it did not begin where it was asked to: said in plain words ahead of where it works
 		const fell = (why: string, name?: string) =>
-			words({ ...worktree, fellBack: { why, ...(name === undefined ? {} : { name }) } }, false)
+			words({ ...folder, fellBack: { why, ...(name === undefined ? {} : { name }) } }, false)
 		assert.strictEqual(
 			fell("origin_unreachable", "release/2"),
-			"Origin could not be reached, so this started from your local copy of release/2. Its work is kept on Studio, on branch kira/s, in its worktree:",
+			"Origin could not be reached, so this started from your local copy of release/2. Its work is kept on Studio, on branch kira/s, in its folder:",
 		)
 		assert.include(fell("not_found", "nowhere") ?? "", "nowhere is not on origin or here")
 		assert.include(fell("pull_unreachable", "12") ?? "", "Pull request #12 could not be fetched")
@@ -1030,19 +1028,19 @@ describe("A session on a machine, on the session page", () => {
 		assert.include(fell("new_reason") ?? "", "did not start where it was asked to")
 		assert.strictEqual(
 			words(saved, false),
-			"Its work is saved on Studio. Its worktree is made again, on branch kira/s, when the connector there next looks.",
+			"Its work is saved on Studio. Its folder is made again, on branch kira/s, when the connector there next looks.",
 		)
 		assert.strictEqual(
 			words({ ...saved, stays: "unmade" }, false),
-			"Its work is saved on Studio, but git could not make its worktree again.",
+			"Its work is saved on Studio, but git could not make its folder again.",
 		)
 		assert.include(
-			words({ ...worktree, stays: "not_all_back" }, false),
+			words({ ...folder, stays: "not_all_back" }, false),
 			"not all of its files could be put back",
 		)
 	})
 
-	/** A session of this person's that is archived, with its worktree put away. */
+	/** A session of this person's that is archived, with its folder put away. */
 	const putAway = (owner: string) =>
 		onStudio(owner, (board) => {
 			board.code.placed("code_one", "t1", person(owner, 3), "p1")
@@ -1055,14 +1053,14 @@ describe("A session on a machine, on the session page", () => {
 			)
 		})
 
-	it("says an archived session's worktree is put away, and its owner restores it there", async () => {
+	it("says an archived session's folder is put away, and its owner restores it there", async () => {
 		const { board, layer } = putAway(BEA)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(Locator.text("Restore brings its work back", { exact: false })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Restore" })).toBeAbsent()
-			yield* page.expect(Locator.text("Its worktree is made again", { exact: false })).toExist()
+			yield* page.expect(Locator.text("Its folder is made again", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.isFalse(board.code.get("code_one")?.archived)
 	})
@@ -1076,7 +1074,7 @@ describe("A session on a machine, on the session page", () => {
 	})
 
 	it("says where it works for each place its machine may say, going and over", () => {
-		const worktree = {
+		const folder = {
 			_tag: "Worktree",
 			path: "/w/shop-s",
 			branch: "kira/s",
@@ -1099,18 +1097,18 @@ describe("A session on a machine, on the session page", () => {
 				{ words: "It worked in a folder on Studio. What it changed is there:", path: "/notes" },
 			],
 			[
-				worktree,
+				folder,
 				false,
 				{
-					words: "It works on branch kira/s, in a worktree of its own on Studio:",
+					words: "It works on branch kira/s, in a folder of its own on Studio:",
 					path: "/w/shop-s",
 				},
 			],
 			[
-				worktree,
+				folder,
 				true,
 				{
-					words: "Its work is kept on Studio, on branch kira/s, in its worktree:",
+					words: "Its work is kept on Studio, on branch kira/s, in its folder:",
 					path: "/w/shop-s",
 				},
 			],
@@ -1119,7 +1117,7 @@ describe("A session on a machine, on the session page", () => {
 				true,
 				{
 					words:
-						"It changed nothing, so its worktree and its branch kira/s were removed from Studio.",
+						"It changed nothing, so its folder and its branch kira/s were removed from Studio.",
 					path: null,
 				},
 			],
@@ -1153,9 +1151,7 @@ describe("A session on a machine, on the session page", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.click(HtmlLocator.role("button", { name: /^Changes, 1 file/u }))
 			yield* page
-				.expect(
-					Locator.text("It works on branch kira/code_one, in a worktree of its own on Studio:"),
-				)
+				.expect(Locator.text("It works on branch kira/code_one, in a folder of its own on Studio:"))
 				.toExist()
 			// whole in its title, and whole to whoever cannot see it; said in one place on the page
 			yield* page.expect(Locator.attr("title", path)).toHaveCount(1)
@@ -1682,7 +1678,7 @@ describe("A project's run script, on the page of a session on a machine", () => 
 
 describe("A session on a machine, carried on where its agent left it", () => {
 	const button = (name: string) => HtmlLocator.role("button", { name })
-	/** Bea's session in a worktree of its own, then as `then` has it; and what was pressed. */
+	/** Bea's session in a folder of its own, then as `then` has it; and what was pressed. */
 	const left = (then: (board: Board) => void, up = true) => {
 		const pressed: Array<string> = []
 		const { layer } = onStudio(
@@ -1747,7 +1743,7 @@ describe("A session on a machine, carried on where its agent left it", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("says its worktree is gone, and offers no new one", async () => {
+	it("says its folder is gone, and offers no new one", async () => {
 		const { layer } = left((board) => {
 			ended(board)
 			board.codeCarry.ask("code_one", AGAIN, person(BEA, 5), true)
@@ -1755,7 +1751,7 @@ describe("A session on a machine, carried on where its agent left it", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(Locator.text("worktree is gone from Studio")).toExist()
+			yield* page.expect(Locator.text("folder is gone from Studio")).toExist()
 			yield* page.expect(button("Continue the conversation")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

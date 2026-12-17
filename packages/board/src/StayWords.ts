@@ -9,7 +9,7 @@ const STAY_WORDS = {
 	locked: "it is locked",
 	half_done: "a merge or a rebase is half done in it",
 	partial: "only a part of its repository is checked out in it",
-	worktree_inside: "there is another worktree in it",
+	worktree_inside: "there is another folder in it",
 	repository_inside: "there is another repository in it",
 	filtered: "git changes some of its files as it saves them",
 	staged_unsaved: "git could not save what is staged in it",
@@ -20,7 +20,7 @@ const STAY_WORDS = {
 	folder_left: "its folder could not be removed",
 	unwritten: "what was saved of it could not be written down",
 	lost: "what was saved of it is no longer in its repository",
-	unmade: "git could not make its worktree again",
+	unmade: "git could not make its folder again",
 	not_all_back: "not all of its files could be put back",
 } as const
 export type Stay = keyof typeof STAY_WORDS
