@@ -124,7 +124,8 @@ const settings = (
 		h.div.attrs(sx(styles.field)).children(
 			h.label.attrs({ for: `name-${project.id}` }).children("Name"),
 			Input(h, { size: "sm" })
-				.attrs({ id: `name-${project.id}`, value: model.typed.title ?? project.title })
+				.attrs({ id: `name-${project.id}` })
+				.value(model.typed.title ?? project.title)
 				.on("input", ({ value }) => Message.TypedTitle({ text: value }))
 				.on("change", ({ value }) =>
 					value !== project.title
@@ -142,8 +143,8 @@ const settings = (
 					autocomplete: "off",
 					spellcheck: "false",
 					placeholder: "https://github.com/owner/repo",
-					value: model.typed.repo ?? project.repo ?? "",
 				})
+				.value(model.typed.repo ?? project.repo ?? "")
 				.on("input", ({ value }) => Message.TypedRepo({ text: value }))
 				.on("change", ({ value }) =>
 					value !== (project.repo ?? "")

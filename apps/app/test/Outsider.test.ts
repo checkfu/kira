@@ -131,6 +131,6 @@ describe("the app for someone who has not joined", () => {
 			yield* page.expect(HtmlLocator.role("form", { name: "Join" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(reload.mock.calls.length, 0)
-		assert.strictEqual(board.people.get(BEA)?.name, "bea")
+		assert.strictEqual(board.people.get(BEA)?.name, "Bea")
 	})
 })
