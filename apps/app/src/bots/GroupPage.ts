@@ -17,6 +17,10 @@ import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
 import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
+import { only } from "../ui/uicontext/components/Emit.ts"
+import { Menu } from "../ui/uicontext/components/Menu.ts"
+import { onNarrow } from "../Narrow.ts"
+import { groupMenu } from "./GroupMenu.ts"
 import { Checkbox } from "../ui/uicontext/components/Checkbox.ts"
 import { Given } from "../WaitingMessages.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -133,6 +137,8 @@ export const PageMessage = UiSchema.TaggedEnum({
 	ClickedPutAway: {},
 	/** a bot is asked to join, or is taken out: kept as the roster's change */
 	OpenedAddBot: { open: Schema.Boolean },
+	/** the window turned as narrow as the phone layout, or wide again */
+	ChangedWidth: { narrow: Schema.Boolean },
 	ClickedAddBot: { bot: Schema.String },
 	/** the bot joined: the picker closes */
 	SucceededAddGroupMember: {},
@@ -166,6 +172,8 @@ export const BotGroupPage = Html.component({
 		asked: Asked,
 		/** the dialog that asks a bot to join, with what is typed there */
 		adding: Schema.Boolean,
+		/** a phone: the header has no room for the roster's buttons, so its menu holds them */
+		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	message: PageMessage,
 	queries: {
@@ -175,7 +183,16 @@ export const BotGroupPage = Html.component({
 	},
 	restore: (model) => ({ ...model, send: NOT_SENT, asked: askedAtRest(model.asked) }),
 }).make({
-	init: () => ({ send: NOT_SENT, to: null, given: null, sends: 0, asked: IDLE, adding: false }),
+	init: () => ({
+		send: NOT_SENT,
+		to: null,
+		given: null,
+		sends: 0,
+		asked: IDLE,
+		adding: false,
+		narrow: false,
+	}),
+	subscriptions: () => [onNarrow((narrow) => PageMessage.ChangedWidth({ narrow }))],
 	head: ($) => [
 		Head.title(Option.getOrUndefined(AsyncResult.value($.queries.group))?.title ?? "Conversation"),
 	],
@@ -198,6 +215,7 @@ export const BotGroupPage = Html.component({
 					),
 				),
 			PickedBot: ({ bot }) => $.evolve({ to: bot }),
+			ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
 			TookBack: ({ given }) => $.evolve({ given }),
 			SentTo: ({ request, error }) => $.evolve({ send: sendEnded(request, error) }),
 			RequestedStop: ({ chat }) =>
@@ -309,8 +327,11 @@ export const BotGroupPage = Html.component({
 			onOpenChange: (open) => PageMessage.OpenedAddBot({ open }),
 			title: "Add a bot",
 			// the button that opens it: without one the dialog could only ask to close
-			trigger: (parts) =>
-				parts.trigger(Button(h, { size: "sm", emphasis: "ghost" })).children("Add a bot"),
+			// on a phone the menu opens it, and no button of its own is drawn
+			trigger: model.narrow
+				? undefined
+				: (parts) =>
+						parts.trigger(Button(h, { size: "sm", emphasis: "ghost" })).children("Add a bot"),
 			children: DialogBody(h, [
 				joiners.length === 0 &&
 					h.p
@@ -385,7 +406,8 @@ export const BotGroupPage = Html.component({
 									),
 								// taking one out is theirs to undo like any change here: a button beside the
 								// link, never inside it
-								group.members.length > 1 &&
+								!model.narrow &&
+									group.members.length > 1 &&
 									Button(h, { size: "sm", emphasis: "ghost" })
 										.attrs({
 											"aria-label": `Take ${member.name} out`,
@@ -398,16 +420,45 @@ export const BotGroupPage = Html.component({
 				),
 				actions: group.archived
 					? h.span.attrs(sx(styles.note)).children("Put away")
-					: h.div
-							.attrs(sx(styles.actions))
-							.children(
-								group.members.length < 6
-									? addBotDialog
-									: h.span.attrs(sx(styles.note)).children("6 bots is the most one holds."),
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.on("click", PageMessage.ClickedPutAway())
-									.children("Put away"),
-							),
+					: model.narrow
+						? h.div.attrs(sx(styles.actions)).children(
+								addBotDialog,
+								Menu(h, {
+									key: "group-more",
+									props: {
+										label: "More about this conversation",
+										iconOnly: true,
+										emphasis: "ghost",
+										size: "sm",
+										align: "end",
+										entries: groupMenu({
+											members: group.members.map((member) => ({
+												bot: member.bot,
+												name: member.name,
+											})),
+											busy: isBusy(model.asked),
+										}),
+									},
+									onEmit: only({
+										RequestedPick: ({ value }) =>
+											value === "add"
+												? PageMessage.OpenedAddBot({ open: true })
+												: value === "away"
+													? PageMessage.ClickedPutAway()
+													: PageMessage.ClickedRemoveBot({ bot: value.slice("out:".length) }),
+									}),
+								}),
+							)
+						: h.div
+								.attrs(sx(styles.actions))
+								.children(
+									group.members.length < 6
+										? addBotDialog
+										: h.span.attrs(sx(styles.note)).children("6 bots is the most one holds."),
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", PageMessage.ClickedPutAway())
+										.children("Put away"),
+								),
 			},
 			h.div.attrs(sx(styles.viewport)).children(
 				ConversationViewport(h, {
