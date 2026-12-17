@@ -30,10 +30,7 @@ import {
 	stays,
 } from "./Archiving.ts"
 import type { Stays } from "./Archiving.ts"
-import { portOf } from "./Ports.ts"
-import { makeCheckpoints } from "./Checkpoints.ts"
 import { filesOf, SAID_TOO_MUCH } from "./Differing.ts"
-import { makeTurnReading } from "./TurnReading.ts"
 import { copyIgnored } from "./Copying.ts"
 import { keptPath } from "./SignIn.ts"
 
@@ -392,7 +389,6 @@ export const makePlaces = (machine: Machine) => {
 	} = recordsOn(machine.files)
 	const run = machine.git
 	const checkpoints = makeCheckpoints(run, machine.files)
-	const readTurns = makeTurnReading(run, checkpoints)
 	/**
 	 * What a session's work changed in its worktree, read now: its files against where its
 	 * branch began, committed or not, then the new ones git does not ignore. Names and line
@@ -642,7 +638,6 @@ export const makePlaces = (machine: Machine) => {
 			if (!(yield* remove(run, machine.files, record))) {
 				return stays("folder_left")
 			}
-			yield* checkpoints.drop(record, session)
 			const gone: Kept = { ...record, gone: true, stays: undefined }
 			yield* write(session, gone)
 			if (!deleteBranch || !(yield* dropBranch(record))) {
@@ -795,7 +790,7 @@ export const makePlaces = (machine: Machine) => {
 								KIRA_ROOT: record.top,
 								KIRA_BRANCH: record.branch,
 								KIRA_BASE: record.base,
-								KIRA_PORT: String(portOf(session)),
+								KIRA_PORT: "39400",
 							},
 						}
 			}),
@@ -987,16 +982,6 @@ export const makePlaces = (machine: Machine) => {
 
 		work,
 		patch,
-
-		/** Answers what its owner asks of a session's turns. Whether something runs in it is not looked at. */
-		turns: (session: string, want: TurnWant): Effect.Effect<TurnTold> =>
-			Effect.gen(function* () {
-				const record = isNameable(session) ? yield* read(session) : undefined
-				return (record?.state === "open" || record?.state === "kept") &&
-					(yield* isThere(record.path))
-					? yield* readTurns(record, session, want)
-					: { _tag: "Not", why: "no_worktree" }
-			}),
 
 		/** A turn of a session's agent begins: its files are kept as they were before it. */
 		turnBegins: (session: string, seen: "at_once" | "late") =>

@@ -29,6 +29,7 @@ const HARNESS_LABELS: Record<SessionHarness, string> = {
 	pi: "Pi",
 	"claude-code": "Claude Code",
 	codex: "Codex",
+	acp: "Agent (ACP)",
 	other: "Other command",
 }
 

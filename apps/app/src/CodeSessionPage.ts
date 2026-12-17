@@ -734,14 +734,14 @@ export const CodeSessionPage = Html.component({
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) },
-		// what was said in it. A session on a machine has no feed: its terminal is its own line. Until
-		// the session is read nobody knows which it is, so the feed waits for it
+		// what was said in it. An agent session that is not a terminal says a feed like a hosted
+		// one; a terminal session's line is its terminal, and the feed waits for it
 		feed: {
 			query: CodeFeedOf,
 			args: ({ props, queries }) => {
 				const card = sessionOf(queries.detail)
 				const plan = feedPlan(card)
-				return card === undefined || card.machine !== null
+				return card === undefined || (card.machine !== null && card.harness !== "acp")
 					? undefined
 					: { id: props.id, read: plan === "gone" ? "none" : plan }
 			},
@@ -1140,19 +1140,22 @@ export const CodeSessionPage = Html.component({
 				),
 			)
 		}
-		// on a person's machine: the same page, with its terminal where the conversation is
-		const onMachine = card !== undefined && card.machine !== null
+		// on a person's machine: the same page, with its terminal where the conversation is -
+		// unless the agent there is not in a terminal, for then the conversation is its line
+		const onMachine = card !== undefined && card.machine !== null && card.harness !== "acp"
+		const onMachineAcp = card !== undefined && card.machine !== null && card.harness === "acp"
 		const itsMachine = Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
 			(each) => each.id === card?.machine,
 		)
 		const machineUp = itsMachine?.online === true
 		const machineName = itsMachine?.name ?? "its machine"
-		// its owner stops and ends one on their machine once it has its terminal
+		// its owner stops and ends one on their machine once it has its terminal - or, for an
+		// agent that is not in a terminal, once the machine has said it runs
 		const steers =
 			card !== undefined &&
 			card.owner === me?.email &&
 			!card.archived &&
-			card.life._tag === "Terminal" &&
+			(onMachineAcp ? standingIn(card.life) !== null : card.life._tag === "Terminal") &&
 			card.endAskedAt === null
 		const project =
 			card?.project === null || card === undefined
@@ -1708,7 +1711,7 @@ export const CodeSessionPage = Html.component({
 				h.div.attrs(sx(styles.viewport)).children(
 					onMachine &&
 						SessionRestore(h, { key: `restore:${h.props.id}`, props: { id: h.props.id } }),
-					onMachine
+					onMachine && !onMachineAcp
 						? SessionTerminal(h, { key: `terminal:${h.props.id}`, props: { id: h.props.id } })
 						: ConversationViewport(h, {
 								key: h.props.id,

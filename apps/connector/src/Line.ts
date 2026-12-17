@@ -138,6 +138,13 @@ export const kiraOf = (
 			Effect.asVoid(asking((calls) => calls.housed({ payload: { session, place } }))),
 		worked: (session, work) =>
 			Effect.asVoid(asking((calls) => calls.worked({ payload: { session, work } }))),
+		said: (session, events) =>
+			Effect.asVoid(asking((calls) => calls.said({ payload: { session, events: [...events] } }))),
+		preview: (session, id, text) =>
+			Effect.asVoid(asking((calls) => calls.preview({ payload: { session, id, text } }))),
+		previewClear: (session, id) =>
+			Effect.asVoid(asking((calls) => calls.previewClear({ payload: { session, id } }))),
+		forget: (session) => Effect.asVoid(asking((calls) => calls.forget({ payload: { session } }))),
 		extra: (session, id, terminal, state) =>
 			Effect.asVoid(asking((calls) => calls.extra({ payload: { session, id, terminal, state } }))),
 		carried: (session, id, outcome) =>

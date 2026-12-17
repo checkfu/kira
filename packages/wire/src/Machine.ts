@@ -155,6 +155,14 @@ export const ToMachine = Schema.Union([
 	 * at rest, and is answered `busy` otherwise. Sent only to a machine that has said it can
 	 * `checks_program`.
 	 */
+	/**
+	 * A purged session's leftovers on this machine: its worktree, its branch, its kept state.
+	 * Sent when the machine is next in touch; a machine built before it says nothing.
+	 */
+	Schema.TaggedStruct("forget", {
+		ask: Ask,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+	}),
 	Schema.TaggedStruct("say", {
 		ask: Ask,
 		session: Schema.String.check(Schema.isMaxLength(200)),
@@ -171,6 +179,16 @@ export const ToMachine = Schema.Union([
 		/** kept as files of the session's own on the machine, whose paths go in after the words */
 		pictures: Schema.optionalKey(
 			Schema.Array(SaidPicture).check(Schema.isMaxLength(SAID_PICTURES_MOST)),
+		),
+		/**
+		 * An answer to a permission ask of an agent that is not in a terminal: which ask, and the
+		 * way picked (null takes it back). A machine built before this answers nothing with it.
+		 */
+		pick: Schema.optionalKey(
+			Schema.Struct({
+				ask: Schema.String.check(Schema.isMaxLength(200)),
+				option: Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))),
+			}),
 		),
 	}),
 	/**
@@ -264,6 +282,10 @@ export const LANDS = "lands"
 
 /** What a connector says it can do: read and change the folders and models it keeps, for its owner. */
 export const ARRANGES = "arranges"
+
+/** What a connector says it can do: run an agent session that is not in a terminal, and carry
+ * its words as feed events. A Kira starts one only on a machine that has said this. */
+export const ACP_SESSIONS = "acp_sessions"
 
 /**
  * What a connector says it can do: push a session's work onto the branch of the pull request it

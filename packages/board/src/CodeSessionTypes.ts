@@ -70,6 +70,7 @@ export const HARNESS_LABELS: Readonly<Record<CodeHarness, string>> = {
 	pi: "Pi",
 	"claude-code": "Claude Code",
 	codex: "Codex",
+	acp: "Agent (ACP)",
 	other: "Other command",
 }
 
@@ -223,6 +224,9 @@ export const startFailedWords = (
 		}
 		case "folder_missing": {
 			return `The folder this session was to start in is not there on ${on.machine}. ${there}`
+		}
+		case "machine_too_old": {
+			return `${on.machine} needs an update to run this. Run the connect command again.`
 		}
 		case "other": {
 			return `${on.tool} could not start on ${on.machine}. ${there}`

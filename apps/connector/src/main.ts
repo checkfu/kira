@@ -12,19 +12,19 @@ import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import type { WebSocketConstructor } from "effect/socket/Socket"
 import * as Terminal from "effect/Terminal"
+import { homedir } from "node:os"
+import { join } from "node:path"
 import { paths } from "./Paths.ts"
 import { isAgreed, isArchiveAgreed, keepAgreed } from "./Agreed.ts"
+import type { ProjectText } from "./Agreed.ts"
 import { allowing } from "./Allowing.ts"
 import { makeArchiveScripts } from "./ArchiveScripts.ts"
 import { makeArranging } from "./Arranging.ts"
+import * as Schema from "effect/Schema"
 import { makeBridge } from "./Bridge.ts"
 import { runCli } from "./Cli.ts"
 import type { Going } from "./Cli.ts"
-import { connectCore } from "./Core.ts"
-import type { Core } from "./Core.ts"
-import { makeTyped } from "./Delivering.ts"
 import { foldersPath, keepFolder } from "./Folders.ts"
-import { holding, REDIAL, refusedFirst, SignedOut } from "./Holding.ts"
 import { makeLanding, runningHere } from "./Landing.ts"
 import { dial, kiraOf } from "./Line.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
@@ -32,6 +32,8 @@ import { thisMachine } from "./Machine.ts"
 import { makePlaces } from "./Places.ts"
 import { keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
+
+class SignedOut extends Error {}
 
 const { resolve } = paths
 
@@ -94,17 +96,20 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 		const files = yield* Effect.context<FileSystem.FileSystem>()
 		const signedIn = yield* signedInAs(signed, now)
 		// over every line this program holds: a message cut off with one is not typed again over the next
-		const typed = makeTyped()
 		const scripts = yield* makeArchiveScripts((project, script) =>
 			Effect.provideContext(isArchiveAgreed(project, script), files),
 		)
-		const start = (core: Core) =>
+		const start = () =>
 			Effect.gen(function* () {
 				const kira = kiraOf(signedIn)
 				// kira answers 401 once this machine was disconnected there
 				const asked = yield* Effect.result(kira.sessions)
 				const refused = Result.isFailure(asked)
-					? refusedFirst(asked.failure, SIGNED_OUT)
+					? Console.error(
+							asked.failure.message.startsWith(SIGNED_OUT.slice(0, 20))
+								? asked.failure.message
+								: SIGNED_OUT,
+						)
 					: undefined
 				if (refused !== undefined) {
 					return yield* Effect.fail(refused)
@@ -112,18 +117,16 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 				const shell = yield* Effect.orElseSucceed(Config.String("SHELL"), () => "/bin/sh")
 				const arranging = yield* makeArranging({ start: cwd, usual })
 				const places = makePlaces(yield* thisMachine)
-				const bridge = yield* makeBridge(core, kira, {
+				const bridge = yield* makeBridge(kira, {
 					cwd,
-					// as a new window of their own terminal starts it: with their profile read
-					shell: [shell, "-l"],
 					arranging,
 					places,
 					landing: makeLanding(places, yield* runningHere),
 					agreed: {
-						is: (project, text) => Effect.provideContext(isAgreed(project, text), files),
+						is: (project: string, text: ProjectText) =>
+							Effect.provideContext(isAgreed(project, text), files),
 					},
 					scripts,
-					typed,
 					pictures: yield* makePictures(picturesPath(signedIn.door)),
 					log: (line) => Console.log(line),
 				})
@@ -137,12 +140,8 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 					"ended" in error && error.ended ? new SignedOut({ message: SIGNED_OUT }) : error,
 				),
 			)
-		return yield* holding({
-			core: connectCore(),
-			start,
-			again: REDIAL,
-			say: (line) => Console.error(line),
-		})
+		// no herdr-core to lose: the line's own end and Kira's refusal are the whole story
+		return start().pipe(Effect.scoped)
 	}).pipe(Effect.scoped)
 
 /** What the commands need of this computer. */

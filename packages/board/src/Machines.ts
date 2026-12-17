@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { rows } from "./Sql.ts"
@@ -23,6 +23,11 @@ export const MachineName = Schema.String.check(
  * its line knows.
  */
 export const Machine = Schema.Struct({
+	/** what it said it can do at its last hello: an agent session that is not a terminal. The
+	 * row keeps 0/1; the field is said. */
+	/** the row keeps 0/1, as the column does; saidAcpOf reads it as said */
+	canAcp: Schema.optional(Schema.Number).pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+
 	id: MachineId,
 	owner: Email,
 	name: MachineName,
@@ -42,7 +47,7 @@ export const NewMachine = Schema.Struct({ id: MachineId, name: MachineName })
 export type NewMachine = typeof NewMachine.Type
 
 const SELECT =
-	"SELECT id, owner, name, connected_at AS connectedAt, last_seen_at AS lastSeenAt, revoked_at AS revokedAt FROM machines"
+	"SELECT id, owner, name, connected_at AS connectedAt, last_seen_at AS lastSeenAt, revoked_at AS revokedAt, can_acp AS canAcp FROM machines"
 
 /**
  * Machines: the computers people connected. Everyone in the workspace sees
@@ -195,6 +200,13 @@ export const makeMachines = (sql: Sql) => {
 		/** Its line came up or went down. Not a change: no history, and no page reads again for it. */
 		seen: (id: string, at: number): void =>
 			sql.run("UPDATE machines SET last_seen_at = ? WHERE id = ?", at, id),
+
+		/** What it said it can do at its hello: that it runs agent sessions that are not terminals. */
+		saidAcp: (id: string, can: boolean): void =>
+			sql.run("UPDATE machines SET can_acp = ? WHERE id = ?", can ? 1 : 0, id),
+
+		/** Whether the machine has said it runs agent sessions that are not terminals. */
+		saidAcpOf: (id: string): boolean => (read(id)?.canAcp ?? 0) === 1,
 	}
 }
 export type Machines = ReturnType<typeof makeMachines>

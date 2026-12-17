@@ -6,6 +6,7 @@ import {
 	saidBeside,
 	StandingDetail,
 } from "./MachineWords.ts"
+import { CodeEvent } from "./CodeFeed.ts"
 import { FILES_BACK, writeFilesBack } from "./FilesBack.ts"
 import type { FilesBack } from "./FilesBack.ts"
 import type { SessionShown } from "./MachineWords.ts"
@@ -276,6 +277,14 @@ export const makeCodeSessions = (
 							: machines.open(session.machine, actor).steer
 					if (!mine) {
 						throw refusal("NotYours", "A session runs on your own machine, not someone else's.")
+					}
+					// an agent session that is not a terminal runs on a machine that has said it can
+					if (
+						session.harness === "acp" &&
+						session.machine !== null &&
+						!machines.saidAcpOf(session.machine)
+					) {
+						throw refusal("BadInput", "machine_too_old")
 					}
 					const before = read(session.id)
 					if (before !== undefined) {
@@ -1171,6 +1180,67 @@ export const makeCodeSessions = (
 			return { key: shownKey(id), size, at }
 		},
 
+		/**
+		 * What an agent that is not in a terminal said, as feed events, oldest first: said by the
+		 * machine that runs it, in the machine's own words. Each takes the next place; a repeat is
+		 * read as nothing, so the machine may say a batch twice without doubling it.
+		 */
+		said: (id: string, events: ReadonlyArray<CodeEvent>, actor: Actor): void => {
+			const session = existing(id)
+			ownedBy(session.owner, actor)
+			if (session.archived) {
+				throw refusal("NotFound")
+			}
+			const [row] = rows(
+				sql,
+				Schema.Struct({ seq: Schema.Number }),
+				"SELECT COALESCE(MAX(seq), 0) AS seq FROM session_events WHERE session = ?",
+				id,
+			)
+			let seq = row?.seq ?? 0
+			for (const event of events) {
+				const kept = Schema.is(CodeEvent)(event) ? (event as CodeEvent) : null
+				if (kept === null || kept.seq <= seq) {
+					continue
+				}
+				seq = kept.seq
+				sql.run(
+					"INSERT OR REPLACE INTO session_events (session, seq, type, payload) VALUES (?, ?, ?, ?)",
+					id,
+					seq,
+					kept.type,
+					JSON.stringify(kept),
+				)
+			}
+			if (events.length > 0) {
+				records.beat()
+			}
+		},
+
+		/** What an agent that is not in a terminal said, after a place: the feed reads it. */
+		eventsOf: (id: string, after: number): ReadonlyArray<CodeEvent> => {
+			const [row] = rows(
+				sql,
+				Schema.Struct({ n: Schema.Number }),
+				"SELECT COUNT(*) AS n FROM session_events WHERE session = ?",
+				id,
+			)
+			if ((row?.n ?? 0) === 0) {
+				return []
+			}
+			const stored = rows(
+				sql,
+				Schema.Struct({ payload: Schema.String }),
+				"SELECT payload FROM session_events WHERE session = ? AND seq > ? ORDER BY seq",
+				id,
+				after,
+			)
+			return stored.flatMap((each) => {
+				const parsed: unknown = JSON.parse(each.payload)
+				return Schema.is(CodeEvent)(parsed) ? [parsed as CodeEvent] : []
+			})
+		},
+
 		/** What is kept of what a session's terminal showed; null when nothing is, and on the host. */
 		shown: (id: string): SessionShown | null => {
 			const [row] = rows(
@@ -1336,6 +1406,28 @@ export const makeCodeSessions = (
 		 * Its owner asks for it to end. Kept on the session until its machine says it is over, so a
 		 * machine that is away hears it when it is back; asked again it changes nothing.
 		 */
+		/**
+		 * A session is gone for good: its row, its feed events, its leftovers. Only an archived
+		 * one, and only its person's to purge — a going one is archived first. The branch on the
+		 * code host is not touched: what was pushed stays pushed.
+		 */
+		purge: (id: string, actor: Actor, key: string): void => {
+			const session = existing(id)
+			ownedBy(session.owner, actor)
+			if (!session.archived) {
+				throw refusal(
+					"BadInput",
+					"Archive it first: a going session is not deleted, it is archived.",
+				)
+			}
+			records.once(key, () => {
+				sql.run("DELETE FROM session_events WHERE session = ?", id)
+				sql.run("DELETE FROM code_says WHERE session = ?", id)
+				sql.run("DELETE FROM code_sessions WHERE id = ?", id)
+				records.beat()
+			})
+		},
+
 		askEnd: (id: string, at: number): void => {
 			records.beat()
 			sql.run(

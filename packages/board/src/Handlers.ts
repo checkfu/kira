@@ -114,6 +114,9 @@ interface HandlerOptions {
 	 * line is held outside it, by whoever holds the board. Unsaid, none is up.
 	 */
 	readonly linesUp?: (machines: ReadonlyArray<string>) => Effect.Effect<ReadonlySet<string>>
+	/** A session was purged: its machine's leftovers go (the worktree, the branch). Said with
+	 * the machine that held it, when the board knew one. */
+	readonly purged?: (id: string, machine: string | null) => Effect.Effect<void>
 	/**
 	 * Whether this workspace has an agents' host. Whoever holds the board
 	 * starts the runs of the sessions that wait for one; without a host,
@@ -674,6 +677,12 @@ export const handlers = (
 				personOnly("TakeBackup", actor)
 				// a person's own copy: the direct conversations they are not in are left out
 				return board.backup(actor.by)
+			}),
+		CodePurge: ({ id, key }) =>
+			acting((actor) => {
+				const machine = board.code.get(id)?.machine ?? null
+				board.code.purge(id, actor, key)
+				return purged(id, machine).pipe(Effect.asVoid)
 			}),
 		CodeList: ({ filter, after, take }) =>
 			acting((actor) => {

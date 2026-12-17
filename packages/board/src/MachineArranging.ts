@@ -37,7 +37,7 @@ export const CommandLine = Schema.String.check(
 export type CommandLine = typeof CommandLine.Type
 
 /** Why a folder can't be used: it is not there (or is no folder), or it is in no git repository. */
-export const FolderFault = Schema.Literals(["missing", "no_repository"])
+export const FolderFault = Schema.Literals(["missing", "no_repository", "clone_failed"])
 export type FolderFault = typeof FolderFault.Type
 
 /** The folder kept for one project, and what is wrong with it now, if anything is. */
@@ -71,6 +71,10 @@ export const Arrangement = Schema.Struct({
 	/** repositories to pick from: the ones in use, and those right inside `start`. Paths, nothing in them */
 	offered: Schema.Array(Schema.String).check(Schema.isMaxLength(OFFERED_MOST)),
 	tools: Schema.Array(ArrangedTool),
+	/** the agents this machine runs, each its own command (an agent session that is not a terminal) */
+	agents: Schema.Array(
+		Schema.Struct({ id: Schema.String, name: Schema.String, command: Schema.String }),
+	),
 })
 export type Arrangement = typeof Arrangement.Type
 
@@ -80,14 +84,29 @@ export const ArrangeChange = Schema.Union([
 		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
 		path: Schema.NullOr(FolderPath),
 	}),
+	/** clone it where the machine keeps its folders, then it is the project's folder here */
+	Schema.TaggedStruct("Clone", {
+		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+		repo: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(400)),
+	}),
 	Schema.TaggedStruct("Model", { tool: NamedTool, model: Schema.NullOr(ModelName) }),
 	Schema.TaggedStruct("Command", { command: Schema.NullOr(CommandLine) }),
+	/** replace the agents list wholesale: add, remove and edit are all one write */
+	Schema.TaggedStruct("Agents", {
+		agents: Schema.Array(
+			Schema.Struct({ id: Schema.String, name: Schema.String, command: Schema.String }),
+		).check(Schema.isMaxLength(50)),
+	}),
+	/** try an agent's command here, and say what it is */
+	Schema.TaggedStruct("TestAgent", { command: Schema.String.check(Schema.isMaxLength(400)) }),
 ])
 export type ArrangeChange = typeof ArrangeChange.Type
 
 /** What reading or changing it came to: how it stands now, or why nothing was changed. */
 export const Arranged = Schema.Union([
 	Schema.TaggedStruct("Stands", { arrangement: Arrangement }),
+	/** what testing an agent's command learned, in words for the person */
+	Schema.TaggedStruct("Probe", { words: Schema.String }),
 	/** `not_kept`: the machine's own file could not be read or written */
 	Schema.TaggedStruct("Refused", { why: Schema.Union([FolderFault, Schema.Literal("not_kept")]) }),
 ])

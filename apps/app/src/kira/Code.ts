@@ -26,6 +26,22 @@ export class CodeGet extends UiRpc.QueryService<CodeGet>()("kira/CodeGet", {
 }) {}
 
 /** A page of sessions, by the board's filter: an issue's, everyone's who started one there. */
+/** A session is gone for good: archived first, its person's own to purge. */
+export class CodePurge extends AppCommand.Service<CodePurge>()("kira/CodePurge", {
+	args: { id: Schema.String },
+	success: Schema.Struct({}),
+	error: Schema.Union([Refused, UiRpc.UiRpcError]),
+	optimistic: ({ id }) => [CodeListed.refreshed()],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id }) =>
+					UiRpc.wrap(keyed((key) => client.CodePurge({ id, key }))),
+		),
+	)
+}
+
 export class CodeListed extends UiRpc.QueryService<CodeListed>()("kira/CodeListed", {
 	group: Api,
 	client: KiraClient,

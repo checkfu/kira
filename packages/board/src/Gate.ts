@@ -71,6 +71,7 @@ export const REACH = {
 	DocSuggestions: "read",
 	CodeList: "read",
 	CodeGet: "read",
+	CodePurge: { person: "PurgeSession" },
 	SessionPulls: "read",
 	CodeNotes: "read",
 	Search: "read",

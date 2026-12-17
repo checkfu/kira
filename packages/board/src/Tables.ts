@@ -2885,4 +2885,14 @@ INSERT INTO workspace (id, prefix, created_at, updated_at)
 INSERT INTO prefixes (prefix) SELECT value FROM settings WHERE name = 'prefix';
 DELETE FROM settings WHERE name = 'prefix';
 `,
+	// what an agent not in a terminal said in a session, as feed events: the same words a hosted
+	// session's feed carries, kept so its page reads one like the other (Machines.ts)
+	`
+CREATE TABLE session_events (session TEXT NOT NULL, seq INTEGER NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (session, seq));
+`,
+	// what a machine said it can do at its last hello (Machines.ts): an agent session that is not
+	// a terminal starts only on a machine that has said it runs them
+	`ALTER TABLE machines ADD COLUMN can_acp INTEGER NOT NULL DEFAULT 0;`,
+	// which of the machine's agents runs a session that is not in a terminal (CodeSessions.ts)
+	`ALTER TABLE code_sessions ADD COLUMN agent TEXT;`,
 ]

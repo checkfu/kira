@@ -1,0 +1,29 @@
+name: connector
+
+# A tag `connector/v<N>` builds the connector for each platform and publishes
+# the binaries as a release, which `kira connect` downloads.
+on:
+  push:
+    tags: ["connector/v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - { os: macos-14, target: darwin-arm64 }
+          - { os: macos-13, target: darwin-x64 }
+          - { os: ubuntu-22.04, target: linux-x64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install
+      - run: bun tools/connector-build.ts ${{ matrix.target }}
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/kira-connector-*

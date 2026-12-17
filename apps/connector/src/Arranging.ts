@@ -10,15 +10,17 @@ import type {
 } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
-import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import * as Semaphore from "effect/Semaphore"
 import { homedir } from "node:os"
 import { PATH_DELIMITER, paths } from "./Paths.ts"
 import { dropFolder, folderOf, keepFolder, keptFolders } from "./Folders.ts"
+import { readAgents, writeAgents } from "./Agents.ts"
+import { makeAcp, probeWith, type ProbeResult } from "./Acp.ts"
 import type { FoldersError } from "./Folders.ts"
 import { keepCommand, keptCommand, readCommand } from "./Command.ts"
 import { keepModel, keptModels, readModels } from "./Models.ts"
 import { makeGit } from "./Machine.ts"
+import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import type { Git } from "./Places.ts"
 
 const { join, resolve } = paths
@@ -58,6 +60,16 @@ export const makeArranging = (options: ArrangingOptions) =>
 	Effect.gen(function* () {
 		const files = yield* FileSystem.FileSystem
 		const run = options.run ?? makeGit(yield* ChildProcessSpawner)
+		const spawner = yield* ChildProcessSpawner
+		const acp = yield* makeAcp
+		const probeAgent = (
+			command: string,
+			cwd: string,
+		): Effect.Effect<string | null, never, FileSystem.FileSystem> =>
+			probeWith(acp)(command, cwd).pipe(
+				Effect.map(probeWords),
+				Effect.catch(() => Effect.succeed("It could not be tested just now. Try again.")),
+			)
 		/** one change at a time: each reads the file it writes */
 		const one = yield* Semaphore.make(1)
 		const here = <A, E>(work: Effect.Effect<A, E, FileSystem.FileSystem>) =>
@@ -142,6 +154,7 @@ export const makeArranging = (options: ArrangingOptions) =>
 				folders,
 				offered: [...offered].slice(0, OFFERED_MOST),
 				tools: [...tools, other],
+				agents: yield* readAgents.pipe(Effect.provideService(FileSystem.FileSystem, files)),
 			}
 		})
 
@@ -154,6 +167,29 @@ export const makeArranging = (options: ArrangingOptions) =>
 				}
 				if (wanted._tag === "Command") {
 					yield* here(keepCommand(wanted.command))
+					return null
+				}
+				if (wanted._tag === "Agents") {
+					yield* writeAgents(wanted.agents)
+					return null
+				}
+				if (wanted._tag === "TestAgent") {
+					const probe = yield* probeAgent(wanted.command, options.start)
+					return probe === null
+						? ({ _tag: "Refused", why: "not_kept" } as const)
+						: ({ _tag: "Probe", words: probe } as const)
+				}
+				if (wanted._tag === "Clone") {
+					// cloned where this machine keeps its folders, with the machine's own git:
+					// it is the person's machine, so their credentials are theirs to use
+					const name = wanted.repo.slice("https://github.com/".length).replace(/\.git$/u, "")
+					const path = `${options.start}/${name.split("/").pop()}`
+					const cloned = yield* run(options.start, ["clone", wanted.repo, path])
+					if (cloned !== null) {
+						return "clone_failed" as const
+					}
+					const project = { id: wanted.project, title: title ?? name }
+					yield* here(keepFolder(project, path))
 					return null
 				}
 				if (wanted.path === null) {
@@ -170,7 +206,10 @@ export const makeArranging = (options: ArrangingOptions) =>
 
 		return {
 			/** Reads how this machine is set up, after a change if there is one. */
-			arrange: (wanted: ArrangeChange | null, title: string | null): Effect.Effect<Arranged> =>
+			arrange: (
+				wanted: ArrangeChange | null,
+				title: string | null,
+			): Effect.Effect<Arranged, never, FileSystem.FileSystem> =>
 				Effect.gen(function* () {
 					const fault = wanted === null ? null : yield* change(wanted, title)
 					return fault === null
@@ -187,6 +226,24 @@ export const makeArranging = (options: ArrangingOptions) =>
 				Effect.map(here(readModels), (models) => models[tool] ?? options.usual[tool]),
 			/** The command line its owner set for the tool of their own; none until they do. Read each time. */
 			commandOf: here(readCommand),
+			/** The agents this machine runs: presets the first time, then what its owner set. */
+			agentsOf: readAgents,
 		}
 	})
+/** What testing an agent's command learned, in words for the person. */
+const probeWords = (said: ProbeResult): string => {
+	switch (said._tag) {
+		case "Works":
+			return `It speaks the protocol: ${said.name ?? "unnamed"}${said.version === null ? "" : ` ${said.version}`}${said.loadSession ? ", and can pick a session back up" : ""}.`
+		case "NotInstalled":
+			return "It is not installed on this machine, or the connector cannot find it."
+		case "NotAcp":
+			return "It started, but it is not speaking the agent protocol. Look for an acp mode in its own docs."
+		case "SignInFirst":
+			return `It wants a sign-in first: ${said.detail}`
+		default:
+			return said.detail !== "" ? said.detail : "It never answered."
+	}
+}
+
 export type Arranging = Effect.Success<ReturnType<typeof makeArranging>>

@@ -5,7 +5,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { AppRoute, codeHref } from "./routes.ts"
 import { Html } from "effect/ui/html"
-import { CodeListed, EditProject, failureText, GetMe, ProjectGet } from "./Kira.ts"
+import { CodeListed, CodePurge, EditProject, failureText, GetMe, ProjectGet } from "./Kira.ts"
 import { ProjectBase } from "./ProjectBase.ts"
 import { ProjectSetup } from "./ProjectSetup.ts"
 import { ProjectSpend } from "./ProjectSpend.ts"
@@ -34,6 +34,8 @@ const Message = UiSchema.TaggedEnum({
 	Opened: { id: Schema.String },
 	AskedNew: {},
 	CanceledNew: {},
+	AskedPurge: { id: Schema.String },
+	Purged: { id: Schema.String, said: Schema.NullOr(Schema.String) },
 	AskedSettings: { open: Schema.Boolean },
 	TypedTitle: { text: Schema.String },
 	TypedRepo: { text: Schema.String },
@@ -100,6 +102,11 @@ const styles = stylex.create({
 	dotError: { backgroundColor: color.danger },
 	dotWorking: { backgroundColor: color.accent },
 	dotQuiet: { backgroundColor: color.muted },
+	delete: {
+		color: color.danger,
+		fontSize: font.sm,
+		paddingInline: space.sm,
+	},
 	row: {
 		display: "flex",
 		alignItems: "center",
@@ -231,6 +238,16 @@ export const CodeWorkspacePage = Html.component({
 		Message.match(message, {
 			AskedNew: () => $.evolve({ starting: true }),
 			CanceledNew: () => $.evolve({ starting: false }),
+			AskedPurge: ({ id }) =>
+				$.evolve({ said: null }).run(
+					CodePurge.make({ id }).pipe(
+						Command.match({
+							onSuccess: () => Message.Purged({ id, said: null }),
+							onFailure: (failure) => Message.Purged({ id, said: failureText(failure) }),
+						}),
+					),
+				),
+			Purged: ({ said }) => $.evolve({ said }),
 			AskedSettings: ({ open }) => $.evolve({ settings: open, said: null }),
 			TypedTitle: ({ text }) => $.evolve({ typed: { ...$.model.typed, title: text } }),
 			TypedRepo: ({ text }) => $.evolve({ typed: { ...$.model.typed, repo: text } }),
@@ -332,7 +349,25 @@ export const CodeWorkspacePage = Html.component({
 							.attrs({ "aria-expanded": model.archivedOpen ? "true" : "false" })
 							.on("click", Message.ToggledArchived({ open: !model.archivedOpen }))
 							.children(`Archived (${archived.length})`),
-						model.archivedOpen && h.div.attrs(sx(styles.sessions)).children(archived.map(row)),
+						model.archivedOpen &&
+							h.div.attrs(sx(styles.sessions)).children(
+								archived.map((session) =>
+									h.div
+										.key(`archived:${session.id}`)
+										.attrs(sx(styles.row))
+										.children(
+											row(session),
+											session.owner === me?.email &&
+												h.button
+													.attrs({
+														"aria-label": `Delete ${session.title || session.id}: its chat and saved work are removed. This can't be undone.`,
+														...sx(styles.delete),
+													})
+													.on("click", Message.AskedPurge({ id: session.id }))
+													.children("Delete"),
+										),
+								),
+							),
 					),
 				project !== undefined &&
 					h.div.attrs(sx(styles.archived)).children(

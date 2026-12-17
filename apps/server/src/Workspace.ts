@@ -171,6 +171,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				)
 				const bytes = () => state.raw.storage.sql.databaseSize
 				yield* warnOfSize(bytes())
+				const previews = new Map<string, string>()
 				const board = makeBoard(
 					sql,
 					(line) => {
@@ -196,6 +197,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						put: (key, kept) => bucket.put(key, kept),
 						get: (key) => bucket.get(key),
 						delete: (keys) => bucket.delete(keys),
+					},
+					{
+						set: (key, text) => Effect.sync(() => previews.set(key, text)),
+						clear: (key) => Effect.sync(() => previews.delete(key)),
 					},
 					// asked of the machine's own object; one that cannot be reached is not up
 					(machine, session, path) =>
@@ -261,6 +266,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							machines
 								.getByName(machine)
 								.carries()
+								.pipe(Effect.orElseSucceed(() => false)),
+						forget: (machine, session) =>
+							machines
+								.getByName(machine)
+								.forget(session)
 								.pipe(Effect.orElseSucceed(() => false)),
 						takesFiles: (machine) =>
 							machines
@@ -548,6 +558,14 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								handlers(board, names, {
 									vouching: vouchingOf(Option.getOrUndefined(vouch)),
 									importMoved: nudge,
+									purged: (id, machine) =>
+										machine === null
+											? Effect.void
+											: machines
+													.getByName(machine)
+													.forget(id)
+													.pipe(Effect.orElseSucceed(() => false))
+													.pipe(Effect.asVoid),
 									linesUp: (ids) =>
 										// asked of each machine's own object, which alone knows; one that cannot answer is not up
 										Effect.map(
@@ -884,6 +902,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 									value: { run: null },
 								})
 							: codeFeed.opening(id, caller),
+					/** A reply being written on a machine, for the live page; not stored. */
+					previewSet: (id: string, text: string) =>
+						Effect.sync(() => {
+							previews.set(id, text)
+						}),
+					previewClear: (id: string) =>
+						Effect.sync(() => {
+							previews.delete(id)
+						}),
+					previewOf: (id: string) => Effect.sync(() => previews.get(id) ?? null),
 					feedSaw: (id: string, item: CodeFeedItem) =>
 						codeFeed === undefined ? Effect.void : codeFeed.saw(id, item),
 					feedGone: (id: string) => (codeFeed === undefined ? Effect.void : codeFeed.gone(id)),

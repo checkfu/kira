@@ -101,7 +101,6 @@ For built-in bots in `bun run dev`, set `KIRA_DOOR_URL` to a tunnel pointing at 
 Run Claude Code or Codex on your own machine with your local logins. No API keys go in kira. Copy the setup commands from **Code → Machines**, or run them directly:
 
 ```sh
-curl -fsSL https://releases.herdr.dev/core/install.sh | sh   # herdr-core
 bun install
 bun connector connect <door URL>
 bun connector run                                            # reconnect

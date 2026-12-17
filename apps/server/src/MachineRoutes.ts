@@ -234,6 +234,8 @@ export interface MachineHand {
 	readonly runs: (machine: string) => Effect.Effect<boolean>
 	/** Whether its line is up and its connector can carry on a session where its agent left it. */
 	readonly carries: (machine: string) => Effect.Effect<boolean>
+	/** A purged session's leftovers go from the machine. */
+	readonly forget: (machine: string, session: string) => Effect.Effect<boolean>
 	/** Whether its line is up and its connector fetches the files given to a session before it began. */
 	readonly takesFiles: (machine: string) => Effect.Effect<boolean>
 	/** Pushes a session's branch and opens its pull request, whose description says it fixes that issue. */
@@ -290,6 +292,13 @@ const SayRequest = Schema.Struct({
 	pictures: Schema.optional(MessagePictures),
 	/** into its work now, or once it rests; left out, now if it rests and else once it does */
 	mode: Schema.optional(Schema.Literals(["steer", "queue"])),
+	/** an answer to a permission ask of an agent that is not in a terminal */
+	pick: Schema.optional(
+		Schema.Struct({
+			ask: Schema.String,
+			option: Schema.NullOr(Schema.String),
+		}),
+	),
 })
 /** What is asked of the messages that wait: to read them, or to send one or take it back. */
 type WaitingChange =
@@ -520,6 +529,11 @@ const answering = <R2>(
 export const makeMachineRoutes = <E, R, BodyE>(
 	board: Board,
 	bucket: ShownBucket<E, R, BodyE>,
+	/** a reply being written on a machine, for the live page: transient, never stored */
+	previews: {
+		readonly set: (key: string, text: string) => Effect.Effect<void>
+		readonly clear: (key: string) => Effect.Effect<void>
+	},
 	/** how a machine is asked for a file; without it no machine is, and every one reads as not connected */
 	askPatch: AskPatch = () => Effect.succeed({ _tag: "Offline" }),
 	/** how a machine is asked to stop and end; without it every one reads as not connected */
@@ -807,6 +821,28 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					asked(() => {
 						own(session, machine)
 						return { files: board.code.worked(session, work, person(owner, at)).files.length }
+					}),
+				),
+			said: ({ payload: { session, events } }) =>
+				Effect.flatMap(CallingMachine, ({ machine, owner, at }) =>
+					asked(() => {
+						own(session, machine)
+						board.code.said(session, events, person(owner, at))
+						return {}
+					}),
+				),
+			preview: ({ payload: { session, id, text } }) =>
+				Effect.flatMap(CallingMachine, ({ machine }) =>
+					asked(() => {
+						own(session, machine)
+						return previews.set(`${session}:${id}`, text)
+					}),
+				),
+			previewClear: ({ payload: { session, id } }) =>
+				Effect.flatMap(CallingMachine, ({ machine }) =>
+					asked(() => {
+						own(session, machine)
+						return previews.clear(`${session}:${id}`)
 					}),
 				),
 			shown: ({ payload: { session, text } }) =>
@@ -1136,10 +1172,26 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				text,
 				pictures = [],
 				mode,
+				pick,
 			} = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(SayRequest)),
 				() => new Answered({ status: 400, message: UNREAD_MESSAGE }),
 			)
+			// an answer to an ask goes straight on the line: nothing is queued, nothing kept
+			if (pick !== undefined) {
+				const asked = yield* hand.say(machine, id, {
+					text: "",
+					mode: "rest",
+					pick,
+				})
+				if (asked._tag === "Answered" && asked.outcome._tag === "sent") {
+					return HttpServerResponse.empty({ status: 204 })
+				}
+				return yield* new Answered({
+					status: 409,
+					message: "The machine is offline. It answers when it is back.",
+				})
+			}
 			const words = text.trim()
 			const refused = refusedMessage(words, pictures)
 			if (refused !== undefined) {
@@ -1183,6 +1235,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			const asked = yield* hand.say(machine, id, {
 				text: words,
 				mode: mode ?? "rest",
+				...(pick === undefined ? {} : { pick }),
 				...(pictures.length === 0
 					? {}
 					: {

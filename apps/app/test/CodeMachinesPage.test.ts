@@ -103,11 +103,7 @@ describe("The Machines screen", () => {
 			yield* page
 				.expect(Locator.text("git clone https://github.com/checkfu/kira && cd kira"))
 				.toExist()
-			yield* page
-				.expect(
-					Locator.text("bun install && curl -fsSL https://releases.herdr.dev/core/install.sh | sh"),
-				)
-				.toExist()
+			yield* page.expect(Locator.text("bun install")).toExist()
 			yield* page
 				.expect(Locator.text("bun connector connect https://kira-door.example.workers.dev"))
 				.toExist()
