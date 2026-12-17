@@ -54,14 +54,15 @@ const refused = (status: number, error: string) =>
  */
 export default KiraServer.make(
 	Effect.gen(function* () {
-		const vouching = yield* VouchingText
+		// said by the stack that deploys the server; the running Worker runs this too, and has none
+		const vouching = yield* Effect.serviceOption(VouchingText)
 		return {
 			main: import.meta.url,
 			workersDev: false,
 			compatibility: { date: COMPATIBILITY_DATE, flags: ["global_fetch_strictly_public"] },
-			// whom the deployment lets into the workspace without an invitation; the workspace reads it
-			// as a setting (see Workspace.ts)
-			env: { [VOUCH_KEY]: vouching },
+			// whom the deployment lets into the workspace without an invitation; the workspace reads
+			// it as a setting (see Workspace.ts), and with none it lets in no one new
+			env: Option.isSome(vouching) ? { [VOUCH_KEY]: vouching.value } : {},
 		}
 	}),
 	Effect.gen(function* () {
