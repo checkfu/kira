@@ -222,17 +222,14 @@ export const BotConnections = Html.component({
 					model.app === ""
 						? AppWall(h, {
 								key: `wall:${h.props.bot}`,
+								props: { hideCustom: true },
 								onEmit: only({ Picked: ({ id }) => Message.PickedApp({ id }) }),
 							})
-						: model.app !== "custom"
-							? ConnectForm(h, {
-									key: model.app,
-									props: { id: model.app, open: model.open },
-									onEmit: only({ Connected: () => Message.LeftApp() }),
-								})
-							: h.p
-									.attrs(sx(styles.headsUp))
-									.children("A server by its address is connected on the Connectors page."),
+						: ConnectForm(h, {
+								key: model.app,
+								props: { id: model.app, open: model.open },
+								onEmit: only({ Connected: () => Message.LeftApp() }),
+							}),
 				],
 			}),
 		)
