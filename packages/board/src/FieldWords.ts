@@ -285,9 +285,15 @@ export const FIELDS: Readonly<Record<EventOn, ReadonlyArray<FieldWords>>> = {
 		kept("opened_at", "Time opened", MOMENT),
 		...ITS_OWN,
 	],
-	// the triggers of before: no product offers them, and an automation on one stands as removed
-	error: [TITLE, PROJECT, ARCHIVED, ...ITS_OWN],
-	deploy: [TITLE, ...ITS_OWN],
+	// the triggers of before: no product offers them and a run is given none of their fields, so
+	// each is only read, for an automation on one that stands as removed
+	error: [
+		kept("title", "Title", TEXT),
+		kept("project", "Project", named("project", "no project")),
+		kept("archived", "Archived", FLAG),
+		...ITS_OWN,
+	],
+	deploy: [kept("title", "Title", TEXT), ...ITS_OWN],
 	// the bot itself is what is asked first: which one
 	bot: [
 		offered("id", "Name", named("bot")),

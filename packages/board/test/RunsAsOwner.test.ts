@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { RpcTest } from "effect/rpc"
 import { Api } from "../src/Api.ts"
 import type { Definition } from "../src/Automations.ts"
@@ -10,6 +10,7 @@ import type { DoorCall } from "../src/Door.ts"
 import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { Refused } from "../src/Refused.ts"
+import { rows } from "../src/Sql.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -60,8 +61,8 @@ interface Setup {
 }
 
 /** Ben's automation a1: version 1 on, version 2 a draft, run a1.1 failed; as a row needs it. */
-const world = (setup: Setup = {}) => {
-	const board = makeBoard(memory())
+const world = (setup: Setup = {}, sql = memory()) => {
+	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	for (const [email, name] of [
 		[BEN, "Ben"],
@@ -381,9 +382,21 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 
 	// handing it over is asking; taking it over is turning it on
 	it("is Cara's from when she turns it on, and Ben's until then", () => {
-		const board = world({ queued: true })
+		const sql = memory()
+		const board = world({ queued: true }, sql)
 		const told = (who: string) =>
 			board.notices.inbox(who).entries.map((each) => [each.subject, each.latest ?? each.reason])
+		// what an automation told a person in the record; the inbox lists only what asks them
+		const toldOf = (who: string, reason: string) =>
+			rows(
+				sql,
+				Schema.Struct({ subject: Schema.String }),
+				`SELECT notices.subject AS subject FROM notice_causes
+				JOIN notices ON notices.id = notice_causes.notice
+				WHERE notices.person = ? AND notice_causes.reason = ?`,
+				who,
+				reason,
+			).map((each) => each.subject)
 		board.automations.handOver("a1", CARA, person(BEN, 20), "ho")
 		board.automations.handOver("a1", CARA, person(BEN, 20), "ho")
 		assert.deepStrictEqual(told(CARA), [["a1", "automation_offered"]])
@@ -412,7 +425,9 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 		)
 		board.automations.turnOn("a1", 3, hers.digest, {}, person(CARA, 23), "yes")
 		assert.strictEqual(runsAs(), CARA)
-		assert.deepStrictEqual(told(BEN), [["a1", "automation_taken"]])
+		assert.deepStrictEqual(toldOf(BEN, "automation_taken"), ["a1"])
+		// it asks nothing of him, so the inbox leaves it out
+		assert.deepStrictEqual(told(BEN), [])
 		// taken, it is offered no more
 		assert.deepStrictEqual(told(CARA), [])
 		// what was queued for Ben never starts

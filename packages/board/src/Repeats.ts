@@ -7,6 +7,7 @@ import { DaysApart, DueIn, FiledAgain, WhileOpen } from "./FiledAgain.ts"
 import type { CopiedWords } from "./FiledAgain.ts"
 import { OPEN } from "./Issues.ts"
 import type { Issue } from "./Issues.ts"
+import { emailOf } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -144,6 +145,8 @@ export const makeRepeats = (
 	automations: Automations,
 	issueOf: (id: string) => Issue | undefined,
 	labelOf: (id: string) => string | undefined,
+	/** Whose a bot is, as an email; none for one this workspace does not have. */
+	botOwner: (bot: string) => string | undefined,
 ) => {
 	/** The automation an issue is filed again by, or null. */
 	const repeatsOf = (issue: string): string | null =>
@@ -173,6 +176,11 @@ export const makeRepeats = (
 				const issue = issueOf(given.issue)
 				if (issue === undefined) {
 					throw refusal("NotFound")
+				}
+				// its step acts through this bot for the person who asks: a run acts as one person
+				const owner = botOwner(given.bot)
+				if (owner !== undefined && emailOf(owner) !== emailOf(actor.for ?? actor.by)) {
+					throw refusal("NotAllowedHere", "That bot is not yours. A run acts as one person.")
 				}
 				const now = repeatsOf(issue.id)
 				if (now !== null && now !== given.automation && automations.get(now)?.on === true) {
