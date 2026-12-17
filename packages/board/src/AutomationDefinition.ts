@@ -32,9 +32,9 @@ import { Waited } from "./ApprovalsWaiting.ts"
 import { isRefused } from "./Refused.ts"
 import { compileIds, Filter, RecordView } from "./Questions.ts"
 import { Id } from "./Values.ts"
-import { secretProblems } from "./SecretRefs.ts"
+import { secretProblems, secretsIn } from "./SecretRefs.ts"
 import type { SecretOf } from "./SecretRefs.ts"
-import { WebHeaders } from "./WebHeaders.ts"
+import { HeaderName, WebHeaders } from "./WebHeaders.ts"
 
 /** The most steps one automation holds. */
 export const STEPS_MOST = 100
@@ -340,6 +340,84 @@ export const startsOn = (when: EventWhen | undefined, field: string): boolean =>
 	}
 }
 
+/** How old a delivery a checked signature still takes, in seconds: senders retry, and clocks drift. */
+export const VERIFY_TOLERANCE = 5 * 60
+
+/** The check that asks nothing of a delivery: whatever is sent to the address starts a run. */
+export const NO_SIGNATURE_CHECK = { _tag: "None" } as const
+
+/**
+ * How a delivery to the address must be signed, as one of the schemes senders come with. `None`
+ * asks nothing. Each other case names the person's secret whose value does the signing, written
+ * the way a step writes one (`{{secrets.NAME}}`), and its scheme:
+ *
+ * - `Header`: the sender's own header, the secret's HMAC of the body in hex (SHA-256 or SHA-1).
+ *   Where the delivery says its time in a Date header, it must be no older than `tolerance`.
+ * - `StandardWebhooks`: the reference webhook signing scheme — webhook-id, webhook-timestamp and
+ *   webhook-signature headers, the signature `v1,` then the base64 HMAC-SHA256 of
+ *   "id.timestamp.body", the time within `VERIFY_TOLERANCE`.
+ * - `GitHub`: the reference code host's signature header, "sha256=" then the hex HMAC-SHA256 of
+ *   the body.
+ * - `Stripe`: the reference payments provider's signature header, "t=<time>,v1=<hex>" signing
+ *   "time.body", the time within `VERIFY_TOLERANCE`.
+ */
+export const WebhookVerification = Schema.Union([
+	Schema.TaggedStruct("None", {}),
+	Schema.TaggedStruct("Header", {
+		secretRef: Schema.String,
+		header: HeaderName,
+		algorithm: Schema.Literals(["sha256", "sha1"]),
+		tolerance: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 86_400 }))).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(VERIFY_TOLERANCE)),
+		),
+	}),
+	Schema.TaggedStruct("StandardWebhooks", { secretRef: Schema.String }),
+	Schema.TaggedStruct("GitHub", { secretRef: Schema.String }),
+	Schema.TaggedStruct("Stripe", { secretRef: Schema.String }),
+])
+export type WebhookVerification = typeof WebhookVerification.Type
+
+/**
+ * The schemes a delivery may be checked by, as a person picks one: `name` is said wherever one
+ * is picked, and `setup` says where its secret goes. One list — the schema's tags above, the
+ * builder's picker and its words read it — so a sender's name is written here and nowhere else.
+ */
+export const WEBHOOK_VERIFY_WORDS = [
+	{
+		_tag: "None",
+		name: "No check",
+		setup: "Whatever is sent to its address starts a run.",
+	},
+	{
+		_tag: "Header",
+		name: "A header it signs with",
+		setup:
+			"In the sender's settings for its webhook, set the header it signs in, and paste the value of the secret you picked as its signing secret. Set Content-Type to application/json.",
+	},
+	{
+		_tag: "StandardWebhooks",
+		name: "Standard Webhooks",
+		setup:
+			"In the sender: the endpoint's settings. Set Content-Type to application/json and paste the value of the secret you picked as the endpoint's secret.",
+	},
+	{
+		_tag: "GitHub",
+		name: "GitHub",
+		setup:
+			"In GitHub: the repository's Settings → Webhooks. Set Content-Type to application/json and paste the value of the secret you picked as the webhook's secret.",
+	},
+	{
+		_tag: "Stripe",
+		name: "Stripe",
+		setup:
+			"In Stripe: Developers → Webhooks. Set the endpoint's signing secret to the value of the secret you picked.",
+	},
+] as const satisfies ReadonlyArray<{
+	readonly _tag: WebhookVerification["Type"]["_tag"]
+	readonly name: string
+	readonly setup: string
+}>
+
 /** What starts a run. */
 export const Trigger = Schema.Union([
 	/**
@@ -397,8 +475,17 @@ export const Trigger = Schema.Union([
 		/** "Any of these": with it, one of these must hold besides every condition above. */
 		any: Schema.optional(Schema.Array(EventCondition).check(Schema.isMaxLength(CONDITIONS_MOST))),
 	}),
-	/** A webhook: an address holding a long random secret. */
-	Schema.Struct({ kind: Schema.Literal("webhook") }),
+	/**
+	 * A webhook: an address holding a long random secret. How a delivery must be signed is said
+	 * with it, and is nothing when it is not: an address from before checks nothing, as it always
+	 * was.
+	 */
+	Schema.Struct({
+		kind: Schema.Literal("webhook"),
+		verification: Schema.optional(WebhookVerification).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(NO_SIGNATURE_CHECK)),
+		),
+	}),
 	/** An email to an address made for it. */
 	Schema.Struct({ kind: Schema.Literal("email") }),
 ])
@@ -463,8 +550,6 @@ const BOT_CANNOT: Readonly<Record<CannotRun, (name: string) => string>> = {
  * name. It is a run that is done, not one that failed.
  */
 export const FILTERED = "filtered:"
-
-/** The filter that stopped a run, from the reason kept with it; none for any other. */
 export const filteredAt = (why: string | null): string | null =>
 	why !== null && why.startsWith(FILTERED) ? why.slice(FILTERED.length) : null
 
@@ -788,6 +873,19 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 	problems.push(...parallelProblems(definition), ...formatProblemsOf(definition))
 	if (checking.secretOf !== undefined) {
 		problems.push(...secretProblems(definition.steps, checking.secretOf))
+	}
+	// the signature check names a secret of the person's: one that isn't theirs verifies nothing
+	const verification =
+		definition.trigger.kind === "webhook" ? definition.trigger.verification : undefined
+	const named =
+		verification === undefined || verification._tag === "None"
+			? undefined
+			: secretsIn(verification.secretRef)[0]
+	if (named !== undefined && checking.secretOf?.(named) === undefined) {
+		problems.push({
+			step: null,
+			why: "Its webhook's signing secret isn't one of your secrets: pick one you keep.",
+		})
 	}
 	if (definition.bot === "") {
 		// an agent step that names no bot of its own has nothing to ask: said at the step
