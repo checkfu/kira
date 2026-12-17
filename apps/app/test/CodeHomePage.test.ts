@@ -11,8 +11,9 @@ import { LiveIssues } from "../src/LiveIssues.ts"
 import { CodeAfter, CodeFromMessage, CodeHome } from "../src/CodeHomePage.ts"
 import { READ_BY_ALL } from "../src/CodeStart.ts"
 import { carriedFrom } from "../src/CodeCarryOn.ts"
-import { codeMachinesHref, codeSessionHref, codeWorkspaceHref } from "../src/routes.ts"
+import { AppRoute, codeMachinesHref, codeSessionHref, codeWorkspaceHref } from "../src/routes.ts"
 import { CodeModels } from "../src/CodeRun.ts"
+import { ModelKeysOf } from "../src/ModelKeys.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -448,6 +449,30 @@ describe("Code's home", () => {
 				door,
 				CodeModels.toLayer(Effect.succeed(() => Effect.as(Effect.sleep("1 second"), ["sonnet"]))),
 				TestClock.layer(),
+			]),
+			Effect.runPromise,
+		)
+	})
+
+	it("names the model key, not the service, as the first step where the service is connected and has no model", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			const where = steps("Add a model key, or connect a machine of your own: to do")
+			yield* page.expect(where).toExist()
+			yield* page
+				.expect(Locator.inside(where, HtmlLocator.role("link", { name: "Settings → AI models" })))
+				.toHaveAttribute("href", AppRoute.SettingsSection.href({ params: { section: "models" } }))
+			yield* page.expect(Locator.text("set up the agent service")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([
+				world(undefined).layer,
+				door,
+				ModelKeysOf.toLayer(
+					Effect.succeed(() =>
+						Effect.succeed({ service: { connected: true, canKeepKeys: true }, providers: [] }),
+					),
+				),
 			]),
 			Effect.runPromise,
 		)

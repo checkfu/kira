@@ -10,6 +10,7 @@ import { askedFirst, carryOnOf, carryOnPreface } from "./CodeCarryOn.ts"
 import { DISPLAY, pullsBySession, rowOf, standingOf, waitsOnReader } from "./CodeRows.ts"
 import { CodeFirstRun } from "./CodeFirstRun.ts"
 import { CodeModels } from "./CodeRun.ts"
+import { ModelKeysOf } from "./ModelKeys.ts"
 import { StartAfter, startDrawn, StartFrom, StartSession } from "./CodeStart.ts"
 import {
 	CodeGet,
@@ -116,6 +117,8 @@ export const CodeHome = Html.component({
 		sessions: { query: CodeSessions, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
+		// whether the service is there and takes keys from kira: no model is then a key to add
+		keys: { query: ModelKeysOf, args: () => ({}) },
 		pulls: { query: SessionPulls, args: () => ({}) },
 		// a machine of the person's own is somewhere to run a session, host or no host
 		machines: { query: Machines, args: () => ({}) },
@@ -194,6 +197,11 @@ export const CodeHome = Html.component({
 						.children(
 							CodeFirstRun(h, {
 								host: Option.getOrElse(AsyncResult.value(h.queries.models), () => []).length > 0,
+								needsKey:
+									AsyncResult.isSuccess(h.queries.keys) &&
+									h.queries.keys.value.service.connected &&
+									AsyncResult.isSuccess(h.queries.models) &&
+									h.queries.models.value.length === 0,
 								machine: Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).some(
 									(each) =>
 										each.owner === Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email,

@@ -2,7 +2,7 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { ConnectMachineLink } from "./CodeConnect.ts"
-import { codeNewHref, codeWorkspaceHref } from "./routes.ts"
+import { AppRoute, codeNewHref, codeWorkspaceHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -47,6 +47,8 @@ const styles = stylex.create({
 interface FirstRun {
 	/** the agents' host is set up: it lists models */
 	readonly host: boolean
+	/** the service is connected and takes keys from kira, yet lists no model: what is missing is a key */
+	readonly needsKey: boolean
 	/** a machine of the person's own is connected: sessions can run there, host or no host */
 	readonly machine: boolean
 	/** a machine of the person's own is connected now: Local can start a session there */
@@ -115,8 +117,18 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 						? "The agent service is connected"
 						: run.machine
 							? "A machine of your own is connected"
-							: "Connect a machine of your own, or set up the agent service",
-					null,
+							: run.needsKey
+								? "Add a model key, or connect a machine of your own"
+								: "Connect a machine of your own, or set up the agent service",
+					run.needsKey && !run.machine
+						? "The agent service is set up; it needs a model to run sessions. Add a key in "
+						: null,
+					run.needsKey && !run.machine
+						? {
+								href: AppRoute.SettingsSection.href({ params: { section: "models" } }),
+								label: "Settings → AI models",
+							}
+						: undefined,
 				),
 				// with a host, somewhere to run is already there: a machine of your own is the other,
 				// said apart from it, and optional. Without a host the step above and the note say how.
