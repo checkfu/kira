@@ -743,7 +743,9 @@ const main = Effect.gen(function* () {
 NodeRuntime.runMain(
 	main.pipe(
 		Effect.tapError((error) => Console.error(`failed: ${error.message}`)),
-		Effect.tapDefect((defect) => Console.error(`defect: ${String(defect)}`)),
+		Effect.tapDefect((defect) =>
+			Console.error(`defect: ${String(defect)}\n${defect instanceof Error ? defect.stack : ""}`),
+		),
 		Effect.provide(NodeServices.layer),
 	),
 )
