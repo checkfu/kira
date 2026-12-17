@@ -1,5 +1,7 @@
+import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
+import { ConnectMachineLink } from "./CodeConnect.ts"
 import { codeNewHref, codeWorkspaceHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -47,6 +49,8 @@ interface FirstRun {
 	readonly host: boolean
 	/** a machine of the person's own is connected: sessions can run there, host or no host */
 	readonly machine: boolean
+	/** a machine of the person's own is connected now: Local can start a session there */
+	readonly machineOnline: boolean
 	/** a project that has a repository, if any does */
 	readonly repoProject: { readonly id: string; readonly title: string } | undefined
 	/** the code host has told Kira of a pull request: its hook is set up */
@@ -62,7 +66,7 @@ const FIRST_PROMPT = "Read the README and tell me how to run the tests."
 
 /** The steps of Code's first run, as a checklist that ticks itself. */
 export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
-	const step = (
+	const step = <R = never>(
 		key: string,
 		number: number,
 		done: boolean,
@@ -70,6 +74,8 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 		/** what it takes, when the page does not say so elsewhere */
 		detail: string | null,
 		link?: { readonly href: string; readonly label: string },
+		/** more after the detail, such as a control that opens a panel */
+		after?: View.Input<M, R>,
 	) =>
 		h.li
 			.key(key)
@@ -91,6 +97,7 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 								link !== undefined &&
 									h.a.attrs({ href: link.href, ...sx(styles.link) }).children(link.label),
 							),
+					after,
 				),
 			)
 	const where = run.picked === null ? codeNewHref() : codeWorkspaceHref(run.picked)
@@ -113,9 +120,24 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 							: "Connect a machine of your own, or set up the agent service",
 					null,
 				),
+				// with a host, somewhere to run is already there: a machine of your own is the other,
+				// said apart from it, and optional. Without a host the step above and the note say how.
+				run.host &&
+					step(
+						"machine",
+						2,
+						run.machineOnline,
+						"Run sessions on your computer (optional)",
+						"Local runs a session on your own machine, on the coding tools signed in there; no keys go to kira. ",
+						undefined,
+						ConnectMachineLink(h, {
+							key: "connect-machine",
+							props: { label: "Connect a machine", offered: !run.machineOnline },
+						}),
+					),
 				step(
 					"repo",
-					2,
+					run.host ? 3 : 2,
 					run.repoProject !== undefined,
 					run.repoProject === undefined
 						? "Add a workspace for your repository (optional)"
@@ -125,14 +147,14 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 				),
 				step(
 					"github",
-					3,
+					run.host ? 4 : 3,
 					run.github,
 					"Let GitHub tell kira about pull requests (optional)",
 					`Whoever runs this workspace adds a webhook to the repository, for pull requests and their checks. A pull request that says "Fixes ${run.prefix}-12" then moves that issue along, and its checks show on the issue and the session.`,
 				),
 				step(
 					"first",
-					4,
+					run.host ? 5 : 4,
 					false,
 					"Start your first session",
 					`Ask for something below. Try: "${FIRST_PROMPT}"`,

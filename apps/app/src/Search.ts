@@ -9,7 +9,7 @@ import { markedParts } from "@kira/board/DocLine"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import type { SessionPull } from "@kira/board/PullRequests"
 import type { BotChat, HostedBot } from "@kira/board/HostedBots"
-import { namesAnIssueHere, numberIn } from "@kira/board/Issues"
+import { namesAnIssue, numberIn } from "@kira/board/Issues"
 import {
 	ARCHIVED_SAID,
 	holdsEachWord,
@@ -53,6 +53,7 @@ import {
 	UNTITLED,
 	ALL_LABELS,
 	LabelsOf,
+	WorkspacePrefixOf,
 } from "./Kira.ts"
 import type { Label } from "./Kira.ts"
 import type { PaletteEntry } from "./ActionsPalette.ts"
@@ -215,9 +216,23 @@ const issueLead = (issue: Issue): Hit["lead"] => {
 	return glyph === undefined ? { icon: "issues" } : { glyph }
 }
 
+const namesAnIssueAmong = (text: string, had: ReadonlyArray<string>) =>
+	namesAnIssue(text, (letters) => had.includes(letters.toUpperCase()))
+
+/** The prefixes issues here have been named by: the one shown, then those it had. */
+const hadOf = (
+	prefix: string,
+	prefixes: AsyncResult.AsyncResult<{ readonly former: ReadonlyArray<string> }, unknown>,
+): ReadonlyArray<string> => [
+	prefix,
+	...(Option.getOrUndefined(AsyncResult.value(prefixes))?.former ?? []),
+]
+
 const groupsOf = (
 	found: Found | undefined,
 	prefix: string,
+	/** every prefix a key may name an issue by: a search for ACME-12 still finds it under KIRA */
+	had: ReadonlyArray<string>,
 	query: string,
 	people: ReadonlyArray<Person>,
 	/** where a message in a channel was said: "in # general", or "with Sam" in a direct one */
@@ -230,7 +245,7 @@ const groupsOf = (
 	}
 	// the issue a key names comes first, as the board puts it
 	const number = numberIn(query)
-	const named = number === undefined || !namesAnIssueHere(query, prefix) ? undefined : number
+	const named = number === undefined || !namesAnIssueAmong(query, had) ? undefined : number
 	const groups: ReadonlyArray<Group> = [
 		{
 			name: "Issues",
@@ -876,6 +891,8 @@ const SearchShown = Html.component({
 	message: SearchMessage,
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
+		// the prefixes issues had: a key of an old one still names its issue
+		prefixes: { query: WorkspacePrefixOf, args: () => ({}) },
 		// who a message found mentions, by name
 		people: { query: People, args: ({ model }) => (model.open ? {} : undefined) },
 		// a message's channel by name; a direct conversation's, by who else is in it
@@ -1086,6 +1103,7 @@ const SearchShown = Html.component({
 						? groupsOf(
 								Option.getOrUndefined(AsyncResult.value($.queries.found)),
 								prefix,
+								hadOf(prefix, $.queries.prefixes),
 								$.model.query,
 								peopleOf($.queries.people),
 								saidWhereBy($.queries),
@@ -1109,7 +1127,9 @@ const SearchShown = Html.component({
 				// row, the row picked is opened instead.
 				const number = numberIn($.model.query)
 				const key =
-					$.model.active !== 0 || number === undefined || !namesAnIssueHere($.model.query, prefix)
+					$.model.active !== 0 ||
+					number === undefined ||
+					!namesAnIssueAmong($.model.query, hadOf(prefix, $.queries.prefixes))
 						? undefined
 						: issueKey(prefix, { number })
 				const hits = rows.flatMap((each) => ("hit" in each ? [each.hit] : []))
@@ -1141,6 +1161,7 @@ const SearchShown = Html.component({
 			: groupsOf(
 					Option.getOrUndefined(AsyncResult.value(h.queries.found)),
 					prefixShown(h.queries.me),
+					hadOf(prefixShown(h.queries.me), h.queries.prefixes),
 					model.query,
 					peopleOf(h.queries.people),
 					saidWhereBy(h.queries),

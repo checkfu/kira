@@ -21,6 +21,8 @@ import { MIGRATIONS } from "./Tables.ts"
  */
 export const TABLES = [
 	"settings",
+	"workspace",
+	"prefixes",
 	"counters",
 	"people",
 	"bots",

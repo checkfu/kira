@@ -16,6 +16,7 @@ import { startFromOf } from "./StartFromText.ts"
 import type { StartFromRead } from "./StartFromText.ts"
 import { CodeModels, HostCode } from "./CodeRun.ts"
 import { ModelKeysOf } from "./ModelKeys.ts"
+import { ConnectMachineLink } from "./CodeConnect.ts"
 import { AppRoute, codeMachinesHref } from "./routes.ts"
 import { HoldForNewSession, NotGiven } from "./CodeStartFiles.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -187,12 +188,10 @@ const WhereToggle = <M>(
 			: online.length === 0
 				? "Your machine is offline."
 				: undefined
+	// with none of yours at all, the note is the way to connect one, from where the reader is
+	// (below); with one that is down, it says so
 	const localNote =
-		options.machines.length === 0
-			? "Needs a connected machine"
-			: online.length === 0
-				? "Machine offline"
-				: undefined
+		options.machines.length > 0 && online.length === 0 ? "Machine offline" : undefined
 	return h.span.attrs(sx(styles.where)).children(
 		h.button
 			.attrs({
@@ -210,15 +209,23 @@ const WhereToggle = <M>(
 				"aria-pressed": local ? "true" : "false",
 				...(localHint === undefined ? {} : { disabled: "disabled", title: localHint }),
 			})
+			// the message is returned: called and dropped, the press changed nothing. Pressed again on
+			// a machine already picked, it leaves that one.
 			.on("click", () => {
 				const first = online[0]
-				if (first !== undefined) {
-					options.picked(first.id)
-				}
+				return first === undefined || local ? undefined : options.picked(first.id)
 			})
 			.children("Local"),
 		// the reason Local is off, in view and not only on hover
 		localNote !== undefined && h.span.attrs(sx(styles.whyNot)).children(localNote),
+		// the way to connect one is drawn whether or not it is offered: the panel it opens must
+		// outlast the machine it waits for, which is the moment the way to connect goes
+		h.span.attrs(sx(options.machines.length === 0 && styles.whyNot)).children(
+			ConnectMachineLink(h, {
+				key: "connect-machine",
+				props: { label: "Connect a machine", offered: options.machines.length === 0 },
+			}),
+		),
 		local &&
 			online.length > 1 &&
 			Menu(h, {

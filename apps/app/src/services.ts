@@ -64,6 +64,7 @@ import { KeepFolds } from "./doc/Folds.ts"
 import { KeepDetailsOpen } from "./doc/DetailsOpen.ts"
 import { KeepWalk, ReadWalk } from "./issue/Walk.ts"
 import { KeepEnter, ReadEnter } from "./EnterKept.ts"
+import { KeepOnboarding, ReadOnboarding } from "./Onboarding.ts"
 import { Kept } from "./Kept.ts"
 import { filePickerLayer } from "./ui/uicontext/components/FilePicker.core.ts"
 
@@ -73,6 +74,8 @@ const KeptLayers = Layer.mergeAll(
 	KeepDisplay.layer,
 	ReadEnter.layer,
 	KeepEnter.layer,
+	ReadOnboarding.layer,
+	KeepOnboarding.layer,
 	KeepDiffLayout.layer,
 	ReadFavorites.layer,
 	KeepFold.layer,

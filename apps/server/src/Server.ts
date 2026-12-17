@@ -26,3 +26,11 @@ export class KiraServer extends Cloudflare.Worker<
 export class VouchingText extends Context.Service<VouchingText, string>()(
 	"@kira/server/Server/VouchingText",
 ) {}
+
+/**
+ * The backup a local run's workspace starts from (`STARTING_BACKUP_KEY`): said by the stack for a
+ * local run only, and never set for a deployment.
+ */
+export class StartingBackupText extends Context.Service<StartingBackupText, string>()(
+	"@kira/server/Server/StartingBackupText",
+) {}

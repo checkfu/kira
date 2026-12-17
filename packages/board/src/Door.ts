@@ -737,7 +737,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 			// the issue a number or this workspace's key names leads the first page, read by itself: a
 			// page of what holds the words may not reach it; it takes one of the page's places, and
 			// later pages leave it out
-			const named = namedIssue(board.issues, words, filter, board.settings.prefix())
+			const named = namedIssue(board.issues, words, filter, (letters) =>
+				board.prefixes.has(letters),
+			)
 			const take = given.limit ?? 50
 			const page = board.issues.list(
 				{ ...filter, ...(words === "" ? {} : { text: words }) },

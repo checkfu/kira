@@ -45,6 +45,7 @@ import { Label, LabelField, NewLabel } from "./Labels.ts"
 import { LinkShown, NewLink } from "./Links.ts"
 import { SessionShown, SessionWork } from "./MachineWords.ts"
 import { MessageFound } from "./Messages.ts"
+import { PrefixShown } from "./Prefixes.ts"
 import { Milestone, MilestoneField, MilestoneListed, NewMilestone } from "./Milestones.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
 import { PullRequest, SessionPull } from "./PullRequests.ts"
@@ -452,15 +453,6 @@ export class WorkspaceSizeGet extends Rpc.make("WorkspaceSizeGet", {
 /** Everything the workspace holds, as one value to keep somewhere safe. Only a person may take it. */
 export class BackupTake extends Rpc.make("BackupTake", { success: Backup, error: Refused }) {}
 
-/**
- * Puts a backup into a workspace that holds nothing yet: how a workspace is
- * moved, and how one is brought back. Refused once anything is here.
- */
-export class BackupRestore extends Rpc.make("BackupRestore", {
-	payload: { backup: Backup },
-	error: Refused,
-}) {}
-
 /** An automation a search found by its name. */
 const AutomationFound = Schema.Struct({
 	id: Id,
@@ -669,6 +661,23 @@ export class ContactMirror extends Rpc.make("ContactMirror", {
 	error: Refused,
 }) {}
 
+/** The issue prefix, what the next issue will be called, and the prefixes it had before. */
+export class WorkspacePrefix extends Rpc.make("WorkspacePrefix", {
+	success: PrefixShown,
+	error: Refused,
+}) {}
+
+/**
+ * Changes the issue prefix: one to five capitals. Every issue takes the new key and the old one
+ * still reaches it. `was` is the prefix the caller saw; one that has moved since is refused.
+ * A member's to change, written to history and undone like any change.
+ */
+export class WorkspacePrefixSet extends Rpc.make("WorkspacePrefixSet", {
+	payload: { to: Schema.String, was: Schema.optional(Schema.String), key: Key },
+	success: PrefixShown,
+	error: Refused,
+}) {}
+
 /** Archives or restores a contact. */
 export class ContactEdit extends Rpc.make("ContactEdit", {
 	payload: { id: Id, was: Schema.Boolean, to: Schema.Boolean, key: Key },
@@ -736,6 +745,8 @@ export const WorkCalls = RpcGroup.make(
 	ContactMirror,
 	ContactEdit,
 	ContactPurge,
+	WorkspacePrefix,
+	WorkspacePrefixSet,
 	Undo,
 	GoBack,
 	GoBackPlan,
@@ -748,6 +759,4 @@ export const WorkCalls = RpcGroup.make(
 	UndoLast,
 	WorkspaceSizeGet,
 	BackupTake,
-)
-	.middleware(Gated)
-	.add(BackupRestore)
+).middleware(Gated)

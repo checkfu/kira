@@ -157,8 +157,7 @@ describe("Docs' own page", () => {
 		const { layer, board } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Docs, {})
-			yield* page.click(HtmlLocator.role("button", { name: "New" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Doc" }))
+			yield* page.click(HtmlLocator.role("button", { name: "New doc" }))
 			assert.strictEqual(board.docs.list({ kind: "doc" }).length, 3)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -176,10 +175,7 @@ describe("Docs' own page", () => {
 			const { layer, board } = held(hold)
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(Docs, {})
-				const start = Effect.andThen(
-					page.click(HtmlLocator.role("button", { name: "New" })),
-					page.click(HtmlLocator.role("menuitem", { name: "Doc" })),
-				)
+				const start = page.click(HtmlLocator.role("button", { name: "New doc" }))
 				yield* start
 				yield* TestHost.settle
 				yield* start
@@ -192,13 +188,12 @@ describe("Docs' own page", () => {
 		}
 	})
 
-	it("with none yet says so plainly, and New starts the first", async () => {
+	it("with none yet says so plainly, and New doc starts the first", async () => {
 		const { layer, board } = world(() => {})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Docs, {})
 			yield* page.expect(Locator.text("No docs yet")).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "New" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Doc" }))
+			yield* page.click(HtmlLocator.role("button", { name: "New doc" }))
 			assert.strictEqual(board.docs.list({ kind: "doc" }).length, 1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -274,11 +269,11 @@ describe("the docs opened last", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("imports markdown files from New: the first heading titles each doc, the rest is its text", async () => {
+	it("imports markdown files from the caret of New doc: the first heading titles each doc, the rest is its text", async () => {
 		const { layer, board } = world(() => {})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(DocList, {})
-			yield* page.click(HtmlLocator.role("button", { name: "New" }))
+			yield* page.click(HtmlLocator.role("button", { name: "New table or import" }))
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "Import markdown…" })).toExist()
 			yield* page.change(HtmlLocator.label("Import markdown files"), {
 				files: [

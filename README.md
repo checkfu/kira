@@ -38,7 +38,7 @@ bun install
 bun run deploy                    # put it on Cloudflare
 ```
 
-It prints `{ app, door }`. Open `app`, sign in, and start your workspace or restore a backup: anyone on your Cloudflare account can. Save `door` (`<door URL>`) for AI apps, machines, and webhooks. To try it on your machine first, `bun run dev` prints the same (~1 min first start).
+It prints `{ app, door }`. Open `app`, sign in, and start your workspace: anyone on your Cloudflare account can. Save `door` (`<door URL>`) for AI apps, machines, and webhooks. To try it on your machine first, `bun run dev` prints the same (~1 min first start).
 
 Deploying needs a Cloudflare account with Workers Paid, R2, and Zero Trust (free plan). The first run opens a browser to sign in to it. Run it again to update.
 
@@ -134,7 +134,7 @@ Use a domain or unused subdomain on your Cloudflare account. Do not enable Email
 
 ## Backup and upgrades
 
-Download a JSON backup in **Settings → Backup** and restore it on an empty workspace's setup screen. Uploaded files stay in R2.
+Download a JSON copy of everything the workspace holds in **Settings → Backup**, to keep or to take elsewhere. The app does not restore one: putting a backup into an empty workspace is its deployer's task, by leaving it in the bucket as `seed/backup.json` and calling the door's `POST /seed`. Uploaded files stay in R2.
 
 Upgrades run migrations automatically. Back up first. Before each schema migration on Cloudflare, kira saves a 30-day recovery bookmark under `bookmarks/` in R2. To rewind:
 

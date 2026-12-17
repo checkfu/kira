@@ -170,6 +170,8 @@ export const HISTORY_IN_A_DIRECT = {
 	skill: "never",
 	// the workspace's templates for new issues: never a conversation's
 	template: "never",
+	// the workspace's own row, which holds its issue prefix: never a conversation's
+	workspace: "never",
 	// a pin is a message's, in a channel or a direct conversation: held back by its channel
 	pin: "held back by its pin",
 } as const satisfies Record<

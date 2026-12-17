@@ -3,7 +3,7 @@ import { Effect, Layer } from "effect"
 import { FetchHttpClient, Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
 import { Router } from "effect/ui"
-import { HtmlLocator, TestHtmlHost } from "effect/ui/html/testing"
+import { HtmlLocator, TestHtmlHost, TestMediaQueries } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
@@ -11,6 +11,7 @@ import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handl
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { KiraClient } from "../src/kira/Client.ts"
+import { NARROW_QUERY } from "../src/Narrow.ts"
 import { AppRoute } from "../src/routes.ts"
 import { servicesOver } from "../src/services.ts"
 import { BackOr, FollowLink } from "../src/ui/uicontext/components/app/FollowLink.ts"
@@ -70,6 +71,7 @@ const layerAt = (at: string, board: ReturnType<typeof seeded>) =>
 		Layer.provideMerge(FollowLink.layer),
 		Layer.provideMerge(BackOr.layer),
 		Layer.provideMerge(Router.memory({ routes: AppRoute, url: at })),
+		Layer.provideMerge(TestMediaQueries.layer),
 		Layer.provideMerge(TestHtmlHost.layer()),
 		Layer.provideMerge(TestHost.layer({ logSize: 100_000 })),
 	)
@@ -180,7 +182,7 @@ describe("the inbox beside the record", () => {
 		assert.strictEqual(board.approvals.list(Date.now(), 1)[0]?.state, "denied")
 	})
 
-	it("says the inbox's empty words on the page when nothing is listed", async () => {
+	it("says the inbox's empty words on the page, and one quiet line in the column, when nothing is listed", async () => {
 		const board = makeBoard(memory())
 		board.people.join(BEA, "Bea", person(BEA, 1))
 		await Effect.gen(function* () {
@@ -190,6 +192,30 @@ describe("the inbox beside the record", () => {
 			yield* app
 				.expect(Locator.inside(column, Locator.text("Nothing is waiting on you")))
 				.toBeAbsent()
+			yield* app.expect(Locator.inside(column, Locator.text("Nothing waiting on you"))).toExist()
+			yield* app.expect(Locator.inside(page$, Locator.text("Nothing waiting on you"))).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layerAt("/inbox", board)), Effect.runPromise)
+	})
+
+	it("drops the column's line once a notice is listed", async () => {
+		const board = seeded()
+		await Effect.gen(function* () {
+			const app = yield* wholeApp
+			yield* TestHost.settle
+			yield* app.expect(rowOf(/Ship it/u)).toExist()
+			yield* app.expect(Locator.text("Nothing waiting on you")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layerAt("/inbox", board)), Effect.runPromise)
+	})
+
+	it("says the empty words once on a phone, where the list is the page", async () => {
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		await Effect.gen(function* () {
+			yield* TestMediaQueries.set(NARROW_QUERY, true)
+			const app = yield* wholeApp
+			yield* TestHost.settle
+			yield* app.expect(Locator.text("Nothing is waiting on you")).toExist()
+			yield* app.expect(Locator.text("Nothing waiting on you")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layerAt("/inbox", board)), Effect.runPromise)
 	})
 })

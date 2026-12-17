@@ -1,6 +1,6 @@
 import { lazyPage } from "./LazyPage.ts"
 import { chosenOf } from "./ListAddress.ts"
-import { numberOfKey } from "./routes.ts"
+import { numberOfKey, prefixOfKey } from "./routes.ts"
 import type { AppRoute } from "./routes.ts"
 
 // The app's pages, and what each of the most opened ones is given for its address. The app draws a
@@ -154,7 +154,11 @@ export const projectIssuesProps = ({ params, search }: RouteOf<"ProjectIssues">)
 	chosen: chosenOf(search),
 })
 
-export const issueProps = (key: string) => ({ number: numberOfKey(key) ?? null })
+export const issueProps = (key: string) => ({
+	number: numberOfKey(key) ?? null,
+	// the letters of the key it was opened by: the page says whether the workspace has had them
+	...(prefixOfKey(key) === undefined ? {} : { prefix: prefixOfKey(key) }),
+})
 
 /** `site` is where the app is served, which the app alone knows. */
 export const docProps = ({ params }: RouteOf<"Doc">, site: string) => ({ id: params.id, site })

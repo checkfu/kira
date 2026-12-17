@@ -48,6 +48,11 @@ export class Me extends Rpc.make("Me", {
 		mayJoin: Schema.Boolean,
 		/** Nobody has joined yet: whoever joins first claims the workspace and picks its prefix. */
 		claiming: Schema.Boolean,
+		/**
+		 * Whether this workspace has an agent service, which bots and coding sessions run on. A page
+		 * that meets an older server reads it as none (withDecodingDefaultKey).
+		 */
+		agentService: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	/** SignedOut when the request names nobody: a refusal like any other, not a broken call. */
 	error: Refused,

@@ -2851,6 +2851,40 @@ CREATE TABLE conversation_opened (
 	PRIMARY KEY (person, conversation)
 ) WITHOUT ROWID;
 `,
+	// the bot made for each person is named kira, as the product is spelled: a default bot still
+	// named exactly Kira is renamed, and its instructions say kira where they are still the text it
+	// was made with. A bot its person renamed or rewrote is left as it is. The agents' host hears
+	// of each before the bot's next chat.
+	`
+UPDATE hosted_bots SET
+	instructions = 'You are kira, this workspace''s assistant. Keep answers short, ask before you change anything, and say what you did.',
+	behind = CASE WHEN agent IS NOT NULL THEN 1 ELSE behind END
+WHERE bot IN (SELECT bot FROM hosted_bot_defaults)
+	AND instructions = 'You are Kira, this workspace''s assistant. Keep answers short, ask before you change anything, and say what you did.';
+UPDATE bots SET client = 'kira'
+WHERE client = 'Kira' AND id IN (SELECT bot FROM hosted_bots WHERE name = 'Kira' AND bot IN (SELECT bot FROM hosted_bot_defaults));
+UPDATE hosted_bots SET
+	name = 'kira',
+	behind = CASE WHEN agent IS NOT NULL THEN 1 ELSE behind END
+WHERE name = 'Kira' AND bot IN (SELECT bot FROM hosted_bot_defaults);
+`,
+	// the issue prefix is a field of the workspace's one row, so changing it is a line of history,
+	// and every prefix the workspace has had is kept, each naming the same issues (Prefixes.ts);
+	// the row of a workspace that picked its prefix moves here from its settings
+	`
+CREATE TABLE workspace (
+	id TEXT PRIMARY KEY,
+	prefix TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE prefixes (prefix TEXT PRIMARY KEY) STRICT;
+INSERT INTO workspace (id, prefix, created_at, updated_at)
+	SELECT 'workspace', value, 0, 0 FROM settings WHERE name = 'prefix';
+INSERT INTO prefixes (prefix) SELECT value FROM settings WHERE name = 'prefix';
+DELETE FROM settings WHERE name = 'prefix';
+`,
 	// which of a person's bots take a workspace connection's tools, as rows beside the recorded
 	// field: the field is the history (an undo of it undoes the rows), the rows are what reads
 	// join (Connections.ts, Standing.ts)

@@ -11,7 +11,7 @@ import {
 	DOOR_LOCAL_PRINTED,
 	DOOR_LOCAL_SETS,
 	DOOR_UNKNOWN,
-} from "../settings/Mcp.ts"
+} from "../settings/McpClients.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"

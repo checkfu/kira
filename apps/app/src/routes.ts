@@ -272,7 +272,7 @@ export const issueBranchName = (prefix: string, issue: Pick<Issue, "number" | "t
 			.replaceAll(/\P{ASCII}+/gu, " "),
 	)
 
-export { numberOfKey } from "./Issue.ts"
+export { numberOfKey, prefixOfKey } from "./Issue.ts"
 
 export const projectHref = (id: string) => AppRoute.Project.href({ params: { id } })
 

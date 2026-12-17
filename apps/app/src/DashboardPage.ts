@@ -204,7 +204,7 @@ const wordFor = (value: string): string | undefined =>
 	Object.entries(priorityLabel).find(([priority]) => priority === value)?.[1] ??
 	Object.entries(KIND_WORDS).find(([kind]) => kind === value)?.[1]
 
-const KIND_WORDS = { person: "People", agent: "Bots", system: "Kira" } as const
+const KIND_WORDS = { person: "People", agent: "Bots", system: "kira" } as const
 
 /** One dashboard, its charts answered. */
 export const DashboardPage = Html.component({

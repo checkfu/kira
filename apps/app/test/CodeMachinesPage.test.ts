@@ -63,11 +63,13 @@ describe("The Machines screen", () => {
 		const reading = GetDoor.toLayer(Effect.succeed(() => Effect.never))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(Locator.text("1. In your clone of kira", { exact: false })).toExist()
+			yield* page
+				.expect(Locator.text("1. On the computer that should run", { exact: false }))
+				.toExist()
 			yield* page
 				.expect(
 					Locator.text(
-						"2. In that folder, connect, then approve it in the browser. Sessions start there; add --dir <folder> for another.",
+						"3. In that folder, connect, then approve it in the browser. Sessions start there; add --dir <folder> for another.",
 					),
 				)
 				.toExist()
@@ -89,7 +91,7 @@ describe("The Machines screen", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, failed]), Effect.runPromise)
 	})
 
-	it("connects a machine in two commands in a clone of kira: prepare, then connect", async () => {
+	it("connects a machine in three commands: get the clone, prepare, then connect", async () => {
 		const { layer } = world()
 		const known = GetDoor.toLayer(
 			Effect.succeed(() => Effect.succeed({ url: "https://kira-door.example.workers.dev" })),
@@ -98,6 +100,9 @@ describe("The Machines screen", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			// the connector is installed in one place, and the command that connects names that place
 			// and the door's own address, so it runs as pasted from the folder sessions start in
+			yield* page
+				.expect(Locator.text("git clone https://github.com/checkfu/kira && cd kira"))
+				.toExist()
 			yield* page
 				.expect(
 					Locator.text("bun install && curl -fsSL https://releases.herdr.dev/core/install.sh | sh"),
@@ -110,7 +115,7 @@ describe("The Machines screen", () => {
 			yield* page
 				.expect(
 					HtmlLocator.role("button", {
-						name: /^Copy: 1\. In your clone of kira/u,
+						name: /^Copy: 1\. On the computer that should run your sessions/u,
 					}),
 				)
 				.toExist()

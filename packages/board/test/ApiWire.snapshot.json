@@ -185,12 +185,6 @@
 		"error": "095eb234760d0b2f",
 		"middlewares": ["kira/board/Gated"]
 	},
-	"BackupRestore": {
-		"payload": "0ab53c28bc42b64c",
-		"success": "3eacb7e067800267",
-		"error": "095eb234760d0b2f",
-		"middlewares": []
-	},
 	"BackupTake": {
 		"payload": "3eacb7e067800267",
 		"success": "72511249cc75b180",
@@ -1177,7 +1171,7 @@
 	},
 	"Me": {
 		"payload": "3eacb7e067800267",
-		"success": "b39b48c8dd357690",
+		"success": "b60b371d479b3fe2",
 		"error": "095eb234760d0b2f",
 		"middlewares": []
 	},
@@ -1730,6 +1724,18 @@
 	"WhiteboardItems": {
 		"payload": "3eacb7e067800267",
 		"success": "d2cc5cffc6f8ea2c",
+		"error": "095eb234760d0b2f",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"WorkspacePrefix": {
+		"payload": "3eacb7e067800267",
+		"success": "b1f558c1152f198c",
+		"error": "095eb234760d0b2f",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"WorkspacePrefixSet": {
+		"payload": "759a6ff6c7488e05",
+		"success": "b1f558c1152f198c",
 		"error": "095eb234760d0b2f",
 		"middlewares": ["kira/board/Gated"]
 	},

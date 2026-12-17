@@ -35,6 +35,7 @@ import { makeMachineTending } from "./MachineTending.ts"
 import { keepBookmark, warnOfSize } from "./Recovery.ts"
 import { makeRewindRoute, REWIND_PATH } from "./RewindRoute.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
+import { STARTING_BACKUP_KEY, startFrom } from "./StartingBackup.ts"
 import { DUMP_PATH, keysUnder, makeDumpRoute } from "./DumpRoute.ts"
 import type { RuntimeContext } from "alchemy/RuntimeContext"
 import { doorMcp } from "./DoorTools.ts"
@@ -138,8 +139,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 			Effect.orDie(hookSecret),
 			// whom the deployment vouches for; unset or unreadable, no one new is let in
 			Effect.orDie(Config.option(Config.String(VOUCH_KEY))),
+			// a local run's starting backup; a deployment has none
+			Effect.orDie(Config.option(Config.String(STARTING_BACKUP_KEY))),
 		]),
-		([state, bucket, trackerUrl, machines, host, secret, vouch]) =>
+		([state, bucket, trackerUrl, machines, host, secret, vouch, starting]) =>
 			Effect.gen(function* () {
 				const hostChecked = Option.isSome(host) ? yield* makeCheckfu(host.value) : undefined
 				// a row the board had to leave out of an answer goes to the log, said by its id
@@ -175,6 +178,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					},
 					{ agentService: hostChecked !== undefined, bytes },
 				)
+				// a local run's stage: the backup it was started with goes in before anyone asks
+				yield* startFrom(board, Option.getOrUndefined(starting))
 				// a bot's agent changed, and what its sessions already going hold of it, are kept level here
 				const sessionTools =
 					hostChecked === undefined ? undefined : withSessionTools(board, hostChecked)

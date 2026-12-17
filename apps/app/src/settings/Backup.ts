@@ -48,7 +48,7 @@ export const Backup = Html.component({
 				...header(
 					h,
 					"Backup",
-					"Everything the workspace holds, as one file: issues, projects, people, history and code sessions. Keep it somewhere safe; a new, empty workspace can be restored from it before anyone joins.",
+					"Everything the workspace holds, as one file: issues, projects, people, history and code sessions. Keep it somewhere safe. To put it into another workspace, ask whoever deploys this one.",
 				),
 				h.div
 					.attrs(sx(part.card))

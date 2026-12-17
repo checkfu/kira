@@ -92,23 +92,6 @@ describe("whom a deployment vouches for", () => {
 		}),
 	)
 
-	it.effect("lets only those it vouches for restore a backup into an empty workspace", () =>
-		Effect.gen(function* () {
-			const source = makeBoard(memory())
-			source.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
-			const taken = yield* (yield* clientOf(source)).BackupTake(undefined, ADA)
-			const board = makeBoard(memory())
-			const api = yield* vouchedClientOf(board, ACCOUNT)
-			assert.strictEqual(
-				(yield* Effect.flip(api.BackupRestore({ backup: taken }, asPerson("eve@example.com")))).tag,
-				"NotInvited",
-			)
-			assert.isTrue(board.people.claiming())
-			yield* api.BackupRestore({ backup: taken }, ADA)
-			assert.isFalse(board.people.claiming())
-		}),
-	)
-
 	it.effect("lets its people into a claimed workspace without an invitation, and no others", () =>
 		Effect.gen(function* () {
 			const board = makeBoard(memory())
@@ -193,7 +176,7 @@ describe("the server's answers", () => {
 				board.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
 				const api = yield* clientOf(board)
 				assert.strictEqual((yield* api.Me(undefined, ADA)).name, "Ada")
-				sql.run("DROP TABLE settings")
+				sql.run("DROP TABLE workspace")
 				const logged: Array<string> = []
 				const tag = yield* refusedTag(api.Me(undefined, ADA)).pipe(
 					Effect.provide(
@@ -257,6 +240,7 @@ describe("the server's answers", () => {
 					prefix: "KIR",
 					mayJoin: true,
 					claiming: true,
+					agentService: false,
 				})
 			}),
 	)
@@ -328,6 +312,7 @@ describe("the server's answers", () => {
 				prefix: "KIR",
 				mayJoin: true,
 				claiming: false,
+				agentService: false,
 			})
 			const filed = yield* api.IssueFile({ issue: { id: "a", title: "First" }, key: "k1" }, ADA)
 			assert.strictEqual(filed.number, 1)
@@ -399,10 +384,6 @@ describe("the server's answers", () => {
 			const taken = yield* api.BackupTake(undefined, ADA)
 			assert.strictEqual(taken.tables["issues"]?.length, 1)
 			assert.strictEqual((yield* Effect.flip(api.BackupTake(undefined, CLAUDE))).tag, "PeopleOnly")
-			assert.strictEqual(
-				(yield* Effect.flip(api.BackupRestore({ backup: taken }, ADA))).tag,
-				"IdTaken",
-			)
 			const { line, ...undone } = yield* api.Undo({ seq: 2, key: "k8" }, ADA)
 			assert.deepStrictEqual(undone, { type: "issue", record: "a" })
 			// it names the line it wrote: undoing that one is the redo
@@ -410,36 +391,39 @@ describe("the server's answers", () => {
 		}),
 	)
 
-	it.effect("a backup saved as a file and restored into a new workspace matches the old one", () =>
-		Effect.gen(function* () {
-			const old = yield* clientOf(joined())
-			yield* old.ProjectCreate({ project: { id: "p", title: "Plan" }, key: "k1" }, ADA)
-			yield* old.IssueFile(
-				{ issue: { id: "a", title: "Fix the login page", project: "p" }, key: "k2" },
-				ADA,
-			)
-			yield* old.IssueEdit(
-				{ id: "a", field: "priority", was: "none", to: "high", key: "k3" },
-				CLAUDE,
-			)
-			const taken = yield* old.BackupTake(undefined, ADA)
-			// what the app saves, and what it reads back from the file the owner picks
-			const file = JSON.stringify(taken)
-			const read = yield* Schema.decodeEffect(Schema.fromJsonString(Backup))(file)
+	it.effect(
+		"a backup saved as a file and restored by the deployer into a new workspace matches the old one",
+		() =>
+			Effect.gen(function* () {
+				const old = yield* clientOf(joined())
+				yield* old.ProjectCreate({ project: { id: "p", title: "Plan" }, key: "k1" }, ADA)
+				yield* old.IssueFile(
+					{ issue: { id: "a", title: "Fix the login page", project: "p" }, key: "k2" },
+					ADA,
+				)
+				yield* old.IssueEdit(
+					{ id: "a", field: "priority", was: "none", to: "high", key: "k3" },
+					CLAUDE,
+				)
+				const taken = yield* old.BackupTake(undefined, ADA)
+				// what the app saves, and what it reads back from the file the owner picks
+				const file = JSON.stringify(taken)
+				const read = yield* Schema.decodeEffect(Schema.fromJsonString(Backup))(file)
 
-			const fresh = yield* clientOf(makeBoard(memory()))
-			// before anyone joins: the welcome screen's restore
-			yield* fresh.BackupRestore({ backup: read }, ADA)
-			assert.deepStrictEqual(yield* fresh.BackupTake(undefined, ADA), taken)
-			assert.deepStrictEqual(
-				yield* fresh.IssueGet({ number: 1 }, ADA),
-				yield* old.IssueGet({ number: 1 }, ADA),
-			)
-			assert.deepStrictEqual(
-				yield* fresh.ProjectList({ filter: {}, take: 10 }, ADA),
-				yield* old.ProjectList({ filter: {}, take: 10 }, ADA),
-			)
-		}),
+				// the deployer's seed: the board takes it while it holds nothing
+				const empty = makeBoard(memory())
+				empty.restore(read)
+				const fresh = yield* clientOf(empty)
+				assert.deepStrictEqual(yield* fresh.BackupTake(undefined, ADA), taken)
+				assert.deepStrictEqual(
+					yield* fresh.IssueGet({ number: 1 }, ADA),
+					yield* old.IssueGet({ number: 1 }, ADA),
+				)
+				assert.deepStrictEqual(
+					yield* fresh.ProjectList({ filter: {}, take: 10 }, ADA),
+					yield* old.ProjectList({ filter: {}, take: 10 }, ADA),
+				)
+			}),
 	)
 
 	it.effect("given names of its own, the server takes no caller's word under the plain ones", () =>
