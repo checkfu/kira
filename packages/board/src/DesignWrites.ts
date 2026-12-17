@@ -641,6 +641,14 @@ export const wholeCanvasOps = (from: Canvas, into: Canvas, stem: string): Readon
 		if (layer.opening) {
 			set(layer, "opening", "1")
 		}
+		// a component's inputs and where it lives in code go before any instance's value for
+		// one, which is refused while the component lacks it
+		if (layer.props.length > 0) {
+			set(layer, "props", JSON.stringify(layer.props))
+		}
+		if (layer.source !== null) {
+			set(layer, "source", JSON.stringify(layer.source))
+		}
 	}
 	for (const layer of shown) {
 		if (layer.master !== null && here.has(layer.master)) {
@@ -725,6 +733,30 @@ export const wholeCanvasOps = (from: Canvas, into: Canvas, stem: string): Readon
 					value: change.master,
 				})
 			}
+			// a part's own values for its component's props
+			for (const [prop, value] of change.given ?? []) {
+				ops.push({
+					_tag: "SetGiven",
+					id: `${stem}part:${layer.id}:${path}:given:${prop}`,
+					layer: layer.id,
+					part: path,
+					prop,
+					value,
+				})
+			}
+		}
+	}
+	// an instance's values for its component's props, once every component's inputs are there
+	for (const layer of shown) {
+		for (const [prop, value] of layer.given) {
+			ops.push({
+				_tag: "SetGiven",
+				id: `${stem}given:${layer.id}:${prop}`,
+				layer: layer.id,
+				part: "",
+				prop,
+				value,
+			})
 		}
 	}
 	return ops

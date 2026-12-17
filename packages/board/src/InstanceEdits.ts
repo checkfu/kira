@@ -1,6 +1,8 @@
 import { childrenIndex, DRAWN_APART, TAKEN } from "./Canvas.ts"
 import type { Canvas, Layer, Op, PartOverride, PropDef } from "./Canvas.ts"
+import { sameRuns } from "./Runs.ts"
 import type { Run } from "./Runs.ts"
+import { sameGiven, sameParts } from "./CanvasStore.ts"
 import { drawnOf, ownerOf, pathOf, withWords, wordsOf } from "./Instances.ts"
 
 // The edits a person or an agent makes to an instance and what its component draws, as the
@@ -688,12 +690,16 @@ export const givenSet = (
 interface PartJson {
 	styles?: Record<string, string>
 	content?: string
+	runs?: ReadonlyArray<Run>
 	hidden?: boolean
+	/** an instance inside the frame: the values it sets for its own component's props */
+	given?: Record<string, string>
 }
 
 /**
  * What `other` draws differently from `base`: the styles it sets that differ, a style it lacks
- * taken away, its words, its hiding. The root's placement is its own and is never a difference.
+ * taken away, its words with their runs, its hiding, and the values it gives its own component's
+ * props when it is an instance. The root's placement is its own and is never a difference.
  */
 const differing = (base: Layer, other: Layer, root: boolean): PartJson | undefined => {
 	const change: PartJson = {}
@@ -714,11 +720,18 @@ const differing = (base: Layer, other: Layer, root: boolean): PartJson | undefin
 	if (Object.keys(styles).length > 0) {
 		change.styles = styles
 	}
-	if (other.content !== base.content) {
+	if (!sameRuns(other.runs, base.runs)) {
+		// a text's runs are drawn with its words only, so the words go with them
+		change.content = other.content
+		change.runs = other.runs ?? []
+	} else if (other.content !== base.content) {
 		change.content = other.content
 	}
 	if (other.hidden !== base.hidden) {
 		change.hidden = other.hidden
+	}
+	if (!sameGiven(base.given, other.given)) {
+		change.given = Object.fromEntries(other.given)
 	}
 	return Object.keys(change).length === 0 ? undefined : change
 }
@@ -756,6 +769,15 @@ export const combined = (
 		into: Array<readonly [string, Layer, Layer]>,
 	): boolean => {
 		if (base.kind !== other.kind || (base.master ?? null) !== (other.master ?? null)) {
+			return false
+		}
+		// an option carries what an instance inside the frame sets for its component's props, over
+		// the first's. A change it makes to what its component draws, or a value the first sets
+		// that it lacks, no option takes back: the frames do not match
+		if (
+			!sameParts(base.parts, other.parts) ||
+			[...base.given].some(([prop]) => !other.given.has(prop))
+		) {
 			return false
 		}
 		into.push([path, base, other])

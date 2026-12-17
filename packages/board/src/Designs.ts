@@ -1056,8 +1056,12 @@ export const makeDesigns = (
 					const component =
 						layer.instance === undefined ? undefined : canvas.layers.get(layer.instance.of)
 					if (layer.instance !== undefined && component?.component === true && !component.deleted) {
+						const instance = layer.instance
+						const overrides = instance.overrides ?? {}
 						// an instance of a component this design has is one again: its own styles are those
-						// it was drawn with that the component's differ from, its own words likewise
+						// it was drawn with that the component's differ from. Its words are the changes
+						// the HTML carries for its texts; those it carries the old way (drawn inside it,
+						// said by no change) go where they were read from
 						ops.push(
 							{
 								_tag: "AddLayer",
@@ -1067,8 +1071,9 @@ export const makeDesigns = (
 								home: into,
 								place,
 								name: layer.name,
-								content: [...layer.instance.words].reduce(
+								content: [...instance.words].reduce(
 									(content, [text, words]) =>
+										overrides[text]?.content !== undefined ||
 										canvas.layers.get(text)?.content === words
 											? content
 											: withWords(content, text, words),
@@ -1086,11 +1091,65 @@ export const makeDesigns = (
 								value: component.id,
 							},
 						)
-						// what the HTML gave the component's props, by name, and what it drew into the
-						// component's slots, at the drawn paths those frames have in the instance
+						// what the HTML says it changed of what its component draws, each change its own op
+						for (const [path, change] of Object.entries(overrides)) {
+							for (const [prop, value] of Object.entries(change.styles ?? {})) {
+								ops.push({
+									_tag: "SetPartStyle",
+									id: `part:${name}:${path}:${prop}`,
+									layer: name,
+									part: path,
+									prop,
+									value,
+								})
+							}
+							if (change.content !== undefined) {
+								ops.push({
+									_tag: "SetPartLayer",
+									id: `part:${name}:${path}:content`,
+									layer: name,
+									part: path,
+									slot: "content",
+									value: change.content,
+									...(change.runs !== undefined && { runs: change.runs }),
+								})
+							}
+							if (change.hidden !== undefined) {
+								ops.push({
+									_tag: "SetPartLayer",
+									id: `part:${name}:${path}:hidden`,
+									layer: name,
+									part: path,
+									slot: "hidden",
+									value: change.hidden ? "1" : "",
+								})
+							}
+							if (change.master !== undefined) {
+								ops.push({
+									_tag: "SetPartLayer",
+									id: `part:${name}:${path}:master`,
+									layer: name,
+									part: path,
+									slot: "master",
+									value: change.master,
+								})
+							}
+							for (const [prop, value] of Object.entries(change.given ?? {})) {
+								ops.push({
+									_tag: "SetGiven",
+									id: `part:${name}:${path}:given:${prop}`,
+									layer: name,
+									part: path,
+									prop,
+									value,
+								})
+							}
+						}
+						// what the HTML gave the component's props, by the prop's id or its name, and
+						// what it drew into the component's slots, at the drawn paths those frames have
 						const defs = component.props ?? []
-						for (const [named, value] of Object.entries(layer.instance.given ?? {})) {
-							const prop = defs.find((each) => each.name === named)
+						for (const [named, value] of Object.entries(instance.given ?? {})) {
+							const prop = defs.find((each) => each.id === named || each.name === named)
 							if (prop !== undefined) {
 								ops.push({
 									_tag: "SetGiven",
