@@ -129,7 +129,7 @@ describe("a new workspace from a repository address", () => {
 	const githubAnswers = (status: number | "down") => {
 		const asked: Array<string> = []
 		vi.stubGlobal("fetch", (given: string | URL | Request) => {
-			asked.push(given instanceof Request ? given.url : String(given))
+			asked.push(typeof given === "string" ? given : "url" in given ? given.url : given.href)
 			return status === "down"
 				? Promise.reject(new Error("offline"))
 				: Promise.resolve(new Response("{}", { status }))
