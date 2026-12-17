@@ -11,19 +11,38 @@ import { SetBuiltInRule } from "../src/Kira.ts"
 
 const asked = Command.match({ onSuccess: () => null, onFailure: () => null })
 const NONE: RulesShown = { set: [], heard: true }
+/** Opened turned on, as the board answers and then reads it. */
+const OPENED: RulesShown = {
+	heard: true,
+	set: [
+		{ rule: "pr_opened", project: null, does: { _tag: "Move", to: "in_progress" }, by: "a", at: 1 },
+	],
+}
 
 const scene = (
 	work: (s: Effect.Success<ReturnType<typeof HtmlScene.make<typeof BuiltInRulesPage>>>) => void,
 ) => Effect.runSync(Effect.scoped(Effect.map(HtmlScene.make(BuiltInRulesPage, {}), work)))
 
 describe("the built-in rules", () => {
-	it("says what each does until it is set, and turns one off", () => {
+	it("says each does nothing until it is set, turns one on to the status most wanted, and off again", () => {
 		scene((s) => {
 			s.loaded("projects", [])
 				.loaded("rules", NONE)
-				.expect(Locator.text("Moves the issues it fixes to In Progress"))
+				.expect(Locator.text("Does nothing"))
 				.toExist()
-				.expect(Locator.text("Moves the issues it fixes to Done"))
+				.expect(Locator.text("Moves the issues it fixes to In Progress"))
+				.toBeAbsent()
+				.click(HtmlLocator.role("switch", { name: "A pull request opens" }))
+				.expectExact(
+					SetBuiltInRule.make({
+						rule: "pr_opened",
+						project: null,
+						does: { _tag: "Move", to: "in_progress" },
+					}).pipe(asked),
+				)
+				.resolve(SetBuiltInRule, OPENED)
+				.loaded("rules", OPENED)
+				.expect(Locator.text("Moves the issues it fixes to In Progress"))
 				.toExist()
 				.click(HtmlLocator.role("switch", { name: "A pull request opens" }))
 				.expectExact(
@@ -31,10 +50,7 @@ describe("the built-in rules", () => {
 						asked,
 					),
 				)
-				.resolve(SetBuiltInRule, {
-					heard: true,
-					set: [{ rule: "pr_opened", project: null, does: { _tag: "Off" }, by: "a", at: 1 }],
-				})
+				.resolve(SetBuiltInRule, NONE)
 		})
 	})
 
@@ -53,6 +69,13 @@ describe("the built-in rules", () => {
 			set: [
 				{
 					rule: "pr_opened",
+					project: null,
+					does: { _tag: "Move", to: "in_progress" },
+					by: "a",
+					at: 1,
+				},
+				{
+					rule: "pr_opened",
 					project: "p1",
 					does: { _tag: "Move", to: "in_review" },
 					by: "a",
@@ -65,7 +88,7 @@ describe("the built-in rules", () => {
 			[
 				["A pull request opens", "On", "Built in"],
 				["A pull request is ready for review", "Off", "Built in"],
-				["A pull request merges", "On", "Built in"],
+				["A pull request merges", "Off", "Built in"],
 				["A pull request closes without merging", "Off", "Built in"],
 			],
 		)

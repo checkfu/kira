@@ -35,7 +35,7 @@ export const RuleDoes = Schema.Union([
 ])
 export type RuleDoes = typeof RuleDoes.Type
 
-/** What each rule does until a person says otherwise: an opened one starts the issue, a merged one finishes it. */
+/** What each rule does until a person says otherwise: nothing. */
 export const RULE_USUAL: Readonly<Record<BuiltInRule, RuleDoes>> = {
 	pr_opened: { _tag: "Off" },
 	pr_ready: { _tag: "Off" },

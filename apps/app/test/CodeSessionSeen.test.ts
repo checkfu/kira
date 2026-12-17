@@ -11,8 +11,8 @@ import { MarkNotice } from "../src/Kira.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// A session tells its person each time it rests. With its page in front of them they have seen
-// it: the notice is read as it comes, and their inbox does not fill with rests they watched.
+// A session tells its person each time it waits on them. With its page in front of them they have
+// seen it: the notice is read as it comes, and their inbox does not fill with waits they watched.
 
 const ID = "code_h1"
 
@@ -34,14 +34,14 @@ const Stage = Html.component({
 		),
 })
 
-/** Bea's session, at rest after working: it has told her it is ready. */
+/** Bea's session, waiting on her answer after working: the one thing a session tells her in the inbox. */
 const rested = () =>
 	world((board) => {
 		const bea = person(BEA, 2)
 		board.code.host({ id: ID, title: "Fix login", prompt: "Fix it" }, bea, "k1")
 		board.code.attach(ID, "run_1", bea, "k2")
 		board.code.stood(ID, "working", 3)
-		board.code.stood(ID, "idle", 4)
+		board.code.stood(ID, "waiting", 4)
 		// another of hers, which this page is not: its notice is not this page's to read
 		board.code.host({ id: "code_h2", title: "Other", prompt: "Go" }, bea, "k3")
 		board.code.attach("code_h2", "run_2", bea, "k4")
@@ -49,7 +49,7 @@ const rested = () =>
 	})
 
 describe("a session's page in front of its person", () => {
-	it("reads what the session told them, and each new rest as it comes; never another session's", async () => {
+	it("reads what the session told them, and each new wait as it comes; never another session's", async () => {
 		const { board, layer, pulse } = rested()
 		const states = () =>
 			board.notices
@@ -68,9 +68,9 @@ describe("a session's page in front of its person", () => {
 				[ID, "read"],
 				["code_h2", "unread"],
 			])
-			// she says something, it works and rests again: told anew, and read again
+			// she says something, it works and waits on her again: told anew, and read again
 			board.code.stood(ID, "working", 6)
-			board.code.stood(ID, "idle", 7)
+			board.code.stood(ID, "waiting", 7)
 			assert.deepStrictEqual(states()[0], [ID, "unread"])
 			yield* pulse
 			yield* TestHost.settle
