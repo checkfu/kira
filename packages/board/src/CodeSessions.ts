@@ -1198,13 +1198,13 @@ export const makeCodeSessions = (
 			}
 			const [row] = rows(
 				sql,
-				Schema.Struct({ seq: Schema.Number }),
+				Schema.Struct({ seq: Schema.Finite }),
 				"SELECT COALESCE(MAX(seq), 0) AS seq FROM session_events WHERE session = ?",
 				id,
 			)
 			let seq = row?.seq ?? 0
 			for (const event of events) {
-				const kept = Schema.is(CodeEvent)(event) ? (event as CodeEvent) : null
+				const kept = Schema.is(CodeEvent)(event) ? event : null
 				if (kept === null || kept.seq <= seq) {
 					continue
 				}
@@ -1226,7 +1226,7 @@ export const makeCodeSessions = (
 		eventsOf: (id: string, after: number): ReadonlyArray<CodeEvent> => {
 			const [row] = rows(
 				sql,
-				Schema.Struct({ n: Schema.Number }),
+				Schema.Struct({ n: Schema.Finite }),
 				"SELECT COUNT(*) AS n FROM session_events WHERE session = ?",
 				id,
 			)
@@ -1242,7 +1242,7 @@ export const makeCodeSessions = (
 			)
 			return stored.flatMap((each) => {
 				const parsed: unknown = JSON.parse(each.payload)
-				return Schema.is(CodeEvent)(parsed) ? [parsed as CodeEvent] : []
+				return Schema.is(CodeEvent)(parsed) ? [parsed] : []
 			})
 		},
 

@@ -21,14 +21,14 @@ const chosen = only
 	: TARGETS.filter(([target]) => target === platform)
 
 if (chosen.length === 0) {
-	console.error(`No target ${only}. Try: ${TARGETS.map(([target]) => target).join(", ")}`)
+	process.stderr.write(`No target ${only}. Try: ${TARGETS.map(([target]) => target).join(", ")}\n`)
 	process.exit(1)
 }
 
 mkdirSync("dist", { recursive: true })
 
 for (const [target, name] of chosen) {
-	console.log(`building ${name}`)
+	process.stdout.write(`building ${name}\n`)
 	const out = spawnSync(
 		"bun",
 		[
@@ -41,9 +41,9 @@ for (const [target, name] of chosen) {
 		{ encoding: "utf8" },
 	)
 	if (out.status !== 0) {
-		console.error(out.stderr)
+		process.stderr.write(out.stderr)
 		process.exit(out.status ?? 1)
 	}
 }
 
-console.log(`done: ${chosen.map(([, name]) => `dist/${name}`).join(", ")}`)
+process.stdout.write(`done: ${chosen.map(([, name]) => `dist/${name}`).join(", ")}\n`)

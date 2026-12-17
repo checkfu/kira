@@ -567,8 +567,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 											: machines
 													.getByName(machine)
 													.forget(id)
-													.pipe(Effect.orElseSucceed(() => false))
-													.pipe(Effect.asVoid),
+													.pipe(
+														Effect.orElseSucceed(() => false),
+														Effect.asVoid,
+													),
 									linesUp: (ids) =>
 										// asked of each machine's own object, which alone knows; one that cannot answer is not up
 										Effect.map(

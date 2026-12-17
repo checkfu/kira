@@ -26,7 +26,7 @@ export const Machine = Schema.Struct({
 	/** what it said it can do at its last hello: an agent session that is not a terminal. The
 	 * row keeps 0/1; the field is said. */
 	/** the row keeps 0/1, as the column does; saidAcpOf reads it as said */
-	canAcp: Schema.optional(Schema.Number).pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+	canAcp: Schema.optional(Schema.Finite).pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 
 	id: MachineId,
 	owner: Email,
