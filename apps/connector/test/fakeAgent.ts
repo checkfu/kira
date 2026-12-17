@@ -5,6 +5,8 @@
 import * as Schema from "effect/Schema"
 
 const mode = process.env.FAKE_ACP_MODE ?? "ok"
+// how long a "slow" turn takes, in milliseconds
+const delay = Number(process.env.FAKE_ACP_DELAY ?? "500")
 
 const write = (message: unknown) => {
 	process.stdout.write(`${JSON.stringify(message)}\n`)
@@ -21,7 +23,14 @@ const Wire = Schema.Struct({
 	jsonrpc: Schema.optionalKey(Schema.String),
 	id: Schema.optionalKey(Schema.Finite),
 	method: Schema.optionalKey(Schema.String),
-	params: Schema.optionalKey(Schema.Struct({ sessionId: Schema.optionalKey(Schema.String) })),
+	params: Schema.optionalKey(
+		Schema.Struct({
+			sessionId: Schema.optionalKey(Schema.String),
+			prompt: Schema.optionalKey(
+				Schema.Array(Schema.Struct({ text: Schema.optionalKey(Schema.String) })),
+			),
+		}),
+	),
 })
 type Wire = typeof Wire.Type
 const readWire = Schema.decodeUnknownSync(Schema.fromJsonString(Wire))
@@ -53,11 +62,20 @@ const onMessage = (message: Wire) => {
 				protocolVersion: 1,
 				agentInfo: { name: "Fake", version: "1.2.3" },
 				authMethods: [],
-				agentCapabilities: { loadSession: mode === "load" },
+				agentCapabilities: { loadSession: mode.startsWith("load") },
 			})
 			return
 		}
 		case "session/new": {
+			if (mode === "new-crash") {
+				process.exit(1)
+				return
+			}
+			if (mode === "new-empty") {
+				// an answer without the session it should carry
+				answer(id, {})
+				return
+			}
 			if (mode === "auth") {
 				fail(id, -32_000, "Not signed in: run the sign-in command for this tool first.")
 				return
@@ -66,6 +84,22 @@ const onMessage = (message: Wire) => {
 			return
 		}
 		case "session/load": {
+			if (mode === "load-refuse") {
+				fail(id, -32_002, "Session not found")
+				return
+			}
+			if (mode === "load-ask") {
+				// an ask that arrives while the session is still being loaded
+				write({
+					jsonrpc: "2.0",
+					id: 9_002,
+					method: "session/request_permission",
+					params: {
+						sessionId: message.params?.sessionId ?? "old_session",
+						options: [{ optionId: "allow_once", name: "Allow once", kind: "allow_once" }],
+					},
+				})
+			}
 			answer(id, {})
 			return
 		}
@@ -88,6 +122,18 @@ const onMessage = (message: Wire) => {
 					content: { type: "text", text: " done" },
 				})
 				endTurn(id)
+				return
+			}
+			if (mode === "slow") {
+				// hears the words, says them back, and takes its time over the turn
+				const heard = message.params?.prompt?.[0]?.text ?? ""
+				say(sessionId, {
+					sessionUpdate: "agent_message_chunk",
+					content: { type: "text", text: `heard ${heard}` },
+				})
+				setTimeout(() => {
+					endTurn(id)
+				}, delay)
 				return
 			}
 			if (mode === "ask") {

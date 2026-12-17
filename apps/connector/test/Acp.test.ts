@@ -145,7 +145,7 @@ describe("the ACP client", () => {
 								const sessionId = yield* connection.newSession(process.cwd())
 								yield* Effect.forkScoped(connection.prompt(sessionId, "go"))
 								const ended = yield* connection.ended
-								return { ended, said: connection.saidAnything() }
+								return { ended, said: yield* connection.saidAnything }
 							}),
 						),
 					),
