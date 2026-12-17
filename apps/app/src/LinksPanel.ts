@@ -160,7 +160,9 @@ export const LinksPanel = <M>(
 					: `${issueKey(prefix, { number: link.other.number })} ${link.other.title}`,
 			)
 	return Menu(h, {
-		key: "links-menu",
+		// the menu of ways and each way's search are menus of their own: a mouse picks a way on release
+		// and the menu dismisses itself, which would leave the search that takes its place shut
+		key: `links-menu-${state?.key ?? "none"}`,
 		props: {
 			open: adding !== undefined || choosing,
 			triggerId: adding === undefined && !choosing ? null : triggerId,
