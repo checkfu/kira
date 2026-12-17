@@ -226,6 +226,7 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	DesignDetach: CANVAS,
 	DesignResetSlots: CANVAS,
 	DesignResetInstance: CANVAS,
+	DesignCombineVariants: CANVAS,
 	WhiteboardDraw: CANVAS,
 	WhiteboardPlace: CANVAS,
 	WhiteboardEdit: CANVAS,

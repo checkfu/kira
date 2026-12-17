@@ -1590,7 +1590,7 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 						[op.prop, op.value],
 					]),
 				}
-				const swapped = withParts(canvas, op.id, instance, op.part, made(change))
+				const swapped = withParts(canvas, op.id, instance, op.part, change)
 				return anyDrawsItself(swapped, instance.id) ? refuse("InsideItself") : applied(swapped)
 			}
 			// the value is held in the instance's own given, or in the part's change
@@ -1604,23 +1604,27 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				return applied(withLayer(canvas, op.id, { ...instance, given }))
 			}
 			const was2 = instance.parts.get(op.part)
-			const change: Writable<PartOverride> = { ...was2 }
 			const given = new Map(was2?.given ?? [])
 			if (op.value === null) {
 				given.delete(op.prop)
 			} else {
 				given.set(op.prop, op.value)
 			}
-			change.given = given.size === 0 ? undefined : given
-			return applied(
-				withParts(
-					canvas,
-					op.id,
-					instance,
-					op.part,
-					change.given === undefined ? made(change) : change,
-				),
-			)
+			const next: Writable<PartOverride> = { ...was2 }
+			if (given.size === 0) {
+				delete next.given
+			} else {
+				next.given = given
+			}
+			// a change that nothing says any more leaves, so the map stays small
+			const holds =
+				next.styles === undefined &&
+				next.content === undefined &&
+				next.runs === undefined &&
+				next.hidden === undefined &&
+				next.master === undefined &&
+				next.given === undefined
+			return applied(withParts(canvas, op.id, instance, op.part, holds ? undefined : next))
 		}
 		case "SetPartStyle":
 		case "SetPartLayer": {
