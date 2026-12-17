@@ -88,6 +88,18 @@ describe("the design's right-click menu", () => {
 		}
 	})
 
+	it("offers Reset instance and Reset slots on an instance only while it has something to give back", () => {
+		const instance: Layer = { ...card, id: "i1", master: "other" }
+		assert.notInclude(labels(on(instance, { layers: [instance] })), "Reset instance")
+		assert.notInclude(labels(on(instance, { layers: [instance] })), "Reset slots")
+		const changed: Layer = { ...instance, parts: { title: { content: "Hi" } } }
+		const slotted: Layer = { ...card, id: "child", parent: "i1~body" }
+		const menu = on(changed, { layers: [changed, slotted] })
+		assert.includeMembers(labels(menu), ["Reset instance", "Reset slots"])
+		assert.deepStrictEqual(picked("Reset instance", menu), { _tag: "ClickedResetInstance" })
+		assert.deepStrictEqual(picked("Reset slots", menu), { _tag: "ClickedResetSlots", path: null })
+	})
+
 	it("offers what fits the layer, and dims what does nothing to it", () => {
 		const instance = labels(on({ ...card, master: "other" }))
 		assert.includeMembers(instance, [
