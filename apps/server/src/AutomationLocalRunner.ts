@@ -306,14 +306,18 @@ export const makeLocalRunner = (board: Board) => {
 					// after queueing waits on the same run instead of queueing twice
 					const bot = turn.bot ?? (definition.bot === "" ? null : definition.bot)
 					if (bot === null) {
-						return finish(
-							{ reason: "no bot to ask: the step and the automation name none." },
-							true,
-						)
+						return finish({ reason: "no bot to ask: the step and the automation name none." }, true)
 					}
 					const id = board.automations.chatOfStep(
 						run,
-						{ name: step, visit, prompt: turn.prompt, bot, runsIn: turn.runsIn, conversationId: turn.conversationId },
+						{
+							name: step,
+							visit,
+							prompt: turn.prompt,
+							bot,
+							runsIn: turn.runsIn,
+							conversationId: turn.conversationId,
+						},
 						at,
 					)
 					outputs.hold(run.id, step, visit, { run: id })
@@ -329,10 +333,7 @@ export const makeLocalRunner = (board: Board) => {
 					case "answered":
 						return finish({ said: convo.answer ?? "" })
 					case "stopped":
-						return finish(
-							{ reason: "it stopped to ask for a yes nobody could give." },
-							true,
-						)
+						return finish({ reason: "it stopped to ask for a yes nobody could give." }, true)
 					default:
 						return finish({ reason: convo.why ?? "it could not be delivered." }, true)
 				}

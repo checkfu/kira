@@ -154,7 +154,12 @@ const pickedAction = (held: Schema.Json): PickedAction | undefined => {
 	if (typeof held !== "object" || held === null || Array.isArray(held)) {
 		return undefined
 	}
-	const as = held as { readonly _tag?: unknown; readonly tool?: unknown; readonly inputSchema?: unknown; readonly operation?: unknown }
+	const as = held as {
+		readonly _tag?: unknown
+		readonly tool?: unknown
+		readonly inputSchema?: unknown
+		readonly operation?: unknown
+	}
 	if (as._tag === "Mcp" && typeof as.tool === "string") {
 		return {
 			_tag: "Mcp",

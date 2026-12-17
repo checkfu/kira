@@ -110,9 +110,9 @@ describe("a step of a draft tried without a run", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Change Query" }))
 			yield* page.expect(stepSettings(2, "Query")).toExist()
 			// the sample starts from what the step itself holds at that field
-			yield* page.expect(HtmlLocator.label("Sample Query of Query")).toHaveValue(
-				"invoices this week",
-			)
+			yield* page
+				.expect(HtmlLocator.label("Sample Query of Query"))
+				.toHaveValue("invoices this week")
 			yield* page.click(HtmlLocator.role("button", { name: "Try this step" }))
 			yield* page.expect(Locator.text("It would call query with:")).toExist()
 			yield* page.expect(Locator.text('"query": "resolved from invoices this week"')).toExist()

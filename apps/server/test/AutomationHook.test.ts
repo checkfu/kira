@@ -122,17 +122,19 @@ describe("an automation's webhook", () => {
 			}),
 	)
 
-	it.effect("answers the same for a wrong secret, an unknown automation, and a malformed path", () =>
-		Effect.gen(function* () {
-			const { board, send } = yield* setUp()
-			const wrong = yield* send(`${AUTOMATION_HOOK_PATH}a1/${NEW}`, "{}")
-			const unknown = yield* send(`${AUTOMATION_HOOK_PATH}a9/${OLD}`, "{}")
-			const malformed = yield* send(`${AUTOMATION_HOOK_PATH}a1/not-a-secret`, "{}")
-			assert.deepStrictEqual([wrong.status, unknown.status, malformed.status], [404, 404, 404])
-			// nothing was kept of any of them
-			assert.deepStrictEqual(board.automations.triggers("a1"), [])
-			assert.deepStrictEqual(board.webhookSamples.of("a1"), [])
-		}),
+	it.effect(
+		"answers the same for a wrong secret, an unknown automation, and a malformed path",
+		() =>
+			Effect.gen(function* () {
+				const { board, send } = yield* setUp()
+				const wrong = yield* send(`${AUTOMATION_HOOK_PATH}a1/${NEW}`, "{}")
+				const unknown = yield* send(`${AUTOMATION_HOOK_PATH}a9/${OLD}`, "{}")
+				const malformed = yield* send(`${AUTOMATION_HOOK_PATH}a1/not-a-secret`, "{}")
+				assert.deepStrictEqual([wrong.status, unknown.status, malformed.status], [404, 404, 404])
+				// nothing was kept of any of them
+				assert.deepStrictEqual(board.automations.triggers("a1"), [])
+				assert.deepStrictEqual(board.webhookSamples.of("a1"), [])
+			}),
 	)
 
 	// the address works before the automation is turned on: the delivery is kept as a sample, and
@@ -177,7 +179,12 @@ describe("an automation's webhook", () => {
 			const SECRET = "kira-signing-secret"
 			// the secret the trigger names is one of Ada's, so the draft has no problem at save
 			board.secrets.added(
-				{ name: "SIGNING", site: "https://sender.example", header: "authorization", before: "Bearer " },
+				{
+					name: "SIGNING",
+					site: "https://sender.example",
+					header: "authorization",
+					before: "Bearer ",
+				},
 				{ vault: "vlt_signing", credential: "crd_signing" },
 				person(ADA, 6),
 			)

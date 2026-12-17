@@ -189,7 +189,13 @@ export class AutomationOf extends UiRpc.QueryService<AutomationOf>()("kira/Autom
 /** What one automation's webhook has delivered, newest first, at most five: a read again and again while a draft listens for a test request. */
 export class AutomationSamplesOf extends UiRpc.QueryService<AutomationSamplesOf>()(
 	"kira/AutomationSamples",
-	{ group: Api, client: KiraClient, tag: "AutomationSamples", staleTime: 0, refetchInterval: "2 seconds" },
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "AutomationSamples",
+		staleTime: 0,
+		refetchInterval: "2 seconds",
+	},
 ) {}
 
 /** Makes an automation under a new id, off and with no draft. */

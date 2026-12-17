@@ -26,7 +26,13 @@ export const makeWebhookSamples = (sql: Sql) => ({
 	 * A delivery, as it came: its headers without their secrets as JSON, and its body. `note`
 	 * says why nothing was done with it, as a signature that didn't match; null for one taken.
 	 */
-	kept: (automation: string, at: number, headers: string, body: string, note: string | null): void =>
+	kept: (
+		automation: string,
+		at: number,
+		headers: string,
+		body: string,
+		note: string | null,
+	): void =>
 		sql.atomically(() => {
 			sql.run(
 				"INSERT INTO webhook_samples (automation, at, headers, body, note) VALUES (?, ?, ?, ?, ?)",

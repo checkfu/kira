@@ -1123,16 +1123,19 @@ export const Connections = Html.component({
 								},
 							})
 						: h.div.attrs({ hidden: "" }),
-				// a bot's own connection connects again as the workspace's: the same server, its
-				// tools to read and confirm afresh
-				connection.owner === WORKSPACE || theirs || connection.state === "disconnected"
-					? h.div.attrs({ hidden: "" })
-					: h.div.attrs(sx(styles.actions)).children(
-							Button(h, { size: "sm" })
-								.attrs({ disabled: busy ? "" : undefined })
-								.on("click", ConnectionsMessage.ClickedForWorkspace({ connection: connection.id }))
-								.children("Connect for the workspace"),
-						),
+					// a bot's own connection connects again as the workspace's: the same server, its
+					// tools to read and confirm afresh
+					connection.owner === WORKSPACE || theirs || connection.state === "disconnected"
+						? h.div.attrs({ hidden: "" })
+						: h.div.attrs(sx(styles.actions)).children(
+								Button(h, { size: "sm" })
+									.attrs({ disabled: busy ? "" : undefined })
+									.on(
+										"click",
+										ConnectionsMessage.ClickedForWorkspace({ connection: connection.id }),
+									)
+									.children("Connect for the workspace"),
+							),
 					connection.state === "disconnected" || theirs
 						? h.div.attrs({ hidden: "" })
 						: h.div.attrs(sx(styles.actions)).children(

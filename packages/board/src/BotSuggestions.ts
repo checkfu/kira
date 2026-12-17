@@ -117,7 +117,13 @@ export const makeBotSuggestions = (
 		readonly tasks: Pick<BotTasks, "get" | "remove" | "of">
 		/** makes an automation the way the door's TaskAdd does, on at once */
 		readonly makeAutomation: (
-			asked: { readonly bot: string; readonly person: string; readonly words: string; readonly cron: string; readonly timezone: string },
+			asked: {
+				readonly bot: string
+				readonly person: string
+				readonly words: string
+				readonly cron: string
+				readonly timezone: string
+			},
 			actor: Actor,
 		) => string
 		readonly issues: {

@@ -15,12 +15,10 @@ import type { Sql } from "./Sql.ts"
 
 /** Whether a definition's webhook trigger checks its deliveries by this secret's name. */
 const checksBy = (definition: unknown, name: string): boolean =>
-	Option.exists(
-		Schema.decodeUnknownOption(Definition)(definition),
-		(each) =>
-			each.trigger.kind === "webhook"
-				? secretsIn(each.trigger.verification.secretRef).includes(name)
-				: false,
+	Option.exists(Schema.decodeUnknownOption(Definition)(definition), (each) =>
+		each.trigger.kind === "webhook"
+			? secretsIn(each.trigger.verification.secretRef).includes(name)
+			: false,
 	)
 
 const Named = Schema.Struct({ definition: Schema.NullOr(Schema.fromJsonString(Schema.Json)) })

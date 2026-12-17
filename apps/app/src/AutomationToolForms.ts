@@ -58,8 +58,7 @@ const kindOf = (schema: Schema.Json): ToolFieldKind => {
 	}
 	if (said.type === "string") {
 		const long =
-			said.format !== undefined ||
-			(typeof said.maxLength === "number" && said.maxLength > 200)
+			said.format !== undefined || (typeof said.maxLength === "number" && said.maxLength > 200)
 		return long ? { _tag: "Long" } : { _tag: "Text" }
 	}
 	return { _tag: "Json" }
@@ -194,9 +193,7 @@ const withAt = (
 	if (head === undefined) {
 		return held
 	}
-	const beside = Object.fromEntries(
-		Object.entries(held).filter(([name]) => name !== head),
-	)
+	const beside = Object.fromEntries(Object.entries(held).filter(([name]) => name !== head))
 	if (rest.length === 0) {
 		return value === undefined ? beside : { ...beside, [head]: value }
 	}

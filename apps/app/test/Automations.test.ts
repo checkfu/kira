@@ -851,9 +851,9 @@ describe("a new automation", () => {
 			yield* page.change(HtmlLocator.label("What starts it"), "webhook")
 			yield* page.expect(Locator.text(WEBHOOK_NOTE)).toExist()
 			// no automation yet: nothing to listen on, and no address to show
-			yield* page.expect(
-				HtmlLocator.role("button", { name: "Listen for a test request" }),
-			).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Listen for a test request" }))
+				.toBeAbsent()
 			yield* page.expect(HtmlLocator.label("Its webhook address")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -1820,9 +1820,7 @@ describe("an automation's page", () => {
 				"Call",
 				Effect.gen(function* () {
 					// the app's operations, each with what a run would do, where a server's tools were
-					yield* page
-						.expect(HtmlLocator.role("option", { name: "create_issue — write" }))
-						.toExist()
+					yield* page.expect(HtmlLocator.role("option", { name: "create_issue — write" })).toExist()
 					yield* page.expect(HtmlLocator.role("option", { name: "list_issues — read" })).toExist()
 					// picking one makes the fields its schema says, and the raw JSON goes
 					yield* page.change(HtmlLocator.label("Action"), "create_issue")
@@ -3079,12 +3077,10 @@ describe("a webhook's trigger card", () => {
 			// removed, the field is a fill-out again, and it listens for another
 			yield* page.click(HtmlLocator.role("button", { name: "Remove" }))
 			yield* page.expect(sample).toHaveValue("")
-			yield* page.expect(HtmlLocator.role("button", { name: "Listen for a test request" })).toExist()
-		}).pipe(
-			Effect.scoped,
-			Effect.provide(Layer.merge(layer, TestClock.layer())),
-			Effect.runPromise,
-		)
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Listen for a test request" }))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
 	it("writes a signature check said by a preset, and none where none is picked", async () => {
@@ -3118,11 +3114,7 @@ describe("a webhook's trigger card", () => {
 			assert.deepStrictEqual(board.automations.version("a1", 4)?.definition.trigger, {
 				kind: "webhook",
 			})
-		}).pipe(
-			Effect.scoped,
-			Effect.provide(Layer.merge(layer, TestClock.layer())),
-			Effect.runPromise,
-		)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
 	it("keeps a secret of the person's for the check to sign with", async () => {
@@ -3162,21 +3154,14 @@ describe("a webhook's trigger card", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* TestHost.settle
 			const trigger = board.automations.version("a1", 2)?.definition.trigger
-			assert.deepStrictEqual(
-				trigger?.kind === "webhook" ? trigger.verification : trigger?.kind,
-				{
-					_tag: "Header",
-					secretRef: "{{secrets.SIGN_KEY}}",
-					header: "X-Sent-Signature",
-					algorithm: "sha256",
-					tolerance: 300,
-				},
-			)
-		}).pipe(
-			Effect.scoped,
-			Effect.provide(Layer.merge(layer, TestClock.layer())),
-			Effect.runPromise,
-		)
+			assert.deepStrictEqual(trigger?.kind === "webhook" ? trigger.verification : trigger?.kind, {
+				_tag: "Header",
+				secretRef: "{{secrets.SIGN_KEY}}",
+				header: "X-Sent-Signature",
+				algorithm: "sha256",
+				tolerance: 300,
+			})
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 })
 

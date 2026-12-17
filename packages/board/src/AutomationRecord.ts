@@ -134,9 +134,7 @@ export const Automation = Schema.Struct({
 	/** When its webhook address was last made; null before one was. */
 	hookMadeAt: Schema.NullOr(Schema.Int),
 	/** The bot that made it from its chat, when one did; null when a person made it. */
-	madeByBot: Schema.NullOr(Schema.String).pipe(
-		Schema.withDecodingDefaultKey(Effect.succeed(null)),
-	),
+	madeByBot: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	archived: Schema.Boolean,
 	/**
 	 * Where it stands. Null only in an answer from a board before this was sent: its reader works
@@ -252,9 +250,7 @@ export const AutomationGlance = Schema.Struct({
 	 */
 	local: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/** the bot that made it from its chat, when one did; null when a person made it */
-	madeByBot: Schema.NullOr(Schema.String).pipe(
-		Schema.withDecodingDefaultKey(Effect.succeed(null)),
-	),
+	madeByBot: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type AutomationGlance = typeof AutomationGlance.Type
 

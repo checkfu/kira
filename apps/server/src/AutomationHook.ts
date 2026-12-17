@@ -95,8 +95,7 @@ export const makeAutomationHook = (board: Board) => (path: string) =>
 		// whatever its being on would do, so a draft can take its fields from one
 		const automation = board.automations.get(id)
 		const trigger = board.automations.triggerOf(id)
-		const verification =
-			trigger?.kind === "webhook" ? trigger.verification : NO_SIGNATURE_CHECK
+		const verification = trigger?.kind === "webhook" ? trigger.verification : NO_SIGNATURE_CHECK
 		const headers = headersWithoutSecrets(read.request)
 		if (verification._tag !== "None") {
 			const owner = (automation?.turnedOnBy ?? automation?.createdBy ?? "").toLowerCase()

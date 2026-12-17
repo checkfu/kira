@@ -267,7 +267,9 @@ describe("the connections screen", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Disconnect" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Always allow this" })).toBeAbsent()
 			// a teammate's own-account connection is not reconnected for the workspace here
-			yield* page.expect(HtmlLocator.role("button", { name: "Connect for the workspace" })).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Connect for the workspace" }))
+				.toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -291,7 +293,9 @@ describe("the connections screen", () => {
 			yield* page.expect(HtmlLocator.role("list", { name: "Bots' own" })).toExist()
 			yield* page.expect(Locator.text("The workspace", { exact: false })).toExist()
 			// the press that connects the same server for the workspace stands beside the bot's own
-			yield* page.expect(HtmlLocator.role("button", { name: "Connect for the workspace" })).toHaveCount(1)
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Connect for the workspace" }))
+				.toHaveCount(1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const owners = board.connections.list().map((each) => [each.id, each.owner])
 		assert.deepStrictEqual(owners, [
@@ -317,10 +321,7 @@ describe("the connections screen", () => {
 		// a second connection stands for the workspace at the same server; the bot's own is untouched
 		const made = board.connections.list()
 		assert.strictEqual(made.length, 2)
-		assert.deepStrictEqual(
-			made.map((each) => each.owner).sort(),
-			[BOT, "workspace"],
-		)
+		assert.deepStrictEqual(made.map((each) => each.owner).sort(), [BOT, "workspace"])
 		assert.deepStrictEqual(
 			new Set(made.map((each) => each.server)),
 			new Set(["https://tools.example.com/mcp"]),

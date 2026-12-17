@@ -1686,9 +1686,7 @@ export const makeBoard = (
 					.filter((glance) => ids.includes(glance.id))
 					.flatMap((glance) => {
 						const record = automations.get(glance.id)
-						return record === undefined
-							? []
-							: [{ ...glance, title: record.title, on: record.on }]
+						return record === undefined ? [] : [{ ...glance, title: record.title, on: record.on }]
 					}),
 			tasks,
 			watches,

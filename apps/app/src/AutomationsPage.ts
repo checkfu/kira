@@ -274,10 +274,7 @@ const spentWords = (cents: number | undefined): string =>
 
 /** Whose the list says an automation is: the person it runs as, or, when a bot made it from its
  * chat, that person via the bot. */
-const ownerWords = (
-	glance: AutomationGlance | undefined,
-	bot: (id: string) => string,
-): string => {
+const ownerWords = (glance: AutomationGlance | undefined, bot: (id: string) => string): string => {
 	const by = glance?.bot ?? null
 	const madeBy = glance?.madeByBot ?? null
 	if (by === null) {
@@ -418,13 +415,16 @@ export const AutomationsPage = Html.component({
 			if (face === null) {
 				return []
 			}
-			return [[words, { id: face, emoji: hosted.find((bot) => bot.id === face)?.emoji ?? "" }] as const]
+			return [
+				[words, { id: face, emoji: hosted.find((bot) => bot.id === face)?.emoji ?? "" }] as const,
+			]
 		})
 		const on = h.props.on === true
 		const archived = h.props.archived === true
 		const all = AsyncResult.getOrElse(h.queries.automations, () => [])
 		// the ones a bot made from its chat, when the address asks for those alone
-		const fromBots = h.props.bots === true ? all.filter((one) => glances.get(one.id)?.madeByBot != null) : all
+		const fromBots =
+			h.props.bots === true ? all.filter((one) => glances.get(one.id)?.madeByBot != null) : all
 		// only what is on and needs the agent service would wait with no word: said on the list
 		const needing = all.filter((one) => one.on && glances.get(one.id)?.local === false).length
 		const away = archived ? 0 : AsyncResult.getOrElse(h.queries.archivedOnes, () => []).length

@@ -1060,7 +1060,9 @@ describe("the server's answers", () => {
 				)
 				// the step's node, as the compile of the draft made it: the tool node, with the yes
 				// its starting policy puts before it, exactly as a run is sent with
-				assert.deepStrictEqual(asked, [{ step: "send", nodes: ["send", "send__ask", "send__gate"] }])
+				assert.deepStrictEqual(asked, [
+					{ step: "send", nodes: ["send", "send__ask", "send__gate"] },
+				])
 			}),
 	)
 
@@ -1068,16 +1070,12 @@ describe("the server's answers", () => {
 		Effect.gen(function* () {
 			const api = yield* clientOf(joined())
 			assert.deepStrictEqual(
-				yield* api.AutomationStepTest(
-					{ definition: TOOL_DRAFT, step: "send", samples: {} },
-					ADA,
-				),
+				yield* api.AutomationStepTest({ definition: TOOL_DRAFT, step: "send", samples: {} }, ADA),
 				{ _tag: "NoHost" },
 			)
 		}),
 	)
 })
-
 
 const MAX = `agent_${"a".repeat(32)}`
 const ada = (at: number) => person("ada@example.com", at)

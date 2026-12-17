@@ -112,7 +112,7 @@ const formStep = (id: string, payload: Payload): Option.Option<FormStep> => {
 			const toolName =
 				picked && typeof (payload.action as { tool?: unknown }).tool === "string"
 					? (payload.action as { tool: string }).tool
-					: payload.tool ?? ""
+					: (payload.tool ?? "")
 			return Option.some({
 				...blank("tool"),
 				connection: payload.connection ?? "",

@@ -681,10 +681,12 @@ const BotHomeShown = Html.component({
 				)
 		const onItsOwn =
 			!teammate &&
-			h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(
-				h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
-				CheckIn(h, { key: `check-in:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
-			)
+			h.section
+				.attrs({ "aria-label": "On its own", ...sx(styles.section) })
+				.children(
+					h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
+					CheckIn(h, { key: `check-in:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
+				)
 		const whenSays =
 			!teammate &&
 			h.section

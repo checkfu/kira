@@ -38,7 +38,13 @@ import {
 	isBusy,
 	withoutFailure,
 } from "./Asked.ts"
-import { Builder, focusAfter, StepCard, stepDrag, openToolConnectionOf } from "./AutomationBuilder.ts"
+import {
+	Builder,
+	focusAfter,
+	StepCard,
+	stepDrag,
+	openToolConnectionOf,
+} from "./AutomationBuilder.ts"
 import { CatalogEntryOf } from "./bots/ConnectApp.ts"
 import { onlyMovesCaret } from "./AutomationPillField.ts"
 import { VersionFlow } from "./AutomationVersionFlow.ts"

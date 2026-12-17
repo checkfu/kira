@@ -159,9 +159,7 @@ export interface HandlerOptions {
 	 * An API app's operations, from the document its host keeps for its catalogue entry. Whoever
 	 * holds the board reads the agents' host; unsaid, there is none to ask.
 	 */
-	readonly catalogActions?: (
-		entry: string,
-	) => Effect.Effect<ReadonlyArray<ApiOperation>, Refused>
+	readonly catalogActions?: (entry: string) => Effect.Effect<ReadonlyArray<ApiOperation>, Refused>
 }
 
 /**
@@ -1056,17 +1054,18 @@ export const handlers = (
 					if (entry === null || catalogActions === undefined) {
 						return Effect.succeed<ActionsOf.Type>({ _tag: "NotFound" })
 					}
-					return Effect.match(
+					return Effect.catch(
 						Effect.map(catalogActions(entry), (actions) => ({
 							_tag: "Actions" as const,
 							entry,
 							actions,
 						})),
-						{
-							onSuccess: (said) => said,
-							onFailure: (refused) => ({ _tag: "Refused" as const, why: refused.message }),
-						},
-					),
+						(refused) =>
+							Effect.succeed<ActionsOf.Type>({
+								_tag: "Refused",
+								why: refused.message,
+							}),
+					)
 				},
 			),
 		AutomationRunStop: ({ run, key }) =>

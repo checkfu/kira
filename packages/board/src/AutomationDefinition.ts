@@ -385,9 +385,9 @@ export const WebhookVerification = Schema.Union([
 		secretRef: Schema.String,
 		header: HeaderName,
 		algorithm: Schema.Literals(["sha256", "sha1"]),
-		tolerance: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 86_400 }))).pipe(
-			Schema.withDecodingDefaultKey(Effect.succeed(VERIFY_TOLERANCE)),
-		),
+		tolerance: Schema.optional(
+			Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 86_400 })),
+		).pipe(Schema.withDecodingDefaultKey(Effect.succeed(VERIFY_TOLERANCE))),
 	}),
 	Schema.TaggedStruct("StandardWebhooks", { secretRef: Schema.String }),
 	Schema.TaggedStruct("GitHub", { secretRef: Schema.String }),

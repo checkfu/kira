@@ -348,12 +348,9 @@ export const Watches = Html.component({
 												steps: {
 													chat: {
 														kind: "chat",
-														prompt: pagePrompt(
-															$.model.page.trim(),
-															$.model.pageAbout.trim(),
-														),
-													bot: $.props.bot,
-													next: null,
+														prompt: pagePrompt($.model.page.trim(), $.model.pageAbout.trim()),
+														bot: $.props.bot,
+														next: null,
 													},
 												},
 												bot: "",

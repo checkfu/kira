@@ -56,9 +56,10 @@ export const madeIn = (answers: ReadonlyArray<string>): MadeAsked => {
 	const kept = [
 		...new Set(
 			answers.flatMap((answer) =>
-				[...answer.matchAll(KEPT)].flatMap(([, automation = "", taskOrWatch = ""]) =>
-					[automation, taskOrWatch],
-				),
+				[...answer.matchAll(KEPT)].flatMap(([, automation = "", taskOrWatch = ""]) => [
+					automation,
+					taskOrWatch,
+				]),
 			),
 		),
 	]
@@ -241,7 +242,8 @@ export const makeChatMade =
 			},
 		)
 		const wanted = new Set(given.automations)
-		const made_ = wanted.size === 0 ? [] : reads.automations([...wanted]).filter((each) => wanted.has(each.id))
+		const made_ =
+			wanted.size === 0 ? [] : reads.automations([...wanted]).filter((each) => wanted.has(each.id))
 		const tasks = new Set(given.tasks)
 		const watches = new Set(given.watches)
 		return [

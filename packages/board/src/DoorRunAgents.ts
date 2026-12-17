@@ -115,10 +115,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 					`${key}:draft`,
 				)
 				board.automations.turnOnMadeByBot(id, person, call.actor, `${key}:on`)
-				const when =
-					moment === null
-						? `on ${given.cron} in ${given.timezone}`
-						: `at ${given.once}`
+				const when = moment === null ? `on ${given.cron} in ${given.timezone}` : `at ${given.once}`
 				return {
 					done: `Made the automation ${title} (${made.id}), on, ${when}. Each time it comes round you are asked in your conversation, as a card that names it, and they hear your answer in their inbox.`,
 				}
@@ -137,9 +134,19 @@ export const makeAgentsActs = (core: DoorCore) => {
 					board.automations.turnOff(given.task, call.actor, key)
 					return { done: `Paused the automation ${made.title} (${made.id})` }
 				}
-				if (given.prompt === undefined && given.cron === undefined && given.timezone === undefined && given.catchUp === undefined) {
+				if (
+					given.prompt === undefined &&
+					given.cron === undefined &&
+					given.timezone === undefined &&
+					given.catchUp === undefined
+				) {
 					if (given.paused === false) {
-						board.automations.turnOnMadeByBot(given.task, emailOf(personFor(call.actor)), call.actor, `${key}:on`)
+						board.automations.turnOnMadeByBot(
+							given.task,
+							emailOf(personFor(call.actor)),
+							call.actor,
+							`${key}:on`,
+						)
 						return { done: `Resumed the automation ${made.title} (${made.id})` }
 					}
 					throw refusal("BadInput", "Say what to change: the words, the schedule, or paused.")
@@ -182,7 +189,12 @@ export const makeAgentsActs = (core: DoorCore) => {
 					`${key}:draft`,
 				)
 				if (wasOn) {
-					board.automations.turnOnMadeByBot(given.task, emailOf(personFor(call.actor)), call.actor, `${key}:on`)
+					board.automations.turnOnMadeByBot(
+						given.task,
+						emailOf(personFor(call.actor)),
+						call.actor,
+						`${key}:on`,
+					)
 				}
 				return {
 					done: `Changed the automation ${made.title} (${given.task})${wasOn ? `, on again from version ${made.latest + 1}` : " (it is off)"}`,

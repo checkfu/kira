@@ -124,7 +124,11 @@ export const doorAnswers = (events: ReadonlyArray<CodeEvent>): ReadonlyMap<strin
 /** What to ask the board of a chat's calls; undefined while they made nothing. */
 export const askedOf = (answers: ReadonlyMap<string, string>): MadeAsked | undefined => {
 	const asked = madeIn([...answers.values()])
-	return asked.receipts.length + asked.automations.length + asked.tasks.length + asked.watches.length === 0
+	return asked.receipts.length +
+		asked.automations.length +
+		asked.tasks.length +
+		asked.watches.length ===
+		0
 		? undefined
 		: asked
 }

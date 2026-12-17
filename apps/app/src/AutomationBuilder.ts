@@ -380,12 +380,7 @@ const withSecret = (check: WebhookVerification, name: string): WebhookVerificati
 }
 
 /** A test request, as the card says it: the press, the wait, and what came of it. */
-const ListenPart = <M>(
-	h: Html.H<M>,
-	state: Listen,
-	onListen: M,
-	onForget: M,
-): View.Content<M> => {
+const ListenPart = <M>(h: Html.H<M>, state: Listen, onListen: M, onForget: M): View.Content<M> => {
 	switch (state._tag) {
 		case "Idle":
 			return Button(h, { size: "sm", emphasis: "ghost" })
@@ -396,16 +391,18 @@ const ListenPart = <M>(
 				.attrs(sx(styles.note))
 				.children("Listening for a test request: send one to its address.")
 		case "Heard":
-			return h.div.attrs(sx(styles.row)).children(
-				h.p
-					.attrs(sx(styles.note))
-					.children(
-						state.sample.note === null
-							? `Heard a request at ${clockTime(state.sample.at)}: the sample below is it, and its fields can be picked in a step.`
-							: `Heard a request at ${clockTime(state.sample.at)}: ${state.sample.note}.`,
-					),
-				Button(h, { size: "sm", emphasis: "ghost" }).on("click", onForget).children("Remove"),
-			)
+			return h.div
+				.attrs(sx(styles.row))
+				.children(
+					h.p
+						.attrs(sx(styles.note))
+						.children(
+							state.sample.note === null
+								? `Heard a request at ${clockTime(state.sample.at)}: the sample below is it, and its fields can be picked in a step.`
+								: `Heard a request at ${clockTime(state.sample.at)}: ${state.sample.note}.`,
+						),
+					Button(h, { size: "sm", emphasis: "ghost" }).on("click", onForget).children("Remove"),
+				)
 	}
 }
 
@@ -496,7 +493,16 @@ const WebhookCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 					.on("change", ({ value }) =>
 						set({ ...check, algorithm: value === "sha1" ? "sha1" : "sha256" }),
 					)
-					.children(options(h, [["sha256", "SHA-256"], ["sha1", "SHA-1"]], check.algorithm)),
+					.children(
+						options(
+							h,
+							[
+								["sha256", "SHA-256"],
+								["sha1", "SHA-1"],
+							],
+							check.algorithm,
+						),
+					),
 				Input(h)
 					.attrs({ "aria-label": "Minutes a delivery may be late", inputmode: "numeric" })
 					.value(String((check.tolerance ?? VERIFY_TOLERANCE) / 60))
@@ -1620,7 +1626,9 @@ export const openToolConnectionOf = (form: Form | null, open: string | null): st
 	}
 	const found = locate(form, open)
 	const step = found === undefined ? undefined : stepsIn(form, found.within)[found.index]
-	return step !== undefined && step.kind === "tool" && step.connection !== "" ? step.connection : null
+	return step !== undefined && step.kind === "tool" && step.connection !== ""
+		? step.connection
+		: null
 }
 
 /** A tool step's picked action, as the step keeps it; none when it doesn't read as one. */
@@ -1703,10 +1711,14 @@ const toolStepFields = <M>(
 	const operations = api && Array.isArray(options_.apiActions) ? options_.apiActions : []
 	const fields = picked === undefined ? [] : toolFieldsOf(actionSchemaOf(picked))
 	const missing = unfilledOf(step.input, fields)
-	const picks = options(h, [
-		["", "None yet"] as const,
-		...options_.connections.map((each) => [each.id, each.server] as const),
-	], step.connection)
+	const picks = options(
+		h,
+		[
+			["", "None yet"] as const,
+			...options_.connections.map((each) => [each.id, each.server] as const),
+		],
+		step.connection,
+	)
 	const actions =
 		connection === undefined
 			? []
@@ -1771,16 +1783,18 @@ const toolStepFields = <M>(
 		(api && options_.apiActions === undefined)
 			? []
 			: [
-					h.p.attrs(sx(styles.note)).children(
-						`${connection.server} has nothing to call yet. Connect it, and what it offers is listed here. `,
-						h.a
-							.attrs({ href: AppRoute.BotsConnectors.href(), ...sx(styles.link) })
-							.children(
-								options_.appName === undefined || options_.appName === null
-									? "Connect the app"
-									: `Connect ${options_.appName}`,
-							),
-					),
+					h.p
+						.attrs(sx(styles.note))
+						.children(
+							`${connection.server} has nothing to call yet. Connect it, and what it offers is listed here. `,
+							h.a
+								.attrs({ href: AppRoute.BotsConnectors.href(), ...sx(styles.link) })
+								.children(
+									options_.appName === undefined || options_.appName === null
+										? "Connect the app"
+										: `Connect ${options_.appName}`,
+								),
+						),
 				]),
 	]
 	// the action's fields, said by its schema; one Kira doesn't hold a schema for keeps the
@@ -1800,7 +1814,10 @@ const toolStepFields = <M>(
 									[
 										["", field.required ? "Pick one" : "Not set"] as const,
 										...(field.kind._tag === "Yes"
-											? ([["yes", "Yes"], ["no", "No"]] as const)
+											? ([
+													["yes", "Yes"],
+													["no", "No"],
+												] as const)
 											: field.kind.options.map((each) => [each, fieldWords(each)] as const)),
 									],
 									held,
@@ -1820,12 +1837,14 @@ const toolStepFields = <M>(
 								.value(held)
 								.on("input", ({ value }) => fill(field.path, value))
 			made.push(
-				h.div.attrs(sx(styles.row)).children(
-					h.label
-						.attrs({ htmlFor: id, ...sx(kit.label) })
-						.children(`${fieldWords(field.name)}${field.required ? " *" : ""}`),
-					control,
-				),
+				h.div
+					.attrs(sx(styles.row))
+					.children(
+						h.label
+							.attrs({ htmlFor: id, ...sx(kit.label) })
+							.children(`${fieldWords(field.name)}${field.required ? " *" : ""}`),
+						control,
+					),
 			)
 		}
 	} else {
@@ -1872,8 +1891,14 @@ const stepTry = <M>(
 	picked: ToolAction | undefined,
 	fields: ReadonlyArray<ToolField>,
 ): View.Content<M> => {
-	const held =
-		trying.state._tag === "Idle" || trying.state.step !== step.id ? null : trying.state
+	const held = trying.state._tag === "Idle" || trying.state.step !== step.id ? null : trying.state
+	const asking = held !== null && held._tag === "Asking"
+	const samples = trying.samples[step.id] ?? {}
+	const sample = (field: ToolField) => {
+		const typed = samples[field.path]
+		return typeof typed === "string" ? typed : (toolInputText(step.input, field) ?? "")
+	}
+	const made: View.Content<M>[] = [
 		h.label.attrs(sx(kit.label)).children(
 			"Try this step",
 			...(fields.length > 0
@@ -1909,7 +1934,10 @@ const stepTry = <M>(
 		made.push(
 			h.p.attrs(sx(styles.note)).children(`It would call ${name} with:`),
 			h.pre
-				.attrs({ "aria-label": `What ${nameWords(step.id)} would be called with`, ...sx(styles.said) })
+				.attrs({
+					"aria-label": `What ${nameWords(step.id)} would be called with`,
+					...sx(styles.said),
+				})
 				.children(JSON.stringify(held.arguments, null, 2)),
 		)
 	}

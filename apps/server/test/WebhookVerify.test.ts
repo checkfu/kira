@@ -27,7 +27,10 @@ const checks = (
 	at = FRESH,
 ) => signedDelivery(verification, secret, of_(headers), body, at)
 const GITHUB: WebhookVerification = { _tag: "GitHub", secretRef: "{{secrets.SIGNING}}" }
-const STANDARD: WebhookVerification = { _tag: "StandardWebhooks", secretRef: "{{secrets.STANDARD}}" }
+const STANDARD: WebhookVerification = {
+	_tag: "StandardWebhooks",
+	secretRef: "{{secrets.STANDARD}}",
+}
 const STRIPE: WebhookVerification = { _tag: "Stripe", secretRef: "{{secrets.STRIPE}}" }
 const header = (algorithm: "sha256" | "sha1"): WebhookVerification => ({
 	_tag: "Header",
@@ -41,12 +44,23 @@ describe("a delivery's signature", () => {
 	it.effect("checks by the reference code host's header, and refuses a changed one", () =>
 		Effect.gen(function* () {
 			const good = "cbfd064cb3afd1c3c6b192b8366a109553879ceaf689c6a684960c2a38772603"
-			assert.strictEqual(yield* checks(GITHUB, SECRET, { "x-hub-signature-256": `sha256=${good}` }), true)
+			assert.strictEqual(
+				yield* checks(GITHUB, SECRET, { "x-hub-signature-256": `sha256=${good}` }),
+				true,
+			)
 			const changed = "0".repeat(64)
-			assert.strictEqual(yield* checks(GITHUB, SECRET, { "x-hub-signature-256": `sha256=${changed}` }), false)
+			assert.strictEqual(
+				yield* checks(GITHUB, SECRET, { "x-hub-signature-256": `sha256=${changed}` }),
+				false,
+			)
 			// signed for another body: the same words changed by one character do not check
 			assert.strictEqual(
-				yield* checks(GITHUB, SECRET, { "x-hub-signature-256": `sha256=${good}` }, new TextEncoder().encode(`{"alert":"disk full" }`)),
+				yield* checks(
+					GITHUB,
+					SECRET,
+					{ "x-hub-signature-256": `sha256=${good}` },
+					new TextEncoder().encode(`{"alert":"disk full" }`),
+				),
 				false,
 			)
 		}),
@@ -56,7 +70,10 @@ describe("a delivery's signature", () => {
 		Effect.gen(function* () {
 			const good = "cbfd064cb3afd1c3c6b192b8366a109553879ceaf689c6a684960c2a38772603"
 			assert.strictEqual(yield* checks(GITHUB, SECRET, {}), false)
-			assert.strictEqual(yield* checks(GITHUB, "another-secret-1", { "x-hub-signature-256": `sha256=${good}` }), false)
+			assert.strictEqual(
+				yield* checks(GITHUB, "another-secret-1", { "x-hub-signature-256": `sha256=${good}` }),
+				false,
+			)
 		}),
 	)
 
@@ -68,10 +85,15 @@ describe("a delivery's signature", () => {
 				"webhook-signature": "v1,F7vT+8XRdATIBHXgPkxiHm2YNZ7jrcQ0HgqtI4pJktY=",
 			}
 			assert.strictEqual(yield* checks(STANDARD, "whsec_YS1zdGFuZGFyZC1zaWduaW5n", headers), true)
-			assert.strictEqual(yield* checks(STANDARD, "whsec_YS1zdGFuZGFyZC1zaWduaW5n", headers, BODY_BYTES, OLD), false)
+			assert.strictEqual(
+				yield* checks(STANDARD, "whsec_YS1zdGFuZGFyZC1zaWduaW5n", headers, BODY_BYTES, OLD),
+				false,
+			)
 			// no id, no time: nothing to check, so it is not signed
 			assert.strictEqual(
-				yield* checks(STANDARD, "whsec_YS1zdGFuZGFyZC1zaWduaW5n", { "webhook-signature": "v1,F7vT+8XRdATIBHXgPkxiHm2YNZ7jrcQ0HgqtI4pJktY=" }),
+				yield* checks(STANDARD, "whsec_YS1zdGFuZGFyZC1zaWduaW5n", {
+					"webhook-signature": "v1,F7vT+8XRdATIBHXgPkxiHm2YNZ7jrcQ0HgqtI4pJktY=",
+				}),
 				false,
 			)
 		}),
@@ -83,7 +105,10 @@ describe("a delivery's signature", () => {
 			const headers = { "stripe-signature": `t=${AT},v1=${good}` }
 			assert.strictEqual(yield* checks(STRIPE, SECRET, headers), true)
 			assert.strictEqual(yield* checks(STRIPE, SECRET, headers, BODY_BYTES, OLD), false)
-			assert.strictEqual(yield* checks(STRIPE, SECRET, { "stripe-signature": `t=${AT},v1=${"1".repeat(64)}` }), false)
+			assert.strictEqual(
+				yield* checks(STRIPE, SECRET, { "stripe-signature": `t=${AT},v1=${"1".repeat(64)}` }),
+				false,
+			)
 		}),
 	)
 
@@ -92,13 +117,25 @@ describe("a delivery's signature", () => {
 			const sha256 = "cbfd064cb3afd1c3c6b192b8366a109553879ceaf689c6a684960c2a38772603"
 			const sha1 = "eca5782fc434a72162887f7a91c12b93de40e33e"
 			assert.strictEqual(yield* checks(header("sha256"), SECRET, { "x-signature": sha256 }), true)
-			assert.strictEqual(yield* checks(header("sha256"), SECRET, { "x-signature": `sha256= ${sha256}` }), true)
-			assert.strictEqual(yield* checks(header("sha1"), SECRET, { "x-signature": `sha1=${sha1}` }), true)
+			assert.strictEqual(
+				yield* checks(header("sha256"), SECRET, { "x-signature": `sha256= ${sha256}` }),
+				true,
+			)
+			assert.strictEqual(
+				yield* checks(header("sha1"), SECRET, { "x-signature": `sha1=${sha1}` }),
+				true,
+			)
 			// where the delivery says when it was sent, a Date older than the tolerance is refused
 			const sent = new Date(AT * 1000).toUTCString()
 			const tooOld = new Date((AT - 6 * 60) * 1000).toUTCString()
-			assert.strictEqual(yield* checks(header("sha256"), SECRET, { "x-signature": sha256, date: sent }), true)
-			assert.strictEqual(yield* checks(header("sha256"), SECRET, { "x-signature": sha256, date: tooOld }), false)
+			assert.strictEqual(
+				yield* checks(header("sha256"), SECRET, { "x-signature": sha256, date: sent }),
+				true,
+			)
+			assert.strictEqual(
+				yield* checks(header("sha256"), SECRET, { "x-signature": sha256, date: tooOld }),
+				false,
+			)
 			assert.strictEqual(yield* checks(header("sha1"), SECRET, { "x-signature": sha256 }), false)
 		}),
 	)
