@@ -598,9 +598,13 @@ describe("a new automation", () => {
 	it("starts from a ready draft, filled in to change and save", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.channels.create({ id: "launch", title: "launch" }, person(BEA, 3), "c-launch")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheWeekly, {})
+			// where it posts is the person's to pick: no channel is assumed
+			yield* page.change(HtmlLocator.label("Channel to post in"), "launch")
+			yield* page.click(HtmlLocator.role("button", { name: "Use this" }))
 			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Weekly digest")
 			yield* page.expect(Locator.text("Runs every Monday at 9:00", { exact: false })).toExist()
 			yield* inStep(
@@ -682,9 +686,12 @@ describe("a new automation", () => {
 	it("starts a daily summary whose second step posts what the first wrote", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.channels.create({ id: "launch", title: "launch" }, person(BEA, 3), "c-launch")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDaily, {})
+			yield* page.change(HtmlLocator.label("Channel to post in"), "launch")
+			yield* page.click(HtmlLocator.role("button", { name: "Use this" }))
 			yield* page.expect(Locator.text("Runs every day at 9:00", { exact: false })).toExist()
 			yield* page.expect(HtmlLocator.role("listitem", { name: "Step 2, Post summary" })).toExist()
 			yield* inStep(
@@ -729,9 +736,12 @@ describe("a new automation", () => {
 	it("reads what a step fills in when it runs in words under its field, keeping what is written", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.channels.create({ id: "launch", title: "launch" }, person(BEA, 3), "c-launch")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDaily, {})
+			yield* page.change(HtmlLocator.label("Channel to post in"), "launch")
+			yield* page.click(HtmlLocator.role("button", { name: "Use this" }))
 			yield* inStep(
 				page,
 				"Post summary",
