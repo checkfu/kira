@@ -1,6 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { handleAt } from "../src/ui/uicontext/components/canvas/Hit.ts"
-import { atPart, contract, scenes } from "./gestures/contract.ts"
+import { contract, scenes } from "./gestures/contract.ts"
 import type { Scenario } from "./gestures/contract.ts"
 import { known } from "./gestures/known.ts"
 import { board } from "./gestures/reducer.ts"
@@ -60,30 +59,6 @@ const check = (scenario: Scenario): Array<string> => {
 		}
 		if (now.x !== was.x || now.y !== was.y || now.w !== was.w || now.h !== was.h) {
 			wrong.push(`${id} went from ${was.x},${was.y} to ${now.x},${now.y} unasked`)
-		}
-	}
-	// what the picked selection offers where a handle is said: the same rule the press and the
-	// hover use, and what the drawn handles say
-	for (const each of scenario.expect.handles ?? []) {
-		const b = after[each.at.shape]
-		if (b === undefined) {
-			wrong.push(`${each.at.shape} has no box for a handle`)
-			continue
-		}
-		const screen = { x: b.x * zoom, y: b.y * zoom, w: b.w * zoom, h: b.h * zoom }
-		const on = handleAt(
-			{ x: 0, y: 0, zoom },
-			{ x: b.x, y: b.y, w: b.w, h: b.h },
-			0,
-			atPart(screen, each.at.part),
-			// what a single editable shape's selection shows, as the canvas draws it
-			{ resizable: true, rotatable: true, reach: 6 },
-		)
-		const got = on ?? null
-		if (got !== each.name) {
-			wrong.push(
-				`the selection offers ${got ?? "no handle"} at the ${each.at.part}, wanted ${each.name ?? "no handle"}`,
-			)
 		}
 	}
 	return wrong

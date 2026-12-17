@@ -423,9 +423,9 @@ export const RECIPES: ReadonlyArray<Recipe> = [
 		id: "daily-summary",
 		name: "Daily summary",
 		group: "schedule",
-		says: "Every day at 9:00 the bot writes what was filed, finished and stuck, and posts it in #general.",
-		blanks: [],
-		write: () => ({
+		says: "Every day at 9:00 the bot writes what was filed, finished and stuck, and posts it in a channel.",
+		blanks: [CHANNEL],
+		write: (filled) => ({
 			trigger: { kind: "schedule", cron: "0 9 * * *", timezone: "UTC" },
 			start: "write_summary",
 			steps: {
@@ -434,7 +434,7 @@ export const RECIPES: ReadonlyArray<Recipe> = [
 					"post_summary",
 				),
 				post_summary: ask(
-					"Post this summary as a message in #general: {{nodes.write_summary.output}}",
+					`Post this summary as a message in the channel ${filled("channel")}: {{nodes.write_summary.output}}`,
 				),
 			},
 			budget: 100,
@@ -444,14 +444,14 @@ export const RECIPES: ReadonlyArray<Recipe> = [
 		id: "weekly-digest",
 		name: "Weekly digest",
 		group: "schedule",
-		says: "Every Monday at 9:00 the bot writes up the week and posts it in #general.",
-		blanks: [],
-		write: () => ({
+		says: "Every Monday at 9:00 the bot writes up the week and posts it in a channel.",
+		blanks: [CHANNEL],
+		write: (filled) => ({
 			trigger: { kind: "schedule", cron: "0 9 * * 1", timezone: "UTC" },
 			start: "digest",
 			steps: {
 				digest: ask(
-					"Write a digest of the past week in kira: the issues finished, the ones filed, and any that were stuck all week. Post it as a message in #general.",
+					`Write a digest of the past week in kira: the issues finished, the ones filed, and any that were stuck all week. Post it as a message in the channel ${filled("channel")}.`,
 				),
 			},
 			budget: 100,

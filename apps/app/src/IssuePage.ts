@@ -1,7 +1,7 @@
 import { keptAs } from "./Drafts.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { nowOf, nowSource } from "./Now.ts"
-import { PageLoading } from "./PageLoading.ts"
+import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
@@ -847,7 +847,7 @@ export const IssuePage = Html.component({
 					onNone: () =>
 						readFailed(h.queries.detail)
 							? NotLoaded(h, { key: "not-loaded", props: { what: "this issue", page: true } })
-							: PageLoading(h, "this issue"),
+							: PageLoading(h, "this issue", LoadingShape.Issue()),
 					onSome: (loaded) =>
 						issueView(
 							h,

@@ -28,7 +28,6 @@ const made = (id: string, over: Partial<Layer>): Layer => ({
 	deleted: false,
 	component: false,
 	master: null,
-	around: false,
 	link: null,
 	textStyle: null,
 	...over,

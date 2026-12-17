@@ -18,7 +18,6 @@ const made = (kind: Layer["kind"], styles: Readonly<Record<string, string>>): La
 	deleted: false,
 	component: false,
 	master: null,
-	around: false,
 	link: null,
 	textStyle: null,
 })

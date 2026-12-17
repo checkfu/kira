@@ -342,15 +342,14 @@ describe("the layers pictures become", () => {
 		)
 		assert.strictEqual(picked.length, 2)
 		const frames = changes.flatMap((each) =>
-			each._tag === "AddLayer" && each.kind === "frame" ? [each] : [],
+			each._tag === "AddLayer" && each.kind === "frame" ? [each.styles] : [],
 		)
-		// each frame of its own is the automatic one: it is carried with its picture
 		assert.deepStrictEqual(
-			frames.map((each) => [each.styles?.["left"], each.styles?.["top"], each.around]),
+			frames.map((each) => [each?.["left"], each?.["top"]]),
 			[
 				// 800 by 400 about 1000, 500, with 16 around
-				["584px", "284px", true],
-				["1806px", "434px", true],
+				["584px", "284px"],
+				["1806px", "434px"],
 			],
 		)
 	})
