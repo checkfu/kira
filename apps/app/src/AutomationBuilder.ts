@@ -1,5 +1,5 @@
 import type { ApiOperation } from "@kira/board/ApiAutomation"
-import { an, NODES_MOST, NODES_MOST_NEAR } from "@kira/board/Automations"
+import { an, NODES_MOST } from "@kira/board/Automations"
 import { WebhookSample } from "@kira/board/WebhookSamples"
 import { EVENT_RECORDS } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
@@ -2278,9 +2278,8 @@ const pathPart = <M>(
 				})
 				.children(triggerPart(h, options_), listPart(h, options_)),
 		),
-		// the draft's live count of its nodes, said once it nears the most the agent service takes
+		// the draft's live count of its nodes against the most the agent service takes
 		options_.nodes !== null &&
-			options_.nodes >= NODES_MOST_NEAR &&
 			h.p
 				.attrs({ role: "status", ...sx(styles.note) })
 				.children(`${options_.nodes} of ${NODES_MOST}`),

@@ -39,14 +39,14 @@ const REFUSED =
 	"It comes to 32 steps with the ones kira adds, and the agent service takes at most 32."
 
 describe("the builder's node budget", () => {
-	it("says N of 32 once the draft nears it, and refuses the step past it with why", async () => {
+	it("says N of 32 as the draft grows, and refuses the step past it with why", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
-			// the starter draft holds one step: no count is said yet
-			yield* page.expect(Locator.text("of 32", { exact: false })).toBeAbsent()
+			// the count is live from the first step
+			yield* page.expect(Locator.text("1 of 32")).toExist()
 			// a draft of 32 nodes: the starter's bot and 31 more, one node each
 			for (let added = 0; added < 31; added++) {
 				yield* page.click(ADD)
