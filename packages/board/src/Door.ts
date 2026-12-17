@@ -7,7 +7,6 @@ import { botsIn } from "./BotMentions.ts"
 import { MANY_HELD, personsOwn } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
-import type { BotTask } from "./BotTasks.ts"
 import { digestOf } from "./Docs.ts"
 import type { Note } from "./BotNotes.ts"
 import { emailOf, personOnly } from "./People.ts"
@@ -109,16 +108,6 @@ const memoryLine = (doc: string, memory: Note | null) => ({
 	id: doc,
 	base: memory?.base ?? digestOf(""),
 	text: memory?.text ?? "",
-})
-
-/** A bot's task as whoami gives it: enough to change or remove it. */
-const taskLine = (task: BotTask) => ({
-	id: task.id,
-	prompt: task.prompt,
-	cron: task.cron,
-	timezone: task.timezone,
-	paused: task.paused,
-	next: task.nextAt === null ? null : new Date(task.nextAt).toISOString(),
 })
 
 /** Why someone else is refused answering a question only its person may answer, by its command. */
@@ -680,7 +669,16 @@ export const makeDoor = (board: Board, hosted = false) => {
 				...(board.hosted.get(call.actor.by) === undefined
 					? {}
 					: {
-							tasks: board.tasks.of(call.actor.by, person).map(taskLine),
+							// the automations it made with TaskAdd: what TaskChange and TaskRemove take
+							automations: board.automations
+								.glances(call.actor.at)
+								.filter((glance) => glance.madeByBot === call.actor.by)
+								.map((glance) => ({
+									id: glance.id,
+									runsAs: glance.bot ?? "",
+									trigger: glance.trigger,
+									next: glance.nextRunAt === null ? null : new Date(glance.nextRunAt).toISOString(),
+								})),
 							// and what it starts on when someone says something
 							watches: board.watches
 								.of(call.actor.by, person)
