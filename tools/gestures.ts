@@ -186,8 +186,10 @@ const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapsho
 					// fractions, and a whole page pixel of one is several of the world's
 					x: Math.round(left * 100) / 100,
 					y: Math.round(top * 100) / 100,
-					w: Math.round(Math.max(...rects.map((r) => r.right)) - left),
-					h: Math.round(Math.max(...rects.map((r) => r.bottom)) - top),
+					// the size too, to the hundredth: whole page pixels, read at 10%, are ten world units, so a
+					// size that crosses a half pixel by a hair would read as a shape that grew
+					w: Math.round((Math.max(...rects.map((r) => r.right)) - left) * 100) / 100,
+					h: Math.round((Math.max(...rects.map((r) => r.bottom)) - top) * 100) / 100,
 				}
 			}
 			// what the picked selection draws for the hand to take: each handle's own piece of the page
