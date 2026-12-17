@@ -196,10 +196,14 @@ export const layersUpdates = {
 		if (on.length === 0) {
 			return $.model
 		}
-		return $.evolve({
-			selected: component,
-			also: { with: component, layers: on.map((each) => each.id) },
-		})
+		// the instances alone, as many as the count says: the component is not one of them
+		const [first, ...rest] = on
+		return first === undefined
+			? $.model
+			: $.evolve({
+					selected: first.id,
+					also: { with: first.id, layers: rest.map((each) => each.id) },
+				})
 	}),
 	Hovered: DesignPageSpec.update("Hovered", ($, { layer }) => {
 		return $.evolve({ hovered: layer })
