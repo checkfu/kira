@@ -672,7 +672,13 @@ export const AutomationNewPage = Html.component({
 					.value(model.title)
 					.on("input", ({ value }) => NewAutomationMessage.TypedTitle({ value })),
 				// opened from a thing, what that filled in comes first; else the ways to begin do
-				...(begun ? [...draft, ...others] : [...others, ...draft]),
+				// while a recipe's blanks are open its draft is not drawn: it would show a blank start and an
+				// empty step beside what the recipe says it does, and Save would save it
+				...(model.filling !== null
+					? others
+					: begun
+						? [...draft, ...others]
+						: [...others, ...draft]),
 				ConfirmDialog(h, {
 					key: "leave-draft",
 					open: model.leaving !== null,
