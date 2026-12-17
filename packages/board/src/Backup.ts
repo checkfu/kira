@@ -203,6 +203,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		table: "deliveries_seen",
 		why: "which deliveries were taken, so a replay does nothing: thirty days of bookkeeping",
 	},
+	{
+		table: "code_forgets",
+		why: "deleted sessions a machine is still to be told of, or said it could not remove all of: a chore, not content",
+	},
 	{ table: "design_ops", why: "the ids of ops a canvas applied, so one sent again does nothing" },
 	{ table: "doc_heads", why: "a doc's open sitting: its counters begin again from the text" },
 	{ table: "doc_items", why: "a doc's blocks, made again from its text when it is next edited" },

@@ -8,6 +8,7 @@ import {
 } from "./MachineWords.ts"
 import { CodeEvent } from "./CodeFeed.ts"
 import { FILES_BACK, writeFilesBack } from "./FilesBack.ts"
+import { MachineId } from "./Machines.ts"
 import type { FilesBack } from "./FilesBack.ts"
 import type { SessionShown } from "./MachineWords.ts"
 import { Option, Schema } from "effect"
@@ -101,6 +102,51 @@ const PURGED_WITH = [
 	"code_script_runs",
 	"chat_app_sessions",
 ] as const
+
+/** The most a machine may say stayed of one deleted session. */
+export const LEFT_BEHIND_MOST = 8
+
+/**
+ * What a deleted session's machine could not remove, for its person to let go: the session's
+ * folder, which something else holds open; its branch, checked out in the person's own checkout at
+ * `at`; or what was saved of it, under a name of kira's own in its repository. `Connector` is never
+ * a machine's: kira says it of one too old to remove a deleted session's work.
+ */
+export const LeftBehind = Schema.Union([
+	Schema.TaggedStruct("Folder", { path: Schema.String.check(Schema.isMaxLength(1024)) }),
+	Schema.TaggedStruct("Branch", {
+		name: Schema.String.check(Schema.isMaxLength(200)),
+		at: Schema.String.check(Schema.isMaxLength(1024)),
+	}),
+	Schema.TaggedStruct("Saved", { name: Schema.String.check(Schema.isMaxLength(200)) }),
+	Schema.TaggedStruct("Connector", {}),
+])
+export type LeftBehind = typeof LeftBehind.Type
+
+/** A deleted session whose machine said something of it stayed, as its workspace's page says so. */
+export const SessionLeft = Schema.Struct({
+	machine: MachineId,
+	session: Schema.String.check(Schema.isMaxLength(200)),
+	title: Schema.String,
+	left: Schema.Array(LeftBehind).check(Schema.isMaxLength(LEFT_BEHIND_MOST)),
+})
+export type SessionLeft = typeof SessionLeft.Type
+
+/**
+ * How long kira waits before it asks a machine again that answered a forget and did not say all
+ * was gone: its person has to let go of what stayed first.
+ */
+export const FORGET_AGAIN = 10 * 60_000
+
+/** What a machine said stayed, as the column keeps it. */
+const KeptLeft = Schema.fromJsonString(Schema.Array(LeftBehind))
+const SessionOfForget = Schema.Struct({ session: Schema.String.check(Schema.isMaxLength(200)) })
+const LeftRow = Schema.Struct({
+	machine: MachineId,
+	session: Schema.String.check(Schema.isMaxLength(200)),
+	title: Schema.String,
+	said: KeptLeft,
+})
 
 export const makeCodeSessions = (
 	sql: Sql,
@@ -1432,10 +1478,6 @@ export const makeCodeSessions = (
 		},
 
 		/**
-		 * Its owner asks for it to end. Kept on the session until its machine says it is over, so a
-		 * machine that is away hears it when it is back; asked again it changes nothing.
-		 */
-		/**
 		 * A session is gone for good: its row, its feed events, its leftovers. Only an archived
 		 * one, and only its person's to purge — a going one is archived first. The branch on the
 		 * code host is not touched: what was pushed stays pushed.
@@ -1456,11 +1498,77 @@ export const makeCodeSessions = (
 				// a pull request it opened is the code host's and stays, no longer its session's
 				sql.run("UPDATE code_changes SET session = NULL WHERE session = ?", id)
 				sql.run("DELETE FROM code_sessions WHERE id = ?", id)
+				// its machine removes what it holds of the session when it hears: a row kept for it
+				// here, in this same write, so one that is away then hears of it when it is next in touch
+				if (session.machine !== null) {
+					sql.run(
+						"INSERT INTO code_forgets (machine, session, title, project) VALUES (?, ?, ?, ?)",
+						session.machine,
+						id,
+						session.title,
+						session.project,
+					)
+				}
 				records.beat()
 				return id
 			})
 		},
+		/** The machine said all of a deleted session is gone: nothing is kept for it. */
+		forgot: (machine: string, session: string): void => {
+			sql.run("DELETE FROM code_forgets WHERE machine = ? AND session = ?", machine, session)
+		},
 
+		/**
+		 * The machine was reached about a deleted session and did not say all of it is gone: what it
+		 * said stayed is kept for its person (`left`; null when it said nothing of what stayed), and it
+		 * is not asked again before FORGET_AGAIN has passed.
+		 */
+		couldNotForget: (
+			machine: string,
+			session: string,
+			left: ReadonlyArray<LeftBehind> | null,
+			at: number,
+		): void => {
+			sql.run(
+				"UPDATE code_forgets SET tried_at = ?, said = COALESCE(?, said) WHERE machine = ? AND session = ?",
+				at,
+				left === null ? null : Schema.encodeSync(KeptLeft)(left),
+				machine,
+				session,
+			)
+		},
+
+		/**
+		 * The deleted sessions a machine is still to forget. One it was never reached about is asked
+		 * at its next look; one that answered, and did not say all was gone, after FORGET_AGAIN.
+		 */
+		forgetsOn: (machine: string, now: number): ReadonlyArray<string> =>
+			rows(
+				sql,
+				SessionOfForget,
+				"SELECT session FROM code_forgets WHERE machine = ? AND (tried_at IS NULL OR tried_at <= ?) ORDER BY session",
+				machine,
+				now - FORGET_AGAIN,
+			).map(({ session }) => session),
+
+		/**
+		 * What machines said stayed of a workspace's deleted sessions, for its page. Nothing of a
+		 * machine disconnected since: it can never be asked again.
+		 */
+		leftOn: (project: string): ReadonlyArray<SessionLeft> =>
+			rows(
+				sql,
+				LeftRow,
+				`SELECT f.machine, f.session, f.title, f.said FROM code_forgets f
+				JOIN machines m ON m.id = f.machine AND m.revoked_at IS NULL
+				WHERE f.project = ? AND f.said IS NOT NULL ORDER BY f.session`,
+				project,
+			).map(({ said, ...rest }) => ({ ...rest, left: said })),
+
+		/**
+		 * Its owner asks for it to end. Kept on the session until its machine says it is over, so a
+		 * machine that is away hears it when it is back; asked again it changes nothing.
+		 */
 		askEnd: (id: string, at: number): void => {
 			records.beat()
 			sql.run(

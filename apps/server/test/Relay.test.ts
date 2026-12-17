@@ -1,4 +1,5 @@
 import {
+	ACP_SESSIONS,
 	ARRANGES,
 	CHECKS_PROGRAM,
 	KEEPS_TURNS,
@@ -19,6 +20,7 @@ import { SILENT_AFTER } from "../src/MachinePing.ts"
 import { ASKS_MOST, makeRelay } from "../src/Relay.ts"
 import type {
 	ArrangeAnswer,
+	ForgetAnswer,
 	LandAnswer,
 	PageLine,
 	PatchAnswer,
@@ -304,6 +306,41 @@ describe("a changed file asked of a machine", () => {
 		setOnline(false)
 		relay.askStop("s1", (answer) => void stops.push(answer))
 		assert.deepStrictEqual(stops.at(-1), { _tag: "Offline" })
+	})
+
+	it("asks it to forget a deleted session only of a connector that runs agent sessions, and answers what came of it", () => {
+		const heard: Array<ForgetAnswer> = []
+		// one built before it runs them is never asked: whether it removed anything, it cannot say
+		const old = setUp()
+		old.relay.askForget("s1", (answer) => void heard.push(answer))
+		assert.deepStrictEqual(old.words(), [])
+		const { relay, words, setOnline } = setUp({ online: true, can: [ACP_SESSIONS] })
+		relay.askForget("s1", (answer) => void heard.push(answer))
+		relay.askForget("s2", (answer) => void heard.push(answer))
+		relay.askForget("s3", (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [
+			{ _tag: "forget", ask: 1, session: "s1" },
+			{ _tag: "forget", ask: 2, session: "s2" },
+			{ _tag: "forget", ask: 3, session: "s3" },
+		])
+		const left = {
+			_tag: "Left",
+			left: [{ _tag: "Branch", name: "kira/s1", at: "/Users/bea/code/web" }],
+		} as const
+		relay.machineSaid(JSON.stringify({ _tag: "forgotten", ask: 1, outcome: left }))
+		// a connector from before it said what came of it: taken as having forgotten all
+		relay.machineSaid(JSON.stringify({ _tag: "forgotten", ask: 2 }))
+		// one built before this word answers "stopped": what went of the rest, it does not say
+		relay.machineSaid(JSON.stringify({ _tag: "stopped", ask: 3, outcome: "stopped" }))
+		setOnline(false)
+		relay.askForget("s4", (answer) => void heard.push(answer))
+		assert.deepStrictEqual(heard, [
+			{ _tag: "Outdated" },
+			{ _tag: "Left", left: left.left },
+			{ _tag: "Forgotten" },
+			{ _tag: "Outdated" },
+			{ _tag: "Offline" },
+		])
 	})
 
 	it("has it push only when its connector can, and knows a push it never heard the end of", () => {

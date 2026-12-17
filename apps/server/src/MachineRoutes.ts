@@ -62,7 +62,7 @@ import { makeMachineWaiting } from "./MachineWaiting.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import type { pullFromHost } from "./PullFromHost.ts"
 import { makePullMerging, personsPress } from "./PullMerging.ts"
-import type { ArrangeAnswer, Arranging, LandAnswer, Said } from "./Relay.ts"
+import type { ArrangeAnswer, Arranging, ForgetAnswer, LandAnswer, Said } from "./Relay.ts"
 import { answeringFault, recovering } from "./Recover.ts"
 import { makeSessionTurns } from "./SessionTurnRoutes.ts"
 import { givenFile } from "./UploadedFiles.ts"
@@ -240,8 +240,8 @@ export interface MachineHand {
 	readonly runs: (machine: string) => Effect.Effect<boolean>
 	/** Whether its line is up and its connector can carry on a session where its agent left it. */
 	readonly carries: (machine: string) => Effect.Effect<boolean>
-	/** A purged session's leftovers go from the machine. */
-	readonly forget: (machine: string, session: string) => Effect.Effect<boolean>
+	/** Has a deleted session's leftovers removed, and answers what came of it: gone, what stayed, or that it could not be asked. */
+	readonly forget: (machine: string, session: string) => Effect.Effect<ForgetAnswer>
 	/** Whether its line is up and its connector fetches the files given to a session before it began. */
 	readonly takesFiles: (machine: string) => Effect.Effect<boolean>
 	/** Pushes a session's branch and opens its pull request, whose description says it fixes that issue. */
@@ -552,7 +552,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	hand: MachineHand = {
 		stop: () => Effect.succeed({ _tag: "Offline" }),
 		say: () => Effect.succeed({ _tag: "Offline" }),
-		forget: () => Effect.succeed(false),
+		forget: () => Effect.succeed({ _tag: "Offline" }),
 		online: () => Effect.succeed(false),
 		outdated: () => Effect.succeed(false),
 		runs: () => Effect.succeed(false),
@@ -574,6 +574,39 @@ export const makeMachineRoutes = <E, R, BodyE>(
 ) => {
 	const merging = makePullMerging(board, readPull)
 	const waiting = makeMachineWaiting(board, hand, behind)
+	/**
+	 * Tells a machine of every deleted session it is still to forget: as it is in touch, reading its
+	 * sessions, or as one is deleted while its line is up. What it answers is kept on the board:
+	 * nothing once it says all is gone, and what it says stayed for its person to see. A machine
+	 * that could not be reached writes nothing, so it is asked at its next look.
+	 */
+	const forgetting = (machine: string) =>
+		Effect.flatMap(Clock.currentTimeMillis, (now) =>
+			Effect.flatMap(
+				asked(() => board.code.forgetsOn(machine, now)),
+				(pending) =>
+					Effect.forEach(pending, (session) =>
+						Effect.flatMap(hand.forget(machine, session), (answer) =>
+							asked(() => {
+								switch (answer._tag) {
+									case "Forgotten":
+										return board.code.forgot(machine, session)
+									case "Left":
+										return board.code.couldNotForget(machine, session, answer.left, now)
+									case "Outdated":
+										// its connector cannot say what it removed: its person is told to update it
+										return board.code.couldNotForget(machine, session, [{ _tag: "Connector" }], now)
+									case "Unanswered":
+										return board.code.couldNotForget(machine, session, null, now)
+									case "Offline":
+										return undefined
+								}
+							}),
+						),
+					),
+			),
+		)
+
 	/**
 	 * The machine, if this is still the one its sign-in was for. Connects it
 	 * the first time: only for a member, and never again once revoked.
@@ -730,6 +763,11 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					// read is sent it, however the word that it rests was lost
 					Effect.tap(({ sessions }) =>
 						Effect.forEach(sessions, ({ id }) => waiting.deliver(id), { discard: true }),
+					),
+					// the machine is in touch: every deleted session it is still to forget is told it now,
+					// behind the answer, which waits for none of it
+					Effect.tap(() =>
+						Effect.flatMap(CallingMachine, ({ machine }) => behind(forgetting(machine))),
 					),
 				),
 			setup: ({ payload: { session, state } }) =>
@@ -1685,6 +1723,12 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			}),
 		/** Nobody has started this workspace yet: a machine signed in now is not yet one of kira's to refuse. */
 		unclaimed: (): boolean => board.people.claiming(),
+		/**
+		 * Tells a machine of every deleted session it is still to forget, for the workspace to call as
+		 * one is deleted: behind the answer, never holding it. Asked again when the machine is next in
+		 * touch if it could not be told then.
+		 */
+		forgetting,
 		/** Whether this is still the machine its sign-in was for. Marks it seen. */
 		admit: (machine: string, owner: string, name: string, at: number): boolean => {
 			try {

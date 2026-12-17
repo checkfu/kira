@@ -2895,4 +2895,18 @@ CREATE TABLE session_events (session TEXT NOT NULL, seq INTEGER NOT NULL, type T
 	`ALTER TABLE machines ADD COLUMN can_acp INTEGER NOT NULL DEFAULT 0;`,
 	// which of the machine's agents runs a session that is not in a terminal (CodeSessions.ts)
 	`ALTER TABLE code_sessions ADD COLUMN agent TEXT;`,
+	// the deleted sessions a machine is still to forget, one row for each (CodeSessions.ts): written
+	// with the purge, so a machine that is away then hears of it when it is next in touch; what the
+	// machine says stayed is kept for its person, and it is asked again later
+	`
+CREATE TABLE code_forgets (
+	machine TEXT NOT NULL,
+	session TEXT NOT NULL,
+	title TEXT NOT NULL,
+	project TEXT,
+	said TEXT,
+	tried_at INTEGER,
+	PRIMARY KEY (machine, session)
+) STRICT;
+`,
 ]

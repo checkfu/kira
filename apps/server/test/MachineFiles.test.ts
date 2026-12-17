@@ -74,7 +74,7 @@ const setUp = () => {
 		{
 			stop: offline,
 			say: offline,
-			forget: () => Effect.succeed(false),
+			forget: () => Effect.succeed({ _tag: "Offline" }),
 			online: () => Effect.sync(() => line.up),
 			outdated: () => Effect.succeed(false),
 			runs: () => Effect.succeed(false),

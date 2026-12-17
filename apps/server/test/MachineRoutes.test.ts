@@ -20,7 +20,7 @@ import { SHOWN_MOST, stateIn } from "@kira/board/CodeSessions"
 import * as Option from "effect/Option"
 import { SECRET_HIDDEN } from "@kira/board/MachineWords"
 import type { PatchAsked, SayAsked, StopAsked } from "../src/Machine.ts"
-import type { Arranging, LandAnswer } from "../src/Relay.ts"
+import type { Arranging, ForgetAnswer, LandAnswer } from "../src/Relay.ts"
 import { SourceError } from "../src/ImportJob.ts"
 import {
 	makeMachineRoutes,
@@ -50,7 +50,7 @@ const OTHER = `machine_${"b".repeat(32)}`
 const NOT_CONNECTED: MachineHand = {
 	stop: () => Effect.succeed({ _tag: "Offline" }),
 	say: () => Effect.succeed({ _tag: "Offline" }),
-	forget: () => Effect.succeed(false),
+	forget: () => Effect.succeed({ _tag: "Offline" }),
 	online: () => Effect.succeed(false),
 	outdated: () => Effect.succeed(false),
 	push: () => Effect.succeed({ _tag: "Offline" }),
@@ -2299,5 +2299,123 @@ describe("setting a machine up", () => {
 			// a folder kept for a project that went can still be taken away
 			assert.strictEqual(yield* ask(ADA, { _tag: "Folder", project: "p9", path: null }), 200)
 		}),
+	)
+})
+
+describe("a deleted session, its machine told of it", () => {
+	/**
+	 * Ada's machine with two deleted sessions in workspace p1 that it is still to be told of. It
+	 * answers a forget of a session as `answer` says; what goes behind an answer is kept for the test.
+	 */
+	const deleted = (answer: (session: string) => ForgetAnswer) => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
+		board.projects.create({ id: "p1", title: "Web" }, person(ADA, 3), "p1")
+		const heard: Array<string> = []
+		const behind: Array<Effect.Effect<void>> = []
+		const gate = makeMachineRoutes<string, never, never>(
+			board,
+			bucketOf().bucket,
+			undefined,
+			{
+				...NOT_CONNECTED,
+				forget: (machine, session) =>
+					Effect.sync(() => {
+						heard.push(`forget ${machine} ${session}`)
+						return answer(session)
+					}),
+			},
+			(work) => Effect.sync(() => void behind.push(work)),
+		)
+		for (const [id, title] of [
+			["s1", "Old"],
+			["s2", "Older"],
+		] as const) {
+			board.code.start(
+				{ id, title, project: "p1", machine: MINI, harness: "claude-code" },
+				person(ADA, 4),
+				id,
+			)
+			board.code.edit(id, "archived", false, true, person(ADA, 5), `a-${id}`)
+			board.code.purge(id, person(ADA, 6), `p-${id}`)
+		}
+		/** Reads the sessions, then runs what went behind the answer: what the machine was told. */
+		const look = (
+			send: (method: "GET", path: string) => Effect.Effect<{ readonly status: number }>,
+		) =>
+			Effect.gen(function* () {
+				ok(yield* send("GET", "/machine/sessions"))
+				yield* Effect.forEach(behind.splice(0), (work) => work)
+			})
+		return { board, heard, behind, gate, look }
+	}
+
+	it.effect("a machine reading its sessions is told of each, behind the answer", () =>
+		Effect.gen(function* () {
+			const { heard, gate, look } = deleted(() => ({ _tag: "Forgotten" }))
+			const send = yield* sending(gate)
+			yield* look(send)
+			assert.deepStrictEqual(heard, [`forget ${MINI} s1`, `forget ${MINI} s2`])
+			// it said each is gone: it is told again of neither
+			yield* look(send)
+			assert.lengthOf(heard, 2)
+		}),
+	)
+
+	it.effect(
+		"keeps what the machine said stayed for its person to see, and does not ask again at once",
+		() =>
+			Effect.gen(function* () {
+				const left = [{ _tag: "Branch", name: "kira/s1", at: "/Users/ada/code/web" }] as const
+				const { board, heard, gate, look } = deleted((session) =>
+					session === "s1" ? { _tag: "Left", left } : { _tag: "Forgotten" },
+				)
+				const send = yield* sending(gate)
+				yield* look(send)
+				assert.deepStrictEqual(board.code.leftOn("p1"), [
+					{ machine: MINI, session: "s1", title: "Old", left },
+				])
+				// its person has to let the branch go first: it is not asked again at its next look
+				yield* look(send)
+				assert.lengthOf(heard, 2)
+			}),
+	)
+
+	it.effect("a machine that was not reached is asked again as soon as it looks again", () =>
+		Effect.gen(function* () {
+			const line = { up: false }
+			const { heard, gate, look } = deleted(() =>
+				line.up ? { _tag: "Forgotten" } : { _tag: "Offline" },
+			)
+			const send = yield* sending(gate)
+			yield* look(send)
+			yield* look(send)
+			assert.lengthOf(heard, 4)
+			line.up = true
+			yield* look(send)
+			assert.lengthOf(heard, 6)
+			yield* look(send)
+			assert.lengthOf(heard, 6)
+		}),
+	)
+
+	it.effect(
+		"a connector too old to say what it removed is said so to its person, and asked again later",
+		() =>
+			Effect.gen(function* () {
+				const { board, heard, gate, look } = deleted(() => ({ _tag: "Outdated" }))
+				const send = yield* sending(gate)
+				yield* look(send)
+				assert.deepStrictEqual(
+					board.code.leftOn("p1").map(({ session, left }) => [session, left]),
+					[
+						["s1", [{ _tag: "Connector" }]],
+						["s2", [{ _tag: "Connector" }]],
+					],
+				)
+				yield* look(send)
+				assert.lengthOf(heard, 2)
+			}),
 	)
 })

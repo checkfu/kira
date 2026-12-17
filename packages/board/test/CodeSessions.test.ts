@@ -5,6 +5,7 @@ import { makeBoard } from "../src/Board.ts"
 import {
 	EVENT_TEXT_MOST,
 	EVENTS_PAGE,
+	FORGET_AGAIN,
 	SESSION_EVENTS_MOST,
 	SHOWN_MOST,
 	terminalIn,
@@ -113,6 +114,73 @@ describe("code sessions", () => {
 		assert.deepStrictEqual(sql.all("SELECT id, session FROM code_changes"), [
 			{ id: "c1", session: null },
 		])
+	})
+
+	/** Ada's archived session on her machine, in workspace p1, purged: what the board keeps for its machine. */
+	const purgedOnMachine = () => {
+		const sql = memory()
+		const made = makeBoard(sql)
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.machines.connect(MINI, person(ADA, 2))
+		made.projects.create({ id: "p1", title: "Web" }, person(ADA, 3), "p0")
+		made.code.start({ ...NEW, project: "p1" }, person(ADA, 4), "k1")
+		made.code.edit("s1", "archived", false, true, person(ADA, 5), "k3")
+		made.code.purge("s1", person(ADA, 6), "k4")
+		return { sql, code: made.code, machines: made.machines }
+	}
+
+	it("keeps a purged session for its machine until it says it is forgotten, in the purge's own write", () => {
+		const { sql, code } = purgedOnMachine()
+		// written with the purge: a machine that was away hears of it when it is next in touch
+		assert.deepStrictEqual(code.forgetsOn(MINI.id, 1_000), ["s1"])
+		assert.deepStrictEqual(sql.all("SELECT machine, session, title, project FROM code_forgets"), [
+			{ machine: MINI.id, session: "s1", title: "Fix login", project: "p1" },
+		])
+		// another machine is told nothing of it
+		assert.deepStrictEqual(code.forgetsOn(LAPTOP.id, 1_000), [])
+		code.forgot(MINI.id, "s1")
+		assert.deepStrictEqual(code.forgetsOn(MINI.id, 1_000), [])
+		assert.deepStrictEqual(sql.all("SELECT 1 FROM code_forgets"), [])
+	})
+
+	it("keeps what a machine could not remove of a deleted session for its person, and asks again later", () => {
+		const { sql, code } = purgedOnMachine()
+		const left = [{ _tag: "Branch", name: "kira/s1", at: "/Users/ada/code/web" }] as const
+		code.couldNotForget(MINI.id, "s1", left, 1_000)
+		// said on its workspace's page, with what its machine said stayed
+		assert.deepStrictEqual(code.leftOn("p1"), [
+			{ machine: MINI.id, session: "s1", title: "Fix login", left },
+		])
+		assert.deepStrictEqual(code.leftOn("p2"), [])
+		// not asked again at once: its person has to let it go first
+		assert.deepStrictEqual(code.forgetsOn(MINI.id, 1_000 + FORGET_AGAIN - 1), [])
+		assert.deepStrictEqual(code.forgetsOn(MINI.id, 1_000 + FORGET_AGAIN), ["s1"])
+		// asked again and gone this time: what it said before is not said any more
+		code.forgot(MINI.id, "s1")
+		assert.deepStrictEqual(code.leftOn("p1"), [])
+		assert.deepStrictEqual(sql.all("SELECT 1 FROM code_forgets"), [])
+	})
+
+	it("asks a machine again at its next look when it could not be reached, and later when it said nothing", () => {
+		const { code } = purgedOnMachine()
+		// reached, and it said nothing of what it removed: asked again later, and nothing is said to
+		// its person of what stayed, as the machine did not say
+		code.couldNotForget(MINI.id, "s1", null, 1_000)
+		assert.deepStrictEqual(code.forgetsOn(MINI.id, 1_000 + FORGET_AGAIN - 1), [])
+		assert.deepStrictEqual(code.leftOn("p1"), [])
+		assert.deepStrictEqual(code.forgetsOn(MINI.id, 1_000 + FORGET_AGAIN), ["s1"])
+		// a machine that was not reached at all is asked at its next look: nothing was written
+		const other = purgedOnMachine()
+		assert.deepStrictEqual(other.code.forgetsOn(MINI.id, 5), ["s1"])
+		assert.deepStrictEqual(other.code.forgetsOn(MINI.id, 6), ["s1"])
+	})
+
+	it("says nothing of a deleted session's leftovers once its machine is disconnected", () => {
+		const { code, machines } = purgedOnMachine()
+		code.couldNotForget(MINI.id, "s1", [{ _tag: "Connector" }], 1_000)
+		assert.lengthOf(code.leftOn("p1"), 1)
+		machines.revoke(MINI.id, person(ADA, 7))
+		assert.deepStrictEqual(code.leftOn("p1"), [])
 	})
 
 	it("keeps which of its machine's agents runs an agent session, and takes none named for a terminal", () => {
