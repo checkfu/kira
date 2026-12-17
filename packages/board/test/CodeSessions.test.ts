@@ -45,6 +45,18 @@ const board = () => {
 }
 
 describe("code sessions", () => {
+	it("keeps which of its machine's agents runs an agent session, and takes none named for a terminal", () => {
+		const { code, machines } = board()
+		refused("BadInput", () => code.start({ ...NEW, id: "a0", harness: "acp" }, ada(), "k0"))
+		machines.saidAcp(MINI.id, true)
+		const named = { ...NEW, id: "a1", harness: "acp", agent: "gemini" } as const
+		code.start(named, ada(), "k1")
+		assert.strictEqual(code.agentOf("a1"), "gemini")
+		code.start({ ...NEW, id: "a2", harness: "acp" }, ada(), "k2")
+		assert.strictEqual(code.agentOf("a2"), null)
+		refused("BadInput", () => code.start({ ...NEW, id: "a3", agent: "gemini" }, ada(), "k3"))
+	})
+
 	it("starts once for its person, keeping the prompt, and a retry answers the same session", () => {
 		const { code } = board()
 		const started = code.start(NEW, claude, "k1")

@@ -648,6 +648,11 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		return given.length === 0 ? {} : { files: given.map(({ file, name }) => ({ id: file, name })) }
 	}
 	/** That a session is to be carried on; nothing to say of one that is not. */
+	/** The machine's own agent that runs a session not in a terminal; nothing said when none is named. */
+	const agentOf = (session: string) => {
+		const agent = board.code.agentOf(session)
+		return agent === null ? {} : { agent }
+	}
 	const carryOf = (session: string) => {
 		const carry = board.codeCarry.wanted(session)
 		return carry === null ? {} : { carry }
@@ -672,6 +677,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 										id: session.id,
 										title: session.title,
 										harness: session.harness,
+										...agentOf(session.id),
 										terminal: terminalIn(session.life),
 										state: stateIn(session.life),
 										// what to ask first, only until its terminal has started

@@ -689,6 +689,8 @@ export const NewCodeSession = Schema.Struct({
 	issue: Schema.optional(Schema.NullOr(Id)).pipe(Schema.withDecodingDefaultKey(Effect.undefined)),
 	/** Where it starts from; left out, its project's base branch. */
 	base: Schema.optional(StartFrom),
+	/** Which of its machine's agents runs it: only for an agent that is not in a terminal (harness acp). */
+	agent: Schema.optionalKey(CodeModel),
 })
 
 export type NewCodeSession = typeof NewCodeSession.Type

@@ -286,6 +286,10 @@ export const makeCodeSessions = (
 					) {
 						throw refusal("BadInput", "machine_too_old")
 					}
+					// a terminal's tool is its harness: only an agent that is not in one has one of the machine's to name
+					if (session.agent !== undefined && session.harness !== "acp") {
+						throw refusal("BadInput", "An agent is named only for an agent session.")
+					}
 					const before = read(session.id)
 					if (before !== undefined) {
 						ownedBy(before.owner, actor)
@@ -302,8 +306,8 @@ export const makeCodeSessions = (
 					type.check?.("project", project)
 					const base = startFrom(sql, project, session.base)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						// an agent's session is its person's: it runs on their machine, with their tools
 						personFor(actor),
@@ -317,6 +321,7 @@ export const makeCodeSessions = (
 						seat?.thread ?? null,
 						session.issue ?? null,
 						base === undefined ? null : writeBase(base),
+						session.agent ?? null,
 						actor.at,
 						actor.at,
 					)
@@ -1526,6 +1531,14 @@ export const makeCodeSessions = (
 			),
 
 		get: (id: string) => read(id),
+		/** Which of its machine's agents runs a session that is not in a terminal; none for any other. */
+		agentOf: (id: string): string | null =>
+			rows(
+				sql,
+				Schema.Struct({ agent: Schema.NullOr(Schema.String) }),
+				"SELECT agent FROM code_sessions WHERE id = ?",
+				id,
+			)[0]?.agent ?? null,
 
 		/** A page of sessions, newest first: one person's, or everyone's when `owner` is null. */
 		list: (
