@@ -324,7 +324,12 @@ interface BuilderOptions<M> {
 		/** the address as it was shown this once; null when this session has none */
 		readonly address: string | null
 		/** the test request, listened for; only a saved automation's draft can hear one */
-		readonly listen?: { readonly state: Listen; readonly onListen: M }
+		readonly listen?: {
+			readonly state: Listen
+			readonly onListen: M
+			/** takes the heard request back out of the draft's sample */
+			readonly onRemove: M
+		}
 	}
 	/** keeps the webhook's signing secret on this server, by the automation; there while the person may */
 	readonly onSigningSecret?: ((sent: SigningSecretSent) => M) | undefined
@@ -376,7 +381,8 @@ const appNameOf = (server: string): string =>
 export const LISTEN_MOST = 5 * 60 * 1000
 
 /** What the card says of the address a draft with a webhook start is given at its save. */
-const ADDRESS_AT_SAVE = "Save this draft and its address is made: anything sent to it starts a run."
+const ADDRESS_AT_SAVE =
+	"Save this draft and its address is made: what is sent to it is kept as a sample until it is turned on."
 
 /** What the card says when an address was made and this session has none to show. */
 const ADDRESS_MADE = "Its address is made: it is shown on its page, and it keeps working."
@@ -418,7 +424,7 @@ const withSecret = (check: WebhookVerification, name: string): WebhookVerificati
 }
 
 /** A test request, as the card says it: the press, and the wait. */
-const ListenPart = <M>(h: Html.H<M>, state: Listen, onListen: M): View.Content<M> => {
+const ListenPart = <M>(h: Html.H<M>, state: Listen, onListen: M, onRemove: M): View.Content<M> => {
 	switch (state._tag) {
 		case "Idle":
 			return Button(h, { size: "sm", emphasis: "ghost" })
@@ -429,10 +435,15 @@ const ListenPart = <M>(h: Html.H<M>, state: Listen, onListen: M): View.Content<M
 				.attrs(sx(styles.note))
 				.children("Listening for a test request: send one to its address.")
 		case "Heard":
-			return h.p
-				.attrs(sx(styles.note))
+			return h.div
+				.attrs(sx(styles.row))
 				.children(
-					`Heard a request at ${new Date(state.sample.at).toLocaleString()}: its fields are on the step's form now.`,
+					h.p
+						.attrs(sx(styles.note))
+						.children(
+							`Heard a request at ${new Date(state.sample.at).toLocaleString()}: its fields are on the step's form now.`,
+						),
+					Button(h, { size: "sm", emphasis: "ghost" }).on("click", onRemove).children("Remove"),
 				)
 	}
 }
@@ -461,7 +472,7 @@ const WebhookCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 		// a test request, listened for while the draft is of an automation
 		card?.saved === true &&
 			card.listen !== undefined &&
-			ListenPart(h, card.listen.state, card.listen.onListen),
+			ListenPart(h, card.listen.state, card.listen.onListen, card.listen.onRemove),
 		h.label.attrs({ for: "trigger-check" }).children("How a delivery must be signed"),
 		Select(h, { style: styles.fit })
 			.attrs({ id: "trigger-check", "aria-label": "How a delivery must be signed" })
@@ -569,9 +580,9 @@ const WebhookCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 					.value(String((check.tolerance ?? VERIFY_TOLERANCE) / 60))
 					.on("input", ({ value }) => {
 						const minutes = Number(value)
-						if (Number.isInteger(minutes) && minutes >= 0 && minutes <= 1440) {
-							set({ ...check, tolerance: minutes * 60 })
-						}
+						return Number.isInteger(minutes) && minutes >= 0 && minutes <= 1440
+							? set({ ...check, tolerance: minutes * 60 })
+							: undefined
 					}),
 			),
 	)

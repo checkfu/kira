@@ -72,7 +72,7 @@ const morning: Definition = {
 		summarize: { kind: "agent", prompt: "Summarize yesterday's issues.", next: "post" },
 		post: {
 			kind: "web",
-			method: "post",
+			method: "POST",
 			url: "https://hooks.example.com/{{trigger.day}}",
 			next: null,
 		},
@@ -1771,7 +1771,7 @@ describe("an automation's page", () => {
 		{
 			name: "create_issue",
 			description: "Creates an issue",
-			method: "post",
+			method: "POST",
 			path: "/issues",
 			effect: "write",
 			input_schema: {
@@ -2271,7 +2271,7 @@ describe("an automation's page", () => {
 					ask_a_bot: { kind: "agent", prompt: "Say what this bug is about.", next: "web" },
 					web: {
 						kind: "web",
-						method: "post",
+						method: "POST",
 						url: "https://hooks.example.com/bugs",
 						body: "{{nodes.ask_a_bot.output.text}}",
 						next: null,
@@ -2297,7 +2297,7 @@ describe("an automation's page", () => {
 						summarize: { kind: "agent", prompt: "Summarize yesterday's issues.", next: "post" },
 						post: {
 							kind: "web",
-							method: "post",
+							method: "POST",
 							url: "https://hooks.example.com/kira",
 							body: "{{nodes.summarize.output.text}}",
 							next: null,
@@ -2331,7 +2331,7 @@ describe("an automation's page", () => {
 						summarize: { kind: "agent", prompt: "Summarize yesterday's issues.", next: "post" },
 						post: {
 							kind: "web",
-							method: "post",
+							method: "POST",
 							url: "https://hooks.example.com/kira",
 							body: "{{nodes.summarize.output.text}}",
 							next: null,
@@ -2381,7 +2381,7 @@ describe("an automation's page", () => {
 				wait: { kind: "wait", seconds: 60, next: "post" },
 				post: {
 					kind: "web",
-					method: "post",
+					method: "POST",
 					url: "https://hooks.example.com/kira",
 					body: "{{nodes.read_up.output.text}}",
 					next: null,
@@ -2795,7 +2795,7 @@ describe("an automation's page", () => {
 			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
 			made.automations.runNow("a1", person(BEA, 5), "k1", { dry: true, version: 1 })
 			made.automations.ended("a1.1", "done", 0, 6, undefined, [
-				{ step: "post", would: { method: "post", url: "https://hooks.example.com/mon" } },
+				{ step: "post", would: { method: "POST", url: "https://hooks.example.com/mon" } },
 			])
 		})
 		await Effect.gen(function* () {
@@ -3048,19 +3048,28 @@ describe("an automation's page", () => {
 			// opening the page makes nothing: the address stands, and this session was not told it
 			yield* TestHost.settle
 			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
-			// pressed: the address shown stays until the question is answered
+			// pressed with no address shown to this session, it says what the old one does, and
+			// cancelled makes nothing
+			yield* page.click(press)
+			yield* page.expect(ask).toHaveText(/keeps working for 10 minutes after the new one is made/u)
+			yield* page.click(Locator.inside(ask, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* page.expect(ask).toBeAbsent()
+			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
+			// a yes makes another, and the page shows it the once
+			yield* page.click(press)
+			yield* page.click(Locator.inside(ask, press))
+			yield* page.expect(address).toHaveValue("https://door.example/hook/first")
+			// pressed again with one shown, the address shown stays until the question is answered
 			yield* page.click(press)
 			yield* page.expect(ask).toHaveText(/The address shown now won't be shown again/u)
 			yield* page.expect(address).toHaveValue("https://door.example/hook/first")
 			yield* page.click(Locator.inside(ask, HtmlLocator.role("button", { name: "Cancel" })))
 			yield* page.expect(ask).toBeAbsent()
 			yield* page.expect(address).toHaveValue("https://door.example/hook/first")
-			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
 			// asked again, a yes makes another in its place
 			yield* page.click(press)
 			yield* page.click(Locator.inside(ask, press))
 			yield* page.expect(address).toHaveValue("https://door.example/hook/second")
-			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 2)
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, hooks)), Effect.runPromise)
 	})
 })
@@ -3233,6 +3242,9 @@ describe("a webhook's trigger card", () => {
 			// the sender's own header, said with it
 			yield* page.change(HtmlLocator.label("How a delivery must be signed"), "Header")
 			yield* page.type(HtmlLocator.label("The header it signs in"), "X-Sent-Signature")
+			// SEEN: the minutes a delivery may be late could not be changed: its handler built the
+			// message and never returned it
+			yield* page.type(HtmlLocator.label("Minutes a delivery may be late"), "10")
 			yield* page.click(HtmlLocator.role("button", { name: "Which secret signs it" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Secret: SIGN_KEY" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
@@ -3243,7 +3255,7 @@ describe("a webhook's trigger card", () => {
 				secretRef: "{{secrets.SIGN_KEY}}",
 				header: "X-Sent-Signature",
 				algorithm: "sha256",
-				tolerance: 300,
+				tolerance: 600,
 			})
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})

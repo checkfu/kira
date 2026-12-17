@@ -426,6 +426,8 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	TypedSigningSecret: { value: Schema.Redacted(Schema.String) },
 	/** the card listens for a test request, from the moment the clock is read */
 	ClickedListen: {},
+	/** the heard request's Remove: the draft's sample is taken back out, and it listens for another */
+	ClickedRemoveHeard: {},
 	/** the listen started, at the moment it began */
 	StartedListening: { since: Schema.Finite },
 	/** the listen came to its five minutes, and hears no more */
@@ -1224,6 +1226,23 @@ export const AutomationPage = Html.component({
 								: $.model.draft,
 					})
 				},
+				ClickedRemoveHeard: () =>
+					$.model.listen._tag !== "Heard"
+						? $.model
+						: $.evolve({
+								listen: LISTEN_IDLE,
+								draft:
+									$.model.draft._tag === "Building"
+										? {
+												_tag: "Building",
+												form: edited($.model.draft.form, {
+													_tag: "Set",
+													field: "sample",
+													value: "",
+												}),
+											}
+										: $.model.draft,
+							}),
 				// what is typed for a try's sample, kept by the step and the field it fills
 				TypedTrySample: ({ step, path, value }) =>
 					$.evolve({
@@ -1689,10 +1708,11 @@ export const AutomationPage = Html.component({
 			)
 			// a flow of steps kira runs itself needs no agent service: a missing host is no news for it
 			const needsHost = latest === undefined ? null : (needsHostAt(latest.definition) ?? null)
-			// its own address, for a live version that has one: an email's only where the workspace has a mail address
+			// its own address, once its newest version starts by one (made at the draft's first save,
+			// before it is turned on): an email's only where the workspace has a mail address
 			const door = Option.getOrUndefined(AsyncResult.value(h.queries.door))
 			const mailless = door !== undefined && door.mail === undefined
-			const starts = live?.definition.trigger.kind
+			const starts = latest?.definition.trigger.kind
 			const addressed =
 				starts === undefined || !isAddressed(starts) || (starts === "email" && mailless)
 					? undefined
@@ -2093,6 +2113,7 @@ export const AutomationPage = Html.component({
 											listen: {
 												state: model.listen,
 												onListen: AutomationPageMessage.ClickedListen(),
+												onRemove: AutomationPageMessage.ClickedRemoveHeard(),
 											},
 										},
 										// the card's signing-secret form, sent the once: the value is kept on the
