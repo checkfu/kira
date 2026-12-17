@@ -1,4 +1,5 @@
 import { Component, UiSchema } from "effect/ui"
+import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -8,6 +9,7 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { DOOR_UNREAD, GetDoor } from "./Door.ts"
+import { ConnectClients, connectCommand, MCP_GAP } from "./McpClients.ts"
 import { header, part, row } from "./parts.ts"
 
 /** What the page says where this workspace has not said where AI apps connect: nothing to run or read. */
@@ -51,17 +53,19 @@ export const addressOf = (
  */
 export const DOOR_LOCAL_PRINTED =
 	'This kira runs on this machine. "bun run dev" printed a line with app and door: the door address in it is where AI apps connect.'
-export const DOOR_LOCAL_COMMAND = "claude mcp add --transport http kira <door address>/mcp"
+export const DOOR_LOCAL_COMMAND = connectCommand(MCP_GAP)
 export const DOOR_LOCAL_SETS =
 	'Set KIRA_DOOR_URL to that address and start "bun run dev" again, and this page shows it from then on.'
 
-/** The command that adds the door to Claude Code. */
-export const connectCommand = (mcp: string): string => `claude mcp add --transport http kira ${mcp}`
+/** Said once above the blocks: the sign-in is the same for every app. */
+export const SIGN_IN_ONCE =
+	"Each app signs in as you, in your browser, the first time it connects. Pick yours and paste the address in."
 
 const McpMessage = UiSchema.TaggedEnum({
 	ClickedCopy: { text: Schema.String, title: Schema.String },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 })
+type McpMessage = typeof McpMessage.Type
 
 /** Where a bot connects to this workspace, and the command that connects one. */
 export const Mcp = Html.component({
@@ -89,43 +93,39 @@ export const Mcp = Html.component({
 					.children("Copy")
 			const said = (words: string) =>
 				h.p.attrs({ role: "status", ...sx(part.empty) }).children(words)
+			const card = (...children: Array<View.Input<McpMessage>>) =>
+				h.div.attrs(sx(part.card)).children(...children)
 			const addressView = (at: Address) => {
 				switch (at._tag) {
 					case "Reading": {
-						return said("Reading this workspace's address…")
+						return card(said("Reading this workspace's address…"))
 					}
 					case "Unread": {
-						return said(DOOR_UNREAD)
+						return card(said(DOOR_UNREAD))
 					}
 					case "Unknown": {
-						return said(DOOR_UNKNOWN)
+						return card(said(DOOR_UNKNOWN))
 					}
 					case "Local": {
 						return [
-							said(DOOR_LOCAL_PRINTED),
-							h.p.attrs(sx(part.code)).children(DOOR_LOCAL_COMMAND),
+							card(said(DOOR_LOCAL_PRINTED)),
+							// a text with a gap in it is not one to copy: the blocks show it and offer no Copy
+							ConnectClients(h, { key: "clients", props: { mcp: null } }),
 							said(DOOR_LOCAL_SETS),
 						]
 					}
 					case "Known": {
-						const command = connectCommand(at.mcp)
 						return [
-							row(
-								h,
-								"Server URL",
-								h.span.attrs(sx(part.code)).children(at.mcp),
-								copyButton(at.mcp, "Server URL copied"),
+							card(
+								row(
+									h,
+									"Server URL",
+									h.span.attrs(sx(part.code)).children(at.mcp),
+									copyButton(at.mcp, "Server URL copied"),
+								),
 							),
-							row(
-								h,
-								"Claude Code",
-								h.span.attrs(sx(part.code)).children(command),
-								copyButton(command, "Command copied"),
-							),
-							// the command above is one client's own: every other app needs only the address
-							h.p
-								.attrs(sx(part.empty))
-								.children("Any other app that connects by MCP: give it the server address above."),
+							h.p.attrs(sx(part.formHint)).children(SIGN_IN_ONCE),
+							ConnectClients(h, { key: "clients", props: { mcp: at.mcp } }),
 						]
 					}
 				}
@@ -138,7 +138,7 @@ export const Mcp = Html.component({
 						"Connect an AI app",
 						"Let an AI app read and change this workspace as you. It signs in as you and everything it does is recorded and can be undone.",
 					),
-					h.div.attrs(sx(part.card)).children(addressView(address)),
+					addressView(address),
 					...header(
 						h,
 						"Connected apps",
