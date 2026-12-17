@@ -5,8 +5,9 @@ import { EVENT_RECORDS } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
 import * as stylex from "@stylexjs/stylex"
 import type { RunsAsChoice } from "./RunsAs.ts"
-import { Option, Schema } from "effect"
+import { Schema } from "effect"
 import {
+	actionOfText,
 	actionSchemaOf,
 	samplesOf,
 	toolFieldsOf,
@@ -23,6 +24,7 @@ import {
 } from "@kira/board/AutomationDefinition"
 import type { ToolAction, ToolField } from "./AutomationToolForms.ts"
 import { SigningSecretForm } from "./AutomationSigningSecret.ts"
+import type { SigningSecretNeeds } from "./AutomationSigningSecret.ts"
 import { Command } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
@@ -95,13 +97,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { Sheet } from "./ui/uicontext/components/Sheet.ts"
-import {
-	field as kit,
-	FormField,
-	Input,
-	Select,
-	Textarea,
-} from "./ui/uicontext/components/FormControls.ts"
+import { field as kit, Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -438,7 +434,10 @@ const ListenPart = <M>(h: Html.H<M>, state: Listen, onListen: M, onRemove: M): V
 }
 
 /** The webhook's card: its address, a test request listened for, and how a delivery must be signed. */
-const WebhookCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> => {
+const WebhookCard = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+): View.Content<M, SigningSecretNeeds> => {
 	const card = options_.webhook
 	const check = options_.form.trigger.verification ?? NO_SIGNATURE_CHECK
 	const words = WEBHOOK_VERIFY_WORDS.find((each) => each._tag === check._tag)
@@ -664,7 +663,10 @@ const tablePart = <M>(h: Html.H<M>, trigger: FormTrigger, options_: BuilderOptio
 		names: options_.names.table,
 	})
 
-const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M, QueueNeeds> => {
+const triggerPart = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+): View.Content<M, QueueNeeds | SigningSecretNeeds> => {
 	const { trigger } = options_.form
 	const set = (field: Extract<FormEdit, { _tag: "SetTrigger" }>["field"], value: string) =>
 		options_.edit({ _tag: "SetTrigger", field, value })
@@ -1656,41 +1658,9 @@ export const openToolConnectionOf = (form: Form | null, open: string | null): st
 		: null
 }
 
-/** What a held action says, as the step keeps it: an MCP tool, or an API operation; none for one
- * that is neither, so a broken snapshot is said at the step instead of taken as read. */
-const actionPickedOf = (held: Schema.Json): ToolAction | undefined => {
-	if (typeof held !== "object" || held === null || Array.isArray(held)) {
-		return undefined
-	}
-	const as = held as {
-		readonly _tag?: unknown
-		readonly tool?: unknown
-		readonly inputSchema?: unknown
-		readonly operation?: unknown
-	}
-	if (as._tag === "Mcp" && typeof as.tool === "string") {
-		return {
-			_tag: "Mcp",
-			tool: as.tool,
-			inputSchema: as.inputSchema === undefined ? {} : (as.inputSchema as Schema.Json),
-		}
-	}
-	if (as._tag === "Api" && as.operation !== undefined) {
-		return { _tag: "Api", operation: as.operation as Schema.Json }
-	}
-	return undefined
-}
-
 /** A tool step's picked action, as the step keeps it; none when it doesn't read as one. */
-const actionPicked = (step: FormStep): ToolAction | undefined => {
-	if (step.action === undefined || step.action === "") {
-		return undefined
-	}
-	const held = Option.getOrUndefined(
-		Schema.decodeOption(Schema.fromJsonString(Schema.Json))(step.action),
-	)
-	return held === undefined ? undefined : actionPickedOf(held)
-}
+const actionPicked = (step: FormStep): ToolAction | undefined =>
+	step.action === undefined || step.action === "" ? undefined : actionOfText(step.action)
 
 /** An API action's operation's name, as the select and the card say it; empty when it says none. */
 const operationName = (operation: Schema.Json): string =>
@@ -2266,7 +2236,10 @@ const joinMark = <M>(h: Html.H<M>, step: FormStep, place: number, within?: Withi
 		)
 
 /** The path a run takes: what starts it, then each step on a line, a "+" between each two. */
-const pathPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M, QueueNeeds> => {
+const pathPart = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+): View.Content<M, QueueNeeds | SigningSecretNeeds> => {
 	const found = options_.open === null ? undefined : locate(options_.form, options_.open)
 	const open = found === undefined ? undefined : stepsIn(options_.form, found.within)[found.index]
 	const number = numberOf(options_.form, open)
@@ -2361,4 +2334,4 @@ export const RunsPart = <M>(h: Html.H<M>, options_: RunsOptions<M>): View.Conten
 export const Builder = <M>(
 	h: Html.H<M>,
 	options_: BuilderOptions<M>,
-): View.Content<M, QueueNeeds> => pathPart(h, options_)
+): View.Content<M, QueueNeeds | SigningSecretNeeds> => pathPart(h, options_)

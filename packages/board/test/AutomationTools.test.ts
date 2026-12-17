@@ -105,9 +105,7 @@ describe("a tool step", () => {
 		assert.deepStrictEqual(problemsOf(noBot, workspace), [])
 		// a connection that is a bot's own is not the workspace's: with no bot, it is said so
 		assert.include(
-			problemsOf({ ...noBot, steps: { call: { ...noBot.steps.call, connection: "c1" } } }).join(
-				"|",
-			),
+			problemsOf({ ...calling("c1", "search"), bot: "" }).join("|"),
 			"not this workspace's",
 		)
 	})
@@ -307,10 +305,9 @@ describe("an API action", () => {
 			url: toolServerAt("api1"),
 			operation: SEARCH,
 		})
-		// a read of an app may be tried again: said on the node, never inside the target
+		// a read of an app may be tried again: said on the node, and the target above holds no
+		// such word (it is all the target says)
 		assert.strictEqual(node?.["idempotent"], true)
-		const inside = node?.["target"] as Record<string, unknown>
-		assert.isUndefined(inside["idempotent"])
 	})
 
 	it("starts at the stricter of what its method says and what its snapshot says", () => {

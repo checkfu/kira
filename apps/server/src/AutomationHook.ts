@@ -11,6 +11,8 @@ import {
 import { secretsIn } from "@kira/board/SecretRefs"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import type { HttpServerRequest } from "effect/http/HttpServerRequest"
 import { answer, headerOf, notFound, readDelivery } from "./SignedDoor.ts"
 import { signedDelivery } from "./WebhookVerify.ts"
@@ -26,10 +28,11 @@ import { signedDelivery } from "./WebhookVerify.ts"
  * automation is off too: the delivery is then kept as a sample alone, checked by the newest
  * version's check — the one the person is testing — and a sample starts no run. A good delivery
  * to one that is on starts a run marked outside, keyed by the delivery's own id when its scheme
- * carries one, else by the sender's Idempotency-Key, else by the body's digest, so the same
- * delivery twice starts one run. An id that names the delivery, and a sender's key, hold for as
- * long as triggers are kept; a body alone only for the ten minutes a sender might retry in, so
- * the same body later starts a run again.
+ * signs one, else (where nothing is checked) by the sender's Idempotency-Key, else by the body's
+ * digest, so the same delivery twice starts one run. A header beside a signature is not signed,
+ * so with a check in force it names nothing. An id that names the delivery, and a sender's key,
+ * hold for as long as triggers are kept; a body alone only for the ten minutes a sender might
+ * retry in, so the same body later starts a run again.
  */
 /*
  * This door keeps its own path matching, where the other route files use HttpRouter (SRV-7): it takes
@@ -56,37 +59,31 @@ const decoded = (part: string): string | undefined => {
 /** The most characters a delivery's own id may take, and a sender's key too. */
 const NAMED_MOST = 200
 
+/** The id an event's JSON carries at its top. */
+const EventId = Schema.fromJsonString(Schema.Struct({ id: Schema.String }))
+const decodeEventId = Schema.decodeUnknownOption(EventId)
+
 /**
  * The id of an event the reference payments provider sent, taken from the body it signed: the
  * JSON of an event carries it at the top, and its form has it as a field of its own. A retried
  * delivery of one event carries the same id.
  */
 const eventIdIn = (body: string): string | undefined => {
-	const good = (said: string): string | undefined =>
-		said === "" || said.length > NAMED_MOST ? undefined : said
-	try {
-		const said: unknown = JSON.parse(body)
-		const id =
-			typeof said === "object" && said !== null && "id" in said
-				? (said as { readonly id: unknown }).id
-				: undefined
-		return typeof id === "string" ? good(id) : undefined
-	} catch {
-		const said = /(?:^|&)id=([A-Za-z0-9_.%~-]{1,200})(?:&|$)/u.exec(body)?.[1]
-		if (said === undefined) {
-			return undefined
-		}
-		try {
-			return good(decodeURIComponent(said))
-		} catch {
-			return undefined
-		}
-	}
+	const found = Option.match(decodeEventId(body), {
+		onSome: ({ id }) => id,
+		onNone: () => {
+			const said = /(?:^|&)id=([A-Za-z0-9_.%~-]{1,200})(?:&|$)/u.exec(body)?.[1]
+			return said === undefined ? undefined : decoded(said)
+		},
+	})
+	return found === undefined || found === "" || found.length > NAMED_MOST ? undefined : found
 }
 
-/** A delivery's own id, read where the check in force says its scheme sends it: the id header of
- * the reference signing schemes, or the event's id in the body the reference payments provider
- * signs. Undefined where the scheme carries none, so the delivery is keyed as before. */
+/** A delivery's own id, read where the check in force says its scheme sends it signed: the id header
+ * of the reference signing scheme that signs it with the body, or the event's id in the body the
+ * reference payments provider signs. Undefined where the scheme carries none, so the delivery is
+ * keyed by its body: the reference code host's id header and a sender's own key sit beside the
+ * signature, outside it, and a replay could change either to be taken for a new delivery. */
 const deliveryIdOf = (
 	verification: WebhookVerification | undefined,
 	request: HttpServerRequest,
@@ -99,8 +96,6 @@ const deliveryIdOf = (
 	switch (verification?._tag) {
 		case "StandardWebhooks":
 			return said("webhook-id")
-		case "GitHub":
-			return said("x-github-delivery")
 		case "Stripe":
 			return eventIdIn(body)
 		default:
@@ -206,7 +201,9 @@ export const makeAutomationHook = (board: Board) => (path: string) =>
 		)
 		// a sample alone starts nothing: a run only comes from one delivered to an automation on
 		if (on) {
-			const named = headerOf(read.request, "idempotency-key")?.trim()
+			// a sender's own key rides beside the signature, so it is believed only where nothing is signed
+			const named =
+				liveCheck === undefined ? headerOf(read.request, "idempotency-key")?.trim() : undefined
 			const delivery: Delivery =
 				deliveryId !== undefined
 					? { _tag: "Named", key: deliveryId }
@@ -242,13 +239,13 @@ const headersWithoutSecrets = (
 	request: HttpServerRequest,
 	checks: ReadonlyArray<WebhookVerification | undefined>,
 ): string => {
-	const signed = checks.flatMap((check) =>
-		check?._tag === "Header" ? [check.header.toLowerCase()] : [],
+	const signed = new Set(
+		checks.flatMap((check) => (check?._tag === "Header" ? [check.header.toLowerCase()] : [])),
 	)
 	const said: Record<string, string> = {}
 	for (const [name, value] of Object.entries(request.headers)) {
 		const lower = name.toLowerCase()
-		if (!SECRET_HEADERS.test(name) && !CLIENT_IP.test(lower) && !signed.includes(lower)) {
+		if (!SECRET_HEADERS.test(name) && !CLIENT_IP.test(lower) && !signed.has(lower)) {
 			said[name] = value
 		}
 	}

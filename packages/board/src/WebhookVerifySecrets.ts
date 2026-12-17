@@ -17,7 +17,7 @@ import type { Sql } from "./Sql.ts"
 /** The secret names one version's webhook check reads, empty where it checks nothing. The
  * definition is kept as its JSON text, said again as one. */
 const namedChecks = (definition: string): ReadonlyArray<string> =>
-	Option.match(Schema.decodeUnknownOption(Schema.fromJsonString(Definition))(definition), {
+	Option.match(Schema.decodeOption(Schema.fromJsonString(Definition))(definition), {
 		onNone: () => [],
 		onSome: (each) =>
 			each.trigger.kind === "webhook" &&
@@ -46,7 +46,7 @@ const namedBy = (sql: Sql, automation: string): ReadonlySet<string> =>
  * changed, and the value of the name it gave up goes with it. Called when a draft with a webhook
  * trigger is saved, so a check the person gave up takes its value with it.
  */
-export const dropUnchecked = (sql: Sql, automation: string): void => {
+export const dropUnchecked = (sql: Sql, automation: string, given?: string): void => {
 	const named = namedBy(sql, automation)
 	for (const { name } of rows(
 		sql,
@@ -54,7 +54,7 @@ export const dropUnchecked = (sql: Sql, automation: string): void => {
 		"SELECT name FROM webhook_verify_secrets WHERE automation = ?",
 		automation,
 	)) {
-		if (!named.has(name)) {
+		if (name !== given && !named.has(name)) {
 			sql.run(
 				"DELETE FROM webhook_verify_secrets WHERE automation = ? AND name = ?",
 				automation,
@@ -76,7 +76,8 @@ export const makeWebhookVerifySecrets = (sql: Sql) => ({
 			name,
 			value,
 		)
-		dropUnchecked(sql, automation)
+		// the card keeps a value before the draft that names it is saved: what this call kept stands
+		dropUnchecked(sql, automation, name)
 	},
 
 	/** The value kept for the automation's check of this name, for checking a delivery with; undefined for none. */

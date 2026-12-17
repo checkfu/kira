@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Schema } from "effect"
 import type { Connection } from "./Connections.ts"
 import { isRecord } from "./JsonValues.ts"
 
@@ -60,10 +60,12 @@ export const ApiOperation = Schema.Struct({
 })
 export type ApiOperation = typeof ApiOperation.Type
 
-/** One action a tool step names: an MCP tool of the connection, or an operation of its API. */
-export type ToolAction =
-	| { readonly _tag: "Mcp"; readonly tool: string; readonly inputSchema: Schema.Json }
-	| { readonly _tag: "Api"; readonly operation: Schema.Json }
+/** One action a tool step names: an MCP tool of the connection with its schema, or an operation of its API. */
+export const ToolAction = Schema.Union([
+	Schema.TaggedStruct("Mcp", { tool: Schema.String, inputSchema: Schema.Json }),
+	Schema.TaggedStruct("Api", { operation: Schema.Json }),
+])
+export type ToolAction = typeof ToolAction.Type
 
 /** A step that calls one, as the helpers read it: `action`, beside the `tool` older steps kept. */
 type NamedToolStep = {

@@ -188,7 +188,7 @@ export const listTools = (
 						name: tool.name,
 						description: (tool.description ?? "").slice(0, 2000),
 						readOnly: tool.annotations?.readOnlyHint === true,
-						inputSchema: (tool.inputSchema ?? {}) as import("effect").Schema.Json,
+						inputSchema: tool.inputSchema ?? {},
 					})),
 			)
 			cursor = read.value.result.nextCursor

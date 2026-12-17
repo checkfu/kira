@@ -1,3 +1,5 @@
+import { ToolAction } from "@kira/board/AutomationTools"
+import { isRecord } from "@kira/board/JsonValues"
 import { Option, Schema } from "effect"
 
 // A tool step's action, as a form: each field of the action's input schema, typed by what the
@@ -22,33 +24,11 @@ export interface ToolField {
 	readonly required: boolean
 	readonly kind: ToolFieldKind
 }
-/** One action a tool step names: an MCP tool of the connection, or an operation of its API. */
-export type ToolAction =
-	| { readonly _tag: "Mcp"; readonly tool: string; readonly inputSchema: Schema.Json }
-	| { readonly _tag: "Api"; readonly operation: Schema.Json }
+export type { ToolAction } from "@kira/board/AutomationTools"
 
-/**
- * The action a step keeps, as its JSON says it: an MCP one names its tool and its schema, an API
- * one names the operation, whose name says it was picked; none for anything else.
- */
-export const actionPickedOf = (held: Schema.Json): ToolAction | undefined => {
-	if (held === null || typeof held !== "object" || Array.isArray(held) || !("_tag" in held)) {
-		return undefined
-	}
-	if (held._tag === "Mcp" && typeof held.tool === "string" && "inputSchema" in held) {
-		return { _tag: "Mcp", tool: held.tool, inputSchema: held.inputSchema }
-	}
-	if (
-		held._tag === "Api" &&
-		typeof held.operation === "object" &&
-		held.operation !== null &&
-		"name" in held.operation &&
-		typeof held.operation.name === "string"
-	) {
-		return { _tag: "Api", operation: held.operation }
-	}
-	return undefined
-}
+/** The action a step keeps as JSON text, read as the one it is: none when it is not one. */
+export const actionOfText = (text: string): ToolAction | undefined =>
+	Option.getOrUndefined(Schema.decodeOption(Schema.fromJsonString(ToolAction))(text))
 
 /**
  * What an action's fields start from: an MCP action's own schema, or an API operation's
@@ -66,18 +46,14 @@ export const actionSchemaOf = (picked: ToolAction): Schema.Json => {
 		typeof said === "object" &&
 		!Array.isArray(said) &&
 		"input_schema" in said &&
-		isJsonObject(said.input_schema)
+		isRecord(said.input_schema)
 		? said.input_schema
 		: null
 }
 
-/** Whether a value of JSON is an object of it: what a field's schema walks into. */
-const isJsonObject = (value: Schema.Json | undefined): value is Schema.JsonObject =>
-	typeof value === "object" && value !== null && !Array.isArray(value)
-
 /** What a field's type is, once the parts that only say "may be none" are set aside. */
 const kindOf = (schema: Schema.Json): ToolFieldKind => {
-	if (!isJsonObject(schema)) {
+	if (!isRecord(schema)) {
 		return { _tag: "Json" }
 	}
 	const words =
@@ -124,7 +100,7 @@ const fieldsAt = (
 ): ReadonlyArray<ToolField> =>
 	Object.entries(properties).flatMap(([name, said]) => {
 		const path = at === "" ? name : `${at}.${name}`
-		if (isJsonObject(said) && said.type === "object" && isJsonObject(said.properties)) {
+		if (isRecord(said) && said.type === "object" && isRecord(said.properties)) {
 			return fieldsAt(said.properties, requiredOf(said.required), path)
 		}
 		return [{ path, name, required: required[name] === true, kind: kindOf(said) }]
@@ -136,11 +112,11 @@ const fieldsAt = (
  * one Json field, filled in as it is written.
  */
 export const toolFieldsOf = (schema: Schema.Json): ReadonlyArray<ToolField> => {
-	if (!isJsonObject(schema)) {
+	if (!isRecord(schema)) {
 		return []
 	}
 	const properties = schema.properties
-	if (!isJsonObject(properties)) {
+	if (!isRecord(properties)) {
 		return []
 	}
 	return fieldsAt(properties, requiredOf(schema.required), "")
@@ -163,7 +139,7 @@ const atPath = (
 ): Schema.Json | undefined => {
 	let where: Schema.Json | undefined = held
 	for (const part of path.split(".")) {
-		if (where === undefined || !isJsonObject(where)) {
+		if (where === undefined || !isRecord(where)) {
 			return undefined
 		}
 		where = where[part]
@@ -234,7 +210,7 @@ const withAt = (
 		return value === undefined ? beside : { ...beside, [head]: value }
 	}
 	const below = held[head]
-	const inner = isJsonObject(below) ? below : {}
+	const inner = isRecord(below) ? below : {}
 	const made = withAt(inner, rest, value)
 	return Object.keys(made).length === 0 ? beside : { ...beside, [head]: made }
 }

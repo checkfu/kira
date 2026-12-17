@@ -21,6 +21,9 @@ const styles = stylex.create({
 	note: { margin: 0, fontSize: font.base, color: color.muted },
 })
 
+/** What a page showing the card has to provide: the command that keeps the value. */
+export type SigningSecretNeeds = KeepWebhookSecret
+
 const SigningSecretMessage = UiSchema.TaggedEnum({
 	Typed: {},
 	SubmittedSigningSecretForm: {

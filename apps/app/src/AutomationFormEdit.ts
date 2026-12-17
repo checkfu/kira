@@ -1,10 +1,5 @@
 import { actFieldsOf, inputForCommand, withFieldText } from "./AutomationActForm.ts"
-import {
-	actionPickedOf,
-	actionSchemaOf,
-	toolFieldsOf,
-	withToolInput,
-} from "./AutomationToolForms.ts"
+import { actionOfText, actionSchemaOf, toolFieldsOf, withToolInput } from "./AutomationToolForms.ts"
 import { pickInChat } from "./AutomationChatPick.ts"
 import { conditionWith, newCondition } from "./AutomationConditionForm.ts"
 import { DATE_SIDES, DATE_UNITS, FormDate, dateFor, dateOn } from "./AutomationDateForm.ts"
@@ -36,7 +31,7 @@ import { BRANCHES_MOST } from "@kira/board/AutomationParallel"
 import { FieldKind } from "@kira/board/DataTables"
 import { RuleTest, testWords } from "@kira/board/RuleTests"
 import { WebhookVerification } from "@kira/board/AutomationDefinition"
-import { Option, Schema } from "effect"
+import { Schema } from "effect"
 import { freshId, idFrom, nameWords, unnamed, withRefsTo } from "./AutomationFormNames.ts"
 import { BLANK_TRIGGER, blankBranches, blankStep } from "./AutomationFormRead.ts"
 import { FORM_KINDS, METHODS, TRIGGER_KINDS, Within } from "./AutomationFormShape.ts"
@@ -828,13 +823,7 @@ const applied = (form: Form, edit: FormEdit): Form => {
 					if (step.action === undefined || step.action === "") {
 						return step
 					}
-					const held = Option.getOrUndefined(
-						Schema.decodeOption(Schema.fromJsonString(Schema.Json))(step.action),
-					)
-					if (held === undefined) {
-						return step
-					}
-					const picked = actionPickedOf(held)
+					const picked = actionOfText(step.action)
 					const schemaJson: Schema.Json = picked === undefined ? null : actionSchemaOf(picked)
 					const field = toolFieldsOf(schemaJson).find((each) => each.path === edit.path)
 					const input =

@@ -881,12 +881,12 @@ export const makeAutomationsCore = (
 			problems.length,
 			id,
 		)
-		// the check the draft's webhook asks for stands as saved: a name it gave up, and the live
-		// version does not check by either, takes the value kept for it with it
+		records.set("automation", id, "latest", number, actor, key)
+		// the check the draft's webhook asks for stands as saved, and `latest` says so now: a name it
+		// gave up, and the live version does not check by either, takes the value kept for it with it
 		if (definition.trigger.kind === "webhook") {
 			dropUnchecked(sql, id)
 		}
-		records.set("automation", id, "latest", number, actor, key)
 		return { from: automation.latest, to: number, digest, problems, address: null }
 	}
 

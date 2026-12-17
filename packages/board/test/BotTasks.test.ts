@@ -1,3 +1,4 @@
+import type { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -761,7 +762,7 @@ describe("a bot setting its own tasks at the door", () => {
 			link: (path) => path,
 			newId: (type) => `${type}_01door`,
 		}
-		const at = (input: Record<string, unknown>) => door.act({ command: "TaskAdd", input }, call)
+		const at = (input: Schema.Json) => door.act({ command: "TaskAdd", input }, call)
 		refused("BadInput", () => at({ prompt: "Poke me.", cron: "* * * * *", timezone: "UTC" }))
 		refused("BadInput", () =>
 			at({

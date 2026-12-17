@@ -2,6 +2,7 @@ import { CheckfuApi } from "@checkfu/sdk/Api"
 import { assert, describe, it } from "@effect/vitest"
 import { NO_CLOUD } from "@kira/board/CloudEnvironment"
 import { graphOf } from "@kira/board/AutomationGraph"
+import { recordOf } from "@kira/board/JsonValues"
 import type { Graph } from "@kira/board/AutomationGraph"
 import * as Effect from "effect/Effect"
 import * as HttpApi from "effect/http-api/HttpApi"
@@ -112,7 +113,7 @@ const capturing = (sent: Array<Sent>, lists: Lists, release: Release = newest) =
 					request,
 					Response.json(
 						WHOLE.has(one.path)
-							? { ...THING, ...release, ...(lists[one.path] as object) }
+							? { ...THING, ...release, ...recordOf(lists[one.path]) }
 							: { ...THING, ...release, data: lists[one.path] ?? [] },
 					),
 				)

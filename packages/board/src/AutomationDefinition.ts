@@ -5,7 +5,7 @@ import {
 	methodEffectOf,
 	stricterEffectOf,
 } from "./AutomationTools.ts"
-import type { ToolAction } from "./AutomationTools.ts"
+import { ToolAction } from "./AutomationTools.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { emailOf } from "./People.ts"
 import { Effect, Schema } from "effect"
@@ -95,19 +95,7 @@ export const Step = Schema.Union([
 		kind: Schema.Literal("tool"),
 		connection: Schema.NullOr(Schema.String),
 		/** the action picked: null until one is; a problem at the step until then */
-		action: Schema.optional(
-			Schema.NullOr(
-				Schema.Union([
-					Schema.TaggedStruct("Mcp", {
-						tool: Schema.String,
-						inputSchema: Schema.Json,
-					}),
-					Schema.TaggedStruct("Api", {
-						operation: Schema.Json,
-					}),
-				]),
-			),
-		),
+		action: Schema.optional(Schema.NullOr(ToolAction)),
 		/** kept for stored MCP steps: decode-default from the action */
 		tool: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		input: Schema.Json,

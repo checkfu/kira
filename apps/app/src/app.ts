@@ -55,7 +55,6 @@ import {
 	myIssuesProps,
 	projectIssuesProps,
 } from "./Pages.ts"
-import { listViewOf } from "./routes.ts"
 import { PagesAhead } from "./PagesAhead.ts"
 import { staying } from "./PageStays.ts"
 import { SavedViewPage } from "./SavedViewPage.ts"
@@ -100,7 +99,7 @@ import { SessionsMark } from "./SessionsMark.ts"
 import { SHELL_FRAME } from "./ShellFrame.ts"
 import { InboxSidebar } from "./InboxSidebar.ts"
 import { StarredLinks } from "./Stars.ts"
-import { AppRoute, numberOfKey, projectTabOf } from "./routes.ts"
+import { AppRoute, listViewOf, numberOfKey, projectTabOf } from "./routes.ts"
 import { RailMore } from "./RailMore.ts"
 import { ON_THE_BAR, SECTIONS } from "./Sections.ts"
 import type { Section } from "./Sections.ts"

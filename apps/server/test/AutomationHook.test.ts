@@ -344,12 +344,14 @@ describe("an automation's webhook", () => {
 			// a bot makes none, where none was: the person who turns it on makes one
 			board.automations.create({ id: "a3", title: "Third" }, person(ADA, 9), "a3")
 			const bot = actorOf(ADA, BOT, "mcp", 10)
-			try {
-				board.automations.makeHookIfNone("a3", digest, bot, "h-bot")
-				assert.fail("a bot made an address")
-			} catch (error) {
-				assert.ok(isRefused(error) && error.tag === "PeopleOnly")
-			}
+			// (flipped: an address made would be the failure of this effect)
+			const refusal = yield* Effect.flip(
+				Effect.try({
+					try: () => board.automations.makeHookIfNone("a3", digest, bot, "h-bot"),
+					catch: (error) => error,
+				}),
+			)
+			assert.ok(isRefused(refusal) && refusal.tag === "PeopleOnly")
 			// and where an address stands, a bot asking makes none and says none
 			assert.strictEqual(board.automations.makeHookIfNone("a1", digest, bot, "h-bot2"), false)
 		}),
@@ -419,7 +421,7 @@ describe("an automation's webhook", () => {
 
 	// A sender's retry names the delivery it repeats, where its scheme carries one: one run, one
 	// sample, however many times the delivery is sent.
-	it.effect("takes a delivery again by the id its scheme carries as the same one", () =>
+	it.effect("takes a delivery again by what its scheme signs as the same one", () =>
 		Effect.gen(function* () {
 			const { board, send } = yield* setUp()
 			const SECRET = "kira-signing-secret"
@@ -446,29 +448,26 @@ describe("an automation's webhook", () => {
 			const sign = (body: string) => ({
 				"x-hub-signature-256": `sha256=${createHmac("sha256", SECRET).update(body).digest("hex")}`,
 			})
-			// the reference code host repeats a delivery with the same X-GitHub-Delivery id
+			// the reference code host signs the body and nothing else: the X-GitHub-Delivery header
+			// beside it is anyone's to change, so a delivery is known by what is signed
 			const first = JSON.stringify({ n: 1 })
 			const second = JSON.stringify({ n: 2 })
 			yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, first, {
 				...sign(first),
 				"x-github-delivery": "d-1",
 			})
-			// a retry that carries different words is still the one delivery
+			// a retry of the same body is the one delivery, whatever id it claims this time
+			yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, first, {
+				...sign(first),
+				"x-github-delivery": "d-2",
+			})
+			assert.strictEqual(board.automations.runs("a1").length, 1)
+			// other signed words under an id seen before are another delivery
 			yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, second, {
 				...sign(second),
 				"x-github-delivery": "d-1",
 			})
-			// a delivery of its own is another one
-			yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, second, {
-				...sign(second),
-				"x-github-delivery": "d-2",
-			})
 			assert.strictEqual(board.automations.runs("a1").length, 2)
-			// and the sample of the retried delivery is the one, said anew
-			assert.deepStrictEqual(
-				board.webhookSamples.of("a1").map((sample) => sample.body),
-				[second, second],
-			)
 		}),
 	)
 

@@ -9,7 +9,7 @@ import type { CodeAsks, SessionMode } from "@kira/board/CodeSessions"
 import { nearAt } from "@kira/board/BotBudgets"
 import type { CodeEffort } from "@kira/board/SpendLimits"
 import { CAP_ERRORS, CARRY_ON, CARRY_ON_NOTE, isCarryOn } from "@kira/board/CarryOn"
-import { isRecord } from "@kira/board/JsonValues"
+import { isList, isRecord } from "@kira/board/JsonValues"
 import { methodEffectOf } from "@kira/board/AutomationTools"
 import type { ApiOperation } from "@kira/board/AutomationTools"
 import { sentWithBlock, UPLOADS } from "@kira/board/SentWith"
@@ -550,7 +550,7 @@ const styleOf = (at: string): ApiStyle => (at === "query" ? "form" : "simple")
  */
 export const operationsOfDocument = (
 	document: Schema.Json,
-	include?: OpenApiSelection | undefined,
+	include?: OpenApiSelection,
 ): ReadonlyArray<ApiOperation> => {
 	const paths = isRecord(document) ? document["paths"] : undefined
 	if (!isRecord(paths)) {
@@ -587,7 +587,7 @@ export const operationsOfDocument = (
 					: `${method}${path}`
 							.toLowerCase()
 							.replaceAll(/[^a-z0-9]+/gu, "_")
-							.replace(/^_+|_+$/gu, "")
+							.replaceAll(/^_+|_+$/gu, "")
 			let name = named === "" ? method : named.slice(0, 64)
 			for (let tries = 2; names.has(name); tries += 1) {
 				name = `${named.slice(0, 62)}_${tries}`
@@ -609,8 +609,8 @@ export const operationsOfDocument = (
 			const parameters: Array<ApiOperation["parameters"][number]> = []
 			const seen = new Set<string>()
 			const both = [
-				...(Array.isArray(item["parameters"]) ? item["parameters"] : []),
-				...(Array.isArray(said["parameters"]) ? said["parameters"] : []),
+				...(isList(item["parameters"]) ? item["parameters"] : []),
+				...(isList(said["parameters"]) ? said["parameters"] : []),
 			]
 			for (const one of both) {
 				if (!isRecord(one) || parameters.length >= PARAMETERS_MOST) {
