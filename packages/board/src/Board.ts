@@ -785,28 +785,6 @@ export const makeBoard = (
 			? { ...actor, outside: true }
 			: actor
 	/**
-	 * The issue a session is started from, as it must stand: there, not put away, and the session's
-	 * project its own (the issue's, when the session names none).
-	 */
-	const standingIssue = (id: string, asked: string | null | undefined) => {
-		const issue = issues.get(id)
-		if (issue === undefined) {
-			throw refusal("NotFound", "No such issue.")
-		}
-		const issueKey = `${prefix()}-${issue.number}`
-		if (issue.archived) {
-			throw refusal("BadInput", `${issueKey} is archived. Restore it to start a session on it.`)
-		}
-		const project = asked ?? issue.project
-		if (issue.project !== null && project !== issue.project) {
-			throw refusal(
-				"BadInput",
-				`${issueKey} is in the project ${projects.get(issue.project)?.title ?? "another project"}: start its session there.`,
-			)
-		}
-		return { issue, project }
-	}
-	/**
 	 * Starts a session in a terminal on one of the person's machines. One started from an issue is
 	 * told the issue before what its person wrote (the same words a hosted one gets), and moves the
 	 * issue on as `host` does.

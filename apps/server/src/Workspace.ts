@@ -14,7 +14,6 @@ import {
 	served,
 } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
-import * as Schema from "effect/Schema"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as Stream from "effect/Stream"

@@ -76,6 +76,8 @@ const shownOf = (saved: Saved): ModelKeyShown => ({
 
 /** Said on a save that failed: the sheet let the key go, so it is typed again. */
 const NOT_KEPT = " Nothing was kept: paste the key again."
+/** An address as compared: without any trailing slash. */
+const addressOf = (url: string) => url.replace(/\/+$/u, "")
 
 /**
  * The service's refusals of a key, in Kira's words: one the provider didn't take is said as
@@ -250,7 +252,6 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 			// moves its address or format is refused, not quietly ignored. The address is compared
 			// without any trailing slash, since the service may store the one it kept trimmed.
 			if (same !== undefined && definition !== undefined) {
-				const addressOf = (url: string) => url.replace(/\/+$/u, "")
 				const moved =
 					(same.baseUrl !== null && addressOf(same.baseUrl) !== addressOf(definition.base_url)) ||
 					(same.format !== null && same.format !== definition.format)
@@ -296,12 +297,12 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 			// is logged names the provider and the credential, never the value.
 			const row = listedRowOf(provider)
 			if (row !== undefined) {
-				const siblings = idsOf(row).filter((id) => id !== provider)
+				const siblings = new Set(idsOf(row).filter((id) => id !== provider))
 				const cleaned = yield* Effect.result(
 					Effect.mapError(
 						Effect.gen(function* () {
 							const fresh = yield* service.modelKeys
-							const extras = fresh.filter((key) => key.ours && siblings.includes(key.provider))
+							const extras = fresh.filter((key) => key.ours && siblings.has(key.provider))
 							for (const extra of extras) {
 								const dropped = SecureRandom.uuidV4Unsafe()
 								yield* service.removeModelKey(extra.id)
