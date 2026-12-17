@@ -26,6 +26,10 @@ import type { Actor } from "./Values.ts"
 // are at rest. A bot's answer never starts another bot: a bot may suggest the turn pass to another
 // (a `Pass`), which does nothing until the person takes it, and what is sent then is marked as words
 // from another bot, never as the person's own.
+// The roster is one recorded field, `bot_groups.members`, the bots joined with a comma in the
+// order shown: it is the line of history, so an undo of it undoes the roster. The member rows
+// (bot_group_members) are derived from that field in one place, the type's follow, which runs in
+// the same transaction as the write; the reads join the rows, never the field.
 
 export const GroupId = Schema.String.check(Schema.isPattern(/^group_[0-9a-z]{8,64}$/u))
 const GROUP_MEMBERS_LEAST = 2

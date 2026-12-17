@@ -188,6 +188,32 @@ export const connectionType = (sql: Sql): RecordType => ({
 		personOnly("Connection", actor)
 		yoursAlone(sql, record["own_account"], actor)
 	},
+	// the bots that take it, as rows beside the recorded field: the field is the history (an undo
+	// of it undoes the rows), and this is the one place the rows follow it
+	follow: (record, field, to) => {
+		if (field !== "attached") {
+			return
+		}
+		const id = String(record["id"])
+		const was =
+			typeof record["attached"] === "string" && record["attached"] !== ""
+				? (JSON.parse(record["attached"]) as ReadonlyArray<unknown>).map(String)
+				: []
+		const now =
+			typeof to === "string" && to !== ""
+				? (JSON.parse(to) as ReadonlyArray<unknown>).map(String)
+				: []
+		for (const bot of was) {
+			if (!now.includes(bot)) {
+				sql.run("DELETE FROM connection_bots WHERE connection = ? AND bot = ?", id, bot)
+			}
+		}
+		for (const bot of now) {
+			if (!was.includes(bot)) {
+				sql.run("INSERT OR IGNORE INTO connection_bots (connection, bot) VALUES (?, ?)", id, bot)
+			}
+		}
+	},
 })
 
 /** A tool's policy is a person's to set. */
@@ -318,13 +344,14 @@ export const makeConnections = (sql: Sql, records: Records) => {
 			sql,
 			Row,
 			`SELECT ${COLUMNS} FROM connections
-			WHERE owner = ? OR (owner = ? AND attached IS NOT NULL)
+			WHERE owner = ? OR (owner = ? AND EXISTS (
+				SELECT 1 FROM connection_bots WHERE connection = connections.id AND bot = ?
+			))
 			ORDER BY state = 'disconnected', created_at DESC LIMIT 200`,
 			owner,
 			WORKSPACE,
-		)
-			.map(shaped)
-			.filter((each) => each.owner === owner || each.attached.includes(owner))
+			owner,
+		).map(shaped)
 
 	return {
 		get: (id: string): Connection | undefined => {
