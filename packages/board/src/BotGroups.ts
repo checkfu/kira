@@ -7,6 +7,7 @@ import type { HostedBots } from "./HostedBots.ts"
 import { BOT_MESSAGE_MOST } from "./HostedBots.ts"
 import { botsIn } from "./BotMentions.ts"
 import { emailOf, personOnly } from "./People.ts"
+import { personFor } from "./Values.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { keepWith, noteOf } from "./SentWith.ts"
@@ -710,10 +711,6 @@ export const makeBotGroups = (
 		/** A group of this person's as its page shows it. */
 		view: (id: string, actor: Actor): GroupView => {
 			const group = mine(id, actor)
-			// the person was in this conversation: reading one is having it open (Opened.ts)
-			if (actor.kind === "person") {
-				opened.mark(actor.by, id, actor.at)
-			}
 			return {
 				...listed(group),
 				archived: group.archived,
@@ -898,11 +895,12 @@ export const makeBotGroups = (
 			told: string | null = null,
 		): GroupSend =>
 			sql.atomically(() => {
-				const { group, said, bot } = addressed(id, text, actor, to)
-				// written in: the person was in this conversation (Opened.ts)
+				// written in: the person was in this conversation (Opened.ts) — marked before
+				// the member's own lane begins, so the group is the one named at a tie
 				if (actor.kind === "person") {
-					opened.mark(actor.by, id, actor.at)
+					opened.mark(personFor(actor), id, actor.at)
 				}
+				const { group, said, bot } = addressed(id, text, actor, to)
 				return keep(group, bot, said, actor, told, { kind: "said", fromBot: null, state: "sent" })
 			}),
 

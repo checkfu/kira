@@ -5,10 +5,10 @@ import { keptAs } from "../Drafts.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { ShowSidebarButton } from "../ui/uicontext/components/AppShell.ts"
 import { factLook } from "../HeaderFacts.ts"
-import { Command, Component, Head, Router, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { chatLifeOf, chatLifeSeen, chatWord } from "@kira/board/HostedBots"
 import { heardIn, isWorking, turnsOf, withAnswers } from "../CodeRun.ts"
@@ -21,6 +21,7 @@ import {
 	EditBotChat,
 	GetMe,
 	prefixShown,
+	ConversationOpened,
 	HostedBots,
 	HostedBotsRetired,
 	HostedBotsShared,
@@ -278,6 +279,8 @@ const ChatMessage = UiSchema.TaggedEnum({
 	ClickedAddBot: { bot: Schema.String },
 	/** the group made of this chat: the person is taken to it */
 	MadeGroup: { id: Schema.String },
+	/** the page opened: where the person last was moves here */
+	AnnouncedOpen: {},
 	/** the group was refused: said in place */
 	NotMade: { reason: Schema.String },
 	ClickedWatch: {},
@@ -491,10 +494,17 @@ export const BotChatPage = Html.component({
 		beside: "none",
 		narrow: false,
 	}),
-	subscriptions: () => [onNarrow((narrow) => ChatMessage.ChangedWidth({ narrow }))],
+	subscriptions: ($) => {
+		const chatIn = AsyncResult.isSuccess($.queries.chat) || AsyncResult.isFailure($.queries.chat)
+		return [
+			onNarrow((narrow) => ChatMessage.ChangedWidth({ narrow })),
+			...(chatIn ? [Subscription.make("opened", Stream.make(ChatMessage.AnnouncedOpen()))] : []),
+		]
+	},
 	update: ($, message) => {
 		const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
 		return ChatMessage.match(message, {
+			AnnouncedOpen: () => $.run(ConversationOpened.make({ id: $.props.id }).pipe(Command.asNoop)),
 			SentMessage: ({ text, files, request, interrupts, how }) => {
 				const pictures = files.flatMap(
 					(id) => $.model.held.find((held) => held.id === id)?.file ?? [],

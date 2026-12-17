@@ -363,6 +363,13 @@ export class BotChatSeen extends Rpc.make("BotChatSeen", {
 	error: Refused,
 }) {}
 
+/** The caller has this conversation open: where they last was moves to it, at the server's now. */
+export class ConversationOpened extends Rpc.make("ConversationOpened", {
+	payload: { id: Id },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** Where the caller last was, conversation by conversation: a chat or a group they opened or wrote in. */
 export class ConversationsOpened extends Rpc.make("ConversationsOpened", {
 	success: Schema.Array(Schema.Struct({ conversation: Schema.String, at: Schema.Int })),
@@ -772,6 +779,7 @@ export const PeopleCalls = RpcGroup.make(
 	BotChatStart,
 	BotChatEdit,
 	BotChatSeen,
+	ConversationOpened,
 	ConversationsOpened,
 	BotsMuted,
 	BotMute,

@@ -10,7 +10,7 @@ import { refusal } from "./Refused.ts"
 import { keepWith, KeptWithColumn } from "./SentWith.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
-import { Email } from "./Values.ts"
+import { Email, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import {
 	BOT_INSTRUCTIONS_MOST,
@@ -834,7 +834,7 @@ export const makeHostedBots = (
 					throw refusal("BadInput")
 				}
 				// written in: the person was in this conversation (Opened.ts)
-				opened.mark(emailOf(actor.by), input.id, actor.at)
+				opened.mark(personFor(actor), input.id, actor.at)
 				const before = chat(input.id)
 				if (before !== undefined) {
 					if (before.person !== emailOf(actor.by)) {
@@ -1163,8 +1163,6 @@ export const makeHostedBots = (
 			if (chat(id)?.person !== emailOf(actor.by)) {
 				throw refusal("NotFound")
 			}
-			// had it open: where the person last was moves with it (Opened.ts)
-			opened.mark(emailOf(actor.by), id, at)
 			sql.run(
 				`UPDATE code_sessions SET read_at = MAX(COALESCE(read_at, 0), MIN(?, answered_at))
 				WHERE id = ? AND answered_at IS NOT NULL`,
