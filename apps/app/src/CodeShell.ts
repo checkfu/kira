@@ -201,126 +201,124 @@ export const ShellPanel = Html.component({
 		}),
 	view: (h, model) => {
 		const shown = shellFiltered(h.props.entries, model.text, model.failedOnly)
-		return h.section
-			.attrs({ "aria-label": h.props.bot === true ? "Commands" : "Shell", ...sx(styles.panel) })
-			.children(
-				h.p.attrs(sx(styles.note)).children(h.props.bot === true ? BOT_SHELL_NOTE : SHELL_NOTE),
-				h.props.unread === true &&
-					h.props.entries.length > 0 &&
-					h.p
-						.attrs({ role: "status", ...sx(styles.note) })
-						.children("The feed is not coming through just now, so newer commands may be missing."),
-				h.div.attrs(sx(styles.tools)).children(
-					Input(h, { size: "sm", style: styles.grow })
-						.attrs({
-							type: "search",
-							"aria-label": "Filter the commands",
-							placeholder: "Filter by command or output",
-							autocomplete: "off",
-							spellcheck: "false",
-						})
-						.value(model.text)
-						.on("input", ({ value }) => ShellMessage.TypedText({ text: value })),
-					Button(h, { size: "sm", emphasis: model.failedOnly ? "outline" : "ghost" })
-						.attrs({ "aria-pressed": model.failedOnly ? "true" : "false" })
-						.on("click", ShellMessage.ToggledFailed())
-						.children("Failed only"),
-				),
-				h.props.entries.length === 0 && h.props.unread === true
+		return h.section.attrs({ "aria-label": "Commands", ...sx(styles.panel) }).children(
+			h.p.attrs(sx(styles.note)).children(h.props.bot === true ? BOT_SHELL_NOTE : SHELL_NOTE),
+			h.props.unread === true &&
+				h.props.entries.length > 0 &&
+				h.p
+					.attrs({ role: "status", ...sx(styles.note) })
+					.children("The feed is not coming through just now, so newer commands may be missing."),
+			h.div.attrs(sx(styles.tools)).children(
+				Input(h, { size: "sm", style: styles.grow })
+					.attrs({
+						type: "search",
+						"aria-label": "Filter the commands",
+						placeholder: "Filter by command or output",
+						autocomplete: "off",
+						spellcheck: "false",
+					})
+					.value(model.text)
+					.on("input", ({ value }) => ShellMessage.TypedText({ text: value })),
+				Button(h, { size: "sm", emphasis: model.failedOnly ? "outline" : "ghost" })
+					.attrs({ "aria-pressed": model.failedOnly ? "true" : "false" })
+					.on("click", ShellMessage.ToggledFailed())
+					.children("Failed only"),
+			),
+			h.props.entries.length === 0 && h.props.unread === true
+				? EmptyState(h, {
+						title: "Couldn't read what it ran",
+						hint: "The feed is not coming through just now, so its commands can't be listed. They come back when it does.",
+						density: "compact",
+					})
+				: h.props.entries.length === 0
 					? EmptyState(h, {
-							title: "Couldn't read what it ran",
-							hint: "The feed is not coming through just now, so its commands can't be listed. They come back when it does.",
+							title: "No commands yet",
+							hint:
+								h.props.bot === true
+									? "When the bot runs a command, it is listed here with what it printed."
+									: "When its agent runs a command, it is listed here with what it printed.",
 							density: "compact",
 						})
-					: h.props.entries.length === 0
+					: shown.length === 0
 						? EmptyState(h, {
-								title: "No commands yet",
-								hint:
-									h.props.bot === true
-										? "When the bot runs a command, it is listed here with what it printed."
-										: "When its agent runs a command, it is listed here with what it printed.",
+								title: "No commands like that",
+								hint: model.failedOnly
+									? "None of the failed ones match: turn off Failed only, or change the filter."
+									: "Change the filter to see the rest.",
 								density: "compact",
 							})
-						: shown.length === 0
-							? EmptyState(h, {
-									title: "No commands like that",
-									hint: model.failedOnly
-										? "None of the failed ones match: turn off Failed only, or change the filter."
-										: "Change the filter to see the rest.",
-									density: "compact",
-								})
-							: h.ol.attrs({ "aria-label": "Commands", ...sx(styles.list) }).children(
-									shown.map((entry) => {
-										const open = model.open.includes(entry.id)
-										return h.li
-											.key(entry.id)
-											.attrs(sx(styles.entry))
-											.children(
-												h.div.attrs(sx(styles.head)).children(
-													Button(h, { size: "sm", emphasis: "ghost", style: styles.command })
-														.attrs({
-															"aria-expanded": open ? "true" : "false",
-															"aria-label": `${entry.command}${entry.failed ? ", failed" : ""}`,
-														})
-														.on("click", ShellMessage.ToggledOutput({ id: entry.id }))
-														// its own words, whole: a button's plain text would be cut to one line
-														.children(h.span.attrs(sx(styles.commandText)).children(entry.command)),
-													entry.failed &&
-														h.span.attrs(sx(styles.meta, styles.failed)).children("failed"),
-													entry.running && h.span.attrs(sx(styles.meta)).children("running"),
-													entry.notRun && h.span.attrs(sx(styles.meta)).children("did not run"),
-													entry.duration !== null &&
-														h.span.attrs(sx(styles.meta)).children(formatElapsed(entry.duration)),
-												),
-												h.div.attrs(sx(styles.actions)).children(
-													Button(h, { size: "sm", emphasis: "ghost" })
-														.attrs({ "aria-label": `Show where it ran: ${entry.command}` })
-														.on("click", ShellMessage.ClickedJump({ turn: entry.turn }))
-														.children("Show in the conversation"),
-													CopyButton(h, {
-														key: `copy:${entry.id}`,
-														props: {
-															value: entry.command,
-															label: "Copy the command",
-															accessibleName: `Copy the command: ${entry.command}`,
-															emphasis: "quiet",
-														},
-													}),
-												),
-												open &&
-													(entry.output === null || entry.output === ""
-														? h.p
-																.attrs(sx(styles.note))
+						: h.ol.attrs({ "aria-label": "Commands", ...sx(styles.list) }).children(
+								shown.map((entry) => {
+									const open = model.open.includes(entry.id)
+									return h.li
+										.key(entry.id)
+										.attrs(sx(styles.entry))
+										.children(
+											h.div.attrs(sx(styles.head)).children(
+												Button(h, { size: "sm", emphasis: "ghost", style: styles.command })
+													.attrs({
+														"aria-expanded": open ? "true" : "false",
+														"aria-label": `${entry.command}${entry.failed ? ", failed" : ""}`,
+													})
+													.on("click", ShellMessage.ToggledOutput({ id: entry.id }))
+													// its own words, whole: a button's plain text would be cut to one line
+													.children(h.span.attrs(sx(styles.commandText)).children(entry.command)),
+												entry.failed &&
+													h.span.attrs(sx(styles.meta, styles.failed)).children("failed"),
+												entry.running && h.span.attrs(sx(styles.meta)).children("running"),
+												entry.notRun && h.span.attrs(sx(styles.meta)).children("did not run"),
+												entry.duration !== null &&
+													h.span.attrs(sx(styles.meta)).children(formatElapsed(entry.duration)),
+											),
+											h.div.attrs(sx(styles.actions)).children(
+												Button(h, { size: "sm", emphasis: "ghost" })
+													.attrs({ "aria-label": `Show where it ran: ${entry.command}` })
+													.on("click", ShellMessage.ClickedJump({ turn: entry.turn }))
+													.children("Show in the conversation"),
+												CopyButton(h, {
+													key: `copy:${entry.id}`,
+													props: {
+														value: entry.command,
+														label: "Copy the command",
+														accessibleName: `Copy the command: ${entry.command}`,
+														emphasis: "quiet",
+													},
+												}),
+											),
+											open &&
+												(entry.output === null || entry.output === ""
+													? h.p
+															.attrs(sx(styles.note))
+															.children(
+																entry.output === null
+																	? noOutputWords(entry)
+																	: "It printed nothing.",
+															)
+													: h.div.attrs(sx(styles.panel)).children(
+															h.pre
+																.attrs({
+																	tabindex: "0",
+																	"aria-label": `What it printed: ${entry.command}`,
+																	...sx(styles.output),
+																})
 																.children(
-																	entry.output === null
-																		? noOutputWords(entry)
-																		: "It printed nothing.",
-																)
-														: h.div.attrs(sx(styles.panel)).children(
-																h.pre
-																	.attrs({
-																		tabindex: "0",
-																		"aria-label": `What it printed: ${entry.command}`,
-																		...sx(styles.output),
-																	})
-																	.children(
-																		entry.output.length > OUTPUT_SHOWN
-																			? `${entry.output.slice(0, OUTPUT_SHOWN)}\n… ${entry.output.length - OUTPUT_SHOWN} more characters are cut`
-																			: entry.output,
-																	),
-																CopyButton(h, {
-																	key: `copy-out:${entry.id}`,
-																	props: {
-																		value: entry.output,
-																		label: "Copy the output",
-																		accessibleName: `Copy what it printed: ${entry.command}`,
-																		emphasis: "quiet",
-																	},
-																}),
-															)),
-											)
-									}),
-								),
-			)
+																	entry.output.length > OUTPUT_SHOWN
+																		? `${entry.output.slice(0, OUTPUT_SHOWN)}\n… ${entry.output.length - OUTPUT_SHOWN} more characters are cut`
+																		: entry.output,
+																),
+															CopyButton(h, {
+																key: `copy-out:${entry.id}`,
+																props: {
+																	value: entry.output,
+																	label: "Copy the output",
+																	accessibleName: `Copy what it printed: ${entry.command}`,
+																	emphasis: "quiet",
+																},
+															}),
+														)),
+										)
+								}),
+							),
+		)
 	},
 })

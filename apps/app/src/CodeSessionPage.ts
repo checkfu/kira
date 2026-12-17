@@ -1676,7 +1676,7 @@ export const CodeSessionPage = Html.component({
 									Button(h, { size: "sm", emphasis: "ghost" })
 										.attrs({ "aria-pressed": shellOpen ? "true" : "false" })
 										.on("click", CodeSessionMessage.ToggledShell())
-										.children("Shell"),
+										.children("Commands"),
 								card !== undefined &&
 									!onMachine &&
 									FilesButton(h, {
@@ -1928,8 +1928,8 @@ export const CodeSessionPage = Html.component({
 							PlanList(h, agentPlan),
 						),
 				shellOpen &&
-					h.aside.attrs({ "aria-label": "Shell", ...sx(styles.changes) }).children(
-						changesHead(h, CodeSessionMessage.ToggledShell(), "Shell", "Close shell"),
+					h.aside.attrs({ "aria-label": "Commands", ...sx(styles.changes) }).children(
+						changesHead(h, CodeSessionMessage.ToggledShell(), "Commands", "Close commands"),
 						ShellPanel(h, {
 							key: `shell:${h.props.id}`,
 							props: { entries: shellOf(turns), unread: lost !== null },
