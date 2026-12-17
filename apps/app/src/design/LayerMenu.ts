@@ -1,4 +1,5 @@
 import type { FlatEntry, MenuEntry, MenuEvents } from "../ui/uicontext/components/Menu.core.ts"
+import { DRAWN_APART } from "@kira/board/Canvas"
 import { DesignPageMessage } from "./DesignPageMessages.ts"
 import { laysOut } from "./Flow.ts"
 import { keysOf, pressOf } from "./Keys.ts"
@@ -117,7 +118,10 @@ const propItems = (layer: Layer): ReadonlyArray<Part> => {
 }
 
 /** What an instance or a component offers: those that do not apply are left out, not dimmed. */
-const componentItems = (layer: Layer): ReadonlyArray<Item> => [
+const componentItems = (
+	layer: Layer,
+	layers: ReadonlyArray<Layer> | undefined,
+): ReadonlyArray<Item> => [
 	...(layer.master === null
 		? [
 				keyed(
@@ -140,6 +144,18 @@ const componentItems = (layer: Layer): ReadonlyArray<Item> => [
 					sends: DesignPageMessage.PushedToComponent(),
 				},
 				{ label: "Go to component", sends: DesignPageMessage.WentToComponent() },
+				// each only where it has something to give back
+				...(Object.keys(layer.parts ?? {}).length > 0
+					? [{ label: "Reset instance", sends: DesignPageMessage.ClickedResetInstance() }]
+					: []),
+				...(layers?.some((each) => each.parent?.startsWith(`${layer.id}${DRAWN_APART}`) === true)
+					? [
+							{
+								label: "Reset slots",
+								sends: DesignPageMessage.ClickedResetSlots({ path: null }),
+							},
+						]
+					: []),
 			]),
 ]
 
@@ -180,7 +196,7 @@ const onLayer = (
 	"line",
 	...slotItems(layer, layers),
 	...(insideComponent(layer, layers ?? []) && layer.component === false ? propItems(layer) : []),
-	...componentItems(layer),
+	...componentItems(layer, layers),
 	...(combine === true &&
 	count >= 2 &&
 	layer.kind === "frame" &&
