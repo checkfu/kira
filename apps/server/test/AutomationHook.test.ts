@@ -293,8 +293,9 @@ describe("an automation's webhook", () => {
 				board.automations.turnOn("a1", 3, newer.digest, {}, person(ADA, 9), "on3")
 				const unkeyed = yield* send(path, body, {
 					"webhook-id": "msg_1",
-					// fresh by the test clock, which reads zero until a test moves it: the key is what fails
-					"webhook-timestamp": "0",
+					// fresh by the clock the door reads: the key is all that fails
+					"webhook-timestamp": String(Math.floor(Date.now() / 1000)),
+					"webhook-signature": "v1,AAAA",
 				})
 				assert.strictEqual(unkeyed.status, 401)
 				assert.strictEqual(board.webhookSamples.of("a1")[0]?.note, WHY_NO_KEY)
