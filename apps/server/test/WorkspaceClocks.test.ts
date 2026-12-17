@@ -228,7 +228,11 @@ describe("a step that messages a bot", () => {
 									return "asked" as const
 								}),
 							latest: () =>
-								Effect.succeed({ turn: "ready", said: "Three cards are due." } satisfies HostTurn),
+								Effect.succeed({
+									turn: "ready",
+									said: "Three cards are due.",
+									asks: false,
+								} satisfies HostTurn),
 							used: () => Effect.succeed(0),
 							turnCosts: () => Effect.succeed([]),
 							capRead: () => Effect.succeed({ capped: false, carried: 0 }),

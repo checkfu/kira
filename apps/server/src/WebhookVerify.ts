@@ -41,7 +41,7 @@ const MISMATCH: SignatureVerdict = { _tag: "Mismatch" }
 /** What a refused delivery was not taken for, kept beside its sample and said in the answer. */
 export const WHY_SIGNATURE = "The signature didn't match"
 export const WHY_MISSING_HEADER = "The header it checks was not sent"
-export const WHY_STALE = "The signature is too old"
+const WHY_STALE = "The signature is too old"
 export const WHY_NO_SECRET =
 	"No signing secret is kept for this check yet: give its value on the card"
 export const WHY_NO_KEY = "Its signing secret makes no key: give its value again"
