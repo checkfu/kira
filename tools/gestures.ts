@@ -711,14 +711,10 @@ const main = Effect.gen(function* () {
 			: [{ scenario: each, doc: `look_g_${String(i).padStart(3, "0")}`, seed }]
 	})
 	mkdirSync(OUT, { recursive: true })
-	// a stage holds a chunk of the scenes at a time: a whole suite's scenes, carried to the
-	// stage's server as one starting backup, are bigger than an environment variable may be
-	const chunks: Array<Array<(typeof boardSeeds)[number]>> = []
-	for (let i = 0; i < boardSeeds.length; i += 8) {
-		chunks.push(boardSeeds.slice(i, i + 8))
-	}
 	const runs: Array<{ readonly scenario: Scenario; readonly run: Run }> = []
-	// the browser and the tab live as long as the run does; each stage lives as long as its chunk
+	// the browser and the tab live as long as the run does, and the stage that holds every scene
+	// lives as long as the scenarios do: its starting backup goes to the stack as a file, so one
+	// stage holds the whole suite, and nothing is left running between parts of it
 	yield* Effect.gen(function* () {
 		const app = yield* Effect.acquireRelease(
 			Effect.tryPromise({
@@ -753,53 +749,45 @@ const main = Effect.gen(function* () {
 			catch: (error) =>
 				new LookFailed({ message: `The touch session did not open: ${String(error)}` }),
 		})
-		for (const [stage, chunk] of chunks.entries()) {
-			// the chunk's stage lives as long as the chunk's scenarios do, and no longer: the take is
-			// scoped here, so the stage's finalizer runs when the chunk's runs are done. Left to the
-			// run's own scope, every chunk's stage stayed alive to the end, and the runner ran out of
-			// room
-			yield* staged(
-				`gestures_${String(stage).padStart(2, "0")}`,
-				chunk.map((one) => asScene(one.doc, one.seed, one.scenario.name)),
-			).pipe(
-				Effect.scoped,
-				Effect.flatMap((address) =>
-					Effect.gen(function* () {
-						for (const [within, each] of chunk.entries()) {
-							const index = stage * 8 + within
-							broken.length = 0
-							const one = yield* Effect.tryPromise({
+		yield* staged(
+			"gestures",
+			boardSeeds.map((one) => asScene(one.doc, one.seed, one.scenario.name)),
+		).pipe(
+			Effect.scoped,
+			Effect.flatMap((address) =>
+				Effect.gen(function* () {
+					for (const [index, each] of boardSeeds.entries()) {
+						broken.length = 0
+						const one = yield* Effect.tryPromise({
+							try: () =>
+								run({
+									page,
+									touch,
+									address,
+									doc: each.doc,
+									scenario: each.scenario,
+									threw: () => broken.splice(0),
+								}),
+							catch: (error) => new LookFailed({ message: `${each.doc} broke: ${String(error)}` }),
+						})
+						runs.push({ scenario: each.scenario, run: one })
+						yield* Console.log(
+							`${one.ok ? "  ok  " : " FAIL "} [${each.scenario.id}] ${each.scenario.name}` +
+								(one.ok ? "" : `\n         ${one.why}`),
+						)
+						if (!one.ok) {
+							yield* Effect.tryPromise({
 								try: () =>
-									run({
-										page,
-										touch,
-										address,
-										doc: each.doc,
-										scenario: each.scenario,
-										threw: () => broken.splice(0),
+									page.screenshot({
+										path: `${OUT}/${String(index).padStart(3, "0")}-${slug(each.scenario.name)}.png`,
 									}),
-								catch: (error) =>
-									new LookFailed({ message: `${each.doc} broke: ${String(error)}` }),
+								catch: () => new LookFailed({ message: "The picture was not taken" }),
 							})
-							runs.push({ scenario: each.scenario, run: one })
-							yield* Console.log(
-								`${one.ok ? "  ok  " : " FAIL "} [${each.scenario.id}] ${each.scenario.name}` +
-									(one.ok ? "" : `\n         ${one.why}`),
-							)
-							if (!one.ok) {
-								yield* Effect.tryPromise({
-									try: () =>
-										page.screenshot({
-											path: `${OUT}/${String(index).padStart(3, "0")}-${slug(each.scenario.name)}.png`,
-										}),
-									catch: () => new LookFailed({ message: "The picture was not taken" }),
-								})
-							}
 						}
-					}),
-				),
-			)
-		}
+					}
+				}),
+			),
+		)
 		const failed = runs.filter((each) => !each.run.ok)
 		const unlisted = failed.filter((each) => !listed(each.scenario.name, "browser"))
 		// a listed scenario is past due when it holds, in the run as it ran
