@@ -518,8 +518,9 @@ for (const each of KINDS) {
 			// words: the pair takes a point of the line away from it, where a drag carries the
 			// line (as I3 does). A big box only: a tiny one's drawn route owns its whole box, and
 			// its middle picks
-			const part =
-				(each.id === "arrow" || each.id === "line") && w >= 100 ? "quarter-left" : "middle"
+			// a picked connector's bend handle sits at its middle at every size, so the pair takes
+			// the line away from it however big the drawing is (W12)
+			const part = each.id === "arrow" || each.id === "line" ? "quarter-left" : "middle"
 			scenarios.push({
 				id,
 				name: `a picked ${each.word} ${size} at ${said} is moved by a drag from its middle`,

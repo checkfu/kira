@@ -58,6 +58,8 @@ interface Snapshot {
 		readonly left: number
 		readonly top: number
 	}
+	/** what each drawn or seeded shape goes by, by the name its scene gave it */
+	readonly names: Record<string, string>
 }
 
 /** A page box read back into the world, through the plane it was read by: the page place is the
@@ -156,10 +158,15 @@ const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapsho
 							top: (rect?.top ?? 0) - Number(at[4]),
 						}
 			const boxes: Record<string, { x: number; y: number; w: number; h: number }> = {}
+			const names: Record<string, string> = {}
 			for (const el of document.querySelectorAll(`[data-${attribute}]`)) {
 				const id = el.getAttribute(`data-${attribute}`)
 				if (id === null) {
 					continue
+				}
+				const name = el.getAttribute("data-name")
+				if (name !== null) {
+					names[name] = id
 				}
 				const all = [el, ...el.querySelectorAll("*")].map((each) => each.getBoundingClientRect())
 				// an svg of a line is a one-pixel viewport with its line drawn outside it, so its own
@@ -203,6 +210,7 @@ const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapsho
 				boxes,
 				handles,
 				plane: camera,
+				names,
 			}
 		},
 		{ attribute },
@@ -276,7 +284,7 @@ const run = async (kits: {
 	// the zoom the live press began at, read off the plane when the press lands: what a carried
 	// `by` of page pixels moved in the world is that zoom's to divide
 	let pressedAt = 1
-	const byId = (shape: string) => named[shape] ?? shape
+	const byId = (shape: string) => named[shape] ?? before.names[shape] ?? shape
 	const placeNow = async (place: Place) => {
 		if ("x" in place) {
 			return place

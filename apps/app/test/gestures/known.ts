@@ -18,7 +18,6 @@ export const known: Known = {
 	I5: "a picked stroke of ink's second press at the same point starts its label, so the drag does not carry it",
 	// a layer drawn on empty canvas is sometimes wrapped in a stacking frame only it fills
 	// (#850) before the drag begins, and the frame lays it out instead of the drag carrying it
-	D1: "a rectangle drawn on empty canvas is sometimes laid out by the frame that wraps it, so the drag does not carry it",
 	// a layer drawn on empty canvas is wrapped in a stacking frame only it fills (#850), so a drag
 	// among a frame's flow says where it will drop only when it is let go; the runner's read finds
 	// no layer of the seeded card when the acts begin
