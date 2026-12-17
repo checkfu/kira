@@ -54,24 +54,24 @@ export const whereTo = (
 			(group.members ?? []).flatMap((member) => (member.chat === null ? [] : [member.chat])),
 		),
 	)
-	// where the person last was, before any clock a bot's background work moved
+	// where the person last was, before any clock a bot's background work moved: the chat or
+	// the group they were in at the latest hour, lanes counted for their group
 	const been = (opened ?? [])
-		.filter((each) => chats.some((chat) => chat.id === each.conversation && !taken.has(chat.id)))
-		.reduce<{ readonly conversation: string; readonly at: number } | undefined>(
-			(last, each) => (last === undefined || each.at > last.at ? each : last),
-			undefined,
+		.map((each) => {
+			if (chats.some((chat) => chat.id === each.conversation && !taken.has(chat.id))) {
+				return { _tag: "chat" as const, id: each.conversation, at: each.at }
+			}
+			if ((groups ?? []).some((group) => group.id === each.conversation)) {
+				return { _tag: "group" as const, id: each.conversation, at: each.at }
+			}
+			return null
+		})
+		.reduce<{ readonly _tag: "chat" | "group"; readonly id: string; readonly at: number } | null>(
+			(last, each) => (each !== null && (last === null || each.at > last.at) ? each : last),
+			null,
 		)
-	if (been !== undefined) {
-		return { _tag: "chat", id: been.conversation }
-	}
-	const beenGroup = (opened ?? [])
-		.filter((each) => (groups ?? []).some((group) => group.id === each.conversation))
-		.reduce<{ readonly conversation: string; readonly at: number } | undefined>(
-			(last, each) => (last === undefined || each.at > last.at ? each : last),
-			undefined,
-		)
-	if (beenGroup !== undefined) {
-		return { _tag: "group", id: beenGroup.conversation }
+	if (been !== null) {
+		return been._tag === "chat" ? { _tag: "chat", id: been.id } : { _tag: "group", id: been.id }
 	}
 	// a page may meet an older server with no groups: none, then, and the chats decide
 	const chat = chats
@@ -139,6 +139,7 @@ export const Landing = Html.component({
 					Option.getOrUndefined(AsyncResult.value($.queries.groups))?.groups,
 					Option.getOrUndefined(AsyncResult.value($.queries.bots)),
 					Option.getOrUndefined(AsyncResult.value($.queries.shared)),
+					Option.getOrUndefined(AsyncResult.value($.queries.opened)),
 				)
 				if (at === null || isBusy($.model.asked)) {
 					return $.model
@@ -190,6 +191,7 @@ export const Landing = Html.component({
 			AsyncResult.isSuccess($.queries.shared) || AsyncResult.isFailure($.queries.shared),
 			AsyncResult.isSuccess($.queries.chats) || AsyncResult.isFailure($.queries.chats),
 			AsyncResult.isSuccess($.queries.groups) || AsyncResult.isFailure($.queries.groups),
+			AsyncResult.isSuccess($.queries.opened) || AsyncResult.isFailure($.queries.opened),
 		].every(Boolean)
 		return reads ? [Subscription.make("decide", Stream.make(LandingMessage.Decide()))] : []
 	},
