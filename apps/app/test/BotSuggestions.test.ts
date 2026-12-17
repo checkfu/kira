@@ -79,12 +79,24 @@ describe("what a bot suggests, in its conversation", () => {
 			assert.deepStrictEqual(board.tasks.of(MAX, BEA), [])
 			yield* page.click(button("Add: List what is due."))
 			yield* page.expect(Locator.text("Added to its tasks")).toExist()
-			assert.deepStrictEqual(
-				board.tasks.of(MAX, BEA).map((task) => task.prompt),
-				["List what is due."],
-			)
+			// added, it is an automation now, as TaskAdd makes one: no task of its own any more
+			const [made] = board.automations.list()
+			assert.deepStrictEqual([made?.madeByBot, made?.on], [MAX, true])
+			const version = board.automations.version(made?.id ?? "", made?.live ?? 0)
+			assert.deepStrictEqual(version?.definition.steps.chat, {
+				kind: "chat",
+				prompt: "List what is due.",
+				bot: MAX,
+				runsIn: "chat",
+				next: null,
+			})
 			yield* page.click(button("Undo: List what is due."))
 			yield* page.expect(button("Add: List what is due.")).toExist()
+			// Undo puts the automation away, as TaskRemove does
+			assert.deepStrictEqual(
+				board.automations.list(true).map((each) => [each.madeByBot, each.archived]),
+				[[MAX, true]],
+			)
 			assert.deepStrictEqual(board.tasks.of(MAX, BEA), [])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

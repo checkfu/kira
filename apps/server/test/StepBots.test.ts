@@ -39,13 +39,13 @@ const host = {
 }
 
 /** A graph whose agent node names a step bot, beside one that names none. */
-const graphOf = (): Graph => ({
+const graphOf = (stepBot: string = REX): Graph => ({
 	start: "named",
 	nodes: {
 		named: {
 			type: "agent",
-			agent: { type: "agent", id: `kira-step-bot:${REX}`, version: 1 },
-			vault_ids: [`kira-step-bot:${REX}`],
+			agent: { type: "agent", id: `kira-step-bot:${stepBot}`, version: 1 },
+			vault_ids: [`kira-step-bot:${stepBot}`],
 			prompt: "Say rex.",
 			then: { done: null, needs_action: null, error: null },
 		},
@@ -105,20 +105,7 @@ describe("withStepBots", () => {
 			person("bea@example.com", 4),
 			null,
 		)
-		const base = graphOf()
-		const graph: Graph = {
-			...base,
-			nodes: {
-				...base.nodes,
-				named: {
-					type: "agent",
-					agent: { type: "agent", id: `kira-step-bot:${`agent_${"f".repeat(32)}`}`, version: 1 },
-					vault_ids: [`kira-step-bot:${`agent_${"f".repeat(32)}`}`],
-					prompt: "Say late.",
-					then: { done: null, needs_action: null, error: null },
-				},
-			},
-		}
+		const graph = graphOf(`agent_${"f".repeat(32)}`)
 		const made = await Effect.runPromise(withStepBots(board, host, graph, MIA))
 		assert.isTrue("why" in made && made.why.includes("Late"))
 	})

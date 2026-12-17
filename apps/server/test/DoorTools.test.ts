@@ -147,15 +147,26 @@ describe("the door's tools", () => {
 					{ id: "chat_00000001", bot: AGENT, text: "Hi", zone: "Europe/Lisbon" },
 					person(ADA, 3),
 				)
-				board.tasks.add(
-					{
-						id: "task_00000001",
-						bot: AGENT,
-						prompt: "What is due?",
-						cron: "0 9 * * 1-5",
-						timezone: "Europe/Lisbon",
-					},
+				// what the bot made with TaskAdd: an automation of its own, not a task row
+				board.automations.create(
+					{ id: "auto_look", title: "What is due?", description: "", madeByBot: AGENT },
 					person(ADA, 4),
+					"look-made",
+				)
+				board.automations.saveDraft(
+					"auto_look",
+					0,
+					{
+						trigger: { kind: "schedule", cron: "0 9 * * 1-5", timezone: "Europe/Lisbon" },
+						start: "chat",
+						steps: {
+							chat: { kind: "chat", prompt: "What is due?", bot: AGENT, next: null },
+						},
+						bot: "",
+						budget: 0,
+					},
+					person(ADA, 5),
+					"look-made-draft",
 				)
 				const tools = yield* DoorTools.pipe(Effect.provide(doorHandlers(board, PLAIN_HEADERS)))
 				const results = yield* tools.handle("whoami", {}).pipe(
@@ -172,7 +183,7 @@ describe("the door's tools", () => {
 				// as the agent is sent it: what the tool's answer doesn't name would be dropped here
 				const said = JSON.stringify([...results].at(-1)?.encodedResult)
 				assert.include(said, '"timezone":"Europe/Lisbon"')
-				assert.include(said, '"id":"task_00000001"')
+				assert.include(said, '"id":"auto_look"')
 				assert.include(said, '"cron":"0 9 * * 1-5"')
 				// and what it starts on when someone says something
 				board.watches.add(

@@ -16,6 +16,7 @@ import {
 	tableAsked,
 } from "./AutomationDefinition.ts"
 import type { EventCondition, EventRow, Trigger, Policies } from "./AutomationDefinition.ts"
+import { toolNameOf } from "./AutomationTools.ts"
 import { EVENT_FACTS, EVENT_RECORDS, EventOn, heardOn, isOn } from "./AutomationEvents.ts"
 import { needsHostAt, needsHostWords } from "./AutomationLocal.ts"
 import { arriving, queueMostOf } from "./AutomationPace.ts"
@@ -69,6 +70,7 @@ import { dayOf, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import { firstSavedOutside } from "./VersionWords.ts"
 import { credentialWritten, writtenOutWords } from "./WebHeaders.ts"
+import { dropUnchecked } from "./WebhookVerifySecrets.ts"
 import { Schema } from "effect"
 import {
 	ASKS,
@@ -122,9 +124,10 @@ export const makeAutomationsCore = (
 		...picked,
 		...Object.fromEntries(
 			Object.entries(definition.steps).flatMap(([id, step]) => {
+				const tool = step.kind === "tool" ? toolNameOf(step) : null
 				const own =
-					step.kind === "tool" && step.connection !== null && step.tool !== null
-						? whose.toolPolicy?.(definition.bot, step.connection, step.tool)
+					step.kind === "tool" && step.connection !== null && tool !== null
+						? whose.toolPolicy?.(definition.bot, step.connection, tool)
 						: undefined
 				return own === undefined ? [] : [[id, strictest([picked[id] ?? own, own])] as const]
 			}),
@@ -879,7 +882,12 @@ export const makeAutomationsCore = (
 			id,
 		)
 		records.set("automation", id, "latest", number, actor, key)
-		return { from: automation.latest, to: number, digest, problems }
+		// the check the draft's webhook asks for stands as saved, and `latest` says so now: a name it
+		// gave up, and the live version does not check by either, takes the value kept for it with it
+		if (definition.trigger.kind === "webhook") {
+			dropUnchecked(sql, id)
+		}
+		return { from: automation.latest, to: number, digest, problems, address: null }
 	}
 
 	const checkAgain = (words: string): void => {

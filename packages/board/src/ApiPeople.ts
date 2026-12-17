@@ -4,7 +4,6 @@ import { HandoffCard } from "./BotHandoffs.ts"
 import { NoteProposal } from "./BotNoteProposals.ts"
 import { Note, NoteChange, NoteLine, NotePath } from "./BotNotes.ts"
 import { BotSuggestion, BotCheckIn as CheckIn, SuggestionAnswer } from "./BotSuggestions.ts"
-import { BotTask, BotTaskChanges, NewBotTask, TaskId, TaskRun } from "./BotTasks.ts"
 import { Timeline, TimelineAsked } from "./BotTimeline.ts"
 import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
 import { Bot, BotChoice, BotId, BotName } from "./Bots.ts"
@@ -384,47 +383,6 @@ export class BotChatRetry extends Rpc.make("BotChatRetry", {
 	error: Refused,
 }) {}
 
-/** What one of the caller's bots does on its own, on a schedule, soonest first. */
-export class BotTasks extends Rpc.make("BotTasks", {
-	payload: { bot: BotId },
-	success: Schema.Array(BotTask),
-	error: Refused,
-}) {}
-
-/** Sets one of the caller's bots a task. */
-export class BotTaskAdd extends Rpc.make("BotTaskAdd", {
-	payload: { task: NewBotTask },
-	success: BotTask,
-	error: Refused,
-}) {}
-
-/** Changes a task's words or schedule, or pauses it. */
-export class BotTaskEdit extends Rpc.make("BotTaskEdit", {
-	payload: { id: TaskId, edit: BotTaskChanges },
-	success: BotTask,
-	error: Refused,
-}) {}
-
-/** Runs a task now: a chat starts with its words, and its person hears the answer in their inbox. */
-export class BotTaskRun extends Rpc.make("BotTaskRun", {
-	payload: { id: TaskId },
-	success: BotTask,
-	error: Refused,
-}) {}
-
-/** The latest times a task ran, newest first. */
-export class BotTaskRuns extends Rpc.make("BotTaskRuns", {
-	payload: { id: TaskId },
-	success: Schema.Array(TaskRun),
-	error: Refused,
-}) {}
-
-/** Takes a task away; the chats it started stay. */
-export class BotTaskRemove extends Rpc.make("BotTaskRemove", {
-	payload: { id: TaskId },
-	error: Refused,
-}) {}
-
 /** What one of the caller's bots does when a message in a channel says something, oldest first. */
 export class BotWatches extends Rpc.make("BotWatches", {
 	payload: { bot: BotId },
@@ -774,11 +732,6 @@ export const PeopleCalls = RpcGroup.make(
 	BotsMuted,
 	BotMute,
 	BotChatRetry,
-	BotTasks,
-	BotTaskAdd,
-	BotTaskEdit,
-	BotTaskRun,
-	BotTaskRuns,
 	BotNotes,
 	BotNoteGet,
 	BotNoteSave,
@@ -797,7 +750,6 @@ export const PeopleCalls = RpcGroup.make(
 	SkillEdit,
 	SkillArchive,
 	HostedBotSkills,
-	BotTaskRemove,
 	BotTemplates,
 	BotWatches,
 	BotWatchAdd,

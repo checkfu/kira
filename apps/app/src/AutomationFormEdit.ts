@@ -1,4 +1,5 @@
 import { actFieldsOf, inputForCommand, withFieldText } from "./AutomationActForm.ts"
+import { actionOfText, actionSchemaOf, toolFieldsOf, withToolInput } from "./AutomationToolForms.ts"
 import { pickInChat } from "./AutomationChatPick.ts"
 import { conditionWith, newCondition } from "./AutomationConditionForm.ts"
 import { DATE_SIDES, DATE_UNITS, FormDate, dateFor, dateOn } from "./AutomationDateForm.ts"
@@ -29,6 +30,7 @@ import { RunOn } from "@kira/board/AutomationHere"
 import { BRANCHES_MOST } from "@kira/board/AutomationParallel"
 import { FieldKind } from "@kira/board/DataTables"
 import { RuleTest, testWords } from "@kira/board/RuleTests"
+import { WebhookVerification } from "@kira/board/AutomationDefinition"
 import { Schema } from "effect"
 import { freshId, idFrom, nameWords, unnamed, withRefsTo } from "./AutomationFormNames.ts"
 import { BLANK_TRIGGER, blankBranches, blankStep } from "./AutomationFormRead.ts"
@@ -132,6 +134,7 @@ const STEP_FIELDS = [
 	"max",
 	"automation",
 	"bot",
+	"runsIn",
 	"template",
 ] as const
 
@@ -182,6 +185,8 @@ export const FormEdit = Schema.Union([
 	}),
 	/** how long a bot's ask goes unanswered before it starts */
 	Schema.TaggedStruct("SetWaited", { waited: FormWaited }),
+	/** webhook: how a delivery to its address must be signed, none for no check */
+	Schema.TaggedStruct("SetVerification", { verification: WebhookVerification }),
 	/** the date it waits for: which one, how long from it, on which side, at what time */
 	Schema.TaggedStruct("SetDate", {
 		field: Schema.Literals(["field", "amount", "unit", "side", "time"]),
@@ -217,6 +222,24 @@ export const FormEdit = Schema.Union([
 		index: Schema.Int,
 		within: Schema.optional(Within),
 		name: Schema.String,
+		value: Schema.String,
+		/** where the caret goes in the whole text, when a key or a chip moved it */
+		caret: Schema.optional(Schema.Int),
+	}),
+	/** the connected app and the action picked on a tool step: picking one takes the input back to empty */
+	Schema.TaggedStruct("PickToolAction", {
+		index: Schema.Int,
+		within: Schema.optional(Within),
+		connection: Schema.String,
+		/** the action picked, whole; null is one not picked yet */
+		action: Schema.NullOr(Schema.Json),
+	}),
+	/** one field of a tool step's action, as a person typed it; typed nothing, it is left out */
+	Schema.TaggedStruct("SetToolField", {
+		index: Schema.Int,
+		within: Schema.optional(Within),
+		/** the path the field sits at ("address.city" for a nested one) */
+		path: Schema.String,
 		value: Schema.String,
 		/** where the caret goes in the whole text, when a key or a chip moved it */
 		caret: Schema.optional(Schema.Int),
@@ -641,6 +664,8 @@ const applied = (form: Form, edit: FormEdit): Form => {
 				...form,
 				trigger: triggerSet(form.trigger, edit.field, edit.value, edit.zone),
 			}
+		case "SetVerification":
+			return { ...form, trigger: { ...form.trigger, verification: edit.verification } }
 		case "PickStarts": {
 			const picked = startsPicked(edit.value)
 			if (picked === undefined) {
@@ -768,6 +793,41 @@ const applied = (form: Form, edit: FormEdit): Form => {
 					const field = actFieldsOf(step.command ?? "").find((each) => each.name === edit.name)
 					const input =
 						field === undefined ? undefined : withFieldText(step.input, field, edit.value)
+					return input === undefined ? step : { ...step, input }
+				}),
+			)
+		case "PickToolAction":
+			return withSteps(
+				form,
+				edit.within,
+				replaced(stepsIn(form, edit.within), edit.index, (step) => ({
+					...step,
+					connection: edit.connection,
+					tool:
+						edit.action !== null &&
+						typeof edit.action === "object" &&
+						"tool" in edit.action &&
+						typeof edit.action.tool === "string"
+							? edit.action.tool
+							: "",
+					action: edit.action === null ? "" : JSON.stringify(edit.action, null, 2),
+					// another action takes other fields: what was typed for one says nothing of the next
+					input: "{}",
+				})),
+			)
+		case "SetToolField":
+			return withSteps(
+				form,
+				edit.within,
+				replaced(stepsIn(form, edit.within), edit.index, (step) => {
+					if (step.action === undefined || step.action === "") {
+						return step
+					}
+					const picked = actionOfText(step.action)
+					const schemaJson: Schema.Json = picked === undefined ? null : actionSchemaOf(picked)
+					const field = toolFieldsOf(schemaJson).find((each) => each.path === edit.path)
+					const input =
+						field === undefined ? undefined : withToolInput(step.input, field, edit.value)
 					return input === undefined ? step : { ...step, input }
 				}),
 			)

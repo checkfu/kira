@@ -26,7 +26,16 @@ import {
 import { graphProblems, reachedOnly } from "./AutomationGraphRules.ts"
 import { decideNodes, decideProblem, JUDGE } from "./AutomationDecide.ts"
 import { stepBotAt } from "./AutomationStepBots.ts"
-import { TOOL_CREDENTIAL_AT, TOOL_VAULT_AT, toolServerAt } from "./AutomationTools.ts"
+import {
+	TOOL_CREDENTIAL_AT,
+	TOOL_VAULT_AT,
+	actionOfStep,
+	apiOperationOf,
+	methodEffectOf,
+	stricterEffectOf,
+	toolNameOf,
+	toolServerAt,
+} from "./AutomationTools.ts"
 import { isList, isRecord } from "./JsonValues.ts"
 import { answer, strictest } from "./Outward.ts"
 import type { Answer } from "./Outward.ts"
@@ -75,11 +84,13 @@ export const graphOf = (
 	definition: Definition,
 	turnedOnOnce: (automation: string) => boolean,
 	policies: Policies = {},
-	how: { readonly dry?: boolean; readonly secretOf?: SecretOf } = {},
+	how: { readonly dry?: boolean; readonly count?: boolean; readonly secretOf?: SecretOf } = {},
 ): Translated => {
-	// a dry run sends nothing, so it needs no secret: where one would go, it says so. A real one
-	// is given each by the agent service, which is told only where the value is kept
-	const secretOf = how.dry === true ? undefined : (how.secretOf ?? (() => undefined))
+	// a dry run sends nothing, and a count only counts, so neither needs a secret: where one
+	// would go, a dry run says so. A real one is given each by the agent service, which is told
+	// only where the value is kept
+	const secretOf =
+		how.dry === true || how.count === true ? undefined : (how.secretOf ?? (() => undefined))
 	const problems: Array<Problem> =
 		secretOf === undefined ? [] : [...secretProblems(definition.steps, secretOf)]
 	const nodes: Record<string, Node> = {}
@@ -100,6 +111,10 @@ export const graphOf = (
 		// the agent service refuses a step nothing leads to: what comes after one turned off is left out
 		const off = [...entered.values()].some((id) => id.endsWith(OFF))
 		const graph = off ? reachedOnly(all) : all
+		// a count is kept even when the service would refuse it: the budget is what it came to say
+		if (how.count === true) {
+			return { graph }
+		}
 		const refused = graphProblems(graph)
 		return refused.length > 0 ? { problems: refused } : { graph }
 	}
@@ -318,7 +333,7 @@ const askedOf = (step: Step, definition: Definition): string | undefined => {
 		return requestWords(step)
 	}
 	if (step.kind === "tool") {
-		return `Calls ${step.tool ?? "a tool"} of connection ${step.connection ?? "?"} with:\n${JSON.stringify(step.input, null, 2)}`
+		return `Calls ${toolNameOf(step) ?? "a tool"} of connection ${step.connection ?? "?"} with:\n${JSON.stringify(step.input, null, 2)}`
 	}
 	if (step.kind === "loop") {
 		const each = definition.steps[step.each]
@@ -538,6 +553,12 @@ const nodeOf = (
 					then: { out: step.next, error: null },
 				},
 			}
+		case "chat":
+			// a chat step asks its bot in kira's own conversations: the agent service holds no chat
+			// of a person's, so a flow that asks one can't also hold steps that need the service
+			return {
+				why: "A chat step runs in kira, so it can't share a flow with steps that need the agent service.",
+			}
 		case "transform":
 			// the agent service's own transform node maps a list; a format step makes one text or JSON
 			// from what the run holds, so it is a code step of its own, with no tools
@@ -643,22 +664,38 @@ const actOf = (step: Extract<Step, { readonly kind: "act" }>, id: string): Made 
  * A tool step: a call of one tool of a connection's server. Its address, its vault and its
  * credential are placeholders the runner replaces as it sends, by asking the host which credential
  * in the bot's vault is for that server; none of it is kept here. The call is never repeated on a
- * failure: only a person says a tool may be, and nothing here does.
+ * failure: only a person says a tool may be, and nothing here does — but an API action whose
+ * effective effect is a read says so on the node itself, for the host to repeat it safely.
  */
 const toolOf = (step: Extract<Step, { readonly kind: "tool" }>): Made => {
-	const { connection, tool, input } = step
-	if (connection === null || tool === null) {
-		return { why: "Name its connection and its tool." }
+	const { connection, input } = step
+	// a stored step names only its tool: it reads as an MCP action with no schema known here
+	const action = actionOfStep(step)
+	if (connection === null || action === null) {
+		return { why: "Name its connection and its action." }
 	}
 	if (typeof input !== "object" || input === null || Array.isArray(input)) {
 		return { why: "A tool's input is an object of its arguments by name." }
 	}
+	// an API action's snapshot is the operation as the target takes it; what a call does is the
+	// stricter of what its method says and what the snapshot says, so a DELETE said to read is
+	// still destructive
+	const operation = action._tag === "Api" ? apiOperationOf(action) : null
+	const read =
+		operation !== null &&
+		stricterEffectOf(methodEffectOf(operation.method), operation.effect) === "read"
 	return {
 		node: {
 			type: "tool",
-			target: { type: "mcp", url: toolServerAt(connection), name: tool },
+			target:
+				action._tag === "Mcp"
+					? { type: "mcp", url: toolServerAt(connection), name: action.tool }
+					: operation === null
+						? { type: "openapi", url: toolServerAt(connection), operation: action.operation }
+						: { type: "openapi", url: toolServerAt(connection), operation },
 			vault_id: TOOL_VAULT_AT,
 			credential_id: TOOL_CREDENTIAL_AT,
+			...(read ? { idempotent: true } : {}),
 			arguments: input,
 			then: { out: step.next, error: step.failed ?? null },
 		},
@@ -669,7 +706,7 @@ const toolOf = (step: Extract<Step, { readonly kind: "tool" }>): Made => {
 const dryToolOf = (step: Extract<Step, { readonly kind: "tool" }>) =>
 	({
 		type: "code",
-		script: `${FILL}\nconst text = ${filled(JSON.stringify(step.input))};\nlet input;\ntry { input = JSON.parse(text); } catch (_) { input = text; }\nreturn { dry: true, would_do: { connection: ${JSON.stringify(step.connection)}, tool: ${JSON.stringify(step.tool)}, input } };`,
+		script: `${FILL}\nconst text = ${filled(JSON.stringify(step.input))};\nlet input;\ntry { input = JSON.parse(text); } catch (_) { input = text; }\nreturn { dry: true, would_do: { connection: ${JSON.stringify(step.connection)}, action: ${JSON.stringify(step.action)}, input } };`,
 	}) satisfies Node
 
 /** What a dry run says of an act step: what it would do, with its texts filled; nothing is sent. */
@@ -719,12 +756,17 @@ const retryOf = (retries: Retries | undefined) =>
 const keyOf = (step: Web, id: string): string | undefined =>
 	step.method === "GET" ? undefined : `${RUN_KEY}${id}`
 
-/** How many steps a version comes to on the host, with the ones kira adds: a draft's live count. */
-export const nodeCountOf = (
+/**
+ * How many steps a version comes to on the host, with the ones kira adds: a draft's live count, of
+ * its definition and its policies alone. It reads no board and no session: a step run as another
+ * automation counts as turned on, and a secret counts as kept wherever it will be, so the count
+ * stands while the draft is still being built. It is counted as it would be sent, gates and asks
+ * and all, and says null when it can't be written at all.
+ */
+export const automationNodeCountOf = (
 	definition: Definition,
-	turnedOnOnce: (automation: string) => boolean,
 	policies: Policies = {},
 ): number | null => {
-	const made = graphOf(definition, turnedOnOnce, policies, { dry: true })
+	const made = graphOf(definition, () => true, policies, { count: true })
 	return "graph" in made ? Object.keys(made.graph.nodes).length : null
 }

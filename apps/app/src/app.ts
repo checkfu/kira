@@ -99,7 +99,7 @@ import { SessionsMark } from "./SessionsMark.ts"
 import { SHELL_FRAME } from "./ShellFrame.ts"
 import { InboxSidebar } from "./InboxSidebar.ts"
 import { StarredLinks } from "./Stars.ts"
-import { AppRoute, numberOfKey, projectTabOf } from "./routes.ts"
+import { AppRoute, listViewOf, numberOfKey, projectTabOf } from "./routes.ts"
 import { RailMore } from "./RailMore.ts"
 import { ON_THE_BAR, SECTIONS } from "./Sections.ts"
 import type { Section } from "./Sections.ts"
@@ -518,11 +518,13 @@ export const app = createApp({
 				}
 				return AutomationsPage(h, {
 					fallback: arriving(h, LoadingShape.List()),
-					key: route.search.state === "archived" ? "automations-archived" : "automations",
-					props: {
-						on: route.search.state === "on",
-						archived: route.search.state === "archived",
-					},
+					key:
+						route.search.state === "archived"
+							? "automations-archived"
+							: route.search.state === "bots"
+								? "automations-bots"
+								: "automations",
+					props: { view: listViewOf(route.search.state) },
 				})
 			case "AutomationRuns":
 				return AutomationRunsPage(h, {
@@ -740,10 +742,12 @@ export const app = createApp({
 						AutomationsSidebar(h, {
 							key: "automations-sidebar",
 							props: {
-								list: route._tag === "Automations" && route.search.state === undefined,
-								on: route._tag === "Automations" && route.search.state === "on",
-								archived: route._tag === "Automations" && route.search.state === "archived",
-								builtIn: route._tag === "Automations" && route.search.state === "built_in",
+								view:
+									route._tag !== "Automations"
+										? { _tag: "None" }
+										: route.search.state === "built_in"
+											? { _tag: "BuiltIn" }
+											: listViewOf(route.search.state),
 								runs: route._tag === "AutomationRuns" ? runsViewOf(route.search) : null,
 							},
 						}),
