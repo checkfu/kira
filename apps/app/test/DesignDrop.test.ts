@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { FIRST_PAGE } from "@kira/board/Designs"
-import { stays } from "../src/design/Layers.ts"
+import { dropped, stays } from "../src/design/Layers.ts"
 import { iconOf } from "../src/design/SidePanel.ts"
 import { aimedWhere } from "../src/design/StageTypes.ts"
 import { onNothing, pinched, unscrolled } from "../src/design/StageReads.ts"
@@ -52,6 +52,22 @@ describe("a layer let go on the canvas", () => {
 		}
 	})
 
+	it("goes into no instance: what it draws is its component's, so it is carried past", () => {
+		const component = held("card", null, "i")
+		const instance = { ...held("use", null, "j"), master: "card" }
+		const aText = { ...held("word", null, "k"), kind: "text" as const }
+		const layers = [component, instance, aText]
+		// over an instance's middle it is not taken in: nothing comes of the drop
+		assert.isUndefined(dropped(layers, "word", "use", "inside"))
+		// a text beside it is not taken in either: only a frame stands on the page with it
+		assert.isUndefined(dropped(layers, "word", "use", "after"))
+		const panel = { ...held("panel", null, "k") }
+		const beside = [component, instance, panel]
+		// a frame goes beside it on the page: a home and a place come back
+		const moved = dropped(beside, "panel", "use", "after")
+		assert.deepStrictEqual(moved?.home, { page: FIRST_PAGE })
+		assert.isTrue((moved?.place ?? "").length > 0)
+	})
 	it("is where it was when let go over nothing, itself, or the empty part of its own frame", () => {
 		const layers = [
 			held("screen", null, "a"),

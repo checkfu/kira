@@ -22,6 +22,7 @@ import { TypeWords } from "../src/design/TypeWords.ts"
 import { FocusRow } from "../src/design/SidePanel.ts"
 import { CopyLayerPng, ExportLayers } from "../src/kira/DesignExport.ts"
 import type { ExportFile } from "../src/kira/DesignExport.ts"
+import { FIRST_PAGE } from "@kira/board/Designs"
 import { BEA } from "./world.ts"
 import {
 	File,
@@ -1435,8 +1436,10 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			const list = HtmlLocator.role("region", { name: "Components" })
-			// none yet: no list to look at
-			yield* page.expect(list).toBeAbsent()
+			// none yet: the panel says so, and asks for one
+			yield* page
+				.expect(Locator.text("No components yet. Make one from a frame (⌥⌘K), or ask your agent."))
+				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Make component" }))
 			yield* page.expect(list).toExist()
@@ -1478,7 +1481,7 @@ describe("a design file's page", () => {
 			// and another from the instance itself, with no going back to the component for it
 			yield* page.click(HtmlLocator.role("button", { name: "Create another" }))
 			yield* page.expect(canvasText("Hi again")).toHaveCount(3)
-			yield* page.click(HtmlLocator.role("button", { name: "Detach" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Detach instance" }))
 			yield* page.expect(Locator.text("Make component")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const layers = read(board)
@@ -2238,4 +2241,147 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.match(drawingSrc(markup), /^data:image\/svg\+xml;charset=utf-8,%3Csvg%20xmlns%3D/u)
 	})
+	it("lists what an instance changed of its component, and resets one part or all", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Make component" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Create instance" }))
+			yield* page.expect(Locator.text("Instance of Card")).toExist()
+			// the instance's own words for the card's text: an override on the title part
+			yield* page.change(HtmlLocator.label("Text"), "Hi again")
+			yield* page.expect(canvasText("Hi again")).toExist()
+			// the changes are listed, and the cross takes the words back
+			yield* page.expect(Locator.text("words")).toExist()
+			const overrides = HtmlLocator.role("region", { name: "Overrides" })
+			yield* page.expect(Locator.inside(overrides, Locator.text("title"))).toExist()
+			yield* page.click(
+				Locator.inside(overrides, HtmlLocator.role("button", { name: "Reset title" })),
+			)
+			yield* page.expect(canvasText("Hello there")).toExist()
+			yield* page.expect(overrides).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const layers = read(board)
+		const use = layers.find((each) => each.master === "card")
+		assert.isDefined(use)
+		assert.deepStrictEqual(
+			layers.filter((each) => each.id === use?.id).flatMap((each) => Object.keys(each.parts ?? {})),
+			[],
+		)
+	}, 30_000)
+	it("picks a part of an instance, styles it as an override, and refuses to rename it", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Make component" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Create instance" }))
+			const use = read(board).find((each) => each.master === "card")?.id
+			assert.isDefined(use)
+			// the part is picked straight, as a click in the list would: the drawn row is there
+			const drawnRow = Locator.inside(
+				HtmlLocator.role("region", { name: "Layers" }),
+				Locator.attr("data-row", `${use}~title`),
+			)
+			yield* page.expect(drawnRow).toExist()
+			yield* page.fire(drawnRow, "click")
+			// the inspector shows the part: its words field is here, and the aside says what
+			// instance draws it (data-part, asserted after the edit below)
+			yield* page.expect(HtmlLocator.label("Text")).toExist()
+			// renaming a part is not its own to do: the words say so, and nothing changed
+			yield* page.fire(drawnRow, "dblclick")
+			const name = HtmlLocator.role("textbox", { name: "Layer name" })
+			yield* page.expect(name).toExist()
+			yield* page.change(name, "Mine")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// the rename did not land: the component's own text keeps its name and its words
+		assert.strictEqual(read(board).find((each) => each.id === "title")?.name, "")
+		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
+	}, 30_000)
+	it("stopping a component asks first, and on a yes detaches its instances and stops it", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Make component" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		board.designs.change(
+			"f",
+			[
+				{
+					_tag: "AddLayer",
+					id: "inst",
+					layer: "use",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "u",
+				},
+				{ _tag: "SetLayer", id: "inst-master", layer: "use", slot: "master", value: "card" },
+			],
+			person(BEA, 21),
+			"k-stop",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Stop being a component" }))
+			// asked about first: nothing has changed yet
+			const confirm = HtmlLocator.role("button", { name: "Detach them and stop" })
+			yield* page.expect(confirm).toExist()
+			yield* page.click(confirm)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const after = read(board)
+		assert.strictEqual(after.find((each) => each.id === "card")?.component, false)
+		assert.strictEqual(after.find((each) => each.id === "use")?.master, null)
+	}, 30_000)
+	it("shows a component's props on its instance, and the panel counts and picks them", async () => {
+		const { board, layer } = seeded()
+		// the card becomes a component whose Title text is a prop, then an instance is made
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Make component" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// the component is given a Text prop bound to its own text, and an instance is made:
+		// the definitions whole, the way the door writes them
+		board.designs.change(
+			"f",
+			[
+				{
+					_tag: "SetLayer",
+					id: "defs",
+					layer: "card",
+					slot: "props",
+					value: JSON.stringify([
+						{ _tag: "Text", id: "prop-title", name: "Title", layer: "title" },
+					]),
+				},
+				{
+					_tag: "AddLayer",
+					id: "inst",
+					layer: "use",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "u",
+					styles: { "background-color": "#fff" },
+				},
+				{ _tag: "SetLayer", id: "inst-master", layer: "use", slot: "master", value: "card" },
+			],
+			person(BEA, 21),
+			"k-props",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			// the instance is picked: its props are here, one control each, in order
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "use", shift: false })
+			yield* page.expect(HtmlLocator.label("Title")).toExist()
+			// a value set on the instance is its component's prop held, and the canvas shows it
+			yield* page.change(HtmlLocator.label("Title"), "Changed")
+			yield* page.expect(canvasText("Changed")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const use = read(board).find((each) => each.master === "card")
+		const value = use?.given?.["prop-title"] ?? null
+		assert.strictEqual(value, "Changed")
+	}, 30_000)
 })

@@ -1,5 +1,6 @@
 import { ownerOf } from "@kira/board/Instances"
-import { keptPart, worded, drawn } from "./Components.ts"
+import { wordedAt, drawn } from "./Components.ts"
+import { DRAWN_APART } from "@kira/board/Canvas"
 import { typed, wordsTyped, partPicked, wordsKept, Mode } from "./Mode.ts"
 import { withComing, textsPicked } from "./DesignPageRead.ts"
 import { writtenBy } from "./Layers.ts"
@@ -23,11 +24,11 @@ export const textUpdates = {
 	ClosedText: DesignPageSpec.update("ClosedText", ($, { layer, content, runs }) => {
 		const { layers, edit } = scopeOf($)
 		if (layer !== ownerOf(layer)) {
-			const instance = layers.find((each) => each.id === ownerOf(layer))
-			const text = layers.find((each) => each.id === keptPart(layer))
-			return content === null || instance === undefined || text === undefined
+			// a text an instance draws: its words are that instance's change to the part, at
+			// any depth, runs included
+			return content === null
 				? $.evolve({ mode: (mode) => typed(mode, layer) })
-				: edit(worded(instance, text, content)).evolve({
+				: edit(wordedAt(layers, layer, content, runs)).evolve({
 						mode: (mode) => typed(mode, layer),
 					})
 		}
@@ -82,19 +83,20 @@ export const textUpdates = {
 			(each) => each.id === layer,
 		)
 		const kept = wordsKept(mode, layer, ahead)
-		const text = planned.find((each) => each.id === keptPart(layer))
-		const instance = planned.find((each) => each.id === ownerOf(layer))
+		const text = planned.find((each) => each.id === layer)
 		if (
-			text === undefined ||
-			instance === undefined ||
+			(layer === ownerOf(layer) && text === undefined) ||
 			words.trim() === "" ||
 			(words === ahead?.content && sameRuns(runs, ahead.runs))
 		) {
 			return $.evolve({ mode: kept })
 		}
 		if (layer !== ownerOf(layer)) {
-			const changes = worded(instance, text, words)
+			const changes = wordedAt(layers, layer, words, runs)
 			return changes.length === 0 ? $.evolve({ mode: kept }) : edit(changes).evolve({ mode: kept })
+		}
+		if (text === undefined) {
+			return $.evolve({ mode: kept })
 		}
 		return edit(wordsTypedIn(text, { content: words, runs })).evolve({
 			mode: kept,
@@ -184,10 +186,14 @@ export const textUpdates = {
 	}),
 	Worded: DesignPageSpec.update("Worded", ($, { text, words }) => {
 		const { layers, selected, edit } = scopeOf($)
-		const layer = layers.find((each) => each.id === text)
-		return selected === undefined || layer === undefined
-			? $.model
-			: edit(worded(selected, layer, words))
+		if (selected === undefined) {
+			return $.model
+		}
+		const drawnId = text === ownerOf(text) ? `${selected.id}${DRAWN_APART}${text}` : text
+		return layers.some((each) => each.id === text) ||
+			drawn(layers).some((each) => each.id === drawnId)
+			? edit(wordedAt(layers, drawnId, words))
+			: $.model
 	}),
 	Dressed: DesignPageSpec.update("Dressed", ($, { styles }) => {
 		const { edit, restyledAll } = scopeOf($)

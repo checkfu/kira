@@ -89,8 +89,24 @@ describe("the design's right-click menu", () => {
 
 	it("offers what fits the layer, and dims what does nothing to it", () => {
 		const instance = labels(on({ ...card, master: "other" }))
-		assert.includeMembers(instance, ["Create instance", "Detach", "Go to component"])
+		assert.includeMembers(instance, [
+			"Create instance",
+			"Detach instance",
+			"Push changes to component",
+			"Go to component",
+		])
 		assert.notInclude(instance, "Make component")
+		assert.notInclude(instance, "Detach")
+		// the component item shows the key that does it, and that key is ⌥⌘K
+		const component = items(on(card)).find(
+			(entry) => entry._tag === "Item" && entry.label === "Make component",
+		)
+		const shown = component?._tag === "Item" ? component.shortcut : undefined
+		assert.strictEqual(shown, "mod+alt+k")
+		assert.deepStrictEqual(picked("Make component", on(card)), {
+			_tag: "PressedStageKey",
+			...pressOf("toggleComponent"),
+		})
 		assert.include(labels(on({ ...card, hidden: true, locked: true })), "Show")
 		// its picture is kept here; one at another address is not opened from the menu
 		const image = { ...card, kind: "image" as const }
@@ -107,5 +123,27 @@ describe("the design's right-click menu", () => {
 		assert.strictEqual(pastedHtml({ plain: "x", rich: "<b>x</b>" }), "<b>x</b>")
 		assert.strictEqual(pastedHtml({ plain: "a < b", rich: "" }), "<p>a &lt; b</p>")
 		assert.strictEqual(pastedHtml({ plain: " ", rich: "" }), "")
+	})
+})
+
+describe("combining picked frames as variants", () => {
+	it("offers Combine as variants only for two plain frames picked or more", () => {
+		const both = labels(on(card, { count: 2, combine: true }))
+		assert.include(both, "Combine as variants")
+		// one frame alone is not a combining
+		assert.notInclude(labels(on(card, { count: 1, combine: true })), "Combine as variants")
+		// an instance is not a variant to combine
+		assert.notInclude(
+			labels(on({ ...card, master: "card" }, { count: 2, combine: true })),
+			"Combine as variants",
+		)
+		// without the flag the item is not there at all
+		assert.notInclude(labels(on(card, { count: 2 })), "Combine as variants")
+	})
+
+	it("sends CombinedVariants, which combines the picked frames under one component", () => {
+		assert.deepStrictEqual(picked("Combine as variants", on(card, { count: 2, combine: true })), {
+			_tag: "CombinedVariants",
+		})
 	})
 })

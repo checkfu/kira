@@ -73,8 +73,19 @@ export const DesignPageSpec = Html.component({
 		),
 		/** whether the side's list of versions is open */
 		versionsOpen: Schema.optional(Schema.Boolean),
+		/** the variant being edited of a picked component: the choice prop and the option, by id;
+		 * left out, the base is edited */
+		editing: Schema.optional(
+			Schema.Struct({
+				component: Schema.String,
+				prop: Schema.String,
+				option: Schema.String,
+			}),
+		),
 		// the words typed to find a layer by its name
 		find: Schema.optional(Schema.String),
+		// the words typed to find a component of the design by its name
+		componentFind: Schema.optional(Schema.String),
 		/** what the sidebar's column holds: the design's own pages and layers, or the list of designs; Inside when left out */
 		level: Schema.optional(SideLevel),
 		/** what is shown beside the canvas: the pages and layers, until the theme is asked for */
@@ -261,6 +272,8 @@ export const DesignPageSpec = Html.component({
 		error: Schema.NullOr(Schema.String),
 		/** how many typed colors were turned away: the color fields are made anew by each */
 		refusals: Schema.optional(Schema.Finite),
+		/** stopping a component with instances is asked about first: the dialog is open, for this one */
+		stopComponent: Schema.optional(Schema.String),
 		/**
 		 * How a stacking frame places its layers, said on the canvas: being said until the next
 		 * press, or said already on this visit. Absent until it is first said. A layer added says

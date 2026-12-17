@@ -13,12 +13,16 @@ import type { Layer } from "./StageTypes.ts"
 export interface OnLayers {
 	/** the layer picked, none for the canvas itself */
 	readonly selected: Layer | undefined
+	/** the design's kept layers, for walking a parent chain */
+	readonly layers?: ReadonlyArray<Layer> | undefined
 	/** how many are picked with it, itself among them */
 	readonly count: number
 	/** a look was copied, to put on others */
 	readonly look: boolean
 	/** the picked layer is drawn, so a picture can be made of it */
 	readonly drawn: boolean
+	/** every layer picked is a plain frame, so they can be combined as variants */
+	readonly combine?: boolean | undefined
 }
 
 type Message = typeof DesignPageMessage.Type
@@ -61,15 +65,66 @@ const ON_CANVAS: ReadonlyArray<Part> = [
 /** A picture kept with the design, at its address here. */
 const PICTURE = /^\/api\/files\/[\w-]+$/u
 
+/** Whether a frame's parent chain reaches a component: only there is a frame a slot. */
+const insideComponent = (layer: Layer, layers: ReadonlyArray<Layer>): boolean => {
+	if (layer.master !== null || layer.component) {
+		return layer.master === null
+	}
+	const parent = layers.find((each) => each.id === layer.parent)
+	return parent !== undefined && insideComponent(parent, layers)
+}
+
+/** What an opening offers, and what a frame inside a component offers to become one. */
+const slotItems = (layer: Layer, layers: ReadonlyArray<Layer> | undefined): ReadonlyArray<Item> => {
+	if (layer.kind !== "frame") {
+		return []
+	}
+	if (layer.opening) {
+		return [
+			{ label: "Reset slots", sends: DesignPageMessage.ClickedResetSlots({ path: null }) },
+			{
+				label: "Stop being a slot",
+				sends: DesignPageMessage.ToggledFlag({ layer: layer.id, slot: "opening" }),
+			},
+		]
+	}
+	return layer.parent !== null && insideComponent(layer, layers ?? [])
+		? [
+				{
+					label: "Make slot",
+					sends: DesignPageMessage.ToggledFlag({ layer: layer.id, slot: "opening" }),
+				},
+			]
+		: []
+}
+
+/** The props a layer of a component can be: a text's words, showing and hiding, what an
+ * instance it is draws, a picture's address. */
+const propItems = (layer: Layer): ReadonlyArray<Part> => {
+	const one = (kind: "text" | "toggle" | "swap" | "picture", label: string): Item => ({
+		label,
+		sends: DesignPageMessage.ClickedMakeProp({ layer: layer.id, kind }),
+	})
+	const props: Array<Item> = [
+		...(layer.kind === "text" ? [one("text", "Make text prop")] : []),
+		one("toggle", "Make toggle prop"),
+		...(layer.master !== null ? [one("swap", "Make swap prop")] : []),
+		...(layer.kind === "image" && PICTURE.test(layer.content)
+			? [one("picture", "Make picture prop")]
+			: []),
+	]
+	return props.length > 0 ? [{ label: "Make prop", parts: props }] : []
+}
+
 /** What an instance or a component offers: those that do not apply are left out, not dimmed. */
 const componentItems = (layer: Layer): ReadonlyArray<Item> => [
 	...(layer.master === null
 		? [
-				{
-					label: layer.component ? "Stop being a component" : "Make component",
-					off: layer.kind !== "frame",
-					sends: DesignPageMessage.ToggledComponent(),
-				},
+				keyed(
+					layer.component ? "Stop being a component" : "Make component",
+					"toggleComponent",
+					layer.kind !== "frame",
+				),
 			]
 		: []),
 	...(layer.component || layer.master !== null
@@ -78,12 +133,20 @@ const componentItems = (layer: Layer): ReadonlyArray<Item> => [
 	...(layer.master === null
 		? []
 		: [
-				{ label: "Detach", sends: DesignPageMessage.Detached() },
+				keyed("Detach instance", "detachInstance"),
+				{
+					label: "Push changes to component",
+					off: layer.locked,
+					sends: DesignPageMessage.PushedToComponent(),
+				},
 				{ label: "Go to component", sends: DesignPageMessage.WentToComponent() },
 			]),
 ]
 
-const onLayer = (layer: Layer, { count, look, drawn }: OnLayers): ReadonlyArray<Part> => [
+const onLayer = (
+	layer: Layer,
+	{ count, look, drawn, layers, combine }: OnLayers,
+): ReadonlyArray<Part> => [
 	{ label: "Copy", shortcut: "mod+c", sends: DesignPageMessage.ClickedCopy() },
 	PASTE,
 	keyed("Paste on top", "pasteOnTop"),
@@ -115,7 +178,16 @@ const onLayer = (layer: Layer, { count, look, drawn }: OnLayers): ReadonlyArray<
 		: keyed("Add flex", "addFlex", layer.locked),
 	keyed("Ungroup", "ungroup", layer.kind !== "frame" || layer.master !== null),
 	"line",
+	...slotItems(layer, layers),
+	...(insideComponent(layer, layers ?? []) && layer.component === false ? propItems(layer) : []),
 	...componentItems(layer),
+	...(combine === true &&
+	count >= 2 &&
+	layer.kind === "frame" &&
+	layer.master === null &&
+	layer.component === false
+		? [{ label: "Combine as variants", sends: DesignPageMessage.CombinedVariants() }]
+		: []),
 	"line",
 	keyed("Bring to front", "toFront"),
 	keyed("Send to back", "toBack"),

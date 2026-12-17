@@ -1,4 +1,6 @@
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
+import { ownerOf } from "@kira/board/Instances"
+import { DRAWN_APART } from "@kira/board/Canvas"
 import { allBeside } from "./Layers.ts"
 import { arranged } from "./Stage.ts"
 import type { Layer } from "./StageTypes.ts"
@@ -25,6 +27,28 @@ export const around = (layers: ReadonlyArray<Layer>, layer: Layer): ReadonlyArra
 
 /** Whether a frame can take a layer: one on the canvas that draws its own layers, not in the layer. */
 export const canTake = (layers: ReadonlyArray<Layer>, frame: string, layer: string): boolean => {
+	// a drawn frame is the opening of the instance that draws it: the slot takes what is offered
+	if (frame.includes(DRAWN_APART)) {
+		const instance = layers.find((each) => each.id === ownerOf(frame))
+		const path = frame.slice((instance?.id ?? "").length + DRAWN_APART.length)
+		// each step is the id of a layer of the component, and one that is an instance goes on into
+		// its own component, as the drawing does
+		const opening = path.split(DRAWN_APART).reduce((at: Layer | undefined, step) => {
+			const inside = at === undefined ? undefined : layers.find((each) => each.id === at.master)
+			const from = inside ?? at
+			return from === undefined
+				? undefined
+				: layers.find((each) => each.parent === from.id && each.id === step)
+		}, instance)
+		return (
+			instance !== undefined &&
+			opening !== undefined &&
+			opening.kind === "frame" &&
+			opening.opening === true &&
+			!instance.locked &&
+			!around(layers, instance).some((each) => each.id === layer)
+		)
+	}
 	const found = layers.find((each) => each.id === frame)
 	return (
 		found !== undefined &&

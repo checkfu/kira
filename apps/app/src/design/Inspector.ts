@@ -5,7 +5,7 @@ import type { Axis, Constraint } from "./Constraints.ts"
 import { isAbsolute, laysOut } from "./Flow.ts"
 import { Constraints } from "./InspectorConstraints.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
-import type { TextStyleValue } from "@kira/board/Canvas"
+import type { PropDef, TextStyleValue } from "@kira/board/Canvas"
 import { wordsOf } from "@kira/board/Instances"
 import type { Html } from "effect/ui/html"
 import { Border, borderProps } from "./InspectorBorder.ts"
@@ -266,8 +266,27 @@ interface InspectorTo<M> {
 	readonly instanceAdded: () => M
 	/** the instance's component is selected and shown */
 	readonly wentToComponent: () => M
+	/** a part is picked: the instance that draws it is picked instead */
+	readonly partInstance: () => M
+	/** the instance's value for one prop of its component; null gives the default back */
+	readonly propSet: (prop: string, value: string | null) => M
+	/** the component's prop list, authored here */
+	readonly propRenamed: (prop: string, name: string) => M
+	readonly propDeleted: (prop: string) => M
+	readonly propDefault: (prop: string, option: string) => M
+	readonly propOptionAdded: (prop: string) => M
+	readonly propOptionRenamed: (prop: string, option: string, name: string) => M
+	readonly propOptionDeleted: (prop: string, option: string) => M
+	readonly propPicked: (layer: string) => M
+	readonly editingOption: (prop: string, option: string | null) => M
+	/** copies the ready prompt that updates the component in code */
+	readonly codeCopied: () => M
 	/** the instance becomes a plain frame holding copies of its component's layers */
 	readonly detached: () => M
+	/** one part of what the instance draws is drawn as its component's again */
+	readonly partReset: (path: string) => M
+	/** the instance holds nothing it changed of its component's layers any more */
+	readonly instanceReset: () => M
 	/** the instance's own words for one of its component's texts; "" gives back the component's */
 	readonly worded: (text: string, words: string) => M
 	/** a font the design doesn't have was chosen for the picked texts */
@@ -337,7 +356,57 @@ export const Inspector = <M, R>(
 		/** for an instance, its component while it is there, and the texts it may give words */
 		readonly component: Layer | undefined
 		readonly texts: ReadonlyArray<Layer>
+		/** a part of an instance picked: the instance's name and the part's own, for the header */
+		readonly part: {
+			readonly instance: string
+			readonly name: string
+			readonly label: string
+		} | null
 		/** how to connect an agent, shown while nothing is picked */
+		/** where the picked component lives in code */
+		readonly code: { readonly path: string; readonly export: string } | null
+		/** the variant being edited of the picked component: which choice prop, and the option */
+		readonly editing: { readonly prop: string; readonly option: string | null } | null
+		/** the choice props of the picked component, for the variant select */
+		readonly choices: ReadonlyArray<{
+			readonly prop: string
+			readonly name: string
+			readonly options: ReadonlyArray<{ readonly id: string; readonly name: string }>
+		}>
+		/** a picked component's prop definitions, each with the layers it drives by name */
+		readonly propsEditor: ReadonlyArray<{
+			readonly prop: PropDef
+			readonly drives: ReadonlyArray<{ readonly id: string; readonly name: string }>
+		}>
+		/** the component's props, resolved for the instance: one control each, in order */
+		readonly props: ReadonlyArray<
+			| {
+					readonly kind: "text" | "picture"
+					readonly prop: string
+					readonly name: string
+					readonly said: string
+			  }
+			| {
+					readonly kind: "toggle"
+					readonly prop: string
+					readonly name: string
+					readonly said: boolean
+			  }
+			| {
+					readonly kind: "choice"
+					readonly prop: string
+					readonly name: string
+					readonly said: string
+					readonly options: ReadonlyArray<{ readonly id: string; readonly name: string }>
+			  }
+			| {
+					readonly kind: "swap"
+					readonly prop: string
+					readonly name: string
+					readonly said: string
+					readonly among: ReadonlyArray<{ readonly id: string; readonly name: string }>
+			  }
+		>
 		readonly connect: View.Content<M, R>
 		/** how the selected layer is saved and copied: the last section */
 		readonly saves: View.Content<M, R> | false
@@ -806,9 +875,10 @@ export const Inspector = <M, R>(
 			]),
 		)
 	}
-	// what a frame is as a part: a component to use again, an instance of one, or neither
+	// what a frame is as a part: a component to use again, an instance of one, or neither. A
+	// part picked of an instance takes the instance's block: its owner's component offers texts
 	const components = () => {
-		if (layer.master === null) {
+		if (layer.master === null && options.part === null) {
 			return h.div.attrs(sx(styles.field, styles.wide)).children(
 				layer.component && h.span.children("Component"),
 				!locked &&
@@ -844,33 +914,296 @@ export const Inspector = <M, R>(
 				!locked &&
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.on("click", to.detached())
-						.children("Detach"),
+						.children("Detach instance"),
 			),
-			// the instance's own words for each text of its component
-			options.texts.map((text) =>
-				h.label
+			// the instance's own words for each text of its component: what it changed at the
+			// text's path, or none, which draws the component's words
+			options.texts.map((text) => {
+				const change = layer.parts?.[text.id]
+				const said =
+					change?.content ??
+					(change === undefined ? (wordsOf(layer.content).get(text.id) ?? "") : "")
+				return h.label
 					.key(text.id)
 					.attrs(sx(styles.field))
 					.children(
 						text.name === "" ? "Text" : text.name,
 						Input(h, { size: "sm", style: styles.control })
-							.key(`${layer.id}:words:${text.id}:${layer.content}`)
+							.key(`${layer.id}:words:${text.id}:${said}`)
 							.attrs({
-								value: wordsOf(layer.content).get(text.id) ?? "",
+								value: said,
 								placeholder: text.content,
 								disabled: locked ? "" : undefined,
 							})
 							.on("change", ({ value }) => to.worded(text.id, value)),
-					),
-			),
+					)
+			}),
 		)
 	}
 	// a part picked of a text being typed stays picked while it is styled here (Stage.ts)
 	return h.aside
-		.attrs({ "aria-label": "Inspector", "data-styles-text": "", ...sx(styles.root) })
+		.attrs({
+			"aria-label": "Inspector",
+			"data-styles-text": "",
+			"data-part":
+				options.part === null ? "none" : `${options.part.instance}~${options.part.label}`,
+			...sx(styles.root),
+		})
 		.onMount(leaveOnEscape())
 		.children(
 			options.top ?? false,
+			options.code !== null &&
+				h.section
+					.key("code")
+					.attrs({ "aria-label": "In code", ...sx(styles.field, styles.wide) })
+					.children(
+						h.span
+							.attrs(sx(styles.holds))
+							.children(`In code: ${options.code.path}#${options.code.export}`),
+						Button(h, { size: "sm", emphasis: "outline" })
+							.attrs({ title: "Copies a prompt your coding agent can run" })
+							.on("click", to.codeCopied())
+							.children("Update in code"),
+					),
+			options.part !== null &&
+				h.section
+					.key("inside")
+					.attrs({ "aria-label": `Inside ${options.part.name}`, ...sx(styles.field, styles.wide) })
+					.children(
+						h.span
+							.attrs(sx(styles.holds))
+							.children(`Inside ${options.part.name} — ${options.part.label}`),
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", to.partInstance())
+							.children("Select instance"),
+					),
+			layer.component &&
+				options.choices.length > 0 &&
+				h.section
+					.key("variant")
+					.attrs({ "aria-label": "Editing variant", ...sx(styles.field, styles.wide) })
+					.children(
+						h.span.attrs(sx(styles.holds)).children("Editing variant"),
+						...options.choices.map((choice) => {
+							// only the choice being edited shows its option: another choice is at its base
+							const shown = options.editing?.prop === choice.prop ? options.editing.option : null
+							return h.label
+								.key(choice.prop)
+								.attrs(sx(styles.field))
+								.children(
+									choice.name,
+									Select(h, { size: "sm", style: styles.control })
+										.key(`${choice.prop}:${shown ?? "base"}`)
+										.attrs({ "aria-label": `Editing ${choice.name}` })
+										.on("change", ({ value }) =>
+											to.editingOption(choice.prop, value === "" ? null : value),
+										)
+										.children(
+											[{ id: "", name: "Base" }, ...choice.options].map((option) =>
+												h.option
+													.attrs({
+														value: option.id,
+														selected: option.id === (shown ?? "") ? "" : undefined,
+													})
+													.children(option.name),
+											),
+										),
+								)
+						}),
+					),
+			layer.component &&
+				options.propsEditor.length > 0 &&
+				h.section
+					.key("props-editor")
+					.attrs({ "aria-label": "Props editor", ...sx(styles.field, styles.wide) })
+					.children(
+						h.span.attrs(sx(styles.holds)).children("Props"),
+						options.propsEditor.map(({ prop, drives }) =>
+							h.div
+								.key(prop.id)
+								.attrs(sx(styles.field, styles.wide))
+								.children(
+									h.div.attrs(sx(styles.actions)).children(
+										Input(h, { size: "sm", style: styles.control })
+											.key(`${prop.id}:name:${prop.name}`)
+											.attrs({
+												value: prop.name,
+												"aria-label": `Prop ${prop.name} name`,
+											})
+											.on("change", ({ value }) => to.propRenamed(prop.id, value)),
+										h.span
+											.attrs(sx(styles.holds))
+											.children(
+												prop._tag === "Toggle"
+													? "shown or hidden"
+													: prop._tag === "Choice"
+														? `one of ${prop.options.length}`
+														: prop._tag === "Swap"
+															? "a component to draw"
+															: "words",
+											),
+										...drives.map((one) =>
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.key(`drive:${one.id}`)
+												.attrs({ title: `Pick ${one.name}` })
+												.on("click", () => to.propPicked(one.id))
+												.children(one.name),
+										),
+										Button(h, { size: "sm", emphasis: "ghost", tone: "danger" })
+											.on("click", () => to.propDeleted(prop.id))
+											.children("Delete"),
+									),
+									prop._tag === "Choice" &&
+										h.div.attrs(sx(styles.actions)).children(
+											...prop.options.map((option) =>
+												h.div
+													.key(option.id)
+													.attrs(sx(styles.actions))
+													.children(
+														Button(h, {
+															size: "sm",
+															emphasis: option.id === prop.default ? "outline" : "ghost",
+														})
+															.attrs({
+																title:
+																	option.id === prop.default ? "The default" : "Make the default",
+																"aria-pressed": option.id === prop.default ? "true" : "false",
+															})
+															.on("click", () => to.propDefault(prop.id, option.id))
+															.children(option.id === prop.default ? "Default" : "Set default"),
+														Input(h, { size: "sm", style: styles.control })
+															.key(`${option.id}:name:${option.name}`)
+															.attrs({
+																value: option.name,
+																"aria-label": `Option ${option.name} name`,
+															})
+															.on("change", ({ value }) =>
+																to.propOptionRenamed(prop.id, option.id, value),
+															),
+														Button(h, { size: "sm", emphasis: "ghost", tone: "danger" })
+															.on("click", () => to.propOptionDeleted(prop.id, option.id))
+															.children("Delete"),
+													),
+											),
+											Button(h, { size: "sm", emphasis: "outline" })
+												.on("click", () => to.propOptionAdded(prop.id))
+												.children("Add option"),
+										),
+								),
+						),
+					),
+			options.props.length > 0 &&
+				h.section
+					.key("props")
+					.attrs({ "aria-label": "Props", ...sx(styles.field, styles.wide) })
+					.children(
+						h.span.attrs(sx(styles.holds)).children("Props"),
+						options.props.map((one) => {
+							const set = (value: string | null) => to.propSet(one.prop, value)
+							if (one.kind === "toggle") {
+								return h.label
+									.key(one.prop)
+									.attrs(sx(styles.field))
+									.children(
+										one.name,
+										Button(h, { size: "sm", emphasis: one.said ? "outline" : "ghost" })
+											.attrs({
+												"aria-pressed": one.said ? "true" : "false",
+												"aria-label": `${one.name} shown`,
+											})
+											.on("click", () => set(one.said ? "" : "1"))
+											.children(one.said ? "Shown" : "Hidden"),
+									)
+							}
+							if (one.kind === "choice") {
+								return h.label
+									.key(one.prop)
+									.attrs(sx(styles.field))
+									.children(
+										one.name,
+										Select(h, { size: "sm", style: styles.control })
+											.key(`${one.prop}:${one.said}`)
+											.attrs({ "aria-label": one.name })
+											.on("change", ({ value }) => set(value === "" ? null : value))
+											.children(
+												[{ id: "", name: "Component default" }, ...one.options].map((option) =>
+													h.option
+														.attrs({
+															value: option.id,
+															selected: option.id === one.said ? "" : undefined,
+														})
+														.children(option.name),
+												),
+											),
+									)
+							}
+							if (one.kind === "swap") {
+								return h.label
+									.key(one.prop)
+									.attrs(sx(styles.field))
+									.children(
+										one.name,
+										Select(h, { size: "sm", style: styles.control })
+											.key(`${one.prop}:${one.said}`)
+											.attrs({ "aria-label": one.name })
+											.on("change", ({ value }) => set(value === "" ? null : value))
+											.children(
+												[{ id: "", name: "None" }, ...one.among].map((one_) =>
+													h.option
+														.attrs({
+															value: one_.id,
+															selected: one_.id === one.said ? "" : undefined,
+														})
+														.children(one_.name),
+												),
+											),
+									)
+							}
+							return h.label
+								.key(one.prop)
+								.attrs(sx(styles.field))
+								.children(
+									one.name,
+									Input(h, { size: "sm", style: styles.control })
+										.key(`${one.prop}:${one.said}`)
+										.attrs({
+											value: one.said,
+											placeholder: one.kind === "picture" ? "an address of a picture" : undefined,
+											"aria-label": one.name,
+										})
+										.on("change", ({ value }) => set(value === "" ? null : value)),
+								)
+						}),
+					),
+			// what the instance changed of each layer its component draws, one row per part with
+			// the properties it holds there; the cross takes that part back to the component's own
+			layer.master !== null &&
+				Object.keys(layer.parts ?? {}).length > 0 &&
+				h.section
+					.key("overrides")
+					.attrs({ "aria-label": "Overrides", ...sx(styles.field, styles.wide) })
+					.children(
+						Object.entries(layer.parts ?? {}).map(([path, change]) => {
+							const holds = [
+								...Object.keys(change.styles ?? {}),
+								...(change.content !== undefined ? ["words"] : []),
+								...(change.hidden !== undefined ? ["shown"] : []),
+								...(change.master !== undefined ? ["component"] : []),
+							]
+							return h.div
+								.key(path)
+								.attrs(sx(styles.field, styles.wide))
+								.children(
+									h.span.attrs(sx(styles.part)).children(path.split("~").at(-1) ?? path),
+									h.span.attrs(sx(styles.holds)).children(holds.join(", ")),
+									!locked &&
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.attrs({ "aria-label": `Reset ${path.split("~").at(-1) ?? path}` })
+											.on("click", to.partReset(path))
+											.children("✕"),
+								)
+						}),
+					),
 			// what the layer is, over how it looks: its name, the frame it is in, where a click goes
 			group(
 				"Layer",

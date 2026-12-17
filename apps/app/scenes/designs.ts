@@ -1,4 +1,5 @@
 import type { Board } from "@kira/board/Board"
+import type { Op } from "@kira/board/Canvas"
 import { fromHtml } from "@kira/board/CanvasHtml"
 import { FIRST_PAGE } from "@kira/board/CanvasStore"
 import { bea } from "./scene.ts"
@@ -81,3 +82,146 @@ export const vector = drawing(
 		<svg data-name="Star" width="96" height="96" viewBox="0 0 24 24" fill="#facc15" stroke="#a16207" stroke-width="1"><path d="M12 2l3 7h7l-5.500 4.500 2 7.500-6.500-4.500-6.500 4.500 2-7.500L2 9h7z"/></svg>
 	</div>`,
 )
+
+/** Where a layer placed by hand on the page stands. */
+const at = (left: number, top: number) => ({
+	position: "absolute",
+	left: `${left}px`,
+	top: `${top}px`,
+})
+/** A padding of the same size on every side, as the canvas keeps it. */
+const padded = (all: number) => ({
+	"padding-top": `${all}px`,
+	"padding-right": `${all}px`,
+	"padding-bottom": `${all}px`,
+	"padding-left": `${all}px`,
+})
+const BUTTON = {
+	display: "flex",
+	"justify-content": "center",
+	...padded(10),
+	"background-color": "#2563eb",
+}
+const WORDS = { "font-size": "14px", color: "#ffffff" }
+const CARD_LOOK = {
+	display: "flex",
+	"flex-direction": "column",
+	"row-gap": "8px",
+	width: "220px",
+	...padded(16),
+	"background-color": "#ffffff",
+}
+/**
+ * Components drawn: a button with a choice of look and words of its own, used twice (one as it
+ * comes, one in the other look with other words), and a card with a slot holding a layer of its
+ * instance's own. What each instance draws is the component under what the instance sets.
+ */
+export const components: Scene = (() => {
+	const id = "look_design_components"
+	const put = (
+		layer: string,
+		kind: string,
+		home: { readonly page: string } | { readonly parent: string },
+		place: string,
+		more: { readonly content?: string; readonly styles?: Record<string, string> } = {},
+	): Op => ({
+		id: `${id}-add-${layer}`,
+		_tag: "AddLayer",
+		layer,
+		kind,
+		home,
+		place,
+		...more,
+	})
+	const set = (
+		layer: string,
+		slot: Extract<Op, { _tag: "SetLayer" }>["slot"],
+		value: string,
+	): Op => ({ id: `${id}-${slot}-${layer}`, _tag: "SetLayer", layer, slot, value })
+	return {
+		path: `/design/${id}`,
+		seed: (board: Board) => {
+			board.docs.create({ id, kind: "design", title: "Components" }, bea(1), id)
+			board.designs.change(
+				id,
+				[
+					put("button", "frame", { page: FIRST_PAGE }, "a", {
+						styles: { ...BUTTON, ...at(40, 40) },
+					}),
+					put("button-label", "text", { parent: "button" }, "a", {
+						content: "Open the list",
+						styles: WORDS,
+					}),
+					set("button", "component", "1"),
+					set(
+						"button",
+						"props",
+						JSON.stringify([
+							{
+								_tag: "Choice",
+								id: "look",
+								name: "Look",
+								default: "primary",
+								options: [
+									{ id: "primary", name: "Primary", parts: {} },
+									{
+										id: "danger",
+										name: "Danger",
+										parts: { "": { styles: { "background-color": "#dc2626" } } },
+									},
+								],
+							},
+							{ _tag: "Text", id: "words", name: "Words", layer: "button-label" },
+						]),
+					),
+					put("plain", "frame", { page: FIRST_PAGE }, "b", { styles: at(40, 120) }),
+					set("plain", "master", "button"),
+					put("danger", "frame", { page: FIRST_PAGE }, "c", { styles: at(240, 120) }),
+					set("danger", "master", "button"),
+					{
+						id: `${id}-look`,
+						_tag: "SetGiven",
+						layer: "danger",
+						part: "",
+						prop: "look",
+						value: "danger",
+					},
+					{
+						id: `${id}-says`,
+						_tag: "SetGiven",
+						layer: "danger",
+						part: "",
+						prop: "words",
+						value: "Delete it",
+					},
+					put("card", "frame", { page: FIRST_PAGE }, "d", {
+						styles: { ...CARD_LOOK, ...at(480, 40) },
+					}),
+					put("card-title", "text", { parent: "card" }, "a", {
+						content: "Card title",
+						styles: { "font-size": "16px", color: "#18181b" },
+					}),
+					put("well", "frame", { parent: "card" }, "b", {
+						styles: {
+							display: "flex",
+							"flex-direction": "column",
+							...padded(8),
+							"min-height": "40px",
+							"background-color": "#f4f4f5",
+						},
+					}),
+					set("card", "component", "1"),
+					set("well", "opening", "1"),
+					put("filled", "frame", { page: FIRST_PAGE }, "e", { styles: at(480, 200) }),
+					set("filled", "master", "card"),
+					put("held", "text", { parent: "filled~well" }, "a", {
+						content: "Held in the slot",
+						styles: { "font-size": "14px", color: "#52525b" },
+					}),
+				],
+				bea(2),
+				`${id}-draw`,
+			)
+		},
+	}
+})()

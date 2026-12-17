@@ -267,6 +267,20 @@ const styles = stylex.create({
 		outlineWidth: "calc(2px / var(--stage_zoom))",
 		outlineOffset: "calc(-1px / var(--stage_zoom))",
 	},
+	emptySlot: {
+		border: "1px dashed currentColor",
+		borderRadius: 4,
+		display: "grid",
+		placeItems: "center",
+		minHeight: 40,
+		minWidth: 40,
+		width: "100%",
+		height: "100%",
+		color: "inherit",
+		opacity: 0.6,
+		pointerEvents: "none",
+		fontSize: 12,
+	},
 	placeholder: {
 		backgroundColor: color.raised,
 		borderWidth: 1,
@@ -504,7 +518,21 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		})
 		switch (layer.kind) {
 			case "frame":
-				return element.style(styled(layer)).children(shown(options.inside(layer.id)).map(draw))
+				// an empty slot says so on the stage: a dashed well with the slot's name, editor only
+				return element.style(styled(layer)).children(
+					layer.opening === true && options.inside(layer.id).length === 0
+						? [
+								h.div
+									.key(`${layer.id}:empty-slot`)
+									.attrs({
+										"data-empty-slot": "",
+										"aria-label": `Empty slot ${layer.name === "" ? layer.id : layer.name}`,
+										...sx(styles.emptySlot),
+									})
+									.children(layer.name === "" ? "Slot" : layer.name),
+							]
+						: shown(options.inside(layer.id)).map(draw),
+				)
 			case "text":
 				return layer.id === options.typing
 					? // an element of its own while it is typed in, so the caret is given on its making

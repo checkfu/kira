@@ -51,11 +51,12 @@ describe("a copy of a layer", () => {
 		const { changes, made } = copiesOf(all, [{ layer: card, spot }], "copy")
 		assert.deepStrictEqual(made, ["copy-0"])
 		assert.deepStrictEqual(
-			comingOf(changes).map(({ id, parent, content, component, styles }) => ({
+			comingOf(changes).map(({ id, parent, content, component, opening, styles }) => ({
 				id,
 				parent,
 				content,
 				component,
+				opening,
 				styles,
 			})),
 			[
@@ -64,9 +65,17 @@ describe("a copy of a layer", () => {
 					parent: null,
 					content: "",
 					component: false,
+					opening: false,
 					styles: { color: "red", left: "8px" },
 				},
-				{ id: "copy-1", parent: "copy-0", content: "Words", component: false, styles: {} },
+				{
+					id: "copy-1",
+					parent: "copy-0",
+					content: "Words",
+					component: false,
+					opening: false,
+					styles: {},
+				},
 			],
 		)
 	})

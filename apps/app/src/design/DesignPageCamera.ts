@@ -109,6 +109,8 @@ export const cameraUpdates = {
 			alignTo,
 			atOnce,
 			toggleComponent,
+			detachedInstance,
+			pushedInstance,
 			wrap,
 			flexed,
 			unflexed,
@@ -145,6 +147,10 @@ export const cameraUpdates = {
 				return wrap(false)
 			case "toggleComponent":
 				return toggleComponent()
+			case "detachInstance":
+				return detachedInstance()
+			case "pushToComponent":
+				return pushedInstance()
 			case "ungroup": {
 				const changes =
 					selected === undefined
