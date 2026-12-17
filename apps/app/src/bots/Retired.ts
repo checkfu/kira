@@ -66,15 +66,15 @@ export class RetireBot extends AppCommand.Service<RetireBot>()("kira/RetireBot",
 
 /** What retiring a bot does, asked before it is done. */
 export const RETIRE_MEANS =
-	"It stops what it is doing and can't act in kira. Its tasks and watches wait, and nobody can write to it. Every conversation with it stays to read, and you can restore it at any time."
+	"It stops what it is doing and can't act in kira. Its automations and watches wait, and nobody can write to it. Every conversation with it stays to read, and you can restore it at any time."
 
 /** What deleting a bot does, asked before it is done: everything that is lost, and what is not. */
 export const DELETE_MEANS =
-	"This can't be undone: it can't be brought back. Its tasks, its watches, what it remembers and its connections to apps are deleted. Every conversation with it stays to read, and what it changed in kira stays."
+	"This can't be undone: it can't be brought back. Its automations, its watches, what it remembers and its connections to apps are deleted. Every conversation with it stays to read, and what it changed in kira stays."
 
 /** What restoring gives back, and the one thing it does not. */
 const RESTORE_MEANS =
-	"Restored, it has its tasks, watches and memory again, and the issues and channels it had, where nobody took them since. It asks again before using what you had let it use without asking."
+	"Restored, it has its automations, watches and memory again, and the issues and channels it had, where nobody took them since. It asks again before using what you had let it use without asking."
 
 /** Turns the agent service would not stop, said once, after the bot is retired. */
 export const unstoppedWords = (unstopped: number): string =>
