@@ -46,6 +46,7 @@ import {
 	homesOf,
 	spotOnPage,
 	POINT_GAP,
+	COMPONENT_DRAG,
 	onFilesOver,
 	onGesture,
 	onScrolled,
@@ -207,6 +208,23 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 		}
 		const onFilesDropped = (event: DragEvent) => {
 			const carried = event.dataTransfer
+			const component = carried?.getData(COMPONENT_DRAG) ?? ""
+			if (carried !== null && component !== "") {
+				event.preventDefault()
+				const stage = node.getBoundingClientRect()
+				const under = document
+					.elementFromPoint(event.clientX, event.clientY)
+					?.closest('[data-plane] [data-kind="frame"][data-layer]:not([data-locked])')
+				offer(
+					StageMessage.DroppedComponent({
+						component,
+						x: Math.round(event.clientX - stage.left),
+						y: Math.round(event.clientY - stage.top),
+						frame: under?.getAttribute("data-layer") ?? null,
+					}),
+				)
+				return
+			}
 			if (carried === null || !carried.types.includes("Files")) {
 				return
 			}

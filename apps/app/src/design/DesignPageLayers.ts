@@ -513,6 +513,27 @@ export const layersUpdates = {
 			made,
 		})
 	}),
+	DroppedComponent: DesignPageSpec.update(
+		"DroppedComponent",
+		($, { component: id, x, y, frame }) => {
+			const { made, minted, layers, edit, shownPage } = scopeOf($)
+			const component = layers.find((each) => each.id === id && each.component && !each.deleted)
+			const home = shownPage()
+			if (component === undefined || home === undefined) {
+				return $.model
+			}
+			const { camera } = $.model
+			const spot = { x: camera.x + x / camera.zoom, y: camera.y + y / camera.zoom }
+			const fresh = `${id}-i${minted}`
+			// a frame it is let go on holds it, laying it out; an instance's parts are not its own to add to
+			const held = layers.find((each) => each.id === frame && !each.deleted)
+			const into = held?.kind === "frame" && held.master === null ? held : undefined
+			return edit(inserted(layers, component, fresh, { page: home.id, spot, into })).evolve({
+				selected: fresh,
+				made,
+			})
+		},
+	),
 	WentToComponent: DesignPageSpec.update("WentToComponent", ($) => {
 		const { layers, selected } = scopeOf($)
 		const component = layers.find((each) => each.id === selected?.master && !each.deleted)
