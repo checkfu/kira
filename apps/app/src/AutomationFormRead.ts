@@ -111,10 +111,19 @@ const formStep = (id: string, payload: Payload): Option.Option<FormStep> => {
 			})
 		case "tool": {
 			const picked = typeof payload.action === "object" && payload.action !== null
+			const operation =
+				picked &&
+				"operation" in payload.action &&
+				typeof payload.action.operation === "object" &&
+				payload.action.operation !== null &&
+				"name" in payload.action.operation &&
+				typeof payload.action.operation.name === "string"
+					? payload.action.operation.name
+					: null
 			const toolName =
 				picked && "tool" in payload.action && typeof payload.action.tool === "string"
 					? payload.action.tool
-					: (payload.tool ?? "")
+					: (operation ?? payload.tool ?? "")
 			return Option.some({
 				...blank("tool"),
 				connection: payload.connection ?? "",
