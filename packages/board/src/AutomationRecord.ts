@@ -182,12 +182,16 @@ export type NewAutomation = typeof NewAutomation.Type
 export const AutomationField = Schema.Literals(["title", "description", "project", "archived"])
 export type AutomationField = typeof AutomationField.Type
 
-/** What a save answers: the version it made, from which, and what stands in its way. */
+/** What a save answers: the version it made, from which, and what stands in its way. A draft
+ * whose webhook start has no address yet is given one at its first save; `address` is the one
+ * made by this save, said the once, and null when there is none to say. Absent from an answer an
+ * older server gave, and it reads as null. */
 export const DraftSaved = Schema.Struct({
 	from: Schema.Int,
 	to: Schema.Int,
 	digest: Schema.String,
 	problems: Schema.Array(Problem),
+	address: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type DraftSaved = typeof DraftSaved.Type
 
@@ -213,10 +217,12 @@ export const automationType = (sql: Sql): RecordType => ({
 			throw refusal("NotFound")
 		}
 	},
-	// archived, it is off: an archive turns it off in the same step
+	// archived, it is off: an archive turns it off in the same step, and its webhook address
+	// takes nothing more, so the signing secret's value kept for its check goes with it
 	follow: (record, field, to) => {
 		if (field === "archived" && to === true) {
 			sql.run("UPDATE automations SET turned_on = 0 WHERE id = ?", record["id"] ?? null)
+			sql.run("DELETE FROM webhook_verify_secrets WHERE automation = ?", record["id"] ?? null)
 		}
 	},
 })

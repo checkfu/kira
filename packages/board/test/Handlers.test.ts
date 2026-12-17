@@ -1208,3 +1208,55 @@ describe("delegating through the Api", () => {
 		}),
 	)
 })
+
+/** A draft with a webhook start and one agent step. */
+const HOOK_DRAFT = {
+	trigger: { kind: "webhook" },
+	start: "triage",
+	steps: { triage: { kind: "agent", prompt: "Triage {{trigger.body.title}}", next: null } },
+	bot: AGENT,
+	budget: 100,
+} satisfies Definition
+
+describe("a webhook draft's first save", () => {
+	it.effect("makes its address on the server, and says it the once", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* clientOf(board)
+			assert.deepStrictEqual(board.automations.hookDigests("a1", 10), [])
+			const saved = yield* api.AutomationSaveDraft(
+				{ id: "a1", was: 0, definition: HOOK_DRAFT, key: "t" },
+				asPerson("ada@example.com"),
+			)
+			// the answer says the address the save made, the once
+			assert.notStrictEqual(saved.address, null)
+			assert.ok((saved.address ?? "").startsWith("/api/hooks/automation/a1/"))
+			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
+			// a save where an address stands makes none, and says none
+			const again = yield* api.AutomationSaveDraft(
+				{ id: "a1", was: 1, definition: HOOK_DRAFT, key: "t2" },
+				asPerson("ada@example.com"),
+			)
+			assert.strictEqual(again.address, null)
+			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
+		}),
+	)
+
+	it.effect("makes no address for a draft whose start is not a webhook", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* clientOf(board)
+			const saved = yield* api.AutomationSaveDraft(
+				{
+					id: "a1",
+					was: 0,
+					definition: { ...HOOK_DRAFT, trigger: { kind: "manual" } },
+					key: "t",
+				},
+				asPerson("ada@example.com"),
+			)
+			assert.strictEqual(saved.address, null)
+			assert.deepStrictEqual(board.automations.hookDigests("a1", 10), [])
+		}),
+	)
+})

@@ -77,7 +77,6 @@ export const TABLES = [
 	"automation_run_spends",
 	"automation_step_outputs",
 	"automation_hooks",
-	"webhook_samples",
 	"automation_secrets",
 	"secret_asks",
 	"automation_notices",
@@ -141,6 +140,10 @@ const RETIRED_TABLES: ReadonlyArray<string> = [
  * here (Backup.test.ts): a new one is put in the backup or named here, never forgotten.
  */
 export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: string }> = [
+	{
+		table: "webhook_samples",
+		why: "deliveries of a webhook, kept a few only for a draft to take its fields from; they say nothing a backup should carry",
+	},
 	...WORD_INDEXES.map((table) => ({
 		table,
 		why: "a search index: the database rebuilds it as the rows it reads go in",
@@ -200,6 +203,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 	{
 		table: "code_hook_events",
 		why: "what each repository's webhook was heard to send: a restored workspace has its own",
+	},
+	{
+		table: "webhook_samples",
+		why: "what the automations' webhooks have delivered while nobody watched: a restored workspace has its own, and what its sender sent is theirs",
 	},
 	{
 		table: "deliveries_seen",

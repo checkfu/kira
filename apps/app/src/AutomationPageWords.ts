@@ -134,6 +134,9 @@ export const triggerWords = (
 /** Said on a version that starts by email, in a workspace with no mail address. */
 export const EMAIL_STARTS_NOTHING =
 	"This workspace takes no email yet, so this one never starts. Whoever runs it sets a mail address: the README says how, under “Email to an automation”. Or pick another start in a new draft."
+/** Said when a signing secret's value is sent with no secret named by the check to read it by. */
+export const SIGNING_UNNAMED =
+	"Pick which of your secrets signs it first, then give its value: the check reads the value by that name."
 
 /** What a trigger with an address of its own says about it, by what sends to it. */
 export const ADDRESSED = {

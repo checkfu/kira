@@ -2879,19 +2879,18 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("makes a webhook address and shows it once", async () => {
+	it("makes the webhook address at the draft's first save, and the button makes a new one", async () => {
 		const { board, layer } = world(
 			(made) => {
 				made.bots.connect(BOT, "Claude", person(BEA, 2))
 				made.automations.create({ id: "a1", title: "Triage" }, person(BEA, 3), "a1")
-				const saved = made.automations.saveDraft(
+				made.automations.saveDraft(
 					"a1",
 					0,
 					{ ...morning, trigger: { kind: "webhook" } },
 					person(BEA, 4),
 					"d1",
 				)
-				made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
 			},
 			[],
 			undefined,
@@ -2899,11 +2898,16 @@ describe("an automation's page", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
-			// the address exists before it is turned on: made as the page opens, and shown once
+			// opening the page makes nothing: the address is the first save's to make
 			yield* TestHost.settle
-			yield* page.expect(HtmlLocator.label("Webhook address")).toExist()
+			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 0)
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+			// the first save made the address, and the save answer said it, the once
 			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
-			// one may be in use: asked first, saying what happens to it
+			// the button makes another, asked first, saying what happens to the one before
 			yield* page.click(HtmlLocator.role("button", { name: "Make a new address" }))
 			yield* page.expect(ask).toHaveText(/keeps working for 10 minutes after the new one is made/u)
 			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
@@ -3001,7 +3005,7 @@ describe("an automation's page", () => {
 
 	// SEEN: a second press cleared the address shown at once, its secret not yet copied and gone for good
 	it("asks before a new address takes the place of one shown, and a cancel keeps it as it is", async () => {
-		const { layer } = world(
+		const { board, layer } = world(
 			(made) => {
 				made.bots.connect(BOT, "Claude", person(BEA, 2))
 				made.automations.create({ id: "a1", title: "Triage" }, person(BEA, 3), "a1")
@@ -3013,6 +3017,7 @@ describe("an automation's page", () => {
 					"d1",
 				)
 				made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+				made.automations.makeHook("a1", "digest-1", person(BEA, 6), "h1")
 			},
 			[],
 			undefined,
@@ -3027,27 +3032,31 @@ describe("an automation's page", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			const address = HtmlLocator.label("Webhook address")
 			const press = HtmlLocator.role("button", { name: "Make a new address" })
-			// the first one is made as the page opens, and shown once
+			// opening the page makes nothing: the address stands, and this session was not told it
 			yield* TestHost.settle
-			yield* page.expect(address).toHaveValue("https://door.example/hook/first")
-			// pressed again: the address shown stays until the question is answered
+			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
+			// pressed: the address shown stays until the question is answered
 			yield* page.click(press)
 			yield* page.expect(ask).toHaveText(/The address shown now won't be shown again/u)
 			yield* page.expect(address).toHaveValue("https://door.example/hook/first")
 			yield* page.click(Locator.inside(ask, HtmlLocator.role("button", { name: "Cancel" })))
 			yield* page.expect(ask).toBeAbsent()
 			yield* page.expect(address).toHaveValue("https://door.example/hook/first")
+			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
 			// asked again, a yes makes another in its place
 			yield* page.click(press)
 			yield* page.click(Locator.inside(ask, press))
 			yield* page.expect(address).toHaveValue("https://door.example/hook/second")
+			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 2)
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, hooks)), Effect.runPromise)
 	})
 })
 
 const ask = HtmlLocator.role("dialog", { name: "Make a new address?" })
-/** What the builder says under a webhook start: its address is made when the draft with it is saved. */
-const WEBHOOK_NOTE = "Save this draft and its address is made: anything sent to it starts a run."
+/** What the builder says under a webhook start: its address is made when the draft with it is saved,
+ * and a delivery to it starts no run until the automation is on. */
+const WEBHOOK_NOTE =
+	"Save this draft and its address is made: what is sent to it is kept as a sample until it is turned on."
 
 /** A webhook whose automation is on, with a door, for the trigger card's tests. */
 const webhookWorld = () =>
@@ -3109,6 +3118,31 @@ describe("a webhook's trigger card", () => {
 			yield* page
 				.expect(HtmlLocator.role("button", { name: "Listen for a test request" }))
 				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	// a request that came before the press is no answer to it: the listen takes what arrives after
+	it("leaves a sample kept before the listen began unheard", async () => {
+		const { board, layer } = webhookWorld()
+		await Effect.gen(function* () {
+			const page = yield* opens
+			// a request the sender sent a minute before the person pressed
+			const at = yield* Clock.currentTimeMillis
+			board.webhookSamples.kept(
+				"a1",
+				at - 60_000,
+				"{}",
+				JSON.stringify({ customer: { email: "old@b.test" } }),
+				null,
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "Listen for a test request" }))
+			// the read again, every two seconds, answers with it: the listen does not take it
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page
+				.expect(HtmlLocator.label("A sample of what it receives (optional)"))
+				.toHaveValue("")
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 

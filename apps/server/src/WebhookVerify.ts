@@ -29,12 +29,18 @@ const hexBytes = (hex: string): Uint8Array<ArrayBuffer> | undefined => {
 	return bytes
 }
 
-/** Bytes from a signature's base64, or undefined for anything that is not one. */
+/** Bytes from a signature's base64, or undefined for anything that is not one: letters alone of
+ * the wrong length are well-formed and still not decoded, and that is no reason to throw. */
 const base64Bytes = (written: string): Uint8Array<ArrayBuffer> | undefined => {
 	if (!/^[A-Za-z0-9+/]+={0,2}$/u.test(written)) {
 		return undefined
 	}
-	const decoded = atob(written)
+	let decoded: string
+	try {
+		decoded = atob(written)
+	} catch {
+		return undefined
+	}
 	const bytes = new Uint8Array(decoded.length)
 	for (let index = 0; index < bytes.length; index += 1) {
 		bytes[index] = decoded.charCodeAt(index)
@@ -94,7 +100,7 @@ export const signedDelivery = (
 				if (signature === undefined) {
 					return false
 				}
-				const bare = /^(?:[a-z0-9]+=[\s]*)?([0-9a-f]+)$/iu.exec(signature.trim())?.[1]
+				const bare = /^(?:[a-z0-9]+=[\s]*)?(.+)$/iu.exec(signature.trim())?.[1]
 				if (bare === undefined) {
 					return false
 				}
@@ -106,7 +112,8 @@ export const signedDelivery = (
 				) {
 					return false
 				}
-				const given = hexBytes(bare)
+				// the signature comes as hex or as base64, and its letters may be either case
+				const given = hexBytes(bare.toLowerCase()) ?? base64Bytes(bare)
 				if (given === undefined) {
 					return false
 				}

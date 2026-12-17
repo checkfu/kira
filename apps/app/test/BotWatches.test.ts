@@ -260,6 +260,7 @@ describe("a bot's watches on its page", () => {
 								automation: {
 									title: "Watch https://example.com/pricing",
 									description: "the prices",
+									madeByBot: MAX,
 								},
 							}).pipe(asked),
 						)
@@ -278,7 +279,7 @@ describe("a bot's watches on its page", () => {
 							madeByBot: null,
 							standing: null,
 							errorLimit: 0,
-							errorsInRow: 0,
+							madeByBot: MAX,
 							runs: 0,
 							hookMadeAt: null,
 							archived: false,

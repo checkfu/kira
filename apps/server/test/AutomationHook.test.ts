@@ -2,7 +2,9 @@ import { createHmac } from "node:crypto"
 import { makeBoard } from "@kira/board/Board"
 import type { Definition } from "@kira/board/Automations"
 import { HOOK_OVERLAP } from "@kira/board/Automations"
+import { actorOf } from "@kira/board/Bots"
 import { digestOf } from "@kira/board/HookSecret"
+import { isRefused } from "@kira/board/Refused"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
@@ -202,7 +204,7 @@ describe("an automation's webhook", () => {
 				"d2",
 			)
 			board.automations.turnOn("a1", 2, saved.digest, {}, person(ADA, 7), "on2")
-			board.webhookVerifySecrets.keptFor(ADA, "SIGNING", SECRET)
+			board.webhookVerifySecrets.keptFor("a1", "SIGNING", SECRET)
 			const body = JSON.stringify({ title: "Signed" })
 			const unsigned = yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, body)
 			assert.strictEqual(unsigned.status, 401)
@@ -218,7 +220,7 @@ describe("an automation's webhook", () => {
 			// the signed delivery is a sample too, with nothing to explain
 			assert.strictEqual(board.webhookSamples.of("a1")[0]?.note, null)
 			// no value kept for the secret: the check cannot pass, and says so
-			board.webhookVerifySecrets.dropped(ADA, "SIGNING")
+			board.webhookVerifySecrets.dropped("a1", "SIGNING")
 			const unkept = yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, body, {
 				"x-hub-signature-256": `sha256=${mac}`,
 			})
@@ -263,9 +265,7 @@ describe("an automation's webhook", () => {
 
 	// a bot's watch has an address of the same shape: only the digest of its secret is kept, and what is
 	// delivered is kept as words from outside, however often it is sent
-	it.effect(
-		"starts a bot's watch with a delivery, and answers a wrong address as it answers none",
-		() =>
+	it.effect("starts a bot's watch with a delivery, and answers a wrong address as it answers none", () =>
 			Effect.gen(function* () {
 				const { board, send, sql } = yield* setUp()
 				const WATCH = `watch_${"1".repeat(12)}`
@@ -310,5 +310,199 @@ describe("an automation's webhook", () => {
 					404,
 				)
 			}),
+	)
+
+	// The address is made once, at the webhook draft's first save, and only where none was: the
+	// page no longer makes one just by being opened, so two viewers cannot retire each other's.
+	it.effect("makes the address where none was, the once, and never where one stands", () =>
+		Effect.gen(function* () {
+			const { board } = yield* setUp()
+			const digest = yield* digestOf(OLD)
+			assert.strictEqual(
+				board.automations.makeHookIfNone("a1", digest, person(ADA, 8), "h-none"),
+				true,
+			)
+			assert.deepStrictEqual(board.automations.hookDigests("a1", 10), [digest])
+			// sent again with the same key, and asked again with another: one address stands
+			assert.strictEqual(
+				board.automations.makeHookIfNone("a1", digest, person(ADA, 9), "h-none"),
+				false,
+			)
+			assert.strictEqual(
+				board.automations.makeHookIfNone("a1", yield* digestOf(NEW), person(ADA, 9), "h-none2"),
+				false,
+			)
+			assert.deepStrictEqual(board.automations.hookDigests("a1", 10), [digest])
+			// a bot makes none: the person who turns it on makes one
+			const bot = actorOf(ADA, BOT, "mcp", 10)
+			try {
+				board.automations.makeHookIfNone("a1", digest, bot, "h-bot")
+				assert.fail("a bot made an address")
+			} catch (error) {
+				assert.ok(isRefused(error) && error.tag === "PeopleOnly")
+			}
+		}),
+	)
+
+	// A sample is checked by the newest version's check, the one the person is testing; a run by
+	// the live version's, so a new secret heard well is not refused once it is turned on.
+	it.effect("checks a sample by the draft's check and a run by the live one", () =>
+		Effect.gen(function* () {
+			const { board, send } = yield* setUp()
+			const OLD_SECRET = "the-secret-it-was-turned-on-with"
+			const NEW_SECRET = "the-secret-the-draft-asks-for-now"
+			board.secrets.added(
+				{ name: "SIGNING", site: "https://sender.example", header: "authorization", before: "" },
+				{ vault: "vlt_s", credential: "crd_s" },
+				person(ADA, 6),
+			)
+			const checked: Definition = {
+				...hooked,
+				trigger: {
+					kind: "webhook",
+					verification: { _tag: "GitHub", secretRef: "{{secrets.SIGNING}}" },
+				},
+			}
+			const saved = board.automations.saveDraft("a1", 1, checked, person(ADA, 6), "d2")
+			board.automations.turnOn("a1", 2, saved.digest, {}, person(ADA, 7), "on2")
+			board.webhookVerifySecrets.keptFor("a1", "SIGNING", OLD_SECRET)
+			const body = JSON.stringify({ title: "Turned on" })
+			const signFor = (secret: string) => ({
+				"x-hub-signature-256": `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`,
+			})
+			// on, the live version's secret decides the run: the new one does not open it yet
+			assert.strictEqual(
+				(yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, body, signFor(NEW_SECRET))).status,
+				401,
+			)
+			assert.strictEqual(board.automations.runs("a1").length, 0)
+			assert.strictEqual(board.webhookSamples.of("a1")[0]?.note, WHY_SIGNATURE)
+			// turned off, the draft's check decides what the sample says: the new secret is heard
+			board.automations.turnOff("a1", person(ADA, 8), "off")
+			const newer = board.automations.saveDraft("a1", 2, checked, person(ADA, 8), "d3")
+			assert.strictEqual(newer.to, 3)
+			board.webhookVerifySecrets.keptFor("a1", "SIGNING", NEW_SECRET)
+			assert.strictEqual(
+				(yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, body, signFor(NEW_SECRET))).status,
+				202,
+			)
+			assert.deepStrictEqual(board.automations.runs("a1"), [])
+			assert.strictEqual(board.webhookSamples.of("a1")[0]?.note, null)
+			// and one the draft's check refuses says so
+			const older = board.webhookSamples.of("a1").length
+			assert.strictEqual(
+				(yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, body, signFor(OLD_SECRET))).status,
+				401,
+			)
+			assert.strictEqual(board.webhookSamples.of("a1").length, older + 1)
+			assert.strictEqual(board.webhookSamples.of("a1")[0]?.note, WHY_SIGNATURE)
+			// turned on again, the newest version is the live one: its secret now starts the run
+			board.automations.turnOn("a1", 3, newer.digest, {}, person(ADA, 9), "on3")
+			assert.strictEqual(
+				(yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, body, signFor(NEW_SECRET))).status,
+				202,
+			)
+			assert.strictEqual(board.automations.runs("a1").length, 1)
+		}),
+	)
+
+	// A sender's retry names the delivery it repeats, where its scheme carries one: one run, one
+	// sample, however many times the delivery is sent.
+	it.effect("takes a delivery again by the id its scheme carries as the same one", () =>
+		Effect.gen(function* () {
+			const { board, send } = yield* setUp()
+			const SECRET = "kira-signing-secret"
+			board.secrets.added(
+				{ name: "SIGNING", site: "https://sender.example", header: "authorization", before: "" },
+				{ vault: "vlt_s", credential: "crd_s" },
+				person(ADA, 6),
+			)
+			const saved = board.automations.saveDraft(
+				"a1",
+				1,
+				{
+					...hooked,
+					trigger: {
+						kind: "webhook",
+						verification: { _tag: "GitHub", secretRef: "{{secrets.SIGNING}}" },
+					},
+				},
+				person(ADA, 6),
+				"d2",
+			)
+			board.automations.turnOn("a1", 2, saved.digest, {}, person(ADA, 7), "on2")
+			board.webhookVerifySecrets.keptFor("a1", "SIGNING", SECRET)
+			const sign = (body: string) => ({
+				"x-hub-signature-256": `sha256=${createHmac("sha256", SECRET).update(body).digest("hex")}`,
+			})
+			// the reference code host repeats a delivery with the same X-GitHub-Delivery id
+			const first = JSON.stringify({ n: 1 })
+			const second = JSON.stringify({ n: 2 })
+			yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, first, {
+				...sign(first),
+				"x-github-delivery": "d-1",
+			})
+			// a retry that carries different words is still the one delivery
+			yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, second, {
+				...sign(second),
+				"x-github-delivery": "d-1",
+			})
+			// a delivery of its own is another one
+			yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, second, {
+				...sign(second),
+				"x-github-delivery": "d-2",
+			})
+			assert.strictEqual(board.automations.runs("a1").length, 2)
+			// and the sample of the retried delivery is the one, said anew
+			assert.deepStrictEqual(
+				board.webhookSamples.of("a1").map((sample) => sample.body),
+				[second, second],
+			)
+		}),
+	)
+
+	it.effect("keeps a sender's address of origin and its check's header out of a sample", () =>
+		Effect.gen(function* () {
+			const { board, send } = yield* setUp()
+			const SECRET = "kira-signing-secret"
+			board.secrets.added(
+				{ name: "SIGNING", site: "https://sender.example", header: "authorization", before: "" },
+				{ vault: "vlt_s", credential: "crd_s" },
+				person(ADA, 6),
+			)
+			const saved = board.automations.saveDraft(
+				"a1",
+				1,
+				{
+					...hooked,
+					trigger: {
+						kind: "webhook",
+						verification: {
+							_tag: "Header",
+							secretRef: "{{secrets.SIGNING}}",
+							header: "X-Kira-Sign",
+							algorithm: "sha256",
+						},
+					},
+				},
+				person(ADA, 6),
+				"d2",
+			)
+			board.automations.turnOn("a1", 2, saved.digest, {}, person(ADA, 7), "on2")
+			board.webhookVerifySecrets.keptFor("a1", "SIGNING", SECRET)
+			const body = JSON.stringify({ title: "Where from" })
+			const mac = createHmac("sha256", SECRET).update(body).digest("hex")
+			const answer = yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, body, {
+				"x-kira-sign": mac,
+				"x-forwarded-for": "203.0.113.7",
+				"real-ip": "203.0.113.8",
+				"x-said": "kept",
+			})
+			assert.strictEqual(answer.status, 202)
+			assert.deepStrictEqual(JSON.parse(board.webhookSamples.of("a1")[0]?.headers ?? "{}"), {
+				"x-said": "kept",
+				"content-type": "text/plain;charset=UTF-8",
+			})
+		}),
 	)
 })

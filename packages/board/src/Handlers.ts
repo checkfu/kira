@@ -945,7 +945,19 @@ export const handlers = (
 		AutomationEdit: ({ id, field, was, to, key }) =>
 			acting((actor) => board.automations.edit(id, field, was, to, actor, key)),
 		AutomationSaveDraft: ({ id, was, definition, key }) =>
-			acting((actor) => board.automations.saveDraft(id, was, definition, actor, key)),
+			definition.trigger.kind === "webhook"
+				? Effect.flatMap(newHookSecret, ({ secret, digest }) =>
+					acting((actor) => {
+						const saved = board.automations.saveDraft(id, was, definition, actor, key)
+						// a webhook draft's address is made at its first save, once, and only where none
+						// was: the page no longer makes one just by being opened
+						const made = board.automations.makeHookIfNone(id, digest, actor, `${key}:hook`)
+						return { ...saved, address: made ? automationHookPath(id, secret) : null }
+					}))
+				: acting((actor) => ({
+						...board.automations.saveDraft(id, was, definition, actor, key),
+						address: null,
+					})),
 		AutomationTurnOn: ({ id, was, digest, policies, key, backlog }) =>
 			acting((actor) => board.automations.turnOn(id, was, digest, policies, actor, key, backlog)),
 		AutomationTurnOff: ({ id, key }) =>

@@ -8,7 +8,9 @@ import { AutomationOf, AutomationsOf } from "./Automations.ts"
 import { held, KiraClient, problemOf, refreshed, Settled, together } from "./Client.ts"
 
 // The secrets a person's automations sign in with, as the screens read and change them. A value
-// goes one way: to the server, which hands it on to the agent service. Nothing here reads one.
+// goes one way: to the server, which hands it on to the agent service — but for a webhook's
+// signing secret, which the server keeps itself, by the automation whose check reads it. Nothing
+// here reads one.
 
 /** The reader's own, by name. */
 export class AutomationSecretsOf extends UiRpc.QueryService<AutomationSecretsOf>()(
@@ -98,6 +100,31 @@ export class RemoveSecret extends UiRpc.CommandService<RemoveSecret>()("kira/Rem
 	tag: "AutomationSecretRemove",
 	invalidates: () => [AutomationSecretsOf, AutomationsOf, AutomationOf],
 }) {}
+/**
+ * Keeps the signing secret an automation's webhook check verifies deliveries by, given in the
+ * trigger card. The value goes to the server's own keeping, by the automation, and nowhere else:
+ * a signature is checked at the door, on the server, and the value is never shown again.
+ */
+export class KeepWebhookSecret extends AppCommand.Service<KeepWebhookSecret>()(
+	"kira/KeepWebhookSecret",
+	{
+		args: { automation: Schema.String, name: SecretName, value: Schema.Redacted(SecretValue) },
+		success: Settled,
+		invalidates: () => [AutomationOf],
+	},
+) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ automation, name, value }) =>
+					keeping(http, `${PATH}/for/${encodeURIComponent(automation)}`, {
+						name,
+						value: Redacted.value(value),
+					}),
+		),
+	)
+}
 
 export const AutomationSecretsData = together(
 	refreshed(AutomationSecretsOf),
@@ -106,6 +133,7 @@ export const AutomationSecretsData = together(
 	held(GiveAsked),
 	held(DeclineAsked),
 	held(RemoveSecret),
+	held(KeepWebhookSecret),
 )
 
 export type { AutomationSecret } from "@kira/board/SecretRefs"

@@ -1,6 +1,6 @@
 import type { Delivery } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
-import { NO_SIGNATURE_CHECK } from "@kira/board/AutomationDefinition"
+import type { WebhookVerification } from "@kira/board/AutomationDefinition"
 import {
 	AUTOMATION_HOOK_MOST,
 	AUTOMATION_HOOK_PATH,
@@ -21,12 +21,15 @@ import { signedDelivery } from "./WebhookVerify.ts"
  *   POST /api/hooks/automation/<automation>/<secret>     anything, up to 256 KB
  *
  * The address is the secret: its digest is compared with the automation's kept ones in constant
- * time, before the body is read. An address that is wrong, retired more than ten minutes ago, or
- * whose automation is off is answered the same, as not found, and leaves nothing behind. A good
- * one starts a run marked outside, keyed by the sender's Idempotency-Key, or by the body's digest
- * when it sends none, so the same delivery twice starts one run. A key holds for as long as
- * triggers are kept; a body alone only for the ten minutes a sender might retry in, so the same
- * body later starts a run again.
+ * time, before the body is read. An address that is wrong or retired more than ten minutes ago is
+ * answered the same, as not found, and leaves nothing behind. The address works while the
+ * automation is off too: the delivery is then kept as a sample alone, checked by the newest
+ * version's check — the one the person is testing — and a sample starts no run. A good delivery
+ * to one that is on starts a run marked outside, keyed by the delivery's own id when its scheme
+ * carries one, else by the sender's Idempotency-Key, else by the body's digest, so the same
+ * delivery twice starts one run. An id that names the delivery, and a sender's key, hold for as
+ * long as triggers are kept; a body alone only for the ten minutes a sender might retry in, so
+ * the same body later starts a run again.
  */
 /*
  * This door keeps its own path matching, where the other route files use HttpRouter (SRV-7): it takes
@@ -47,6 +50,61 @@ const decoded = (part: string): string | undefined => {
 		return decodeURIComponent(part)
 	} catch {
 		return undefined
+	}
+}
+
+/** The most characters a delivery's own id may take, and a sender's key too. */
+const NAMED_MOST = 200
+
+/**
+ * The id of an event the reference payments provider sent, taken from the body it signed: the
+ * JSON of an event carries it at the top, and its form has it as a field of its own. A retried
+ * delivery of one event carries the same id.
+ */
+const eventIdIn = (body: string): string | undefined => {
+	const good = (said: string): string | undefined =>
+		said === "" || said.length > NAMED_MOST ? undefined : said
+	try {
+		const said: unknown = JSON.parse(body)
+		const id =
+			typeof said === "object" && said !== null && "id" in said
+				? (said as { readonly id: unknown }).id
+				: undefined
+		return typeof id === "string" ? good(id) : undefined
+	} catch {
+		const said = /(?:^|&)id=([A-Za-z0-9_.%~-]{1,200})(?:&|$)/u.exec(body)?.[1]
+		if (said === undefined) {
+			return undefined
+		}
+		try {
+			return good(decodeURIComponent(said))
+		} catch {
+			return undefined
+		}
+	}
+}
+
+/** A delivery's own id, read where the check in force says its scheme sends it: the id header of
+ * the reference signing schemes, or the event's id in the body the reference payments provider
+ * signs. Undefined where the scheme carries none, so the delivery is keyed as before. */
+const deliveryIdOf = (
+	verification: WebhookVerification | undefined,
+	request: HttpServerRequest,
+	body: string,
+): string | undefined => {
+	const said = (name: string): string | undefined => {
+		const taken = headerOf(request, name)?.trim()
+		return taken === undefined || taken === "" || taken.length > NAMED_MOST ? undefined : taken
+	}
+	switch (verification?._tag) {
+		case "StandardWebhooks":
+			return said("webhook-id")
+		case "GitHub":
+			return said("x-github-delivery")
+		case "Stripe":
+			return eventIdIn(body)
+		default:
+			return undefined
 	}
 }
 
@@ -74,7 +132,7 @@ export const makeAutomationHook = (board: Board) => (path: string) =>
 			const text = new TextDecoder().decode(read.body)
 			const named = headerOf(read.request, "idempotency-key")?.trim()
 			const key =
-				named !== undefined && named !== "" && named.length <= 200
+				named !== undefined && named !== "" && named.length <= NAMED_MOST
 					? `named:${named}`
 					: `body:${yield* digestOf(text)}`
 			return board.watches.delivered(id, key, text, at) ? answer(202, "Accepted") : notFound()
@@ -92,41 +150,61 @@ export const makeAutomationHook = (board: Board) => (path: string) =>
 		}
 		const text = new TextDecoder().decode(read.body)
 		// the address works before the automation is turned on: a delivery is kept as a sample
-		// whatever its being on would do, so a draft can take its fields from one
+		// whatever its being on would do, so a draft can take its fields from one. A sample is
+		// checked by the newest version's check, the one the person is testing, and a run by the
+		// live version's, so a new secret heard well is not refused once it is turned on.
 		const automation = board.automations.get(id)
-		const trigger = board.automations.triggerOf(id)
-		const verification = trigger?.kind === "webhook" ? trigger.verification : NO_SIGNATURE_CHECK
-		const headers = headersWithoutSecrets(read.request)
-		if (verification !== undefined && verification._tag !== "None") {
-			const owner = (automation?.turnedOnBy ?? automation?.createdBy ?? "").toLowerCase()
-			const name = secretsIn(verification.secretRef)[0]
-			const kept = name === undefined ? undefined : board.webhookVerifySecrets.valueOf(owner, name)
-			const good =
-				kept !== undefined &&
-				(yield* signedDelivery(
-					verification,
-					kept,
-					{ of: (called) => headerOf(read.request, called) },
-					read.body,
-					Math.floor(at / 1000),
-				))
-			if (!good) {
-				board.webhookSamples.kept(id, at, headers, text, WHY_SIGNATURE)
-				return answer(401, "The signature didn't match")
-			}
+		const live = board.automations.triggerOf(id)
+		const draft = board.automations.latestTriggerOf(id)
+		const checkOf = (trigger: typeof live) =>
+			trigger?.kind === "webhook" && trigger.verification._tag !== "None"
+				? trigger.verification
+				: undefined
+		const liveCheck = checkOf(live)
+		const draftCheck = checkOf(draft)
+		const headers = headersWithoutSecrets(read.request, [liveCheck, draftCheck])
+		const signedBy = (verification: WebhookVerification) =>
+			Effect.gen(function* () {
+				const name = secretsIn(verification.secretRef)[0]
+				const kept = name === undefined ? undefined : board.webhookVerifySecrets.valueOf(id, name)
+				return (
+					kept !== undefined &&
+					(yield* signedDelivery(
+						verification,
+						kept,
+						{ of: (called) => headerOf(read.request, called) },
+						read.body,
+						Math.floor(at / 1000),
+					))
+				)
+			})
+		// how a delivery names itself, where the check in force reads one: a sender's retry carries
+		// the same id, so it is kept as the one sample and starts the one run
+		const on = automation?.on === true
+		const governing = on ? liveCheck : draftCheck
+		const deliveryId = deliveryIdOf(governing, read.request, text)
+		const good = governing === undefined ? true : yield* signedBy(governing)
+		const note = good ? null : WHY_SIGNATURE
+		if (on && liveCheck !== undefined && !(governing === liveCheck || (yield* signedBy(liveCheck)))) {
+			board.webhookSamples.kept(id, at, headers, text, WHY_SIGNATURE, deliveryId ?? null)
+			return answer(401, "The signature didn't match")
 		}
-		board.webhookSamples.kept(id, at, headers, text, null)
+		board.webhookSamples.kept(id, at, headers, text, note, deliveryId ?? null)
 		// a sample alone starts nothing: a run only comes from one delivered to an automation on
-		if (trigger?.kind === "webhook" && automation?.on === true) {
+		if (on) {
 			const named = headerOf(read.request, "idempotency-key")?.trim()
 			const delivery: Delivery =
-				named !== undefined && named !== "" && named.length <= 200
-					? { _tag: "Named", key: named }
-					: { _tag: "Carried", digest: yield* digestOf(text) }
+				deliveryId !== undefined
+					? { _tag: "Named", key: deliveryId }
+					: named !== undefined && named !== "" && named.length <= NAMED_MOST
+						? { _tag: "Named", key: named }
+						: { _tag: "Carried", digest: yield* digestOf(text) }
 			const admitted = board.automations.delivered(id, delivery, text, at)
 			return admitted.outcome === "off" ? notFound() : answer(202, "Accepted")
 		}
-		return answer(202, "Accepted")
+		// off: a delivery the check in force refuses is answered so, that the sender stops and the
+		// sample says why; one that checks, or whose start checks nothing, is heard
+		return good ? answer(202, "Accepted") : answer(401, "The signature didn't match")
 	})
 
 /** What a delivery was not taken for, kept beside the sample it is. */
@@ -135,11 +213,22 @@ export const WHY_SIGNATURE = "The signature didn't match"
 /** Headers that name a secret of their own: none of them is kept with a sample. */
 const SECRET_HEADERS = /authorization|cookie|signature|secret|token|api[-_]?key|apikey/iu
 
-/** A delivery's headers, without their secrets, as the JSON a sample keeps. */
-const headersWithoutSecrets = (request: HttpServerRequest): string => {
+/** Headers that say where a delivery came from: no sample keeps where its sender stands. */
+const CLIENT_IP =
+	/^(x-)?(forwarded|forwarded-for|real-ip|client-ip|true-client-ip|originating-ip|cluster-client-ip)$/iu
+
+/** A delivery's headers, without their secrets or where it came from, as the JSON a sample keeps.
+ * The header a check signs in is left out whatever name it was given, not only where its name
+ * says so: the value it carries proves the sender, and is no use said again. */
+const headersWithoutSecrets = (
+	request: HttpServerRequest,
+	checks: ReadonlyArray<WebhookVerification | undefined>,
+): string => {
+	const signed = checks.flatMap((check) => (check?._tag === "Header" ? [check.header.toLowerCase()] : []))
 	const said: Record<string, string> = {}
 	for (const [name, value] of Object.entries(request.headers)) {
-		if (!SECRET_HEADERS.test(name)) {
+		const lower = name.toLowerCase()
+		if (!SECRET_HEADERS.test(name) && !CLIENT_IP.test(lower) && !signed.includes(lower)) {
 			said[name] = value
 		}
 	}

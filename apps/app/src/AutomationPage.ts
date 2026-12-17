@@ -142,6 +142,8 @@ import { Projects } from "./kira/Issues.ts"
 import { AutomationsOf } from "./kira/Automations.ts"
 import { peopleOf, projectsOf } from "./kira/Selectors.ts"
 import { DOOR_UNREAD, GetDoor } from "./settings/Door.ts"
+import { secretsIn } from "@kira/board/SecretRefs"
+import { KeepWebhookSecret } from "./kira/AutomationSecrets.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import {
@@ -156,6 +158,7 @@ import {
 import {
 	ADDRESSED,
 	EMAIL_STARTS_NOTHING,
+	SIGNING_UNNAMED,
 	causeWords,
 	draftHeading,
 	isAddressed,
@@ -429,8 +432,6 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ListenedLong: { since: Schema.Finite },
 	/** a test request arrived while the card listened: its body is the draft's sample now */
 	SampleHeard: { sample: WebhookSample },
-	/** the automation's record, or the door, was read again */
-	RecordArrived: {},
 	/** read-only, as it was written outside the builder */
 	OpenedUnbuildable: { definition: Definition, why: Schema.String },
 	/** with the step it was opened at, whose name it starts in */
@@ -465,7 +466,7 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ReadOutputs: { outputs: Schema.Record(Schema.String, Schema.String) },
 	/** that input, as it was read: empty when the run kept none to show */
 	ReadSample: { words: Schema.String },
-	Saved: { error: Schema.NullOr(Schema.String) },
+	Saved: { error: Schema.NullOr(Schema.String), address: Schema.NullOr(Schema.String) },
 	TypedTitle: { title: Schema.String },
 	/** typing in the title paused: what is typed is saved, and stays in the field as typed */
 	TitlePaused: {},
@@ -753,19 +754,15 @@ export const AutomationPage = Html.component({
 	reads: { locale: localeSource, now: nowSource },
 	queries: {
 		// where a webhook is delivered: the public door, since sign-in stands in front of the app
-		door: {
-			query: GetDoor,
-			args: () => ({}),
-			onChange: () => AutomationPageMessage.RecordArrived(),
-		},
+		door: { query: GetDoor, args: () => ({}) },
 		// what a tool step may call, each with the actions confirmed on it
 		connections: { query: ConnectionsOf, args: () => ({}) },
 		detail: {
 			query: AutomationOf,
 			args: ({ props }) => ({ id: props.id }),
-			onChange: () => AutomationPageMessage.RecordArrived(),
 		},
-		// what its webhook has delivered, read again and again while the card listens for a test request
+		// what its webhook has delivered, read again and again while the card listens for a test
+		// request: what it hears first is for the listen to take, from the moment it began
 		samples: {
 			query: AutomationSamplesOf,
 			args: ({ model, props }) =>
@@ -778,7 +775,6 @@ export const AutomationPage = Html.component({
 					: undefined
 			},
 		},
-		// who reads it: turned on by anyone but the person it runs as, it becomes theirs
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
@@ -1206,13 +1202,15 @@ export const AutomationPage = Html.component({
 					$.model.listen._tag === "Listening" && $.model.listen.since === since
 						? $.evolve({ listen: LISTEN_IDLE })
 						: $.model,
-				// what arrived is the draft's sample, and the listen is over: the sample below it holds it
+				// what arrived is the draft's sample, and the listen is over: the sample below it holds
+				// it — but only one that came after the listen began, for the query answers with the
+				// newest kept, which may be one a pasted request left there before the press
 				SampleHeard: ({ sample }) => {
-					if ($.model.listen._tag !== "Listening") {
+					if ($.model.listen._tag !== "Listening" || sample.at < $.model.listen.since) {
 						return $.model
 					}
 					return $.evolve({
-						listen: LISTEN_IDLE,
+						listen: { _tag: "Heard", sample },
 						draft:
 							$.model.draft._tag === "Building"
 								? {
@@ -1277,7 +1275,6 @@ export const AutomationPage = Html.component({
 					$.model.trying._tag === "Asking" && $.model.trying.step === step
 						? $.evolve({ trying: { _tag: "Refused", step, why } })
 						: $.model,
-				RecordArrived: hookUnasked,
 				// read-only, as it was written outside the builder
 				OpenedUnbuildable: ({ definition, why }) =>
 					$.evolve({
@@ -1368,7 +1365,16 @@ export const AutomationPage = Html.component({
 							// the version the draft started from, not the newest read since
 							was: $.model.from,
 							definition: saved.definition,
-						}).pipe(finished((error) => AutomationPageMessage.Saved({ error }))),
+						}).pipe(
+							Command.match({
+								// a webhook draft's first save makes its address on the server, and the answer
+								// says it the once: shown till the page is left, never read back
+								onSuccess: ({ address }) =>
+									AutomationPageMessage.Saved({ error: null, address }),
+								onFailure: (failure: typeof Failure.Type) =>
+									AutomationPageMessage.Saved({ error: failureText(failure), address: null }),
+							}),
+						),
 					)
 				},
 				Done: ({ error }) => $.evolve({ asked: ended(error) }),
@@ -1435,7 +1441,7 @@ export const AutomationPage = Html.component({
 											}
 										: $.model.draft,
 							}),
-				Saved: ({ error }) =>
+				Saved: ({ error, address }) =>
 					error === null
 						? $.evolve({
 								asked: IDLE,
@@ -1443,8 +1449,36 @@ export const AutomationPage = Html.component({
 								changed: false,
 								picked: {},
 								letGo: KEPT,
+								// an address made by this save is shown from here; one made before stands
+								...(address === null ? {} : { address }),
 							}).run(...forgetKept)
 						: $.evolve({ asked: ended(error) }),
+				// the trigger card's signing secret form was sent: the value goes to the server's keeping
+				// by the automation, the once, and is held by no state here — refused, the card's form
+				// stays as it was typed
+				TypedSigningSecret: ({ value }) => {
+					if (detail === undefined || $.model.draft._tag !== "Building") {
+						return $.model
+					}
+					const trigger = $.model.draft.form.trigger
+					const name =
+						trigger.kind === "webhook" &&
+						trigger.verification !== undefined &&
+						trigger.verification._tag !== "None"
+							? secretsIn(trigger.verification.secretRef)[0]
+							: undefined
+					return name === undefined || name === ""
+						? $.evolve({ asked: { _tag: "Failed", text: SIGNING_UNNAMED } })
+						: $.evolve({ asked: BUSY }).run(
+								KeepWebhookSecret.make({ automation: detail.automation.id, name, value }).pipe(
+									Command.match({
+										onSuccess: ({ error }) => AutomationPageMessage.Done({ error }),
+										onFailure: (failure: typeof Failure.Type) =>
+											AutomationPageMessage.Done({ error: failureText(failure) }),
+									}),
+								),
+							)
+				},
 				TypedTitle: ({ title }) =>
 					detail === undefined
 						? $.model
@@ -2056,6 +2090,9 @@ export const AutomationPage = Html.component({
 												state: model.listen,
 												onListen: AutomationPageMessage.ClickedListen(),
 											},
+											// the card's signing-secret form, sent the once: the value is kept on the
+											// server, by the automation, and held by no state here
+											onSigningSecret: (value) => AutomationPageMessage.TypedSigningSecret({ value }),
 										},
 										// a tool step tried without a run: its samples, and what the try came to
 										tryStep: {

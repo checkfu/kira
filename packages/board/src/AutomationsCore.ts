@@ -70,6 +70,7 @@ import { dayOf, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import { firstSavedOutside } from "./VersionWords.ts"
 import { credentialWritten, writtenOutWords } from "./WebHeaders.ts"
+import { dropUnchecked } from "./WebhookVerifySecrets.ts"
 import { Schema } from "effect"
 import {
 	ASKS,
@@ -880,6 +881,11 @@ export const makeAutomationsCore = (
 			problems.length,
 			id,
 		)
+		// the check the draft's webhook asks for stands as saved: a name it gave up, and the live
+		// version does not check by either, takes the value kept for it with it
+		if (definition.trigger.kind === "webhook") {
+			dropUnchecked(sql, id)
+		}
 		records.set("automation", id, "latest", number, actor, key)
 		return { from: automation.latest, to: number, digest, problems }
 	}

@@ -1,4 +1,5 @@
 import type { WebhookVerification } from "@kira/board/AutomationDefinition"
+import { createHmac } from "node:crypto"
 import { DateTime, Effect } from "effect"
 import { assert, describe, it } from "@effect/vitest"
 import { signedDelivery } from "../src/WebhookVerify.ts"
@@ -142,6 +143,35 @@ describe("a delivery's signature", () => {
 	it.effect("asks nothing of one that is checked by none", () =>
 		Effect.gen(function* () {
 			assert.strictEqual(yield* checks(NONE, SECRET, {}), true)
+		}),
+	)
+	it.effect("takes a signature in either case of hex, and one said as base64", () =>
+		Effect.gen(function* () {
+			const sha256 = "CBFD064CB3AFD1C3C6B192B8366A109553879CEAF689C6A684960C2A38772603"
+			assert.strictEqual(yield* checks(header("sha256"), SECRET, { "x-signature": sha256 }), true)
+			assert.strictEqual(
+				yield* checks(header("sha256"), SECRET, { "x-signature": sha256.toLowerCase() }),
+				true,
+			)
+			// the same bytes, said as base64
+			const mac = createHmac("sha256", SECRET).update(BODY).digest("base64")
+			assert.strictEqual(yield* checks(header("sha256"), SECRET, { "x-signature": mac }), true)
+		}),
+	)
+
+	it.effect("answers no to a signature that is not decodable, and never throws", () =>
+		Effect.gen(function* () {
+			// the right letters at the wrong length, and letters that are not base64 at all
+			for (const said of ["Z", "abcde", "a!b+c=="]) {
+				assert.strictEqual(
+					yield* checks(
+						STANDARD,
+						"whsec_YS1zdGFuZGFyZC1zaWduaW5n",
+						{ "webhook-id": ID, "webhook-timestamp": String(AT), "webhook-signature": `v1,${said}` },
+					),
+					false,
+				)
+			}
 		}),
 	)
 })
