@@ -3,7 +3,6 @@ node_modules/
 .alchemy/
 .env
 .env.*
-!.env.example
 dist/
 .astro/
 .claude/worktrees/

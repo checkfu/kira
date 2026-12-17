@@ -1,4 +1,3 @@
-import { Backup } from "@kira/board/Backup"
 import { Api } from "@kira/board/Api"
 import { AppCommand } from "../AppCommand.ts"
 import { saveFile } from "../Download.ts"
@@ -9,7 +8,6 @@ import {
 	withClient,
 	Failure,
 	Settled,
-	reload,
 	settledBy,
 	refusalWords,
 	together,
@@ -26,7 +24,7 @@ export class SignedOut extends Schema.TaggedError<SignedOut, { readonly brand: u
 /**
  * The person signed in, and the workspace's prefix, once they have joined.
  * Someone the gate let in who hasn't joined yet is SignedOut here: the
- * welcome screen (Welcome.ts) asks them to join, or to restore a backup first.
+ * welcome screen (Welcome.ts) asks them to join.
  */
 export class GetMe extends Query.Service<GetMe>()("kira/GetMe", {
 	success: Schema.Struct({ email: Schema.String, name: Schema.String, prefix: Schema.String }),
@@ -70,41 +68,6 @@ export class JoinWorkspace extends AppCommand.Service<JoinWorkspace>()("kira/Joi
 				({ name, prefix }) =>
 					settledBy(client.Join(prefix === undefined ? { name } : { name, prefix }), (error) =>
 						refusalWords(error, "Couldn't reach the workspace. Try again."),
-					),
-		),
-	)
-}
-
-/**
- * Puts a backup file into a workspace that holds nothing yet, then opens it
- * afresh. Refused once anything is here, so it is offered before joining.
- */
-export class RestoreBackup extends AppCommand.Service<RestoreBackup>()("kira/RestoreBackup", {
-	args: { file: Schema.instanceOf(File) },
-	success: Settled,
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ file }) =>
-					settledBy(
-						Effect.tryPromise({
-							try: () => file.text(),
-							catch: () => "Couldn't read the file.",
-						}).pipe(
-							Effect.flatMap((text) =>
-								Effect.mapError(
-									Schema.decodeEffect(Schema.fromJsonString(Backup))(text),
-									() => "This isn't a kira backup file.",
-								),
-							),
-							Effect.flatMap((backup) => client.BackupRestore({ backup })),
-							Effect.andThen(reload),
-						),
-						(error) =>
-							typeof error === "string"
-								? error
-								: refusalWords(error, "Couldn't reach the workspace. Try again."),
 					),
 		),
 	)
@@ -265,7 +228,6 @@ export const WorkspaceData = together(
 	held(GetMe),
 	held(Whoami),
 	held(JoinWorkspace),
-	held(RestoreBackup),
 	held(DownloadBackup),
 	held(DisconnectBot),
 	held(RenameMe),

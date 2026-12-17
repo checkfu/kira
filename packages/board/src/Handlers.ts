@@ -34,6 +34,8 @@ import type { Message } from "./Messages.ts"
 import type { Actor } from "./Values.ts"
 import { NO_HOST } from "./CodeSessions.ts"
 import { personFor } from "./Values.ts"
+import { ANYONE, vouches } from "./Vouching.ts"
+import type { Vouching } from "./Vouching.ts"
 
 /**
  * The headers that say who is calling. Only the server may set them, and a
@@ -129,6 +131,12 @@ interface HandlerOptions {
 	 * holds for the server: null when it can, else why not, in words. Unsaid, nothing can be checked.
 	 */
 	readonly checkTool?: (connection: Connection, tool: string) => Effect.Effect<string | null>
+	/**
+	 * Whom the deployment vouches for: an address nobody here has seen is let in, to start the
+	 * workspace or to join it without an invitation, only when it says so. A deployment always says;
+	 * left out, here, it is anyone (a test, a tool, a local run).
+	 */
+	readonly vouching?: Vouching
 }
 
 /**
@@ -144,8 +152,17 @@ export const handlers = (
 		hosted = false,
 		stepsOf = () => Effect.fail(refusal("Unavailable", "Runs' steps can't be read here.")),
 		checkTool = () => Effect.succeed("Tools can't be checked here: there is no agent service."),
+		vouching = ANYONE,
 	}: HandlerOptions = {},
 ) => {
+	/** Whether the deployment vouches for this address. */
+	const vouched = (email: string) => vouches(vouching, email)
+	/**
+	 * Whether this address may come in as a new face: the board already knows it (invited, or a
+	 * person before), or the deployment vouches for it. The board's own rules go on from there:
+	 * a removed person stays out, an invited one joins by accepting.
+	 */
+	const mayCome = (email: string) => board.people.get(email) !== undefined || vouched(email)
 	/** A refusal in words where there is no host: the caller is a member already, the gate saw to it. */
 	const hosting = hosted ? Effect.void : Effect.fail(refusal("Unavailable", NO_HOST))
 	// a person's yes runs the held command through the door it came in by
@@ -178,7 +195,7 @@ export const handlers = (
 			return yield* asking(() => board.bots.admit(email, bot, bot === null ? "screen" : "mcp", at))
 		})
 	/**
-	 * The gate (Gate.ts), which every RPC but Me, Join and BackupRestore passes: a member, then
+	 * The gate (Gate.ts), which every RPC but Me and Join passes: a member, then
 	 * whether this one may send it. A refusal of its own is noted in the gate log.
 	 */
 	const gate = (name: Rpc, headers: Headers.Headers) =>
@@ -289,8 +306,9 @@ export const handlers = (
 							board.people.get(email),
 						),
 						prefix: board.settings.prefix(),
-						mayJoin: board.people.mayJoin(email, at),
+						mayJoin: mayCome(email) && board.people.mayJoin(email, at, vouched(email)),
 						claiming: board.people.claiming(),
+						agentService: hosted,
 					})),
 				)
 			}),
@@ -300,11 +318,14 @@ export const handlers = (
 				const bot = Option.getOrNull(Headers.get(headers, names.bot))
 				const at = yield* Clock.currentTimeMillis
 				const actor = actorOf(email, bot, bot === null ? "screen" : "mcp", at)
-				yield* asking(() =>
-					prefix === undefined
-						? board.people.join(email, name, actor)
-						: board.claim(prefix, email, name, actor),
-				)
+				yield* asking(() => {
+					if (!mayCome(email)) {
+						throw refusal("NotInvited")
+					}
+					return prefix === undefined
+						? board.people.join(email, name, actor, vouched(email))
+						: board.claim(prefix, email, name, actor)
+				})
 			}),
 		// everyone the workspace knows, each with their state: the invited and the removed too,
 		// since history still names them
@@ -664,12 +685,6 @@ export const handlers = (
 				// a person's own copy: the direct conversations they are not in are left out
 				return board.backup(actor.by)
 			}),
-		// Whoever the gate lets in may fill an empty workspace: there is no member yet to ask.
-		BackupRestore: ({ backup }, { headers }) =>
-			Effect.andThen(
-				signedIn(headers),
-				asking(() => board.restore(backup)),
-			),
 		CodeList: ({ filter, after, take }) =>
 			acting((actor) => {
 				const page = board.code.list(
@@ -1234,7 +1249,7 @@ export const handlers = (
 			acting((actor) => board.undoLast(actor, since, key, inside)),
 	})
 	/**
-	 * The gate (Gate.ts), once, for every call but `Me`, `Join` and `BackupRestore`: a member, then
+	 * The gate (Gate.ts), once, for every call but `Me` and `Join`: a member, then
 	 * whether they may send this call, then the call with them as `Caller`. A refusal of the gate's own,
 	 * and of the board's after it, is noted in the gate's log under the call's name. A read the board could
 	 * not answer (a database that can't) is Unavailable, which a screen can word, not a defect that fails

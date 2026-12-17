@@ -3,7 +3,7 @@ import { Locator } from "effect/ui/testing"
 import { Effect } from "effect"
 import { describe, it } from "vitest"
 import { JoinWorkspace, RefreshAll } from "../src/Kira.ts"
-import { Welcome } from "../src/Welcome.ts"
+import { NOT_STARTED, Welcome, WelcomeEvents } from "../src/Welcome.ts"
 
 // The welcome screen, driven as a person drives it: what it shows for each
 // kind of person the board can answer with, and what it asks the board to do.
@@ -14,6 +14,7 @@ const person = {
 	prefix: "KIR",
 	mayJoin: true,
 	claiming: false,
+	agentService: false,
 }
 
 const join = HtmlLocator.role("button", { name: "Join" })
@@ -36,6 +37,8 @@ describe("the welcome screen", () => {
 				.expect(HtmlLocator.label("Your name"))
 				.toHaveValue("Bea")
 				.expect(Locator.text("Restore from a backup"))
+				.toBeAbsent()
+				.expect(Locator.text("Backup file"))
 				.toBeAbsent()
 				.click(join)
 				.expectExact(JoinWorkspace.make({ name: "Bea" }))
@@ -135,11 +138,11 @@ describe("the welcome screen", () => {
 		})
 	})
 
-	it("lets whoever is first pick the prefix and bring a backup in", () => {
+	it("lets whoever is first pick the prefix, and offers no backup to bring in", () => {
 		scene((s) => {
 			s.loaded("whoami", { ...person, claiming: true })
 				.expect(Locator.text("Restore from a backup"))
-				.toExist()
+				.toBeAbsent()
 				.type(HtmlLocator.label("Issue prefix"), "ab1c")
 				// the first person starts the workspace: the button says so, and no "Join" is offered
 				.expect(join)
@@ -150,6 +153,63 @@ describe("the welcome screen", () => {
 				// joined: what the screens hold is read again for a member
 				.expectExact(RefreshAll.make({}))
 				.resolve(RefreshAll, undefined)
+		})
+	})
+
+	// the setup after starting (Onboarding.ts) is only for whoever started it, and only where bots can run
+	it("tells the app that the person started a workspace that has an agent service, once the board took it", () => {
+		scene((s) => {
+			s.loaded("whoami", { ...person, claiming: true, agentService: true })
+				.click(HtmlLocator.role("button", { name: "Start workspace" }))
+				.expectExact(JoinWorkspace.make({ name: "Bea", prefix: "KIR" }))
+				.resolve(JoinWorkspace, { error: null })
+				.emitted(WelcomeEvents.Started())
+				.expectExact(RefreshAll.make({}))
+				.resolve(RefreshAll, undefined)
+		})
+	})
+
+	it("says nothing of a setup when the board refused the start", () => {
+		scene((s) => {
+			s.loaded("whoami", { ...person, claiming: true, agentService: true })
+				.click(HtmlLocator.role("button", { name: "Start workspace" }))
+				.expectExact(JoinWorkspace.make({ name: "Bea", prefix: "KIR" }))
+				.resolve(JoinWorkspace, { error: "Couldn't reach the workspace. Try again." })
+				// a step that sends while an event is unacknowledged throws: none was emitted
+				.type(HtmlLocator.label("Your name"), "Bea B")
+		})
+	})
+
+	it("offers no setup to someone who joined, nor where there is no agent service", () => {
+		scene((s) => {
+			s.loaded("whoami", { ...person, agentService: true })
+				.click(join)
+				.expectExact(JoinWorkspace.make({ name: "Bea" }))
+				.resolve(JoinWorkspace, { error: null })
+				.expectExact(RefreshAll.make({}))
+				.resolve(RefreshAll, undefined)
+		})
+		scene((s) => {
+			s.loaded("whoami", { ...person, claiming: true, agentService: false })
+				.click(HtmlLocator.role("button", { name: "Start workspace" }))
+				.expectExact(JoinWorkspace.make({ name: "Bea", prefix: "KIR" }))
+				.resolve(JoinWorkspace, { error: null })
+				.expectExact(RefreshAll.make({}))
+				.resolve(RefreshAll, undefined)
+		})
+	})
+
+	it("tells someone not of the account that the workspace is not started, and offers nothing", () => {
+		scene((s) => {
+			s.loaded("whoami", { ...person, mayJoin: false, claiming: true })
+				.expect(Locator.text(NOT_STARTED, { exact: false }))
+				.toExist()
+				.expect(Locator.text("haven't been invited"))
+				.toBeAbsent()
+				.expect(join)
+				.toBeAbsent()
+				.expect(HtmlLocator.role("button", { name: "Start workspace" }))
+				.toBeAbsent()
 		})
 	})
 

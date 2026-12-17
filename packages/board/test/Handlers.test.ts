@@ -18,6 +18,8 @@ import { PERSON_ONLY } from "../src/People.ts"
 import type { PersonOnly } from "../src/People.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
+import { vouchingSetting } from "../src/Vouching.ts"
+import type { Vouching } from "../src/Vouching.ts"
 import { memory } from "./sqlite.ts"
 
 const ADA = { headers: { [ACTOR_HEADER]: "ada@example.com" } }
@@ -56,6 +58,89 @@ const thrown = (work: () => void) =>
 			return isRefused(error) ? error.tag : "threw"
 		}
 	})
+
+/** The same answers, on a deployment that vouches for these people and no one else. */
+const vouchedClientOf = (board: Board, vouching: Vouching) =>
+	Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
+		Effect.provide(served(Effect.sync(() => handlers(board, PLAIN_HEADERS, { vouching })))),
+	)
+
+const asPerson = (email: string) => ({ headers: { [ACTOR_HEADER]: email } })
+const ACCOUNT: Vouching = { _tag: "These", emails: ["Ada@Example.com", "cy@example.com"] }
+
+describe("whom a deployment vouches for", () => {
+	it.effect("starts an unclaimed workspace only for someone it vouches for", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			const api = yield* vouchedClientOf(board, ACCOUNT)
+			const stranger = asPerson("eve@example.com")
+			const me = yield* api.Me(undefined, stranger)
+			assert.deepStrictEqual([me.claiming, me.mayJoin], [true, false])
+			assert.strictEqual(
+				(yield* Effect.flip(api.Join({ name: "Eve", prefix: "EVE" }, stranger))).tag,
+				"NotInvited",
+			)
+			assert.strictEqual(
+				(yield* Effect.flip(api.Join({ name: "Eve" }, stranger))).tag,
+				"NotInvited",
+			)
+			assert.isTrue(board.people.claiming())
+			// the address is matched as written in the account, however it is cased
+			assert.isTrue((yield* api.Me(undefined, ADA)).mayJoin)
+			yield* api.Join({ name: "Ada", prefix: "ACME" }, ADA)
+			assert.isFalse(board.people.claiming())
+		}),
+	)
+
+	it.effect("lets its people into a claimed workspace without an invitation, and no others", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			board.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
+			const api = yield* vouchedClientOf(board, ACCOUNT)
+			const CY = asPerson("cy@example.com")
+			const EVE = asPerson("eve@example.com")
+			assert.isTrue((yield* api.Me(undefined, CY)).mayJoin)
+			assert.isFalse((yield* api.Me(undefined, EVE)).mayJoin)
+			assert.strictEqual((yield* Effect.flip(api.Join({ name: "Eve" }, EVE))).tag, "NotInvited")
+			yield* api.Join({ name: "Cy" }, CY)
+			assert.strictEqual((yield* api.Me(undefined, CY)).name, "Cy")
+			// someone invited by a member joins whether or not the account holds them
+			board.people.invite("dan@example.com", person("ada@example.com", 3))
+			const DAN = asPerson("dan@example.com")
+			assert.isTrue((yield* api.Me(undefined, DAN)).mayJoin)
+			yield* api.Join({ name: "Dan" }, DAN)
+			assert.strictEqual((yield* api.Me(undefined, DAN)).name, "Dan")
+		}),
+	)
+
+	it.effect("keeps out someone removed, though the account holds them", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			board.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
+			const api = yield* vouchedClientOf(board, ACCOUNT)
+			const CY = asPerson("cy@example.com")
+			yield* api.Join({ name: "Cy" }, CY)
+			board.people.remove("cy@example.com", person("ada@example.com", 5))
+			assert.isFalse((yield* api.Me(undefined, CY)).mayJoin)
+			assert.strictEqual((yield* Effect.flip(api.Join({ name: "Cy" }, CY))).tag, "NotInvited")
+		}),
+	)
+
+	it.effect("lets in no one new when it vouches for no one, and anyone when it says so", () =>
+		Effect.gen(function* () {
+			const none = makeBoard(memory())
+			const closed = yield* vouchedClientOf(none, { _tag: "These", emails: [] })
+			assert.isFalse((yield* closed.Me(undefined, ADA)).mayJoin)
+			const open = makeBoard(memory())
+			const anyone = yield* vouchedClientOf(open, { _tag: "Anyone" })
+			assert.isTrue((yield* anyone.Me(undefined, ADA)).mayJoin)
+		}),
+	)
+
+	it("is written as one text a deployment carries", () => {
+		assert.strictEqual(vouchingSetting({ _tag: "Anyone" }), '{"_tag":"Anyone"}')
+	})
+})
 
 describe("the server's answers", () => {
 	it.effect(
@@ -155,6 +240,7 @@ describe("the server's answers", () => {
 					prefix: "KIR",
 					mayJoin: true,
 					claiming: true,
+					agentService: false,
 				})
 			}),
 	)
@@ -226,6 +312,7 @@ describe("the server's answers", () => {
 				prefix: "KIR",
 				mayJoin: true,
 				claiming: false,
+				agentService: false,
 			})
 			const filed = yield* api.IssueFile({ issue: { id: "a", title: "First" }, key: "k1" }, ADA)
 			assert.strictEqual(filed.number, 1)
@@ -297,10 +384,6 @@ describe("the server's answers", () => {
 			const taken = yield* api.BackupTake(undefined, ADA)
 			assert.strictEqual(taken.tables["issues"]?.length, 1)
 			assert.strictEqual((yield* Effect.flip(api.BackupTake(undefined, CLAUDE))).tag, "PeopleOnly")
-			assert.strictEqual(
-				(yield* Effect.flip(api.BackupRestore({ backup: taken }, ADA))).tag,
-				"IdTaken",
-			)
 			const { line, ...undone } = yield* api.Undo({ seq: 2, key: "k8" }, ADA)
 			assert.deepStrictEqual(undone, { type: "issue", record: "a" })
 			// it names the line it wrote: undoing that one is the redo
@@ -308,36 +391,39 @@ describe("the server's answers", () => {
 		}),
 	)
 
-	it.effect("a backup saved as a file and restored into a new workspace matches the old one", () =>
-		Effect.gen(function* () {
-			const old = yield* clientOf(joined())
-			yield* old.ProjectCreate({ project: { id: "p", title: "Plan" }, key: "k1" }, ADA)
-			yield* old.IssueFile(
-				{ issue: { id: "a", title: "Fix the login page", project: "p" }, key: "k2" },
-				ADA,
-			)
-			yield* old.IssueEdit(
-				{ id: "a", field: "priority", was: "none", to: "high", key: "k3" },
-				CLAUDE,
-			)
-			const taken = yield* old.BackupTake(undefined, ADA)
-			// what the app saves, and what it reads back from the file the owner picks
-			const file = JSON.stringify(taken)
-			const read = yield* Schema.decodeEffect(Schema.fromJsonString(Backup))(file)
+	it.effect(
+		"a backup saved as a file and restored by the deployer into a new workspace matches the old one",
+		() =>
+			Effect.gen(function* () {
+				const old = yield* clientOf(joined())
+				yield* old.ProjectCreate({ project: { id: "p", title: "Plan" }, key: "k1" }, ADA)
+				yield* old.IssueFile(
+					{ issue: { id: "a", title: "Fix the login page", project: "p" }, key: "k2" },
+					ADA,
+				)
+				yield* old.IssueEdit(
+					{ id: "a", field: "priority", was: "none", to: "high", key: "k3" },
+					CLAUDE,
+				)
+				const taken = yield* old.BackupTake(undefined, ADA)
+				// what the app saves, and what it reads back from the file the owner picks
+				const file = JSON.stringify(taken)
+				const read = yield* Schema.decodeEffect(Schema.fromJsonString(Backup))(file)
 
-			const fresh = yield* clientOf(makeBoard(memory()))
-			// before anyone joins: the welcome screen's restore
-			yield* fresh.BackupRestore({ backup: read }, ADA)
-			assert.deepStrictEqual(yield* fresh.BackupTake(undefined, ADA), taken)
-			assert.deepStrictEqual(
-				yield* fresh.IssueGet({ number: 1 }, ADA),
-				yield* old.IssueGet({ number: 1 }, ADA),
-			)
-			assert.deepStrictEqual(
-				yield* fresh.ProjectList({ filter: {}, take: 10 }, ADA),
-				yield* old.ProjectList({ filter: {}, take: 10 }, ADA),
-			)
-		}),
+				// the deployer's seed: the board takes it while it holds nothing
+				const empty = makeBoard(memory())
+				empty.restore(read)
+				const fresh = yield* clientOf(empty)
+				assert.deepStrictEqual(yield* fresh.BackupTake(undefined, ADA), taken)
+				assert.deepStrictEqual(
+					yield* fresh.IssueGet({ number: 1 }, ADA),
+					yield* old.IssueGet({ number: 1 }, ADA),
+				)
+				assert.deepStrictEqual(
+					yield* fresh.ProjectList({ filter: {}, take: 10 }, ADA),
+					yield* old.ProjectList({ filter: {}, take: 10 }, ADA),
+				)
+			}),
 	)
 
 	it.effect("given names of its own, the server takes no caller's word under the plain ones", () =>

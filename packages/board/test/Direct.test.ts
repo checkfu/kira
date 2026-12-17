@@ -341,7 +341,6 @@ const ROWS = {
 	UndoLast: { none: "the caller's own last change" },
 	WorkspaceSizeGet: { none: "how large the database is" },
 	BackupTake: { ask: (api, as) => api.BackupTake(undefined, as), bobSees: true },
-	BackupRestore: { none: "fills an empty workspace" },
 	SessionUndoPlan: { none: "a bot's lines" },
 	SessionReview: { none: "a bot's day" },
 	PersonRename: { none: "the caller's own name" },

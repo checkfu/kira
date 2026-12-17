@@ -76,16 +76,15 @@ describe("docs and tables in the sidebar", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("are started from one New, which offers a doc and a table", async () => {
+	it("are started from one New doc, whose caret offers a table", async () => {
 		const { board, layer } = mixed()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Side, {})
 			yield* page.expect(button("New table")).toBeAbsent()
-			yield* page.click(button("New"))
+			yield* page.click(button("New table or import"))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Table" }))
 			assert.strictEqual(board.tables.list().length, 2)
-			yield* page.click(button("New"))
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Doc" }))
+			yield* page.click(button("New doc"))
 			assert.strictEqual(board.docs.list({ kind: "doc" }).length, 3)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -112,7 +111,7 @@ describe("docs and tables on Docs' own page", () => {
 			assert.deepStrictEqual(order, ["/table/t2", "/doc/flat", "/table/t1", "/doc/top"])
 			yield* page.expect(link("Budget")).toExist()
 			yield* page.expect(button("New table")).toBeAbsent()
-			yield* page.expect(button("New")).toExist()
+			yield* page.expect(button("New doc")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

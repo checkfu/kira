@@ -15,7 +15,7 @@ export const page = <S extends Schema.Top>(entry: S) =>
 export class Caller extends Context.Service<Caller, Actor>()("kira/board/Caller") {}
 
 /**
- * The gate every call passes but `Me`, `Join` and `BackupRestore` (Gate.ts): it admits the caller,
+ * The gate every call passes but `Me` and `Join` (Gate.ts): it admits the caller,
  * checks they may send this call, and gives it to the handler as `Caller`. Implemented once, in
  * `handlers`. The calls added after `.middleware(Gated)` below are the ones it does not cover.
  */

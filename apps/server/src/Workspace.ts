@@ -35,6 +35,7 @@ import { makeMachineTending } from "./MachineTending.ts"
 import { keepBookmark, warnOfSize } from "./Recovery.ts"
 import { makeRewindRoute, REWIND_PATH } from "./RewindRoute.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
+import { STARTING_BACKUP_KEY, startFrom } from "./StartingBackup.ts"
 import { DUMP_PATH, keysUnder, makeDumpRoute } from "./DumpRoute.ts"
 import type { RuntimeContext } from "alchemy/RuntimeContext"
 import { doorMcp } from "./DoorTools.ts"
@@ -61,6 +62,7 @@ import { AUTOMATION_HOOK_PATH, makeAutomationHook } from "./AutomationHook.ts"
 import { makeAutomationKnows, makeAutomationMail } from "./AutomationMail.ts"
 import type { Mail } from "./AutomationMail.ts"
 import { refusal } from "@kira/board/Refused"
+import { VOUCH_KEY, vouchingOf } from "@kira/board/Vouching"
 import { askTools, listTools } from "./McpTools.ts"
 import { checkTool } from "./ToolCredentials.ts"
 import { wholeRun } from "./AutomationBranches.ts"
@@ -135,8 +137,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 			Effect.orDie(hostSettings),
 			// the code host's webhook secret; unset, nothing listens for pull requests
 			Effect.orDie(hookSecret),
+			// whom the deployment vouches for; unset or unreadable, no one new is let in
+			Effect.orDie(Config.option(Config.String(VOUCH_KEY))),
+			// a local run's starting backup; a deployment has none
+			Effect.orDie(Config.option(Config.String(STARTING_BACKUP_KEY))),
 		]),
-		([state, bucket, trackerUrl, machines, host, secret]) =>
+		([state, bucket, trackerUrl, machines, host, secret, vouch, starting]) =>
 			Effect.gen(function* () {
 				const hostChecked = Option.isSome(host) ? yield* makeCheckfu(host.value) : undefined
 				// a row the board had to leave out of an answer goes to the log, said by its id
@@ -172,6 +178,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					},
 					{ agentService: hostChecked !== undefined, bytes },
 				)
+				// a local run's stage: the backup it was started with goes in before anyone asks
+				yield* startFrom(board, Option.getOrUndefined(starting))
 				// a bot's agent changed, and what its sessions already going hold of it, are kept level here
 				const sessionTools =
 					hostChecked === undefined ? undefined : withSessionTools(board, hostChecked)
@@ -538,6 +546,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						served(
 							Effect.sync(() =>
 								handlers(board, names, {
+									vouching: vouchingOf(Option.getOrUndefined(vouch)),
 									importMoved: nudge,
 									linesUp: (ids) =>
 										// asked of each machine's own object, which alone knows; one that cannot answer is not up

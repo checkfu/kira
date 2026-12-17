@@ -291,7 +291,6 @@ export const REACH = {
 	UndoLast: { person: "UndoLast" },
 	WorkspaceSizeGet: "read",
 	BackupTake: { person: "TakeBackup" },
-	BackupRestore: { person: "TakeBackup" },
 	SessionUndoPlan: { person: "UndoSession" },
 	SessionReview: { person: "ReviewSession" },
 	PersonRename: { person: "Rename" },

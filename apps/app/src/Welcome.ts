@@ -5,16 +5,23 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { REFUSALS } from "@kira/board/Refused"
-import { JoinWorkspace, RefreshAll, RestoreBackup, Whoami } from "./Kira.ts"
+import { JoinWorkspace, RefreshAll, Whoami } from "./Kira.ts"
+import {
+	answered,
+	asking,
+	KeepOnboarding,
+	Onboarding,
+	ReadOnboarding,
+	STARTED,
+} from "./Onboarding.ts"
 import { tabIcon } from "./SessionsMark.ts"
+import { SetupConnect, SetupKey } from "./SetupScreens.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
-import { only } from "./ui/uicontext/components/Emit.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
-import { FileField } from "./ui/uicontext/components/upload/FileField.ts"
 
 /** A first name to offer from an address: "vivian.huang@x.com" is "Vivian Huang". */
 const nameFromEmail = (email: string): string =>
@@ -24,23 +31,22 @@ const nameFromEmail = (email: string): string =>
 		.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
 		.join(" ")
 
-// Welcome: the screen someone the gate let in sees until they join. They join under a name, or,
-// while the workspace holds nothing yet, bring a backup in first: a backup is refused once anyone
-// has joined, so this is the one place to restore one (how a workspace moves to a new home).
+// Welcome: the screen someone the gate let in sees until they join: they join under a name, and
+// whoever is first starts the workspace and picks its issue prefix.
 
 const WelcomeMessage = UiSchema.TaggedEnum({
 	TypedName: { name: Schema.String },
 	TypedPrefix: { prefix: Schema.String },
 	ClickedJoin: {},
-	PickedBackup: { file: Schema.instanceOf(File) },
-	/** the board answered the join: joined (null), or not, with why */
-	JoinSettled: { error: Schema.NullOr(Schema.String) },
-	/** a backup that came in reloads the page; only a failure is heard */
-	Settled: { error: Schema.NullOr(Schema.String) },
+	/** the board answered the join: joined (null), or not, with why; and whether it started the workspace */
+	JoinSettled: { error: Schema.NullOr(Schema.String), starting: Schema.Boolean },
 })
 
+/** The person started the workspace, and it has an agent service: the setup is theirs to be offered. */
+export const WelcomeEvents = UiSchema.TaggedEnum({ Started: {} })
+
 /**
- * Joining, or restoring a backup, one state at a time: an ask's own (Idle, Busy, Failed), and
+ * Joining, one state at a time: an ask's own (Idle, Busy, Failed), and
  * Joined: the board took the join, and the welcome stays, its button still saying so, until the
  * app reads them as a member and takes the screen. Never a bare page between the two.
  */
@@ -80,8 +86,6 @@ const styles = stylex.create({
 	field: { display: "flex", flexDirection: "column", gap: space.xs },
 	label: { fontSize: font.sm, color: color.fg },
 	prefix: { width: "96px", textTransform: "uppercase" },
-	section: { display: "flex", flexDirection: "column", gap: space.md },
-	subheading: { margin: 0, fontSize: font.base, color: color.fg },
 })
 
 /**
@@ -113,6 +117,10 @@ export const standingOf = (me: {
 				? { _tag: "Claiming" }
 				: { _tag: "Joining" }
 
+/** Said to someone signed in where nobody has started the workspace yet, and who may not. */
+export const NOT_STARTED =
+	"This workspace has not been started. Only someone on the Cloudflare account it runs on can start it."
+
 /** Why Join did not go on: a field it needs was left empty. */
 const NAME_NEEDED = "Type the name others will see."
 const PREFIX_NEEDED = "Type one to five capitals for the issue prefix."
@@ -130,17 +138,15 @@ export const Welcome = Html.component({
 		name: Schema.NullOr(Schema.String),
 		/** the issue prefix the claimer picks; null until they type, so KIR shows */
 		prefix: Schema.NullOr(Schema.String),
-		/** joining, or restoring a backup: on its way, joined, or why it did not happen */
+		/** joining: on its way, joined, or why it did not happen */
 		asked: Joining,
 	}),
 	message: WelcomeMessage,
+	events: WelcomeEvents,
 	queries: { whoami: { query: Whoami, args: () => ({}) } },
 }).make({
 	init: () => ({ name: null, prefix: null, asked: IDLE }),
 	update: ($, message) => {
-		const settle = Command.map(({ error }: { readonly error: string | null }) =>
-			WelcomeMessage.Settled({ error }),
-		)
 		return WelcomeMessage.match(message, {
 			// typing again takes down why the last Join did not go on
 			TypedName: ({ name }) => $.evolve({ name, asked: withoutFailure($.model.asked) }),
@@ -168,24 +174,25 @@ export const Welcome = Html.component({
 				if (prefix === "") {
 					return $.evolve({ asked: ended(PREFIX_NEEDED) })
 				}
+				// read now, not when the board answers: by then the join has made them a member
+				const starting = prefix !== undefined && me?.agentService === true
 				return $.evolve({ asked: BUSY }).run(
 					JoinWorkspace.make(prefix === undefined ? { name } : { name, prefix }).pipe(
-						Command.map(({ error }) => WelcomeMessage.JoinSettled({ error })),
+						Command.map(({ error }) => WelcomeMessage.JoinSettled({ error, starting })),
 					),
 				)
 			},
 			// joined: what the screens hold is read again for a member, and the welcome stays until
 			// the app takes the screen
-			JoinSettled: ({ error }) =>
+			JoinSettled: ({ error, starting }) =>
 				error === null
-					? $.evolve({ asked: JOINED }).run(RefreshAll.make({}).pipe(Command.asNoop))
+					? starting
+						? // the setup is kept before the app takes the screen, so it is what they see next
+							$.evolve({ asked: JOINED })
+								.emit(WelcomeEvents.Started())
+								.run(RefreshAll.make({}).pipe(Command.asNoop))
+						: $.evolve({ asked: JOINED }).run(RefreshAll.make({}).pipe(Command.asNoop))
 					: $.evolve({ asked: ended(error) }),
-			PickedBackup: ({ file }) =>
-				waiting($.model.asked)
-					? $.model
-					: $.evolve({ asked: BUSY }).run(RestoreBackup.make({ file }).pipe(settle)),
-			// success reloads the page; only a failure comes back here
-			Settled: ({ error }) => $.evolve({ asked: ended(error) }),
 		})
 	},
 	view: (h, model) => {
@@ -197,7 +204,8 @@ export const Welcome = Html.component({
 			return h.span.attrs({ hidden: "" })
 		}
 		if (standing._tag === "Outside") {
-			// signed in, but not invited: say so, and offer nothing to fill in
+			// signed in, but not invited (or, in a workspace not yet started, not of the account that
+			// may start it): say so, and offer nothing to fill in
 			return h.div
 				.attrs(sx(styles.cover))
 				.children(
@@ -207,7 +215,9 @@ export const Welcome = Html.component({
 							h.h1.attrs(sx(styles.heading)).children("Welcome to kira"),
 							h.p
 								.attrs(sx(styles.hint))
-								.children(`You're signed in as ${me.email}. ${REFUSALS.NotInvited}`),
+								.children(
+									`You're signed in as ${me.email}. ${me.claiming ? NOT_STARTED : REFUSALS.NotInvited}`,
+								),
 						),
 				)
 		}
@@ -266,36 +276,19 @@ export const Welcome = Html.component({
 							.attrs({ disabled: busy ? "" : undefined })
 							.children(joinWords(claiming, busy)),
 					),
-					// only whoever starts the workspace: a backup is refused once anyone has joined
-					claiming &&
-						h.div.attrs(sx(styles.section)).children(
-							h.h2.attrs(sx(styles.subheading)).children("Restore from a backup"),
-							h.p
-								.attrs(sx(styles.hint))
-								.children(
-									"Moving a workspace? Bring its backup in before anyone joins: everything comes back as it was, and you join as yourself.",
-								),
-							FileField(h, {
-								key: "backup",
-								props: {
-									label: "Backup file",
-									accept: { types: [".json", "application/json"], typeLabel: "JSON" },
-									value: [],
-									placeholder: busy ? "Restoring…" : "Drop a kira backup, or pick one",
-									disabled: busy,
-								},
-								onEmit: only({
-									RequestedPick: ({ files }) => {
-										const [file] = files
-										return file === undefined ? undefined : WelcomeMessage.PickedBackup({ file })
-									},
-								}),
-							}),
-						),
 					failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 				),
 		)
 	},
+})
+
+const ForMembersMessage = UiSchema.TaggedEnum({
+	/** what this browser kept of the setup, read as the app starts */
+	ReadSetup: { stage: Schema.NullOr(Onboarding) },
+	/** the person started the workspace here: the setup is offered to them */
+	Started: {},
+	/** the step being asked ended, done or skipped */
+	Answered: { answer: Schema.Literals(["Done", "Skipped"]) },
 })
 
 /**
@@ -304,23 +297,62 @@ export const Welcome = Html.component({
  * nothing behind the welcome offers them a way in or asks the board for what it would refuse
  * them. Until the board has said who they are, the app draws as for a member: the board refuses
  * what they may not read, and a failed read is not a reason to show nothing.
+ *
+ * The person who has just started the workspace, where it has an agent service, is asked two
+ * things before the app (Onboarding.ts): where that stands is kept by this browser, and the app
+ * takes the screen once both are answered or skipped.
  */
 export const ForMembers = Html.component({
 	name: "ForMembers",
-	model: Schema.Struct({}),
-	message: Schema.Never,
+	model: Schema.Struct({
+		/** where the setup stands; null when it was never offered here, or is not read yet */
+		setup: Schema.NullOr(Onboarding),
+	}),
+	message: ForMembersMessage,
 	slots: ["content"],
 	queries: { whoami: { query: Whoami, args: () => ({}) } },
 }).make({
-	init: () => ({}),
-	update: ($) => $.model,
+	init: ($) =>
+		$.set({ setup: null }).run(
+			ReadOnboarding.make({}).pipe(Command.map((stage) => ForMembersMessage.ReadSetup({ stage }))),
+		),
+	update: ($, message) =>
+		ForMembersMessage.match(message, {
+			// what the browser kept is read once; a setup begun since is not replaced by it
+			ReadSetup: ({ stage }) => ($.model.setup === null ? $.evolve({ setup: stage }) : $.model),
+			Started: () =>
+				$.evolve({ setup: STARTED }).run(
+					KeepOnboarding.make({ stage: STARTED }).pipe(Command.asNoop),
+				),
+			Answered: ({ answer }) => {
+				if ($.model.setup === null) {
+					return $.model
+				}
+				const next = answered($.model.setup, answer)
+				return $.evolve({ setup: next }).run(
+					KeepOnboarding.make({ stage: next }).pipe(Command.asNoop),
+				)
+			},
+		}),
 	head: () => [
 		HtmlHead.link({ rel: "icon", type: "image/svg+xml", href: tabIcon("none"), key: "icon" }),
 	],
-	view: (h) => {
+	view: (h, model) => {
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.whoami))
-		return me === undefined || standingOf(me)._tag === "Member"
-			? h.slots.content
-			: Welcome(h, { key: "welcome" })
+		if (me !== undefined && standingOf(me)._tag !== "Member") {
+			return Welcome(h, {
+				key: "welcome",
+				onEmit: { Started: () => ForMembersMessage.Started() },
+			})
+		}
+		const onEnd = {
+			Answered: ({ answer }: { readonly answer: "Done" | "Skipped" }) =>
+				ForMembersMessage.Answered({ answer }),
+		}
+		return me !== undefined && asking(model.setup)
+			? model.setup._tag === "AskingKey"
+				? SetupKey(h, { key: "setup-key", onEmit: onEnd })
+				: SetupConnect(h, { key: "setup-connect", onEmit: onEnd })
+			: h.slots.content
 	},
 })

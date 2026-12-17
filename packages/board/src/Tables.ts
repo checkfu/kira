@@ -2870,4 +2870,21 @@ CREATE TABLE conversation_opened (
 	PRIMARY KEY (person, conversation)
 ) WITHOUT ROWID;
 `,
+	// the bot made for each person is named kira, as the product is spelled: a default bot still
+	// named exactly Kira is renamed, and its instructions say kira where they are still the text it
+	// was made with. A bot its person renamed or rewrote is left as it is. The agents' host hears
+	// of each before the bot's next chat.
+	`
+UPDATE hosted_bots SET
+	instructions = 'You are kira, this workspace''s assistant. Keep answers short, ask before you change anything, and say what you did.',
+	behind = CASE WHEN agent IS NOT NULL THEN 1 ELSE behind END
+WHERE bot IN (SELECT bot FROM hosted_bot_defaults)
+	AND instructions = 'You are Kira, this workspace''s assistant. Keep answers short, ask before you change anything, and say what you did.';
+UPDATE bots SET client = 'kira'
+WHERE client = 'Kira' AND id IN (SELECT bot FROM hosted_bots WHERE name = 'Kira' AND bot IN (SELECT bot FROM hosted_bot_defaults));
+UPDATE hosted_bots SET
+	name = 'kira',
+	behind = CASE WHEN agent IS NOT NULL THEN 1 ELSE behind END
+WHERE name = 'Kira' AND bot IN (SELECT bot FROM hosted_bot_defaults);
+`,
 ]

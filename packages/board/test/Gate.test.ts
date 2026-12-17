@@ -91,14 +91,16 @@ describe("the gate", () => {
 		)
 	})
 
-	it("every RPC passes it, but the three that come before membership", () => {
+	it("every RPC passes it, but the two that come before membership", () => {
 		// the gate is the Api's own middleware: what it covers is read from the Api, not from its handlers
 		const [gated, open] = [...Api.requests].reduce<[Array<string>, Array<string>]>(
 			([on, off], [name, rpc]) =>
 				rpc.middlewares.size === 0 ? [on, [...off, name]] : [[...on, name], off],
 			[[], []],
 		)
-		assert.deepStrictEqual(open.toSorted(), ["BackupRestore", "Join", "Me"])
+		assert.deepStrictEqual(open.toSorted(), ["Join", "Me"])
+		// no call puts a backup into a workspace: a person who is not a member can only ask to join
+		assert.isFalse(Api.requests.has("BackupRestore"))
 		assert.isAbove(gated.length, 200)
 	})
 

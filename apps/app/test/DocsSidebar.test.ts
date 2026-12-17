@@ -80,11 +80,11 @@ describe("Docs' sidebar", () => {
 	// SEEN on a phone: a table made from the drawer left the drawer open over it, as the page's
 	// name field only takes the caret once the table has read its rows. The drawer closes for a
 	// link, and for a press in what says it opens a page of its own
-	it("marks New's menu as making a page, so the phone's drawer closes as the page opens", async () => {
+	it("marks New doc's menu as making a page, so the phone's drawer closes as the page opens", async () => {
 		const { layer } = nested()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Opening, {})
-			yield* page.click(HtmlLocator.role("button", { name: "New" }))
+			yield* page.click(HtmlLocator.role("button", { name: "New table or import" }))
 			yield* page.expect(HtmlLocator.role("menu")).toHaveAttribute("data-opens-page", "")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

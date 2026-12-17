@@ -12,13 +12,16 @@ import { itemsOf, menuPopupStyle, menuRows } from "./ui/uicontext/components/Men
 import type { MenuEntry } from "./ui/uicontext/components/Menu.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
-import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// New, in the list docs and tables share: one button whose menu offers a doc or a table. It says
-// which was chosen; the list or page it is on makes it and goes to it. Importing markdown files is
-// its own: it picks the files, makes a doc of each and opens the doc when it made one.
+// New doc, in the list docs and tables share: a split button. Its first part makes a doc, as
+// "New issue" makes an issue; its caret opens the other two, a table and importing markdown. It
+// says which was chosen; the list or page it is on makes it and goes to it. Importing markdown
+// files is its own: it picks the files, makes a doc of each and opens the doc when it made one.
 
 const NewEntryMessage = UiSchema.TaggedEnum({
+	/** the button's first part: a doc, at once */
+	ClickedDoc: {},
 	Opened: {},
 	Closed: {},
 	Picked: { value: Schema.String },
@@ -32,14 +35,12 @@ const Files = Html.ref("NewEntry.files", "input")
 const NewEntryEvents = UiSchema.TaggedEnum({ ChoseDoc: {}, ChoseTable: {} })
 
 const ENTRIES: ReadonlyArray<MenuEntry> = [
-	{ _tag: "Item", value: "doc", label: "Doc", glyph: { _tag: "Text", text: "", icon: "doc" } },
 	{
 		_tag: "Item",
 		value: "table",
 		label: "Table",
 		glyph: { _tag: "Text", text: "", icon: "table" },
 	},
-	{ _tag: "Separator" },
 	{
 		_tag: "Item",
 		value: "import",
@@ -56,7 +57,25 @@ const styles = stylex.create({
 		fontWeight: 500,
 		gap: 6,
 	},
-	row: { width: "100%", paddingInlineStart: 8 },
+	// the first part and the caret side by side, as one control
+	group: { display: "flex", alignItems: "center" },
+	row: { flexGrow: 1, minWidth: 0, paddingInlineStart: 8 },
+	// the caret of a sidebar row: as tall as the row, as wide as its icon
+	rowCaret: {
+		display: "flex",
+		alignItems: "center",
+		justifyContent: "center",
+		flexShrink: 0,
+		width: 28,
+		height: density.navRow,
+		borderRadius: 6,
+		borderWidth: 0,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		color: color.muted,
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	headerCaret: { paddingInline: 4, color: { default: color.muted, ":hover": color.fg } },
 	// there for a screen reader and a test, not seen: the menu's item opens it
 	files: {
 		position: "absolute",
@@ -86,14 +105,13 @@ export const NewEntry = Html.component({
 	init: () => ({ open: false, picks: 0 }),
 	update: ($, message) =>
 		NewEntryMessage.match(message, {
+			ClickedDoc: () => $.emit(NewEntryEvents.ChoseDoc()),
 			Opened: () => $.evolve({ open: true }),
 			Closed: () => $.evolve({ open: false }),
 			Picked: ({ value }) =>
 				value === "import"
 					? $.evolve({ open: false }).run(HtmlCommand.showPicker(Files, () => Component.noop))
-					: $.evolve({ open: false }).emit(
-							value === "table" ? NewEntryEvents.ChoseTable() : NewEntryEvents.ChoseDoc(),
-						),
+					: $.evolve({ open: false }).emit(NewEntryEvents.ChoseTable()),
 			PickedFiles: ({ files }) =>
 				files.length === 0
 					? $.model
@@ -161,15 +179,31 @@ export const NewEntry = Html.component({
 						})
 						.on("change", ({ files }) => NewEntryMessage.PickedFiles({ files })),
 					h.props.look === "row"
-						? menu
-								.trigger({ element: h.button })
-								.attrs(sx(sidebar.link, styles.row))
-								.children(sidebarIcon(h, "plus"), "New")
-						: menu
-								.trigger({
-									element: Button(h, { size: "sm", emphasis: "ghost", style: styles.header }),
-								})
-								.children(FrameIcon(h, "plus"), "New"),
+						? h.div.attrs(sx(styles.group)).children(
+								h.button
+									.attrs({ type: "button", "data-opens-page": "", ...sx(sidebar.link, styles.row) })
+									.on("click", NewEntryMessage.ClickedDoc())
+									.children(sidebarIcon(h, "plus"), "New doc"),
+								menu
+									.trigger({ element: h.button })
+									.attrs({ "aria-label": "New table or import", ...sx(styles.rowCaret) })
+									.children(FrameIcon(h, "triangleDown", 14, "currentColor")),
+							)
+						: h.div.attrs(sx(styles.group)).children(
+								Button(h, { size: "sm", emphasis: "ghost", style: styles.header })
+									.on("click", NewEntryMessage.ClickedDoc())
+									.children(FrameIcon(h, "plus"), "New doc"),
+								menu
+									.trigger({
+										element: Button(h, {
+											size: "sm",
+											emphasis: "ghost",
+											style: styles.headerCaret,
+										}),
+									})
+									.attrs({ "aria-label": "New table or import" })
+									.children(FrameIcon(h, "triangleDown", 14, "currentColor")),
+							),
 					menu
 						.positioner(h.div)
 						.attrs(sx(menuPopupStyle.positioner))
