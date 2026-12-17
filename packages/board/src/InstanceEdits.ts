@@ -630,6 +630,23 @@ export const pushed = (canvas: Canvas, instance: string, stem: string): Readonly
 	return ops
 }
 
+/** The instance's value for one prop of its component: null gives the default back. */
+export const givenSet = (
+	instance: string,
+	prop: string,
+	value: string | null,
+	stem: string,
+): ReadonlyArray<Change> => [
+	{
+		_tag: "SetGiven",
+		id: `${stem}given:${instance}:${prop}`,
+		layer: instance,
+		part: "",
+		prop,
+		value,
+	},
+]
+
 /** One layer's own look, as its component may draw it: none of it when nothing differs. */
 const said = (styles: Layer["styles"], content: string, hidden: boolean): PartOverride => {
 	const change: Writable<PartOverride> = {}

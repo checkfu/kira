@@ -18,7 +18,7 @@ import { cropOf, covering } from "./Crop.ts"
 import { kept } from "./Pixels.ts"
 import { constraintOf, shifted } from "./Constraints.ts"
 import { canvasOfLayers, instanced, inserted, detached } from "./Components.ts"
-import { combined, resetPart, resetSlots } from "@kira/board/InstanceEdits"
+import { combined, givenSet, resetPart, resetSlots } from "@kira/board/InstanceEdits"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
 import { scopeOf } from "./DesignPageScope.ts"
 import { hintRested } from "./DesignPageParts.ts"
@@ -398,6 +398,14 @@ export const layersUpdates = {
 	ResetInstance: DesignPageSpec.update("ResetInstance", ($) => {
 		const { resetted } = scopeOf($)
 		return resetted()
+	}),
+	GivenSet: DesignPageSpec.update("GivenSet", ($, { prop, value }) => {
+		const { made, minted, layers, selected, edit } = scopeOf($)
+		if (selected === undefined || selected.master === null) {
+			return $.model
+		}
+		const changes = givenSet(selected.id, prop, value ?? null, `g${minted}-`)
+		return changes.length === 0 ? $.model : edit(changes).evolve({ made })
 	}),
 	CombinedVariants: DesignPageSpec.update("CombinedVariants", ($) => {
 		const { made, minted, layers, selected, edit } = scopeOf($)

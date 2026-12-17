@@ -268,6 +268,8 @@ interface InspectorTo<M> {
 	readonly wentToComponent: () => M
 	/** a part is picked: the instance that draws it is picked instead */
 	readonly partInstance: () => M
+	/** the instance's value for one prop of its component; null gives the default back */
+	readonly propSet: (prop: string, value: string | null) => M
 	/** the instance becomes a plain frame holding copies of its component's layers */
 	readonly detached: () => M
 	/** one part of what the instance draws is drawn as its component's again */
@@ -906,6 +908,89 @@ export const Inspector = <M, R>(
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.on("click", to.partInstance())
 							.children("Select instance"),
+					),
+			options.props.length > 0 &&
+				h.section
+					.key("props")
+					.attrs({ "aria-label": "Props", ...sx(styles.field, styles.wide) })
+					.children(
+						h.span.attrs(sx(styles.holds)).children("Props"),
+						options.props.map((one) => {
+							const set = (value: string | null) => to.propSet(one.prop, value)
+							if (one.kind === "toggle") {
+								return h.label
+									.key(one.prop)
+									.attrs(sx(styles.field))
+									.children(
+										one.name,
+										Button(h, { size: "sm", emphasis: one.said ? "outline" : "ghost" })
+											.attrs({
+												"aria-pressed": one.said ? "true" : "false",
+												"aria-label": `${one.name} shown`,
+											})
+											.on("click", () => set(one.said ? "" : "1"))
+											.children(one.said ? "Shown" : "Hidden"),
+									)
+							}
+							if (one.kind === "choice") {
+								return h.label
+									.key(one.prop)
+									.attrs(sx(styles.field))
+									.children(
+										one.name,
+										Select(h, { size: "sm", style: styles.control })
+											.key(`${one.prop}:${one.said}`)
+											.attrs({ "aria-label": one.name })
+											.on("change", ({ value }) => set(value === "" ? null : value))
+											.children(
+												[{ id: "", name: "Component default" }, ...one.options].map((option) =>
+													h.option
+														.attrs({
+															value: option.id,
+															selected: option.id === one.said ? "" : undefined,
+														})
+														.children(option.name),
+												),
+											),
+									)
+							}
+							if (one.kind === "swap") {
+								return h.label
+									.key(one.prop)
+									.attrs(sx(styles.field))
+									.children(
+										one.name,
+										Select(h, { size: "sm", style: styles.control })
+											.key(`${one.prop}:${one.said}`)
+											.attrs({ "aria-label": one.name })
+											.on("change", ({ value }) => set(value === "" ? null : value))
+											.children(
+												[{ id: "", name: "None" }, ...one.among].map((one_) =>
+													h.option
+														.attrs({
+															value: one_.id,
+															selected: one_.id === one.said ? "" : undefined,
+														})
+														.children(one_.name),
+												),
+											),
+									)
+							}
+							return h.label
+								.key(one.prop)
+								.attrs(sx(styles.field))
+								.children(
+									one.name,
+									Input(h, { size: "sm", style: styles.control })
+										.key(`${one.prop}:${one.said}`)
+										.attrs({
+											value: one.said,
+											placeholder: one.kind === "picture" ? "an address of a picture" : undefined,
+											"aria-label": one.name,
+										})
+										.on("change", ({ value }) => set(value === "" ? null : value)),
+								)
+						}),
 					),
 			// what the instance changed of each layer its component draws, one row per part with
 			// the properties it holds there; the cross takes that part back to the component's own

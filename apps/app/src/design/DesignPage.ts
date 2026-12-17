@@ -529,6 +529,57 @@ const DesignPageMade = DesignPageSpec.make({
 			selected?.id !== undefined && ownerOf(selected.id) !== selected.id
 				? layers.find((each) => each.id === ownerOf(selected.id))
 				: undefined
+		// the component's props resolved for the instance: what each control shows, and writes
+		const instanceProps = (() => {
+			const instance = selected !== undefined && selected.master !== null ? selected : undefined
+			const component =
+				instance === undefined ? undefined : layers.find((each) => each.id === instance.master)
+			if (instance === undefined || component === undefined || component.props.length === 0) {
+				return []
+			}
+			const said = (id: string) => instance.given.get(id) ?? null
+			const named = (id: string) => layers.find((each) => each.id === id)?.name || id
+			return component.props.flatMap((prop) => {
+				const held = said(prop.id)
+				switch (prop._tag) {
+					case "Text":
+						return [{ kind: "text" as const, prop: prop.id, name: prop.name, said: held ?? "" }]
+					case "Picture":
+						return [{ kind: "picture" as const, prop: prop.id, name: prop.name, said: held ?? "" }]
+					case "Toggle":
+						return [
+							{
+								kind: "toggle" as const,
+								prop: prop.id,
+								name: prop.name,
+								said: (held ?? (prop.shown ? "1" : "")) === "1",
+							},
+						]
+					case "Choice": {
+						const heldId = held ?? prop.default
+						return [
+							{
+								kind: "choice" as const,
+								prop: prop.id,
+								name: prop.name,
+								said: heldId,
+								options: prop.options.map((option) => ({ id: option.id, name: option.name })),
+							},
+						]
+					}
+					case "Swap":
+						return [
+							{
+								kind: "swap" as const,
+								prop: prop.id,
+								name: prop.name,
+								said: held ?? "",
+								among: prop.among.map((one) => ({ id: one, name: named(one) })),
+							},
+						]
+				}
+			})
+		})()
 		// what the inspector shows: an instance with the styles it is drawn with, its component's under
 		// its own, and a text with how the words picked in it are drawn, or all of them
 		const onShow = drawnAll.find((each) => each.id === selected?.id) ?? selected
@@ -1618,6 +1669,7 @@ const DesignPageMade = DesignPageSpec.make({
 														},
 													}),
 										part: partPicked(model, layers),
+										props: instanceProps,
 										connect: ConnectAgent(h, { key: "connect-agent", props: {} }),
 										computed: model.computed,
 										drawn:
@@ -1634,6 +1686,7 @@ const DesignPageMade = DesignPageSpec.make({
 											componentToggled: () => DesignPageMessage.ToggledComponent(),
 											instanceAdded: () => DesignPageMessage.AddedInstance(),
 											wentToComponent: () => DesignPageMessage.WentToComponent(),
+											propSet: (prop, value) => DesignPageMessage.GivenSet({ prop, value }),
 											partInstance: () =>
 												DesignPageMessage.PressedLayer({
 													layer: ownerOf(
