@@ -41,8 +41,11 @@ const accountPeople = CloudflareEnvironment.current.pipe(
 	}),
 )
 
+// The stack's name, capital K, is the identity of every resource it holds: a deployment made under
+// it is updated only by a deploy under it, and any other spelling makes a second, empty deployment
+// beside the first (apps/server/test/StackName.test.ts). Do not respell it.
 export default Alchemy.Stack(
-	"kira",
+	"Kira",
 	{
 		providers: Cloudflare.providers(),
 		state: Layer.unwrap(
