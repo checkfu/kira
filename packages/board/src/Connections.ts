@@ -97,7 +97,16 @@ export type Connection = typeof Connection.Type
 export const NewConnection = Schema.Struct({
 	id: Id,
 	owner: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
-	server: Schema.String.check(Schema.isPattern(/^https:\/\/[^\s]{1,500}$/u)),
+	/** what it connects to: an MCP server, or an API app of the catalogue; "mcp" when left out */
+	kind: Schema.Literals(["mcp", "api"]).pipe(
+		Schema.optional,
+		Schema.withDecodingDefaultType(Effect.succeed("mcp" as const)),
+	),
+	/** the catalogue entry an API connection was made from; null when left out */
+	catalogId: Schema.NullOr(Schema.String).pipe(
+		Schema.optional,
+		Schema.withDecodingDefaultType(Effect.succeed(null)),
+	),
 	bringsOutside: Schema.optional(Schema.Boolean),
 	ownAccount: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(200)))),
 })
@@ -390,12 +399,16 @@ export const makeConnections = (sql: Sql, records: Records) => {
 							)
 						}
 						const bringsOutside = connection.bringsOutside ?? true
+						const kind = connection.kind ?? "mcp"
+						const catalogId = connection.catalogId ?? null
 						sql.run(
-							`INSERT INTO connections (id, owner, server, brings_outside, own_account, state, attempt, checking_since, created_by, created_at, updated_at)
-							VALUES (?, ?, ?, ?, ?, 'checking', 1, ?, ?, ?, ?)`,
+							`INSERT INTO connections (id, owner, server, kind, catalog_id, brings_outside, own_account, state, attempt, checking_since, created_by, created_at, updated_at)
+							VALUES (?, ?, ?, ?, ?, ?, ?, 'checking', 1, ?, ?, ?, ?)`,
 							connection.id,
 							connection.owner,
 							connection.server,
+							kind,
+							catalogId,
 							bringsOutside ? 1 : 0,
 							connection.ownAccount ?? null,
 							actor.at,
@@ -406,7 +419,13 @@ export const makeConnections = (sql: Sql, records: Records) => {
 						records.created(
 							"connection",
 							connection.id,
-							{ owner: connection.owner, server: connection.server, bringsOutside },
+							{
+								owner: connection.owner,
+								server: connection.server,
+								kind,
+								catalogId,
+								bringsOutside,
+							},
 							actor,
 							key,
 						)

@@ -188,6 +188,9 @@ export const ConnectForm = Html.component({
 						server: made.url,
 						bringsOutside: true,
 						ownAccount: null,
+						// an app of the catalogue is an API app, known to the agent service by its entry
+						kind: "api",
+						catalogId: found.id,
 					}).pipe(
 						Command.match({
 							onSuccess: (id: string) => Message.Made({ id, signIn: found.how === "sign_in" }),

@@ -44,6 +44,31 @@ const working = () => {
 }
 
 describe("connections", () => {
+	it("makes an API connection from a catalogue entry, and keeps its kind and entry", () => {
+		const board = setUp()
+		const started = board.connections.start(
+			{
+				id: "c1",
+				owner: WORKSPACE,
+				server: "https://api.example.com",
+				kind: "api",
+				catalogId: "mail",
+			},
+			person(ADA, 10),
+			"k-start",
+		)
+		assert.deepStrictEqual([started.kind, started.catalogId], ["api", "mail"])
+		// it reads back as it was stored: the row holds them, not only the answer
+		const got = board.connections.get("c1")
+		assert.deepStrictEqual([got?.kind, got?.catalogId], ["api", "mail"])
+		// one made without either is an MCP server, as every connection was before
+		const plain = board.connections.start(
+			{ id: "c2", owner: AGENT, server: SERVER },
+			person(ADA, 11),
+			"k-start-2",
+		)
+		assert.deepStrictEqual([plain.kind, plain.catalogId], ["mcp", null])
+	})
 	it("checks, then lists only the tools a person confirmed, each starting where its kind does", () => {
 		const board = setUp()
 		const started = board.connections.start(
