@@ -27,7 +27,7 @@ const LocalAddress = Schema.String.check(
  * run of a project that has one at a time took its place; or it never began, for want of the script,
  * of ports or of a terminal.
  */
-export const RunOver = Schema.Literals([
+const RunOver = Schema.Literals([
 	"exited",
 	"stopped",
 	"replaced",
@@ -35,7 +35,7 @@ export const RunOver = Schema.Literals([
 	"no_ports",
 	"not_started",
 ])
-export type RunOver = typeof RunOver.Type
+type RunOver = typeof RunOver.Type
 
 /** How a run stands, as its machine says. */
 export const RunState = Schema.Union([

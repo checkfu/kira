@@ -5,14 +5,14 @@ import { join, dirname } from "node:path"
 import { keptPath } from "./SignIn.ts"
 
 /** Where the agents are kept: `agents.json`, beside the sign-in. */
-export const agentsPath = () => join(dirname(keptPath()), "agents.json")
+const agentsPath = () => join(dirname(keptPath()), "agents.json")
 
 /**
  * The usual agents, offered the first time: the person picks and edits from here. Each command is
  * the one the ACP registry (agentclientprotocol/registry) or the tool's own documentation gives
  * for speaking the protocol over stdio.
  */
-export const AGENT_PRESETS: ReadonlyArray<{
+const AGENT_PRESETS: ReadonlyArray<{
 	readonly id: string
 	readonly name: string
 	readonly command: string

@@ -27,7 +27,7 @@ export const SessionKept = Schema.Struct({
 })
 export type SessionKept = typeof SessionKept.Type
 
-export interface AcpRunner {
+interface AcpRunner {
 	readonly session: string
 	/** The person said something: queued while a turn runs, sent in order when it ends. */
 	readonly say: (text: string) => Effect.Effect<void>
@@ -42,7 +42,7 @@ export interface AcpRunner {
 }
 
 /** What the runner needs from its world. */
-export interface AcpRunnerOptions {
+interface AcpRunnerOptions {
 	readonly session: string
 	readonly title: string
 	/** the start command, looked up from the machine's agents by the session's agent; null when the machine has no such agent */
