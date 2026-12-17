@@ -56,57 +56,45 @@ const styles = stylex.create({
 })
 
 /**
- * The top of the column: Inside, a back arrow with the section's name and under it the design's;
- * in the List, an arrow back to the design with its name. Each case is the row that goes the
- * other way, and the one case is drawn on its own line, level with the rail's first icon.
+ * Up one level: from inside a design to the list of designs. The list is the top, so there is no
+ * level above it and Up leaves it as it is: the only way in again is to open a design.
  */
-export const sideHeader = <M>(
+export const up = (level: SideLevel): SideLevel => {
+	switch (level._tag) {
+		case "Inside":
+			return LISTED
+		case "List":
+			return level
+	}
+}
+
+/**
+ * The top of the column inside a design: an arrow up to the section's list, with the section's name,
+ * and under it the design's own. The list has no header of its own: it is the section's column, as
+ * every page's is.
+ */
+export const insideHeader = <M>(
 	h: Html.H<M>,
 	options: {
-		readonly level: SideLevel
 		/** the section's name: "Designs" */
 		readonly section: string
 		/** the open design's name */
 		readonly name: string
-		readonly to: { readonly list: () => M; readonly inside: () => M }
+		readonly up: () => M
 	},
-) => {
-	switch (options.level._tag) {
-		case "Inside":
-			return [
-				h.button
-					.key("to-list")
-					.attrs({
-						type: "button",
-						"aria-label": `Show all ${options.section.toLowerCase()}`,
-						title: `Show all ${options.section.toLowerCase()}`,
-						...sx(styles.back),
-					})
-					.on("click", options.to.list())
-					.children(
-						FrameIcon(h, "back", 16),
-						h.span.attrs(sx(styles.words)).children(options.section),
-					),
-				h.h2.key("name").attrs(sx(styles.name)).children(options.name),
-			]
-		case "List":
-			return [
-				h.button
-					.key("to-inside")
-					.attrs({
-						type: "button",
-						"aria-label": `Back to ${options.name}`,
-						title: `Back to ${options.name}`,
-						...sx(styles.back),
-					})
-					.on("click", options.to.inside())
-					.children(
-						FrameIcon(h, "back", 16),
-						h.span.attrs(sx(styles.words)).children(options.name),
-					),
-			]
-	}
-}
+) => [
+	h.button
+		.key("up")
+		.attrs({
+			type: "button",
+			"aria-label": `Show all ${options.section.toLowerCase()}`,
+			title: `Show all ${options.section.toLowerCase()}`,
+			...sx(styles.back),
+		})
+		.on("click", options.up())
+		.children(FrameIcon(h, "back", 16), h.span.attrs(sx(styles.words)).children(options.section)),
+	h.h2.key("name").attrs(sx(styles.name)).children(options.name),
+]
 
 /**
  * A press on the open design's own row in the list: it goes where the design already is, so the
@@ -119,7 +107,7 @@ export const HearOpenRow = /* @__PURE__ */ Mount.makeStream(
 		Stream.callback<typeof DesignPageMessage.Type>((queue) => {
 			const click = (event: MouseEvent) => {
 				if (isElement(event.target) && event.target.closest('a[aria-current="page"]') !== null) {
-					Queue.offerUnsafe(queue, DesignPageMessage.ClickedBackInside())
+					Queue.offerUnsafe(queue, DesignPageMessage.OpenedDesign())
 				}
 			}
 			return Effect.acquireRelease(

@@ -172,6 +172,35 @@ import { penUpdates } from "./DesignPagePen.ts"
 import { textUpdates } from "./DesignPageText.ts"
 import { presentUpdates } from "./DesignPagePresent.ts"
 
+/** One control of the instance's props, as the inspector draws it. */
+type PropRow =
+	| {
+			readonly kind: "text" | "picture"
+			readonly prop: string
+			readonly name: string
+			readonly said: string
+	  }
+	| {
+			readonly kind: "toggle"
+			readonly prop: string
+			readonly name: string
+			readonly said: boolean
+	  }
+	| {
+			readonly kind: "choice"
+			readonly prop: string
+			readonly name: string
+			readonly said: string
+			readonly options: ReadonlyArray<{ readonly id: string; readonly name: string }>
+	  }
+	| {
+			readonly kind: "swap"
+			readonly prop: string
+			readonly name: string
+			readonly said: string
+			readonly among: ReadonlyArray<{ readonly id: string; readonly name: string }>
+	  }
+
 const DesignPageMade = DesignPageSpec.make({
 	// this page is on the design for as long as it shows it, and hears who else is
 	subscriptions: ($) => [
@@ -519,7 +548,7 @@ const DesignPageMade = DesignPageSpec.make({
 		const variantChoices = (
 			componentPicked === undefined
 				? []
-				: componentPicked.props.flatMap((prop) =>
+				: (componentPicked.props ?? []).flatMap((prop) =>
 						prop._tag === "Choice"
 							? [
 									{
@@ -542,13 +571,8 @@ const DesignPageMade = DesignPageSpec.make({
 			if (instance === undefined || component === undefined) {
 				return []
 			}
-			const given = instance.given
-			const said = (id: string): string | null => {
-				if (given === undefined) {
-					return null
-				}
-				return Symbol.iterator in given ? (given.get(id) ?? null) : (given[id] ?? null)
-			}
+			const given = instance.given as ReadonlyMap<string, string> | undefined
+			const said = (id: string): string | null => given?.get(id) ?? null
 			const named = (id: string) => layers.find((each) => each.id === id)?.name || id
 			const defs = (component.props ?? []) as ReadonlyArray<PropDef>
 			return defs.flatMap((prop): PropRow => {
