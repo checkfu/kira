@@ -215,8 +215,15 @@ describe("the door's tools", () => {
 				// with none named, an index: every command and what it does, small enough for a first call
 				const index = yield* asked("describe", {})
 				assert.include(index, '"name":"IssueFile"')
-				assert.notInclude(index, '"input"')
 				assert.isBelow(index.length, 20_000)
+				// no schema in it, but every command keeps its `input` key (as null): a client that was
+				// connected before the index holds the old output schema, which requires one
+				assert.notInclude(index, '"input":{')
+				const listed: ReadonlyArray<Record<string, unknown>> = JSON.parse(index).commands
+				assert.isAbove(listed.length, 50)
+				assert.isTrue(
+					listed.every((each) => Object.hasOwn(each, "input") && each["input"] === null),
+				)
 				assert.include(yield* asked("describe", { command: "NoSuchCommand" }), '"name":"IssueFile"')
 				// and all of them with what each takes, for whoever asks for the whole list
 				const full = yield* asked("describe", { full: true })
