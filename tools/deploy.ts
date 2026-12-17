@@ -97,7 +97,8 @@ const planned = plan({
 	release: AGENTS_SERVICE.release,
 })
 if (planned._tag === "Refused") {
-	stop(planned.message)
+	say(planned.message)
+	process.exit(1)
 }
 
 const agentsConnection = async (

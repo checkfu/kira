@@ -30,9 +30,12 @@ const tags = (planned: Plan) =>
 	planned._tag === "Run" ? planned.steps.map((step) => step._tag) : [planned._tag]
 
 const stepOf = <T extends Step["_tag"]>(planned: Plan, tag: T) => {
-	const found = planned._tag === "Run" ? planned.steps.find((step) => step._tag === tag) : undefined
+	const found =
+		planned._tag === "Run"
+			? planned.steps.find((step): step is Extract<Step, { _tag: T }> => step._tag === tag)
+			: undefined
 	assert.isDefined(found)
-	return found as Extract<Step, { _tag: T }>
+	return found
 }
 
 describe("the stage and the profile", () => {

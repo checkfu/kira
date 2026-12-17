@@ -28,7 +28,7 @@ const flagValues = (args: ReadonlyArray<string>, name: string): ReadonlyArray<st
 /** What Alchemy names a stage when none is said: `live_` and the user, made safe for a stage name. */
 const ownStage = (env: Environment): string => {
 	const user = given(env, "USER") ?? given(env, "USERNAME") ?? "unknown"
-	const safe = user.replace(/[^a-z0-9_-]+/giu, "-").replace(/^-+|-+$/gu, "")
+	const safe = user.replaceAll(/[^a-z0-9_-]+/giu, "-").replaceAll(/^-+|-+$/gu, "")
 	return `live_${safe === "" ? "unknown" : safe}`
 }
 
@@ -292,7 +292,7 @@ export const readConnection = (
 	if (text === undefined) {
 		return Result.fail(`The agents' service saved no connection: ${file} is not there.`)
 	}
-	const decoded = Schema.decodeUnknownResult(Saved)(text)
+	const decoded = Schema.decodeResult(Saved)(text)
 	return Result.isSuccess(decoded)
 		? Result.succeed({ url: decoded.success.url, apiKey: decoded.success.api_key })
 		: Result.fail(`${file} is not a saved connection: it needs a url and an api_key.`)
