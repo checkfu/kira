@@ -52,6 +52,18 @@ const member = {
 	agentService: true,
 }
 const APP = "The app"
+const provider = (id: string, state: "key" | "service_key" | "none") => ({
+	id,
+	label: id,
+	state,
+	models: 0,
+	others: [],
+})
+const keysOf = (...providers: ReadonlyArray<ReturnType<typeof provider>>) => ({
+	service: { connected: true, canKeepKeys: true },
+	providers,
+})
+const NO_KEYS = keysOf(provider("openai", "none"))
 const machine = (owner: string, name: string, online: boolean) => ({
 	id: `m-${name}`,
 	owner,
@@ -93,7 +105,7 @@ describe("who is shown the setup", () => {
 
 	it("goes on where it was left: the step that was being asked, in place of the app", () => {
 		scene((s) => {
-			s.resolve(ReadOnboarding, STARTED).loaded("whoami", member)
+			s.resolve(ReadOnboarding, STARTED).loaded("whoami", member).loaded("keys", NO_KEYS)
 			s.expect(Locator.text(APP)).toBeAbsent()
 			assert.deepStrictEqual(shows(s), { key: 1, connect: 0, machine: 0 })
 		})
@@ -113,6 +125,7 @@ describe("who is shown the setup", () => {
 				.resolve(KeepOnboarding, Component.noop)
 				// the board has taken the join: they are a member, and what is asked is the key
 				.loaded("whoami", member)
+				.loaded("keys", NO_KEYS)
 			assert.deepStrictEqual(shows(s), { key: 1, connect: 0, machine: 0 })
 			s.childEmit(SetupKey, "setup-key", SetupEvents.Answered({ answer: "Skipped" }))
 				.expectExact(
@@ -141,6 +154,31 @@ describe("who is shown the setup", () => {
 				.expect(Locator.text(APP))
 				.toExist()
 			assert.deepStrictEqual(shows(s), { key: 0, connect: 0, machine: 0 })
+		})
+	})
+
+	it("does not ask the key step when the workspace already holds a key", () => {
+		scene((s) => {
+			s.resolve(ReadOnboarding, STARTED)
+				.loaded("whoami", member)
+				.loaded("keys", keysOf(provider("openai", "none"), provider("anthropic", "service_key")))
+				.expectExact(
+					KeepOnboarding.make({ stage: { _tag: "AskingConnect", key: "Done" } }).pipe(
+						Command.asNoop,
+					),
+				)
+				.resolve(KeepOnboarding, Component.noop)
+			assert.deepStrictEqual(shows(s), { key: 0, connect: 1, machine: 0 })
+		})
+	})
+
+	it("stays where it is when a key is saved on the key step: only the first look can skip it", () => {
+		scene((s) => {
+			s.resolve(ReadOnboarding, STARTED)
+				.loaded("whoami", member)
+				.loaded("keys", NO_KEYS)
+				.loaded("keys", keysOf(provider("openai", "key")))
+			assert.deepStrictEqual(shows(s), { key: 1, connect: 0, machine: 0 })
 		})
 	})
 
