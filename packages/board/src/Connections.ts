@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { digestOf } from "./Docs.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { personOnly } from "./People.ts"
@@ -48,6 +48,8 @@ export const FoundTool = Schema.Struct({
 	name: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_.-]{1,64}$/u)),
 	description: Schema.String.check(Schema.isMaxLength(2000)),
 	readOnly: Schema.Boolean,
+	/** the schema of what the tool takes, as the server listed it; none where it said none */
+	inputSchema: Schema.optionalKey(Schema.Json),
 })
 export type FoundTool = typeof FoundTool.Type
 
@@ -57,6 +59,8 @@ export const Tool = Schema.Struct({
 	description: Schema.String,
 	readOnly: Schema.Boolean,
 	policy: OutwardPolicy,
+	/** the schema of what it takes, as the check listed it; none where it said none */
+	inputSchema: Schema.optionalKey(Schema.Json),
 })
 export type Tool = typeof Tool.Type
 
@@ -97,6 +101,8 @@ export type Connection = typeof Connection.Type
 export const NewConnection = Schema.Struct({
 	id: Id,
 	owner: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
+	/** the address it connects at: the MCP server's, or the API app's own */
+	server: Schema.String.check(Schema.isPattern(/^https:\/\/[^\s]{1,500}$/u)),
 	/** what it connects to: an MCP server, or an API app of the catalogue; "mcp" when left out */
 	kind: Schema.Literals(["mcp", "api"]).pipe(
 		Schema.optional,
@@ -147,6 +153,7 @@ const ToolRow = Schema.Struct({
 	readOnly: Flag,
 	policy: OutwardPolicy,
 	archived: Flag,
+	inputSchema: Schema.NullOr(Schema.String),
 })
 
 /** A tool's id: its connection's, then its name. */
@@ -251,7 +258,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 		rows(
 			sql,
 			ToolRow,
-			"SELECT id, name, description, read_only AS readOnly, policy, archived FROM connection_tools WHERE connection = ? ORDER BY name",
+			"SELECT id, name, description, read_only AS readOnly, policy, archived, input_schema AS inputSchema FROM connection_tools WHERE connection = ? ORDER BY name",
 			id,
 		)
 	const row = (id: string) =>
@@ -619,10 +626,11 @@ export const makeConnections = (sql: Sql, records: Records) => {
 								? kept.policy
 								: startingPolicy("call", { readOnly: tool.readOnly })
 							sql.run(
-								`INSERT INTO connection_tools (id, connection, name, description, read_only, policy, archived, created_at, updated_at)
-								VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+								`INSERT INTO connection_tools (id, connection, name, description, read_only, policy, archived, input_schema, created_at, updated_at)
+								VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 								ON CONFLICT (id) DO UPDATE SET description = excluded.description, read_only = excluded.read_only,
-									policy = excluded.policy, archived = excluded.archived, updated_at = excluded.updated_at`,
+									policy = excluded.policy, archived = excluded.archived, input_schema = excluded.input_schema,
+									updated_at = excluded.updated_at`,
 								toolId(id, tool.name),
 								id,
 								tool.name,
@@ -630,6 +638,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 								tool.readOnly ? 1 : 0,
 								policy,
 								listed ? 0 : 1,
+								tool.inputSchema === undefined ? null : JSON.stringify(tool.inputSchema),
 								actor.at,
 								actor.at,
 							)

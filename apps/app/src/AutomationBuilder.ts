@@ -1,5 +1,6 @@
 import type { ApiOperation } from "@kira/board/ApiAutomation"
 import { an, NODES_MOST, NODES_MOST_NEAR } from "@kira/board/Automations"
+import { WebhookSample } from "@kira/board/WebhookSamples"
 import { EVENT_RECORDS } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
 import * as stylex from "@stylexjs/stylex"
@@ -95,7 +96,13 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { Sheet } from "./ui/uicontext/components/Sheet.ts"
-import { field as kit, Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
+import {
+	field as kit,
+	FormField,
+	Input,
+	Select,
+	Textarea,
+} from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -309,6 +316,8 @@ interface BuilderOptions<M> {
 		/** the test request, listened for; only a saved automation's draft can hear one */
 		readonly listen?: { readonly state: Listen; readonly onListen: M }
 	}
+	/** keeps the webhook's signing secret on this server, by the automation; there while the person may */
+	readonly onSigningSecret?: ((value: string) => M) | undefined
 	/** a tool step tried without a run: how its try stands, its samples, and the press that asks */
 	readonly tryStep?: {
 		readonly state: TryState
@@ -345,6 +354,7 @@ type TryState =
 export const Listen = Schema.Union([
 	Schema.TaggedStruct("Idle", {}),
 	Schema.TaggedStruct("Listening", { since: Schema.Finite }),
+	Schema.TaggedStruct("Heard", { sample: WebhookSample }),
 ])
 export type Listen = typeof Listen.Type
 
@@ -407,11 +417,18 @@ const ListenPart = <M>(h: Html.H<M>, state: Listen, onListen: M): View.Content<M
 			return h.p
 				.attrs(sx(styles.note))
 				.children("Listening for a test request: send one to its address.")
+		case "Heard":
+			return h.p
+				.attrs(sx(styles.note))
+				.children(
+					`Heard a request at ${new Date(state.sample.at).toLocaleString()}: its fields are on the step's form now.`,
+				)
 	}
 }
 
 /** The webhook's card: its address, a test request listened for, and how a delivery must be signed. */
 const WebhookCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> => {
+	const keepSecret = options_.onSigningSecret
 	const card = options_.webhook
 	const check = options_.form.trigger.verification ?? NO_SIGNATURE_CHECK
 	const words = WEBHOOK_VERIFY_WORDS.find((each) => each._tag === check._tag)
@@ -487,9 +504,10 @@ const WebhookCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 		h.form
 			.key("check-secret-value")
 			.attrs({ "aria-label": "Keep the signing secret", ...sx(styles.row) })
-			.on("submit", ({ fields }) =>
-				options_.onSigningSecret?.((fields["check-secret-value"] ?? "").trim()),
-			)
+			.on("submit", ({ fields }) => {
+				const value = (fields["check-secret-value"] ?? "").trim()
+				return value === "" || keepSecret === undefined ? undefined : keepSecret(value)
+			})
 			.children(
 				FormField(h, { id: "check-secret-value", label: "The secret's value" }, (attrs) =>
 					Input(h, { size: "sm" })
@@ -1659,12 +1677,15 @@ export const openToolConnectionOf = (form: Form | null, open: string | null): st
 }
 
 /** A tool step's picked action, as the step keeps it; none when it doesn't read as one. */
-const actionPicked = (step: FormStep): ToolAction | undefined =>
-	step.action === undefined || step.action === ""
-		? undefined
-		: Option.getOrUndefined(
-				Schema.decodeOption(Schema.fromJsonString(Schema.Json))(step.action),
-			).pipe((held) => (held === undefined ? undefined : actionPickedOf(held)))
+const actionPicked = (step: FormStep): ToolAction | undefined => {
+	if (step.action === undefined || step.action === "") {
+		return undefined
+	}
+	const held = Option.getOrUndefined(
+		Schema.decodeOption(Schema.fromJsonString(Schema.Json))(step.action),
+	)
+	return held === undefined ? undefined : actionPickedOf(held)
+}
 
 /** An API action's operation's name, as the select and the card say it; empty when it says none. */
 const operationName = (operation: Schema.Json): string =>

@@ -164,7 +164,7 @@ const pickedAction = (held: Schema.Json): PickedAction | undefined => {
 	}
 	const tag: Schema.Json | undefined = object["_tag"]
 	const tool: Schema.Json | undefined = object["tool"]
-	const inputSchema: Schema.Json | undefined = object["input_schema"]
+	const inputSchema: Schema.Json | undefined = object["inputSchema"] ?? object["input_schema"]
 	const operation: Schema.Json | undefined = object["operation"]
 	if (tag === "Mcp" && typeof tool === "string") {
 		return { _tag: "Mcp", tool, inputSchema: inputSchema === undefined ? {} : inputSchema }

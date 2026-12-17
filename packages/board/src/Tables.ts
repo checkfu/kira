@@ -2939,4 +2939,7 @@ WHERE NOT EXISTS (SELECT 1 FROM main_bots WHERE task = t.id);
 DELETE FROM bot_tasks
 WHERE NOT EXISTS (SELECT 1 FROM main_bots WHERE task = bot_tasks.id);
 `,
+	// a confirmed tool keeps the schema of what it takes, as the check listed it, so a step that
+	// picks it can offer its fields without asking the server again
+	`ALTER TABLE connection_tools ADD COLUMN input_schema TEXT;`,
 ]

@@ -2060,13 +2060,18 @@ export const AutomationPage = Html.component({
 										connections: Option.getOrElse(
 											AsyncResult.value(h.queries.connections),
 											() => [],
-										).map((each) => ({
-											id: each.id,
-											server: each.server,
-											kind: each.kind,
-											catalogId: each.catalogId,
-											tools: each.tools.map((tool) => ({ name: tool.name })),
-										})),
+										)
+											.filter((each) => each.owner === "workspace" && each.state === "working")
+											.map((each) => ({
+												id: each.id,
+												server: each.server,
+												kind: each.kind,
+												catalogId: each.catalogId,
+												tools: each.tools.map((tool) => ({
+													name: tool.name,
+													inputSchema: tool.inputSchema ?? {},
+												})),
+											})),
 										apiActions: Option.match(AsyncResult.value(h.queries.actions), {
 											onSome: (said) => (said._tag === "Actions" ? said.actions : null),
 											// still on its way: the page says so where the step's settings are
@@ -2090,10 +2095,11 @@ export const AutomationPage = Html.component({
 												state: model.listen,
 												onListen: AutomationPageMessage.ClickedListen(),
 											},
-											// the card's signing-secret form, sent the once: the value is kept on the
-											// server, by the automation, and held by no state here
-											onSigningSecret: (value) => AutomationPageMessage.TypedSigningSecret({ value }),
 										},
+										// the card's signing-secret form, sent the once: the value is kept on the
+										// server, by the automation, and held by no state here
+										onSigningSecret: (value) =>
+											AutomationPageMessage.TypedSigningSecret({ value }),
 										// a tool step tried without a run: its samples, and what the try came to
 										tryStep: {
 											state: model.trying,

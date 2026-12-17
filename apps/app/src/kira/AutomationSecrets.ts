@@ -110,6 +110,7 @@ export class KeepWebhookSecret extends AppCommand.Service<KeepWebhookSecret>()(
 	{
 		args: { automation: Schema.String, name: SecretName, value: Schema.Redacted(SecretValue) },
 		success: Settled,
+		error: Failure,
 		invalidates: () => [AutomationOf],
 	},
 ) {

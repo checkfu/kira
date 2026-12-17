@@ -586,13 +586,18 @@ export const AutomationNewPage = Html.component({
 								connections: Option.getOrElse(
 									AsyncResult.value(h.queries.connections),
 									() => [],
-								).map((each) => ({
-									id: each.id,
-									server: each.server,
-									kind: each.kind,
-									catalogId: each.catalogId,
-									tools: each.tools.map((tool) => ({ name: tool.name })),
-								})),
+								)
+									.filter((each) => each.owner === "workspace" && each.state === "working")
+									.map((each) => ({
+										id: each.id,
+										server: each.server,
+										kind: each.kind,
+										catalogId: each.catalogId,
+										tools: each.tools.map((tool) => ({
+											name: tool.name,
+											inputSchema: tool.inputSchema ?? {},
+										})),
+									})),
 								apiActions: Option.match(AsyncResult.value(h.queries.actions), {
 									onSome: (said) => (said._tag === "Actions" ? said.actions : null),
 									// still on its way: the page says so where the step's settings are

@@ -208,6 +208,7 @@ const MERGED: ReadonlyArray<string> = [
 	"0770efda78d54cad",
 	"7c2f04935c2a5ec7",
 	"d3555491c4c58cde",
+	"784975aebd7e51e3",
 ]
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
@@ -243,10 +244,12 @@ describe("migrations", () => {
 		const samples = MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE webhook_samples"))
 		const moved = MIGRATIONS.findIndex((entry) => entry.includes("made_by_bot"))
 		assert.isAbove(samples, 0)
-		assert.strictEqual(samples, MIGRATIONS.length - 2)
-		assert.strictEqual(moved, MIGRATIONS.length - 1)
+		// the newest entry of all is the confirmed tools' schema column; the two before it are
+		// the samples' table and the moved tasks — all last, whatever else lands between
+		assert.strictEqual(moved, MIGRATIONS.length - 2)
+		assert.strictEqual(MIGRATIONS.length - 1, MIGRATIONS.findIndex((entry) => entry.includes("input_schema")))
 		const sql = memory()
-		migrate(sql, MIGRATIONS.filter((_, at) => at !== samples && at !== moved))
+		migrate(sql, MIGRATIONS.slice(0, samples))
 		migrate(sql, MIGRATIONS)
 		const fresh = memory()
 		migrate(fresh, MIGRATIONS)

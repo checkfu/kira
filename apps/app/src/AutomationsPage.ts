@@ -274,18 +274,6 @@ export const lastWords = (glance: AutomationGlance | undefined, now: number | nu
 			: `Not run yet · tested ${ago(tested, now)}`
 }
 
-/** Whose the list says an automation is: the bot that made it from its chat, when one did — said
- * alone, as the person it runs as is already in the bot's words ("Bea via Helper") — else who it
- * runs as, or nothing while no bot is picked yet. */
-export const ownerWords = (glance: AutomationGlance | undefined, bot: (id: string) => string): string => {
-	const madeBy = glance?.madeByBot ?? null
-	if (madeBy !== null) {
-		return bot(madeBy)
-	}
-	const by = glance?.bot ?? null
-	return by === null ? "" : bot(by)
-}
-
 /** Cents as the list says them: nothing for none. */
 const spentWords = (cents: number | undefined): string =>
 	cents === undefined || cents === 0 ? "" : `$${(cents / 100).toFixed(2)}`
@@ -444,7 +432,10 @@ export const AutomationsPage = Html.component({
 				return []
 			}
 			return [
-				[words, { id: face, emoji: hosted.find((bot) => bot.id === face)?.emoji ?? "" }] as const,
+				[words, { id: face, emoji: (h.queries.hosted === undefined
+				? []
+				: AsyncResult.getOrElse(h.queries.hosted, () => [])
+			).find((bot) => bot.id === face)?.emoji ?? "" }] as const,
 			]
 		})
 		// only what is on and needs the agent service would wait with no word: said on the list

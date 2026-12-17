@@ -57,6 +57,7 @@ export const KIND_WORDS = {
 	agent: "Bot",
 	chat: "Message a bot",
 	tool: "App action",
+	web: "Web request",
 	code: "Code",
 	wait: "Wait",
 	end: "End",
