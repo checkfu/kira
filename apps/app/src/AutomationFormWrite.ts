@@ -78,10 +78,24 @@ const writeTrigger = (trigger: FormTrigger): Trigger | { readonly why: string } 
 		case "manual":
 			return trigger.runOn === null ? { kind: "manual" } : { kind: "manual", on: trigger.runOn }
 		case "webhook":
+			return {
+				kind: trigger.kind,
+				// a check of none decodes by default, and none is written: a definition says no more than it means
+				...(trigger.verification === undefined || trigger.verification._tag === "None"
+					? {}
+					: { verification: trigger.verification }),
+			}
 		case "email":
 			return { kind: trigger.kind }
 		case "schedule":
-			return { kind: "schedule", cron: trigger.cron.trim(), timezone: trigger.timezone.trim() }
+			return {
+				kind: "schedule",
+				cron: trigger.cron.trim(),
+				timezone: trigger.timezone.trim(),
+				// a definition says no more than it means: a repeating line writes no once, no catch-up
+				...(trigger.once === null ? {} : { once: trigger.once }),
+				...(trigger.catchUp ? { catchUp: true } : {}),
+			}
 		case "event": {
 			const conditions = conditionsWithTable(trigger)
 			return {
@@ -137,6 +151,30 @@ export interface Unwritten {
 
 const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 
+/** The action a tool step says, as the definition writes it: an MCP tool or an API operation. */
+type PickedAction =
+	| { readonly _tag: "Mcp"; readonly tool: string; readonly inputSchema: Schema.Json }
+	| { readonly _tag: "Api"; readonly operation: Schema.Json }
+
+/** What a picked action says, as the definition takes it; none for one that isn't either kind. */
+const pickedAction = (held: Schema.Json): PickedAction | undefined => {
+	const object = Option.getOrUndefined(Schema.decodeUnknownOption(Schema.JsonObject)(held))
+	if (object === undefined) {
+		return undefined
+	}
+	const tag: Schema.Json | undefined = object["_tag"]
+	const tool: Schema.Json | undefined = object["tool"]
+	const inputSchema: Schema.Json | undefined = object["inputSchema"] ?? object["input_schema"]
+	const operation: Schema.Json | undefined = object["operation"]
+	if (tag === "Mcp" && typeof tool === "string") {
+		return { _tag: "Mcp", tool, inputSchema: inputSchema === undefined ? {} : inputSchema }
+	}
+	if (tag === "Api" && operation !== undefined) {
+		return { _tag: "Api", operation }
+	}
+	return undefined
+}
+
 /**
  * One step as a definition holds it, or what is still to fill in. `asIs` writes what is there, empty
  * or not: how a draft half done is turned to text.
@@ -150,16 +188,54 @@ const writeStep = (step: FormStep, next: string | null, asIs: boolean): Step | U
 				...(step.bot === undefined || step.bot === "" ? {} : { bot: step.bot }),
 				next,
 			}
+		case "chat":
+			return {
+				kind: "chat",
+				prompt: step.prompt,
+				...(step.bot === undefined || step.bot === "" ? {} : { bot: step.bot }),
+				...(step.runsIn === undefined || step.runsIn === "chat" ? {} : { runsIn: step.runsIn }),
+				next,
+			}
 		case "tool": {
 			const read = readJson(step.input === "" ? "{}" : step.input)
 			if (Option.isNone(read)) {
 				return { step: step.id, why: "Its input isn't JSON." }
 			}
 			const input = read.value
+			// the action picked, as the step keeps it; an old draft names a tool with none picked
+			const picked =
+				step.action === undefined || step.action === "" ? Option.none() : readJson(step.action)
+			if (Option.isNone(picked) && step.action !== undefined && step.action !== "") {
+				return { step: step.id, why: "Its action isn't what it was picked as." }
+			}
+			if (Option.isNone(picked)) {
+				// an old draft that only names a tool keeps saying so, and the definition stays as it was
+				return step.tool === ""
+					? {
+							kind: "tool",
+							connection: step.connection === "" ? null : step.connection,
+							action: null,
+							tool: null,
+							input,
+							next,
+						}
+					: {
+							kind: "tool",
+							connection: step.connection === "" ? null : step.connection,
+							tool: step.tool,
+							input,
+							next,
+						}
+			}
+			const action = pickedAction(picked.value)
+			if (action === undefined) {
+				return { step: step.id, why: "Its action isn't one kira can run." }
+			}
 			return {
 				kind: "tool",
 				connection: step.connection === "" ? null : step.connection,
-				tool: step.tool === "" ? null : step.tool,
+				action,
+				tool: null,
 				input,
 				next,
 			}
@@ -352,6 +428,28 @@ const pathsProblem = (step: FormStep, held: ReadonlyArray<FormBranch>): string |
 
 const decodeDefinition = Schema.decodeUnknownOption(DefinitionSchema)
 
+/** The definition with what decodes by default taken back out, when it holds only the default: a
+ * schedule's once and catchUp, and a webhook's signature check of none. A definition says no more
+ * than it means, and an older reader that has never heard of the field still meets one. */
+export const withoutDecodeDefaults = (definition: Definition): Definition => {
+	const { trigger } = definition
+	if (trigger.kind === "schedule" && trigger.once === null && trigger.catchUp === false) {
+		const { once: _once, catchUp: _catchUp, ...rest } = trigger
+		return { ...definition, trigger: rest }
+	}
+	if (
+		trigger.kind === "webhook" &&
+		typeof trigger.verification === "object" &&
+		trigger.verification !== null &&
+		"_tag" in trigger.verification &&
+		trigger.verification._tag === "None"
+	) {
+		const { verification: _verification, ...rest } = trigger
+		return { ...definition, trigger: rest }
+	}
+	return definition
+}
+
 /**
  * The definition a form says, or the first thing in it the definition can't take. Its steps run in
  * the order shown, each going on to the next; an end step ends it wherever it is.
@@ -418,7 +516,11 @@ export const definitionOf = (
 		...paced.pace,
 	})
 	return Option.isSome(definition)
-		? { definition: definition.value }
+		? // the schedule's once and catchUp decode with defaults: what holds only them is written
+			// without them, so a definition says no more than it means
+			{
+				definition: withoutDecodeDefaults(definition.value),
+			}
 		: {
 				step: null,
 				why: "Something here is too long, or a step's name isn't one a definition takes.",

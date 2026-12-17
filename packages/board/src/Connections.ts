@@ -48,6 +48,8 @@ export const FoundTool = Schema.Struct({
 	name: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_.-]{1,64}$/u)),
 	description: Schema.String.check(Schema.isMaxLength(2000)),
 	readOnly: Schema.Boolean,
+	/** the schema of what the tool takes, as the server listed it; none where it said none */
+	inputSchema: Schema.optionalKey(Schema.Json),
 })
 export type FoundTool = typeof FoundTool.Type
 
@@ -57,6 +59,8 @@ export const Tool = Schema.Struct({
 	description: Schema.String,
 	readOnly: Schema.Boolean,
 	policy: OutwardPolicy,
+	/** the schema of what it takes, as the check listed it; none where it said none */
+	inputSchema: Schema.optionalKey(Schema.Json),
 })
 export type Tool = typeof Tool.Type
 
@@ -65,6 +69,10 @@ export const Connection = Schema.Struct({
 	/** The agent it was given to, or "workspace" for a bridge's. */
 	owner: Schema.String,
 	server: Schema.String,
+	/** what it connects to: an MCP server (as every connection had before), or an API app */
+	kind: Schema.Literals(["mcp", "api"]).pipe(Schema.withDecodingDefaultKey(Effect.succeed("mcp"))),
+	/** the catalogue entry an API connection was made from; null for an MCP server */
+	catalogId: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** Who signed in to the server for it, once someone has. */
 	signedInBy: Schema.NullOr(Schema.String),
 	/** Whether what it reads may carry words from outside: yes unless a person says no. */
@@ -93,7 +101,18 @@ export type Connection = typeof Connection.Type
 export const NewConnection = Schema.Struct({
 	id: Id,
 	owner: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
+	/** the address it connects at: the MCP server's, or the API app's own */
 	server: Schema.String.check(Schema.isPattern(/^https:\/\/[^\s]{1,500}$/u)),
+	/** what it connects to: an MCP server, or an API app of the catalogue; "mcp" when left out */
+	kind: Schema.Literals(["mcp", "api"]).pipe(
+		Schema.optional,
+		Schema.withDecodingDefaultType(Effect.succeed("mcp" as const)),
+	),
+	/** the catalogue entry an API connection was made from; null when left out */
+	catalogId: Schema.NullOr(Schema.String).pipe(
+		Schema.optional,
+		Schema.withDecodingDefaultType(Effect.succeed(null)),
+	),
 	bringsOutside: Schema.optional(Schema.Boolean),
 	ownAccount: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(200)))),
 })
@@ -134,6 +153,7 @@ const ToolRow = Schema.Struct({
 	readOnly: Flag,
 	policy: OutwardPolicy,
 	archived: Flag,
+	inputSchema: Schema.NullOr(Schema.String),
 })
 
 /** A tool's id: its connection's, then its name. */
@@ -238,7 +258,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 		rows(
 			sql,
 			ToolRow,
-			"SELECT id, name, description, read_only AS readOnly, policy, archived FROM connection_tools WHERE connection = ? ORDER BY name",
+			"SELECT id, name, description, read_only AS readOnly, policy, archived, input_schema AS inputSchema FROM connection_tools WHERE connection = ? ORDER BY name",
 			id,
 		)
 	const row = (id: string) =>
@@ -249,6 +269,8 @@ export const makeConnections = (sql: Sql, records: Records) => {
 			id: stored.id,
 			owner: stored.owner,
 			server: stored.server,
+			kind: stored.kind,
+			catalogId: stored.catalogId,
 			signedInBy: stored.signedInBy,
 			bringsOutside: stored.bringsOutside === 1,
 			ownAccount: stored.ownAccount,
@@ -384,12 +406,16 @@ export const makeConnections = (sql: Sql, records: Records) => {
 							)
 						}
 						const bringsOutside = connection.bringsOutside ?? true
+						const kind = connection.kind ?? "mcp"
+						const catalogId = connection.catalogId ?? null
 						sql.run(
-							`INSERT INTO connections (id, owner, server, brings_outside, own_account, state, attempt, checking_since, created_by, created_at, updated_at)
-							VALUES (?, ?, ?, ?, ?, 'checking', 1, ?, ?, ?, ?)`,
+							`INSERT INTO connections (id, owner, server, kind, catalog_id, brings_outside, own_account, state, attempt, checking_since, created_by, created_at, updated_at)
+							VALUES (?, ?, ?, ?, ?, ?, ?, 'checking', 1, ?, ?, ?, ?)`,
 							connection.id,
 							connection.owner,
 							connection.server,
+							kind,
+							catalogId,
 							bringsOutside ? 1 : 0,
 							connection.ownAccount ?? null,
 							actor.at,
@@ -400,7 +426,13 @@ export const makeConnections = (sql: Sql, records: Records) => {
 						records.created(
 							"connection",
 							connection.id,
-							{ owner: connection.owner, server: connection.server, bringsOutside },
+							{
+								owner: connection.owner,
+								server: connection.server,
+								kind,
+								catalogId,
+								bringsOutside,
+							},
 							actor,
 							key,
 						)
@@ -594,10 +626,11 @@ export const makeConnections = (sql: Sql, records: Records) => {
 								? kept.policy
 								: startingPolicy("call", { readOnly: tool.readOnly })
 							sql.run(
-								`INSERT INTO connection_tools (id, connection, name, description, read_only, policy, archived, created_at, updated_at)
-								VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+								`INSERT INTO connection_tools (id, connection, name, description, read_only, policy, archived, input_schema, created_at, updated_at)
+								VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 								ON CONFLICT (id) DO UPDATE SET description = excluded.description, read_only = excluded.read_only,
-									policy = excluded.policy, archived = excluded.archived, updated_at = excluded.updated_at`,
+									policy = excluded.policy, archived = excluded.archived, input_schema = excluded.input_schema,
+									updated_at = excluded.updated_at`,
 								toolId(id, tool.name),
 								id,
 								tool.name,
@@ -605,6 +638,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 								tool.readOnly ? 1 : 0,
 								policy,
 								listed ? 0 : 1,
+								tool.inputSchema === undefined ? null : JSON.stringify(tool.inputSchema),
 								actor.at,
 								actor.at,
 							)

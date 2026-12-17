@@ -97,23 +97,15 @@ const placeOf = (row: Locator.Node, submit: string) =>
 		.findIndex((child) => child.tag === "button" && Locator.textOf(child).startsWith(submit))
 
 describe("a form's submit, as its words are typed, discarded and brought back", () => {
-	it("stays where it was on a bot's instructions, task and watch forms", async () => {
+	it("stays where it was on a bot's instructions and watch forms", async () => {
 		const { layer } = withMax()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
 			yield* page.click(button("Change"))
 			yield* page.click(HtmlLocator.role("button", { name: /^More about/u }))
-			yield* page.click(button("Add a task"))
 			yield* page.click(button("Add a watch"))
 			const forms = [
 				{ field: HtmlLocator.role("textbox", { name: "Instructions" }), submit: "Save" },
-				{
-					field: Locator.inside(
-						HtmlLocator.role("form", { name: "Set a task" }),
-						HtmlLocator.role("textbox", { name: "What to do" }),
-					),
-					submit: "Set task",
-				},
 				{
 					field: Locator.inside(
 						HtmlLocator.role("form", { name: "Set a watch" }),
@@ -150,13 +142,13 @@ describe("Discard, on a form whose words wait for its Save", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
-	it("brings back what a new task and a new watch were to do", async () => {
+	it("brings back what a new watch was to do", async () => {
 		const { layer } = withMax()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
 			yield* page.click(HtmlLocator.role("button", { name: /^More about/u }))
-			for (const form of ["Set a task", "Set a watch"]) {
-				yield* page.click(button(form === "Set a task" ? "Add a task" : "Add a watch"))
+			for (const form of ["Set a watch"]) {
+				yield* page.click(button("Add a watch"))
 				const shown = HtmlLocator.role("form", { name: form })
 				const field = Locator.inside(shown, HtmlLocator.role("textbox", { name: "What to do" }))
 				yield* page.type(field, "Tell me what changed.")

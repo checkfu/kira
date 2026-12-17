@@ -2,6 +2,7 @@ import { CheckfuApi } from "@checkfu/sdk/Api"
 import { assert, describe, it } from "@effect/vitest"
 import { NO_CLOUD } from "@kira/board/CloudEnvironment"
 import { graphOf } from "@kira/board/AutomationGraph"
+import { recordOf } from "@kira/board/JsonValues"
 import type { Graph } from "@kira/board/AutomationGraph"
 import * as Effect from "effect/Effect"
 import * as HttpApi from "effect/http-api/HttpApi"
@@ -87,10 +88,15 @@ const sentOf = (request: HttpClientRequest.HttpClientRequest): Sent => ({
 			: null,
 })
 
-/** The things a host's lists hold, by the list's path. */
+/**
+ * The things a host's lists hold, by the list's path. A path in WHOLE is answered with one thing
+ * of its own — the body is the thing itself, spread beside what every answer carries — never a
+ * page of rows under `data`.
+ */
 interface Lists {
-	readonly [path: string]: ReadonlyArray<{ readonly id: string }>
+	readonly [path: string]: Schema.Json
 }
+const WHOLE: ReadonlySet<string> = new Set(["/v1/catalog_entries/mail/openapi_document"])
 
 /** The document a release publishes of itself. */
 type Release = typeof newest | typeof live
@@ -103,9 +109,14 @@ const capturing = (sent: Array<Sent>, lists: Lists, release: Release = newest) =
 			Effect.sync(() => {
 				const one = sentOf(request)
 				sent.push(one)
+				const whole: { readonly [key: string]: Schema.Json } = recordOf(lists[one.path])
 				return HttpClientResponse.fromWeb(
 					request,
-					Response.json({ ...THING, ...release, data: lists[one.path] ?? [] }),
+					Response.json(
+						WHOLE.has(one.path)
+							? { ...THING, ...release, ...whole }
+							: { ...THING, ...release, data: lists[one.path] ?? [] },
+					),
 				)
 			}),
 		),
@@ -125,7 +136,10 @@ const endpoints: ReadonlyArray<{
 		},
 	})
 	// a path with a name in it ("/v1/automations/test_tools") before one that takes any
-	return found.toSorted((a, b) => a.path.source.split("+").length - b.path.source.split("+").length)
+	const sorted = found.toSorted(
+		(a, b) => a.path.source.split("+").length - b.path.source.split("+").length,
+	)
+	return sorted
 })()
 
 const endpointOf = (sent: Sent) =>
@@ -456,6 +470,12 @@ const calls = (host: Checkfu) =>
 		],
 		catalogEntries: [host.catalogEntries({ query: "mail", page: "p2" })],
 		catalogEntry: [host.catalogEntry("mail")],
+		catalogActions: [host.catalogActions("mail")],
+		testStep: [
+			host.testStep({ start: "step_1", nodes: { step_1: { type: "agent" } } }, "step_1", {
+				step_1: { output: "hi" },
+			}),
+		],
 		findProjectVault: [host.findProjectVault("project_1")],
 		projectVault: [host.projectVault("project_1")],
 		addRepoAccess: [
@@ -553,11 +573,61 @@ const NEW = {
 	"/v1/provider_credentials": [
 		{ id: "pcrd_0123456789abcdef0123456789abcdef", provider: "anthropic" },
 	],
+	// what GET /v1/catalog_entries/mail/openapi_document answers: an openapi_toolset whose
+	// document is OpenAPI 3.1, as the service's own CatalogOpenApiToolset says (Schemas.js)
+	"/v1/catalog_entries/mail/openapi_document": {
+		type: "openapi_toolset",
+		name: "mail",
+		document: {
+			openapi: "3.1.0",
+			info: { title: "Mail", version: "1" },
+			paths: {
+				"/messages": {
+					get: {
+						operationId: "search_messages",
+						summary: "Search messages.",
+						parameters: [
+							{ name: "query", in: "query", required: true, schema: { type: "string" } },
+						],
+						responses: { "200": { description: "Found." } },
+					},
+					post: {
+						summary: "Send a message.",
+						requestBody: {
+							required: true,
+							content: {
+								"application/json": {
+									schema: {
+										type: "object",
+										properties: { to: { type: "string" }, text: { type: "string" } },
+										required: ["to", "text"],
+									},
+								},
+							},
+						},
+						responses: { "201": { description: "Sent." } },
+					},
+				},
+			},
+		},
+	},
+	"/v1/automations/test": {
+		verdict: "failed",
+		steps: [],
+		text: null,
+		action: { type: "tool", node: "step_1", name: "search", arguments: { query: "hi" } },
+	},
 }
 
 /** One kira has used before: what it finds there it changes or uses, and makes no second of. */
 const USED = {
 	...NEW,
+	"/v1/automations/test": {
+		verdict: "failed",
+		steps: [],
+		text: null,
+		action: { type: "tool", node: "step_1", name: "search", arguments: { query: "hi" } },
+	},
 	// a coding agent made before its provider's key was saved: it is told the key
 	"/v1/agents": [
 		{
@@ -624,6 +694,10 @@ describe("what kira sends the agent service", () => {
 		it.effect(`is taken by the service's own contract, whole: a host that is ${which}`, () =>
 			Effect.gen(function* () {
 				const refused = (yield* sentTo(lists)).flatMap((one) => refusalOf(one) ?? [])
+				if (refused.length > 0) {
+					yield* Effect.log(`REFUSED: ${JSON.stringify(refused)}`)
+				}
+
 				assert.deepStrictEqual(
 					refused.filter((why) => !SINCE_0_0_6.some((known) => known.test(why))),
 					[],

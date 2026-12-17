@@ -32,6 +32,7 @@ import { StaleAfter, StaleDoes, StaleRule, StaleSet } from "./StaleRules.ts"
 import { RulePlace } from "./TriageOrder.ts"
 import { NewTriageRule, TriageRulesShown } from "./TriageRules.ts"
 import { Change, Email, Id } from "./Values.ts"
+import { WebhookSample } from "./WebhookSamples.ts"
 import { Effect, Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Gated, Key, Take, page } from "./ApiShared.ts"
@@ -198,6 +199,63 @@ export class AutomationRunTrace extends Rpc.make("AutomationRunTrace", {
 	error: Refused,
 }) {}
 
+/** One step of a draft, tried without a run: what the host resolved of it, or why not. */
+export const StepTested = Schema.Union([
+	Schema.TaggedStruct("NoHost", {}),
+	Schema.TaggedStruct("Refused", { why: Schema.String }),
+	Schema.TaggedStruct("Tested", {
+		verdict: Schema.String,
+		/** the arguments the step's action would be called with; null when the host gave none */
+		arguments: Schema.NullOr(Schema.Json),
+		/** the action it would call, as the host names it; null when the host named none */
+		actionName: Schema.NullOr(Schema.String),
+	}),
+])
+export type StepTested = typeof StepTested.Type
+
+/**
+ * A draft step tried without a run, by a person: the draft is compiled as it stands and the host
+ * fills the step's texts from the samples, saying what the step would call. Nothing is sent, and
+ * nothing is kept.
+ */
+export class AutomationStepTest extends Rpc.make("AutomationStepTest", {
+	payload: {
+		/** the draft as the writer sees it, saved or not */
+		definition: Definition,
+		step: Schema.String,
+		/** what to fill the step's texts from, by the field path each names */
+		samples: Schema.Record(Schema.String, Schema.Json),
+	},
+	success: StepTested,
+	error: Refused,
+}) {}
+
+/** One operation of an API app: what a step names, and what its fields and policy start from. */
+import { ApiOperation } from "./AutomationTools.ts"
+export { ApiOperation } from "./AutomationTools.ts"
+
+/** What one connection's app holds to call: none found, why not, or the operations it names. */
+export const ActionsOf = Schema.Union([
+	Schema.TaggedStruct("NotFound", {}),
+	Schema.TaggedStruct("Refused", { why: Schema.String }),
+	Schema.TaggedStruct("Actions", {
+		/** the catalogue entry the connection's app was made from */
+		entry: Schema.String,
+		actions: Schema.Array(ApiOperation),
+	}),
+])
+export type ActionsOf = typeof ActionsOf.Type
+
+/**
+ * What one connection's app holds to call, read through kira: an API app's operations, each with
+ * the input schema a step's fields are drawn from. A member's read alone.
+ */
+export class AutomationActionsOf extends Rpc.make("AutomationActionsOf", {
+	payload: { connection: Id },
+	success: ActionsOf,
+	error: Refused,
+}) {}
+
 /** A person stops a run: queued, it ends now; going, it is cancelled and ends stopped. */
 export class AutomationRunStop extends Rpc.make("AutomationRunStop", {
 	payload: { run: Schema.String, key: Key },
@@ -259,6 +317,17 @@ export class AutomationHookMake extends Rpc.make("AutomationHookMake", {
 		/** an email address's secret, for after the "+" of the workspace's */
 		secret: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
+	error: Refused,
+}) {}
+
+/**
+ * What its webhook has delivered, newest first: the last few, headers without their secrets, so a
+ * draft can take its fields from one, and a delivery its signature check turned away is read with
+ * why. A person's read; a run it would have started starts nothing.
+ */
+export class AutomationSamples extends Rpc.make("AutomationSamples", {
+	payload: { id: Id },
+	success: Schema.Struct({ samples: Schema.Array(WebhookSample) }),
 	error: Refused,
 }) {}
 
@@ -460,6 +529,7 @@ export const AutomationCalls = RpcGroup.make(
 	AutomationsHere,
 	IssueRepeat,
 	AutomationHookMake,
+	AutomationSamples,
 	AutomationSecretList,
 	SecretAsks,
 	SecretAskDecline,
@@ -484,6 +554,8 @@ export const AutomationCalls = RpcGroup.make(
 	AutomationRunAgain,
 	AutomationRunStop,
 	AutomationRunTrace,
+	AutomationStepTest,
+	AutomationActionsOf,
 	AutomationRunList,
 	AutomationRunsWaiting,
 	AutomationRunsListed,

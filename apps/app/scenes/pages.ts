@@ -222,3 +222,170 @@ export const models: Scene = {
 	path: "/settings/models",
 	seed: () => {},
 }
+
+/** A tool step on a workspace connection, its fields said by the action's schema. */
+export const automationTool: Scene = {
+	path: "/automation/look_tool",
+	seed: (board) => {
+		const server = "https://tools.example.com/mcp"
+		board.connections.start(
+			{ id: "look_connection", owner: "workspace", server, bringsOutside: true },
+			bea(0),
+			"look-connection",
+		)
+		board.automations.create({ id: "look_tool", title: "Triage the inbox" }, bea(1), "look-tool")
+		board.automations.saveDraft(
+			"look_tool",
+			0,
+			{
+				trigger: { kind: "manual" },
+				start: "call",
+				steps: {
+					call: {
+						kind: "tool",
+						connection: "look_connection",
+						tool: "search",
+						action: {
+							_tag: "Mcp",
+							tool: "search",
+							inputSchema: {
+								type: "object",
+								properties: {
+									query: { type: "string", description: "What to look for" },
+									limit: { type: "integer", description: "How many" },
+									urgent: { type: "boolean" },
+									label: { type: "string", enum: ["red", "green", "blue"] },
+									note: { type: "string", maxLength: 400 },
+									address: {
+										type: "object",
+										properties: { city: { type: "string" } },
+										required: ["city"],
+									},
+								},
+								required: ["query"],
+							},
+						},
+						input: { query: "invoices" },
+						next: null,
+					},
+				},
+				bot: "",
+				budget: 100,
+			},
+			bea(2),
+			"look-tool-draft",
+		)
+	},
+}
+
+/** A webhook trigger with its address, and a delivery kept as a sample. */
+export const automationListen: Scene = {
+	path: "/automation/look_listen",
+	seed: (board) => {
+		board.automations.create(
+			{ id: "look_listen", title: "File what the page sends" },
+			bea(1),
+			"look-listen",
+		)
+		board.automations.saveDraft(
+			"look_listen",
+			0,
+			{
+				trigger: { kind: "webhook" },
+				start: "file",
+				steps: {
+					file: {
+						kind: "act",
+						command: "IssueFile",
+						input: { title: "From the page", description: "{{trigger.body}}" },
+						next: null,
+					},
+				},
+				bot: "",
+				budget: 100,
+			},
+			bea(2),
+			"look-listen-draft",
+		)
+		board.webhookSamples.kept(
+			"look_listen",
+			Date.UTC(2026, 11, 1, 9, 7),
+			'{"content-type":"application/json"}',
+			'{"title":"The page was down"}',
+			null,
+		)
+	},
+}
+
+/** A chat step: the run asks the workspace's bot and waits for what it says. */
+export const automationChat: Scene = {
+	path: "/automation/look_chat",
+	seed: (board) => {
+		board.bots.connect(BOT, "Helper", bea(0))
+		board.automations.create({ id: "look_chat", title: "Ask about the week" }, bea(1), "look-chat")
+		board.automations.saveDraft(
+			"look_chat",
+			0,
+			{
+				trigger: { kind: "schedule", cron: "0 9 * * 1", timezone: "Europe/London" },
+				start: "ask",
+				steps: {
+					ask: {
+						kind: "chat",
+						prompt: "Look over the week's issues and say what is stuck.",
+						bot: BOT,
+						next: null,
+					},
+				},
+				bot: BOT,
+				budget: 100,
+			},
+			bea(2),
+			"look-chat-draft",
+		)
+	},
+}
+
+/** An automation a bot made from its chat, on the list that filters it. */
+export const automationMade: Scene = {
+	path: "/automations",
+	seed: (board) => {
+		board.bots.connect(BOT, "Helper", bea(0))
+		board.automations.create(
+			{
+				id: "look_made",
+				title: "every morning at 9, look over the inbox and file what needs filing",
+				madeByBot: BOT,
+			},
+			bea(3),
+			"look-made-create",
+		)
+		board.automations.saveDraft(
+			"look_made",
+			0,
+			{
+				trigger: { kind: "schedule", cron: "0 9 * * *", timezone: "Europe/London" },
+				start: "chat",
+				steps: {
+					chat: {
+						kind: "chat",
+						prompt: "Look over the inbox and file what needs filing",
+						bot: BOT,
+						next: null,
+					},
+				},
+				bot: "",
+				budget: 100,
+			},
+			bea(4),
+			"look-made-draft",
+		)
+		board.automations.turnOnMadeByBot("look_made", BEA, bea(5), "look-made-on")
+
+		board.automations.create(
+			{ id: "look_plain", title: "File the weekly review" },
+			bea(1),
+			"look-plain",
+		)
+	},
+}
