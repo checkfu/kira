@@ -6,6 +6,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { REFUSALS } from "@kira/board/Refused"
 import { JoinWorkspace, Machines, RefreshAll, Whoami } from "./Kira.ts"
+import { ModelKeysOf } from "./ModelKeys.ts"
 import {
 	answered,
 	asking,
@@ -287,6 +288,7 @@ const ForMembersMessage = UiSchema.TaggedEnum({
 	ReadSetup: { stage: Schema.NullOr(Onboarding) },
 	/** the owners of the machines that are online, as the board read them while the machine step is asked */
 	SawMachines: { owners: Schema.Array(Schema.String) },
+	SawKeys: { held: Schema.Boolean },
 	/** the person started the workspace here: the setup is offered to them */
 	Started: {},
 	/** the step being asked ended, done or skipped */
@@ -314,11 +316,36 @@ export const ForMembers = Html.component({
 		 * can skip the step: one who connects a machine on the step stays to see it connected.
 		 */
 		machines: Schema.Literals(["NotRead", "Read"]),
+		/**
+		 * whether the key step has looked at the workspace's keys yet. Only that first look can
+		 * skip the step: one who saves a key on it is moved on by the step itself, once.
+		 */
+		keys: Schema.Literals(["NotRead", "Read"]),
 	}),
 	message: ForMembersMessage,
 	slots: ["content"],
 	queries: {
 		whoami: { query: Whoami, args: () => ({}) },
+		// read only while the key step is asked: a workspace given a key at deploy time is not asked
+		keys: {
+			query: ModelKeysOf,
+			args: ({ model, queries }) => {
+				const me = Option.getOrUndefined(AsyncResult.value(queries.whoami))
+				return model.setup?._tag === "AskingKey" &&
+					me !== undefined &&
+					standingOf(me)._tag === "Member"
+					? {}
+					: undefined
+			},
+			onChange: (result) => {
+				const listed = Option.getOrUndefined(AsyncResult.value(result))
+				return listed === undefined
+					? undefined
+					: ForMembersMessage.SawKeys({
+							held: listed.providers.some((each) => each.state !== "none"),
+						})
+			},
+		},
 		// read only while the machine step is asked: one who already has a machine is not asked
 		machines: {
 			query: Machines,
@@ -335,13 +362,27 @@ export const ForMembers = Html.component({
 	},
 }).make({
 	init: ($) =>
-		$.set({ setup: null, machines: "NotRead" }).run(
+		$.set({ setup: null, machines: "NotRead", keys: "NotRead" }).run(
 			ReadOnboarding.make({}).pipe(Command.map((stage) => ForMembersMessage.ReadSetup({ stage }))),
 		),
 	update: ($, message) =>
 		ForMembersMessage.match(message, {
 			// what the browser kept is read once; a setup begun since is not replaced by it
 			ReadSetup: ({ stage }) => ($.model.setup === null ? $.evolve({ setup: stage }) : $.model),
+			// the workspace already holds a model key: the step is not asked, it is answered as done
+			SawKeys: ({ held }) => {
+				const stage = $.model.setup
+				if ($.model.keys === "Read" || stage === null || stage._tag !== "AskingKey") {
+					return $.model
+				}
+				if (!held) {
+					return $.evolve({ keys: "Read" })
+				}
+				const next = answered(stage, "Done")
+				return $.evolve({ setup: next, keys: "Read" }).run(
+					KeepOnboarding.make({ stage: next }).pipe(Command.asNoop),
+				)
+			},
 			// a machine of theirs is already connected: the step is not asked, it is answered as done
 			SawMachines: ({ owners }) => {
 				const me = Option.getOrUndefined(AsyncResult.value($.queries.whoami))
