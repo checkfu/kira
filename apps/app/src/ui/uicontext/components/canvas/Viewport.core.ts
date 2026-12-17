@@ -4045,8 +4045,18 @@ const step = (
 			}
 			return none
 		}
-		case "CancelledPointer":
-			return { model: { ...m, gesture: idle }, events: [] }
+		case "CancelledPointer": {
+			const g = m.gesture
+			// what a carried drag already moved stays moved, whatever took the pointer back — a pinch
+			// taking over, or the browser. A press that never left its place is given up.
+			if (g._tag !== "Moving" || !g.started) {
+				return { model: { ...m, gesture: idle }, events: [] }
+			}
+			return {
+				model: { ...m, gesture: idle },
+				events: [change([moveChanges(props.shapes, topmost(index, g.ids), g.dx, g.dy)])],
+			}
+		}
 		case "FadedTrail":
 			return { model: { ...m, trail: [] }, events: [] }
 		case "PressedKey": {

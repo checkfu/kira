@@ -127,3 +127,53 @@ describe("two fingers landing while the minimap is pressed", () => {
 		)
 	})
 })
+
+describe("a pinch that begins during a carry", () => {
+	const [pressing, pressMessages] = step(
+		idle(),
+		press({ x: 100, y: 100 }, 500, { id: 1, kind: "touch" as const }),
+	)
+	const carry = TrackEvent.Move({
+		id: 1,
+		at: { x: 140, y: 120 },
+		kind: "touch",
+		pressure: 0,
+		shift: false,
+		alt: false,
+		mod: false,
+		ui: false,
+		minimap: null,
+	})
+	const [carrying, carryMessages] = step(pressing, carry)
+	const [pinched, pinchMessages] = step(
+		carrying,
+		press({ x: 170, y: 120 }, 600, { id: 2, kind: "touch" as const }),
+	)
+	const [one, firstUp] = step(
+		pinched,
+		TrackEvent.Up({ id: 1, at: { x: 140, y: 120 }, shift: false, alt: false, mod: false }),
+	)
+	const [, secondUp] = step(
+		one,
+		TrackEvent.Up({ id: 2, at: { x: 170, y: 120 }, shift: false, alt: false, mod: false }),
+	)
+
+	it("carries as a pressed move after its own press", () => {
+		assert.deepStrictEqual(
+			pressMessages.map((message) => message._tag),
+			["PressedPointer"],
+		)
+		assert.deepStrictEqual(carryMessages, [])
+		assert.equal(carrying._tag, "Canvas")
+	})
+
+	it("ends the carry with a cancel, not another press and not a release", () => {
+		assert.deepStrictEqual(
+			pinchMessages.map((message) => message._tag),
+			["CancelledPointer"],
+		)
+		assert.equal(pinched._tag, "Pinch")
+		assert.deepStrictEqual(firstUp, [])
+		assert.deepStrictEqual(secondUp, [])
+	})
+})

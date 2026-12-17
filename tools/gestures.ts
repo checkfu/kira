@@ -49,6 +49,8 @@ interface Snapshot {
 	readonly boxes: Record<string, Box>
 	/** what the picked selection draws, by its handle's name: where each of its elements stands */
 	readonly handles: Record<string, ReadonlyArray<Box>>
+	/** where the plane's own corner stands on the page: how far the board was panned or zoomed */
+	readonly plane: { readonly x: number; readonly y: number }
 }
 
 /** A scenario's own file on the board, seeded with its scene and nothing else. */
@@ -98,53 +100,92 @@ const wanted = (each: Scenario): boolean =>
  * one-pixel thing with its line drawn outside it, so the too-small boxes are left out.
  */
 const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapshot> =>
-	page.evaluate((attribute): Snapshot => {
-		const stage = document.querySelector('[role="application"][aria-label="Canvas"]')
-		const said =
-			attribute === "shape"
-				? (document.querySelector("[data-selection]")?.getAttribute("data-selection") ?? "")
-				: `${stage?.getAttribute("data-selected") ?? ""} ${stage?.getAttribute("data-also") ?? ""}`
-		const boxes: Record<string, { x: number; y: number; w: number; h: number }> = {}
-		for (const el of document.querySelectorAll(`[data-${attribute}]`)) {
-			const id = el.getAttribute(`data-${attribute}`)
-			if (id === null) {
-				continue
+	page.evaluate(
+		(args): Snapshot => {
+			const { attribute, debug } = args
+			const stage = document.querySelector('[role="application"][data-selected]')
+			const said =
+				attribute === "shape"
+					? (document.querySelector("[data-selection]")?.getAttribute("data-selection") ?? "")
+					: `${stage?.getAttribute("data-selected") ?? ""} ${stage?.getAttribute("data-also") ?? ""}`
+			// where the camera stands: the board's shapes hang off a plane the animated transform
+			// moves, and the design's plane says its own
+			const plane =
+				attribute === "shape"
+					? (document.querySelector("[data-shape]")?.offsetParent ?? null)
+					: document.querySelector("[data-plane]")
+			// the camera stands where it is drawn: the canvas root carries the animated transform, and
+			// the plane beside it the placed one (the design's). Whichever moves is the pan
+			const matrixOf = (style: string): RegExpExecArray | null =>
+				/matrix\(([-0-9.]+),\s*([-0-9.]+),\s*[-0-9.]+,\s*[-0-9.]+,\s*([-0-9.]+),\s*([-0-9.]+)\)/u.exec(
+					style,
+				)
+			const at =
+				matrixOf(plane === null || plane === undefined ? "" : getComputedStyle(plane).transform) ??
+				/translate\(([-0-9.]+)px,\s*([-0-9.]+)px\)\s*scale\(/u.exec(
+					plane === null || plane === undefined ? "" : getComputedStyle(plane).transform,
+				)
+			const pan =
+				at === null
+					? { x: 0, y: 0 }
+					: at[0].startsWith("matrix")
+						? { x: Number(at[3]) / Number(at[1]), y: Number(at[4]) / Number(at[1]) }
+						: { x: Number(at[1]), y: Number(at[2]) }
+			if (debug === true) {
+				console.log(
+					"DEBUG camera",
+					JSON.stringify({
+						app: application === null ? "" : getComputedStyle(application).transform,
+						planeFound: plane !== null && plane !== undefined,
+						plane: plane === null || plane === undefined ? "" : getComputedStyle(plane).transform,
+						pan,
+					}),
+				)
 			}
-			const all = [el, ...el.querySelectorAll("*")].map((each) => each.getBoundingClientRect())
-			const kept = all.filter((r) => r.width >= 2 || r.height >= 2)
-			const rects = kept.length > 0 ? kept : all
-			const left = Math.min(...rects.map((r) => r.left))
-			const top = Math.min(...rects.map((r) => r.top))
-			boxes[id] = {
-				x: Math.round(left),
-				y: Math.round(top),
-				w: Math.round(Math.max(...rects.map((r) => r.right)) - left),
-				h: Math.round(Math.max(...rects.map((r) => r.bottom)) - top),
+			const boxes: Record<string, { x: number; y: number; w: number; h: number }> = {}
+			for (const el of document.querySelectorAll(`[data-${attribute}]`)) {
+				const id = el.getAttribute(`data-${attribute}`)
+				if (id === null) {
+					continue
+				}
+				const all = [el, ...el.querySelectorAll("*")].map((each) => each.getBoundingClientRect())
+				const kept = all.filter((r) => r.width >= 2 || r.height >= 2)
+				const rects = kept.length > 0 ? kept : all
+				const left = Math.min(...rects.map((r) => r.left))
+				const top = Math.min(...rects.map((r) => r.top))
+				boxes[id] = {
+					x: Math.round(left),
+					y: Math.round(top),
+					w: Math.round(Math.max(...rects.map((r) => r.right)) - left),
+					h: Math.round(Math.max(...rects.map((r) => r.bottom)) - top),
+				}
 			}
-		}
-		// what the picked selection draws for the hand to take: each handle's own piece of the page
-		const handles: Record<string, Array<{ x: number; y: number; w: number; h: number }>> = {}
-		for (const el of document.querySelectorAll("[data-handle]")) {
-			const name = el.getAttribute("data-handle")
-			if (name === null) {
-				continue
+			// what the picked selection draws for the hand to take: each handle's own piece of the page
+			const handles: Record<string, Array<{ x: number; y: number; w: number; h: number }>> = {}
+			for (const el of document.querySelectorAll("[data-handle]")) {
+				const name = el.getAttribute("data-handle")
+				if (name === null) {
+					continue
+				}
+				const r = el.getBoundingClientRect()
+				const piece = {
+					x: Math.round(r.left),
+					y: Math.round(r.top),
+					w: Math.round(r.width),
+					h: Math.round(r.height),
+				}
+				const same = handles[name] ?? []
+				handles[name] = [...same, piece]
 			}
-			const r = el.getBoundingClientRect()
-			const piece = {
-				x: Math.round(r.left),
-				y: Math.round(r.top),
-				w: Math.round(r.width),
-				h: Math.round(r.height),
+			return {
+				picked: [...new Set(said.split(" ").filter((each) => each !== ""))],
+				boxes,
+				handles,
+				plane: pan,
 			}
-			const same = handles[name] ?? []
-			handles[name] = [...same, piece]
-		}
-		return {
-			picked: [...new Set(said.split(" ").filter((each) => each !== ""))],
-			boxes,
-			handles,
-		}
-	}, attribute)
+		},
+		{ attribute, debug: process.env["GESTURE_DEBUG"] === "1" },
+	)
 
 /** One scenario worked to the end, and what went wrong, if anything did. */
 interface Run {
@@ -203,12 +244,16 @@ const run = async (kits: {
 		throw new Error(`${doc} never showed its ${scenario.app}: the page says ${said}`)
 	}
 	await page.waitForTimeout(600)
-	const before = await readSnapshot(page, attribute)
+	let before = await readSnapshot(page, attribute)
 	// what a draw made, by the name the scenario gives it; the pointer's place, kept for moveBy
 	const named: Record<string, string> = {}
 	const drawnBox: Record<string, Box | undefined> = {}
+	if (process.env["GESTURE_DEBUG"] === "1") {
+		;(globalThis as { __planeDebug?: boolean }).__planeDebug = true
+	}
 	let pointer = { x: 0, y: 0 }
 	let mark = false
+	let gestured = false
 
 	const byId = (shape: string) => named[shape] ?? shape
 	const placeNow = async (place: Place) => {
@@ -219,18 +264,6 @@ const run = async (kits: {
 		const b = snapshot.boxes[byId(place.shape)]
 		if (b === undefined) {
 			throw new Error(`No box for ${place.shape} (as ${byId(place.shape)}) on the page`)
-		}
-		// a shape the zoom has pushed out of the view, or one bigger than the view, is brought
-		// back to the middle: the browser would scroll the canvas to reach the pointer where the
-		// drag is aimed, and the scroll pans the board, so the carry would read as a pan
-		const el = await page.$(`[${attribute}="${byId(place.shape)}"]`)
-		if (el !== null && (b.x < 0 || b.y < 0 || b.x + b.w > 1280 || b.y + b.h > 800)) {
-			await el.evaluate((node) => node.scrollIntoView({ block: "center", inline: "center" }))
-			await page.waitForTimeout(150)
-			const fresh = (await readSnapshot(page, attribute)).boxes[byId(place.shape)]
-			if (fresh !== undefined) {
-				return atPart(fresh, place.part)
-			}
 		}
 		return atPart(b, place.part)
 	}
@@ -281,6 +314,9 @@ const run = async (kits: {
 
 	try {
 		for (const act of scenario.acts) {
+			if (act.act !== "zoom" && act.act !== "tool") {
+				gestured = true
+			}
 			switch (act.act) {
 				case "tool": {
 					await page.click(`[data-tool="${act.tool}"]`)
@@ -288,11 +324,38 @@ const run = async (kits: {
 					break
 				}
 				case "zoom": {
+					// a person zooms about the shape they are looking at: the pointer rests on what the
+					// scene holds, and the buttons turn about it, so it stays under the pointer at
+					// every zoom
+					const focus = await page.evaluate(() => {
+						const rs = [...document.querySelectorAll("[data-shape]")].map((el) =>
+							el.getBoundingClientRect(),
+						)
+						if (rs.length === 0) {
+							return null
+						}
+						const left = Math.min(...rs.map((r) => r.left))
+						const right = Math.max(...rs.map((r) => r.right))
+						const top = Math.min(...rs.map((r) => r.top))
+						const bottom = Math.max(...rs.map((r) => r.bottom))
+						return {
+							x: Math.min(Math.max((left + right) / 2, 8), 1272),
+							y: Math.min(Math.max((top + bottom) / 2, 8), 792),
+						}
+					})
+					if (focus !== null) {
+						await page.mouse.move(focus.x, focus.y)
+					}
 					for (const name of zoomClicks(act.zoom)) {
 						await page.click(`[aria-label="${name}"]`)
 						await page.waitForTimeout(150)
 					}
 					await page.waitForTimeout(SETTLE)
+					// the boxes of one zoom are not the boxes of another: what the gestures begin on
+					// is read again, for as long as no gesture has begun
+					if (!gestured) {
+						before = await readSnapshot(page, attribute)
+					}
 					break
 				}
 				case "press": {
@@ -383,8 +446,32 @@ const run = async (kits: {
 			}
 		}
 	} catch (error) {
-		return { ok: false, why: String(error).slice(0, 300), mark }
+		return {
+			ok: false,
+			why:
+				String(error).slice(0, 300) +
+				(error instanceof Error ? " :: " + error.stack.split("\n").slice(1, 3).join(" | ") : ""),
+			mark,
+		}
 	}
+	// the camera comes to rest before what the acts did is read: a pick at a zoom can bring the
+	// shape into view, and the pan animates for a few frames
+	await page.evaluate(async () => {
+		const el = (document.querySelector("[data-shape]") ?? document.querySelector("[data-layer]"))
+			?.offsetParent as HTMLElement | null
+		if (el == null) {
+			return
+		}
+		let last = ""
+		for (let n = 0; n < 40; n++) {
+			const now = getComputedStyle(el).transform
+			if (now === last && now !== "none") {
+				return
+			}
+			last = now
+			await new Promise((resolve) => setTimeout(resolve, 100))
+		}
+	})
 	const after = await readSnapshot(page, attribute)
 	// what this browser kept of where it was looking goes, so the scenario's next run opens the same
 	await page.evaluate((doc) => {
@@ -415,6 +502,12 @@ const run = async (kits: {
 		const dx = now.x - was.x
 		const dy = now.y - was.y
 		if (Math.abs(dx - move.by[0]) > TOLERANCE || Math.abs(dy - move.by[1]) > TOLERANCE) {
+			if (process.env["GESTURE_DEBUG"] === "1") {
+				console.log(
+					"DEBUG moved",
+					JSON.stringify({ was, now, pan: after.plane, panBefore: before.plane }),
+				)
+			}
 			wrong.push(`${move.shape} went ${dx},${dy}, wanted ${move.by[0]},${move.by[1]}`)
 		}
 	}
@@ -429,13 +522,23 @@ const run = async (kits: {
 			wrong.push(`${id} is gone`)
 			continue
 		}
-		if (
-			Math.abs(now.x - was.x) > TOLERANCE ||
-			Math.abs(now.y - was.y) > TOLERANCE ||
-			Math.abs(now.w - was.w) > TOLERANCE ||
-			Math.abs(now.h - was.h) > TOLERANCE
-		) {
-			wrong.push(`${id} went from ${was.x},${was.y} to ${now.x},${now.y} unasked`)
+		// the board may have panned under the acts: a shape that only travelled with the plane
+		// went nowhere
+		// a picking at a far-off zoom asks the board to bring what is picked close: the camera
+		// jumps, and page boxes of the two zooms are not comparable
+		const jumped =
+			Math.abs(after.plane.x - before.plane.x) > 200 ||
+			Math.abs(after.plane.y - before.plane.y) > 200
+		const travelled =
+			!jumped &&
+			(Math.abs(now.x - was.x - (after.plane.x - before.plane.x)) > TOLERANCE ||
+				Math.abs(now.y - was.y - (after.plane.y - before.plane.y)) > TOLERANCE)
+		const grown =
+			!jumped && (Math.abs(now.w - was.w) > TOLERANCE || Math.abs(now.h - was.h) > TOLERANCE)
+		if (travelled || grown) {
+			wrong.push(
+				`${id} went from ${was.x},${was.y} to ${now.x},${now.y} unasked (plane ${before.plane.x},${before.plane.y} -> ${after.plane.x},${after.plane.y})`,
+			)
 		}
 	}
 	for (const each of scenario.expect.handles ?? []) {
@@ -525,8 +628,6 @@ const main = Effect.gen(function* () {
 		})
 		const broken: Array<string> = []
 		page.on("pageerror", (error) => broken.push(`the page threw: ${error.message}`))
-		// TEMPORARY PROBE — remove
-		page.on("console", (message) => console.log("[page]", message.text()))
 		const touch = yield* Effect.tryPromise({
 			try: () => context.newCDPSession(page),
 			catch: (error) =>

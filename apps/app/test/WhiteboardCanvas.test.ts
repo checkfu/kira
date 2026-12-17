@@ -535,7 +535,7 @@ describe("a whiteboard's canvas, changed", () => {
 		assert.deepStrictEqual(made.shapes(), [])
 	})
 
-	it("keeps nothing of a move the browser took the pointer from", () => {
+	it("keeps what a carried move moved when the browser takes the pointer back", () => {
 		const made = board([box])
 		made.send({
 			_tag: "PressedPointer",
@@ -547,7 +547,7 @@ describe("a whiteboard's canvas, changed", () => {
 		})
 		made.send({ _tag: "MovedPointer", x: 250, y: 230, pressed: true, ...keys })
 		made.send({ _tag: "CancelledPointer" })
-		assert.deepStrictEqual(placed(made.shapes()[0]), ["rect", 100, 100, 120, 80])
+		assert.deepStrictEqual(placed(made.shapes()[0]), ["rect", 200, 200, 120, 80])
 		assert.strictEqual(made.model().gesture._tag, "Idle")
 	})
 })

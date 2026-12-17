@@ -77,16 +77,18 @@ export const atPart = (b: Box, part: Part): Spot => {
 			return { x: cx, y: cy }
 		case "top":
 		case "inside-top":
-			return { x: cx, y: b.y + 1 }
+			// two pixels in: the bands a picked shape draws reach a pixel inside its edge, and the
+			// press just inside the edge is the box's own, not a band's
+			return { x: cx, y: b.y + 2 }
 		case "bottom":
 		case "inside-bottom":
-			return { x: cx, y: b.y + b.h - 1 }
+			return { x: cx, y: b.y + b.h - 2 }
 		case "left":
 		case "inside-left":
-			return { x: b.x + 1, y: cy }
+			return { x: b.x + 2, y: cy }
 		case "right":
 		case "inside-right":
-			return { x: b.x + b.w - 1, y: cy }
+			return { x: b.x + b.w - 2, y: cy }
 		case "corner-nw":
 			return { x: b.x + 2, y: b.y + 2 }
 		case "corner-ne":
@@ -185,9 +187,11 @@ const SIZES: ReadonlyArray<readonly [number, number, string]> = [
 const ZOOMS: ReadonlyArray<readonly [(typeof ZOOM_STEPS)[number], string]> = [
 	[0.25, "25%"],
 	[1, "100%"],
-	[4, "400%"],
+	[2, "200%"],
 ]
 
+// 400% of a shape the size the sweep draws is bigger than the view, and picking it asks the
+// board to bring it back in: the margins the zooms are here for are told as well at 200%.
 /** The kinds the sweep runs over: every kind, empty or filled, drawn or laid. */
 export const KINDS: ReadonlyArray<{
 	readonly id: string
@@ -373,7 +377,7 @@ scenarios.push({
 		{ act: "moveBy", by: [40, 20] },
 		{ act: "second", by: [30, 0] },
 		{ act: "release" },
-		{ act: "drag", from: { x: 200, y: 600 }, by: [40, 30] },
+		{ act: "drag", from: { x: 900, y: 650 }, by: [40, 30] },
 	],
 	expect: { picked: [], moved: [{ shape: "rect", by: [40, 20] }] },
 })
