@@ -31,15 +31,15 @@ export const canTake = (layers: ReadonlyArray<Layer>, frame: string, layer: stri
 	if (frame.includes(DRAWN_APART)) {
 		const instance = layers.find((each) => each.id === ownerOf(frame))
 		const path = frame.slice((instance?.id ?? "").length + DRAWN_APART.length)
-		const opening = path
-			.split(DRAWN_APART)
-			.reduce(
-				(at: Layer | undefined, step) =>
-					at === undefined
-						? undefined
-						: layers.find((each) => each.parent === at.id && each.name === step),
-				instance,
-			)
+		// each step is the id of a layer of the component, and one that is an instance goes on into
+		// its own component, as the drawing does
+		const opening = path.split(DRAWN_APART).reduce((at: Layer | undefined, step) => {
+			const inside = at === undefined ? undefined : layers.find((each) => each.id === at.master)
+			const from = inside ?? at
+			return from === undefined
+				? undefined
+				: layers.find((each) => each.parent === from.id && each.id === step)
+		}, instance)
 		return (
 			instance !== undefined &&
 			opening !== undefined &&
