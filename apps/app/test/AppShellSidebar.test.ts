@@ -8,30 +8,26 @@ import { AppShell, HearFrameButtons } from "../src/ui/uicontext/components/AppSh
 import { iconPaths } from "../src/ui/uicontext/components/icons/paths.ts"
 import { world } from "./world.ts"
 
-// A page that is a canvas has the width: the sidebar steps aside while it shows, comes back when
-// asked, and what a person keeps for the other pages stays as it was.
+// One sidebar on every page: a canvas does not take it away, the control that shows and hides it is
+// in the same place on each page, and what a person chose stays as it was from one page to the next.
 
 const Frame = Html.component({
 	name: "Frame",
 	model: Schema.Struct({}),
 	message: Schema.Never,
-	props: Schema.Struct({ wide: Schema.optional(Schema.String) }),
+	props: Schema.Struct({ page: Schema.optional(Schema.String) }),
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) =>
 		AppShell(h, {
 			key: "shell",
-			props: {
-				label: "Designs",
-				title: "App",
-				...(h.props.wide !== undefined && { wide: h.props.wide }),
-			},
+			props: { label: "Designs", title: "App" },
 			onEmit: {},
 			slots: {
 				rail: h.div.children("rail"),
 				sidebar: h.nav.attrs({ "aria-label": "The list" }).children("list"),
-				main: h.div.children("page"),
+				main: h.div.children(h.props.page ?? "page"),
 			},
 		}),
 })
@@ -41,22 +37,25 @@ const onRail = Locator.attr("data-shell-region", "rail")
 const showOnRail = HtmlLocator.role("button", { name: "Show designs" }).pipe(Locator.inside(onRail))
 const hide = HtmlLocator.role("button", { name: "Hide designs" })
 
-describe("a wide page in the frame", () => {
-	it("starts with the sidebar out of the way, and brings it back when asked", async () => {
+describe("a page in the frame", () => {
+	it("keeps the sidebar when a canvas opens, and what a person chose from page to page", async () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Frame, { wide: "design-a" })
-			// out of the way: nothing offers to hide it
-			yield* page.expect(hide).toBeAbsent()
-			yield* page.click(showOnRail)
+			const page = yield* HtmlPlay.make(Frame, { page: "list" })
 			yield* page.expect(hide).toExist()
-			// a page that is not wide, then another design: aside again there
-			page.root.setProps({})
+			// a canvas takes none of its width: the sidebar stays
+			page.root.setProps({ page: "canvas" })
 			yield* TestHost.settle
 			yield* page.expect(hide).toExist()
-			page.root.setProps({ wide: "design-b" })
+			// put away by the person, it stays away on the next page, and comes back when asked
+			yield* page.press("b", { code: "KeyB", meta: true })
+			yield* page.expect(hide).toBeAbsent()
+			yield* page.expect(showOnRail).toExist()
+			page.root.setProps({ page: "another canvas" })
 			yield* TestHost.settle
 			yield* page.expect(hide).toBeAbsent()
+			yield* page.press("b", { code: "KeyB", meta: true })
+			yield* page.expect(hide).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -64,7 +63,8 @@ describe("a wide page in the frame", () => {
 	it("draws the sidebar's button with the menu's three lines for a phone, from the icon set", async () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Frame, { wide: "design-a" })
+			const page = yield* HtmlPlay.make(Frame, {})
+			yield* page.press("b", { code: "KeyB", meta: true })
 			const button = page.root.get(showOnRail)
 			// both marks are drawn: the shell's width picks one, by a container query the host cannot run
 			const glyphs = Locator.elements(button).flatMap((node) =>
@@ -77,25 +77,17 @@ describe("a wide page in the frame", () => {
 			expect(lines).toBeDefined()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
-
-	it("leaves the sidebar where it was on a page that is not wide", async () => {
-		const { layer } = world(() => {})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Frame, {})
-			yield* page.expect(hide).toExist()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
 })
 
-// Kira's frame: the hidden sidebar's button leads the page's header, so nothing ever goes on top of
-// the rail and its icons stay put from app to app. The host does no layout, so this pins where the
-// button is, not pixels.
+// Kira's frame: the control that shows and hides the sidebar leads the page's header, so nothing
+// ever goes on top of the rail and its icons stay put from app to app. The host does no layout, so
+// this pins where the button is, not pixels.
 
 const PageFrame = Html.component({
 	name: "PageFrame",
 	model: Schema.Struct({}),
 	message: Schema.Never,
-	props: Schema.Struct({ wide: Schema.optional(Schema.String) }),
+	props: Schema.Struct({ page: Schema.optional(Schema.String) }),
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
@@ -107,13 +99,14 @@ const PageFrame = Html.component({
 				title: "App",
 				sidebarToggle: false,
 				showSidebarAt: "page",
-				...(h.props.wide !== undefined && { wide: h.props.wide }),
 			},
 			onEmit: {},
 			slots: {
 				rail: h.div.children(h.a.attrs({ href: "/", "aria-label": "Home" }).children("H")),
 				sidebar: h.nav.attrs({ "aria-label": "The list" }).children("list"),
-				main: Page(h, { trail: [{ label: "Designs", href: "/designs" }, { label: "A design" }] }),
+				main: Page(h, {
+					trail: [{ label: "Designs", href: "/designs" }, { label: h.props.page ?? "A design" }],
+				}),
 			},
 		}),
 })
@@ -127,6 +120,9 @@ const inHeader = Locator.make("the page's header", (root) =>
 				(inner) => inner.tag === "nav" && inner.attrs?.["aria-label"] === "Breadcrumb",
 			),
 	),
+)
+const hideInHeader = HtmlLocator.role("button", { name: "Hide designs" }).pipe(
+	Locator.inside(inHeader),
 )
 const showInHeader = HtmlLocator.role("button", { name: "Show designs" }).pipe(
 	Locator.inside(inHeader),
@@ -145,16 +141,16 @@ const firstOnRail = (rail: Locator.Node): Locator.Node | undefined => {
 }
 
 describe("the rail beside a page that draws the sidebar's button", () => {
-	it("keeps Home first on the rail, and the page's header brings the hidden sidebar back", async () => {
+	it("keeps Home first on the rail, and the header's button hides the sidebar and brings it back", async () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(PageFrame, { wide: "design-a" })
-			// aside for the canvas: the rail starts with Home, the header with the button
-			yield* page.expect(showOnRail).toBeAbsent()
-			yield* page.expect(showInHeader).toExist()
+			const page = yield* HtmlPlay.make(PageFrame, {})
+			// shown: the header leads with the button that hides it, and the rail starts with Home
+			yield* page.expect(hideInHeader).toExist()
+			yield* page.expect(sidebarEdge).toExist()
 			const header = page.root.get(inHeader)
-			const button = page.root.get(showInHeader)
-			expect(button.attrs?.["aria-expanded"]).toBe("false")
+			const button = page.root.get(hideInHeader)
+			expect(button.attrs?.["aria-expanded"]).toBe("true")
 			expect(button.attrs?.["aria-controls"]).toBe(
 				page.root.get(Locator.attr("data-shell-region", "sidebar")).attrs?.["id"],
 			)
@@ -162,32 +158,41 @@ describe("the rail beside a page that draws the sidebar's button", () => {
 			const order = Locator.elements(header).filter((node) => node === button || node.tag === "nav")
 			expect(order[0]).toBe(button)
 			expect(firstOnRail(page.root.get(onRail))?.attrs?.["aria-label"]).toBe("Home")
-			yield* page.expect(sidebarEdge).toBeAbsent()
 			// a press passes through the frame, which hears the button by its mark; the host runs no
 			// listener, so the scene answers for it
 			expect(button.attrs?.["data-shell-sidebar"]).toBe("")
 			yield* page.mounted(HearFrameButtons, { _tag: "ClickedSidebarToggle", place: "page" })
-			// shown, with its edge to drag: no button in the header or on the rail, and the rail still
-			// starts with Home (the phone's bar keeps its own, which a wide frame does not show)
-			yield* page.expect(sidebarEdge).toExist()
-			yield* page.expect(showInHeader).toBeAbsent()
+			// hidden, without its edge: the button stays where it was and now brings it back
+			yield* page.expect(sidebarEdge).toBeAbsent()
+			yield* page.expect(hideInHeader).toBeAbsent()
+			yield* page.expect(showInHeader).toExist()
+			expect(page.root.get(showInHeader).attrs?.["aria-expanded"]).toBe("false")
 			yield* page.expect(showOnRail).toBeAbsent()
 			expect(firstOnRail(page.root.get(onRail))?.attrs?.["aria-label"]).toBe("Home")
+			yield* page.mounted(HearFrameButtons, { _tag: "ClickedSidebarToggle", place: "page" })
+			yield* page.expect(sidebarEdge).toExist()
+			yield* page.expect(hideInHeader).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("draws no button in the header while the sidebar shows, and one once ⌘B hides it", async () => {
+	it("does the same from ⌘B, and the choice stays on the next page", async () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(PageFrame, {})
-			yield* page.expect(showInHeader).toBeAbsent()
+			yield* page.expect(hideInHeader).toExist()
 			yield* page.expect(showOnRail).toBeAbsent()
-			expect(firstOnRail(page.root.get(onRail))?.attrs?.["aria-label"]).toBe("Home")
 			yield* page.press("b", { code: "KeyB", meta: true })
 			yield* page.expect(sidebarEdge).toBeAbsent()
 			yield* page.expect(showInHeader).toExist()
 			yield* page.expect(showOnRail).toBeAbsent()
 			expect(firstOnRail(page.root.get(onRail))?.attrs?.["aria-label"]).toBe("Home")
+			// another page of the same frame: still put away, with the same control
+			page.root.setProps({ page: "Another design" })
+			yield* TestHost.settle
+			yield* page.expect(sidebarEdge).toBeAbsent()
+			yield* page.expect(showInHeader).toExist()
+			yield* page.press("b", { code: "KeyB", meta: true })
+			yield* page.expect(hideInHeader).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

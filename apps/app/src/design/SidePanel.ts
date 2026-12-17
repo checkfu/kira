@@ -149,6 +149,14 @@ export const panel = stylex.create({
 		borderInlineEndStyle: "solid",
 		borderInlineEndColor: color.line,
 	},
+	// the sidebar's column holds it: that is its width, edge and padding, and it fills the column
+	inColumn: {
+		flexGrow: 1,
+		minHeight: 0,
+		display: "flex",
+		flexDirection: "column",
+		gap: 12,
+	},
 	versions: { marginBlockStart: "auto" },
 	versionsList: { minWidth: 240 },
 	count: { marginInlineStart: 6, color: color.muted, fontVariantNumeric: "tabular-nums" },
@@ -299,6 +307,8 @@ export const SidePanel = <M, R = never>(
 	h: Html.H<M>,
 	options: {
 		readonly locked: boolean
+		/** the sidebar's column holds it, not the page: it has no width, edge or padding of its own */
+		readonly inColumn?: boolean
 		/** what the side shows: the pages and layers, or the theme */
 		readonly tab: SideTab
 		/** the theme, while it is what is shown */

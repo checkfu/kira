@@ -22,14 +22,15 @@ import { BEA, StageMessage, world } from "./world.ts"
 
 // SEEN: with the sidebar hidden by ⌘B, a page that draws its own header (a Code session, Machines,
 // a bot's chat) had no button to bring it back: only ⌘B did. Each leads its header with the one a
-// page's bar has (`ShowSidebarButton`), as `PageBar` places it, before the title.
+// page's bar has (`ShowSidebarButton`), as `PageBar` places it, before the title. The button is
+// there whether the sidebar shows or not: it hides it as it shows it, from the same place.
 
 const MAX = `agent_${"d".repeat(32)}`
 const CHAT = `chat_${"1".repeat(32)}`
 
 const Pages = Schema.Literals(["session", "no-session", "machines", "chat"])
 
-/** Each page as the app frames it, with its sidebar hidden for a wide page: the button offered. */
+/** Each page as the app frames it, with the sidebar shown: the button there to hide it. */
 const Framed = Html.component({
 	name: "Framed",
 	model: Schema.Struct({}),
@@ -56,7 +57,6 @@ const Framed = Html.component({
 										title: "App",
 										sidebarToggle: false,
 										showSidebarAt: "page",
-										wide: h.props.page,
 									},
 									onEmit: {},
 									slots: {
@@ -132,14 +132,14 @@ const header = Locator.make("the page's header", (root) => {
 })
 const show = Locator.attr("data-shell-sidebar", "").pipe(Locator.inside(header))
 
-describe("a page that draws its own header, with the sidebar hidden", () => {
+describe("a page that draws its own header", () => {
 	for (const [page, title] of [
 		["session", "Fix the login bug"],
 		["no-session", "Session"],
 		["machines", "Machines"],
 		["chat", "Max"],
 	] as const) {
-		it(`leads its header with the button that brings the sidebar back: ${page}`, async () => {
+		it(`leads its header with the button that shows and hides the sidebar: ${page}`, async () => {
 			await Effect.gen(function* () {
 				const play = yield* HtmlPlay.make(Framed, { page })
 				yield* play.expect(show).toExist()
@@ -155,7 +155,10 @@ describe("a page that draws its own header, with the sidebar hidden", () => {
 						node !== row && node.tag !== undefined && node.tag !== "span" && node.tag !== "div",
 				)
 				expect(first).toBe(button)
-				expect(button.attrs?.["aria-expanded"]).toBe("false")
+				// the sidebar shows: the button hides it, and says so once it is pressed
+				expect(button.attrs?.["aria-expanded"]).toBe("true")
+				yield* play.press("b", { code: "KeyB", meta: true })
+				expect(play.root.get(show).attrs?.["aria-expanded"]).toBe("false")
 			}).pipe(
 				Effect.scoped,
 				Effect.provide([board(), door, FetchHttpClient.layer]),
