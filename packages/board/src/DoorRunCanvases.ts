@@ -685,7 +685,12 @@ export const makeCanvasesActs = (core: DoorCore) => {
 			case "DesignResetSlots": {
 				const given = decode(Acts.DesignResetSlots.input, input)
 				const design = findDesign(given.design)
-				const ops = resetSlots(board.designs.canvas(design.id), given.layer, given.slot)
+				const ops = resetSlots(
+					board.designs.canvas(design.id),
+					given.layer,
+					given.slot,
+					stemOf(key),
+				)
 				if (ops.length === 0) {
 					throw refusal(
 						"BadInput",
@@ -703,7 +708,7 @@ export const makeCanvasesActs = (core: DoorCore) => {
 			case "DesignResetInstance": {
 				const given = decode(Acts.DesignResetInstance.input, input)
 				const design = findDesign(given.design)
-				const ops = resetInstance(board.designs.canvas(design.id), given.layer)
+				const ops = resetInstance(board.designs.canvas(design.id), given.layer, stemOf(key))
 				if (ops.length === 0) {
 					throw refusal(
 						"BadInput",
@@ -720,12 +725,7 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				const given = decode(Acts.DesignCombineVariants.input, input)
 				const design = findDesign(given.design)
 				const name = given.prop ?? "Variant"
-				const ops = combined(
-					board.designs.canvas(design.id),
-					given.frames,
-					name,
-					`cv${given.frames.length}`,
-				)
+				const ops = combined(board.designs.canvas(design.id), given.frames, name, stemOf(key))
 				if (ops.length === 0) {
 					throw refusal(
 						"BadInput",

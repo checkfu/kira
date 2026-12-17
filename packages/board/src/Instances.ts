@@ -339,6 +339,8 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 					}
 					break
 				}
+				default:
+					break
 			}
 		}
 		return {
@@ -510,10 +512,7 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 		const chosen = optionScope(component, layer)
 		const instance: L = {
 			...layer,
-			styles: over(
-				over(component.styles, withPart(component.styles, chosen.root)),
-				layer.styles,
-			),
+			styles: over(over(component.styles, withPart(component.styles, chosen.root)), layer.styles),
 		}
 		drawn.push(instance)
 		fill(instance, 1, new Set())

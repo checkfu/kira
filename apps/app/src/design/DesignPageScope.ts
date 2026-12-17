@@ -40,7 +40,7 @@ import { placeBetween } from "@kira/board/Body"
 import { FAR_NUDGE } from "./Nudge.ts"
 import type { PixelChoice } from "./Pixels.ts"
 import { KeepPixels } from "./Pixels.ts"
-import { drawn, instanced } from "./Components.ts"
+import { canvasOfLayers, drawn, instanced } from "./Components.ts"
 import type { Slot } from "./Flow.ts"
 import {
 	byPlace,
@@ -72,7 +72,6 @@ import { pathIn, reshaped } from "./PathEdit.ts"
 import { closed, openComment, opening } from "./Side.ts"
 import type { Points } from "./Mode.ts"
 import { duplicatesOf } from "./Copies.ts"
-import { canvasOfLayers } from "./Components.ts"
 import { detached, pushed, resetInstance } from "@kira/board/InstanceEdits"
 import { refitted, standing } from "./Drawing.ts"
 import type { Found, Began } from "./Resize.ts"
@@ -1180,7 +1179,7 @@ export const scopeOf = ($: PageUpdate) => {
 		if (selected === undefined || selected.master === null) {
 			return $.model
 		}
-		const changes = resetInstance(canvasOfLayers(layers), selected.id)
+		const changes = resetInstance(canvasOfLayers(layers), selected.id, `r${minted}-`)
 		return changes.length === 0 ? $.model : edit(changes).evolve({ made })
 	}
 	/** The selected instance becomes a plain frame that looks exactly as it did. */

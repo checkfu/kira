@@ -134,7 +134,7 @@ describe("detaching an instance", () => {
 
 describe("resetting an instance", () => {
 	it("keeps where it stands, and takes what it changed of its component back", () => {
-		const ops = resetInstance(made, "use")
+		const ops = resetInstance(made, "use", "r1-")
 		const said = JSON.stringify(ops)
 		// placement is not an override: left and top stay, and no op names them
 		assert.isFalse(said.includes('prop":"left'))
@@ -148,7 +148,7 @@ describe("resetting an instance", () => {
 	})
 
 	it("refuses a layer that is not an instance, and says what placement is", () => {
-		assert.deepStrictEqual(resetInstance(made, "button"), [])
+		assert.deepStrictEqual(resetInstance(made, "button", "r2-"), [])
 		assert.isTrue(PLACEMENT.has("left"))
 		assert.isTrue(PLACEMENT.has("grid-area"))
 		assert.isFalse(PLACEMENT.has("width"))
@@ -216,7 +216,7 @@ describe("pushing an instance's changes to its component", () => {
 
 describe("resetting one part", () => {
 	it("takes that part's change back, and only that one", () => {
-		const ops = resetPart(made, "use", "label")
+		const ops = resetPart(made, "use", "label", "p1-")
 		const said = JSON.stringify(ops)
 		assert.isTrue(said.includes("color"))
 		assert.isFalse(said.includes("hidden"))
@@ -226,8 +226,8 @@ describe("resetting one part", () => {
 		assert.strictEqual(after.layers.get("use")?.styles.get("background-color"), "black")
 	})
 	it("is nothing for a part that is not changed, or a layer that is not an instance", () => {
-		assert.deepStrictEqual(resetPart(made, "use", "nothere"), [])
-		assert.deepStrictEqual(resetPart(made, "button", "label"), [])
+		assert.deepStrictEqual(resetPart(made, "use", "nothere", "p2-"), [])
+		assert.deepStrictEqual(resetPart(made, "button", "label", "p3-"), [])
 	})
 })
 

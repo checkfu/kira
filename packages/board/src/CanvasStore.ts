@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from "effect"
-import { noGiven, noParts } from "./Canvas.ts"
+import { noGiven, noParts, PropDefJson } from "./Canvas.ts"
 import type {
 	Canvas,
 	Font,
@@ -12,7 +12,6 @@ import type {
 	Token,
 	Writable,
 } from "./Canvas.ts"
-import { PropDefJson } from "./Canvas.ts"
 import { FontFaces, sameFaces } from "./FontFile.ts"
 import { Run, sameRuns } from "./Runs.ts"
 import { Flag, rows } from "./Sql.ts"
@@ -469,10 +468,10 @@ const Version = Schema.fromJsonString(
 				given: Schema.Record(Schema.String, Schema.String).pipe(
 					Schema.withDecodingDefaultKey(Effect.succeed({})),
 				),
-				// nor the inputs a component accepts, before there were any
-				props: Schema.Array(Schema.Unknown).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+				// nor the inputs a component accepts, before there were any, as the door wrote them
+				props: Schema.Array(PropDefJson).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 				// nor the code link
-				source: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)).pipe(
+				source: Schema.NullOr(Schema.Struct({ path: Schema.String, export: Schema.String })).pipe(
 					Schema.withDecodingDefaultKey(Effect.succeed(null)),
 				),
 				styles: Schema.Record(Schema.String, Schema.String),
@@ -534,45 +533,17 @@ type KeptChange = {
 }
 
 /** A layer as a version's JSON holds it. */
-type KeptLayer = Omit<Layer, "styles" | "parts" | "given" | "runs" | "props" | "source"> & {
+type KeptLayer = Omit<Layer, "styles" | "parts" | "given" | "runs"> & {
 	styles: Record<string, string>
 	parts: Record<string, KeptChange>
 	given: Record<string, string>
 	runs?: ReadonlyArray<Run> | undefined
-	// a version holds these as its JSON gave them; a version from before either was kept has none
-	props: ReadonlyArray<unknown>
-	source: { readonly [key: string]: unknown } | null
 }
-
-/** The prop definitions a version's JSON holds; none when it holds none this page can read. */
-/** One definition as a version's JSON holds it, read the way a row's is. */
-const propsOfJson = (props: ReadonlyArray<unknown>): ReadonlyArray<PropDef> =>
-	props.flatMap((each) =>
-		typeof each === "object" && each !== null ? [...propsOfJsonOne(each)] : [],
-	)
-
-const propsOfJsonOne = (each: object): ReadonlyArray<PropDef> => {
-	const read = Schema.decodeUnknownOption(PropDefJson)(each)
-	return Option.match(read, { onNone: () => [], onSome: (one) => [one] })
-}
-
-/** The code link a version's JSON holds; none when it holds none this page can read. */
-const sourceOfJson = (
-	source: { readonly [key: string]: unknown } | null,
-): { readonly path: string; readonly export: string } | null =>
-	typeof source === "object" &&
-	source !== null &&
-	typeof source.path === "string" &&
-	typeof source.export === "string"
-		? { path: source.path, export: source.export }
-		: null
 
 /** A layer a version holds, as the engine holds one: its maps made. */
 const keptLayer = (layer: KeptLayer): Layer => {
 	const made: Layer = {
 		...layer,
-		props: propsOfJson(layer.props),
-		source: sourceOfJson(layer.source),
 		runs: layer.runs,
 		styles: new Map(Object.entries(layer.styles)),
 		given: new Map(Object.entries(layer.given)),

@@ -18,7 +18,7 @@ import { cropOf, covering } from "./Crop.ts"
 import { kept } from "./Pixels.ts"
 import { constraintOf, shifted } from "./Constraints.ts"
 import { canvasOfLayers, instanced, inserted, detached } from "./Components.ts"
-import { combined, resetInstance, resetPart, resetSlots } from "@kira/board/InstanceEdits"
+import { combined, resetPart, resetSlots } from "@kira/board/InstanceEdits"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
 import { scopeOf } from "./DesignPageScope.ts"
 import { hintRested } from "./DesignPageParts.ts"
@@ -48,11 +48,16 @@ export const layersUpdates = {
 		return edit([{ _tag: "SetLayer", layer, slot, value: held[slot] ? "" : "1" }])
 	}),
 	ResetSlots: DesignPageSpec.update("ResetSlots", ($, { path }) => {
-		const { made, layers, selected, edit } = scopeOf($)
+		const { made, minted, layers, selected, edit } = scopeOf($)
 		if (selected === undefined || selected.master === null) {
 			return $.model
 		}
-		const changes = resetSlots(canvasOfLayers(layers), selected.id, path ?? undefined)
+		const changes = resetSlots(
+			canvasOfLayers(layers),
+			selected.id,
+			path ?? undefined,
+			`r${minted}-`,
+		)
 		return changes.length === 0 ? $.model : edit(changes).evolve({ made })
 	}),
 	DraggedOver: DesignPageSpec.update("DraggedOver", ($, { mark }) => {
@@ -381,11 +386,11 @@ export const layersUpdates = {
 		return $.evolve({ stopComponent: undefined })
 	}),
 	ResetPart: DesignPageSpec.update("ResetPart", ($, { path }) => {
-		const { layers, selected, edit } = scopeOf($)
+		const { minted, layers, selected, edit } = scopeOf($)
 		if (selected === undefined || selected.master === null) {
 			return $.model
 		}
-		const changes = resetPart(canvasOfLayers(layers), selected.id, path)
+		const changes = resetPart(canvasOfLayers(layers), selected.id, path, `p${minted}-`)
 		return changes.length === 0 ? $.model : edit(changes)
 	}),
 	ResetInstance: DesignPageSpec.update("ResetInstance", ($) => {

@@ -1,5 +1,6 @@
 import { Run } from "@kira/board/Runs"
 import { TEXT_MARKS } from "./TextMarks.ts"
+import type { PropDef } from "@kira/board/Canvas"
 import type { CanvasEdited } from "@kira/board/Designs"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
@@ -12,9 +13,11 @@ import { pointMessages } from "./PathEdit.ts"
 // A layer is drawn as the element it is, with the styles it holds, and laid out by the
 // browser: what the canvas shows is the HTML and CSS itself, not a picture of it.
 
-export type Layer = Omit<CanvasEdited["layers"][number], "opening"> & {
+export type Layer = Omit<CanvasEdited["layers"][number], "opening" | "props"> & {
 	// a page older than slots decodes it to none, so every layer read holds it
 	readonly opening: boolean
+	// what a component takes, as the door wrote it: a page older than props reads none
+	readonly props?: ReadonlyArray<PropDef> | undefined
 }
 
 export const Box = Schema.Struct({

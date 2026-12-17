@@ -1,23 +1,15 @@
-import { Effect, Option, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { placeBetween } from "./Body.ts"
 import {
 	apply,
 	layersIn,
 	partAt,
 	pagesOf as pagesIn,
+	PropDefJson,
 	TEXT_STYLE_PARTS,
 	TEXT_STYLE_PROPS,
 } from "./Canvas.ts"
-import type {
-	Canvas,
-	Home,
-	Layer,
-	Op,
-	PartOverride,
-	PropDef,
-	Writable,
-} from "./Canvas.ts"
-import { PropDefJson } from "./Canvas.ts"
+import type { Canvas, Home, Layer, Op, PartOverride, Writable } from "./Canvas.ts"
 import { DESCRIPTION_LIMIT } from "./ThemeCss.ts"
 import { fromHtml, pageHtml } from "./CanvasHtml.ts"
 import { outlineOf } from "./CanvasOutline.ts"
@@ -315,8 +307,8 @@ export const LayerTold = Schema.Struct({
 			Schema.withDecodingDefaultKey(Effect.succeed({})),
 		),
 	),
-	/** for a component, the inputs its instances may set; left out, none */
-	props: Schema.optional(Schema.Array(Schema.Unknown)),
+	/** for a component, the inputs its instances may set, as the door wrote them; left out, none */
+	props: Schema.optional(Schema.Array(PropDefJson)),
 	/** for a component, where it lives in code; left out, none */
 	source: Schema.optional(
 		Schema.NullOr(Schema.Struct({ path: Schema.String, export: Schema.String })),
@@ -384,21 +376,12 @@ export const engineLayer = (layer: LayerTold): Layer => ({
 	guides: layer.guides ?? null,
 	styles: new Map(Object.entries(layer.styles)),
 	given: new Map(Object.entries(layer.given ?? {})),
-	// what a page said of props and of the code link, read the way a row's is: a page from
-	// before either was said decodes to none
-	props: propsOfTold(layer.props),
+	props: layer.props ?? [],
 	source: layer.source ?? null,
 	parts: new Map(
 		Object.entries(layer.parts ?? {}).map(([path, change]) => [path, engineChange(change)]),
 	),
 })
-
-/** The prop definitions a page's layer said, read as the door wrote them; none it cannot say. */
-const propsOfTold = (props: ReadonlyArray<unknown> | undefined): ReadonlyArray<PropDef> =>
-	(props ?? []).flatMap((each) => {
-		const read = Schema.decodeUnknownOption(PropDefJson)(each)
-		return Option.match(read, { onNone: () => [], onSome: (one) => [one] })
-	})
 
 /** A layer as the engine holds it, as it is told: its maps said as records, none left out. */
 export const toldLayer = (layer: Layer): LayerTold => ({

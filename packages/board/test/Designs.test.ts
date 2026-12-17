@@ -14,6 +14,7 @@ import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
 import { VERSION_BYTES, versionBytes } from "../src/CanvasStore.ts"
 import { memory } from "./sqlite.ts"
+import { detached, resetInstance } from "../src/InstanceEdits.ts"
 
 // A design file on a real board: a row of docs with a canvas for a body.
 
@@ -1635,5 +1636,115 @@ describe("a design file", () => {
 		const wide = "\u00e9".repeat(400_000)
 		assert.strictEqual(versionBytes(wide), 800_000)
 		assert.isBelow(versionBytes(wide), VERSION_BYTES)
+	})
+})
+
+describe("an instance edited through the door twice", () => {
+	// a component with a red label, and an instance of it that made the label green
+	const made = board()
+	made.designs.edit(
+		"f",
+		0,
+		[
+			{
+				id: "o1",
+				_tag: "AddLayer",
+				layer: "card",
+				kind: "frame",
+				home: { page: FIRST_PAGE },
+				place: "i",
+				name: "Card",
+			},
+			{
+				id: "o2",
+				_tag: "AddLayer",
+				layer: "label",
+				kind: "text",
+				home: { parent: "card" },
+				place: "i",
+				content: "Send",
+			},
+			{
+				id: "o3",
+				_tag: "AddLayer",
+				layer: "use",
+				kind: "frame",
+				home: { page: FIRST_PAGE },
+				place: "u",
+				name: "Use",
+				styles: { "background-color": "white" },
+			},
+			{ id: "o4", _tag: "SetLayer", layer: "card", slot: "component", value: "1" },
+			{ id: "o5", _tag: "SetLayer", layer: "use", slot: "master", value: "card" },
+			{
+				id: "o6",
+				_tag: "SetPartStyle",
+				layer: "use",
+				part: "label",
+				prop: "color",
+				value: "green",
+			},
+		],
+		ada(20),
+	)
+
+	it("resets the same part twice: the second reset is not a nothing", () => {
+		const partHeld = () => made.designs.canvas("f").layers.get("use")?.parts.get("label")
+		const first = resetInstance(made.designs.canvas("f"), "use", "door1-")
+		made.designs.change("f", first, ada(30), "k-r1")
+		assert.strictEqual(partHeld()?.styles?.get("color"), undefined)
+		// the part is changed again, then reset again with a fresh stem
+		made.designs.change(
+			"f",
+			[
+				{
+					_tag: "SetPartStyle",
+					id: "door2-set",
+					layer: "use",
+					part: "label",
+					prop: "color",
+					value: "green",
+				},
+			],
+			ada(40),
+			"k-s1",
+		)
+		assert.strictEqual(partHeld()?.styles?.get("color"), "green")
+		// with a fresh stem the second reset applies whole, where a fixed one would be a nothing
+		const second = resetInstance(made.designs.canvas("f"), "use", "door2-")
+		assert.notStrictEqual(second.length, 0)
+		made.designs.change("f", second, ada(50), "k-r2")
+		assert.strictEqual(partHeld(), undefined)
+	})
+
+	it("detaches after an undo, and the second detach is whole", () => {
+		const before = made.designs.canvas("f")
+		made.designs.change(
+			"f",
+			[
+				{
+					_tag: "SetPartStyle",
+					id: "door3-set",
+					layer: "use",
+					part: "label",
+					prop: "color",
+					value: "green",
+				},
+			],
+			ada(60),
+			"k-s2",
+		)
+		const detach = detached(before, "use", "door3-")
+		const detachOut = made.designs.edit("f", 0, detach, ada(70), "k-d1")
+		const plain = made.designs.canvas("f").layers.get("use")
+		assert.strictEqual(plain?.master, null)
+		// undo puts the instance back; a second detach with a fresh stem detaches whole
+		const undone = made.undo(detachOut.seq, ada(80), "k-u1")
+		assert.notStrictEqual(undone, undefined)
+		const again = detached(made.designs.canvas("f"), "use", "door4-")
+		made.designs.change("f", again, ada(90), "k-d2")
+		const after = made.designs.canvas("f").layers.get("use")
+		assert.strictEqual(after?.master, null)
+		assert.strictEqual(made.designs.canvas("f").layers.get("door4-0")?.content ?? "", "Send")
 	})
 })

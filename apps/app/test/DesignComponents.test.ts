@@ -223,7 +223,6 @@ describe("components on the design page", () => {
 })
 
 describe("words at any depth of an instance", () => {
-	const caption = LAYERS[3]!
 	it("are a change at the drawn path, runs included", () => {
 		assert.deepStrictEqual(wordedAt(LAYERS, `use~icon${"~"}caption`, "Say", undefined), [
 			{

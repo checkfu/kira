@@ -1,12 +1,8 @@
 import { placeBetween } from "@kira/board/Body"
-import { empty } from "@kira/board/Canvas"
+import { DRAWN_APART, empty, TAKEN } from "@kira/board/Canvas"
+import type { Canvas, Op } from "@kira/board/Canvas"
 import type { CanvasChange } from "@kira/board/Designs"
-import { TAKEN } from "@kira/board/Canvas"
-import type { Canvas } from "@kira/board/Canvas"
-import type { Op } from "@kira/board/Canvas"
-import { DRAWN_APART } from "@kira/board/Canvas"
-import { detached as sharedDetached } from "@kira/board/InstanceEdits"
-import { reworded } from "@kira/board/InstanceEdits"
+import { detached as sharedDetached, reworded } from "@kira/board/InstanceEdits"
 import { engineLayer } from "@kira/board/Designs"
 import { drawnLayers, ownerOf, pathOf, wordsOf, withWords } from "@kira/board/Instances"
 import type { Rich } from "@kira/board/Runs"
@@ -107,7 +103,7 @@ export const worded = (instance: Layer, text: Layer, words: string): ReadonlyArr
 const sent = (ops: ReadonlyArray<Op>): ReadonlyArray<Change> =>
 	ops.map((op) => {
 		const { id: _, ...change } = op
-		return change as Change
+		return change
 	})
 
 /**

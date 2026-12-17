@@ -136,12 +136,17 @@ export const hiddenSet = (id: string, hidden: boolean): ReadonlyArray<Change> =>
 			]
 
 /** Every change an instance holds for one part, as the ops that take each back. */
-const partOff = (instance: string, path: string, change: PartOverride): Array<Change> => {
+const partOff = (
+	instance: string,
+	path: string,
+	change: PartOverride,
+	stem: string,
+): Array<Change> => {
 	const ops: Array<Change> = []
 	for (const prop of change.styles?.keys() ?? []) {
 		ops.push({
 			_tag: "SetPartStyle",
-			id: `off:${instance}:${path}:${prop}`,
+			id: `${stem}off:${instance}:${path}:${prop}`,
 			layer: instance,
 			part: path,
 			prop,
@@ -151,7 +156,7 @@ const partOff = (instance: string, path: string, change: PartOverride): Array<Ch
 	if (change.content !== undefined) {
 		ops.push({
 			_tag: "SetPartLayer",
-			id: `off:${instance}:${path}:content`,
+			id: `${stem}off:${instance}:${path}:content`,
 			layer: instance,
 			part: path,
 			slot: "content",
@@ -161,7 +166,7 @@ const partOff = (instance: string, path: string, change: PartOverride): Array<Ch
 	if (change.hidden !== undefined) {
 		ops.push({
 			_tag: "SetPartLayer",
-			id: `off:${instance}:${path}:hidden`,
+			id: `${stem}off:${instance}:${path}:hidden`,
 			layer: instance,
 			part: path,
 			slot: "hidden",
@@ -171,7 +176,7 @@ const partOff = (instance: string, path: string, change: PartOverride): Array<Ch
 	if (change.master !== undefined) {
 		ops.push({
 			_tag: "SetPartLayer",
-			id: `off:${instance}:${path}:master`,
+			id: `${stem}off:${instance}:${path}:master`,
 			layer: instance,
 			part: path,
 			slot: "master",
@@ -186,9 +191,10 @@ export const resetPart = (
 	canvas: Canvas,
 	instance: string,
 	part: string,
+	stem: string,
 ): ReadonlyArray<Change> => {
 	const change = canvas.layers.get(instance)?.parts.get(part)
-	return change === undefined ? [] : partOff(instance, part, change)
+	return change === undefined ? [] : partOff(instance, part, change, stem)
 }
 
 /**
@@ -199,7 +205,8 @@ export const resetPart = (
 export const resetSlots = (
 	canvas: Canvas,
 	instance: string,
-	slot?: string,
+	slot: string | undefined,
+	stem: string,
 ): ReadonlyArray<Change> => {
 	const held = canvas.layers.get(instance)
 	if (held === undefined || held.master === null) {
@@ -221,7 +228,7 @@ export const resetSlots = (
 		}
 		ops.push({
 			_tag: "SetLayer",
-			id: `reset-slot:${instance}:${path}:${layer.id}`,
+			id: `${stem}reset-slot:${instance}:${path}:${layer.id}`,
 			layer: layer.id,
 			slot: "deleted",
 			value: "1",
@@ -231,21 +238,25 @@ export const resetSlots = (
 }
 
 /** The instance with nothing it changed of its component's layers, and none of its own words. */
-export const resetInstance = (canvas: Canvas, instance: string): ReadonlyArray<Change> => {
+export const resetInstance = (
+	canvas: Canvas,
+	instance: string,
+	stem: string,
+): ReadonlyArray<Change> => {
 	const held = canvas.layers.get(instance)
 	if (held === undefined || held.master === null) {
 		return []
 	}
 	const ops: Array<Change> = []
 	for (const [path, change] of held.parts) {
-		ops.push(...partOff(instance, path, change))
+		ops.push(...partOff(instance, path, change, stem))
 	}
 	// its own look stays but for where it sits: that is the instance's, not the component's
 	for (const prop of held.styles.keys()) {
 		if (!PLACEMENT.has(prop)) {
 			ops.push({
 				_tag: "SetStyle",
-				id: `reset:${instance}:${prop}`,
+				id: `${stem}reset:${instance}:${prop}`,
 				layer: instance,
 				prop,
 				value: null,
@@ -256,7 +267,7 @@ export const resetInstance = (canvas: Canvas, instance: string): ReadonlyArray<C
 	if (wordsOf(held.content).size > 0) {
 		ops.push({
 			_tag: "SetLayer",
-			id: `reset:${instance}:content`,
+			id: `${stem}reset:${instance}:content`,
 			layer: instance,
 			slot: "content",
 			value: "",
@@ -266,12 +277,17 @@ export const resetInstance = (canvas: Canvas, instance: string): ReadonlyArray<C
 }
 
 /** What one instance change says, as it is written into a copy's parts. */
-const changeOps = (instance: string, part: string, change: PartOverride): Array<Change> => {
+const changeOps = (
+	instance: string,
+	part: string,
+	change: PartOverride,
+	stem: string,
+): Array<Change> => {
 	const ops: Array<Change> = []
 	for (const [prop, value] of change.styles ?? []) {
 		ops.push({
 			_tag: "SetPartStyle",
-			id: `part:${instance}:${part}:${prop}`,
+			id: `${stem}part:${instance}:${part}:${prop}`,
 			layer: instance,
 			part,
 			prop,
@@ -281,7 +297,7 @@ const changeOps = (instance: string, part: string, change: PartOverride): Array<
 	if (change.content !== undefined) {
 		ops.push({
 			_tag: "SetPartLayer",
-			id: `part:${instance}:${part}:content`,
+			id: `${stem}part:${instance}:${part}:content`,
 			layer: instance,
 			part,
 			slot: "content",
@@ -292,7 +308,7 @@ const changeOps = (instance: string, part: string, change: PartOverride): Array<
 	if (change.hidden !== undefined) {
 		ops.push({
 			_tag: "SetPartLayer",
-			id: `part:${instance}:${part}:hidden`,
+			id: `${stem}part:${instance}:${part}:hidden`,
 			layer: instance,
 			part,
 			slot: "hidden",
@@ -302,7 +318,7 @@ const changeOps = (instance: string, part: string, change: PartOverride): Array<
 	if (change.master !== undefined) {
 		ops.push({
 			_tag: "SetPartLayer",
-			id: `part:${instance}:${part}:master`,
+			id: `${stem}part:${instance}:${part}:master`,
 			layer: instance,
 			part,
 			slot: "master",
@@ -353,7 +369,7 @@ export const detached = (canvas: Canvas, instance: string, stem: string): Readon
 			made.set(layer.id, id)
 			ops.push({
 				_tag: "AddLayer",
-				id: `add:${id}`,
+				id: `${stem}add:${id}`,
 				layer: id,
 				kind: layer.kind,
 				home: { parent: made.get(layer.parent ?? "") ?? instance },
@@ -367,7 +383,7 @@ export const detached = (canvas: Canvas, instance: string, stem: string): Readon
 				// an instance inside stays one, drawn as it is drawn; what the outer changed of it is its own
 				ops.push({
 					_tag: "SetLayer",
-					id: `master:${id}`,
+					id: `${stem}master:${id}`,
 					layer: id,
 					slot: "master",
 					value: layer.master,
@@ -375,7 +391,7 @@ export const detached = (canvas: Canvas, instance: string, stem: string): Readon
 				const prefix = `${layer.id}${DRAWN_APART}`
 				for (const [path, change] of held.parts) {
 					if (path.startsWith(prefix)) {
-						ops.push(...changeOps(id, path.slice(prefix.length), change))
+						ops.push(...changeOps(id, path.slice(prefix.length), change, stem))
 					}
 				}
 			}
@@ -386,11 +402,11 @@ export const detached = (canvas: Canvas, instance: string, stem: string): Readon
 	// the instance itself: nothing it changes of its component any more, then no component
 	const plain: Array<Change> = []
 	for (const [path, change] of held.parts) {
-		plain.push(...partOff(instance, path, change))
+		plain.push(...partOff(instance, path, change, stem))
 	}
 	plain.push({
 		_tag: "SetLayer",
-		id: `master:${instance}`,
+		id: `${stem}master:${instance}`,
 		layer: instance,
 		slot: "master",
 		value: "",
@@ -398,7 +414,7 @@ export const detached = (canvas: Canvas, instance: string, stem: string): Readon
 	if (wordsOf(held.content).size > 0) {
 		plain.push({
 			_tag: "SetLayer",
-			id: `content:${instance}`,
+			id: `${stem}content:${instance}`,
 			layer: instance,
 			slot: "content",
 			value: "",
@@ -411,7 +427,7 @@ export const detached = (canvas: Canvas, instance: string, stem: string): Readon
 			if (!held.styles.has(prop)) {
 				plain.push({
 					_tag: "SetStyle",
-					id: `style:${instance}:${prop}`,
+					id: `${stem}style:${instance}:${prop}`,
 					layer: instance,
 					prop,
 					value,
@@ -547,13 +563,13 @@ export const pushed = (canvas: Canvas, instance: string, stem: string): Readonly
 				return
 			}
 			if (layer.master !== null) {
-				for (const each of changeOps(layer.id, further.join(DRAWN_APART), change)) {
+				for (const each of changeOps(layer.id, further.join(DRAWN_APART), change, stem)) {
 					ops.push({ ...each, id: `${stem}part:${path}:${each.id}` })
 				}
 				return
 			}
 			if (further.length === 0) {
-				for (const each of changeOps(layer.id, "", change)) {
+				for (const each of changeOps(layer.id, "", change, stem)) {
 					ops.push({ ...each, id: `${stem}${layer.id}:${each.id}` })
 				}
 				return
@@ -609,7 +625,7 @@ export const pushed = (canvas: Canvas, instance: string, stem: string): Readonly
 	}
 	// last, nothing it changed of its component any more
 	for (const [path, change] of held.parts) {
-		ops.push(...partOff(instance, path, change))
+		ops.push(...partOff(instance, path, change, stem))
 	}
 	return ops
 }
@@ -637,10 +653,11 @@ export const givenSet = (
 	instance: string,
 	prop: string,
 	value: string | null,
+	stem: string,
 ): ReadonlyArray<Change> => [
 	{
 		_tag: "SetGiven",
-		id: `given:${instance}:${prop}`,
+		id: `${stem}given:${instance}:${prop}`,
 		layer: instance,
 		part: "",
 		prop,
@@ -648,22 +665,24 @@ export const givenSet = (
 	},
 ]
 
+/** One layer's own look, as its component may draw it: none of it when nothing differs. */
+const said = (styles: Layer["styles"], content: string, hidden: boolean): PartOverride => {
+	const change: Writable<PartOverride> = {}
+	if (styles.size > 0) {
+		change.styles = new Map(styles)
+	}
+	if (content !== "") {
+		change.content = content
+	}
+	if (hidden) {
+		change.hidden = true
+	}
+	return change
+}
+
 /** The styles, words and hiding of a frame's whole drawing, by the paths its component names. */
 const drawingOf = (canvas: Canvas, frame: string): Map<string, PartOverride> => {
 	const changes = new Map<string, PartOverride>()
-	const said = (styles: Layer["styles"], content: string, hidden: boolean): PartOverride => {
-		const change: Writable<PartOverride> = {}
-		if (styles.size > 0) {
-			change.styles = new Map(styles)
-		}
-		if (content !== "") {
-			change.content = content
-		}
-		if (hidden) {
-			change.hidden = true
-		}
-		return change
-	}
 	const layer = canvas.layers.get(frame)
 	if (layer !== undefined) {
 		const one = said(layer.styles, layer.content, layer.hidden)
@@ -767,7 +786,7 @@ export const combined = (
 			})
 		}
 		// its own look is now the option's change, so the instance holds none of it
-		for (const [prop, value] of canvas.layers.get(id)?.styles ?? []) {
+		for (const prop of canvas.layers.get(id)?.styles.keys() ?? []) {
 			ops.push({
 				_tag: "SetStyle",
 				id: `${stem}off:${id}:${prop}`,

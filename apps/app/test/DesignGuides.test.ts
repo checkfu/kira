@@ -151,7 +151,7 @@ describe("a copy of a frame", () => {
 		hidden: false,
 		locked: false,
 		component: false,
-	opening: false,
+		opening: false,
 		master: null,
 		textStyle: null,
 		link: null,
