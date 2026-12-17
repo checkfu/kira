@@ -162,7 +162,9 @@ export const layersUpdates = {
 					},
 					...hintRested($.model.stacking),
 				})
-			: pick(layer, shift)
+			: // a part of an instance is picked as it is; any other layer is picked as what a press on it
+				// carries: the frame made about it, while that frame holds only it
+				pick(layer !== null && ownerOf(layer) !== layer ? layer : owner, shift)
 	}),
 	SearchedComponents: DesignPageSpec.update("SearchedComponents", ($, { text }) => {
 		return $.evolve({ componentFind: text })
