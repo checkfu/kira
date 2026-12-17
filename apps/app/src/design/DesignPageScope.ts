@@ -1589,7 +1589,10 @@ export const scopeOf = ($: PageUpdate) => {
 		const text = layer === undefined ? undefined : codeOf(drawn, layer, as, siteOrigin())
 		return text === undefined ? $.model : $.run(CopyText.make({ text, title: CODE_COPIED[as] }))
 	}
+	/** The prompt that updates the picked component in code, copied for the person's agent. */
+	const copyPrompt = (text: string) => $.run(CopyText.make({ text, title: "Prompt copied" }))
 	return {
+		copyPrompt,
 		canvas,
 		made,
 		minted,

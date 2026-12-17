@@ -1715,6 +1715,18 @@ const DesignPageMade = DesignPageSpec.make({
 										propsEditor,
 										choices,
 										editing: model.editing ?? null,
+										code:
+											drawnOwner === undefined &&
+											selected?.component &&
+											(selected.source ?? null) !== null
+												? {
+														path: selected.source?.path ?? "",
+														export: selected.source?.export ?? "",
+														prompt: `Update the Kira design component ${selected.name} in ${selected.source?.path} (${selected.source?.export}). Its current drawing, as JSX:
+
+${""}`,
+													}
+												: null,
 										connect: ConnectAgent(h, { key: "connect-agent", props: {} }),
 										computed: model.computed,
 										drawn:
@@ -1763,6 +1775,7 @@ const DesignPageMade = DesignPageSpec.make({
 												}),
 											propPicked: (layer) =>
 												DesignPageMessage.PressedLayer({ layer, shift: false }),
+											codeCopied: (prompt) => DesignPageMessage.CopySourcePrompt({ text: prompt }),
 											editingOption: (prop, option) =>
 												DesignPageMessage.EditingOption({
 													component: pickedComponent.id,

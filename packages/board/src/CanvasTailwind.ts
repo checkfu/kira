@@ -837,15 +837,23 @@ export const layerTailwind = (canvas: Canvas, layer: Layer, origin = ""): string
 			named.has(name) ? [] : [[`--${name}`, value] as const],
 		),
 	)
-	const component = layerJsx(drawn, root, origin, (styles, each) => {
-		const said = classesOf(each.id === root.id ? new Map([...defined, ...styles]) : styles, named)
-		const classes =
-			// Tailwind keeps every picture within what holds it; a design's is the size it says
-			each.kind === "image" && !styles.has("max-width")
-				? [...said.classes, "max-w-none"]
-				: said.classes
-		return (classes.length === 0 ? "" : ` className="${classes.join(" ")}"`) + styleOf(said.styles)
-	})
+	const component = layerJsx(
+		drawn,
+		root,
+		origin,
+		(styles, each) => {
+			const said = classesOf(each.id === root.id ? new Map([...defined, ...styles]) : styles, named)
+			const classes =
+				// Tailwind keeps every picture within what holds it; a design's is the size it says
+				each.kind === "image" && !styles.has("max-width")
+					? [...said.classes, "max-w-none"]
+					: said.classes
+			return (
+				(classes.length === 0 ? "" : ` className="${classes.join(" ")}"`) + styleOf(said.styles)
+			)
+		},
+		root.props ?? [],
+	)
 	return theme.size === 0
 		? component
 		: [

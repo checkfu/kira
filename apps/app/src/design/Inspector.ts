@@ -279,6 +279,8 @@ interface InspectorTo<M> {
 	readonly propOptionDeleted: (prop: string, option: string) => M
 	readonly propPicked: (layer: string) => M
 	readonly editingOption: (prop: string, option: string | null) => M
+	/** copies the ready prompt that updates the component in code */
+	readonly codeCopied: (prompt: string) => M
 	/** the instance becomes a plain frame holding copies of its component's layers */
 	readonly detached: () => M
 	/** one part of what the instance draws is drawn as its component's again */
@@ -361,6 +363,12 @@ export const Inspector = <M, R>(
 			readonly label: string
 		} | null
 		/** how to connect an agent, shown while nothing is picked */
+		/** where the picked component lives in code, with a prompt to update it there */
+		readonly code: {
+			readonly path: string
+			readonly export: string
+			readonly prompt: string
+		} | null
 		/** the variant being edited of the picked component: which choice prop, and the option */
 		readonly editing: { readonly prop: string; readonly option: string | null } | null
 		/** the choice props of the picked component, for the variant select */
@@ -948,6 +956,19 @@ export const Inspector = <M, R>(
 		.onMount(leaveOnEscape())
 		.children(
 			options.top ?? false,
+			options.code !== null &&
+				h.section
+					.key("code")
+					.attrs({ "aria-label": "In code", ...sx(styles.field, styles.wide) })
+					.children(
+						h.span
+							.attrs(sx(styles.holds))
+							.children(`In code: ${options.code.path}#${options.code.export}`),
+						Button(h, { size: "sm", emphasis: "outline" })
+							.attrs({ title: "Copies a prompt your coding agent can run" })
+							.on("click", to.codeCopied(options.code.prompt))
+							.children("Update in code"),
+					),
 			options.part !== null &&
 				h.section
 					.key("inside")

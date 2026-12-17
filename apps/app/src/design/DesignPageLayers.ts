@@ -156,6 +156,10 @@ export const layersUpdates = {
 	SearchedComponents: DesignPageSpec.update("SearchedComponents", ($, { text }) => {
 		return $.evolve({ componentFind: text })
 	}),
+	CopySourcePrompt: DesignPageSpec.update("CopySourcePrompt", ($, { text }) => {
+		const { copyPrompt } = scopeOf($)
+		return copyPrompt(text)
+	}),
 	PickedInstances: DesignPageSpec.update("PickedInstances", ($, { component }) => {
 		const { layers, shownPage } = scopeOf($)
 		const on = layers.filter(
