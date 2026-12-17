@@ -1,6 +1,6 @@
 import type { WebhookVerification } from "@kira/board/AutomationDefinition"
 import { VERIFY_TOLERANCE } from "@kira/board/AutomationDefinition"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 
 /**
  * How a delivery is checked by the scheme its automation picked, against the signing secret its
@@ -8,7 +8,68 @@ import { Effect } from "effect"
  * answered in no less time than a right one. A scheme that says when the delivery was signed
  * (StandardWebhooks, Stripe, and a Header one whose delivery carries a Date header) also refuses
  * one that is too old, so a delivery taken once cannot be sent again much later to look new.
+ *
+ * What a check says is tagged, so a delivery refused is kept as a sample with the true reason: a
+ * header not sent is not a wrong signature. One failure is an error and not a verdict: Web Crypto
+ * refuses to make a key of a secret that decodes to no bytes ("whsec_" alone passes the form), and
+ * the person is told to give the value again, where a fault would have answered 500.
  */
+
+/** Web Crypto could not make the key a scheme verifies with from the secret its person gave. */
+export class SigningKeyRefused extends Schema.TaggedError<
+	SigningKeyRefused,
+	{ readonly brand: unique symbol }
+>()("SigningKeyRefused", { cause: Schema.Unknown }) {}
+
+/** What a check said of a delivery. */
+export const SignatureVerdict = Schema.Union([
+	Schema.TaggedStruct("Verified", {}),
+	/** the header the scheme reads was not sent, or says nothing */
+	Schema.TaggedStruct("MissingHeader", {}),
+	/** the scheme says when it was signed, and that is too far from now */
+	Schema.TaggedStruct("Stale", {}),
+	/** what was sent is not the secret's signature of this delivery */
+	Schema.TaggedStruct("Mismatch", {}),
+])
+export type SignatureVerdict = typeof SignatureVerdict.Type
+
+const VERIFIED: SignatureVerdict = { _tag: "Verified" }
+const MISSING_HEADER: SignatureVerdict = { _tag: "MissingHeader" }
+const STALE: SignatureVerdict = { _tag: "Stale" }
+const MISMATCH: SignatureVerdict = { _tag: "Mismatch" }
+
+/** What a refused delivery was not taken for, kept beside its sample and said in the answer. */
+export const WHY_SIGNATURE = "The signature didn't match"
+export const WHY_MISSING_HEADER = "The header it checks was not sent"
+export const WHY_STALE = "The signature is too old"
+export const WHY_NO_SECRET =
+	"No signing secret is kept for this check yet: give its value on the card"
+export const WHY_NO_KEY = "Its signing secret makes no key: give its value again"
+
+/**
+ * What the door keeps of a delivery's check: it verified, or it was refused, with the words
+ * said beside its sample and in the answer.
+ */
+export const SignatureSaid = Schema.Union([
+	Schema.TaggedStruct("Verified", {}),
+	Schema.TaggedStruct("Refused", { why: Schema.String }),
+])
+export type SignatureSaid = typeof SignatureSaid.Type
+export const CHECKED: SignatureSaid = { _tag: "Verified" }
+
+/** A verdict as the door says it. */
+export const saidOf = (verdict: SignatureVerdict): SignatureSaid => {
+	switch (verdict._tag) {
+		case "Verified":
+			return CHECKED
+		case "MissingHeader":
+			return { _tag: "Refused", why: WHY_MISSING_HEADER }
+		case "Stale":
+			return { _tag: "Refused", why: WHY_STALE }
+		case "Mismatch":
+			return { _tag: "Refused", why: WHY_SIGNATURE }
+	}
+}
 
 /** The headers a delivery carries, by the name each is sent under. */
 interface SignedHeaders {
@@ -58,6 +119,25 @@ const matches = async (
 	signature: Uint8Array<ArrayBuffer>,
 	message: Uint8Array<ArrayBuffer>,
 ) => crypto.subtle.verify("HMAC", key, signature, message)
+
+/**
+ * Whether two secrets are the same bytes: each is hashed first, and every byte of the hashes is
+ * read whatever the secrets are, so how long it takes says nothing of how much of them matched.
+ */
+const sameSecret = async (one: string, other: string): Promise<boolean> => {
+	const [mine, theirs] = await Promise.all([
+		crypto.subtle.digest("SHA-256", encoder.encode(one)),
+		crypto.subtle.digest("SHA-256", encoder.encode(other)),
+	])
+	const a = new Uint8Array(mine)
+	const b = new Uint8Array(theirs)
+	let apart = 0
+	for (let index = 0; index < a.length; index += 1) {
+		apart |= (a[index] ?? 0) ^ (b[index] ?? 0)
+	}
+	return apart === 0
+}
+
 /** Whether a time the scheme says is within how old a delivery may be. */
 const fresh = (said: string, nowSeconds: number, toleranceSeconds: number): boolean => {
 	if (!/^\d{1,12}$/u.test(said.trim())) {
@@ -78,10 +158,134 @@ const secretBytes = (secret: string): Uint8Array<ArrayBuffer> => {
 const ofHeader = (headers: SignedHeaders, name: string) =>
 	headers.of(name.toLowerCase()) ?? headers.of(name.toUpperCase()) ?? headers.of(name)
 
+/** `message` then `body` as one message, the way a scheme that signs a time and an id signs them. */
+const signedWith = (message: string, body: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> => {
+	const signed = encoder.encode(message)
+	const whole = new Uint8Array(signed.byteLength + body.byteLength)
+	whole.set(signed)
+	whole.set(body, signed.byteLength)
+	return whole
+}
+
+/** The check itself: a verdict for what was sent, and a rejection only where the secret makes no key. */
+const checkDelivery = async (
+	verification: WebhookVerification,
+	secret: string,
+	headers: SignedHeaders,
+	body: Uint8Array<ArrayBuffer>,
+	nowSeconds: number,
+): Promise<SignatureVerdict> => {
+	switch (verification._tag) {
+		case "None": {
+			return VERIFIED
+		}
+		case "Header": {
+			const signature = ofHeader(headers, verification.header)
+			if (signature === undefined) {
+				return MISSING_HEADER
+			}
+			const bare = /^(?:[a-z0-9]+=[\s]*)?(.+)$/iu.exec(signature.trim())?.[1]
+			if (bare === undefined) {
+				return MISMATCH
+			}
+			// the Date header is the sender's own and is not signed: where it is sent at all, a
+			// delivery older than the tolerance is refused; one that leaves it out is not dated,
+			// and this scheme alone cannot stop a replay of a delivery taken once (see the
+			// scheme's words in AutomationDefinition.ts)
+			const sent = Date.parse(headers.of("date")?.trim() ?? "")
+			if (
+				!Number.isNaN(sent) &&
+				Math.abs(nowSeconds - sent / 1000) > (verification.tolerance ?? VERIFY_TOLERANCE)
+			) {
+				return STALE
+			}
+			// the signature comes as hex or as base64, and its letters may be either case
+			const given = hexBytes(bare.toLowerCase()) ?? base64Bytes(bare)
+			if (given === undefined) {
+				return MISMATCH
+			}
+			const hash = verification.algorithm === "sha1" ? ("SHA-1" as const) : ("SHA-256" as const)
+			return (await matches(await keyOf(secret, hash), given, body)) ? VERIFIED : MISMATCH
+		}
+		case "SharedToken": {
+			// the token the person shares with the sender, sent as it is: it signs nothing and
+			// dates nothing, so a delivery taken once can be sent again, and only the body
+			// digest tells the same words apart from new ones (AutomationHook.ts)
+			const given = ofHeader(headers, verification.header)?.trim()
+			if (given === undefined || given === "") {
+				return MISSING_HEADER
+			}
+			return (await sameSecret(secret, given)) ? VERIFIED : MISMATCH
+		}
+		case "StandardWebhooks": {
+			const id = ofHeader(headers, "webhook-id")
+			const at = ofHeader(headers, "webhook-timestamp")
+			const signature = ofHeader(headers, "webhook-signature")
+			if (id === undefined || id === "" || at === undefined || signature === undefined) {
+				return MISSING_HEADER
+			}
+			if (!fresh(at, nowSeconds, VERIFY_TOLERANCE)) {
+				return STALE
+			}
+			const key = await crypto.subtle.importKey(
+				"raw",
+				secretBytes(secret),
+				{ name: "HMAC", hash: "SHA-256" },
+				false,
+				["verify"],
+			)
+			const message = signedWith(`${id}.${at.trim()}.`, body)
+			// a secret being replaced, the sender signs with both while that goes on
+			for (const token of signature.trim().split(/\s+/u)) {
+				const given = token.startsWith("v1,") ? base64Bytes(token.slice(3)) : undefined
+				if (given !== undefined && (await matches(key, given, message))) {
+					return VERIFIED
+				}
+			}
+			return MISMATCH
+		}
+		case "GitHub": {
+			const signature = ofHeader(headers, "x-hub-signature-256")
+			if (signature === undefined) {
+				return MISSING_HEADER
+			}
+			const given = hexBytes(signature.trim().replace(/^sha256=/u, ""))
+			if (given === undefined || given.byteLength !== 32) {
+				return MISMATCH
+			}
+			return (await matches(await keyOf(secret, "SHA-256"), given, body)) ? VERIFIED : MISMATCH
+		}
+		case "Stripe": {
+			const signature = ofHeader(headers, "stripe-signature")
+			if (signature === undefined) {
+				return MISSING_HEADER
+			}
+			const said = /(?:^|,)\s*t=([\s\d]+)\s*(?:,|$)/u.exec(signature)?.[1]
+			const stamps = signature.match(/v1=([0-9a-f]+)/giu) ?? []
+			if (said === undefined || stamps.length === 0) {
+				return MISSING_HEADER
+			}
+			if (!fresh(said, nowSeconds, VERIFY_TOLERANCE)) {
+				return STALE
+			}
+			const message = signedWith(`${said.trim()}.`, body)
+			const key = await keyOf(secret, "SHA-256")
+			for (const stamp of stamps) {
+				const given = hexBytes(stamp.slice(3))
+				if (given !== undefined && (await matches(key, given, message))) {
+					return VERIFIED
+				}
+			}
+			return MISMATCH
+		}
+	}
+}
+
 /**
  * Whether a delivery is signed the way its automation asks. `secret` is the value the person gave
- * for the scheme; false for a delivery whose signature does not check, whose time is too old, or
- * whose headers do not say what the scheme reads.
+ * for the scheme. The verdict says a delivery checked, or why it did not: a signature that is
+ * not the secret's, a time too old, or a header the scheme reads that was not sent. The effect
+ * fails only where Web Crypto refuses the secret itself, as an empty one.
  */
 export const signedDelivery = (
 	verification: WebhookVerification,
@@ -89,100 +293,8 @@ export const signedDelivery = (
 	headers: SignedHeaders,
 	body: Uint8Array<ArrayBuffer>,
 	nowSeconds: number,
-): Effect.Effect<boolean> =>
-	Effect.promise(async (): Promise<boolean> => {
-		switch (verification._tag) {
-			case "None": {
-				return true
-			}
-			case "Header": {
-				const signature = ofHeader(headers, verification.header)
-				if (signature === undefined) {
-					return false
-				}
-				const bare = /^(?:[a-z0-9]+=[\s]*)?(.+)$/iu.exec(signature.trim())?.[1]
-				if (bare === undefined) {
-					return false
-				}
-				const sent = Date.parse(headers.of("date")?.trim() ?? "")
-				// where the delivery says when it was sent, that is the freshest it may be taken
-				if (
-					!Number.isNaN(sent) &&
-					Math.abs(nowSeconds - sent / 1000) > (verification.tolerance ?? VERIFY_TOLERANCE)
-				) {
-					return false
-				}
-				// the signature comes as hex or as base64, and its letters may be either case
-				const given = hexBytes(bare.toLowerCase()) ?? base64Bytes(bare)
-				if (given === undefined) {
-					return false
-				}
-				const hash = verification.algorithm === "sha1" ? ("SHA-1" as const) : ("SHA-256" as const)
-				return matches(await keyOf(secret, hash), given, body)
-			}
-			case "StandardWebhooks": {
-				const id = ofHeader(headers, "webhook-id")
-				const at = ofHeader(headers, "webhook-timestamp")
-				const signature = ofHeader(headers, "webhook-signature")
-				if (id === undefined || id === "" || at === undefined || signature === undefined) {
-					return false
-				}
-				if (!fresh(at, nowSeconds, VERIFY_TOLERANCE)) {
-					return false
-				}
-				const signed = encoder.encode(`${id}.${at.trim()}.`)
-				const message = new Uint8Array(signed.byteLength + body.byteLength)
-				message.set(signed)
-				message.set(body, signed.byteLength)
-				const key = await crypto.subtle.importKey(
-					"raw",
-					secretBytes(secret),
-					{ name: "HMAC", hash: "SHA-256" },
-					false,
-					["verify"],
-				)
-				// a secret being replaced, the sender signs with both while that goes on
-				for (const token of signature.trim().split(/\s+/u)) {
-					const given = token.startsWith("v1,") ? base64Bytes(token.slice(3)) : undefined
-					if (given !== undefined && (await matches(key, given, message))) {
-						return true
-					}
-				}
-				return false
-			}
-			case "GitHub": {
-				const signature = ofHeader(headers, "x-hub-signature-256")
-				const given = hexBytes(signature?.trim().replace(/^sha256=/u, "") ?? "")
-				if (given === undefined || given.byteLength !== 32) {
-					return false
-				}
-				return matches(await keyOf(secret, "SHA-256"), given, body)
-			}
-			case "Stripe": {
-				const signature = ofHeader(headers, "stripe-signature")
-				if (signature === undefined) {
-					return false
-				}
-				const said = /(?:^|,)\s*t=([\s\d]+)\s*(?:,|$)/u.exec(signature)?.[1]
-				const stamps = signature.match(/v1=([0-9a-f]+)/giu) ?? []
-				if (said === undefined || stamps.length === 0) {
-					return false
-				}
-				if (!fresh(said, nowSeconds, VERIFY_TOLERANCE)) {
-					return false
-				}
-				const signed = encoder.encode(`${said.trim()}.`)
-				const message = new Uint8Array(signed.byteLength + body.byteLength)
-				message.set(signed)
-				message.set(body, signed.byteLength)
-				const key = await keyOf(secret, "SHA-256")
-				for (const stamp of stamps) {
-					const given = hexBytes(stamp.slice(3))
-					if (given !== undefined && (await matches(key, given, message))) {
-						return true
-					}
-				}
-				return false
-			}
-		}
+): Effect.Effect<SignatureVerdict, SigningKeyRefused> =>
+	Effect.tryPromise({
+		try: () => checkDelivery(verification, secret, headers, body, nowSeconds),
+		catch: (cause) => new SigningKeyRefused({ cause }),
 	})

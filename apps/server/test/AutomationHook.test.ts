@@ -16,8 +16,13 @@ import {
 	AUTOMATION_HOOK_MOST,
 	AUTOMATION_HOOK_PATH,
 	makeAutomationHook,
-	WHY_SIGNATURE,
 } from "../src/AutomationHook.ts"
+import {
+	WHY_MISSING_HEADER,
+	WHY_NO_KEY,
+	WHY_NO_SECRET,
+	WHY_SIGNATURE,
+} from "../src/WebhookVerify.ts"
 
 // An automation's webhook: the address is the secret. Wrong, retired or off, it is not found,
 // and nothing is left behind; a good delivery starts one run, marked outside, with its body.
@@ -210,7 +215,7 @@ describe("an automation's webhook", () => {
 			assert.strictEqual(unsigned.status, 401)
 			// what it was refused for is kept with the sample of it
 			assert.strictEqual(board.automations.runs("a1").length, 0)
-			assert.strictEqual(board.webhookSamples.of("a1")[0]?.note, WHY_SIGNATURE)
+			assert.strictEqual(board.webhookSamples.of("a1")[0]?.note, WHY_MISSING_HEADER)
 			const mac = createHmac("sha256", SECRET).update(body).digest("hex")
 			const signed = yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, body, {
 				"x-hub-signature-256": `sha256=${mac}`,
@@ -225,7 +230,75 @@ describe("an automation's webhook", () => {
 				"x-hub-signature-256": `sha256=${mac}`,
 			})
 			assert.strictEqual(unkept.status, 401)
+			assert.strictEqual(board.webhookSamples.of("a1")[0]?.note, WHY_NO_SECRET)
 		}),
+	)
+
+	// SEEN: a delivery under a secret that makes no key was answered 500 as a fault, where 401 was
+	// owed. A shared token is taken as it is sent: it proves the sender holds it and nothing more.
+	it.effect(
+		"takes a shared token as it is sent, and answers 401 where the secret makes no key",
+		() =>
+			Effect.gen(function* () {
+				const { board, send } = yield* setUp()
+				const tokened: Definition = {
+					...hooked,
+					trigger: {
+						kind: "webhook",
+						verification: {
+							_tag: "SharedToken",
+							secretRef: "{{secrets.TOKEN}}",
+							header: "X-Webhook-Token",
+						},
+					},
+				}
+				// the secret the trigger names is one of Ada's, so the draft has no problem at save
+				board.secrets.added(
+					{ name: "TOKEN", site: "https://sender.example", header: "authorization", before: "" },
+					{ vault: "vlt_t", credential: "crd_t" },
+					person(ADA, 6),
+				)
+				// the token is kept first: a draft naming a secret nobody keeps has a problem
+				board.webhookVerifySecrets.keptFor("a1", "TOKEN", "shared-token-9c1d")
+				const saved = board.automations.saveDraft("a1", 1, tokened, person(ADA, 6), "d2")
+				assert.deepStrictEqual(saved.problems, [])
+				board.automations.turnOn("a1", 2, saved.digest, {}, person(ADA, 7), "on2")
+				const body = JSON.stringify({ title: "Tokened" })
+				const path = `${AUTOMATION_HOOK_PATH}a1/${OLD}`
+				// another token is a mismatch, a missing one is that, and the right one is heard
+				assert.strictEqual((yield* send(path, body, { "x-webhook-token": "another" })).status, 401)
+				assert.strictEqual(board.webhookSamples.of("a1")[0]?.note, WHY_SIGNATURE)
+				assert.strictEqual((yield* send(path, body, {})).status, 401)
+				assert.strictEqual(board.webhookSamples.of("a1")[0]?.note, WHY_MISSING_HEADER)
+				assert.strictEqual(
+					(yield* send(path, body, { "X-Webhook-Token": "shared-token-9c1d" })).status,
+					202,
+				)
+				assert.strictEqual(board.automations.runs("a1").length, 1)
+				// a secret that decodes to no bytes makes no key: refused as one, and never a fault
+				const standard: Definition = {
+					...hooked,
+					trigger: {
+						kind: "webhook",
+						verification: { _tag: "StandardWebhooks", secretRef: "{{secrets.S}}" },
+					},
+				}
+				board.secrets.added(
+					{ name: "S", site: "https://sender.example", header: "authorization", before: "" },
+					{ vault: "vlt_s", credential: "crd_s" },
+					person(ADA, 8),
+				)
+				board.webhookVerifySecrets.keptFor("a1", "S", "whsec_")
+				const newer = board.automations.saveDraft("a1", 2, standard, person(ADA, 8), "d3")
+				board.automations.turnOn("a1", 3, newer.digest, {}, person(ADA, 9), "on3")
+				const unkeyed = yield* send(path, body, {
+					"webhook-id": "msg_1",
+					// fresh by the test clock, which reads zero until a test moves it: the key is what fails
+					"webhook-timestamp": "0",
+				})
+				assert.strictEqual(unkeyed.status, 401)
+				assert.strictEqual(board.webhookSamples.of("a1")[0]?.note, WHY_NO_KEY)
+			}),
 	)
 
 	it.effect("keeps the address before working ten minutes after a new one is made", () =>

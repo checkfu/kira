@@ -10,12 +10,14 @@ import {
 } from "@kira/board/HookSecret"
 import { secretsIn } from "@kira/board/SecretRefs"
 import * as Clock from "effect/Clock"
+import { Result } from "effect"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import type { HttpServerRequest } from "effect/http/HttpServerRequest"
 import { answer, headerOf, notFound, readDelivery } from "./SignedDoor.ts"
-import { signedDelivery } from "./WebhookVerify.ts"
+import { CHECKED, saidOf, signedDelivery, WHY_NO_KEY, WHY_NO_SECRET } from "./WebhookVerify.ts"
+import type { SignatureSaid, SigningKeyRefused } from "./WebhookVerify.ts"
 
 /**
  * An automation's webhook:
@@ -158,22 +160,28 @@ export const makeAutomationHook = (board: Board) => (path: string) =>
 		const liveCheck = checkOf(live)
 		const draftCheck = checkOf(draft)
 		const headers = headersWithoutSecrets(read.request, [liveCheck, draftCheck])
-		const signedBy = (verification: WebhookVerification) =>
+		// what a check says of the delivery, or a refusal where the person gave no secret yet. It
+		// fails only where the secret makes no key, said once for the whole delivery
+		const signedBy = (
+			verification: WebhookVerification,
+		): Effect.Effect<SignatureSaid, SigningKeyRefused> =>
 			verification._tag === "None"
-				? Effect.succeed(false)
+				? Effect.succeed(CHECKED)
 				: Effect.gen(function* () {
 						const name = secretsIn(verification.secretRef)[0]
 						const kept =
 							name === undefined ? undefined : board.webhookVerifySecrets.valueOf(id, name)
-						return (
-							kept !== undefined &&
-							(yield* signedDelivery(
+						if (kept === undefined) {
+							return { _tag: "Refused", why: WHY_NO_SECRET } as const
+						}
+						return saidOf(
+							yield* signedDelivery(
 								verification,
 								kept,
 								{ of: (called) => headerOf(read.request, called) },
 								read.body,
 								Math.floor(at / 1000),
-							))
+							),
 						)
 					})
 		// how a delivery names itself, where the check in force reads one: a sender's retry carries
@@ -182,23 +190,30 @@ export const makeAutomationHook = (board: Board) => (path: string) =>
 		const governing = on ? liveCheck : draftCheck
 		const deliveryId = deliveryIdOf(governing, read.request, text)
 		// the check in force decides what the sample says; a run, what the live version's allows
-		const governingGood = governing === undefined || (yield* signedBy(governing))
-		const runGood =
-			!on ||
-			liveCheck === undefined ||
-			(governing === liveCheck ? governingGood : yield* signedBy(liveCheck))
-		if (!runGood) {
-			board.webhookSamples.kept(id, at, headers, text, WHY_SIGNATURE, deliveryId ?? null)
-			return answer(401, "The signature didn't match")
-		}
-		board.webhookSamples.kept(
-			id,
-			at,
-			headers,
-			text,
-			governingGood ? null : WHY_SIGNATURE,
-			deliveryId ?? null,
+		const unchecked: Effect.Effect<SignatureSaid, SigningKeyRefused> = Effect.succeed(CHECKED)
+		const governingSaid = yield* Effect.result(
+			governing === undefined ? unchecked : signedBy(governing),
 		)
+		if (Result.isFailure(governingSaid)) {
+			board.webhookSamples.kept(id, at, headers, text, WHY_NO_KEY, deliveryId ?? null)
+			return answer(401, WHY_NO_KEY)
+		}
+		// a run comes from what the live version's check says; where it is the one in force, that stands
+		const liveSaid =
+			on && liveCheck !== undefined && liveCheck !== governing
+				? yield* Effect.result(signedBy(liveCheck))
+				: governingSaid
+		if (Result.isFailure(liveSaid)) {
+			board.webhookSamples.kept(id, at, headers, text, WHY_NO_KEY, deliveryId ?? null)
+			return answer(401, WHY_NO_KEY)
+		}
+		const liveWhy = liveSaid.success._tag === "Refused" ? liveSaid.success.why : null
+		if (liveWhy !== null) {
+			board.webhookSamples.kept(id, at, headers, text, liveWhy, deliveryId ?? null)
+			return answer(401, liveWhy)
+		}
+		const governingWhy = governingSaid.success._tag === "Refused" ? governingSaid.success.why : null
+		board.webhookSamples.kept(id, at, headers, text, governingWhy, deliveryId ?? null)
 		// a sample alone starts nothing: a run only comes from one delivered to an automation on
 		if (on) {
 			// a sender's own key rides beside the signature, so it is believed only where nothing is signed
@@ -215,11 +230,8 @@ export const makeAutomationHook = (board: Board) => (path: string) =>
 		}
 		// off: a delivery the check in force refuses is answered so, that the sender stops and the
 		// sample says why; one that checks, or whose start checks nothing, is heard
-		return governingGood ? answer(202, "Accepted") : answer(401, "The signature didn't match")
+		return governingWhy === null ? answer(202, "Accepted") : answer(401, governingWhy)
 	})
-
-/** What a delivery was not taken for, kept beside the sample it is. */
-export const WHY_SIGNATURE = "The signature didn't match"
 
 /** Headers that name a secret of their own: none of them is kept with a sample. */
 const SECRET_HEADERS = /authorization|cookie|signature|secret|token|api[-_]?key|apikey/iu
@@ -239,8 +251,12 @@ const headersWithoutSecrets = (
 	request: HttpServerRequest,
 	checks: ReadonlyArray<WebhookVerification | undefined>,
 ): string => {
+	// the header a signature comes in, and the one a shared token is sent in: each carries the
+	// proof of the sender, and is no use said again
 	const signed = new Set(
-		checks.flatMap((check) => (check?._tag === "Header" ? [check.header.toLowerCase()] : [])),
+		checks.flatMap((check) =>
+			check?._tag === "Header" || check?._tag === "SharedToken" ? [check.header.toLowerCase()] : [],
+		),
 	)
 	const said: Record<string, string> = {}
 	for (const [name, value] of Object.entries(request.headers)) {

@@ -382,6 +382,8 @@ const checkPicked = (value: string): WebhookVerification | undefined => {
 			return { _tag: "Header", secretRef: "", header: "X-Signature", algorithm: "sha256" }
 		case "StandardWebhooks":
 			return { _tag: "StandardWebhooks", secretRef: "" }
+		case "SharedToken":
+			return { _tag: "SharedToken", secretRef: "", header: "X-Webhook-Token" }
 		case "GitHub":
 			return { _tag: "GitHub", secretRef: "" }
 		case "Stripe":
@@ -401,6 +403,8 @@ const withSecret = (check: WebhookVerification, name: string): WebhookVerificati
 			return { ...check, secretRef: signs }
 		case "StandardWebhooks":
 			return { _tag: "StandardWebhooks", secretRef: signs }
+		case "SharedToken":
+			return { ...check, secretRef: signs }
 		case "GitHub":
 			return { _tag: "GitHub", secretRef: signs }
 		case "Stripe":
@@ -517,41 +521,48 @@ const WebhookCard = <M>(
 					name: check.secretRef === "" ? "" : (secretsIn(check.secretRef)[0] ?? ""),
 				},
 			}),
-		check._tag === "Header" &&
+		// the header a scheme reads: the one a signature comes in, or the one a shared token is sent in
+		(check._tag === "Header" || check._tag === "SharedToken") &&
 			h.div.attrs(sx(styles.row)).children(
 				Input(h)
 					.attrs({
-						"aria-label": "The header it signs in",
-						placeholder: "X-Signature",
+						"aria-label":
+							check._tag === "Header"
+								? "The header it signs in"
+								: "The header the token is sent in",
+						placeholder: check._tag === "Header" ? "X-Signature" : "X-Webhook-Token",
 						spellcheck: "false",
 						autocapitalize: "off",
 					})
 					.value(check.header)
 					.on("input", ({ value }) => set({ ...check, header: value })),
-				Select(h, { style: styles.fit })
-					.attrs({ "aria-label": "How the signature is made" })
-					.on("change", ({ value }) =>
-						set({ ...check, algorithm: value === "sha1" ? "sha1" : "sha256" }),
-					)
-					.children(
-						options(
-							h,
-							[
-								["sha256", "SHA-256"],
-								["sha1", "SHA-1"],
-							],
-							check.algorithm,
-						),
+				check._tag === "Header" &&
+					h.div.attrs(sx(styles.row)).children(
+						Select(h, { style: styles.fit })
+							.attrs({ "aria-label": "How the signature is made" })
+							.on("change", ({ value }) =>
+								set({ ...check, algorithm: value === "sha1" ? "sha1" : "sha256" }),
+							)
+							.children(
+								options(
+									h,
+									[
+										["sha256", "SHA-256"],
+										["sha1", "SHA-1"],
+									],
+									check.algorithm,
+								),
+							),
+						Input(h)
+							.attrs({ "aria-label": "Minutes a delivery may be late", inputmode: "numeric" })
+							.value(String((check.tolerance ?? VERIFY_TOLERANCE) / 60))
+							.on("input", ({ value }) => {
+								const minutes = Number(value)
+								return Number.isInteger(minutes) && minutes >= 0 && minutes <= 1440
+									? set({ ...check, tolerance: minutes * 60 })
+									: undefined
+							}),
 					),
-				Input(h)
-					.attrs({ "aria-label": "Minutes a delivery may be late", inputmode: "numeric" })
-					.value(String((check.tolerance ?? VERIFY_TOLERANCE) / 60))
-					.on("input", ({ value }) => {
-						const minutes = Number(value)
-						return Number.isInteger(minutes) && minutes >= 0 && minutes <= 1440
-							? set({ ...check, tolerance: minutes * 60 })
-							: undefined
-					}),
 			),
 	)
 }

@@ -363,14 +363,23 @@ export const NO_SIGNATURE_CHECK = { _tag: "None" } as const
  * the way a step writes one (`{{secrets.NAME}}`), and its scheme:
  *
  * - `Header`: the sender's own header, the secret's HMAC of the body in hex (SHA-256 or SHA-1).
- *   Where the delivery says its time in a Date header, it must be no older than `tolerance`.
+ *   Where the delivery says its time in a Date header, it must be no older than `tolerance`. That
+ *   header is the sender's own and is not signed, so a sender that leaves it out dates nothing:
+ *   this scheme alone stops no replay of a delivery taken once, and neither does the next.
+ * - `SharedToken`: a token the person shares with the sender, sent as it is in the header the
+ *   person names. It signs nothing and dates nothing: anyone who holds the token, or one delivery
+ *   sent with it, can send it again. The body digest tells the same words apart from new ones
+ *   for a while (Automations.ts), and that is all it gives; a sender that means to be safe from
+ *   replays signs with one of the schemes below.
  * - `StandardWebhooks`: the reference webhook signing scheme — webhook-id, webhook-timestamp and
  *   webhook-signature headers, the signature `v1,` then the base64 HMAC-SHA256 of
- *   "id.timestamp.body", the time within `VERIFY_TOLERANCE`.
+ *   "id.timestamp.body", the time within `VERIFY_TOLERANCE`. Its id is signed, so a delivery is
+ *   known by it and sent again is the one it was.
  * - `GitHub`: the reference code host's signature header, "sha256=" then the hex HMAC-SHA256 of
- *   the body.
+ *   the body. Its id header is not signed, so a delivery is known by its body.
  * - `Stripe`: the reference payments provider's signature header, "t=<time>,v1=<hex>" signing
- *   "time.body", the time within `VERIFY_TOLERANCE`.
+ *   "time.body", the time within `VERIFY_TOLERANCE`. Its event id is in the signed body, so a
+ *   delivery is known by it.
  */
 export const WebhookVerification = Schema.Union([
 	Schema.TaggedStruct("None", {}),
@@ -382,6 +391,7 @@ export const WebhookVerification = Schema.Union([
 			Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 86_400 })),
 		).pipe(Schema.withDecodingDefaultKey(Effect.succeed(VERIFY_TOLERANCE))),
 	}),
+	Schema.TaggedStruct("SharedToken", { secretRef: Schema.String, header: HeaderName }),
 	Schema.TaggedStruct("StandardWebhooks", { secretRef: Schema.String }),
 	Schema.TaggedStruct("GitHub", { secretRef: Schema.String }),
 	Schema.TaggedStruct("Stripe", { secretRef: Schema.String }),
@@ -404,6 +414,12 @@ export const WEBHOOK_VERIFY_WORDS = [
 		name: "A header it signs with",
 		setup:
 			"In the sender's settings for its webhook, set the header it signs in, and paste the value of the secret you picked as its signing secret. Set Content-Type to application/json.",
+	},
+	{
+		_tag: "SharedToken",
+		name: "A shared token",
+		setup:
+			"Make a secret of the token, and have the sender send its value as it is in the header you name here. It proves the sender holds the token and nothing more: a delivery sent once can be sent again by anyone who saw it. A sender that signs its deliveries is safer: pick the scheme it signs with.",
 	},
 	{
 		_tag: "StandardWebhooks",
