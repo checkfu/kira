@@ -75,11 +75,13 @@ export const graphOf = (
 	definition: Definition,
 	turnedOnOnce: (automation: string) => boolean,
 	policies: Policies = {},
-	how: { readonly dry?: boolean; readonly secretOf?: SecretOf } = {},
+	how: { readonly dry?: boolean; readonly count?: boolean; readonly secretOf?: SecretOf } = {},
 ): Translated => {
-	// a dry run sends nothing, so it needs no secret: where one would go, it says so. A real one
-	// is given each by the agent service, which is told only where the value is kept
-	const secretOf = how.dry === true ? undefined : (how.secretOf ?? (() => undefined))
+	// a dry run sends nothing, and a count only counts, so neither needs a secret: where one
+	// would go, a dry run says so. A real one is given each by the agent service, which is told
+	// only where the value is kept
+	const secretOf =
+		how.dry === true || how.count === true ? undefined : (how.secretOf ?? (() => undefined))
 	const problems: Array<Problem> =
 		secretOf === undefined ? [] : [...secretProblems(definition.steps, secretOf)]
 	const nodes: Record<string, Node> = {}
@@ -100,6 +102,10 @@ export const graphOf = (
 		// the agent service refuses a step nothing leads to: what comes after one turned off is left out
 		const off = [...entered.values()].some((id) => id.endsWith(OFF))
 		const graph = off ? reachedOnly(all) : all
+		// a count is kept even when the service would refuse it: the budget is what it came to say
+		if (how.count === true) {
+			return { graph }
+		}
 		const refused = graphProblems(graph)
 		return refused.length > 0 ? { problems: refused } : { graph }
 	}
@@ -734,12 +740,17 @@ const retryOf = (retries: Retries | undefined) =>
 const keyOf = (step: Web, id: string): string | undefined =>
 	step.method === "GET" ? undefined : `${RUN_KEY}${id}`
 
-/** How many steps a version comes to on the host, with the ones Kira adds: a draft's live count. */
-export const nodeCountOf = (
+/**
+ * How many steps a version comes to on the host, with the ones Kira adds: a draft's live count, of
+ * its definition and its policies alone. It reads no board and no session: a step run as another
+ * automation counts as turned on, and a secret counts as kept wherever it will be, so the count
+ * stands while the draft is still being built. It is counted as it would be sent, gates and asks
+ * and all, and says null when it can't be written at all.
+ */
+export const automationNodeCountOf = (
 	definition: Definition,
-	turnedOnOnce: (automation: string) => boolean,
 	policies: Policies = {},
 ): number | null => {
-	const made = graphOf(definition, turnedOnOnce, policies, { dry: true })
+	const made = graphOf(definition, () => true, policies, { count: true })
 	return "graph" in made ? Object.keys(made.graph.nodes).length : null
 }

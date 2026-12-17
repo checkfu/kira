@@ -17,7 +17,12 @@ import {
 	TablesOf,
 	SaveAutomationDraft,
 } from "./Kira.ts"
-import { Definition, NODES_MOST_NEAR, nodeCountOf, Trigger } from "@kira/board/Automations"
+import {
+	automationNodeCountOf,
+	Definition,
+	startingPolicies,
+	Trigger,
+} from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
@@ -491,7 +496,7 @@ export const AutomationNewPage = Html.component({
 		const written = shown !== null ? definitionOf(shown) : null
 		const nodes =
 			written !== null && "definition" in written
-				? nodeCountOf(written.definition, () => true)
+				? automationNodeCountOf(written.definition, startingPolicies(written.definition))
 				: null
 		const busy = isBusy(model.asked)
 		const made = model.made._tag === "Made"
@@ -552,8 +557,7 @@ export const AutomationNewPage = Html.component({
 								readingBots:
 									AsyncResult.isInitial(h.queries.bots) || AsyncResult.isInitial(h.queries.hosted),
 								problem: unwritten !== null && "why" in unwritten ? unwritten : null,
-								// a first draft compiles only once it is saved: no count is said here yet
-								nodes: null,
+								nodes,
 								edit: (edit) => NewAutomationMessage.EditedForm({ edit }),
 								drag: StepDrag,
 								open: model.step,

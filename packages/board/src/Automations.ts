@@ -35,7 +35,7 @@ export {
 } from "./AutomationDefinition.ts"
 export type { Checking, EventRow, StepKind } from "./AutomationDefinition.ts"
 export { NODES_MOST } from "./AutomationGraphRules.ts"
-export { nodeCountOf } from "./AutomationGraph.ts"
+export { automationNodeCountOf } from "./AutomationGraph.ts"
 export const NODES_MOST_NEAR = 24
 export {
 	AGAIN,
