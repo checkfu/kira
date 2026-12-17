@@ -191,7 +191,7 @@ describe("the browser notice for what newly waits", () => {
 							InboxDotMessage.Seen({ ids: [String(entry.id)] }),
 						)
 						.expectHas(played)
-						.resolve(PlaySessionSound, undefined)
+						.resolve(PlaySessionSound, Component.noop)
 				}),
 			),
 		)

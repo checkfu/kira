@@ -159,13 +159,16 @@ export const suggestions: Scene = {
 	},
 }
 
-
 /** A Code workspace with sessions of its own and of a teammate's, and one archived. */
 export const workspace: Scene = {
 	path: "/code/w/look_web",
 	seed: (board) => {
 		const bea2 = bea(2)
-		board.projects.create({ id: "look_web", title: "Web", code: true, repo: "https://github.com/acme/web" }, bea2, "look-web")
+		board.projects.create(
+			{ id: "look_web", title: "Web", code: true, repo: "https://github.com/acme/web" },
+			bea2,
+			"look-web",
+		)
 		board.code.host(
 			{ id: "look_code_1", title: "Fix login", project: "look_web", prompt: "Fix it" },
 			bea(3),
@@ -195,8 +198,16 @@ export const workspace: Scene = {
 export const code: Scene = {
 	path: "/code",
 	seed: (board) => {
-		board.projects.create({ id: "look_web", title: "Web", code: true, repo: "https://github.com/acme/web" }, bea(2), "look-web")
-		board.projects.create({ id: "look_api", title: "Api", code: true, repo: "https://github.com/acme/api" }, bea(2), "look-api")
+		board.projects.create(
+			{ id: "look_web", title: "Web", code: true, repo: "https://github.com/acme/web" },
+			bea(2),
+			"look-web",
+		)
+		board.projects.create(
+			{ id: "look_api", title: "Api", code: true, repo: "https://github.com/acme/api" },
+			bea(2),
+			"look-api",
+		)
 		board.code.host(
 			{ id: "look_code_1", title: "Fix login", project: "look_web", prompt: "Fix it" },
 			bea(3),

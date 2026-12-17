@@ -555,7 +555,7 @@ export const Connections = Html.component({
 			const off = app.how !== null && !canConnect(app.how)
 			const kind = [app.domain, ...app.categories].find((one) => one !== null && one !== "")
 			const inside = [
-				logo(h, app.id, app.name, app.domain, 40),
+				logo(h, app.id, app.name, app.domain ?? undefined, 40),
 				h.span.attrs(sx(styles.tileName)).children(app.name),
 				h.span.attrs(sx(styles.tileKind)).children(off ? (whyNot(app.how) ?? "") : (kind ?? "")),
 			]
