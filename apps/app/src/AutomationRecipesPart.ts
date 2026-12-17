@@ -4,6 +4,7 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import type { Names } from "./AutomationNames.ts"
 import { blanksLeft, RECIPE_GROUPS, RECIPES } from "./AutomationRecipes.ts"
+import { chatHref } from "./routes.ts"
 import type { Filled, Recipe, RecipeBlank, RecipeGroup } from "./AutomationRecipes.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { field as kit, Select } from "./ui/uicontext/components/FormControls.ts"
@@ -39,6 +40,8 @@ const styles = stylex.create({
 		gap: space.sm,
 	},
 	actions: { display: "flex", gap: space.sm },
+	nothing: { margin: 0, fontSize: font.sm, color: color.muted },
+	link: { color: color.fg, textDecoration: "underline" },
 })
 
 const isGroup = (group: string): group is RecipeGroup => group in RECIPE_GROUPS
@@ -125,6 +128,19 @@ export const RecipeFill = <M>(
 					)
 			}),
 		),
+		// a blank with nothing to pick from would leave "Use this" off with no word why
+		names.channel !== undefined &&
+			recipe.blanks.some(
+				(blank) => blank.of === "channel" && choicesFor(blank.of, names).length === 0,
+			)
+			? h.p
+					.attrs({ role: "status", ...sx(styles.nothing) })
+					.children(
+						"There are no channels yet. ",
+						h.a.attrs({ href: chatHref(), ...sx(styles.link) }).children("Make one in Chat"),
+						", then come back to pick it.",
+					)
+			: null,
 		h.div.attrs(sx(styles.actions)).children(
 			Button(h, { size: "sm" })
 				.attrs({ disabled: blanksLeft(recipe, filled).length === 0 ? undefined : "" })
