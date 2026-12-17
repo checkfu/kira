@@ -80,3 +80,35 @@ describe("the handles of a small box", () => {
 		assert.strictEqual(handleAt(camera, large, 0, { x: 98, y: 98 }, options), "nw")
 	})
 })
+
+describe("the ends of a short line", () => {
+	const handles = (a: number, b: number) => ({
+		box: null,
+		link: null,
+		spacing: [],
+		line: {
+			points: [],
+			mids: [],
+			ends: [
+				{ x: 100, y: 100 },
+				{ x: 100 + a, y: 100 + b },
+			] as const,
+			span: Math.max(a, b),
+		},
+	})
+	const press = (ends: ReturnType<typeof handles>, x: number) =>
+		aim(
+			indexScene(settle([line])),
+			{ x: 0, y: 0, zoom: 1 },
+			{ x, y: 100 },
+			{ ...input(true), handles: ends },
+		)._tag
+
+	it("give way to a move on the line, which 6 pixels long is all end", () => {
+		assert.strictEqual(press(handles(6, 0), 101.5), "Shape")
+	})
+
+	it("are taken as they were on a line long enough to have them", () => {
+		assert.strictEqual(press(handles(200, 0), 101.5), "Handle")
+	})
+})

@@ -1686,17 +1686,19 @@ export const handlesShown = (
 	const line: SelectionHandles["line"] = (() => {
 		const s = selectionShape
 		if (s === undefined || !singleConnector || !able) {
-			return { points: [], mids: [], ends: null }
+			return { points: [], mids: [], ends: null, span: 0 }
 		}
+		const span = selBox === null ? 0 : Math.max(selBox.w, selBox.h) * camera.zoom
 		if (open !== null) {
 			return {
 				points: pointsShown(index, s).map((p) => toScreen(camera, p)),
 				mids: bends,
 				ends: null,
+				span,
 			}
 		}
 		const [a, b] = connectorEnds(index, s)
-		return { points: [], mids: bends, ends: [toScreen(camera, a), toScreen(camera, b)] }
+		return { points: [], mids: bends, ends: [toScreen(camera, a), toScreen(camera, b)], span }
 	})()
 	const e = selBox === null ? null : handlePoints(camera, selBox, selRotation).e
 	return {

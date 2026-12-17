@@ -2,9 +2,9 @@ import { Console, Effect, Schema } from "effect"
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { chromium } from "playwright-core"
 import type { CDPSession, Page } from "playwright-core"
-import { atPart, contract, scenes } from "../apps/app/test/gestures/contract.ts"
+import { atPart, contract, judge, scenes } from "../apps/app/test/gestures/contract.ts"
 import type { Place, Scenario, SceneSeed } from "../apps/app/test/gestures/contract.ts"
-import { known } from "../apps/app/test/gestures/known.ts"
+import { known, listed } from "../apps/app/test/gestures/known.ts"
 import { Shape as BoardShape } from "@kira/board/Whiteboards"
 import { LookFailed, staged } from "./Stage.ts"
 import { ZOOM_STEPS } from "../apps/app/src/ui/uicontext/components/canvas/Camera.ts"
@@ -19,19 +19,16 @@ import { parseArgs } from "node:util"
 // in a real browser, on a local stage of its own. One file of the board for a scenario, so what one
 // drag moves stays where it left it, and a camera as the board opens it, with nothing kept. It
 // reads what happened from the page: what is picked, where each shape went, whether a drag said
-// where it would drop. A failure whose finding is not in test/gestures/known.ts fails the run, and
-// so does a finding whose scenarios all pass now: its fix has landed, and the line is past due.
+// where it would drop. A failure that test/gestures/known.ts does not list fails the run, and so does
+// a listed scenario that holds now: its fix has landed, and the line is past due.
 
 const USAGE = `bun run gestures [--grep <words>] [--list]
 
 --grep runs the scenarios whose name says one of the words, or whose finding is the word.
---list only names them. Fails on any failure that known.ts does not list, and on any finding
-of known.ts that fails nothing any more.`
+--list only names them. Fails on any failure that known.ts does not list, and on any listed
+scenario that holds again.`
 
 const OUT = new URL("../.look/gestures", import.meta.url).pathname
-
-/** How far a shape may be off, in world pixels, and still be where it was said to be. */
-const TOLERANCE = 2
 
 /** Says everything the runner reads, to the run's own output: for the one who is debugging it. */
 const GESTURE_DEBUG = process.env["GESTURE_DEBUG"] === "1"
@@ -527,89 +524,52 @@ const run = async (kits: {
 		}
 	}, doc)
 
-	const wrong: Array<string> = []
-	if (scenario.expect.picked !== undefined) {
-		const said = [...scenario.expect.picked].sort()
-		const got = [...after.picked].sort()
-		if (said.join(" ") !== got.join(" ")) {
-			wrong.push(
-				`picked ${got.length > 0 ? got.join(", ") : "nothing"}, wanted ${said.join(", ") || "nothing"}`,
+	// both snapshots come back to the world through the plane each was read by, so a camera that
+	// panned or zoomed under the acts (a pick at a far-off zoom brings what it took close) cancels
+	// and only a shape moved in the world shows; the scenario's own names are what the judge reads
+	const inWorld = (snapshot: Snapshot, drawn: Record<string, Box | undefined>) => {
+		const out: Record<string, Box> = {}
+		for (const id of seedIds) {
+			const b = snapshot.boxes[id]
+			if (b !== undefined) {
+				out[id] = worldOf(b, snapshot.plane)
+			}
+		}
+		for (const move of scenario.expect.moved ?? []) {
+			const b = snapshot.boxes[byId(move.shape)] ?? drawn[move.shape]
+			if (b !== undefined) {
+				out[move.shape] = worldOf(b, snapshot.plane)
+			}
+		}
+		return out
+	}
+	const wrong = judge(scenario, {
+		zoom: pressedAt,
+		picked: after.picked,
+		before: inWorld(before, drawnBox),
+		after: inWorld(after, {}),
+		excused: Object.keys(named),
+		handleAt: (at) => {
+			const b = after.boxes[byId(at.shape)]
+			if (b === undefined) {
+				return null
+			}
+			const spot = atPart(b, at.part)
+			// the handle whose drawn piece the place falls in, with a point on a piece's edge left out
+			return (
+				Object.entries(after.handles).find(([, pieces]) =>
+					pieces.some(
+						(piece) =>
+							spot.x > piece.x &&
+							spot.x < piece.x + piece.w &&
+							spot.y > piece.y &&
+							spot.y < piece.y + piece.h,
+					),
+				)?.[0] ?? null
 			)
-		}
-	}
-	for (const move of scenario.expect.moved ?? []) {
-		const was = before.boxes[byId(move.shape)] ?? drawnBox[move.shape]
-		const now = after.boxes[byId(move.shape)]
-		if (was === undefined || now === undefined) {
-			wrong.push(`${move.shape} has no box ${was === undefined ? "before" : "after"}`)
-			continue
-		}
-		// the two boxes were read through different cameras, so both come back to the world
-		// before they are compared: a page place is a world place carried by the plane it was
-		// read through
-		const from = worldOf(was, before.plane)
-		const to = worldOf(now, after.plane)
-		const wx = to.x - from.x
-		const wy = to.y - from.y
-		// the drag carried so many page pixels at the zoom the press began at
-		const want = { x: move.by[0] / pressedAt, y: move.by[1] / pressedAt }
-		if (Math.abs(wx - want.x) > TOLERANCE || Math.abs(wy - want.y) > TOLERANCE) {
-			wrong.push(
-				`${move.shape} went ${wx.toFixed(1)},${wy.toFixed(1)} in the world, wanted ${want.x.toFixed(1)},${want.y.toFixed(1)}`,
-			)
-		}
-	}
-	const movedNames = new Set((scenario.expect.moved ?? []).map((m) => m.shape))
-	const excused = new Set([...(scenario.expect.excused ?? []), ...Object.keys(named)])
-	for (const [id, was] of Object.entries(before.boxes)) {
-		if (!seedIds.includes(id) || movedNames.has(id) || excused.has(id)) {
-			continue
-		}
-		const now = after.boxes[id]
-		if (now === undefined) {
-			wrong.push(`${id} is gone`)
-			continue
-		}
-		// both boxes come back to the world through the plane each was read by, so a camera
-		// that panned or zoomed under the acts — a pick at a far-off zoom brings what it took
-		// close — cancels: only a shape moved in the world shows here
-		const from = worldOf(was, before.plane)
-		const to = worldOf(now, after.plane)
-		const travelled = Math.abs(to.x - from.x) > TOLERANCE || Math.abs(to.y - from.y) > TOLERANCE
-		const grown = Math.abs(to.w - from.w) > TOLERANCE || Math.abs(to.h - from.h) > TOLERANCE
-		if (travelled || grown) {
-			wrong.push(
-				`${id} went from ${from.x.toFixed(1)},${from.y.toFixed(1)} to ${to.x.toFixed(1)},${to.y.toFixed(1)} unasked in the world`,
-			)
-		}
-	}
-	for (const each of scenario.expect.handles ?? []) {
-		const b = after.boxes[byId(each.at.shape)]
-		if (b === undefined) {
-			wrong.push(`${each.at.shape} has no box for a handle`)
-			continue
-		}
-		const spot = atPart(b, each.at.part)
-		// the handle whose drawn piece the place falls in, with a point on a piece's edge left out
-		const taken = Object.entries(after.handles).find(([, pieces]) =>
-			pieces.some(
-				(piece) =>
-					spot.x > piece.x &&
-					spot.x < piece.x + piece.w &&
-					spot.y > piece.y &&
-					spot.y < piece.y + piece.h,
-			),
-		)
-		const got = taken?.[0] ?? null
-		if (got !== each.name) {
-			wrong.push(
-				`the drawn handles offer ${got ?? "nothing"} at the ${each.at.part}, wanted ${each.name ?? "nothing"}`,
-			)
-		}
-	}
-	if (scenario.expect.mark === true && !mark) {
-		wrong.push("no drop mark showed on the way")
-	}
+		},
+		mark,
+	})
 	wrong.push(...kits.threw())
 	return { ok: wrong.length === 0, why: wrong.join("; "), mark }
 }
@@ -727,15 +687,12 @@ const main = Effect.gen(function* () {
 			)
 		}
 		const failed = runs.filter((each) => !each.run.ok)
-		const unlisted = failed.filter((each) => known[each.scenario.id] === undefined)
-		// a finding is past due when every scenario of its own holds, in the run as it ran
-		const fixed = Object.keys(known).filter((id) => {
-			const own = runs.filter((each) => each.scenario.id === id)
-			return own.length > 0 && own.every((each) => each.run.ok)
-		})
+		const unlisted = failed.filter((each) => !listed(each.scenario.name, "browser"))
+		// a listed scenario is past due when it holds, in the run as it ran
+		const fixed = runs.filter((each) => each.run.ok && listed(each.scenario.name, "browser"))
 		const unserved =
 			values.grep === undefined
-				? Object.keys(known).filter((id) => !boardSeeds.some((each) => each.scenario.id === id))
+				? Object.keys(known).filter((name) => !contract.some((each) => each.name === name))
 				: []
 		yield* Console.log(
 			`\n${runs.length - failed.length} of ${runs.length} scenarios hold.` +
@@ -745,7 +702,7 @@ const main = Effect.gen(function* () {
 		)
 		if (unlisted.length > 0) {
 			yield* Console.error(
-				`\nFailures with no finding in test/gestures/known.ts:\n` +
+				`\nFailures that test/gestures/known.ts does not list:\n` +
 					unlisted
 						.map(
 							(each) => `  [${each.scenario.id}] ${each.scenario.name}\n         ${each.run.why}`,
@@ -755,12 +712,12 @@ const main = Effect.gen(function* () {
 		}
 		if (fixed.length > 0) {
 			yield* Console.error(
-				`\nFindings of known.ts that fail nothing any more — take them out:\n` +
-					fixed.map((id) => `  ${id}: ${known[id]}`).join("\n"),
+				`\nScenarios of known.ts that hold now — take them out:\n` +
+					fixed.map((each) => `  [${each.scenario.id}] ${each.scenario.name}`).join("\n"),
 			)
 		}
 		if (unserved.length > 0) {
-			yield* Console.error(`\nFindings of known.ts no scenario serves: ${unserved.join(", ")}`)
+			yield* Console.error(`\nNames in known.ts that no scenario has: ${unserved.join(", ")}`)
 		}
 		if (unlisted.length > 0 || fixed.length > 0 || unserved.length > 0) {
 			process.exitCode = 1

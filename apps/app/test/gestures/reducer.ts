@@ -147,10 +147,11 @@ export const board = (shapes: ReadonlyArray<Shape>, zoom = 1) => {
 				}
 			}
 		},
-		before: () =>
-			Object.fromEntries(state.shapes.map((s) => [s.id, { x: s.x, y: s.y, w: s.w, h: s.h }])),
-		after: () =>
+		/** each shape's box in the world, as the board has it now */
+		boxes: () =>
 			Object.fromEntries(state.shapes.map((s) => [s.id, { x: s.x, y: s.y, w: s.w, h: s.h }])),
 		picked: () => [...state.selection].sort(),
+		/** the shape the pointer lights: what a hover says a press here would pick */
+		hovered: () => m.hover,
 	}
 }

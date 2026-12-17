@@ -513,6 +513,8 @@ export interface SelectionHandles {
 		readonly points: ReadonlyArray<Point>
 		readonly mids: ReadonlyArray<{ readonly run: number; readonly at: Point }>
 		readonly ends: readonly [Point, Point] | null
+		/** how far across the line is on the screen, its longer side: a loop's ends meet, and it is not short */
+		readonly span: number
 	}
 }
 
@@ -528,7 +530,6 @@ export type Aim =
 	| {
 			readonly _tag: "Shape"
 			readonly id: string
-			readonly carry: boolean
 			readonly title: boolean
 			readonly leaf: string
 	  }
@@ -646,7 +647,7 @@ export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: Aim
 	if (input.tool === "select" || input.tool === "comment") {
 		const title = frameTitleAt(index, camera, screen)
 		if (title !== null) {
-			return { _tag: "Shape", id: title, carry: true, title: true, leaf: title }
+			return { _tag: "Shape", id: title, title: true, leaf: title }
 		}
 	}
 	const found = shapeAt(index, world, { zoom: camera.zoom, slop, outline: input.sketch })
@@ -685,7 +686,7 @@ export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: Aim
 		const shape = index.byId.get(found)!
 		// a frame is its line: the room inside it marquees, taken up by nothing
 		if (input.sketch && isBoard(shape) && onOutline(index, shape, world, reach)) {
-			return { _tag: "Shape", id: found, carry: true, title: false, leaf: found }
+			return { _tag: "Shape", id: found, title: false, leaf: found }
 		}
 		const root = pickTarget(index, found, input.scope, input.deep)
 		if (root === null) {
@@ -695,21 +696,21 @@ export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: Aim
 				leaf: found,
 			}
 		}
-		return { _tag: "Shape", id: root, carry: true, title: false, leaf: found }
+		return { _tag: "Shape", id: root, title: false, leaf: found }
 	}
 	const seen = bareAt(index, world)
 	if (seen !== null) {
 		// a double press opens it, and what is already picked moves from its middle
 		if (input.double || (input.tool === "select" && input.selection.includes(seen.id))) {
 			const root = pickTarget(index, seen.id, input.scope, input.deep) ?? seen.id
-			return { _tag: "Shape", id: root, carry: true, title: false, leaf: seen.id }
+			return { _tag: "Shape", id: root, title: false, leaf: seen.id }
 		}
 		if (input.tool === "select" && input.edit && !isLocked(index, seen)) {
 			// an empty shape that holds nothing takes a press like a filled one; one that holds
 			// things keeps them in reach, and a click on it picks it when the drag comes to nothing
 			if (enclosesNothing(index, seen)) {
 				const root = pickTarget(index, seen.id, input.scope, input.deep) ?? seen.id
-				return { _tag: "Shape", id: root, carry: true, title: false, leaf: seen.id }
+				return { _tag: "Shape", id: root, title: false, leaf: seen.id }
 			}
 			return { _tag: "Container", id: seen.id, scope: input.scope }
 		}
@@ -740,7 +741,9 @@ const handlesAt = (
 		return null
 	}
 	if (h.line.ends !== null) {
-		const end = h.line.ends.findIndex((p) => near(p, 4.5))
+		// a line too short on the screen to have ends apart from its middle keeps itself for moving
+		const short = h.line.span <= (fine ? HIT : HIT_COARSE) * 4
+		const end = short ? -1 : h.line.ends.findIndex((p) => near(p, 4.5))
 		if (end >= 0) {
 			return end === 0 ? "end-from" : "end-to"
 		}

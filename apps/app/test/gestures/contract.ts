@@ -12,17 +12,17 @@ import type { Shape } from "../../src/ui/uicontext/components/canvas/Scene.ts"
 /** Where of a shape's box on screen a gesture lands, in screen pixels from its edges. */
 export type Part =
 	| "middle"
-	/** the middle of each edge, on the line itself */
+	/** the middle of each edge, two pixels in from it: on the line, and not on a handle's band */
 	| "top"
 	| "bottom"
 	| "left"
 	| "right"
-	/** a step inside each corner, on the corner itself */
+	/** two pixels in from each corner */
 	| "corner-nw"
 	| "corner-ne"
 	| "corner-se"
 	| "corner-sw"
-	/** one pixel inside the middle of each edge */
+	/** the middle of each edge, as `top` and the others are: two pixels in */
 	| "inside-top"
 	| "inside-bottom"
 	| "inside-left"
@@ -124,6 +124,92 @@ export interface Expect {
 	readonly handles?: ReadonlyArray<{ readonly at: Anchor; readonly name: string | null }>
 }
 
+/** How far a shape may be off, in world pixels, and still be where it was said to be. */
+export const TOLERANCE = 2
+
+/** What a runner read off the board once the acts were done, in the world's units. */
+export interface Seen {
+	/** screen pixels to a world pixel at the zoom the press began at: what a drag's `by` is divided by */
+	readonly zoom: number
+	readonly picked: ReadonlyArray<string>
+	/** each shape's box in the world, by the scenario's name, before and after: what the camera did cancelled */
+	readonly before: Readonly<Record<string, Box>>
+	readonly after: Readonly<Record<string, Box>>
+	/** shapes that may have moved or been made by the acts, besides those the scenario excuses */
+	readonly excused?: ReadonlyArray<string>
+	/** what the picked selection takes at a place, by the handle's name; a runner that cannot say leaves it out */
+	readonly handleAt?: (at: Anchor) => string | null
+	/** whether a drop mark showed on the way; a runner that cannot say leaves it out */
+	readonly mark?: boolean
+}
+
+/** What a scenario's expectations find wrong with what was seen, said in words: none when it holds. One judge for the reducer and the browser. */
+export const judge = (scenario: Scenario, seen: Seen): Array<string> => {
+	const wrong: Array<string> = []
+	const { expect } = scenario
+	if (expect.picked !== undefined) {
+		const said = [...expect.picked].sort()
+		const got = [...seen.picked].sort()
+		if (said.join(" ") !== got.join(" ")) {
+			wrong.push(
+				`picked ${got.length > 0 ? got.join(", ") : "nothing"}, wanted ${said.join(", ") || "nothing"}`,
+			)
+		}
+	}
+	for (const move of expect.moved ?? []) {
+		const was = seen.before[move.shape]
+		const now = seen.after[move.shape]
+		if (was === undefined || now === undefined) {
+			wrong.push(`${move.shape} has no box ${was === undefined ? "before" : "after"}`)
+			continue
+		}
+		const want = { x: move.by[0] / seen.zoom, y: move.by[1] / seen.zoom }
+		const wx = now.x - was.x
+		const wy = now.y - was.y
+		if (Math.abs(wx - want.x) > TOLERANCE || Math.abs(wy - want.y) > TOLERANCE) {
+			wrong.push(
+				`${move.shape} went ${wx.toFixed(1)},${wy.toFixed(1)} in the world, wanted ${want.x.toFixed(1)},${want.y.toFixed(1)}`,
+			)
+		}
+	}
+	const asked = new Set((expect.moved ?? []).map((each) => each.shape))
+	const excused = new Set([...(expect.excused ?? []), ...(seen.excused ?? [])])
+	for (const [id, was] of Object.entries(seen.before)) {
+		if (asked.has(id) || excused.has(id)) {
+			continue
+		}
+		const now = seen.after[id]
+		if (now === undefined) {
+			wrong.push(`${id} is gone`)
+			continue
+		}
+		if (
+			Math.abs(now.x - was.x) > TOLERANCE ||
+			Math.abs(now.y - was.y) > TOLERANCE ||
+			Math.abs(now.w - was.w) > TOLERANCE ||
+			Math.abs(now.h - was.h) > TOLERANCE
+		) {
+			wrong.push(
+				`${id} went from ${was.x.toFixed(1)},${was.y.toFixed(1)} to ${now.x.toFixed(1)},${now.y.toFixed(1)} unasked in the world`,
+			)
+		}
+	}
+	if (seen.handleAt !== undefined) {
+		for (const each of expect.handles ?? []) {
+			const got = seen.handleAt(each.at)
+			if (got !== each.name) {
+				wrong.push(
+					`the drawn handles offer ${got ?? "nothing"} at the ${each.at.part}, wanted ${each.name ?? "nothing"}`,
+				)
+			}
+		}
+	}
+	if (seen.mark !== undefined && expect.mark === true && !seen.mark) {
+		wrong.push("no drop mark showed on the way")
+	}
+	return wrong
+}
+
 export interface Scenario {
 	/** the finding it serves: W1, I5, D1 */
 	readonly id: string
@@ -223,9 +309,10 @@ export const KINDS: ReadonlyArray<{
 		word: "stroke of ink",
 		scene: (w, h) =>
 			one("pen", "draw", w, h, {
+				// along the middle of its box, so a press on the middle is on the stroke
 				points: [
 					[0, h / 2],
-					[w / 2, 0],
+					[w / 2, h / 2],
 					[w, h / 2],
 				],
 			}),
