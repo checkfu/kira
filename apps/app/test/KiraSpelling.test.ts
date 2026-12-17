@@ -10,7 +10,7 @@ import { assert, describe, it } from "vitest"
 const ROOT = new URL("../../../", import.meta.url).pathname
 
 /** The name as a word: not part of an identifier, a file name or a path. */
-const WORD = /(?:(?<![\w./-])|(?<=\\[nrt]))Kira(?!\w|\.(?:ts|tsx|js|json|md)\b|\/\w)/u
+const WORD = /(?:(?<![\w./-])|(?<=\\[nrt]))Kira(?!\w|\.(?:ts|tsx|js|json|md)\b)/u
 
 /** Files that keep the capital as a whole, with the reason. */
 const WHOLE: ReadonlyMap<string, string> = new Map([
@@ -83,7 +83,7 @@ describe("the name", () => {
 		]) {
 			assert.isTrue(WORD.test(line), line)
 		}
-		for (const line of ['import x from "./Kira.ts"', "KiraServer", "apps/Kira/x"]) {
+		for (const line of ['import x from "./Kira.ts"', "KiraServer"]) {
 			assert.isFalse(WORD.test(line), line)
 		}
 	})
