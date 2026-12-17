@@ -432,7 +432,11 @@ describe("the bridge over agent sessions", () => {
 				const repo = join(root, "repo")
 				mkdirSync(repo)
 				const git = (...args: ReadonlyArray<string>) =>
-					execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim()
+					execFileSync(
+						"git",
+						["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+						{ encoding: "utf8" },
+					).trim()
 				git("init", "-q", "-b", "main")
 				writeFileSync(join(repo, "a.txt"), "one\n")
 				git("add", ".")
