@@ -544,7 +544,7 @@ export const scopeOf = ($: PageUpdate) => {
 			}
 			return at === component.id ? steps.join(DRAWN_APART) : null
 		}
-		const prop = component.props.find((each) => each.id === editing.prop)
+		const prop = (component.props ?? []).find((each) => each.id === editing.prop)
 		if (prop === undefined || prop._tag !== "Choice") {
 			return null
 		}
@@ -568,9 +568,17 @@ export const scopeOf = ($: PageUpdate) => {
 		if (touched.length === 0) {
 			return { changes: [], refused: false }
 		}
-		const defs = JSON.parse(JSON.stringify(component.props)) as Array<
-			Extract<import("@kira/board/Canvas").PropDef, { _tag: "Choice" }>
-		>
+		const defs = JSON.parse(JSON.stringify(component.props ?? [])) as Array<{
+			_tag: "Choice"
+			id: string
+			name: string
+			options: Array<{
+				id: string
+				name: string
+				parts: Record<string, Record<string, unknown>>
+			}>
+			default: string
+		}>
 		const choice = defs.find((each) => each.id === editing.prop)
 		if (choice === undefined) {
 			return { changes: [], refused: true }

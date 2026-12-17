@@ -115,7 +115,7 @@ export const propsUpdates = {
 				defs.some((each) => each.id === prop) &&
 				name !== "" &&
 				!defs.some((each) => each.name === name)
-					? defs.map((each) => (each.id === prop ? { ...each, name } : each))
+					? defs.map((each): PropDef => (each.id === prop ? { ...each, name } : each))
 					: null,
 			),
 	),
