@@ -606,6 +606,12 @@ export const drawnOf = (canvas: Canvas, ids: string | ReadonlyArray<string>): Ca
 		for (const drawn of swappedIn(canvas, layer)) {
 			take(drawn)
 		}
+		// where a click on it goes: the target is read with it, so the link is written again
+		if (layer.link !== null) {
+			above.add(layer.link)
+			take(layer.link)
+			holds(layer.link)
+		}
 	}
 	// what holds what was asked: a read says where a layer stands, so its frames are drawn with
 	// it; over a drawn id, what the instance draws there comes with the instance
