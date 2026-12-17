@@ -2,7 +2,14 @@ import * as stylex from "@stylexjs/stylex"
 import { Head } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Schema } from "effect"
-import { AppRoute } from "./routes.ts"
+import {
+	AppRoute,
+	codeHref,
+	designsHref,
+	docsHref,
+	whiteboardsHref,
+	botsYoursHref,
+} from "./routes.ts"
 import { ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -12,6 +19,25 @@ const styles = stylex.create({
 	page: { display: "grid", gridTemplateRows: "auto minmax(0, 1fr)", height: "100%", minHeight: 0 },
 	title: { margin: 0, padding: space.lg, fontSize: font.base },
 })
+
+/** Where the way back goes: the app the missing thing lived in, the issues where that isn't known. */
+const wayBack = (what: string | undefined): { readonly label: string; readonly href: string } => {
+	switch (what) {
+		case "doc":
+		case "table":
+			return { label: "Go to Docs", href: docsHref() }
+		case "design":
+			return { label: "Go to Designs", href: designsHref() }
+		case "whiteboard":
+			return { label: "Go to Whiteboards", href: whiteboardsHref() }
+		case "bot":
+			return { label: "Go to Bots", href: botsYoursHref() }
+		case "workspace":
+			return { label: "Go to Code", href: codeHref() }
+		default:
+			return { label: "Go to Issues", href: AppRoute.Issues.href() }
+	}
+}
 
 /**
  * An address nothing answers: a link someone mistyped, or to something that is gone. It says so,
@@ -30,14 +56,16 @@ export const NoSuchPage = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	head: () => [Head.title("Page not found")],
-	view: (h) =>
-		h.div.attrs(sx(styles.page)).children(
+	view: (h) => {
+		const back = wayBack(h.props.what)
+		return h.div.attrs(sx(styles.page)).children(
 			h.h1.attrs(sx(styles.title)).children("Page not found"),
 			EmptyState(h, {
 				title: `There's no such ${h.props.what ?? "page"}`,
 				hint: "Its address may be wrong, or what was here was removed for good.",
-				actions: ButtonLink(h, AppRoute.Issues.href(), { size: "sm" }).children("Go to Issues"),
+				actions: ButtonLink(h, back.href, { size: "sm" }).children(back.label),
 				placement: "page",
 			}),
-		),
+		)
+	},
 })

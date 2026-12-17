@@ -49,6 +49,17 @@ describe("a Code workspace's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("a workspace that is not there says so, and offers no session to start", async () => {
+		const { layer } = world((made) => {
+			made.people.join(BEA, "Bea", person(BEA, 1))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(Locator.text("There's no such workspace")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "New session" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("lists its sessions, its person's first", async () => {
 		const { layer } = world((made) => {
 			made.people.join(BEA, "Bea", person(BEA, 1))

@@ -44,7 +44,12 @@ export const acted = (
 		}
 	}
 	const made = answering(() => {
-		const admitted = board.bots.admit(acting.person, acting.bot, "mcp", at)
+		const admitted = board.bots.admit(
+			acting.person,
+			acting.bot === "" ? null : acting.bot,
+			"mcp",
+			at,
+		)
 		return {
 			// a run started from outside (a webhook, a form, a stranger's words) marks what it writes as
 			// from outside, as a bot that has read outside words does; what it changes is said to be this
