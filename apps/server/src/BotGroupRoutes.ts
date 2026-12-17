@@ -19,7 +19,7 @@ import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { groupHeard } from "./GroupHeard.ts"
 import { answeringFault } from "./Recover.ts"
 import { shown } from "./RouteAnswers.ts"
-import { toldWith, TOLD_MOST } from "./ToldWith.ts"
+import { groupTold, toldWith, TOLD_MOST } from "./ToldWith.ts"
 import type { Told } from "./ToldWith.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
@@ -105,7 +105,11 @@ export const makeBotGroupRoutes = (
 				)
 			: Effect.succeed(checkfu)
 
-	/** Does what a kept message asks of the host: a new chat is started by the server's tending; a chat that has begun is written to now. */
+	/**
+	 * Does what a kept message asks of the host: a new chat is started by the server's tending; a
+	 * chat that has begun is written to now, told of the group beside its first words here where the
+	 * board says it was never yet written to in it.
+	 */
 	const deliver = (sent: GroupSend, notes: ReadonlyArray<Told>) =>
 		Effect.gen(function* () {
 			// one that waits is sent by the group's clock, once its bots are at rest
@@ -125,7 +129,7 @@ export const makeBotGroupRoutes = (
 				undefined,
 				undefined,
 				sent.note === null ? undefined : { kira: sent.note },
-				notes,
+				groupTold(sent.about, notes),
 			)
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => {

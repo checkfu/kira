@@ -1,5 +1,6 @@
 import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
+import { framing } from "../src/BotGroups.ts"
 import { person } from "../src/Values.ts"
 import { isRefused } from "../src/Refused.ts"
 import { memory } from "./sqlite.ts"
@@ -223,5 +224,63 @@ describe("a group's roster", () => {
 		board.undo(leaving?.seq ?? 0, ada(7), "undo-leaving")
 		const back = board.botGroups.get(group.id)?.members.find((member) => member.bot === SAM)
 		assert.strictEqual(back?.chat, lane)
+	})
+
+	/** A group of Max and Sam whose lead's lane is the chat Ada already had with Max, begun and at rest. */
+	const withKept = () => {
+		const board = withBots()
+		board.hosted.made(MAX, { agent: "a-max", vault: "v-max", keyDigest: "k-max" }, 2)
+		board.hosted.made(SAM, { agent: "a-sam", vault: "v-sam", keyDigest: "k-sam" }, 2)
+		const kept = `chat_${"1".repeat(32)}`
+		board.hosted.startChat({ id: kept, bot: MAX, text: "Hello" }, ada(3))
+		board.hosted.attach(kept, "run_kept", 4)
+		board.hosted.stood(kept, "idle", 5)
+		const group = board.botGroups.create(
+			{
+				id: "group_abcdefgh",
+				title: "Planning",
+				bots: [MAX, SAM],
+				lead: MAX,
+				chats: [kept],
+			},
+			ada(6),
+			"k-g1",
+		)
+		return { board, kept, group }
+	}
+	const toldOf = (group: string) => framing({ id: group, title: "Planning" }, "Max", ["Max", "Sam"])
+
+	it("tells a chat kept at the group's making of the group with the first words sent to it here, and never after", () => {
+		const { board, kept, group } = withKept()
+		// the chat Ada already had with Max hears of the group beside the first words sent to it here
+		const first = board.botGroups.say(group.id, "Plan the week", ada(7), MAX)
+		assert.strictEqual(first._tag, "Send")
+		assert.strictEqual(first.chat, kept)
+		assert.strictEqual(first.about, toldOf(group.id))
+		// told once: the next words go to it as to any lane
+		board.hosted.stood(kept, "idle", 8)
+		const second = board.botGroups.say(group.id, "And the budget?", ada(9), MAX)
+		assert.strictEqual(second._tag, "Send")
+		assert.strictEqual(second.about, null)
+	})
+
+	it("tells it the same when its first words waited for another bot to finish", () => {
+		const { board, group } = withKept()
+		// Sam answers first, in a lane of its own; words for Max wait behind it
+		const toSam = board.botGroups.say(group.id, `@${SAM} your view?`, ada(7), SAM)
+		assert.strictEqual(toSam._tag, "Start")
+		if (toSam._tag === "Start") {
+			board.hosted.attach(toSam.chat, "run_sam", 8)
+			board.hosted.stood(toSam.chat, "working", 9)
+		}
+		assert.strictEqual(board.botGroups.say(group.id, "Plan the week", ada(10), MAX)._tag, "Waits")
+		const lane = board.botGroups.get(group.id)?.members.find((member) => member.bot === SAM)?.chat
+		if (lane !== null && lane !== undefined) {
+			board.hosted.stood(lane, "idle", 11)
+		}
+		const claimed = board.botGroups.claim(group.id, 12)
+		assert.strictEqual(claimed?._tag, "Send")
+		assert.strictEqual(claimed?.text, "Plan the week")
+		assert.strictEqual(claimed?.about, toldOf(group.id))
 	})
 })

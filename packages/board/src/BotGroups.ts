@@ -180,7 +180,9 @@ type GroupClaimed =
 
 /**
  * What the server is to do after a message was kept: start the bot's chat, send to the one it has,
- * or nothing yet, for one that waits its turn.
+ * or nothing yet, for one that waits its turn. A chat that began outside the group (kept at its
+ * making) is told of the group beside the first words sent to it here (`about`), as a lane the
+ * group made is told before its first words (SentWith.ts); never after.
  */
 export type GroupSend =
 	| { readonly _tag: "Waits" }
@@ -192,6 +194,8 @@ export type GroupSend =
 			readonly text: string
 			/** set when the words are kira's, for a suggestion its person took */
 			readonly note: KnownNote | null
+			/** what kira tells a chat never yet written to in this group of where it is; null for one told */
+			readonly about: string | null
 	  }
 
 /** What is needed to tell a bot of a group what was said there since it last spoke. */
@@ -530,8 +534,23 @@ export const makeBotGroups = (
 			: undefined
 
 	/**
-	 * Writes to a bot's chat in the group: one it has is sent to, and one it has not is made, with
-	 * what kira tells it of the group in a message of its own before these words.
+	 * Whether a bot of the group was written to in it before the turn named: a turn of its own that
+	 * went to it. One that waits, or a suggestion offered to it and not taken, reached nobody.
+	 */
+	const writtenIn = (id: string, bot: string, turn: number): boolean =>
+		any(
+			sql,
+			"SELECT 1 FROM bot_group_turns WHERE grp = ? AND bot = ? AND seq != ? AND state IN ('sent', 'sending', 'taken')",
+			id,
+			bot,
+			turn,
+		)
+
+	/**
+	 * Writes to a bot's chat in the group, for the turn named: one it has is sent to, and one it has
+	 * not is made, with what kira tells it of the group in a message of its own before these words.
+	 * A chat the person already had with the bot, kept as its lane at the group's making, is told of
+	 * the group beside the first words sent to it here: what was said since goes beside them too.
 	 */
 	const toChat = (
 		group: BotGroup,
@@ -540,11 +559,25 @@ export const makeBotGroups = (
 		note: KnownNote | null,
 		actor: Actor,
 		told: string | null,
+		turn: number,
 	): Exclude<GroupSend, { readonly _tag: "Waits" }> => {
 		const { bot } = member
 		const existing = member.chat === null ? undefined : hosted.chat(member.chat)
 		if (existing !== undefined) {
-			return { _tag: "Send", chat: existing.id, bot, text, note }
+			return {
+				_tag: "Send",
+				chat: existing.id,
+				bot,
+				text,
+				note,
+				about: writtenIn(group.id, bot, turn)
+					? null
+					: framing(
+							group,
+							hostedName(bot),
+							group.members.map((each) => hostedName(each.bot)),
+						),
+			}
 		}
 		const chat = chatIdOf(group.id, member.bot)
 		hosted.startChat({ id: chat, bot, text }, actor)
@@ -597,10 +630,11 @@ export const makeBotGroups = (
 		if (waits && ahead >= GROUP_WAITING_MOST) {
 			throw refusal("TooMany", `${GROUP_WAITING_MOST} messages are waiting already: they go first.`)
 		}
+		const seq = nextSeq(group.id)
 		sql.run(
 			"INSERT INTO bot_group_turns (grp, seq, kind, bot, from_bot, text, state, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 			group.id,
-			nextSeq(group.id),
+			seq,
 			turn.kind,
 			bot,
 			turn.fromBot,
@@ -624,6 +658,7 @@ export const makeBotGroups = (
 							),
 					actor,
 					told,
+					seq,
 				)
 	}
 
@@ -950,7 +985,15 @@ export const makeBotGroups = (
 					return undefined
 				}
 				const seq = next._tag === "Sending" ? next.seq : nextSeq(id)
-				const sent = toChat(group, member, next.text, null, person(group.person, at), told)
+				const sent = toChat(
+					group,
+					member,
+					next.text,
+					null,
+					person(group.person, at),
+					told,
+					next.seq,
+				)
 				if (next._tag === "Waiting") {
 					sql.run(
 						"UPDATE bot_group_turns SET seq = ?, at = ?, state = ? WHERE grp = ? AND seq = ?",
