@@ -12,11 +12,6 @@ export interface Open {
 }
 
 export const known = {
-	"a 2px divider is moved, not resized": {
-		reason:
-			"KIR-819: pressed in the middle, the browser picks another layer and the divider does not move by the drag",
-		where: "browser",
-	},
 	"an line at 10% is picked from 4px beside it": {
 		reason: "KIR-820: the judge sees the line's point change by a hair, 'unasked'",
 		where: "browser",

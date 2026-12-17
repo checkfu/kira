@@ -670,7 +670,11 @@ const run = async (kits: {
 	})
 	const wrong = judge(scenario, {
 		zoom: pressedAt,
-		picked: after.picked,
+		// a design's layers have ids made when the scene is read in; the scenario names them as
+		// the scene's own HTML does, by data-name
+		picked: after.picked.map(
+			(id) => Object.entries(after.names).find(([, held]) => held === id)?.[0] ?? id,
+		),
 		before: inWorld(before, drawnBox),
 		after: inWorld(after, {}),
 		excused: Object.keys(named),
