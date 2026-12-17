@@ -1,10 +1,10 @@
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { person } from "@kira/board/Values"
-import { Effect } from "effect"
+import { Deferred, Effect } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { holderFor } from "../src/design/DesignPageRead.ts"
+import { holderFor, frameName, wrapperName } from "../src/design/DesignPageRead.ts"
 import { SPACING_PULLS } from "../src/design/SpacingHandles.ts"
 import { PenTrack } from "../src/design/Pen.ts"
 import { Track } from "../src/design/StageTrack.ts"
@@ -14,6 +14,10 @@ import {
 	File,
 	seeded,
 	read,
+	emptyDesign,
+	framesHolding,
+	holding,
+	others,
 	held,
 	toolInBar,
 	zoomLevel,
@@ -26,6 +30,256 @@ import {
 // A design file's page on a real board, in parts of its own so the parts run side by side
 // (designFile.ts has what they share).
 describe("a design file's page", () => {
+	it("says so, and gives the keys back, when a text is put down before the design is read", async () => {
+		const { state, wait, letGo } = holding()
+		const { board, layer } = seeded(wait)
+		state.on = true
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const drew = {
+				_tag: "Drew",
+				box: { x: 40, y: 40, width: 0, height: 0 },
+				over: null,
+			} as const
+			yield* page.press("t")
+			yield* page.mounted(Track, drew)
+			yield* page.expect(Locator.attr("data-refused", "1")).toExist()
+			yield* page.expect(Locator.text("This design is still opening.", { exact: false })).toExist()
+			// the tool is still in hand: the same click works once it is read
+			yield* letGo
+			yield* TestHost.settle
+			yield* page.mounted(Track, drew)
+			yield* TestHost.settle
+			yield* page.expect(Locator.attr("data-refused", "1")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.include(
+			others(board).map((each) => each.kind),
+			"text",
+		)
+	})
+
+	for (const [left, last] of [
+		["left", []],
+		["ended by Escape, then left,", ["Escape"]],
+	] as const) {
+		it(`keeps the words typed for a text ${left} for another before it was open`, async () => {
+			const { state, wait, letGo } = holding()
+			const { board, layer } = seeded(wait)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+				state.on = true
+				yield* page.press("t")
+				yield* page.press("t")
+				for (const key of ["f", "i", "r", "s", "t", ...last]) {
+					yield* page.mounted(Track, { _tag: "HeldKey", key })
+				}
+				yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
+				yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: "title", content: "second" })
+				yield* letGo
+				yield* TestHost.settle
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			assert.deepStrictEqual(
+				others(board).map((each) => each.content),
+				["first"],
+			)
+			assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "second")
+		})
+	}
+
+	// SEEN in a browser: the words went in a second request while the one that makes the text was on
+	// its way. The board took the second first, and refused it: there was no such text yet
+	it("keeps the words of a text whose add reaches the board after them", async () => {
+		const first = Deferred.makeUnsafe<void>()
+		let held: "no" | "next" | "done" = "no"
+		const { board, layer } = seeded(
+			Effect.suspend(() => {
+				if (held !== "next") {
+					return Effect.void
+				}
+				held = "done"
+				return Deferred.await(first)
+			}),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			held = "next"
+			yield* page.press("t")
+			yield* page.press("t")
+			yield* TestHost.settle
+			const open = page.root.query(Locator.attr("contenteditable"))
+			const fresh = open?._tag === "Element" ? (open.attrs["data-layer"] ?? "") : ""
+			yield* page.mounted(TypeWords, { _tag: "TypedText", layer: fresh, content: "early" })
+			yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: fresh, content: "early" })
+			yield* TestHost.settle
+			yield* Deferred.succeed(first, undefined)
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			others(board).map((each) => [each.kind, each.content]),
+			[["text", "early"]],
+		)
+	})
+
+	// SEEN building a page: with the text tool in hand a click near the edge of the card picked went to
+	// the edge's handle. No text was added, and the words typed next were taken for tools' letters
+	it("has no handles on the layer picked while a tool is in hand, and has them back after", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 0, y: 0, width: 320, height: 200 },
+				lie: { width: 320, height: 200, turn: 0 },
+			})
+			const edge = Locator.attr("data-handle", "bottom")
+			yield* page.expect(edge).toExist()
+			for (const letter of ["t", "f", "r", "o", "p", "h", "c"]) {
+				yield* page.press(letter)
+				yield* page.expect(edge).toBeAbsent()
+				yield* page.press("v")
+				yield* page.expect(edge).toExist()
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("goes on saying what went wrong when an earlier change's answer comes after it", async () => {
+		const { state, wait, letGo } = holding()
+		const { board, layer } = seeded(wait)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
+			state.on = true
+			yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: "title", content: "Goodbye" })
+			yield* page.mounted(Track, { _tag: "PastedPictures", pictures: [] })
+			yield* page.expect(HtmlLocator.role("alert")).toExist()
+			yield* letGo
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("alert")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Goodbye")
+	})
+
+	// SEEN in a browser: on a new design, Add frame and then at once Add text or Add rectangle,
+	// before the board's answer to the frame was read, made three frames all named "Frame 1"
+	describe("an add pressed while the board's answer to a frame just added is held back", () => {
+		for (const [label, kind] of [
+			["Add text", "text"],
+			["Add rectangle", "frame"],
+		] as const) {
+			it(`puts what ${label} makes in the frame on its way, as it does once the frame is read`, async () => {
+				const { state, wait, letGo } = holding()
+				const { board, layer } = emptyDesign(wait)
+				await Effect.gen(function* () {
+					const page = yield* HtmlPlay.make(File, {})
+					yield* page.expect(HtmlLocator.role("button", { name: "Page 1" })).toExist()
+					state.on = true
+					yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+					yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+					yield* page.click(HtmlLocator.role("button", { name: label }))
+					// a tool is taken in hand, then pressed again to add it at once
+					yield* page.click(HtmlLocator.role("button", { name: label }))
+					assert.deepStrictEqual(read(board), [])
+					// SEEN: nothing showed until the board answered. It is drawn at once
+					yield* page.expect(HtmlLocator.role("button", { name: "Frame 1" })).toExist()
+					yield* letGo
+					yield* TestHost.settle
+					yield* page.expect(HtmlLocator.role("button", { name: "Frame 1" })).toExist()
+				}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+				assert.deepStrictEqual(framesHolding(board), [["Frame 1", [kind]]])
+			})
+		}
+
+		it("counts a frame on its way: the next frame on the page is Frame 2", async () => {
+			const { state, wait, letGo } = holding()
+			const { board, layer } = emptyDesign(wait)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.expect(HtmlLocator.role("button", { name: "Page 1" })).toExist()
+				state.on = true
+				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+				// nothing picked: the next frame is one more on the page
+				yield* page.keydown(HtmlLocator.role("application", { name: "Canvas" }), "Escape", {
+					code: "Escape",
+				})
+				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* letGo
+				yield* TestHost.settle
+				yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			assert.deepStrictEqual(framesHolding(board), [
+				["Frame 1", []],
+				["Frame 2", []],
+			])
+		})
+
+		// a frame added with a frame picked goes in it, as it does once the first is read
+		it("puts a second frame pressed at once in the first, as it does once the first is read", async () => {
+			const { state, wait, letGo } = holding()
+			const { board, layer } = emptyDesign(wait)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.expect(HtmlLocator.role("button", { name: "Page 1" })).toExist()
+				state.on = true
+				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* letGo
+				yield* TestHost.settle
+				yield* page.expect(HtmlLocator.role("button", { name: "Frame 1" })).toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			assert.deepStrictEqual(framesHolding(board), [["Frame 1", ["frame"]]])
+		})
+
+		// two people on one design add at the same point of it: each page names its frame anew,
+		// so the board takes both and refuses neither as already there
+		it("makes both frames when two pages add one at the same point of the design", async () => {
+			const { state, wait, letGo } = holding()
+			const { board, layer } = emptyDesign(wait)
+			await Effect.gen(function* () {
+				const one = yield* HtmlPlay.make(File, {})
+				const two = yield* HtmlPlay.make(File, {})
+				yield* one.expect(HtmlLocator.role("button", { name: "Page 1" })).toExist()
+				yield* two.expect(HtmlLocator.role("button", { name: "Page 1" })).toExist()
+				state.on = true
+				yield* one.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* one.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* two.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* two.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* letGo
+				yield* TestHost.settle
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			const frames = read(board).filter((each) => !each.deleted && each.parent === null)
+			assert.deepStrictEqual(
+				frames.map((each) => each.kind),
+				["frame", "frame"],
+			)
+			assert.notStrictEqual(frames[0]?.id, frames[1]?.id)
+		})
+
+		it("names a new frame by a number no frame on the page has", () => {
+			assert.strictEqual(frameName([]), "Frame 1")
+			assert.strictEqual(frameName([{ name: "Card" }]), "Frame 2")
+			// Frame 1 was taken away: the one left keeps its number, and the next does not repeat it
+			assert.strictEqual(frameName([{ name: "Frame 2" }]), "Frame 3")
+			assert.strictEqual(frameName([{ name: "Frame 3" }, { name: "Frame 2" }]), "Frame 4")
+		})
+
+		it("names the frame made around a shape Frame, then Frame 2 and on, the first free", () => {
+			assert.strictEqual(wrapperName([]), "Frame")
+			assert.strictEqual(wrapperName([{ name: "Rectangle" }]), "Frame")
+			assert.strictEqual(wrapperName([{ name: "Frame" }]), "Frame 2")
+			assert.strictEqual(wrapperName([{ name: "Frame" }, { name: "Frame 2" }]), "Frame 3")
+			// Frame was taken away: it is the one free again
+			assert.strictEqual(wrapperName([{ name: "Frame 2" }]), "Frame")
+		})
+	})
+
 	it("makes a text, a rectangle or an ellipse on empty canvas in a frame of its own, and shows their tools with nothing picked", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

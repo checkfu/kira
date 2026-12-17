@@ -8,6 +8,7 @@ import { FetchHttpClient, Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
 import { Router } from "effect/ui"
 import { HtmlLocator, TestHtmlHost } from "effect/ui/html/testing"
+import type { HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -269,6 +270,207 @@ export const stubTheBrowser = () => {
 	})
 }
 
+/** One thing a person does on a page: press, type, choose from a list, or send a form with Enter. */
+export type Step =
+	| { readonly _tag: "Press"; readonly what: Locator.Locator }
+	| { readonly _tag: "Type"; readonly what: Locator.Locator; readonly text: string }
+	| { readonly _tag: "Choose"; readonly what: Locator.Locator; readonly value: string }
+	| { readonly _tag: "Submit"; readonly what: Locator.Locator }
+	// a click on the page's own space, beside what is drawn there: nothing need handle it
+	| { readonly _tag: "Space"; readonly what: Locator.Locator }
+	| { readonly _tag: "Focus"; readonly what: Locator.Locator }
+
+/** The first of what a locator finds: a page may draw the same button twice (a header's, an empty list's). */
+export const firstOf = (locator: Locator.Locator) =>
+	Locator.make(locator.description, (root) => Locator.all(root, locator).slice(0, 1))
+
+const within = (inside: Locator.Locator | undefined, locator: Locator.Locator) =>
+	firstOf(inside === undefined ? locator : Locator.inside(inside, locator))
+
+/** Presses the button of that name, inside `inside` when given. */
+export const press = (name: string, inside?: Locator.Locator): Step => ({
+	_tag: "Press",
+	what: within(inside, HtmlLocator.role("button", { name })),
+})
+
+/** A bot with no conversation yet keeps its tasks and watches behind one line. */
+export const unfold: Step = {
+	_tag: "Press",
+	what: HtmlLocator.role("button", { name: /^More about/u }),
+}
+
+/** Chooses the item of that name in the menu open. */
+export const pick = (name: string): Step => ({
+	_tag: "Press",
+	what: within(HtmlLocator.role("menu"), HtmlLocator.role("menuitem", { name })),
+})
+
+/** Types into the field of that name (a composer is a combobox), inside `inside` when given. */
+export const fill = (
+	name: string,
+	text: string,
+	inside?: Locator.Locator,
+	role: "textbox" | "combobox" = "textbox",
+): Step => ({ _tag: "Type", what: within(inside, HtmlLocator.role(role, { name })), text })
+
+export const region = (name: string) => HtmlLocator.role("region", { name })
+
+/** Archives the record from its More menu, then restores it from the banner that says so. */
+export const archiveAndRestore = (item: string): ReadonlyArray<Step> => [
+	press("More", main),
+	pick(item),
+	press("Restore", main),
+]
+
+/** Writes one word in a thread's composer and sends it. */
+export const sendInThread = (field: string): ReadonlyArray<Step> => [
+	fill(field, "hello", main, "combobox"),
+	press("Send", main),
+]
+
+/** One step, as the play does it. */
+export const run = <Model, Msg, Events, Props>(
+	page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
+	step: Step,
+) => {
+	switch (step._tag) {
+		case "Press":
+			return page.click(step.what)
+		case "Type":
+			return page.type(step.what, step.text)
+		case "Choose":
+			return page.change(step.what, step.value)
+		case "Submit":
+			return page.submit(step.what)
+		case "Focus":
+			return page.focus(step.what)
+		case "Space":
+			return Effect.andThen(Effect.exit(page.click(step.what)), Effect.exit(page.expectIgnored()))
+	}
+}
+
+/** The keys a page's shortcuts use: in a text field each must type itself and do nothing else. */
+const KEYS = "cspamjk123?/"
+
+/** A text field a person types into: a text input (not a checkbox, a date, a file) or a textarea. */
+const isTextField = (node: TestHost.TestElement) =>
+	node.tag === "textarea" ||
+	(node.tag === "input" &&
+		["", "text", "search", "email", "url"].includes(node.attrs["type"] ?? ""))
+
+/** Every text field on the page, the hidden and inert ones too: those refuse the caret. */
+export const textFields = (root: TestHost.TestElement) =>
+	Locator.all(
+		root,
+		Locator.make("a text field", (at) => Locator.elements(at)),
+	).flatMap((node) => (node._tag === "Element" && isTextField(node) ? [node] : []))
+
+/** That one element, as a locator. */
+export const theOne = (node: TestHost.TestElement, name: string) =>
+	Locator.make(name, (root) => Locator.elements(root).filter((each) => Object.is(each, node)))
+
+/**
+ * The dialogs, menus, pickers and lists of choices drawn on the page. A dialog the page opens by
+ * the browser's own showing is drawn closed here, so what opened is what was not drawn before.
+ */
+export const overlays = (root: TestHost.TestElement) => [
+	...Locator.all(root, HtmlLocator.role("dialog")),
+	...Locator.all(root, HtmlLocator.role("alertdialog")),
+	...Locator.all(root, HtmlLocator.role("menu")),
+	...Locator.all(root, HtmlLocator.role("listbox")),
+]
+
+/** Whether a node holds another, at any depth. */
+const holds = (outer: Locator.Node, inner: Locator.Node): boolean =>
+	outer === inner || (outer.children ?? []).some((child) => holds(child, inner))
+
+/**
+ * What is open over the page, less the field's own: a dialog holding the field, and the lists
+ * inside it (the palette's results come and go as its words change), are where the typing goes
+ */
+export const openOver = (root: TestHost.TestElement, field?: Locator.Node) => {
+	const own =
+		field === undefined
+			? []
+			: Locator.all(root, HtmlLocator.role("dialog")).filter((dialog) => holds(dialog, field))
+	return overlays(root).filter((node) => !own.some((dialog) => holds(dialog, node))).length
+}
+
+/** Who fixes a page, by its route: the board's pages, the bots', or the canvases'. */
+const ownerOf = (tag: string) =>
+	/^(Bot|Bots|HostedBot|Automation|Code)/u.test(tag)
+		? "Bots agent"
+		: /^(Design|Whiteboard)/u.test(tag)
+			? "Design agent"
+			: "Board"
+
+/**
+ * Routes where a key typed in a field still does something else today, each with who fixes it:
+ * the test is marked failing until the fix flips it.
+ */
+const KEYS_FAIL: Partial<Record<string, string>> = {}
+
+/**
+ * Types the shortcut keys, one by one, into each text field on the page that takes the caret, as
+ * a person would: the key goes down (to the page's listeners), then the field holds it. Answers
+ * what went wrong: a key that opened something over the page or went elsewhere.
+ */
+export const typeShortcutsIn = <Model, Msg, Events, Props>(
+	page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
+) =>
+	Effect.gen(function* () {
+		const router = yield* Router.Router
+		const root = page.root.container
+		const wrong: Array<string> = []
+		// a step nothing turned into a message is taken as such: here that is no fault
+		const step = <E>(effect: Effect.Effect<void, E>) =>
+			Effect.andThen(Effect.exit(effect), Effect.exit(page.expectIgnored()))
+		for (const [index, node] of textFields(root).entries()) {
+			const field = theOne(node, `field ${index} "${HtmlLocator.nameOf(root, node) ?? ""}"`)
+			// a field hidden, inert or shut refuses the caret: a person can't type there either
+			const focused = yield* Effect.exit(page.focus(field))
+			if (focused._tag === "Failure") {
+				continue
+			}
+			const before = { url: router.location().url, open: openOver(root, node) }
+			yield* step(page.type(field, ""))
+			let typed = ""
+			for (const key of KEYS) {
+				// a key nothing listens for is a key typed, as in a browser
+				const pressed = yield* Effect.exit(page.press(key))
+				yield* Effect.exit(page.expectIgnored())
+				if (pressed._tag === "Failure" && !String(pressed.cause).includes("nothing listens")) {
+					wrong.push(
+						`${field.description}: "${key}" failed: ${String(pressed.cause).slice(0, 200)}`,
+					)
+					break
+				}
+				typed += key
+				if (node.attrs["readonly"] === undefined) {
+					yield* step(page.type(field, typed))
+				}
+				yield* TestHost.settle
+				const now = { url: router.location().url, open: openOver(root, node) }
+				if (now.url !== before.url || now.open !== before.open) {
+					wrong.push(
+						`${field.description}: "${key}" ${now.url === before.url ? "opened something" : `went to ${now.url}`}`,
+					)
+					break
+				}
+			}
+			yield* step(page.type(field, ""))
+			yield* TestHost.settle
+		}
+		return wrong
+	})
+
+/** The whole app at the route its layer opens, settled. */
+export const opened = Effect.gen(function* () {
+	const page = yield* wholeApp
+	yield* TestHost.settle
+	return page
+})
+
 /**
  * The pages in three groups, as the router's table lists them: the work (inbox, issues, projects,
  * docs, tables), what is made and said (automations, designs, whiteboards, code, chat,
@@ -337,6 +539,22 @@ export const mountsIn = (group: Group) => {
 					const words = Locator.textOf(page.root.get(main)).trim()
 					assert.notStrictEqual(words, "", `${at}: the main region is empty`)
 					assert.notInclude(words, "stopped working", at)
+				}).pipe(Effect.scoped, Effect.provide(appLayer(at)), Effect.runPromise)
+			})
+		}
+	})
+
+	describe("in every text field, the shortcut keys type themselves and do nothing else", () => {
+		for (const [name, at] of pagesIn(group)) {
+			const owner = KEYS_FAIL[name]
+			const test = owner === undefined ? it : it.fails
+			test(`${name} at ${at}${owner === undefined ? "" : ` (fails today: ${owner})`}`, async () => {
+				await Effect.gen(function* () {
+					const page = yield* opened
+					const { log } = yield* TestHost.TestHost
+					const wrong = yield* typeShortcutsIn(page)
+					assert.strictEqual(failuresIn(log.entries()), "", `${at}: something failed`)
+					assert.deepStrictEqual(wrong, [], `${at} (${ownerOf(name)})`)
 				}).pipe(Effect.scoped, Effect.provide(appLayer(at)), Effect.runPromise)
 			})
 		}

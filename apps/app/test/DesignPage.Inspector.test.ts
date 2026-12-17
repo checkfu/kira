@@ -1,21 +1,25 @@
+import { drawingSrc } from "@kira/board/CanvasHtml"
+import { actorOf } from "@kira/board/Bots"
 import { NOT_A_COLOUR } from "@kira/board/ColourText"
 import { person } from "@kira/board/Values"
-import { Effect, Layer } from "effect"
+import { Clock, Effect, Layer } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
-import { assert, describe, it } from "vitest"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it, vi } from "vitest"
 import { anchors, nudged } from "../src/design/DesignPage.ts"
 import { INSPECTOR_SAYS } from "../src/design/Inspector.ts"
 import { colourFault, NOT_COLOUR_DRAWN } from "../src/design/InspectorColor.ts"
 import { SIZING_SAYS } from "../src/design/InspectorSizing.ts"
 import { LINE_UP_SAYS } from "../src/design/InspectorLayout.ts"
 import { computedOf } from "../src/design/Computed.ts"
-import { PHONE_LOOKS } from "../src/design/DesignPageRead.ts"
+import { earlierShown, PHONE_LOOKS, EMPTY_PASTE } from "../src/design/DesignPageRead.ts"
 import { GradientBarTrack } from "../src/design/GradientBar.ts"
 import { GradientPullTrack } from "../src/design/GradientHandles.ts"
 import { ListDrag } from "../src/design/ListDrag.ts"
 import { Scrub } from "../src/design/Scrub.ts"
 import { Track } from "../src/design/StageTrack.ts"
+import { TypeWords } from "../src/design/TypeWords.ts"
+import { FocusRow } from "../src/design/SidePanel.ts"
 import { CopyLayerPng, ExportLayers } from "../src/kira/DesignExport.ts"
 import type { ExportFile } from "../src/kira/DesignExport.ts"
 import { BEA } from "./world.ts"
@@ -29,6 +33,8 @@ import {
 	corners,
 	toolInBar,
 	layerRow,
+	region,
+	fieldsIn,
 } from "./designFile.ts"
 
 // A design file's page on a real board, in parts of its own so the parts run side by side
@@ -1562,5 +1568,674 @@ describe("a design file's page", () => {
 			assert.deepInclude(title()?.styles, { width: "fit-content", height: "fit-content" })
 			assert.isUndefined(title()?.styles["align-self"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("adds a text into the selected frame, selects it, and deletes it with the key", async () => {
+		const { board, layer } = seeded()
+		const inCard = () =>
+			read(board)
+				.filter((each) => each.parent === "card")
+				.map((each) => each.content)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
+			// the new text is selected: the inspector shows its words
+			yield* page.expect(HtmlLocator.label("Words")).toHaveValue("Text")
+			assert.deepStrictEqual(inCard(), ["Hello there", "Text"])
+			// the new text opens to be written in; left as it is, as Escape leaves it
+			const fresh =
+				read(board).find((each) => each.kind === "text" && each.id !== "title")?.id ?? ""
+			yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: fresh, content: "Text" })
+			yield* page.keydown(HtmlLocator.role("application", { name: "Canvas" }), "Backspace")
+			yield* page.expect(Locator.text("Select a layer to see and change its styles.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(inCard(), ["Hello there"])
+	})
+
+	it("goes along the layers list with up and down, picking each row and focusing it", async () => {
+		const { layer } = seeded()
+		const row = layerRow
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(row("Card"))
+			// down: the row under it, the text inside the card, is picked and takes the focus
+			yield* page.keydown(row("Card"), "ArrowDown")
+			yield* page.expect(row("Hello there")).toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(row("Card")).toHaveAttribute("aria-pressed", "false")
+			yield* page.expectMount(row("Hello there"), FocusRow({ want: true }))
+			// the last row: down goes nowhere, and the key is not the canvas's
+			yield* page.keydown(row("Hello there"), "ArrowDown")
+			yield* page.expect(row("Hello there")).toHaveAttribute("aria-pressed", "true")
+			yield* page.keydown(row("Hello there"), "ArrowUp")
+			yield* page.expect(row("Card")).toHaveAttribute("aria-pressed", "true")
+			yield* page.expectMount(row("Card"), FocusRow({ want: true }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("answers the canvas's keys on a layer picked in the layers list", async () => {
+		const { board, layer } = seeded()
+		const live = () => read(board).filter((each) => !each.deleted)
+		const row = layerRow
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(row("Hello there"))
+			// the row keeps the focus, and the key is the canvas's: the layer goes
+			yield* page.keydown(row("Hello there"), "Backspace")
+			yield* page.expect(row("Hello there")).toBeAbsent()
+			yield* page.click(row("Card"))
+			// ⌘D copies it
+			yield* page.keydown(row("Card"), "d", { code: "KeyD", meta: true })
+			// a key the canvas has no use for is the row's own, as Tab moving on
+			yield* page.keydown(
+				row("Card").pipe(Locator.and(Locator.attr("aria-pressed", "true"))),
+				"Tab",
+				{
+					code: "Tab",
+				},
+			)
+			yield* page.expectIgnored()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.notInclude(
+			live().map((each) => each.content),
+			"Hello there",
+		)
+		assert.strictEqual(live().filter((each) => each.parent === null).length, 2)
+	})
+
+	it("sets the picked layer's opacity by a digit, 0 for all of it", async () => {
+		const { board, layer } = seeded()
+		const opacity = () => read(board).find((each) => each.id === "title")?.styles["opacity"]
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		const seen: Array<string | undefined> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.keydown(canvas, "5", { code: "Digit5" })
+			seen.push(opacity())
+			yield* page.keydown(canvas, "0", { code: "Digit0" })
+			seen.push(opacity())
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(seen, ["0.5", undefined])
+	})
+
+	it("makes the picked text italic, underlined, centred and bigger by its keys, and italic again undoes", async () => {
+		const { board, layer } = seeded()
+		const styles = () => read(board).find((each) => each.id === "title")?.styles ?? {}
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		const seen: Array<Record<string, string>> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.mounted(Track, {
+				_tag: "Computed",
+				values: { "font-size": "20px", "font-style": "normal" },
+			})
+			yield* page.keydown(canvas, "i", { code: "KeyI", meta: true })
+			yield* page.keydown(canvas, "u", { code: "KeyU", meta: true })
+			yield* page.keydown(canvas, "†", { code: "KeyT", meta: true, alt: true })
+			yield* page.keydown(canvas, ">", { code: "Period", meta: true, shift: true })
+			seen.push({ ...styles() })
+			yield* page.keydown(canvas, "i", { code: "KeyI", meta: true })
+			seen.push({ ...styles() })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(seen[0]?.["font-style"], "italic")
+		assert.strictEqual(seen[0]?.["text-decoration-line"], "underline")
+		assert.strictEqual(seen[0]?.["text-align"], "center")
+		assert.strictEqual(seen[0]?.["font-size"], "21px")
+		assert.isUndefined(seen[1]?.["font-style"])
+	})
+
+	it("adds a frame, a text, a rectangle and an ellipse by their letters, with focus anywhere but a field", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.press("f")
+			yield* page.press("f")
+			yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
+			// the text tool is taken in hand, then pressed again to add it at once
+			yield* page.press("t")
+			yield* page.press("t")
+			yield* page.expect(HtmlLocator.label("Words")).toHaveValue("Text")
+			// the new text opens to be written in; left as it is, as Escape leaves it
+			const fresh =
+				read(board).find((each) => each.kind === "text" && each.id !== "title")?.id ?? ""
+			yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: fresh, content: "Text" })
+			yield* page.press("r")
+			yield* page.press("r")
+			yield* page.press("o")
+			yield* page.press("o")
+			yield* page.expect(HtmlLocator.role("button", { name: "Ellipse" })).toExist()
+			// with ⌘ the letter is the browser's
+			yield* page.press("f", { meta: true })
+			yield* page.expectIgnored()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const live = read(board).filter((each) => !each.deleted)
+		assert.strictEqual(live.filter((each) => each.parent === null).length, 2)
+		assert.strictEqual(
+			live.filter((each) => each.kind === "text" && each.content === "Text").length,
+			1,
+		)
+		assert.strictEqual(live.filter((each) => each.name === "Rectangle").length, 1)
+		const ellipse = live.find((each) => each.name === "Ellipse")
+		assert.strictEqual(ellipse?.styles["border-top-left-radius"], "50%")
+	})
+
+	it("moves the selected layer back among the layers beside it, and adds a page", async () => {
+		const { board, layer } = seeded()
+		const inCard = () =>
+			read(board)
+				.filter((each) => each.parent === "card" && !each.deleted)
+				.toSorted((one, other) => (one.place < other.place ? -1 : 1))
+				.map((each) => each.content)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
+			yield* page.expect(HtmlLocator.label("Words")).toHaveValue("Text")
+			assert.deepStrictEqual(inCard(), ["Hello there", "Text"])
+			// its words are closed: the canvas's keys are its own again
+			const fresh = read(board).find((each) => each.content === "Text")?.id ?? ""
+			yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: fresh, content: "Text" })
+			yield* page.mounted(Track, {
+				_tag: "PressedStageKey",
+				key: "[",
+				code: "BracketLeft",
+				mod: false,
+				shift: false,
+				alt: false,
+			})
+			yield* page.click(HtmlLocator.role("button", { name: "Add a page" }))
+			// the new page is shown, and it is empty
+			yield* page.expect(HtmlLocator.role("button", { name: "Page 2" })).toExist()
+			yield* page.expect(Locator.text("Nothing on this page yet.")).toExist()
+			// a wider screen adds a frame from here; a phone, which only looks, says where to add
+			yield* page.expect(HtmlLocator.role("button", { name: "Add a frame" })).toExist()
+			yield* page.expect(Locator.text("Add to it on a wider screen.")).toExist()
+			// SEEN at 390: an empty design gave a phone nothing to do. The one thing it can: take the
+			// link to where it can be drawn on
+			const links: Array<string> = []
+			vi.stubGlobal("location", new URL("https://kira.test/"))
+			vi.stubGlobal("navigator", {
+				clipboard: { writeText: (text: string) => Promise.resolve(void links.push(text)) },
+			})
+			yield* page.click(HtmlLocator.role("button", { name: "Copy link to open it on a computer" }))
+			yield* page.expect(Locator.text("Copied the link to this design")).toExist()
+			vi.unstubAllGlobals()
+			assert.deepStrictEqual(links, ["https://kira.test/design/f"])
+			// SEEN as a newcomer: it said only "Add a frame". The keys that draw, and that a picture
+			// pastes or drops, are said as the whiteboard's empty page says them
+			for (const key of ["F", "R", "O", "T"]) {
+				yield* page.expect(Locator.and(Locator.tag("kbd"), Locator.text(key))).toExist()
+			}
+			yield* page.expect(Locator.text(EMPTY_PASTE)).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(inCard(), ["Text", "Hello there"])
+	})
+
+	it("picks a color from the picker: a typed hex is kept on the board", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Pick background" }))
+			yield* page.type(HtmlLocator.label("Hex"), "ff8800")
+			yield* page.keydown(HtmlLocator.label("Hex"), "Enter")
+			yield* page.expect(HtmlLocator.label("Background")).toHaveValue("#ff8800")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(
+			read(board).find((each) => each.id === "card")?.styles["background-color"],
+			"#ff8800",
+		)
+	})
+
+	// the sections a frame with nothing added to it shows: those it has, then a heading for each it
+	// could have, with no field until "+" is pressed
+	it("shows a layer's sections in order, and one it has nothing of as its heading alone", async () => {
+		const { board, layer } = seeded()
+		const bare = ["Outline", "Border", "Shadow", "Inner shadow", "Filters"]
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			for (const name of ["Layer", "Layout", "Radius", "Blending", "Fill", ...bare]) {
+				yield* page.expect(region(name)).toExist()
+			}
+			for (const name of bare) {
+				yield* page.expect(fieldsIn(name)).toHaveCount(0)
+			}
+			yield* page.expect(region("Text")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Add outline" }))
+			yield* page.expect(HtmlLocator.label("Outline width")).toHaveValue("1")
+			yield* page.click(HtmlLocator.role("button", { name: "Add inner shadow" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add shadow" }))
+			yield* page.change(HtmlLocator.label("Inner shadow 1 blur"), "3")
+			yield* page.expect(HtmlLocator.label("Shadow 1 blur", { exact: true })).toHaveValue("12")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const card = () => read(board).find((each) => each.id === "card")?.styles ?? {}
+		assert.strictEqual(card()["box-shadow"], "inset 0 4px 3px 0 #00000026, 0 4px 12px 0 #00000026")
+		assert.deepInclude(card(), { "outline-width": "1px", "outline-style": "solid" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Remove outline" }))
+			yield* page.expect(fieldsIn("Outline")).toHaveCount(0)
+			yield* page.click(HtmlLocator.role("button", { name: "Flip left to right" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Rotate 90°" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.notProperty(card(), "outline-width")
+		assert.deepInclude(card(), { scale: "-1 1", rotate: "90deg" })
+	})
+
+	it("gives a frame a border on every side and a shadow", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add shadow" }))
+			yield* page.change(HtmlLocator.label("Shadow 1 y"), "8")
+			yield* page.change(HtmlLocator.label("Shadow 1 blur"), "24")
+			yield* page.change(HtmlLocator.label("Shadow 1 color"), "rgba(0, 0, 0, 0.2)")
+			yield* page.expect(HtmlLocator.label("Shadow 1 color")).toHaveValue("rgba(0, 0, 0, 0.2)")
+			yield* page.click(HtmlLocator.role("button", { name: "Add border" }))
+			yield* page.change(
+				Locator.inside(
+					HtmlLocator.role("region", { name: "Border" }),
+					HtmlLocator.label("Border width"),
+				),
+				"2px",
+			)
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("region", { name: "Border" }),
+						HtmlLocator.label("Border width"),
+					),
+				)
+				.toHaveValue("2")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const card = read(board).find((each) => each.id === "card")?.styles ?? {}
+		assert.strictEqual(card["box-shadow"], "0 8px 24px 0 rgba(0, 0, 0, 0.2)")
+		assert.deepStrictEqual(
+			["top", "right", "bottom", "left"].map((side) => card[`border-${side}-width`]),
+			["2px", "2px", "2px", "2px"],
+		)
+	})
+
+	// SEEN in the bug bash: with nothing picked the picture tool was off, while every other tool
+	// works on empty canvas. It takes a picture with nothing picked; stored, it is put in view in a
+	// frame of its own (a stored file needs the server, so that part is seen on a stage)
+	it("takes a picture with nothing picked", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(HtmlLocator.label("Add a picture")).toBeDisabled(false)
+			yield* page.change(HtmlLocator.label("Add a picture"), {
+				files: [new globalThis.File(["png"], "team.png", { type: "image/png" })],
+			})
+			yield* TestHost.settle
+			// it went to be stored: not turned away for want of a frame
+			yield* page.expect(Locator.text("Select a frame to put the picture in.")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("draws an image layer from the design's own file, and offers to add a picture", async () => {
+		const { board, layer } = seeded()
+		board.files.begin(
+			{ id: "pic", name: "pic.png", kind: "image/png", size: 100, digest: "a".repeat(64) },
+			"blob-pic",
+			person(BEA, 10),
+		)
+		board.files.attach("pic", "doc", "f", person(BEA, 11), "a1")
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o9",
+					_tag: "AddLayer",
+					layer: "photo",
+					kind: "image",
+					home: { parent: "card" },
+					place: "p",
+					name: "Team photo",
+					content: "/api/files/pic",
+				},
+			],
+			person(BEA, 12),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page
+				.expect(HtmlLocator.role("img", { name: "Team photo" }))
+				.toHaveAttribute("src", "/api/files/pic")
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.expect(HtmlLocator.label("Add a picture")).toExist()
+			// a picture fits its box as asked
+			yield* page.click(HtmlLocator.role("button", { name: "Team photo" }))
+			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Team photo")
+			yield* page.change(HtmlLocator.label("Fit"), "contain")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(
+			read(board).find((each) => each.id === "photo")?.styles["object-fit"],
+			"contain",
+		)
+	})
+
+	it("lists the canvas's versions and brings an earlier one back", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[{ id: "o5", _tag: "SetLayer", layer: "title", slot: "content", value: "Second words" }],
+			person(BEA, 6),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Second words")).toExist()
+			// out of the layers' way: behind a button that counts them
+			const versions = HtmlLocator.role("dialog", { name: "Versions" })
+			yield* page.expect(versions).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Versions 2" }))
+			yield* page.expect(Locator.inside(versions, Locator.text("Shown"))).toExist()
+			yield* page.click(
+				Locator.inside(
+					versions,
+					HtmlLocator.role("button", { name: /^Bring back the version of / }),
+				),
+			)
+			yield* page.expect(Locator.text("Hello there")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
+	})
+
+	it("lists every version kept, down to the first", async () => {
+		const { board, layer } = seeded()
+		for (let n = 1; n <= 30; n++) {
+			board.designs.edit(
+				"f",
+				0,
+				[{ id: `v${n}`, _tag: "SetLayer", layer: "title", slot: "content", value: `Words ${n}` }],
+				person(BEA, 6 + n),
+			)
+		}
+		const kept = board.designs.history("f").length
+		assert.isAbove(kept, 30)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const earlier = HtmlLocator.role("button", { name: /^Bring back the version of / })
+			yield* page.click(HtmlLocator.role("button", { name: `Versions ${kept}` }))
+			yield* page.expect(earlier).toHaveCount(kept - 1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// what was made after the version brought back leaves the canvas: the page says so
+	it("says an earlier version is shown, to the one who did not bring it back too", async () => {
+		const { board, layer, nudge } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[{ id: "o5", _tag: "SetLayer", layer: "title", slot: "content", value: "Second words" }],
+			person(BEA, 6),
+		)
+		const said = Locator.text("An earlier version is shown", { exact: false })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Second words")).toExist()
+			yield* page.expect(said).toBeAbsent()
+			// someone else brings the first version back; the workspace nudges this page
+			const first = board.designs.history("f").at(-1)?.mark ?? -1
+			board.designs.restore("f", first, person(BEA, 7), "k-restore")
+			yield* nudge("f")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.expect(said).toExist()
+			// the next change is the newest version, and shown: nothing more to say
+			board.designs.edit(
+				"f",
+				0,
+				[{ id: "o6", _tag: "SetLayer", layer: "title", slot: "content", value: "Third words" }],
+				person(BEA, 8),
+			)
+			yield* nudge("f")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Third words")).toExist()
+			yield* page.expect(said).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// an Undo puts the canvas back a step: it says nothing, as Redo is the way back
+	it("says nothing of an earlier version when an Undo put it back", async () => {
+		const { board, layer, nudge } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[{ id: "o5", _tag: "SetLayer", layer: "title", slot: "content", value: "Second words" }],
+			person(BEA, 6),
+		)
+		const said = Locator.text("An earlier version is shown", { exact: false })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Second words")).toExist()
+			const line = board.history("doc", "f").findLast((each) => each.field === "canvas")
+			board.undo(line?.seq ?? 0, person(BEA, 7), "k-undo")
+			yield* nudge("f")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.expect(said).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// ⌘Z takes back the person's own change, ⌘⇧Z puts it back, and ⌘Z takes the redo back again
+	// the canvas shows a step that put back all it took: no toast says it again
+	it("undoes and redoes the page's own changes by its keys, quietly", async () => {
+		const { board, layer } = seeded()
+		const shown = () =>
+			read(board)
+				.filter((each) => !each.deleted)
+				.map((each) => each.content)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Hello there"))
+			yield* page.keydown(layerRow("Hello there"), "Backspace")
+			yield* page.expect(layerRow("Hello there")).toBeAbsent()
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(layerRow("Hello there")).toExist()
+			// no toast: a screen reader hears it from the page's status instead
+			const status = HtmlLocator.role("status")
+			yield* page.expect(Locator.inside(status, Locator.text("Undone"))).toExist()
+			yield* page.expect(Locator.text("Undone")).toHaveCount(1)
+			assert.include(shown(), "Hello there")
+			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
+			yield* page.expect(layerRow("Hello there")).toBeAbsent()
+			yield* page.expect(Locator.inside(status, Locator.text("Redone"))).toExist()
+			yield* page.expect(Locator.text("Redone")).toHaveCount(1)
+			assert.notInclude(shown(), "Hello there")
+			// the redo is taken back by its line, not walked past
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(layerRow("Hello there")).toExist()
+			assert.include(shown(), "Hello there")
+			// a change of the page's own leaves nothing to redo
+			yield* page.click(layerRow("Card"))
+			yield* page.keydown(layerRow("Card"), "d", { code: "KeyD", meta: true })
+			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
+			yield* page.expect(Locator.text("Nothing to redo")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// one rule for both keys: in a field they are the field's own, anywhere else the page's
+	it("answers ⌘Z and ⌘⇧Z outside a field only", async () => {
+		const { board, layer } = seeded()
+		const words = () => read(board).find((each) => each.id === "title")?.content
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Hello there"))
+			yield* page.change(HtmlLocator.label("Words"), "Goodbye")
+			for (const shift of [false, true]) {
+				yield* page.focus(HtmlLocator.label("Words"))
+				yield* page.press("z", { code: "KeyZ", meta: true, shift })
+				yield* page.expectIgnored()
+				assert.strictEqual(words(), "Goodbye", `shift: ${shift}`)
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: with a design open, ⌘Z tried to take back an automation turned on in another tab, while
+	// nothing on the canvas moved
+	it("undoes the design's own change, not a later one made elsewhere", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Hello there"))
+			yield* page.keydown(layerRow("Hello there"), "Backspace")
+			yield* page.expect(layerRow("Hello there")).toBeAbsent()
+			// on another page, after it
+			const now = yield* Clock.currentTimeMillis
+			board.docs.edit("d", "title", "Launch plan", "Launch notes", person(BEA, now), "k-title")
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(layerRow("Hello there")).toExist()
+			// nothing of theirs is left here: it says so, and the other change stays
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(Locator.text("Nothing of yours to undo here.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.docs.get("d")?.title, "Launch notes")
+	})
+
+	// someone else changed the same layer since: the redo says what it could not put back
+	it("says so when a redo cannot be done, as someone changed the same since", async () => {
+		const { board, layer, nudge } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Hello there"))
+			yield* page.keydown(layerRow("Hello there"), "Backspace")
+			yield* page.expect(layerRow("Hello there")).toBeAbsent()
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(layerRow("Hello there")).toExist()
+			board.designs.edit(
+				"f",
+				0,
+				[{ id: "o9", _tag: "SetLayer", layer: "title", slot: "content", value: "Bea's words" }],
+				person("ann@example.com", 50),
+			)
+			yield* nudge("f")
+			yield* TestHost.settle
+			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
+			yield* page.expect(Locator.text("Couldn't redo")).toExist()
+			// the layer stands with the other's words
+			yield* page.expect(layerRow("Bea's words")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// a redo that would change only what someone has taken away since changes nothing seen:
+	// it is refused, never said to be done
+	it("refuses a redo whose layer someone took away since", async () => {
+		const { board, layer, nudge } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Hello there"))
+			yield* page.change(HtmlLocator.label("Words"), "Goodbye")
+			yield* page.click(layerRow("Card"))
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(layerRow("Hello there")).toExist()
+			board.designs.edit(
+				"f",
+				0,
+				[{ id: "o9", _tag: "SetLayer", layer: "title", slot: "deleted", value: "1" }],
+				person("ann@example.com", 50),
+			)
+			yield* nudge("f")
+			yield* TestHost.settle
+			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
+			yield* page.expect(Locator.text("Couldn't redo")).toExist()
+			yield* page.expect(Locator.text("Redone")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("knows an earlier version from the newest", () => {
+		assert.strictEqual(earlierShown([]), false)
+		assert.strictEqual(
+			earlierShown([
+				{ mark: 3, shown: true },
+				{ mark: 1, shown: false },
+			]),
+			false,
+		)
+		assert.strictEqual(
+			earlierShown([
+				{ mark: 3, shown: false },
+				{ mark: 1, shown: true },
+			]),
+			true,
+		)
+		assert.strictEqual(
+			earlierShown([
+				{ mark: 3, shown: false },
+				{ mark: 1, shown: true, undid: true },
+			]),
+			false,
+		)
+	})
+
+	it("lists what a bot changed, in words, undoes it, and clears the list once marked seen", async () => {
+		const { board, layer } = seeded()
+		const bot = `agent_${"c".repeat(32)}`
+		board.bots.connect(bot, "Claude", person(BEA, 5))
+		board.designs.change(
+			"f",
+			[{ id: "o5", _tag: "SetLayer", layer: "title", slot: "content", value: "Bot words" }],
+			actorOf(BEA, bot, "mcp", 6),
+			"k-bot",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const edits = HtmlLocator.role("region", { name: "Changed by bots" })
+			yield* page.expect(Locator.inside(edits, Locator.text("A text reworded"))).toExist()
+			yield* page
+				.expect(Locator.inside(edits, Locator.text("Claude for Bea", { exact: false })))
+				.toExist()
+			yield* page.click(
+				Locator.inside(edits, HtmlLocator.role("button", { name: /^Undo A text reworded, / })),
+			)
+			yield* page.expect(Locator.inside(edits, Locator.text("Undone"))).toExist()
+			// Versions names the bot by its app, not its id
+			const versions = HtmlLocator.role("dialog", { name: "Versions" })
+			yield* page.click(HtmlLocator.role("button", { name: /^Versions \d+$/ }))
+			yield* page.expect(Locator.inside(versions, Locator.text("Claude"))).toExist()
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.click(Locator.inside(edits, HtmlLocator.role("button", { name: "Mark seen" })))
+			yield* page.expect(edits).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
+	})
+
+	it("draws a drawing as a picture of its markup, never as markup in the page", async () => {
+		const { board, layer } = seeded()
+		const markup = '<svg viewBox="0 0 10 10"><script>alert(1)</script><circle r="4"/></svg>'
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o8",
+					_tag: "AddLayer",
+					layer: "mark",
+					kind: "vector",
+					home: { parent: "card" },
+					place: "p",
+					name: "Logo",
+					content: markup,
+				},
+			],
+			person(BEA, 12),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page
+				.expect(HtmlLocator.role("img", { name: "Logo" }))
+				.toHaveAttribute("src", drawingSrc(markup))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.match(drawingSrc(markup), /^data:image\/svg\+xml;charset=utf-8,%3Csvg%20xmlns%3D/u)
 	})
 })
