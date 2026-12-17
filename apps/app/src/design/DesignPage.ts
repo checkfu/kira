@@ -534,6 +534,25 @@ const DesignPageMade = DesignPageSpec.make({
 		// the component's props resolved for the instance: what each control shows, and writes
 		const componentPicked = selected !== undefined && selected.component ? selected : undefined
 		const pickedComponent = componentPicked ?? { id: "" }
+		const variantChoices = (
+			componentPicked === undefined
+				? []
+				: componentPicked.props.flatMap((prop) =>
+						prop._tag === "Choice"
+							? [
+									{
+										prop: prop.id,
+										name: prop.name,
+										options: prop.options.map((option) => ({ id: option.id, name: option.name })),
+									},
+								]
+							: [],
+					)
+		) as ReadonlyArray<{
+			prop: string
+			name: string
+			options: ReadonlyArray<{ id: string; name: string }>
+		}>
 		const propsEditor = (
 			componentPicked === undefined
 				? []
@@ -1713,7 +1732,7 @@ const DesignPageMade = DesignPageSpec.make({
 										part: partPicked(model, layers),
 										props: instanceProps,
 										propsEditor,
-										choices,
+										choices: variantChoices,
 										editing: model.editing ?? null,
 										code:
 											drawnOwner === undefined &&
