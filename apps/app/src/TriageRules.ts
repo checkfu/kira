@@ -25,8 +25,8 @@ import {
 	peopleOf,
 	Projects,
 	projectsOf,
-} from "./Kira.ts"
-import type { RefreshAll } from "./Kira.ts"
+} from "./kira.ts"
+import type { RefreshAll } from "./kira.ts"
 import {
 	AddTriageRule,
 	ArrangeTriageRules,

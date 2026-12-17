@@ -23,7 +23,7 @@ import {
 	TablesOf,
 	UNTITLED,
 	UNTITLED_TABLE,
-} from "./Kira.ts"
+} from "./kira.ts"
 import { ago } from "./Dates.ts"
 import { failedRead } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"

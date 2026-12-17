@@ -20,7 +20,7 @@ import {
 	actorsOf,
 	BotNames,
 	Bots,
-} from "./Kira.ts"
+} from "./kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { Presence } from "./PulseLine.ts"
 import {

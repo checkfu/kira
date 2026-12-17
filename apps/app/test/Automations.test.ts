@@ -2550,7 +2550,7 @@ describe("an automation's page", () => {
 					Locator.inside(
 						HtmlLocator.role("menuitem", { name: /^Try this draft/u }),
 						Locator.text(
-							"A try sends nothing outside Kira. Its bot steps still act in Kira as its bot, and spend model time.",
+							"A try sends nothing outside kira. Its bot steps still act in kira as its bot, and spend model time.",
 						),
 					),
 				)
@@ -2578,7 +2578,7 @@ describe("an automation's page", () => {
 			yield* page
 				.expect(
 					Locator.text(
-						"This runs the version from its start and stops after Summarize. Its bot steps act in Kira as its bot and spend model time on this workspace's key, up to this automation's $2.00 a run. It sends nothing outside Kira.",
+						"This runs the version from its start and stops after Summarize. Its bot steps act in kira as its bot and spend model time on this workspace's key, up to this automation's $2.00 a run. It sends nothing outside kira.",
 					),
 				)
 				.toExist()

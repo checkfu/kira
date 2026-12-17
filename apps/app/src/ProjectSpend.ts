@@ -4,7 +4,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { EditProject, ProjectGet, settledAs } from "./Kira.ts"
+import { EditProject, ProjectGet, settledAs } from "./kira.ts"
 import {
 	EFFORT_NOTE,
 	LIMIT_LABEL,

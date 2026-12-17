@@ -20,7 +20,7 @@ import {
 	readFailed,
 	RestoreHostedBot,
 	settledAs,
-} from "../Kira.ts"
+} from "../kira.ts"
 import { BotNames, Bots } from "../kira/Workspace.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { nowOf, nowSource } from "../Now.ts"
@@ -66,11 +66,11 @@ export class RetireBot extends AppCommand.Service<RetireBot>()("kira/RetireBot",
 
 /** What retiring a bot does, asked before it is done. */
 export const RETIRE_MEANS =
-	"It stops what it is doing and can't act in Kira. Its tasks and watches wait, and nobody can write to it. Every conversation with it stays to read, and you can restore it at any time."
+	"It stops what it is doing and can't act in kira. Its tasks and watches wait, and nobody can write to it. Every conversation with it stays to read, and you can restore it at any time."
 
 /** What deleting a bot does, asked before it is done: everything that is lost, and what is not. */
 export const DELETE_MEANS =
-	"This can't be undone: it can't be brought back. Its tasks, its watches, what it remembers and its connections to apps are deleted. Every conversation with it stays to read, and what it changed in Kira stays."
+	"This can't be undone: it can't be brought back. Its tasks, its watches, what it remembers and its connections to apps are deleted. Every conversation with it stays to read, and what it changed in kira stays."
 
 /** What restoring gives back, and the one thing it does not. */
 const RESTORE_MEANS =
@@ -78,7 +78,7 @@ const RESTORE_MEANS =
 
 /** Turns the agent service would not stop, said once, after the bot is retired. */
 export const unstoppedWords = (unstopped: number): string =>
-	`${unstopped === 1 ? "One reply it was writing" : `${unstopped} replies it was writing`} couldn't be stopped, and may go on for a while. It can't change anything in Kira.`
+	`${unstopped === 1 ? "One reply it was writing" : `${unstopped} replies it was writing`} couldn't be stopped, and may go on for a while. It can't change anything in kira.`
 
 /** How a bot that is not here stands, and since when. */
 const standing = (bot: RetiredBot, now: number | null): string => {

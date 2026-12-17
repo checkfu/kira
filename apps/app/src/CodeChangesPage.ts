@@ -56,7 +56,7 @@ import {
 	People,
 	readFailed,
 	SetCodeViewed,
-} from "./Kira.ts"
+} from "./kira.ts"
 import { settledAs } from "./kira/Edits.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { codeHref, codeSessionHref } from "./routes.ts"

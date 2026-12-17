@@ -130,7 +130,7 @@ describe("a connection's account sign-in", () => {
 	it("says why a sign-in could not be started, and stays where it is", async () => {
 		const { layer } = server(
 			stands.none,
-			"This app doesn't let Kira start an account sign-in for it. Use its key, or ask whoever runs it.",
+			"This app doesn't let kira start an account sign-in for it. Use its key, or ask whoever runs it.",
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
@@ -138,7 +138,7 @@ describe("a connection's account sign-in", () => {
 			yield* page.click(button("Sign in with an account"))
 			yield* TestHost.settle
 			yield* page
-				.expect(Locator.text("doesn't let Kira start an account sign-in", { exact: false }))
+				.expect(Locator.text("doesn't let kira start an account sign-in", { exact: false }))
 				.toExist()
 			yield* page.expect(button("Sign in with an account")).toExist()
 		}).pipe(

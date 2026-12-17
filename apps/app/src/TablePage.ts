@@ -47,7 +47,7 @@ import {
 	UndoRowsImport,
 	TableOf,
 	UNTITLED_TABLE,
-} from "./Kira.ts"
+} from "./kira.ts"
 import {
 	archivedShown,
 	archivingTo,

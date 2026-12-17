@@ -9,7 +9,7 @@ import {
 	PlaySessionSound,
 	SetNotifySettings,
 	settledAs,
-} from "../Kira.ts"
+} from "../kira.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { failed, header, part, row } from "./parts.ts"
@@ -24,10 +24,10 @@ const NotificationsMessage = UiSchema.TaggedEnum({
 /** What a browser's answer means for the switch, in a sentence. */
 const permissionHint = (permission: string) =>
 	permission === "denied"
-		? "This browser blocks notices from Kira. Allow them in its site settings, then turn this on."
+		? "This browser blocks notices from kira. Allow them in its site settings, then turn this on."
 		: permission === "unsupported"
 			? "This browser can't show notices."
-			: "Only while Kira is open in a tab that isn't in front. Nothing is sent when every tab is closed."
+			: "Only while kira is open in a tab that isn't in front. Nothing is sent when every tab is closed."
 
 /** How Kira tells the reader something needs them while they are elsewhere. */
 export const Notifications = Html.component({
@@ -79,7 +79,7 @@ export const Notifications = Html.component({
 			...header(
 				h,
 				"Notifications",
-				"How Kira tells you something is waiting on you while you're elsewhere.",
+				"How kira tells you something is waiting on you while you're elsewhere.",
 			),
 			h.div.attrs(sx(part.card)).children(
 				row(

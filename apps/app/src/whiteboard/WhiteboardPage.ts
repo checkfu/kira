@@ -16,7 +16,7 @@ import {
 	Thread,
 	peopleOf,
 	Whiteboard,
-} from "../Kira.ts"
+} from "../kira.ts"
 import { unread } from "../design/FileUnread.ts"
 import { NoSuchPage } from "../NoSuchPage.ts"
 import { NotLoaded } from "../NotLoaded.ts"

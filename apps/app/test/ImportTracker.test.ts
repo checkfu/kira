@@ -8,7 +8,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ImportTracker } from "../src/ImportTracker.ts"
-import { ImportsOf, StartExportImport, StartImport } from "../src/Kira.ts"
+import { ImportsOf, StartExportImport, StartImport } from "../src/kira.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { person } from "@kira/board/Values"
@@ -123,7 +123,7 @@ describe("starting an import from GitHub", () => {
 
 describe("an import whose source is not answering", () => {
 	it("says so while the job waits to try again, and not once the source answers", async () => {
-		const WHY = "GitHub couldn't be read. Kira will try again shortly."
+		const WHY = "GitHub couldn't be read. kira will try again shortly."
 		const { board, layer } = world((board) => {
 			board.imports.start("import1", "github", person(BEA, 5))
 			board.imports.waiting("import1", WHY)

@@ -14,7 +14,7 @@ import {
 	withCards,
 	withoutCards,
 } from "../src/DocCards.ts"
-import { ReadWebPage } from "../src/Kira.ts"
+import { ReadWebPage } from "../src/kira.ts"
 import { DocBodyMessage } from "../src/doc/Body.ts"
 import { fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"

@@ -218,7 +218,7 @@ describe("a run's own page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("says why a run Kira ran itself failed, in its own words and not under Details", async () => {
+	it("says why a run kira ran itself failed, in its own words and not under Details", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 			made.automations.create({ id: "a1", title: "Set it" }, person(BEA, 3), "a1")

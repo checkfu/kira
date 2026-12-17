@@ -32,7 +32,7 @@ import {
 	nothingRead,
 	readFailed,
 	ThreadsMine,
-} from "./Kira.ts"
+} from "./kira.ts"
 import type { Person } from "./Issue.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { excerpt } from "./Search.ts"

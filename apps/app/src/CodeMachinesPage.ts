@@ -16,7 +16,7 @@ import {
 	People,
 	Projects,
 	TeamCodeSessions,
-} from "./Kira.ts"
+} from "./kira.ts"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import type { Failure } from "./kira/Client.ts"
 import { codeSessionHref } from "./routes.ts"
@@ -299,7 +299,7 @@ export const CodeMachinesPage = Html.component({
 						h.p
 							.attrs(sx(styles.note))
 							.children(
-								"No machine is connected yet. Connect this computer, or any machine or container that runs the Kira connector (the small program that links a machine to Kira), to run Code sessions there on the coding tools signed in on it.",
+								"No machine is connected yet. Connect this computer, or any machine or container that runs the kira connector (the small program that links a machine to kira), to run Code sessions there on the coding tools signed in on it.",
 							),
 					machines.map((machine) => {
 						const up = machine.online

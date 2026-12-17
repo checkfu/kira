@@ -4,7 +4,7 @@ import { Html, HtmlCommand, HtmlKeyboard, HtmlSubscription } from "effect/ui/htm
 import { placeKept } from "../Drawn.ts"
 import { shownShapes } from "./ShownShapes.ts"
 import { fileSrc } from "../doc/Pictures.ts"
-import { AddLibraryItem, failureText } from "../Kira.ts"
+import { AddLibraryItem, failureText } from "../kira.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { color, density, space } from "../ui/uicontext/components/tokens.stylex.ts"

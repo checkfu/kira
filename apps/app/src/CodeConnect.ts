@@ -100,11 +100,11 @@ export const ConnectMachine = Html.component({
 			h.p
 				.attrs(sx(styles.note))
 				.children(
-					"On the computer that should run your sessions, with git and Bun on it. Your coding tools stay signed in there; Kira is given none of those sign-ins.",
+					"On the computer that should run your sessions, with git and Bun on it. Your coding tools stay signed in there; kira is given none of those sign-ins.",
 				),
 			...step(
 				"copy-get",
-				"1. In your clone of Kira, install what the connector needs. It links this machine to Kira; herdr-core keeps each session's terminal running when you close the page.",
+				"1. In your clone of kira, install what the connector needs. It links this machine to kira; herdr-core keeps each session's terminal running when you close the page.",
 				PREPARE_CONNECTOR,
 			),
 			// The command is shown once the door's address is known, so what is copied is what runs.

@@ -12,7 +12,7 @@ import { AsyncResult } from "effect/reactivity"
 import { modelChoices } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
 import { ModelKeysOf } from "../ModelKeys.ts"
-import { BotChatsMine, failureText, GetMe, HostedBots, MakeHostedBot, readFailed } from "../Kira.ts"
+import { BotChatsMine, failureText, GetMe, HostedBots, MakeHostedBot, readFailed } from "../kira.ts"
 import {
 	discardedUndo,
 	Kept,
@@ -354,7 +354,7 @@ const YoursShown = Html.component({
 							label: "What it should do",
 							// a sentence, so under the field: a hint is a short note at the end of the label's line
 							description:
-								"How it should help you, what to watch, how to sound. It acts in Kira as you, and you can change this later.",
+								"How it should help you, what to watch, how to sound. It acts in kira as you, and you can change this later.",
 						},
 						(attrs) =>
 							Textarea(h, { size: "sm" })
@@ -476,7 +476,7 @@ const YoursShown = Html.component({
 				h.p
 					.attrs(sx(part.lede))
 					.children(
-						"A bot is a helper of yours that works in Kira as you. Chat with it, give it standing instructions, and see everything it changed in its Activity.",
+						"A bot is a helper of yours that works in kira as you. Chat with it, give it standing instructions, and see everything it changed in its Activity.",
 					),
 				// what it may not do is for a person who has one: the first page is to make one
 				bots.length > 0 && h.p.attrs(sx(part.lede)).children(AS_YOU_MEANS),

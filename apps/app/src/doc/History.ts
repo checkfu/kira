@@ -14,7 +14,7 @@ import {
 	People,
 	ReadDocVersion,
 	UndoChange,
-} from "../Kira.ts"
+} from "../kira.ts"
 import { failedRead } from "../NotLoaded.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { ConfirmDialog, Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"

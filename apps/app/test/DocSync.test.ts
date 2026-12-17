@@ -30,7 +30,7 @@ import {
 import type { Sync, SyncMove } from "../src/doc/Sync.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
 import { withOutside } from "./outside.ts"
-import { EditDocBody, SaveDoc } from "../src/Kira.ts"
+import { EditDocBody, SaveDoc } from "../src/kira.ts"
 import { heldOf, retyped, typing } from "./docCase.ts"
 import { BEA, world } from "./world.ts"
 

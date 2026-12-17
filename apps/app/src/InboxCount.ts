@@ -24,7 +24,7 @@ import {
 	RefreshInbox,
 	RowCardsOf,
 	ShowBrowserNotice,
-} from "./Kira.ts"
+} from "./kira.ts"
 import { ReadBotAsks } from "./bots/Asks.ts"
 import { ConnectionsOf } from "./kira/Connections.ts"
 import { HeldCall } from "@kira/wire/BotApi"

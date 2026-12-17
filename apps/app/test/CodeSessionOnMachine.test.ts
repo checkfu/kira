@@ -515,7 +515,7 @@ describe("A session on a machine, on the session page", () => {
 	it("says what it waits for while it is ending, and when its machine has not heard", () => {
 		const on = { machine: "Studio", askedAt: 1000 }
 		assert.strictEqual(endingWords({ ...on, up: true, now: 2000 }), "Ending on Studio…")
-		assert.include(endingWords({ ...on, up: true, now: 99_000 }), "Update the Kira connector")
+		assert.include(endingWords({ ...on, up: true, now: 99_000 }), "Update the kira connector")
 		assert.strictEqual(endingWords({ ...on, up: false, now: 99_000 }), "Ends when Studio is back.")
 	})
 
@@ -631,7 +631,7 @@ describe("A session on a machine, on the session page", () => {
 
 	it("says its machine is offline over a running session's terminal, and offers no typing until it is back", async () => {
 		const offline =
-			"Studio is offline. This session goes on when it is back: run the Kira connector there."
+			"Studio is offline. This session goes on when it is back: run the kira connector there."
 		// SEEN on stage: an empty black terminal, and "Type in the terminal" under it, with nothing
 		// saying its machine was gone
 		const away = onStudio(BEA, running)
@@ -776,7 +776,7 @@ describe("A session on a machine, on the session page", () => {
 			yield* page
 				.expect(
 					Locator.text(
-						"What its work changed against where its branch began, as its machine last read it. Kira keeps the names and line counts only. Open a file to read its change: it is read from your machine then, and not kept. There are 2 more files than shown.",
+						"What its work changed against where its branch began, as its machine last read it. kira keeps the names and line counts only. Open a file to read its change: it is read from your machine then, and not kept. There are 2 more files than shown.",
 					),
 				)
 				.toExist()
@@ -833,7 +833,7 @@ describe("A session on a machine, on the session page", () => {
 			["logo.png", { _tag: "Binary" }],
 			[
 				".env",
-				{ _tag: "Hidden", why: "Its name says it may hold a secret, so Kira does not read it." },
+				{ _tag: "Hidden", why: "Its name says it may hold a secret, so kira does not read it." },
 			],
 		])
 		const mine = withWork(BEA)
@@ -847,7 +847,7 @@ describe("A session on a machine, on the session page", () => {
 			for (const [path, words] of [
 				["src/login.ts", "It is too large to show here. Open it on its machine."],
 				["logo.png", "It is not text, so there are no lines to show. Open it on its machine."],
-				[".env", "Its name says it may hold a secret, so Kira does not read it."],
+				[".env", "Its name says it may hold a secret, so kira does not read it."],
 			] as const) {
 				yield* page.click(opens(path))
 				yield* page.expect(change(path)).toExist()
@@ -892,7 +892,7 @@ describe("A session on a machine, on the session page", () => {
 			yield* page
 				.expect(
 					Locator.text(
-						"What its work changed against where its branch began, as its machine last read it. Kira keeps the names and line counts only. Only its person opens a file here: it is read from their machine.",
+						"What its work changed against where its branch began, as its machine last read it. kira keeps the names and line counts only. Only its person opens a file here: it is read from their machine.",
 					),
 				)
 				.toExist()
@@ -1162,7 +1162,7 @@ describe("A session on a machine, on the session page", () => {
 			yield* page
 				.expect(
 					Locator.text(
-						"What its work changed against where its branch began, as its machine last read it. Kira keeps the names and line counts only. Open a file to read its change: it is read from your machine then, and not kept.",
+						"What its work changed against where its branch began, as its machine last read it. kira keeps the names and line counts only. Open a file to read its change: it is read from your machine then, and not kept.",
 					),
 				)
 				.toExist()

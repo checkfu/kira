@@ -5,7 +5,7 @@ import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { heardIn, turnsOf, withAnswers } from "../CodeRun.ts"
-import { BotChatCosts, BotChatGet, GetMe, prefixShown, RetryBotChat, settledAs } from "../Kira.ts"
+import { BotChatCosts, BotChatGet, GetMe, prefixShown, RetryBotChat, settledAs } from "../kira.ts"
 import { BotChatMadeOf } from "../kira/ChatMade.ts"
 import { ApprovalsPastOf } from "../kira/Notices.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -153,7 +153,7 @@ export const GroupRound = Html.component({
 								.attrs({ role: "status", ...sx(styles.note) })
 								.children(
 									lost
-										? `Can't hear ${name} right now. Kira keeps trying.`
+										? `Can't hear ${name} right now. kira keeps trying.`
 										: coming
 											? life?._tag === "Starting"
 												? `Starting ${name}…`
@@ -192,7 +192,7 @@ export const GroupRound = Html.component({
 			lost &&
 				h.p
 					.attrs({ role: "status", ...sx(styles.note) })
-					.children(`Can't hear ${name} right now. Kira keeps trying.`),
+					.children(`Can't hear ${name} right now. kira keeps trying.`),
 		)
 	},
 })

@@ -360,7 +360,7 @@ describe("Code's home", () => {
 				.toHaveText(/Nothing here can run a session yet.*CHECKFU_URL and CHECKFU_API_KEY/u)
 			yield* page.expect(steps("Add a workspace for your repository (optional): to do")).toExist()
 			yield* page
-				.expect(steps("Let GitHub tell Kira about pull requests (optional): to do"))
+				.expect(steps("Let GitHub tell kira about pull requests (optional): to do"))
 				.toHaveText(/says "Fixes KIR-12"/u)
 			yield* page.expect(steps("Start your first session: to do")).toExist()
 		}).pipe(Effect.scoped, Effect.provide([world(undefined).layer, door]), Effect.runPromise)
@@ -426,7 +426,7 @@ describe("Code's home", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
 			yield* page
-				.expect(steps("Let GitHub tell Kira about pull requests (optional): done"))
+				.expect(steps("Let GitHub tell kira about pull requests (optional): done"))
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide([told.layer, door]), Effect.runPromise)
 		// once a session was started, it is gone

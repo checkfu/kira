@@ -14,7 +14,7 @@ import {
 	prefixShown,
 	readFailed,
 	ViewsOf,
-} from "./Kira.ts"
+} from "./kira.ts"
 import { readOf } from "./ListDisplay.ts"
 import type { View as SavedView } from "@kira/board/Views"
 import { viewsOf } from "./SavedViews.ts"

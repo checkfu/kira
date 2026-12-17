@@ -117,7 +117,7 @@ describe("following a feed", () => {
 		assert.deepStrictEqual(news, ["Broken"])
 	})
 
-	it("backs off the same when Kira's own server cannot give the feed", async () => {
+	it("backs off the same when kira's own server cannot give the feed", async () => {
 		const { asks, news } = await following([502], "live", 1)
 		assert.deepStrictEqual(asks, [0, 1000, 3000, 7000, 15_000, 31_000])
 		assert.deepStrictEqual(news, ["Broken"])

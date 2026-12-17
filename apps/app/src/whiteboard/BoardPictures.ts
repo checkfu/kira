@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
-import { AttachFiles, failureText } from "../Kira.ts"
+import { AttachFiles, failureText } from "../kira.ts"
 import { SHEET } from "../ui/uicontext/components/canvas/Color.ts"
 import { sceneToSvg } from "../ui/uicontext/components/canvas/Export.ts"
 import { copyExport, downloadExport } from "../ui/uicontext/components/canvas/ExportFile.ts"

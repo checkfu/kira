@@ -282,7 +282,7 @@ describe("a task's run in the conversation", () => {
 						.expect(Locator.text("Task: Morning summary, 9:00"))
 						.toExist()
 						// the mark Kira sends it under is not shown as words
-						.expect(Locator.text("Kira run:", { exact: false }))
+						.expect(Locator.text("kira run:", { exact: false }))
 						.toBeAbsent()
 				}),
 			),

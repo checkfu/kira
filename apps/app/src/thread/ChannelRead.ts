@@ -2,7 +2,7 @@ import type { PageFrom } from "@kira/board/Messages"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Component } from "effect/ui"
-import type { ChannelPages } from "../Kira.ts"
+import type { ChannelPages } from "../kira.ts"
 import type { Message } from "./Messages.ts"
 
 // What a channel's screen has read of it: the pages going out both ways from where the visit

@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AsyncResult } from "effect/reactivity"
 import type { InboxNotice } from "@kira/board/Notices"
-import { Channels, GetMe, GetMessage, InboxOf, People, peopleOf, prefixShown } from "./Kira.ts"
+import { Channels, GetMe, GetMessage, InboxOf, People, peopleOf, prefixShown } from "./kira.ts"
 import { channelTitle } from "./Chat.ts"
 import { RowPage } from "./RowPage.ts"
 import { ProjectPage } from "./ProjectPage.ts"
@@ -202,7 +202,7 @@ export const InboxSubject = Html.component({
 							.attrs(sx(styles.gone))
 							.children(
 								href === undefined
-									? "Reload Kira to open this: it is newer than this page."
+									? "Reload kira to open this: it is newer than this page."
 									: h.a.attrs({ href, ...sx(styles.link) }).children(`Open ${about.title}`),
 							),
 					)

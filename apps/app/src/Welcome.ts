@@ -5,7 +5,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { REFUSALS } from "@kira/board/Refused"
-import { JoinWorkspace, RefreshAll, RestoreBackup, Whoami } from "./Kira.ts"
+import { JoinWorkspace, RefreshAll, RestoreBackup, Whoami } from "./kira.ts"
 import { tabIcon } from "./SessionsMark.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -281,7 +281,7 @@ export const Welcome = Html.component({
 									label: "Backup file",
 									accept: { types: [".json", "application/json"], typeLabel: "JSON" },
 									value: [],
-									placeholder: busy ? "Restoring…" : "Drop a Kira backup, or pick one",
+									placeholder: busy ? "Restoring…" : "Drop a kira backup, or pick one",
 									disabled: busy,
 								},
 								onEmit: only({

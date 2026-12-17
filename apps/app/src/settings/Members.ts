@@ -16,7 +16,7 @@ import {
 	RemovePerson,
 	WithdrawInvite,
 	nothingRead,
-} from "../Kira.ts"
+} from "../kira.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { changesSinceHref } from "../routes.ts"
@@ -67,10 +67,10 @@ export const JOINED_CAN = "Whoever joins can do all a member can, inviting and r
 
 /** Under the invite field: who to ask when the person invited cannot sign in. */
 export const SIGN_IN_REFUSED =
-	"If sign-in refuses an invited person, whoever set up this Kira needs to allow the address."
+	"If sign-in refuses an invited person, whoever set up this kira needs to allow the address."
 
 export const INVITE_NEXT =
-	"Kira sends no email. Send them this workspace's address; they join by signing in there with the email invited, within 7 days."
+	"kira sends no email. Send them this workspace's address; they join by signing in there with the email invited, within 7 days."
 
 /** What stops when someone is removed, by name: the automations that act as them. */
 const stoppingWords = (automations: ReadonlyArray<{ readonly title: string }>): string =>

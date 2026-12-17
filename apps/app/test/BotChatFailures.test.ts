@@ -9,7 +9,7 @@ import { assert, describe, it } from "vitest"
 import { SendToBot } from "../src/bots/Chat.ts"
 import { BotChatPage, CHAT_FEED_BROKEN } from "../src/bots/ChatPage.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
-import { RetryBotChat } from "../src/Kira.ts"
+import { RetryBotChat } from "../src/kira.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
 import { NOTHING_HEARD } from "../src/CodeRun.ts"
@@ -164,7 +164,7 @@ describe("a chat's feed", () => {
 		}
 	})
 
-	it("says once that it broke while Kira keeps trying, and stops saying so when it is back", () => {
+	it("says once that it broke while kira keeps trying, and stops saying so when it is back", () => {
 		const board = makeBoard(memory())
 		board.people.join(BEA, "Bea", person(BEA, 1))
 		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)

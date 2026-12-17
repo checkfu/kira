@@ -288,7 +288,7 @@ describe("How a session's work lands", () => {
 		assert.strictEqual(mergeQuestion(now), "Merge pull request #7 into main?")
 		assert.strictEqual(
 			mergeWords(now, "squash", "agent"),
-			"acme/web at commit dddddddddd. Its checks pass. Its agent merges it as one commit, if GitHub's rules for the branch allow it. Kira can't undo a merge.",
+			"acme/web at commit dddddddddd. Its checks pass. Its agent merges it as one commit, if GitHub's rules for the branch allow it. kira can't undo a merge.",
 		)
 		assert.match(
 			mergeWords({ ...now, checks: "none" }, "rebase", "machine"),

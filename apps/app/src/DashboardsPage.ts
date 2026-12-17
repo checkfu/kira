@@ -14,7 +14,7 @@ import {
 	NOT_LOADED,
 	readFailed,
 	ViewsOf,
-} from "./Kira.ts"
+} from "./kira.ts"
 import { viewsOf } from "./SavedViews.ts"
 import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import type { View as SavedView } from "@kira/board/Views"

@@ -21,7 +21,7 @@ import {
 	People,
 	peopleOf,
 	ThreadsMine,
-} from "./Kira.ts"
+} from "./kira.ts"
 import { failedRead } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { channelAtHref, chatHref } from "./routes.ts"

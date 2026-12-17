@@ -42,7 +42,7 @@ import {
 	SaveView,
 	ShareView,
 	ViewsOf,
-} from "./Kira.ts"
+} from "./kira.ts"
 import { AUTOMATE, openAutomate } from "./AutomateLink.ts"
 import { queueOfView } from "./AutomateView.ts"
 import { AppRoute } from "./routes.ts"

@@ -7,7 +7,7 @@ import { Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Refused } from "@kira/board/Refused"
 import { stepTitle } from "./AutomationSteps.ts"
-import { AutomationRunStepsOf, readFailed, RefreshRunSteps } from "./Kira.ts"
+import { AutomationRunStepsOf, readFailed, RefreshRunSteps } from "./kira.ts"
 import { formatElapsed } from "./ui/uicontext/components/domain/Time.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -125,7 +125,7 @@ const KINDS = new Map<string, string>(
 	Object.entries({
 		agent: "Bot session",
 		tool: "App action",
-		act: "Kira action",
+		act: "kira action",
 		web: "Web request",
 		code: "Code",
 		if: "Paths by rule",
@@ -362,7 +362,7 @@ export const stepRows = (
 			...(notes.length === 0 ? {} : { summary: notes.join(" · ") }),
 			// what it was given, filled in from what Kira holds; else its words as the version wrote them
 			...(step.filled !== null
-				? { input: step.filled, inputLabel: "As Kira reads it" }
+				? { input: step.filled, inputLabel: "As kira reads it" }
 				: step.written === null
 					? {}
 					: { input: step.written, inputLabel: "As written" }),

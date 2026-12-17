@@ -2,7 +2,7 @@ import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Schema } from "effect"
 import type { AsyncResult } from "effect/reactivity"
-import { NOT_LOADED, nothingRead, RefreshAll } from "./Kira.ts"
+import { NOT_LOADED, nothingRead, RefreshAll } from "./kira.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 

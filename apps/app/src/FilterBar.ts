@@ -14,7 +14,7 @@ import {
 	projectField,
 	issueFields,
 } from "./fields.ts"
-import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
+import type { BotChoice, Label, MilestoneListed } from "./kira.ts"
 import { canBeNot, FILTER_LABELS, FILTER_TAKES, FilterField } from "@kira/board/IssueFilters"
 import type { DUE_PRESETS, WHEN_PRESETS } from "@kira/board/IssueFilters"
 import { Status } from "@kira/board/Issues"

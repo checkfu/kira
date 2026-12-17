@@ -11,7 +11,7 @@ import { activityLines, DESCRIPTION_RUN, foldedDescriptions } from "../src/Activ
 import { descriptionFailed } from "../src/DescriptionOn.ts"
 import type { ActivityLine } from "../src/Issue.ts"
 import { IssuePage } from "../src/IssuePage.ts"
-import { EditIssue, EditProject } from "../src/Kira.ts"
+import { EditIssue, EditProject } from "../src/kira.ts"
 import { NowProvider } from "../src/Now.ts"
 import { ProjectPage } from "../src/ProjectPage.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"

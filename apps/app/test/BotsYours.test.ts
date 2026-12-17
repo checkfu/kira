@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, it, vi } from "vitest"
 import { AS_YOU_MEANS, HOST_UNREACHABLE_BOTS } from "../src/bots/parts.ts"
 import { NOT_SAVED_YET } from "../src/UnsavedText.ts"
 import { Yours } from "../src/bots/Yours.ts"
-import { MakeHostedBot } from "../src/Kira.ts"
+import { MakeHostedBot } from "../src/kira.ts"
 import type { Failure } from "../src/kira/Client.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -250,7 +250,7 @@ describe("making a bot of your own", () => {
 			const page = yield* HtmlPlay.make(TheYours, {})
 			yield* page.expect(Locator.text("You have no bots yet")).toExist()
 			// "works in Kira as you" is said once at the top; what that lets it do waits for a first bot
-			yield* page.expect(Locator.text("works in Kira as you", { exact: false })).toExist()
+			yield* page.expect(Locator.text("works in kira as you", { exact: false })).toExist()
 			yield* page.expect(Locator.text(AS_YOU_MEANS)).toBeAbsent()
 			yield* page.expect(Locator.text("Make one, then say something to it.")).toExist()
 			// the empty list's New bot opens the same dialog as the header's
@@ -292,7 +292,7 @@ describe("making a bot of your own", () => {
 			yield* page.expect(field).toHaveAttribute("aria-describedby", "bot-instructions-description")
 			yield* page
 				.expect(Locator.attr("id", "bot-instructions-description"))
-				.toHaveText(/It acts in Kira as you/u)
+				.toHaveText(/It acts in kira as you/u)
 		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
 	})
 })

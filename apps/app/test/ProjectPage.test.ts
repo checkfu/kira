@@ -459,7 +459,7 @@ describe("a project's page", () => {
 			yield* page.expect(Locator.text(TIME_LIMIT_NOTE)).toExist()
 			// what never comes from its repository is said, with where to tick it
 			yield* page
-				.expect(Locator.text("Kira hasn't heard these events from this repository yet"))
+				.expect(Locator.text("kira hasn't heard these events from this repository yet"))
 				.toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: "Open its webhooks" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Merge method: Squash" }))

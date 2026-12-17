@@ -56,7 +56,7 @@ const went = (url: string): Effect.Effect<Pressed> =>
 				location.assign(url)
 				return { error: null }
 			})
-		: Effect.succeed({ error: "The app gave Kira no page to sign in at." })
+		: Effect.succeed({ error: "The app gave kira no page to sign in at." })
 
 /** Begins a sign-in and goes to the app's own page; this page is where they come back to. */
 export class BeginSignIn extends AppCommand.Service<BeginSignIn>()("kira/BeginSignIn", {
@@ -102,7 +102,7 @@ const styles = stylex.create({
 
 /** What the line says before any sign-in: what pressing does. */
 export const SIGN_IN_ABOUT =
-	"Or sign in with an account: you go to the app's own page, and come back here with it connected. Kira never sees your password."
+	"Or sign in with an account: you go to the app's own page, and come back here with it connected. kira never sees your password."
 
 const SignInMessage = UiSchema.TaggedEnum({
 	ClickedSignIn: {},

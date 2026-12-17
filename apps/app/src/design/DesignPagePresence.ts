@@ -1,5 +1,5 @@
 import { heard, waited } from "./AtWork.ts"
-import { DrawLook } from "../Kira.ts"
+import { DrawLook } from "../kira.ts"
 import { alsoOf, readFile } from "./DesignPageRead.ts"
 import { Command } from "effect/ui"
 import { DesignPageMessage, CanvasPoint } from "./DesignPageMessages.ts"

@@ -9,7 +9,7 @@ import { saidIn } from "./Mentions.ts"
 import { STATUSES, statusLabel } from "./Issue.ts"
 import type { Actor } from "./Issue.ts"
 import { PROJECT_STATUSES, projectStatusLabel } from "./Project.ts"
-import { nameOf } from "./Kira.ts"
+import { nameOf } from "./kira.ts"
 import { channelTitle } from "./Chat.ts"
 import type { Channel } from "@kira/board/Channels"
 

@@ -27,7 +27,7 @@ describe("a page's line to a terminal", () => {
 		assert.strictEqual(keptToDraw(""), "")
 	})
 
-	it("sends nothing typed before Kira has said who may type", () => {
+	it("sends nothing typed before kira has said who may type", () => {
 		assert.deepStrictEqual(keysToSend(UNHEARD, typed("ls\r")), [])
 	})
 
@@ -36,13 +36,13 @@ describe("a page's line to a terminal", () => {
 		assert.deepStrictEqual(keysToSend(lineFor(false), typed("ls\r")), [])
 	})
 
-	it("stops sending the moment Kira says the person may no longer type", () => {
+	it("stops sending the moment kira says the person may no longer type", () => {
 		const mine = lineFor(true)
 		const after = heard(mine, say({ _tag: "state", online: true, steer: false })).state
 		assert.deepStrictEqual(keysToSend(after, typed("x")), [])
 	})
 
-	it("cuts a long paste into pieces Kira takes, losing none of it", () => {
+	it("cuts a long paste into pieces kira takes, losing none of it", () => {
 		const paste = new Uint8Array(MAX_KEYS * 2 + 10).map((_, at) => at % 251)
 		const pieces = keysToSend(lineFor(true), paste)
 		assert.deepStrictEqual(
@@ -75,7 +75,7 @@ describe("a page's line to a terminal", () => {
 		assert.strictEqual(heard(mine, '{"_tag":"state","online":"yes"}').state, mine)
 	})
 
-	it("dials again when its line closes, until Kira has refused it too often", () => {
+	it("dials again when its line closes, until kira has refused it too often", () => {
 		let line = closed(lineFor(true), 0)
 		assert.deepStrictEqual(line, {
 			state: { online: false, steer: true, ended: null },

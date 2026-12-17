@@ -2,7 +2,7 @@ import { AsyncResult } from "effect/reactivity"
 import { assert, describe, it } from "vitest"
 import { saidOf } from "../src/ActivityFeed.ts"
 import type { ActivityLine } from "../src/Issue.ts"
-import { actorsOf, nameOf } from "../src/Kira.ts"
+import { actorsOf, nameOf } from "../src/kira.ts"
 
 // Who a screen says wrote something an import or a bridge brought in: someone outside the team,
 // kept as a contact. Their name is read from the contacts; never the id they are kept under.

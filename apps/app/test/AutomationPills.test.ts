@@ -81,7 +81,7 @@ describe("a step's text as runs and chips", () => {
 })
 
 describe("a step's text as a line of words", () => {
-	it("says each token Kira knows as its chip does, and leaves any other as written", () => {
+	it("says each token kira knows as its chip does, and leaves any other as written", () => {
 		assert.strictEqual(
 			spokenOf(
 				"Tell {{trigger.body.name}} about {{nodes.post.output.id}} {{nodes.gone.output}}",

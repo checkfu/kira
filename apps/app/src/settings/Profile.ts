@@ -3,7 +3,7 @@ import { Html } from "effect/ui/html"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { READ_BACK } from "../Archiving.ts"
-import { failureText, GetMe, People, peopleOf, RenameMe } from "../Kira.ts"
+import { failureText, GetMe, People, peopleOf, RenameMe } from "../kira.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -97,7 +97,7 @@ export const Profile = Html.component({
 				: (peopleOf(h.queries.directory).find((p) => p.email === me.email)?.name ?? me.name)
 		const naming = model.naming
 		return h.div.attrs(sx(part.section)).children(
-			...header(h, "Profile", "You sign in to Kira with Cloudflare Access."),
+			...header(h, "Profile", "You sign in to kira with Cloudflare Access."),
 			h.div.attrs(sx(part.card)).children(
 				row(
 					h,

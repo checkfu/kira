@@ -23,7 +23,7 @@ import {
 	prefixShown,
 	RowCardsOf,
 	settledAs,
-} from "./Kira.ts"
+} from "./kira.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import {
 	closeToast,

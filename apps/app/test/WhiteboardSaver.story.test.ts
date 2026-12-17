@@ -2,7 +2,7 @@ import { WhiteboardChange } from "@kira/board/Whiteboards"
 import { Schema } from "effect"
 import { Story } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { ChangeWhiteboard } from "../src/Kira.ts"
+import { ChangeWhiteboard } from "../src/kira.ts"
 import { refusal } from "@kira/board/Refused"
 import { SaverMessage, SaverOwner } from "../src/whiteboard/Saver.ts"
 

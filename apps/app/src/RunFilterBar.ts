@@ -65,7 +65,7 @@ const STANDINGS: Readonly<Record<RunStanding, string>> = {
 const CAUSES: Readonly<Record<RunCause, string>> = {
 	manual: "By hand",
 	schedule: "Schedule",
-	event: "Change in Kira",
+	event: "Change in kira",
 	date: "Date",
 	webhook: "Webhook",
 	email: "Email",

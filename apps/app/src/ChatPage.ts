@@ -32,7 +32,7 @@ import {
 	Projects,
 	ChannelPages,
 	ThreadsMine,
-} from "./Kira.ts"
+} from "./kira.ts"
 import { failedRead } from "./NotLoaded.ts"
 import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "./Archiving.ts"
 import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"

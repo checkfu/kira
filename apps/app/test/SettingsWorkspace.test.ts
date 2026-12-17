@@ -4,7 +4,7 @@ import { Effect } from "effect"
 import { Command } from "effect/ui"
 import { refusal } from "@kira/board/Refused"
 import { describe, it } from "vitest"
-import { PauseAutomations } from "../src/Kira.ts"
+import { PauseAutomations } from "../src/kira.ts"
 import { Workspace } from "../src/settings/Workspace.ts"
 
 // The Workspace section of Settings: its pause switch for every automation.

@@ -15,7 +15,7 @@ import {
 	SetBot,
 	nameOf,
 	settledAs,
-} from "./Kira.ts"
+} from "./kira.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
@@ -183,14 +183,14 @@ export const ConnectedBots = Html.component({
 				h.p
 					.attrs(sx(styles.note))
 					.children(
-						"Some apps are connected more than once. Kira doesn't keep when each last called, so each says when it connected, newest first: disconnect the ones you no longer use.",
+						"Some apps are connected more than once. kira doesn't keep when each last called, so each says when it connected, newest first: disconnect the ones you no longer use.",
 					),
 			h.div.attrs(sx(styles.card)).children(
 				bots.length === 0
 					? h.p
 							.attrs(sx(styles.empty))
 							.children(
-								"No apps connected yet. Add Kira to your app (Settings, Connect an AI app, has its address); its first call opens a page to sign in and allow it.",
+								"No apps connected yet. Add kira to your app (Settings, Connect an AI app, has its address); its first call opens a page to sign in and allow it.",
 							)
 					: bots.map((bot) =>
 							h.div
@@ -257,7 +257,7 @@ export const ConnectedBots = Html.component({
 				open: model.disconnecting !== null,
 				title: `Disconnect ${bots.find((bot) => bot.id === model.disconnecting)?.client ?? "this bot"}?`,
 				description:
-					"It can't call Kira again until it is connected anew, and the issues delegated to it are left without a delegate. Each change can be put back from history.",
+					"It can't call kira again until it is connected anew, and the issues delegated to it are left without a delegate. Each change can be put back from history.",
 				confirmLabel: "Disconnect",
 				onCancel: ConnectedBotsMessage.CanceledDisconnect(),
 				onConfirm: ConnectedBotsMessage.ConfirmedDisconnect(),

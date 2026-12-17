@@ -10,7 +10,7 @@ import {
 	People,
 	prefixShown,
 	settledAs,
-} from "../Kira.ts"
+} from "../kira.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { HearFromHost } from "./HostHook.ts"

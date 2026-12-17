@@ -5,7 +5,7 @@ import type { View } from "effect/ui"
 import { Html, HtmlHead } from "effect/ui/html"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { SHOWN, standingOf } from "./CodeRows.ts"
-import { CodeListed } from "./Kira.ts"
+import { CodeListed } from "./kira.ts"
 import type { WorkspaceStatus } from "./ui/uicontext/components/WorkspaceList.ts"
 
 // The browser's tab says how the reader's own coding sessions stand, whatever page is open: one

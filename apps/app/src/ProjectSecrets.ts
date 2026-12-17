@@ -9,7 +9,7 @@ import * as stylex from "@stylexjs/stylex"
 import { AppCommand } from "./AppCommand.ts"
 import { ProjectClient } from "./ProjectClient.ts"
 import { call } from "./CodeRun.ts"
-import { ProjectGet } from "./Kira.ts"
+import { ProjectGet } from "./kira.ts"
 import { pickerEmpty, pickerIcon, pickerTrigger } from "./PropertyPickers.ts"
 import {
 	accessSummary,

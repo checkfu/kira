@@ -55,7 +55,7 @@ const callsOf = (events: ReadonlyArray<CodeEvent>) =>
 		turn.items.flatMap((item) => (item._tag === "Tools" ? item.calls : [])),
 	)
 
-describe("a call Kira held for approval", () => {
+describe("a call kira held for approval", () => {
 	it("waits, past its turn, and is said as waiting: only a real failure is counted as failed", () => {
 		const calls = callsOf(TURN)
 		assert.deepStrictEqual(
@@ -160,10 +160,10 @@ const ASKED = [
 		text: JSON.stringify({
 			refused: "NeedsApproval",
 			reason:
-				"This waits for Bea's yes in Kira: it starts a coding session on Kira's host for them (approval approval_1). They answer it in this chat, under your answer, or in their inbox.",
+				"This waits for Bea's yes in kira: it starts a coding session on kira's host for them (approval approval_1). They answer it in this chat, under your answer, or in their inbox.",
 		}),
 	}),
-	event("agent.message", { text: "Please approve it in Kira." }),
+	event("agent.message", { text: "Please approve it in kira." }),
 	event("session.status_idle", { text: "end_turn" }),
 ]
 

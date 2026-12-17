@@ -7,7 +7,7 @@ import { describe, it } from "vitest"
 import { Details } from "../src/doc/Details.ts"
 import type { DocListed } from "@kira/board/Docs"
 import { Refused } from "@kira/board/Refused"
-import { EditDoc } from "../src/Kira.ts"
+import { EditDoc } from "../src/kira.ts"
 import { NONE } from "../src/PropertyPickers.ts"
 import {
 	EnterAddsChoice,

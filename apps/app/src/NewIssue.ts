@@ -29,7 +29,7 @@ import type { NamingReads } from "./Naming.ts"
 import { prefixShown, valueOr } from "./kira/Selectors.ts"
 import type { IssuePages, Loaded } from "./kira/Selectors.ts"
 import { issueKey, Priority, Status, Email, ProjectId } from "./Issue.ts"
-import type { BotChoice, Label } from "./Kira.ts"
+import type { BotChoice, Label } from "./kira.ts"
 import {
 	CreateLabel,
 	ArchiveIssueTemplate,
@@ -37,7 +37,7 @@ import {
 	SaveIssueTemplate,
 	SetIssueLabels,
 	UploadPasted,
-} from "./Kira.ts"
+} from "./kira.ts"
 import type { Project } from "./Project.ts"
 import { onToastAction, showToast } from "./ui/uicontext/components/Toast.ts"
 import { AskRepeat } from "./RepeatAsked.ts"

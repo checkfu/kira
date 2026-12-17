@@ -23,7 +23,7 @@ import {
 	RowOf,
 	undoChange,
 	undoToast,
-} from "./Kira.ts"
+} from "./kira.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { linkSaid } from "@kira/board/RowsAsked"
 import { linkHref, linkWord } from "./TableLinks.ts"

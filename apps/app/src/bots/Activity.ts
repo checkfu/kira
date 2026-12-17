@@ -25,7 +25,7 @@ import {
 	Projects,
 	projectsOf,
 	UndoChange,
-} from "../Kira.ts"
+} from "../kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { projectFields } from "../ProjectPage.ts"
 import { botChatHref, botsYoursHref, codeSessionHref, hostedBotHref, placeHref } from "../routes.ts"

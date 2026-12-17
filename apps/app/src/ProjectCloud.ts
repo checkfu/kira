@@ -9,7 +9,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AppCommand } from "./AppCommand.ts"
 import { call, CodeModels } from "./CodeRun.ts"
-import { ProjectGet, Projects } from "./Kira.ts"
+import { ProjectGet, Projects } from "./kira.ts"
 import {
 	BROWSER_NOTE,
 	CLOUD_NOTE,

@@ -16,7 +16,7 @@ import {
 	StartExportImport,
 	StartImport,
 	StopImport,
-} from "./Kira.ts"
+} from "./kira.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { FileField } from "./ui/uicontext/components/upload/FileField.ts"
 import { importChangesHref } from "./routes.ts"
@@ -288,8 +288,8 @@ export const ImportTracker = Html.component({
 							.attrs(sx(styles.hint))
 							.children(
 								github
-									? "Name the repositories, owner/name. A public one needs nothing more. For a private one, paste a token that can read its issues: Kira keeps it only while the import runs, then forgets it. Pull requests, labels and milestones stay behind."
-									: "Paste an API key from the tracker you're leaving. Kira keeps it only while the import runs, then forgets it.",
+									? "Name the repositories, owner/name. A public one needs nothing more. For a private one, paste a token that can read its issues: kira keeps it only while the import runs, then forgets it. Pull requests, labels and milestones stay behind."
+									: "Paste an API key from the tracker you're leaving. kira keeps it only while the import runs, then forgets it.",
 							),
 					!exported &&
 						h.form
@@ -398,7 +398,7 @@ export const ImportTracker = Html.component({
 						h.p
 							.attrs(sx(styles.hint))
 							.children(
-								"These were private there. Each comes in only if you turn it on, and then everyone in Kira, people and bots, can see it and all its messages.",
+								"These were private there. Each comes in only if you turn it on, and then everyone in kira, people and bots, can see it and all its messages.",
 							),
 						...open.offered.private.map((each) =>
 							Switch(h, {

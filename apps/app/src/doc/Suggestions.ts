@@ -14,7 +14,7 @@ import {
 	DocSuggestions,
 	People,
 	RejectHunk,
-} from "../Kira.ts"
+} from "../kira.ts"
 import type { Failure } from "../kira/Client.ts"
 import { failureText } from "../kira/Selectors.ts"
 import { record } from "../RecordPage.ts"

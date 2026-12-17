@@ -140,7 +140,7 @@ export const pageOf = (
 	const note =
 		away === 0
 			? ""
-			: `<!-- ${away === 1 ? "One picture was" : `${away} pictures were`} too large to hold in this file: ${away === 1 ? "it is" : "they are"} read from Kira, by whoever may see it. -->\n`
+			: `<!-- ${away === 1 ? "One picture was" : `${away} pictures were`} too large to hold in this file: ${away === 1 ? "it is" : "they are"} read from kira, by whoever may see it. -->\n`
 	return (
 		`<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n` +
 		`<meta name="viewport" content="width=device-width, initial-scale=1">\n` +

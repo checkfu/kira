@@ -93,7 +93,7 @@ import {
 	refusedAs,
 	settledAs,
 	totalOf,
-} from "./Kira.ts"
+} from "./kira.ts"
 import { RecordActivity } from "./RecordActivity.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -341,8 +341,8 @@ const hookWords = (heard: HookHeard | undefined): string | null => {
 	}
 	const names = heard.events.map((event) => HOOK_EVENTS[event]).join(", ")
 	return heard._tag === "Missing"
-		? `GitHub doesn't send Kira these events from this repository: ${names}. Until they are ticked in its webhook, nothing of them reaches a session.`
-		: `Kira hasn't heard these events from this repository yet: ${names}. If one has happened there, check that the repository has a webhook to Kira with all of them ticked.`
+		? `GitHub doesn't send kira these events from this repository: ${names}. Until they are ticked in its webhook, nothing of them reaches a session.`
+		: `kira hasn't heard these events from this repository yet: ${names}. If one has happened there, check that the repository has a webhook to kira with all of them ticked.`
 }
 
 export const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Property> => [

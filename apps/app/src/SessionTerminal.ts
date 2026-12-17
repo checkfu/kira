@@ -8,7 +8,7 @@ import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { harnessLabel } from "./Code.ts"
-import { CodeGet, GetMe, Machines } from "./Kira.ts"
+import { CodeGet, GetMe, Machines } from "./kira.ts"
 import { MachineTerminals, SETUP_TAB } from "./MachineTerminals.ts"
 import { OpenIn } from "./OpenIn.ts"
 import { machineHref } from "./routes.ts"
@@ -432,7 +432,7 @@ export const SessionTerminal = Html.component({
 						h.p
 							.attrs({ role: "status", ...sx(styles.note) })
 							.children(
-								`${machineName} is offline. This goes on when it is back: run the Kira connector there.`,
+								`${machineName} is offline. This goes on when it is back: run the kira connector there.`,
 							),
 					setup,
 				)
@@ -450,7 +450,7 @@ export const SessionTerminal = Html.component({
 					: h.p
 							.attrs({ role: "status", ...sx(styles.note) })
 							.children(
-								`${machineName} is offline. This session starts when it is back: run the Kira connector there.`,
+								`${machineName} is offline. This session starts when it is back: run the kira connector there.`,
 							),
 			)
 		}
@@ -504,7 +504,7 @@ export const SessionTerminal = Html.component({
 				h.p
 					.attrs({ role: "status", ...sx(styles.note) })
 					.children(
-						`${machineName} is offline. This session goes on when it is back: run the Kira connector there.`,
+						`${machineName} is offline. This session goes on when it is back: run the kira connector there.`,
 					),
 			where !== null && PlaceLine(h, where, true, opensOn),
 			carry,
@@ -549,7 +549,7 @@ export const SessionTerminal = Html.component({
 											.attrs({ role: "status", ...sx(styles.note) })
 											.children(
 												up
-													? `Starting ${other.title} on ${machineName}. If it doesn't open in a minute, update the Kira connector there.`
+													? `Starting ${other.title} on ${machineName}. If it doesn't open in a minute, update the kira connector there.`
 													: `${machineName} is offline. ${other.title} opens when it is back.`,
 											),
 							)

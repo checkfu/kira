@@ -56,7 +56,7 @@ import {
 	CreateProject,
 	People,
 	Projects,
-} from "./Kira.ts"
+} from "./kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { DisplayPanel } from "./DisplayPanel.ts"

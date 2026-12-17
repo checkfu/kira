@@ -6,7 +6,7 @@ import { describe, it } from "vitest"
 import { DocHistory, HistoryEvents, HistoryMessage, PutBackDue } from "../src/doc/History.ts"
 import type { TextEdit } from "@kira/board/Docs"
 import { Refused } from "@kira/board/Refused"
-import { ReadDocVersion, UndoChange } from "../src/Kira.ts"
+import { ReadDocVersion, UndoChange } from "../src/kira.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 
 // A doc's history, opened from its menu: the edits of its text, compared, reverted and brought back.

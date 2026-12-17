@@ -10,7 +10,7 @@ import type { Board } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
 import { BEA, StageMessage, world } from "./world.ts"
 import { Templates } from "../src/bots/Templates.ts"
-import { CopyBotTemplate } from "../src/Kira.ts"
+import { CopyBotTemplate } from "../src/kira.ts"
 import type { Failure } from "../src/kira/Client.ts"
 
 // Bots teammates offer as templates, on the page of your own bots: each can be copied.

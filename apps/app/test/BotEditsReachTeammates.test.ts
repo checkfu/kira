@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { EditHostedBot, HostedBots, HostedBotsShared } from "../src/Kira.ts"
+import { EditHostedBot, HostedBots, HostedBotsShared } from "../src/kira.ts"
 
 // A teammate reads a shared bot through HostedBotsShared, its person through HostedBots. What a
 // change to the bot (a draft kept, published, discarded) invalidates is what both pages re-read:
