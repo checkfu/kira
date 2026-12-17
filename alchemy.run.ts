@@ -28,16 +28,16 @@ const accountPeople = CloudflareEnvironment.current.pipe(
 	Effect.flatMap(({ accountId }) =>
 		accounts.listMembers.items({ accountId }).pipe(Stream.runCollect),
 	),
-	Effect.map((members) => vouchingForAccount(Array.from(members))),
-	Effect.mapError(
-		(error) =>
+	Effect.mapBoth({
+		onSuccess: (members) => vouchingForAccount(Array.from(members)),
+		onFailure: (error) =>
 			new Config.ConfigError(
 				new ConfigProvider.SourceError({
 					message: `Could not read the people of the Cloudflare account, to let them into the workspace (needs "Account Settings: Read"): ${String(error)}`,
 					cause: error,
 				}),
 			),
-	),
+	}),
 )
 
 export default Alchemy.Stack(
