@@ -1,3 +1,4 @@
+import type { Opened } from "./Opened.ts"
 import { Schema } from "effect"
 import { BotId } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
@@ -84,9 +85,7 @@ export const makeHostedBots = (
 	/** Changes a bot's instructions or limit with a line of history; the board gives it the records. */
 	changed: HostedBotChanged = () => undefined,
 	/** Where the person last was: a chat they wrote in marks it (Opened.ts). */
-	opened: { mark: (person: string, conversation: string, at: number) => void } = {
-		mark: () => undefined,
-	},
+	opened: Pick<Opened, "mark">,
 ) => {
 	const row = (id: string) => rows(sql, BotRow, `${BOT_SELECT} WHERE h.bot = ?`, id)[0]
 	const live = (id: string) => {

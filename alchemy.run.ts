@@ -112,7 +112,9 @@ export default Alchemy.Stack(
 		const app = yield* Cloudflare.Website.EffectUI("App", {
 			rootDir: "apps/app",
 			main: "worker.ts",
-			compatibility: { date: COMPATIBILITY_DATE },
+			// it fetches an app's logo for a member: only an address on the public web, whatever a
+			// name leads to (apps/app/LogoProxy.ts)
+			compatibility: { date: COMPATIBILITY_DATE, flags: ["global_fetch_strictly_public"] },
 			env: {
 				KIRA: server,
 				OAUTH_KV: oauth,

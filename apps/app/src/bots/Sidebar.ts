@@ -291,6 +291,9 @@ const BLANK = { title: "", chosen: [], lead: "", asked: IDLE }
 /** Whether a bot can be put in a conversation: one that could not be made answers nobody. */
 const canJoin = (bot: HostedBot) => bot.state !== "failed"
 
+/** Why a teammate's bot is offered for a conversation of its own and not beside others. */
+const SHARED_ALONE = "A teammate's bot can only be talked to on its own."
+
 /** What a group's row says after its name: its bots, and who is answering. */
 const noteOf = (group: GroupListed) => {
 	const speaking = speakerOf(group)
@@ -372,6 +375,13 @@ export const BotsSidebar = Html.component({
 							: Router.push(AppRoute, AppRoute.BotChat({ params: { id: conversation.id } }))
 						).pipe(Command.asNoop),
 					)
+				}
+				// a group is made of the person's own bots: a teammate's shared one is talked to alone
+				const sharedIds = new Set(
+					(Option.getOrUndefined(AsyncResult.value($.queries.shared)) ?? []).map((bot) => bot.id),
+				)
+				if (chosen.some((bot) => sharedIds.has(bot))) {
+					return $.evolve({ asked: ended(SHARED_ALONE) })
 				}
 				const title = $.model.title.trim()
 				if (title === "") {
@@ -631,20 +641,29 @@ export const BotsSidebar = Html.component({
 						),
 					FormField(h, { id: "begin-bots", label: "Its bots", group: true }, (attrs) =>
 						h.div.attrs({ ...attrs, role: "group", ...sx(styles.picks) }).children(
-							bots.filter(canJoin).map((bot) =>
-								h.div
+							// yours, together or alone; a teammate's shared bot, alone: choosing one holds the
+							// others back, and choosing others holds it back
+							[
+								...bots.filter(canJoin).map((bot) => ({ bot, own: true })),
+								...shared.filter(canJoin).map((bot) => ({ bot, own: false })),
+							].map(({ bot, own }) => {
+								const chosenShared = shared.some((one) => model.chosen.includes(one.id))
+								const held = own ? chosenShared : model.chosen.some((id) => id !== bot.id)
+								return h.div
 									.key(bot.id)
 									.attrs(sx(styles.pick))
 									.children(
 										Checkbox(h, {
 											key: `pick:${bot.id}`,
 											checked: model.chosen.includes(bot.id),
-											label: bot.name,
+											disabled: held,
+											label: own ? bot.name : `${bot.name} (${named(bot.owner)})`,
 											mark: BotFace(h, { bot, size: "sm" }),
 											onToggle: (on) => SidebarMessage.ToggledBot({ bot: bot.id, on }),
 										}),
-									),
-							),
+									)
+							}),
+							shared.some(canJoin) && h.p.attrs(sx(styles.preview)).children(SHARED_ALONE),
 						),
 					),
 					model.chosen.length >= 2 &&

@@ -1,3 +1,4 @@
+import type { Opened } from "./Opened.ts"
 import { WAITING_MOST } from "./CodeWaiting.ts"
 import { cantBeginWords } from "./BotBudgets.ts"
 import type { AtLimit } from "./BotBudgets.ts"
@@ -386,9 +387,7 @@ export const makeBotGroups = (
 	hosted: HostedBots,
 	atLimit: (bot: string, reader: string, now: number) => AtLimit | null,
 	/** Where the person last was: a group read or written in marks it (Opened.ts). */
-	opened: { mark: (person: string, conversation: string, at: number) => void } = {
-		mark: () => undefined,
-	},
+	opened: Pick<Opened, "mark">,
 ) => {
 	const membersOf = (id: string) =>
 		rows(

@@ -1,6 +1,7 @@
 import { makeKeyOf, personIn } from "@kira/board/AccessToken"
 import { ACTOR_HEADER, DOOR_URL_HEADER } from "@kira/board/Handlers"
 import { AUTOMATION_HOOK_PATH } from "@kira/board/HookSecret"
+import { domainInPath, LOGO_GATE_PATH, LOGO_PATH } from "@kira/board/Logos"
 import {
 	dropClaims,
 	FRAME_HEADERS,
@@ -11,6 +12,9 @@ import { CONSENT_PATH } from "@kira/door/Waiting"
 import type { WaitingStore } from "@kira/door/Waiting"
 import { assetAnswer } from "./AssetFiles.ts"
 import { handleConsent } from "./Consent.ts"
+import { Effect } from "effect"
+import { logoAnswer } from "./LogoProxy.ts"
+import type { LogoCache } from "./LogoProxy.ts"
 
 interface Fetcher {
 	fetch(request: Request): Promise<Response>
@@ -96,6 +100,48 @@ const unframed = (response: Response) => {
 	return answer
 }
 
+/** The runtime's cache storage, as far as the worker uses it: its own cache, named `default`. */
+const isCacheStorage = (value: unknown): value is { readonly default: LogoCache } =>
+	typeof value === "object" && value !== null && "default" in value
+
+/** The worker's own cache, where the runtime has one (a test run has none): never an object's. */
+const runtimeCache = (): LogoCache | undefined =>
+	"caches" in globalThis && isCacheStorage(globalThis.caches)
+		? globalThis.caches.default
+		: undefined
+
+/**
+ * An app's logo, for a member only: the board's server is asked whether the caller is one, and
+ * nothing of the web is fetched for anyone else. The picture is fetched and kept here, in the
+ * worker's cache, and never in the workspace's Durable Object.
+ */
+const logo = async (request: Request, env: Env, ctx: { readonly access?: Access }) => {
+	const domain = domainInPath(new URL(request.url).pathname)
+	if (request.method !== "GET" || domain === undefined) {
+		return Response.json({ error: "That isn't a domain kira asks for." }, { status: 404 })
+	}
+	const gate = new Headers()
+	const email = await emailOf(request, env, ctx)
+	if (email !== undefined) {
+		gate.set(ACTOR_HEADER, email.toLowerCase())
+	}
+	const member = await env.KIRA.fetch(
+		new Request(new URL(LOGO_GATE_PATH, request.url), { headers: gate }),
+	)
+	if (!member.ok) {
+		return member
+	}
+	return logoAnswer(
+		{
+			cache: runtimeCache(),
+			ask: (url, init) => fetch(url, init),
+			// said where the worker's operator reads
+			warn: (what, error) => Effect.runFork(Effect.logWarning(what, error)),
+		},
+		domain,
+	)
+}
+
 const answer = async (request: Request, env: Env, ctx: { readonly access?: Access }) => {
 	const path = new URL(request.url).pathname
 	if (path === CONSENT_PATH) {
@@ -125,6 +171,9 @@ const answer = async (request: Request, env: Env, ctx: { readonly access?: Acces
 		})
 	) {
 		return Response.json({ error: "That didn't come from kira's own page." }, { status: 403 })
+	}
+	if (path.startsWith(LOGO_PATH)) {
+		return logo(request, env, ctx)
 	}
 	if (path === "/api/door") {
 		return Response.json({

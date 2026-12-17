@@ -49,7 +49,7 @@ describe("taking a bot out of a conversation", () => {
 						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.expectMount(DialogFrame({}))
 						.click(HtmlLocator.role("button", { name: "Take Sam out" }))
-						.expectHas(RemoveGroupMember.make({ id: GROUP, bot: SAM }))
+						.expectExact(RemoveGroupMember)
 						.resolve(
 							RemoveGroupMember,
 							GroupAfterRemoval.make({
