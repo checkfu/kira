@@ -354,6 +354,10 @@ export const step = (
 			const fingers = new Map(press.fingers)
 			fingers.delete(event.id)
 			const work = keep(press, { fingers })
+			// the last finger off the glass ends the pinch
+			if (press._tag === "Pinch" && fingers.size === 0) {
+				return [released(work, fingers), []]
+			}
 			if (press._tag === "Minimap" && press.id === event.id) {
 				// the minimap's release is its own: nothing is told of it
 				return [released(work, fingers), []]
@@ -381,6 +385,9 @@ export const step = (
 			const fingers = new Map(press.fingers)
 			fingers.delete(event.id)
 			const work = keep(press, { fingers })
+			if (press._tag === "Pinch" && fingers.size === 0) {
+				return [released(work, fingers), []]
+			}
 			if ((press._tag === "Canvas" || press._tag === "Minimap") && press.id === event.id) {
 				return [released(work, fingers), [CanvasViewportMessage.CancelledPointer()]]
 			}

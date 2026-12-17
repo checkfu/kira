@@ -155,7 +155,7 @@ describe("a pinch that begins during a carry", () => {
 		pinched,
 		TrackEvent.Up({ id: 1, at: { x: 140, y: 120 }, shift: false, alt: false, mod: false }),
 	)
-	const [, secondUp] = step(
+	const [bothUp, secondUp] = step(
 		one,
 		TrackEvent.Up({ id: 2, at: { x: 170, y: 120 }, shift: false, alt: false, mod: false }),
 	)
@@ -177,5 +177,11 @@ describe("a pinch that begins during a carry", () => {
 		assert.equal(pinched._tag, "Pinch")
 		assert.deepStrictEqual(firstUp, [])
 		assert.deepStrictEqual(secondUp, [])
+	})
+
+	it("is over when the last finger lifts: the press is idle again, not a pinch of no fingers", () => {
+		assert.equal(one._tag, "Pinch")
+		assert.equal(bothUp._tag, "Idle")
+		assert.equal(bothUp.fingers.size, 0)
 	})
 })

@@ -2895,7 +2895,9 @@ const step = (
 					// pressed twice it is the line that is meant: its points, or an arrow's words
 					if (line !== undefined && message.clicks >= 2) {
 						const opened =
-							line.kind === "line" || message.mod ? startLineEdit(line.id) : startEditing(line.id)
+							openLine(line.id) !== undefined && (line.kind === "line" || message.mod)
+								? startLineEdit(line.id)
+								: startEditing(line.id)
 						return {
 							...opened,
 							model: {
