@@ -1349,7 +1349,7 @@ const toolStepFields = <M>(
 	step: FormStep,
 	at: number,
 	within?: Within,
-) => {
+): View.Content<M>[] => {
 	const pick = (connection: string, action: Schema.Json | null) =>
 		options_.edit({
 			_tag: "PickToolAction",
@@ -1364,109 +1364,119 @@ const toolStepFields = <M>(
 	const connection = options_.connections.find((each) => each.id === step.connection)
 	const fields = picked === undefined ? [] : toolFieldsOf(actionSchemaOf(picked))
 	const missing = unfilledOf(step.input, fields)
-	return [
+	const picks = options(h, [
+		["", "None yet"] as const,
+		...options_.connections.map((each) => [each.id, each.server] as const),
+	], step.connection)
+	const actions =
+		connection === undefined
+			? []
+			: options(h, [
+					["", "Pick one"] as const,
+					...connection.tools.map((tool) => [tool.name, tool.name] as const),
+				], picked !== undefined && picked._tag === "Mcp" ? picked.tool : "")
+	const made: View.Content<M>[] = [
 		h.div.attrs(sx(styles.row)).children(
 			h.label.attrs(sx(kit.label, styles.grow)).children(
 				"Connected app",
 				Select(h, { style: styles.fit })
 					.attrs({ "aria-label": "Connected app" })
 					.on("change", ({ value }) => pick(value, null))
-					.children(
-						options(
-							h,
-							[
-								["", "None yet"] as const,
-								...options_.connections.map((each) => [each.id, each.server] as const),
-							],
-							step.connection,
+					.children(picks),
+			),
+			...(connection === undefined
+				? []
+				: [
+						h.label.attrs(sx(kit.label, styles.grow)).children(
+							"Action",
+							Select(h, { style: styles.fit })
+								.attrs({ "aria-label": "Action" })
+								.on("change", ({ value }) =>
+									value === ""
+										? pick(step.connection, null)
+										: pick(step.connection, {
+												_tag: "Mcp",
+												tool: value,
+												inputSchema: {},
+											}),
+								)
+								.children(actions),
 						),
+					]),
+		),
+	]
+	// the action's fields, said by its schema; one Kira doesn't hold a schema for keeps the
+	// input as it is written
+	if (fields.length > 0) {
+		for (const field of fields) {
+			const id = `${step.id}:${field.path}`
+			const held = toolInputText(step.input, field) ?? ""
+			const control: View.Content<M> =
+				field.kind._tag === "Choice" || field.kind._tag === "Yes"
+					? Select(h)
+							.attrs({ id })
+							.on("change", ({ value }) => fill(field.path, value))
+							.children(
+								options(
+									h,
+									[
+										["", field.required ? "Pick one" : "Not set"] as const,
+										...(field.kind._tag === "Yes"
+											? ([["yes", "Yes"], ["no", "No"]] as const)
+											: field.kind.options.map((each) => [each, fieldWords(each)] as const)),
+									],
+									held,
+								),
+							)
+					: field.kind._tag === "Long" || field.kind._tag === "Json"
+						? Textarea(h, field.kind._tag === "Json" ? { style: styles.code } : {})
+								.attrs({ id, spellcheck: "false" })
+								.value(held)
+								.on("input", ({ value }) => fill(field.path, value))
+						: Input(h)
+								.attrs({
+									id,
+									spellcheck: "false",
+									...(field.kind._tag === "Number" ? { inputmode: "numeric" } : {}),
+								})
+								.value(held)
+								.on("input", ({ value }) => fill(field.path, value))
+			made.push(
+				h.div.attrs(sx(styles.row)).children(
+					h.label
+						.attrs({ htmlFor: id, ...sx(kit.label) })
+						.children(`${fieldWords(field.name)}${field.required ? " *" : ""}`),
+					control,
+				),
+			)
+		}
+	} else {
+		made.push(
+			h.label.attrs(sx(kit.label)).children(
+				"Input, as JSON",
+				Textarea(h, { style: styles.code })
+					.attrs({ spellcheck: "false" })
+					.value(step.input)
+					.on("input", ({ value }) =>
+						options_.edit({
+							_tag: "SetStep",
+							index: at,
+							...where(within),
+							field: "input",
+							value,
+						}),
 					),
 			),
-			connection !== undefined &&
-				h.label.attrs(sx(kit.label, styles.grow)).children(
-					"Action",
-					Select(h, { style: styles.fit })
-						.attrs({ "aria-label": "Action" })
-						.on("change", ({ value }) =>
-							value === ""
-								? pick(step.connection, null)
-								: pick(step.connection, { _tag: "Mcp", tool: value, inputSchema: {} }),
-						)
-						.children(
-							options(
-								h,
-								[
-									["", "Pick one"] as const,
-									...connection.tools.map((tool) => [tool.name, tool.name] as const),
-								],
-								picked !== undefined && picked._tag === "Mcp" ? picked.tool : "",
-							),
-						),
-				),
-		),
-		// the action's fields, said by its schema; one Kira doesn't hold a schema for keeps the
-		// input as it is written
-		fields.length > 0
-			? fields.map((field) => {
-					const id = `${step.id}:${field.path}`
-					const held = toolInputText(step.input, field) ?? ""
-					return h.div.attrs(sx(styles.row)).children(
-						h.label
-							.attrs({ htmlFor: id, ...sx(kit.label) })
-							.children(fieldWords(field.name) + (field.required ? " *" : "")),
-						field.kind._tag === "Choice" || field.kind._tag === "Yes"
-							? Select(h)
-									.attrs({ id })
-									.on("change", ({ value }) => fill(field.path, value))
-									.children(
-										options(
-											h,
-											[
-												["", field.required ? "Pick one" : "Not set"] as const,
-												...(field.kind._tag === "Yes"
-													? ([["yes", "Yes"], ["no", "No"]] as const)
-													: field.kind.options.map(
-															(each) => [each, fieldWords(each)] as const,
-														)),
-											],
-											held,
-										),
-									)
-							: field.kind._tag === "Long" || field.kind._tag === "Json"
-								? Textarea(h, field.kind._tag === "Json" ? { style: styles.code } : {})
-										.attrs({ id, spellcheck: "false" })
-										.value(held)
-										.on("input", ({ value }) => fill(field.path, value))
-								: Input(h)
-										.attrs({
-											id,
-											spellcheck: "false",
-											...(field.kind._tag === "Number" ? { inputmode: "numeric" } : {}),
-										})
-										.value(held)
-										.on("input", ({ value }) => fill(field.path, value)),
-					)
-				})
-			: h.label.attrs(sx(kit.label)).children(
-					"Input, as JSON",
-					Textarea(h, { style: styles.code })
-						.attrs({ spellcheck: "false" })
-						.value(step.input)
-						.on("input", ({ value }) =>
-							options_.edit({
-								_tag: "SetStep",
-								index: at,
-								...where(within),
-								field: "input",
-								value,
-							}),
-						),
-				),
-		missing.length > 0 &&
+		)
+	}
+	if (missing.length > 0) {
+		made.push(
 			h.p
 				.attrs(sx(styles.note))
 				.children(`Still to fill in: ${missing.map(fieldWords).join(", ")}.`),
-	]
+		)
+	}
+	return made
 }
 
 /** An action in Kira, in a line of words: what it does and what it is about. */
@@ -1485,8 +1495,21 @@ const stepSummary = (step: FormStep, automations: ReadonlyArray<Pickable>): stri
 			return `${step.method} ${step.url}`.trim()
 		case "code":
 			return firstLine(step.script)
-		case "tool":
-			return [step.connection, step.tool].filter((part) => part !== "").join(" · ")
+		case "tool": {
+			const picked = actionPicked(step)
+			const action =
+				picked === undefined
+					? step.tool
+					: picked._tag === "Mcp"
+						? picked.tool
+						: firstLine(
+								String(
+									(picked.operation as { readonly summary?: unknown } | null)?.summary ??
+										"",
+								),
+							)
+			return [step.connection, action].filter((part) => part !== "").join(" · ")
+		}
 		case "wait":
 			return step.seconds === "" ? "" : waitWords(step.seconds, step.unit)
 		case "end":
