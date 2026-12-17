@@ -235,6 +235,10 @@ export const workOf = (
 		const hunks = hunksByPath(diff.patch)
 		unlisted += Math.max(0, diff.file_count - diff.files.length)
 		for (const file of diff.files) {
+			// git's own folder is never anyone's change: a clone puts a whole one in a run
+			if (/(?:^|\/)\.git(?:\/|$)/u.test(file.path)) {
+				continue
+			}
 			const own = hunks.get(file.path)
 			const lines = own === undefined ? null : counted(own)
 			const was = files.get(file.path)
