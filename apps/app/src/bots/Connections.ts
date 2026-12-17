@@ -1,8 +1,18 @@
-import { WORKSPACE } from "@kira/board/Connections"
+import { WORKSPACE, type Connection } from "@kira/board/Connections"
 import { isHttpsAddress } from "@kira/board/Catalog"
-import { Command, Head, UiSchema } from "effect/ui"
+import { Command, Head } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
+import {
+	Asked,
+	askedAtRest,
+	BUSY,
+	ended,
+	failureOf,
+	IDLE,
+	isBusy,
+	withoutFailure,
+} from "../Asked.ts"
 import { AsyncResult } from "effect/reactivity"
 import {
 	Bots,
@@ -17,13 +27,14 @@ import {
 	SetToolPolicy,
 	StartConnection,
 } from "../Kira.ts"
-import type { Connection } from "@kira/board/Connections"
 import type { Failure } from "../kira/Client.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
-import { Button } from "../ui/uicontext/components/Button.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
+import { Sheet } from "../ui/uicontext/components/Sheet.ts"
+import { AppWall } from "./AppWall.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { peopleOf } from "../kira/Selectors.ts"
 import { loading, part } from "./parts.ts"
