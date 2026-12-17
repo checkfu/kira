@@ -36,6 +36,14 @@ export const unnamed = (css: string, tokens: Palette["tokens"]): string => resol
 /** What a field says of what it holds that is no color: nothing is drawn with it. */
 export const NOT_COLOUR_DRAWN = "Not a color: drawn as nothing."
 
+/** A hex typed without its #, which is how most people write one, read as the color it is. */
+export const typedColour = (typed: string): string => {
+	const text = typed.trim()
+	return /^(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/iu.test(text) && !isColourText(text)
+		? `#${text}`
+		: text
+}
+
 /** What a color field holding this says of it: nothing for a color or for no text at all. */
 export const colourFault = (value: string): string | undefined =>
 	value === "" || isColourText(value) ? undefined : NOT_COLOUR_DRAWN
@@ -143,6 +151,6 @@ export const ColorCells = <M>(
 						disabled: options.locked ? "" : undefined,
 						spellcheck: "false",
 					})
-					.on("change", ({ value }) => options.typed(value.trim())),
+					.on("change", ({ value }) => options.typed(typedColour(value))),
 	]
 }
