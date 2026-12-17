@@ -56,7 +56,7 @@ export const ConnectionsMessage = UiSchema.TaggedEnum({
 })
 
 /** The type of one of the page's messages, as the parts' h carries it. */
-export type ConnectionsMessageOf = typeof ConnectionsMessage.Type
+type ConnectionsMessageOf = typeof ConnectionsMessage.Type
 
 export const styles = stylex.create({
 	lede: { margin: 0, marginBlockEnd: 16, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
