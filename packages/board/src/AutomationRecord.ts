@@ -131,6 +131,8 @@ export const Automation = Schema.Struct({
 	errorLimit: Schema.Int,
 	errorsInRow: Schema.Int,
 	runs: Schema.Int,
+	/** When its webhook address was last made; null before one was. */
+	hookMadeAt: Schema.NullOr(Schema.Int),
 	archived: Schema.Boolean,
 	/**
 	 * Where it stands. Null only in an answer from a board before this was sent: its reader works
@@ -273,7 +275,8 @@ export const automationOf = (
 export const SELECT = `SELECT id, title, description, project, latest, latest_digest AS latestDigest,
 	latest_problems AS latestProblems, live, live_digest AS liveDigest, turned_on AS "on",
 	turned_on_by AS turnedOnBy, error_limit AS errorLimit, errors_in_row AS errorsInRow, runs,
-	archived, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt
+	hook_made_at AS hookMadeAt, archived, created_by AS createdBy, created_at AS createdAt,
+	updated_at AS updatedAt
 	FROM automations`
 
 /** The record's read, with what the live version's event trigger is on: a trigger no product

@@ -1,5 +1,6 @@
 import type { Delivery } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
+import { NO_SIGNATURE_CHECK } from "@kira/board/AutomationDefinition"
 import {
 	AUTOMATION_HOOK_MOST,
 	AUTOMATION_HOOK_PATH,
@@ -7,9 +8,12 @@ import {
 	sameDigest,
 	WATCH_DELIVERY_MOST,
 } from "@kira/board/HookSecret"
+import { secretsIn } from "@kira/board/SecretRefs"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
+import type { HttpServerRequest } from "effect/http/HttpServerRequest"
 import { answer, headerOf, notFound, readDelivery } from "./SignedDoor.ts"
+import { signedDelivery } from "./WebhookVerify.ts"
 
 /**
  * An automation's webhook:
@@ -79,7 +83,7 @@ export const makeAutomationHook = (board: Board) => (path: string) =>
 		const matches = board.automations
 			.hookDigests(id, at)
 			.reduce((found, kept) => sameDigest(kept, given) || found, false)
-		if (!matches || board.automations.get(id)?.on !== true) {
+		if (!matches) {
 			return notFound()
 		}
 		const read = yield* readDelivery(AUTOMATION_HOOK_MOST)
@@ -87,11 +91,58 @@ export const makeAutomationHook = (board: Board) => (path: string) =>
 			return read.refused
 		}
 		const text = new TextDecoder().decode(read.body)
-		const named = headerOf(read.request, "idempotency-key")?.trim()
-		const delivery: Delivery =
-			named !== undefined && named !== "" && named.length <= 200
-				? { _tag: "Named", key: named }
-				: { _tag: "Carried", digest: yield* digestOf(text) }
-		const admitted = board.automations.delivered(id, delivery, text, at)
-		return admitted.outcome === "off" ? notFound() : answer(202, "Accepted")
+		// the address works before the automation is turned on: a delivery is kept as a sample
+		// whatever its being on would do, so a draft can take its fields from one
+		const automation = board.automations.get(id)
+		const trigger = board.automations.triggerOf(id)
+		const verification =
+			trigger?.kind === "webhook" ? trigger.verification : NO_SIGNATURE_CHECK
+		const headers = headersWithoutSecrets(read.request)
+		if (verification._tag !== "None") {
+			const owner = (automation?.turnedOnBy ?? automation?.createdBy ?? "").toLowerCase()
+			const name = secretsIn(verification.secretRef)[0]
+			const kept = name === undefined ? undefined : board.webhookVerifySecrets.valueOf(owner, name)
+			const good =
+				kept !== undefined &&
+				(yield* signedDelivery(
+					verification,
+					kept,
+					{ of: (called) => headerOf(read.request, called) },
+					read.body,
+					Math.floor(at / 1000),
+				))
+			if (!good) {
+				board.webhookSamples.kept(id, at, headers, text, WHY_SIGNATURE)
+				return answer(401, "The signature didn't match")
+			}
+		}
+		board.webhookSamples.kept(id, at, headers, text, null)
+		// a sample alone starts nothing: a run only comes from one delivered to an automation on
+		if (trigger?.kind === "webhook" && automation?.on === true) {
+			const named = headerOf(read.request, "idempotency-key")?.trim()
+			const delivery: Delivery =
+				named !== undefined && named !== "" && named.length <= 200
+					? { _tag: "Named", key: named }
+					: { _tag: "Carried", digest: yield* digestOf(text) }
+			const admitted = board.automations.delivered(id, delivery, text, at)
+			return admitted.outcome === "off" ? notFound() : answer(202, "Accepted")
+		}
+		return answer(202, "Accepted")
 	})
+
+/** What a delivery was not taken for, kept beside the sample it is. */
+export const WHY_SIGNATURE = "The signature didn't match"
+
+/** Headers that name a secret of their own: none of them is kept with a sample. */
+const SECRET_HEADERS = /authorization|cookie|signature|secret|token|api[-_]?key|apikey/iu
+
+/** A delivery's headers, without their secrets, as the JSON a sample keeps. */
+const headersWithoutSecrets = (request: HttpServerRequest): string => {
+	const said: Record<string, string> = {}
+	for (const [name, value] of Object.entries(request.headers)) {
+		if (!SECRET_HEADERS.test(name)) {
+			said[name] = value
+		}
+	}
+	return JSON.stringify(said)
+}

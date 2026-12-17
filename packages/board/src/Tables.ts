@@ -2833,4 +2833,28 @@ WHERE state = 'read' AND NOT EXISTS (
 	WHERE ask_c.notice = notices.id AND ask_c.live = 1 AND ${inboxAsksSql("notices", "ask_c")}
 );
 `,
+	// what an automation's webhook has delivered: the last few, headers without their secrets, so
+	// a draft can take its fields from one, with why one was not taken (a signature that didn't
+	// match); they go with the automation. And the signing secret a checked address verifies
+	// deliveries with: the check is made at the door, on this server, so the value is kept here —
+	// the once a person gives it — never shown again, and never in a backup
+	`
+CREATE TABLE webhook_samples (
+	automation TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	headers TEXT NOT NULL,
+	body TEXT NOT NULL,
+	note TEXT
+) STRICT;
+CREATE INDEX webhook_samples_of ON webhook_samples (automation, at);
+CREATE TRIGGER webhook_samples_purged AFTER DELETE ON automations BEGIN
+	DELETE FROM webhook_samples WHERE automation = old.id;
+END;
+CREATE TABLE webhook_verify_secrets (
+	owner TEXT NOT NULL,
+	name TEXT NOT NULL,
+	value TEXT NOT NULL,
+	PRIMARY KEY (owner, name)
+) STRICT;
+`,
 ]

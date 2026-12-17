@@ -5,6 +5,7 @@ import {
 	Policies,
 	outwardOf,
 	startingPolicies,
+	Trigger,
 } from "./AutomationDefinition.ts"
 import { graphOf } from "./AutomationGraph.ts"
 import { localSafe } from "./AutomationLocal.ts"
@@ -537,6 +538,17 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 				id,
 				at - HOOK_OVERLAP,
 			).map((row) => row.digest),
+
+		/**
+		 * The live version's trigger: what its address starts, and how a delivery to it must be
+		 * signed. Null while nothing is live: a draft's webhook takes nothing yet.
+		 */
+		triggerOf: (id: string): Trigger | null => {
+			const automation = existing(id)
+			return automation.live === null
+				? null
+				: (version(id, automation.live)?.definition.trigger ?? null)
+		},
 
 		/**
 		 * Why it is off, when it turned itself off after it was last turned on: what it told its

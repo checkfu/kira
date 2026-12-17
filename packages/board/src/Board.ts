@@ -92,6 +92,8 @@ import {
 } from "./Automations.ts"
 import { makeDeliveries } from "./Deliveries.ts"
 import type { Automations, Happened } from "./Automations.ts"
+import { makeWebhookSamples } from "./WebhookSamples.ts"
+import { makeWebhookVerifySecrets } from "./WebhookVerifySecrets.ts"
 import { makeAutomationSecrets } from "./AutomationSecrets.ts"
 import { makeSecretAsks } from "./SecretAsks.ts"
 import { dashboardType, makeDashboards } from "./Dashboards.ts"
@@ -576,6 +578,9 @@ export const makeBoard = (
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const deliveries = makeDeliveries(sql)
 	const hostHook = makeHostHook(sql)
+	// what webhooks have delivered while nobody watched, and the signing secrets their checks read
+	const webhookSamples = makeWebhookSamples(sql)
+	const webhookVerifySecrets = makeWebhookVerifySecrets(sql)
 	const nameOfPerson = (email: string): string => {
 		const name = people.list().find((each) => each.email === email)?.name ?? ""
 		return name === "" ? email : name
@@ -1470,6 +1475,10 @@ export const makeBoard = (
 		modelKeys,
 		secretAsks,
 		deliveries,
+		/** What the automations' webhooks have delivered: see WebhookSamples.ts. */
+		webhookSamples,
+		/** The signing secrets webhook checks read: see WebhookVerifySecrets.ts. */
+		webhookVerifySecrets,
 		/** The agent service's webhook, when a person has registered it: see HostHook.ts. */
 		hostHook,
 		/** Asks a question of the lake; see Questions.ts. */
