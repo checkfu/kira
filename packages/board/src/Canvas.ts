@@ -1581,22 +1581,18 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			if (refuseKind !== undefined) {
 				return refuse(refuseKind)
 			}
-			// a swap draws what it names: live, and no drawing that never ends
+			// a swap draws what it names: a live component, and (checked after it is held) no
+			// drawing that never ends
 			if (prop._tag === "Swap" && op.value !== null) {
 				const as = canvas.layers.get(op.value)
 				if (as === undefined || as.deleted || !as.component || as.kind !== "frame") {
 					return refuse("NotAComponent")
 				}
-				const change: Writable<PartOverride> = {
-					...(op.part === "" ? {} : instance.parts.get(op.part)),
-					given: new Map([
-						...(op.part === "" ? [] : (instance.parts.get(op.part)?.given ?? [])),
-						[op.prop, op.value],
-					]),
-				}
-				const swapped = withParts(canvas, op.id, instance, op.part, change)
-				return anyDrawsItself(swapped, instance.id) ? refuse("InsideItself") : applied(swapped)
 			}
+			const heldGiven = (held: Canvas) =>
+				prop._tag === "Swap" && op.value !== null && anyDrawsItself(held, instance.id)
+					? refuse("InsideItself")
+					: applied(held)
 			// the value is held in the instance's own given, or in the part's change
 			if (op.part === "") {
 				const given = new Map(instance.given)
@@ -1605,7 +1601,7 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				} else {
 					given.set(op.prop, op.value)
 				}
-				return applied(withLayer(canvas, op.id, { ...instance, given }))
+				return heldGiven(withLayer(canvas, op.id, { ...instance, given }))
 			}
 			const was2 = instance.parts.get(op.part)
 			const given = new Map(was2?.given ?? [])
@@ -1628,7 +1624,7 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				next.hidden === undefined &&
 				next.master === undefined &&
 				next.given === undefined
-			return applied(withParts(canvas, op.id, instance, op.part, holds ? undefined : next))
+			return heldGiven(withParts(canvas, op.id, instance, op.part, holds ? undefined : next))
 		}
 		case "SetPartStyle":
 		case "SetPartLayer": {

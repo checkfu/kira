@@ -248,17 +248,6 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 			inside.set(layer.parent, [...(inside.get(layer.parent) ?? []), layer])
 		}
 	}
-	/** The layer of a frame a path names, or none when a step is missing. */
-	const findLayer = (frame: L | undefined, steps: ReadonlyArray<string>): L | undefined => {
-		let at = frame
-		for (const step of steps) {
-			if (at === undefined) {
-				return undefined
-			}
-			at = (inside.get(at.id) ?? []).find((child) => child.id === step)
-		}
-		return at
-	}
 	const live = (id: string | null) => {
 		const layer = id === null ? undefined : byId.get(id)
 		// a component taken off is no master: what drew as it draws plain (Canvas.ts refuses a
@@ -419,6 +408,20 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 				}
 				continue
 			}
+			// an instance in the component: its values are its own and its outer instance's for it,
+			// and they choose how it draws, as an instance on a page is
+			const heldGiven = new Map([
+				...(layer.given === undefined
+					? []
+					: Symbol.iterator in layer.given
+						? layer.given
+						: Object.entries(layer.given)),
+				...givenOf(part),
+			])
+			const chosen =
+				master === undefined
+					? undefined
+					: optionScope(master, { ...layer, id: here, given: heldGiven })
 			const each: L = {
 				...layer,
 				id: here,
@@ -435,21 +438,12 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 						? { content: own, runs: undefined }
 						: {}),
 				styles: withPart(
-					master === undefined ? layer.styles : over(master.styles, layer.styles),
+					master === undefined
+						? layer.styles
+						: over(over(master.styles, withPart(master.styles, chosen?.root ?? {})), layer.styles),
 					Object.fromEntries(stylesOf(part)),
 				),
-				...(master !== undefined
-					? {
-							given: new Map([
-								...(layer.given === undefined
-									? []
-									: Symbol.iterator in layer.given
-										? layer.given
-										: Object.entries(layer.given)),
-								...givenOf(part),
-							]),
-						}
-					: {}),
+				...(master !== undefined ? { given: heldGiven } : {}),
 			}
 			drawn.push(each)
 			if (master === undefined) {
@@ -460,7 +454,11 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 					each,
 					master,
 					here,
-					[{ from: `${here}${DRAWN_APART}`, parts: layer.parts ?? new Map() }, ...scopes],
+					[
+						...(chosen === undefined ? [] : [chosen.scope]),
+						{ from: `${here}${DRAWN_APART}`, parts: layer.parts ?? new Map() },
+						...scopes,
+					],
 					depth + 1,
 					new Set(through).add(master.id),
 				)
@@ -485,24 +483,11 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 		)
 	}
 	for (const layer of layers) {
-		// a layer whose parent is a drawn id is slot content of an instance: it is drawn only
-		// where that opening is drawn, and left out when the instance or the opening is gone
+		// a layer whose parent is a drawn id is slot content of an instance: it is drawn where that
+		// opening is drawn (in `walk`), and so left out here, and when the instance or the opening
+		// is gone
 		if (layer.parent !== null && layer.parent.includes(DRAWN_APART)) {
-			const owner = ownerOf(layer.parent)
-			const holder = owner === layer.parent ? undefined : byId.get(owner)
-			if (holder === undefined || holder.deleted || holder.master === null) {
-				continue
-			}
-			const holderComponent = live(holder.master)
-			if (holderComponent === undefined) {
-				continue
-			}
-			const path = layer.parent.slice(owner.length + DRAWN_APART.length)
-			const opening = live(holder.master)
-			const at = findLayer(opening, path.split(DRAWN_APART))
-			if (at === undefined || !at.opening) {
-				continue
-			}
+			continue
 		}
 		const component = layer.deleted ? undefined : live(layer.master)
 		if (component === undefined) {
