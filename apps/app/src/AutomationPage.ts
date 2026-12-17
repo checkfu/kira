@@ -861,10 +861,28 @@ export const AutomationPage = Html.component({
 			const saved =
 				Option.getOrUndefined(AsyncResult.value($.queries.detail))?.automation.latest ?? 0
 			const keptKey = unsavedKey($.queries.me, keptPlace($.props.id))
+			const detail = Option.getOrUndefined(AsyncResult.value($.queries.detail))
+			const drafting = $.model.draft._tag === "Building" ? $.model.draft.form.trigger.kind : null
+			// the webhook's draft of an automation that is off, with its address made
+			const standingOff =
+				detail !== undefined &&
+				detail.automation.on === false &&
+				detail.automation.hookMadeAt !== null &&
+				drafting === "webhook"
+			const standing = standingOff && $.model.listen._tag === "Idle"
 			return [
 				...holding($.model.press),
-				// a listen on the webhook's card ends after five minutes, and hears no more
-				...($.model.listen._tag === "Listening"
+				// a draft of a webhook that is off listens as long as it is open: what is sent to its address
+				// is kept as a sample either way, and the card says Listening, then Heard
+				...(standing
+					? [
+							Subscription.make("listen-standing", "off", () =>
+								Stream.make(AutomationPageMessage.ClickedListen()),
+							),
+						]
+					: []),
+				// a listen the person pressed, on an automation that is on, ends after five minutes
+				...($.model.listen._tag === "Listening" && !standingOff
 					? [
 							Subscription.make("listen-ends", $.model.listen.since, (since) =>
 								Stream.fromEffect(
