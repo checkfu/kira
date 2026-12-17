@@ -99,6 +99,14 @@ const formStep = (id: string, payload: Payload): Option.Option<FormStep> => {
 				prompt: payload.prompt,
 				...(payload.bot === undefined ? {} : { bot: payload.bot }),
 			})
+		case "chat":
+			return Option.some({
+				...blank("chat"),
+				prompt: payload.prompt,
+				...(payload.bot === undefined ? {} : { bot: payload.bot }),
+				...(payload.runsIn === "local" ? { runsIn: payload.runsIn } : {}),
+				...(payload.conversationId === undefined ? {} : { conversationId: payload.conversationId }),
+			})
 		case "tool": {
 			const picked = typeof payload.action === "object" && payload.action !== null
 			const toolName =

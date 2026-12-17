@@ -14,6 +14,7 @@ import { Effect, Schema } from "effect"
 /** The kinds of step the form writes: each goes on to the one after it. */
 export const FORM_KINDS = [
 	"agent",
+	"chat",
 	"tool",
 	"web",
 	"code",
@@ -35,6 +36,7 @@ export type FormKind = (typeof FORM_KINDS)[number]
 /** The kinds a person adds here. A tool step needs a connected app, which Kira doesn't hold yet. */
 export const ADDABLE: ReadonlyArray<FormKind> = [
 	"agent",
+	"chat",
 	"web",
 	"code",
 	"wait",
@@ -112,6 +114,10 @@ export const FormStep = Schema.Struct({
 	template: Schema.optional(Schema.String),
 	/** agent: the bot that does it, when not the automation's own; empty or none is its own */
 	bot: Schema.optional(Schema.String),
+	/** chat: where the word goes; "chat" (left out) is its conversation with the person */
+	runsIn: Schema.optional(Schema.Literals(["chat", "local"])),
+	/** chat: the conversation to say it in, when not the bot's own with the person */
+	conversationId: Schema.optional(Schema.String),
 	/** web or act: how it is tried again; kept as it was read */
 	retries: Schema.optional(Retries),
 })

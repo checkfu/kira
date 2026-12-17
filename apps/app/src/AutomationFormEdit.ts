@@ -134,6 +134,8 @@ const STEP_FIELDS = [
 	"max",
 	"automation",
 	"bot",
+	"runsIn",
+	"conversationId",
 	"template",
 ] as const
 

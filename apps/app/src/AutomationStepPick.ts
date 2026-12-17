@@ -10,6 +10,7 @@ import { KIND_WORDS } from "./AutomationForm.ts"
 /** What steers a run: the kinds that are no app's. */
 const FLOW: ReadonlyArray<FormKind> = [
 	"agent",
+	"chat",
 	"wait",
 	"if",
 	"decide",

@@ -1328,6 +1328,59 @@ const stepFields = <M>(
 							),
 					),
 			]
+		case "chat":
+			return [
+				stepText(h, options_, step, at, "prompt", "What to say to the bot", "prose", within),
+				// the automation's own bot unless another of the person's is named here
+				options_.bots.filter((bot) => bot.runs && bot.kind === "bot").length > 1 &&
+					h.label.attrs(sx(kit.label, styles.cell)).children(
+						"Said to",
+						Select(h, { style: styles.fit })
+							.attrs({ "aria-label": `${nameWords(step.id)}'s chat` })
+							.on("change", ({ value }) => set("bot", value))
+							.children(
+								options(
+									h,
+									[
+										["", "The bot the automation runs as"] as const,
+										...options_.bots
+											.filter(
+												(bot) => bot.runs && bot.kind === "bot" && bot.id !== options_.form.bot,
+											)
+											.map((bot) => [bot.id, bot.name] as const),
+									],
+									step.bot ?? "",
+								),
+							),
+					),
+				h.label.attrs(sx(kit.label, styles.cell)).children(
+					"Where",
+					Select(h, { style: styles.fit })
+						.attrs({ "aria-label": `${nameWords(step.id)}'s where` })
+						.on("change", ({ value }) => set("runsIn", value))
+						.children(
+							options(
+								h,
+								[
+									["chat", "The bot's chat with its person"] as const,
+									["local", "A chat of its own for this run"] as const,
+								],
+								step.runsIn ?? "chat",
+							),
+						),
+				),
+				(step.runsIn ?? "chat") === "local" &&
+					stepText(
+						h,
+						options_,
+						step,
+						at,
+						"conversationId",
+						"The conversation to say it in, or none for one of this run's own",
+						"prose",
+						within,
+					),
+			]
 		case "web":
 			return [
 				h.div.attrs(sx(styles.row)).children(
@@ -1791,6 +1844,7 @@ const firstLine = (text: string) => text.trim().split("\n")[0] ?? ""
 const stepSummary = (step: FormStep, automations: ReadonlyArray<Pickable>): string => {
 	switch (step.kind) {
 		case "agent":
+		case "chat":
 			return firstLine(step.prompt)
 		case "web":
 			return `${step.method} ${step.url}`.trim()

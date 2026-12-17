@@ -181,6 +181,17 @@ const writeStep = (step: FormStep, next: string | null, asIs: boolean): Step | U
 				...(step.bot === undefined || step.bot === "" ? {} : { bot: step.bot }),
 				next,
 			}
+		case "chat":
+			return {
+				kind: "chat",
+				prompt: step.prompt,
+				...(step.bot === undefined || step.bot === "" ? {} : { bot: step.bot }),
+				...(step.runsIn === undefined || step.runsIn === "chat" ? {} : { runsIn: step.runsIn }),
+				...(step.conversationId === undefined || step.conversationId === ""
+					? {}
+					: { conversationId: step.conversationId }),
+				next,
+			}
 		case "tool": {
 			const read = readJson(step.input === "" ? "{}" : step.input)
 			if (Option.isNone(read)) {
