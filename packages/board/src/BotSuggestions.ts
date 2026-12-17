@@ -114,7 +114,7 @@ export const makeBotSuggestions = (
 	sql: Sql,
 	reads: {
 		readonly hosted: Pick<HostedBots, "get" | "zoneOf">
-		readonly tasks: Pick<BotTasks, "get" | "remove" | "of">
+		readonly tasks: Pick<BotTasks, "get" | "remove" | "of" | "add">
 		/** makes an automation the way the door's TaskAdd does, on at once */
 		readonly makeAutomation: (
 			asked: {

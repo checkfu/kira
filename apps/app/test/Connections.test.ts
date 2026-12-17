@@ -232,7 +232,7 @@ describe("the connections screen", () => {
 	it("shows someone else's own account as theirs, by name, with nothing to change", async () => {
 		const ADA = "ada@example.com"
 		const HERS = `agent_${"d".repeat(32)}`
-		const { layer } = world((made) => {
+		const { board, layer } = world((made) => {
 			made.people.invite(ADA, person(BEA, 2))
 			made.people.join(ADA, "Ada", person(ADA, 3))
 			made.bots.connect(HERS, "Claude", person(ADA, 4))

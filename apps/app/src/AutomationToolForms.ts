@@ -23,42 +23,38 @@ export interface ToolField {
 	readonly kind: ToolFieldKind
 }
 
+/** Whether a value of JSON is an object of it: what a field's schema walks into. */
+const isJsonObject = (value: Schema.Json | undefined): value is Schema.JsonObject =>
+	typeof value === "object" && value !== null && !Array.isArray(value)
+
 /** What a field's type is, once the parts that only say "may be none" are set aside. */
 const kindOf = (schema: Schema.Json): ToolFieldKind => {
-	if (typeof schema !== "object" || schema === null || Array.isArray(schema)) {
+	if (!isJsonObject(schema)) {
 		return { _tag: "Json" }
 	}
-	const said = schema as {
-		readonly type?: unknown
-		readonly enum?: unknown
-		readonly format?: unknown
-		readonly maxLength?: unknown
-		readonly properties?: unknown
-	}
 	const words =
-		typeof said.enum === "object" && said.enum !== null && Array.isArray(said.enum)
-			? said.enum.filter((each) => typeof each === "string")
+		typeof schema.enum === "object" && schema.enum !== null && Array.isArray(schema.enum)
+			? schema.enum.filter((each) => typeof each === "string")
 			: []
 	if (words.length > 0) {
 		return { _tag: "Choice", options: words }
 	}
-	if (said.type === "integer" || said.type === "number") {
+	if (schema.type === "integer" || schema.type === "number") {
 		return { _tag: "Number" }
 	}
-	if (said.type === "boolean") {
+	if (schema.type === "boolean") {
 		return { _tag: "Yes" }
 	}
-	if (said.type === "array") {
+	if (schema.type === "array") {
 		return { _tag: "List" }
 	}
-	if (said.type === "object") {
-		return typeof said.properties === "object" && said.properties !== null
-			? { _tag: "Json" }
-			: { _tag: "Json" }
+	if (schema.type === "object") {
+		return { _tag: "Json" }
 	}
-	if (said.type === "string") {
+	if (schema.type === "string") {
 		const long =
-			said.format !== undefined || (typeof said.maxLength === "number" && said.maxLength > 200)
+			typeof schema.format === "string" ||
+			(typeof schema.maxLength === "number" && schema.maxLength > 200)
 		return long ? { _tag: "Long" } : { _tag: "Text" }
 	}
 	return { _tag: "Json" }
@@ -69,7 +65,7 @@ const requiredOf = (listed: unknown): Record<string, true> =>
 	Object.fromEntries(
 		(Array.isArray(listed) ? listed : [])
 			.filter((each) => typeof each === "string")
-			.map((each) => [each as string, true as true]),
+			.map((each): [string, true] => [each, true]),
 	)
 
 /** One level of an input schema's fields, walked with the path the level sits at. */
@@ -80,16 +76,8 @@ const fieldsAt = (
 ): ReadonlyArray<ToolField> =>
 	Object.entries(properties).flatMap(([name, said]) => {
 		const path = at === "" ? name : `${at}.${name}`
-		if (typeof said === "object" && said !== null && !Array.isArray(said)) {
-			const saidAs = said as { readonly type?: unknown; readonly properties?: unknown }
-			if (
-				saidAs.type === "object" &&
-				typeof saidAs.properties === "object" &&
-				saidAs.properties !== null
-			) {
-				const inner = saidAs.properties as Readonly<Record<string, Schema.Json>>
-				return fieldsAt(inner, requiredOf((said as { readonly required?: unknown }).required), path)
-			}
+		if (isJsonObject(said) && said.type === "object" && isJsonObject(said.properties)) {
+			return fieldsAt(said.properties, requiredOf(said.required), path)
 		}
 		return [{ path, name, required: required[name] === true, kind: kindOf(said) }]
 	})
@@ -100,33 +88,37 @@ const fieldsAt = (
  * one Json field, filled in as it is written.
  */
 export const toolFieldsOf = (schema: Schema.Json): ReadonlyArray<ToolField> => {
-	if (typeof schema !== "object" || schema === null || Array.isArray(schema)) {
+	if (!isJsonObject(schema)) {
 		return []
 	}
-	const properties = (schema as { readonly properties?: unknown }).properties
-	if (typeof properties !== "object" || properties === null || Array.isArray(properties)) {
+	const properties = schema.properties
+	if (!isJsonObject(properties)) {
 		return []
 	}
-	const required = requiredOf((schema as { readonly required?: unknown }).required)
-	return fieldsAt(properties as Readonly<Record<string, Schema.Json>>, required, "")
+	return fieldsAt(properties, requiredOf(schema.required), "")
 }
 
 const readInput = Schema.decodeUnknownOption(
 	Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json)),
 )
 
+const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
+
 /** A step's input as the object it is, when it is one. */
 const objectOf = (text: string): Readonly<Record<string, Schema.Json>> | undefined =>
 	Option.getOrUndefined(readInput(text === "" ? "{}" : text))
 
 /** What sits at a path of an object, through the dotted parts of the path. */
-const atPath = (held: Readonly<Record<string, Schema.Json>>, path: string): Schema.Json => {
-	let where: Schema.Json = held as Schema.Json
+const atPath = (
+	held: Readonly<Record<string, Schema.Json>>,
+	path: string,
+): Schema.Json | undefined => {
+	let where: Schema.Json | undefined = held
 	for (const part of path.split(".")) {
-		if (typeof where !== "object" || where === null || Array.isArray(where)) {
-			return undefined as never
+		if (where === undefined || !isJsonObject(where)) {
+			return undefined
 		}
-		where = (where as Readonly<Record<string, Schema.Json>>)[part] as Schema.Json
+		where = where[part]
 	}
 	return where
 }
@@ -171,11 +163,7 @@ const valueOf = (kind: ToolFieldKind, text: string): Schema.Json | undefined => 
 						.map((item) => item.trim())
 						.filter((item) => item !== "")
 		case "Json":
-			try {
-				return JSON.parse(typed) as Schema.Json
-			} catch {
-				return text
-			}
+			return Option.getOrUndefined(readJson(typed)) ?? text
 		case "Choice":
 		case "Text":
 		case "Long":
@@ -198,10 +186,7 @@ const withAt = (
 		return value === undefined ? beside : { ...beside, [head]: value }
 	}
 	const below = held[head]
-	const inner =
-		typeof below === "object" && below !== null && !Array.isArray(below)
-			? (below as Readonly<Record<string, Schema.Json>>)
-			: {}
+	const inner = isJsonObject(below) ? below : {}
 	const made = withAt(inner, rest, value)
 	return Object.keys(made).length === 0 ? beside : { ...beside, [head]: made }
 }
@@ -244,16 +229,13 @@ export const unfilledOf = (
 ): ReadonlyArray<string> => {
 	const held = objectOf(input)
 	if (held === undefined) {
-		return fields.filter((field) => field.required).map((field) => field.path)
+		return fields.flatMap((field) => (field.required ? [field.path] : []))
 	}
-	return fields
-		.filter(
-			(field) =>
-				field.required &&
-				(() => {
-					const value = atPath(held, field.path)
-					return value === undefined || value === null || value === ""
-				})(),
-		)
-		.map((field) => field.path)
+	return fields.flatMap((field) => {
+		if (!field.required) {
+			return []
+		}
+		const value = atPath(held, field.path)
+		return value === undefined || value === null || value === "" ? [field.path] : []
+	})
 }

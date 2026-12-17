@@ -1679,10 +1679,10 @@ export const makeBoard = (
 		/** What a bot made or changed from one of the caller's chats, by its acts' receipts (ChatMade.ts). */
 		chatMade: makeChatMade(sql, {
 			hosted,
-			automations: (ids) =>
+			automations: (ids, at) =>
 				// the list's own read, now: the card shows the name and whether it stands on beside the glance
 				automations
-					.glances(Date.now())
+					.glances(at)
 					.filter((glance) => ids.includes(glance.id))
 					.flatMap((glance) => {
 						const record = automations.get(glance.id)

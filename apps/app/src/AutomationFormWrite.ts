@@ -151,24 +151,19 @@ type PickedAction =
 
 /** What a picked action says, as the definition takes it; none for one that isn't either kind. */
 const pickedAction = (held: Schema.Json): PickedAction | undefined => {
-	if (typeof held !== "object" || held === null || Array.isArray(held)) {
+	const object = Option.getOrUndefined(Schema.decodeUnknownOption(Schema.JsonObject)(held))
+	if (object === undefined) {
 		return undefined
 	}
-	const as = held as {
-		readonly _tag?: unknown
-		readonly tool?: unknown
-		readonly inputSchema?: unknown
-		readonly operation?: unknown
+	const tag: Schema.Json | undefined = object["_tag"]
+	const tool: Schema.Json | undefined = object["tool"]
+	const inputSchema: Schema.Json | undefined = object["input_schema"]
+	const operation: Schema.Json | undefined = object["operation"]
+	if (tag === "Mcp" && typeof tool === "string") {
+		return { _tag: "Mcp", tool, inputSchema: inputSchema === undefined ? {} : inputSchema }
 	}
-	if (as._tag === "Mcp" && typeof as.tool === "string") {
-		return {
-			_tag: "Mcp",
-			tool: as.tool,
-			inputSchema: as.inputSchema === undefined ? {} : (as.inputSchema as Schema.Json),
-		}
-	}
-	if (as._tag === "Api" && as.operation !== undefined) {
-		return { _tag: "Api", operation: as.operation as Schema.Json }
+	if (tag === "Api" && operation !== undefined) {
+		return { _tag: "Api", operation }
 	}
 	return undefined
 }
@@ -435,7 +430,7 @@ const decodeDefinition = Schema.decodeUnknownOption(DefinitionSchema)
 const withoutDecodeDefaults = (definition: Definition): Definition => {
 	const { trigger } = definition
 	if (trigger.kind === "schedule" && trigger.once === null && trigger.catchUp === false) {
-		const { once, catchUp, ...rest } = trigger
+		const { once: _once, catchUp: _catchUp, ...rest } = trigger
 		return { ...definition, trigger: rest }
 	}
 	if (
@@ -445,7 +440,7 @@ const withoutDecodeDefaults = (definition: Definition): Definition => {
 		"_tag" in trigger.verification &&
 		trigger.verification._tag === "None"
 	) {
-		const { verification, ...rest } = trigger
+		const { verification: _verification, ...rest } = trigger
 		return { ...definition, trigger: rest }
 	}
 	return definition

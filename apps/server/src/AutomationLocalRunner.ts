@@ -1,7 +1,7 @@
 import { acted } from "@kira/board/ActRun"
 import { bodyOf } from "@kira/board/AutomationFill"
 import { filtersOut, turnOf } from "@kira/board/AutomationLocal"
-import type { Scope } from "@kira/board/AutomationLocal"
+import type { Scope, Turn } from "@kira/board/AutomationLocal"
 import { SEND_GIVE_UP } from "@kira/board/ConversationRuns"
 import { FILTERED, RETRY } from "@kira/board/Automations"
 import type { Definition } from "@kira/board/Automations"
@@ -72,6 +72,15 @@ const onwardOf = (
 		}
 		case "End":
 			return { ends: true }
+		case "Chat": {
+			if (row.failed) {
+				return { fails: `${step}: ${reasonOf(row.output)}` }
+			}
+			const said = outputOf(row.output)
+			return isRecord(said) && (said["dry"] === true || said["said"] !== undefined)
+				? { to: turn.to }
+				: { fails: `${step}: ${reasonOf(row.output)}` }
+		}
 		case "Cannot":
 			return { fails: turn.why }
 	}
@@ -214,11 +223,11 @@ export const makeLocalRunner = (board: Board) => {
 		entry: Entry,
 		step: string,
 		visit: number,
-		turn: ReturnType<typeof turnOf>,
+		turn: Turn,
 		held: string | null,
 		at: number,
 	): "done" | "waits" => {
-		const { run } = entry
+		const { run, definition } = entry
 		const finish = (output: unknown, failed = false) => {
 			outputs.finish(run.id, step, visit, at, output, failed)
 			return "done" as const
@@ -308,6 +317,7 @@ export const makeLocalRunner = (board: Board) => {
 					if (bot === null) {
 						return finish({ reason: "no bot to ask: the step and the automation name none." }, true)
 					}
+					const zone = definition.trigger.kind === "schedule" ? definition.trigger.timezone : "UTC"
 					const id = board.automations.chatOfStep(
 						run,
 						{
@@ -318,6 +328,7 @@ export const makeLocalRunner = (board: Board) => {
 							runsIn: turn.runsIn,
 							conversationId: turn.conversationId,
 						},
+						zone,
 						at,
 					)
 					outputs.hold(run.id, step, visit, { run: id })

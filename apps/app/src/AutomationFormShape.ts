@@ -54,6 +54,7 @@ export const ADDABLE: ReadonlyArray<FormKind> = [
 /** How each kind is called where a person picks one. */
 export const KIND_WORDS = {
 	agent: "Bot",
+	chat: "Chat",
 	tool: "Tool in a connected app",
 	web: "Web request",
 	code: "Code",

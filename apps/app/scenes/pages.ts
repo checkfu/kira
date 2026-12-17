@@ -309,8 +309,8 @@ export const automationListen: Scene = {
 		board.webhookSamples.kept(
 			"look_listen",
 			Date.UTC(2026, 11, 1, 9, 7),
-			"{\"content-type\":\"application/json\"}",
-			"{\"title\":\"The page was down\"}",
+			'{"content-type":"application/json"}',
+			'{"title":"The page was down"}',
 			null,
 		)
 	},
@@ -350,17 +350,37 @@ export const automationMade: Scene = {
 	path: "/automations",
 	seed: (board) => {
 		board.bots.connect(BOT, "Helper", bea(0))
-		board.automations.makeAutomation(
+		board.automations.create(
 			{
-				bot: BOT,
-				person: BEA,
-				words: "every morning at 9, look over the inbox and file what needs filing",
-				cron: "0 9 * * *",
-				timezone: "Europe/London",
+				id: "look_made",
+				title: "every morning at 9, look over the inbox and file what needs filing",
+				madeByBot: BOT,
 			},
 			bea(3),
-			"look-made",
+			"look-made-create",
 		)
+		board.automations.saveDraft(
+			"look_made",
+			0,
+			{
+				trigger: { kind: "schedule", cron: "0 9 * * *", timezone: "Europe/London" },
+				start: "chat",
+				steps: {
+					chat: {
+						kind: "chat",
+						prompt: "Look over the inbox and file what needs filing",
+						bot: BOT,
+						next: null,
+					},
+				},
+				bot: BOT,
+				budget: 100,
+			},
+			bea(4),
+			"look-made-draft",
+		)
+		board.automations.turnOnMadeByBot("look_made", BEA, bea(5), "look-made-on")
+
 		board.automations.create(
 			{ id: "look_plain", title: "File the weekly review" },
 			bea(1),

@@ -345,10 +345,6 @@ export const waitsForMention = (trigger: Extract<Trigger, { readonly kind: "even
 /** What is told of a bot's ask for a yes: what it made is of the moment it asked. */
 export const ASKS: ReadonlySet<Happening> = new Set(["asked_approval", "approval_waiting"])
 
-/** Why a version that never went live is not tried by someone else: it would act as the person named. */
-const triesAsWords = (name: string): string =>
-	`This version runs as ${name}, who hasn't turned it on: only ${name} can try it. To try it yourself, save it as a draft that runs as a bot of yours.`
-
 /** A page of the workspace's runs, and where the next one starts; null when there is none. */
 export interface RunsPage {
 	readonly entries: ReadonlyArray<RunListed>

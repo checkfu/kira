@@ -673,7 +673,7 @@ describe("a bot setting its own tasks at the door", () => {
 		const [task] = b.tasks.of(MAX, ADA)
 		assert.include(added.done, `Set the task ${task?.id ?? "none"}`)
 		assert.deepStrictEqual(
-			door.whoami(call).tasks?.map((each) => each.id),
+			door.whoami(call).automations?.map((each) => each.id),
 			[task?.id],
 		)
 		door.act({ command: "TaskChange", input: { task: task?.id, paused: true } }, call)

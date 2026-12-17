@@ -3436,11 +3436,7 @@ export const makeCheckfu = (
 		 * A step tried without a run: the host resolves its arguments (a draft's samples naming fields)
 		 * and says what the step would call. Nothing is sent; nothing is kept there.
 		 */
-		const testStep = (
-			graph: { readonly [key: string]: unknown },
-			step: string,
-			samples: Record<string, unknown>,
-		) =>
+		const testStep = (graph: Graph, step: string, samples: Record<string, Schema.Json>) =>
 			Effect.map(
 				json(
 					Tested,

@@ -66,10 +66,10 @@ describe("an action's input schema, as a form", () => {
 		assert.isDefined(limit)
 		assert.isDefined(urgent)
 		assert.isDefined(zip)
-		let input = withToolInput("{}", query ?? ({} as never), "invoice")
-		input = withToolInput(input ?? "", limit ?? ({} as never), "25")
-		input = withToolInput(input ?? "", urgent ?? ({} as never), "yes")
-		input = withToolInput(input ?? "", zip ?? ({} as never), "94107")
+		let input = withToolInput("{}", query, "invoice")
+		input = withToolInput(input ?? "", limit, "25")
+		input = withToolInput(input ?? "", urgent, "yes")
+		input = withToolInput(input ?? "", zip, "94107")
 		const held = JSON.parse(input ?? "{}")
 		assert.strictEqual(held.query, "invoice")
 		assert.strictEqual(held.limit, 25)
@@ -80,9 +80,9 @@ describe("an action's input schema, as a form", () => {
 
 	it("reads back what it holds, as the control shows it", () => {
 		const fields = toolFieldsOf(SCHEMA)
-		const query = fields.find((field) => field.path === "query") ?? ({} as never)
-		const urgent = fields.find((field) => field.path === "urgent") ?? ({} as never)
-		const zip = fields.find((field) => field.path === "address.zip") ?? ({} as never)
+		const query = fields.find((field) => field.path === "query")!
+		const urgent = fields.find((field) => field.path === "urgent")!
+		const zip = fields.find((field) => field.path === "address.zip")!
 		const input = withToolInput(withToolInput("{}", query, "paid"), urgent, "no")
 		assert.strictEqual(toolInputText(input ?? "", query), "paid")
 		assert.strictEqual(toolInputText(input ?? "", urgent), "no")
@@ -92,8 +92,8 @@ describe("an action's input schema, as a form", () => {
 
 	it("takes a field out when nothing is typed, and keeps the rest", () => {
 		const fields = toolFieldsOf(SCHEMA)
-		const query = fields.find((field) => field.path === "query") ?? ({} as never)
-		const limit = fields.find((field) => field.path === "limit") ?? ({} as never)
+		const query = fields.find((field) => field.path === "query")!
+		const limit = fields.find((field) => field.path === "limit")!
 		const input = withToolInput(withToolInput("{}", query, "paid"), limit, "5")
 		const emptied = withToolInput(input ?? "", query, "")
 		const held = JSON.parse(emptied ?? "{}")
@@ -103,15 +103,15 @@ describe("an action's input schema, as a form", () => {
 
 	it("keeps what fills in at run time as written", () => {
 		const fields = toolFieldsOf(SCHEMA)
-		const limit = fields.find((field) => field.path === "limit") ?? ({} as never)
+		const limit = fields.find((field) => field.path === "limit")!
 		const input = withToolInput("{}", limit, "{{trigger.count}}")
 		assert.strictEqual(JSON.parse(input ?? "{}").limit, "{{trigger.count}}")
 	})
 
 	it("names what a person still has to fill in", () => {
 		const fields = toolFieldsOf(SCHEMA)
-		const query = fields.find((field) => field.path === "query") ?? ({} as never)
-		const zip = fields.find((field) => field.path === "address.zip") ?? ({} as never)
+		const query = fields.find((field) => field.path === "query")!
+		const zip = fields.find((field) => field.path === "address.zip")!
 		assert.deepStrictEqual(unfilledOf("{}", fields), ["query", "address.zip"])
 		const input = withToolInput(withToolInput("{}", query, "paid"), zip, "94107")
 		assert.deepStrictEqual(unfilledOf(input ?? "", fields), [])

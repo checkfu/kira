@@ -1,3 +1,4 @@
+import type { HandlerOptions } from "@kira/board/Handlers"
 import type { Definition } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
@@ -67,11 +68,7 @@ const TheAutomation = Html.component({
 describe("a step of a draft tried without a run", () => {
 	it("shows what the step would call, with the arguments the host resolved", async () => {
 		const asked: Array<{ readonly step: string; readonly nodes: ReadonlyArray<string> }> = []
-		const tryStep = (
-			graph: { readonly [key: string]: unknown },
-			step: string,
-			samples: Record<string, unknown>,
-		) =>
+		const tryStep: HandlerOptions["testStep"] = (graph, step, samples) =>
 			Effect.sync(() => {
 				asked.push({ step, nodes: Object.keys(graph.nodes) })
 				return {

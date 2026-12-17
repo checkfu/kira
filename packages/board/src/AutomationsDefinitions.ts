@@ -5,8 +5,8 @@ import {
 	Policies,
 	outwardOf,
 	startingPolicies,
-	Trigger,
 } from "./AutomationDefinition.ts"
+import type { Trigger } from "./AutomationDefinition.ts"
 import { graphOf } from "./AutomationGraph.ts"
 import { localSafe } from "./AutomationLocal.ts"
 import { makeStepOutputs } from "./AutomationOutputs.ts"

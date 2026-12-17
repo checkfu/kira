@@ -503,7 +503,7 @@ const undoesOrDiscards = (message: typeof AutomationPageMessage.Type) =>
 	message._tag === "ClosedEditor" || message._tag === "UndidDiscard"
 
 /** No test request is listened for on the webhook's card. */
-const LISTEN_IDLE: Listen["Type"] = { _tag: "Idle" }
+const LISTEN_IDLE: Listen = { _tag: "Idle" }
 
 /** One step of the draft tried without a run: nothing yet, on its way, what it would call, or why not. */
 const Trying = Schema.Union([
@@ -517,7 +517,7 @@ const Trying = Schema.Union([
 	}),
 	Schema.TaggedStruct("Refused", { step: Schema.String, why: Schema.String }),
 ])
-const NOT_TRYING: Trying["Type"] = { _tag: "Idle" }
+const NOT_TRYING: typeof Trying.Type = { _tag: "Idle" }
 
 /** What a try says where this workspace has no agents' host to ask. */
 const NO_HOST_TO_TRY = "There is no agent service in this workspace, so a step can't be tried."
@@ -770,9 +770,10 @@ export const AutomationPage = Html.component({
 			args: ({ model, props }) =>
 				model.listen._tag === "Listening" ? { id: props.id } : undefined,
 			onChange: (result) => {
-				const samples = Option.getOrUndefined(AsyncResult.value(result))
-				return samples !== undefined && samples.length > 0
-					? AutomationPageMessage.SampleHeard({ sample: samples[0] })
+				const heard = Option.getOrUndefined(AsyncResult.value(result))
+				const heardOne = heard?.samples[0]
+				return heardOne !== undefined
+					? AutomationPageMessage.SampleHeard({ sample: heardOne })
 					: undefined
 			},
 		},
@@ -824,7 +825,9 @@ export const AutomationPage = Html.component({
 				const found =
 					connection === null
 						? undefined
-						: AsyncResult.getOrElse(queries.connections, []).find((each) => each.id === connection)
+						: AsyncResult.getOrElse(queries.connections, () => []).find(
+								(each) => each.id === connection,
+							)
 				return found !== undefined && found.kind === "api" && found.catalogId !== null
 					? { id: found.catalogId }
 					: undefined

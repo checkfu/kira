@@ -424,7 +424,9 @@ export const AutomationsPage = Html.component({
 		const all = AsyncResult.getOrElse(h.queries.automations, () => [])
 		// the ones a bot made from its chat, when the address asks for those alone
 		const fromBots =
-			h.props.bots === true ? all.filter((one) => glances.get(one.id)?.madeByBot != null) : all
+			h.props.bots === true
+				? all.filter((one) => (glances.get(one.id)?.madeByBot ?? null) !== null)
+				: all
 		// only what is on and needs the agent service would wait with no word: said on the list
 		const needing = all.filter((one) => one.on && glances.get(one.id)?.local === false).length
 		const away = archived ? 0 : AsyncResult.getOrElse(h.queries.archivedOnes, () => []).length

@@ -5,6 +5,10 @@ import { migrate, rows } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { memory } from "./sqlite.ts"
 
+/** A definition as a row's JSON holds it, read as what a spread may take. */
+const stored = (definition: string): Record<string, Schema.Json> =>
+	Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Json))(JSON.parse(definition))
+
 // Migrations run by position: a stage records how many it has run and runs only those after.
 // An entry already merged has run on some stage, so changing its text changes nothing there, and
 // that stage and a new one silently differ. Every merged entry's digest is kept here, in order;
@@ -580,7 +584,7 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 			FROM automations AS a JOIN automation_versions AS v ON v.automation = a.id AND v.number = a.live`,
 		)
 		assert.deepStrictEqual(
-			moved.map(({ definition, ...rest }) => ({ ...rest, ...JSON.parse(definition) })),
+			moved.map(({ definition, ...rest }) => ({ ...rest, ...stored(definition) })),
 			[
 				{
 					id: "auto_task_1",
@@ -670,7 +674,7 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 			JOIN automation_versions AS v ON v.automation = a.id AND v.number = a.live`,
 		)
 		assert.deepStrictEqual(
-			moved.map(({ definition, ...rest }) => ({ ...rest, ...JSON.parse(definition) })),
+			moved.map(({ definition, ...rest }) => ({ ...rest, ...stored(definition) })),
 			[
 				{
 					id: "auto_task_move",

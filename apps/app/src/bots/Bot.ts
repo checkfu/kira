@@ -652,14 +652,11 @@ const BotHomeShown = Html.component({
 			spend === undefined ||
 			(spend.standing._tag === "None" &&
 				(spend.month === null || (spend.month._tag === "Known" && spend.month.micros === 0)))
-		// (and nothing set: a task, a watch, a connection, a pause or a switch off the usual is seen at once,
+		// (and nothing set: a watch, a connection, a pause or a switch off the usual is seen at once,
 		// and one not yet read is not taken for none)
-		const tasks = Option.getOrUndefined(AsyncResult.value(h.queries.tasks))
 		const watches = Option.getOrUndefined(AsyncResult.value(h.queries.watches))
 		const connections = Option.getOrUndefined(AsyncResult.value(h.queries.connections))
 		const nothingSet =
-			tasks !== undefined &&
-			tasks.length === 0 &&
 			watches !== undefined &&
 			watches.length === 0 &&
 			connections !== undefined &&

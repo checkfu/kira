@@ -1,6 +1,5 @@
 import type { WebhookVerification } from "@kira/board/AutomationDefinition"
-import { Schema } from "effect"
-import { Effect } from "effect"
+import { DateTime, Effect } from "effect"
 import { assert, describe, it } from "@effect/vitest"
 import { signedDelivery } from "../src/WebhookVerify.ts"
 
@@ -126,8 +125,8 @@ describe("a delivery's signature", () => {
 				true,
 			)
 			// where the delivery says when it was sent, a Date older than the tolerance is refused
-			const sent = new Date(AT * 1000).toUTCString()
-			const tooOld = new Date((AT - 6 * 60) * 1000).toUTCString()
+			const sent = DateTime.formatIso(DateTime.makeUnsafe(AT * 1000))
+			const tooOld = DateTime.formatIso(DateTime.makeUnsafe((AT - 6 * 60) * 1000))
 			assert.strictEqual(
 				yield* checks(header("sha256"), SECRET, { "x-signature": sha256, date: sent }),
 				true,

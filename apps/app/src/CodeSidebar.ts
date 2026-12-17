@@ -6,7 +6,6 @@ import { AsyncResult } from "effect/reactivity"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { codeSessionsOf } from "./Code.ts"
 import { pullsBySession, standingOf, sidebarRowOf } from "./CodeRows.ts"
-import type { StatusGroup } from "./CodeRows.ts"
 import {
 	SessionPulls,
 	CodeProjects,

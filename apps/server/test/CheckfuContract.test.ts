@@ -89,7 +89,7 @@ const sentOf = (request: HttpClientRequest.HttpClientRequest): Sent => ({
 
 /** The things a host's lists hold, by the list's path. */
 interface Lists {
-	readonly [path: string]: unknown
+	readonly [path: string]: Schema.Json
 }
 
 /** The document a release publishes of itself. */
@@ -128,18 +128,6 @@ const endpoints: ReadonlyArray<{
 	const sorted = found.toSorted(
 		(a, b) => a.path.source.split("+").length - b.path.source.split("+").length,
 	)
-	if (process.env.PROBE === "1") {
-		console.log(
-			"ROUTES:",
-			JSON.stringify(
-				sorted
-					.filter(
-						({ path }) => path.source.includes("catalog") || path.source.includes("automations"),
-					)
-					.map(({ of, path }) => [of.method, path.source]),
-			),
-		)
-	}
 	return sorted
 })()
 
@@ -682,7 +670,7 @@ describe("what Kira sends the agent service", () => {
 			Effect.gen(function* () {
 				const refused = (yield* sentTo(lists)).flatMap((one) => refusalOf(one) ?? [])
 				if (refused.length > 0) {
-					console.log("REFUSED:", JSON.stringify(refused))
+					yield* Effect.log(`REFUSED: ${JSON.stringify(refused)}`)
 				}
 
 				assert.deepStrictEqual(

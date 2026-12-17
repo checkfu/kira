@@ -130,6 +130,8 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 	const one = (id: string) =>
 		rows(sql, Row, `SELECT ${COLUMNS} FROM bot_conversation_runs WHERE id = ?`, id)[0]
 	return {
+		/** One run, as its row holds it: where a chat step waits on its bot's answer. */
+		get: one,
 		/**
 		 * A run, made once: the same name again is the run it was. Answers whether it is new.
 		 */
@@ -207,6 +209,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 		/** A run that never was: a time the task missed. Made once, as a run is, and over from the start. */
 		skipped: (
 			run: {
+				readonly id: string
 				readonly source: "task" | "watch" | "automation"
 				readonly sourceId: string
 				readonly bot: string

@@ -50,6 +50,7 @@ const FILLED = /\{\{\s*([^}]+?)\s*\}\}/gu
 const textsOf = (step: Step): ReadonlyArray<string> => {
 	switch (step.kind) {
 		case "agent":
+		case "chat":
 			return [step.prompt]
 		case "tool":
 		case "act":
@@ -290,6 +291,9 @@ export const stepSentence = (
 	switch (step.kind) {
 		case "agent":
 			return inWords(definition, step.prompt)
+		case "chat":
+			// a word to the bot whose chat it is; it waits for what the bot says back
+			return `Says ${inWords(definition, step.prompt)} to its bot`
 		case "tool":
 			return `Calls ${step.tool ?? "a tool picked when it runs"} in ${step.connection ?? "an app picked when it runs"}${using(definition, step)}`
 		case "act":

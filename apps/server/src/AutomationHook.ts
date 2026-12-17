@@ -97,7 +97,7 @@ export const makeAutomationHook = (board: Board) => (path: string) =>
 		const trigger = board.automations.triggerOf(id)
 		const verification = trigger?.kind === "webhook" ? trigger.verification : NO_SIGNATURE_CHECK
 		const headers = headersWithoutSecrets(read.request)
-		if (verification._tag !== "None") {
+		if (verification !== undefined && verification._tag !== "None") {
 			const owner = (automation?.turnedOnBy ?? automation?.createdBy ?? "").toLowerCase()
 			const name = secretsIn(verification.secretRef)[0]
 			const kept = name === undefined ? undefined : board.webhookVerifySecrets.valueOf(owner, name)

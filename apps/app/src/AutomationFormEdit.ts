@@ -803,10 +803,8 @@ const applied = (form: Form, edit: FormEdit): Form => {
 					...step,
 					connection: edit.connection,
 					tool:
-						edit.action !== null &&
-						typeof edit.action === "object" &&
-						typeof (edit.action as { tool?: unknown }).tool === "string"
-							? (edit.action as { tool: string }).tool
+						edit.action !== null && "tool" in edit.action && typeof edit.action.tool === "string"
+							? edit.action.tool
 							: "",
 					action: edit.action === null ? "" : JSON.stringify(edit.action, null, 2),
 					// another action takes other fields: what was typed for one says nothing of the next
@@ -822,14 +820,13 @@ const applied = (form: Form, edit: FormEdit): Form => {
 						return step
 					}
 					const held = Option.getOrUndefined(
-						Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))(step.action),
+						Schema.decodeOption(Schema.fromJsonString(Schema.JsonObject))(step.action),
 					)
-					if (held === undefined || typeof held !== "object" || held === null) {
+					if (held === undefined) {
 						return step
 					}
-					const schema = (held as { readonly input_schema?: unknown }).input_schema
-					const schemaJson: Schema.Json =
-						schema === undefined || schema === null ? null : (schema as Schema.Json)
+					const said: Schema.Json | undefined = held["input_schema"]
+					const schemaJson: Schema.Json = said === undefined || said === null ? null : said
 					const field = toolFieldsOf(schemaJson).find((each) => each.path === edit.path)
 					const input =
 						field === undefined ? undefined : withToolInput(step.input, field, edit.value)

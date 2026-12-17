@@ -64,6 +64,8 @@ const wordsOf = (step: Step): string | null => {
 			return step.script
 		case "act":
 			return actWords(step.command, step.input)
+		case "chat":
+			return step.prompt
 		case "if":
 			return [
 				...step.rules.map((rule) => `If ${rule.when}: ${rule.next ?? "end"}`),

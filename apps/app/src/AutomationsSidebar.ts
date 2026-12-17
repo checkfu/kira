@@ -39,6 +39,8 @@ export const AutomationsSidebar = Html.component({
 		on: Schema.Boolean,
 		/** the list of the ones bots made is open */
 		bots: Schema.Boolean,
+		/** the list of the archived ones is open */
+		archived: Schema.Boolean,
 		builtIn: Schema.Boolean,
 		/** the runs list is open, and as which of its views */
 		runs: Schema.NullOr(RunsView),

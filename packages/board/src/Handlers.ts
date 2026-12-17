@@ -4,13 +4,14 @@ import type { Connection } from "./Connections.ts"
 import { cellsOf } from "./DataTables.ts"
 import { admitRpc, REACH } from "./Gate.ts"
 import type { Rpc } from "./Gate.ts"
-import { startingPolicies } from "./AutomationDefinition.ts"
+import { outwardOf, startingPolicies } from "./AutomationDefinition.ts"
 import { graphOf } from "./AutomationGraph.ts"
 import type { Graph } from "./AutomationGraph.ts"
 import type { TraceStep } from "./Automations.ts"
 import { runInput } from "./AutomationFill.ts"
 import { startedWith, withWritten } from "./AutomationTrace.ts"
-import { Clock, Effect, Layer, Option, Schema } from "effect"
+import { Clock, Effect, Layer, Option } from "effect"
+import type { Schema } from "effect"
 import { Headers } from "effect/http"
 import type { RpcMiddleware } from "effect/rpc"
 import { actorOf } from "./Bots.ts"
@@ -24,7 +25,7 @@ import {
 	TalkCalls,
 	WorkCalls,
 } from "./Api.ts"
-import { ActionsOf, ApiOperation, StepTested } from "./ApiAutomation.ts"
+import type { ActionsOf, ApiOperation, StepTested } from "./ApiAutomation.ts"
 import type { Board } from "./Board.ts"
 import { personsOwn } from "./Approvals.ts"
 import { makeDoor } from "./Door.ts"
@@ -148,7 +149,7 @@ export interface HandlerOptions {
 	readonly testStep?: (
 		graph: Graph,
 		step: string,
-		samples: Record<string, unknown>,
+		samples: Record<string, Schema.Json>,
 	) => Effect.Effect<StepSaid, Refused>
 	/**
 	 * Whether the agent service can call a tool of a connection by its name, with the credential it
@@ -1054,17 +1055,17 @@ export const handlers = (
 					if (entry === null || catalogActions === undefined) {
 						return Effect.succeed<ActionsOf.Type>({ _tag: "NotFound" })
 					}
-					return Effect.catch(
-						Effect.map(catalogActions(entry), (actions) => ({
-							_tag: "Actions" as const,
-							entry,
-							actions,
-						})),
-						(refused) =>
+					return Effect.map(catalogActions(entry), (actions) => ({
+						_tag: "Actions" as const,
+						entry,
+						actions,
+					})).pipe(
+						Effect.catch((error) =>
 							Effect.succeed<ActionsOf.Type>({
 								_tag: "Refused",
-								why: refused.message,
+								why: error.message,
 							}),
+						),
 					)
 				},
 			),

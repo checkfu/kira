@@ -8,11 +8,11 @@ import { Option, Schema } from "effect"
 import { samplesOf, toolFieldsOf, toolInputText, unfilledOf } from "./AutomationToolForms.ts"
 import type { NewSecret } from "@kira/board/SecretRefs"
 import { secretRef } from "@kira/board/SecretRefs"
+import type { WebhookVerification } from "@kira/board/AutomationDefinition"
 import {
 	NO_SIGNATURE_CHECK,
 	VERIFY_TOLERANCE,
 	WEBHOOK_VERIFY_WORDS,
-	WebhookVerification,
 } from "@kira/board/AutomationDefinition"
 import { WebhookSample } from "@kira/board/WebhookSamples"
 import type { ToolField } from "./AutomationToolForms.ts"
@@ -249,6 +249,8 @@ interface BuilderOptions<M> {
 	readonly readingBots?: boolean
 	/** the channels everyone reads, to tell how a run ends in */
 	readonly channels: ReadonlyArray<{ readonly id: string; readonly name: string }>
+	/** the person's automation secrets, by name: a webhook's check and a web step's headers sign with one */
+	readonly secrets: ReadonlyArray<NewSecret>
 	/** the workspace's automations but this one: a "Run another automation" step picks from the ones that are on */
 	readonly automations: ReadonlyArray<Pickable>
 	/** the workspace's connections a tool step may call, each with the actions it was confirmed to have */
@@ -1637,7 +1639,7 @@ const actionPicked = (step: FormStep): ToolAction | undefined => {
 		return undefined
 	}
 	const held = Option.getOrUndefined(
-		Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))(step.action),
+		Schema.decodeOption(Schema.fromJsonString(Schema.Json))(step.action),
 	)
 	if (held === null || typeof held !== "object" || Array.isArray(held)) {
 		return undefined
@@ -1664,6 +1666,9 @@ const actionPicked = (step: FormStep): ToolAction | undefined => {
 	return undefined
 }
 
+/** Whether a value is a JSON value the form can hold. */
+const isJson = Schema.is(Schema.Json)
+
 /** What an action's fields start from: its input schema, or an API operation's own. */
 const actionSchemaOf = (picked: ToolAction): Schema.Json => {
 	if (picked._tag !== "Api") {
@@ -1671,9 +1676,13 @@ const actionSchemaOf = (picked: ToolAction): Schema.Json => {
 			? picked.inputSchema
 			: null
 	}
-	const said = picked.operation as { readonly input_schema?: unknown } | null
-	return said !== null && typeof said === "object" && said.input_schema !== undefined
-		? (said.input_schema as Schema.Json)
+	const said = picked.operation
+	return said !== null &&
+		typeof said === "object" &&
+		!Array.isArray(said) &&
+		"input_schema" in said &&
+		isJson(said.input_schema)
+		? said.input_schema
 		: null
 }
 
@@ -1694,7 +1703,7 @@ const toolStepFields = <M>(
 	step: FormStep,
 	at: number,
 	within?: Within,
-): View.Content<M>[] => {
+): Array<View.Content<M>> => {
 	const pick = (connection: string, action: Schema.Json | null) =>
 		options_.edit({
 			_tag: "PickToolAction",
@@ -1708,7 +1717,10 @@ const toolStepFields = <M>(
 	const picked = actionPicked(step)
 	const connection = options_.connections.find((each) => each.id === step.connection)
 	const api = connection?.kind === "api"
-	const operations = api && Array.isArray(options_.apiActions) ? options_.apiActions : []
+	const operations =
+		api && options_.apiActions !== undefined && options_.apiActions !== null
+			? options_.apiActions
+			: []
 	const fields = picked === undefined ? [] : toolFieldsOf(actionSchemaOf(picked))
 	const missing = unfilledOf(step.input, fields)
 	const picks = options(
@@ -1740,7 +1752,7 @@ const toolStepFields = <M>(
 						],
 						picked !== undefined && picked._tag === "Mcp" ? picked.tool : "",
 					)
-	const made: View.Content<M>[] = [
+	const made: Array<View.Content<M>> = [
 		h.div.attrs(sx(styles.row)).children(
 			h.label.attrs(sx(kit.label, styles.grow)).children(
 				"Connected app",
@@ -1893,12 +1905,12 @@ const stepTry = <M>(
 ): View.Content<M> => {
 	const held = trying.state._tag === "Idle" || trying.state.step !== step.id ? null : trying.state
 	const asking = held !== null && held._tag === "Asking"
-	const samples = trying.samples[step.id] ?? {}
+	const samples = trying.samples
 	const sample = (field: ToolField) => {
 		const typed = samples[field.path]
 		return typeof typed === "string" ? typed : (toolInputText(step.input, field) ?? "")
 	}
-	const made: View.Content<M>[] = [
+	const made: Array<View.Content<M>> = [
 		h.label.attrs(sx(kit.label)).children(
 			"Try this step",
 			...(fields.length > 0

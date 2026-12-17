@@ -5,6 +5,7 @@ import { refusal } from "./Refused.ts"
 import { personFor } from "./Values.ts"
 import { emailOf } from "./People.ts"
 import { titleOf } from "./HostedBotTypes.ts"
+import type { DoorCore } from "./DoorRunCore.ts"
 import { onceAt, runsAsOffered, runsAsSaid } from "./DoorRunCore.ts"
 
 type AgentsCommand = Extract<

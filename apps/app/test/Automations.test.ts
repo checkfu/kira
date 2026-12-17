@@ -3062,7 +3062,7 @@ describe("a webhook's trigger card", () => {
 			// the sender sends one to its address while the card listens
 			board.webhookSamples.kept(
 				"a1",
-				Date.now(),
+				yield* Clock.currentTimeMillis,
 				"{}",
 				JSON.stringify({ customer: { email: "a@b.test" } }),
 				null,

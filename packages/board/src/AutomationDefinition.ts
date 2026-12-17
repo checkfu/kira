@@ -91,13 +91,11 @@ export const Step = Schema.Union([
 		action: Schema.optional(
 			Schema.NullOr(
 				Schema.Union([
-					Schema.Struct({
-						_tag: Schema.Literal("Mcp"),
+					Schema.TaggedStruct("Mcp", {
 						tool: Schema.String,
 						inputSchema: Schema.Json,
 					}),
-					Schema.Struct({
-						_tag: Schema.Literal("Api"),
+					Schema.TaggedStruct("Api", {
 						operation: Schema.Json,
 					}),
 				]),
@@ -192,6 +190,8 @@ export const Step = Schema.Union([
 			Schema.optional,
 			Schema.withDecodingDefaultType(Effect.succeed("chat" as const)),
 		),
+		/** the conversation to queue into, when it isn't the bot's own with the run's person */
+		conversationId: Schema.optional(Schema.String),
 		queue: Schema.optional(Schema.Literal(true)),
 		next: Next,
 	}),

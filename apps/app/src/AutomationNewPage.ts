@@ -275,7 +275,9 @@ export const AutomationNewPage = Html.component({
 				const found =
 					connection === null
 						? undefined
-						: AsyncResult.getOrElse(queries.connections, []).find((each) => each.id === connection)
+						: AsyncResult.getOrElse(queries.connections, () => []).find(
+								(each) => each.id === connection,
+							)
 				return found !== undefined && found.kind === "api" && found.catalogId !== null
 					? { id: found.catalogId }
 					: undefined
@@ -597,6 +599,8 @@ export const AutomationNewPage = Html.component({
 									onNone: () => (AsyncResult.isInitial(h.queries.actions) ? undefined : null),
 								}),
 								appName: Option.getOrUndefined(AsyncResult.value(h.queries.app))?.name ?? null,
+								problem: unwritten !== null && "why" in unwritten ? unwritten : null,
+								nodes,
 								edit: (edit) => NewAutomationMessage.EditedForm({ edit }),
 								drag: StepDrag,
 								// no automation yet: the card says the address is made when the draft is saved

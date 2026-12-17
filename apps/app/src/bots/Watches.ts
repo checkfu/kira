@@ -31,7 +31,7 @@ import {
 	SetWatchRunsIn,
 	settledAs,
 } from "../Kira.ts"
-import { MakeAutomation, SaveAutomationDraft } from "../kira/Automations.ts"
+import { CreateAutomation, SaveAutomationDraft } from "../kira/Automations.ts"
 import {
 	Kept,
 	KEPT,
@@ -98,6 +98,8 @@ const WatchesMessage = UiSchema.TaggedEnum({
 	TypedPageAbout: { value: Schema.String },
 	ClickedWatchPage: {},
 	PageWatched: { reason: Schema.NullOr(Schema.String) },
+	/** the automation that watches a page is made; its draft is saved next */
+	MadePage: { id: Schema.String },
 	PickedRunsIn: { value: RunsIn },
 	ClickedAdd: {},
 	/** the one Add button: the form opens in place, with the caret in what starts the watch */
@@ -327,40 +329,44 @@ export const Watches = Html.component({
 					: $.evolve({ asked: BUSY }).run(
 							// a page is watched by an automation now: made with its words for the bot's
 							// chat, and its person turns it on from its page
-							MakeAutomation.make({
+							CreateAutomation.make({
 								automation: {
 									title: `Watch ${$.model.page.trim()}`,
 									description: $.model.pageAbout.trim(),
 								},
-							})
-								.pipe(
-									Effect.flatMap((made) =>
-										SaveAutomationDraft.make({
-											id: made.id,
-											was: 0,
-											definition: {
-												trigger: {
-													kind: "schedule",
-													cron: "0 9 * * *",
-													timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-												},
-												start: "chat",
-												steps: {
-													chat: {
-														kind: "chat",
-														prompt: pagePrompt($.model.page.trim(), $.model.pageAbout.trim()),
-														bot: $.props.bot,
-														next: null,
-													},
-												},
-												bot: "",
-												budget: 0,
-											},
-										}),
-									),
-								)
-								.pipe(settledAs((reason) => WatchesMessage.PageWatched({ reason }))),
+							}).pipe(
+								Command.match({
+									onSuccess: (made) => WatchesMessage.MadePage({ id: made.id }),
+									onFailure: (failure: typeof Failure.Type) =>
+										WatchesMessage.PageWatched({ reason: failureText(failure) }),
+								}),
+							),
 						),
+			MadePage: ({ id }) =>
+				$.evolve({ asked: BUSY }).run(
+					SaveAutomationDraft.make({
+						id,
+						was: 0,
+						definition: {
+							trigger: {
+								kind: "schedule",
+								cron: "0 9 * * *",
+								timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+							},
+							start: "chat",
+							steps: {
+								chat: {
+									kind: "chat",
+									prompt: pagePrompt($.model.page.trim(), $.model.pageAbout.trim()),
+									bot: $.props.bot,
+									next: null,
+								},
+							},
+							bot: "",
+							budget: 0,
+						},
+					}).pipe(settledAs((reason) => WatchesMessage.PageWatched({ reason }))),
+				),
 			PageWatched: ({ reason }) =>
 				reason === null
 					? $.evolve({ asked: IDLE, page: "", pageAbout: "", adding: false })

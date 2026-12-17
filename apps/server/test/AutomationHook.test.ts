@@ -165,8 +165,8 @@ describe("an automation's webhook", () => {
 			}
 			const samples = board.webhookSamples.of("a1")
 			assert.deepStrictEqual(
-				samples.map((sample) => JSON.parse(sample.body).n),
-				[6, 5, 4, 3, 2],
+				samples.map((sample) => sample.body),
+				[6, 5, 4, 3, 2].map((n) => JSON.stringify({ n })),
 			)
 		}),
 	)

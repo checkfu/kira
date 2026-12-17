@@ -211,11 +211,6 @@ const readsOf = (
 			(bot) => `hosted_bots ${bot.id}`,
 			(bot) => api.BotSpend({ bot: bot.id }, who),
 		),
-		BotTasks: each(
-			held.hosted,
-			(bot) => `hosted_bots ${bot}`,
-			(bot) => api.BotTasks({ bot }, who),
-		),
 		SecretAsks: each(
 			held.hosted,
 			(bot) => `hosted_bots ${bot}`,

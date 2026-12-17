@@ -9,11 +9,10 @@ import { lifeWords } from "../CodeRows.ts"
 import { statusGlyph } from "../fields.ts"
 import { statusLabel } from "../Issue.ts"
 import { ago } from "../Dates.ts"
-import { localeSource, nowOf, nowSource } from "../Now.ts"
+import { nowOf, nowSource } from "../Now.ts"
 import { failureText, GetMe, nameOf, People, peopleOf, prefixShown } from "../Kira.ts"
-import { automationHref } from "../routes.ts"
-import { UndoMade } from "../kira/ChatMade.ts"
 import {
+	automationHref,
 	codeSessionHref,
 	designHref,
 	docHref,
@@ -22,6 +21,7 @@ import {
 	projectHref,
 	whiteboardHref,
 } from "../routes.ts"
+import { UndoMade } from "../kira/ChatMade.ts"
 import { capitalized, cronWords } from "../ScheduleWords.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "../ui/uicontext/components/AppFrame.ts"
@@ -30,6 +30,7 @@ import { GlyphView } from "../ui/uicontext/components/Glyph.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { localeSource } from "../ui/uicontext/components/Locale.ts"
 
 // What a bot made or changed in Kira, as cards under the calls that did it: the issue, the doc,
 // the task, each as it is now, a link to it, and Undo where the change can be put back. The calls
@@ -172,8 +173,14 @@ type PuttingBack =
 	| { readonly _tag: "Cannot" }
 
 const puttingBack = (made: Made): PuttingBack => {
-	// a coding session has run by now, and a task or a watch keeps no history: each is stopped on its own page
-	if (made._tag === "Code" || made._tag === "Task" || made._tag === "Watch") {
+	// a coding session has run by now, and an automation, a task, or a watch keeps no history: each
+	// is stopped on its own page
+	if (
+		made._tag === "Code" ||
+		made._tag === "Automation" ||
+		made._tag === "Task" ||
+		made._tag === "Watch"
+	) {
 		return { _tag: "Cannot" }
 	}
 	const creation = made.lines.find((line) => line.created)
@@ -185,7 +192,13 @@ const puttingBack = (made: Made): PuttingBack => {
 }
 
 const idOf = (made: Made): string =>
-	made._tag === "Task" ? made.task.id : made._tag === "Watch" ? made.watch.id : made.id
+	made._tag === "Task"
+		? made.task.id
+		: made._tag === "Watch"
+			? made.watch.id
+			: made._tag === "Automation"
+				? made.glance.id
+				: made.id
 
 /** What a card says of its record. */
 interface Card {
@@ -201,7 +214,11 @@ const archivedOr = (archived: boolean, words: string) => (archived ? "Archived" 
 
 export const cardOf = (
 	made: Made,
-	known: { readonly prefix: string; readonly nameOf: (email: string) => string },
+	known: {
+		readonly prefix: string
+		readonly nameOf: (email: string) => string
+		readonly now: number | null
+	},
 ): Card => {
 	switch (made._tag) {
 		case "Issue":

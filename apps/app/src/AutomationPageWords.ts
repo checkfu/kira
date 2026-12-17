@@ -215,6 +215,8 @@ export const stepWords = (step: Step): string => {
 	switch (step.kind) {
 		case "agent":
 			return step.prompt
+		case "chat":
+			return step.prompt
 		case "tool":
 			return `${step.connection ?? "a connection filled in at run time"} · ${step.tool ?? "a tool filled in at run time"} · ${inputWords(step.input)}`
 		case "act":

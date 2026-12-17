@@ -4,6 +4,8 @@ import { BackOr, FollowLink } from "../src/ui/uicontext/components/app/FollowLin
 import { makeBoard } from "@kira/board/Board"
 import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
+import type { HandlerOptions } from "@kira/board/Handlers"
+import type { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import type { Sql } from "@kira/board/Sql"
 import { Effect, Layer, PubSub, Stream } from "effect"

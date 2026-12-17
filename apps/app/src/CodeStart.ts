@@ -871,7 +871,6 @@ export const StartSession = Html.component({
 							harness: toolOf(model.harness, toolsOn(h.queries.setup)),
 							harnesses: toolsOn(h.queries.setup),
 							picked: (choice) => StartSessionMessage.PickedAgent(choice),
-							pickedProject: (project) => StartSessionMessage.PickedProject({ project }),
 							machines: mine,
 							machine,
 							models,
