@@ -196,10 +196,18 @@ export const withTools = (
 			const connection = connectionOf(node)
 			const target = node["target"]
 			if (connection !== undefined && isRecord(target)) {
+				// the action as the node's target names it: an openapi target has no tool name, its
+				// operation is what the step calls
+				const action =
+					target["type"] === "openapi"
+						? { _tag: "Api" as const, operation: target["operation"] ?? null }
+						: typeof target["name"] === "string"
+							? { _tag: "Mcp" as const, tool: target["name"], inputSchema: {} }
+							: null
 				const why = toolProblem(
 					board.connections.get(connection),
 					connection,
-					typeof target["name"] === "string" ? target["name"] : null,
+					action,
 					bot,
 					Schema.is(Schema.Json)(node["arguments"]) ? node["arguments"] : null,
 				)

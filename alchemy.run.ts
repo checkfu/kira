@@ -41,6 +41,10 @@ const accountPeople = CloudflareEnvironment.current.pipe(
 	}),
 )
 
+// The stack's name is the identity of every resource it holds, and a deployment is updated only by a
+// deploy under the name it was made under: another spelling makes a second, empty deployment beside
+// the first (apps/server/test/StackName.test.ts). The production deployment was moved to this
+// spelling on 2026-12-17 by copying its state records.
 export default Alchemy.Stack(
 	"kira",
 	{

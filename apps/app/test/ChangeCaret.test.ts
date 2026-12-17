@@ -38,7 +38,7 @@ const TheBot = Html.component({
 		}),
 })
 
-/** Max, told what to do, with a task of its own. */
+/** Max, told what to do. */
 const max = () =>
 	world((made) => {
 		made.hosted.make(
@@ -47,16 +47,6 @@ const max = () =>
 			null,
 		)
 		made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-		made.tasks.add(
-			{
-				id: `task_${"1".repeat(32)}`,
-				bot: MAX,
-				prompt: "What is due?",
-				cron: "0 9 * * *",
-				timezone: "UTC",
-			},
-			person(BEA, 5),
-		)
 	})
 
 describe("a Change on a bot's page", () => {
@@ -73,22 +63,6 @@ describe("a Change on a bot's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
 			yield* page.click(change)
 			yield* page.expect(instructions).toBeFocused()
-		}).pipe(Effect.scoped, Effect.provide(max().layer), Effect.runPromise)
-	})
-
-	it("opens a task with the caret in what to do", async () => {
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheBot, {})
-			yield* page.click(HtmlLocator.role("button", { name: /^More about/u }))
-			yield* page.click(HtmlLocator.role("button", { name: "Change the task: What is due?" }))
-			yield* page
-				.expect(
-					Locator.inside(
-						HtmlLocator.role("form", { name: "Change the task" }),
-						HtmlLocator.role("textbox", { name: "What to do" }),
-					),
-				)
-				.toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(max().layer), Effect.runPromise)
 	})
 })

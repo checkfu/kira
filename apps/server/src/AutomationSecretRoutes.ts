@@ -1,6 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import { AskId } from "@kira/board/SecretAsks"
 import { NewSecret, SecretName, SentSecret } from "@kira/board/SecretRefs"
+import { Redacted } from "effect"
 import * as Effect from "effect/Effect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
@@ -21,10 +22,14 @@ import { memberCalling } from "./Callers.ts"
  *   POST /api/automations/secrets/:name    { value }: replaces its value
  *   POST /api/automations/secrets/asked/:id { value }: gives what a bot asked for, by its ask's id.
  *       What is kept is what the ask named (its name, site and header), never what is sent here
+ *   POST /api/automations/secrets/for/:automation    { name, value }: the signing secret an
+ *       automation's webhook check verifies deliveries by, given in the trigger card
  *
- * The value goes straight to the agent service and is kept nowhere here. No answer and no log line
- * holds it, nor what the service said of a request that carried it: a refusal there can repeat
- * what it was sent.
+ * A value goes straight to the agent service and is kept nowhere here — but for the one a webhook
+ * check reads: a signature is checked at the door, on this server, so that value is kept here, by
+ * the automation, and never shown again nor in a backup. No answer and no log line holds a value,
+ * nor what the service said of a request that carried one: a refusal there can repeat what it was
+ * sent.
  */
 
 type Checkfu = Pick<
@@ -64,6 +69,8 @@ const bodyOf = <S extends Schema.Top & { readonly DecodingServices: never }>(sch
 /** What the parts of a route's path must look like: one that does not is not this file's. */
 const OfAsk = Schema.Struct({ id: AskId })
 const OfName = Schema.Struct({ name: SecretName })
+const OfAutomation = Schema.Struct({ automation: Schema.String })
+const WebhookKept = Schema.Struct({ name: SecretName, value: SentSecret })
 
 /** What a route answers with: a refusal in its words, any other fault plainly. */
 const answering = (answer: Answer) =>
@@ -79,6 +86,8 @@ const ofAsk = (answer: (id: string) => Answer) =>
 	partsOf(OfAsk).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
 const ofName = (answer: (name: string) => Answer) =>
 	partsOf(OfName).pipe(Effect.flatMap(({ name }) => answering(answer(name))))
+const ofAutomation = (answer: (automation: string) => Answer) =>
+	partsOf(OfAutomation).pipe(Effect.flatMap(({ automation }) => answering(answer(automation))))
 
 const shown = (secret: unknown) =>
 	HttpServerResponse.jsonUnsafe(secret, { headers: { "cache-control": "no-store" } })
@@ -142,9 +151,38 @@ export const makeAutomationSecretRoutes = (board: Board, checkfu: Checkfu | unde
 			return shown(kept)
 		})
 
+	/**
+	 * The signing secret of an automation's webhook check, given in the trigger card and kept where
+	 * the check is made — at the door, on this server, by the automation. Its name is the one the
+	 * check reads (one of the caller's secrets); its value goes nowhere else, is shown never again,
+	 * and never in a backup. What was kept before stands until this is sent again.
+	 */
+	const webhookKept = (automation: string): Answer =>
+		Effect.gen(function* () {
+			yield* actorOf
+			const { name, value } = yield* bodyOf(WebhookKept)
+			const found = board.automations.get(automation)
+			if (found === undefined) {
+				return yield* new Answered({ status: 404, message: "There is no automation like that." })
+			}
+			if (found.archived) {
+				return yield* new Answered({
+					status: 409,
+					message: "That automation is archived: its address takes nothing more.",
+				})
+			}
+			return shown(
+				yield* askBoard(() => {
+					board.webhookVerifySecrets.keptFor(automation, name, Redacted.value(value))
+					return { saved: true }
+				}),
+			)
+		})
+
 	const routes = Layer.mergeAll(
 		HttpRouter.add("POST", SECRETS_PATH, answering(add)),
 		HttpRouter.add("POST", `${SECRETS_PATH}/asked/:id`, ofAsk(give)),
+		HttpRouter.add("POST", `${SECRETS_PATH}/for/:automation`, ofAutomation(webhookKept)),
 		HttpRouter.add("POST", `${SECRETS_PATH}/:name`, ofName(replace)),
 	)
 

@@ -110,9 +110,11 @@ export const AppRoute = Route.union(
 			},
 		}),
 		// `?state=on` is the turned-on ones: the sidebar's On; `?state=archived`, the archived ones;
-		// `?state=built_in`, the rules kira comes with
+		// `?state=built_in`, the rules kira comes with; `?state=bots`, the ones bots made
 		Automations: Route.make("/automations", {
-			search: { state: Schema.optional(Schema.Literals(["on", "archived", "built_in"])) },
+			search: {
+				state: Schema.optional(Schema.Literals(["on", "archived", "built_in", "bots"])),
+			},
 		}),
 		AutomationRuns: Route.make("/automations/runs", { search: RunSearch }),
 		// `?from=<recipe>`: a recipe picked before the page opened, ready to fill in; `?trigger=<json>`:
@@ -387,6 +389,30 @@ export const dashboardsHref = () => AppRoute.Dashboards.href()
 export const automationsHref = () => AppRoute.Automations.href()
 /** The automations that are turned on, failing or not. */
 export const automationsOnHref = () => AppRoute.Automations.href({ search: { state: "on" } })
+/** The ones a bot made from its chat. */
+export const automationsFromBotsHref = () =>
+	AppRoute.Automations.href({ search: { state: "bots" } })
+
+/** Which of the lists the automations address asks for: every automation, the on ones, the ones a
+ * bot made from its chat, or the archived ones. One of these, never flags that agree. */
+export const ListView = Schema.Union([
+	Schema.TaggedStruct("Every", {}),
+	Schema.TaggedStruct("On", {}),
+	Schema.TaggedStruct("FromBots", {}),
+	Schema.TaggedStruct("Archived", {}),
+])
+export type ListView = typeof ListView.Type
+
+/** The list a `?state=` asks for: one it doesn't name is every automation. */
+export const listViewOf = (state: string | undefined): ListView =>
+	state === "on"
+		? { _tag: "On" }
+		: state === "bots"
+			? { _tag: "FromBots" }
+			: state === "archived"
+				? { _tag: "Archived" }
+				: { _tag: "Every" }
+
 /** The rules kira comes with, each with its switch. */
 export const builtInRulesHref = () => AppRoute.Automations.href({ search: { state: "built_in" } })
 /** The archived automations: off, and kept with their versions and runs. */

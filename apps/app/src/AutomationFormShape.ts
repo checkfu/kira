@@ -6,6 +6,7 @@ import { HeaderRow } from "./WebHeadersForm.ts"
 import { EventOn } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
 import { EventValue, Retries } from "@kira/board/Automations"
+import { WebhookVerification } from "@kira/board/AutomationDefinition"
 import { OPERATORS } from "@kira/board/Conditions"
 import { RuleTest } from "@kira/board/RuleTests"
 import { Effect, Schema } from "effect"
@@ -13,6 +14,7 @@ import { Effect, Schema } from "effect"
 /** The kinds of step the form writes: each goes on to the one after it. */
 export const FORM_KINDS = [
 	"agent",
+	"chat",
 	"tool",
 	"web",
 	"code",
@@ -31,9 +33,11 @@ export const FORM_KINDS = [
 
 export type FormKind = (typeof FORM_KINDS)[number]
 
-/** The kinds a person adds here. A tool step needs a connected app, which kira doesn't hold yet. */
+/** The kinds a person adds here. */
 export const ADDABLE: ReadonlyArray<FormKind> = [
 	"agent",
+	"chat",
+	"tool",
 	"web",
 	"code",
 	"wait",
@@ -51,7 +55,8 @@ export const ADDABLE: ReadonlyArray<FormKind> = [
 /** How each kind is called where a person picks one. */
 export const KIND_WORDS = {
 	agent: "Bot",
-	tool: "Tool in a connected app",
+	chat: "Message a bot",
+	tool: "App action",
 	web: "Web request",
 	code: "Code",
 	wait: "Wait",
@@ -88,6 +93,8 @@ export const FormStep = Schema.Struct({
 	/** tool; an empty connection or tool is one filled in at run time; input as JSON text */
 	connection: Schema.String,
 	tool: Schema.String,
+	/** tool; the action picked, as JSON text; empty is none picked yet */
+	action: Schema.optional(Schema.String),
 	input: Schema.String,
 	/** wait, in seconds as typed */
 	seconds: Schema.String,
@@ -109,6 +116,8 @@ export const FormStep = Schema.Struct({
 	template: Schema.optional(Schema.String),
 	/** agent: the bot that does it, when not the automation's own; empty or none is its own */
 	bot: Schema.optional(Schema.String),
+	/** chat: where the word goes; "chat" (left out) is its conversation with the person */
+	runsIn: Schema.optional(Schema.Literals(["chat", "local"])),
 	/** web or act: how it is tried again; kept as it was read */
 	retries: Schema.optional(Retries),
 })
@@ -167,6 +176,10 @@ export const FormTrigger = Schema.Struct({
 	runOn: Schema.NullOr(RunOn).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	cron: Schema.String,
 	timezone: Schema.String,
+	/** schedule: the one moment it runs at, as ms from the epoch; null for a schedule that repeats */
+	once: Schema.NullOr(Schema.Finite).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** schedule: a missed slot runs once late, however late it is */
+	catchUp: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	on: EventOn,
 	/** the project it's in, by id; empty is any */
 	project: Schema.String,
@@ -184,6 +197,8 @@ export const FormTrigger = Schema.Struct({
 	date: FormDate,
 	/** queue: which records, and what each must be */
 	queue: FormQueue,
+	/** webhook: how a delivery must be signed; none is what an older draft holds, and it is not written when it is none */
+	verification: Schema.optional(WebhookVerification),
 })
 
 export type FormTrigger = typeof FormTrigger.Type

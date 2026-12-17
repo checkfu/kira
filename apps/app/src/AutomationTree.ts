@@ -95,6 +95,7 @@ const exitsOf = (step: Step): ReadonlyArray<string> => {
 export const payloadOf = (step: Step): Payload => {
 	switch (step.kind) {
 		case "agent":
+		case "chat":
 		case "transform":
 		case "wait":
 		case "sub": {
@@ -320,6 +321,7 @@ export const flowOf = (
 		}
 		switch (step.kind) {
 			case "agent":
+			case "chat":
 			case "transform":
 			case "wait":
 			case "sub":
@@ -475,6 +477,7 @@ export const stepsOf = (
 			const payload = each.payload
 			switch (payload.kind) {
 				case "agent":
+				case "chat":
 				case "transform":
 				case "wait":
 				case "sub":

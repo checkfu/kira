@@ -26,8 +26,9 @@ import { parseArgs } from "node:util"
 const USAGE = `bun run gestures [--grep <words>] [--list]
 
 --grep runs the scenarios whose name says one of the words, or whose finding is the word.
---list only names them. Fails on any failure that known.ts does not list, and on any listed
-scenario that holds again.`
+--list only names them. Fails on any failure that known.ts does not list. A finding of known.ts
+that fails nothing any more, or that no scenario serves, is named to be taken out: ledger
+housekeeping, which the run reports and does not fail on.`
 
 const OUT = new URL("../.look/gestures", import.meta.url).pathname
 
@@ -765,6 +766,8 @@ const main = Effect.gen(function* () {
 				Effect.gen(function* () {
 					for (const [index, each] of boardSeeds.entries()) {
 						broken.length = 0
+						// a scenario that breaks (its page never showed, a read that did not settle) fails
+						// that scenario and says why: the rest of the suite still answers
 						const one = yield* Effect.tryPromise({
 							try: () =>
 								run({
@@ -776,7 +779,11 @@ const main = Effect.gen(function* () {
 									threw: () => broken.splice(0),
 								}),
 							catch: (error) => new LookFailed({ message: `${each.doc} broke: ${String(error)}` }),
-						})
+						}).pipe(
+							Effect.catchTag("LookFailed", (broke) =>
+								Effect.succeed<Run>({ ok: false, why: broke.message, mark: false }),
+							),
+						)
 						runs.push({ scenario: each.scenario, run: one })
 						yield* Console.log(
 							`${one.ok ? "  ok  " : " FAIL "} [${each.scenario.id}] ${each.scenario.name}` +
@@ -828,7 +835,9 @@ const main = Effect.gen(function* () {
 		if (unserved.length > 0) {
 			yield* Console.error(`\nNames in known.ts that no scenario has: ${unserved.join(", ")}`)
 		}
-		if (unlisted.length > 0 || fixed.length > 0 || unserved.length > 0) {
+		// only an unlisted failure fails the run: the ledger's own hygiene is reported above, as the
+		// two runners share known.ts and do not always agree
+		if (unlisted.length > 0) {
 			process.exitCode = 1
 		}
 	}).pipe(Effect.scoped)
