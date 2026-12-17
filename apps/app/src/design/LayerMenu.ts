@@ -33,6 +33,8 @@ interface Item {
 	readonly shortcut?: string | undefined
 	readonly off?: boolean
 	readonly danger?: boolean
+	/** why the item is dimmed, said under it: a dimmed item always says why */
+	readonly why?: string
 	readonly sends: Message
 }
 
@@ -124,11 +126,14 @@ const componentItems = (
 ): ReadonlyArray<Item> => [
 	...(layer.master === null
 		? [
-				keyed(
-					layer.component ? "Stop being a component" : "Make component",
-					"toggleComponent",
-					layer.kind !== "frame",
-				),
+				{
+					...keyed(
+						layer.component ? "Stop being a component" : "Make component",
+						"toggleComponent",
+						layer.kind !== "frame",
+					),
+					why: "Only a frame can be a component: put it in a frame first.",
+				},
 			]
 		: []),
 	...(layer.component || layer.master !== null
@@ -229,6 +234,7 @@ const entry = (item: Item): FlatEntry => ({
 	value: item.label,
 	label: item.label,
 	disabled: item.off === true,
+	...(item.off === true && item.why !== undefined && { description: item.why }),
 	...(item.shortcut !== undefined && { shortcut: item.shortcut }),
 	...(item.danger === true && { tone: "danger" as const }),
 })

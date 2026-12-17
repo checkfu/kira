@@ -88,6 +88,22 @@ describe("the design's right-click menu", () => {
 		}
 	})
 
+	it("says under a dimmed Make component why a layer that is no frame cannot be one", () => {
+		const text: Layer = { ...card, id: "t", kind: "text" }
+		const dimmed = items(on(text)).find(
+			(entry) => entry._tag === "Item" && entry.label === "Make component",
+		)
+		assert.strictEqual(dimmed?._tag === "Item" ? dimmed.disabled : undefined, true)
+		assert.strictEqual(
+			dimmed?._tag === "Item" ? dimmed.description : undefined,
+			"Only a frame can be a component: put it in a frame first.",
+		)
+		const live = items(on(card)).find(
+			(entry) => entry._tag === "Item" && entry.label === "Make component",
+		)
+		assert.isUndefined(live?._tag === "Item" ? live.description : "x")
+	})
+
 	it("offers Reset instance and Reset slots on an instance only while it has something to give back", () => {
 		const instance: Layer = { ...card, id: "i1", master: "other" }
 		assert.notInclude(labels(on(instance, { layers: [instance] })), "Reset instance")
