@@ -169,7 +169,10 @@ describe("the issue prefix can be changed after the workspace is started", () =>
 
 	it("a workspace from before keeps the prefix its settings held", () => {
 		const sql = memory()
-		migrate(sql, MIGRATIONS.slice(0, -1))
+		// the workspace ran everything before the entry that reads its settings, and the entry is
+		// named by what it does, not by its place: other entries land after it as the file grows
+		const before = MIGRATIONS.findIndex((each) => each.includes("INSERT INTO prefixes"))
+		migrate(sql, MIGRATIONS.slice(0, before))
 		sql.run("INSERT INTO settings (name, value) VALUES ('prefix', 'ENG')")
 		migrate(sql, MIGRATIONS)
 		const board = makeBoard(sql)

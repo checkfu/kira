@@ -33,6 +33,9 @@ const OUT = new URL("../.look/gestures", import.meta.url).pathname
 /** How far a shape may be off, in world pixels, and still be where it was said to be. */
 const TOLERANCE = 2
 
+/** Says everything the runner reads, to the run's own output: for the one who is debugging it. */
+const GESTURE_DEBUG = process.env["GESTURE_DEBUG"] === "1"
+
 /** How long a gesture's changes have to settle before they are read. */
 const SETTLE = 400
 
@@ -133,7 +136,7 @@ const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapsho
 			const plane =
 				attribute === "shape"
 					? (document.querySelector("[data-canvas] > div > [data-shape]")?.parentElement ??
-						(document.querySelector("[data-shape]") as HTMLElement | null)?.offsetParent ??
+						document.querySelector("[data-shape]")?.parentElement ??
 						null)
 					: document.querySelector("[data-plane]")
 			// the camera stands where it is drawn: the plane carries translate then scale, and its
@@ -497,7 +500,7 @@ const run = async (kits: {
 		// an svg and an svg has no offsetParent
 		const el =
 			document.querySelector("[data-canvas] > div > [data-shape]")?.parentElement ??
-			(document.querySelector("[data-shape]") as HTMLElement | null)?.offsetParent ??
+			document.querySelector("[data-shape]")?.parentElement ??
 			document.querySelector("[data-plane]")
 		if (el === null || el === undefined) {
 			return
@@ -668,7 +671,7 @@ const main = Effect.gen(function* () {
 		const broken: Array<string> = []
 		page.on("pageerror", (error) => broken.push(`the page threw: ${error.message}`))
 		// the page's own sayings — the DEBUG camera lines of readSnapshot — reach the run's output
-		if (process.env["GESTURE_DEBUG"] === "1") {
+		if (GESTURE_DEBUG) {
 			page.on("console", (said) => process.stdout.write(`${said.text()}\n`))
 		}
 		const touch = yield* Effect.tryPromise({
