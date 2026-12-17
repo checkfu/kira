@@ -1,3 +1,4 @@
+import { shownKey } from "@kira/board/CodeSessions"
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
@@ -68,7 +69,7 @@ import { checkTool } from "./ToolCredentials.ts"
 import { wholeRun } from "./AutomationBranches.ts"
 import { makeAutomationRunner, traceOf } from "./AutomationRunner.ts"
 import { spendsOf } from "./AutomationSpend.ts"
-import { hostSettings, makeCheckfu } from "./Checkfu.ts"
+import { hostSettings, hostWords, makeCheckfu } from "./Checkfu.ts"
 import { makeAutomationSecretRoutes } from "./AutomationSecretRoutes.ts"
 import { makeChatAppRoutes } from "./ChatAppRoutes.ts"
 import { makeProjectChatAppRoutes } from "./ProjectChatAppRoutes.ts"
@@ -83,7 +84,7 @@ import { makeBotTending } from "./BotTending.ts"
 import { withSessionTools } from "./SessionTools.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { makeBotFeedGate } from "./BotFeedGate.ts"
-import { makeCodeFeedGate } from "./CodeFeedGate.ts"
+import { makeCodeFeedGate, makeFeedOpening } from "./CodeFeedGate.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
 import { makeChatAppAdoption } from "./ChatAppAdoption.ts"
@@ -171,6 +172,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				)
 				const bytes = () => state.raw.storage.sql.databaseSize
 				yield* warnOfSize(bytes())
+				/** a reply being written on a machine, by session and then by the event it will become: transient */
+				const previews = new Map<string, Map<string, string>>()
 				const board = makeBoard(
 					sql,
 					(line) => {
@@ -262,6 +265,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.carries()
 								.pipe(Effect.orElseSucceed(() => false)),
+						forget: (machine, session) =>
+							machines
+								.getByName(machine)
+								.forget(session)
+								.pipe(Effect.orElseSucceed(() => false)),
 						takesFiles: (machine) =>
 							machines
 								.getByName(machine)
@@ -283,6 +291,20 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								Effect.suspend(() => tell),
 							),
 						),
+					undefined,
+					{
+						set: (session, id, text) => {
+							const of = previews.get(session) ?? new Map<string, string>()
+							of.set(id, text)
+							previews.set(session, of)
+						},
+						clear: (session, id) => {
+							previews.get(session)?.delete(id)
+						},
+						forget: (session) => {
+							previews.delete(session)
+						},
+					},
 				)
 				const code =
 					checkfu === undefined
@@ -301,6 +323,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								checkfu,
 								Effect.suspend(() => tell),
 							)
+				// a session on a machine has its feed from the board, with or without a host
+				const openingOfFeed = makeFeedOpening(board)
 				const botFeed =
 					checkfu === undefined
 						? undefined
@@ -548,6 +572,24 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								handlers(board, names, {
 									vouching: vouchingOf(Option.getOrUndefined(vouch)),
 									importMoved: nudge,
+									purged: (id, machine) => {
+										previews.delete(id)
+										// what its terminal showed was kept in the bucket under its own key: the row that
+										// named it is gone, so nothing would sweep it later
+										const shown = bucket.delete([shownKey(id)]).pipe(Effect.ignore)
+										return Effect.andThen(
+											shown,
+											machine === null
+												? Effect.void
+												: machines
+														.getByName(machine)
+														.forget(id)
+														.pipe(
+															Effect.orElseSucceed(() => false),
+															Effect.asVoid,
+														),
+										).pipe(Effect.provideContext(runtime))
+									},
 									linesUp: (ids) =>
 										// asked of each machine's own object, which alone knows; one that cannot answer is not up
 										Effect.map(
@@ -585,6 +627,18 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 											? Effect.succeed("Tools can't be checked here: there is no agent service.")
 											: checkTool(board, checkfu, connection, tool, (server) =>
 													askTools(web, server),
+												),
+									testStep: (graph, step, samples) =>
+										checkfu === undefined
+											? Effect.fail(refusal("Unavailable", "This workspace has no agent service."))
+											: Effect.mapError(checkfu.testStep(graph, step, samples), (error) =>
+													refusal("Unavailable", hostWords(error)),
+												),
+									catalogActions: (entry) =>
+										checkfu === undefined
+											? Effect.fail(refusal("Unavailable", "This workspace has no agent service."))
+											: Effect.mapError(checkfu.catalogActions(entry), (error) =>
+													refusal("Unavailable", hostWords(error)),
 												),
 								}),
 							),
@@ -877,13 +931,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					fileWriting: fileGate.writing,
 					fileArrived: fileGate.arrived,
 					/** What the server's Worker asks of a session's feed before it carries it: see CodeFeedGate.ts. */
-					feedOpening: (id: string, caller: string) =>
-						codeFeed === undefined
-							? Effect.succeed<Decided<{ readonly run: string | null }>>({
-									ok: true,
-									value: { run: null },
-								})
-							: codeFeed.opening(id, caller),
+					feedOpening: openingOfFeed,
+					/** The replies being written on a machine in a session, for the live page; not stored. */
+					previewsOf: (id: string) =>
+						Effect.sync(() =>
+							[...(previews.get(id) ?? [])].map(([event, text]) => ({ id: event, text })),
+						),
+					/** What a session on a machine said after a place, for the live page to follow. */
+					eventsOf: (id: string, after: number) =>
+						Effect.sync(() => board.code.eventsOf(id, after)),
 					feedSaw: (id: string, item: CodeFeedItem) =>
 						codeFeed === undefined ? Effect.void : codeFeed.saw(id, item),
 					feedGone: (id: string) => (codeFeed === undefined ? Effect.void : codeFeed.gone(id)),

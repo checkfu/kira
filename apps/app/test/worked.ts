@@ -92,9 +92,10 @@ export const worked = (
 		/** A press and a release at each place in turn. */
 		click: (at: readonly [number, number], held: typeof keys = keys) => {
 			const here = { x: at[0], y: at[1] }
-			send({ _tag: "MovedPointer", ...here, pressed: false, ...held })
+			send({ _tag: "MovedPointer", by: "mouse", ...here, ...held })
 			send({
 				_tag: "PressedPointer",
+				by: "mouse",
 				...here,
 				button: 0,
 				clicks: 1,
@@ -113,6 +114,7 @@ export const worked = (
 			for (const clicks of [1, 2]) {
 				send({
 					_tag: "PressedPointer",
+					by: "mouse",
 					...here,
 					button: 0,
 					clicks,
@@ -129,6 +131,7 @@ export const worked = (
 		) => {
 			send({
 				_tag: "PressedPointer",
+				by: "mouse",
 				x: from[0],
 				y: from[1],
 				button: 0,
@@ -136,7 +139,7 @@ export const worked = (
 				...held,
 			})
 			const at = { x: to[0], y: to[1] }
-			send({ _tag: "MovedPointer", ...at, pressed: true, ...held })
+			send({ _tag: "MovedPointer", by: "mouse", ...at, ...held })
 			const shown = previewOf(props(), indexScene(state.shapes), model.gesture)
 			send({ _tag: "ReleasedPointer", ...at, ...held })
 			return shown

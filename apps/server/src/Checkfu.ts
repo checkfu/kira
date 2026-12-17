@@ -9,6 +9,9 @@ import type { CodeAsks, SessionMode } from "@kira/board/CodeSessions"
 import { nearAt } from "@kira/board/BotBudgets"
 import type { CodeEffort } from "@kira/board/SpendLimits"
 import { CAP_ERRORS, CARRY_ON, CARRY_ON_NOTE, isCarryOn } from "@kira/board/CarryOn"
+import { isList, isRecord } from "@kira/board/JsonValues"
+import { methodEffectOf } from "@kira/board/AutomationTools"
+import type { ApiOperation } from "@kira/board/AutomationTools"
 import { sentWithBlock, UPLOADS } from "@kira/board/SentWith"
 import type { SentWith } from "@kira/board/SentWith"
 import {
@@ -477,7 +480,238 @@ const CatalogEntryRead = Schema.Struct({
 export type CatalogSummary = typeof CatalogSummary.Type
 export type CatalogEntryRead = typeof CatalogEntryRead.Type
 
+/** The `include` a toolset answer may carry: which of the document's operations to keep. */
+const OpenApiSelection = Schema.Struct({
+	omit_query_parameters: Schema.optional(Schema.Array(Schema.String)),
+	operations: Schema.optional(Schema.Array(Schema.String)),
+	tags: Schema.optional(Schema.Array(Schema.String)),
+})
+type OpenApiSelection = typeof OpenApiSelection.Type
+
+/**
+ * What the host answers an entry's `openapi_document` with: an `openapi_toolset` that holds the
+ * OpenAPI 3.1 document itself, or one that points at the app's own document by address, with the
+ * base the calls are served under and the operations to keep.
+ */
+const CatalogToolset = Schema.Union([
+	Schema.Struct({
+		type: Schema.Literal("openapi_toolset"),
+		name: Schema.String,
+		document: Schema.JsonObject,
+		include: Schema.optional(OpenApiSelection),
+	}),
+	Schema.Struct({
+		type: Schema.Literal("openapi_toolset"),
+		name: Schema.String,
+		document_url: Schema.String,
+		base_url: Schema.optional(Schema.String),
+		include: Schema.optional(OpenApiSelection),
+	}),
+])
+type CatalogToolset = typeof CatalogToolset.Type
+
+/** The methods an operation sits under in a document, each as the target takes it: lowercase. */
+const METHODS: ReadonlyArray<ApiOperation["method"]> = [
+	"get",
+	"put",
+	"post",
+	"delete",
+	"options",
+	"head",
+	"patch",
+]
+/** How many operations one app's actions may hold, and how many parameters one operation takes. */
+const OPERATIONS_MOST = 256
+const PARAMETERS_MOST = 64
+
+/** A parameter's style, as the target's takes one. */
+type ApiStyle = ApiOperation["parameters"][number]["style"]
+
+/** The parameter styles a document may say. */
+const STYLES: ReadonlyArray<ApiStyle> = [
+	"simple",
+	"form",
+	"spaceDelimited",
+	"pipeDelimited",
+	"deepObject",
+	"json",
+]
+
+/** A parameter's style where it sits, when its document doesn't say: the document format's own. */
+const styleOf = (at: string): ApiStyle => (at === "query" ? "form" : "simple")
+
+/**
+ * The operations an OpenAPI document holds, each as the target's takes one: its name (the
+ * operationId when the target can say it, else the method and the path), what it says of itself,
+ * its method lowercase, its path, the parameters it takes beside its body, the input schema a
+ * step's fields are drawn from (each parameter by its name, then the body's own), and what a call
+ * does, as the method says it. `include` keeps only the operations it names (or the ones tagged),
+ * and takes the query parameters it omits out of the schema.
+ */
+export const operationsOfDocument = (
+	document: Schema.Json,
+	include?: OpenApiSelection,
+): ReadonlyArray<ApiOperation> => {
+	const paths = isRecord(document) ? document["paths"] : undefined
+	if (!isRecord(paths)) {
+		return []
+	}
+	const wanted = include?.operations === undefined ? null : new Set(include.operations)
+	const tags = include?.tags === undefined ? null : new Set(include.tags)
+	const omitted =
+		include?.omit_query_parameters === undefined ? null : new Set(include.omit_query_parameters)
+	const taken: Array<ApiOperation> = []
+	const names = new Set<string>()
+	for (const [path, item] of Object.entries(paths)) {
+		// a path the target cannot name — no leading slash, a query or a fragment — holds no call
+		if (!isRecord(item) || !/^\/[^?#]{0,2047}$/u.test(path)) {
+			continue
+		}
+		for (const method of METHODS) {
+			const said = item[method]
+			if (!isRecord(said)) {
+				continue
+			}
+			if (tags !== null) {
+				const of = Array.isArray(said["tags"])
+					? said["tags"].filter((each): each is string => typeof each === "string")
+					: []
+				if (!of.some((each) => tags.has(each))) {
+					continue
+				}
+			}
+			const named =
+				typeof said["operationId"] === "string" &&
+				/^[A-Za-z_][A-Za-z0-9_]{0,63}$/u.test(said["operationId"])
+					? said["operationId"]
+					: `${method}${path}`
+							.toLowerCase()
+							.replaceAll(/[^a-z0-9]+/gu, "_")
+							.replaceAll(/^_+|_+$/gu, "")
+			let name = named === "" ? method : named.slice(0, 64)
+			for (let tries = 2; names.has(name); tries += 1) {
+				name = `${named.slice(0, 62)}_${tries}`
+			}
+			if (
+				wanted !== null &&
+				!wanted.has(name) &&
+				!wanted.has(named) &&
+				!wanted.has(`${method}${path}`)
+			) {
+				continue
+			}
+			names.add(name)
+			// the path item's parameters stand under every method of it; the operation's say the same
+			// again: the operation's own is the one taken, and a query parameter the include omits
+			// asks nothing of a step
+			const properties: Record<string, Schema.Json> = {}
+			const needed: Array<string> = []
+			const parameters: Array<ApiOperation["parameters"][number]> = []
+			const seen = new Set<string>()
+			const both = [
+				...(isList(item["parameters"]) ? item["parameters"] : []),
+				...(isList(said["parameters"]) ? said["parameters"] : []),
+			]
+			for (const one of both) {
+				if (!isRecord(one) || parameters.length >= PARAMETERS_MOST) {
+					continue
+				}
+				const at = one["in"]
+				const parameter = typeof one["name"] === "string" ? one["name"] : ""
+				if (
+					(at !== "path" && at !== "query" && at !== "header") ||
+					parameter === "" ||
+					seen.has(`${at}:${parameter}`) ||
+					(at === "query" && omitted?.has(parameter) === true)
+				) {
+					continue
+				}
+				seen.add(`${at}:${parameter}`)
+				const named =
+					typeof one["style"] === "string"
+						? STYLES.find((each) => each === one["style"])
+						: undefined
+				const style = named ?? styleOf(at)
+				parameters.push({
+					name: parameter,
+					in: at,
+					required: one["required"] === true,
+					style,
+					explode: style === "form" ? one["explode"] !== false : one["explode"] === true,
+				})
+				properties[parameter] = isRecord(one["schema"]) ? one["schema"] : { type: "string" }
+				if (one["required"] === true) {
+					needed.push(parameter)
+				}
+			}
+			// a body's fields are the rest of what a step fills in: its own properties join the
+			// parameters' at the top of the input schema, as the target reads them
+			const body = isRecord(said["requestBody"]) ? said["requestBody"] : undefined
+			const content = body !== undefined && isRecord(body["content"]) ? body["content"] : undefined
+			const withBody = content === undefined ? undefined : Object.keys(content)[0]
+			const given =
+				withBody !== undefined && isRecord(content?.[withBody])
+					? content?.[withBody]?.["schema"]
+					: undefined
+			if (isRecord(given)) {
+				if (isRecord(given["properties"])) {
+					for (const [field, said2] of Object.entries(given["properties"])) {
+						properties[field] ??= said2
+						if (
+							Array.isArray(given["required"]) &&
+							given["required"].includes(field) &&
+							!needed.includes(field)
+						) {
+							needed.push(field)
+						}
+					}
+				} else {
+					properties[withBody ?? "body"] = given
+				}
+			}
+			taken.push({
+				name,
+				description: (typeof said["summary"] === "string"
+					? said["summary"]
+					: typeof said["description"] === "string"
+						? said["description"]
+						: ""
+				).slice(0, 1024),
+				method,
+				path,
+				parameters,
+				input_schema: {
+					type: "object",
+					properties,
+					...(needed.length === 0 ? {} : { required: needed }),
+				},
+				effect: methodEffectOf(method),
+			})
+			if (taken.length >= OPERATIONS_MOST) {
+				return taken
+			}
+		}
+	}
+	return taken
+}
+
 const Created = Schema.Struct({ id: Schema.String })
+/** What a step tried without a run says, as the host answers: a verdict, and a tool's preview. */
+const Tested = Schema.Struct({
+	data: Schema.Struct({
+		verdict: Schema.String,
+		steps: Schema.Array(Schema.Unknown),
+		text: Schema.NullOr(Schema.String),
+		action: Schema.optional(
+			Schema.Struct({
+				type: Schema.Literals(["tool"]),
+				node: Schema.String,
+				name: Schema.String,
+				arguments: Schema.NullOr(Schema.Json),
+			}),
+		),
+	}),
+})
 /** A webhook as the host makes it: its id, and the secret it signs with, shown the once. */
 const Webhook = Schema.Struct({ id: Schema.String, signing_secret: Schema.String })
 /** The conversations a channel has received messages in: when each last had one. */
@@ -1072,14 +1306,15 @@ export const makeCheckfu = (
 		const catalogEntries = (options: {
 			readonly query?: string
 			readonly page?: string
-			/** servers (the default), or the chat apps a channel can be bound to */
-			readonly kind?: "mcp" | "channel"
+			/** servers (the default), the API apps, or the chat apps a channel can be bound to */
+			readonly kind?: "mcp" | "api" | "channel"
 		}) =>
 			json(
 				Page(CatalogSummary),
 				HttpClientRequest.get("/v1/catalog_entries").pipe(
 					HttpClientRequest.setUrlParams({
 						kind: options.kind ?? "mcp",
+						...(options.kind === undefined || options.kind === "mcp" ? {} : { kind: options.kind }),
 						limit: "30",
 						...(options.query === undefined || options.query === ""
 							? {}
@@ -1091,6 +1326,29 @@ export const makeCheckfu = (
 		/** One catalogue entry whole: the address, settings and ways to sign in a connection form needs. */
 		const catalogEntry = (id: string) =>
 			json(CatalogEntryRead, HttpClientRequest.get(`/v1/catalog_entries/${encodeURIComponent(id)}`))
+
+		/**
+		 * An API app's operations, from the `openapi_toolset` the host answers its entry's
+		 * `openapi_document` with — the document itself, or, when it points at one, that address
+		 * fetched — read into the operations a step names, narrowed to one action when it is named.
+		 * Without an action named the host answers with the app's reads alone.
+		 */
+		const catalogActions = (entryId: string, action?: string) =>
+			Effect.flatMap(
+				json(
+					CatalogToolset,
+					HttpClientRequest.get(
+						`/v1/catalog_entries/${encodeURIComponent(entryId)}/openapi_document${action === undefined ? "" : `?action=${encodeURIComponent(action)}`}`,
+					),
+				),
+				(toolset) =>
+					"document" in toolset
+						? Effect.succeed(operationsOfDocument(toolset.document, toolset.include))
+						: Effect.map(
+								json(Schema.JsonObject, HttpClientRequest.get(toolset.document_url)),
+								(document) => operationsOfDocument(document, toolset.include),
+							),
+			)
 
 		/** Every item of a list, following its pages. */
 		/**
@@ -3382,6 +3640,25 @@ export const makeCheckfu = (
 				(queued) => queued.id,
 			)
 
+		/**
+		 * A step tried without a run: the host resolves its arguments (a draft's samples naming fields)
+		 * and says what the step would call. Nothing is sent; nothing is kept there.
+		 */
+		const testStep = (graph: Graph, step: string, samples: Record<string, Schema.Json>) =>
+			Effect.map(
+				json(
+					Tested,
+					HttpClientRequest.post("/v1/automations/test").pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							...graph,
+							trigger: { body: null },
+							step: { node: step, samples },
+						}),
+					),
+				),
+				(tested) => tested.data,
+			)
+
 		/** The credentials a vault holds, each with the addresses it is for. */
 		const credentials = (vault: string) =>
 			Effect.map(
@@ -3597,6 +3874,8 @@ export const makeCheckfu = (
 			cloudEnvironment,
 			catalogEntries,
 			catalogEntry,
+			catalogActions,
+			testStep,
 			findProjectVault,
 			projectVault,
 			addRepoAccess,

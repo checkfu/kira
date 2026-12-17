@@ -131,15 +131,16 @@ export const stageMessages = {
 	/** a layer is being dragged over this place: where it would go is marked; null when nowhere */
 	DraggedOver: { mark: Schema.NullOr(Box) },
 	/**
-	 * a layer placed by its offsets (position: absolute) was carried: how far, in the stage's pixels,
-	 * from where it was when pressed, in its frame's own pixels
+	 * a layer was carried: how far, in the stage's pixels. `from` is where it was pressed, for one
+	 * placed by its offsets; left out, one its frame lays out followed the pointer, and the end of
+	 * it is only the following coming home
 	 */
 	MovedLayer: {
 		layer: Schema.String,
 		phase: Schema.Literals(["start", "move", "end"]),
 		dx: Schema.Finite,
 		dy: Schema.Finite,
-		from: Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
+		from: Schema.optional(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
 		/** alt is held: it stays, and a copy of it is carried */
 		copy: Schema.optional(Schema.Boolean),
 		/** another frame is under the pointer: let go here, it goes into it */

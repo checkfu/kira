@@ -14,10 +14,11 @@ import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // The wall of apps the agent service knows: a search box, a chip a kind, and square tiles that
 // wrap, the first of them a tile for a server by its address. Whoever shows it says what a
-// chosen tile opens.
+// chosen tile opens: an app's form, or the form for a server by its address.
 
 const WallMessage = UiSchema.TaggedEnum({
-	Picked: { id: Schema.String },
+	PickedApp: { id: Schema.String },
+	ClickedCustom: {},
 	TypedSearch: { value: Schema.String },
 	SubmittedSearch: {},
 	ClickedNext: { page: Schema.String },
@@ -26,7 +27,9 @@ const WallMessage = UiSchema.TaggedEnum({
 })
 
 const WallEvents = UiSchema.TaggedEnum({
-	Picked: { id: Schema.String },
+	PickedApp: { id: Schema.String },
+	/** the tile for a server by its address */
+	ClickedCustom: {},
 })
 
 const styles = stylex.create({
@@ -129,7 +132,8 @@ export const AppWall = Html.component({
 	init: () => ({ typed: "", query: "", category: "", pages: [null] }),
 	update: ($, message) =>
 		WallMessage.match(message, {
-			Picked: ({ id }) => $.emit(WallEvents.Picked({ id })),
+			PickedApp: ({ id }) => $.emit(WallEvents.PickedApp({ id })),
+			ClickedCustom: () => $.emit(WallEvents.ClickedCustom()),
 			TypedSearch: ({ value }) => $.evolve({ typed: value }),
 			SubmittedSearch: () => $.evolve({ query: $.model.typed.trim(), pages: [null] }),
 			ClickedNext: ({ page }) => $.evolve({ pages: [...$.model.pages, page] }),
@@ -170,7 +174,7 @@ export const AppWall = Html.component({
 								"aria-haspopup": "dialog",
 								...sx(styles.tile),
 							})
-							.on("click", WallMessage.Picked({ id: app.id }))
+							.on("click", WallMessage.PickedApp({ id: app.id }))
 							.children(inside),
 			)
 		}
@@ -183,7 +187,7 @@ export const AppWall = Html.component({
 					"aria-haspopup": "dialog",
 					...sx(styles.tile),
 				})
-				.on("click", WallMessage.Picked({ id: "custom" }))
+				.on("click", WallMessage.ClickedCustom())
 				.children(
 					h.span.attrs(sx(styles.tileName)).children("+ Add custom MCP"),
 					h.span.attrs(sx(styles.tileKind)).children("any server"),

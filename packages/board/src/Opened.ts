@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { emailOf } from "./People.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
@@ -15,7 +16,7 @@ export const makeOpened = (sql: Sql) => ({
 		sql.run(
 			`INSERT INTO conversation_opened (person, conversation, at) VALUES (?, ?, ?)
 			ON CONFLICT(person, conversation) DO UPDATE SET at = excluded.at WHERE excluded.at > at`,
-			person,
+			emailOf(person),
 			conversation,
 			at,
 		)
@@ -27,7 +28,7 @@ export const makeOpened = (sql: Sql) => ({
 			sql,
 			Row,
 			"SELECT conversation, at FROM conversation_opened WHERE person = ? ORDER BY at DESC",
-			person,
+			emailOf(person),
 		),
 })
 

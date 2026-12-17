@@ -82,7 +82,6 @@ Your browser opens to sign in and choose permissions. Actions appear under **Bot
 Run Claude Code or Codex on your own machine with your local logins. No API keys go in kira. Copy the setup commands from **Code → Machines**, or run:
 
 ```sh
-curl -fsSL https://releases.herdr.dev/core/install.sh | sh
 bun install
 bun connector connect <door URL>
 bun connector run                          # reconnect

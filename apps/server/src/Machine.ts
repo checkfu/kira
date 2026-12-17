@@ -251,6 +251,20 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				runs: () => heard(() => relay.runs()),
 				/** Whether its line is up and its connector can carry a session on. */
 				carries: () => heard(() => relay.carries()),
+				/** A purged session's leftovers go from this machine. */
+				forget: (session: string): Effect.Effect<boolean> =>
+					asking<StopAnswer>((resume) => {
+						const giveUp = relay.askForget(session, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(STOP_WAIT),
+						Effect.map(
+							Option.match({
+								onNone: () => false,
+								onSome: (answer) => answer._tag === "Answered",
+							}),
+						),
+					),
 				/** Whether its line is up and its connector fetches the files given to a session. */
 				takesFiles: () => heard(() => relay.takesFiles()),
 				/** What let these lines open may no longer hold: close them all. */

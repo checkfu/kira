@@ -1,12 +1,13 @@
 import { assert, describe, it } from "vitest"
-import { contract, scenes } from "./gestures/contract.ts"
+import { contract, judge, scenes } from "./gestures/contract.ts"
 import type { Scenario } from "./gestures/contract.ts"
-import { known } from "./gestures/known.ts"
+import { known, listed } from "./gestures/known.ts"
 import { board } from "./gestures/reducer.ts"
 
-// The contract's scenarios, replayed through the reducer alone. The scene and the camera say
-// where everything is on screen, the messages carry nothing but points, and what the acts did is
-// read off the board's own shapes. What fails here and in the browser is the DOM and the
+// The contract's whiteboard scenarios, replayed through the reducer alone: each act is said as the
+// DOM would say it, `Track.step` answers as it does in the browser, and what the acts did is read
+// off the board's own shapes and the reducer's own events. A design's stage has no reducer replay
+// yet: its scenarios are the browser's. What fails here and in the browser is the DOM and the
 // geometry disagreeing, which is a bug either way; what is listed in known.ts is a finding whose
 // fix has yet to land.
 
@@ -16,82 +17,60 @@ const check = (scenario: Scenario): Array<string> => {
 		throw new Error(`The scene ${scenario.scene} is not a whiteboard`)
 	}
 	const zoom = [...scenario.acts].reverse().find((act) => act.act === "zoom")?.zoom ?? 1
-	const made = board(seed.shapes, zoom)
-	const before = made.before()
+	const made = board(seed.shapes, zoom, scenario.pointer)
+	const before = made.boxes()
 	for (const act of scenario.acts) {
 		made.act(act)
 	}
-	const after = made.after()
-	const wrong: Array<string> = []
-	if (scenario.expect.picked !== undefined) {
-		const said = [...scenario.expect.picked].sort()
-		const got = made.picked()
-		if (said.join(" ") !== got.join(" ")) {
-			wrong.push(
-				`picked ${got.length > 0 ? got.join(", ") : "nothing"}, wanted ${said.join(", ") || "nothing"}`,
-			)
-		}
-	}
-	for (const move of scenario.expect.moved ?? []) {
-		const was = before[move.shape]
-		const now = after[move.shape]
-		if (was === undefined || now === undefined) {
-			wrong.push(`${move.shape} has no box ${was === undefined ? "before" : "after"}`)
-			continue
-		}
-		const dx = (now.x - was.x) * zoom
-		const dy = (now.y - was.y) * zoom
-		if (Math.abs(dx - move.by[0]) > 2 || Math.abs(dy - move.by[1]) > 2) {
-			wrong.push(
-				`${move.shape} went ${Math.round(dx)},${Math.round(dy)}, wanted ${move.by[0]},${move.by[1]}`,
-			)
-		}
-	}
-	const movedNames = new Set((scenario.expect.moved ?? []).map((each) => each.shape))
-	for (const [id, was] of Object.entries(before)) {
-		if (movedNames.has(id) || (scenario.expect.excused ?? []).includes(id)) {
-			continue
-		}
-		const now = after[id]
-		if (now === undefined) {
-			wrong.push(`${id} is gone`)
-			continue
-		}
-		if (now.x !== was.x || now.y !== was.y || now.w !== was.w || now.h !== was.h) {
-			wrong.push(`${id} went from ${was.x},${was.y} to ${now.x},${now.y} unasked`)
-		}
-	}
-	return wrong
+	return judge(scenario, {
+		zoom,
+		picked: made.picked(),
+		before,
+		after: made.boxes(),
+		excused: made.named(),
+		menuTarget: made.menuTarget(),
+		typing: made.typing(),
+		commentOn: made.commentOn(),
+		arrowEnds: made.arrowEnds(),
+	})
 }
 
 describe("the gesture contract, by the reducer alone", () => {
-	// what is listed in known.ts may fail here, until its fix lands; what is not listed may not
-	const held: Record<string, { failed: number; passed: number }> = {}
+	// what is listed in known.ts may fail here, and must; what is not listed may not
 	for (const scenario of contract) {
 		if (scenario.app !== "board") {
 			continue
 		}
 		it(`${scenario.name} [${scenario.id}]`, () => {
 			const wrong = check(scenario)
-			const book = (held[scenario.id] ??= { failed: 0, passed: 0 })
-			if (wrong.length === 0) {
-				book.passed += 1
-				return
+			const open = listed(scenario.name, "reducer")
+			if (wrong.length > 0 && !open) {
+				throw new Error(`${scenario.name} is not in known.ts: ${wrong.join("; ")}`)
 			}
-			book.failed += 1
-			if (known[scenario.id] === undefined) {
-				throw new Error(`${scenario.id} is not in known.ts: ${wrong.join("; ")}`)
+			if (wrong.length === 0 && open) {
+				throw new Error(`${scenario.name} holds now: take it out of known.ts`)
 			}
 		})
 	}
-	it("keeps known.ts honest", () => {
-		const healed = Object.keys(known).filter(
-			(id) => held[id] !== undefined && held[id].failed === 0,
-		)
+	it("names each scenario once, since known.ts lists them by name", () => {
+		const names = contract.map((scenario) => scenario.name)
 		assert.deepEqual(
-			healed,
+			names.filter((name, i) => names.indexOf(name) !== i),
 			[],
-			"these findings fail nothing here any more: their fixes have landed, take them out of known.ts",
+		)
+	})
+	it("seeds a scene for every scenario, of the app the scenario runs on", () => {
+		for (const scenario of contract) {
+			const seed = scenes[scenario.scene]
+			assert.ok(seed !== undefined, `${scenario.name} names no scene`)
+			assert.equal(seed.app, scenario.app, `${scenario.name} runs on the ${scenario.app}`)
+		}
+	})
+	it("lists only scenarios the contract has", () => {
+		const names = new Set(contract.map((scenario) => scenario.name))
+		assert.deepEqual(
+			Object.keys(known).filter((name) => !names.has(name)),
+			[],
 		)
 	})
 })

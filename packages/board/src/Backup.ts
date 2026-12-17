@@ -36,6 +36,7 @@ export const TABLES = [
 	"code_waiting",
 	"code_turn_costs",
 	"code_viewed",
+	"session_events",
 	"channels",
 	"channel_mutes",
 	"bot_mutes",
@@ -113,6 +114,7 @@ export const TABLES = [
 	"bot_code",
 	"connections",
 	"connection_tools",
+	"connection_bots",
 	"standing_approvals",
 	"standing_uses",
 	"code_changes",
@@ -142,6 +144,10 @@ const RETIRED_TABLES: ReadonlyArray<string> = [
  * here (Backup.test.ts): a new one is put in the backup or named here, never forgotten.
  */
 export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: string }> = [
+	{
+		table: "webhook_samples",
+		why: "deliveries of a webhook, kept a few only for a draft to take its fields from; they say nothing a backup should carry",
+	},
 	...WORD_INDEXES.map((table) => ({
 		table,
 		why: "a search index: the database rebuilds it as the rows it reads go in",
@@ -195,8 +201,16 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "the agent service's webhook and its signing secret: a secret is never in a backup, and a restored workspace registers its own",
 	},
 	{
+		table: "webhook_verify_secrets",
+		why: "the signing secrets webhook addresses check deliveries by: a secret is never in a backup, and the person gives each again where it is used",
+	},
+	{
 		table: "code_hook_events",
 		why: "what each repository's webhook was heard to send: a restored workspace has its own",
+	},
+	{
+		table: "webhook_samples",
+		why: "what the automations' webhooks have delivered while nobody watched: a restored workspace has its own, and what its sender sent is theirs",
 	},
 	{
 		table: "deliveries_seen",
@@ -278,6 +292,8 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	connection_signins: "person = ?1",
 	// which of a person's bots handed work to which: theirs alone
 	bot_handoffs: "person = ?1",
+	// which of a person's bots take a workspace connection's tools: theirs alone
+	connection_bots: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	// a note proposed from a teammate's conversation: its text is theirs and the bot's person's alone
 	bot_note_proposals: "from_person = ?1 OR bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	// what a bot suggested to its person, and which bot is their main one: theirs alone

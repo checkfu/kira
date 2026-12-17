@@ -585,6 +585,7 @@ describe("a press on a shape beside the look", () => {
 			const y = text.y - (start[1] ?? 0) + text.h / 2
 			yield* page.mounted(Track, {
 				_tag: "PressedPointer",
+				by: "mouse",
 				x,
 				y,
 				button: 0,
@@ -596,9 +597,9 @@ describe("a press on a shape beside the look", () => {
 			for (let step = 1; step <= 4; step++) {
 				yield* page.mounted(Track, {
 					_tag: "MovedPointer",
+					by: "mouse",
 					x: x + (by * step) / 4,
 					y,
-					pressed: true,
 					...mods,
 				})
 			}

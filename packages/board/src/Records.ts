@@ -940,6 +940,7 @@ export const makeRecords = (
 				actor.at,
 				id,
 			)
+			type.follow?.(before, field, to, actor)
 			record(key, type, id, field, before[field] ?? null, to, actor, null)
 		},
 

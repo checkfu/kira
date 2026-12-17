@@ -26,6 +26,16 @@ export class StartConnection extends AppCommand.Service<StartConnection>()("kira
 		bringsOutside: Schema.Boolean,
 		/** the person's own address, when it is their own account */
 		ownAccount: Schema.NullOr(Schema.String),
+		/** what it connects to: an MCP server, or an API app of the catalogue; "mcp" from before */
+		kind: Schema.Literals(["mcp", "api"]).pipe(
+			Schema.optional,
+			Schema.withDecodingDefaultType(Effect.succeed("mcp" as const)),
+		),
+		/** the catalogue entry an API app was made from; null for an MCP server */
+		catalogId: Schema.NullOr(Schema.String).pipe(
+			Schema.optional,
+			Schema.withDecodingDefaultType(Effect.succeed(null)),
+		),
 	},
 	success: Id,
 	error: Failure,
@@ -34,12 +44,12 @@ export class StartConnection extends AppCommand.Service<StartConnection>()("kira
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed, newId) =>
-				({ owner, server, bringsOutside, ownAccount }) =>
+				({ owner, server, bringsOutside, ownAccount, kind, catalogId }) =>
 					Effect.tap(newId("connection"), (id) =>
 						UiRpc.wrap(
 							keyed((key) =>
 								client.ConnectionStart({
-									connection: { id, owner, server, bringsOutside, ownAccount },
+									connection: { id, owner, server, bringsOutside, ownAccount, kind, catalogId },
 									key,
 								}),
 							),

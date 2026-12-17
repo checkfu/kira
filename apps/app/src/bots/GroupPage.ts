@@ -21,11 +21,13 @@ import { Checkbox } from "../ui/uicontext/components/Checkbox.ts"
 import { Given } from "../WaitingMessages.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { ConversationOpened } from "./ConversationOpened.ts"
 import { SendToBot } from "./Chat.ts"
 import { BotFace } from "./Face.ts"
 import {
 	AddGroupMember,
 	AnswerPass,
+	GroupAfterRemoval,
 	GroupOf,
 	PutAwayGroup,
 	RemoveGroupMember,
@@ -116,7 +118,7 @@ const styles = stylex.create({
 	actions: { display: "flex", justifyContent: "flex-end", gap: space.sm },
 })
 
-const PageMessage = UiSchema.TaggedEnum({
+export const PageMessage = UiSchema.TaggedEnum({
 	SentMessage: {
 		text: Schema.String,
 		to: Schema.NullOr(Schema.String),
@@ -131,18 +133,20 @@ const PageMessage = UiSchema.TaggedEnum({
 	ClickedPutAway: {},
 	/** a bot is asked to join, or is taken out: kept as the roster's change */
 	OpenedAddBot: { open: Schema.Boolean },
-	ClickedAddBot: { bot: Schema.String, key: Schema.String },
-	/** the bot asked for joined: the picker closes */
-	Joined: {},
-	ClickedRemoveBot: { bot: Schema.String, key: Schema.String },
-	/** one bot was left: the person is taken to its conversation, the group put away */
-	LeftAlone: { chat: Schema.NullOr(Schema.String), bot: Schema.String },
-	Settled: { error: Schema.NullOr(Schema.String) },
-})
-
-const settled = Command.match({
-	onSuccess: () => PageMessage.Settled({ error: null }),
-	onFailure: (error: string) => PageMessage.Settled({ error }),
+	ClickedAddBot: { bot: Schema.String },
+	/** the bot joined: the picker closes */
+	SucceededAddGroupMember: {},
+	FailedAddGroupMember: { error: Schema.String },
+	ClickedRemoveBot: { bot: Schema.String },
+	/** the roster as the server left it: one bot left, the group is put away, and the person goes to that bot's conversation; more stay here */
+	SucceededRemoveGroupMember: { after: GroupAfterRemoval },
+	FailedRemoveGroupMember: { error: Schema.String },
+	SucceededSendToBot: {},
+	FailedSendToBot: { error: Schema.String },
+	SucceededAnswerPass: {},
+	FailedAnswerPass: { error: Schema.String },
+	SucceededPutAwayGroup: {},
+	FailedPutAwayGroup: { error: Schema.String },
 })
 
 /** One group's page. */
@@ -175,8 +179,11 @@ export const BotGroupPage = Html.component({
 	head: ($) => [
 		Head.title(Option.getOrUndefined(AsyncResult.value($.queries.group))?.title ?? "Conversation"),
 	],
-	update: ($, message) =>
-		PageMessage.match(message, {
+	update: ($, message) => {
+		/** A change answered: the page is at rest, or says why it did not happen. */
+		const atRest = (error: string | null) =>
+			$.evolve({ asked: error === null ? IDLE : ended(error) })
+		return PageMessage.match(message, {
 			SentMessage: ({ text, to, request }) =>
 				$.evolve({
 					to,
@@ -194,56 +201,81 @@ export const BotGroupPage = Html.component({
 			TookBack: ({ given }) => $.evolve({ given }),
 			SentTo: ({ request, error }) => $.evolve({ send: sendEnded(request, error) }),
 			RequestedStop: ({ chat }) =>
-				$.evolve({ asked: BUSY }).run(SendToBot.make({ id: chat, text: null }).pipe(settled)),
+				$.evolve({ asked: BUSY }).run(
+					SendToBot.make({ id: chat, text: null }).pipe(
+						Command.match({
+							onSuccess: () => PageMessage.SucceededSendToBot(),
+							onFailure: (error: string) => PageMessage.FailedSendToBot({ error }),
+						}),
+					),
+				),
 			ClickedPass: ({ seq, yes }) =>
 				isBusy($.model.asked)
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
-							AnswerPass.make({ id: $.props.id, seq, yes }).pipe(settled),
+							AnswerPass.make({ id: $.props.id, seq, yes }).pipe(
+								Command.match({
+									onSuccess: () => PageMessage.SucceededAnswerPass(),
+									onFailure: (error: string) => PageMessage.FailedAnswerPass({ error }),
+								}),
+							),
 						),
 			ClickedPutAway: () =>
 				isBusy($.model.asked)
 					? $.model
-					: $.evolve({ asked: BUSY }).run(PutAwayGroup.make({ id: $.props.id }).pipe(settled)),
+					: $.evolve({ asked: BUSY }).run(
+							PutAwayGroup.make({ id: $.props.id }).pipe(
+								Command.match({
+									onSuccess: () => PageMessage.SucceededPutAwayGroup(),
+									onFailure: (error: string) => PageMessage.FailedPutAwayGroup({ error }),
+								}),
+							),
+						),
 			OpenedAddBot: ({ open }) => $.evolve({ adding: open }),
-			ClickedAddBot: ({ bot, key }) =>
+			ClickedAddBot: ({ bot }) =>
 				$.evolve({ asked: BUSY }).run(
 					AddGroupMember.make({ id: $.props.id, bot }).pipe(
 						Command.match({
-							onSuccess: () => PageMessage.Joined(),
-							onFailure: (error: string) => PageMessage.Settled({ error }),
+							onSuccess: () => PageMessage.SucceededAddGroupMember(),
+							onFailure: (error: string) => PageMessage.FailedAddGroupMember({ error }),
 						}),
 					),
 				),
-			Joined: () => $.evolve({ adding: false, asked: ended(null) }),
-			ClickedRemoveBot: ({ bot, key }) =>
+			SucceededAddGroupMember: () => $.evolve({ adding: false, asked: ended(null) }),
+			FailedAddGroupMember: ({ error }) => atRest(error),
+			ClickedRemoveBot: ({ bot }) =>
 				$.evolve({ asked: BUSY }).run(
 					RemoveGroupMember.make({ id: $.props.id, bot }).pipe(
 						Command.match({
-							onSuccess: () => {
-								// read before the change: the roster it had. One bot left, the group is put
-								// away, and the person goes to that bot's conversation; more stay here.
-								const group = Option.getOrUndefined(AsyncResult.value($.queries.group))
-								const left = group?.members.find((member) => member.bot !== bot)
-								return (group?.members.length ?? 0) - 1 <= 1 && left !== undefined
-									? PageMessage.LeftAlone({ chat: left.chat, bot: left.bot })
-									: PageMessage.Settled({ error: null })
-							},
-							onFailure: (error: string) => PageMessage.Settled({ error }),
+							onSuccess: (after) => PageMessage.SucceededRemoveGroupMember({ after }),
+							onFailure: (error: string) => PageMessage.FailedRemoveGroupMember({ error }),
 						}),
 					),
 				),
-			LeftAlone: ({ chat, bot }) =>
-				$.run(
-					Router.replace(
-						AppRoute,
-						chat === null
-							? AppRoute.HostedBot({ params: { id: bot } })
-							: AppRoute.BotChat({ params: { id: chat } }),
-					).pipe(Command.asNoop),
-				),
-			Settled: ({ error }) => $.evolve({ asked: error === null ? IDLE : ended(error) }),
-		}),
+			// as the server answered: one bot left, the group is put away, and the person goes to
+			// that bot's conversation; more stay here
+			SucceededRemoveGroupMember: ({ after }) => {
+				const [left] = after.members
+				return after.archived && left !== undefined
+					? $.run(
+							Router.replace(
+								AppRoute,
+								left.chat === null
+									? AppRoute.HostedBot({ params: { id: left.bot } })
+									: AppRoute.BotChat({ params: { id: left.chat } }),
+							).pipe(Command.asNoop),
+						)
+					: atRest(null)
+			},
+			FailedRemoveGroupMember: ({ error }) => atRest(error),
+			SucceededSendToBot: () => atRest(null),
+			FailedSendToBot: ({ error }) => atRest(error),
+			SucceededAnswerPass: () => atRest(null),
+			FailedAnswerPass: ({ error }) => atRest(error),
+			SucceededPutAwayGroup: () => atRest(null),
+			FailedPutAwayGroup: ({ error }) => atRest(error),
+		})
+	},
 	view: keptDrawn((h, model) => {
 		const group = Option.getOrUndefined(AsyncResult.value(h.queries.group))
 		if (group === undefined) {
@@ -286,11 +318,7 @@ export const BotGroupPage = Html.component({
 								checked: false,
 								label: bot.name,
 								mark: BotFace(h, { bot, size: "sm" }),
-								onToggle: () =>
-									PageMessage.ClickedAddBot({
-										bot: bot.id,
-										key: `group-member:${group.id}:${Date.now()}`,
-									}),
+								onToggle: () => PageMessage.ClickedAddBot({ bot: bot.id }),
 							}),
 						),
 					),
@@ -357,13 +385,7 @@ export const BotGroupPage = Html.component({
 											"aria-label": `Take ${member.name} out`,
 											disabled: isBusy(model.asked) ? "" : undefined,
 										})
-										.on(
-											"click",
-											PageMessage.ClickedRemoveBot({
-												bot: member.bot,
-												key: `group-member:${group.id}:${Date.now()}`,
-											}),
-										)
+										.on("click", PageMessage.ClickedRemoveBot({ bot: member.bot }))
 										.children("Take out"),
 							),
 					),
@@ -415,6 +437,7 @@ export const BotGroupPage = Html.component({
 					},
 				}),
 			),
+			ConversationOpened(h, { key: `opened:${group.id}`, props: { id: group.id } }),
 			h.div.attrs(sx(styles.dock)).children(
 				group.members.map(
 					(member) =>

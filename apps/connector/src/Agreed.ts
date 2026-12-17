@@ -22,7 +22,7 @@ export type ProjectText =
 
 const Agreed = Schema.Record(Schema.String, Schema.String)
 
-export const agreedPath = () => join(dirname(keptPath()), "setups.json")
+const agreedPath = () => join(dirname(keptPath()), "setups.json")
 
 /** What each kind's yes is kept under. A setup's is its project alone, as when it was the only one. */
 const KINDS = { Run: "run", Archive: "archive" } as const

@@ -43,7 +43,7 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	// a bot asks for a secret; a person saves one themselves
 	SecretAsk: "POST /api/automations/secrets",
 	// a bot suggests a task to its person; a person sets one themselves, or presses Add (BotSuggestionAnswer)
-	TaskSuggest: "BotTaskAdd",
+	TaskSuggest: "BotSuggestionAnswer",
 	// a bot offers to take an issue; a person gives it one themselves, or presses Go ahead
 	WorkOffer: "IssueEdit",
 	// a bot drafts a skill at the door; a person writes one on the Skills page, saved as it is made
@@ -71,6 +71,7 @@ export const REACH = {
 	DocSuggestions: "read",
 	CodeList: "read",
 	CodeGet: "read",
+	CodePurge: { person: "PurgeSession" },
 	SessionPulls: "read",
 	CodeNotes: "read",
 	Search: "read",
@@ -232,14 +233,6 @@ export const REACH = {
 	BotsMuted: "read",
 	BotMute: { person: "ChangeBot" },
 	BotChatRetry: { person: "ChatWithBot" },
-	// what a bot does on its own: its person sets it on a screen, the bot itself at the door
-	BotTasks: "read",
-	BotTaskAdd: { act: ["TaskAdd"] },
-	BotTaskEdit: { act: ["TaskChange"] },
-	BotTaskRemove: { act: ["TaskRemove"] },
-	// run now is its person's, on a screen: a bot that could run its own tasks at will has no schedule
-	BotTaskRun: { person: "ChatWithBot" },
-	BotTaskRuns: "read",
 	// a bot's notes: read and changed by its person on a screen (the board refuses anyone else); the bot
 	// itself keeps them at the door, with Remember and Forget
 	BotNotes: "read",
@@ -345,16 +338,22 @@ export const REACH = {
 	StaleRules: "read",
 	StaleRuleCount: "read",
 	Slas: "read",
-	AutomationCreate: { act: ["AutomationCreate"] },
-	// archiving, at the door; renaming, describing or moving one is on its page for now
-	AutomationEdit: { act: ["AutomationArchive"] },
-	AutomationSaveDraft: { act: ["AutomationSaveDraft"] },
+	// a bot makes one from its chat with TaskAdd, on at once; its person's alone otherwise
+	AutomationCreate: { act: ["AutomationCreate", "TaskAdd"] },
+	// archiving, at the door; renaming, describing or moving one is on its page for now; a bot
+	// stops the one it made with TaskRemove
+	AutomationEdit: { act: ["AutomationArchive", "TaskRemove"] },
+	// a bot re-drafts one it made from its chat with TaskChange: its words and its schedule
+	AutomationSaveDraft: { act: ["AutomationSaveDraft", "TaskChange"] },
+	// a person's alone, but for one made from a bot's chat: TaskAdd turns it on, TaskChange
+	// resumes it (turnOnMadeByBot)
 	AutomationTurnOn: { person: "TurnOnAutomation" },
 	AutomationHandOver: { person: "TurnOnAutomation" },
 	// it turns its automation on
 	IssueRepeat: { person: "TurnOnAutomation" },
 	AutomationHookMake: { person: "MakeAutomationHook" },
 	AutomationSecretList: "read",
+	AutomationSamples: "read",
 	SecretAsks: "read",
 	SecretAskDecline: { person: "AutomationSecret" },
 	AutomationSecretRemove: { person: "AutomationSecret" },
@@ -373,10 +372,13 @@ export const REACH = {
 	AutomationRunGet: "read",
 	AutomationRunStop: { person: "StopRun" },
 	AutomationRunTrace: "read",
+	AutomationStepTest: "read",
+	AutomationActionsOf: "read",
 	AutomationRunList: "read",
 	AutomationRunsWaiting: "read",
 	AutomationRunsListed: "read",
-	AutomationTurnOff: { act: ["AutomationTurnOff"] },
+	// a bot pauses one it made from its chat with TaskChange
+	AutomationTurnOff: { act: ["AutomationTurnOff", "TaskChange"] },
 	AutomationRunNow: { act: ["AutomationRun"] },
 	TableList: "read",
 	RowsOpen: "read",
@@ -422,6 +424,7 @@ export const REACH = {
 	ContactEdit: { notYet: "contacts come from imports, which are people's; no bot use yet" },
 	Connections: "read",
 	ConversationsOpened: "read",
+	ConversationOpen: { person: "ChatWithBot" },
 	ConnectionGet: "read",
 	ConnectionStart: { person: "Connection" },
 	ConnectionConfirm: { person: "Connection" },

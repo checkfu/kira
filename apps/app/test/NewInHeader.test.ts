@@ -36,7 +36,7 @@ const TheAutomations = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => AutomationsPage(h, { key: "page", props: {} }),
+							view: () => AutomationsPage(h, { key: "page", props: { view: { _tag: "Every" } } }),
 						}),
 				}),
 		}),

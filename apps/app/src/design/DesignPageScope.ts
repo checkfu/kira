@@ -361,6 +361,8 @@ export const scopeOf = ($: PageUpdate) => {
 					place: placeBetween(tops.at(-1)?.place ?? "", null),
 					// a frame of its own, named as one: the shape in it keeps the name it was made with
 					name: wrapperName(tops),
+					// automatic: its only child is carried with it, for as long as it holds just that
+					around: true,
 					styles: {
 						...AROUND,
 						...(spot(AROUND_ROOM, SHAPE_HALF) ?? inView(tops.length, AROUND_HALF) ?? {}),

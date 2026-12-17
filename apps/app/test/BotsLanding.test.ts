@@ -5,7 +5,7 @@ import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { Effect } from "effect"
 import { Router } from "effect/ui"
 import { whereTo } from "../src/bots/Landing.ts"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { appLayer, opened, standInBrowser } from "./boardApp.ts"
 import { BEA } from "./world.ts"
@@ -27,22 +27,64 @@ const beas = (): Board => {
 describe("where the landing sends a person", () => {
 	it("reads the newest of their chats and groups, else their first bot, else Yours", () => {
 		const read = (id: string, updatedAt: number) => ({ id, updatedAt })
-		assert.deepStrictEqual(whereTo([read("c1", 5), read("c2", 9)], [], [{ id: "b1" }], []), {
+		assert.deepStrictEqual(whereTo([read("c1", 5), read("c2", 9)], [], [{ id: "b1" }], [], []), {
 			_tag: "chat",
 			id: "c2",
 		})
-		assert.deepStrictEqual(whereTo([read("c1", 9)], [read("g1", 10)], [{ id: "b1" }], []), {
+		assert.deepStrictEqual(whereTo([read("c1", 9)], [read("g1", 10)], [{ id: "b1" }], [], []), {
 			_tag: "group",
 			id: "g1",
 		})
-		assert.deepStrictEqual(whereTo([], [], [{ id: "b1" }, { id: "b2" }], [{ id: "b3" }]), {
+		assert.deepStrictEqual(whereTo([], [], [{ id: "b1" }, { id: "b2" }], [{ id: "b3" }], []), {
 			_tag: "bot",
 			id: "b1",
 		})
 		// none of their own, and none shared: Yours, which says how to make one
-		assert.deepStrictEqual(whereTo([], [], [], []), { _tag: "yours" })
-		// a read still on its way: not decided yet
-		assert.strictEqual(whereTo([], [], undefined, []), null)
+		assert.deepStrictEqual(whereTo([], [], [], [], []), { _tag: "yours" })
+		// a read still on its way: not decided yet, the opened rows' too
+		assert.strictEqual(whereTo([], [], undefined, [], []), null)
+		assert.strictEqual(whereTo([], [], [], [], undefined), null)
+	})
+
+	it("goes where the person last was, whichever clock a bot's work moved", () => {
+		const read = (id: string, updatedAt: number) => ({ id, updatedAt })
+		// opened says c1, activity says c2: c1
+		assert.deepStrictEqual(
+			whereTo([read("c1", 5), read("c2", 9)], [], [], [], [{ conversation: "c1", at: 7 }]),
+			{ _tag: "chat", id: "c1" },
+		)
+		// a chat and a group were both opened: the later opening wins, whatever the kind
+		assert.deepStrictEqual(
+			whereTo(
+				[read("c1", 5)],
+				[read("g1", 6)],
+				[],
+				[],
+				[
+					{ conversation: "g1", at: 8 },
+					{ conversation: "c1", at: 9 },
+				],
+			),
+			{ _tag: "chat", id: "c1" },
+		)
+		assert.deepStrictEqual(
+			whereTo(
+				[read("c1", 5)],
+				[read("g1", 6)],
+				[],
+				[],
+				[
+					{ conversation: "c1", at: 8 },
+					{ conversation: "g1", at: 9 },
+				],
+			),
+			{ _tag: "group", id: "g1" },
+		)
+		// an opening of a conversation that is gone says nothing
+		assert.deepStrictEqual(
+			whereTo([read("c1", 5)], [], [], [], [{ conversation: "gone", at: 99 }]),
+			{ _tag: "chat", id: "c1" },
+		)
 	})
 })
 
@@ -64,6 +106,50 @@ describe("the Bots landing", () => {
 		await Effect.gen(function* () {
 			yield* opened
 			assert.strictEqual(history.current().url, "/bots/chats/chat_22222222222222222222222222222222")
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/bots", { board, history })), Effect.runPromise)
+	})
+
+	it("lands in the conversation they last opened, not the one a bot's work touched last", async () => {
+		const board = beas()
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 2), null)
+		board.hosted.startChat(
+			{ id: `chat_${"1".repeat(32)}`, bot: MAX, text: "Older" },
+			person(BEA, 5),
+		)
+		board.hosted.startChat(
+			{ id: `chat_${"2".repeat(32)}`, bot: MAX, text: "Newest" },
+			person(BEA, 7),
+		)
+		// she went back to the first one afterwards
+		board.opened.mark(BEA, `chat_${"1".repeat(32)}`, 9)
+		const history = Router.memoryHistory("/bots")
+		await Effect.gen(function* () {
+			yield* opened
+			assert.strictEqual(history.current().url, "/bots/chats/chat_11111111111111111111111111111111")
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/bots", { board, history })), Effect.runPromise)
+	})
+
+	it("marks the conversation it lands in as the one they are in, once its page is open", async () => {
+		const board = beas()
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 2), null)
+		board.hosted.startChat(
+			{ id: `chat_${"1".repeat(32)}`, bot: MAX, text: "Older" },
+			person(BEA, 5),
+		)
+		board.hosted.startChat(
+			{ id: `chat_${"2".repeat(32)}`, bot: MAX, text: "Newest" },
+			person(BEA, 7),
+		)
+		board.opened.mark(BEA, `chat_${"1".repeat(32)}`, 9)
+		const history = Router.memoryHistory("/bots")
+		await Effect.gen(function* () {
+			yield* opened
+			yield* TestHost.settle
+			// the page of the chat it landed in said it is open: marked again, at the command's time
+			const at = board.opened
+				.list(BEA)
+				.find((row) => row.conversation === `chat_${"1".repeat(32)}`)?.at
+			assert.isTrue((at ?? 0) > 9)
 		}).pipe(Effect.scoped, Effect.provide(appLayer("/bots", { board, history })), Effect.runPromise)
 	})
 

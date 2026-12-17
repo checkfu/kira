@@ -20,6 +20,7 @@ const title: Layer = {
 	component: false,
 	opening: false,
 	master: null,
+	around: false,
 	styles: { color: "#000000", "font-size": "20px" },
 	textStyle: null,
 	link: null,

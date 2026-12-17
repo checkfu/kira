@@ -1,0 +1,88 @@
+import { Effect } from "effect"
+import { Command } from "effect/ui"
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { assert, describe, it } from "vitest"
+import { AgentApproval, choicesOf } from "../src/AgentApproval.ts"
+import { PickCodeAsk } from "../src/CodeRun.ts"
+import { Approval } from "../src/ui/uicontext/components/Approval.ts"
+
+const SESSION = `code_${"a".repeat(32)}`
+const ask = {
+	id: "7",
+	choices: [
+		{ id: "reject", name: "Reject", kind: "reject_once" as const },
+		{ id: "always", name: "Allow always", kind: "allow_always" as const },
+		{ id: "once", name: "Allow", kind: "allow_once" as const },
+	],
+}
+const props = { session: SESSION, ask, title: "Run rm -rf build", owner: null }
+const asked = Command.match({ onSuccess: () => "done", onFailure: () => "failed" })
+const pick = (choice: string) => ({ _tag: "RequestedPick", choice }) as const
+
+const scene = (
+	more: Partial<typeof props & { standing: "Waiting" | "Allowed" | "Denied" | "Unanswered" }>,
+	work: (s: Effect.Success<ReturnType<typeof HtmlScene.make<typeof AgentApproval>>>) => void,
+) =>
+	Effect.runSync(
+		Effect.scoped(
+			Effect.map(HtmlScene.make(AgentApproval, { ...props, standing: "Waiting", ...more }), work),
+		),
+	)
+
+describe("what an agent that is not in a terminal asks about its call", () => {
+	it("words the agent's own ways as Deny, Always allow and Allow once, the yes last", () => {
+		assert.deepStrictEqual(
+			choicesOf(ask).map((choice) => [choice.id, choice.label, choice.primary === true]),
+			[
+				["reject", "Deny", false],
+				["always", "Always allow", false],
+				["once", "Allow once", true],
+			],
+		)
+	})
+
+	it("offers only the kinds the agent offered", () => {
+		assert.deepStrictEqual(
+			choicesOf({ id: "1", choices: [{ id: "x", name: "Yes", kind: "allow_once" }] }).map(
+				(choice) => choice.label,
+			),
+			["Allow once"],
+		)
+	})
+
+	it("says it needs its person, and sends the way they pick to the machine", () => {
+		scene({}, (s) => {
+			s.expect(HtmlLocator.role("group", { name: "Approval for Run rm -rf build" }))
+				.toExist()
+				.childEmit(Approval, "approval:7", pick("always"))
+				.expectExact(PickCodeAsk.make({ id: SESSION, ask: "7", option: "always" }).pipe(asked))
+				.resolve(PickCodeAsk, undefined)
+		})
+	})
+
+	it("takes one answer at a time", () => {
+		scene({}, (s) => {
+			s.childEmit(Approval, "approval:7", pick("once"))
+				.expectExact(PickCodeAsk.make({ id: SESSION, ask: "7", option: "once" }).pipe(asked))
+				.keepPending(PickCodeAsk)
+				// the second press sends nothing: settling the first leaves nothing pending
+				.childEmit(Approval, "approval:7", pick("reject"))
+				.resolve(PickCodeAsk, undefined)
+		})
+	})
+
+	it("is a quiet word once it is answered, with no buttons", () => {
+		scene({ standing: "Allowed" }, (s) => {
+			s.expect(HtmlLocator.role("status", { name: "Run rm -rf build: Allowed" }))
+				.toExist()
+				.expect(HtmlLocator.role("button", { name: "Deny" }))
+				.toBeAbsent()
+		})
+	})
+
+	it("says an ask its turn left behind was not answered", () => {
+		scene({ standing: "Unanswered" }, (s) => {
+			s.expect(HtmlLocator.role("status", { name: "Run rm -rf build: Unanswered" })).toExist()
+		})
+	})
+})

@@ -153,6 +153,7 @@ describe("a copy of a frame", () => {
 		component: false,
 		opening: false,
 		master: null,
+		around: false,
 		textStyle: null,
 		link: null,
 		guides: JSON.stringify([columns]),

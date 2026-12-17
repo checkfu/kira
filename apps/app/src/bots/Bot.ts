@@ -16,9 +16,9 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
+	AutomationsOf,
 	BotChats,
 	BotSpend,
-	BotTasks,
 	BotWatches,
 	ConnectionsOf,
 	EditHostedBot,
@@ -47,7 +47,7 @@ import {
 	unsavedKey,
 	unsavedOf,
 } from "../UnsavedText.ts"
-import { AppRoute, botChatHref, botsYoursHref } from "../routes.ts"
+import { AppRoute, automationHref, botChatHref, botsYoursHref } from "../routes.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { Composer } from "../ui/uicontext/components/Composer.ts"
@@ -68,7 +68,6 @@ import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { RETIRE_MEANS, RetireBot, RetiredHome } from "./Retired.ts"
 import { CheckIn } from "./Suggestions.ts"
 import { Spend } from "./Spend.ts"
-import { Tasks } from "./Tasks.ts"
 import { BotConnections } from "./BotConnections.ts"
 import { ChatApp } from "./ChatApp.ts"
 import { Memory } from "./Memory.ts"
@@ -170,6 +169,17 @@ const styles = stylex.create({
 	grow: { flexGrow: 1 },
 	section: { marginBlockStart: 24 },
 	sectionTitle: { margin: 0, marginBlockEnd: 8, fontSize: font.base, fontWeight: 600 },
+	// the list of automations it made, each a row that goes to its page
+	list: { margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 4 },
+	madeLink: {
+		display: "flex",
+		gap: 8,
+		alignItems: "baseline",
+		color: "inherit",
+		textDecoration: "none",
+	},
+	madeTitle: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	madeState: { fontSize: font.xs, color: color.muted },
 	told: {
 		margin: 0,
 		padding: 12,
@@ -354,8 +364,9 @@ const BotHomeShown = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		chats: { query: BotChats, args: ({ props }) => ({ bot: props.id }) },
 		// what is set on it, to know whether the page is a first one: these are read again by the sections below
-		tasks: { query: BotTasks, args: ({ props }) => ({ bot: props.id }) },
 		watches: { query: BotWatches, args: ({ props }) => ({ bot: props.id }) },
+		// the ones it made from its chat, said on its page under On its own
+		automations: { query: AutomationsOf, args: () => ({ archived: false }) },
 		connections: { query: ConnectionsOf, args: () => ({}) },
 		// asked of a bot that is here, the reader's own or shared with them
 		spend: {
@@ -656,18 +667,20 @@ const BotHomeShown = Html.component({
 			spend === undefined ||
 			(spend.standing._tag === "None" &&
 				(spend.month === null || (spend.month._tag === "Known" && spend.month.micros === 0)))
-		// (and nothing set: a task, a watch, a connection, a pause or a switch off the usual is seen at once,
-		// and one not yet read is not taken for none)
-		const tasks = Option.getOrUndefined(AsyncResult.value(h.queries.tasks))
+		// (and nothing set: a watch, a connection, a pause, an automation it made, or a switch off the
+		// usual is seen at once, and one not yet read is not taken for none)
 		const watches = Option.getOrUndefined(AsyncResult.value(h.queries.watches))
 		const connections = Option.getOrUndefined(AsyncResult.value(h.queries.connections))
+		const made = Option.getOrUndefined(AsyncResult.value(h.queries.automations))?.filter(
+			(one) => one.madeByBot === bot.id,
+		)
 		const nothingSet =
-			tasks !== undefined &&
-			tasks.length === 0 &&
 			watches !== undefined &&
 			watches.length === 0 &&
 			connections !== undefined &&
 			connections.every((each) => each.owner !== bot.id || each.state === "disconnected") &&
+			made !== undefined &&
+			made.length === 0 &&
 			!bot.paused &&
 			bot.mayWrite
 		const beginning =
@@ -697,15 +710,25 @@ const BotHomeShown = Html.component({
 			h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(
 				h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
 				CheckIn(h, { key: `check-in:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
-				Tasks(h, {
-					key: `tasks:${bot.id}`,
-					props: {
-						bot: bot.id,
-						name: bot.name,
-						botPaused: bot.paused,
-						spends: spend?.tasks ?? [],
-					},
-				}),
+				// the automations it made from its chat, each to its page, where its person turns it on
+				made !== undefined &&
+					made.length > 0 &&
+					h.ul
+						.attrs({ "aria-label": "Automations it made", ...sx(styles.list) })
+						.children(
+							made.map((one) =>
+								h.li
+									.key(one.id)
+									.children(
+										h.a
+											.attrs({ href: automationHref(one.id), ...sx(styles.madeLink) })
+											.children(
+												h.span.attrs(sx(styles.madeTitle)).children(one.title),
+												h.span.attrs(sx(styles.madeState)).children(one.on ? "On" : "Off"),
+											),
+									),
+							),
+						),
 			)
 		const whenSays =
 			!teammate &&

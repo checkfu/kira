@@ -1,10 +1,14 @@
+import { nextOf, onceCronOf, ONCE_WITHIN, TASKS_MOST } from "./BotTasks.ts"
 import { suggestionId } from "./BotSuggestions.ts"
+import { isZone } from "./Cron.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
 import { refusal } from "./Refused.ts"
 import { personFor } from "./Values.ts"
-import { onceAt, runsAsOffered, runsAsSaid } from "./DoorRunCore.ts"
+import { emailOf } from "./People.ts"
+import { titleOf } from "./HostedBotTypes.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
+import { onceAt, runsAsOffered, runsAsSaid } from "./DoorRunCore.ts"
 
 type AgentsCommand = Extract<
 	Command,
@@ -83,45 +87,167 @@ export const makeAgentsActs = (core: DoorCore) => {
 			}
 			case "TaskAdd": {
 				const given = decode(Acts.TaskAdd.input, input)
-				const task = board.tasks.add(
-					{
-						id: call.newId("task"),
-						bot: call.actor.by,
-						prompt: given.prompt,
-						cron: given.cron,
-						timezone: given.timezone,
-						...(given.once === undefined ? {} : { once: onceAt(given.once) }),
-						...(given.catchUp === undefined ? {} : { catchUp: given.catchUp }),
-					},
-					call.actor,
-				)
+				const person = emailOf(personFor(call.actor))
+				// the checks its page keeps, at the door too: only a bot that lives in kira sets one,
+				// and only for the person it acts for. A bot outside the workspace, or one acting for
+				// somebody else, is refused — not quietly made an automation that is turned on.
+				const itself = call.actor.kind === "agent" ? board.hosted.get(call.actor.by) : undefined
+				if (itself === undefined || itself.owner !== person) {
+					throw refusal(
+						itself === undefined ? "PeopleOnly" : "NotYours",
+						"Only a bot that lives in kira sets one of these, for the person it acts for.",
+					)
+				}
+				const moment = given.once === undefined ? null : onceAt(given.once)
+				if (moment !== null) {
+					if (moment <= call.actor.at || moment > call.actor.at + ONCE_WITHIN) {
+						throw refusal("BadInput", "A task set for one time needs a time that is still to come.")
+					}
+					if (!isZone(given.timezone)) {
+						throw refusal("BadInput", `"${given.timezone}" isn't a time zone.`)
+					}
+				}
+				// one set for a time reads as its moment's schedule line, so it runs once: the cron it
+				// sent beside it is not kept, or a once with */5 would remind every five minutes for ever
+				const cron = moment === null ? given.cron.trim() : onceCronOf(moment, given.timezone)
+				// refused when it isn't a schedule, never comes round, or comes sooner than five minutes
+				nextOf(cron, given.timezone, call.actor.at)
+				if (board.automations.countOfBot(call.actor.by) >= TASKS_MOST) {
+					throw refusal("BadInput", `A bot keeps at most ${TASKS_MOST} automations.`)
+				}
+				const id = call.newId("automation")
+				const title = titleOf(given.prompt)
+				// one write: a turn-on that is refused leaves nothing behind, and a retry starts over
+				// rather than making another
+				board.automations.atomically(() => {
+					board.automations.create(
+						{ id, title, description: "", madeByBot: call.actor.by },
+						// the automation is theirs: the history names the person, the record the bot
+						{ ...call.actor, by: person },
+						`${key}:create`,
+					)
+					board.automations.saveDraft(
+						id,
+						0,
+						{
+							trigger: {
+								kind: "schedule",
+								cron,
+								timezone: given.timezone,
+								...(moment === null ? {} : { once: moment }),
+								...(given.catchUp === undefined ? {} : { catchUp: given.catchUp }),
+							},
+							start: "chat",
+							steps: {
+								chat: { kind: "chat", prompt: given.prompt, bot: call.actor.by, next: null },
+							},
+							bot: "",
+							// its chat runs spend from the bot's monthly budget, not a run budget of its own
+							budget: 0,
+						},
+						call.actor,
+						`${key}:draft`,
+					)
+					board.automations.turnOnMadeByBot(id, person, call.actor, `${key}:on`)
+				})
+				const when = moment === null ? `on ${given.cron} in ${given.timezone}` : `at ${given.once}`
 				return {
-					done: `Set the task ${task.id}: next ${task.nextAt === null ? "never" : new Date(task.nextAt).toISOString()}`,
+					done: `Made the automation ${title} (${id}), on, ${when}. Each time it comes round you are asked in your conversation, as a card that names it, and they hear your answer in their inbox.`,
 				}
 			}
 			case "TaskChange": {
 				const given = decode(Acts.TaskChange.input, input)
-				const task = board.tasks.edit(
+				const made = board.automations.get(given.task)
+				if (made === undefined) {
+					throw refusal("NotFound", "There is no automation with that id.")
+				}
+				if (made.madeByBot !== call.actor.by) {
+					throw refusal("NotYours", "Only one you made from your chat can you change.")
+				}
+				const wasOn = made.on
+				if (given.paused === true && wasOn) {
+					board.automations.turnOff(given.task, call.actor, key)
+					return { done: `Paused the automation ${made.title} (${made.id})` }
+				}
+				if (
+					given.prompt === undefined &&
+					given.cron === undefined &&
+					given.timezone === undefined &&
+					given.catchUp === undefined
+				) {
+					if (given.paused === false) {
+						board.automations.turnOnMadeByBot(
+							given.task,
+							emailOf(personFor(call.actor)),
+							call.actor,
+							`${key}:on`,
+						)
+						return { done: `Resumed the automation ${made.title} (${made.id})` }
+					}
+					throw refusal("BadInput", "Say what to change: the words, the schedule, or paused.")
+				}
+				const live = board.automations.version(given.task, made.live ?? made.latest)
+				if (live === undefined) {
+					throw refusal("NotFound")
+				}
+				const definition = live.definition
+				const trigger = definition.trigger
+				if (trigger.kind !== "schedule") {
+					throw refusal("BadInput", "Only one on a schedule can you change.")
+				}
+				const cron = given.cron ?? trigger.cron
+				const timezone = given.timezone ?? trigger.timezone
+				board.automations.saveDraft(
 					given.task,
+					made.latest,
 					{
-						...(given.prompt === undefined ? {} : { prompt: given.prompt }),
-						...(given.cron === undefined ? {} : { cron: given.cron }),
-						...(given.timezone === undefined ? {} : { timezone: given.timezone }),
-						...(given.paused === undefined ? {} : { paused: given.paused }),
-						...(given.catchUp === undefined ? {} : { catchUp: given.catchUp }),
+						...definition,
+						trigger: {
+							kind: "schedule",
+							cron,
+							timezone,
+							...(trigger.once === null ? {} : { once: trigger.once }),
+							...(given.catchUp === undefined
+								? { catchUp: trigger.catchUp }
+								: { catchUp: given.catchUp }),
+						},
+						steps: Object.fromEntries(
+							Object.entries(definition.steps).map(([name, step]) => [
+								name,
+								step.kind === "chat" && given.prompt !== undefined
+									? { ...step, prompt: given.prompt }
+									: step,
+							]),
+						),
 					},
 					call.actor,
+					`${key}:draft`,
 				)
+				if (wasOn) {
+					board.automations.turnOnMadeByBot(
+						given.task,
+						emailOf(personFor(call.actor)),
+						call.actor,
+						`${key}:on`,
+					)
+				}
 				return {
-					done: task.paused
-						? `Paused the task ${task.id}`
-						: `Changed the task ${task.id}: next ${task.nextAt === null ? "never" : new Date(task.nextAt).toISOString()}`,
+					done: `Changed the automation ${made.title} (${given.task})${wasOn ? `, on again from version ${made.latest + 1}` : " (it is off)"}`,
 				}
 			}
 			case "TaskRemove": {
 				const given = decode(Acts.TaskRemove.input, input)
-				board.tasks.remove(given.task, call.actor)
-				return { done: `Stopped the task ${given.task}` }
+				const made = board.automations.get(given.task)
+				if (made === undefined) {
+					throw refusal("NotFound", "There is no automation with that id.")
+				}
+				if (made.madeByBot !== call.actor.by) {
+					throw refusal("NotYours", "Only one you made from your chat can you stop.")
+				}
+				if (!made.archived) {
+					board.automations.edit(given.task, "archived", false, true, call.actor, key)
+				}
+				return { done: `Stopped the automation ${made.title} (${made.id})` }
 			}
 			case "WatchAdd": {
 				const given = decode(Acts.WatchAdd.input, input)

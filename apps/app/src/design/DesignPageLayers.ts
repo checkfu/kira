@@ -1,6 +1,7 @@
 import { foldToggled, openedTo } from "./Folds.ts"
 import { readFile, alsoOf, anchors, nudged, comingOf } from "./DesignPageRead.ts"
 import { ownerOf } from "@kira/board/Instances"
+import { carriedOf } from "./Carried.ts"
 import { copiedTo, copiesOf, heldIn, after } from "./Copies.ts"
 import { droppedTogether, stays, pageOf } from "./Layers.ts"
 import { contextMenuClosed } from "../ui/uicontext/components/ContextMenu.ts"
@@ -70,7 +71,15 @@ export const layersUpdates = {
 			),
 		)
 		const over = ownerOf(drop.over)
-		const moves = droppedTogether(layers, going, over, drop.where)
+		const moves = droppedTogether(layers, going, over, drop.where).filter((move) => {
+			// a landing where it already stands changes nothing, and keeps no line of history
+			const was = layers.find((each) => each.id === move.layer)
+			const parent = "parent" in move.home ? move.home.parent : null
+			const page = "page" in move.home ? move.home.page : null
+			return (
+				was === undefined || was.parent !== parent || was.page !== page || was.place !== move.place
+			)
+		})
 		return moves.length === 0 ||
 			over === layer ||
 			own?.locked !== false ||
@@ -119,8 +128,8 @@ export const layersUpdates = {
 		return pick(layer, shift)
 	}),
 	PressedLayer: DesignPageSpec.update("PressedLayer", ($, { layer, shift }) => {
-		const { pick } = scopeOf($)
-		const owner = layer === null ? null : ownerOf(layer)
+		const { pick, layers } = scopeOf($)
+		const owner = layer === null ? null : carriedOf(layers, ownerOf(layer))
 		const group = [$.model.selected, ...alsoOf($.model)]
 		return !shift && owner !== null && group.length > 1 && group.includes(owner)
 			? $.evolve({
@@ -155,8 +164,8 @@ export const layersUpdates = {
 		return opened.evolve({ choice: { menu, under } })
 	}),
 	TappedLayer: DesignPageSpec.update("TappedLayer", ($, { layer }) => {
-		const { pick } = scopeOf($)
-		const owner = ownerOf(layer)
+		const { pick, layers } = scopeOf($)
+		const owner = carriedOf(layers, ownerOf(layer))
 		return alsoOf($.model).length > 0 && $.model.selected === owner ? pick(owner, false) : $.model
 	}),
 	ToggledAbsolute: DesignPageSpec.update("ToggledAbsolute", ($) => {
@@ -232,6 +241,20 @@ export const layersUpdates = {
 		($, { layer, phase, dx, dy, from, copy, into: entered }) => {
 			const { minted, layers, parentOf, tell, untold, whole, edit, addCopies } = scopeOf($)
 			const zoom = $.model.camera.zoom
+			// A layer its frame lays out followed the pointer for now: it is drawn where it was
+			// taken, and comes back when the carry ends, since only the landing is kept.
+			if (from === undefined) {
+				if (phase === "end") {
+					return $.evolve({ drag: released }).run(...untold())
+				}
+				const following = {
+					layer,
+					styles: { transform: `translate(${dx / zoom}px, ${dy / zoom}px)` },
+				}
+				return $.evolve({
+					drag: dragging($.model.drag, Drag.Moving({ said: following, along: [] })),
+				}).run(tell(following, $.model.aim))
+			}
 			const crop = cropOf(layers, parentOf(layers.find((each) => each.id === layer)))
 			// a picture carried in its crop is put right under it: it stays in it, and covers it
 			const into = crop === undefined ? entered : null

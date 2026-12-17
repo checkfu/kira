@@ -48,6 +48,8 @@ export const FoundTool = Schema.Struct({
 	name: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_.-]{1,64}$/u)),
 	description: Schema.String.check(Schema.isMaxLength(2000)),
 	readOnly: Schema.Boolean,
+	/** the schema of what the tool takes, as the server listed it; none where it said none */
+	inputSchema: Schema.optionalKey(Schema.Json),
 })
 export type FoundTool = typeof FoundTool.Type
 
@@ -57,6 +59,8 @@ export const Tool = Schema.Struct({
 	description: Schema.String,
 	readOnly: Schema.Boolean,
 	policy: OutwardPolicy,
+	/** the schema of what it takes, as the check listed it; none where it said none */
+	inputSchema: Schema.optionalKey(Schema.Json),
 })
 export type Tool = typeof Tool.Type
 
@@ -65,6 +69,10 @@ export const Connection = Schema.Struct({
 	/** The agent it was given to, or "workspace" for a bridge's. */
 	owner: Schema.String,
 	server: Schema.String,
+	/** what it connects to: an MCP server (as every connection had before), or an API app */
+	kind: Schema.Literals(["mcp", "api"]).pipe(Schema.withDecodingDefaultKey(Effect.succeed("mcp"))),
+	/** the catalogue entry an API connection was made from; null for an MCP server */
+	catalogId: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** Who signed in to the server for it, once someone has. */
 	signedInBy: Schema.NullOr(Schema.String),
 	/** Whether what it reads may carry words from outside: yes unless a person says no. */
@@ -93,11 +101,30 @@ export type Connection = typeof Connection.Type
 export const NewConnection = Schema.Struct({
 	id: Id,
 	owner: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
+	/** the address it connects at: the MCP server's, or the API app's own */
 	server: Schema.String.check(Schema.isPattern(/^https:\/\/[^\s]{1,500}$/u)),
+	/** what it connects to: an MCP server, or an API app of the catalogue; "mcp" when left out */
+	kind: Schema.Literals(["mcp", "api"]).pipe(
+		Schema.optional,
+		Schema.withDecodingDefaultType(Effect.succeed("mcp" as const)),
+	),
+	/** the catalogue entry an API connection was made from; null when left out */
+	catalogId: Schema.NullOr(Schema.String).pipe(
+		Schema.optional,
+		Schema.withDecodingDefaultType(Effect.succeed(null)),
+	),
 	bringsOutside: Schema.optional(Schema.Boolean),
 	ownAccount: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(200)))),
 })
 export type NewConnection = typeof NewConnection.Type
+
+/**
+ * The bots a connection's `attached` column names, as it is read back: a JSON list of bot ids.
+ * Null, or anything this code cannot read (a row from before, a hand's edit), names none.
+ */
+const Attached = Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))).pipe(
+	Schema.catchDecoding(() => Effect.succeedSome(null)),
+)
 
 const Row = Schema.Struct({
 	id: Schema.String,
@@ -119,7 +146,7 @@ const Row = Schema.Struct({
 	attempt: Schema.Int,
 	checked: Schema.NullOr(Schema.fromJsonString(Schema.Array(FoundTool))),
 	checkingSince: Schema.NullOr(Schema.Int),
-	attached: Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))),
+	attached: Attached,
 	createdBy: Schema.String,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -134,6 +161,7 @@ const ToolRow = Schema.Struct({
 	readOnly: Flag,
 	policy: OutwardPolicy,
 	archived: Flag,
+	inputSchema: Schema.NullOr(Schema.String),
 })
 
 /** A tool's id: its connection's, then its name. */
@@ -162,6 +190,9 @@ export const yoursAlone = (sql: Sql, ownAccount: unknown, actor: Actor) => {
 }
 
 /** Only a person changes a connection, and a disconnected one changes no more. */
+const attachedNames = (value: unknown): ReadonlyArray<string> =>
+	Schema.decodeUnknownSync(Attached)(value) ?? []
+
 export const connectionType = (sql: Sql): RecordType => ({
 	name: "connection",
 	table: "connections",
@@ -187,6 +218,26 @@ export const connectionType = (sql: Sql): RecordType => ({
 	mayChange: (record, actor) => {
 		personOnly("Connection", actor)
 		yoursAlone(sql, record["own_account"], actor)
+	},
+	// the bots that take it, as rows beside the recorded field, in the same write: the field is the
+	// line of history (a fact, which no undo puts back), and this is the one place the rows follow it
+	follow: (record, field, to) => {
+		if (field !== "attached") {
+			return
+		}
+		const id = String(record["id"])
+		const was = attachedNames(record["attached"])
+		const now = attachedNames(to)
+		for (const bot of was) {
+			if (!now.includes(bot)) {
+				sql.run("DELETE FROM connection_bots WHERE connection = ? AND bot = ?", id, bot)
+			}
+		}
+		for (const bot of now) {
+			if (!was.includes(bot)) {
+				sql.run("INSERT OR IGNORE INTO connection_bots (connection, bot) VALUES (?, ?)", id, bot)
+			}
+		}
 	},
 })
 
@@ -238,7 +289,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 		rows(
 			sql,
 			ToolRow,
-			"SELECT id, name, description, read_only AS readOnly, policy, archived FROM connection_tools WHERE connection = ? ORDER BY name",
+			"SELECT id, name, description, read_only AS readOnly, policy, archived, input_schema AS inputSchema FROM connection_tools WHERE connection = ? ORDER BY name",
 			id,
 		)
 	const row = (id: string) =>
@@ -249,6 +300,8 @@ export const makeConnections = (sql: Sql, records: Records) => {
 			id: stored.id,
 			owner: stored.owner,
 			server: stored.server,
+			kind: stored.kind,
+			catalogId: stored.catalogId,
 			signedInBy: stored.signedInBy,
 			bringsOutside: stored.bringsOutside === 1,
 			ownAccount: stored.ownAccount,
@@ -318,13 +371,14 @@ export const makeConnections = (sql: Sql, records: Records) => {
 			sql,
 			Row,
 			`SELECT ${COLUMNS} FROM connections
-			WHERE owner = ? OR (owner = ? AND attached IS NOT NULL)
+			WHERE owner = ? OR (owner = ? AND EXISTS (
+				SELECT 1 FROM connection_bots WHERE connection = connections.id AND bot = ?
+			))
 			ORDER BY state = 'disconnected', created_at DESC LIMIT 200`,
 			owner,
 			WORKSPACE,
-		)
-			.map(shaped)
-			.filter((each) => each.owner === owner || each.attached.includes(owner))
+			owner,
+		).map(shaped)
 
 	return {
 		get: (id: string): Connection | undefined => {
@@ -384,12 +438,16 @@ export const makeConnections = (sql: Sql, records: Records) => {
 							)
 						}
 						const bringsOutside = connection.bringsOutside ?? true
+						const kind = connection.kind ?? "mcp"
+						const catalogId = connection.catalogId ?? null
 						sql.run(
-							`INSERT INTO connections (id, owner, server, brings_outside, own_account, state, attempt, checking_since, created_by, created_at, updated_at)
-							VALUES (?, ?, ?, ?, ?, 'checking', 1, ?, ?, ?, ?)`,
+							`INSERT INTO connections (id, owner, server, kind, catalog_id, brings_outside, own_account, state, attempt, checking_since, created_by, created_at, updated_at)
+							VALUES (?, ?, ?, ?, ?, ?, ?, 'checking', 1, ?, ?, ?, ?)`,
 							connection.id,
 							connection.owner,
 							connection.server,
+							kind,
+							catalogId,
 							bringsOutside ? 1 : 0,
 							connection.ownAccount ?? null,
 							actor.at,
@@ -400,7 +458,13 @@ export const makeConnections = (sql: Sql, records: Records) => {
 						records.created(
 							"connection",
 							connection.id,
-							{ owner: connection.owner, server: connection.server, bringsOutside },
+							{
+								owner: connection.owner,
+								server: connection.server,
+								kind,
+								catalogId,
+								bringsOutside,
+							},
 							actor,
 							key,
 						)
@@ -594,10 +658,11 @@ export const makeConnections = (sql: Sql, records: Records) => {
 								? kept.policy
 								: startingPolicy("call", { readOnly: tool.readOnly })
 							sql.run(
-								`INSERT INTO connection_tools (id, connection, name, description, read_only, policy, archived, created_at, updated_at)
-								VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+								`INSERT INTO connection_tools (id, connection, name, description, read_only, policy, archived, input_schema, created_at, updated_at)
+								VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 								ON CONFLICT (id) DO UPDATE SET description = excluded.description, read_only = excluded.read_only,
-									policy = excluded.policy, archived = excluded.archived, updated_at = excluded.updated_at`,
+									policy = excluded.policy, archived = excluded.archived, input_schema = excluded.input_schema,
+									updated_at = excluded.updated_at`,
 								toolId(id, tool.name),
 								id,
 								tool.name,
@@ -605,6 +670,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 								tool.readOnly ? 1 : 0,
 								policy,
 								listed ? 0 : 1,
+								tool.inputSchema === undefined ? null : JSON.stringify(tool.inputSchema),
 								actor.at,
 								actor.at,
 							)

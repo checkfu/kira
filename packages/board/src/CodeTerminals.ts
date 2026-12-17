@@ -44,6 +44,7 @@ const Row = Schema.Struct({
 const TITLES = {
 	"claude-code": "Claude Code",
 	codex: "Codex",
+	acp: "Agent (ACP)",
 	other: "Other command",
 } satisfies Readonly<Record<MachineTool, string>>
 /** What a new one is called: its tool, or "Terminal", numbered past the ones already called that. */

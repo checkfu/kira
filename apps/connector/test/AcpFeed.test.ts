@@ -1,0 +1,304 @@
+import { PLAN_TOOL } from "@kira/board/CodeFeed"
+import { describe, expect, it } from "vitest"
+import type { PermissionAsk } from "../src/Acp.ts"
+import { decodesAsCodeEvent, FEED_TYPES, make } from "../src/AcpFeed.ts"
+
+// The feed of one ACP session: chunks gather into one saying, a tool call is
+// said once and then only as it changes, every event takes a place of its own,
+// and nothing that looks like a secret leaves the machine.
+
+const at = { seq: 1, id: "e" }
+
+describe("the ACP feed mapping", () => {
+	it("the person's words open a turn as user.message", () => {
+		const feed = make(at)
+		const event = feed.userSaid("fix the login bug")
+		expect(event.type).toBe("user.message")
+		expect(event.text).toBe("fix the login bug")
+	})
+
+	it("the turn under way and its end, as the status events", () => {
+		const feed = make(at)
+		expect(feed.running().type).toBe("session.status_running")
+		const ended = feed.ended("end_turn", 12)
+		const last = ended.at(-1)
+		expect(last?.type).toBe("session.status_idle")
+		expect(last?.text).toBe("end_turn")
+		expect(last?.tokens).toBe(12)
+	})
+
+	it("chunks of one reply gather into one agent.message", () => {
+		const feed = make(at)
+		const a = feed.update({ _tag: "message", text: "Looking " })
+		const b = feed.update({ _tag: "message", text: "at it" })
+		expect(a).toEqual([])
+		expect(b).toEqual([])
+		const ended = feed.ended("end_turn", 0)
+		const said = ended.filter((each) => each.type === FEED_TYPES.agentMessage)
+		expect(said).toHaveLength(1)
+		expect(said[0]?.text).toBe("Looking at it")
+	})
+
+	it("the gathered words are said when the next thing that is not words arrives", () => {
+		const feed = make(at)
+		feed.update({ _tag: "message", text: "First" })
+		const events = feed.update({
+			_tag: "tool_call",
+			id: "t1",
+			title: "Edit client.ts",
+			kind: "edit",
+			status: "in_progress",
+			diffs: [{ path: "src/client.ts", oldText: "a\nb\n", newText: "a\nc\n" }],
+		})
+		// the gathered words first, then the call
+		expect(events[0]?.type).toBe("agent.message")
+		expect(events[0]?.text).toBe("First")
+		expect(events[1]?.type).toBe("agent.tool_use")
+	})
+
+	it("thinking is kept out of the chat", () => {
+		const feed = make(at)
+		expect(feed.update({ _tag: "thinking", text: "hmm" })).toEqual([])
+	})
+
+	it("a tool call is said once; its updates change nothing that was said", () => {
+		const feed = make(at)
+		const first = feed.update({
+			_tag: "tool_call",
+			id: "t1",
+			title: "Edit client.ts",
+			kind: "edit",
+			status: "pending",
+		})
+		expect(first.map((each) => each.type)).toEqual(["agent.tool_use"])
+		// a word again, no new diffs: nothing said
+		const again = feed.update({
+			_tag: "tool_call",
+			id: "t1",
+			title: "Edit client.ts",
+			kind: "edit",
+			status: "in_progress",
+		})
+		expect(again).toEqual([])
+		// done: the result is said once
+		const done = feed.update({
+			_tag: "tool_call",
+			id: "t1",
+			title: "Edit client.ts",
+			kind: "edit",
+			status: "completed",
+		})
+		expect(done.map((each) => each.type)).toEqual(["agent.tool_result"])
+		// done again: nothing
+		expect(feed.update({ _tag: "tool_call", id: "t1", status: "completed" })).toEqual([])
+	})
+
+	it("each diff is said once, by its file, under one call id", () => {
+		const feed = make(at)
+		const events = feed.update({
+			_tag: "tool_call",
+			id: "t2",
+			title: "Edit two",
+			kind: "edit",
+			diffs: [
+				{ path: "a.ts", oldText: "x", newText: "y" },
+				{ path: "b.ts", oldText: null, newText: "z" },
+			],
+		})
+		const uses = events.filter((each) => each.type === "agent.tool_use")
+		expect(uses).toHaveLength(2)
+		expect(uses.map((each) => each.toolId)).toEqual(["t2", "t2"])
+		expect(uses[0]?.change?.path).toBe("a.ts")
+		expect(uses[0]?.change?.whole).toBe(false)
+		expect(uses[1]?.change?.whole).toBe(true)
+		// the same files again: nothing said
+		const again = feed.update({
+			_tag: "tool_call",
+			id: "t2",
+			title: "Edit two",
+			kind: "edit",
+			diffs: [
+				{ path: "a.ts", oldText: "x", newText: "y" },
+				{ path: "b.ts", oldText: null, newText: "z" },
+			],
+		})
+		expect(again.filter((each) => each.change !== undefined)).toEqual([])
+	})
+
+	it("every event takes a place of its own", () => {
+		const feed = make(at)
+		feed.update({ _tag: "message", text: "First" })
+		const events = [
+			...feed.update({
+				_tag: "tool_call",
+				id: "t1",
+				title: "Edit a.ts",
+				kind: "edit",
+				diffs: [
+					{ path: "a.ts", oldText: "x", newText: "y" },
+					{ path: "b.ts", oldText: "p", newText: "q" },
+				],
+			}),
+			...feed.ended("end_turn", 0),
+		]
+		const seqs = events.map((each) => each.seq)
+		expect(new Set(seqs).size).toBe(seqs.length)
+		expect(seqs).toEqual(seqs.toSorted((a, b) => a - b))
+		const ids = events.map((each) => each.id)
+		expect(new Set(ids).size).toBe(ids.length)
+	})
+
+	it("the call's own kind is said, and its raw input is what the card opens with", () => {
+		const feed = make(at)
+		const events = feed.update({
+			_tag: "tool_call",
+			id: "t3",
+			title: "Terminal",
+			kind: "execute",
+			rawInput: "npm test",
+			status: "in_progress",
+		})
+		expect(events[0]?.kind).toBe("execute")
+		expect(events[0]?.text).toBe("npm test")
+		const search = feed.update({
+			_tag: "tool_call",
+			id: "t4",
+			title: "Grep",
+			kind: "search",
+			status: "in_progress",
+		})
+		expect(search[0]?.kind).toBe("search")
+	})
+
+	it("a failed result says what the agent said went wrong", () => {
+		const feed = make(at)
+		const events = feed.update({
+			_tag: "tool_call",
+			id: "t5",
+			title: "Run tests",
+			kind: "execute",
+			status: "failed",
+			output: "3 tests failed",
+		})
+		const result = events.find((each) => each.type === "agent.tool_result")
+		expect(result?.isError).toBe(true)
+		expect(result?.text).toBe("3 tests failed")
+	})
+
+	it("the plan goes to the feed's own plan tool", () => {
+		const feed = make(at)
+		const events = feed.update({ _tag: "plan", entries: ["first", "second"] })
+		expect(events[0]?.type).toBe("agent.custom_tool_use")
+		expect(events[0]?.tool).toBe(PLAN_TOOL)
+	})
+
+	it("the plan's card takes one place, like any event: the count has no hole in it", () => {
+		const feed = make(at)
+		const plan = feed.update({ _tag: "plan", entries: ["first"] })
+		expect(plan.map((each) => each.seq)).toEqual([1])
+		expect(feed.nextSeq()).toBe(2)
+		expect(feed.userSaid("go").seq).toBe(2)
+	})
+
+	it("commands and the mode are kept, and nothing says them in chat", () => {
+		const feed = make(at)
+		expect(feed.update({ _tag: "command", commands: ["lint", "test"] })).toEqual([])
+		expect(feed.update({ _tag: "mode", mode: "code" })).toEqual([])
+		expect(feed.commands()).toEqual(["lint", "test"])
+		expect(feed.mode()).toBe("code")
+	})
+
+	it("the ask lands on the call it belongs to, and the answer says its gate", () => {
+		const feed = make(at)
+		// the call is said first, as the agent said it
+		feed.update({
+			_tag: "tool_call",
+			id: "call_7",
+			title: "Run rm -rf",
+			kind: "execute",
+			status: "pending",
+		})
+		const ask: PermissionAsk = {
+			id: 9001,
+			sessionId: "s",
+			toolCallId: "call_7",
+			title: "Run rm -rf",
+			options: [
+				{ id: "allow_once", name: "Allow once" },
+				{ id: "reject_once", name: "Deny" },
+			],
+		}
+		const [askEvent, rests] = feed.ask(ask)
+		expect(askEvent?.type).toBe("agent.tool_use")
+		expect(askEvent?.gate).toBe("asked")
+		expect(askEvent?.toolId).toBe("call_7")
+		// the ask by its id, with the agent's own ways: a way of no kind is a yes, once
+		expect(askEvent?.ask).toEqual({
+			id: "9001",
+			choices: [
+				{ id: "allow_once", name: "Allow once", kind: "allow_once" },
+				{ id: "reject_once", name: "Deny", kind: "reject_once" },
+			],
+		})
+		// and the turn rests on it until it is answered
+		expect(rests?.type).toBe("session.status_idle")
+		expect(rests?.text).toBe("requires_action")
+		const answer = feed.answered(9001, "allow_once", "allow_once")
+		expect(answer[0]?.type).toBe("user.tool_confirmation")
+		expect(answer[0]?.toolId).toBe("call_7")
+		expect(answer[0]?.gate).toBe("allowed")
+		// answered, the turn is at work again
+		expect(answer[1]?.type).toBe("session.status_running")
+		// answered again: nothing
+		expect(feed.answered(9001, "allow_once")).toEqual([])
+	})
+
+	it("what looks like a secret is taken out before it leaves", () => {
+		const feed = make(at)
+		feed.update({
+			_tag: "message",
+			text: "the key is sk-abcdef1234567890abcdef and I logged in with hunter2",
+		})
+		const events = feed.ended("end_turn", 0)
+		expect(events[0]?.text).not.toContain("sk-abcdef1234567890abcdef")
+		const asks = feed.ask({
+			id: 1,
+			sessionId: "s",
+			toolCallId: null,
+			title: "run with GITHUB_TOKEN=ghp_abcdefghijklmnop1234567890",
+			options: [{ id: "allow_once", name: "Allow once" }],
+		})
+		expect(asks.at(-1)?.text).not.toContain("ghp_abcdefghijklmnop1234567890")
+	})
+
+	it("every event the mapping makes decodes as the board's own CodeEvent", () => {
+		const feed = make(at)
+		const made = [
+			feed.userSaid("go"),
+			feed.running(),
+			...feed.update({ _tag: "message", text: "hi" }),
+			...feed.update({
+				_tag: "tool_call",
+				id: "t",
+				title: "Edit a.ts",
+				kind: "edit",
+				status: "completed",
+				diffs: [{ path: "a.ts", oldText: "x", newText: "y" }],
+			}),
+			...feed.update({ _tag: "plan", entries: ["a"] }),
+			...(feed.ask({
+				id: 9,
+				sessionId: "s",
+				toolCallId: "t",
+				title: "Run tests",
+				options: [{ id: "allow_once", name: "Allow once" }],
+			}) ?? []),
+			...feed.answered(9, "allow_once"),
+			...feed.ended("end_turn", 0),
+			...feed.died("gone"),
+		]
+		for (const event of made) {
+			expect(decodesAsCodeEvent(event)).toBe(true)
+		}
+	})
+})

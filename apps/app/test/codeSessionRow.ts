@@ -8,6 +8,7 @@ export const sessionRow = (over: Partial<CodeSessionListed> = {}): CodeSessionLi
 	project: null,
 	harness: "pi",
 	model: null,
+	agentName: null,
 	machine: null,
 	life: { _tag: "Starting" },
 	askedIn: null,

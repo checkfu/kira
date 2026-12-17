@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { definitionOf, formOf } from "../src/AutomationForm.ts"
+import { definitionOf, formOf, withoutDecodeDefaults } from "../src/AutomationForm.ts"
 import { IssuePage } from "../src/IssuePage.ts"
 import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -90,7 +90,8 @@ describe("an issue set to repeat", () => {
 		const shown = definition === undefined ? undefined : formOf(definition)
 		assert.deepStrictEqual(
 			shown !== undefined && "form" in shown ? definitionOf(shown.form) : shown,
-			definition === undefined ? undefined : { definition },
+			// the board's read fills the schedule's decode defaults; the form writes what it means
+			definition === undefined ? undefined : { definition: withoutDecodeDefaults(definition) },
 		)
 		assert.deepStrictEqual(step?.kind === "act" ? step.input : undefined, {
 			title: "Water the plants",
