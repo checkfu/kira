@@ -1,5 +1,5 @@
 import { momentOf } from "./OnceMoment.ts"
-import { actFieldsOf, inputForCommand, withFieldText } from "./AutomationActForm.ts"
+import { actFieldsOf, inputForCommand, withFieldText, withPlace } from "./AutomationActForm.ts"
 import { actionOfText, actionSchemaOf, toolFieldsOf, withToolInput } from "./AutomationToolForms.ts"
 import { pickInChat } from "./AutomationChatPick.ts"
 import { conditionWith, newCondition } from "./AutomationConditionForm.ts"
@@ -228,6 +228,12 @@ export const FormEdit = Schema.Union([
 		value: Schema.String,
 		/** where the caret goes in the whole text, when a key or a chip moved it */
 		caret: Schema.optional(Schema.Int),
+	}),
+	/** where a message step posts: its other places' words go, the chosen one's field comes */
+	Schema.TaggedStruct("ChoseWhere", {
+		index: Schema.Int,
+		within: Schema.optional(Within),
+		place: Schema.String,
 	}),
 	/** the connected app and the action picked on a tool step: picking one takes the input back to empty */
 	Schema.TaggedStruct("PickToolAction", {
@@ -807,6 +813,22 @@ const applied = (form: Form, edit: FormEdit): Form => {
 					return input === undefined ? step : { ...step, input }
 				}),
 			)
+		case "ChoseWhere": {
+			const step = stepsIn(form, edit.within).at(edit.index)
+			return step === undefined
+				? form
+				: {
+						...withSteps(
+							form,
+							edit.within,
+							replaced(stepsIn(form, edit.within), edit.index, (held) => ({
+								...held,
+								input: withPlace(held.input, edit.place) ?? held.input,
+							})),
+						),
+						places: { ...form.places, [step.id]: edit.place },
+					}
+		}
 		case "PickToolAction":
 			return withSteps(
 				form,

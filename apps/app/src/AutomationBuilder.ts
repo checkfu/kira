@@ -60,6 +60,9 @@ import { actionsOf, actWords, CATALOG, CATALOG_APPS, catalogAction } from "@kira
 import {
 	choiceWords,
 	actFieldsOf,
+	MESSAGE_PLACES,
+	messageLayout,
+	placeIn,
 	fieldText,
 	inputOf,
 	pickedValue,
@@ -1239,6 +1242,158 @@ const actFields = <M>(
 			value,
 			...(caret === undefined ? {} : { caret }),
 		})
+	const row = (field: (typeof fields)[number], plain = false) => {
+		const held = fieldText(step.input, field) ?? ""
+		const id = `step-${step.id}-${field.name}`
+		const label = `${fieldWords(field.name)}${field.optional && !plain ? " (optional)" : ""}`
+		const kind = field.kind
+		const picks = picksOf(field)
+		const things = (picks === undefined ? [] : (options_.names[picks] ?? [])).filter(
+			(each) => each.stands,
+		)
+		const known = (value: string) =>
+			picks !== undefined && things.some((each) => pickedValue(picks, each) === value)
+		return h.div
+			.key(`field-${field.name}`)
+			.attrs(sx(kit.label))
+			.children(
+				h.label.attrs({ for: id }).children(label),
+				picks !== undefined && kind._tag !== "List"
+					? Select(h)
+							.attrs({ id })
+							.on("change", ({ value }) => set(field.name, value))
+							.children(
+								options(
+									h,
+									[
+										["", field.optional ? "Not set" : "Pick one"] as const,
+										...things.map((each) => [pickedValue(picks, each), each.name] as const),
+										// one filled in from the run, or no longer there: kept until another is picked
+										...(held === "" || known(held)
+											? []
+											: [[held, held.includes("{{") ? "Filled in from the run" : held] as const]),
+									],
+									held,
+								),
+							)
+					: kind._tag === "Choice" || kind._tag === "Yes"
+						? Select(h)
+								.attrs({ id })
+								.on("change", ({ value }) => set(field.name, value))
+								.children(
+									options(
+										h,
+										[
+											["", field.optional ? "Not set" : "Pick one"] as const,
+											...(kind._tag === "Yes"
+												? ([
+														["yes", "Yes"],
+														["no", "No"],
+													] as const)
+												: kind.options.map(
+														(each) =>
+															[
+																each,
+																choiceWords(command, kind.options)?.[each] ?? fieldWords(each),
+															] as const,
+													)),
+										],
+										held,
+									),
+								)
+						: kind._tag === "Long" || kind._tag === "Text" || kind._tag === "List"
+							? pillText(h, options_, {
+									key: caretKey(step.id, field.name),
+									id,
+									label,
+									value: held,
+									long: kind._tag === "Long",
+									set: (value, caret) => set(field.name, value, caret),
+								})
+							: Input(h)
+									.attrs({
+										id,
+										spellcheck: "false",
+										...(kind._tag === "Number" ? { inputmode: "numeric" } : {}),
+									})
+									.value(held)
+									.on("input", ({ value }) => set(field.name, value))
+									.on("selectionchange", ({ selectionStart }) =>
+										options_.edit({
+											_tag: "MovedCaret",
+											field: `${step.id}:${field.name}`,
+											at: selectionStart ?? held.length,
+										}),
+									),
+				picks !== undefined &&
+					kind._tag === "List" &&
+					Select(h)
+						.attrs({ "aria-label": `Add to ${fieldWords(field.name).toLowerCase()}` })
+						.on("change", ({ value }) =>
+							value === "" ? undefined : set(field.name, withItem(held, value)),
+						)
+						.children(
+							options(
+								h,
+								[
+									["", `Add ${picks === "label" ? "a label" : "one"}…`] as const,
+									...things.map((each) => [pickedValue(picks, each), each.name] as const),
+								],
+								"",
+							),
+						),
+				kind._tag === "Text" || kind._tag === "Long" || kind._tag === "List"
+					? fillRow(h, options_, step, at, within, field.name, (text) => {
+							const made = inserted(
+								held,
+								caretIn(options_.form, caretKey(step.id, field.name)),
+								text,
+							)
+							return set(field.name, made.value, made.caret)
+						})
+					: false,
+			)
+	}
+	const layout = messageLayout(command)
+	/** a message: what it says, where it goes as one choice, then More folded */
+	const messageRows = (
+		rowOf: typeof row,
+		laid: NonNullable<typeof layout>,
+	): View.Children<M, never> => {
+		const chosen = options_.form.places?.[step.id] ?? placeIn(step.input)
+		const place = laid.places.find((each) => each.name === chosen)
+		return [
+			...laid.needed.map((each) => rowOf(each)),
+			h.label
+				.key("where")
+				.attrs(sx(kit.label))
+				.children(
+					"Where",
+					Select(h)
+						.attrs({ "aria-label": "Where" })
+						.on("change", ({ value }) =>
+							options_.edit({ _tag: "ChoseWhere", index: at, ...where(within), place: value }),
+						)
+						.children(
+							options(
+								h,
+								[
+									["", "Pick where it is posted"] as const,
+									...MESSAGE_PLACES.map((each) => [each.field, each.words] as const),
+								],
+								chosen ?? "",
+							),
+						),
+				),
+			place === undefined ? false : rowOf(place, true),
+			h.details
+				.key("more")
+				.attrs(
+					laid.more.some((each) => (fieldText(step.input, each) ?? "") !== "") ? { open: "" } : {},
+				)
+				.children(h.summary.children("More"), ...laid.more.map((each) => rowOf(each))),
+		]
+	}
 	const listed_ = CATALOG.some((each) => each.command === command)
 	return [
 		h.label.attrs(sx(kit.label)).children(
@@ -1274,124 +1429,9 @@ const actFields = <M>(
 		fieldText(step.input, fields[0] ?? { name: "", optional: true, kind: { _tag: "Text" } }) ===
 			undefined
 			? [stepText(h, options_, step, at, "input", "What it is given, as JSON", "code", within)]
-			: fields.map((field) => {
-					const held = fieldText(step.input, field) ?? ""
-					const id = `step-${step.id}-${field.name}`
-					const label = `${fieldWords(field.name)}${field.optional ? " (optional)" : ""}`
-					const kind = field.kind
-					const picks = picksOf(field)
-					const things = (picks === undefined ? [] : (options_.names[picks] ?? [])).filter(
-						(each) => each.stands,
-					)
-					const known = (value: string) =>
-						picks !== undefined && things.some((each) => pickedValue(picks, each) === value)
-					return h.div
-						.key(`field-${field.name}`)
-						.attrs(sx(kit.label))
-						.children(
-							h.label.attrs({ for: id }).children(label),
-							picks !== undefined && kind._tag !== "List"
-								? Select(h)
-										.attrs({ id })
-										.on("change", ({ value }) => set(field.name, value))
-										.children(
-											options(
-												h,
-												[
-													["", field.optional ? "Not set" : "Pick one"] as const,
-													...things.map((each) => [pickedValue(picks, each), each.name] as const),
-													// one filled in from the run, or no longer there: kept until another is picked
-													...(held === "" || known(held)
-														? []
-														: [
-																[
-																	held,
-																	held.includes("{{") ? "Filled in from the run" : held,
-																] as const,
-															]),
-												],
-												held,
-											),
-										)
-								: kind._tag === "Choice" || kind._tag === "Yes"
-									? Select(h)
-											.attrs({ id })
-											.on("change", ({ value }) => set(field.name, value))
-											.children(
-												options(
-													h,
-													[
-														["", field.optional ? "Not set" : "Pick one"] as const,
-														...(kind._tag === "Yes"
-															? ([
-																	["yes", "Yes"],
-																	["no", "No"],
-																] as const)
-															: kind.options.map(
-																	(each) =>
-																		[
-																			each,
-																			choiceWords(command, kind.options)?.[each] ??
-																				fieldWords(each),
-																		] as const,
-																)),
-													],
-													held,
-												),
-											)
-									: kind._tag === "Long" || kind._tag === "Text" || kind._tag === "List"
-										? pillText(h, options_, {
-												key: caretKey(step.id, field.name),
-												id,
-												label,
-												value: held,
-												long: kind._tag === "Long",
-												set: (value, caret) => set(field.name, value, caret),
-											})
-										: Input(h)
-												.attrs({
-													id,
-													spellcheck: "false",
-													...(kind._tag === "Number" ? { inputmode: "numeric" } : {}),
-												})
-												.value(held)
-												.on("input", ({ value }) => set(field.name, value))
-												.on("selectionchange", ({ selectionStart }) =>
-													options_.edit({
-														_tag: "MovedCaret",
-														field: `${step.id}:${field.name}`,
-														at: selectionStart ?? held.length,
-													}),
-												),
-							picks !== undefined &&
-								kind._tag === "List" &&
-								Select(h)
-									.attrs({ "aria-label": `Add to ${fieldWords(field.name).toLowerCase()}` })
-									.on("change", ({ value }) =>
-										value === "" ? undefined : set(field.name, withItem(held, value)),
-									)
-									.children(
-										options(
-											h,
-											[
-												["", `Add ${picks === "label" ? "a label" : "one"}…`] as const,
-												...things.map((each) => [pickedValue(picks, each), each.name] as const),
-											],
-											"",
-										),
-									),
-							kind._tag === "Text" || kind._tag === "Long" || kind._tag === "List"
-								? fillRow(h, options_, step, at, within, field.name, (text) => {
-										const made = inserted(
-											held,
-											caretIn(options_.form, caretKey(step.id, field.name)),
-											text,
-										)
-										return set(field.name, made.value, made.caret)
-									})
-								: false,
-						)
-				})),
+			: layout === undefined
+				? fields.map((each) => row(each))
+				: messageRows(row, layout)),
 	]
 }
 

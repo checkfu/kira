@@ -222,3 +222,66 @@ export const withItem = (held: string, item: string): string => {
 		.filter((each) => each !== "")
 	return items.includes(item) ? held : [...items, item].join(", ")
 }
+
+// A message is posted in one place. Its form shows what it says, then where, as one choice that
+// brings only that place's field, and keeps the rest (the words it quotes, the layer it is about,
+// the message it answers) folded under More.
+
+/** Where a message goes, as the form names it: the field of that place, and how a person reads it. */
+export const MESSAGE_PLACES = [
+	{ field: "channel", words: "A channel" },
+	{ field: "issue", words: "An issue" },
+	{ field: "project", words: "A project" },
+	{ field: "doc", words: "A doc" },
+] as const
+
+/** The fields of a message that sit under More: not needed to post it. */
+const MESSAGE_MORE = ["quote", "layer", "replyTo"]
+
+/** The command whose form is laid out so. */
+const POSTS_A_MESSAGE = "MessagePost"
+
+/** A message's fields, split as its form shows them: the one it needs, the places, and those folded. */
+export const messageLayout = (
+	command: string,
+):
+	| {
+			readonly needed: ReadonlyArray<ActField>
+			readonly places: ReadonlyArray<ActField>
+			readonly more: ReadonlyArray<ActField>
+	  }
+	| undefined => {
+	if (command !== POSTS_A_MESSAGE) {
+		return undefined
+	}
+	const fields = actFieldsOf(command)
+	const named = (names: ReadonlyArray<string>) => fields.filter((each) => names.includes(each.name))
+	return {
+		needed: fields.filter((each) => !each.optional),
+		places: named(MESSAGE_PLACES.map((place) => place.field)),
+		more: named(MESSAGE_MORE),
+	}
+}
+
+/** Where a step's input posts, when it names a place. */
+export const placeIn = (input: string): (typeof MESSAGE_PLACES)[number]["field"] | undefined => {
+	const held = objectOf(input)
+	return MESSAGE_PLACES.find((place) => held !== undefined && held[place.field] !== undefined)
+		?.field
+}
+
+/** The input kept for another place: what was written for the other places goes. */
+export const withPlace = (input: string, place: string): string | undefined => {
+	const held = objectOf(input)
+	return held === undefined
+		? undefined
+		: JSON.stringify(
+				Object.fromEntries(
+					Object.entries(held).filter(
+						([name]) => name === place || !MESSAGE_PLACES.some((each) => each.field === name),
+					),
+				),
+				null,
+				2,
+			)
+}

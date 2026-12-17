@@ -216,6 +216,8 @@ export const Form = Schema.Struct({
 	),
 	/** what each step gave back in the last test, as JSON text by the step's id, to pick its fields from; not saved with the steps */
 	outputs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+	/** where each message step posts, by the step's id, as chosen before a field of that place has a value; not saved with the steps */
+	places: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 	/** where the caret is in the text field a person last used: what fills in goes there */
 	caret: Schema.optional(Schema.Struct({ field: Schema.String, at: Schema.Int })),
 	bot: Schema.String,
