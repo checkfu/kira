@@ -24,7 +24,7 @@ import {
 	SaveBotNote,
 	settledAs,
 	UndoBotNote,
-} from "../kira.ts"
+} from "../Kira.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"

@@ -16,7 +16,7 @@ import {
 	StartExportImport,
 	StartImport,
 	StopImport,
-} from "./kira.ts"
+} from "./Kira.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { FileField } from "./ui/uicontext/components/upload/FileField.ts"
 import { importChangesHref } from "./routes.ts"

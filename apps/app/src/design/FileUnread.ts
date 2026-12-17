@@ -1,5 +1,5 @@
 import type { AsyncResult } from "effect/reactivity"
-import { readFailed, refusedAs } from "../kira.ts"
+import { readFailed, refusedAs } from "../Kira.ts"
 
 // What a design's or a whiteboard's page has in place of its canvas while it has none to draw.
 // A file that is gone and a read that failed are said in words: a blank canvas reads as an

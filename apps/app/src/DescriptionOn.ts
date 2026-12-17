@@ -27,7 +27,7 @@ import {
 	People,
 	peopleOf,
 	Projects,
-} from "./kira.ts"
+} from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
 import { ReadMarkdown } from "./ReadMarkdown.ts"
 import { KeepDraft, keptDraftLayer, ReadDraft } from "./ui/uicontext/components/KeptDraft.ts"

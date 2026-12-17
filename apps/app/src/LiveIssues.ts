@@ -1,7 +1,7 @@
 import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Clock, Effect, Ref, Schema, Stream } from "effect"
-import { RefreshAll } from "./kira.ts"
+import { RefreshAll } from "./Kira.ts"
 import { Pulses } from "./PulseLine.ts"
 
 const LiveIssuesMessage = UiSchema.TaggedEnum({ Pulsed: {} })

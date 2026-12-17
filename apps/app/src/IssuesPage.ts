@@ -157,7 +157,7 @@ import {
 	LabelsOf,
 	MilestonesOf,
 	botsOf,
-} from "./kira.ts"
+} from "./Kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"

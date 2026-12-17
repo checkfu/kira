@@ -22,7 +22,7 @@ import {
 	totalOf,
 	UNTITLED,
 	UNTITLED_TABLE,
-} from "./kira.ts"
+} from "./Kira.ts"
 import { failedRead, NotLoaded } from "./NotLoaded.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"

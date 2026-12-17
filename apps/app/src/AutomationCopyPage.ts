@@ -3,7 +3,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import { keptDrawn } from "./Drawn.ts"
 import { AutomationNewPage } from "./AutomationNewPage.ts"
-import { AutomationOf } from "./kira.ts"
+import { AutomationOf } from "./Kira.ts"
 
 /**
  * A new automation begun as a copy of another: the other is read first, so the page opens named

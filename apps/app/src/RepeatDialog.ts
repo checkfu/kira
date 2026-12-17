@@ -6,7 +6,7 @@ import { Command, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
-import { Bots, failureText, HostedBots, RepeatIssue } from "./kira.ts"
+import { Bots, failureText, HostedBots, RepeatIssue } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { onRepeatAsked, RepeatedIssue } from "./RepeatAsked.ts"
 import {

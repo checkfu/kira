@@ -5,7 +5,7 @@ import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ActionsPalette, labelsAfter, openPalette, paletteEntries } from "../src/ActionsPalette.ts"
 import type { PaletteEntry } from "../src/ActionsPalette.ts"
-import type { Label } from "../src/kira.ts"
+import type { Label } from "../src/Kira.ts"
 
 // What the actions palette offers for the issues it acts on: the list's picked rows, or the
 // open issue from ⌘K.

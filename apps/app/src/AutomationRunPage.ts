@@ -34,7 +34,7 @@ import {
 	RetryAutomationRun,
 	RunAutomationAgain,
 	StopAutomationRun,
-} from "./kira.ts"
+} from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"

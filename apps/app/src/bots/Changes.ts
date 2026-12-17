@@ -26,7 +26,7 @@ import {
 	projectsOf,
 	UndoChange,
 	UndoGroupRun,
-} from "../kira.ts"
+} from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { projectFields } from "../ProjectPage.ts"
 import { AppRoute, changesSinceHref, placeHref } from "../routes.ts"

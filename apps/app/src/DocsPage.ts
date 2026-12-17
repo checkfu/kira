@@ -20,7 +20,7 @@ import {
 	TablesOf,
 	UNTITLED,
 	UNTITLED_TABLE,
-} from "./kira.ts"
+} from "./Kira.ts"
 import { failedRead, NotLoaded } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { AppRoute, tableHref } from "./routes.ts"

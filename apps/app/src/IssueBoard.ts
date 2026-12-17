@@ -36,12 +36,12 @@ import {
 	IssueCounts,
 	Issues,
 	settledAs,
-} from "./kira.ts"
+} from "./Kira.ts"
 import { automateHref } from "./AutomateLink.ts"
 import { comesTo } from "./AutomateView.ts"
 import { issueHref } from "./routes.ts"
 import { countIn, KeepWalk, walkFrom } from "./issue/Walk.ts"
-import type { Label } from "./kira.ts"
+import type { Label } from "./Kira.ts"
 import type { Person } from "./Issue.ts"
 import type { Project } from "./Project.ts"
 import { dueStanding, Status, statusLabel, issueKey } from "./Issue.ts"

@@ -4,7 +4,7 @@ import { Effect } from "effect"
 import { Command } from "effect/ui"
 import { refusal } from "@kira/board/Refused"
 import { describe, it } from "vitest"
-import { RenameMe } from "../src/kira.ts"
+import { RenameMe } from "../src/Kira.ts"
 import { Profile } from "../src/settings/Profile.ts"
 
 // The Profile section of Settings, driven as a person drives it. SEEN in a bug bash: the welcome

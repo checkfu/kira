@@ -17,7 +17,7 @@ import { Schema } from "effect"
 import { color, signal, status as statusColor } from "./ui/uicontext/components/tokens.stylex.ts"
 import { issueHref } from "./routes.ts"
 import { faceOf } from "./bots/Face.ts"
-import type { BotChoice, Label, MilestoneListed } from "./kira.ts"
+import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import { dayFromIso, dayToIso, projectRing, projectStatusLabel } from "./Project.ts"
 

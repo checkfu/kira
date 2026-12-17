@@ -17,7 +17,7 @@ import {
 	withoutFailure,
 } from "./Asked.ts"
 import { ago } from "./Dates.ts"
-import { AddCodeComment, EditCodeComment, nameOf, People } from "./kira.ts"
+import { AddCodeComment, EditCodeComment, nameOf, People } from "./Kira.ts"
 import { settledAs } from "./kira/Edits.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"

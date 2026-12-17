@@ -35,7 +35,7 @@ import {
 	SaveAutomationDraft,
 	TablesOf,
 	Docs,
-} from "./kira.ts"
+} from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { PropertyFact } from "./PropertyPickers.ts"

@@ -3,7 +3,7 @@ import { Clock, Context, Effect, Layer, PubSub, Queue, Ref, Schema, Stream } fro
 import { BotAtWork } from "@kira/board/AtWork"
 import { POINT_GAP_MS } from "@kira/board/LiveLine"
 import { AppCommand } from "./AppCommand.ts"
-import { KiraClient } from "./kira.ts"
+import { KiraClient } from "./Kira.ts"
 
 /** Where open pages hold their WebSocket: it sends the last change's number as text when it moves. */
 export const LIVE_PATH = "/api/live"

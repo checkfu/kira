@@ -22,7 +22,7 @@ import {
 	peopleOf,
 	prefixShown,
 	Projects,
-} from "./kira.ts"
+} from "./Kira.ts"
 import {
 	afterFiled,
 	askRepeat,

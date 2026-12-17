@@ -14,7 +14,7 @@ import {
 	Bots,
 	People,
 	RefreshAll,
-} from "./kira.ts"
+} from "./Kira.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"

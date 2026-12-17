@@ -20,7 +20,7 @@ import {
 	readFailed,
 	RestoreHostedBot,
 	settledAs,
-} from "../kira.ts"
+} from "../Kira.ts"
 import { BotNames, Bots } from "../kira/Workspace.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { nowOf, nowSource } from "../Now.ts"

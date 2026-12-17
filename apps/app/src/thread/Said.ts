@@ -10,7 +10,7 @@ import type {
 	HostedBotsShared,
 	Machines,
 	TeamCodeSessions,
-} from "../kira.ts"
+} from "../Kira.ts"
 import { NamedBotFace } from "../bots/NamedFace.ts"
 import { Prose, proseViews } from "../ui/uicontext/components/Prose.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"

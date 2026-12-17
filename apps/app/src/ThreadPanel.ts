@@ -57,7 +57,7 @@ import {
 	nameOf,
 	settledAs,
 	TeamCodeSessions,
-} from "./kira.ts"
+} from "./Kira.ts"
 import { failedRead } from "./NotLoaded.ts"
 import { PageLoading } from "./PageLoading.ts"
 import { SendCode } from "./CodeRun.ts"

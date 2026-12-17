@@ -6,7 +6,7 @@ import { Html } from "effect/ui/html"
 import { refusal } from "@kira/board/Refused"
 import { person as by } from "@kira/board/Values"
 import { assert, describe, it } from "vitest"
-import { InvitePerson, WithdrawInvite } from "../src/kira.ts"
+import { InvitePerson, WithdrawInvite } from "../src/Kira.ts"
 import { CopySettled, CopyText } from "../src/Clipboard.ts"
 import {
 	INVITE_NEXT,

@@ -20,7 +20,7 @@ import {
 	GetMessage,
 	liveProjectsOf,
 	Machines,
-} from "./kira.ts"
+} from "./Kira.ts"
 import { prefixShown } from "./kira/Selectors.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { AppRoute, codeSessionHref } from "./routes.ts"

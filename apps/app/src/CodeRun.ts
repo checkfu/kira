@@ -38,7 +38,7 @@ import {
 	Thread,
 	ChannelPages,
 	ChannelThreadOf,
-} from "./kira.ts"
+} from "./Kira.ts"
 import { IssueCounts, IssueGet, Issues } from "./kira/Issues.ts"
 import { Failure, problemOf } from "./kira/Client.ts"
 import { CodeGet } from "./kira/Code.ts"

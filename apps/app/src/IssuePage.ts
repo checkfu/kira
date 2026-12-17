@@ -91,9 +91,9 @@ import {
 	settledAs,
 	CopyIssue,
 	ON_ITS_PAGE,
-} from "./kira.ts"
+} from "./Kira.ts"
 import { copiedToast, onOpenFiled, openFiled } from "./NewIssue.ts"
-import type { BotChoice, Label, MilestoneListed } from "./kira.ts"
+import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
 import type { LinkShown, NewLink } from "@kira/board/Links"
 import { LinksPanel, linkFrom, linkOf } from "./LinksPanel.ts"
 import type { Project } from "./Project.ts"

@@ -12,7 +12,7 @@ import { AsyncResult } from "effect/reactivity"
 import { modelChoices } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
 import { ModelKeysOf } from "../ModelKeys.ts"
-import { BotChatsMine, failureText, GetMe, HostedBots, MakeHostedBot, readFailed } from "../kira.ts"
+import { BotChatsMine, failureText, GetMe, HostedBots, MakeHostedBot, readFailed } from "../Kira.ts"
 import {
 	discardedUndo,
 	Kept,

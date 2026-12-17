@@ -14,7 +14,7 @@ import {
 	prefixShown,
 	SetBotCheckIn,
 	settledAs,
-} from "../kira.ts"
+} from "../Kira.ts"
 import { issueHref } from "../routes.ts"
 import { capitalized, cronWords } from "../ScheduleWords.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"

@@ -12,7 +12,7 @@ import {
 	NotifySettingsOf,
 	SeeBotChat,
 	ShowBrowserNotice,
-} from "../kira.ts"
+} from "../Kira.ts"
 import { botChatHref } from "../routes.ts"
 import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"

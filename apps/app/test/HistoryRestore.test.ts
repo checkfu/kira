@@ -9,7 +9,7 @@ import { Naming } from "../src/design/FileTitle.ts"
 import { NO_STEPS, stepsAtRest } from "../src/design/Steps.ts"
 import { DocBody } from "../src/doc/Body.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
-import { CreateMilestone } from "../src/kira.ts"
+import { CreateMilestone } from "../src/Kira.ts"
 import { closedDraft, draftAtRest, MAY_BE_FILED, writing } from "../src/NewIssue.ts"
 import type { Draft } from "../src/NewIssue.ts"
 import {

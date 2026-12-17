@@ -30,7 +30,7 @@ import {
 	TableOf,
 	undoLastIn,
 	undoToast,
-} from "./kira.ts"
+} from "./Kira.ts"
 import { isMember } from "./Members.ts"
 import { docsNamed, issuesNamed } from "./Naming.ts"
 import { AppRoute } from "./routes.ts"

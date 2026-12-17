@@ -10,7 +10,7 @@ import {
 	LibraryItems,
 	readFailed,
 	RenameLibraryItem,
-} from "../kira.ts"
+} from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { LAYERS_DRAG, layersJson } from "../ui/uicontext/components/canvas/Clipboard.ts"

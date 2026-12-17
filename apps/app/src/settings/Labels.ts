@@ -13,7 +13,7 @@ import {
 	LabelsOf,
 	nextLabelColor,
 	settledAs,
-} from "../kira.ts"
+} from "../Kira.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { AUTOMATE, automateHref, withLabel } from "../AutomateLink.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"

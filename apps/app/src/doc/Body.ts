@@ -44,7 +44,7 @@ import {
 	UNTITLED_TABLE,
 	ReadWebPage,
 	StoreFile,
-} from "../kira.ts"
+} from "../Kira.ts"
 import { DOC_BLOCKS } from "../DocBlocks.ts"
 import { CopyLink } from "../CopyLink.ts"
 import { StarButton } from "../Stars.ts"

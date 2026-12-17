@@ -2,7 +2,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { Effect } from "effect"
 import { describe, it } from "vitest"
-import { JoinWorkspace, RefreshAll } from "../src/kira.ts"
+import { JoinWorkspace, RefreshAll } from "../src/Kira.ts"
 import { Welcome } from "../src/Welcome.ts"
 
 // The welcome screen, driven as a person drives it: what it shows for each

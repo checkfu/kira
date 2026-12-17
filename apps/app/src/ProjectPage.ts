@@ -93,7 +93,7 @@ import {
 	refusedAs,
 	settledAs,
 	totalOf,
-} from "./kira.ts"
+} from "./Kira.ts"
 import { RecordActivity } from "./RecordActivity.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"

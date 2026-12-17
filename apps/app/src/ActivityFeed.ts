@@ -1,4 +1,4 @@
-import { nameOf } from "./kira.ts"
+import { nameOf } from "./Kira.ts"
 import { dayLabel } from "./Dates.ts"
 import { automationRunHref } from "./routes.ts"
 import { saidText } from "./StreamLines.ts"

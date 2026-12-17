@@ -53,8 +53,8 @@ import {
 	UNTITLED,
 	ALL_LABELS,
 	LabelsOf,
-} from "./kira.ts"
-import type { Label } from "./kira.ts"
+} from "./Kira.ts"
+import type { Label } from "./Kira.ts"
 import type { PaletteEntry } from "./ActionsPalette.ts"
 import {
 	labelsOf,

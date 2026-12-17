@@ -15,7 +15,7 @@ import {
 	SetBot,
 	nameOf,
 	settledAs,
-} from "./kira.ts"
+} from "./Kira.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"

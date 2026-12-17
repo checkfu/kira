@@ -25,7 +25,7 @@ import {
 	readFailed,
 	settledAs,
 	SlasOf,
-} from "./kira.ts"
+} from "./Kira.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { listed } from "./ScheduleWords.ts"

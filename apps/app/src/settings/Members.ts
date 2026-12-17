@@ -16,7 +16,7 @@ import {
 	RemovePerson,
 	WithdrawInvite,
 	nothingRead,
-} from "../kira.ts"
+} from "../Kira.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { changesSinceHref } from "../routes.ts"

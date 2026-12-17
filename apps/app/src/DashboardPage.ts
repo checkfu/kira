@@ -28,7 +28,7 @@ import {
 	Projects,
 	projectsOf,
 	readFailed,
-} from "./kira.ts"
+} from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { priorityLabel, statusLabel } from "./Issue.ts"
 import { record } from "./RecordPage.ts"

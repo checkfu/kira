@@ -16,7 +16,7 @@ import {
 	People,
 	Projects,
 	TeamCodeSessions,
-} from "./kira.ts"
+} from "./Kira.ts"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import type { Failure } from "./kira/Client.ts"
 import { codeSessionHref } from "./routes.ts"

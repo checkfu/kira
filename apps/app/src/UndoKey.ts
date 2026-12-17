@@ -3,7 +3,7 @@ import { Html, HtmlSubscription } from "effect/ui/html"
 import { Schema } from "effect"
 import { UndoInside } from "@kira/board/Api"
 import type { AppRoute } from "./routes.ts"
-import { undoLast, undoLastIn, undoToast } from "./kira.ts"
+import { undoLast, undoLastIn, undoToast } from "./Kira.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
 // Ctrl+Z (⌘Z on a Mac) anywhere outside a text field puts back your own latest change, and a
