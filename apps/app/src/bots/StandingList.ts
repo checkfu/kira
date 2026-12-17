@@ -4,7 +4,7 @@ import { STANDING_USES_MOST } from "@kira/board/Standing"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { fullDay } from "../Dates.ts"
 import { failureText, GrantStanding, RevokeStanding, StandingsOf } from "../Kira.ts"
@@ -98,8 +98,8 @@ export const StandingList = Html.component({
 	}),
 	model: Schema.Struct({
 		tool: Schema.String,
-		/** the bot the standing is for, when the connection is the workspace's */
-		taker: Schema.String,
+		/** the bot the standing is for, when the connection is the workspace's; none picked yet, null */
+		taker: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		fixed: Schema.String,
 		uses: Schema.String,
 		days: Schema.String,
@@ -111,7 +111,7 @@ export const StandingList = Html.component({
 		standings: { query: StandingsOf, args: ({ props }) => ({ connection: props.connection }) },
 	},
 }).make({
-	init: () => ({ tool: "", taker: "", fixed: "", uses: "10", days: "7", asked: IDLE }),
+	init: () => ({ tool: "", taker: null, fixed: "", uses: "10", days: "7", asked: IDLE }),
 	update: ($, message) =>
 		StandingMessage.match(message, {
 			PickedTaker: ({ value }) => $.evolve({ taker: value }),
@@ -143,9 +143,7 @@ export const StandingList = Html.component({
 								bot:
 									$.props.takers === undefined
 										? $.props.bot
-										: $.model.taker === ""
-											? ($.props.takers[0]?.id ?? "")
-											: $.model.taker,
+										: ($.model.taker ?? $.props.takers[0]?.id ?? ""),
 								tool,
 								fixed,
 								uses,
@@ -178,7 +176,7 @@ export const StandingList = Html.component({
 		const standings = Option.getOrElse(AsyncResult.value(h.queries.standings), () => [])
 		const tool = model.tool === "" ? (h.props.tools[0] ?? "") : model.tool
 		const takers = h.props.takers
-		const taker = model.taker === "" ? (takers?.[0]?.id ?? "") : model.taker
+		const taker = model.taker ?? takers?.[0]?.id ?? ""
 		return h.div.attrs({ "aria-label": "Standing approvals", ...sx(styles.root) }).children(
 			h.h3.attrs(sx(styles.title)).children("Without asking"),
 			standings.length === 0
