@@ -3496,10 +3496,24 @@ const step = (
 						events: presence,
 					}
 				}
-				// cropping and line-editing hold still for the pointer: their drags are read at press and release
 				case "Cropping":
-				case "LineEditing":
-					return none
+					return {
+						model:
+							g.drag === null
+								? base
+								: { ...base, gesture: { ...g, drag: { ...g.drag, current: p } } },
+						events: presence,
+					}
+				case "LineEditing": {
+					const line = openLine(g.id)
+					if (line === undefined || g.drag === null) {
+						return { model: base, events: presence }
+					}
+					return {
+						model: { ...base, gesture: { ...g, drag: pulled(line, g.drag, p, message) } },
+						events: presence,
+					}
+				}
 			}
 			return none
 		}
