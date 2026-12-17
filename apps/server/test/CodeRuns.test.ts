@@ -631,23 +631,25 @@ describe("starting a run", () => {
 		assert.include(long, `- KIR-2 ${"x".repeat(200)}`)
 	})
 
-	it.effect("tells a session started from an issue the issue, after its project", () =>
-		Effect.gen(function* () {
-			const { board } = started()
-			const issue = board.issues.list({ project: "p" }, { take: 1 }).entries[0]
-			const session = board.code.host(
-				{ id: "s3", title: "Go", prompt: "Fix it", issue: issue?.id ?? "" },
-				ada,
-				"k6",
-			)
-			const { asked, checkfu } = checkfuAnswering(["cf_3"])
-			yield* startRun(board, checkfu, session, ada)
-			const text = asked[0]?.about ?? ""
-			assert.include(text, 'This session works on the issue KIR-1, "Write the page"')
-			assert.include(text, '"Fixes KIR-1"')
-			assert.isBelow(text.indexOf("Ship it."), text.indexOf("works on the issue"))
-			assert.strictEqual(asked[0]?.text, "Fix it")
-		}),
+	it.effect(
+		"tells a session with an issue of before only its project: nothing is built from the issue",
+		() =>
+			Effect.gen(function* () {
+				const { board } = started()
+				const issue = board.issues.list({ project: "p" }, { take: 1 }).entries[0]
+				const session = board.code.host(
+					{ id: "s3", title: "Go", prompt: "Fix it", project: "p", issue: issue?.id ?? "" },
+					ada,
+					"k6",
+				)
+				assert.strictEqual(session.issue, issue?.id)
+				const { asked, checkfu } = checkfuAnswering(["cf_3"])
+				yield* startRun(board, checkfu, session, ada)
+				const text = asked[0]?.about ?? ""
+				assert.include(text, "Ship it.")
+				assert.notInclude(text, "works on the issue")
+				assert.strictEqual(asked[0]?.text, "Fix it")
+			}),
 	)
 
 	it.effect(
