@@ -9,6 +9,7 @@ import type { MergeOutcome, PullPushOutcome, PushOutcome } from "@kira/wire/Mach
 import type { PullNow } from "@kira/board/PullMerge"
 import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
+import type { Scope } from "effect/Scope"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Schema from "effect/Schema"
@@ -2342,7 +2343,10 @@ describe("a deleted session, its machine told of it", () => {
 		}
 		/** Reads the sessions, then runs what went behind the answer: what the machine was told. */
 		const look = (
-			send: (method: "GET", path: string) => Effect.Effect<{ readonly status: number }>,
+			send: (
+				method: "GET",
+				path: string,
+			) => Effect.Effect<{ readonly status: number }, never, Scope>,
 		) =>
 			Effect.gen(function* () {
 				ok(yield* send("GET", "/machine/sessions"))

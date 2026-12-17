@@ -396,23 +396,6 @@ export const makeRelay = (lines: Lines, first: number) => {
 			)
 		},
 		/** Asks the machine to stop what a session's agent is doing (see `put`). */
-		askForget: (session: string, answer: (answer: StopAnswer) => void) => {
-			const machine = lines.machine()
-			if (machine === undefined || !machine.can.includes(ACP_SESSIONS)) {
-				answer({ _tag: "Offline" })
-				return () => {}
-			}
-			return put(
-				(ask) => ({ _tag: "forget", ask, session }),
-				(reply) => {
-					if (reply === null) {
-						answer({ _tag: "Offline" })
-					} else if (reply._tag === "stopped") {
-						answer({ _tag: "Answered", outcome: reply.outcome })
-					}
-				},
-			)
-		},
 		askStop: (session: string, answer: (answer: StopAnswer) => void) =>
 			put(
 				(ask) => ({ _tag: "stop", ask, session }),
