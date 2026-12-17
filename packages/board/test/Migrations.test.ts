@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { migrate, rows } from "../src/Sql.ts"
+import { migrate, rows, stepsDone } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { memory } from "./sqlite.ts"
 
@@ -206,11 +206,17 @@ const MERGED: ReadonlyArray<string> = [
 	"9c4ba2f7b9f31207",
 	"8de3edd53fe36509",
 	"0770efda78d54cad",
+	"25311c2f0506a456",
 	"7c2f04935c2a5ec7",
 	"d3555491c4c58cde",
 	"784975aebd7e51e3",
-	"25311c2f0506a456",
 ]
+
+/**
+ * How many entries main's list has. Its last is the workspace's prefix entry: what this branch
+ * adds comes after it, so a stage that ran main's list as it was takes the new entries alone.
+ */
+const MAIN = 191
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
 
@@ -239,27 +245,27 @@ describe("migrations", () => {
 		)
 	})
 
-	// The entries this branch adds sit at the end: a stage that ran the list as it was takes
-	// them by running nothing that came before again, and ends the shape a fresh board ends in.
-	it("take the samples' and the moved tasks' entries last, on a stage that ran the list without them", () => {
-		const samples = MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE webhook_samples"))
-		const moved = MIGRATIONS.findIndex((entry) => entry.includes("made_by_bot"))
-		assert.isAbove(samples, 0)
-		// the newest entry of all is the workspace's prefix one main added; before it the
-		// confirmed tools' schema column, the moved tasks and the samples' table — this
-		// branch's entries all last but for what lands after them, and nothing before moved
-		assert.strictEqual(moved, MIGRATIONS.length - 3)
-		assert.strictEqual(
-			MIGRATIONS.length - 2,
-			MIGRATIONS.findIndex((entry) => entry.includes("input_schema")),
+	// SEEN: this branch's entries sat before main's last, the workspace's prefix entry. A stage that
+	// had run main's list then ran that entry again (its table already stood), made none of the
+	// new tables, and never started.
+	it("come after main's last entry, so a stage that ran main's list takes them and nothing else", () => {
+		const added = ["CREATE TABLE webhook_samples", "made_by_bot", "input_schema"]
+		// main's list: every entry but this branch's three, in its order; its last is the workspace's
+		// prefix entry
+		const ofMain = MIGRATIONS.filter((entry) => !added.some((word) => entry.includes(word)))
+		assert.strictEqual(ofMain.length, MAIN)
+		assert.isTrue(ofMain[MAIN - 1]?.includes("CREATE TABLE workspace"))
+		// the three stand after all of it, in this order
+		assert.deepStrictEqual(
+			MIGRATIONS.slice(MAIN).map((entry) => added.filter((word) => entry.includes(word))),
+			[["CREATE TABLE webhook_samples"], ["made_by_bot"], ["input_schema"]],
 		)
-		assert.strictEqual(
-			MIGRATIONS.length - 1,
-			MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE workspace")),
-		)
+		// a stage that ran main's list as it was, then this one: nothing of main's runs again
 		const sql = memory()
-		migrate(sql, MIGRATIONS.slice(0, samples))
+		migrate(sql, ofMain)
+		assert.strictEqual(stepsDone(sql), MAIN)
 		migrate(sql, MIGRATIONS)
+		assert.strictEqual(stepsDone(sql), MIGRATIONS.length)
 		const fresh = memory()
 		migrate(fresh, MIGRATIONS)
 		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
