@@ -93,8 +93,8 @@ import {
 	worksControl,
 } from "./Viewport.core.ts"
 import type { KeyFocus, CanvasViewportModel, CanvasViewportProps } from "./Viewport.core.ts"
-import { type MinimapEl, pendingOf, Press, step, TrackEvent } from "./Track.ts"
-import type { Kind } from "./Track.ts"
+import type { Kind, MinimapEl } from "./Track.ts"
+import { pendingOf, Press, step, TrackEvent } from "./Track.ts"
 import { TextBar } from "./TextBar.ts"
 import { paintImage } from "./Paint.ts"
 import { outlinesData, outlinesOf, pathData } from "./Path.ts"
