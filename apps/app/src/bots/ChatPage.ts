@@ -278,9 +278,8 @@ const ChatMessage = UiSchema.TaggedEnum({
 	OpenedAddBot: { open: Schema.Boolean },
 	ClickedAddBot: { bot: Schema.String },
 	/** the group made of this chat: the person is taken to it */
-	MadeGroup: { id: Schema.String },
-	/** the group was refused: said in place */
-	NotMade: { reason: Schema.String },
+	SucceededMakeGroup: { id: Schema.String },
+	FailedMakeGroup: { reason: Schema.String },
 	ClickedWatch: {},
 	ClickedHideBrowser: {},
 	/** its person took the browser over, answering the bot's request for it */
@@ -583,14 +582,14 @@ export const BotChatPage = Html.component({
 						chats: [chat.id],
 					}).pipe(
 						Command.match({
-							onSuccess: (id: string) => ChatMessage.MadeGroup({ id }),
-							onFailure: (reason: string) => ChatMessage.NotMade({ reason }),
+							onSuccess: (id: string) => ChatMessage.SucceededMakeGroup({ id }),
+							onFailure: (reason: string) => ChatMessage.FailedMakeGroup({ reason }),
 						}),
 					),
 				)
 			},
-			NotMade: ({ reason }) => $.evolve({ error: reason }),
-			MadeGroup: ({ id }) =>
+			FailedMakeGroup: ({ reason }) => $.evolve({ error: reason }),
+			SucceededMakeGroup: ({ id }) =>
 				$.run(Router.replace(AppRoute, AppRoute.BotGroup({ params: { id } })).pipe(Command.asNoop)),
 			ClickedWatch: () => $.evolve({ watching: true }),
 			ClickedHideBrowser: () => $.evolve({ watching: false }),

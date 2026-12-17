@@ -272,7 +272,7 @@ export const elsewhere = (listed: BotListed): BotChat | undefined =>
 		? listed.sessions.find(isUnread)
 		: undefined)
 
-const SidebarMessage = UiSchema.TaggedEnum({
+export const SidebarMessage = UiSchema.TaggedEnum({
 	/** a bot's bell pressed: mute it, or stop */
 	PressedMute: { id: Schema.String, on: Schema.Boolean },
 	/** the picker opened or shut; shut, it keeps nothing */
@@ -281,12 +281,13 @@ const SidebarMessage = UiSchema.TaggedEnum({
 	TypedTitle: { value: Schema.String },
 	PickedLead: { value: Schema.String },
 	ClickedBegin: {},
-	Made: { id: Schema.String },
-	NotMade: { error: Schema.String },
+	/** the conversation of several bots was made: it opens */
+	SucceededMakeGroup: { id: Schema.String },
+	FailedMakeGroup: { error: Schema.String },
 })
 
 /** A new conversation not yet begun: what the picker starts from, and what Cancel goes back to. */
-const BLANK = { title: "", chosen: [], lead: "", asked: IDLE }
+const BLANK = { title: "", chosen: [], lead: null, asked: IDLE }
 
 /** Whether a bot can be put in a conversation: one that could not be made answers nobody. */
 const canJoin = (bot: HostedBot) => bot.state !== "failed"
@@ -322,8 +323,8 @@ export const BotsSidebar = Html.component({
 		open: Schema.Boolean,
 		title: Schema.String,
 		chosen: Schema.Array(Schema.String),
-		/** "" is the first chosen */
-		lead: Schema.String,
+		/** the bot a message that names none goes to; null: the first chosen */
+		lead: Schema.NullOr(Schema.String),
 		asked: Asked,
 	}),
 	message: SidebarMessage,
@@ -337,7 +338,7 @@ export const BotsSidebar = Html.component({
 	},
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 }).make({
-	init: () => ({ open: false, title: "", chosen: [], lead: "", asked: IDLE }),
+	init: () => ({ open: false, title: "", chosen: [], lead: null, asked: IDLE }),
 	update: ($, message) =>
 		SidebarMessage.match(message, {
 			PressedMute: ({ id, on }) =>
@@ -355,6 +356,8 @@ export const BotsSidebar = Html.component({
 			ToggledBot: ({ bot, on }) =>
 				$.evolve({
 					chosen: (chosen) => [...chosen.filter((each) => each !== bot), ...(on ? [bot] : [])],
+					// a bot taken out leads nothing
+					lead: (lead) => (lead === bot ? null : lead),
 					asked: IDLE,
 				}),
 			TypedTitle: ({ value }) => $.evolve({ title: value, asked: IDLE }),
@@ -392,22 +395,22 @@ export const BotsSidebar = Html.component({
 						asked: ended(`A conversation is at most ${GROUP_MEMBERS_MOST} of your bots.`),
 					})
 				}
-				const lead = chosen.includes($.model.lead) ? $.model.lead : (chosen[0] ?? "")
+				const lead = $.model.lead ?? chosen[0] ?? ""
 				return $.evolve({ asked: BUSY }).run(
 					MakeGroup.make({ title, bots: chosen, lead }).pipe(
 						Command.match({
-							onSuccess: (id: string) => SidebarMessage.Made({ id }),
-							onFailure: (error: string) => SidebarMessage.NotMade({ error }),
+							onSuccess: (id: string) => SidebarMessage.SucceededMakeGroup({ id }),
+							onFailure: (error: string) => SidebarMessage.FailedMakeGroup({ error }),
 						}),
 					),
 				)
 			},
 			// made, it opens, as a bot just made does
-			Made: ({ id }) =>
+			SucceededMakeGroup: ({ id }) =>
 				$.evolve({ open: false, ...BLANK }).run(
 					Router.push(AppRoute, AppRoute.BotGroup({ params: { id } })).pipe(Command.asNoop),
 				),
-			NotMade: ({ error }) => $.evolve({ asked: ended(error) }),
+			FailedMakeGroup: ({ error }) => $.evolve({ asked: ended(error) }),
 		}),
 	view: keptDrawn((h, model) => {
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
@@ -677,7 +680,11 @@ export const BotsSidebar = Html.component({
 							(attrs) =>
 								Select(h, { size: "sm" })
 									.attrs(attrs)
-									.value(model.chosen.includes(model.lead) ? model.lead : (model.chosen[0] ?? ""))
+									.value(
+										model.lead !== null && model.chosen.includes(model.lead)
+											? model.lead
+											: (model.chosen[0] ?? ""),
+									)
 									.on("change", ({ value }) => SidebarMessage.PickedLead({ value }))
 									.children(
 										model.chosen.map((id) =>
