@@ -18,7 +18,7 @@ describe("the API groups' lists", () => {
 		const duplicates: Record<string, ReadonlyArray<string>> = {}
 		for (const file of FILES) {
 			const source = readFileSync(new URL(file, import.meta.url), "utf8")
-			const names = [...source.matchAll(/^\t([A-Z]\w*),$/gmu)].map((each) => each[1])
+			const names = [...source.matchAll(/^\t([A-Z]\w*),$/gmu)].map((each) => each[1] ?? "")
 			const repeated = names.filter((name, at) => names.indexOf(name) !== at)
 			if (repeated.length > 0) {
 				duplicates[file] = [...new Set(repeated)]
