@@ -1771,6 +1771,12 @@ const toolStepFields = <M>(
 						],
 						picked !== undefined && picked._tag === "Mcp" ? picked.tool : "",
 					)
+	// no app of the workspace's is connected to call: the way to one, where the step is
+	const none = !options_.connections.some(
+		(each) =>
+			(each.owner === undefined || each.owner === "workspace") &&
+			(each.state === undefined || each.state === "working"),
+	)
 	const made: Array<View.Content<M>> = [
 		h.div.attrs(sx(styles.row)).children(
 			h.label.attrs(sx(kit.label, styles.grow)).children(
@@ -1807,6 +1813,19 @@ const toolStepFields = <M>(
 						),
 					]),
 		),
+		...(none && connection === undefined
+			? [
+					h.p
+						.attrs({ role: "status", ...sx(styles.note) })
+						.children(
+							"No app is connected yet. ",
+							h.a
+								.attrs({ href: AppRoute.BotsConnectors.href(), ...sx(styles.link) })
+								.children("Connect an app"),
+							", then pick it here.",
+						),
+				]
+			: []),
 		// its actions are read as the step opens; while they are not here yet, the select is empty
 		...(connection === undefined || !api || options_.apiActions !== undefined
 			? []
