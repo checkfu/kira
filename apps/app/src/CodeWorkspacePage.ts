@@ -22,6 +22,8 @@ import { personaFor } from "./ui/uicontext/components/domain/Persona.ts"
 import { ageOf } from "./Code.ts"
 import { DISPLAY_STATE_OF, standingOf } from "./CodeRows.ts"
 import { nowOf, nowSource } from "./Now.ts"
+import { NoSuchPage } from "./NoSuchPage.ts"
+import { refusedAs } from "./kira/Selectors.ts"
 
 // The workspace page: one Code workspace, its sessions. Active sessions first
 // (the reader's own first of those), then a folded list of the archived ones.
@@ -259,6 +261,9 @@ export const CodeWorkspacePage = Html.component({
 	view: (h, model) => {
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const project = Option.getOrUndefined(AsyncResult.value(h.queries.project))?.project
+		if (project === undefined && refusedAs(h.queries.project, "NotFound")) {
+			return NoSuchPage(h, { key: "no-such-workspace", props: { what: "workspace" } })
+		}
 		const sessions =
 			Option.getOrElse(AsyncResult.value(h.queries.sessions), () => ({
 				entries: [] as Array<CodeSessionListed>,
