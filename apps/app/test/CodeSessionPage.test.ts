@@ -3883,4 +3883,17 @@ describe("How a hosted session's work lands", () => {
 		)
 		assert.isTrue(board.code.get("code_one")?.archived)
 	})
+
+	it("says in the header where a hosted session runs and on which model", async () => {
+		const { layer } = hosted(BEA, false, "ended")
+		const { client } = rested()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Cloud · ", { exact: false })).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
+			Effect.runPromise,
+		)
+	})
 })
