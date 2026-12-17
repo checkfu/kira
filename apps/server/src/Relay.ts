@@ -17,7 +17,6 @@ import {
 import { isSilent } from "./MachinePing.ts"
 import type {
 	FromMachine,
-	LeftBehind,
 	MergeOutcome,
 	MergeWords,
 	PullPushOutcome,
@@ -29,6 +28,7 @@ import type {
 	ToPage,
 } from "@kira/wire/Machine"
 import type { ArrangeChange, Arranged } from "@kira/board/MachineArranging"
+import type { LeftBehind } from "@kira/board/CodeSessions"
 import type { FilePatch, TurnTold, TurnWant } from "@kira/wire/MachineApi"
 
 /**

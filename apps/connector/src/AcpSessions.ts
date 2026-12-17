@@ -68,6 +68,12 @@ export const writeKept = (
 		}),
 	)
 
+/** Lets what a run kept of a session go, as its session was deleted. Nothing there, nothing done. */
+export const forgetKept = (
+	session: string,
+): Effect.Effect<void, PlatformError, FileSystem.FileSystem> =>
+	Effect.flatMap(FileSystem.FileSystem, (files) => files.remove(keptFile(session), { force: true }))
+
 /** How a session stands, as one case at a time; a session that has ended stays ended. */
 type Phase =
 	| { readonly _tag: "Idle" }

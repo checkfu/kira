@@ -270,6 +270,12 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						Effect.timeoutOption(FORGET_WAIT),
 						Effect.map(Option.getOrElse((): ForgetAnswer => ({ _tag: "Unanswered" }))),
 					),
+				/** Whether its line is up and its connector fetches the files given to a session. */
+				takesFiles: () => heard(() => relay.takesFiles()),
+				/** What let these lines open may no longer hold: close them all. */
+				drop: (reason: string) => Effect.sync(() => relay.drop(reason)),
+				/** The board has something new for the machine. */
+				poke: () => heard(() => relay.poke()),
 				/**
 				 * One changed file of a session, asked of the machine now. Nothing of the answer
 				 * is kept: it is handed to the server that asked, which decided who may.

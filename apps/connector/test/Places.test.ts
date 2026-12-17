@@ -324,6 +324,134 @@ describe("when a session ends", () => {
 	)
 })
 
+describe("a session its person deleted, forgotten on this machine", () => {
+	/** A session at work in its worktree: a commit of its own on its branch, and a file never committed. */
+	const worked = (more?: (cwd: string) => void) =>
+		Effect.gen(function* () {
+			const made = scratch()
+			const places = makePlaces(here)
+			const { cwd } = yield* places.house("code_a", made.repo)
+			writeFileSync(join(cwd, "b.txt"), "mine\n")
+			sh(cwd, "add", ".")
+			sh(cwd, "commit", "-q", "-m", "work nobody pushed")
+			writeFileSync(join(cwd, "uncommitted.txt"), "not committed\n")
+			more?.(cwd)
+			return { ...made, places, cwd }
+		})
+
+	it.effect("its worktree goes with what it never committed, then its branch and its record", () =>
+		Effect.gen(function* () {
+			const { repo, places, cwd } = yield* worked((at) => {
+				mkdirSync(join(at, "ignored"))
+				writeFileSync(join(at, "ignored", "build.o"), "x")
+			})
+			// a checkpoint of its turns is kept under a name of kira's own
+			yield* places.turnBegins("code_a", "at_once")
+			yield* places.turnEnds("code_a")
+			expect(sh(repo, "for-each-ref", "--format=%(refname)", "refs/kira/")).not.toBe("")
+			expect(yield* places.forget("code_a")).toEqual([])
+			expect(existsSync(cwd)).toBe(false)
+			expect(sh(repo, "branch", "--list", "kira/code_a")).toBe("")
+			expect(sh(repo, "worktree", "list")).not.toContain("code_a")
+			expect(sh(repo, "for-each-ref", "--format=%(refname)", "refs/kira/")).toBe("")
+			expect(existsSync(join(worktreesPath(), "code_a.json"))).toBe(false)
+			// the person's own checkout is where it was
+			expect(sh(repo, "rev-parse", "--abbrev-ref", "HEAD")).toBe("main")
+			// asked again, nothing is left to do
+			expect(yield* places.forget("code_a")).toEqual([])
+		}),
+	)
+
+	it.effect(
+		"after it was archived, what was saved of it goes too: the saved work and the ignored files",
+		() =>
+			Effect.gen(function* () {
+				const { repo, places } = yield* worked((at) => {
+					mkdirSync(join(at, "ignored"))
+					writeFileSync(join(at, "ignored", "secret.txt"), "mine\n")
+				})
+				yield* places.settle("code_a")
+				expect(yield* places.putAway("code_a")).toMatchObject({ _tag: "Cleared", saved: true })
+				expect(sh(repo, "for-each-ref", "--format=%(refname)", "refs/kira/saved/code_a")).not.toBe(
+					"",
+				)
+				expect(existsSync(join(worktreesPath(), "code_a.saved"))).toBe(true)
+				expect(yield* places.forget("code_a")).toEqual([])
+				expect(sh(repo, "for-each-ref", "--format=%(refname)", "refs/kira/")).toBe("")
+				expect(existsSync(join(worktreesPath(), "code_a.saved"))).toBe(false)
+				expect(sh(repo, "branch", "--list", "kira/code_a")).toBe("")
+				expect(existsSync(join(worktreesPath(), "code_a.json"))).toBe(false)
+			}),
+	)
+
+	it.effect(
+		"says what stayed: its branch, when the person has it checked out in their own checkout",
+		() =>
+			Effect.gen(function* () {
+				const { repo, places } = yield* worked()
+				yield* places.settle("code_a")
+				yield* places.putAway("code_a")
+				sh(repo, "checkout", "-q", "kira/code_a")
+				expect(yield* places.forget("code_a")).toEqual([
+					{ _tag: "Branch", name: "kira/code_a", at: repo },
+				])
+				// git still holds it, and its record stays so the next ask goes on from there
+				expect(sh(repo, "rev-parse", "--abbrev-ref", "HEAD")).toBe("kira/code_a")
+				expect(existsSync(join(worktreesPath(), "code_a.json"))).toBe(true)
+				// let go there, it goes at the next ask
+				sh(repo, "checkout", "-q", "main")
+				expect(yield* places.forget("code_a")).toEqual([])
+				expect(sh(repo, "branch", "--list", "kira/code_a")).toBe("")
+				expect(existsSync(join(worktreesPath(), "code_a.json"))).toBe(false)
+			}),
+	)
+
+	it.effect("says what stayed: its folder, while something holds it so it cannot go", () =>
+		Effect.gen(function* () {
+			const { repo, places, cwd } = yield* worked()
+			// nothing can be taken out of the folder of the worktrees while it is read-only
+			chmodSync(worktreesPath(), 0o500)
+			try {
+				expect(yield* places.forget("code_a")).toEqual([{ _tag: "Folder", path: cwd }])
+			} finally {
+				chmodSync(worktreesPath(), 0o700)
+			}
+			// its folder still there, its branch is still its own: both go together at the next ask
+			expect(sh(repo, "branch", "--list", "kira/code_a")).not.toBe("")
+			expect(yield* places.forget("code_a")).toEqual([])
+			expect(existsSync(cwd)).toBe(false)
+			expect(sh(repo, "branch", "--list", "kira/code_a")).toBe("")
+		}),
+	)
+
+	it.effect("a session it never housed is forgotten already", () =>
+		Effect.gen(function* () {
+			scratch()
+			expect(yield* makePlaces(here).forget("code_none")).toEqual([])
+			expect(yield* makePlaces(here).forget("../x")).toEqual([])
+		}),
+	)
+})
+
+describe("a session restored from the archive", () => {
+	it.effect("is housed in its worktree again, not in the project's folder", () =>
+		Effect.gen(function* () {
+			const { repo } = scratch()
+			const places = makePlaces(here)
+			const first = yield* places.house("code_a", repo)
+			writeFileSync(join(first.cwd, "b.txt"), "mine\n")
+			yield* places.settle("code_a")
+			yield* places.putAway("code_a")
+			yield* places.restore("code_a")
+			const again = yield* places.house("code_a", repo)
+			expect(again.cwd).toBe(first.cwd)
+			expect(again.place).toMatchObject({ _tag: "Worktree", path: first.cwd })
+			// and it may be worked in again: its end is not remembered
+			expect(yield* places.open).toEqual(["code_a"])
+		}),
+	)
+})
+
 describe("what kira has not taken", () => {
 	it.effect("is said until it is taken; nothing is left of a cleared one", () =>
 		Effect.gen(function* () {

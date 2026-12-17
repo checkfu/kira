@@ -583,25 +583,33 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	const forgetting = (machine: string) =>
 		Effect.flatMap(Clock.currentTimeMillis, (now) =>
 			Effect.flatMap(
-				asked(() => board.code.forgetsOn(machine, now)),
+				// its own rows, read by key: a fault here is the workspace's, and dies as one
+				Effect.sync(() => board.code.forgetsOn(machine, now)),
 				(pending) =>
-					Effect.forEach(pending, (session) =>
-						Effect.flatMap(hand.forget(machine, session), (answer) =>
-							asked(() => {
-								switch (answer._tag) {
-									case "Forgotten":
-										return board.code.forgot(machine, session)
-									case "Left":
-										return board.code.couldNotForget(machine, session, answer.left, now)
-									case "Outdated":
-										// its connector cannot say what it removed: its person is told to update it
-										return board.code.couldNotForget(machine, session, [{ _tag: "Connector" }], now)
-									case "Unanswered":
-										return board.code.couldNotForget(machine, session, null, now)
-									case "Offline":
-										return undefined
-								}
-							}),
+					Effect.asVoid(
+						Effect.forEach(pending, (session) =>
+							Effect.flatMap(hand.forget(machine, session), (answer) =>
+								Effect.sync(() => {
+									switch (answer._tag) {
+										case "Forgotten":
+											return board.code.forgot(machine, session)
+										case "Left":
+											return board.code.couldNotForget(machine, session, answer.left, now)
+										case "Outdated":
+											// its connector cannot say what it removed: its person is told to update it
+											return board.code.couldNotForget(
+												machine,
+												session,
+												[{ _tag: "Connector" }],
+												now,
+											)
+										case "Unanswered":
+											return board.code.couldNotForget(machine, session, null, now)
+										case "Offline":
+											return undefined
+									}
+								}),
+							),
 						),
 					),
 			),
