@@ -766,6 +766,10 @@ export interface Drawn {
 	readonly instance?: {
 		readonly of: string
 		readonly words: ReadonlyMap<string, string>
+		/** what the HTML gave for the component's props, by the prop's name (data-props) */
+		readonly given?: Readonly<Record<string, string>>
+		/** content drawn into the component's slots, by the slot frame's name (data-slot) */
+		readonly slots?: ReadonlyArray<{ readonly slot: string; readonly inside: ReadonlyArray<Drawn> }>
 	}
 }
 
@@ -1068,6 +1072,39 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 		}
 		const of = element.attrs.get("data-instance-of") ?? ""
 		const id = element.attrs.get("data-layer") ?? ""
+		const slots: Array<{ slot: string; inside: Array<Drawn> }> = []
+		for (const child of element.children) {
+			if (child._tag !== "Element" || of === "") {
+				continue
+			}
+			const slot = child.attrs.get("data-slot") ?? ""
+			if (slot === "") {
+				continue
+			}
+			const held = slots.find((each) => each.slot === slot)
+			const drawnInto = child.children.flatMap(draw)
+			if (held === undefined) {
+				slots.push({ slot, inside: drawnInto })
+			} else {
+				held.inside = [...held.inside, ...drawnInto]
+			}
+		}
+		let given: Record<string, string> | undefined
+		const rawProps = element.attrs.get("data-props")
+		if (of !== "" && rawProps !== null) {
+			try {
+				const read: unknown = JSON.parse(rawProps)
+				if (typeof read === "object" && read !== null && !Array.isArray(read)) {
+					given = Object.fromEntries(
+						Object.entries(read).flatMap(([key, value]) =>
+							typeof value === "string" ? [[key, value] as const] : [],
+						),
+					)
+				}
+			} catch {
+				// words that are not JSON name nothing: the instance holds none of them
+			}
+		}
 		return [
 			{
 				kind: "frame",
@@ -1075,7 +1112,16 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 				content: "",
 				styles,
 				inside: element.children.flatMap(draw),
-				...(of === "" ? {} : { instance: { of, words: instanceWords(element, id) } }),
+				...(of === ""
+					? {}
+					: {
+							instance: {
+								of,
+								words: instanceWords(element, id),
+								...(given !== undefined && { given }),
+								...(slots.length > 0 && { slots }),
+							},
+						}),
 			},
 		]
 	}

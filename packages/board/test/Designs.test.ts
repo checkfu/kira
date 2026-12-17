@@ -1748,3 +1748,73 @@ describe("an instance edited through the door twice", () => {
 		assert.strictEqual(made.designs.canvas("f").layers.get("door4-0")?.content ?? "", "Send")
 	})
 })
+
+it("pastes an instance whose HTML gives props and draws into a slot", () => {
+	const made = board()
+	made.docs.create({ id: "f", kind: "design", title: "Home" }, ada(11), "create")
+	made.designs.edit(
+		"f",
+		0,
+		[
+			{
+				id: "o1",
+				_tag: "AddLayer",
+				layer: "card",
+				kind: "frame",
+				home: { page: FIRST_PAGE },
+				place: "i",
+				name: "Card",
+			},
+			{
+				id: "o2",
+				_tag: "AddLayer",
+				layer: "well",
+				kind: "frame",
+				home: { parent: "card" },
+				place: "a",
+				name: "Body",
+			},
+			{
+				id: "o3",
+				_tag: "SetLayer",
+				layer: "card",
+				slot: "props",
+				value: JSON.stringify([
+					{ _tag: "Text", id: "prop-heading", name: "Heading", layer: "well" },
+				]),
+			},
+			{ id: "o4", _tag: "SetLayer", layer: "card", slot: "opening", value: "1" },
+			{ id: "o5", _tag: "SetLayer", layer: "well", slot: "opening", value: "1" },
+		],
+		ada(20),
+	)
+	const html =
+		'<div data-component="" data-layer="card" data-name="Card">' +
+		'<div data-layer="well" data-kind="frame" data-name="Body"></div></div>'
+	made.designs.paste("f", { page: FIRST_PAGE }, html, ada(21), "k-defs")
+	const drawnProps = made.designs
+		.edit("f", 0, [], ada(22))
+		.layers.find((each) => each.id === "card")
+	assert.deepStrictEqual(
+		(drawnProps?.props ?? []).map((each) => each.id),
+		["prop-heading"],
+	)
+	const use =
+		`<div data-instance-of="card" data-layer="use" data-name="Use" data-props='{"Heading":"Hello"}'>` +
+		`<div data-slot="Body"><p data-kind="text" data-name="Words">In the slot</p></div></div>`
+	const pasted = made.designs.paste("f", { page: FIRST_PAGE }, use, ada(23), "k-use")
+	const useId = pasted.layers[0]
+	const after = made.designs.edit("f", 0, [], ada(24))
+	const instance = after.layers.find((each) => each.id === useId)
+	assert.strictEqual(instance?.master, "card")
+	const held =
+		instance?.given === undefined
+			? null
+			: Symbol.iterator in instance.given
+				? (instance.given.get("prop-heading") ?? null)
+				: (instance.given["prop-heading"] ?? null)
+	assert.strictEqual(held, "Hello")
+	// what was drawn into the slot is kept in the design at the drawn path
+	const slotted = after.layers.find((each) => each.parent === `${useId}~well`)
+	assert.isDefined(slotted)
+})

@@ -1071,6 +1071,57 @@ export const makeDesigns = (
 								value: component.id,
 							},
 						)
+						// what the HTML gave the component's props, by name, and what it drew into the
+						// component's slots, at the drawn paths those frames have in the instance
+						const defs = component.props ?? []
+						for (const [named, value] of Object.entries(layer.instance.given ?? {})) {
+							const prop = defs.find((each) => each.name === named)
+							if (prop !== undefined) {
+								ops.push({
+									_tag: "SetGiven",
+									id: `given:${name}:${prop.id}`,
+									layer: name,
+									part: "",
+									prop: prop.id,
+									value,
+								})
+							}
+						}
+						const openings = layersIn(canvas, { parent: component.id }).filter(
+							(each) => each.opening && !each.deleted,
+						)
+						const addSlot = (kid: Drawn, drawnParent: string, place: string): void => {
+							made += 1
+							const kidName = `${stem}${made}`
+							ops.push({
+								_tag: "AddLayer",
+								id: `slot:${kidName}`,
+								layer: kidName,
+								kind: kid.kind,
+								home: { parent: drawnParent },
+								place,
+								name: kid.name,
+								content: kid.content,
+								...(kid.runs !== undefined && { runs: kid.runs }),
+								styles: Object.fromEntries(kid.styles),
+							})
+							let kidLast = ""
+							for (const each of kid.inside) {
+								kidLast = placeBetween(kidLast, null)
+								addSlot(each, `${drawnParent}${DRAWN_APART}${kidName}`, kidLast)
+							}
+						}
+						for (const group of layer.instance.slots ?? []) {
+							const frame = openings.find((each) => each.name === group.slot) ?? openings[0]
+							if (frame === undefined) {
+								continue
+							}
+							let slotLast = ""
+							for (const kid of group.inside) {
+								slotLast = placeBetween(slotLast, null)
+								addSlot(kid, `${name}~${frame.id}`, slotLast)
+							}
+						}
 						return name
 					}
 					ops.push({
