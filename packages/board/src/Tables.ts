@@ -2913,4 +2913,23 @@ CREATE TABLE code_forgets (
 	PRIMARY KEY (machine, session)
 ) STRICT;
 `,
+	// Components: what an instance changes of the layers its component draws, and
+	// its values for the component's props, each by the path or prop's id, as the JSON text
+	// CanvasStore writes and reads (Instances.ts, Canvas.ts)
+	`
+ALTER TABLE design_layers ADD COLUMN parts TEXT;
+ALTER TABLE design_layers ADD COLUMN given TEXT;
+`,
+	// Components: a frame inside a component that instances may hold layers in; the JSON text
+	// CanvasStore writes and reads keeps the flag (Instances.ts, Canvas.ts)
+	`
+ALTER TABLE design_layers ADD COLUMN opening INTEGER NOT NULL DEFAULT 0;
+`,
+	// Components: the inputs its instances may set, each by id with its kind and bindings, and
+	// where the component lives in code, as the JSON text CanvasStore writes and reads
+	// (Canvas.ts, InstanceEdits.ts)
+	`
+ALTER TABLE design_layers ADD COLUMN props TEXT;
+ALTER TABLE design_layers ADD COLUMN source TEXT;
+`,
 ]
