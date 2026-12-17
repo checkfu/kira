@@ -369,10 +369,7 @@ export const runAcpSession = (
 		const answer = (ask: PermissionAsk, optionId: string | null, kind: string | undefined) =>
 			Effect.gen(function* () {
 				// the gate is counted where every event is, so it is said in the order it was counted
-				yield* said(() => {
-					const gate = feed.answered(ask.id, optionId, kind)
-					return gate === null ? [] : [gate]
-				})
+				yield* said(() => feed.answered(ask.id, optionId, kind))
 				yield* connection.answerPermission(ask.id, optionId)
 				// the turn goes on once its person said
 				yield* options.told("working")
@@ -425,10 +422,7 @@ export const runAcpSession = (
 				// agent stays for the next words
 				const open = yield* claimAsk(() => true)
 				if (Option.isSome(open)) {
-					yield* said(() => {
-						const gate = feed.answered(open.value.id, null)
-						return gate === null ? [] : [gate]
-					})
+					yield* said(() => feed.answered(open.value.id, null))
 				}
 				yield* connection.cancel(sessionId)
 			}),

@@ -65,12 +65,12 @@ export interface AcpFeed {
 	readonly update: (update: Update) => ReadonlyArray<FeedEvent>
 	/** where the agent asks to run something gated */
 	readonly ask: (ask: PermissionAsk) => ReadonlyArray<FeedEvent>
-	/** the answer to one of those: the gate lands on the call it belongs to */
+	/** the answer to one of those: the gate lands on the call it belongs to, and the turn is at work again; none for an ask that is not open */
 	readonly answered: (
 		askId: number | string,
 		optionId: string | null,
 		optionKind?: string,
-	) => FeedEvent | null
+	) => ReadonlyArray<FeedEvent>
 	/** the turn is over, and why */
 	readonly ended: (why: string, tokens: number) => ReadonlyArray<FeedEvent>
 	/** the agent died: what it wrote last is said */
@@ -82,6 +82,29 @@ const said = (text: string): string => withoutSecrets(text)
 
 /** One line of it, for a call's input: what it actually ran or opened. */
 const oneLine = (text: string): string => said(text).replaceAll(/\s+/gu, " ").trim().slice(0, 400)
+
+/** The kinds of answer the page knows a way by; a way of another kind is a yes, once. */
+const isWay = Schema.is(
+	Schema.Literals(["allow_once", "allow_always", "reject_once", "reject_always"]),
+)
+type Way = NonNullable<CodeEvent["ask"]>["choices"][number]["kind"]
+
+/** How a way answers: the kind the agent gave where the page knows it, else its name (reject_* is a no), else a yes. */
+const kindOf = (option: { readonly id: string; readonly kind?: string | undefined }): Way =>
+	option.kind !== undefined && isWay(option.kind)
+		? option.kind
+		: option.id.startsWith("reject")
+			? "reject_once"
+			: "allow_once"
+
+/** One of the agent's own ways to answer, as the feed carries it to the page. */
+const wayOf = (
+	option: PermissionAsk["options"][number],
+): NonNullable<CodeEvent["ask"]>["choices"][number] => ({
+	id: option.id,
+	name: option.name,
+	kind: kindOf(option),
+})
 
 /** How the protocol's kind of call is said in the feed. */
 const KIND_OF = new Map([
@@ -156,6 +179,17 @@ export const make = (
 			tokens: 0,
 		})
 	}
+	/** the turn under way */
+	const running = (): FeedEvent =>
+		event({
+			type: FEED_TYPES.running,
+			text: "",
+			tool: null,
+			toolId: null,
+			kind: null,
+			isError: false,
+			tokens: 0,
+		})
 
 	return {
 		nextSeq: () => seq,
@@ -171,16 +205,7 @@ export const make = (
 				isError: false,
 				tokens: 0,
 			}),
-		running: () =>
-			event({
-				type: FEED_TYPES.running,
-				text: "",
-				tool: null,
-				toolId: null,
-				kind: null,
-				isError: false,
-				tokens: 0,
-			}),
+		running,
 		update: (update) => {
 			switch (update._tag) {
 				// the agent's words gather: one reply, not one bubble a chunk
@@ -324,30 +349,45 @@ export const make = (
 				isError: false,
 				tokens: 0,
 				gate: "asked",
+				// the ask by its id, and the agent's own ways to answer it: the page words and
+				// orders them the same for every agent, and sends the one its person picks back
+				ask: { id: String(ask.id), choices: ask.options.map(wayOf) },
 			})
-			return spoken === null ? [card] : [spoken, card]
+			// the turn rests on the ask until it is answered: the page says it needs its person
+			const rests = event({
+				type: FEED_TYPES.idle,
+				text: "requires_action",
+				tool: null,
+				toolId: null,
+				kind: null,
+				isError: false,
+				tokens: 0,
+			})
+			return spoken === null ? [card, rests] : [spoken, card, rests]
 		},
 		answered: (askId, optionId, optionKind) => {
 			const ask = asks.get(askId)
 			if (ask === undefined) {
-				return null
+				return []
 			}
 			asks.delete(askId)
 			// a taking-back is a no: the feed has no word between yes and no. The agent's own
 			// ways say which they are: reject_* is a no, anything else a yes.
-			return event({
-				type: FEED_TYPES.toolUse,
-				text: said(ask.title),
-				tool: ask.title,
+			const gate = event({
+				type: "user.tool_confirmation",
+				text: "",
+				tool: null,
 				toolId: ask.toolCallId ?? `ask_${String(askId)}`,
-				kind: ask.kind,
+				kind: null,
 				isError: false,
 				tokens: 0,
 				gate:
-					optionId === null || (optionKind !== undefined && optionKind.startsWith("reject"))
+					optionId === null || kindOf({ id: optionId, kind: optionKind }).startsWith("reject")
 						? "denied"
 						: "allowed",
 			})
+			// answered, the turn goes on: said as any turn at work is, so the page stops waiting too
+			return [gate, running()]
 		},
 		ended: (why, tokens) => {
 			const last = flush()

@@ -1702,12 +1702,21 @@ export const turnsOf = (
 				turn.endedAt = event.at
 				break
 			}
-			case "session.status_terminated":
+			case "session.status_terminated": {
 				// over with its run: one at work was stopped; one resting on a yes, none came
 				turn.state =
 					turn.state === "running" ? "stopped" : turn.state === "asked" ? "unanswered" : turn.state
 				turn.endedAt = turn.endedAt ?? event.at
+				// an agent that died says why it did, with what its person can do: said in its turn
+				if (event.isError && event.text.trim() !== "") {
+					turn.items.push({
+						_tag: "Text",
+						id: event.id,
+						body: `**It stopped before it finished.** ${event.text}`,
+					})
+				}
 				break
+			}
 			case "session.error":
 				if (event.kind !== null && CAP_ERRORS.has(event.kind)) {
 					caps.set(turn.id, event)
