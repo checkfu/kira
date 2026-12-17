@@ -35,8 +35,8 @@ const setUp = (usual: { readonly codex?: string } = {}) =>
 	})
 
 const stands = (arranged: Arranged): Arrangement => {
-	if (arranged._tag === "Refused") {
-		throw new Error(`Refused: ${arranged.why}`)
+	if (arranged._tag !== "Stands") {
+		throw new Error(`Not standing: ${arranged._tag}`)
 	}
 	return arranged.arrangement
 }
@@ -125,11 +125,11 @@ describe("A machine's setup", () => {
 	)
 
 	it.live(
-		"is changed down the line, and the next session starts in that folder on that model",
+		"is changed down the line, and the next session of that project starts in that folder",
 		() =>
 			Effect.gen(function* () {
 				const { arranging, work } = yield* setUp()
-				const { bridge, runs, sessions } = yield* setUpWith({ arranging })
+				const { bridge } = yield* setUpWith({ arranging })
 				const answer = yield* saying(bridge, {
 					_tag: "arrange",
 					ask: 1,
@@ -146,20 +146,8 @@ describe("A machine's setup", () => {
 					change: { _tag: "Model", tool: "codex", model: "large" },
 					title: null,
 				})
-				sessions.push({
-					id: "s2",
-					title: "Try",
-					harness: "codex",
-					terminal: null,
-					state: null,
-					project: { id: "p1", title: "Launch" },
-				})
-				yield* bridge.reconcile
-				const run = runs.at(-1)
-				assert.deepStrictEqual(
-					[run?.argv, run?.cwd],
-					[["codex", "--no-daemon", "--model", "large"], join(work, "web")],
-				)
+				assert.strictEqual(yield* arranging.folderOf("p1"), join(work, "web"))
+				assert.strictEqual(yield* arranging.modelOf("codex"), "large")
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
@@ -205,45 +193,5 @@ describe("A machine's setup", () => {
 				writeFileSync(commandPath(), JSON.stringify({ command: "run\u0007it" }))
 				assert.isNull(yield* arranging.commandOf)
 			}).pipe(Effect.provide(NodeServices.layer)),
-	)
-
-	it.live(
-		"starts a session of the tool of its owner's own with their command line, the first words in its environment",
-		() =>
-			Effect.gen(function* () {
-				const { arranging, work } = yield* setUp()
-				const { bridge, runs, sessions } = yield* setUpWith({ arranging })
-				yield* arranging.arrange(
-					{ _tag: "Folder", project: "p1", path: join(work, "web") },
-					"Launch",
-				)
-				sessions.push({
-					id: "s3",
-					title: "Try",
-					harness: "other",
-					terminal: null,
-					state: null,
-					project: { id: "p1", title: "Launch" },
-					prompt: "fix the list",
-				})
-				// its owner has not set a command line: nothing is started for it
-				yield* bridge.reconcile
-				const before = runs.length
-				yield* arranging.arrange(
-					{ _tag: "Command", command: 'aider --message "$KIRA_PROMPT"' },
-					null,
-				)
-				yield* bridge.reconcile
-				assert.strictEqual(runs.length, before + 1)
-				const run = runs.at(-1)
-				assert.deepStrictEqual(
-					[run?.argv, run?.env, run?.cwd],
-					[
-						["sh", "-c", 'aider --message "$KIRA_PROMPT"'],
-						{ KIRA_PROMPT: "fix the list" },
-						join(work, "web"),
-					],
-				)
-			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 })

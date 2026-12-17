@@ -3,7 +3,6 @@ import { BunRuntime, BunServices, BunSocket } from "@effect/platform-bun"
 import * as Clock from "effect/Clock"
 import { CliError } from "effect/cli"
 import * as Console from "effect/Console"
-import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
@@ -14,15 +13,13 @@ import type { WebSocketConstructor } from "effect/socket/Socket"
 import * as Terminal from "effect/Terminal"
 import { paths } from "./Paths.ts"
 import { isAgreed, isArchiveAgreed, keepAgreed } from "./Agreed.ts"
+import type { ProjectText } from "./Agreed.ts"
 import { allowing } from "./Allowing.ts"
 import { makeArchiveScripts } from "./ArchiveScripts.ts"
 import { makeArranging } from "./Arranging.ts"
 import { makeBridge } from "./Bridge.ts"
 import { runCli } from "./Cli.ts"
 import type { Going } from "./Cli.ts"
-import { connectCore } from "./Core.ts"
-import type { Core } from "./Core.ts"
-import { makeTyped } from "./Delivering.ts"
 import { foldersPath, keepFolder } from "./Folders.ts"
 import { holding, REDIAL, refusedFirst, SignedOut } from "./Holding.ts"
 import { makeLanding, runningHere } from "./Landing.ts"
@@ -59,8 +56,8 @@ const { resolve } = paths
  * model here, a cheaper one say; left out, each tool picks its own.
  *
  * The coding agents run here, as the person, on the sign-ins already on
- * this machine. kira is never given one. herdr-core keeps the terminals, so
- * sessions go on when this program, or the line to kira, stops.
+ * this machine. kira is never given one. Each runs as a process of its own
+ * over the protocol (Acp.ts), for as long as this program holds the line.
  */
 
 const NOT_CONNECTED =
@@ -94,11 +91,10 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 		const files = yield* Effect.context<FileSystem.FileSystem>()
 		const signedIn = yield* signedInAs(signed, now)
 		// over every line this program holds: a message cut off with one is not typed again over the next
-		const typed = makeTyped()
 		const scripts = yield* makeArchiveScripts((project, script) =>
 			Effect.provideContext(isArchiveAgreed(project, script), files),
 		)
-		const start = (core: Core) =>
+		const start = () =>
 			Effect.gen(function* () {
 				const kira = kiraOf(signedIn)
 				// kira answers 401 once this machine was disconnected there
@@ -109,21 +105,18 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 				if (refused !== undefined) {
 					return yield* Effect.fail(refused)
 				}
-				const shell = yield* Effect.orElseSucceed(Config.String("SHELL"), () => "/bin/sh")
 				const arranging = yield* makeArranging({ start: cwd, usual })
 				const places = makePlaces(yield* thisMachine)
-				const bridge = yield* makeBridge(core, kira, {
+				const bridge = yield* makeBridge(kira, {
 					cwd,
-					// as a new window of their own terminal starts it: with their profile read
-					shell: [shell, "-l"],
 					arranging,
 					places,
 					landing: makeLanding(places, yield* runningHere),
 					agreed: {
-						is: (project, text) => Effect.provideContext(isAgreed(project, text), files),
+						is: (project: string, text: ProjectText) =>
+							Effect.provideContext(isAgreed(project, text), files),
 					},
 					scripts,
-					typed,
 					pictures: yield* makePictures(picturesPath(signedIn.door)),
 					log: (line) => Console.log(line),
 				})
@@ -138,7 +131,6 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 				),
 			)
 		return yield* holding({
-			core: connectCore(),
 			start,
 			again: REDIAL,
 			say: (line) => Console.error(line),

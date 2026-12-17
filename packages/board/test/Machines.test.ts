@@ -41,6 +41,7 @@ describe("machines", () => {
 			connectedAt: 10,
 			lastSeenAt: null,
 			revokedAt: null,
+			canAcp: 0,
 		})
 		assert.deepStrictEqual(machines.connect({ ...MINI, name: "Other" }, ada(50)), connected)
 		refused("IdTaken", () => machines.connect(MINI, bob()))

@@ -1,0 +1,424 @@
+import type { CodeEvent, MachineAgent, SessionState } from "@kira/wire/MachineApi"
+import { readFromMachine } from "@kira/wire/Machine"
+import type { FromMachine, ToMachine } from "@kira/wire/Machine"
+import { NodeServices } from "@effect/platform-node"
+import type * as Cause from "effect/Cause"
+import * as Clock from "effect/Clock"
+import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
+import type * as FileSystem from "effect/FileSystem"
+import * as Queue from "effect/Queue"
+import type { Scope } from "effect/Scope"
+import * as Stream from "effect/Stream"
+import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { assert, describe, it, vi } from "vitest"
+import type { Arranging } from "../src/Arranging.ts"
+import { makeBridge } from "../src/Bridge.ts"
+import type { Bridge, BridgeOptions, Kira, KiraError, MachineSession } from "../src/Bridge.ts"
+import { fakePictures } from "./fakeBridge.ts"
+import { SessionKept } from "../src/AcpSessions.ts"
+
+// The bridge over sessions of an agent that is not in a terminal, on a real fake agent: what it
+// does when a session's kept state cannot be read, when kira does not answer a look, when an agent
+// is set up after the first look, when words arrive while an agent is still starting, when kira
+// does not take what the agent said, and when the bridge goes. On plain vitest with the Effect
+// awaited, as the clock is the real one the pipes speak over.
+
+const FAKE = fileURLToPath(new URL("./fakeAgent.ts", import.meta.url))
+const FAKE_AGENT = { id: "fake", name: "Fake", command: `FAKE_ACP_MODE=ok bun ${FAKE}` }
+
+type Agent = MachineAgent
+
+/** kira could not be reached: the one failure a call is asked again after. */
+const UNREACHABLE: KiraError = { _tag: "KiraError", message: "kira could not be reached" }
+
+/** Waits, on the clock that is the real one, until the thing is so. */
+const until = (check: () => boolean, what: string, takes = 15_000) =>
+	Effect.gen(function* () {
+		const clock = yield* Clock.Clock
+		const began = clock.currentTimeMillisUnsafe()
+		while (!check()) {
+			if (clock.currentTimeMillisUnsafe() - began > takes) {
+				return yield* Effect.die(new Error(`never came to be: ${what}`))
+			}
+			yield* Effect.sleep("20 millis")
+		}
+	})
+
+/** A folder of this machine's own for a test, which is its config dir too. */
+const scratch = () => {
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "kira-bridge-")))
+	vi.stubEnv("KIRA_CONFIG_DIR", join(root, "config"))
+	return root
+}
+
+/** The machine's agents as the bridge reads them at each look. */
+const agentsOf = (agents: () => ReadonlyArray<Agent>): Arranging => ({
+	arrange: () => Effect.die("not asked of a bridge"),
+	folderOf: () => Effect.die("not asked of a bridge"),
+	modelOf: () => Effect.undefined,
+	commandOf: Effect.succeed(null),
+	agentsOf: Effect.sync(agents),
+})
+
+/** What the kira of a test was told, kept as it was told it. */
+interface Heard {
+	readonly sessions: Array<MachineSession>
+	readonly said: Array<CodeEvent>
+	readonly told: Array<readonly [string, SessionState]>
+	readonly placed: Array<readonly [string, string]>
+	readonly logged: Array<string>
+	readonly root: string
+	/** changes a session as kira would, by what its machine said */
+	readonly change: (id: string, to: Partial<MachineSession>) => void
+}
+
+/** A bridge over a kira that keeps what it was told, with one session of an agent not in a terminal.
+ * `kira` changes what kira answers, given what it heard. */
+const setUpWith = (
+	more: Partial<BridgeOptions> = {},
+	kira: (heard: () => Heard) => Partial<Kira> = () => ({}),
+): Effect.Effect<
+	Heard & { readonly bridge: Bridge },
+	never,
+	Scope | FileSystem.FileSystem | ChildProcessSpawner
+> =>
+	Effect.gen(function* () {
+		const root = scratch()
+		const sessions: Array<MachineSession> = [
+			{
+				id: "s1",
+				title: "Fix login",
+				agent: "fake",
+				harness: "acp",
+				terminal: null,
+				state: null,
+				prompt: "hello",
+				project: null,
+			},
+		]
+		const said: Array<CodeEvent> = []
+		const told: Array<readonly [string, SessionState]> = []
+		const placed: Array<readonly [string, string]> = []
+		const logged: Array<string> = []
+		const change = (id: string, to: Partial<MachineSession>) => {
+			const at = sessions.findIndex((each) => each.id === id)
+			const session = sessions[at]
+			if (session !== undefined) {
+				sessions[at] = { ...session, ...to }
+			}
+		}
+		const heard: Heard = { sessions, said, told, placed, logged, root, change }
+		const bridge = yield* makeBridge(
+			{
+				sessions: Effect.sync(() => [...sessions]),
+				archived: Effect.succeed([]),
+				archiving: Effect.succeed([]),
+				placed: (id, terminal) =>
+					Effect.sync(() => {
+						placed.push([id, terminal])
+						change(id, { terminal })
+					}),
+				told: (id, state) =>
+					Effect.sync(() => {
+						told.push([id, state])
+						change(id, { state })
+					}),
+				housed: () => Effect.void,
+				worked: () => Effect.void,
+				said: (id, events) =>
+					Effect.sync(() => {
+						said.push(...events)
+					}),
+				preview: () => Effect.void,
+				previewClear: () => Effect.void,
+				ran: () => Effect.void,
+				...kira(() => heard),
+			},
+			{
+				cwd: root,
+				pictures: fakePictures(),
+				log: (line) =>
+					Effect.sync(() => {
+						logged.push(line)
+					}),
+				...more,
+			},
+		)
+		return { ...heard, bridge }
+	})
+
+const run = <A, E>(
+	effect: Effect.Effect<A, E, Scope | FileSystem.FileSystem | ChildProcessSpawner>,
+) => Effect.runPromise(Effect.scoped(effect).pipe(Effect.provide(NodeServices.layer)))
+
+/** Runs the bridge over a line that keeps what it is sent, and gives what to send down it. */
+const overLine = (bridge: Bridge) =>
+	Effect.gen(function* () {
+		const toMachine = yield* Queue.unbounded<string | Uint8Array, Cause.Done>()
+		const fromMachine: Array<FromMachine> = []
+		yield* Effect.forkScoped(
+			bridge.over({
+				incoming: Stream.fromQueue(toMachine),
+				send: (message) =>
+					Effect.sync(() => {
+						if (typeof message === "string") {
+							const read = readFromMachine(message)
+							if (read !== undefined) {
+								fromMachine.push(read)
+							}
+						}
+					}),
+			}),
+		)
+		yield* until(() => fromMachine.some((each) => each._tag === "hello"), "the hello")
+		return {
+			said: fromMachine,
+			send: (words: ToMachine) => Queue.offer(toMachine, JSON.stringify(words)),
+		}
+	})
+
+/** Whether a process still runs, as the operating system says. */
+const alive = (pid: number): boolean => {
+	try {
+		process.kill(pid, 0)
+		return true
+	} catch {
+		return false
+	}
+}
+
+const words = (events: ReadonlyArray<CodeEvent>): Array<string> =>
+	events.map((each) => `${each.type}:${each.text}`)
+
+describe("the bridge over agent sessions", () => {
+	it("a kept state that cannot be read does not stop the session starting", async () => {
+		await run(
+			Effect.gen(function* () {
+				const seen = yield* setUpWith({ arranging: agentsOf(() => [FAKE_AGENT]) })
+				mkdirSync(join(seen.root, "config", "sessions"), { recursive: true })
+				writeFileSync(join(seen.root, "config", "sessions", "s1.json"), "{ half")
+				// a look that died here would be a fault, and the session would never start
+				yield* seen.bridge.reconcile
+				yield* until(() => seen.placed.length === 1, "the session was placed")
+				assert.deepStrictEqual(seen.placed, [["s1", "acp"]])
+				yield* until(
+					() => seen.said.some((each) => each.type === "user.message" && each.text === "hello"),
+					"the first turn was said",
+				)
+			}),
+		)
+	}, 60_000)
+
+	it("a kept state of another shape is none too, and the run keeps its own whole", async () => {
+		await run(
+			Effect.gen(function* () {
+				// an agent that picks a session back up: what the run keeps says so
+				const seen = yield* setUpWith({
+					arranging: agentsOf(() => [
+						{ id: "fake", name: "Fake", command: `FAKE_ACP_MODE=load bun ${FAKE}` },
+					]),
+				})
+				mkdirSync(join(seen.root, "config", "sessions"), { recursive: true })
+				writeFileSync(
+					join(seen.root, "config", "sessions", "s1.json"),
+					'{"sessionId": 5, "loadSession": "yes"}',
+				)
+				yield* seen.bridge.reconcile
+				yield* until(
+					() => seen.said.some((each) => each.type === "session.status_idle"),
+					"the first turn ended",
+				)
+				// the feed began from the first place: nothing of the unread state was taken
+				assert.strictEqual(seen.said[0]?.seq, 1)
+				const keptFile = join(seen.root, "config", "sessions", "s1.json")
+				/** What the run kept, as its file says it; none until it is there whole. */
+				const readKeptFile = Schema.decodeOption(Schema.fromJsonString(SessionKept))
+				const keptNow = () =>
+					existsSync(keptFile) ? readKeptFile(readFileSync(keptFile, "utf8")) : Option.none()
+				yield* until(() => {
+					const kept = keptNow()
+					return Option.isSome(kept) && (kept.value.lastSeq ?? 0) >= 1
+				}, "the run kept how far it counted")
+				const kept = keptNow()
+				assert.strictEqual(Option.isSome(kept) ? kept.value.sessionId : undefined, "fake_session_1")
+				assert.strictEqual(Option.isSome(kept) ? kept.value.loadSession : undefined, true)
+			}),
+		)
+	}, 60_000)
+
+	it("an agent set up after the first look runs at the next, with no restart", async () => {
+		await run(
+			Effect.gen(function* () {
+				let agents: ReadonlyArray<Agent> = []
+				const seen = yield* setUpWith({ arranging: agentsOf(() => agents) })
+				yield* seen.bridge.reconcile
+				yield* until(() => seen.placed.length === 1, "the session was placed")
+				// no agent to run it: the session ends with why
+				yield* until(() => seen.told.at(-1)?.[1] === "ended", "it was told ended")
+				assert.isTrue(seen.said.some((each) => each.isError && each.text.includes("isn't set up")))
+				// the person sets the agent up and starts the session again
+				agents = [FAKE_AGENT]
+				seen.change("s1", { state: null, terminal: null })
+				yield* seen.bridge.reconcile
+				yield* until(
+					() => seen.said.some((each) => each.type === "user.message" && each.text === "hello"),
+					"the first turn was said",
+				)
+				assert.strictEqual(seen.placed.length, 2)
+			}),
+		)
+	}, 60_000)
+
+	it("a look kira could not answer does not end the looking", async () => {
+		await run(
+			Effect.gen(function* () {
+				let answers = 0
+				const seen = yield* setUpWith({ arranging: agentsOf(() => [FAKE_AGENT]) }, (heard) => ({
+					sessions: Effect.gen(function* () {
+						answers += 1
+						// the looks that start with the line find kira away
+						if (answers <= 2) {
+							return yield* Effect.fail(UNREACHABLE)
+						}
+						return [...heard().sessions]
+					}),
+				}))
+				const line = yield* overLine(seen.bridge)
+				yield* until(() => answers >= 1, "the look that started with the line was made")
+				// the look a poke asks for finds kira away too
+				yield* line.send({ _tag: "poke" })
+				yield* until(() => answers >= 2, "the look the poke asked for was made")
+				yield* Effect.sleep("100 millis")
+				// a look that reaches kira now starts the session
+				yield* line.send({ _tag: "poke" })
+				yield* until(() => seen.placed.length === 1, "the session was placed after a poke")
+				assert.isAtLeast(answers, 3)
+			}),
+		)
+	}, 60_000)
+
+	it("words that arrive while the agent is still starting wait for it, and are not lost", async () => {
+		await run(
+			Effect.gen(function* () {
+				const pidFile = join(scratch(), "agent.pid")
+				const seen = yield* setUpWith({
+					arranging: agentsOf(() => [
+						{
+							id: "fake",
+							name: "Fake",
+							command: `FAKE_ACP_MODE=slow FAKE_ACP_PID=${pidFile} bun ${FAKE}`,
+						},
+					]),
+				})
+				const line = yield* overLine(seen.bridge)
+				// the agent's process is up and still saying hello: that is when the words arrive
+				yield* until(() => existsSync(pidFile), "the agent started")
+				yield* line.send({ _tag: "say", ask: 1, session: "s1", text: "and goodbye", mode: "rest" })
+				yield* until(
+					() => line.said.some((each) => each._tag === "said"),
+					"the machine answered the words",
+				)
+				const answer = line.said.find((each) => each._tag === "said")
+				assert.strictEqual(answer?._tag === "said" ? answer.outcome : undefined, "sent")
+				yield* until(
+					() => seen.said.some((each) => each.text === "and goodbye"),
+					"the words were said to the agent",
+				)
+			}),
+		)
+	}, 60_000)
+
+	it("what kira did not take is asked for again until it is, and said once", async () => {
+		await run(
+			Effect.gen(function* () {
+				const took: Array<Array<string>> = []
+				let away = 2
+				const seen = yield* setUpWith({ arranging: agentsOf(() => [FAKE_AGENT]) }, () => ({
+					said: (_id, events) =>
+						Effect.gen(function* () {
+							if (away > 0) {
+								away -= 1
+								return yield* Effect.fail(UNREACHABLE)
+							}
+							took.push(words(events))
+						}),
+				}))
+				yield* seen.bridge.reconcile
+				// the first take, and the turn's end after it: the retries held the first batch until kira took it
+				yield* until(
+					() => took.some((batch) => batch.includes("session.status_idle:end_turn")),
+					"kira was told the turn's end",
+				)
+				// the first take has the words that were not taken before it, whole: nothing was lost
+				assert.deepStrictEqual(took[0], ["user.message:hello", "session.status_running:"])
+				assert.strictEqual(away, 0)
+			}),
+		)
+	}, 60_000)
+
+	it("when the bridge goes, every agent it ran goes with it", async () => {
+		const root = scratch()
+		const pidFile = join(root, "agent.pid")
+		const session: MachineSession = {
+			id: "s1",
+			title: "Fix login",
+			agent: "fake",
+			harness: "acp",
+			terminal: null,
+			state: null,
+			prompt: null,
+			project: null,
+		}
+		let placed = 0
+		await run(
+			Effect.gen(function* () {
+				const bridge = yield* makeBridge(
+					{
+						sessions: Effect.sync(() => [session]),
+						archived: Effect.succeed([]),
+						archiving: Effect.succeed([]),
+						placed: () =>
+							Effect.sync(() => {
+								placed += 1
+							}),
+						told: () => Effect.void,
+						housed: () => Effect.void,
+						worked: () => Effect.void,
+						ran: () => Effect.void,
+					},
+					{
+						cwd: root,
+						pictures: fakePictures(),
+						arranging: agentsOf(() => [
+							{
+								id: "fake",
+								name: "Fake",
+								command: `FAKE_ACP_MODE=ok FAKE_ACP_PID=${pidFile} bun ${FAKE}`,
+							},
+						]),
+					},
+				)
+				yield* bridge.reconcile
+				yield* until(() => placed === 1, "the session was placed")
+			}),
+		)
+		// the bridge's scope is closed: the agent that ran under it is gone
+		const pid = Number(readFileSync(pidFile, "utf8"))
+		await run(until(() => !alive(pid), "the agent is gone", 10_000))
+		rmSync(root, { recursive: true, force: true })
+	}, 60_000)
+})

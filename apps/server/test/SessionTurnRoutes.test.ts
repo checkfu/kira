@@ -64,6 +64,7 @@ const setUp = (answers: (want: TurnWant) => LandAnswer<TurnTold>) => {
 		{
 			stop: () => Effect.succeed(OFFLINE),
 			say: () => Effect.succeed(OFFLINE),
+			forget: () => Effect.succeed(false),
 			online: () => Effect.succeed(true),
 			outdated: () => Effect.succeed(false),
 			runs: () => Effect.succeed(false),

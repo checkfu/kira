@@ -2960,6 +2960,34 @@ WHERE NOT EXISTS (SELECT 1 FROM main_bots WHERE task = bot_tasks.id);
 	// picks it can offer its fields without asking the server again
 	`ALTER TABLE connection_tools ADD COLUMN input_schema TEXT;`,
 
+	// which of a person's bots take a workspace connection's tools, as rows beside the recorded
+	// field: the field is the history (an undo of it undoes the rows), the rows are what reads
+	// join (Connections.ts, Standing.ts)
+	`
+CREATE TABLE connection_bots (
+	connection TEXT NOT NULL REFERENCES connections (id) ON DELETE CASCADE,
+	bot TEXT NOT NULL,
+	PRIMARY KEY (connection, bot)
+) WITHOUT ROWID;
+INSERT OR IGNORE INTO connection_bots (connection, bot)
+SELECT c.id, je.value FROM connections AS c, json_each(c.attached) AS je
+WHERE c.attached IS NOT NULL;
+`,
+	// what an agent not in a terminal said in a session, as feed events: the same words a hosted
+	// session's feed carries, kept so its page reads one like the other (Machines.ts)
+	`
+CREATE TABLE session_events (session TEXT NOT NULL, seq INTEGER NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (session, seq));
+`,
+	// what a machine said it can do at its last hello (Machines.ts): an agent session that is not
+	// a terminal starts only on a machine that has said it runs them
+	`ALTER TABLE machines ADD COLUMN can_acp INTEGER NOT NULL DEFAULT 0;`,
+	// which of the machine's agents runs a session that is not in a terminal (CodeSessions.ts)
+	`ALTER TABLE code_sessions ADD COLUMN agent TEXT;`,
+	// the name of the agent that runs a session that is not in a terminal, as its person knew it
+	// when it started (CodeSessions.ts): the name lives on its machine, so it is kept here too, said
+	// to everyone and while the machine is away. Null for a session that started before this
+	`ALTER TABLE code_sessions ADD COLUMN agent_name TEXT;`,
+
 	// a frame a design made of its own about what was added on empty canvas (DesignPage.ts): it is
 	// carried with what it holds, for as long as it holds just that. Every layer keeps it, and the
 	// frames made before it was kept are known by the name they were made with

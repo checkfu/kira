@@ -4,6 +4,7 @@ import type { Board } from "@kira/board/Board"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { botsListed, BotsSidebar, sessionStanding, SESSIONS_SHOWN } from "../src/bots/Sidebar.ts"
 import { MakeGroup } from "../src/bots/GroupCalls.ts"
@@ -179,6 +180,53 @@ describe("the Bots sidebar's new conversation", () => {
 			madeGroups.map((group) => group.members.map((member) => member.name)),
 			[["Max", "Owl"]],
 		)
+	})
+})
+
+describe("the new conversation picker and a teammate's shared bot", () => {
+	const ADA = "ada@example.com"
+	const SAM = `agent_${"f".repeat(32)}`
+	const seeded = () =>
+		world((made) => {
+			made.people.invite(ADA, person(BEA, 1))
+			made.people.join(ADA, "Ada", person(ADA, 1))
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 2),
+				null,
+			)
+			made.hosted.make(
+				{ id: SAM, name: "Sam", emoji: "🦉", instructions: "" },
+				person(ADA, 3),
+				null,
+			)
+			made.hosted.made(SAM, { agent: "host-sam", vault: "v", keyDigest: "k" }, 4)
+			made.hosted.edit(SAM, { shared: true }, person(ADA, 5))
+		})
+
+	it("offers a teammate's shared bot for a conversation of its own, and says why not beside others", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(
+				sidebarAt({ bot: null, chat: null, group: null, page: null }),
+				{},
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "New conversation" }))
+			const sam = HtmlLocator.role("checkbox", { name: /^Sam/u })
+			const max = HtmlLocator.role("checkbox", { name: "Max" })
+			yield* page.expect(sam).toExist()
+			yield* page
+				.expect(Locator.text("A teammate's bot can only be talked to on its own", { exact: false }))
+				.toExist()
+			// chosen, it is the only one: yours cannot join it, and it opens a chat
+			yield* page.click(sam)
+			yield* page.expect(max).toBeDisabled()
+			yield* page.expect(HtmlLocator.role("button", { name: "Open chat" })).toExist()
+			// put down again, yours can be chosen together, and the shared one cannot join them
+			yield* page.click(sam)
+			yield* page.click(max)
+			yield* page.expect(sam).toBeDisabled()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
 

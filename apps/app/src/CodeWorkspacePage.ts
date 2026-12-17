@@ -1,11 +1,11 @@
 import * as stylex from "@stylexjs/stylex"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { AppRoute, codeHref } from "./routes.ts"
 import { Html } from "effect/ui/html"
-import { CodeListed, EditProject, failureText, GetMe, ProjectGet } from "./Kira.ts"
+import { CodeListed, CodePurge, EditProject, failureText, GetMe, ProjectGet } from "./Kira.ts"
 import { ProjectBase } from "./ProjectBase.ts"
 import { ProjectSetup } from "./ProjectSetup.ts"
 import { ProjectSpend } from "./ProjectSpend.ts"
@@ -34,6 +34,10 @@ const Message = UiSchema.TaggedEnum({
 	Opened: { id: Schema.String },
 	AskedNew: {},
 	CanceledNew: {},
+	ClickedDelete: { id: Schema.String },
+	CanceledDelete: {},
+	ConfirmedDelete: { id: Schema.String },
+	Deleted: { said: Schema.NullOr(Schema.String) },
 	AskedSettings: { open: Schema.Boolean },
 	TypedTitle: { text: Schema.String },
 	TypedRepo: { text: Schema.String },
@@ -41,6 +45,14 @@ const Message = UiSchema.TaggedEnum({
 	SavedRepo: { was: Schema.String, to: Schema.String },
 	Said: { said: Schema.NullOr(Schema.String) },
 })
+
+/** Deleting an archived session for good: nothing asked, asked to be sure, or on its way. */
+const Deleting = Schema.Union([
+	Schema.TaggedStruct("Idle", {}),
+	Schema.TaggedStruct("Confirming", { id: Schema.String }),
+	Schema.TaggedStruct("Purging", { id: Schema.String }),
+])
+const IDLE = { _tag: "Idle" } as const
 
 const styles = stylex.create({
 	body: {
@@ -100,6 +112,11 @@ const styles = stylex.create({
 	dotError: { backgroundColor: color.danger },
 	dotWorking: { backgroundColor: color.accent },
 	dotQuiet: { backgroundColor: color.muted },
+	delete: {
+		color: color.danger,
+		fontSize: font.sm,
+		paddingInline: space.sm,
+	},
 	row: {
 		display: "flex",
 		alignItems: "center",
@@ -209,6 +226,8 @@ export const CodeWorkspacePage = Html.component({
 			repo: Schema.NullOr(Schema.String),
 		}),
 		said: Schema.NullOr(Schema.String),
+		/** the delete being asked or run: a session's removal can't be undone */
+		deleting: Deleting.pipe(Schema.withDecodingDefaultKey(Effect.succeed(IDLE))),
 	}),
 	message: Message,
 	queries: {
@@ -216,7 +235,10 @@ export const CodeWorkspacePage = Html.component({
 		project: { query: ProjectGet, args: ({ props }) => ({ id: props.project }) },
 		sessions: {
 			query: CodeListed,
-			args: ({ props }) => ({ filter: { project: props.project, everyone: true }, take: 200 }),
+			args: ({ props }) => ({
+				filter: { project: props.project, everyone: true, archived: true },
+				take: 200,
+			}),
 		},
 	},
 }).make({
@@ -226,11 +248,30 @@ export const CodeWorkspacePage = Html.component({
 		settings: false,
 		typed: { title: null, repo: null },
 		said: null,
+		deleting: IDLE,
 	}),
 	update: ($, message) =>
 		Message.match(message, {
 			AskedNew: () => $.evolve({ starting: true }),
 			CanceledNew: () => $.evolve({ starting: false }),
+			ClickedDelete: ({ id }) =>
+				$.model.deleting._tag === "Purging"
+					? $.model
+					: $.evolve({ deleting: { _tag: "Confirming", id } as const, said: null }),
+			CanceledDelete: () =>
+				$.model.deleting._tag === "Confirming" ? $.evolve({ deleting: IDLE }) : $.model,
+			ConfirmedDelete: ({ id }) =>
+				$.model.deleting._tag === "Confirming" && $.model.deleting.id === id
+					? $.evolve({ deleting: { _tag: "Purging", id } as const, said: null }).run(
+							CodePurge.make({ id }).pipe(
+								Command.match({
+									onSuccess: () => Message.Deleted({ said: null }),
+									onFailure: (failure) => Message.Deleted({ said: failureText(failure) }),
+								}),
+							),
+						)
+					: $.model,
+			Deleted: ({ said }) => $.evolve({ deleting: IDLE, said }),
 			AskedSettings: ({ open }) => $.evolve({ settings: open, said: null }),
 			TypedTitle: ({ text }) => $.evolve({ typed: { ...$.model.typed, title: text } }),
 			TypedRepo: ({ text }) => $.evolve({ typed: { ...$.model.typed, repo: text } }),
@@ -304,6 +345,35 @@ export const CodeWorkspacePage = Html.component({
 					h.span.attrs(sx(styles.age)).children(ageOf(session.updatedAt, now) ?? ""),
 				)
 		}
+		const deleteOf = (session: CodeSessionListed) => {
+			const label = session.title || session.id
+			const { deleting } = model
+			// the one being asked or run says so; every other keeps its Delete
+			if (deleting._tag === "Purging" && deleting.id === session.id) {
+				return h.span.attrs({ role: "status", ...sx(styles.note) }).children("Deleting…")
+			}
+			if (deleting._tag === "Confirming" && deleting.id === session.id) {
+				return h.span.attrs(sx(styles.row)).children(
+					h.button
+						.attrs({
+							"aria-label": `Confirm delete ${label}: its chat and saved work are removed for good`,
+							...sx(styles.delete),
+						})
+						.on("click", Message.ConfirmedDelete({ id: session.id }))
+						.children("Delete for good"),
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", Message.CanceledDelete())
+						.children("Keep"),
+				)
+			}
+			return h.button
+				.attrs({
+					"aria-label": `Delete ${label}: its chat and saved work are removed. This can't be undone.`,
+					...sx(styles.delete),
+				})
+				.on("click", Message.ClickedDelete({ id: session.id }))
+				.children("Delete")
+		}
 		return Page(
 			h,
 			{
@@ -332,7 +402,15 @@ export const CodeWorkspacePage = Html.component({
 							.attrs({ "aria-expanded": model.archivedOpen ? "true" : "false" })
 							.on("click", Message.ToggledArchived({ open: !model.archivedOpen }))
 							.children(`Archived (${archived.length})`),
-						model.archivedOpen && h.div.attrs(sx(styles.sessions)).children(archived.map(row)),
+						model.archivedOpen &&
+							h.div.attrs(sx(styles.sessions)).children(
+								archived.map((session) =>
+									h.div
+										.key(`archived:${session.id}`)
+										.attrs(sx(styles.row))
+										.children(row(session), session.owner === me?.email && deleteOf(session)),
+								),
+							),
 					),
 				project !== undefined &&
 					h.div.attrs(sx(styles.archived)).children(

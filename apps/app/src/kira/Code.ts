@@ -134,6 +134,22 @@ export class EditCode extends AppCommand.Service<EditCode>()("kira/EditCode", {
 	)
 }
 
+/** A session is gone for good: archived first, its person's own to purge. */
+export class CodePurge extends AppCommand.Service<CodePurge>()("kira/CodePurge", {
+	args: { id: Id },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: () => [CodeSessions, TeamCodeSessions, CodeListed],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id }) =>
+					UiRpc.wrap(keyed((key) => client.CodePurge({ id, key }))),
+		),
+	)
+}
+
 /** This file's services, coding sessions and the machines they run on. */
 export const CodeData = together(
 	// read again by a refresh
@@ -146,4 +162,5 @@ export const CodeData = together(
 	refreshed(CodeProjects),
 	// the rest: commands
 	held(EditCode),
+	held(CodePurge),
 )

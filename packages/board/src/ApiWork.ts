@@ -204,6 +204,12 @@ export class ProjectPurge extends Rpc.make("ProjectPurge", {
 	error: Refused,
 }) {}
 
+/** A session is gone for good: archived first, its person's to purge. The code host is untouched. */
+export class CodePurge extends Rpc.make("CodePurge", {
+	payload: { id: Id, key: Key },
+	error: Refused,
+}) {}
+
 /** Coding sessions, newest first: the caller's own, or everyone's with `filter.everyone`. */
 export class CodeList extends Rpc.make("CodeList", {
 	payload: { filter: CodeSessionFilter, after: Schema.optional(Schema.String), take: Take },
@@ -720,6 +726,7 @@ export const WorkCalls = RpcGroup.make(
 	CodeCommentEdit,
 	CodeViewed,
 	CodeList,
+	CodePurge,
 	CodeGet,
 	SessionPulls,
 	CodeStart,

@@ -1,0 +1,442 @@
+import type { CodeEvent, SessionState } from "@kira/wire/MachineApi"
+import type * as Cause from "effect/Cause"
+import * as Clock from "effect/Clock"
+import * as Deferred from "effect/Deferred"
+import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
+import * as FileSystem from "effect/FileSystem"
+import * as Option from "effect/Option"
+import * as Queue from "effect/Queue"
+import * as Ref from "effect/Ref"
+import * as Schema from "effect/Schema"
+import type { Scope } from "effect/Scope"
+import * as Semaphore from "effect/Semaphore"
+import * as Stream from "effect/Stream"
+import type { PlatformError } from "effect/PlatformError"
+import { dirname, join } from "node:path"
+import type { AcpError, AcpFactory, PermissionAsk, Update } from "./Acp.ts"
+import { wantsSignIn } from "./Acp.ts"
+import { make as makeFeed } from "./AcpFeed.ts"
+import { keptPath } from "./SignIn.ts"
+
+// An agent session that is not in a terminal: the agent speaks the protocol
+// over its stdio, and this carries its words to kira as feed events, and the
+// person's words and their answers to it.
+//
+// One turn at a time. The person's words wait in a queue that one consumer
+// turns into prompts, in order; "sent" never waits for a turn. What the agent
+// says is gathered and said on a short beat, and always before an ask, a turn's
+// end, or a death: nothing is discarded, and events are said in the order they
+// were counted. Where the agent's session went, and how far the feed counts,
+// are kept in the connector's config dir, never in the worktree.
+
+/** The acp state beside the connector's sign-in, one file a session: where the agent's session
+ * went, whether it can be asked for again, and how far the feed has counted. */
+export const SessionKept = Schema.Struct({
+	sessionId: Schema.NullOr(Schema.String),
+	loadSession: Schema.Boolean,
+	lastSeq: Schema.NullOr(Schema.Finite),
+})
+export type SessionKept = typeof SessionKept.Type
+
+/** Where a session's kept state is: `sessions/<id>.json`, beside the sign-in and never in the worktree. */
+const keptFile = (session: string) => join(dirname(keptPath()), "sessions", `${session}.json`)
+
+/**
+ * What a previous run kept of a session: null for none, and for one that cannot be read, so a
+ * half-written or older file never stops the session starting.
+ */
+export const readKept = (
+	session: string,
+): Effect.Effect<SessionKept | null, never, FileSystem.FileSystem> =>
+	FileSystem.FileSystem.pipe(
+		Effect.flatMap((files) => files.readFileString(keptFile(session))),
+		Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(SessionKept))),
+		Effect.orElseSucceed(() => null),
+	)
+
+/** Keeps what a run kept of a session, for the next one. */
+export const writeKept = (
+	session: string,
+	kept: SessionKept,
+): Effect.Effect<void, PlatformError, FileSystem.FileSystem> =>
+	Effect.flatMap(FileSystem.FileSystem, (files) =>
+		Effect.gen(function* () {
+			const file = keptFile(session)
+			yield* files.makeDirectory(dirname(file), { recursive: true })
+			yield* files.writeFileString(file, `${JSON.stringify(kept)}\n`)
+		}),
+	)
+
+/** How a session stands, as one case at a time; a session that has ended stays ended. */
+type Phase =
+	| { readonly _tag: "Idle" }
+	| { readonly _tag: "Turning" }
+	| { readonly _tag: "Asking"; readonly ask: PermissionAsk }
+	| { readonly _tag: "Ended" }
+
+export interface AcpRunner {
+	readonly session: string
+	/** The person said something: it waits its turn, or answers an ask by its name. Returns at once. */
+	readonly say: (text: string) => Effect.Effect<void>
+	/** The person answered an ask of the agent: the gate goes on the call it belongs to. */
+	readonly pick: (askId: string, option: string | null) => Effect.Effect<void>
+	/** Stop the turn under way: the agent stays for the next words. */
+	readonly stop: Effect.Effect<void>
+	/** Kill the agent now, where stopping kindly did not work. */
+	readonly forceStop: Effect.Effect<void>
+	/** The session is asked to end: the agent is stopped, kindly first. */
+	readonly end: Effect.Effect<void>
+	/** When the runner is over, and why it stopped. */
+	readonly exited: Effect.Effect<"ended" | "died", never>
+}
+
+/** What the runner needs from its world. */
+interface AcpRunnerOptions {
+	readonly session: string
+	readonly title: string
+	/** the start command, looked up from the machine's agents by the session's agent; null when the machine has no such agent */
+	readonly command: string | null
+	/** the agent's own id, for the words when it is missing */
+	readonly agentName: string | null
+	readonly cwd: string
+	/** the words the session was started with: the first turn of a new session */
+	readonly prompt: string | null
+	/** what a previous run kept: the agent's session, its resume word, and the feed's last place */
+	readonly kept: SessionKept | null
+	/** says feed events to kira, in batches */
+	readonly said: (events: ReadonlyArray<CodeEvent>) => Effect.Effect<void>
+	/** says a reply being written, before it is done: not stored, for the live page only */
+	readonly preview: (text: string) => Effect.Effect<void>
+	readonly previewClear: () => Effect.Effect<void>
+	/** says how the session stands, as the machine always has */
+	readonly told: (state: SessionState) => Effect.Effect<void>
+	/** writes the session's kept state in the connector's config dir */
+	readonly keptWrite: (kept: SessionKept) => Effect.Effect<void>
+	/** a line for this machine's own output */
+	readonly log: (line: string) => Effect.Effect<void>
+	readonly run: AcpFactory
+}
+
+/** How often what the agent said is gathered into kira's feed. */
+const BEAT = "150 millis"
+
+/** The most of the person's words that wait for the turn under way. */
+const WAITING_MOST = 64
+
+/** What the person is told of an agent that could not do what was asked, with the one thing to do. */
+const wordsOf = (error: AcpError, agent: string): string => {
+	switch (error._tag) {
+		case "AcpGone":
+			return error.exit === 127
+				? `${agent} is not installed on this machine: its command was not found. Install it, then start a new session.`
+				: `${error.message}${error.tail.trim() === "" ? "" : ` ${error.tail.trim().slice(-300)}`}`
+		case "AcpRefused":
+			return wantsSignIn(error.message)
+				? `${error.message} Sign in to ${agent} on this machine, then start a new session.`
+				: error.message
+		case "AcpLost":
+			return `${agent} did not answer. Is it installed on this machine?`
+	}
+}
+
+/** Runs one agent session that is not in a terminal, until it is ended or dies. */
+export const runAcpSession = (
+	options: AcpRunnerOptions,
+): Effect.Effect<AcpRunner, AcpError, Scope> =>
+	Effect.gen(function* () {
+		const log = (line: string) => options.log(`"${options.title}": ${line}`)
+		const agent = options.agentName ?? "The agent"
+		const clock = yield* Clock.Clock
+		const now = () => new Date(clock.currentTimeMillisUnsafe()).toISOString()
+		// the feed continues where the last run of this session stopped: a restart never
+		// restarts the count, or the server would drop everything said after it
+		const seed = options.kept?.lastSeq ?? null
+		const feed = makeFeed({ seq: (seed ?? 0) + 1, id: options.session }, now)
+
+		const phase = yield* Ref.make<Phase>({ _tag: "Idle" })
+		/** what the agent said since the last beat: said in order, and never dropped */
+		const gathered = yield* Ref.make<ReadonlyArray<Update>>([])
+		/** the reply being written now, for the live page */
+		const writing = yield* Ref.make("")
+		const previewed = yield* Ref.make("")
+		/** the one place that counts: events are placed and said in the same order */
+		const counting = yield* Semaphore.make(1)
+
+		/** moves a session on, unless it has ended: an ended session stays ended */
+		const move = (to: (from: Phase) => Phase) =>
+			Ref.update(phase, (from) => (from._tag === "Ended" ? from : to(from)))
+		/** Ends the phase: true for whoever ended it, so what an end says is said once. */
+		const markEnded = Ref.modify(phase, (from): readonly [boolean, Phase] =>
+			from._tag === "Ended" ? [false, from] : [true, { _tag: "Ended" }],
+		)
+
+		// no command for the agent the session names: the session ends with why
+		if (options.command === null || options.command === "") {
+			const words = `The agent '${options.agentName ?? "chosen"}' isn't set up on this machine. Add it on the machine's page, then start a new session.`
+			yield* options.said(feed.died(words))
+			yield* options.told("ended")
+			yield* log(words)
+			const none: AcpRunner = {
+				session: options.session,
+				say: () => Effect.void,
+				pick: () => Effect.void,
+				stop: Effect.void,
+				forceStop: Effect.void,
+				end: Effect.void,
+				exited: Effect.succeed("ended" as const),
+			}
+			return none
+		}
+		const connection = yield* options.run.run({
+			command: options.command,
+			cwd: options.cwd,
+			env: { KIRA_SESSION: options.session },
+		})
+
+		/** where the agent's session went, kept as the feed counts */
+		const keptNow = (sessionId: string, loadSession: boolean) =>
+			options
+				.keptWrite({ sessionId, loadSession, lastSeq: feed.nextSeq() - 1 })
+				.pipe(Effect.ignore({ log: true }))
+
+		/** the agent could not do what was asked: its person is told in words with one thing to do, and the runner fails */
+		const failed = (error: AcpError) =>
+			Effect.gen(function* () {
+				const words = wordsOf(error, agent)
+				yield* markEnded
+				yield* options.said(feed.died(words)).pipe(Effect.ignore({ log: true }))
+				yield* options.told("ended")
+				yield* log(`${error._tag}: ${error.message}`)
+				return yield* error
+			})
+
+		const about = yield* connection.initialize.pipe(
+			Effect.tap((hello) => log(`the agent is ${hello.name ?? "unnamed"} ${hello.version ?? ""}`)),
+			Effect.catch(failed),
+		)
+
+		// where the agent's session is, before anything reads from it: a kept one is loaded where the
+		// agent can, and begun again where it refuses (its own word); a lost or dead agent is not a refusal
+		const kept = options.kept
+		const keptId = about.loadSession ? (kept?.sessionId ?? null) : null
+		const loaded =
+			keptId === null
+				? false
+				: yield* connection.loadSession(keptId, options.cwd).pipe(Effect.catch(failed))
+		const sessionId =
+			loaded && keptId !== null
+				? keptId
+				: yield* connection.newSession(options.cwd).pipe(Effect.catch(failed))
+		yield* keptNow(sessionId, about.loadSession)
+
+		/** sends events to kira; how far the count has gone is kept as it goes */
+		const sendEvents = (events: ReadonlyArray<CodeEvent>) =>
+			events.length === 0
+				? Effect.void
+				: options.said(events).pipe(Effect.andThen(keptNow(sessionId, about.loadSession)))
+
+		/**
+		 * Says what the agent gathered, then what `make` adds, in one batch and in the order counted.
+		 * The count and the saying are one step: two sayings never cross.
+		 */
+		const said = (make: () => ReadonlyArray<CodeEvent> = () => []) =>
+			Semaphore.withPermits(
+				counting,
+				1,
+			)(
+				Effect.gen(function* () {
+					const batch = yield* Ref.getAndSet(gathered, [])
+					const events = [...batch.flatMap((update) => feed.update(update)), ...make()]
+					yield* sendEvents(events)
+				}),
+			)
+
+		/** the reply being written is said to the live page when it changed since last said */
+		const showWriting = Effect.gen(function* () {
+			const text = yield* Ref.get(writing)
+			if (text === (yield* Ref.get(previewed))) {
+				return
+			}
+			yield* Ref.set(previewed, text)
+			yield* text === "" ? options.previewClear() : options.preview(text)
+		})
+		const clearWriting = Effect.gen(function* () {
+			yield* Ref.set(writing, "")
+			yield* showWriting
+		})
+
+		/** the person's words that wait, and the one consumer that turns them into prompts */
+		const waiting = yield* Queue.bounded<string, Cause.Done>(WAITING_MOST)
+
+		/** the agent is gone or failed in a turn: said once, by whoever ended it first */
+		const died = (words: string) =>
+			Effect.gen(function* () {
+				if (yield* markEnded) {
+					yield* said(() => feed.died(words))
+					yield* options.told("ended")
+				}
+				yield* clearWriting
+			})
+
+		/** the turn: asked for, read while it goes, said when it ends */
+		const turn = (text: string) =>
+			Effect.gen(function* () {
+				if ((yield* Ref.get(phase))._tag === "Ended") {
+					return
+				}
+				yield* said(() => [feed.userSaid(text), feed.running()])
+				yield* move(() => ({ _tag: "Turning" }))
+				yield* options.told("working")
+				const how = yield* connection.prompt(sessionId, text).pipe(Effect.result)
+				if (how._tag === "Failure") {
+					// what the agent says it could not do is the person's to read, not a hidden state
+					yield* died(wordsOf(how.failure, agent))
+					return
+				}
+				// everything the agent said in the turn is said before the end, never after
+				yield* said(() => feed.ended(how.success, 0))
+				yield* clearWriting
+				yield* move(() => ({ _tag: "Idle" }))
+				yield* options.told("idle")
+			})
+
+		yield* Effect.forkScoped(Stream.runForEach(Stream.fromQueue(waiting), turn))
+
+		// the agent's updates are gathered; a beat says them, and the live page sees the reply grow
+		const updating = yield* Effect.forkScoped(
+			Stream.runForEach(connection.updates, (update) =>
+				Effect.gen(function* () {
+					yield* Ref.update(gathered, (all) => [...all, update])
+					if (update._tag === "message") {
+						yield* Ref.update(writing, (text) => `${text}${update.text}`)
+					} else if (update._tag === "tool_call" || update._tag === "plan") {
+						// the words so far are said before a call, and a new reply begins after it
+						yield* Ref.set(writing, "")
+					}
+				}),
+			),
+		)
+		yield* Effect.forkScoped(
+			Stream.runForEach(Stream.tick(BEAT), () =>
+				said().pipe(Effect.andThen(showWriting), Effect.ignore({ log: true })),
+			),
+		)
+
+		// the agent's asks: said at once, with nothing gathered thrown away
+		yield* Effect.forkScoped(
+			Stream.runForEach(connection.permissionAsks, (ask) =>
+				Effect.gen(function* () {
+					yield* move(() => ({ _tag: "Asking", ask }))
+					yield* said(() => feed.ask(ask))
+					yield* options.told("waiting")
+				}),
+			),
+		)
+
+		// the agent's own end settles the runner's end, in the words the board reads
+		const exited = yield* Deferred.make<"ended" | "died">()
+		yield* Effect.forkScoped(
+			connection.ended.pipe(
+				Effect.flatMap((how) =>
+					Effect.gen(function* () {
+						yield* Queue.end(waiting)
+						// what it wrote before it went is said first
+						yield* Fiber.await(updating)
+						if (how === "died") {
+							const tail = (yield* connection.whatItSaid).trim().slice(-300)
+							yield* died(
+								tail === ""
+									? "The agent stopped unexpectedly."
+									: `The agent stopped unexpectedly. ${tail}`,
+							)
+						} else {
+							yield* markEnded
+							yield* said()
+						}
+						yield* clearWriting
+						yield* Deferred.succeed(
+							exited,
+							how === "closed" ? ("ended" as const) : ("died" as const),
+						)
+					}),
+				),
+				Effect.ignore({ log: true }),
+			),
+		)
+
+		/** the person's way for an ask: taken at once, so two answers never go to one ask */
+		const answer = (ask: PermissionAsk, optionId: string | null, kind: string | undefined) =>
+			Effect.gen(function* () {
+				// the gate is counted where every event is, so it is said in the order it was counted
+				yield* said(() => feed.answered(ask.id, optionId, kind))
+				yield* connection.answerPermission(ask.id, optionId)
+				// the turn goes on once its person said
+				yield* options.told("working")
+			})
+		const claimAsk = (matches: (ask: PermissionAsk) => boolean) =>
+			Ref.modify(phase, (from): readonly [Option.Option<PermissionAsk>, Phase] =>
+				from._tag === "Asking" && matches(from.ask)
+					? [Option.some(from.ask), { _tag: "Turning" }]
+					: [Option.none(), from],
+			)
+
+		// the words the session was started with are its first turn
+		if (options.prompt !== null && options.prompt.trim() !== "" && kept === null) {
+			yield* Queue.offer(waiting, options.prompt)
+		}
+
+		const runner: AcpRunner = {
+			session: options.session,
+			say: (text) =>
+				Effect.gen(function* () {
+					// a yes said while it waits on one: matched by the ask's own ways, answered on
+					// the call it belongs to
+					const way = yield* claimAsk((ask) =>
+						ask.options.some((each) => each.name === text.trim()),
+					)
+					if (Option.isSome(way)) {
+						const found = way.value.options.find((each) => each.name === text.trim())
+						if (found !== undefined) {
+							yield* answer(way.value, found.id, found.kind)
+						}
+						return
+					}
+					if ((yield* Ref.get(phase))._tag === "Ended") {
+						return
+					}
+					// queued in order: one consumer sends them as each turn ends
+					yield* Queue.offer(waiting, text)
+				}),
+			pick: (askId, option) =>
+				Effect.gen(function* () {
+					const ask = yield* claimAsk((open) => String(open.id) === askId)
+					if (Option.isNone(ask)) {
+						return
+					}
+					const found = ask.value.options.find((each) => each.id === option)
+					yield* answer(ask.value, option, found?.kind)
+				}),
+			stop: Effect.gen(function* () {
+				// an ask left open is taken back, and the turn under way is cancelled; the
+				// agent stays for the next words
+				const open = yield* claimAsk(() => true)
+				if (Option.isSome(open)) {
+					yield* said(() => feed.answered(open.value.id, null))
+				}
+				yield* connection.cancel(sessionId)
+			}),
+			forceStop: connection.forceKill,
+			end: Effect.gen(function* () {
+				if (!(yield* markEnded)) {
+					return
+				}
+				yield* Queue.end(waiting)
+				yield* connection.cancel(sessionId)
+				yield* connection.kill
+			}),
+			exited: Deferred.await(exited),
+		}
+
+		return runner
+	})

@@ -1,4 +1,11 @@
-import { MACHINE_PING, MACHINE_PONG, MACHINE_PROTOCOL, tokenProtocol } from "@kira/wire/Machine"
+import {
+	ACP_SESSIONS,
+	MACHINE_CAN_HEADER,
+	MACHINE_PING,
+	MACHINE_PONG,
+	MACHINE_PROTOCOL,
+	tokenProtocol,
+} from "@kira/wire/Machine"
 import { MachineApi, MachineRefused } from "@kira/wire/MachineApi"
 import type { MachineArchiving } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
@@ -87,7 +94,11 @@ export const kiraOf = (
 			Effect.flatMap(({ access }) =>
 				HttpApiClient.make(MachineApi, {
 					baseUrl: signedIn.door,
-					transformClient: HttpClient.mapRequest(HttpClientRequest.bearerToken(access)),
+					transformClient: HttpClient.mapRequest((request) =>
+						HttpClientRequest.bearerToken(access)(request).pipe(
+							HttpClientRequest.setHeader(MACHINE_CAN_HEADER, ACP_SESSIONS),
+						),
+					),
 				}),
 			),
 			Effect.flatMap((client) => ask(client.machine)),
@@ -130,25 +141,20 @@ export const kiraOf = (
 				),
 			),
 		file: (session, file) => asking((calls) => calls.file({ query: { session, file } })),
-		setup: (session, state) =>
-			Effect.asVoid(asking((calls) => calls.setup({ payload: { session, state } }))),
 		placed: (session, terminal) =>
 			Effect.asVoid(asking((calls) => calls.placed({ payload: { session, terminal } }))),
 		housed: (session, place) =>
 			Effect.asVoid(asking((calls) => calls.housed({ payload: { session, place } }))),
 		worked: (session, work) =>
 			Effect.asVoid(asking((calls) => calls.worked({ payload: { session, work } }))),
-		extra: (session, id, terminal, state) =>
-			Effect.asVoid(asking((calls) => calls.extra({ payload: { session, id, terminal, state } }))),
-		carried: (session, id, outcome) =>
-			Effect.map(
-				asking((calls) => calls.carried({ payload: { session, id, outcome } })),
-				({ wanted }) => wanted,
-			),
+		said: (session, events) =>
+			Effect.asVoid(asking((calls) => calls.said({ payload: { session, events: [...events] } }))),
+		preview: (session, id, text) =>
+			Effect.asVoid(asking((calls) => calls.preview({ payload: { session, id, text } }))),
+		previewClear: (session, id) =>
+			Effect.asVoid(asking((calls) => calls.previewClear({ payload: { session, id } }))),
 		ran: (session, id, state) =>
 			Effect.asVoid(asking((calls) => calls.run({ payload: { session, id, state } }))),
-		shown: (session, text) =>
-			Effect.asVoid(asking((calls) => calls.shown({ payload: { session, text } }))),
 	}
 }
 

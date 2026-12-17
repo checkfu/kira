@@ -19,7 +19,7 @@ import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { groupHeard } from "./GroupHeard.ts"
 import { answeringFault } from "./Recover.ts"
 import { shown } from "./RouteAnswers.ts"
-import { toldWith, TOLD_MOST } from "./ToldWith.ts"
+import { groupTold, toldWith, TOLD_MOST } from "./ToldWith.ts"
 import type { Told } from "./ToldWith.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
@@ -105,7 +105,11 @@ export const makeBotGroupRoutes = (
 				)
 			: Effect.succeed(checkfu)
 
-	/** Does what a kept message asks of the host: a new chat is started by the server's tending; a chat that has begun is written to now. */
+	/**
+	 * Does what a kept message asks of the host: a new chat is started by the server's tending; a
+	 * chat that has begun is written to now, told of the group beside its first words here where the
+	 * board says it was never yet written to in it.
+	 */
 	const deliver = (sent: GroupSend, notes: ReadonlyArray<Told>) =>
 		Effect.gen(function* () {
 			// one that waits is sent by the group's clock, once its bots are at rest
@@ -125,7 +129,7 @@ export const makeBotGroupRoutes = (
 				undefined,
 				undefined,
 				sent.note === null ? undefined : { kira: sent.note },
-				notes,
+				groupTold(sent.about, notes),
 			)
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => {
@@ -162,20 +166,18 @@ export const makeBotGroupRoutes = (
 			const actor = yield* actorOf
 			return yield* askBoard(() => board.botGroups.view(id, actor))
 		})
-	const add = (id: string): Answer =>
-		Effect.gen(function* () {
-			const actor = yield* actorOf
-			const given = yield* body(MemberAsked)
-			yield* askBoard(() => board.botGroups.addMember(id, given.bot, actor, given.key))
-			return shown(yield* askBoard(() => board.botGroups.view(id, actor)))
-		})
-	const leave = (id: string, bot: string): Answer =>
-		Effect.gen(function* () {
-			const actor = yield* actorOf
-			const given = yield* body(Schema.Struct({ key: Edited.fields.key }))
-			yield* askBoard(() => board.botGroups.removeMember(id, bot, actor, given.key))
-			return shown(yield* askBoard(() => board.botGroups.view(id, actor)))
-		})
+	const add = Effect.fn("BotGroups.add")(function* (id: string) {
+		const actor = yield* actorOf
+		const given = yield* body(MemberAsked)
+		yield* askBoard(() => board.botGroups.addMember(id, given.bot, actor, given.key))
+		return shown(yield* askBoard(() => board.botGroups.view(id, actor)))
+	})
+	const leave = Effect.fn("BotGroups.leave")(function* (id: string, bot: string) {
+		const actor = yield* actorOf
+		const given = yield* body(Schema.Struct({ key: Edited.fields.key }))
+		yield* askBoard(() => board.botGroups.removeMember(id, bot, actor, given.key))
+		return shown(yield* askBoard(() => board.botGroups.view(id, actor)))
+	})
 	const edit = (id: string): Answer =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf

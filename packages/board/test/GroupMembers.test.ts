@@ -1,5 +1,6 @@
 import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
+import { framing } from "../src/BotGroups.ts"
 import { person } from "../src/Values.ts"
 import { isRefused } from "../src/Refused.ts"
 import { memory } from "./sqlite.ts"
@@ -121,5 +122,165 @@ describe("a group's roster", () => {
 		// and a put-away group takes no more
 		const closed = refusedOf(() => board.botGroups.addMember(group.id, MAX, ada(8), "k-add3"))
 		assert.strictEqual(closed, "Archived")
+	})
+
+	it("keeps a chat out of the list while it is a live group's lane, and gives it back when the group goes", () => {
+		const board = withBots()
+		board.hosted.startChat({ id: `chat_${"1".repeat(32)}`, bot: MAX, text: "Hello" }, ada(3))
+		board.hosted.startChat({ id: `chat_${"2".repeat(32)}`, bot: SAM, text: "Hi" }, ada(3))
+		const listed = () => board.hosted.chatsOf(ADA).map((chat) => chat.id)
+		assert.deepStrictEqual(listed().toSorted(), [
+			`chat_${"1".repeat(32)}`,
+			`chat_${"2".repeat(32)}`,
+		])
+		// kept as Max's lane at the start: it is the group's, and the list has one conversation less
+		const group = board.botGroups.create(
+			{
+				id: "group_abcdefgh",
+				title: "Planning",
+				bots: [MAX, SAM],
+				lead: MAX,
+				chats: [`chat_${"1".repeat(32)}`],
+			},
+			ada(4),
+			"k-g1",
+		)
+		assert.deepStrictEqual(listed(), [`chat_${"2".repeat(32)}`])
+		assert.deepStrictEqual(
+			board.hosted.chats(MAX, ADA).map((chat) => chat.id),
+			[],
+		)
+		// a bot taken out takes its lane with it: that chat is an ordinary one again
+		board.botGroups.addMember(group.id, REX, ada(5), "k-add")
+		board.botGroups.removeMember(group.id, MAX, ada(6), "k-rem")
+		assert.deepStrictEqual(listed().toSorted(), [
+			`chat_${"1".repeat(32)}`,
+			`chat_${"2".repeat(32)}`,
+		])
+	})
+
+	it("leaves the bot it is down to with a chat that is listed, not one hidden in the put-away group", () => {
+		const board = withBots()
+		board.hosted.startChat({ id: `chat_${"1".repeat(32)}`, bot: MAX, text: "Hello" }, ada(3))
+		const group = board.botGroups.create(
+			{
+				id: "group_abcdefgh",
+				title: "Planning",
+				bots: [MAX, SAM],
+				lead: MAX,
+				chats: [`chat_${"1".repeat(32)}`],
+			},
+			ada(4),
+			"k-g1",
+		)
+		assert.deepStrictEqual(board.hosted.chatsOf(ADA), [])
+		const alone = board.botGroups.removeMember(group.id, SAM, ada(5), "k-rem")
+		assert.strictEqual(alone.archived, true)
+		// where the person is sent: the bot left, and its conversation, which the list shows
+		assert.strictEqual(alone.members[0]?.chat, `chat_${"1".repeat(32)}`)
+		assert.deepStrictEqual(
+			board.hosted.chatsOf(ADA).map((chat) => chat.id),
+			[`chat_${"1".repeat(32)}`],
+		)
+	})
+
+	it("changes the roster once for its key and whole: a retry of the same press adds no line", () => {
+		const board = withBots()
+		const group = made(board, "group_abcdefgh")
+		const lines = () => board.lastLine()
+		board.botGroups.addMember(group.id, REX, ada(4), "k-add")
+		const after = lines()
+		const again = board.botGroups.addMember(group.id, REX, ada(5), "k-add")
+		assert.deepStrictEqual(
+			again.members.map((member) => member.bot),
+			[MAX, SAM, REX],
+		)
+		assert.strictEqual(lines(), after)
+		board.botGroups.removeMember(group.id, SAM, ada(6), "k-rem")
+		board.botGroups.removeMember(group.id, MAX, ada(7), "k-rem2")
+		const settled = lines()
+		// the same press again, as a retry: nothing more is said
+		const replay = board.botGroups.removeMember(group.id, MAX, ada(8), "k-rem2")
+		assert.strictEqual(replay.archived, true)
+		assert.strictEqual(lines(), settled)
+	})
+
+	it("puts a member back with the lane it made, when an undo undoes its leaving", () => {
+		const board = withBots()
+		board.hosted.made(SAM, { agent: "a-sam", vault: "v-sam", keyDigest: "k-sam" }, 3)
+		const group = made(board, "group_abcdefgh")
+		// Sam is written to: it has a lane in the group
+		const sent = board.botGroups.say(group.id, `@${SAM} hello`, ada(4), SAM)
+		assert.strictEqual(sent._tag, "Start")
+		const lane = board.botGroups.get(group.id)?.members.find((member) => member.bot === SAM)?.chat
+		assert.isString(lane)
+		const before = board.lastLine()
+		board.botGroups.addMember(group.id, REX, ada(5), "k-add")
+		board.botGroups.removeMember(group.id, SAM, ada(6), "k-rem")
+		const leaving = board
+			.history("bot_group", group.id)
+			.find((line) => line.field === "members" && line.seq > before && line.now === `${MAX},${REX}`)
+		assert.isDefined(leaving)
+		board.undo(leaving?.seq ?? 0, ada(7), "undo-leaving")
+		const back = board.botGroups.get(group.id)?.members.find((member) => member.bot === SAM)
+		assert.strictEqual(back?.chat, lane)
+	})
+
+	/** A group of Max and Sam whose lead's lane is the chat Ada already had with Max, begun and at rest. */
+	const withKept = () => {
+		const board = withBots()
+		board.hosted.made(MAX, { agent: "a-max", vault: "v-max", keyDigest: "k-max" }, 2)
+		board.hosted.made(SAM, { agent: "a-sam", vault: "v-sam", keyDigest: "k-sam" }, 2)
+		const kept = `chat_${"1".repeat(32)}`
+		board.hosted.startChat({ id: kept, bot: MAX, text: "Hello" }, ada(3))
+		board.hosted.attach(kept, "run_kept", 4)
+		board.hosted.stood(kept, "idle", 5)
+		const group = board.botGroups.create(
+			{
+				id: "group_abcdefgh",
+				title: "Planning",
+				bots: [MAX, SAM],
+				lead: MAX,
+				chats: [kept],
+			},
+			ada(6),
+			"k-g1",
+		)
+		return { board, kept, group }
+	}
+	const toldOf = (group: string) => framing({ id: group, title: "Planning" }, "Max", ["Max", "Sam"])
+
+	it("tells a chat kept at the group's making of the group with the first words sent to it here, and never after", () => {
+		const { board, kept, group } = withKept()
+		// the chat Ada already had with Max hears of the group beside the first words sent to it here
+		const first = board.botGroups.say(group.id, "Plan the week", ada(7), MAX)
+		assert(first._tag === "Send")
+		assert.strictEqual(first.chat, kept)
+		assert.strictEqual(first.about, toldOf(group.id))
+		// told once: the next words go to it as to any lane
+		board.hosted.stood(kept, "idle", 8)
+		const second = board.botGroups.say(group.id, "And the budget?", ada(9), MAX)
+		assert(second._tag === "Send")
+		assert.strictEqual(second.about, null)
+	})
+
+	it("tells it the same when its first words waited for another bot to finish", () => {
+		const { board, group } = withKept()
+		// Sam answers first, in a lane of its own; words for Max wait behind it
+		const toSam = board.botGroups.say(group.id, `@${SAM} your view?`, ada(7), SAM)
+		assert.strictEqual(toSam._tag, "Start")
+		if (toSam._tag === "Start") {
+			board.hosted.attach(toSam.chat, "run_sam", 8)
+			board.hosted.stood(toSam.chat, "working", 9)
+		}
+		assert.strictEqual(board.botGroups.say(group.id, "Plan the week", ada(10), MAX)._tag, "Waits")
+		const lane = board.botGroups.get(group.id)?.members.find((member) => member.bot === SAM)?.chat
+		if (lane !== null && lane !== undefined) {
+			board.hosted.stood(lane, "idle", 11)
+		}
+		const claimed = board.botGroups.claim(group.id, 12)
+		assert(claimed?._tag === "Send")
+		assert.strictEqual(claimed?.text, "Plan the week")
+		assert.strictEqual(claimed?.about, toldOf(group.id))
 	})
 })

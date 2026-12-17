@@ -6,6 +6,7 @@ import {
 	saidBeside,
 	StandingDetail,
 } from "./MachineWords.ts"
+import { CodeEvent } from "./CodeFeed.ts"
 import { FILES_BACK, writeFilesBack } from "./FilesBack.ts"
 import type { FilesBack } from "./FilesBack.ts"
 import type { SessionShown } from "./MachineWords.ts"
@@ -25,6 +26,7 @@ import type { Actor, Page } from "./Values.ts"
 import {
 	CodeState,
 	FileKept,
+	HARNESS_LABELS,
 	HELD_OVER,
 	HOSTED_HARNESS,
 	NewCodeSession,
@@ -34,6 +36,7 @@ import {
 	START_FILES_MOST,
 	isLive,
 	isOver,
+	startFailedWords,
 	runIn,
 	standingIn,
 	terminalIn,
@@ -80,6 +83,26 @@ import {
 
 export * from "./CodeSessionTypes.ts"
 export * from "./CodeSessionRows.ts"
+
+/** The longest text one stored event keeps: a row stays well under a Durable Object's 2 MB value limit. */
+export const EVENT_TEXT_MOST = 200_000
+/** The most events one session keeps; the oldest go as newer ones come. */
+export const SESSION_EVENTS_MOST = 20_000
+/** The most events one read of a session's feed gives: the next read goes on from the last. */
+export const EVENTS_PAGE = 500
+/** What a session leaves behind that goes with it when it is purged, each keyed by its session. */
+const PURGED_WITH = [
+	"session_events",
+	"code_says",
+	"code_comments",
+	"code_viewed",
+	"code_waiting",
+	"code_terminals",
+	"code_change_tells",
+	"code_turn_costs",
+	"code_script_runs",
+	"chat_app_sessions",
+] as const
 
 export const makeCodeSessions = (
 	sql: Sql,
@@ -277,6 +300,30 @@ export const makeCodeSessions = (
 					if (!mine) {
 						throw refusal("NotYours", "A session runs on your own machine, not someone else's.")
 					}
+					// an agent session that is not a terminal runs on a machine that has said it can
+					if (
+						session.harness === "acp" &&
+						session.machine !== null &&
+						!machines.saidAcpOf(session.machine)
+					) {
+						// said in words its person can act on, as a start the machine reports is: the machine, and what to do
+						throw refusal(
+							"BadInput",
+							startFailedWords("machine_too_old", {
+								tool: HARNESS_LABELS[session.harness],
+								machine:
+									machines.of(personFor(actor)).find((each) => each.id === session.machine)?.name ??
+									"its machine",
+							}),
+						)
+					}
+					// a terminal's tool is its harness: only an agent that is not in one has one of the machine's to name
+					if (session.agent !== undefined && session.harness !== "acp") {
+						throw refusal("BadInput", "An agent is named only for an agent session.")
+					}
+					if (session.agentName !== undefined && session.agent === undefined) {
+						throw refusal("BadInput", "An agent's name is given only with the agent it names.")
+					}
 					const before = read(session.id)
 					if (before !== undefined) {
 						ownedBy(before.owner, actor)
@@ -293,8 +340,8 @@ export const makeCodeSessions = (
 					type.check?.("project", project)
 					const base = startFrom(sql, project, session.base)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						// an agent's session is its person's: it runs on their machine, with their tools
 						personFor(actor),
@@ -308,6 +355,8 @@ export const makeCodeSessions = (
 						seat?.thread ?? null,
 						session.issue ?? null,
 						base === undefined ? null : writeBase(base),
+						session.agent ?? null,
+						session.agentName ?? null,
 						actor.at,
 						actor.at,
 					)
@@ -1171,6 +1220,71 @@ export const makeCodeSessions = (
 			return { key: shownKey(id), size, at }
 		},
 
+		/**
+		 * What an agent that is not in a terminal said, as feed events, oldest first: said by the
+		 * machine that runs it, in the machine's own words. Each takes the next place; a repeat is
+		 * read as nothing, so the machine may say a batch twice without doubling it.
+		 */
+		said: (id: string, events: ReadonlyArray<CodeEvent>, actor: Actor): void => {
+			const session = existing(id)
+			ownedBy(session.owner, actor)
+			if (session.archived) {
+				throw refusal("NotFound")
+			}
+			sql.atomically(() => {
+				const [row] = rows(
+					sql,
+					Schema.Struct({ seq: Schema.Finite }),
+					"SELECT COALESCE(MAX(seq), 0) AS seq FROM session_events WHERE session = ?",
+					id,
+				)
+				let seq = row?.seq ?? 0
+				for (const event of events) {
+					const said = Schema.is(CodeEvent)(event) ? event : null
+					if (said === null || said.seq <= seq) {
+						continue
+					}
+					seq = said.seq
+					// one row stays under the object's limit: a longer text is cut, not refused, or a
+					// batch would half go in and its feed would never move again
+					const kept =
+						said.text.length > EVENT_TEXT_MOST
+							? { ...said, text: `${said.text.slice(0, EVENT_TEXT_MOST)} [cut]` }
+							: said
+					sql.run(
+						"INSERT OR IGNORE INTO session_events (session, seq, type, payload) VALUES (?, ?, ?, ?)",
+						id,
+						seq,
+						kept.type,
+						JSON.stringify(kept),
+					)
+				}
+				// the oldest go past the most one session keeps: a feed that resumes from before them
+				// gets what is left
+				sql.run(
+					"DELETE FROM session_events WHERE session = ? AND seq <= ?",
+					id,
+					seq - SESSION_EVENTS_MOST,
+				)
+			})
+			// no beat: pages follow a session's feed through its own stream, and what changes the
+			// session's state beats where it changes it
+		},
+
+		/** What an agent that is not in a terminal said, after a place: the feed reads it. */
+		eventsOf: (id: string, after: number): ReadonlyArray<CodeEvent> =>
+			rows(
+				sql,
+				Schema.Struct({ payload: Schema.String }),
+				"SELECT payload FROM session_events WHERE session = ? AND seq > ? ORDER BY seq LIMIT ?",
+				id,
+				after,
+				EVENTS_PAGE,
+			).flatMap((each) => {
+				const parsed: unknown = JSON.parse(each.payload)
+				return Schema.is(CodeEvent)(parsed) ? [parsed] : []
+			}),
+
 		/** What is kept of what a session's terminal showed; null when nothing is, and on the host. */
 		shown: (id: string): SessionShown | null => {
 			const [row] = rows(
@@ -1336,6 +1450,32 @@ export const makeCodeSessions = (
 		 * Its owner asks for it to end. Kept on the session until its machine says it is over, so a
 		 * machine that is away hears it when it is back; asked again it changes nothing.
 		 */
+		/**
+		 * A session is gone for good: its row, its feed events, its leftovers. Only an archived
+		 * one, and only its person's to purge — a going one is archived first. The branch on the
+		 * code host is not touched: what was pushed stays pushed.
+		 */
+		purge: (id: string, actor: Actor, key: string): void => {
+			const session = existing(id)
+			ownedBy(session.owner, actor)
+			if (!session.archived) {
+				throw refusal(
+					"BadInput",
+					"Archive it first: a going session is not deleted, it is archived.",
+				)
+			}
+			records.once(key, () => {
+				for (const table of PURGED_WITH) {
+					sql.run(`DELETE FROM ${table} WHERE session = ?`, id)
+				}
+				// a pull request it opened is the code host's and stays, no longer its session's
+				sql.run("UPDATE code_changes SET session = NULL WHERE session = ?", id)
+				sql.run("DELETE FROM code_sessions WHERE id = ?", id)
+				records.beat()
+				return id
+			})
+		},
+
 		askEnd: (id: string, at: number): void => {
 			records.beat()
 			sql.run(
@@ -1433,6 +1573,14 @@ export const makeCodeSessions = (
 			),
 
 		get: (id: string) => read(id),
+		/** Which of its machine's agents runs a session that is not in a terminal; none for any other. */
+		agentOf: (id: string): string | null =>
+			rows(
+				sql,
+				Schema.Struct({ agent: Schema.NullOr(Schema.String) }),
+				"SELECT agent FROM code_sessions WHERE id = ?",
+				id,
+			)[0]?.agent ?? null,
 
 		/** A page of sessions, newest first: one person's, or everyone's when `owner` is null. */
 		list: (

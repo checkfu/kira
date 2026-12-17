@@ -18,7 +18,7 @@ export type NamedTool = typeof NamedTool.Type
  * The coding tools a machine runs, on its person's own sign-in there: the named ones, and "other",
  * the one command line its owner set for any tool of their own.
  */
-export const MachineTool = Schema.Literals([...NamedTool.literals, "other"])
+export const MachineTool = Schema.Literals([...NamedTool.literals, "acp", "other"])
 export type MachineTool = typeof MachineTool.Type
 
 /**
@@ -86,7 +86,12 @@ export const saidBeside = (state: SessionState, detail: StandingDetail): boolean
  * folder it was to start in is not there, or something else. One word the
  * machine picks; nothing it printed is sent.
  */
-export const StartFailed = Schema.Literals(["tool_missing", "folder_missing", "other"])
+export const StartFailed = Schema.Literals([
+	"tool_missing",
+	"folder_missing",
+	"other",
+	"machine_too_old",
+])
 export type StartFailed = typeof StartFailed.Type
 
 /** The terminal a session runs in, as its machine names it: "t7". */

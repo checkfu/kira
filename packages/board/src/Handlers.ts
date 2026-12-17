@@ -132,6 +132,9 @@ export interface HandlerOptions {
 	 * line is held outside it, by whoever holds the board. Unsaid, none is up.
 	 */
 	readonly linesUp?: (machines: ReadonlyArray<string>) => Effect.Effect<ReadonlySet<string>>
+	/** A session was purged: its machine's leftovers go (the worktree, the branch). Said with
+	 * the machine that held it, when the board knew one. */
+	readonly purged?: (id: string, machine: string | null) => Effect.Effect<void>
 	/**
 	 * Whether this workspace has an agents' host. Whoever holds the board
 	 * starts the runs of the sessions that wait for one; without a host,
@@ -182,6 +185,7 @@ export const handlers = (
 	{
 		importMoved = () => Effect.void,
 		linesUp = () => Effect.succeed(new Set()),
+		purged = () => Effect.void,
 		hosted = false,
 		stepsOf = () => Effect.fail(refusal("Unavailable", "Runs' steps can't be read here.")),
 		testStep,
@@ -542,6 +546,10 @@ export const handlers = (
 			acting((actor) => board.editChat(id, field, was, to, actor, key)),
 		BotChatSeen: ({ id, at }) => acting((actor) => board.hosted.seen(id, at, actor)),
 		ConversationsOpened: (_) => acting((actor) => board.opened.list(personFor(actor))),
+		ConversationOpen: ({ id }) =>
+			acting((actor) =>
+				id.startsWith("group_") ? board.botGroups.open(id, actor) : board.hosted.open(id, actor),
+			),
 		BotsMuted: (_) => acting((actor) => board.hosted.muted(personFor(actor))),
 		BotMute: ({ id, on }) => acting((actor) => board.hosted.mute(id, on, actor)),
 		BotChatRetry: ({ id }) => acting((actor) => board.hosted.retryChat(id, actor)),
@@ -698,6 +706,16 @@ export const handlers = (
 				// a person's own copy: the direct conversations they are not in are left out
 				return board.backup(actor.by)
 			}),
+		CodePurge: ({ id, key }) =>
+			Effect.flatMap(
+				acting((actor) => {
+					// the machine that held it, read before the row goes
+					const machine = board.code.get(id)?.machine ?? null
+					board.code.purge(id, actor, key)
+					return machine
+				}),
+				(machine) => purged(id, machine),
+			),
 		CodeList: ({ filter, after, take }) =>
 			acting((actor) => {
 				const page = board.code.list(
