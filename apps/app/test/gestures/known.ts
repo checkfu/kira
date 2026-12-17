@@ -12,10 +12,6 @@ export interface Open {
 }
 
 export const known = {
-	"an line at 10% is picked from 4px beside it": {
-		reason: "KIR-820: the judge sees the line's point change by a hair, 'unasked'",
-		where: "browser",
-	},
 	"a press on the zoom buttons over a frame picks nothing, and zooms": {
 		reason:
 			"KIR-821: the design's zoom is a menu, it has no Zoom in button for the scenario to press",
