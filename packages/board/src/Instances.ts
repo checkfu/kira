@@ -1,5 +1,5 @@
 import { Option, Schema } from "effect"
-import { childrenIndex, DRAWN_APART, TAKEN } from "./Canvas.ts"
+import { childrenIndex, DRAWN_APART, swappedIn, TAKEN } from "./Canvas.ts"
 import type { Canvas, Layer, PartOverride, Writable } from "./Canvas.ts"
 import type { Run } from "./Runs.ts"
 
@@ -37,6 +37,9 @@ interface Drawable<Styles> {
 
 /** How deep instances inside components are drawn. */
 const INSTANCE_DEPTH = 8
+
+/** The most layers one draw makes of a canvas: past it, the drawing would never end. */
+export const DRAWN_MOST = 20_000
 
 /** The id a component's layer is drawn under inside an instance. */
 export const drawnId = (instance: string, layer: string): string =>
@@ -240,6 +243,9 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 	layers: ReadonlyArray<L>,
 	over: (under: S, over: S) => S,
 	withPart: (under: S, change: Readonly<Record<string, string>> | undefined) => S,
+	// the most layers one draw makes: past it the draw lays nothing more down, and the canvas
+	// is refused as it is edited (Canvas.ts), so no read sees a drawing that does not end
+	most = DRAWN_MOST,
 ): ReadonlyArray<L> => {
 	const byId = new Map(layers.map((layer) => [layer.id, layer]))
 	const inside = childrenIndex(layers)
@@ -250,6 +256,12 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 		return layer === undefined || layer.deleted || !layer.component ? undefined : layer
 	}
 	const drawn: Array<L> = []
+	// past the most, the walk goes on and lays nothing more down
+	const put = (layer: L): void => {
+		if (drawn.length < most) {
+			drawn.push(layer)
+		}
+	}
 	/** The instance's prop values as a scope: between the component's own and its changes. */
 	const optionScope = (component: L, instance: L) => {
 		const root: Record<string, string> = {}
@@ -367,7 +379,7 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 					hidden: part?.hidden ?? layer.hidden,
 					styles: withPart(layer.styles, Object.fromEntries(stylesOf(part))),
 				}
-				drawn.push(drawnOpen)
+				put(drawnOpen)
 				if (slotted.length > 0) {
 					// the instance's own layers, kept as they are: they may hold instances of
 					// their own, drawn the same way under them
@@ -386,7 +398,7 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 									child.styles,
 								),
 							}
-							drawn.push(held)
+							put(held)
 							walk(
 								held,
 								heldMaster,
@@ -406,7 +418,7 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 							parent: here,
 							page: null,
 						}
-						drawn.push(held)
+						put(held)
 						if (heldMaster === undefined) {
 							walk(instance, child, child.id, scopes, depth, through)
 						}
@@ -453,7 +465,7 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 				),
 				...(master !== undefined ? { given: heldGiven } : {}),
 			}
-			drawn.push(each)
+			put(each)
 			if (master === undefined) {
 				walk(instance, layer, here, scopes, depth, through)
 			} else if (depth < INSTANCE_DEPTH && !through.has(master.id)) {
@@ -511,7 +523,7 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 		}
 		const component = layer.deleted ? undefined : live(layer.master)
 		if (component === undefined) {
-			drawn.push(layer)
+			put(layer)
 			continue
 		}
 		const chosen = optionScope(component, layer)
@@ -519,7 +531,7 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 			...layer,
 			styles: over(over(component.styles, withPart(component.styles, chosen.root)), layer.styles),
 		}
-		drawn.push(instance)
+		put(instance)
 		fill(instance, 1, new Set())
 	}
 	return drawn
@@ -545,3 +557,119 @@ export const drawnCanvas = (canvas: Canvas): Canvas => ({
 		).map((layer) => [layer.id, layer]),
 	),
 })
+/** How a canvas draws, as `drawnCanvas` draws it: one function, so a count is the same draw. */
+const asDrawn = <S, L extends Drawable<S>>(
+	layers: ReadonlyArray<L>,
+	most?: number,
+): ReadonlyArray<L> =>
+	drawnLayers<S, L>(
+		layers,
+		(component, own) => new Map([...component, ...own]),
+		(under, change) => {
+			const drawn =
+				change === undefined ? new Map(under) : new Map([...under, ...Object.entries(change)])
+			for (const [prop, value] of drawn) {
+				if (value === TAKEN) {
+					drawn.delete(prop)
+				}
+			}
+			return drawn
+		},
+		most,
+	)
+
+/** How many layers drawing this canvas makes, counted no further than the most a draw makes. */
+export const drawnCount = (canvas: Canvas): number =>
+	asDrawn<ReadonlyMap<string, string>, Layer>([...canvas.layers.values()], DRAWN_MOST).length
+
+/**
+ * The canvas as it is drawn, around one layer or a few: each with what is in it, every instance
+ * as its component draws it, and nothing else. A read of one layer draws that subtree, never the
+ * whole canvas. An id may be a drawn one (`use~label`): what stands under it is drawn.
+ */
+export const drawnOf = (canvas: Canvas, ids: string | ReadonlyArray<string>): Canvas => {
+	const asked = typeof ids === "string" ? [ids] : ids
+	const roots = asked.map((id) => ownerOf(id))
+	const inside = childrenIndex(canvas.layers.values())
+	const needed = new Map<string, Layer>()
+	const above = new Set<string>()
+	const take = (at: string): void => {
+		if (needed.has(at)) {
+			return
+		}
+		const layer = canvas.layers.get(at)
+		if (layer === undefined) {
+			return
+		}
+		needed.set(at, layer)
+		for (const child of inside.get(at) ?? []) {
+			take(child.id)
+		}
+		// what the layer may draw as: its component, and every swap its parts and props hold
+		for (const drawn of swappedIn(canvas, layer)) {
+			take(drawn)
+		}
+	}
+	// what holds what was asked: a read says where a layer stands, so its frames are drawn with
+	// it; over a drawn id, what the instance draws there comes with the instance
+	const holds = (id: string): void => {
+		for (let up = canvas.layers.get(id)?.parent ?? null; up !== null;) {
+			const held = canvas.layers.get(up)
+			if (held === undefined) {
+				if (up.includes(DRAWN_APART)) {
+					above.add(up)
+					up = up.slice(0, up.lastIndexOf(DRAWN_APART))
+					continue
+				}
+				break
+			}
+			above.add(up)
+			take(up)
+			up = held.parent
+		}
+	}
+	for (const root of roots) {
+		take(root)
+		holds(root)
+	}
+	// the layers instances hold in their slots: kept under drawn ids, drawn with the instance
+	for (const layer of canvas.layers.values()) {
+		const up = layer.parent
+		if (
+			up !== null &&
+			up.includes(DRAWN_APART) &&
+			roots.some((root) => up === root || up.startsWith(`${root}${DRAWN_APART}`))
+		) {
+			take(layer.id)
+			holds(layer.id)
+		}
+	}
+	const drawn = new Map(
+		asDrawn<ReadonlyMap<string, string>, Layer>([...needed.values()])
+			.filter((layer) => under(canvas, asked, above, layer))
+			.map((layer) => [layer.id, layer]),
+	)
+	return { ...canvas, layers: drawn }
+}
+
+/** Whether a drawn layer stands under one of the ids asked of a draw, or holds one of them. */
+const under = (
+	canvas: Canvas,
+	asked: ReadonlyArray<string>,
+	above: ReadonlySet<string>,
+	layer: Layer,
+): boolean => {
+	let at: string | null = layer.id
+	while (at !== null) {
+		if (above.has(at) || asked.some((id) => at === id || at.startsWith(`${id}${DRAWN_APART}`))) {
+			return true
+		}
+		const kept = canvas.layers.get(at)
+		if (kept !== undefined) {
+			at = kept.parent
+			continue
+		}
+		at = at.includes(DRAWN_APART) ? at.slice(0, at.lastIndexOf(DRAWN_APART)) : null
+	}
+	return false
+}

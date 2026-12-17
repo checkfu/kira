@@ -1,6 +1,6 @@
 import { alone } from "./Alone.ts"
 import { layersIn, tokensOf } from "./Canvas.ts"
-import { drawnCanvas } from "./Instances.ts"
+import { drawnOf } from "./Instances.ts"
 import { layerJsx, styleOf } from "./CanvasReact.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
 import { TOKEN_KINDS } from "./TokenKinds.ts"
@@ -818,7 +818,7 @@ const tokensIn = (canvas: Canvas, layer: Layer): ReadonlyMap<string, string> => 
  * project that has it. Its stored pictures are read from `origin`, as the React writer's are.
  */
 export const layerTailwind = (canvas: Canvas, layer: Layer, origin = ""): string => {
-	const whole = drawnCanvas(canvas)
+	const whole = drawnOf(canvas, layer.id)
 	// Tailwind's own reset has a size take in its padding
 	const { canvas: drawn, layer: root } = alone(whole, whole.layers.get(layer.id) ?? layer, {
 		boxes: false,

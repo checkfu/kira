@@ -546,3 +546,158 @@ describe("an instance that would draw itself", () => {
 		assert.deepStrictEqual(swapped.outcomes, ["InsideItself"])
 	})
 })
+
+describe("a drawing that would never end", () => {
+	const holder = applyAll(empty, [
+		{ id: "1", _tag: "AddPage", page: "p", name: "Page 1", place: "5" },
+		{ id: "2", _tag: "AddLayer", layer: "card", kind: "frame", home: { page: "p" }, place: "1" },
+		{
+			id: "3",
+			_tag: "AddLayer",
+			layer: "body",
+			kind: "frame",
+			home: { parent: "card" },
+			place: "5",
+		},
+		{ id: "4", _tag: "SetLayer", layer: "card", slot: "component", value: "1" },
+		{ id: "5", _tag: "AddLayer", layer: "use", kind: "frame", home: { page: "p" }, place: "7" },
+		{ id: "6", _tag: "SetLayer", layer: "use", slot: "master", value: "card" },
+	]).canvas
+
+	it("is refused in the prop definitions", () => {
+		const swapped = applyAll(holder, [
+			{
+				id: "41",
+				_tag: "SetLayer",
+				layer: "card",
+				slot: "props",
+				value: JSON.stringify([
+					{ _tag: "Swap", id: "s", name: "S", layer: "body", among: ["card"] },
+				]),
+			},
+		])
+		assert.deepStrictEqual(swapped.outcomes, ["InsideItself"])
+		// what was refused leaves the component without props
+		assert.strictEqual(holder.layers.get("card")?.props.length, 0)
+	})
+
+	it("is refused when an option would draw the component in itself, so it can never be chosen", () => {
+		const declared = applyAll(holder, [
+			{
+				id: "41",
+				_tag: "SetLayer",
+				layer: "card",
+				slot: "props",
+				value: JSON.stringify([
+					{
+						_tag: "Choice",
+						id: "v",
+						name: "V",
+						default: "a",
+						options: [
+							{ id: "a", name: "A", parts: {} },
+							{ id: "b", name: "B", parts: { body: { master: "card" } } },
+						],
+					},
+				]),
+			},
+		])
+		assert.deepStrictEqual(declared.outcomes, ["InsideItself"])
+		assert.strictEqual(declared.canvas.layers.get("card")?.props.length, 0)
+	})
+
+	it("is refused when a part's own value for a swap names what holds it", () => {
+		const made = applyAll(empty, [
+			{ id: "1", _tag: "AddPage", page: "p", name: "Page 1", place: "5" },
+			{ id: "2", _tag: "AddLayer", layer: "dot", kind: "frame", home: { page: "p" }, place: "1" },
+			{ id: "3", _tag: "SetLayer", layer: "dot", slot: "component", value: "1" },
+			{ id: "4", _tag: "AddLayer", layer: "btn", kind: "frame", home: { page: "p" }, place: "3" },
+			{
+				id: "5",
+				_tag: "AddLayer",
+				layer: "btn-ic",
+				kind: "frame",
+				home: { parent: "btn" },
+				place: "5",
+			},
+			{ id: "6", _tag: "SetLayer", layer: "btn-ic", slot: "master", value: "dot" },
+			{ id: "7", _tag: "SetLayer", layer: "btn", slot: "component", value: "1" },
+			{
+				id: "8",
+				_tag: "SetLayer",
+				layer: "btn",
+				slot: "props",
+				value: JSON.stringify([{ _tag: "Swap", id: "s", name: "S", layer: "btn-ic", among: [] }]),
+			},
+			{ id: "9", _tag: "AddLayer", layer: "card", kind: "frame", home: { page: "p" }, place: "5" },
+			{
+				id: "10",
+				_tag: "AddLayer",
+				layer: "inner",
+				kind: "frame",
+				home: { parent: "card" },
+				place: "5",
+			},
+			{ id: "11", _tag: "SetLayer", layer: "inner", slot: "master", value: "btn" },
+			{ id: "12", _tag: "SetLayer", layer: "card", slot: "component", value: "1" },
+			{ id: "13", _tag: "AddLayer", layer: "use", kind: "frame", home: { page: "p" }, place: "7" },
+			{ id: "14", _tag: "SetLayer", layer: "use", slot: "master", value: "card" },
+		])
+		assert.deepStrictEqual(
+			made.outcomes,
+			Array.from({ length: 14 }, () => "applied"),
+		)
+		const swapped = applyAll(made.canvas, [
+			{ id: "15", _tag: "SetGiven", layer: "use", part: "inner", prop: "s", value: "card" },
+		])
+		assert.deepStrictEqual(swapped.outcomes, ["InsideItself"])
+	})
+})
+
+describe("undoing a value of a part that is an instance", () => {
+	it("puts it back after it was emptied", () => {
+		const btn = applyAll(empty, [
+			{ id: "1", _tag: "AddPage", page: "p", name: "Page 1", place: "5" },
+			{ id: "2", _tag: "AddLayer", layer: "btn", kind: "frame", home: { page: "p" }, place: "1" },
+			{
+				id: "3",
+				_tag: "AddLayer",
+				layer: "btn-t",
+				kind: "text",
+				home: { parent: "btn" },
+				place: "5",
+				content: "Buy",
+			},
+			{ id: "4", _tag: "SetLayer", layer: "btn", slot: "component", value: "1" },
+			{
+				id: "5",
+				_tag: "SetLayer",
+				layer: "btn",
+				slot: "props",
+				value: JSON.stringify([{ _tag: "Text", id: "w", name: "W", layer: "btn-t" }]),
+			},
+			{ id: "6", _tag: "AddLayer", layer: "card", kind: "frame", home: { page: "p" }, place: "3" },
+			{
+				id: "7",
+				_tag: "AddLayer",
+				layer: "inner",
+				kind: "frame",
+				home: { parent: "card" },
+				place: "5",
+			},
+			{ id: "8", _tag: "SetLayer", layer: "inner", slot: "master", value: "btn" },
+			{ id: "9", _tag: "SetLayer", layer: "card", slot: "component", value: "1" },
+			{ id: "10", _tag: "AddLayer", layer: "use", kind: "frame", home: { page: "p" }, place: "7" },
+			{ id: "11", _tag: "SetLayer", layer: "use", slot: "master", value: "card" },
+		]).canvas
+		const valued = applyAll(btn, [
+			{ id: "12", _tag: "SetGiven", layer: "use", part: "inner", prop: "w", value: "Hello" },
+		])
+		assert.deepStrictEqual(valued.outcomes, ["applied"])
+		const emptied = applyAll(valued.canvas, [
+			{ id: "13", _tag: "SetGiven", layer: "use", part: "inner", prop: "w", value: null },
+		])
+		const back = edit(emptied.canvas, undoOps(valued.canvas, emptied.canvas, "u:"))
+		assert.strictEqual(back.layers.get("use")?.parts.get("inner")?.given?.get("w"), "Hello")
+	})
+})

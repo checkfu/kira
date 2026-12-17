@@ -1,7 +1,7 @@
 import { childrenIndex, DRAWN_APART, TAKEN } from "./Canvas.ts"
 import type { Canvas, Layer, Op, PartOverride, PropDef } from "./Canvas.ts"
 import type { Run } from "./Runs.ts"
-import { drawnLayers, ownerOf, pathOf, withWords, wordsOf } from "./Instances.ts"
+import { drawnOf, ownerOf, pathOf, withWords, wordsOf } from "./Instances.ts"
 
 // The edits a person or an agent makes to an instance and what its component draws, as the
 // canvas's ops. Pure: the caller runs them as one edit, all or nothing. The design page and the
@@ -349,20 +349,8 @@ export const detached = (canvas: Canvas, instance: string, stem: string): Readon
 	if (held === undefined || held.master === null) {
 		return []
 	}
-	const all = drawnLayers<ReadonlyMap<string, string>, Layer>(
-		[...canvas.layers.values()],
-		(component, own) => new Map([...component, ...own]),
-		(under, change) => {
-			const drawn =
-				change === undefined ? new Map(under) : new Map([...under, ...Object.entries(change)])
-			for (const [prop, value] of drawn) {
-				if (value === TAKEN) {
-					drawn.delete(prop)
-				}
-			}
-			return drawn
-		},
-	)
+	const drawn = drawnOf(canvas, instance)
+	const all = [...drawn.layers.values()]
 	const insideOf = childrenIndex(all)
 	const ops: Array<Change> = []
 	const made = new Map<string, string>([[instance, instance]])

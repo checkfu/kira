@@ -1018,23 +1018,34 @@ export const partAt = (
 	)
 }
 
-/** Whether drawing an instance would come back to it or to what holds it: drawing it would never end. */
 /**
  * Every component a layer may draw: the one it is an instance of, the ones its parts are swapped
  * to, and the ones its component's props may put in (a swap among them, a choice's options that
  * swap a part). A drawing that reaches itself by any of them never ends.
  */
-const swappedIn = (canvas: Canvas, layer: Layer): ReadonlyArray<string> => [
+export const swappedIn = (canvas: Canvas, layer: Layer): ReadonlyArray<string> => [
 	...(layer.master === null ? [] : [layer.master]),
 	...swapsOf(canvas, layer),
 ]
 
-/** What a layer may swap in, apart from the component it is an instance of. */
 const swapsOf = (canvas: Canvas, layer: Layer): ReadonlyArray<string> => {
 	const found: Array<string> = []
-	for (const part of layer.parts.values()) {
+	for (const [path, part] of layer.parts) {
 		if (part.master !== undefined) {
 			found.push(part.master)
+		}
+		if (part.given === undefined) {
+			continue
+		}
+		// a value a part holds for a swap prop of the instance it names draws that component
+		const held = partAt(canvas, layer, path)?.layer
+		const of = held === undefined ? undefined : canvas.layers.get(held.master ?? "")
+		const values = Symbol.iterator in part.given ? [...part.given] : Object.entries(part.given)
+		for (const [prop, value] of values) {
+			const def = of?.props.find((each) => each.id === prop)
+			if (def?._tag === "Swap" && value !== "") {
+				found.push(value)
+			}
 		}
 	}
 	const component = layer.master === null ? undefined : canvas.layers.get(layer.master)
@@ -1538,12 +1549,17 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 						return refuse("BadProps")
 					}
 				}
-				return applied(
-					withLayer(canvas, op.id, {
-						...layer,
-						props: defs.length === 0 ? noProps : defs,
-					}),
-				)
+				const defined = withLayer(canvas, op.id, {
+					...layer,
+					props: defs.length === 0 ? noProps : defs,
+				})
+				// a definition may swap a part to the component itself: its instances would never end
+				for (const each of canvas.layers.values()) {
+					if (!each.deleted && each.master === layer.id && anyDrawsItself(defined, each.id)) {
+						return refuse("InsideItself")
+					}
+				}
+				return applied(defined)
 			}
 			if (slot === "source") {
 				// where the component lives in code: a JSON object or "" for none
@@ -1629,7 +1645,7 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				}
 			}
 			const heldGiven = (held: Canvas) =>
-				prop._tag === "Swap" && op.value !== null && anyDrawsItself(held, instance.id)
+				op.value !== null && anyDrawsItself(held, instance.id)
 					? refuse("InsideItself")
 					: applied(held)
 			// the value is held in the instance's own given, or in the part's change

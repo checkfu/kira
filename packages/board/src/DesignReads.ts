@@ -14,7 +14,7 @@ import { keeps, layerHtml } from "./CanvasHtml.ts"
 import { layerOutline } from "./CanvasOutline.ts"
 import { layerReact } from "./CanvasReact.ts"
 import { layerTailwind } from "./CanvasTailwind.ts"
-import { drawnCanvas } from "./Instances.ts"
+import { drawnOf } from "./Instances.ts"
 import { refusal } from "./Refused.ts"
 
 /**
@@ -276,7 +276,7 @@ interface LayersInfo {
 
 /** What these layers are, in the order asked, and the ids that are no layer's. */
 export const infoOf = (canvas: Canvas, ids: ReadonlyArray<string>): LayersInfo => {
-	const drawn = drawnCanvas(canvas)
+	const drawn = drawnOf(canvas, ids)
 	const found = [...new Set(ids)].map((id) => [id, liveIn(drawn, id)] as const)
 	return {
 		layers: found.flatMap(([, layer]) => {
@@ -444,7 +444,7 @@ export const readDesign = (
 		case "find":
 			return find(canvas, asked)
 		case "layer": {
-			const layer = liveIn(drawnCanvas(canvas), asked.layer)
+			const layer = liveIn(drawnOf(canvas, asked.layer), asked.layer)
 			if (layer === undefined) {
 				throw refusal("NotFound", NO_LAYER)
 			}
@@ -460,10 +460,14 @@ export const readDesign = (
 							: as === "tailwind"
 								? layerTailwind(canvas, layer, origin)
 								: // a layer drawn inside an instance is its component's: the outline of it is too
-									layerOutline(canvas.layers.has(layer.id) ? canvas : drawnCanvas(canvas), layer, {
-										depth: asked.depth,
-										most: READ_LINES,
-									}),
+									layerOutline(
+										canvas.layers.has(layer.id) ? canvas : drawnOf(canvas, layer.id),
+										layer,
+										{
+											depth: asked.depth,
+											most: READ_LINES,
+										},
+									),
 			}
 		}
 	}

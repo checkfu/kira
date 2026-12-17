@@ -12,6 +12,7 @@ import {
 	TEXT_STYLE_PROPS,
 } from "./Canvas.ts"
 import type { Canvas, Home, Layer, Op, PartOverride, Writable } from "./Canvas.ts"
+import { DRAWN_MOST, drawnCount, withWords } from "./Instances.ts"
 import { DESCRIPTION_LIMIT } from "./ThemeCss.ts"
 import { fromHtml, pageHtml } from "./CanvasHtml.ts"
 import { outlineOf } from "./CanvasOutline.ts"
@@ -42,7 +43,6 @@ import { docType, SITTING } from "./Docs.ts"
 import type { Docs } from "./Docs.ts"
 import { lookedAt } from "./Looks.ts"
 import type { Records } from "./Records.ts"
-import { withWords } from "./Instances.ts"
 import { refusal } from "./Refused.ts"
 import { Run, sameRuns } from "./Runs.ts"
 import { rows } from "./Sql.ts"
@@ -467,6 +467,12 @@ export const mergeTold = (held: CanvasEdited, told: CanvasEdited): CanvasEdited 
 /** The most ops one call carries: a pasted screen of layers fits, a whole file does not. */
 export const CANVAS_OPS = 500
 
+/** The ops that can make the drawing grow by an instance of an instance. */
+const drawsMore = (op: Op): boolean =>
+	(op._tag === "SetLayer" && (op.slot === "master" || op.slot === "props")) ||
+	(op._tag === "SetGiven" && op.value !== null) ||
+	(op._tag === "SetPartLayer" && op.slot === "master")
+
 /** Why HTML could not be read, in words for whoever wrote it. */
 const UNREAD = {
 	TooMany: "That is too much to draw at once: 2000 elements at most. Draw it in parts.",
@@ -860,6 +866,7 @@ export const makeDesigns = (
 									? (op.value ?? undefined)
 									: undefined
 				const done: Array<string> = []
+				let structural = false
 				const outcomes = ops.map((op) => {
 					// its id would be known if it had been applied since: older than that, nobody can say
 					if (since < head.kept && !canvas.seen.has(op.id)) {
@@ -873,9 +880,17 @@ export const makeDesigns = (
 					canvas = result.canvas
 					if (result.outcome === "applied") {
 						done.push(op.id)
+						// only these can make the drawing grow by an instance of an instance
+						structural ||= drawsMore(op)
 					}
 					return result.outcome
 				})
+				if (structural && drawnCount(canvas) >= DRAWN_MOST) {
+					throw refusal(
+						"BadInput",
+						"That would draw too many layers to show: use fewer instances, or nest them less.",
+					)
+				}
 				const [first] = done
 				if (first === undefined) {
 					return { outcomes, ...told(id, since, head.seq) }

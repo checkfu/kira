@@ -2,7 +2,7 @@ import { assert, describe, it } from "vitest"
 import { apply, applyAll, empty } from "../src/Canvas.ts"
 import type { Canvas, Op } from "../src/Canvas.ts"
 import { layerHtml } from "../src/CanvasHtml.ts"
-import { drawnCanvas, ownerOf, withWords, wordsOf } from "../src/Instances.ts"
+import { drawnCanvas, drawnOf, ownerOf, withWords, wordsOf } from "../src/Instances.ts"
 
 // Components and their instances: what the engine lets be, and how an instance is drawn.
 
@@ -531,5 +531,79 @@ describe("an opening in a component", () => {
 		assert.deepStrictEqual(cycle.outcomes, ["applied", "InsideItself"])
 		// what was refused leaves the frame plain
 		assert.strictEqual(cycle.canvas.layers.get("again")?.master, null)
+	})
+})
+
+describe("a draw of one layer", () => {
+	it("makes what stands under it, with what holds it, and nothing else", () => {
+		assert.deepStrictEqual([...drawnOf(instanced, "use").layers.keys()].toSorted(), [
+			"screen",
+			"use",
+			"use~label",
+		])
+		// what it draws there is what the whole canvas draws there
+		assert.strictEqual(drawnOf(instanced, "use").layers.get("use~label")?.content, "Send")
+		// asked by a drawn id, what stands under it comes, and the instance it is drawn in
+		assert.deepStrictEqual([...drawnOf(instanced, "use~label").layers.keys()].toSorted(), [
+			"screen",
+			"use",
+			"use~label",
+		])
+		// a kept layer brings its own frames, and never the whole canvas
+		assert.deepStrictEqual([...drawnOf(instanced, "label").layers.keys()].toSorted(), [
+			"button",
+			"label",
+		])
+	})
+
+	it("brings a slot's content with the instance it is held in, and several layers in one draw", () => {
+		const card = applyAll(empty, [
+			{ id: "1", _tag: "AddPage", page: "p", name: "Page 1", place: "5" },
+			{ id: "2", _tag: "AddLayer", layer: "card", kind: "frame", home: { page: "p" }, place: "1" },
+			{
+				id: "3",
+				_tag: "AddLayer",
+				layer: "body",
+				kind: "frame",
+				home: { parent: "card" },
+				place: "5",
+			},
+			{
+				id: "4",
+				_tag: "AddLayer",
+				layer: "hint",
+				kind: "text",
+				home: { parent: "body" },
+				place: "5",
+				content: "Default",
+			},
+			{ id: "5", _tag: "SetLayer", layer: "card", slot: "component", value: "1" },
+			{ id: "6", _tag: "SetLayer", layer: "body", slot: "opening", value: "1" },
+			{ id: "7", _tag: "AddLayer", layer: "use", kind: "frame", home: { page: "p" }, place: "7" },
+			{ id: "8", _tag: "SetLayer", layer: "use", slot: "master", value: "card" },
+			{
+				id: "9",
+				_tag: "AddLayer",
+				layer: "mine",
+				kind: "text",
+				home: { parent: "use~body" },
+				place: "5",
+				content: "Mine",
+			},
+		]).canvas
+		// a slot's content is drawn with the instance that holds it, never on its own
+		assert.deepStrictEqual([...drawnOf(card, "mine").layers.keys()].toSorted(), [
+			"mine",
+			"use",
+			"use~body",
+		])
+		assert.deepStrictEqual([...drawnOf(card, ["use", "card"]).layers.keys()].toSorted(), [
+			"body",
+			"card",
+			"hint",
+			"mine",
+			"use",
+			"use~body",
+		])
 	})
 })

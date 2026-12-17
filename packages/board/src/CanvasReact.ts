@@ -1,6 +1,6 @@
 import { alone } from "./Alone.ts"
 import { DRAWN_APART, layersIn, tokensOf } from "./Canvas.ts"
-import { drawnCanvas } from "./Instances.ts"
+import { drawnOf } from "./Instances.ts"
 import { piecesOf } from "./Runs.ts"
 import { withStill } from "./Shader.ts"
 import type { Canvas, Layer, OptionChange, PropDef } from "./Canvas.ts"
@@ -278,7 +278,7 @@ export const layerJsx = (
  * canvas with nothing around it: what it took from there is written on it (Alone.ts).
  */
 export const layerReact = (canvas: Canvas, layer: Layer, origin = ""): string => {
-	const whole = drawnCanvas(canvas)
+	const whole = drawnOf(canvas, layer.id)
 	// a project may have no rule that a size takes in its padding, as the canvas has
 	const { canvas: drawn, layer: root } = alone(whole, whole.layers.get(layer.id) ?? layer, {
 		boxes: true,

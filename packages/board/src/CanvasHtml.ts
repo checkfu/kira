@@ -17,7 +17,7 @@ import {
 	TEXT_STYLE_PROPS,
 } from "./Canvas.ts"
 import { fontRule, fontSources } from "./FontFile.ts"
-import { drawnCanvas } from "./Instances.ts"
+import { drawnCanvas, drawnOf } from "./Instances.ts"
 import { collapsed, cutTo, piecesOf, richOf, RUN_PROPS } from "./Runs.ts"
 import { shaderIn, withStill } from "./Shader.ts"
 import type { Piece, Rich, Run } from "./Runs.ts"
@@ -216,14 +216,14 @@ const definitions = (canvas: Canvas): ReadonlyMap<string, string> =>
  * file, a layer names them as it does on the canvas.
  */
 export const layerHtml = (canvas: Canvas, layer: Layer, options: Writing = {}): string =>
-	written(drawnCanvas(canvas), layer, options)
+	written(drawnOf(canvas, layer.id), layer, options)
 
 /**
  * One layer and what is in it, as HTML to open or paste anywhere: it looks as it does on the canvas
  * with nothing around it (Alone.ts), at `size` where that is given. As it is in the design, with its place there, is `layerHtml`.
  */
 export const aloneHtml = (canvas: Canvas, layer: Layer, size?: Size): string => {
-	const drawn = drawnCanvas(canvas)
+	const drawn = drawnOf(canvas, layer.id)
 	const out = alone(drawn, drawn.layers.get(layer.id) ?? layer, { boxes: true, size })
 	return written(out.canvas, out.layer, { tokens: true })
 }

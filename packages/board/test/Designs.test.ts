@@ -1813,3 +1813,126 @@ it("pastes an instance whose HTML gives props and draws into a slot", () => {
 	const slotted = after.layers.find((each) => each.parent === `${useId}~well`)
 	assert.isDefined(slotted)
 })
+
+it("refuses an edit that would draw more layers than any draw makes, and keeps none of it", () => {
+	const made = board()
+	// a chain of components, each holding two instances of the one before: what the last draws
+	// is still small, so the file takes it
+	const chain = (most: number): ReadonlyArray<Op> => {
+		const ops: Array<Op> = [
+			{ id: "p0", _tag: "AddPage", page: "page-1", name: "Page 1", place: "5" },
+		]
+		for (const n of [1, 2, 3, 4, 5, 6, 7]) {
+			const at = `c${n}`
+			ops.push(
+				{
+					id: `a${n}`,
+					_tag: "AddLayer",
+					layer: at,
+					kind: "frame",
+					home: { page: "page-1" },
+					place: String(n),
+				},
+				{
+					id: `t${n}`,
+					_tag: "AddLayer",
+					layer: `${at}-t`,
+					kind: "text",
+					home: { parent: at },
+					place: "5",
+					content: "X",
+				},
+				{ id: `k${n}`, _tag: "SetLayer", layer: at, slot: "component", value: "1" },
+			)
+			if (n > 1) {
+				for (const k of [1, 2]) {
+					ops.push(
+						{
+							id: `i${n}${k}`,
+							_tag: "AddLayer",
+							layer: `${at}-i${k}`,
+							kind: "frame",
+							home: { parent: at },
+							place: "5",
+						},
+						{
+							id: `m${n}${k}`,
+							_tag: "SetLayer",
+							layer: `${at}-i${k}`,
+							slot: "master",
+							value: `c${n - 1}`,
+						},
+					)
+				}
+			}
+		}
+		return ops.slice(0, most)
+	}
+	made.designs.edit("f", 0, chain(999), ada(20))
+	made.designs.edit(
+		"f",
+		0,
+		[
+			{
+				id: "a8",
+				_tag: "AddLayer",
+				layer: "c8",
+				kind: "frame",
+				home: { page: "page-1" },
+				place: "8",
+			},
+		],
+		ada(21),
+	)
+	// enough instances of the chain that drawing the last draws past the most
+	const brood: Array<Op> = []
+	for (const k of [1, 2, 3, 4, 5, 6, 7, 8]) {
+		for (const j of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+			brood.push(
+				{
+					id: `b${k}${j}`,
+					_tag: "AddLayer",
+					layer: `c8-i${k}-${j}`,
+					kind: "frame",
+					home: { parent: "c8" },
+					place: "5",
+				},
+				{
+					id: `n${k}${j}`,
+					_tag: "SetLayer",
+					layer: `c8-i${k}-${j}`,
+					slot: "master",
+					value: "c7",
+				},
+			)
+		}
+	}
+	// one instance of that on the page, in the same edit, and the drawing of it all goes past
+	// what any draw makes
+	brood.push(
+		{
+			id: "au",
+			_tag: "AddLayer",
+			layer: "use",
+			kind: "frame",
+			home: { page: "page-1" },
+			place: "9",
+		},
+		{ id: "mu", _tag: "SetLayer", layer: "use", slot: "master", value: "c8" },
+	)
+	assert.strictEqual(
+		refusedAs(() => made.designs.edit("f", 0, brood, ada(22))),
+		"BadInput",
+	)
+	// none of the refused edit was kept, and the file still takes an edit
+	assert.isFalse(made.designs.edit("f", 0, [], ada(24)).layers.some((each) => each.id === "use"))
+	assert.deepStrictEqual(
+		made.designs.edit(
+			"f",
+			0,
+			[{ id: "ok", _tag: "SetLayer", layer: "c8", slot: "name", value: "Big" }],
+			ada(25),
+		).outcomes,
+		["applied"],
+	)
+})
