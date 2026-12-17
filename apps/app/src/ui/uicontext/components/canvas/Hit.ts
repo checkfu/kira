@@ -12,7 +12,15 @@ import {
 import type { Box, Point } from "./Geometry.ts"
 import { insideRing, isLoop, lineThrough } from "./Line.ts"
 import { hitsOutlines, outlinesOf } from "./Path.ts"
-import { ancestorsOf, connectorRoute, isConnector, isHidden, isLocked, boundsOf } from "./Scene.ts"
+import {
+	ancestorsOf,
+	connectorRoute,
+	isConnector,
+	isHidden,
+	isLocked,
+	boundsOf,
+	selectionBounds,
+} from "./Scene.ts"
 import type { HandleName, SceneIndex, Shape } from "./Scene.ts"
 import type { SpacingHandle } from "./Spacing.ts"
 import type { CanvasTool } from "./Viewport.core.ts"
@@ -121,11 +129,16 @@ export const hitsShape = (
 	return containsPoint({ x: shape.x, y: shape.y, w: shape.w, h: shape.h }, p)
 }
 
-/** A box, an ellipse or a diamond with no color and no words in it: there is nothing to it but its line. */
+/**
+ * A box, an ellipse or a diamond with no color in it and nothing it holds: there is nothing to it
+ * but its line. Words, a sticky or a picture it holds make it a box with an inside of its own.
+ */
 const isBare = (index: SceneIndex, shape: Shape) =>
 	(shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond") &&
 	!(shape.fills ?? []).some((f) => f.visible !== false) &&
-	!(index.children.get(shape.id) ?? []).some((c) => c.kind === "text")
+	!(index.children.get(shape.id) ?? []).some(
+		(c) => c.kind === "text" || c.kind === "sticky" || c.kind === "image",
+	)
 
 /** Whether a world point is on a box's, an ellipse's or a diamond's line, or within `reach` of it on either side. */
 export const onOutline = (
@@ -409,16 +422,25 @@ export const handleAt = (
 			["s", at.se, at.sw],
 			["w", at.sw, at.nw],
 		]
-		// a small box keeps its edges for moving: only a box wide enough on screen gives them up, and a
-		// thin one takes a press inside it as a move, not a resize from the edge
-		const inside = containsPoint(b, rotatePoint(toWorld(camera, screen), center(b), -rotation))
+		// a side is taken hold of by its outside half alone: from a reach outside the edge to a
+		// pixel inside it, and only when the side is wide enough on screen — a narrow side keeps
+		// itself for moving, and a press inside the box moves, never resizes
 		const edge = edges.find(([name, a, z]) => {
-			const across = name === "n" || name === "s" ? distance(at.ne, at.se) : distance(at.nw, at.ne)
-			return (
-				distance(a, z) > reach * 4 &&
-				(!inside || across > reach * 4) &&
-				nearSegment(screen, a, z, reach / 2 + 2)
-			)
+			const len = distance(a, z)
+			if (len <= reach * 4) {
+				return false
+			}
+			const ux = (z.x - a.x) / len
+			const uy = (z.y - a.y) / len
+			// along the edge, between its ends
+			const t = (screen.x - a.x) * ux + (screen.y - a.y) * uy
+			if (t < 0 || t > len) {
+				return false
+			}
+			// out from the edge, whose corners run clockwise: past a pixel inside it is the box's
+			// own inside
+			const d = (screen.x - a.x) * uy - (screen.y - a.y) * ux
+			return d <= reach && d > -1
 		})
 		if (edge !== undefined) {
 			return edge[0]
@@ -516,6 +538,8 @@ export interface AimInput {
 	readonly edit: boolean
 	/** the second press of a double, which opens what it is on */
 	readonly double: boolean
+	/** Shift, which adds to a pick and never moves what is picked by pressing it */
+	readonly shift: boolean
 	/** the handles drawn over the scene, or none for the tools that draw */
 	readonly handles: SelectionHandles | null
 }
@@ -546,6 +570,27 @@ export const bareAt = (index: SceneIndex, point: Point): Shape | null => {
 	return visit(null)
 }
 
+/**
+ * Whether an empty shape holds anything: a shape of its parent's whose bounds reach into it, past
+ * its own line. One that holds nothing behaves like a filled one (a press picks it, a drag moves
+ * it); one that holds things is a container drawn round them, and its inside stays theirs.
+ */
+export const enclosesNothing = (index: SceneIndex, shape: Shape): boolean => {
+	const band = (shape.strokeWidth ?? 2) / 2 + 1
+	const inside = {
+		x: shape.x + band,
+		y: shape.y + band,
+		w: shape.w - band * 2,
+		h: shape.h - band * 2,
+	}
+	for (const each of index.children.get(shape.parent ?? null) ?? []) {
+		if (each.id !== shape.id && each.hidden !== true && intersects(boundsOf(index, each), inside)) {
+			return false
+		}
+	}
+	return true
+}
+
 /** Where a frame's name is written, on screen: a press there picks the frame, as the words do. */
 export const frameTitleAt = (index: SceneIndex, camera: Camera, screen: Point): string | null => {
 	const tops = index.children.get(null) ?? []
@@ -568,10 +613,12 @@ export const frameTitleAt = (index: SceneIndex, camera: Camera, screen: Point): 
 }
 
 /**
- * What a press at a screen point is on, from the scene alone: the handles drawn over it, then the
- * frame's name, then shapes by their geometry — an empty shape by its line, its middle looked
- * through to what it holds, and, when nothing is there but empty middles, the bare shape the
- * browser would have said, picked when it is already in the selection or opened by a double press.
+ * What a press at a screen point is on, from the scene alone. In order: the handles drawn over
+ * it; the frame's name; inside what is already picked, which moves the selection whatever lies
+ * under it; shapes by their geometry — an empty shape by its line, its middle looked through to
+ * what it holds; and, when nothing is there but empty middles, an empty shape that holds nothing
+ * behaves like a filled one, and one that holds things keeps them in reach and takes a click for
+ * itself.
  */
 export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: AimInput): Aim => {
 	const slop = (input.fine ? HIT : HIT_COARSE) / camera.zoom
@@ -590,6 +637,41 @@ export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: Aim
 		}
 	}
 	const found = shapeAt(index, world, { zoom: camera.zoom, slop, outline: input.sketch })
+	// inside what is picked: the press moves the selection, whatever lies under it. A picked
+	// frame keeps its room for the marquee (what is in it stays in reach), and a press on one of
+	// its own reaches into it; anything else a selected shape's box covers — an empty middle, a
+	// member of a picked group, a shape drawn under — moves the selection
+	if (
+		input.tool === "select" &&
+		!input.deep &&
+		!input.shift &&
+		!input.double &&
+		input.selection.length > 0
+	) {
+		const root = found !== null ? pickTarget(index, found, input.scope, false) : null
+		if (root !== null) {
+			const held = [root, ...ancestorsOf(index, root).map((a) => a.id)].find((id) =>
+				input.selection.includes(id),
+			)
+			const shape = held === undefined ? undefined : index.byId.get(held)
+			if (held !== undefined && shape !== undefined && !isBoard(shape)) {
+				return { _tag: "Selection", ids: input.selection }
+			}
+		}
+		const covered = input.selection.some((id) => {
+			const s = index.byId.get(id)
+			return s !== undefined && !isBoard(s) && containsPoint(boundsOf(index, s), world)
+		})
+		if (covered) {
+			return { _tag: "Selection", ids: input.selection }
+		}
+		if (input.selection.length > 1) {
+			const bounds = selectionBounds(index, input.selection)
+			if (bounds !== null && containsPoint(bounds, world)) {
+				return { _tag: "Selection", ids: input.selection }
+			}
+		}
+	}
 	if (found !== null) {
 		const shape = index.byId.get(found)!
 		// a frame is its line: the room inside it marquees, taken up by nothing
@@ -608,10 +690,19 @@ export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: Aim
 	}
 	const seen = bareAt(index, world)
 	if (seen !== null) {
-		const picked = input.tool === "select" && input.selection.includes(seen.id)
-		if (picked || input.double) {
+		// a double press opens it, and what is already picked moves from its middle
+		if (input.double || (input.tool === "select" && input.selection.includes(seen.id))) {
 			const root = pickTarget(index, seen.id, input.scope, input.deep) ?? seen.id
 			return { _tag: "Shape", id: root, carry: true, title: false, leaf: seen.id }
+		}
+		if (input.tool === "select" && input.edit && !isLocked(index, seen)) {
+			// an empty shape that holds nothing takes a press like a filled one; one that holds
+			// things keeps them in reach, and a click on it picks it when the drag comes to nothing
+			if (enclosesNothing(index, seen)) {
+				const root = pickTarget(index, seen.id, input.scope, input.deep) ?? seen.id
+				return { _tag: "Shape", id: root, carry: true, title: false, leaf: seen.id }
+			}
+			return { _tag: "Container", id: seen.id, scope: input.scope }
 		}
 	}
 	return { _tag: "Canvas", scope: input.scope, leaf: null }

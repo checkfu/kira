@@ -26,7 +26,7 @@ const picture: Shape = {
 	h: 100,
 	src: DATA,
 }
-const at = { button: 0, clicks: 1, label: false, ...keys }
+const at = { button: 0, clicks: 1, ...keys }
 
 /** A picture opened for cropping by Enter, and dragged from one place to another. */
 const opened = (shape: Shape = picture) => {

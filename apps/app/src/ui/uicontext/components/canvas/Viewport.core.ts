@@ -55,7 +55,6 @@ import {
 } from "./Hit.ts"
 import type { Aim, SelectionHandles } from "./Hit.ts"
 import { isLoop, placeLine, steppedAngle } from "./Line.ts"
-import { dragPart, nodeAt, partAt, placePath, smoothNode, toggleSmooth } from "./Path.ts"
 import {
 	alignChanges,
 	ancestorsOf,
@@ -132,6 +131,7 @@ import {
 	spacingValue,
 	spacingZones,
 } from "./Spacing.ts"
+import { dragPart, nodeAt, partAt, placePath, smoothNode, toggleSmooth } from "./Path.ts"
 import { dropGuide, guideAt, overRuler, RULER, RulerGuide, rulerAt, worldAt } from "./Rulers.ts"
 import { FlowSlot, flowChanges, flowSlot, flowStep } from "./FlowDrop.ts"
 import { gridSnapLines } from "./LayoutGrid.ts"
@@ -496,6 +496,8 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 		scope: Schema.NullOr(Schema.String),
 		/** the locked shape it was pressed on: let go there, it offers to unlock it */ locked:
 			Schema.optional(Schema.String),
+		/** the container it was pressed in: let go in place, the click picks it */
+		tap: Schema.optional(Schema.String),
 	}),
 	/** a shape on the draw: `centred` while Alt makes the pressed point its middle, not its corner */
 	Schema.TaggedStruct("Creating", {
@@ -1734,7 +1736,7 @@ export const handlesShown = (
 	}
 }
 
-/** What an aim of a click or a hover picks: a shape, or nothing. */
+/** What a click there picks: a shape, or nothing. */
 const pickOf = (on: Aim): string | null =>
 	on._tag === "Shape" || on._tag === "Container" ? on.id : null
 
@@ -2160,13 +2162,14 @@ const step = (
 	const aimAt = (
 		screen: Point,
 		how: {
-			readonly touch?: boolean | undefined
-			readonly mod?: boolean | undefined
-			readonly double?: boolean | undefined
-			readonly tool?: CanvasTool | undefined
-			readonly deep?: boolean | undefined
+			readonly touch?: boolean
+			readonly mod?: boolean
+			readonly shift?: boolean
+			readonly double?: boolean
+			readonly tool?: CanvasTool
+			readonly deep?: boolean
 			/** a menu acts on what it is over, never on a handle */
-			readonly withoutHandles?: boolean | undefined
+			readonly withoutHandles?: boolean
 		} = {},
 	): Aim =>
 		aim(index, m.camera, screen, {
@@ -2178,6 +2181,7 @@ const step = (
 			sketch: props.sketch !== undefined,
 			edit,
 			double: how.double === true,
+			shift: how.shift === true,
 			handles:
 				how.withoutHandles === true || (how.tool ?? props.tool ?? "select") !== "select" || !edit
 					? null
@@ -2382,11 +2386,13 @@ const step = (
 			const landed = aimAt(
 				{ x: message.x, y: message.y },
 				{
-					touch: message.touch,
+					touch: message.touch ?? false,
 					mod: message.mod,
 					double: message.clicks >= 2,
+					shift: message.shift,
 				},
 			)
+
 			// a touch on the canvas ends fitting as it settles: a bar that appears for a selection must not move the page
 			const base: CanvasViewportModel = {
 				...m,
@@ -2680,7 +2686,7 @@ const step = (
 					{
 						tool: "eraser",
 						deep: true,
-						touch: message.touch,
+						touch: message.touch ?? false,
 					},
 				)
 				const hit = under._tag === "Shape" ? under.id : null
@@ -2717,6 +2723,55 @@ const step = (
 				})
 			}
 			// the select tool
+			// a container drawn round things: its click picks it, its drag marquees in it
+			if (landed._tag === "Container" && edit && !isLocked(index, index.byId.get(landed.id)!)) {
+				if (message.clicks >= 2 && m.scope !== null) {
+					return out({ ...pre, scope: null })
+				}
+				const base = message.shift ? props.selection : []
+				return out(
+					{
+						...pre,
+						gesture: {
+							_tag: "Marquee",
+							start: p,
+							current: p,
+							base,
+							scope: landed.scope,
+							tap: landed.id,
+						},
+					},
+					!message.shift && props.selection.length > 0 ? [requestSelect([])] : [],
+				)
+			}
+			if (landed._tag === "Selection" && edit && mode !== "inspect") {
+				// the press is inside what is picked: it moves, whatever lies under it
+				const ids = topmost(index, props.selection).filter(
+					(id) => !isLocked(index, index.byId.get(id)!),
+				)
+				if (ids.length === 0) {
+					return out(pre)
+				}
+				return out({
+					...pre,
+					gesture: {
+						_tag: "Moving",
+						ids,
+						start: p,
+						current: p,
+						started: false,
+						duplicate: message.alt,
+						dx: 0,
+						dy: 0,
+						guides: [],
+						gaps: [],
+						hints: [],
+						pick: null,
+						drop: null,
+						slot: null,
+					},
+				})
+			}
 			if (landed._tag === "Handle") {
 				const handle = landed.handle
 				const frame = props.selection.length === 1 ? index.byId.get(props.selection[0]!) : undefined
@@ -2756,11 +2811,8 @@ const step = (
 					}
 					// pressed twice it is the line that is meant: its points, or an arrow's words
 					if (line !== undefined && message.clicks >= 2) {
-						// as a double press anywhere on it: a line's points open, an arrow's with Mod, else its words
 						const opened =
-							openLine(line.id) !== undefined && (line.kind === "line" || message.mod)
-								? startLineEdit(line.id)
-								: startEditing(line.id)
+							line.kind === "line" || message.mod ? startLineEdit(line.id) : startEditing(line.id)
 						return {
 							...opened,
 							model: {
@@ -3031,7 +3083,10 @@ const step = (
 					const hover =
 						props.tool === "select"
 							? pickOf(
-									aimAt({ x: message.x, y: message.y }, { touch: message.touch, mod: message.mod }),
+									aimAt(
+										{ x: message.x, y: message.y },
+										{ touch: message.touch ?? false, mod: message.mod },
+									),
 								)
 							: props.tool === "comment"
 								? pickOf(
@@ -3409,7 +3464,7 @@ const step = (
 					// the eraser takes what's on a section, never the section itself; with Alt held it gives back what it took
 					const under = aimAt(
 						{ x: message.x, y: message.y },
-						{ tool: "eraser", deep: true, touch: message.touch },
+						{ tool: "eraser", deep: true, touch: message.touch ?? false },
 					)
 					const taken = [
 						...crossed(index, m.pointer ?? p, p, m.camera.zoom, g.touch === true),
@@ -3650,6 +3705,11 @@ const step = (
 				case "Marquee": {
 					const area = boxFromPoints(g.start, g.current)
 					if (area.w * m.camera.zoom < DRAG_PX && area.h * m.camera.zoom < DRAG_PX) {
+						if (g.tap !== undefined) {
+							// the container the press began on: a click picks it
+							const picked = message.shift ? [...props.selection, g.tap] : [g.tap]
+							return { model: done, events: [requestSelect(picked)] }
+						}
 						return {
 							model: g.locked === undefined ? done : { ...done, unlocking: g.locked },
 							events: [],

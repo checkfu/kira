@@ -14,7 +14,7 @@ import { keys, worked } from "./worked.ts"
 // Drawing with a stylus: its pressure is the width of the line, and once one is used fingers move
 // around the board.
 
-const press = { button: 0, clicks: 1, target: null, handle: null, label: false, ...keys }
+const press = { button: 0, clicks: 1, ...keys }
 
 /** A stroke across the board, pressed this hard at each point; null is a mouse. */
 const drawn = (pressures: ReadonlyArray<number | null>, tool: "pen" | "highlighter" = "pen") => {

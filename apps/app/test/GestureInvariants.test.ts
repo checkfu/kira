@@ -1,11 +1,16 @@
 import { assert, describe, it } from "vitest"
 import { aim, connectorLine, pickTarget } from "../src/ui/uicontext/components/canvas/Hit.ts"
-import { indexScene, isConnector, settle } from "../src/ui/uicontext/components/canvas/Scene.ts"
-import type { SceneIndex, Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { Aim, AimInput } from "../src/ui/uicontext/components/canvas/Hit.ts"
 import { center, containsPoint } from "../src/ui/uicontext/components/canvas/Geometry.ts"
 import type { Point } from "../src/ui/uicontext/components/canvas/Geometry.ts"
+import { indexScene, isConnector, settle } from "../src/ui/uicontext/components/canvas/Scene.ts"
+import type { SceneIndex, Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { board } from "./gestures/reducer.ts"
+import { handlesShown } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
+import type {
+	CanvasViewportModel,
+	CanvasViewportProps,
+} from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
 
 // The invariants of the gesture contract, over scenes no one wrote by hand: a generator lays out
 // shapes of every kind at every size, a camera at every zoom, and points are tried on and beside
@@ -171,6 +176,7 @@ const input = (selection: ReadonlyArray<string>, over: Partial<AimInput> = {}): 
 	sketch: true,
 	edit: true,
 	double: false,
+	shift: false,
 	handles: null,
 	...over,
 })
@@ -180,7 +186,7 @@ const pickOf = (on: Aim): string | null =>
 
 const aimAt = (
 	index: SceneIndex,
-	camera: { x: number; y: number; zoom: number },
+	camera: { readonly x: number; readonly y: number; readonly zoom: number },
 	world: Point,
 	selection: ReadonlyArray<string> = [],
 ): Aim =>
@@ -278,7 +284,7 @@ describe("the gesture invariants, over generated scenes", () => {
 				}
 				// what is wholly covered by what is drawn over it, or cut off by a clipping frame,
 				// is beyond reach, and that is not the shape's fault
-				const covered = picks.every((picked) => picked !== root)
+				const covered: boolean = picks.every((picked) => picked !== root)
 				assert.isTrue(
 					covered,
 					`I4: ${s.id} (${s.kind}, at ${s.x},${s.y} ${s.w}×${s.h}, picks ${JSON.stringify(picks)}) at zoom ${camera.zoom}`,
@@ -352,6 +358,79 @@ describe("the gesture invariants, over generated scenes", () => {
 						)
 					}
 				}
+			}
+			// I3: a click and then a press-drag from the same point ends as the press-drag alone:
+			// the same shape the same distance. What a press means is said by where it lands, not by
+			// what came before it, so only a rule-3 body is tried — a rule-4 container keeps its
+			// inside, and where the pick would put a handle under the press the handle keeps its own
+			// way
+			let paired = 0
+			for (let i = 0; i < 60 && paired < 4; i++) {
+				const p = world()
+				const first = aimAt(index, camera, p)
+				if (first._tag !== "Shape") {
+					continue
+				}
+				const model: CanvasViewportModel = {
+					camera: { x: 0, y: 0, zoom: camera.zoom },
+					size: { w: 1280, h: 800 },
+					gesture: { _tag: "Idle" },
+					hover: null,
+					pointer: null,
+					space: false,
+					alt: false,
+					scope: null,
+					editing: null,
+					draft: "",
+					holdDraft: false,
+					revealed: null,
+					pendingReveal: null,
+					trail: [],
+					nonce: "t",
+					counter: 0,
+				}
+				const props: CanvasViewportProps = {
+					label: "Board",
+					shapes,
+					selection: [first.id],
+					tool: "select",
+					sketch: true,
+				}
+				const again = aim(
+					index,
+					{ x: 0, y: 0, zoom: camera.zoom },
+					{
+						x: (p.x - camera.x) * camera.zoom,
+						y: (p.y - camera.y) * camera.zoom,
+					},
+					input([first.id], {
+						handles: handlesShown(index, { x: 0, y: 0, zoom: camera.zoom }, props, model),
+					}),
+				)
+				if (again._tag !== "Selection") {
+					continue
+				}
+				paired += 1
+				const place = {
+					x: (p.x - camera.x) * camera.zoom,
+					y: (p.y - camera.y) * camera.zoom,
+				}
+				const clicked = board(shapes, camera.zoom)
+				clicked.act({ act: "click", at: place })
+				clicked.act({ act: "drag", from: place, by: [40, 20] })
+				const solo = board(shapes, camera.zoom)
+				solo.act({ act: "drag", from: place, by: [40, 20] })
+				const where = JSON.stringify([p, camera])
+				assert.deepEqual(
+					clicked.picked(),
+					solo.picked(),
+					`I3 at ${where}: the click and the press pick alike`,
+				)
+				assert.deepEqual(
+					clicked.after(),
+					solo.after(),
+					`I3 at ${where}: the clicked drag and the drag end alike`,
+				)
 			}
 		})
 	}

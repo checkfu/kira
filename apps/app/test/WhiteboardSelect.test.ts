@@ -131,6 +131,7 @@ const on = (more: Partial<Shape>, x: number, y: number) =>
 		{
 			tool: "select",
 			fine: true,
+			shift: false,
 			selection: [],
 			scope: null,
 			deep: false,
@@ -148,9 +149,9 @@ describe("an empty shape on a whiteboard", () => {
 		assert.strictEqual(made.model().hover, "a")
 		made.click(180, 180)
 		assert.deepStrictEqual(made.state().selection, ["a"])
-		// where it holds nothing, nothing is picked
+		// where it holds something, the click picks the container and its own stay in reach
 		made.click(300, 350)
-		assert.deepStrictEqual(made.state().selection, [])
+		assert.deepStrictEqual(made.state().selection, ["round"])
 	})
 
 	it("is picked by its edge, from just beside it too, and further with a finger", () => {
@@ -161,8 +162,10 @@ describe("an empty shape on a whiteboard", () => {
 		made.click(97, 250)
 		assert.deepStrictEqual(made.state().selection, ["round"])
 		made.click(700, 700)
+		// inside it, the click picks it: a container drawn round things
 		made.click(110, 250)
-		assert.deepStrictEqual(made.state().selection, [])
+		assert.deepStrictEqual(made.state().selection, ["round"])
+		made.click(700, 700)
 		made.click(110, 250, 1, true)
 		assert.deepStrictEqual(made.state().selection, ["round"])
 	})
@@ -205,13 +208,14 @@ describe("an empty shape on a whiteboard", () => {
 
 	it("is found on the line of an ellipse, a diamond and a turned box", () => {
 		assert.isTrue(on({ kind: "ellipse" }, 300, 101))
-		assert.isFalse(on({ kind: "ellipse" }, 300, 250))
-		assert.isFalse(on({ kind: "ellipse" }, 110, 110))
+		// an empty shape that holds nothing is picked from its middle, like a filled one
+		assert.isTrue(on({ kind: "ellipse" }, 300, 250))
+		assert.isTrue(on({ kind: "ellipse" }, 110, 110))
 		assert.isTrue(on({ kind: "diamond" }, 200, 175))
-		assert.isFalse(on({ kind: "diamond" }, 300, 250))
-		// turned a quarter, its long sides stand at x 150 and 450
+		assert.isTrue(on({ kind: "diamond" }, 300, 250))
+		// turned a quarter, its long sides stand at x 150 and 450; alone, its middle picks it too
 		assert.isTrue(on({ rotation: 90 }, 151, 250))
-		assert.isFalse(on({ rotation: 90 }, 101, 250))
+		assert.isTrue(on({ rotation: 90 }, 101, 250))
 	})
 })
 
@@ -314,5 +318,33 @@ describe("a drag over the board", () => {
 			Effect.ensuring(Effect.sync(() => Reflect.deleteProperty(globalThis, "localStorage"))),
 			Effect.runPromise,
 		)
+	})
+})
+
+describe("a box that holds a sticky or a picture", () => {
+	// what a box holds gives it an inside of its own, the way bound words do: a press there takes
+	// the box itself, though a thing of another's lies under it
+	const holding = (kind: Shape["kind"]) => {
+		const held: Shape = {
+			id: "held",
+			kind,
+			name: "held",
+			parent: "holder",
+			x: 300,
+			y: 300,
+			w: 60,
+			h: 60,
+			...(kind === "sticky" ? { text: "Stick" } : {}),
+		}
+		return [shape("holder", 250, 250, 200, 160), shape("under", 260, 260, 60, 60, filled), held]
+	}
+	it("is carried by a drag from its own inside, though a thing of another's lies under it", () => {
+		for (const kind of ["sticky", "image"] as const) {
+			const made = board(holding(kind))
+			made.drag([430, 390], [470, 410])
+			assert.deepStrictEqual(made.state().selection, ["holder"], kind)
+			const holder = made.state().shapes.find((each) => each.id === "holder")
+			assert.deepStrictEqual(holder && [holder.x, holder.y], [290, 270], kind)
+		}
 	})
 })

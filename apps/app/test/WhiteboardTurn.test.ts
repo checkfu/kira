@@ -3,7 +3,12 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { handleAt, TURN_PX, turnPoint } from "../src/ui/uicontext/components/canvas/Hit.ts"
+import {
+	handleAt,
+	handlePoints,
+	TURN_PX,
+	turnPoint,
+} from "../src/ui/uicontext/components/canvas/Hit.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import {
 	CanvasViewportMessage,
@@ -160,5 +165,53 @@ describe("the turn handle", () => {
 		assert.deepStrictEqual(turnedTo(150, 50, false), [90])
 		// near 45 degrees, with Shift: 45
 		assert.deepStrictEqual(turnedTo(50 + 70, 50 - 66, true), [45])
+	})
+})
+
+describe("the resize handles", () => {
+	const b = { x: 0, y: 0, w: 200, h: 150 }
+	const at = (x: number, y: number) =>
+		handleAt(at100, b, 0, { x, y }, { resizable: true, rotatable: true })
+
+	it("keeps the corners, and gives an edge only its outside half", () => {
+		// a corner takes the press from all around itself, as it always has
+		assert.strictEqual(at(-3, -3), "nw")
+		assert.strictEqual(at(203, 153), "se")
+		// the band of a side lies outside the box: four pixels out takes the edge, and so does
+		// the edge's own line
+		assert.strictEqual(at(100, -4), "n")
+		assert.strictEqual(at(100, 0), "n")
+		assert.strictEqual(at(204, 75), "e")
+	})
+
+	it("lets a press inside the box move it, never resize it", () => {
+		// a pixel inside any of the four edges is the box's own inside
+		assert.strictEqual(at(100, 1), null)
+		assert.strictEqual(at(100, 75), null)
+		assert.strictEqual(at(199, 75), null)
+		assert.strictEqual(at(101, 149), null)
+	})
+
+	it("keeps a side narrower than four reaches for moving", () => {
+		const small = { x: 0, y: 0, w: 20, h: 20 }
+		const on = (x: number, y: number) =>
+			handleAt(at100, small, 0, { x, y }, { resizable: true, rotatable: true })
+		assert.strictEqual(on(10, -4), null)
+		assert.strictEqual(on(-4, 10), null)
+		// its corners still take a press
+		assert.strictEqual(on(-3, -3), "nw")
+	})
+
+	it("goes round with the box", () => {
+		const turned = handlePoints(at100, b, 30)
+		const mid = { x: (turned.nw.x + turned.ne.x) / 2, y: (turned.nw.y + turned.ne.y) / 2 }
+		const dx = turned.ne.x - turned.nw.x
+		const dy = turned.ne.y - turned.nw.y
+		const len = Math.hypot(dx, dy)
+		const out = { x: mid.x + (dy / len) * 4, y: mid.y - (dx / len) * 4 }
+		// two pixels in, clear of the band's inner edge
+		const in2 = { x: mid.x - (dy / len) * 2, y: mid.y + (dx / len) * 2 }
+		assert.strictEqual(handleAt(at100, b, 30, out, { resizable: true, rotatable: true }), "n")
+		assert.strictEqual(handleAt(at100, b, 30, in2, { resizable: true, rotatable: true }), null)
 	})
 })

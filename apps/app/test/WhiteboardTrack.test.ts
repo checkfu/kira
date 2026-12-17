@@ -1,0 +1,129 @@
+import { assert, describe, it } from "vitest"
+import type { Point } from "../src/ui/uicontext/components/canvas/Geometry.ts"
+import { Press, pendingOf, step, TrackEvent } from "../src/ui/uicontext/components/canvas/Track.ts"
+
+// The press as one state value: what each event the DOM says makes of it, as the pure `step`
+// answers. What the mount adds is the DOM itself — the frame, the capture, the browser's own
+// replies — so here there is no page at all: events go in, the press and its messages come out.
+
+const idle = () =>
+	Press.Idle({
+		pending: null,
+		last: null,
+		clicks: { x: 0, y: 0, t: -Infinity, n: 0 },
+		fingers: new Map<number, Point>(),
+	})
+
+const hover = TrackEvent.Move({
+	id: 1,
+	at: { x: 10, y: 10 },
+	kind: "mouse",
+	pressure: 0,
+	shift: false,
+	alt: false,
+	mod: false,
+	ui: false,
+	minimap: null,
+})
+
+const press = (
+	at: Point,
+	t: number,
+	over: Partial<Extract<TrackEvent, { readonly _tag: "Down" }>> = {},
+) =>
+	TrackEvent.Down({
+		id: 1,
+		at,
+		kind: "mouse",
+		button: 0,
+		pressure: 0,
+		shift: false,
+		alt: false,
+		ctrl: false,
+		meta: false,
+		ui: false,
+		minimap: null,
+		t,
+		...over,
+	})
+
+describe("a press that lands while a hover move waits for its frame", () => {
+	const [hovering, hoverMessages] = step(idle(), hover)
+	const [, messages] = step(hovering, press({ x: 30, y: 30 }, 1_000))
+
+	it("queues the hover move, telling nothing yet", () => {
+		assert.deepStrictEqual(hoverMessages, [])
+		assert.notEqual(pendingOf(hovering), null)
+	})
+
+	it("tells the hover move first, unpressed, at the point it hovered", () => {
+		assert.deepStrictEqual(
+			messages.map((message) => message._tag),
+			["MovedPointer", "PressedPointer"],
+		)
+		const [moved] = messages
+		assert.ok(moved?._tag === "MovedPointer")
+		assert.deepStrictEqual(
+			{ x: moved.x, y: moved.y, pressed: moved.pressed },
+			{ x: 10, y: 10, pressed: false },
+		)
+	})
+
+	it("presses at the point that was pressed, counted as the first", () => {
+		const [, pressed] = messages
+		assert.ok(pressed?._tag === "PressedPointer")
+		assert.deepStrictEqual(
+			{ x: pressed.x, y: pressed.y, clicks: pressed.clicks },
+			{ x: 30, y: 30, clicks: 1 },
+		)
+	})
+})
+
+describe("two fingers landing while the minimap is pressed", () => {
+	const el = {} as Element
+	const [minimapPress, minimapMessages] = step(
+		idle(),
+		press({ x: 0, y: 0 }, 0, {
+			minimap: { el, at: { x: 0.5, y: 0.5 } },
+		}),
+	)
+	const finger = (id: number, x: number) =>
+		press({ x, y: 100 }, 500, { id, kind: "touch" as const })
+	const [oneFinger] = step(minimapPress, finger(1, 100))
+	const [pinched, pinchMessages] = step(oneFinger, finger(2, 140))
+	const [again, pressedMessages] = step(pinched, press({ x: 200, y: 200 }, 2_000, { id: 3 }))
+	const [letGo, releasedMessages] = step(
+		again,
+		TrackEvent.Up({ id: 3, at: { x: 200, y: 200 }, shift: false, alt: false, mod: false }),
+	)
+
+	it("takes the minimap's press, and the first finger joins the glass", () => {
+		assert.deepStrictEqual(
+			minimapMessages.map((message) => message._tag),
+			["PressedMinimap"],
+		)
+		assert.equal(minimapPress._tag, "Minimap")
+		assert.equal(oneFinger._tag, "Minimap")
+		assert.equal(oneFinger.fingers.size, 1)
+	})
+
+	it("ends the minimap press when the second finger lands", () => {
+		assert.deepStrictEqual(
+			pinchMessages.map((message) => message._tag),
+			["CancelledPointer"],
+		)
+		assert.equal(pinched._tag, "Pinch")
+		assert.equal(pinched.fingers.size, 2)
+	})
+
+	it("lets the next release reach the canvas", () => {
+		assert.deepStrictEqual(
+			pressedMessages.map((message) => message._tag),
+			["PressedPointer"],
+		)
+		assert.deepStrictEqual(
+			releasedMessages.map((message) => message._tag),
+			["ReleasedPointer"],
+		)
+	})
+})

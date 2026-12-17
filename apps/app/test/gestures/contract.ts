@@ -1,4 +1,5 @@
 import type { ZOOM_STEPS } from "../../src/ui/uicontext/components/canvas/Camera.ts"
+import type { Box } from "../../src/ui/uicontext/components/canvas/Geometry.ts"
 import type { Shape } from "../../src/ui/uicontext/components/canvas/Scene.ts"
 
 // The gesture contract: what a press, a click or a drag does on the whiteboard and on the design
@@ -31,6 +32,8 @@ export type Part =
 	| "beside-right"
 	| "beside-top"
 	| "beside-bottom"
+	/** a quarter of the way in from the left edge, at the middle height */
+	| "quarter-left"
 
 /** A place on a shape's box on screen. */
 export interface Anchor {
@@ -58,10 +61,52 @@ export type Act =
 	/** carry the pressed pointer by so much, in screen pixels */
 	| { readonly act: "moveBy"; readonly by: readonly [number, number] }
 	| { readonly act: "release" }
+	/** a second finger lands by so much from where the carried pointer is; `release` lifts both */
+	| { readonly act: "second"; readonly by: readonly [number, number] }
 	| { readonly act: "click"; readonly at: Place }
 	/** press and carry and let go, in one go */
 	| { readonly act: "drag"; readonly from: Place; readonly by: readonly [number, number] }
 	| { readonly act: "hover"; readonly at: Place }
+
+/** Where of a shape's box on the page a part names, in page pixels. */
+export const atPart = (b: Box, part: Part): Spot => {
+	const cx = b.x + b.w / 2
+	const cy = b.y + b.h / 2
+	switch (part) {
+		case "middle":
+			return { x: cx, y: cy }
+		case "top":
+		case "inside-top":
+			return { x: cx, y: b.y + 1 }
+		case "bottom":
+		case "inside-bottom":
+			return { x: cx, y: b.y + b.h - 1 }
+		case "left":
+		case "inside-left":
+			return { x: b.x + 1, y: cy }
+		case "right":
+		case "inside-right":
+			return { x: b.x + b.w - 1, y: cy }
+		case "corner-nw":
+			return { x: b.x + 2, y: b.y + 2 }
+		case "corner-ne":
+			return { x: b.x + b.w - 2, y: b.y + 2 }
+		case "corner-se":
+			return { x: b.x + b.w - 2, y: b.y + b.h - 2 }
+		case "corner-sw":
+			return { x: b.x + 2, y: b.y + b.h - 2 }
+		case "beside-left":
+			return { x: b.x - 4, y: cy }
+		case "beside-right":
+			return { x: b.x + b.w + 4, y: cy }
+		case "beside-top":
+			return { x: cx, y: b.y - 4 }
+		case "quarter-left":
+			return { x: b.x + b.w / 4, y: cy }
+		case "beside-bottom":
+			return { x: cx, y: b.y + b.h + 4 }
+	}
+}
 
 /** What must be true of the board once the acts are done. */
 export interface Expect {
@@ -73,6 +118,8 @@ export interface Expect {
 	readonly excused?: ReadonlyArray<string>
 	/** a drag of a layer in a frame says where it will drop, from the first move */
 	readonly mark?: boolean
+	/** what the picked selection offers at a place once the acts are done: the handle's name, or none */
+	readonly handles?: ReadonlyArray<{ readonly at: Anchor; readonly name: string | null }>
 }
 
 export interface Scenario {
@@ -287,6 +334,50 @@ for (const [word, kind] of BARES) {
 	})
 }
 
+// A finger's press is a coarse one, and it picks and carries as a mouse does. And when a second
+// finger lands while one carries, the pinch takes over — and the board must not stick: the next
+// coarse drag marquees, not pans.
+for (const [word, kind] of BARES) {
+	scenarios.push(
+		{
+			id: "W1",
+			name: `an empty ${word} 200×150 is picked by a coarse press on its line`,
+			app: "board",
+			scene: `${kind}-200`,
+			pointer: "touch",
+			acts: [{ act: "press", at: { shape: kind, part: "top" } }, { act: "release" }],
+			expect: { picked: [kind] },
+		},
+		{
+			id: "W1",
+			name: `an empty ${word} 200×150 picked by a press moves by a coarse drag on its middle`,
+			app: "board",
+			scene: `${kind}-200`,
+			pointer: "touch",
+			acts: [
+				{ act: "click", at: { shape: kind, part: "middle" } },
+				{ act: "drag", from: { shape: kind, part: "middle" }, by: [40, 20] },
+			],
+			expect: { picked: [kind], moved: [{ shape: kind, by: [40, 20] }] },
+		},
+	)
+}
+scenarios.push({
+	id: "W7",
+	name: "a shape carried by a finger moves once when a second finger lands, and the next coarse drag marquees",
+	app: "board",
+	scene: "rect-200",
+	pointer: "touch",
+	acts: [
+		{ act: "press", at: { shape: "rect", part: "middle" } },
+		{ act: "moveBy", by: [40, 20] },
+		{ act: "second", by: [30, 0] },
+		{ act: "release" },
+		{ act: "drag", from: { x: 200, y: 600 }, by: [40, 30] },
+	],
+	expect: { picked: [], moved: [{ shape: "rect", by: [40, 20] }] },
+})
+
 // W2: what is picked moves from its middle, in a frame and over another shape.
 scenarios.push(
 	{
@@ -327,13 +418,16 @@ scenarios.push(
 		expect: {
 			picked: ["held"],
 			moved: [
+				{ shape: "held", by: [40, 20] },
 				{ shape: "one", by: [40, 20] },
 				{ shape: "two", by: [40, 20] },
 				{ shape: "three", by: [40, 20] },
 			],
 		},
 	},
-	// W4: the line an empty box was picked by moves it; a thin box moves from its middle.
+	// W4: the line an empty box was picked by moves it; a thin box moves from its middle. The
+	// band of a side lies outside the box: a press just inside its edge moves it, and the drawn
+	// handles say so — none inside, the side's own band beside it
 	{
 		id: "W4",
 		name: "an empty box picked by its line is moved by a drag from just inside its top edge",
@@ -344,7 +438,14 @@ scenarios.push(
 			{ act: "click", at: { shape: "rect", part: "top" } },
 			{ act: "drag", from: { shape: "rect", part: "inside-top" }, by: [40, 20] },
 		],
-		expect: { picked: ["rect"], moved: [{ shape: "rect", by: [40, 20] }] },
+		expect: {
+			picked: ["rect"],
+			moved: [{ shape: "rect", by: [40, 20] }],
+			handles: [
+				{ at: { shape: "rect", part: "inside-top" }, name: null },
+				{ at: { shape: "rect", part: "beside-top" }, name: "n" },
+			],
+		},
 	},
 	{
 		id: "W4",
@@ -356,7 +457,14 @@ scenarios.push(
 			{ act: "click", at: { shape: "thin", part: "middle" } },
 			{ act: "drag", from: { shape: "thin", part: "middle" }, by: [40, 20] },
 		],
-		expect: { picked: ["thin"], moved: [{ shape: "thin", by: [40, 20] }] },
+		expect: {
+			picked: ["thin"],
+			moved: [{ shape: "thin", by: [40, 20] }],
+			handles: [
+				{ at: { shape: "thin", part: "middle" }, name: null },
+				{ at: { shape: "thin", part: "beside-top" }, name: "n" },
+			],
+		},
 	},
 )
 
@@ -398,8 +506,12 @@ for (const word of ["diamond", "ellipse"]) {
 for (const each of KINDS) {
 	for (const [w, , size] of SIZES) {
 		for (const [zoom, said] of ZOOMS) {
+			// an empty shape's middle is its own finding (W1), and a tiny shape's middle is the
+			// handles' (W4): the same gestures serve each
+			const empty = each.id === "rect" || each.id === "diamond" || each.id === "ellipse"
+			const id = empty ? (w < 100 ? "W4" : "W1") : w < 100 ? "W4" : "I5"
 			scenarios.push({
-				id: "I5",
+				id,
 				name: `a picked ${each.word} ${size} at ${said} is moved by a drag from its middle`,
 				app: "board",
 				scene: `${each.id}-${w}`,
@@ -413,6 +525,53 @@ for (const each of KINDS) {
 			})
 		}
 	}
+}
+
+// I3: a click and then a press-drag from the same point ends as the press-drag alone: the same
+// shape the same distance. What a press means is said by where it lands, not by what came
+// before it. One kind of every rule-3 shape, at 100%; rule 4's containers and the handles keep
+// their own ways, and a line's middle keeps its bend handle (W12), so the line and the arrow
+// take the pair from a point of the line away from it, where a drag carries the line.
+for (const [id, part, by, scene] of [
+	["rect", "middle", [40, 20], "rect-200"],
+	["filled-rect", "middle", [40, 20], "filled-rect-200"],
+	["ellipse", "middle", [40, 20], "ellipse-200"],
+	["diamond", "middle", [40, 20], "diamond-200"],
+	["pen", "top", [40, 20], "pen-200"],
+	["sticky", "middle", [40, 20], "sticky-200"],
+	["text", "middle", [40, 20], "text-200"],
+	["picture", "middle", [40, 20], "picture-200"],
+	["line", "quarter-left", [40, 20], "line-straight"],
+	["arrow", "quarter-left", [40, 20], "arrow-straight"],
+] as const) {
+	const word = KINDS.find((each) => each.id === id)?.word ?? id
+	scenarios.push(
+		{
+			id: "I3",
+			name: `a ${word} at 100% clicked and then dragged from the same point ends as the drag alone`,
+			app: "board",
+			scene,
+			pointer: "mouse",
+			acts: [
+				{ act: "zoom", zoom: 1 },
+				{ act: "click", at: { shape: id, part } },
+				{ act: "drag", from: { shape: id, part }, by },
+			],
+			expect: { picked: [id], moved: [{ shape: id, by }] },
+		},
+		{
+			id: "I3",
+			name: `a ${word} at 100% dragged from the same point without a click ends as the clicked drag`,
+			app: "board",
+			scene,
+			pointer: "mouse",
+			acts: [
+				{ act: "zoom", zoom: 1 },
+				{ act: "drag", from: { shape: id, part }, by },
+			],
+			expect: { picked: [id], moved: [{ shape: id, by }] },
+		},
+	)
 }
 
 // D1: a layer drawn on empty canvas moves at once, by a drag of itself.
@@ -465,7 +624,7 @@ scenarios.push(
 
 /** The scenes the scenarios name, each seeded fresh for its scenario. */
 export interface Scenes {
-	readonly [scene: string]: SceneSeed
+	readonly [name: string]: SceneSeed
 }
 
 export const scenes: Scenes = {
@@ -476,49 +635,25 @@ export const scenes: Scenes = {
 	"filled-diamond-over": over("diamond"),
 	"filled-ellipse-over": over("ellipse"),
 	thin: one("thin", "rect", 200, 6),
+	// a straight line whose box is the line: a drag of its middle bends it there (W12), and the
+	// box's own corner stays where it was
+	...Object.fromEntries(
+		(["line", "arrow"] as const).map((kind) => [
+			`${kind}-straight`,
+			{
+				app: "board",
+				shapes: [
+					shape(kind, kind, 8, 83, 200, 0, {
+						from: { x: 8, y: 83 },
+						to: { x: 208, y: 83 },
+					}),
+				],
+			} satisfies SceneSeed,
+		]),
+	),
 	...Object.fromEntries(
 		KINDS.flatMap((each) => SIZES.map(([w, h]) => [`${each.id}-${w}`, each.scene(w, h)])),
 	),
 }
 
 export const contract: ReadonlyArray<Scenario> = scenarios
-
-export type Box = { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
-
-/** Where of a shape's box on the page a part names, in page pixels. */
-export const atPart = (b: Box, part: Part): Spot => {
-	const cx = b.x + b.w / 2
-	const cy = b.y + b.h / 2
-	switch (part) {
-		case "middle":
-			return { x: cx, y: cy }
-		case "top":
-		case "inside-top":
-			return { x: cx, y: b.y + 1 }
-		case "bottom":
-		case "inside-bottom":
-			return { x: cx, y: b.y + b.h - 1 }
-		case "left":
-		case "inside-left":
-			return { x: b.x + 1, y: cy }
-		case "right":
-		case "inside-right":
-			return { x: b.x + b.w - 1, y: cy }
-		case "corner-nw":
-			return { x: b.x + 2, y: b.y + 2 }
-		case "corner-ne":
-			return { x: b.x + b.w - 2, y: b.y + 2 }
-		case "corner-se":
-			return { x: b.x + b.w - 2, y: b.y + b.h - 2 }
-		case "corner-sw":
-			return { x: b.x + 2, y: b.y + b.h - 2 }
-		case "beside-left":
-			return { x: b.x - 4, y: cy }
-		case "beside-right":
-			return { x: b.x + b.w + 4, y: cy }
-		case "beside-top":
-			return { x: cx, y: b.y - 4 }
-		case "beside-bottom":
-			return { x: cx, y: b.y + b.h + 4 }
-	}
-}

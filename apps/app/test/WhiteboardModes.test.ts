@@ -21,7 +21,7 @@ const shape: Shape = {
 	fills: [{ id: "f", color: "#FFC9C9" }],
 }
 const held = { shift: false, alt: false, mod: false }
-const at = { x: 10, y: 10, target: "a", ...held }
+const at = { x: 10, y: 10, ...held }
 const button = (name: string | RegExp) => HtmlLocator.role("button", { name })
 const tools = HtmlLocator.role("toolbar", { name: "Tools" })
 const steps = Locator.attr("aria-label", "Steps")

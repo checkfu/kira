@@ -100,6 +100,7 @@ describe("a finger near a corner handle", () => {
 				sketch: true,
 				edit: true,
 				double: false,
+				shift: false,
 				handles: handlesShown(index, camera, props, model()),
 			},
 		)
@@ -137,6 +138,7 @@ describe("a finger near a corner handle", () => {
 					sketch: true,
 					edit: true,
 					double: false,
+					shift: false,
 					handles: handlesShown(index, camera, { ...props, shapes: near }, model()),
 				},
 			),
@@ -144,8 +146,9 @@ describe("a finger near a corner handle", () => {
 		)
 	})
 
-	it("changes nothing away from a corner: an edge stays an edge, the shape stays the shape", () => {
+	it("changes nothing away from a corner: an edge stays an edge, the middle moves", () => {
 		assert.deepStrictEqual(on(260, 570), { _tag: "Handle", handle: "e" })
-		assert.strictEqual(on(190, 570)._tag, "Shape")
+		// the middle of what is picked is the press that moves it
+		assert.strictEqual(on(190, 570)._tag, "Selection")
 	})
 })

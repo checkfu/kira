@@ -80,6 +80,8 @@ describe("a locked shape", () => {
 			yield* page.mounted(Track, letGo(...onA))
 			yield* page.click(button("Unlock a"))
 			yield* page.expect(button("Unlock a")).toBeAbsent()
+			// the saved board came back from the write: keep the camera at the view's middle again
+			yield* page.mounted(Track, { _tag: "ChangedFollow", x: 450, y: 300 })
 			const canvas = page.root.model()?.canvas
 			assert.deepStrictEqual(
 				canvas?.shapes.map((each) => each.locked ?? false),
