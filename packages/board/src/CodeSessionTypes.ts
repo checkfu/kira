@@ -584,8 +584,6 @@ export const CodeSession = Schema.Struct({
 	askedIn: Schema.NullOr(Schema.String),
 	/** The issue it works on, when it was started from one; null otherwise. */
 	issue: Schema.NullOr(Id),
-	/** The model it runs on, on the host; null for the host's first, and on a machine, where the person's own tool picks. */
-	model: Schema.NullOr(CodeModel),
 	/**
 	 * The agent that runs it on its machine, by the name its person knew when it started: the
 	 * name lives on the machine, so it is kept here too, to say to everyone and while the machine
