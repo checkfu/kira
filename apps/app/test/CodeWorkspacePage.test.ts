@@ -11,6 +11,7 @@ import { NowProvider } from "../src/Now.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import { codeSessionHref } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { wordsOf } from "../src/CodeRows.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -79,6 +80,11 @@ describe("a Code workspace's page", () => {
 			yield* page.expect(Locator.text("Mine")).toExist()
 			yield* page.expect(Locator.text("Theirs")).toExist()
 			yield* page.expect(Locator.text("Archived (0)")).toBeAbsent()
+			// each dot has its phrase beside it, and the row is named with it
+			yield* page.expect(Locator.text(wordsOf("starting"))).toHaveCount(2)
+			yield* page
+				.expect(HtmlLocator.role("button", { name: `Mine, ${wordsOf("starting")}` }))
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

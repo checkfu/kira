@@ -29,7 +29,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { PersonaAvatar } from "./ui/uicontext/components/Persona.ts"
 import { personaFor } from "./ui/uicontext/components/domain/Persona.ts"
 import { ageOf } from "./Code.ts"
-import { DISPLAY_STATE_OF, standingOf } from "./CodeRows.ts"
+import { DISPLAY_STATE_OF, standingOf, wordsOf } from "./CodeRows.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { refusedAs } from "./kira/Selectors.ts"
@@ -134,6 +134,7 @@ const styles = stylex.create({
 		gap: space.sm,
 		paddingBlock: space.xs,
 	},
+	phrase: { color: color.muted, fontSize: font.sm },
 	age: {
 		color: color.muted,
 		fontSize: font.sm,
@@ -350,13 +351,15 @@ export const CodeWorkspacePage = Html.component({
 			return h.button
 				.key(session.id)
 				.attrs({
-					"aria-label": `${session.title || session.id}, ${standing}`,
+					"aria-label": `${session.title || session.id}, ${wordsOf(standing)}`,
 					...sx(styles.row, styles.rowButton),
 				})
 				.on("click", Message.Opened({ id: session.id }))
 				.children(
 					h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot, tone) }),
 					h.span.children(session.title || session.id),
+					// the dot's meaning, in words: a colour alone says nothing to everyone
+					h.span.attrs(sx(styles.phrase)).children(wordsOf(standing)),
 					theirs &&
 						PersonaAvatar(h, {
 							persona: personaFor(session.owner),
