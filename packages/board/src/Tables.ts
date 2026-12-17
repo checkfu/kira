@@ -2885,23 +2885,32 @@ INSERT INTO workspace (id, prefix, created_at, updated_at)
 INSERT INTO prefixes (prefix) SELECT value FROM settings WHERE name = 'prefix';
 DELETE FROM settings WHERE name = 'prefix';
 `,
-	// Components: what an instance changes of the layers its component draws, and
-	// its values for the component's props, each by the path or prop's id, as the JSON text
-	// CanvasStore writes and reads (Instances.ts, Canvas.ts)
+	// what an agent not in a terminal said in a session, as feed events: the same words a hosted
+	// session's feed carries, kept so its page reads one like the other (Machines.ts)
 	`
-ALTER TABLE design_layers ADD COLUMN parts TEXT;
-ALTER TABLE design_layers ADD COLUMN given TEXT;
+CREATE TABLE session_events (session TEXT NOT NULL, seq INTEGER NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (session, seq));
 `,
-	// Components: a frame inside a component that instances may hold layers in; the JSON text
-	// CanvasStore writes and reads keeps the flag (Instances.ts, Canvas.ts)
+	// what a machine said it can do at its last hello (Machines.ts): an agent session that is not
+	// a terminal starts only on a machine that has said it runs them
+	`ALTER TABLE machines ADD COLUMN can_acp INTEGER NOT NULL DEFAULT 0;`,
+	// which of the machine's agents runs a session that is not in a terminal (CodeSessions.ts)
+	`ALTER TABLE code_sessions ADD COLUMN agent TEXT;`,
+	// the name of the agent that runs a session that is not in a terminal, as its person knew it
+	// when it started (CodeSessions.ts): the name lives on its machine, so it is kept here too, said
+	// to everyone and while the machine is away. Null for a session that started before this
+	`ALTER TABLE code_sessions ADD COLUMN agent_name TEXT;`,
+	// the deleted sessions a machine is still to forget, one row for each (CodeSessions.ts): written
+	// with the purge, so a machine that is away then hears of it when it is next in touch; what the
+	// machine says stayed is kept for its person, and it is asked again later
 	`
-ALTER TABLE design_layers ADD COLUMN opening INTEGER NOT NULL DEFAULT 0;
-`,
-	// Components: the inputs its instances may set, each by id with its kind and bindings, and
-	// where the component lives in code, as the JSON text CanvasStore writes and reads
-	// (Canvas.ts, InstanceEdits.ts)
-	`
-ALTER TABLE design_layers ADD COLUMN props TEXT;
-ALTER TABLE design_layers ADD COLUMN source TEXT;
+CREATE TABLE code_forgets (
+	machine TEXT NOT NULL,
+	session TEXT NOT NULL,
+	title TEXT NOT NULL,
+	project TEXT,
+	said TEXT,
+	tried_at INTEGER,
+	PRIMARY KEY (machine, session)
+) STRICT;
 `,
 ]

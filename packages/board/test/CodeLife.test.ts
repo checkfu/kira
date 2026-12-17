@@ -131,6 +131,10 @@ const NOT_MOVES = {
 	eventsOf: "a read: the events its agent said, after a place",
 	said: "the events its agent said, kept as the machine sent them: never its life",
 	purge: "erases an archived session's rows for good: no state is left for it to move",
+	forgetsOn: "a read: the deleted sessions a machine is still to forget",
+	forgot: "its machine forgot a deleted session: no session is left to move",
+	couldNotForget: "what its machine said stayed of a deleted session: no session is left to move",
+	leftOn: "a read: what machines said stayed of deleted sessions, for a page",
 } as const
 type Unplaced = Exclude<
 	keyof Board["code"],

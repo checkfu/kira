@@ -620,6 +620,7 @@ export const handlers = (
 					history: board.activity("project", id),
 					outside: board.outside("project", id).filter((field) => field !== "archived"),
 					links: board.links.of("project", id),
+					left: board.code.leftOn(id),
 					...(project.repo === null ? {} : { hook: board.hookEvents.of(project.repo) }),
 				}
 			}),

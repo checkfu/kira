@@ -28,6 +28,7 @@ import type {
 	ToPage,
 } from "@kira/wire/Machine"
 import type { ArrangeChange, Arranged } from "@kira/board/MachineArranging"
+import type { LeftBehind } from "@kira/board/CodeSessions"
 import type { FilePatch, TurnTold, TurnWant } from "@kira/wire/MachineApi"
 
 /**
@@ -111,6 +112,19 @@ export type PatchAnswer =
 export type StopAnswer =
 	| { readonly _tag: "Answered"; readonly outcome: StopOutcome }
 	| { readonly _tag: "Offline" }
+
+/**
+ * How asking a machine to forget a deleted session came out. `Forgotten`: everything of it is
+ * gone from the machine. `Left`: what stayed there, for its person to let go. `Outdated`: its
+ * connector cannot say what it removed, or its line is up and it runs no agent sessions.
+ * `Unanswered`: it was asked, and its line went or stayed silent before it answered.
+ */
+export type ForgetAnswer =
+	| { readonly _tag: "Forgotten" }
+	| { readonly _tag: "Left"; readonly left: ReadonlyArray<LeftBehind> }
+	| { readonly _tag: "Offline" }
+	| { readonly _tag: "Outdated" }
+	| { readonly _tag: "Unanswered" }
 
 /** What is said to an agent: its words and pictures, and how it goes in (see `say` on the wire). */
 export type Said = Omit<Extract<ToMachine, { readonly _tag: "say" }>, "_tag" | "ask" | "session">
@@ -353,6 +367,34 @@ export const makeRelay = (lines: Lines, first: number) => {
 					}
 				},
 			),
+		/**
+		 * Asks the machine to remove a deleted session's leftovers (see `put`). Only a connector that
+		 * runs agent sessions is asked: any other cannot say what it removed.
+		 */
+		askForget: (session: string, answer: (answer: ForgetAnswer) => void) => {
+			const machine = lines.machine()
+			if (machine === undefined || !machine.can.includes(ACP_SESSIONS)) {
+				answer({ _tag: machine === undefined ? "Offline" : "Outdated" })
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "forget", ask, session }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Unanswered" })
+					} else if (reply._tag === "forgotten") {
+						answer(
+							reply.outcome._tag === "Forgotten"
+								? { _tag: "Forgotten" }
+								: { _tag: "Left", left: reply.outcome.left },
+						)
+					} else if (reply._tag === "stopped") {
+						// a connector from before it said what came of a forget
+						answer({ _tag: "Outdated" })
+					}
+				},
+			)
+		},
 		/** Asks the machine to stop what a session's agent is doing (see `put`). */
 		askForget: (session: string, answer: (answer: StopAnswer) => void) => {
 			const machine = lines.machine()

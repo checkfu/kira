@@ -169,12 +169,12 @@ describe("the issue prefix can be changed after the workspace is started", () =>
 
 	it("a workspace from before keeps the prefix its settings held", () => {
 		const sql = memory()
-		// the workspace as it was just before the migration that made the prefixes table
+		// every step before the one that made the workspace's own table
 		migrate(
 			sql,
 			MIGRATIONS.slice(
 				0,
-				MIGRATIONS.findIndex((each) => each.includes("CREATE TABLE prefixes")),
+				MIGRATIONS.findIndex((step) => step.includes("CREATE TABLE workspace")),
 			),
 		)
 		sql.run("INSERT INTO settings (name, value) VALUES ('prefix', 'ENG')")

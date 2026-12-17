@@ -21,6 +21,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs"
+import { execFileSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -29,7 +30,9 @@ import type { Arranging } from "../src/Arranging.ts"
 import { makeBridge } from "../src/Bridge.ts"
 import type { Bridge, BridgeOptions, Kira, KiraError, MachineSession } from "../src/Bridge.ts"
 import { fakePictures } from "./fakeBridge.ts"
-import { SessionKept } from "../src/AcpSessions.ts"
+import { SessionKept, writeKept } from "../src/AcpSessions.ts"
+import { makePlaces } from "../src/Places.ts"
+import { here } from "./machine.ts"
 
 // The bridge over sessions of an agent that is not in a terminal, on a real fake agent: what it
 // does when a session's kept state cannot be read, when kira does not answer a look, when an agent
@@ -420,5 +423,57 @@ describe("the bridge over agent sessions", () => {
 		const pid = Number(readFileSync(pidFile, "utf8"))
 		await run(until(() => !alive(pid), "the agent is gone", 10_000))
 		rmSync(root, { recursive: true, force: true })
+	}, 60_000)
+
+	it("a deleted session is forgotten: its agent ends, then its worktree, its branch and what was kept of it go, and kira is answered what came of it", async () => {
+		await run(
+			Effect.gen(function* () {
+				const root = scratch()
+				const repo = join(root, "repo")
+				mkdirSync(repo)
+				const git = (...args: ReadonlyArray<string>) =>
+					execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim()
+				git("init", "-q", "-b", "main")
+				writeFileSync(join(repo, "a.txt"), "one\n")
+				git("add", ".")
+				git("commit", "-q", "-m", "first")
+				const places = makePlaces(here)
+				const seen = yield* setUpWith({
+					places,
+					cwd: repo,
+					arranging: agentsOf(() => [FAKE_AGENT]),
+				})
+				yield* seen.bridge.reconcile
+				yield* until(() => seen.placed.length === 1, "the session was placed")
+				const cwd = (yield* places.landing("s1"))?.path ?? ""
+				assert.notStrictEqual(cwd, "")
+				assert.notStrictEqual(git("branch", "--list", "kira/s1"), "")
+				// what its run kept of the agent's session, beside the sign-in
+				const keptFile = join(seen.root, "config", "sessions", "s1.json")
+				yield* writeKept("s1", { sessionId: "fake_session_1", loadSession: true, lastSeq: 2 })
+				assert.isTrue(existsSync(keptFile))
+				const line = yield* overLine(seen.bridge)
+				yield* line.send({ _tag: "forget", ask: 7, session: "s1" })
+				yield* until(() => line.said.some((each) => each._tag === "forgotten"), "the answer")
+				assert.deepStrictEqual(
+					line.said.find((each) => each._tag === "forgotten"),
+					{
+						_tag: "forgotten",
+						ask: 7,
+						outcome: { _tag: "Forgotten" },
+					},
+				)
+				// its agent ended, and nothing of the session is left on this machine
+				yield* until(
+					() => seen.told.some(([id, state]) => id === "s1" && state === "ended"),
+					"it ended",
+				)
+				assert.isFalse(existsSync(cwd))
+				assert.strictEqual(git("branch", "--list", "kira/s1"), "")
+				assert.isFalse(existsSync(keptFile))
+				assert.isUndefined(yield* places.landing("s1"))
+				assert.isTrue(seen.logged.some((each) => each.includes("deleted session")))
+			}),
+		)
 	}, 60_000)
 })

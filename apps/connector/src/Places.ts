@@ -1,3 +1,4 @@
+import type { LeftBehind } from "@kira/board/CodeSessions"
 import { holdsSecret, isRefName, PATCH_MOST, SECRET_HIDDEN } from "@kira/wire/MachineApi"
 import type {
 	FilePatch,
@@ -203,6 +204,33 @@ const NOTHING: Held = { _tag: "Text", text: "" }
 /** Where the files git ignored are kept while its session is archived. */
 const asidePath = (session: string) => join(worktreesPath(), `${session}.saved`)
 const recordPath = (session: string) => join(worktreesPath(), `${session}.json`)
+
+/** Where a branch is checked out, as git lists its worktrees; nothing where none holds it. */
+const checkedOutAt = (run: Git, top: string, branch: string): Effect.Effect<string | undefined> =>
+	Effect.map(run(top, ["worktree", "list", "--porcelain"]), ({ out }) => {
+		let path: string | undefined
+		for (const line of out.split("\n")) {
+			if (line.startsWith("worktree ")) {
+				path = line.slice("worktree ".length)
+			} else if (line === `branch refs/heads/${branch}`) {
+				return path
+			}
+		}
+		return undefined
+	})
+
+/** The names of a deleted session's own branches, as git holds them: its own, and the ones a restore made for it. */
+const ownBranches = (run: Git, top: string, session: string) =>
+	Effect.map(
+		run(top, [
+			"for-each-ref",
+			"--format=%(refname:short)",
+			`refs/heads/${branchOf(session)}`,
+			`refs/heads/${branchOf(session)}-restored*`,
+		]),
+		({ out }) => out.split("\n").filter((name) => name !== ""),
+	)
+
 const line = (answer: GitAnswer) => answer.out.trim()
 
 /** How many lines a new file holds, counted from its bytes; null for one that is binary or too large. */
@@ -838,8 +866,17 @@ export const makePlaces = (machine: Machine) => {
 					return inFolder
 				}
 				const before = yield* read(session)
-				if (before !== undefined && before.state === "open" && (yield* isThere(before.cwd))) {
-					return { place: placeOf(before), cwd: before.cwd }
+				// kept: its session was archived and is restored, and its worktree is still where it was.
+				// It may be worked in again, so its end is not remembered
+				if (
+					before !== undefined &&
+					(before.state === "open" || before.state === "kept") &&
+					(yield* isThere(before.cwd))
+				) {
+					const { settled: _, size: __, ...open } = before
+					const again: Kept = { ...open, state: "open" }
+					yield* before.state === "kept" ? write(session, again) : Effect.void
+					return { place: placeOf(again), cwd: again.cwd }
 				}
 				const top = yield* run(folder, ["rev-parse", "--show-toplevel"])
 				const base = yield* run(folder, ["rev-parse", "--verify", "HEAD^{commit}"])
@@ -981,6 +1018,65 @@ export const makePlaces = (machine: Machine) => {
 
 		work,
 		patch,
+		/**
+		 * A deleted session's leftovers go from this machine: its worktree with all that is in it,
+		 * committed or not, its branch, what was saved of it when it was archived, and its record.
+		 * Answers what stayed, for its person to let go. Its record stays while anything did, so the
+		 * next ask goes on from there; nothing is left to ask of a session it never housed.
+		 */
+		forget: (session: string): Effect.Effect<ReadonlyArray<LeftBehind>> =>
+			Effect.gen(function* () {
+				if (!isNameable(session)) {
+					return []
+				}
+				const record = yield* read(session)
+				if (record === undefined) {
+					return []
+				}
+				const left: Array<LeftBehind> = []
+				// its worktree, with everything in it: its person asked for the session to be deleted
+				if ((yield* isThere(record.path)) && !(yield* remove(run, machine.files, record))) {
+					left.push({ _tag: "Folder", path: record.path })
+				}
+				// its branch cannot go while its worktree holds it: both go together at the next ask
+				if (left.length === 0) {
+					for (const name of yield* ownBranches(run, record.top, session)) {
+						if ((yield* run(record.top, ["branch", "-D", name])).code !== 0) {
+							left.push({
+								_tag: "Branch",
+								name,
+								at: (yield* checkedOutAt(run, record.top, name)) ?? record.top,
+							})
+						}
+					}
+				}
+				// what was saved of it when it was archived: under names of kira's own, and beside the worktrees
+				const saved = yield* run(record.top, [
+					"for-each-ref",
+					"--format=%(refname)",
+					`refs/kira/saved/${session}`,
+				])
+				for (const ref of saved.out.split("\n")) {
+					if (ref !== "" && (yield* run(record.top, ["update-ref", "-d", ref])).code !== 0) {
+						left.push({ _tag: "Saved", name: ref })
+					}
+				}
+				const aside = asidePath(session)
+				if (yield* isThere(aside)) {
+					yield* attempt(machine.files.remove(aside, { recursive: true, force: true }))
+					if (yield* isThere(aside)) {
+						left.push({ _tag: "Folder", path: aside })
+					}
+				}
+				yield* attempt(
+					machine.files.remove(join(worktreesPath(), `${session}.archive.log`), { force: true }),
+				)
+				yield* checkpoints.drop(record, session)
+				if (left.length === 0) {
+					yield* forget(session)
+				}
+				return left
+			}),
 
 		/** A turn of a session's agent begins: its files are kept as they were before it. */
 		turnBegins: (session: string, seen: "at_once" | "late") =>

@@ -1,9 +1,11 @@
+import { LEFT_BEHIND_MOST, LeftBehind } from "@kira/board/CodeSessions"
 import { ArrangeChange, Arranged } from "@kira/board/MachineArranging"
 import { FilePatch } from "@kira/board/MachineWords"
 import { Commit, MergeMethod } from "@kira/board/PullMerge"
 import { RefName } from "@kira/board/SessionBase"
 import { TurnTold, TurnWant } from "@kira/board/SessionTurns"
 import * as Base64Url from "effect/encoding/Base64Url"
+import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
@@ -162,8 +164,10 @@ export const ToMachine = Schema.Union([
 	 * `checks_program`.
 	 */
 	/**
-	 * A purged session's leftovers on this machine: its worktree, its branch, its kept state.
-	 * Sent when the machine is next in touch; a machine built before it says nothing.
+	 * A deleted session's leftovers on this machine: its folder, its branch, what was saved of it
+	 * and what was kept of its agent. Answered `forgotten` with what went and what stayed; a machine
+	 * built before it answers `stopped`, which says nothing of the rest, and one built before the
+	 * word answers nothing.
 	 */
 	Schema.TaggedStruct("forget", {
 		ask: Ask,
@@ -341,6 +345,16 @@ const Refused = Schema.TaggedStruct("Refused", {
 	said: Schema.String.check(Schema.isMaxLength(2000)),
 })
 
+/**
+ * What a `forget` came to, as the machine saw it: everything of the session is gone from it; or
+ * what stayed (`LeftBehind`). A connector from before it said which is taken as having forgotten all.
+ */
+const ForgetOutcome = Schema.Union([
+	Schema.TaggedStruct("Forgotten", {}),
+	Schema.TaggedStruct("Left", {
+		left: Schema.Array(LeftBehind).check(Schema.isMaxLength(LEFT_BEHIND_MOST)),
+	}),
+])
 /** What a `push` came to. `left`: how many files in its worktree are changed and not committed. */
 export const PushOutcome = Schema.Union([
 	Schema.TaggedStruct("Opened", {
@@ -389,6 +403,13 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("arranged", { ask: Ask, arranged: Arranged }),
 	/** What a `turns` came to. */
 	Schema.TaggedStruct("turned", { ask: Ask, told: TurnTold }),
+	/** What a `forget` came to. */
+	Schema.TaggedStruct("forgotten", {
+		ask: Ask,
+		outcome: ForgetOutcome.pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed({ _tag: "Forgotten" })),
+		),
+	}),
 ])
 export type FromMachine = typeof FromMachine.Type
 

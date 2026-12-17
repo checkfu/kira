@@ -69,7 +69,7 @@ import { checkTool } from "./ToolCredentials.ts"
 import { wholeRun } from "./AutomationBranches.ts"
 import { makeAutomationRunner, traceOf } from "./AutomationRunner.ts"
 import { spendsOf } from "./AutomationSpend.ts"
-import { hostSettings, hostWords, makeCheckfu } from "./Checkfu.ts"
+import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { makeAutomationSecretRoutes } from "./AutomationSecretRoutes.ts"
 import { makeChatAppRoutes } from "./ChatAppRoutes.ts"
 import { makeProjectChatAppRoutes } from "./ProjectChatAppRoutes.ts"
@@ -269,7 +269,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							machines
 								.getByName(machine)
 								.forget(session)
-								.pipe(Effect.orElseSucceed(() => false)),
+								.pipe(Effect.orElseSucceed(() => ({ _tag: "Offline" }) as const)),
 						takesFiles: (machine) =>
 							machines
 								.getByName(machine)
@@ -577,18 +577,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 										// what its terminal showed was kept in the bucket under its own key: the row that
 										// named it is gone, so nothing would sweep it later
 										const shown = bucket.delete([shownKey(id)]).pipe(Effect.ignore)
-										return Effect.andThen(
-											shown,
+										// its machine is told behind the answer, which waits for none of it: the board
+										// keeps what it is to forget, so one that is away now hears of it when it is back
+										const told =
 											machine === null
 												? Effect.void
-												: machines
-														.getByName(machine)
-														.forget(id)
-														.pipe(
-															Effect.orElseSucceed(() => false),
-															Effect.asVoid,
-														),
-										).pipe(Effect.provideContext(runtime))
+												: behind("workspace: telling a machine of a deleted session died")(
+														gate.forgetting(machine),
+													)
+										return Effect.andThen(shown, told).pipe(Effect.provideContext(runtime))
 									},
 									linesUp: (ids) =>
 										// asked of each machine's own object, which alone knows; one that cannot answer is not up
@@ -627,18 +624,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 											? Effect.succeed("Tools can't be checked here: there is no agent service.")
 											: checkTool(board, checkfu, connection, tool, (server) =>
 													askTools(web, server),
-												),
-									testStep: (graph, step, samples) =>
-										checkfu === undefined
-											? Effect.fail(refusal("Unavailable", "This workspace has no agent service."))
-											: Effect.mapError(checkfu.testStep(graph, step, samples), (error) =>
-													refusal("Unavailable", hostWords(error)),
-												),
-									catalogActions: (entry) =>
-										checkfu === undefined
-											? Effect.fail(refusal("Unavailable", "This workspace has no agent service."))
-											: Effect.mapError(checkfu.catalogActions(entry), (error) =>
-													refusal("Unavailable", hostWords(error)),
 												),
 								}),
 							),

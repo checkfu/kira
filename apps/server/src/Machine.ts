@@ -14,6 +14,7 @@ import type { TurnTold, TurnWant } from "@kira/wire/MachineApi"
 import type {
 	ArrangeAnswer,
 	Arranging,
+	ForgetAnswer,
 	LandAnswer,
 	MachineLine,
 	PageLine,
@@ -76,6 +77,12 @@ const ARRANGE_WAIT = "15 seconds"
 
 /** How long a machine is given to put a session's files back: it reads them all twice. */
 const TURN_BACK_WAIT = "60 seconds"
+
+/**
+ * How long a machine is given to forget a deleted session: its folder goes, with all an install
+ * put in it, and nobody waits on the answer.
+ */
+const FORGET_WAIT = "60 seconds"
 
 /** What asking a machine to stop an agent came to. */
 export type StopAsked = StopAnswer | { readonly _tag: "Unanswered" }
@@ -251,19 +258,17 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				runs: () => heard(() => relay.runs()),
 				/** Whether its line is up and its connector can carry a session on. */
 				carries: () => heard(() => relay.carries()),
-				/** A purged session's leftovers go from this machine. */
-				forget: (session: string): Effect.Effect<boolean> =>
-					asking<StopAnswer>((resume) => {
+				/**
+				 * Has a deleted session's leftovers removed, and answers what came of it: what its machine
+				 * said went and what stayed, or that it could not be asked.
+				 */
+				forget: (session: string): Effect.Effect<ForgetAnswer> =>
+					asking<ForgetAnswer>((resume) => {
 						const giveUp = relay.askForget(session, (answer) => resume(Effect.succeed(answer)))
 						return Effect.sync(giveUp)
 					}).pipe(
-						Effect.timeoutOption(STOP_WAIT),
-						Effect.map(
-							Option.match({
-								onNone: () => false,
-								onSome: (answer) => answer._tag === "Answered",
-							}),
-						),
+						Effect.timeoutOption(FORGET_WAIT),
+						Effect.map(Option.getOrElse((): ForgetAnswer => ({ _tag: "Unanswered" }))),
 					),
 				/** Whether its line is up and its connector fetches the files given to a session. */
 				takesFiles: () => heard(() => relay.takesFiles()),

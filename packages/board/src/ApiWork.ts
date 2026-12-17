@@ -17,6 +17,7 @@ import {
 	CodeTerminal as CodeTerminalReach,
 	NewCodeSession,
 	NewHostedSession,
+	SessionLeft,
 } from "./CodeSessions.ts"
 import { SessionTerminal } from "./CodeTerminals.ts"
 import { Contact, SeenContact } from "./Contacts.ts"
@@ -176,6 +177,8 @@ export class ProjectGet extends Rpc.make("ProjectGet", {
 		/** The fields whose current words an untrusted bot wrote. */
 		outside: Schema.Array(Schema.String),
 		links: Schema.Array(LinkShown),
+		/** what its machines said they could not remove of its deleted sessions; none from an older server */
+		left: Schema.Array(SessionLeft).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** what its repository's webhook is known to send; none without a repository, or from an older server */
 		hook: Schema.optionalKey(HookHeard),
 	}),

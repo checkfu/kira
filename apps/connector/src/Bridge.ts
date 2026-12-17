@@ -1,3 +1,4 @@
+import type { LeftBehind } from "@kira/board/CodeSessions"
 import type {
 	CodeEvent,
 	MachineArchiving,
@@ -39,7 +40,7 @@ import type { ArchiveScripts } from "./ArchiveScripts.ts"
 import type { Arranging } from "./Arranging.ts"
 import { makeAcp } from "./Acp.ts"
 import type { AcpError } from "./Acp.ts"
-import { readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
+import { forgetKept, readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
 import type { AcpRunner } from "./AcpSessions.ts"
 import type { Agreements } from "./Allowing.ts"
 import type { Landing } from "./Landing.ts"
@@ -163,6 +164,21 @@ const toldRun = (kira: Kira, session: string, id: string, state: RunState): Effe
 
 /** Whether kira may be asked again: it could not be reached or could not answer, not refused in words. */
 const unanswered = (error: KiraError): boolean => error.status === undefined || error.status >= 500
+
+/**
+ * What stayed of a deleted session on this machine, in words for its own log: what it is, and
+ * what to do so it goes when kira asks again.
+ */
+const leftWords = (each: LeftBehind): string => {
+	switch (each._tag) {
+		case "Folder":
+			return `its folder ${each.path} is still there, as something holds it: close what has it open`
+		case "Branch":
+			return `its branch ${each.name} is still there, checked out at ${each.at}: switch that checkout to another branch`
+		case "Saved":
+			return `what was saved of it is still under ${each.name}`
+	}
+}
 
 export const makeBridge = (
 	kira: Kira,
@@ -778,14 +794,32 @@ export const makeBridge = (
 							return Queue.offer(pokes, undefined).pipe(Effect.asVoid)
 						}
 						case "forget": {
-							// a purged session's leftovers go: the agent stops, the worktree is put away
+							// a deleted session's leftovers go: its agent ends first and is given time to
+							// leave, then its worktree with all that is in it, its branch, what was saved of
+							// it and what was kept of its agent. What stayed is said to kira in the answer,
+							// and here in words, with what to do about it
 							return Effect.forkScoped(
 								Effect.gen(function* () {
 									yield* acpSessions.end(words.session).pipe(Effect.ignore({ log: true }))
-									yield* (options.places?.settle(words.session) ?? Effect.void).pipe(
+									yield* toRunner(words.session, (runner) => runner.exited).pipe(
+										Effect.timeoutOrElse({ duration: "5 seconds", orElse: () => Effect.void }),
 										Effect.ignore({ log: true }),
 									)
-									yield* say({ _tag: "stopped", ask: words.ask, outcome: "stopped" })
+									const left = yield* options.places?.forget(words.session) ?? Effect.succeed([])
+									yield* forgetKept(words.session).pipe(
+										Effect.provideService(FileSystem.FileSystem, files),
+										Effect.ignore({ log: true }),
+									)
+									yield* log(
+										left.length === 0
+											? `Removed the work of a deleted session (${words.session})`
+											: `The work of a deleted session could not all be removed (${words.session}): ${left.map(leftWords).join("; ")}. It is tried again when kira asks.`,
+									)
+									yield* say({
+										_tag: "forgotten",
+										ask: words.ask,
+										outcome: left.length === 0 ? { _tag: "Forgotten" } : { _tag: "Left", left },
+									})
 								}),
 							)
 						}

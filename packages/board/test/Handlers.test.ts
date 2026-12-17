@@ -552,6 +552,37 @@ describe("the server's answers", () => {
 		}),
 	)
 
+	it.effect("a workspace's page reads what machines said stayed of its deleted sessions", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* clientOf(board)
+			const ada = person("ada@example.com", 4)
+			const machine = `machine_${"a".repeat(32)}`
+			board.machines.connect({ id: machine, name: "Studio" }, ada)
+			yield* api.ProjectCreate({ project: { id: "p", title: "Plan" }, key: "p1" }, ADA)
+			yield* api.ProjectCreate({ project: { id: "q", title: "Other" }, key: "p2" }, ADA)
+			const session = {
+				id: "s1",
+				title: "Fix login",
+				project: "p",
+				machine,
+				harness: "claude-code",
+			} as const
+			yield* api.CodeStart({ session, key: "k1" }, ADA)
+			yield* api.CodeEdit({ id: "s1", field: "archived", was: false, to: true, key: "k2" }, ADA)
+			yield* api.CodePurge({ id: "s1", key: "k3" }, ADA)
+			// nothing is said of it until its machine says something stayed
+			assert.deepStrictEqual((yield* api.ProjectGet({ id: "p" }, ADA)).left, [])
+			const left = [{ _tag: "Branch", name: "kira/s1", at: "/Users/ada/code/web" }] as const
+			board.code.couldNotForget(machine, "s1", left, 9)
+			assert.deepStrictEqual((yield* api.ProjectGet({ id: "p" }, ADA)).left, [
+				{ machine, session: "s1", title: "Fix login", left },
+			])
+			// another workspace's page says nothing of it
+			assert.deepStrictEqual((yield* api.ProjectGet({ id: "q" }, ADA)).left, [])
+		}),
+	)
+
 	it.effect(
 		"machines are listed with whether each line is up, as whoever holds the board says",
 		() =>
