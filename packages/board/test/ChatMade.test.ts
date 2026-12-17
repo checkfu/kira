@@ -97,9 +97,9 @@ describe("what a bot made from a chat", () => {
 		const made = b.chatMade(CHAT, asked, person(ADA, T0 + 50))
 		assert.deepStrictEqual(
 			made.map((each) => each._tag),
-			["Task", "Watch"],
+			["Automation", "Watch"],
 		)
-		act("TaskRemove", { task: asked.tasks[0] })
+		act("TaskRemove", { task: asked.automations[0] })
 		assert.deepStrictEqual(
 			b.chatMade(CHAT, asked, person(ADA, T0 + 60)).map((each) => each._tag),
 			["Watch"],

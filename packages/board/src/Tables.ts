@@ -2870,6 +2870,7 @@ SELECT 'auto_' || t.id, 1, 'moved:' || t.id, json_object(
 			'catchUp', json(CASE WHEN t.catch_up = 1 THEN 'true' ELSE 'false' END)),
 		'start', 'chat',
 		'steps', json_object('chat', json_object('kind', 'chat', 'prompt', t.prompt,
+			'bot', t.bot,
 			'runsIn', CASE WHEN t.runs_in = 'chat' THEN 'local' ELSE 'chat' END,
 			'next', json('null'))),
 		'bot', '', 'budget', 0),

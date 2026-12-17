@@ -175,6 +175,8 @@ export const NewAutomation = Schema.Struct({
 	definition: Schema.optional(Definition),
 	/** The automation it is a copy of: words it saves unchanged keep the mark they have there. */
 	copyOf: Schema.optional(Id),
+	/** The bot that made it from its chat; left out, a person made it. */
+	madeByBot: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export type NewAutomation = typeof NewAutomation.Type
 

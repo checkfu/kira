@@ -198,7 +198,7 @@ const MERGED: ReadonlyArray<string> = [
 	"3ae1613cda8b4190",
 	"5cbd856d9a3d2798",
 	"91ebc69536bf8885",
-	"1be8376b324bded9",
+	"d7916ea04bc29d3f",
 ]
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
@@ -599,7 +599,7 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 					},
 					start: "chat",
 					steps: {
-						chat: { kind: "chat", prompt: "Read the queue\nand say what waits", runsIn: "chat", next: null },
+						chat: { kind: "chat", prompt: "Read the queue\nand say what waits", bot: "agent_a", runsIn: "chat", next: null },
 					},
 					bot: "",
 					budget: 0,
@@ -674,7 +674,7 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 						once: null,
 						catchUp: false,
 					},
-					steps: { chat: { kind: "chat", prompt: "Water the plants", runsIn: "local", next: null } },
+					steps: { chat: { kind: "chat", prompt: "Water the plants", bot: "agent_a", runsIn: "local", next: null } },
 				},
 			],
 		)

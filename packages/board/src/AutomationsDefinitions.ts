@@ -109,6 +109,7 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 					(SELECT COALESCE(SUM(spent), 0) FROM automation_runs
 						WHERE automation = a.id AND created_at >= ?) AS spentToday,
 					(SELECT COALESCE(SUM(spent), 0) FROM automation_runs
+						WHERE automation = a.id AND created_at >= ?) AS spentMonth,
 					(SELECT MAX(ended_at) FROM automation_runs
 						WHERE automation = a.id AND state = 'ended' AND dry = 1) AS lastTestAt,
 					a.made_by_bot AS madeByBot
@@ -182,8 +183,8 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 					}
 					const description = given.description ?? ""
 					sql.run(
-						`INSERT INTO automations (id, title, description, project, created_by, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO automations (id, title, description, project, created_by, created_at, updated_at, made_by_bot)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 						given.id,
 						given.title,
 						description,
@@ -191,6 +192,7 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 						actor.by,
 						actor.at,
 						actor.at,
+						given.madeByBot ?? null,
 					)
 					records.created(
 						"automation",
@@ -403,6 +405,62 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 				records.once(key, () => {
 					if (existing(id).on) {
 						turned(id, false, actor, key)
+					}
+					return id
+				}),
+			),
+
+		/**
+		 * Turns the newest version on as a bot's act made it, for the person the bot acts for. A
+		 * deliberate exception to "only a person turns a version on": a bot that set the automation
+		 * from its chat turns it on at once, for its person, who can turn it off as anyone can. It
+		 * carries no policy of its own: what the bot wrote has no step that reaches outside.
+		 */
+		turnOnMadeByBot: (id: string, forPerson: string, actor: Actor, key: string): Automation =>
+			existing(
+				records.once(key, () => {
+					const automation = existing(id)
+					if (automation.archived) {
+						throw refusal("Archived")
+					}
+					const asked = version(id, automation.latest)
+					if (asked === undefined) {
+						throw refusal("NotFound")
+					}
+					if (asked.problems.length > 0) {
+						throw refusal(
+							"NotAllowedHere",
+							`Fix its problems before it can run: ${asked.problems
+								.map(({ step, why }) => (step === null ? why : `${step}: ${why}`))
+								.join(" ")}`,
+						)
+					}
+					const mine = checked(id, asked.definition, emailOf(forPerson))
+					if (mine.length > 0) {
+						throw refusal(
+							"NotAllowedHere",
+							mine.map(({ step, why }) => (step === null ? why : `${step}: ${why}`)).join(" "),
+						)
+					}
+					const never = cannotStart(asked.definition)
+					if (never !== null) {
+						throw refusal("NotAllowedHere", never)
+					}
+					const picked = tooled(asked.definition, startingPolicies(asked.definition))
+					sql.run(
+						`UPDATE automations SET live_digest = ?, turned_on_by = ?, policies = ?, error_limit = ?,
+							errors_in_row = 0, last_slot = MAX(COALESCE(last_slot, 0), ?) WHERE id = ?`,
+						asked.digest,
+						emailOf(forPerson),
+						JSON.stringify(picked),
+						asked.definition.errorLimit ?? ERROR_LIMIT,
+						// a schedule starts from now: the slots before it was turned on never run
+						actor.at,
+						id,
+					)
+					records.set("automation", id, "live", asked.number, actor, key)
+					if (!automation.on) {
+						turned(id, true, actor, `${key}:on`)
 					}
 					return id
 				}),
