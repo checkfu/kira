@@ -13,6 +13,8 @@ import type { Layer } from "./StageTypes.ts"
 export interface OnLayers {
 	/** the layer picked, none for the canvas itself */
 	readonly selected: Layer | undefined
+	/** the design's kept layers, for walking a parent chain */
+	readonly layers?: ReadonlyArray<Layer> | undefined
 	/** how many are picked with it, itself among them */
 	readonly count: number
 	/** a look was copied, to put on others */
@@ -61,6 +63,39 @@ const ON_CANVAS: ReadonlyArray<Part> = [
 /** A picture kept with the design, at its address here. */
 const PICTURE = /^\/api\/files\/[\w-]+$/u
 
+/** Whether a frame's parent chain reaches a component: only there is a frame a slot. */
+const insideComponent = (layer: Layer, layers: ReadonlyArray<Layer>): boolean => {
+	if (layer.master !== null || layer.component) {
+		return layer.master === null
+	}
+	const parent = layers.find((each) => each.id === layer.parent)
+	return parent !== undefined && insideComponent(parent, layers)
+}
+
+/** What an opening offers, and what a frame inside a component offers to become one. */
+const slotItems = (layer: Layer, layers: ReadonlyArray<Layer>): ReadonlyArray<Item> => {
+	if (layer.kind !== "frame") {
+		return []
+	}
+	if (layer.opening) {
+		return [
+			{ label: "Reset slots", sends: DesignPageMessage.ResetSlots({ path: null }) },
+			{
+				label: "Stop being a slot",
+				sends: DesignPageMessage.ToggledFlag({ layer: layer.id, slot: "opening" }),
+			},
+		]
+	}
+	return layer.parent !== null && insideComponent(layer, layers)
+		? [
+				{
+					label: "Make slot",
+					sends: DesignPageMessage.ToggledFlag({ layer: layer.id, slot: "opening" }),
+				},
+			]
+		: []
+}
+
 /** What an instance or a component offers: those that do not apply are left out, not dimmed. */
 const componentItems = (layer: Layer): ReadonlyArray<Item> => [
 	...(layer.master === null
@@ -88,7 +123,7 @@ const componentItems = (layer: Layer): ReadonlyArray<Item> => [
 			]),
 ]
 
-const onLayer = (layer: Layer, { count, look, drawn }: OnLayers): ReadonlyArray<Part> => [
+const onLayer = (layer: Layer, { count, look, drawn, layers }: OnLayers): ReadonlyArray<Part> => [
 	{ label: "Copy", shortcut: "mod+c", sends: DesignPageMessage.ClickedCopy() },
 	PASTE,
 	keyed("Paste on top", "pasteOnTop"),
@@ -120,6 +155,7 @@ const onLayer = (layer: Layer, { count, look, drawn }: OnLayers): ReadonlyArray<
 		: keyed("Add flex", "addFlex", layer.locked),
 	keyed("Ungroup", "ungroup", layer.kind !== "frame" || layer.master !== null),
 	"line",
+	...slotItems(layer, layers),
 	...componentItems(layer),
 	"line",
 	keyed("Bring to front", "toFront"),

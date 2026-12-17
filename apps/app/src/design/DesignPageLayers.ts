@@ -17,7 +17,8 @@ import { outOfFlow, carriedInto } from "./Flow.ts"
 import { cropOf, covering } from "./Crop.ts"
 import { kept } from "./Pixels.ts"
 import { constraintOf, shifted } from "./Constraints.ts"
-import { instanced, inserted, detached } from "./Components.ts"
+import { canvasOfLayers, instanced, inserted, detached } from "./Components.ts"
+import { resetInstance, resetPart, resetSlots } from "@kira/board/InstanceEdits"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
 import { scopeOf } from "./DesignPageScope.ts"
 import { hintRested } from "./DesignPageParts.ts"
@@ -38,9 +39,21 @@ export const layersUpdates = {
 	ToggledFlag: DesignPageSpec.update("ToggledFlag", ($, { layer, slot }) => {
 		const { layers, edit } = scopeOf($)
 		const held = layers.find((each) => each.id === layer)
-		return held === undefined || readFile($.queries)?.archived === true
-			? $.model
-			: edit([{ _tag: "SetLayer", layer, slot, value: held[slot] ? "" : "1" }])
+		if (held === undefined || readFile($.queries)?.archived === true) {
+			return $.model
+		}
+		if (held[slot] === undefined) {
+			return $.model
+		}
+		return edit([{ _tag: "SetLayer", layer, slot, value: held[slot] ? "" : "1" }])
+	}),
+	ResetSlots: DesignPageSpec.update("ResetSlots", ($, { path }) => {
+		const { made, layers, selected, edit } = scopeOf($)
+		if (selected === undefined || selected.master === null) {
+			return $.model
+		}
+		const changes = resetSlots(canvasOfLayers(layers), selected.id, path ?? undefined)
+		return changes.length === 0 ? $.model : edit(changes).evolve({ made })
 	}),
 	DraggedOver: DesignPageSpec.update("DraggedOver", ($, { mark }) => {
 		return $.evolve({ drop: mark })

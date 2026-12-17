@@ -283,7 +283,10 @@ export const pageMessages = {
 	/** a step in renaming the design where its name stands (FileTitle.ts) */
 	Naming: { step: NameStep },
 	/** a layer is shown or hidden, locked or unlocked: as it is now, turned over */
-	ToggledFlag: { layer: Schema.String, slot: Schema.Literals(["hidden", "locked"]) },
+	ToggledFlag: {
+		layer: Schema.String,
+		slot: Schema.Literals(["hidden", "locked", "opening"]),
+	},
 	/** an item of the zoom's menu: "in", "out", "fit", "selection", or a level such as "1" for 100% */
 	PickedZoom: { value: Schema.String },
 	Screened: { width: Schema.String, height: Schema.String },
@@ -311,6 +314,7 @@ export const pageMessages = {
 	Detached: {},
 	/** the component picked has instances: stopping is asked about, and confirmed here */
 	ResetPart: { path: Schema.String },
+	ResetSlots: { path: Schema.NullOr(Schema.String) },
 	ResetInstance: {},
 	PushedToComponent: {},
 	ConfirmedStopComponent: {},

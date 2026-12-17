@@ -527,6 +527,7 @@ const DesignPageMade = DesignPageSpec.make({
 		const menuPage = pageOfMenu(model.choice?.menu.target ?? null)
 		const menuOn = {
 			selected,
+			layers,
 			count: 1 + also.size,
 			look: model.copiedStyles !== null,
 			drawn: model.box !== null,
