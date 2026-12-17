@@ -19,7 +19,7 @@ import type { Actor } from "./Values.ts"
 const WORKSPACE = "workspace"
 
 /** One to five capitals. */
-export const Prefix = Schema.String.check(Schema.isPattern(/^[A-Z]{1,5}$/u))
+const Prefix = Schema.String.check(Schema.isPattern(/^[A-Z]{1,5}$/u))
 
 /** The prefix, what the next issue will be called, and the prefixes it had before. */
 export const PrefixShown = Schema.Struct({
