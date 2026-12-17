@@ -317,9 +317,12 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 	for (const after of everyOf(now.layers, was.layers, gone)) {
 		const before = was.layers.get(after.id) ?? gone(after)
 		// prop values, the instance's own and each part's, go back alone
+		// by the paths either side has: a part emptied since has none now, and its values go back
 		const givens: ReadonlyArray<readonly [string, ReadonlyMap<string, string> | undefined]> = [
 			["", after.given],
-			...[...after.parts].map(([path, change]) => [path, change.given] as const),
+			...[...new Set([...before.parts.keys(), ...after.parts.keys()])].map(
+				(path) => [path, after.parts.get(path)?.given] as const,
+			),
 		]
 		for (const [path, given] of givens) {
 			const wasGiven = path === "" ? before.given : (before.parts.get(path)?.given ?? undefined)

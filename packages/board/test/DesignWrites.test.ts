@@ -131,3 +131,48 @@ describe("an agent's changes to what an instance draws", () => {
 		assert.strictEqual(outcome, "NotAPart")
 	})
 })
+
+describe("an agent's changes to an instance's props and a component's code link", () => {
+	const withProps = made(empty, [
+		{ id: "pg", _tag: "AddPage", page: "p", name: "Page 1", place: "5" },
+		add("card", "frame", "p", "", true),
+		add("label", "text", "card", "Send"),
+		set("card", "component", "1"),
+		set(
+			"card",
+			"props",
+			JSON.stringify([{ _tag: "Text", id: "t1", name: "Title", layer: "label" }]),
+		),
+		add("use", "frame", "p", "", true),
+		set("use", "master", "card"),
+	])
+
+	it("writes a value for a prop named by its name, and refuses a name the component lacks", () => {
+		const after = made(
+			withProps,
+			changeOps({ layer: "use", given: { Title: "Hello" } }, "k:", withProps),
+		)
+		assert.strictEqual(after.layers.get("use")?.given.get("t1"), "Hello")
+		assert.throws(
+			() => changeOps({ layer: "use", given: { Nope: "x" } }, "k:", withProps),
+			/no instance of a component with a prop named Nope/,
+		)
+	})
+
+	it("links a component to its code, and unlinks it with null", () => {
+		const linked = made(
+			withProps,
+			changeOps(
+				{ layer: "card", source: { path: "src/Card.tsx", export: "Card" } },
+				"k:",
+				withProps,
+			),
+		)
+		assert.deepStrictEqual(linked.layers.get("card")?.source, {
+			path: "src/Card.tsx",
+			export: "Card",
+		})
+		const gone = made(linked, changeOps({ layer: "card", source: null }, "j:", linked))
+		assert.strictEqual(gone.layers.get("card")?.source, null)
+	})
+})

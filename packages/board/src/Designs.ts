@@ -1037,15 +1037,6 @@ export const makeDesigns = (
 				// drawn on what is left: a component taken off has no new instances
 				const canvas = ops.reduce((before, op) => apply(before, op).canvas, held)
 				const add = (layer: Drawn, into: Home, place: string): string => {
-					if (layer.instance !== undefined)
-						console.log(
-							"DBG instance keys:",
-							Object.keys(layer.instance),
-							"given:",
-							JSON.stringify(layer.instance.given ?? null),
-							"slots:",
-							JSON.stringify(layer.instance.slots ?? null),
-						)
 					made += 1
 					const name = `${stem}${made}`
 					const component =

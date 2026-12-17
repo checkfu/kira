@@ -256,6 +256,27 @@ export const changeOps = (
 		value: string | undefined,
 	): ReadonlyArray<Op> =>
 		value === undefined ? [] : [{ _tag: "SetLayer", id: `${stem}${id}`, layer, slot: name, value }]
+	// the instance's values for its component's props, named by the prop's name (or its id)
+	const givenOps = Object.entries(change.given ?? {}).map(([name, value]): Op => {
+		const master = canvas?.layers.get(layer)?.master
+		const defs =
+			master === undefined || master === null ? [] : (canvas?.layers.get(master)?.props ?? [])
+		const prop = defs.find((def) => def.name === name) ?? defs.find((def) => def.id === name)
+		if (prop === undefined) {
+			throw refusal(
+				"BadInput",
+				`The layer ${layer} is no instance of a component with a prop named ${name}${defs.length === 0 ? "" : `: its props are ${defs.map((def) => def.name).join(", ")}`}.`,
+			)
+		}
+		return {
+			_tag: "SetGiven",
+			id: `${stem}given:${prop.id}`,
+			layer,
+			part: "",
+			prop: prop.id,
+			value,
+		}
+	})
 	const ops = [
 		...styles.flatMap(([prop, value]) =>
 			value === null ? [style(`off:${prop}`, prop, null)] : [],
@@ -282,12 +303,22 @@ export const changeOps = (
 		...slot("opening", "opening", flag(change.slot)),
 		...slot("locked", "locked", flag(change.locked)),
 		...slot("component", "component", flag(change.component)),
+		...slot(
+			"source",
+			"source",
+			change.source === undefined
+				? undefined
+				: change.source === null
+					? ""
+					: JSON.stringify(change.source),
+		),
+		...givenOps,
 		...partOps,
 	]
 	if (ops.length === 0) {
 		throw refusal(
 			"BadInput",
-			"Give styles, text, a name, hidden, locked, component, instanceOf, parts, textStyle or linkTo to change.",
+			"Give styles, text, a name, hidden, locked, component, instanceOf, parts, given, source, textStyle or linkTo to change.",
 		)
 	}
 	return ops

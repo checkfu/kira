@@ -1,5 +1,5 @@
 import { DRAWN_APART, TAKEN } from "./Canvas.ts"
-import type { Canvas, Layer, Op, PartOverride, Writable } from "./Canvas.ts"
+import type { Canvas, Layer, Op, PartOverride } from "./Canvas.ts"
 import type { Run } from "./Runs.ts"
 import { drawnLayers, ownerOf, pathOf, withWords, wordsOf } from "./Instances.ts"
 
@@ -647,41 +647,43 @@ export const givenSet = (
 	},
 ]
 
-/** One layer's own look, as its component may draw it: none of it when nothing differs. */
-const said = (styles: Layer["styles"], content: string, hidden: boolean): PartOverride => {
-	const change: Writable<PartOverride> = {}
-	if (styles.size > 0) {
-		change.styles = new Map(styles)
-	}
-	if (content !== "") {
-		change.content = content
-	}
-	if (hidden) {
-		change.hidden = true
-	}
-	return change
+/** What an option changes of one part, as the JSON a prop definition holds it. */
+export interface PartJson {
+	styles?: Record<string, string>
+	content?: string
+	hidden?: boolean
 }
 
-/** The styles, words and hiding of a frame's whole drawing, by the paths its component names. */
-const drawingOf = (canvas: Canvas, frame: string): Map<string, PartOverride> => {
-	const changes = new Map<string, PartOverride>()
-	const layer = canvas.layers.get(frame)
-	if (layer !== undefined) {
-		const one = said(layer.styles, layer.content, layer.hidden)
-		if (one.styles !== undefined || one.content !== undefined || one.hidden !== undefined) {
-			changes.set("", one)
-		}
-	}
-	for (const child of canvas.layers.values()) {
-		if (child.deleted || child.parent !== frame) {
+/**
+ * What `other` draws differently from `base`: the styles it sets that differ, a style it lacks
+ * taken away, its words, its hiding. The root's placement is its own and is never a difference.
+ */
+const differing = (base: Layer, other: Layer, root: boolean): PartJson | undefined => {
+	const change: PartJson = {}
+	const styles: Record<string, string> = {}
+	for (const [prop, value] of other.styles) {
+		if (root && PLACEMENT.has(prop)) {
 			continue
 		}
-		const one = said(child.styles, child.content, child.hidden)
-		if (one.styles !== undefined || one.content !== undefined || one.hidden !== undefined) {
-			changes.set(child.id, one)
+		if (base.styles.get(prop) !== value) {
+			styles[prop] = value
 		}
 	}
-	return changes
+	for (const prop of base.styles.keys()) {
+		if (!(root && PLACEMENT.has(prop)) && !other.styles.has(prop)) {
+			styles[prop] = TAKEN
+		}
+	}
+	if (Object.keys(styles).length > 0) {
+		change.styles = styles
+	}
+	if (other.content !== base.content) {
+		change.content = other.content
+	}
+	if (other.hidden !== base.hidden) {
+		change.hidden = other.hidden
+	}
+	return Object.keys(change).length === 0 ? undefined : change
 }
 
 /**
@@ -707,36 +709,55 @@ export const combined = (
 		[...canvas.layers.values()]
 			.filter((each) => !each.deleted && each.parent === frame)
 			.sort((one, other) => (one.place < other.place ? -1 : 1))
-	const first = childrenOf(frames[0] ?? "")
-	for (const id of frames.slice(1)) {
-		const others = childrenOf(id)
-		if (others.length !== first.length) {
-			return []
+	// the other frame's whole structure, matched with the first's position by position: what
+	// differs at each place is held by the path the first frame's layer has there. The first
+	// mismatch refuses whole.
+	const matched = (
+		base: Layer,
+		other: Layer,
+		path: string,
+		into: Array<readonly [string, Layer, Layer]>,
+	): boolean => {
+		if (base.kind !== other.kind || (base.master ?? null) !== (other.master ?? null)) {
+			return false
 		}
-		for (let index = 0; index < first.length; index += 1) {
-			if (
-				first[index]?.kind !== others[index]?.kind ||
-				(first[index]?.master ?? null) !== (others[index]?.master ?? null)
-			) {
-				return []
-			}
+		into.push([path, base, other])
+		const below = childrenOf(base.id)
+		const beside = childrenOf(other.id)
+		if (below.length !== beside.length) {
+			return false
 		}
+		return below.every((child, at) => {
+			const twin = beside[at]
+			return (
+				twin !== undefined &&
+				matched(child, twin, path === "" ? child.id : `${path}${DRAWN_APART}${child.id}`, into)
+			)
+		})
+	}
+	const first = held[0]
+	if (first === undefined) {
+		return []
+	}
+	const pairs = frames.slice(1).map((id) => {
+		const other = canvas.layers.get(id)
+		const into: Array<readonly [string, Layer, Layer]> = []
+		return other !== undefined && matched(first, other, "", into) ? into : undefined
+	})
+	if (pairs.some((one) => one === undefined)) {
+		return []
 	}
 	const choiceId = `choice-${stem}`
 	const options = frames.map((id, at) => {
 		const name = canvas.layers.get(id)?.name || `Variant ${at + 1}`
-		return {
-			id: `${stem}opt${at}`,
-			name,
-			parts:
-				at === 0
-					? {}
-					: Object.fromEntries(
-							Object.entries(drawingOf(canvas, id)).map(
-								([path, change]: readonly [string, PartOverride]) => [path, change],
-							) as ReadonlyArray<readonly [string, PartOverride]>,
-						),
+		const parts: Record<string, PartJson> = {}
+		for (const [path, base, other] of at === 0 ? [] : (pairs[at - 1] ?? [])) {
+			const change = differing(base, other, path === "")
+			if (change !== undefined) {
+				parts[path] = change
+			}
 		}
+		return { id: `${stem}opt${at}`, name, parts }
 	})
 	const ops: Array<Change> = [
 		{
@@ -767,8 +788,11 @@ export const combined = (
 				value: "1",
 			})
 		}
-		// its own look is now the option's change, so the instance holds none of it
+		// its own look is now the option's change, so the instance holds none of it but where it stands
 		for (const prop of canvas.layers.get(id)?.styles.keys() ?? []) {
+			if (PLACEMENT.has(prop)) {
+				continue
+			}
 			ops.push({
 				_tag: "SetStyle",
 				id: `${stem}off:${id}:${prop}`,

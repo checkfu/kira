@@ -85,6 +85,9 @@ export type Writable<Value> = { -readonly [K in keyof Value]: Value[K] }
  * frame draws as, a picture's file). The instance's value is held in its `given` by the prop's
  * id, so renaming keeps every value.
  */
+/** Where a component lives in code, as the JSON the door and the wire carry it. */
+export const ComponentSource = Schema.Struct({ path: Schema.String, export: Schema.String })
+
 /** One prop input, as the JSON the door and the wire carry it. */
 export const PropDefJson = Schema.Union([
 	Schema.TaggedStruct("Text", { id: Schema.String, name: Schema.String, layer: Schema.String }),
@@ -186,7 +189,7 @@ export interface Layer {
 	/** for a component, the inputs its instances may set */
 	readonly props: ReadonlyArray<PropDef>
 	/** for a component, where it lives in code: the file and the exported name */
-	readonly source: { readonly path: string; readonly export: string } | null
+	readonly source: typeof ComponentSource.Type | null
 	/** one value per CSS property, longhand only */
 	readonly styles: ReadonlyMap<string, string>
 	/** a text's text style, by name: its five longhands are written through into `styles` */
@@ -1466,7 +1469,10 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				const read = Schema.decodeOption(Schema.fromJsonString(Schema.Array(PropDefJson)))(
 					op.value === "" ? "[]" : op.value,
 				)
-				const defs = Option.getOrElse(read, () => [])
+				if (Option.isNone(read)) {
+					return refuse("BadProps")
+				}
+				const defs = read.value
 				const names = new Set(defs.map((each) => each.name))
 				if (defs.some((each) => each.name.length > NAME_LIMIT || names.size !== defs.length)) {
 					return refuse("BadProps")
@@ -1502,19 +1508,13 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			}
 			if (slot === "source") {
 				// where the component lives in code: a JSON object or "" for none
-				const read = Schema.decodeUnknownOption(
-					Schema.Struct({ path: Schema.String, export: Schema.String }),
-				)(op.value === "" ? "{}" : op.value)
-				const held = Option.getOrElse(
-					read,
-					(): { path: string; export: string } | undefined => undefined,
+				const read = Schema.decodeOption(Schema.fromJsonString(Schema.NullOr(ComponentSource)))(
+					op.value === "" ? "null" : op.value,
 				)
-				return applied(
-					withLayer(canvas, op.id, {
-						...layer,
-						source: held === undefined || op.value === "" ? null : held,
-					}),
-				)
+				if (Option.isNone(read)) {
+					return refuse("BadValue")
+				}
+				return applied(withLayer(canvas, op.id, { ...layer, source: read.value }))
 			}
 			if (slot === "name" ? op.value.length > NAME_LIMIT : !holdsContent(layer.kind, op.value)) {
 				return refuse("BadValue")
