@@ -23,7 +23,7 @@ export const FEED_TYPES = {
 	terminated: "session.status_terminated",
 } as const
 
-type FeedEvent = typeof CodeEvent.Type
+type FeedEvent = CodeEvent
 
 /** What the feed needs to place an event: where the session's count begins, and the id to grow from. */
 interface FeedPlace {
@@ -69,7 +69,7 @@ export interface AcpFeed {
 	readonly answered: (
 		askId: number | string,
 		optionId: string | null,
-		optionKind?: string | undefined,
+		optionKind?: string,
 	) => FeedEvent | null
 	/** the turn is over, and why */
 	readonly ended: (why: string, tokens: number) => ReadonlyArray<FeedEvent>
@@ -84,17 +84,17 @@ const said = (text: string): string => withoutSecrets(text)
 const oneLine = (text: string): string => said(text).replaceAll(/\s+/gu, " ").trim().slice(0, 400)
 
 /** How the protocol's kind of call is said in the feed. */
-const KIND_OF: Record<string, string> = {
-	read: "read",
-	edit: "write",
-	delete: "write",
-	move: "write",
-	search: "search",
-	execute: "execute",
-	fetch: "web",
-	think: "other",
-	other: "other",
-}
+const KIND_OF = new Map([
+	["read", "read"],
+	["edit", "write"],
+	["delete", "write"],
+	["move", "write"],
+	["search", "search"],
+	["execute", "execute"],
+	["fetch", "web"],
+	["think", "other"],
+	["other", "other"],
+])
 
 /** How one of the agent's diffs becomes the feed's change: the whole file after, cut where long. */
 const changeOf = (diff: {
@@ -197,7 +197,7 @@ export const make = (
 					const events: Array<FeedEvent> = spoken === null ? [] : [spoken]
 					const known = tools.get(update.id)
 					const title = said(update.title ?? known?.title ?? "")
-					const kind = KIND_OF[update.kind ?? known?.kind ?? "other"] ?? "other"
+					const kind = KIND_OF.get(update.kind ?? known?.kind ?? "other") ?? "other"
 					const input = update.rawInput !== undefined ? oneLine(update.rawInput) : ""
 					// the call is said once, at its first word; a later word only changes it
 					const held: ToolSaid =

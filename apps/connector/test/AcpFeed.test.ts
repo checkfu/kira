@@ -1,6 +1,6 @@
 import { PLAN_TOOL } from "@kira/board/CodeFeed"
 import { describe, expect, it } from "vitest"
-import type { PermissionAsk, Update } from "../src/Acp.ts"
+import type { PermissionAsk } from "../src/Acp.ts"
 import { decodesAsCodeEvent, FEED_TYPES, make } from "../src/AcpFeed.ts"
 
 // The feed of one ACP session: chunks gather into one saying, a tool call is
@@ -21,7 +21,7 @@ describe("the ACP feed mapping", () => {
 		const feed = make(at)
 		expect(feed.running().type).toBe("session.status_running")
 		const ended = feed.ended("end_turn", 12)
-		const last = ended[ended.length - 1]
+		const last = ended.at(-1)
 		expect(last?.type).toBe("session.status_idle")
 		expect(last?.text).toBe("end_turn")
 		expect(last?.tokens).toBe(12)
@@ -221,7 +221,7 @@ describe("the ACP feed mapping", () => {
 			],
 		}
 		const askEvents = feed.ask(ask)
-		const askEvent = askEvents[askEvents.length - 1]
+		const askEvent = askEvents.at(-1)
 		expect(askEvent?.type).toBe("agent.tool_use")
 		expect(askEvent?.gate).toBe("asked")
 		expect(askEvent?.toolId).toBe("call_7")
@@ -247,7 +247,7 @@ describe("the ACP feed mapping", () => {
 			title: "run with GITHUB_TOKEN=ghp_abcdefghijklmnop1234567890",
 			options: [{ id: "allow_once", name: "Allow once" }],
 		})
-		expect(asks[asks.length - 1]?.text).not.toContain("ghp_abcdefghijklmnop1234567890")
+		expect(asks.at(-1)?.text).not.toContain("ghp_abcdefghijklmnop1234567890")
 	})
 
 	it("every event the mapping makes decodes as the board's own CodeEvent", () => {

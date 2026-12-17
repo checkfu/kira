@@ -1,9 +1,7 @@
 import { NodeServices } from "@effect/platform-node"
 import { Effect, Fiber, Stream } from "effect"
-import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { describe, it } from "vitest"
-import { assert } from "vitest"
+import { assert, describe, it } from "vitest"
 import { makeAcp } from "../src/Acp.ts"
 import { make as makeFeed } from "../src/AcpFeed.ts"
 
@@ -12,8 +10,7 @@ import { make as makeFeed } from "../src/AcpFeed.ts"
 // will store. The chat view reads these as it reads a hosted session's; that
 // last step is proven where the view lives (apps/app, same event lists).
 
-const HERE = dirname(fileURLToPath(import.meta.url))
-const FAKE = join(HERE, "fakeAgent.ts")
+const FAKE = fileURLToPath(new URL("./fakeAgent.ts", import.meta.url))
 
 describe("a session on a fake agent, end to end", () => {
 	it("the turn becomes the feed's events, each in its own place", async () => {
@@ -67,5 +64,5 @@ describe("a session on a fake agent, end to end", () => {
 		// the diff rode on the call
 		const call = events.find((each) => each.type === "agent.tool_use")
 		assert.strictEqual(call?.change?.path, "src/client.ts")
-	}, 120000)
+	}, 120_000)
 })

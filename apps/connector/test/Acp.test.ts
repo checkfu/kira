@@ -1,12 +1,10 @@
 import { NodeServices } from "@effect/platform-node"
 import { Effect, Fiber, Stream } from "effect"
 import { existsSync } from "node:fs"
-import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { describe, it } from "vitest"
-import { assert } from "vitest"
-import { makeAcp, probeWith, type PermissionAsk } from "../src/Acp.ts"
-import type { Update } from "../src/Acp.ts"
+import { assert, describe, it } from "vitest"
+import { makeAcp, probeWith } from "../src/Acp.ts"
+import type { PermissionAsk, Update } from "../src/Acp.ts"
 
 // The ACP client against a real process: the handshake, a turn with its words
 // and its diff, the ask to allow something and its answer, an agent that dies,
@@ -14,10 +12,9 @@ import type { Update } from "../src/Acp.ts"
 // run on plain vitest with the Effect awaited: the effect/vitest runner's clock
 // gates the real pipes this speaks over.
 
-const HERE = dirname(fileURLToPath(import.meta.url))
-const FAKE = join(HERE, "fakeAgent.ts")
+const FAKE = fileURLToPath(new URL("./fakeAgent.ts", import.meta.url))
 
-const run = <A>(effect: Effect.Effect<A, unknown, never>) => Effect.runPromise(effect)
+const run = <A, E>(effect: Effect.Effect<A, E, never>) => Effect.runPromise(effect)
 
 describe("the ACP client", () => {
 	it("shakes hands: the tool says what it is", async () => {
@@ -112,7 +109,7 @@ describe("the ACP client", () => {
 						Effect.flatMap((connection) =>
 							Effect.gen(function* () {
 								const sessionId = yield* connection.newSession(process.cwd())
-								const asks: PermissionAsk[] = []
+								const asks: Array<PermissionAsk> = []
 								const reader = yield* Effect.forkScoped(
 									Stream.runForEach(Stream.take(connection.permissionAsks, 1), (each) =>
 										Effect.sync(() => {
@@ -156,7 +153,7 @@ describe("the ACP client", () => {
 		)
 		assert.strictEqual(how.ended, "died")
 		assert.isTrue(how.said)
-	}, 120000)
+	}, 120_000)
 })
 
 describe("decoding what the agent says", () => {
@@ -185,7 +182,7 @@ describe("decoding what the agent says", () => {
 					),
 			).pipe(Effect.provide(NodeServices.layer)),
 		)
-	}, 120000)
+	}, 120_000)
 })
 
 describe("the probe of a start command", () => {
@@ -206,7 +203,7 @@ describe("the probe of a start command", () => {
 				assert.notStrictEqual(said.name, null)
 			}
 		},
-		120000,
+		120_000,
 	)
 
 	it("a tool that speaks ACP: what it is, and whether it can pick a session back up", async () => {
@@ -231,7 +228,7 @@ describe("the probe of a start command", () => {
 			),
 		)
 		assert.strictEqual(said._tag, "NotAcp")
-	}, 120000)
+	}, 120_000)
 
 	it("a command that is not there: not installed", async () => {
 		const make = await Effect.runPromise(makeAcp.pipe(Effect.provide(NodeServices.layer)))
@@ -251,5 +248,5 @@ describe("the probe of a start command", () => {
 			),
 		)
 		assert.strictEqual(said._tag, "SignInFirst")
-	}, 120000)
+	}, 120_000)
 })

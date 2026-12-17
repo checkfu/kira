@@ -2,6 +2,8 @@
 // the connector's client is tested against a real process and real pipes. What
 // it does is chosen by FAKE_ACP_MODE, never by arguments.
 
+import * as Schema from "effect/Schema"
+
 const mode = process.env.FAKE_ACP_MODE ?? "ok"
 
 const write = (message: unknown) => {
@@ -15,12 +17,14 @@ const fail = (id: number, code: number, message: string) =>
 const say = (sessionId: string, update: unknown) =>
 	write({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update } })
 
-interface Wire {
-	jsonrpc?: string
-	id?: number
-	method?: string
-	params?: { sessionId?: string }
-}
+const Wire = Schema.Struct({
+	jsonrpc: Schema.optionalKey(Schema.String),
+	id: Schema.optionalKey(Schema.Finite),
+	method: Schema.optionalKey(Schema.String),
+	params: Schema.optionalKey(Schema.Struct({ sessionId: Schema.optionalKey(Schema.String) })),
+})
+type Wire = typeof Wire.Type
+const readWire = Schema.decodeUnknownSync(Schema.fromJsonString(Wire))
 
 // in "ask" mode: the prompt id awaiting its end, and the ask id awaiting its answer
 let promptId: number | null = null
@@ -39,9 +43,13 @@ const onMessage = (message: Wire) => {
 	if (message.method === undefined) {
 		return
 	}
+	const { id } = message
+	if (id === undefined) {
+		return
+	}
 	switch (message.method) {
 		case "initialize": {
-			answer(message.id as number, {
+			answer(id, {
 				protocolVersion: 1,
 				agentInfo: { name: "Fake", version: "1.2.3" },
 				authMethods: [],
@@ -51,22 +59,17 @@ const onMessage = (message: Wire) => {
 		}
 		case "session/new": {
 			if (mode === "auth") {
-				fail(
-					message.id as number,
-					-32000,
-					"Not signed in: run the sign-in command for this tool first.",
-				)
+				fail(id, -32_000, "Not signed in: run the sign-in command for this tool first.")
 				return
 			}
-			answer(message.id as number, { sessionId: "fake_session_1" })
+			answer(id, { sessionId: "fake_session_1" })
 			return
 		}
 		case "session/load": {
-			answer(message.id as number, {})
+			answer(id, {})
 			return
 		}
 		case "session/prompt": {
-			const id = message.id as number
 			const sessionId = message.params?.sessionId ?? "fake_session_1"
 			if (mode === "ok" || mode === "load") {
 				say(sessionId, {
@@ -89,7 +92,7 @@ const onMessage = (message: Wire) => {
 			}
 			if (mode === "ask") {
 				promptId = id
-				askId = 9001
+				askId = 9_001
 				write({
 					jsonrpc: "2.0",
 					id: askId,
@@ -113,7 +116,7 @@ const onMessage = (message: Wire) => {
 		}
 		default: {
 			// a request this fake does not know
-			fail(message.id as number, -32601, `Method not found: ${message.method}`)
+			fail(id, -32_601, `Method not found: ${message.method}`)
 		}
 	}
 }
@@ -130,7 +133,7 @@ process.stdin.on("data", (chunk: string) => {
 		const line = partial.slice(0, at)
 		partial = partial.slice(at + 1)
 		if (line.trim() !== "") {
-			onMessage(JSON.parse(line) as Wire)
+			onMessage(readWire(line))
 		}
 	}
 })

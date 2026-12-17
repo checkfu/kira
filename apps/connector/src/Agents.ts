@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as FileSystem from "effect/FileSystem"
+import * as Schema from "effect/Schema"
 import { join, dirname } from "node:path"
 import { keptPath } from "./SignIn.ts"
 
@@ -31,16 +32,16 @@ const AGENT_PRESETS: ReadonlyArray<{
 	{ id: "omp", name: "omp", command: "omp acp" },
 ]
 
-export interface AgentEntry {
-	readonly id: string
-	readonly name: string
-	readonly command: string
-}
+const AgentEntry = Schema.Struct({ id: Schema.String, name: Schema.String, command: Schema.String })
+export type AgentEntry = typeof AgentEntry.Type
+
+/** The agents file as kept; one that cannot be read is none, and the presets stand. */
+const readEntries = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(AgentEntry)))
 
 const readAgentsFile = Effect.gen(function* () {
 	const files = yield* FileSystem.FileSystem
 	const stored = yield* Effect.option(files.readFileString(agentsPath()))
-	return Option.isSome(stored) ? (JSON.parse(stored.value) as ReadonlyArray<AgentEntry>) : null
+	return Option.isSome(stored) ? Option.getOrNull(readEntries(stored.value)) : null
 })
 
 /** The agents this machine runs: the ones its owner set, then the presets it hasn't replaced.

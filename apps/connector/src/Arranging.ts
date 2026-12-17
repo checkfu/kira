@@ -15,7 +15,8 @@ import { homedir } from "node:os"
 import { PATH_DELIMITER, paths } from "./Paths.ts"
 import { dropFolder, folderOf, keepFolder, keptFolders } from "./Folders.ts"
 import { readAgents, writeAgents } from "./Agents.ts"
-import { makeAcp, probeWith, type ProbeResult } from "./Acp.ts"
+import { makeAcp, probeWith } from "./Acp.ts"
+import type { ProbeResult } from "./Acp.ts"
 import type { FoldersError } from "./Folders.ts"
 import { keepCommand, keptCommand, readCommand } from "./Command.ts"
 import { keepModel, keptModels, readModels } from "./Models.ts"
@@ -60,16 +61,12 @@ export const makeArranging = (options: ArrangingOptions) =>
 	Effect.gen(function* () {
 		const files = yield* FileSystem.FileSystem
 		const run = options.run ?? makeGit(yield* ChildProcessSpawner)
-		const spawner = yield* ChildProcessSpawner
 		const acp = yield* makeAcp
 		const probeAgent = (
 			command: string,
 			cwd: string,
 		): Effect.Effect<string | null, never, FileSystem.FileSystem> =>
-			probeWith(acp)(command, cwd).pipe(
-				Effect.map(probeWords),
-				Effect.catch(() => Effect.succeed("It could not be tested just now. Try again.")),
-			)
+			probeWith(acp)(command, cwd).pipe(Effect.map(probeWords))
 		/** one change at a time: each reads the file it writes */
 		const one = yield* Semaphore.make(1)
 		const here = <A, E>(work: Effect.Effect<A, E, FileSystem.FileSystem>) =>

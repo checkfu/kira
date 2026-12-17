@@ -6,8 +6,6 @@ import type {
 	SessionPlace,
 	SessionWork,
 	Stay,
-	TurnTold,
-	TurnWant,
 } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import type * as FileSystem from "effect/FileSystem"
