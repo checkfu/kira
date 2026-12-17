@@ -165,7 +165,14 @@ export const LinksPanel = <M>(
 		onEmit: only({
 			// a pick closes the menu itself, when it ends the picking: the way picked from the menu of ways
 			// goes on to a search of issues, which a close from the press would shut before it showed
-			RequestedClose: ({ reason }) => (reason === "item-press" ? undefined : messages.closed),
+			// and while a way's search is open, only Escape or a press outside closes it: SEEN on live in a real
+			// browser that the way's item held focus and went with the menu of ways, and the focus leaving
+			// asked to close the search at once
+			RequestedClose: ({ reason }) =>
+				reason === "item-press" ||
+				(adding !== undefined && reason !== "escape-key" && reason !== "outside-press")
+					? undefined
+					: messages.closed,
 			// in the menu of ways a digit picks the way it is drawn beside; among issues it is searched for
 			RequestedQuery: ({ query: typed }) => {
 				const way = choosing ? digitPick(items, ":none", state?.query ?? "", typed) : undefined
