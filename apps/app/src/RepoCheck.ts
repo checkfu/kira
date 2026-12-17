@@ -15,31 +15,45 @@ const apiAddressOf = (repo: string): string | undefined => {
 	return found === null ? undefined : `https://api.github.com/repos/${found[1]}/${found[2]}`
 }
 
+/**
+ * Whether GitHub shows a repository, asked of its public API with a plain request: no header of
+ * Effect's tracing goes with it, since a browser preflights any header it does not know and GitHub
+ * refuses the preflight, which would read as "could not ask" for every repository.
+ */
+export const seenOf = (repo: string) => {
+	const address = apiAddressOf(repo)
+	return address === undefined
+		? Effect.succeed("Unknown" as const)
+		: Effect.flatMap(Effect.service(HttpClient.HttpClient), (http) =>
+				http
+					.execute(
+						HttpClientRequest.get(address).pipe(
+							HttpClientRequest.setHeader("Accept", "application/vnd.github+json"),
+						),
+					)
+					.pipe(
+						Effect.map((answer) =>
+							answer.status === 200
+								? ("Seen" as const)
+								: answer.status === 404
+									? ("NotSeen" as const)
+									: ("Unknown" as const),
+						),
+						Effect.orElseSucceed(() => "Unknown" as const),
+					),
+			).pipe(Effect.provideService(HttpClient.TracerPropagationEnabled, false))
+}
+
 export class CheckRepo extends AppCommand.Service<CheckRepo>()("kira/CheckRepo", {
 	args: { repo: Schema.String },
 	success: RepoSeen,
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(Effect.service(HttpClient.HttpClient), (http) => ({ repo }) => {
-			const address = apiAddressOf(repo)
-			return address === undefined
-				? Effect.succeed("Unknown" as const)
-				: http
-						.execute(
-							HttpClientRequest.get(address).pipe(
-								HttpClientRequest.setHeader("Accept", "application/vnd.github+json"),
-							),
-						)
-						.pipe(
-							Effect.map((answer) =>
-								answer.status === 200
-									? ("Seen" as const)
-									: answer.status === 404
-										? ("NotSeen" as const)
-										: ("Unknown" as const),
-							),
-							Effect.orElseSucceed(() => "Unknown" as const),
-						)
-		}),
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ repo }) =>
+					seenOf(repo).pipe(Effect.provideService(HttpClient.HttpClient, http)),
+		),
 	)
 }
