@@ -1688,6 +1688,31 @@ export const openToolConnectionOf = (form: Form | null, open: string | null): st
 		: null
 }
 
+/** What a held action says, as the step keeps it: an MCP tool, or an API operation; none for one
+ * that is neither, so a broken snapshot is said at the step instead of taken as read. */
+const actionPickedOf = (held: Schema.Json): ToolAction | undefined => {
+	if (typeof held !== "object" || held === null || Array.isArray(held)) {
+		return undefined
+	}
+	const as = held as {
+		readonly _tag?: unknown
+		readonly tool?: unknown
+		readonly inputSchema?: unknown
+		readonly operation?: unknown
+	}
+	if (as._tag === "Mcp" && typeof as.tool === "string") {
+		return {
+			_tag: "Mcp",
+			tool: as.tool,
+			inputSchema: as.inputSchema === undefined ? {} : (as.inputSchema as Schema.Json),
+		}
+	}
+	if (as._tag === "Api" && as.operation !== undefined) {
+		return { _tag: "Api", operation: as.operation as Schema.Json }
+	}
+	return undefined
+}
+
 /** A tool step's picked action, as the step keeps it; none when it doesn't read as one. */
 const actionPicked = (step: FormStep): ToolAction | undefined => {
 	if (step.action === undefined || step.action === "") {
@@ -2022,7 +2047,11 @@ const actSummary = (step: FormStep): string => {
 /** What a step does, in a line: the first of what it is set to. */
 const firstLine = (text: string) => text.trim().split("\n")[0] ?? ""
 
-const stepSummary = (step: FormStep, automations: ReadonlyArray<Pickable>): string => {
+const stepSummary = (
+	step: FormStep,
+	automations: ReadonlyArray<Pickable>,
+	connections: BuilderOptions<never>["connections"] = [],
+): string => {
 	switch (step.kind) {
 		case "agent":
 		case "chat":
@@ -2033,13 +2062,15 @@ const stepSummary = (step: FormStep, automations: ReadonlyArray<Pickable>): stri
 			return firstLine(step.script)
 		case "tool": {
 			const picked = actionPicked(step)
+			const connection = connections.find((each) => each.id === step.connection)
+			const atName = connection === undefined ? step.connection : connection.server
 			const action =
 				picked === undefined
 					? step.tool
 					: picked._tag === "Mcp"
 						? picked.tool
 						: operationName(picked.operation)
-			return [step.connection, action].filter((part) => part !== "").join(" · ")
+			return [atName, action].filter((part) => part !== "").join(" · ")
 		}
 		case "wait":
 			return step.seconds === "" ? "" : waitWords(step.seconds, step.unit)
@@ -2084,7 +2115,10 @@ const stepCard = <M>(
 	within?: Within,
 ) => {
 	const name = nameWords(step.id)
-	const said = spokenOf(stepSummary(step, options_.automations), saidBy(options_.form))
+	const said = spokenOf(
+		stepSummary(step, options_.automations, options_.connections),
+		saidBy(options_.form),
+	)
 	const number = numberOf(options_.form, step)
 	return h.li
 		.key(`step-${step.id}`)
