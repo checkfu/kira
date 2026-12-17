@@ -55,6 +55,8 @@ const LayerRow = Schema.Struct({
 	master: Schema.NullOr(Schema.String),
 	parts: Schema.NullOr(Schema.String),
 	given: Schema.NullOr(Schema.String),
+	props: Schema.NullOr(Schema.String),
+	source: Schema.NullOr(Schema.String),
 	styles: Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
 	textStyle: Schema.NullOr(Schema.String),
 	link: Schema.NullOr(Schema.String),
@@ -119,6 +121,37 @@ export const partsOfText = (text: string | null): ReadonlyMap<string, PartOverri
 	)
 }
 
+/** A component's prop definitions, as the JSON text a row holds; null for none. */
+export const propsText = (props: ReadonlyArray<PropDef>): string | null =>
+	props.length === 0 ? null : JSON.stringify(props)
+
+/** The prop definitions a row's JSON text holds; none when it holds none. */
+export const propsOfText = (text: string | null): ReadonlyArray<PropDef> => {
+	if (text === null) {
+		return []
+	}
+	const read = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.Unknown)))(text)
+	return Option.getOrElse(read, () => []) as unknown as ReadonlyArray<PropDef>
+}
+
+/** A component's code link, as the JSON text a row holds; null for none. */
+export const sourceText = (
+	source: { readonly path: string; readonly export: string } | null,
+): string | null => (source === null ? null : JSON.stringify(source))
+
+/** The code link a row's JSON text holds; none when it holds none. */
+export const sourceOfText = (
+	text: string | null,
+): { readonly path: string; readonly export: string } | null => {
+	if (text === null) {
+		return null
+	}
+	const read = Schema.decodeOption(
+		Schema.fromJsonString(Schema.Struct({ path: Schema.String, export: Schema.String })),
+	)(text)
+	return Option.getOrUndefined(read)
+}
+
 /** An instance's prop values, as the JSON text a row holds; null for none. */
 export const givenText = (given: ReadonlyMap<string, string>): string | null =>
 	given.size === 0 ? null : JSON.stringify(Object.fromEntries(given))
@@ -173,15 +206,17 @@ export const layersOf = (sql: Sql, file: string, after: number) =>
 	rows(
 		sql,
 		LayerRow,
-		`SELECT layer AS id, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, opening, master, parts, given, styles,
+		`SELECT layer AS id, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, opening, master, parts, given, props, source, styles,
 			text_style AS textStyle, link, guides, seq
 		FROM design_layers WHERE file = ? AND seq > ?`,
 		file,
 		after,
-	).map(({ runs, parts, given, opening, ...layer }) => ({
+	).map(({ runs, parts, given, opening, props, source, ...layer }) => ({
 		...layer,
 		...(runs !== null && { runs }),
 		opening: opening === 1,
+		props: propsOfText(props),
+		source: sourceOfText(source),
 		parts: partsOfText(parts),
 		given: givenOfText(given),
 	}))
@@ -338,13 +373,13 @@ const sameTextStyle = (one: TextStyle, other: TextStyle): boolean =>
 
 const writeLayer = (sql: Sql, file: string, layer: Layer, kind: LayerKind, seq: number) =>
 	sql.run(
-		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, opening, master, parts, given, styles, text_style, link, guides, seq)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, opening, master, parts, given, props, source, styles, text_style, link, guides, seq)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (file, layer) DO UPDATE SET page = excluded.page, parent = excluded.parent,
 			place = excluded.place, name = excluded.name, content = excluded.content, runs = excluded.runs,
 			deleted = excluded.deleted, hidden = excluded.hidden, locked = excluded.locked,
 			component = excluded.component, opening = excluded.opening, master = excluded.master,
-			parts = excluded.parts, given = excluded.given,
+			parts = excluded.parts, given = excluded.given, props = excluded.props, source = excluded.source,
 			styles = excluded.styles, text_style = excluded.text_style,
 			link = excluded.link, guides = excluded.guides, seq = excluded.seq`,
 		file,
@@ -364,6 +399,8 @@ const writeLayer = (sql: Sql, file: string, layer: Layer, kind: LayerKind, seq: 
 		layer.master,
 		partsText(layer.parts),
 		givenText(layer.given),
+		propsText(layer.props),
+		sourceText(layer.source),
 		JSON.stringify(Object.fromEntries(layer.styles)),
 		layer.textStyle,
 		layer.link,
@@ -429,6 +466,12 @@ const Version = Schema.fromJsonString(
 				// nor prop values
 				given: Schema.Record(Schema.String, Schema.String).pipe(
 					Schema.withDecodingDefaultKey(Effect.succeed({})),
+				),
+				// nor the inputs a component accepts, before there were any
+				props: Schema.Array(Schema.Unknown).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+				// nor the code link
+				source: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)).pipe(
+					Schema.withDecodingDefaultKey(Effect.succeed(null)),
 				),
 				styles: Schema.Record(Schema.String, Schema.String),
 				// nor text styles, before a file had any
@@ -692,6 +735,8 @@ const sameLayer = (one: Layer, other: Layer): boolean =>
 	one.guides === other.guides &&
 	sameGiven(one.given, other.given) &&
 	sameParts(one.parts, other.parts) &&
+	JSON.stringify(one.props ?? []) === JSON.stringify(other.props ?? []) &&
+	JSON.stringify(one.source ?? null) === JSON.stringify(other.source ?? null) &&
 	one.styles.size === other.styles.size &&
 	[...one.styles].every(([prop, value]) => other.styles.get(prop) === value)
 

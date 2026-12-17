@@ -20,6 +20,7 @@
 // This file is the engine alone: plain values in, plain values out, no tables. The rules it
 // keeps are tested on generated op sequences in test/Canvas.test.ts.
 
+import { Option, Schema } from "effect"
 import { isRulerGuides } from "./RulerGuides.ts"
 import { inOrder, RUN_PROPS, RUNS_MOST, sameRuns } from "./Runs.ts"
 import type { Run } from "./Runs.ts"
@@ -78,11 +79,79 @@ export interface PartOverride {
 /** The same, with what may be written: made again piece by piece. */
 export type Writable<Value> = { -readonly [K in keyof Value]: Value[K] }
 
+/**
+ * One input a component accepts, named for people and agents: its kind says what the instance's
+ * value does (a text's words, whether layers show, which of a set of looks, which component a
+ * frame draws as, a picture's file). The instance's value is held in its `given` by the prop's
+ * id, so renaming keeps every value.
+ */
+/** One prop input, as the JSON the door and the wire carry it. */
+export const PropDefJson = Schema.Union([
+	Schema.TaggedStruct("Text", { id: Schema.String, name: Schema.String, layer: Schema.String }),
+	Schema.TaggedStruct("Toggle", {
+		id: Schema.String,
+		name: Schema.String,
+		layers: Schema.Array(Schema.String),
+		shown: Schema.Boolean,
+	}),
+	Schema.TaggedStruct("Choice", {
+		id: Schema.String,
+		name: Schema.String,
+		options: Schema.Array(
+			Schema.Struct({
+				id: Schema.String,
+				name: Schema.String,
+				parts: Schema.Record(Schema.String, Schema.Struct({})),
+			}),
+		),
+		default: Schema.String,
+	}),
+	Schema.TaggedStruct("Swap", {
+		id: Schema.String,
+		name: Schema.String,
+		layer: Schema.String,
+		among: Schema.Array(Schema.String),
+	}),
+	Schema.TaggedStruct("Picture", { id: Schema.String, name: Schema.String, layer: Schema.String }),
+])
+
+export type PropDef =
+	| { readonly _tag: "Text"; readonly id: string; readonly name: string; readonly layer: string }
+	| {
+			readonly _tag: "Toggle"
+			readonly id: string
+			readonly name: string
+			readonly layers: ReadonlyArray<string>
+			readonly shown: boolean
+	  }
+	| {
+			readonly _tag: "Choice"
+			readonly id: string
+			readonly name: string
+			readonly options: ReadonlyArray<{
+				readonly id: string
+				readonly name: string
+				readonly parts: Readonly<Record<string, PartOverride>>
+			}>
+			readonly default: string
+	  }
+	| {
+			readonly _tag: "Swap"
+			readonly id: string
+			readonly name: string
+			readonly layer: string
+			readonly among: ReadonlyArray<string>
+	  }
+	| { readonly _tag: "Picture"; readonly id: string; readonly name: string; readonly layer: string }
+
 /** An empty set of part changes: a layer holds one only while an instance changes something. */
 export const noParts: ReadonlyMap<string, PartOverride> = new Map()
 
 /** An instance's values for its component's props, while it has none. */
 export const noGiven: ReadonlyMap<string, string> = new Map()
+
+/** A component's props, while it declares none. */
+export const noProps: ReadonlyArray<PropDef> = []
 
 export interface Layer {
 	readonly id: string
@@ -112,8 +181,12 @@ export interface Layer {
 	readonly master: string | null
 	/** for an instance, what it changes of each layer its component draws, by that layer's path */
 	readonly parts: ReadonlyMap<string, PartOverride>
-	/** for an instance, its values for its component's props, by prop id (Props.ts keeps them) */
+	/** for an instance, its values for its component's props, by prop id */
 	readonly given: ReadonlyMap<string, string>
+	/** for a component, the inputs its instances may set */
+	readonly props: ReadonlyArray<PropDef>
+	/** for a component, where it lives in code: the file and the exported name */
+	readonly source: { readonly path: string; readonly export: string } | null
 	/** one value per CSS property, longhand only */
 	readonly styles: ReadonlyMap<string, string>
 	/** a text's text style, by name: its five longhands are written through into `styles` */
@@ -260,7 +333,16 @@ export type Op =
 			readonly id: string
 			readonly _tag: "SetLayer"
 			readonly layer: string
-			readonly slot: "name" | "content" | "master" | "textStyle" | "link" | "guides" | FlagSlot
+			readonly slot:
+				| "name"
+				| "content"
+				| "master"
+				| "textStyle"
+				| "link"
+				| "guides"
+				| "props"
+				| "source"
+				| FlagSlot
 			readonly value: string
 			/** with a text's content, the parts of it drawn differently; left out, none are any more */
 			readonly runs?: ReadonlyArray<Run> | undefined
@@ -287,6 +369,17 @@ export type Op =
 	  } & Strict<string | null>)
 	| ({
 			readonly id: string
+			readonly _tag: "SetGiven"
+			readonly layer: string
+			/** the instance whose given holds the value: "" for the layer itself, else the path
+			 * of the nested instance inside its drawing */
+			readonly part: string
+			readonly prop: string
+			/** null takes the value off, so the prop's default draws */
+			readonly value: string | null
+	  } & Strict<string | null>)
+	| ({
+			readonly id: string
 			readonly _tag: "SetPartLayer"
 			readonly layer: string
 			readonly part: string
@@ -302,7 +395,16 @@ export type Op =
 			readonly id: string
 			readonly _tag: "SetLayer"
 			readonly layer: string
-			readonly slot: "name" | "content" | "master" | "textStyle" | "link" | "guides" | FlagSlot
+			readonly slot:
+				| "name"
+				| "content"
+				| "master"
+				| "textStyle"
+				| "link"
+				| "guides"
+				| "props"
+				| "source"
+				| FlagSlot
 			readonly value: string
 			/** with a text's content, the parts of it drawn differently; left out, none are any more */
 			readonly runs?: ReadonlyArray<Run> | undefined
@@ -352,6 +454,10 @@ export type Refusal =
 	| "NotAPart"
 	/** layers go into an instance only in its slots */
 	| "NotAnOpening"
+	/** the component has no such prop, or the value is not one it takes */
+	| "NotAProp"
+	/** a prop definition is not one the engine takes */
+	| "BadProps"
 	/** the page or layer it names is not there */
 	| "NotThere"
 	/** a page or layer with that id is there already */
@@ -1189,6 +1295,8 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					master: null,
 					parts: noParts,
 					given: noGiven,
+					props: noProps,
+					source: null,
 					styles: new Map(styles),
 				}),
 			)
@@ -1348,6 +1456,62 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					? applied(withLayer(canvas, op.id, { ...layer, guides: op.value }))
 					: refuse("BadValue")
 			}
+			if (slot === "props") {
+				// whole prop definitions, as JSON: names unique, kinds known, paths in this
+				// component's own drawing; a definition that is not taken is refused whole
+				const read = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(PropDefJson)))(
+					op.value === "" ? "[]" : op.value,
+				)
+				const defs = Option.getOrElse(read, () => [])
+				const names = new Set(defs.map((each) => each.name))
+				if (defs.some((each) => each.name.length > NAME_LIMIT || names.size !== defs.length)) {
+					return refuse("BadProps")
+				}
+				const inside = insideOf(canvas)
+				const at = (steps: ReadonlyArray<string>): Layer | undefined => {
+					let frame: Layer | undefined = layer
+					for (const step of steps) {
+						if (frame === undefined) {
+							return undefined
+						}
+						frame = (inside.get(frame.id) ?? []).find((child) => child.id === step)
+					}
+					return frame
+				}
+				for (const def of defs) {
+					const paths =
+						def._tag === "Text" || def._tag === "Picture" || def._tag === "Swap"
+							? [def.layer]
+							: def._tag === "Toggle"
+								? def.layers
+								: []
+					if (paths.some((one) => at(one.split(DRAWN_APART)) === undefined)) {
+						return refuse("BadProps")
+					}
+				}
+				return applied(
+					withLayer(canvas, op.id, {
+						...layer,
+						props: defs.length === 0 ? noProps : defs,
+					}),
+				)
+			}
+			if (slot === "source") {
+				// where the component lives in code: a JSON object or "" for none
+				const read = Schema.decodeUnknownOption(
+					Schema.Struct({ path: Schema.String, export: Schema.String }),
+				)(op.value === "" ? "{}" : op.value)
+				const held = Option.getOrElse(
+					read,
+					(): { path: string; export: string } | undefined => undefined,
+				)
+				return applied(
+					withLayer(canvas, op.id, {
+						...layer,
+						source: held === undefined || op.value === "" ? null : held,
+					}),
+				)
+			}
 			if (slot === "name" ? op.value.length > NAME_LIMIT : !holdsContent(layer.kind, op.value)) {
 				return refuse("BadValue")
 			}
@@ -1368,6 +1532,96 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 						}),
 					)
 				: refuse("BadStyle")
+		}
+		case "SetGiven": {
+			const instance = canvas.layers.get(op.layer)
+			if (instance === undefined || instance.deleted || instance.master === null) {
+				return refuse("NotAnInstance")
+			}
+			// the component whose props the value is set against: the layer's own for "", else
+			// the component drawn at that path
+			const at =
+				op.part === "" ? liveMaster(canvas, instance) : partAt(canvas, instance, op.part)?.layer
+			const component = at === undefined ? undefined : canvas.layers.get(at.master ?? "")
+			if (component === undefined || component.deleted || !component.component) {
+				return refuse("NotAProp")
+			}
+			const prop = component.props.find((each) => each.id === op.prop)
+			if (prop === undefined) {
+				return refuse("NotAProp")
+			}
+			const was =
+				op.part === ""
+					? (instance.given.get(op.prop) ?? null)
+					: (instance.parts.get(op.part)?.given?.get(op.prop) ?? null)
+			if (op.strict === true && was !== (op.before ?? null)) {
+				return refuse("Changed")
+			}
+			// what the value must be for the kind: not one it takes is NotAProp
+			const ok = (test: boolean) => (test || op.value === null ? undefined : "NotAProp")
+			let refuseKind: Outcome | undefined
+			if (op.value !== null) {
+				switch (prop._tag) {
+					case "Toggle":
+						refuseKind = ok(flag(op.value) !== undefined)
+						break
+					case "Choice":
+						refuseKind = ok(prop.options.some((option) => option.id === op.value))
+						break
+					case "Swap":
+						refuseKind = ok(prop.among.length === 0 || prop.among.includes(op.value))
+						break
+					default:
+						refuseKind = ok(op.value.length <= CONTENT_LIMIT)
+				}
+			}
+			if (refuseKind !== undefined) {
+				return refuse(refuseKind)
+			}
+			// a swap draws what it names: live, and no drawing that never ends
+			if (prop._tag === "Swap" && op.value !== null) {
+				const as = canvas.layers.get(op.value)
+				if (as === undefined || as.deleted || !as.component || as.kind !== "frame") {
+					return refuse("NotAComponent")
+				}
+				const change: Writable<PartOverride> = {
+					...(op.part === "" ? {} : instance.parts.get(op.part)),
+					given: new Map([
+						...(op.part === "" ? [] : (instance.parts.get(op.part)?.given ?? [])),
+						[op.prop, op.value],
+					]),
+				}
+				const swapped = withParts(canvas, op.id, instance, op.part, made(change))
+				return anyDrawsItself(swapped, instance.id) ? refuse("InsideItself") : applied(swapped)
+			}
+			// the value is held in the instance's own given, or in the part's change
+			if (op.part === "") {
+				const given = new Map(instance.given)
+				if (op.value === null) {
+					given.delete(op.prop)
+				} else {
+					given.set(op.prop, op.value)
+				}
+				return applied(withLayer(canvas, op.id, { ...instance, given }))
+			}
+			const was2 = instance.parts.get(op.part)
+			const change: Writable<PartOverride> = { ...was2 }
+			const given = new Map(was2?.given ?? [])
+			if (op.value === null) {
+				given.delete(op.prop)
+			} else {
+				given.set(op.prop, op.value)
+			}
+			change.given = given.size === 0 ? undefined : given
+			return applied(
+				withParts(
+					canvas,
+					op.id,
+					instance,
+					op.part,
+					change.given === undefined ? made(change) : change,
+				),
+			)
 		}
 		case "SetPartStyle":
 		case "SetPartLayer": {

@@ -2845,4 +2845,11 @@ ALTER TABLE design_layers ADD COLUMN given TEXT;
 	`
 ALTER TABLE design_layers ADD COLUMN opening INTEGER NOT NULL DEFAULT 0;
 `,
+	// Components: the inputs its instances may set, each by id with its kind and bindings, and
+	// where the component lives in code, as the JSON text CanvasStore writes and reads
+	// (Canvas.ts, InstanceEdits.ts)
+	`
+ALTER TABLE design_layers ADD COLUMN props TEXT;
+ALTER TABLE design_layers ADD COLUMN source TEXT;
+`,
 ]

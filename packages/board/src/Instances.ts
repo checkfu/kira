@@ -31,6 +31,7 @@ interface Drawable<Styles> {
 	readonly master: string | null
 	readonly parts?: Parts | undefined
 	readonly given?: Given | undefined
+	readonly props?: ReadonlyArray<PropDefLike> | undefined
 	readonly styles: Styles
 }
 
@@ -82,6 +83,23 @@ export const withWords = (content: string, text: string, words: string | null): 
  */
 export type Parts = ReadonlyMap<string, PartOverride> | Readonly<Record<string, PartOverrideLike>>
 export type Given = ReadonlyMap<string, string> | Readonly<Record<string, string>>
+type PropDefLike = {
+	readonly id: string
+	readonly name: string
+	readonly layer?: string | undefined
+	readonly layers?: ReadonlyArray<string> | undefined
+	readonly shown?: boolean | undefined
+	readonly options?:
+		| ReadonlyArray<{
+				readonly id: string
+				readonly name: string
+				readonly parts: Readonly<Record<string, PartOverrideLike>>
+		  }>
+		| undefined
+	readonly default?: string | undefined
+	readonly among?: ReadonlyArray<string> | undefined
+}
+
 type PartOverrideLike = {
 	styles?: ReadonlyMap<string, string> | Readonly<Record<string, string>> | undefined
 	content?: string | undefined
@@ -247,6 +265,91 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 		return layer === undefined || layer.deleted || !layer.component ? undefined : layer
 	}
 	const drawn: Array<L> = []
+	/** The instance's prop values as a scope: between the component's own and its changes. */
+	const optionScope = (
+		component: L,
+		instance: L,
+	): { scope: Scope; root: Readonly<Record<string, string>> } => {
+		const root: Record<string, string> = {}
+		const parts = new Map<string, Writable<PartOverride>>()
+		const at = (path: string): Writable<PartOverride> => {
+			const held = parts.get(path) ?? {}
+			parts.set(path, held)
+			return held
+		}
+		const value = (id: string): string | undefined => {
+			const given = instance.given
+			if (given === undefined) {
+				return undefined
+			}
+			return Symbol.iterator in given ? given.get(id) : given[id]
+		}
+		for (const prop of component.props ?? []) {
+			const said = value(prop.id)
+			switch (prop._tag) {
+				case "Choice": {
+					const options = prop.options ?? []
+					const chosen =
+						options.find((option) => option.id === said) ??
+						options.find((option) => option.id === prop.default)
+					if (chosen === undefined) {
+						break
+					}
+					for (const [path, change] of Object.entries(chosen.parts)) {
+						if (path === "") {
+							for (const [p, one] of Object.entries(change.styles ?? {})) {
+								root[p] = one
+							}
+						}
+						const held = at(path)
+						if (change.styles !== undefined) {
+							held.styles = new Map([...(held.styles ?? []), ...change.styles])
+						}
+						if (change.content !== undefined) {
+							held.content = change.content
+						}
+						if (change.runs !== undefined) {
+							held.runs = change.runs
+						}
+						if (change.hidden !== undefined) {
+							held.hidden = change.hidden
+						}
+						if (change.master !== undefined) {
+							held.master = change.master
+						}
+					}
+					break
+				}
+				case "Toggle": {
+					const shown = said === "1" ? true : said === "" ? false : (prop.shown ?? true)
+					for (const layer of prop.layers ?? []) {
+						at(layer).hidden = !shown
+					}
+					break
+				}
+				case "Text":
+				case "Picture": {
+					if (said !== undefined && said !== "") {
+						at(prop.layer).content = said
+					}
+					break
+				}
+				case "Swap": {
+					if (said !== undefined && said !== "") {
+						at(prop.layer).master = said
+					}
+					break
+				}
+			}
+		}
+		return {
+			scope: {
+				from: `${instance.id}${DRAWN_APART}`,
+				parts: new Map([...parts].map(([path, change]) => [path, change as PartOverride])),
+			},
+			root,
+		}
+	}
 	// the component's layers go into the instance, named after it, each under its changes
 	const walk = (
 		instance: L,
@@ -372,7 +475,10 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 			instance,
 			component,
 			instance.id,
-			[{ from: `${instance.id}${DRAWN_APART}`, parts: instance.parts ?? new Map() }],
+			[
+				optionScope(component, instance).scope,
+				{ from: `${instance.id}${DRAWN_APART}`, parts: instance.parts ?? new Map() },
+			],
 			depth,
 			new Set(through).add(component.id),
 		)
@@ -402,7 +508,14 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 			drawn.push(layer)
 			continue
 		}
-		const instance: L = { ...layer, styles: over(component.styles, layer.styles) }
+		const chosen = optionScope(component, layer)
+		const instance: L = {
+			...layer,
+			styles: over(
+				over(component.styles, withPart(component.styles, chosen.root[""])),
+				layer.styles,
+			),
+		}
 		drawn.push(instance)
 		fill(instance, 1, new Set())
 	}

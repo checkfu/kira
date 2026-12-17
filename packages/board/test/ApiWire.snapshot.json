@@ -959,7 +959,7 @@
 	},
 	"DesignEdit": {
 		"payload": "10c7e619c18de01e",
-		"success": "e5be03f2cb6ae4d6",
+		"success": "d410f93f0fb4963f",
 		"error": "095eb234760d0b2f",
 		"middlewares": [
 			"kira/board/Gated"

@@ -42,6 +42,17 @@ const PARTS = {
 				"A slot: a frame inside a component that instances of it may hold their own layers in",
 		}),
 	),
+	given: Schema.optional(
+		Schema.Record(Schema.String, Schema.NullOr(Schema.String)).annotate({
+			description:
+				"On an instance: its values for the component's props, by the prop's name; null gives the default back",
+		}),
+	),
+	source: Schema.optional(
+		Schema.NullOr(Schema.Struct({ path: Schema.String, export: Schema.String })).annotate({
+			description: "On a component: where it lives in code (the file and exported name)",
+		}),
+	),
 	locked: Schema.optional(
 		Schema.Boolean.annotate({
 			description:

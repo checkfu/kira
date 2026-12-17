@@ -232,6 +232,8 @@ export const CanvasOutcome = Schema.Literals([
 	"NotAnInstance",
 	"NotAPart",
 	"NotAnOpening",
+	"NotAProp",
+	"BadProps",
 ])
 
 const PageTold = Schema.Struct({
@@ -288,6 +290,12 @@ export const LayerTold = Schema.Struct({
 		Schema.Record(Schema.String, Schema.String).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed({})),
 		),
+	),
+	/** for a component, the inputs its instances may set; left out, none */
+	props: Schema.optional(Schema.Array(Schema.Unknown)),
+	/** for a component, where it lives in code; left out, none */
+	source: Schema.optional(
+		Schema.NullOr(Schema.Struct({ path: Schema.String, export: Schema.String })),
 	),
 	styles: Schema.Record(Schema.String, Schema.String),
 	// and before text styles
@@ -651,6 +659,8 @@ const WHY: ReadonlyMap<string, string> = new Map([
 	],
 	["NotAPart", "That layer is not drawn in this instance any more."],
 	["NotAnOpening", "Layers go into an instance only in its slots."],
+	["NotAProp", "The component has no such prop, or that value is not one it takes."],
+	["BadProps", "A prop definition is not one the engine takes."],
 	["ComponentInInstance", "An instance cannot be a component, nor a component an instance."],
 	["HasInstances", "Instances use this component: detach them first."],
 ])
@@ -739,6 +749,11 @@ export const makeDesigns = (
 							),
 						}),
 				...(given.size === 0 ? {} : { given: Object.fromEntries(given) }),
+				...(parts.length === 0 ? {} : {}),
+				...(layer.props === undefined || layer.props.length === 0
+					? {}
+					: { props: [...layer.props] }),
+				...(layer.source === undefined || layer.source === null ? {} : { source: layer.source }),
 			})),
 		tokens: tokensOf(sql, file, since)
 			.filter((token) => since > 0 || token.deleted === 0)
