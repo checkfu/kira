@@ -21,27 +21,19 @@ const styles = stylex.create({
 })
 
 /** Where the way back goes: the app the missing thing lived in, the issues where that isn't known. */
-interface WayBack {
-	readonly label: string
-	readonly href: string
+const WAY_BACK = {
+	doc: { label: "Go to Docs", href: docsHref() },
+	table: { label: "Go to Docs", href: docsHref() },
+	design: { label: "Go to Designs", href: designsHref() },
+	whiteboard: { label: "Go to Whiteboards", href: whiteboardsHref() },
+	bot: { label: "Go to Bots", href: botsYoursHref() },
+	workspace: { label: "Go to Code", href: codeHref() },
 }
-const wayBack = (what: string | undefined): WayBack => {
-	switch (what) {
-		case "doc":
-		case "table":
-			return { label: "Go to Docs", href: docsHref() }
-		case "design":
-			return { label: "Go to Designs", href: designsHref() }
-		case "whiteboard":
-			return { label: "Go to Whiteboards", href: whiteboardsHref() }
-		case "bot":
-			return { label: "Go to Bots", href: botsYoursHref() }
-		case "workspace":
-			return { label: "Go to Code", href: codeHref() }
-		default:
-			return { label: "Go to Issues", href: AppRoute.Issues.href() }
-	}
-}
+
+const ISSUES = { label: "Go to Issues", href: AppRoute.Issues.href() }
+
+const wayBack = (what: string | undefined) =>
+	Object.entries(WAY_BACK).find(([name]) => name === what)?.[1] ?? ISSUES
 
 /**
  * An address nothing answers: a link someone mistyped, or to something that is gone. It says so,

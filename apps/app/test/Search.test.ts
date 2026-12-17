@@ -647,6 +647,8 @@ describe("search", () => {
 			"Go to All issues",
 			"Go to Inbox",
 			"Go to Docs",
+			"Go to Designs",
+			"Go to Whiteboards",
 			"Go to Chat",
 			"Go to Code",
 			"Go to Automations",

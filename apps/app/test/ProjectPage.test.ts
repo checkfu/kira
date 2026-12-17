@@ -46,7 +46,7 @@ const heading = (name: string) => HtmlLocator.role("heading", { name })
 const seeded = (models: ReadonlyArray<string>) =>
 	world(
 		(board) => {
-			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+			board.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
 		},
 		models,
 		{
@@ -86,7 +86,7 @@ describe("a project's page", () => {
 
 	it("keeps saved prompts: adds, changes and removes one, and says why one can't be kept", async () => {
 		const { board, layer } = world((made) => {
-			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+			made.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
 		})
 		const held = () => promptsHeld(board.projects.get("p1")?.prompts)
 		const button = (name: string) => HtmlLocator.role("button", { name })
@@ -128,7 +128,7 @@ describe("a project's page", () => {
 
 	it("gives each new session a spending limit and an effort, recorded like any change of it", async () => {
 		const { board, layer } = world((made) => {
-			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+			made.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
 		})
 		const button = (name: string) => HtmlLocator.role("button", { name })
 		const limit = HtmlLocator.role("textbox", { name: "Spend at most, in dollars" })
@@ -157,7 +157,7 @@ describe("a project's page", () => {
 
 	it("keeps what makes its new worktrees ready: a script, and files from inside the repository", async () => {
 		const { board, layer } = world((made) => {
-			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+			made.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
 		})
 		const held = () => [
 			board.projects.get("p1")?.setup_script,
@@ -192,7 +192,7 @@ describe("a project's page", () => {
 
 	it("keeps what is done as a session is archived: a script, and whether its branch goes", async () => {
 		const { board, layer } = world((made) => {
-			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+			made.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
 			made.projects.edit("p1", "archive_script", null, "docker compose stop", person(BEA, 3), "k2")
 		})
 		const button = (name: string) => HtmlLocator.role("button", { name })
@@ -218,7 +218,7 @@ describe("a project's page", () => {
 
 	it("keeps the branch its new sessions start from, a git branch's name, and none is the repository's own", async () => {
 		const { board, layer } = world((made) => {
-			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+			made.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
 		})
 		const button = (name: string) => HtmlLocator.role("button", { name })
 		const branch = HtmlLocator.role("textbox", { name: "Base branch" })
@@ -245,7 +245,7 @@ describe("a project's page", () => {
 
 	it("keeps the script that runs its app, and whether it runs one at a time", async () => {
 		const { board, layer } = world((made) => {
-			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+			made.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
 		})
 		const held = () => [board.projects.get("p1")?.run_script, board.projects.get("p1")?.run_alone]
 		const button = (name: string) => HtmlLocator.role("button", { name })
@@ -270,14 +270,33 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("says its status in its pills and its side column, and nowhere else", async () => {
+	it("says its status once, in its side column", async () => {
 		const { layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
-			yield* page.expect(HtmlLocator.role("button", { name: "Status: Backlog" })).toHaveCount(2)
-			yield* page.expect(Locator.text("Backlog")).toHaveCount(2)
+			yield* page.expect(HtmlLocator.role("button", { name: "Status: Backlog" })).toHaveCount(1)
+			yield* page.expect(Locator.text("Backlog")).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("shows nothing for coding sessions on a project that is no Code workspace", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Status: Backlog" })).toExist()
+			yield* page.expect(HtmlLocator.role("group", { name: "Settings" })).toBeAbsent()
+			for (const name of [
+				"Repository",
+				"New saved prompt",
+				"Set up worktrees",
+				"Add a run script",
+			]) {
+				yield* page.expect(HtmlLocator.role("button", { name })).toBeAbsent()
+			}
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
@@ -320,7 +339,7 @@ describe("a project's page", () => {
 
 	it("keeps the project's repository: a pasted address is tidied and saved, and what is not one is said", async () => {
 		const { board, layer } = world((board) => {
-			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+			board.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
 		})
 		const repo = HtmlLocator.role("textbox", { name: "Repository" })
 		await Effect.gen(function* () {
