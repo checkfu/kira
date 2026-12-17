@@ -71,8 +71,8 @@ export const layersUnder = (
 	while (each !== null) {
 		const above = each.parentElement?.closest("[data-layer]") ?? null
 		const id = each.getAttribute("data-layer") ?? ""
-		// a locked layer is not picked here, and what an instance draws is the instance's
-		if (id === ownerOf(id) && !each.hasAttribute("data-locked")) {
+		// a locked layer is not picked here; what an instance draws is picked as the part it is
+		if (!each.hasAttribute("data-locked")) {
 			found.unshift({ layer: id, top: above === null, element: each })
 		}
 		each = above

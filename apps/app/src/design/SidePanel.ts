@@ -132,6 +132,9 @@ const VERSIONS_SAY =
 const NARROW = "@media (max-width: 639px)"
 
 export const panel = stylex.create({
+	/** the words under a side's heading: what is found, or what is asked for */
+	says: { padding: 8, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
+	find: { margin: 0, paddingInline: 8 },
 	// a phone has no room for it beside the canvas: the canvas is what is shown there
 	// as wide on every tab, as the inspector across from it: a token is a name and a value side by
 	// side, and the canvas does not move when the tab does
@@ -319,9 +322,12 @@ export const SidePanel = <M, R = never>(
 		readonly pages: View.Content<M, R>
 		/** the components, between them: nothing when there are none */
 		readonly components: View.Content<M, R> | false
-		/** the shown page's top frames, and what is inside a frame, back to front */
+		/** the shown page's top frames, and what is inside a frame, back to front: a frame
+		 * that is an instance holds the layers it draws, listed dimmed but for its slots */
 		readonly tops: ReadonlyArray<Layer>
 		readonly inside: (frame: string) => ReadonlyArray<Layer>
+		/** the ids listed dimmed: parts of an instance, where its component does not say a slot */
+		readonly dimmed: ReadonlySet<string>
 		readonly selected: string | null
 		/** the layers picked beside the selected one */
 		readonly also: ReadonlySet<string>
@@ -446,7 +452,13 @@ export const SidePanel = <M, R = never>(
 									"aria-pressed": layer.id === options.selected ? "true" : "false",
 									"data-row": layer.id,
 									"data-kind": layer.kind,
-									...sx(panel.row, panel.treeRow, panel.inLine, layer.hidden && panel.faded),
+									"data-instance": layer.master === null ? undefined : "",
+									...sx(
+										panel.row,
+										panel.treeRow,
+										panel.inLine,
+										(layer.hidden || options.dimmed.has(layer.id)) && panel.faded,
+									),
 								})
 								.on("click", ({ shift }) => to.picked(layer.id, shift))
 								.on("dblclick", to.renaming(layer.id))

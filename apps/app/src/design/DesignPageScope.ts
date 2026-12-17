@@ -22,7 +22,10 @@ import {
 	zoomPivot,
 	centredOn,
 	PNG_COPIED,
+	DETACH_TO_REARRANGE,
+	LEAVE_VARIANT_EDITING,
 } from "./DesignPageRead.ts"
+import type { Change } from "./DesignPageRead.ts"
 import type { Layer, Box } from "./StageTypes.ts"
 import type { Gesture, Sizing } from "./Layers.ts"
 import { wordsSaid } from "./CursorChat.ts"
@@ -40,7 +43,7 @@ import { placeBetween } from "@kira/board/Body"
 import { FAR_NUDGE } from "./Nudge.ts"
 import type { PixelChoice } from "./Pixels.ts"
 import { KeepPixels } from "./Pixels.ts"
-import { instanced, textsOf, keptPart } from "./Components.ts"
+import { canvasOfLayers, drawn, instanced } from "./Components.ts"
 import type { Slot } from "./Flow.ts"
 import {
 	byPlace,
@@ -54,7 +57,8 @@ import {
 } from "./Layers.ts"
 import { presetNamed, plainFrame } from "./FramePresets.ts"
 import { placeIn, laysOut, movedAlong, isAbsolute, intoFlow, outOfFlow } from "./Flow.ts"
-import type { Change } from "./DesignPageRead.ts"
+import { DRAWN_APART } from "@kira/board/Canvas"
+import { pickedOf, restyled } from "./Picked.ts"
 import type { CanvasOutcome } from "@kira/board/Designs"
 import {
 	failureText,
@@ -72,6 +76,8 @@ import { pathIn, reshaped } from "./PathEdit.ts"
 import { closed, openComment, opening } from "./Side.ts"
 import type { Points } from "./Mode.ts"
 import { duplicatesOf } from "./Copies.ts"
+import { detached, pushed, resetInstance, variantEdited } from "@kira/board/InstanceEdits"
+import type { VariantEdit } from "@kira/board/InstanceEdits"
 import { refitted, standing } from "./Drawing.ts"
 import type { Found, Began } from "./Resize.ts"
 import { KeepFolds } from "./Folds.ts"
@@ -130,7 +136,7 @@ import {
 
 /** The update context of the design page: what each message's handler is given. */
 type UpdateOption = Parameters<typeof DesignPageSpec.make>[0]["update"]
-type PageUpdate = Parameters<Extract<UpdateOption, (...args: Array<never>) => object>>[0]
+export type PageUpdate = Parameters<Extract<UpdateOption, (...args: Array<never>) => object>>[0]
 
 /**
  * What a message's handler works with, read from the update context: the canvas and the layers as
@@ -476,9 +482,29 @@ export const scopeOf = ($: PageUpdate) => {
 			: EditCanvas.make(edit).pipe(Command.match(answered))
 	}
 	/** the text being typed in, with what it holds as typed so far and the part of it picked */
-	const typedNow = () => typedIn($.model.mode, layers.map(writtenBy($.model.written ?? null)))
-	// type and color go on the words picked, while some are; on a whole text, over its parts' own
+	const typedNow = () =>
+		typedIn($.model.mode, drawn(layers.map(writtenBy($.model.written ?? null))))
+	// type and color go on the words picked, while some are; on a whole text, over its parts' own.
+	// A part picked inside an instance takes its styles as the instance's change at its path; an
+	// edit a part does not take (its name, its link, a move) is said, and nothing is sent. While
+	// a variant is being edited, the edits go into that option instead of the component's layers
 	const edit = (changes: ReadonlyArray<Change>) => {
+		const variant = variantEdits(changes)
+		if (variant !== null) {
+			return variant.refused
+				? $.evolve({ error: LEAVE_VARIANT_EDITING, refusals: ($.model.refusals ?? 0) + 1 })
+				: variant.changes.length === 0
+					? $.evolve({ error: null })
+					: editPlain(variant.changes)
+		}
+		const picked = pickedOf($.model.selected)
+		if (picked?._tag === "part") {
+			const { changes: forPart, refused } = restyled(picked, changes)
+			if (refused) {
+				return $.evolve({ error: DETACH_TO_REARRANGE, refusals: ($.model.refusals ?? 0) + 1 })
+			}
+			return forPart.length === 0 ? $.evolve({ error: null }) : editPlain(forPart)
+		}
 		// SEEN: a gradient typed where a color goes was kept as the color's text and drew nothing.
 		// What is no color is not sent: the field keeps what it had, and says why
 		if (
@@ -491,6 +517,97 @@ export const scopeOf = ($: PageUpdate) => {
 		) {
 			return $.evolve({ error: NOT_A_COLOUR, refusals: ($.model.refusals ?? 0) + 1 })
 		}
+		return editPlain(changes)
+	}
+	/**
+	 * While a variant of the picked component is being edited, its edits go into that option's
+	 * parts: a style, words or hiding on one of the component's layers, at the path the layer is
+	 * inside the component. Anything else is said in `refused`, so the caller asks to leave
+	 * variant editing first.
+	 */
+	const variantEdits = (
+		changes: ReadonlyArray<Change>,
+	): { readonly changes: ReadonlyArray<Change>; readonly refused: boolean } | null => {
+		const editing = $.model.editing
+		const component =
+			selected !== undefined && selected.id === editing?.component ? selected : undefined
+		if (editing === undefined || component === undefined) {
+			return null
+		}
+		const path = (id: string): string | null => {
+			const steps: Array<string> = []
+			let at: string | null = id
+			while (at !== null && at !== component.id) {
+				const held = layers.find((each) => each.id === at)
+				if (held === undefined) {
+					return null
+				}
+				steps.unshift(held.id)
+				at = held.parent
+			}
+			return at === component.id ? steps.join(DRAWN_APART) : null
+		}
+		const prop = (component.props ?? []).find((each) => each.id === editing.prop)
+		if (prop === undefined || prop._tag !== "Choice") {
+			return null
+		}
+		const refused = changes.some(
+			(change) =>
+				!(
+					(change._tag === "SetStyle" || change._tag === "SetLayer") &&
+					"layer" in change &&
+					path(change.layer) !== null
+				),
+		)
+		if (refused) {
+			return { changes: [], refused: true }
+		}
+		const touched = changes
+			.flatMap((change) => {
+				const at = "layer" in change ? path(change.layer) : null
+				return at === null ? [] : [{ at, change }]
+			})
+			.toSorted((one, other) => other.at.length - one.at.length)
+		if (touched.length === 0) {
+			return { changes: [], refused: false }
+		}
+		const props = component.props ?? []
+		const edited = variantEdited(
+			props,
+			editing.prop,
+			editing.option,
+			touched.flatMap(({ at, change }): ReadonlyArray<{ at: string; edit: VariantEdit }> => {
+				if (change._tag === "SetStyle") {
+					return [{ at, edit: { _tag: "Style", prop: change.prop, value: change.value } }]
+				}
+				if (change._tag === "SetLayer" && change.slot === "content") {
+					return [{ at, edit: { _tag: "Content", content: change.value } }]
+				}
+				if (change._tag === "SetLayer" && change.slot === "hidden") {
+					return [{ at, edit: { _tag: "Hidden", hidden: change.value === "1" } }]
+				}
+				return []
+			}),
+		)
+		if (edited === undefined) {
+			return { changes: [], refused: true }
+		}
+		return {
+			changes: [
+				{
+					_tag: "SetLayer",
+					layer: component.id,
+					slot: "props",
+					value: JSON.stringify(edited),
+					// written only over the props these edits were made on
+					strict: true,
+					before: JSON.stringify(props),
+				},
+			],
+			refused: false,
+		}
+	}
+	const editPlain = (changes: ReadonlyArray<Change>) => {
 		const typing = typedNow()
 		const { sent, rich } = divided(changes, layers, typing)
 		const next =
@@ -1173,6 +1290,33 @@ export const scopeOf = ($: PageUpdate) => {
 			? proportional(selected.styles, only, value)
 			: undefined
 	}
+	/** The selected instance holds nothing it changed of its component's layers any more. */
+	const resetted = () => {
+		const { made, layers, selected, edit } = scopeOf($)
+		if (selected === undefined || selected.master === null) {
+			return $.model
+		}
+		const changes = resetInstance(canvasOfLayers(layers), selected.id, `r${minted}-`)
+		return changes.length === 0 ? $.model : edit(changes).evolve({ made })
+	}
+	/** The selected instance becomes a plain frame that looks exactly as it did. */
+	const detachedInstance = () => {
+		const { made, minted, layers, selected, edit } = scopeOf($)
+		return selected === undefined || selected.master === null
+			? $.model
+			: edit(detached(canvasOfLayers(layers), selected.id, `${selected.id}-d${minted}-`)).evolve({
+					made,
+				})
+	}
+	/** The component takes what the selected instance changed, and this one holds it no more. */
+	const pushedInstance = () => {
+		const { made, minted, layers, selected, edit } = scopeOf($)
+		if (selected === undefined || selected.master === null) {
+			return $.model
+		}
+		const changes = pushed(canvasOfLayers(layers), selected.id, `${selected.id}-p${minted}-`)
+		return changes.length === 0 ? $.model : edit(changes).evolve({ made })
+	}
 	/** The selected frame becomes a component to use again, or stops being one. */
 	const toggleComponent = () =>
 		selected === undefined || selected.kind !== "frame" || readFile($.queries)?.archived === true
@@ -1223,14 +1367,12 @@ export const scopeOf = ($: PageUpdate) => {
 			? $.model
 			: atOnce(removeFlex(on.frame, on.held, $.model.within ?? null))
 	}
-	// a text the canvas draws may be typed in: one kept, or one of the texts an instance gives words
-	const typable = (id: string) => {
-		const instance = layers.find((each) => each.id === ownerOf(id))
-		return (
-			id === ownerOf(id) ||
-			textsOf(layers, instance?.master ?? "").some((text) => text.id === keptPart(id))
-		)
-	}
+	// a text the canvas draws may be typed in: one kept, or one drawn in an instance at any
+	// depth, whose words become that instance's change to the part it is drawn as
+	const typable = (id: string) =>
+		id === ownerOf(id)
+			? true
+			: drawn(layers).some((each) => each.id === id && each.kind === "text" && !each.deleted)
 	// the copied look on every layer picked, as one edit: what it did not have goes
 	const pasteStyles = () => {
 		const copied = $.model.copiedStyles
@@ -1437,7 +1579,10 @@ export const scopeOf = ($: PageUpdate) => {
 		const text = layer === undefined ? undefined : codeOf(drawn, layer, as, siteOrigin())
 		return text === undefined ? $.model : $.run(CopyText.make({ text, title: CODE_COPIED[as] }))
 	}
+	/** The prompt that updates the picked component in code, copied for the person's agent. */
+	const copyPrompt = (text: string) => $.run(CopyText.make({ text, title: "Prompt copied" }))
 	return {
+		copyPrompt,
 		canvas,
 		made,
 		minted,
@@ -1500,6 +1645,9 @@ export const scopeOf = ($: PageUpdate) => {
 		flexible,
 		alongside,
 		toggleComponent,
+		detachedInstance,
+		pushedInstance,
+		resetted,
 		wrap,
 		flexed,
 		unflexed,

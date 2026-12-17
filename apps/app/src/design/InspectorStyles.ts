@@ -9,6 +9,9 @@ const NARROW = "@media (max-width: 639px)"
 export const styles = stylex.create({
 	/** a choice showing what the layer is drawn with, nothing being stored: greyed as a hint is */
 	drawn: { color: color.muted },
+	// one row of the instance's changes: the part's name, then what it holds there
+	part: { color: color.fg, fontSize: font.base, overflow: "hidden", textOverflow: "ellipsis" },
+	holds: { color: color.muted, fontSize: font.base, overflow: "hidden", textOverflow: "ellipsis" },
 	// a phone has no room for it beside the canvas: the canvas is what is shown there
 	root: {
 		width: 280,
