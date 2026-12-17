@@ -177,6 +177,7 @@ export const plain = (
 	hidden: false,
 	locked: false,
 	component: false,
+	opening: false,
 	master: null,
 	textStyle: null,
 	link: null,
@@ -196,7 +197,7 @@ export const held = (
 	kind: "frame" | "text",
 	parent: string | null,
 	styles: Readonly<Record<string, string>> = {},
-) => ({ id, kind, parent, styles, deleted: false })
+) => ({ id, kind, parent, styles, deleted: false, master: null })
 
 /** Each side of a box's property, with one value. */
 export const four = (prefix: string, suffix: string, value: string) =>

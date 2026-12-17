@@ -84,6 +84,7 @@ export const withWords = (content: string, text: string, words: string | null): 
 export type Parts = ReadonlyMap<string, PartOverride> | Readonly<Record<string, PartOverrideLike>>
 export type Given = ReadonlyMap<string, string> | Readonly<Record<string, string>>
 type PropDefLike = {
+	readonly _tag?: "Text" | "Toggle" | "Choice" | "Swap" | "Picture" | undefined
 	readonly id: string
 	readonly name: string
 	readonly layer?: string | undefined
@@ -266,10 +267,7 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 	}
 	const drawn: Array<L> = []
 	/** The instance's prop values as a scope: between the component's own and its changes. */
-	const optionScope = (
-		component: L,
-		instance: L,
-	): { scope: Scope; root: Readonly<Record<string, string>> } => {
+	const optionScope = (component: L, instance: L) => {
 		const root: Record<string, string> = {}
 		const parts = new Map<string, Writable<PartOverride>>()
 		const at = (path: string): Writable<PartOverride> => {
@@ -297,13 +295,14 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 					}
 					for (const [path, change] of Object.entries(chosen.parts)) {
 						if (path === "") {
-							for (const [p, one] of Object.entries(change.styles ?? {})) {
+							for (const [p, one] of stylesOf(change)) {
 								root[p] = one
 							}
 						}
 						const held = at(path)
-						if (change.styles !== undefined) {
-							held.styles = new Map([...(held.styles ?? []), ...change.styles])
+						const ones = stylesOf(change)
+						if (ones.length > 0) {
+							held.styles = new Map([...(held.styles ?? []), ...ones])
 						}
 						if (change.content !== undefined) {
 							held.content = change.content
@@ -329,13 +328,13 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 				}
 				case "Text":
 				case "Picture": {
-					if (said !== undefined && said !== "") {
+					if (said !== undefined && said !== "" && prop.layer !== undefined) {
 						at(prop.layer).content = said
 					}
 					break
 				}
 				case "Swap": {
-					if (said !== undefined && said !== "") {
+					if (said !== undefined && said !== "" && prop.layer !== undefined) {
 						at(prop.layer).master = said
 					}
 					break
@@ -512,7 +511,7 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 		const instance: L = {
 			...layer,
 			styles: over(
-				over(component.styles, withPart(component.styles, chosen.root[""])),
+				over(component.styles, withPart(component.styles, chosen.root)),
 				layer.styles,
 			),
 		}

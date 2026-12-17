@@ -899,8 +899,8 @@ export const Inspector = <M, R>(
 								.key(path)
 								.attrs(sx(styles.field, styles.wide))
 								.children(
-									h.span.attrs(sx(styles.name)).children(path.split("~").at(-1) ?? path),
-									h.span.attrs(sx(styles.kind)).children(holds.join(", ")),
+									h.span.attrs(sx(styles.part)).children(path.split("~").at(-1) ?? path),
+									h.span.attrs(sx(styles.holds)).children(holds.join(", ")),
 									!locked &&
 										Button(h, { size: "sm", emphasis: "ghost" })
 											.attrs({ "aria-label": `Reset ${path.split("~").at(-1) ?? path}` })

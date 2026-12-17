@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { placeBetween } from "./Body.ts"
 import {
 	apply,
@@ -8,7 +8,16 @@ import {
 	TEXT_STYLE_PARTS,
 	TEXT_STYLE_PROPS,
 } from "./Canvas.ts"
-import type { Canvas, Home, Layer, Op, PartOverride, Writable } from "./Canvas.ts"
+import type {
+	Canvas,
+	Home,
+	Layer,
+	Op,
+	PartOverride,
+	PropDef,
+	Writable,
+} from "./Canvas.ts"
+import { PropDefJson } from "./Canvas.ts"
 import { DESCRIPTION_LIMIT } from "./ThemeCss.ts"
 import { fromHtml, pageHtml } from "./CanvasHtml.ts"
 import { outlineOf } from "./CanvasOutline.ts"
@@ -122,6 +131,9 @@ const CHANGES = {
 			"hidden",
 			"locked",
 			"component",
+			"opening",
+			"props",
+			"source",
 		]),
 		value: Schema.String,
 		runs: Schema.optional(Schema.Array(Run)),
@@ -153,6 +165,16 @@ const CHANGES = {
 		runs: Schema.optional(Schema.Array(Run)),
 		before: Schema.optional(Schema.NullOr(Schema.String)),
 		beforeRuns: Schema.optional(Schema.Array(Run)),
+		...strict,
+	},
+	SetGiven: {
+		layer: Part,
+		/** the instance whose values are set: "" for the layer itself, else the path of the
+		 * nested instance inside its drawing */
+		part: Schema.String.check(Schema.isMaxLength(200)),
+		prop: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
+		value: Schema.NullOr(Schema.String),
+		before: Schema.optional(Schema.NullOr(Schema.String)),
 		...strict,
 	},
 	SetToken: {
@@ -192,6 +214,7 @@ export const CanvasChange = Schema.Union([
 	Schema.TaggedStruct("SetStyle", CHANGES.SetStyle),
 	Schema.TaggedStruct("SetPartStyle", CHANGES.SetPartStyle),
 	Schema.TaggedStruct("SetPartLayer", CHANGES.SetPartLayer),
+	Schema.TaggedStruct("SetGiven", CHANGES.SetGiven),
 	Schema.TaggedStruct("SetToken", CHANGES.SetToken),
 	Schema.TaggedStruct("SetFont", CHANGES.SetFont),
 	Schema.TaggedStruct("SetTextStyle", CHANGES.SetTextStyle),
@@ -206,6 +229,7 @@ export const CanvasOp = Schema.Union([
 	Schema.TaggedStruct("SetStyle", { id: Part, ...CHANGES.SetStyle }),
 	Schema.TaggedStruct("SetPartStyle", { id: Part, ...CHANGES.SetPartStyle }),
 	Schema.TaggedStruct("SetPartLayer", { id: Part, ...CHANGES.SetPartLayer }),
+	Schema.TaggedStruct("SetGiven", { id: Part, ...CHANGES.SetGiven }),
 	Schema.TaggedStruct("SetToken", { id: Part, ...CHANGES.SetToken }),
 	Schema.TaggedStruct("SetFont", { id: Part, ...CHANGES.SetFont }),
 	Schema.TaggedStruct("SetTextStyle", { id: Part, ...CHANGES.SetTextStyle }),
@@ -360,10 +384,21 @@ export const engineLayer = (layer: LayerTold): Layer => ({
 	guides: layer.guides ?? null,
 	styles: new Map(Object.entries(layer.styles)),
 	given: new Map(Object.entries(layer.given ?? {})),
+	// what a page said of props and of the code link, read the way a row's is: a page from
+	// before either was said decodes to none
+	props: propsOfTold(layer.props),
+	source: layer.source ?? null,
 	parts: new Map(
 		Object.entries(layer.parts ?? {}).map(([path, change]) => [path, engineChange(change)]),
 	),
 })
+
+/** The prop definitions a page's layer said, read as the door wrote them; none it cannot say. */
+const propsOfTold = (props: ReadonlyArray<unknown> | undefined): ReadonlyArray<PropDef> =>
+	(props ?? []).flatMap((each) => {
+		const read = Schema.decodeUnknownOption(PropDefJson)(each)
+		return Option.match(read, { onNone: () => [], onSome: (one) => [one] })
+	})
 
 /** A layer as the engine holds it, as it is told: its maps said as records, none left out. */
 export const toldLayer = (layer: Layer): LayerTold => ({
@@ -711,13 +746,12 @@ export const makeDesigns = (
 			})),
 		layers: layersOf(sql, file, since)
 			.filter((layer) => since > 0 || layer.deleted === 0)
-			.map(({ seq: _, deleted, hidden, locked, component, opening, parts, given, ...layer }) => ({
+			.map(({ seq: _, deleted, hidden, locked, component, parts, given, ...layer }) => ({
 				...layer,
 				deleted: deleted === 1,
 				hidden: hidden === 1,
 				locked: locked === 1,
 				component: component === 1,
-				opening: opening === 1,
 				// an instance's changes and prop values are said only when there are any, as a
 				// page from before there were any reads a layer without them the same
 				...(parts.size === 0
@@ -749,7 +783,6 @@ export const makeDesigns = (
 							),
 						}),
 				...(given.size === 0 ? {} : { given: Object.fromEntries(given) }),
-				...(parts.length === 0 ? {} : {}),
 				...(layer.props === undefined || layer.props.length === 0
 					? {}
 					: { props: [...layer.props] }),

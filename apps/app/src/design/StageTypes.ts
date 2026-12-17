@@ -12,7 +12,10 @@ import { pointMessages } from "./PathEdit.ts"
 // A layer is drawn as the element it is, with the styles it holds, and laid out by the
 // browser: what the canvas shows is the HTML and CSS itself, not a picture of it.
 
-export type Layer = CanvasEdited["layers"][number]
+export type Layer = Omit<CanvasEdited["layers"][number], "opening"> & {
+	// a page older than slots decodes it to none, so every layer read holds it
+	readonly opening: boolean
+}
 
 export const Box = Schema.Struct({
 	x: Schema.Finite,

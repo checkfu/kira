@@ -315,9 +315,9 @@ export const copyOps = (
 	const copies = new Map<string, string>()
 	const ops: Array<Op> = []
 	/** The layers an instance holds in its slots: kept under its drawn ids. */
-	const slotContent = (instance: Layer): ReadonlyArray<Layer> =>
+	const slotContent = (instance: Layer): ReadonlyArray<Layer & { parent: string }> =>
 		[...canvas.layers.values()].filter(
-			(each) =>
+			(each): each is Layer & { parent: string } =>
 				!each.deleted &&
 				each.parent !== null &&
 				each.parent.includes(DRAWN_APART) &&
@@ -362,7 +362,9 @@ export const copyOps = (
 		// a slot's content is kept in the design under the instance's drawn id: it moves with
 		// the copy, re-parented to the copy's drawn ids
 		if (layer.master !== null) {
-			for (const [path, child] of [...slotContent(layer)]) {
+			for (const child of slotContent(layer)) {
+				// the drawn path its parent names: frame~name, under the instance
+				const path = child.parent.slice(layer.id.length + DRAWN_APART.length)
 				const id2 = `${stem}${copies.size + 1}`
 				copies.set(child.id, id2)
 				ops.push({
@@ -589,7 +591,8 @@ export const wholeCanvasOps = (from: Canvas, into: Canvas, stem: string): Readon
 	// slot content: kept in the design under the instance's drawn ids, added once the
 	// instance and its openings are there
 	const slotted = [...from.layers.values()].filter(
-		(each) => each.parent !== null && each.parent.includes(DRAWN_APART),
+		(each): each is Layer & { parent: string } =>
+			each.parent !== null && each.parent.includes(DRAWN_APART),
 	)
 	for (const layer of slotted) {
 		ops.push({

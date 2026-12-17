@@ -43,6 +43,7 @@ type CanvasesCommand = Extract<
 	| "DesignDetach"
 	| "DesignResetSlots"
 	| "DesignResetInstance"
+	| "DesignCombineVariants"
 >
 
 /** The door's canvases commands. */
@@ -280,13 +281,14 @@ export const makeCanvasesActs = (core: DoorCore) => {
 					return said
 				}
 				const resolveOne = (
-					change: typeof one & { given?: Record<string, string | null> },
-				): typeof change => ({
-					...change,
-					...(change.given === undefined
-						? {}
-						: { given: resolveGiven(change.layer ?? "", change.given) }),
-				})
+					change: Omit<typeof one, "layer"> & {
+						layer: string
+						given?: Record<string, string | null> | undefined
+					},
+				): Omit<typeof one, "layer"> & { layer: string } =>
+					change.given === undefined
+						? change
+						: { ...change, given: resolveGiven(change.layer, change.given) }
 				if ((changes === undefined) === (one.layer === undefined)) {
 					throw refusal(
 						"BadInput",
@@ -299,7 +301,9 @@ export const makeCanvasesActs = (core: DoorCore) => {
 						"With changes, put what to change in each of them: nothing beside it is read.",
 					)
 				}
-				const each = (changes ?? [{ ...one, layer: one.layer ?? "" }]).map(resolveOne)
+				const each = (changes ?? [{ ...one, layer: one.layer ?? "" }]).map((change) =>
+					resolveOne({ ...change, layer: change.layer ?? "" }),
+				)
 				if (new Set(each.map(({ layer }) => layer)).size < each.length) {
 					throw refusal("BadInput", "A layer is named twice in changes: give it once.")
 				}

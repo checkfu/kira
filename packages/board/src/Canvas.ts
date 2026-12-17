@@ -1459,7 +1459,7 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			if (slot === "props") {
 				// whole prop definitions, as JSON: names unique, kinds known, paths in this
 				// component's own drawing; a definition that is not taken is refused whole
-				const read = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(PropDefJson)))(
+				const read = Schema.decodeOption(Schema.fromJsonString(Schema.Array(PropDefJson)))(
 					op.value === "" ? "[]" : op.value,
 				)
 				const defs = Option.getOrElse(read, () => [])

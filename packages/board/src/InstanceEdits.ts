@@ -1,5 +1,5 @@
 import { DRAWN_APART, TAKEN } from "./Canvas.ts"
-import type { Canvas, Layer, Op, PartOverride } from "./Canvas.ts"
+import type { Canvas, Layer, Op, PartOverride, Writable } from "./Canvas.ts"
 import type { Run } from "./Runs.ts"
 import { drawnLayers, ownerOf, pathOf, withWords, wordsOf } from "./Instances.ts"
 
@@ -649,28 +649,36 @@ export const givenSet = (
 ]
 
 /** The styles, words and hiding of a frame's whole drawing, by the paths its component names. */
-const drawingOf = (canvas: Canvas, frame: string): Record<string, PartOverride> => {
-	const changes: Record<string, PartOverride> = {}
-	const layer = canvas.layers.get(frame)
-	if (layer === undefined) {
-		return changes
+const drawingOf = (canvas: Canvas, frame: string): Map<string, PartOverride> => {
+	const changes = new Map<string, PartOverride>()
+	const said = (styles: Layer["styles"], content: string, hidden: boolean): PartOverride => {
+		const change: Writable<PartOverride> = {}
+		if (styles.size > 0) {
+			change.styles = new Map(styles)
+		}
+		if (content !== "") {
+			change.content = content
+		}
+		if (hidden) {
+			change.hidden = true
+		}
+		return change
 	}
-	if (Object.keys(layer.styles).length > 0 || layer.content !== "" || layer.hidden) {
-		changes[""] = {
-			...(Object.keys(layer.styles).length > 0 ? { styles: { ...layer.styles } } : {}),
-			...(layer.content !== "" ? { content: layer.content } : {}),
-			...(layer.hidden ? { hidden: true } : {}),
-		} as PartOverride
+	const layer = canvas.layers.get(frame)
+	if (layer !== undefined) {
+		const one = said(layer.styles, layer.content, layer.hidden)
+		if (one.styles !== undefined || one.content !== undefined || one.hidden !== undefined) {
+			changes.set("", one)
+		}
 	}
 	for (const child of canvas.layers.values()) {
 		if (child.deleted || child.parent !== frame) {
 			continue
 		}
-		changes[child.id] = {
-			...(Object.keys(child.styles).length > 0 ? { styles: { ...child.styles } } : {}),
-			...(child.content !== "" ? { content: child.content } : {}),
-			...(child.hidden ? { hidden: true } : {}),
-		} as PartOverride
+		const one = said(child.styles, child.content, child.hidden)
+		if (one.styles !== undefined || one.content !== undefined || one.hidden !== undefined) {
+			changes.set(child.id, one)
+		}
 	}
 	return changes
 }

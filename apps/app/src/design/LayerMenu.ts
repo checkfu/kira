@@ -75,7 +75,10 @@ const insideComponent = (layer: Layer, layers: ReadonlyArray<Layer>): boolean =>
 }
 
 /** What an opening offers, and what a frame inside a component offers to become one. */
-const slotItems = (layer: Layer, layers: ReadonlyArray<Layer>): ReadonlyArray<Item> => {
+const slotItems = (
+	layer: Layer,
+	layers: ReadonlyArray<Layer> | undefined,
+): ReadonlyArray<Item> => {
 	if (layer.kind !== "frame") {
 		return []
 	}
@@ -88,7 +91,7 @@ const slotItems = (layer: Layer, layers: ReadonlyArray<Layer>): ReadonlyArray<It
 			},
 		]
 	}
-	return layer.parent !== null && insideComponent(layer, layers)
+	return layer.parent !== null && insideComponent(layer, layers ?? [])
 		? [
 				{
 					label: "Make slot",

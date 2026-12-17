@@ -441,11 +441,6 @@ describe("an opening in a component", () => {
 			},
 			{ id: "b", _tag: "SetLayer", layer: "again", slot: "master", value: "card" },
 		])
-		console.log(
-			"cycle canvas:",
-			cycle === undefined ? "UNDEFINED" : cycle.canvas === undefined ? "canvas UNDEFINED" : "ok",
-			Object.keys(cycle ?? {}),
-		)
 		const drawn = drawnCanvas(cycle.canvas).layers
 		// the drawing ends: the nested use~again draws as the card, whose body is there once
 		assert.strictEqual(drawn.get("body")?.parent, "card")

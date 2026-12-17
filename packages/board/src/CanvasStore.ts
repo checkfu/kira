@@ -7,10 +7,12 @@ import type {
 	LayerKind,
 	Page,
 	PartOverride,
+	PropDef,
 	TextStyle,
 	Token,
 	Writable,
 } from "./Canvas.ts"
+import { PropDefJson } from "./Canvas.ts"
 import { FontFaces, sameFaces } from "./FontFile.ts"
 import { Run, sameRuns } from "./Runs.ts"
 import { Flag, rows } from "./Sql.ts"
@@ -125,13 +127,13 @@ export const partsOfText = (text: string | null): ReadonlyMap<string, PartOverri
 export const propsText = (props: ReadonlyArray<PropDef>): string | null =>
 	props.length === 0 ? null : JSON.stringify(props)
 
-/** The prop definitions a row's JSON text holds; none when it holds none. */
+/** The prop definitions a row's JSON text holds; none when it holds none or is unreadable. */
 export const propsOfText = (text: string | null): ReadonlyArray<PropDef> => {
 	if (text === null) {
 		return []
 	}
-	const read = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.Unknown)))(text)
-	return Option.getOrElse(read, () => []) as unknown as ReadonlyArray<PropDef>
+	const read = Schema.decodeOption(Schema.fromJsonString(Schema.Array(PropDefJson)))(text)
+	return Option.getOrElse(read, () => [])
 }
 
 /** A component's code link, as the JSON text a row holds; null for none. */
@@ -149,7 +151,7 @@ export const sourceOfText = (
 	const read = Schema.decodeOption(
 		Schema.fromJsonString(Schema.Struct({ path: Schema.String, export: Schema.String })),
 	)(text)
-	return Option.getOrUndefined(read)
+	return Option.getOrElse(read, () => null)
 }
 
 /** An instance's prop values, as the JSON text a row holds; null for none. */
@@ -532,17 +534,45 @@ type KeptChange = {
 }
 
 /** A layer as a version's JSON holds it. */
-type KeptLayer = Omit<Layer, "styles" | "parts" | "given" | "runs"> & {
+type KeptLayer = Omit<Layer, "styles" | "parts" | "given" | "runs" | "props" | "source"> & {
 	styles: Record<string, string>
 	parts: Record<string, KeptChange>
 	given: Record<string, string>
 	runs?: ReadonlyArray<Run> | undefined
+	// a version holds these as its JSON gave them; a version from before either was kept has none
+	props: ReadonlyArray<unknown>
+	source: { readonly [key: string]: unknown } | null
 }
+
+/** The prop definitions a version's JSON holds; none when it holds none this page can read. */
+/** One definition as a version's JSON holds it, read the way a row's is. */
+const propsOfJson = (props: ReadonlyArray<unknown>): ReadonlyArray<PropDef> =>
+	props.flatMap((each) =>
+		typeof each === "object" && each !== null ? [...propsOfJsonOne(each)] : [],
+	)
+
+const propsOfJsonOne = (each: object): ReadonlyArray<PropDef> => {
+	const read = Schema.decodeUnknownOption(PropDefJson)(each)
+	return Option.match(read, { onNone: () => [], onSome: (one) => [one] })
+}
+
+/** The code link a version's JSON holds; none when it holds none this page can read. */
+const sourceOfJson = (
+	source: { readonly [key: string]: unknown } | null,
+): { readonly path: string; readonly export: string } | null =>
+	typeof source === "object" &&
+	source !== null &&
+	typeof source.path === "string" &&
+	typeof source.export === "string"
+		? { path: source.path, export: source.export }
+		: null
 
 /** A layer a version holds, as the engine holds one: its maps made. */
 const keptLayer = (layer: KeptLayer): Layer => {
 	const made: Layer = {
 		...layer,
+		props: propsOfJson(layer.props),
+		source: sourceOfJson(layer.source),
 		runs: layer.runs,
 		styles: new Map(Object.entries(layer.styles)),
 		given: new Map(Object.entries(layer.given)),
