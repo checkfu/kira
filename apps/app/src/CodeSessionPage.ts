@@ -1589,7 +1589,12 @@ export const CodeSessionPage = Html.component({
 								.attrs(sx(...factLook()))
 								.children(FrameIcon(h, "person", 12), `${person}, ${state}`),
 						label !== "" &&
-							h.span.attrs(sx(...factLook(styles.model))).children(FrameIcon(h, "bot", 12), label),
+							h.span
+								.attrs(sx(...factLook(styles.model)))
+								.children(
+									FrameIcon(h, "bot", 12),
+									card?.machine === null ? `Cloud · ${label}` : label,
+								),
 						// a question about the code: it reads and answers, and starts no work
 						card !== undefined &&
 							card.mode === "only_asks" &&
