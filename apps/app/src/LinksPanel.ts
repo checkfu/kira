@@ -31,6 +31,15 @@ const wayOf = (link: LinkShown): LinkWay =>
 	link.kind === "refs" ? "relates" : link.direction === "out" ? "blocks" : "blocked_by"
 
 /**
+ * Whether a pick is the press that opened a way's search arriving again: a mouse picks a menu item on
+ * release, and the click that follows picks it again, by then among the issues. Said of the picker's
+ * key and the value picked.
+ */
+export const repeatsWay = (key: string | undefined, value: string): boolean =>
+	(key === "blocks" || key === "blocked_by" || key === "relates") &&
+	(value === "blocks" || value === "blocked_by" || value === "relates")
+
+/**
  * The link a choice makes from this issue. A choice is "issue:<id>" or
  * "project:<id>"; only Related takes a project.
  */

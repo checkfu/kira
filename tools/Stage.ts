@@ -1,5 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
-import { STARTING_BACKUP_KEY } from "@kira/server/StartingBackup"
+import { STARTING_BACKUP_FILE_KEY } from "@kira/server/StartingBackup"
 import { Data, Deferred, Effect, FileSystem, Ref, Stream } from "effect"
 import { ChildProcess } from "effect/process"
 import { stripVTControlCharacters } from "node:util"
@@ -18,6 +18,13 @@ const ROOT = new URL("..", import.meta.url).pathname
 
 /** Where a local stage keeps what its workers stored, one folder for each store. */
 const STORED = `${ROOT}.alchemy/local`
+
+/**
+ * Where a stage's starting backup is written for the stack to read, beside the stage's stores and
+ * under its name: what takes away an earlier look takes it away too.
+ */
+const startingFile = (stage: string) =>
+	`${STORED}/${stage.replaceAll("_", "-")}-starting-backup.json`
 
 /** The app's address in what `dev` prints once it is up: `{ app: "http://…", door: … }`. */
 export const addressIn = (printed: string): string | undefined =>
@@ -83,6 +90,22 @@ const started = (stage: string, standin: boolean, startingBackup: string) =>
 				}),
 			)
 		}
+		// the backup goes to the stack as a file, not as one setting: a child process takes at most
+		// 128 KiB in any one string of its environment on Linux, and a stage of many scenes goes past it
+		const backupFile = startingFile(stage)
+		yield* Effect.acquireRelease(
+			Effect.gen(function* () {
+				const files = yield* FileSystem.FileSystem
+				yield* files.makeDirectory(STORED, { recursive: true })
+				yield* files.writeFileString(backupFile, startingBackup)
+			}),
+			() =>
+				FileSystem.FileSystem.pipe(
+					Effect.flatMap((files) => files.remove(backupFile)),
+					// what is left of a closed stage is taken away with its stores, the next time it runs
+					Effect.ignore,
+				),
+		)
 		const dev = yield* ChildProcess.make(
 			"node",
 			// no .env: a look holds nobody's keys, and is the same on every machine
@@ -91,8 +114,9 @@ const started = (stage: string, standin: boolean, startingBackup: string) =>
 				cwd: ROOT,
 				env: {
 					KIRA_OWNER_EMAIL: BEA,
-					// the workspace takes it as its first act, while it holds nothing (StartingBackup.ts)
-					[STARTING_BACKUP_KEY]: startingBackup,
+					// the stack reads it (StartingBackup.ts), and the workspace takes it as its first act, while
+					// it holds nothing
+					[STARTING_BACKUP_FILE_KEY]: backupFile,
 					CI: "1",
 					npm_execpath: undefined,
 					...withKeys,
