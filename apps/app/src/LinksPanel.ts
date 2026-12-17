@@ -31,6 +31,15 @@ const wayOf = (link: LinkShown): LinkWay =>
 	link.kind === "refs" ? "relates" : link.direction === "out" ? "blocks" : "blocked_by"
 
 /**
+ * Whether a pick is the press that opened a way's search arriving again: a mouse picks a menu item on
+ * release, and the click that follows picks it again, by then among the issues. Said of the picker's
+ * key and the value picked.
+ */
+export const repeatsWay = (key: string | undefined, value: string): boolean =>
+	(key === "blocks" || key === "blocked_by" || key === "relates") &&
+	(value === "blocks" || value === "blocked_by" || value === "relates")
+
+/**
  * The link a choice makes from this issue. A choice is "issue:<id>" or
  * "project:<id>"; only Related takes a project.
  */
@@ -165,14 +174,7 @@ export const LinksPanel = <M>(
 		onEmit: only({
 			// a pick closes the menu itself, when it ends the picking: the way picked from the menu of ways
 			// goes on to a search of issues, which a close from the press would shut before it showed
-			// and while a way's search is open, only Escape or a press outside closes it: SEEN on live in a real
-			// browser that the way's item held focus and went with the menu of ways, and the focus leaving
-			// asked to close the search at once
-			RequestedClose: ({ reason }) =>
-				reason === "item-press" ||
-				(adding !== undefined && reason !== "escape-key" && reason !== "outside-press")
-					? undefined
-					: messages.closed,
+			RequestedClose: ({ reason }) => (reason === "item-press" ? undefined : messages.closed),
 			// in the menu of ways a digit picks the way it is drawn beside; among issues it is searched for
 			RequestedQuery: ({ query: typed }) => {
 				const way = choosing ? digitPick(items, ":none", state?.query ?? "", typed) : undefined
