@@ -343,6 +343,8 @@ export const Inspector = <M, R>(
 		readonly tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>
 		/** how many typed colors were turned away: a color field is made anew by each, to show what is kept */
 		readonly refusals: number
+		/** what an instance's change at a path of its component calls that part: its name or words */
+		readonly partName?: ((path: string) => string) | undefined
 		/** the fonts the file carries, by family */
 		readonly fonts: ReadonlyArray<Carried>
 		/** the file's text styles, by name */
@@ -1200,11 +1202,15 @@ export const Inspector = <M, R>(
 								.key(path)
 								.attrs(sx(styles.field, styles.wide))
 								.children(
-									h.span.attrs(sx(styles.part)).children(path.split("~").at(-1) ?? path),
+									h.span
+										.attrs(sx(styles.part))
+										.children(options.partName?.(path) ?? path.split("~").at(-1) ?? path),
 									h.span.attrs(sx(styles.holds)).children(holds.join(", ")),
 									!locked &&
 										Button(h, { size: "sm", emphasis: "ghost" })
-											.attrs({ "aria-label": `Reset ${path.split("~").at(-1) ?? path}` })
+											.attrs({
+												"aria-label": `Reset ${options.partName?.(path) ?? path.split("~").at(-1) ?? path}`,
+											})
 											.on("click", to.partReset(path))
 											.children("✕"),
 								)

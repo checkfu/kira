@@ -45,6 +45,16 @@ export const labelOf = (layer: Layer) =>
 			: layer.kind
 		: layer.name
 
+/**
+ * What an instance's change at this path calls the part: the name or words of the layer of the
+ * component it is, never the layer's id.
+ */
+export const partLabel = (layers: ReadonlyArray<Layer>, path: string): string => {
+	const id = path.split("~").at(-1) ?? path
+	const found = layers.find((each) => each.id === id)
+	return found === undefined ? id : labelOf(found)
+}
+
 /** How many colors a picker offers from the design itself. */
 const COLORS_OFFERED = 24
 
