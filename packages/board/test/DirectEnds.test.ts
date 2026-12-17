@@ -19,7 +19,7 @@ const BOB = "bob@example.com"
 const CY = "cy@example.com"
 const SECRET = "zebraplan"
 const AGENT_OF_CY = `agent_${"d".repeat(32)}`
-/** A bot hosted in Kira, made by Bob: the workspace's, so it reads as itself even acting for Bob. */
+/** A bot hosted in kira, made by Bob: the workspace's, so it reads as itself even acting for Bob. */
 const MAX = `agent_${"a".repeat(32)}`
 
 type As = { readonly headers: Readonly<Record<string, string>> }

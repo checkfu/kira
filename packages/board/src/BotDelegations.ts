@@ -7,9 +7,9 @@ import { keepWith, noteOf } from "./SentWith.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
-// An issue given to a bot that lives in Kira starts it on the work. In a project with a repository
+// An issue given to a bot that lives in kira starts it on the work. In a project with a repository
 // that is a coding session (Board.ts, `delegated`); anywhere else, the work is not code: the bot is
-// woken the way a message that names it is, in a chat of its own whose prompt names the issue. It is Kira that says so, not its person, and says whose request it is. What it
+// woken the way a message that names it is, in a chat of its own whose prompt names the issue. It is kira that says so, not its person, and says whose request it is. What it
 // does in answer is checked as always.
 
 /** How long after one wake of a bot for an issue it may be woken for that issue again. */
@@ -31,7 +31,7 @@ const delegatedPrompt = (issue: {
 	readonly from: string | null
 }) =>
 	[
-		`Kira here, not your person: the issue ${issue.key} (${issue.title.slice(0, 200)}) was given to you${issue.from === null ? "" : ` by ${issue.from}`}.`,
+		`kira here, not your person: the issue ${issue.key} (${issue.title.slice(0, 200)}) was given to you${issue.from === null ? "" : ` by ${issue.from}`}.`,
 		`Read it with get, do what it asks, and write what you did as a comment on it: MessagePost with issue "${issue.key}".`,
 		issue.from === null
 			? ""
@@ -140,7 +140,7 @@ export const makeBotDelegations = (
 
 	return {
 		/**
-		 * Where the work on an issue stands, when it is given to a bot that lives in Kira and no coding
+		 * Where the work on an issue stands, when it is given to a bot that lives in kira and no coding
 		 * session does it (the issue's coding sessions are listed on its own): paused, waiting to
 		 * start, working, waiting on its person, or done with the first line of its last comment.
 		 * Null for an issue given to no such bot.

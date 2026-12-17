@@ -98,8 +98,8 @@ interface AskWords {
 }
 
 /**
- * A held call as the card says it: what the bot wants to do, in Kira's words, and where it would
- * go. A tool of a connection is said by the app's name (from its address, which Kira holds: the bot
+ * A held call as the card says it: what the bot wants to do, in kira's words, and where it would
+ * go. A tool of a connection is said by the app's name (from its address, which kira holds: the bot
  * does not say it) and the tool's name; the address a call goes to is the connection's, apart from
  * what the call carries, which is the bot's.
  */
@@ -144,7 +144,7 @@ export const BotAsks = Html.component({
 	props: Schema.Struct({
 		id: Schema.String,
 		bot: Schema.String,
-		/** Kira's board says the chat waits on its person: a card that is not drawn is then said */
+		/** kira's board says the chat waits on its person: a card that is not drawn is then said */
 		waiting: Schema.Boolean,
 	}),
 	model: Schema.Struct({
@@ -254,7 +254,7 @@ export const BotAsks = Html.component({
 									id: ask.id,
 									title: askWords(ask, connections).title,
 									fields: [
-										// what Kira knows: where it goes; then what the bot would send, which is the bot's
+										// what kira knows: where it goes; then what the bot would send, which is the bot's
 										...(askWords(ask, connections).goesTo === null
 											? []
 											: [

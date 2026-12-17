@@ -12,7 +12,7 @@ import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 
 // Everything one bot did, on one line of time, for its person: what started it and how that went,
-// each change it made, what Kira refused it, and what it asked a yes for. Nothing is stored for it:
+// each change it made, what kira refused it, and what it asked a yes for. Nothing is stored for it:
 // each kind is read from the rows that already keep it, the newest of each, and put in order.
 //
 // How far back each kind goes is how long its own rows are kept: runs in a conversation 30 days

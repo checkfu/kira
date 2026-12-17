@@ -642,7 +642,7 @@ describe("a chat's messages", () => {
 				)
 				const one = yield* get(ADA, `${files}/file_out1`)
 				assert.deepStrictEqual([one.status, one.body], [200, "bytes of file_out1"])
-				// saved, never shown: a file a bot wrote is not a page of Kira's
+				// saved, never shown: a file a bot wrote is not a page of kira's
 				assert.strictEqual(one.headers.get("content-type"), "application/octet-stream")
 				assert.strictEqual(
 					one.headers.get("content-disposition"),
@@ -719,7 +719,7 @@ describe("a chat's messages", () => {
 			assert.deepStrictEqual([text.status, text.body], [200, "bytes of file_sent1"])
 			assert.strictEqual(text.headers.get("content-type"), "text/plain; charset=utf-8")
 			assert.include(text.headers.get("content-security-policy") ?? "", "sandbox")
-			// a page is never shown as one of Kira's
+			// a page is never shown as one of kira's
 			const page = yield* get(ADA, "/mnt/session/uploads/a/page.html")
 			assert.strictEqual(page.headers.get("content-type"), "application/octet-stream")
 			assert.include(page.headers.get("content-disposition") ?? "", "attachment")

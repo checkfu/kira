@@ -95,6 +95,7 @@ import { TriageCount } from "./TriageCount.ts"
 import { ChatDot } from "./ChatDot.ts"
 import { InboxDot } from "./InboxCount.ts"
 import { SessionsMark } from "./SessionsMark.ts"
+import { SHELL_FRAME } from "./ShellFrame.ts"
 import { InboxSidebar } from "./InboxSidebar.ts"
 import { StarredLinks } from "./Stars.ts"
 import { AppRoute, numberOfKey, projectTabOf } from "./routes.ts"
@@ -317,7 +318,7 @@ const issuePage = <M>(h: Parameters<typeof IssuePage>[0] & Html.H<M>, key: strin
 	})
 
 export const app = createApp({
-	name: "Kira",
+	name: "kira",
 	routes: AppRoute,
 	title: (title) => `${title} · kira`,
 	theme: createAppTheme({
@@ -784,6 +785,92 @@ export const app = createApp({
 					]
 			}
 		}
+		// On a phone the rail is the bar along the bottom, where a notice also shows. The
+		// mark tells the notices to rise above it (they look for it only at the bottom of
+		// the screen, so the wide rail down the side moves nothing).
+		const rail = h.div.attrs({ "data-toast-avoid": "", ...sx(styles.rail) }).children(
+			SECTIONS.map((to) =>
+				h.a
+					.key(to.id)
+					.attrs({
+						href: to.href,
+						"aria-label": to.label,
+						title: to.label,
+						"aria-current": to.id === section ? "page" : undefined,
+						...sx(
+							styles.railButton,
+							to.id === section && styles.railCurrent,
+							!ON_THE_BAR.has(to.id) && styles.offTheBar,
+						),
+					})
+					.children(
+						to.icon === "home" ? homeIcon(h) : FrameIcon(h, to.icon, 16),
+						// the inbox's dot sits on its button's corner
+						to.id === "inbox" && InboxDot(h, { key: "inbox-dot" }),
+						// and the chat's, while a channel or a conversation has something new
+						to.id === "chat" && ChatDot(h, { key: "chat-dot" }),
+						// and how many bots wait on the reader, on Bots'
+						to.id === "bots" &&
+							BotsNeedYou(h, {
+								key: "bots-need-you",
+								props: { open: route._tag === "BotChat" ? route.params.id : null },
+							}),
+					),
+			),
+			h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),
+			// on an issue's page, its commands come first
+			Search(h, {
+				key: "search",
+				props: {
+					issue: openIssueNumber(route),
+					record: recordOfRoute(route),
+					acts: actsHere(route),
+				},
+			}),
+			// a record's automations, asked for from its menu or from Search
+			AutomationsOnRecord(h, { key: "automations-on-record" }),
+			// Repeat…, from an issue's menu or a new one's dialog
+			RepeatDialog(h, { key: "repeat" }),
+			// ? lists the keys the open page takes
+			KeysSheet(h, { key: "keys", props: { page: sheetOf(route._tag) } }),
+			// Code's keys and Bots', each on its own section's pages
+			section === "code" &&
+				CodeKeys(h, { key: "code-keys", props: { session: sessionOpen(route) } }),
+			section === "bots" && BotKeys(h, { key: "bot-keys", props: botOpen(route) }),
+			// a phone's bar: the sections it has no room for, Settings and the account
+			RailMore(h, { key: "more", props: { current: section } }),
+			LiveIssues(h, { key: "live-issues" }),
+			// reads a page's file and what it shows as its link is pointed at
+			PagesAhead(h, { key: "pages-ahead" }),
+			// says so while a change waits out a server being updated
+			UpdatingNote(h, { key: "updating-note" }),
+			FaultNote(h, { key: "fault-note" }),
+			// C starts a new issue from any page; inside a project, in that project. The
+			// whiteboard and design canvases keep their single keys.
+			shellTakesC(route._tag) &&
+				NewIssueKey(h, {
+					key: "new-issue-key",
+					props: {
+						project:
+							route._tag === "Project" || route._tag === "ProjectIssues" ? route.params.id : null,
+					},
+				}),
+			workspaceUndoOn(route._tag) &&
+				UndoKey(h, { key: "undo-key", props: { inside: undoInside(route) } }),
+			UndoDocToast(h, { key: "undo-doc-toast" }),
+			Settings(h, {
+				key: "settings",
+				props: {
+					at:
+						route._tag === "Settings"
+							? "appearance"
+							: route._tag === "SettingsSection"
+								? route.params.section
+								: null,
+				},
+			}),
+		)
+
 		return LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
@@ -794,128 +881,59 @@ export const app = createApp({
 						ForMembers(h, {
 							key: "for-members",
 							slots: {
-								content: AppShell(h, {
-									key: "shell",
-									props: {
-										label,
-										title: "kira",
-										storageKey: "kira",
-										// the sidebar's heading lines up with the rail and the page title; ⌘B still hides it
-										sidebarToggle: false,
-										// a hidden sidebar's button leads the page's header, so the rail never moves
-										showSidebarAt: "page",
-										// a design or a whiteboard open: the canvas has the width, and the list steps
-										// aside until its button or ⌘B brings it back
-										...((route._tag === "Design" || route._tag === "Whiteboard") && {
-											wide: route.params.id,
-										}),
-									},
-									onEmit: {},
-									slots: {
-										// On a phone the rail is the bar along the bottom, where a notice also shows. The
-										// mark tells the notices to rise above it (they look for it only at the bottom of
-										// the screen, so the wide rail down the side moves nothing).
-										rail: h.div.attrs({ "data-toast-avoid": "", ...sx(styles.rail) }).children(
-											SECTIONS.map((to) =>
-												h.a
-													.key(to.id)
-													.attrs({
-														href: to.href,
-														"aria-label": to.label,
-														title: to.label,
-														"aria-current": to.id === section ? "page" : undefined,
-														...sx(
-															styles.railButton,
-															to.id === section && styles.railCurrent,
-															!ON_THE_BAR.has(to.id) && styles.offTheBar,
-														),
-													})
-													.children(
-														to.icon === "home" ? homeIcon(h) : FrameIcon(h, to.icon, 16),
-														// the inbox's dot sits on its button's corner
-														to.id === "inbox" && InboxDot(h, { key: "inbox-dot" }),
-														// and the chat's, while a channel or a conversation has something new
-														to.id === "chat" && ChatDot(h, { key: "chat-dot" }),
-														// and how many bots wait on the reader, on Bots'
-														to.id === "bots" &&
-															BotsNeedYou(h, {
-																key: "bots-need-you",
-																props: { open: route._tag === "BotChat" ? route.params.id : null },
-															}),
-													),
-											),
-											h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),
-											// on an issue's page, its commands come first
-											Search(h, {
-												key: "search",
-												props: {
-													issue: openIssueNumber(route),
-													record: recordOfRoute(route),
-													acts: actsHere(route),
-												},
-											}),
-											// a record's automations, asked for from its menu or from Search
-											AutomationsOnRecord(h, { key: "automations-on-record" }),
-											// Repeat…, from an issue's menu or a new one's dialog
-											RepeatDialog(h, { key: "repeat" }),
-											// ? lists the keys the open page takes
-											KeysSheet(h, { key: "keys", props: { page: sheetOf(route._tag) } }),
-											// Code's keys and Bots', each on its own section's pages
-											section === "code" &&
-												CodeKeys(h, { key: "code-keys", props: { session: sessionOpen(route) } }),
-											section === "bots" && BotKeys(h, { key: "bot-keys", props: botOpen(route) }),
-											// a phone's bar: the sections it has no room for, Settings and the account
-											RailMore(h, { key: "more", props: { current: section } }),
-											LiveIssues(h, { key: "live-issues" }),
-											// reads a page's file and what it shows as its link is pointed at
-											PagesAhead(h, { key: "pages-ahead" }),
-											// says so while a change waits out a server being updated
-											UpdatingNote(h, { key: "updating-note" }),
-											FaultNote(h, { key: "fault-note" }),
-											// C starts a new issue from any page; inside a project, in that project. The
-											// whiteboard and design canvases keep their single keys.
-											shellTakesC(route._tag) &&
-												NewIssueKey(h, {
-													key: "new-issue-key",
-													props: {
-														project:
-															route._tag === "Project" || route._tag === "ProjectIssues"
-																? route.params.id
-																: null,
-													},
-												}),
-											workspaceUndoOn(route._tag) &&
-												UndoKey(h, { key: "undo-key", props: { inside: undoInside(route) } }),
-											UndoDocToast(h, { key: "undo-doc-toast" }),
-											Settings(h, {
-												key: "settings",
-												props: {
-													at:
-														route._tag === "Settings"
-															? "appearance"
-															: route._tag === "SettingsSection"
-																? route.params.section
-																: null,
-												},
-											}),
-										),
-										sidebar: h.div.attrs(sx(sidebar.frame)).children(sidebarOf()),
-										main: h.div.attrs(sx(styles.main)).children(
-											// the tab's title and icon say how their coding sessions stand, on every page
+								content:
+									route._tag === "Design"
+										? // a design draws the frame around itself: its side is the sidebar's column, which
+											// only its own page can fill. It gets the rail and the list of designs to put in
+											// the frame; until it has loaded, the frame stands with the list and a loading line
 											SessionsMark(h, {
 												key: "sessions-mark",
-												// a whiteboard's steps are sent from here, so leaving its page loses none
 												view: () =>
-													WhiteboardSaver(h, {
-														key: "whiteboard-saver",
-														open: route._tag === "Whiteboard" ? route.params.id : null,
-														style: styles.through,
-														children: staying(h, page),
+													DesignPage(h, {
+														key: AppRoute.printPath(route),
+														props: {
+															id: route.params.id,
+															page: route.search.page ?? null,
+															layer: route.search.layer ?? null,
+															framed: true,
+														},
+														slots: { rail, list: sidebarOf() },
+														fallback: (result) =>
+															AppShell(h, {
+																key: "shell",
+																props: { label, ...SHELL_FRAME },
+																onEmit: {},
+																slots: {
+																	rail,
+																	sidebar: h.div.attrs(sx(sidebar.frame)).children(sidebarOf()),
+																	main: h.div.attrs(sx(styles.main)).children(arriving(h)(result)),
+																},
+															}),
 													}),
+											})
+										: AppShell(h, {
+												key: "shell",
+												props: { label, ...SHELL_FRAME },
+												onEmit: {},
+												slots: {
+													rail,
+													sidebar: h.div.attrs(sx(sidebar.frame)).children(sidebarOf()),
+													main: h.div.attrs(sx(styles.main)).children(
+														// the tab's title and icon say how their coding sessions stand, on every page
+														SessionsMark(h, {
+															key: "sessions-mark",
+															// a whiteboard's steps are sent from here, so leaving its page loses none
+															view: () =>
+																WhiteboardSaver(h, {
+																	key: "whiteboard-saver",
+																	open: route._tag === "Whiteboard" ? route.params.id : null,
+																	style: styles.through,
+																	children: staying(h, page),
+																}),
+														}),
+													),
+												},
 											}),
-										),
-									},
-								}),
 							},
 						}),
 				}),

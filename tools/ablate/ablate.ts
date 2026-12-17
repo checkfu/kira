@@ -83,7 +83,7 @@ export const readTasks = (text: string): ReadonlyArray<Task> => readTaskList(tex
 /** What the agent is told: the issue, how to work, and the rule where the run has one. */
 export const promptOf = (task: Task, rule: string | null): string =>
 	[
-		`You are working in a checkout of the Kira repository (Bun, Node 24, Effect, Cloudflare Workers), at the commit before a change was made. Do this issue.`,
+		`You are working in a checkout of the kira repository (Bun, Node 24, Effect, Cloudflare Workers), at the commit before a change was made. Do this issue.`,
 		"",
 		"## Issue",
 		"",

@@ -15,7 +15,7 @@ import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
 
 /**
- * Where a person gives a secret's value, the one time Kira sees it:
+ * Where a person gives a secret's value, the one time kira sees it:
  *
  *   POST /api/automations/secrets          { name, site, header, before, value }: adds one
  *   POST /api/automations/secrets/:name    { value }: replaces its value
@@ -73,7 +73,7 @@ const answering = (answer: Answer) =>
 				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 			),
 		),
-		answeringFault("automations: keeping a secret failed", "Kira couldn't keep that secret."),
+		answeringFault("automations: keeping a secret failed", "kira couldn't keep that secret."),
 	)
 const ofAsk = (answer: (id: string) => Answer) =>
 	partsOf(OfAsk).pipe(Effect.flatMap(({ id }) => answering(answer(id))))

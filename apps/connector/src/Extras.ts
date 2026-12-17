@@ -5,11 +5,11 @@ import type { Core, CoreError, Terminal } from "./Core.ts"
 import { standingOf } from "./Standing.ts"
 
 // The terminals a session has besides its agent's: a shell where it works, or another agent there.
-// Kira says which are wanted and which are to be closed, and each reading makes this machine so.
+// kira says which are wanted and which are to be closed, and each reading makes this machine so.
 // They carry a label of their own and never the session's, so nothing that looks for a session's
 // agent finds one of these, in this connector or in an older one.
 
-/** The label such a terminal carries: its id in Kira. */
+/** The label such a terminal carries: its id in kira. */
 export const EXTRA_LABEL = "kira.terminal"
 /** The session it belongs to, beside that. */
 export const OF_LABEL = "kira.of"
@@ -78,7 +78,7 @@ export const makeExtras = (
 				: tell(session.id, extra.id, started.address, "idle")
 		})
 
-	/** Makes one what Kira wants of it, and says how it stands where Kira has not heard. */
+	/** Makes one what kira wants of it, and says how it stands where kira has not heard. */
 	const settle = (
 		session: MachineSession,
 		extra: ExtraTerminal,
@@ -113,7 +113,7 @@ export const makeExtras = (
 		})
 
 	/**
-	 * Reads every session's other terminals against what Kira wants. `terminals` are the live ones
+	 * Reads every session's other terminals against what kira wants. `terminals` are the live ones
 	 * on this machine, and `agentOf` finds a session's own among them.
 	 */
 	return (
@@ -134,7 +134,7 @@ export const makeExtras = (
 					)
 				}
 			}
-			/** Whether Kira named its session and no longer wants it. One of a session it did not name is not judged. */
+			/** Whether kira named its session and no longer wants it. One of a session it did not name is not judged. */
 			const isDropped = ({ labels }: Terminal) =>
 				labels?.[EXTRA_LABEL] !== undefined &&
 				!wanted.has(labels[EXTRA_LABEL]) &&

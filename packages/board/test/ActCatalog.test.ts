@@ -10,7 +10,7 @@ import {
 import { actOf, actProblem } from "../src/AutomationActs.ts"
 import { Acts } from "../src/DoorSchemas.ts"
 
-// The catalog is how a step that does something in Kira reads: every action is a command the door
+// The catalog is how a step that does something in kira reads: every action is a command the door
 // has, named once, under an app the picker lists.
 
 describe("the automation catalog", () => {

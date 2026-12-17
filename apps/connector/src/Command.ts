@@ -9,7 +9,7 @@ import { keptPath } from "./SignIn.ts"
 const { dirname, join } = paths
 
 // The command line this machine's owner set for a coding tool of their own ("Other command"): in
-// `command.json`, beside the folders and models. Kira passes the words and keeps none. A line is checked
+// `command.json`, beside the folders and models. kira passes the words and keeps none. A line is checked
 // as it is read, not only as it is set: it is run by a shell.
 
 const Command = Schema.Struct({ command: Schema.optionalKey(CommandLine) })

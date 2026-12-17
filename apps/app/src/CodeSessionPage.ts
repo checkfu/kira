@@ -664,7 +664,7 @@ const mergeDialog = <M>(
 
 export const CodeSessionPage = Html.component({
 	name: "CodeSession",
-	// the pieces' words: Kira's, from the shell
+	// the pieces' words: kira's, from the shell
 	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
@@ -1170,7 +1170,7 @@ export const CodeSessionPage = Html.component({
 			turnsOf(events, told.preview, root, "a coding session", ended).map((turn, index) =>
 				// the first turn is what it was asked, as the session keeps it: never found by cutting
 				// the message the host was sent, which begins with the project's brief and may hold a
-				// rule of the person's own. Without what Kira told it of an
+				// rule of the person's own. Without what kira told it of an
 				// earlier session. A fork's first turn is the session's it was made from: as it was said
 				index === 0 && turn.kira === undefined && (card?.forked ?? null) === null
 					? { ...turn, ...firstAsked(card?.prompt ?? turn.prompt, turn.files) }
@@ -1217,13 +1217,13 @@ export const CodeSessionPage = Html.component({
 		const working = onMachine
 			? starting || (card !== undefined && standingIn(card.life) === "working")
 			: isWorking(turns) || starting
-		// what its person asked: the lines Kira adds for one that carries a session on are in
+		// what its person asked: the lines kira adds for one that carries a session on are in
 		// its header, as the link to that session
 		const { prompt, files: sentFirst } = firstAsked(
 			card?.prompt ?? "",
 			card?.sentWith?.files ?? undefined,
 		)
-		// until its first turn is heard: its person's words, or Kira's when it was Kira that asked
+		// until its first turn is heard: its person's words, or kira's when it was kira that asked
 		const opening = openedBy({ prompt, kira: card?.sentWith?.kira })
 		const label = card === undefined || card.model === null ? "" : modelLabel(card.model)
 		// the person first, then "via" and the agent, muted (AgentActionsShowTheirPerson)
@@ -1522,7 +1522,7 @@ export const CodeSessionPage = Html.component({
 									FrameIcon(h, "branch", 12),
 									h.span.attrs(sx(styles.whereWords)).children(forkedFrom),
 								),
-						// the session it carries on, by the lines Kira wrote in what it was asked
+						// the session it carries on, by the lines kira wrote in what it was asked
 						earlier !== null &&
 							h.a
 								.attrs({
@@ -1555,7 +1555,7 @@ export const CodeSessionPage = Html.component({
 							OutsideMark(h, SESSION_OUTSIDE_TITLE),
 						h.span.attrs(sx(styles.push)),
 						card !== undefined &&
-							// whose it is and how it stands: on Kira's host, the model beside it says what runs
+							// whose it is and how it stands: on kira's host, the model beside it says what runs
 							h.span
 								.attrs(sx(...factLook()))
 								.children(FrameIcon(h, "person", 12), `${person}, ${state}`),
@@ -1725,11 +1725,11 @@ export const CodeSessionPage = Html.component({
 											h.article
 												.attrs({
 													"aria-label":
-														opening._tag === "Kira" ? openedLabel(opening) : "Your prompt",
+														opening._tag === "kira" ? openedLabel(opening) : "Your prompt",
 													...sx(styles.turn),
 												})
 												.children(
-													opening._tag === "Kira"
+													opening._tag === "kira"
 														? KiraLine(h, opening)
 														: h.div.attrs(sx(styles.prompt)).children(opening.words),
 													// nothing of its run's is there to open yet
@@ -2429,7 +2429,7 @@ const turnView = <M, R = never>(
 		.attrs({ "aria-label": openedLabel(opening), ...sx(styles.turn) })
 		.children(
 			bot !== undefined && h.span.attrs(sx(styles.saidBy)).children(`${bot} said`),
-			opening._tag === "Kira"
+			opening._tag === "kira"
 				? KiraLine(h, opening)
 				: h.div.attrs(sx(styles.prompt)).children(opening.words),
 			turn.files !== undefined &&

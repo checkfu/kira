@@ -849,7 +849,7 @@ export const Tasks = Html.component({
 								),
 						),
 					],
-					// whether a time that came while Kira was away is caught up: off, it is skipped and says so
+					// whether a time that came while kira was away is caught up: off, it is skipped and says so
 					h.div.attrs(sx(styles.catchUp)).children(
 						Switch(h, {
 							key: "catch-up",

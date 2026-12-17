@@ -53,7 +53,7 @@ interface FirstRun {
 	readonly machineOnline: boolean
 	/** a project that has a repository, if any does */
 	readonly repoProject: { readonly id: string; readonly title: string } | undefined
-	/** the code host has told Kira of a pull request: its hook is set up */
+	/** the code host has told kira of a pull request: its hook is set up */
 	readonly github: boolean
 	/** the workspace's issue prefix, for the example */
 	readonly prefix: string
@@ -66,7 +66,7 @@ const FIRST_PROMPT = "Read the README and tell me how to run the tests."
 
 /** The steps of Code's first run, as a checklist that ticks itself. */
 export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
-	const step = (
+	const step = <R = never>(
 		key: string,
 		number: number,
 		done: boolean,
@@ -75,7 +75,7 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 		detail: string | null,
 		link?: { readonly href: string; readonly label: string },
 		/** more after the detail, such as a control that opens a panel */
-		after?: View.Input<M>,
+		after?: View.Input<M, R>,
 	) =>
 		h.li
 			.key(key)
@@ -132,7 +132,7 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 						undefined,
 						ConnectMachineLink(h, {
 							key: "connect-machine",
-							props: { label: "Connect a machine" },
+							props: { label: "Connect a machine", offered: !run.machineOnline },
 						}),
 					),
 				step(

@@ -452,7 +452,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 						id,
 						{
 							state: "broken",
-							why: "The server listed a tool Kira can't read.",
+							why: "The server listed a tool kira can't read.",
 							checking_since: null,
 						},
 						system(at),
@@ -477,7 +477,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 		/**
 		 * What the server itself lists, asked with no key: held for a person to confirm as a check's
 		 * finding is. Only for a connection still being checked that has found nothing yet; a list
-		 * with a name Kira can't hold is none. Nothing is switched on by it.
+		 * with a name kira can't hold is none. Nothing is switched on by it.
 		 */
 		listed: (id: string, tools: ReadonlyArray<FoundTool>, at: number): void =>
 			sql.atomically(() => {

@@ -387,7 +387,7 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	// SEEN in a bug bash: a plain project, no code to it, said "Runs on: Kira's default" and
+	// SEEN in a bug bash: a plain project, no code to it, said "Runs on: kira's default" and
 	// "Secrets: none". Both are about its coding sessions, which work on its repository: they are
 	// there once it has one, in words a first-day reader follows
 	it("picks where its code runs and the keys it gets from what the host has, only with a host and a repository", async () => {

@@ -487,7 +487,7 @@ describe("notices", () => {
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 1)
 	})
 
-	it("an assignment Kira itself or an import changes away withdraws too, and tells nobody", () => {
+	it("an assignment kira itself or an import changes away withdraws too, and tells nobody", () => {
 		for (const door of ["system", "import"] as const) {
 			const made = board()
 			made.issues.file({ id: "t", title: "Fix" }, ada(), key())

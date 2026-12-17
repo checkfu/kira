@@ -118,7 +118,7 @@ describe("an app's logo, fetched by the server", () => {
 		Effect.gen(function* () {
 			const { get } = setUp()
 			// a fetched picture and a drawn tile are both another site's or own svg served from
-			// Kira's origin: neither is sniffed into a runnable kind, and both are sandboxed
+			// kira's origin: neither is sniffed into a runnable kind, and both are sandboxed
 			for (const domain of ["good.example", "bare.example"]) {
 				const answer = yield* get(`/api/logo/${domain}`)
 				assert.strictEqual(answer.headers["x-content-type-options"], "nosniff")

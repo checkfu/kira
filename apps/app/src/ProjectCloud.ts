@@ -34,7 +34,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A project's cloud environment, set in its page: what each session's machine has installed and how
-// it may reach out. Saving asks Kira's server, which makes the agent service's environment first and
+// it may reach out. Saving asks kira's server, which makes the agent service's environment first and
 // sets the project's field only once that is made; if it cannot, the page says so and the project
 // keeps the one it had. Only the lead (or, with none, whoever made it) may save; anyone else is told
 // so, in the server's words. The script is shown and sent, never logged.

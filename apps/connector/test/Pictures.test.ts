@@ -100,7 +100,7 @@ describe("the pictures sent to a session", () => {
 			ends("t1", "exited")
 			yield* bridge.reconcile
 			assert.deepStrictEqual([...kept.of.keys()], ["s1"])
-			// an archived session is no longer among the ones Kira names
+			// an archived session is no longer among the ones kira names
 			sessions.length = 0
 			yield* bridge.reconcile
 			assert.deepStrictEqual([...kept.of.keys()], [])

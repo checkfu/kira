@@ -208,11 +208,10 @@ export const REACH = {
 	Join: { person: "Join" },
 	BotDisconnect: { person: "DisconnectBot" },
 	BotSet: { person: "ChangeBot" },
-	// a bot that lives in Kira is its person's to make, change and talk to: never another bot's
+	// a bot that lives in kira is its person's to make, change and talk to: never another bot's
 	HostedBots: "read",
 	HostedBotsShared: "read",
 	HostedBotMake: { person: "MakeBot" },
-	HostedBotEnsureDefault: { person: "MakeBot" },
 	HostedBotCopy: { person: "MakeBot" },
 	HostedBotEdit: { person: "ChangeBot" },
 	HostedBotRemove: { person: "DisconnectBot" },
@@ -415,6 +414,11 @@ export const REACH = {
 	CodeEdit: { notYet: "a coding session is its person's own; bots start none in phase 1" },
 	FileAttach: { notYet: "the door takes no bytes yet, so a bot has no upload to attach" },
 	FileEdit: { notYet: "comes with files through the door" },
+	WorkspacePrefix: "read",
+	WorkspacePrefixSet: {
+		notYet:
+			"a bot has no use to rename the workspace's issue keys: a member changes them in Settings",
+	},
 	ContactEdit: { notYet: "contacts come from imports, which are people's; no bot use yet" },
 	Connections: "read",
 	ConversationsOpened: "read",

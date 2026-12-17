@@ -202,7 +202,7 @@ describe("a project's run script", () => {
 		}).pipe(Effect.scoped, tested),
 	)
 
-	it.effect("goes with its session, and with a run Kira wants no more", () =>
+	it.effect("goes with its session, and with a run kira wants no more", () =>
 		Effect.gen(function* () {
 			const { allow, asks, bridge, change, ends, going, ran } = yield* setUp
 			yield* allow("bun dev")
@@ -214,7 +214,7 @@ describe("a project's run script", () => {
 			assert.strictEqual(ran.at(-1)?.[0], "r1")
 			change("s2", { run: undefined })
 			yield* bridge.reconcile
-			// a Kira that says nothing of runs wants nothing stopped
+			// a kira that says nothing of runs wants nothing stopped
 			assert.deepStrictEqual(going(), [["r2", "t4"]])
 			change("s2", { run: null })
 			yield* bridge.reconcile
@@ -241,7 +241,7 @@ describe("a run whose machine went away", () => {
 			})
 			const [agent] = yield* core.list
 			yield* back(sessions, () => agent)
-			// even where its word of the start never reached Kira
+			// even where its word of the start never reached kira
 			change("s1", { run: RUN })
 			yield* back(sessions, () => agent)
 			assert.strictEqual(runs.length, 1)

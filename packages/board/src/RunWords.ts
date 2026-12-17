@@ -3,7 +3,7 @@ import { TerminalAddress } from "./MachineWords.ts"
 import { OUTPUT_MOST } from "./SetupWords.ts"
 
 /**
- * A project's run script on a session's machine, in the words Kira and the machine share: it starts
+ * A project's run script on a session's machine, in the words kira and the machine share: it starts
  * the project's app from where the session works, on ports of its own. The script is the project's,
  * which anyone in the workspace may change, so a machine runs it only after its owner said yes to that
  * exact text there, as with a setup script (SetupWords.ts).

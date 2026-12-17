@@ -49,7 +49,7 @@ export const hookSecret = Effect.flatMap(
 	},
 )
 
-/** The parts of a pull_request delivery Kira reads. */
+/** The parts of a pull_request delivery kira reads. */
 const Delivery = Schema.Struct({
 	/** what happened to it: opened, edited, ready_for_review, closed and the like */
 	action: Schema.optional(Schema.String),
@@ -71,7 +71,7 @@ const Delivery = Schema.Struct({
 })
 const decodeDelivery = Schema.decodeUnknownOption(Schema.fromJsonString(Delivery))
 
-/** The parts of a check_run delivery Kira reads. */
+/** The parts of a check_run delivery kira reads. */
 const CheckDelivery = Schema.Struct({
 	check_run: Schema.Struct({
 		name: Schema.String,
@@ -89,7 +89,7 @@ const Repository = Schema.Struct({ full_name: Schema.String })
 const decodeFrom = Schema.decodeUnknownOption(
 	Schema.fromJsonString(Schema.Struct({ repository: Repository })),
 )
-/** The parts of a ping Kira reads: one for a whole organization names no repository, and says nothing here. */
+/** The parts of a ping kira reads: one for a whole organization names no repository, and says nothing here. */
 const decodePing = Schema.decodeUnknownOption(
 	Schema.fromJsonString(
 		Schema.Struct({
@@ -156,7 +156,7 @@ export const makeGitHubHook = (
 			board.hookEvents.came(from.value.repository.full_name, event)
 		}
 		if (isWritten(event)) {
-			// what was written on a pull request goes to its session's agent no more; Kira takes the
+			// what was written on a pull request goes to its session's agent no more; kira takes the
 			// delivery and changes nothing
 			if (delivery !== undefined) {
 				board.deliveries.keep("github", delivery, yield* Clock.currentTimeMillis)

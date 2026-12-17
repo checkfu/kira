@@ -54,7 +54,7 @@ interface ChatCardsOptions<M, E> {
 	readonly over: boolean
 	/** its turn rests on a yes the agents' host waits for */
 	readonly asked: boolean
-	/** Kira's board says the chat waits on its person: said when the question can't be shown */
+	/** kira's board says the chat waits on its person: said when the question can't be shown */
 	readonly waiting: boolean
 	/** the bot hears its person's answer in the chat, as if they had said it */
 	readonly onTold: (words: string) => M

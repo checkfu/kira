@@ -43,7 +43,7 @@ const MachineComposerMessage = UiSchema.TaggedEnum({
 	},
 	/** the pictures picked changed: `ids` is the list now, `added` the new ones */
 	Attached: { ids: Schema.Array(Schema.String), added: Schema.Array(Held) },
-	/** it was typed in, or Kira keeps it until it can be */
+	/** it was typed in, or kira keeps it until it can be */
 	Taken: { request: Schema.String },
 	/** the person chose the other of steering and waiting for Enter */
 	SwappedEnter: {},

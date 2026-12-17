@@ -7,7 +7,7 @@ import * as Redacted from "effect/Redacted"
 import { makeCheckfu } from "../src/Checkfu.ts"
 
 // What each turn of a session cost, read from the agent service's own receipts: what has no price
-// is said to have none, and no rate of Kira's stands in for it.
+// is said to have none, and no rate of kira's stands in for it.
 
 const receipt = (turn: number, micros: number | null, settled: string | null) => ({
 	turn,

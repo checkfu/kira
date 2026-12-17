@@ -63,6 +63,8 @@ const styles = stylex.create({
 	},
 	full: { display: "grid", inlineSize: "100%", flexShrink: 1 },
 	md: { height: density.control },
+	// a sidebar column's: as tall as its rows plus the track, and in the rows' own text size
+	lg: { height: `calc(${density.control} + 4px)` },
 	sm: {
 		height: {
 			default: `calc(${density.control} - 4px)`,
@@ -128,6 +130,7 @@ const styles = stylex.create({
 		"::after": { content: touchArea.content, position: "absolute", insetInline: 0, insetBlock: -3 },
 	},
 	segmentSm: { paddingInline: space.md, fontSize: font.xs },
+	segmentLg: { fontSize: font.base },
 	// its width is shared out, not its label's: the room is for the word
 	segmentShared: { paddingInline: space.xs },
 	text: { overflow: "hidden", textOverflow: "ellipsis" },
@@ -181,8 +184,8 @@ export interface SegmentedControlOptions<M> {
 	readonly onChange: (value: string) => M
 	/** the accessible name of the group, such as "View"; leave it out inside a FormField */
 	readonly label?: string
-	/** The control's height; `md` by default. */
-	readonly size?: "sm" | "md"
+	/** The control's height and text; `md` by default. `lg` is a sidebar column's: its rows' text size. */
+	readonly size?: "sm" | "md" | "lg"
 	/** stretch to the container's width */
 	readonly fullWidth?: boolean
 	/** No segment can be picked. */
@@ -240,6 +243,7 @@ export const SegmentedControl = <M>(h: Html.H<M>, options: SegmentedControlOptio
 								...sx(
 									styles.segment,
 									size === "sm" && styles.segmentSm,
+									size === "lg" && styles.segmentLg,
 									size === "sm" && options.fullWidth === true && styles.segmentShared,
 								),
 							})

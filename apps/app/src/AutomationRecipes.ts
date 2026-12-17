@@ -2,7 +2,7 @@ import type { Definition, Step } from "@kira/board/Automations"
 
 // The rules a team usually wants, ready to start from: each a whole definition but for the bot it
 // runs as, and for the blanks only a person can fill (which channel, which label, who). Where one
-// of Kira's own actions does it, no bot is asked; a rule that has to read and judge asks the bot,
+// of kira's own actions does it, no bot is asked; a rule that has to read and judge asks the bot,
 // and says so. Each starts in a way that delivers today.
 
 /** What a recipe leaves to the person: filled with a channel's name, a label's id, an email or a priority. */
@@ -41,7 +41,7 @@ export type RecipeGroup = keyof typeof RECIPE_GROUPS
 
 const CHANNEL: RecipeBlank = { key: "channel", of: "channel", label: "Channel to post in" }
 
-/** An action in Kira, then what follows it. */
+/** An action in kira, then what follows it. */
 const act = (
 	command: string,
 	input: Extract<Step, { kind: "act" }>["input"],
@@ -61,7 +61,7 @@ const ifForIssue = (next: string) => {
 	} as const
 }
 
-/** What a run of Kira's own actions may spend: nothing in it uses a model. */
+/** What a run of kira's own actions may spend: nothing in it uses a model. */
 const NO_MODEL = 25
 
 export const RECIPES: ReadonlyArray<Recipe> = [
@@ -423,9 +423,9 @@ export const RECIPES: ReadonlyArray<Recipe> = [
 		id: "daily-summary",
 		name: "Daily summary",
 		group: "schedule",
-		says: "Every day at 9:00 the bot writes what was filed, finished and stuck, and posts it in #general.",
-		blanks: [],
-		write: () => ({
+		says: "Every day at 9:00 the bot writes what was filed, finished and stuck, and posts it in a channel.",
+		blanks: [CHANNEL],
+		write: (filled) => ({
 			trigger: { kind: "schedule", cron: "0 9 * * *", timezone: "UTC" },
 			start: "write_summary",
 			steps: {
@@ -434,7 +434,7 @@ export const RECIPES: ReadonlyArray<Recipe> = [
 					"post_summary",
 				),
 				post_summary: ask(
-					"Post this summary as a message in #general: {{nodes.write_summary.output}}",
+					`Post this summary as a message in the channel ${filled("channel")}: {{nodes.write_summary.output}}`,
 				),
 			},
 			budget: 100,
@@ -444,14 +444,14 @@ export const RECIPES: ReadonlyArray<Recipe> = [
 		id: "weekly-digest",
 		name: "Weekly digest",
 		group: "schedule",
-		says: "Every Monday at 9:00 the bot writes up the week and posts it in #general.",
-		blanks: [],
-		write: () => ({
+		says: "Every Monday at 9:00 the bot writes up the week and posts it in a channel.",
+		blanks: [CHANNEL],
+		write: (filled) => ({
 			trigger: { kind: "schedule", cron: "0 9 * * 1", timezone: "UTC" },
 			start: "digest",
 			steps: {
 				digest: ask(
-					"Write a digest of the past week in kira: the issues finished, the ones filed, and any that were stuck all week. Post it as a message in #general.",
+					`Write a digest of the past week in kira: the issues finished, the ones filed, and any that were stuck all week. Post it as a message in the channel ${filled("channel")}.`,
 				),
 			},
 			budget: 100,

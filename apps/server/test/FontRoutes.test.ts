@@ -107,7 +107,7 @@ describe("Google's fonts, read by the server", () => {
 		}),
 	)
 
-	it.effect("give a family's variable file, or each weight's, by Kira's own address", () =>
+	it.effect("give a family's variable file, or each weight's, by kira's own address", () =>
 		Effect.gen(function* () {
 			const { get } = setUp()
 			assert.deepStrictEqual(JSON.parse((yield* get("/api/fonts/google/Inter")).text), [

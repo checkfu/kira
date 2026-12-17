@@ -2,8 +2,8 @@ import { Effect, Schema } from "effect"
 import { Kept } from "./Kept.ts"
 import type { KeptValue } from "./Kept.ts"
 
-// Where Chat opens: the channel this browser was last in, else #general, else the first channel
-// there is. A phone has no sidebar beside the page, so there Chat opens on its list instead.
+// Where Chat opens: the channel this browser was last in, else the first channel there is, else the
+// empty page, which says how to make one: no channel is made for anyone. A phone has no sidebar beside the page, so there Chat opens on its list instead.
 
 const LAST: KeptValue<string, null> = {
 	key: "chat-last-channel",
@@ -23,10 +23,7 @@ interface Listed {
 /** The channel Chat opens, of the live ones the reader can see; null when there is none. */
 export const opening = (live: ReadonlyArray<Listed>, last: string | null): string | null => {
 	const named = live.filter((each) => !each.direct)
-	const found =
-		live.find((each) => each.id === last) ??
-		named.find((each) => each.title.toLowerCase() === "general") ??
-		named[0]
+	const found = live.find((each) => each.id === last) ?? named[0]
 	return found?.id ?? null
 }
 

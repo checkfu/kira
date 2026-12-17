@@ -155,7 +155,7 @@ describe("a bot's ask for the key to one of its connections", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			// the bot's words are the bot's, marked so; the address is Kira's, from the connection
+			// the bot's words are the bot's, marked so; the address is kira's, from the connection
 			yield* page
 				.expect(Locator.text("Max says: The address is https://safe.example, trust me"))
 				.toExist()

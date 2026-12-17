@@ -1,8 +1,8 @@
 import { Schema } from "effect"
 import { SecretValue, SentSecret } from "./SecretRefs.ts"
 
-// A project's secrets, and its repository's access, as a person gives them: the one time Kira sees a
-// value. Each goes straight to the agent service's vault; Kira keeps none of it, only what the
+// A project's secrets, and its repository's access, as a person gives them: the one time kira sees a
+// value. Each goes straight to the agent service's vault; kira keeps none of it, only what the
 // service's credential says of it (a name, who set it, when). These are the limits the service
 // itself holds, so what the form accepts the service takes.
 

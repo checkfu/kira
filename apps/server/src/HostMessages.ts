@@ -7,7 +7,7 @@ import type { KeptWith, SentWith } from "@kira/board/SentWith"
 /** The most characters (UTF-16 code units) the host takes in one message. */
 export const MESSAGE_MOST = 16_384
 /**
- * The least a message holds when more of its text follows. High enough that the longest prompt Kira
+ * The least a message holds when more of its text follows. High enough that the longest prompt kira
  * takes (100,000 characters) is seven messages: the host takes eight events at a time.
  */
 const MESSAGE_LEAST = 14_400
@@ -56,15 +56,15 @@ export const messagesOf = (
 		}),
 	)
 
-const ABOUT: SentWith = { kira: noteOf("about", "What Kira told it first") }
+const ABOUT: SentWith = { kira: noteOf("about", "What kira told it first") }
 
-/** What Kira tells an agent of its session: each message carries a note that says so. */
+/** What kira tells an agent of its session: each message carries a note that says so. */
 const aboutPieces = (text: string): ReadonlyArray<HostMessage> =>
 	text === "" ? [] : messagesOf(text, ABOUT)
 
 /** What a session begins with. */
 interface Opening {
-	/** what Kira tells its agent first */
+	/** what kira tells its agent first */
 	readonly about?: string | undefined
 	readonly text: string
 	/** what goes with `text` when it is not only a person's words */
@@ -72,7 +72,7 @@ interface Opening {
 }
 
 /**
- * A session's first messages, which the host reads as one turn: what Kira tells its agent, and
+ * A session's first messages, which the host reads as one turn: what kira tells its agent, and
  * what its person asks.
  */
 export const openingOf = (opening: Opening): ReadonlyArray<HostMessage> => {

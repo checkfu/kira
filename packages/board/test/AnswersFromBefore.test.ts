@@ -376,7 +376,7 @@ describe("an answer from the version before", () => {
 		assert.deepStrictEqual(read({}), { target: null })
 	})
 
-	it("reads a channel and a message from before bridges as Kira's own", () => {
+	it("reads a channel and a message from before bridges as kira's own", () => {
 		const { bridged } = Channel.fields
 		assert.deepStrictEqual(Schema.decodeSync(Schema.Struct({ bridged }))({}), { bridged: null })
 		const { source, placeholder } = Message.fields

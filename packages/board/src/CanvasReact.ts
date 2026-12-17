@@ -186,7 +186,7 @@ export const layerJsx = (
 
 /**
  * One layer and what is in it, as a React component named after it, to paste into a project.
- * Its stored pictures are read from `origin` (Kira's own address), the file's tokens defined on
+ * Its stored pictures are read from `origin` (kira's own address), the file's tokens defined on
  * its outermost element, and an instance drawn as its component. It looks as it does on the
  * canvas with nothing around it: what it took from there is written on it (Alone.ts).
  */

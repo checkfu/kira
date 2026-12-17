@@ -9,17 +9,17 @@ import { closed, fitsToPage, heard, keptToDraw, keysToSend, UNHEARD } from "./Te
 /**
  * <kira-terminal>: a Code session's terminal, as it is on its owner's
  * machine. Give it a session's id; it opens that session's line through
- * Kira, draws what the terminal shows and, when the person may steer it,
+ * kira, draws what the terminal shows and, when the person may steer it,
  * sends what they type.
  *
  * The page never names a terminal on the machine: it asks for a session, or for one of its other
- * terminals by its id in Kira (`terminal`), and Kira says whether it may type. Someone watching a session that is not their own
+ * terminals by its id in kira (`terminal`), and kira says whether it may type. Someone watching a session that is not their own
  * sees it at the size its owner has it, and their keys go nowhere.
  *
  * It tells its page how the line stands with a `line` event:
  * { online, steer, ended }.
  *
- * Given `kept` in place of `session`, it shows what Kira kept of what that
+ * Given `kept` in place of `session`, it shows what kira kept of what that
  * session's terminal showed, once it is over: text, fetched once and drawn
  * in the same terminal, with no line and nothing to type into. It tells
  * its page whether that could be read with a `kept` event: { read }.
@@ -82,7 +82,7 @@ const define = () => {
 			}
 		}
 
-		/** One of the session's other terminals, by its id in Kira; empty for its agent's. */
+		/** One of the session's other terminals, by its id in kira; empty for its agent's. */
 		get terminal() {
 			return this.#other
 		}
@@ -213,7 +213,7 @@ const define = () => {
 		}
 
 		/**
-		 * Draws what Kira kept of a session's terminal: read once, as text. No line is
+		 * Draws what kira kept of a session's terminal: read once, as text. No line is
 		 * opened and nothing typed goes anywhere: its terminal is over.
 		 */
 		#read(terminal: Terminal, session: string) {
@@ -267,7 +267,7 @@ const define = () => {
 				return
 			}
 			terminal.reset()
-			// a new line: nobody types into it until Kira says who may
+			// a new line: nobody types into it until kira says who may
 			this.#tell(UNHEARD)
 			const scheme = location.protocol === "https:" ? "wss:" : "ws:"
 			const socket = new WebSocket(

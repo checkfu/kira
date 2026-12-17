@@ -48,7 +48,7 @@ const face = Locator.attr("data-state", "idle")
 const properties = HtmlLocator.role("button", { name: /Delegate/u })
 const choice = (name: string) => HtmlLocator.role("menuitem", { name })
 
-/** Max, a bot made in Kira, and Claude, an app connected, with an issue given to one of them. */
+/** Max, a bot made in kira, and Claude, an app connected, with an issue given to one of them. */
 const givenTo = (bot: string) => (board: Board) => {
 	const bea = person(BEA, 2)
 	board.hosted.make({ id: MAX, name: "Max", emoji: "drop-blue", instructions: "" }, bea, null)

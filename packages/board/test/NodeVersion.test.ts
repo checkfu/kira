@@ -12,7 +12,7 @@ describe("the Node the tests run on", () => {
 		for (const older of ["22.20.0", "24.9.9", "24.22.2"]) {
 			assert.strictEqual(
 				nodeRefusal(older, "24.22.3\n"),
-				`Kira's tests need Node 24.22.3 or newer (.node-version): this is Node ${older}.`,
+				`kira's tests need Node 24.22.3 or newer (.node-version): this is Node ${older}.`,
 			)
 		}
 		for (const taken of ["24.22.3", "24.23.0", "25.0.0"]) {

@@ -104,7 +104,7 @@ const NOT_MOVES = {
 	onRun: "a read: the session whose run on the host is this one",
 	adopted:
 		"makes a session the host already started for a chat app: it begins Started, with its run named; no move below touches it",
-	heldRun: "a read: whether Kira holds a session for a run",
+	heldRun: "a read: whether kira holds a session for a run",
 	waitsForSlot: "a read",
 	slotsTaken: "a read",
 	unsaid: "a read",

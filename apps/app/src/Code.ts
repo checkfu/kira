@@ -19,7 +19,7 @@ import {
 import { Failure } from "./kira/Client.ts"
 
 // Code's side of the screen: start a session in a terminal on one of your machines, and see how
-// the sessions on machines stand. Kira starts nothing itself and holds none of a tool's sign-ins.
+// the sessions on machines stand. kira starts nothing itself and holds none of a tool's sign-ins.
 
 /** The coding tools a person runs on their own machine, on their own sign-in there. */
 /** Every agent that can run a session: the host's, or a tool on a machine. */

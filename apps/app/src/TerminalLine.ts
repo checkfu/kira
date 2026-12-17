@@ -2,12 +2,12 @@ import type { Size } from "@kira/wire/Machine"
 import { MAX_KEYS, readToPage } from "@kira/wire/Machine"
 
 /**
- * What a page's terminal decides about its line to Kira, apart from drawing
- * it: how the line stands, what Kira's words change, and what of a person's
+ * What a page's terminal decides about its line to kira, apart from drawing
+ * it: how the line stands, what kira's words change, and what of a person's
  * typing is sent. The element draws and holds the socket; every rule is here.
  *
  * The rule that matters most: someone watching a session that is not their
- * own sends no keys and does not size the terminal. Kira and the machine
+ * own sends no keys and does not size the terminal. kira and the machine
  * each hold that rule too; here it means a watcher's page does not even try.
  */
 
@@ -20,13 +20,13 @@ export interface LineState {
 	readonly ended: string | null
 }
 
-/** A line before Kira has said anything: nobody types into it. */
+/** A line before kira has said anything: nobody types into it. */
 export const UNHEARD: LineState = { online: false, steer: false, ended: null }
 
-/** How many times running Kira may refuse a line before the page stops asking. */
+/** How many times running kira may refuse a line before the page stops asking. */
 export const MAX_REFUSALS = 3
 
-/** What the page does about words Kira sent. */
+/** What the page does about words kira sent. */
 export interface Heard {
 	readonly state: LineState
 	/** Clear the screen: the machine came back, and what it sends next is the whole screen again. */
@@ -35,7 +35,7 @@ export interface Heard {
 	readonly drawAt: Size | null
 }
 
-/** Kira's words on a page's line, and what they change. Words that cannot be read change nothing. */
+/** kira's words on a page's line, and what they change. Words that cannot be read change nothing. */
 export const heard = (state: LineState, text: string): Heard => {
 	const words = readToPage(text)
 	switch (words?._tag) {
@@ -64,7 +64,7 @@ export const heard = (state: LineState, text: string): Heard => {
 
 /**
  * What is sent of what a person typed: nothing from someone who only
- * watches, and from the person steering, their keys in pieces Kira takes (a
+ * watches, and from the person steering, their keys in pieces kira takes (a
  * long paste is several).
  */
 export const keysToSend = (
@@ -93,7 +93,7 @@ export interface Closed {
 }
 
 /**
- * A line closed. One that ended is left alone; one Kira keeps refusing is
+ * A line closed. One that ended is left alone; one kira keeps refusing is
  * one this person may no longer open, and the page stops asking.
  */
 export const closed = (state: LineState, refusals: number): Closed => {

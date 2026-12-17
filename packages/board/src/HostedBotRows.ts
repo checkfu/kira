@@ -48,7 +48,7 @@ export const BotRow = Schema.Struct({
 })
 
 /**
- * A bot's stay in Kira, as the one word the rest of this file and its queries ask for: it is read
+ * A bot's stay in kira, as the one word the rest of this file and its queries ask for: it is read
  * off its columns here and nowhere else. `hosted_bots` is `h` and `bots` is `b`.
  */
 export const STAY = `CASE WHEN b.connected = 1 THEN 'live' WHEN h.retired_at IS NOT NULL THEN 'retired' ELSE 'gone' END`
@@ -178,7 +178,7 @@ export const REMADE_AGAIN_AFTER = 60 * 60 * 1000
 
 /** What a bot says when its host forgot it again, soon after it was made there again. */
 export const HOST_FORGOT_AGAIN =
-	"The agent service doesn't know it, though Kira made it there again within the hour. Try again, or ask whoever runs this workspace whether the agent service is changing."
+	"The agent service doesn't know it, though kira made it there again within the hour. Try again, or ask whoever runs this workspace whether the agent service is changing."
 
 /** Said of a change to a bot its person retired. */
 export const RETIRED_FIRST = "It is retired: restore it first."
@@ -228,7 +228,7 @@ export const hostedBotType = (
 		const own =
 			owner !== undefined &&
 			(actor.kind === "person" ? emailOf(actor.by) === owner : actor.for === owner)
-		// what a shared bot is told is any member's to change, as everything in Kira is
+		// what a shared bot is told is any member's to change, as everything in kira is
 		if (!own && !(field === "instructions" && memberOfShared(sql, String(record["bot"]), actor))) {
 			throw refusal("NotYours")
 		}

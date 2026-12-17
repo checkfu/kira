@@ -14,7 +14,7 @@ import { definitionOf, edited, formOf, STARTER } from "../src/AutomationForm.ts"
 import type { FormEdit } from "../src/AutomationForm.ts"
 import { stepEntries, stepPicked } from "../src/AutomationStepPick.ts"
 
-// A step that does something in Kira, as a form: each field typed by its command's schema, its
+// A step that does something in kira, as a form: each field typed by its command's schema, its
 // value kept in the step's input, and what is typed the same as what is written as text.
 
 const field = (command: string, name: string) => {
@@ -23,7 +23,7 @@ const field = (command: string, name: string) => {
 	return found ?? { name, optional: true, kind: { _tag: "Text" } as const }
 }
 
-describe("a step that does something in Kira, as a form", () => {
+describe("a step that does something in kira, as a form", () => {
 	it("types each field by its command's schema", () => {
 		assert.deepStrictEqual(field("IssueFile", "title").kind, { _tag: "Text" })
 		assert.deepStrictEqual(field("IssueFile", "description").kind, { _tag: "Long" })
@@ -92,7 +92,7 @@ describe("a step that does something in Kira, as a form", () => {
 			entry._tag === "Submenu" ? [entry.label] : [],
 		)
 		assert.deepStrictEqual(names.slice(0, 2), ["Issues", "Projects"])
-		assert.deepStrictEqual(names.slice(-2), ["Flow", "Outside Kira"])
+		assert.deepStrictEqual(names.slice(-2), ["Flow", "Outside kira"])
 		assert.deepStrictEqual(stepPicked("act:IssueFile"), { kind: "act", command: "IssueFile" })
 		assert.deepStrictEqual(stepPicked("wait"), { kind: "wait" })
 		assert.isUndefined(stepPicked("act:Undo"))

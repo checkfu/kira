@@ -18,7 +18,7 @@ export const sentTo = (turn: Sent): string => (turn._tag === "Said" ? turn.bot :
 /** The words its bot was sent: a suggestion taken keeps them as its note. */
 const wordsOf = (turn: Sent): string => (turn._tag === "Said" ? turn.text : turn.note)
 
-/** How much earlier than Kira's clock the agents' host may say a message came. */
+/** How much earlier than kira's clock the agents' host may say a message came. */
 const CLOCKS_APART = 5000
 
 /** Whether a turn of the chat could be this message: not where it began well before it was sent. */
@@ -29,7 +29,7 @@ const notBefore = (turn: Turn, sent: Sent): boolean => {
 
 /**
  * Which turns of one bot's chat belong to each message of the group sent to it, by the message's
- * `seq`. The chat's first turn is the first message, with Kira's words about the group before it.
+ * `seq`. The chat's first turn is the first message, with kira's words about the group before it.
  * After that a turn is the next message with its words. Any other turn (a yes it was told, what was
  * written to it on its own page) belongs to the round it came in.
  */

@@ -16,7 +16,7 @@ const read = (path: string) => readFileSync(new URL(`../src/${path}`, import.met
 
 describe("a notice on a phone", () => {
 	it("rises above the bar: the rail is marked for the notices to avoid", () => {
-		const rail = /\brail: h\.div\.attrs\(\{([^}]*)\}\)/u.exec(read("app.ts"))?.[1] ?? ""
+		const rail = /\brail = h\.div\.attrs\(\{([^}]*)\}\)/u.exec(read("app.ts"))?.[1] ?? ""
 		assert.include(rail, '"data-toast-avoid": ""')
 		assert.include(rail, "sx(styles.rail)")
 	})

@@ -12,7 +12,7 @@ import {
 } from "./CodeApi.ts"
 
 /**
- * What the app asks Kira's server about bots, declared once: the server answers from this and the
+ * What the app asks kira's server about bots, declared once: the server answers from this and the
  * app calls through it (UIX-11). A call moves here when its screen does; the paths, methods and
  * bodies are the ones the app has always used. A bot's calls are refused as Code's are
  * (`CodeRefused`): the same words, the same statuses.
@@ -100,5 +100,5 @@ const BotSavedGroup = HttpApiGroup.make("saved").add(
 	}),
 )
 
-/** Everything the app asks Kira's server about bots that is declared here so far. */
+/** Everything the app asks kira's server about bots that is declared here so far. */
 export class BotApi extends HttpApi.make("kira-bots").add(BotSavedGroup).add(BotChatGroup) {}

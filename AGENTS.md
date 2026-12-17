@@ -1,6 +1,6 @@
 # Agent rules
 
-Kira is Bun 1.4 and Node 24, Effect 4, Effect UI and Cloudflare Workers. Only what no check enforces is written here; what a check enforces fails the check when it breaks, so it is not repeated.
+kira is Bun 1.4 and Node 24, Effect 4, Effect UI and Cloudflare Workers. Only what no check enforces is written here; what a check enforces fails the check when it breaks, so it is not repeated.
 
 ## Run
 

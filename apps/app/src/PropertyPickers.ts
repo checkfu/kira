@@ -77,7 +77,7 @@ export interface PickerRow<K extends string> {
 	readonly set?: boolean
 	/**
 	 * Words before its value, for a property whose value alone doesn't say what it is ("Runs on:
-	 * Kira's default"): dim, as an empty one's words are. The trigger is named by them too.
+	 * kira's default"): dim, as an empty one's words are. The trigger is named by them too.
 	 */
 	readonly lead?: string
 	/** what the property is, said on hover */

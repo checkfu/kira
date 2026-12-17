@@ -13,7 +13,7 @@ import type { Recipe } from "../../app/src/AutomationRecipes.ts"
 import { makeLocalRunner } from "../src/AutomationLocalRunner.ts"
 
 // Every starter a new automation can begin from, as its gallery fills it in: saved, turned on, and
-// started by the thing it says it waits for. One of Kira's own actions then runs here to its end,
+// started by the thing it says it waits for. One of kira's own actions then runs here to its end,
 // with what it was to do done; one that asks a bot is put as the agent service is sent it.
 
 const ADA = "ada@example.com"

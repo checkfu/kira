@@ -195,7 +195,7 @@ const cannot = {
 		null,
 		/at most 32/u,
 	],
-	"a step named where Kira puts a loop's": [
+	"a step named where kira puts a loop's": [
 		{ a: loop(undefined, 5, "a__more"), b: bot, a__more: web },
 		"a",
 		/Rename/u,

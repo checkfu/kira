@@ -18,7 +18,7 @@ export const MachineName = Schema.String.check(
 
 /**
  * A computer a person connected, to run coding sessions on with their own
- * tools and logins. Kira holds that it is theirs and what they call it.
+ * tools and logins. kira holds that it is theirs and what they call it.
  * Whether it is reachable right now is not kept here: the object that holds
  * its line knows.
  */
@@ -34,7 +34,7 @@ export const Machine = Schema.Struct({
 })
 export type Machine = typeof Machine.Type
 
-/** A machine as it is listed: with whether its line to Kira is up right now. */
+/** A machine as it is listed: with whether its line to kira is up right now. */
 export const MachineListed = Schema.Struct({ ...Machine.fields, online: Schema.Boolean })
 export type MachineListed = typeof MachineListed.Type
 

@@ -66,7 +66,7 @@ const wordsOf = (text: ProjectText): ReadonlyArray<string> => {
 				...(text.plan.copy === null
 					? []
 					: ["Files to copy into the worktree:", quoted(text.plan.copy)]),
-				"It runs on this machine as you, for each new session of this project. Anyone in your Kira",
+				"It runs on this machine as you, for each new session of this project. Anyone in your kira",
 				"workspace can write it. If one character changes, you are asked again.",
 			]
 		}
@@ -75,7 +75,7 @@ const wordsOf = (text: ProjectText): ReadonlyArray<string> => {
 				"Run script:",
 				quoted(text.script),
 				"It runs on this machine as you, each time you press Run in a session of this project. Anyone",
-				"in your Kira workspace can write it. If one character changes, you are asked again.",
+				"in your kira workspace can write it. If one character changes, you are asked again.",
 			]
 		}
 		case "Archive": {
@@ -83,7 +83,7 @@ const wordsOf = (text: ProjectText): ReadonlyArray<string> => {
 				"Script to run when a session of it is archived:",
 				quoted(text.script),
 				"It runs on this machine as you, in the session's worktree, before its work is saved and the",
-				"worktree is removed. Anyone in your Kira workspace can write it. If one character changes, you",
+				"worktree is removed. Anyone in your kira workspace can write it. If one character changes, you",
 				"are asked again.",
 			]
 		}
@@ -102,11 +102,11 @@ const SOON = "Allowed. It runs within half a minute, while the connector is runn
 const SAID = {
 	Setup: {
 		yes: SOON,
-		no: "Not allowed, and nothing runs. To start the agent without it, use the session's page in Kira.",
+		no: "Not allowed, and nothing runs. To start the agent without it, use the session's page in kira.",
 	},
 	Run: {
 		yes: SOON,
-		no: "Not allowed, and nothing runs. To stop asking, press Stop on the session's page in Kira.",
+		no: "Not allowed, and nothing runs. To stop asking, press Stop on the session's page in kira.",
 	},
 	Archive: {
 		yes: "Allowed. It runs the next time a session of this project is archived.",

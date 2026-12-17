@@ -85,6 +85,7 @@ import { makeStars } from "./Stars.ts"
 import { makeWhiteboardItems } from "./WhiteboardItems.ts"
 import { makeDataTables, rowType, tableType } from "./DataTables.ts"
 import { makeModelKeys, modelKeyType } from "./ModelKeys.ts"
+import { makePrefixes, workspaceType } from "./Prefixes.ts"
 import {
 	automationRunType,
 	automationType,
@@ -136,12 +137,12 @@ import { makeRepeats } from "./Repeats.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
 import type { Actor, Change } from "./Values.ts"
-import { issueType, makeIssues, namedIssue } from "./Issues.ts"
+import { ISSUE_COUNTER, issueType, makeIssues, namedIssue } from "./Issues.ts"
 import type { Issue, IssueToFile } from "./Issues.ts"
 import { holdsEachWord, inSearchOrder, SEARCH_READS } from "./SearchOrder.ts"
 
 export { FIRST_PREFIX } from "./Values.ts"
-import { FIRST_PREFIX, person, personFor } from "./Values.ts"
+import { person, personFor } from "./Values.ts"
 
 /**
  * A workspace: everything it holds, in one SQLite database.
@@ -365,7 +366,7 @@ export const makeBoard = (
 	const noteProposals = makeNoteProposals(sql, (bot) => bots.get(bot)?.owner, botNotes)
 	// a member's private conversation in a team chat app, linked to a bot: a channel of their own
 	const chatChannels = makeBotChatChannels(sql)
-	// the same for a project's code agent, and the sessions Kira took up by such a channel
+	// the same for a project's code agent, and the sessions kira took up by such a channel
 	const projectChat = makeProjectChatApp(sql)
 	// a person's sign-in to an app, at the app's own page, for a connection of theirs
 	const signIns = makeConnectionSignIns(sql)
@@ -454,6 +455,7 @@ export const makeBoard = (
 			automationType(sql),
 			automationRunType(),
 			modelKeyType(),
+			workspaceType(sql),
 		],
 		// whoever a line concerns hears of it in the same transaction: people, then bots it names
 		(line) => {
@@ -551,8 +553,6 @@ export const makeBoard = (
 	const spendLimits = makeSpendLimits(sql, () => records.beat())
 	const messages = makeMessages(sql, records)
 	const channels = makeChannels(sql, records)
-	/** The first channel of a workspace, made as it is claimed. */
-	const GENERAL = "channel_general"
 	const labels = makeLabels(sql, records)
 	const milestones = makeMilestones(sql, records)
 	/** The limit a bot is stopped at, as this reader is told of it; null when it is not. */
@@ -833,7 +833,7 @@ export const makeBoard = (
 				key,
 			),
 		)
-	// Delegating an issue to a bot that lives in Kira starts a coding session on it, for the
+	// Delegating an issue to a bot that lives in kira starts a coding session on it, for the
 	// person who delegated it; when that session ends without a pull request that fixes the
 	// issue, the bot no longer has it and its assignee is told. A bot signed in from outside
 	// is only named on the issue, as before: it acts when it next calls.
@@ -846,13 +846,13 @@ export const makeBoard = (
 			"SELECT id FROM code_sessions WHERE issue = ? AND bot IS NULL AND archived = 0 AND COALESCE(state, '') != 'ended'",
 			issue,
 		).map((row) => row.id)
-	/** Whether a bot lives in Kira and may be given work now: made on the host, not paused. */
+	/** Whether a bot lives in kira and may be given work now: made on the host, not paused. */
 	const livesHere = (bot: string): boolean => {
 		const life = hosted.life(bot)
 		return life?._tag === "Ready" && life.now !== "Paused"
 	}
 	/**
-	 * After a person delegated an issue to a bot that lives in Kira: its session, in the same
+	 * After a person delegated an issue to a bot that lives in kira: its session, in the same
 	 * write. Only a person's delegation starts one; a bot's at the door does not. An issue that
 	 * already has a session going gets no second. With no repository to work in none is started:
 	 * the bot is woken in a chat instead.
@@ -891,7 +891,7 @@ export const makeBoard = (
 		})
 	}
 	/**
-	 * A session ended: if it worked on an issue whose delegate lives in Kira, opened no pull
+	 * A session ended: if it worked on an issue whose delegate lives in kira, opened no pull
 	 * request that fixes the issue, and no other session on the issue is going, the bot no
 	 * longer has it. The clear is a line of history of its own, so it can be put back, and the
 	 * assignee is told. A person who delegated it to another bot meanwhile keeps that. Answers
@@ -1044,7 +1044,7 @@ export const makeBoard = (
 			rows(sql, IdRepoRow, "SELECT id, repo FROM projects WHERE archived = 0 AND repo IS NOT NULL")
 				.filter((project) => repoName(project.repo).toLowerCase() === repo)
 				.map((project) => project.id),
-		prefix: () => prefix(),
+		hasPrefix: (letters) => prefixes.has(letters),
 		issueByNumber: (number) => issues.byNumber(number),
 		issueHistory: (id) => records.history("issue", id),
 		moveIssue: (id, was, to, actor, key) => {
@@ -1057,16 +1057,9 @@ export const makeBoard = (
 	})
 	const hookEvents = makeHookEvents(sql)
 	const imports = makeImports(sql)
-	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
-	const setPrefix = (to: string) => {
-		if (!/^[A-Z]{1,5}$/u.test(to)) {
-			throw refusal("BadInput", "A prefix is one to five capital letters, like KIR.")
-		}
-		sql.run(
-			"INSERT INTO settings (name, value) VALUES ('prefix', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value",
-			to,
-		)
-	}
+	const prefixes = makePrefixes(sql, records, ISSUE_COUNTER)
+	const prefix = (): string => prefixes.current()
+	const setPrefix = (to: string) => prefixes.start(to, 0)
 
 	/** A change in words, to name it in a refusal: "your status change on KIR-12". */
 	const yourChange = (line: Change) => {
@@ -1109,7 +1102,7 @@ export const makeBoard = (
 		(bot) => bots.get(bot)?.owner,
 	)
 
-	/** Changes one field of an issue (see Issues.ts); a delegation to a bot that lives in Kira starts its session. */
+	/** Changes one field of an issue (see Issues.ts); a delegation to a bot that lives in kira starts its session. */
 	const editIssue = (
 		id: string,
 		field: Parameters<typeof issues.edit>[1],
@@ -1178,7 +1171,7 @@ export const makeBoard = (
 		duplicates,
 		/** Pull requests the code host told of, and the issues they move; see PullRequests.ts. */
 		pullRequests,
-		/** The rules Kira comes with, as each is set; see BuiltInRules.ts. */
+		/** The rules kira comes with, as each is set; see BuiltInRules.ts. */
 		rules,
 		/** Triage's rules, in order, and who is on triage; see TriageRules.ts. */
 		triage,
@@ -1471,6 +1464,7 @@ export const makeBoard = (
 		automations,
 		secrets,
 		modelKeys,
+		prefixes,
 		secretAsks,
 		deliveries,
 		/** The agent service's webhook, when a person has registered it: see HostHook.ts. */
@@ -1523,20 +1517,18 @@ export const makeBoard = (
 
 		/**
 		 * Joins as the workspace's first person and picks its issue prefix, as one
-		 * change: a refused join leaves the prefix as it was. The prefix is chosen
-		 * once; from anyone but the claimer it is refused, so a screen bug shows.
+		 * change: a refused join leaves the prefix as it was. Only the claimer picks it here;
+		 * from anyone else it is refused, so a screen bug shows. Later it is changed with
+		 * `prefixes.set`, by any member.
 		 */
 		claim: (prefix: string, email: string, name: string, actor: Actor) =>
 			sql.atomically(() => {
 				if (!people.claiming()) {
 					throw refusal("BadInput", "Only the person claiming the workspace picks its prefix.")
 				}
-				setPrefix(prefix)
-				const first = people.join(email, name, actor)
-				// a new workspace starts with #general, made in the first person's name, once, in this
-				// same change; workspaces that already exist are not touched
-				channels.create({ id: GENERAL, title: "general" }, actor, `claim${postedWith}general`)
-				return first
+				prefixes.start(prefix, actor.at)
+				// only that: chat starts empty, and a person makes the first channel
+				return people.join(email, name, actor)
 			}),
 
 		settings: {
@@ -1580,7 +1572,7 @@ export const makeBoard = (
 			}
 			// a number or this workspace's key puts the issue it names first; everything that holds
 			// the words follows, so a year, a status code or a build number is found where it is said
-			const named = namedIssue(issues, words, {}, prefix())
+			const named = namedIssue(issues, words, {}, (letters) => prefixes.has(letters))
 			// archived ones too, after the rest: a search that leaves them out says nothing of them
 			const listed = issues.list({ text: words, archived: true }, { take: SEARCH_READS }).entries
 			return {
@@ -1781,7 +1773,7 @@ export const makeBoard = (
 			}),
 
 		/**
-		 * Ends a bot's access (see `endAccess`). One that lives in Kira is retired, which its person
+		 * Ends a bot's access (see `endAccess`). One that lives in kira is retired, which its person
 		 * can undo; a connected app is gone, and signs in anew.
 		 */
 		disconnectBot: (id: string, actor: Actor) =>

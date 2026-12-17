@@ -9,7 +9,7 @@ import type { Told } from "../src/ToldWith.ts"
 import { TOLD, toldWith } from "../src/ToldWith.ts"
 
 // A bot's conversation keeps the agent it was made with, so what its person changed of its
-// instructions reaches it as a note of Kira's with the next message, once.
+// instructions reaches it as a note of kira's with the next message, once.
 
 const ADA = "ada@example.com"
 const MAX = `agent_${"a".repeat(32)}`
@@ -32,7 +32,7 @@ const start = () => {
 }
 
 describe("what a conversation is told of its bot's changed instructions", () => {
-	it("goes with the next message that waited for it, once, as Kira's and not as the person's", () =>
+	it("goes with the next message that waited for it, once, as kira's and not as the person's", () =>
 		Effect.gen(function* () {
 			const board = start()
 			board.hosted.edit(MAX, { instructions: "Plan my week." }, person(ADA, 20))

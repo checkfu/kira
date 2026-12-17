@@ -545,7 +545,7 @@ describe("A hosted session's page", () => {
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Carries on from Fix the login bug" }))
 				.toHaveAttribute("href", "/code/code_zero")
-			// its prompt is what its person asked: not the lines Kira told it of the earlier one
+			// its prompt is what its person asked: not the lines kira told it of the earlier one
 			yield* page.expect(Locator.text("Fix the login bug")).toExist()
 			yield* page.expect(Locator.text("This carries on from an earlier session")).toBeAbsent()
 			yield* page.expect(carry).toBeAbsent()
@@ -1975,7 +1975,7 @@ describe("a turn's calls", () => {
 	it("keeps a later message whole when its person wrote a rule in it: only the first carries a brief", () => {
 		const turns = turnsOf(
 			[
-				event(1, "user.message", "The project is Kira.\n\n---\n\nFix the login page", null, null),
+				event(1, "user.message", "The project is kira.\n\n---\n\nFix the login page", null, null),
 				event(2, "session.status_idle", "end_turn", null, null),
 				event(3, "user.message", "Two things:\n\n---\n\nfirst the tests", null, null),
 				event(4, "session.status_idle", "end_turn", null, null),
@@ -1988,10 +1988,10 @@ describe("a turn's calls", () => {
 		)
 	})
 
-	it("shows what was asked as one turn, without what Kira told its agent or the pieces it went in", () => {
+	it("shows what was asked as one turn, without what kira told its agent or the pieces it went in", () => {
 		const turns = turnsOf(
 			[
-				event(1, "user.message", `${ABOUT_SESSION}The project is Kira.`, null, null),
+				event(1, "user.message", `${ABOUT_SESSION}The project is kira.`, null, null),
 				event(2, "user.message", "Fix the login page.\n\n", null, null),
 				event(3, "user.message", "Then the tests.", null, null),
 				event(4, "session.status_running", "", null, null),
@@ -2650,7 +2650,7 @@ describe("a session the host cannot say more of", () => {
 		)
 	})
 
-	it("shows what Kira kept of a session whose run went away, and waits for nothing", () => {
+	it("shows what kira kept of a session whose run went away, and waits for nothing", () => {
 		driven(gone, (s) => {
 			s.expect(Locator.text("Fix the login bug"))
 				.toExist()
@@ -2709,7 +2709,7 @@ describe("a session the host cannot say more of", () => {
 		})
 	})
 
-	it("shows what Kira wrote by itself as a line that opens, and its person's words as theirs", () => {
+	it("shows what kira wrote by itself as a line that opens, and its person's words as theirs", () => {
 		driven(running, (s) => {
 			const hears = hearing()
 			const said = (seq: number, text: string, kira: CodeEvent["kira"]) => ({
@@ -3687,7 +3687,7 @@ describe("How a hosted session's work lands", () => {
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
 	})
 
-	it("asks once more when the host says its checks have not passed, whatever Kira had heard", async () => {
+	it("asks once more when the host says its checks have not passed, whatever kira had heard", async () => {
 		const { bodies, layers } = merging({ ...NOW, checks: "failing" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})

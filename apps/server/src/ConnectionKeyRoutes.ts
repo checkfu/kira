@@ -22,7 +22,7 @@ import { credentialCovers } from "./ToolCredentials.ts"
 import { memberCalling } from "./Callers.ts"
 
 /**
- * Where a person gives a connection a key, the one time Kira sees it. A connection is an outside
+ * Where a person gives a connection a key, the one time kira sees it. A connection is an outside
  * server given to one of their bots; its key goes straight to the agent service, into that bot's
  * own vault, bound to that server's address alone:
  *
@@ -51,7 +51,7 @@ const Given = Schema.Struct({
 const UNREAD =
 	"That can't be a key. Its value is 8 characters or more with no spaces, and a header is a name such as X-Api-Key."
 
-/** The agent service's own reason, kept short: said beside what Kira could not do for it. */
+/** The agent service's own reason, kept short: said beside what kira could not do for it. */
 const reasonOf = (failed: CheckfuError): string => {
 	const said = failed.message.trim().replaceAll(/\s+/gu, " ").slice(0, 200)
 	return said === "" ? "" : ` It said: ${said}`
@@ -66,7 +66,7 @@ export const unkept = (failed: CheckfuError): Answered =>
 				: `The agent service couldn't be reached (${failed.status}), so nothing was saved: try again.`,
 	})
 
-const answering = answeringWith("connections: keeping a key failed", "Kira couldn't keep that key.")
+const answering = answeringWith("connections: keeping a key failed", "kira couldn't keep that key.")
 const ofConnection = ofConnectionWith(answering)
 
 /** `checkfu`: undefined where this workspace has no agent service, which is where a key would go. */

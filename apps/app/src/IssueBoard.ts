@@ -195,7 +195,7 @@ export const IssueBoard = Html.component({
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ALL_LABELS },
-		// who can do an issue, beside who it belongs to: the bots, with the faces of the ones made in Kira
+		// who can do an issue, beside who it belongs to: the bots, with the faces of the ones made in kira
 		bots: { query: Bots, args: () => ({}) },
 		hosted: { query: HostedBots, args: () => ({}) },
 	},

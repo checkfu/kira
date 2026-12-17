@@ -44,7 +44,7 @@ const valueText = (
 	return plain
 }
 
-/** Text that is a record's own data and not words: JSON, or one of the ids Kira and its host make. */
+/** Text that is a record's own data and not words: JSON, or one of the ids kira and its host make. */
 const opaque = (text: string): boolean =>
 	/^[{[]/u.test(text) ||
 	/\b(?:env|vlt|vault|agent|machine|project|code|doc|issue|channel|message|bot)_[0-9a-z]{6,}/u.test(

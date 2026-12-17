@@ -1,15 +1,26 @@
-import { Redacted } from "effect"
-import { Effect } from "effect"
+import { Effect, Redacted } from "effect"
+import { Command } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator, Scene } from "effect/ui/testing"
-import { describe, it } from "vitest"
-import { assert } from "vitest"
+import { assert, describe, it } from "vitest"
 import { SetModelKey } from "../src/ModelKeys.ts"
-import { SetupConnect, SetupEvents, SetupKey, SKIP_CONNECT, SKIP_KEY } from "../src/SetupScreens.ts"
+import { ConnectMachine } from "../src/CodeConnect.ts"
+import {
+	SetupConnect,
+	SetupEvents,
+	SetupKey,
+	SetupMachine,
+	SKIP_CONNECT,
+	SKIP_KEY,
+	SKIP_MACHINE,
+} from "../src/SetupScreens.ts"
 import { ConnectClients } from "../src/settings/McpClients.ts"
 
-// The two steps offered after starting the workspace: each screen, what skipping it says, and how
+// The three steps offered after starting the workspace: each screen, what skipping it says, and how
 // it ends for the screen that placed it.
+
+/** What an ask comes back with is left aside: a scene matches it by its arguments. */
+const asked = Command.match({ onSuccess: () => "done", onFailure: () => "failed" })
 
 const KEY = "sk-test-0123456789"
 const save = HtmlLocator.role("button", { name: "Save key" })
@@ -40,7 +51,9 @@ describe("setup, step one: a model key", () => {
 			s.change(HtmlLocator.label("Provider"), "anthropic")
 				.type(HtmlLocator.label("Key"), `  ${KEY}\n`)
 				.click(save)
-				.expectExact(SetModelKey.make({ provider: "anthropic", value: Redacted.make(KEY) }))
+				.expectExact(
+					SetModelKey.make({ provider: "anthropic", value: Redacted.make(KEY) }).pipe(asked),
+				)
 				.resolve(SetModelKey, undefined)
 				.emitted(SetupEvents.Answered({ answer: "Done" }))
 		})
@@ -50,7 +63,9 @@ describe("setup, step one: a model key", () => {
 		keyScene((s) => {
 			s.type(HtmlLocator.label("Key"), KEY)
 				.click(save)
-				.expectExact(SetModelKey.make({ provider: "openai", value: Redacted.make(KEY) }))
+				.expectExact(
+					SetModelKey.make({ provider: "openai", value: Redacted.make(KEY) }).pipe(asked),
+				)
 				.fail(SetModelKey, "That key was refused by the agent service.")
 				.expect(Locator.text("That key was refused by the agent service."))
 				.toExist()
@@ -90,6 +105,38 @@ describe("setup, step two: connecting an AI app", () => {
 				.toExist()
 			assert.lengthOf(Scene.children(s.view, ConnectClients), 1)
 		})
+	})
+
+	it("ends the step done, or skipped", () => {
+		scene((s) => {
+			s.click(HtmlLocator.role("button", { name: "Done" })).emitted(
+				SetupEvents.Answered({ answer: "Done" }),
+			)
+		})
+		scene((s) => {
+			s.click(skip).emitted(SetupEvents.Answered({ answer: "Skipped" }))
+		})
+	})
+})
+
+describe("setup, step three: coding sessions on this computer", () => {
+	const scene = (
+		work: (s: Effect.Success<ReturnType<typeof HtmlScene.make<typeof SetupMachine>>>) => void,
+	) => Effect.runSync(Effect.scoped(Effect.map(HtmlScene.make(SetupMachine, {}), work)))
+
+	it("places the machine panel, and says what skipping costs", () => {
+		scene((s) => {
+			s.expect(HtmlLocator.role("heading", { name: "Run coding sessions on this computer" }))
+				.toExist()
+				.expect(Locator.text(SKIP_MACHINE))
+				.toExist()
+			assert.lengthOf(Scene.children(s.view, ConnectMachine), 1)
+		})
+	})
+
+	it("says sessions run in the cloud only where Skip is", () => {
+		assert.include(SKIP_MACHINE, "cloud only")
+		assert.include(SKIP_MACHINE, "Code has this again")
 	})
 
 	it("ends the step done, or skipped", () => {

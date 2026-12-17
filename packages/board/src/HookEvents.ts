@@ -3,11 +3,11 @@ import { repoName } from "./Projects.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
-// Which of the events Kira reads a repository's webhook sends. The code host lists them once, in the
+// Which of the events kira reads a repository's webhook sends. The code host lists them once, in the
 // ping it sends as the webhook is made, and says nothing when one is ticked later: that one is known
 // once it comes. One unticked later can't be known.
 
-/** The events Kira reads, each by the words beside its box on the code host's page for a webhook. */
+/** The events kira reads, each by the words beside its box on the code host's page for a webhook. */
 export const HOOK_EVENTS = {
 	pull_request: "Pull requests",
 	pull_request_review: "Pull request reviews",
@@ -29,7 +29,7 @@ const isRead = Schema.is(HookEvent)
 const LISTED = "ping"
 
 /**
- * What a repository's webhook is known to send: every event Kira reads; not these, by its own list;
+ * What a repository's webhook is known to send: every event kira reads; not these, by its own list;
  * or no list came, and these have not been heard yet.
  */
 export const HookHeard = Schema.Union([

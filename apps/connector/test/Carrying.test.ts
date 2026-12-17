@@ -144,7 +144,7 @@ describe("a session carried on where its agent left it", () => {
 		Effect.gen(function* () {
 			const { asks, bridge, change, held, its } = yield* ended()
 			yield* asks({ _tag: "Continue" })
-			// as if Kira never took the word of it, and its owner took the ask back
+			// as if kira never took the word of it, and its owner took the ask back
 			change(ID, { terminal: "t2", state: "ended" })
 			yield* bridge.reconcile
 			assert.deepStrictEqual(

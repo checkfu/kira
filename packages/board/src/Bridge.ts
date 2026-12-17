@@ -6,7 +6,7 @@ import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 
-// A bridge mirrors an outside chat workspace's channels into Kira and sends nothing back. What it
+// A bridge mirrors an outside chat workspace's channels into kira and sends nothing back. What it
 // writes are facts from outside: a message, then maybe an edit and a delete, each delivered at
 // least once and in any order. A message is made once and never overwritten; an edit only moves
 // forward; a delete retracts it for good. An edit, a delete or a reply for a message not yet seen

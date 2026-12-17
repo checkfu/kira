@@ -152,7 +152,7 @@ const styles = stylex.create({
 	},
 	who: { color: color.fg, fontWeight: 500 },
 	words: { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: color.fg },
-	// an agent's words, so they are not read as a person's or Kira's
+	// an agent's words, so they are not read as a person's or kira's
 	quote: {
 		paddingInlineStart: space.lg,
 		borderInlineStartWidth: 2,

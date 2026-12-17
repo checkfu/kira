@@ -22,7 +22,7 @@ export type Send = typeof Send.Type
 
 export const NOT_SENT: Send = { _tag: "Idle" }
 
-/** A message that did not reach Kira: said of the message, not of "a change". */
+/** A message that did not reach kira: said of the message, not of "a change". */
 export const MESSAGE_NOT_SENT = "Your message wasn't sent. Check your connection and try again."
 
 /** Why a message did not go: the board's own words when it refused, else that it was not sent. */

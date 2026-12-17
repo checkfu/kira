@@ -45,6 +45,7 @@ import { Label, LabelField, NewLabel } from "./Labels.ts"
 import { LinkShown, NewLink } from "./Links.ts"
 import { SessionShown, SessionWork } from "./MachineWords.ts"
 import { MessageFound } from "./Messages.ts"
+import { PrefixShown } from "./Prefixes.ts"
 import { Milestone, MilestoneField, MilestoneListed, NewMilestone } from "./Milestones.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
 import { PullRequest, SessionPull } from "./PullRequests.ts"
@@ -233,9 +234,9 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		 * For everyone who can open it: the money is the workspace's. Null from a server that does not say yet.
 		 */
 		cost: Schema.NullOr(Cost).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-		/** The terminals it has on its machine besides its agent's; left out by a Kira before them. */
+		/** The terminals it has on its machine besides its agent's; left out by a kira before them. */
 		terminals: Schema.optionalKey(Schema.Array(SessionTerminal)),
-		/** Whether it may be carried on where its agent left it on its machine; left out by a Kira before that, and on the host. */
+		/** Whether it may be carried on where its agent left it on its machine; left out by a kira before that, and on the host. */
 		carry: Schema.optionalKey(CarryShown),
 		/** Not started because its person already has all their runs going: it waits for one to end. */
 		waitsForSlot: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
@@ -660,6 +661,23 @@ export class ContactMirror extends Rpc.make("ContactMirror", {
 	error: Refused,
 }) {}
 
+/** The issue prefix, what the next issue will be called, and the prefixes it had before. */
+export class WorkspacePrefix extends Rpc.make("WorkspacePrefix", {
+	success: PrefixShown,
+	error: Refused,
+}) {}
+
+/**
+ * Changes the issue prefix: one to five capitals. Every issue takes the new key and the old one
+ * still reaches it. `was` is the prefix the caller saw; one that has moved since is refused.
+ * A member's to change, written to history and undone like any change.
+ */
+export class WorkspacePrefixSet extends Rpc.make("WorkspacePrefixSet", {
+	payload: { to: Schema.String, was: Schema.optional(Schema.String), key: Key },
+	success: PrefixShown,
+	error: Refused,
+}) {}
+
 /** Archives or restores a contact. */
 export class ContactEdit extends Rpc.make("ContactEdit", {
 	payload: { id: Id, was: Schema.Boolean, to: Schema.Boolean, key: Key },
@@ -727,6 +745,8 @@ export const WorkCalls = RpcGroup.make(
 	ContactMirror,
 	ContactEdit,
 	ContactPurge,
+	WorkspacePrefix,
+	WorkspacePrefixSet,
 	Undo,
 	GoBack,
 	GoBackPlan,

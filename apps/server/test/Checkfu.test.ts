@@ -155,7 +155,7 @@ const startBody = Schema.decodeSync(
 const recorded = (message: string) =>
 	`{"type":"error","error":{"type":"not_found_error","message":"${message}"},"request_id":"req_0000000000000000000000aa"}`
 
-/** What Kira reads of a failed answer: the host's envelope around an error, or plain text. */
+/** What kira reads of a failed answer: the host's envelope around an error, or plain text. */
 const said = (
 	status: number,
 	error: string | { readonly type: string; readonly message: string; readonly code?: string },
@@ -446,7 +446,7 @@ describe("the agent service's webhook", () => {
 					`POST /v1/webhooks ${JSON.stringify({
 						url: "https://kira.example/api/code/github",
 						event_types: ["session.status_idled"],
-						description: "Kira: hear of a session as it moves",
+						description: "kira: hear of a session as it moves",
 					})}`,
 					"DELETE /v1/webhooks/wh_1 ",
 				])
@@ -650,7 +650,7 @@ describe("a coding session started to plan first", () => {
 						{ name: "grep", enabled: true },
 					],
 				})
-				// and Kira's three, whose calls only wait on its person
+				// and kira's three, whose calls only wait on its person
 				assert.deepStrictEqual(
 					kiras.map((tool) => [tool["type"], tool["name"]]),
 					[
@@ -917,7 +917,7 @@ describe("what a session may spend and how hard it thinks", () => {
 					"POST",
 					"/v1/budgets",
 					{
-						name: "Max in Kira",
+						name: "Max in kira",
 						scope_kind: "agent",
 						scope_resource_id: "agent_1",
 						metric: "total_spend_micro_usd",
@@ -1885,7 +1885,7 @@ describe("a host that does not answer", () => {
 
 	it.effect("leaves out an event it cannot read, and gives the ones after it", () =>
 		Effect.gen(function* () {
-			// between two good events: one with no seq of a kind Kira does not know, and one not JSON
+			// between two good events: one with no seq of a kind kira does not know, and one not JSON
 			const text = `${good(1)}data: ${JSON.stringify({ type: "something.new", what: 1 })}\n\ndata: {not json\n\n${good(4)}`
 			const checkfu = yield* client(
 				slow(() =>
@@ -2159,7 +2159,7 @@ describe("a host that does not answer", () => {
 				{ _tag: "Forgot", id: `${prefix}${id}` },
 			)
 		}
-		// and its answer for a call its release doesn't have, which names nothing Kira made
+		// and its answer for a call its release doesn't have, which names nothing kira made
 		assert.deepStrictEqual(
 			hostSaid(failureOf(404, recorded("Route GET /v1/nothing_here not found."))),
 			{ _tag: "NoRoute" },
@@ -2279,7 +2279,7 @@ describe("a host that does not answer", () => {
 		}),
 	)
 
-	it.effect("offers a project the host's vaults but not the ones Kira keeps for its own", () =>
+	it.effect("offers a project the host's vaults but not the ones kira keeps for its own", () =>
 		Effect.gen(function* () {
 			const checkfu = yield* client(
 				slow(() =>
@@ -2394,7 +2394,7 @@ describe("sending an automation to the host", () => {
 		}),
 	)
 
-	// a host replaced knows none of the copies Kira keeps the ids of
+	// a host replaced knows none of the copies kira keeps the ids of
 	// a 404 without the host's own words says nothing of the copy: it is never made twice
 	it.effect("makes nothing on a 404 that isn't the host saying it doesn't know the copy", () =>
 		Effect.gen(function* () {
@@ -2695,7 +2695,7 @@ describe("the plan tool of a coding session's agent", () => {
 					},
 					// already answered
 					{ id: "r1", seq: 3, type: "user.custom_tool_result", custom_tool_use_id: "u1" },
-					// a custom tool of another name is not Kira's to answer
+					// a custom tool of another name is not kira's to answer
 					{ id: "u3", seq: 5, type: "agent.custom_tool_use", name: "other", input: {} },
 				),
 			)

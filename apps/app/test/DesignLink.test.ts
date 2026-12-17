@@ -14,7 +14,7 @@ import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // KIR-423: a design's Share menu copies a link to the file, to the page shown, or to the layer
-// picked (⌘L), for members only (it is Kira's own address, which asks for a sign-in); and a link
+// picked (⌘L), for members only (it is kira's own address, which asks for a sign-in); and a link
 // to a page or layer opens there, with the layer picked.
 
 const SITE = "https://kira.test"

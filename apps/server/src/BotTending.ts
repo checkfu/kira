@@ -43,9 +43,9 @@ const failureOf = (error: { readonly _tag: string; readonly message?: string }) 
 			? "The agent service didn't answer in time."
 			: "The agent service couldn't be reached."
 
-/** What a bot, or a teammate's key to one, says when Kira can't tell where its door is. */
+/** What a bot, or a teammate's key to one, says when kira can't tell where its door is. */
 const NO_DOOR =
-	"Kira doesn't know its own web address here, so the bot would have no way to reach it. Make the bot from the deployed app."
+	"kira doesn't know its own web address here, so the bot would have no way to reach it. Make the bot from the deployed app."
 
 /** The call a host that gives its agents skills answers. */
 const SKILL_ROUTE = "/v1/artifacts/{artifact_id}/skill"
@@ -53,8 +53,8 @@ const SKILL_ROUTE = "/v1/artifacts/{artifact_id}/skill"
 export const NO_SKILLS =
 	"This workspace's agent service is too old to give a bot skills. Turn its skills off and try again, or ask whoever runs the workspace to update it."
 
-/** What its person is told when the host's answer could not be kept: a fault of Kira's, not the host's. */
-export const UNKEPT = "Kira couldn't keep what the agent service answered. Try again."
+/** What its person is told when the host's answer could not be kept: a fault of kira's, not the host's. */
+export const UNKEPT = "kira couldn't keep what the agent service answered. Try again."
 
 /**
  * A job that died: the host may have done its part while the board threw on keeping it. That
@@ -80,7 +80,7 @@ const orRecorded =
 		)
 
 /**
- * Keeps the host in step with the bots that live in Kira, read after every change like the runs
+ * Keeps the host in step with the bots that live in kira, read after every change like the runs
  * of coding sessions are. A bot that is new is made on the host, with a fresh key for the door that
  * only the host keeps (the board keeps its digest); a bot whose instructions changed has the host
  * told. A chat whose bot is ready has its run started. What the host answers is kept on the bot or
@@ -446,7 +446,7 @@ const tending = (
 						if (refusal !== undefined) {
 							board.connections.refused(
 								connection.id,
-								`The server refused the check: it answered ${refusal.refused} when Kira asked for its tools. Check its address, then check again.`,
+								`The server refused the check: it answered ${refusal.refused} when kira asked for its tools. Check its address, then check again.`,
 								now,
 							)
 							notListed.delete(connection.id)

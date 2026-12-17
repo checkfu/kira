@@ -310,7 +310,7 @@ export const makeCodeComments = (
 					if (holdsSecret(comment.path)) {
 						throw refusal(
 							"BadInput",
-							"This file's name says it holds a secret, so Kira keeps nothing of it, nor a comment on it.",
+							"This file's name says it holds a secret, so kira keeps nothing of it, nor a comment on it.",
 						)
 					}
 					if (comment.to < comment.from) {

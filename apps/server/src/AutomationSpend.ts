@@ -150,7 +150,7 @@ export const spentBy = (
  * A limited session is refused every request once one had no price, and a request whose provider
  * failed has none. So a limit is told only where it is near enough to matter, from half the budget
  * on, and only to a session whose requests all had a price; one that met a request without loses
- * it. Kira counts that one's spend at the stated rate, as it does every session's.
+ * it. kira counts that one's spend at the stated rate, as it does every session's.
  */
 export const limitsFor = (
 	spend: RunSpend,

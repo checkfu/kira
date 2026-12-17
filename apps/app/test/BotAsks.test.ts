@@ -85,7 +85,7 @@ describe("a held call of a connected app", () => {
 			title: "It wants to use mcp.example.com: send_message",
 			goesTo: connection.server,
 		})
-		// the host's own tool, or a server Kira has no connection for: said as before, and no address
+		// the host's own tool, or a server kira has no connection for: said as before, and no address
 		assert.deepStrictEqual(askWords({ tool: "bash" }, [connection]), {
 			title: "It wants to run a command",
 			goesTo: null,

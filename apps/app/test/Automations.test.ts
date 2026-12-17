@@ -232,7 +232,7 @@ const TheRuns = Html.component({
 /** The runs a page has read: one, standing as told. */
 const oneRun = (state: string) => [{ id: "a1.1", state }]
 
-/** A flow of steps Kira runs itself, and one with a step that needs the agent service. */
+/** A flow of steps kira runs itself, and one with a step that needs the agent service. */
 const inKira: Definition = {
 	trigger: { kind: "manual" },
 	start: "pause",
@@ -270,7 +270,7 @@ describe("automations on a workspace with no agents' host", () => {
 			// a definition is still worth keeping before there is a host
 			yield* page.expect(HtmlLocator.role("button", { name: "New automation" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		// one that is on and runs in Kira itself, and one that needs the service but is not on
+		// one that is on and runs in kira itself, and one that needs the service but is not on
 		const kept = world((board) => made(board, inKira, true), [])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, {})
@@ -293,7 +293,7 @@ describe("automations on a workspace with no agents' host", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("names the step that needs it on the automation's own page, and says nothing of one that runs in Kira", async () => {
+	it("names the step that needs it on the automation's own page, and says nothing of one that runs in kira", async () => {
 		const { layer } = world((board) => made(board, needingHost, false), [])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
@@ -310,7 +310,7 @@ describe("automations on a workspace with no agents' host", () => {
 
 	// SEEN: posts and a loop, saved with nothing wrong, under "Turn on version 1". Pressing it was
 	// refused in the very words that stood above it, so nothing on the page changed
-	it("offers no press the board would refuse: the reason stands, and a step Kira runs is still tested", async () => {
+	it("offers no press the board would refuse: the reason stands, and a step kira runs is still tested", async () => {
 		const looping: Definition = {
 			...inKira,
 			steps: {
@@ -337,7 +337,7 @@ describe("automations on a workspace with no agents' host", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Run now" })).toBeAbsent()
 			yield* page.expect(Locator.text("Test to here")).toHaveCount(1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		// one Kira runs itself is turned on here, and one with a host that only didn't answer is too
+		// one kira runs itself is turned on here, and one with a host that only didn't answer is too
 		for (const offered of [
 			world((board) => made(board, inKira, false), []),
 			world((board) => made(board, looping, false), UNREACHED),
@@ -598,9 +598,13 @@ describe("a new automation", () => {
 	it("starts from a ready draft, filled in to change and save", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.channels.create({ id: "launch", title: "launch" }, person(BEA, 3), "c-launch")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheWeekly, {})
+			// where it posts is the person's to pick: no channel is assumed
+			yield* page.change(HtmlLocator.label("Channel to post in"), "launch")
+			yield* page.click(HtmlLocator.role("button", { name: "Use this" }))
 			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Weekly digest")
 			yield* page.expect(Locator.text("Runs every Monday at 9:00", { exact: false })).toExist()
 			yield* inStep(
@@ -682,9 +686,12 @@ describe("a new automation", () => {
 	it("starts a daily summary whose second step posts what the first wrote", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.channels.create({ id: "launch", title: "launch" }, person(BEA, 3), "c-launch")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDaily, {})
+			yield* page.change(HtmlLocator.label("Channel to post in"), "launch")
+			yield* page.click(HtmlLocator.role("button", { name: "Use this" }))
 			yield* page.expect(Locator.text("Runs every day at 9:00", { exact: false })).toExist()
 			yield* page.expect(HtmlLocator.role("listitem", { name: "Step 2, Post summary" })).toExist()
 			yield* inStep(
@@ -729,9 +736,12 @@ describe("a new automation", () => {
 	it("reads what a step fills in when it runs in words under its field, keeping what is written", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.channels.create({ id: "launch", title: "launch" }, person(BEA, 3), "c-launch")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDaily, {})
+			yield* page.change(HtmlLocator.label("Channel to post in"), "launch")
+			yield* page.click(HtmlLocator.role("button", { name: "Use this" }))
 			yield* inStep(
 				page,
 				"Post summary",
@@ -909,7 +919,7 @@ describe("a new automation", () => {
 		assert.strictEqual(at, automationHref(made?.id ?? ""))
 	})
 
-	it("builds a step that does something in Kira by picking its app and action, and filling its fields", async () => {
+	it("builds a step that does something in kira by picking its app and action, and filling its fields", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 			made.channels.create({ id: "chn_bugs", title: "bugs" }, person(BEA, 3), "c-bugs")
@@ -928,7 +938,7 @@ describe("a new automation", () => {
 				"Post a message",
 				page.type(HtmlLocator.label("Body"), "New bug: {{trigger.body.title}}"),
 			)
-			yield* page.expect(Locator.text("Post a message in Kira", { exact: false })).toBeAbsent()
+			yield* page.expect(Locator.text("Post a message in kira", { exact: false })).toBeAbsent()
 			yield* page.expect(Locator.text("Post a message: New bug: title", { exact: false })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -1371,7 +1381,7 @@ describe("an automation's page", () => {
 			yield* page
 				.expect(HtmlLocator.role("alert"))
 				.toHaveText(
-					"Always allow sends it even when its words came from outside Kira, with nobody asked.",
+					"Always allow sends it even when its words came from outside kira, with nobody asked.",
 				)
 			yield* page.click(HtmlLocator.role("button", { name: "Turn on version 1" }))
 			// where it stands reads at its head, as an issue's status does, and turns it off from there
@@ -1582,7 +1592,7 @@ describe("an automation's page", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			const properties = HtmlLocator.role("complementary", { name: "Properties" })
 			yield* page
-				.expect(Locator.inside(properties, Locator.text("None of its steps reach outside Kira.")))
+				.expect(Locator.inside(properties, Locator.text("None of its steps reach outside kira.")))
 				.toExist()
 			yield* page.expect(HtmlLocator.role("heading", { name: "Turn on version 1" })).toBeAbsent()
 			// the one Turn on is the page's action
@@ -2071,7 +2081,7 @@ describe("an automation's page", () => {
 				page.type(HtmlLocator.label("What its bot is asked"), "Say what this bug is about."),
 			)
 			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
-			yield* pickStep(page, "Outside Kira", "Web request")
+			yield* pickStep(page, "Outside kira", "Web request")
 			yield* inStep(
 				page,
 				"Web",
@@ -2449,7 +2459,7 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("shows Kira's own reason for a failed run as it is, not under Details", async () => {
+	it("shows kira's own reason for a failed run as it is, not under Details", async () => {
 		const why =
 			"It can't run: post: Its host is left to be filled in at run time, or isn't https: name it."
 		const { layer } = world((made) => {

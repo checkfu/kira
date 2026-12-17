@@ -17,7 +17,7 @@ const GIT_REFUSES = /[~^:?*[\\]/u
 /** A space, or a control character before or after the printed ones. */
 const isUnprinted = (letter: string) => letter <= " " || letter === "\u007F"
 /**
- * What Kira refuses beyond git: quotes and the characters a shell reads. Names go as arguments and
+ * What kira refuses beyond git: quotes and the characters a shell reads. Names go as arguments and
  * never into a command line, so these are a second wall, not the first; no real branch has one.
  */
 const SHELL_READS = /["'`$;|&<>()!]/u

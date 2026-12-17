@@ -3,9 +3,9 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { saying, setUp } from "./fakeBridge.ts"
 
-// A session stopped or ended from Kira, over a core held in memory.
+// A session stopped or ended from kira, over a core held in memory.
 
-describe("a session its owner ends from Kira", () => {
+describe("a session its owner ends from kira", () => {
 	it.effect("has its terminal ended and removed, and is told as ended once", () =>
 		Effect.gen(function* () {
 			const { bridge, asked, held, told, shown, shows, change } = yield* setUp
@@ -56,8 +56,8 @@ describe("a session its owner ends from Kira", () => {
 	)
 })
 
-describe("an agent its owner stops from Kira", () => {
-	it.effect("has its stop key pressed, and Kira is told what came of it", () =>
+describe("an agent its owner stops from kira", () => {
+	it.effect("has its stop key pressed, and kira is told what came of it", () =>
 		Effect.gen(function* () {
 			const { bridge, asked, state } = yield* setUp
 			const stop = { _tag: "stop", ask: 7, session: "s1" } as const

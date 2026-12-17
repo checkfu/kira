@@ -12,12 +12,12 @@ import live from "./fixtures/openapi-fc9c5a06.json" with { type: "json" }
 import newest from "./fixtures/openapi-bce2a9f6.json" with { type: "json" }
 
 // The fixtures are the documents two releases of the agent service publish, cut to every path and
-// the requests Kira chooses a shape for, without their descriptions.
+// the requests kira chooses a shape for, without their descriptions.
 
 const read = (document: unknown) => releaseOf(Schema.decodeUnknownSync(OpenApi)(document))
 
 describe("what the agent service's release can do", () => {
-	it("is read from the newest release as everything Kira asks of it", () => {
+	it("is read from the newest release as everything kira asks of it", () => {
 		const release = read(newest)
 		assert.deepStrictEqual(release.can, CURRENT_HOST)
 		assert.isTrue(release.routes.has(`get ${RUN_DIFF}`))
@@ -31,7 +31,7 @@ describe("what the agent service's release can do", () => {
 		assert.include(lacksOf(read({ paths: {} })), "A bot can't be given a monthly limit.")
 		assert.include(
 			lacksOf(read({ paths: {} })),
-			"Model keys can't be managed from Kira on this agent service: update Checkfu.",
+			"Model keys can't be managed from kira on this agent service: update Checkfu.",
 		)
 		assert.deepStrictEqual(release.can, {
 			...CURRENT_HOST,

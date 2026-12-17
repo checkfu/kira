@@ -3,14 +3,14 @@ import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
 /**
- * Whether Kira hears from the agent service as things happen, instead of asking after each session
- * on a timer. Its webhook is registered by a person's press, once; the service then calls Kira's
- * door, signed, when a session starts a turn, stops or ends, and Kira looks at that one session at
+ * Whether kira hears from the agent service as things happen, instead of asking after each session
+ * on a timer. Its webhook is registered by a person's press, once; the service then calls kira's
+ * door, signed, when a session starts a turn, stops or ends, and kira looks at that one session at
  * once. Asking on a timer stays as the fallback, so a call that never came strands nothing: how often
  * it asks follows from one named state, `HookHearing`.
  */
 
-/** The events Kira asks the agent service to call about: a session moved, or recorded its outputs. */
+/** The events kira asks the agent service to call about: a session moved, or recorded its outputs. */
 export const HOST_HOOK_EVENTS: ReadonlyArray<string> = [
 	"session.status_run_started",
 	"session.status_idled",
@@ -19,7 +19,7 @@ export const HOST_HOOK_EVENTS: ReadonlyArray<string> = [
 ]
 
 /**
- * How Kira stands with the agent service's webhook, one at a time:
+ * How kira stands with the agent service's webhook, one at a time:
  * - `off`: none is registered, so every session is asked about on the timer;
  * - `waiting`: registered, and no signed call has come yet: asked about on the timer as before;
  * - `hearing`: a signed call has come, and nothing since showed one missing: asked about slowly;

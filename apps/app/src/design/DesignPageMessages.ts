@@ -257,6 +257,9 @@ export const pageMessages = {
 	PastedTheme: { css: Schema.NullOr(Schema.String) },
 	/** what the side shows: the pages and layers, or the theme */
 	PickedSideTab: { tab: Schema.Literals(SIDE_TABS) },
+	/** the sidebar's column: the list of designs was asked for in the design's place, or the design again */
+	ClickedBackToList: {},
+	ClickedBackInside: {},
 	SearchedTheme: { query: Schema.String },
 	PressedFindTheme: {},
 	UsedTextStyle: { style: Schema.String },

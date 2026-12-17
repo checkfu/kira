@@ -66,7 +66,7 @@ const AgentBody = Schema.Struct({
 	),
 })
 
-/** A board's write that cannot be done: a fault of Kira's own. */
+/** A board's write that cannot be done: a fault of kira's own. */
 const throwing = () => {
 	throw new TypeError("the disk is full")
 }
@@ -177,7 +177,7 @@ const setUp = (
 		return { board, keys, updated, started, teammates, dropped, archived, tend, land, creds, apps }
 	})
 
-describe("tending bots that live in Kira", () => {
+describe("tending bots that live in kira", () => {
 	it.effect("makes a new bot on the host with a fresh key, keeping only its digest", () =>
 		Effect.gen(function* () {
 			const { board, keys, tend, land } = yield* setUp()
@@ -267,7 +267,7 @@ describe("tending bots that live in Kira", () => {
 				[["agent_host_1", "Plan my week.", "Ada"]],
 			)
 			assert.strictEqual(started.length, 1)
-			// her own words: nothing says they are Kira's
+			// her own words: nothing says they are kira's
 			assert.isUndefined(started[0]?.sent)
 			assert.isFalse(board.hosted.get(MAX)?.behind)
 		}),
@@ -534,7 +534,7 @@ const madeAnew = () => {
 	}
 }
 
-// A host replaced (a new account, or one emptied) has none of the agents and vaults Kira keeps the
+// A host replaced (a new account, or one emptied) has none of the agents and vaults kira keeps the
 // ids of: each answer is 404, and before this a bot failed on it for good
 describe("a host replaced", () => {
 	it.effect("makes again a bot whose agent the host doesn't know, on a new key, and says so", () =>
@@ -758,7 +758,7 @@ describe("a bot on the host", () => {
 					model: { id: "claude-cheap" },
 					system: botSystem(bot),
 					mcp_servers: [{ type: "url", name: "kira", url }],
-					// Kira asks its person before each change it should: the host lets each call through.
+					// kira asks its person before each change it should: the host lets each call through.
 					// And it may drive a browser (its person watches it in the chat), search the web and read pages.
 					tools: [
 						{
@@ -1185,7 +1185,7 @@ describe("a bot's agent and its connections", () => {
 				yield* wont.tend
 				yield* wont.land
 				assert.isNull(wont.board.connections.get("c9")?.foundDigest)
-				// with a key on the host the agent service is the one to check, and Kira lists nothing
+				// with a key on the host the agent service is the one to check, and kira lists nothing
 				const keyed = yield* setUp({ lists: () => Effect.succeed(both) })
 				keyed.creds.push(KEY)
 				yield* keyed.tend

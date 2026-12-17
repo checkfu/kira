@@ -63,7 +63,7 @@ export const sentFile = (checkfu: Host, run: string) =>
 			{
 				contentType: kind ?? "application/octet-stream",
 				headers: {
-					// never run as a page of Kira's: no sniffing and no script
+					// never run as a page of kira's: no sniffing and no script
 					"x-content-type-options": "nosniff",
 					"content-security-policy": "default-src 'none'; sandbox",
 					"content-disposition": `${kind === undefined ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(name).replaceAll("'", "%27")}`,

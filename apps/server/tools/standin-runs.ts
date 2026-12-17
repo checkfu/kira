@@ -1,6 +1,6 @@
-// What the stand-in's automation runs do: they PLAY their steps, enough for a run to reach Kira's own door
+// What the stand-in's automation runs do: they PLAY their steps, enough for a run to reach kira's own door
 // and to hold at a step that asks. Never deployed (see host-standin.ts).
-//   http      the request is really sent (a Kira action goes to the door address Kira put in the graph: set
+//   http      the request is really sent (a kira action goes to the door address kira put in the graph: set
 //             KIRA_DOOR_URL to the stage's own address and it arrives); its answer is the step's output
 //   approve   the run waits ("waiting") until POST /v1/automation_runs/:id/approval says approved or declined
 //   end       the run ends with its result

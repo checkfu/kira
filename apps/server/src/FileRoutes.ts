@@ -21,7 +21,7 @@ import { answeringFault } from "./Recover.ts"
  *
  *   PUT /api/files/:id?name=&kind=&digest=   the bytes, with their length; → the file
  *   GET /api/files/:id                       the bytes, to a member
- *   GET /api/files/:id/pdf                   the same bytes to show in a page of Kira's, if a PDF
+ *   GET /api/files/:id/pdf                   the same bytes to show in a page of kira's, if a PDF
  *
  * The workspace decides everything (FileGate.ts): whether the upload is allowed, under which
  * key the bytes are kept, and who may read them. The bucket has no public
@@ -214,7 +214,7 @@ export const makeFileRoutes = <E, R, BodyE, RG, RO = never>(
 				headers: {
 					"content-length": String(file.size),
 					"x-content-type-options": "nosniff",
-					// only a page of Kira's own may frame it (the Worker frames nothing that doesn't say)
+					// only a page of kira's own may frame it (the Worker frames nothing that doesn't say)
 					"content-security-policy": "default-src 'none'; sandbox; frame-ancestors 'self'",
 					"x-frame-options": "SAMEORIGIN",
 					"content-disposition": `inline; filename*=UTF-8''${headerName(file.name)}`,

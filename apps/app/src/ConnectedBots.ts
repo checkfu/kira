@@ -29,7 +29,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // The apps a person has connected as bots, the newest connection first: each with who it acts
-// for and when it was connected, and its person's choices about it. Kira keeps no time of an
+// for and when it was connected, and its person's choices about it. kira keeps no time of an
 // app's last call, so one app connected several times is told apart by when: the newest is
 // marked latest. Pause refuses its calls and keeps its
 // sign-in; disconnect ends it. Only its person changes any of them, and never a bot.

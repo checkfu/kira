@@ -1,14 +1,14 @@
 import * as Schema from "effect/Schema"
 
-// What the agent service's release can do, read from the OpenAPI document it publishes. Kira chooses
+// What the agent service's release can do, read from the OpenAPI document it publishes. kira chooses
 // how to ask from this, before it asks: a refusal is then always about the request itself, and is
 // said as that, never taken for an older release.
 
-/** What Kira asks of the service that a release may not have: where it is sent, and the words it needs. */
+/** What kira asks of the service that a release may not have: where it is sent, and the words it needs. */
 const ASKED = {
 	/** a bot's browser, and its search of the web */
 	botTools: { path: "/v1/agents", words: ["browser_toolset", "web_search"] },
-	/** tools of Kira's own in a coding session: its plan, its questions */
+	/** tools of kira's own in a coding session: its plan, its questions */
 	ownTools: { path: "/v1/agents", words: ["agent_toolset", "custom"] },
 	/** an agent that stops for a yes before a command or a file change */
 	asks: { path: "/v1/agents", words: ["permission_policy", "always_ask"] },
@@ -26,7 +26,7 @@ const ASKED = {
 } as const
 
 type Asked = keyof typeof ASKED
-/** Each thing Kira asks of the service, and whether its release has it. */
+/** Each thing kira asks of the service, and whether its release has it. */
 export type HostCan = Readonly<Record<Asked, boolean>>
 
 /** What a service whose document could not be read is taken for: a current one. */
@@ -40,7 +40,7 @@ export const CURRENT_HOST: HostCan = {
 	modelKeys: true,
 }
 
-/** A release as Kira keeps it: its calls ("get /v1/sessions/{session_id}") and what it can do. */
+/** A release as kira keeps it: its calls ("get /v1/sessions/{session_id}") and what it can do. */
 export interface HostRelease {
 	readonly routes: ReadonlySet<string>
 	readonly can: HostCan
@@ -95,7 +95,7 @@ const partAt = (document: Schema.Json, reference: string): Schema.Json | undefin
 			document,
 		)
 
-/** Reads a release's document down to what Kira keeps of it. */
+/** Reads a release's document down to what kira keeps of it. */
 export const releaseOf = (document: typeof OpenApi.Type): HostRelease => {
 	const words = new Map<string, ReadonlySet<string>>()
 	const has = (asked: Asked): boolean => {
@@ -142,7 +142,7 @@ export const lacksOf = ({ routes, can }: HostRelease): ReadonlyArray<string> => 
 	...(can.ownTools ? [] : ["A coding session has no plan and can't ask its person a question."]),
 	...(can.modelKeys
 		? []
-		: ["Model keys can't be managed from Kira on this agent service: update Checkfu."]),
+		: ["Model keys can't be managed from kira on this agent service: update Checkfu."]),
 	...(can.asks ? [] : ["A coding session can't stop for a yes before commands and file changes."]),
 	...(can.machines ? [] : ["A project can't set its machines' size, or when they sleep."]),
 	...(takesBudgets({ routes }) ? [] : ["A bot can't be given a monthly limit."]),

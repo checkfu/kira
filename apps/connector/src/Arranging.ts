@@ -24,9 +24,9 @@ import type { Git } from "./Places.ts"
 const { join, resolve } = paths
 
 /**
- * This machine's setup, read and changed from Kira by its owner: the folder each project's sessions
+ * This machine's setup, read and changed from kira by its owner: the folder each project's sessions
  * start in, and the model each tool starts on. The files here are the truth (Folders.ts, Models.ts);
- * Kira asks, and keeps nothing.
+ * kira asks, and keeps nothing.
  *
  * What it tells of the disk is little. A folder its owner names is looked at for two things: that it
  * is there, and that git says it is in a repository. The ones offered are repositories already in

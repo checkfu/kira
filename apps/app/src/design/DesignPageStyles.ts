@@ -49,6 +49,8 @@ export const styles = stylex.create({
 	// the list of layers and the canvas share one right-click menu: they stand in the page's row as if
 	// nothing held them
 	both: { display: "contents" },
+	// the sidebar's column around the design's side: it fills the column, so the versions stay at its foot
+	column: { flexGrow: 1, minHeight: 0 },
 	// the area that menu opens over on the canvas: the stage fills it
 	around: { position: "relative", display: "flex", flex: 1, minWidth: 0, minHeight: 0 },
 	hint: {

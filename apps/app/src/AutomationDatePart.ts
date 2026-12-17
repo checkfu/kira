@@ -9,7 +9,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // The builder's line for a start by a record's date, read left to right as a sentence: an issue,
-// 3, days before, its due date, at 9:00. A moment Kira writes itself (made, last changed) is only
+// 3, days before, its due date, at 9:00. A moment kira writes itself (made, last changed) is only
 // ever waited on after it, in days, hours or minutes.
 
 const styles = stylex.create({

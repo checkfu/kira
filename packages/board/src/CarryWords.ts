@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema"
 import { TerminalAddress } from "./MachineWords.ts"
 
 /**
- * Carrying on a session on a machine where its agent left it: in the words Kira and the machine share.
+ * Carrying on a session on a machine where its agent left it: in the words kira and the machine share.
  * A session's terminal ends with its agent, and after a restart of the computer a bare shell may stand
  * in its place; its worktree stays. Its owner may have its tool started there again, in the same session.
  *

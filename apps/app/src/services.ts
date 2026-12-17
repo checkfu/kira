@@ -142,7 +142,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		CatalogEntryOf.layer,
 		// a project's repository access and secrets: each value goes to the agent service's vault, kept nowhere else
 		RepoAccessOf.layer.pipe(Layer.provide(ProjectClient.layer)),
-		// whether Kira hears from the agent service as sessions move: a person's press registers it
+		// whether kira hears from the agent service as sessions move: a person's press registers it
 		HostHookOf.layer,
 		RegisterHostHook.layer,
 		ForgetHostHook.layer,

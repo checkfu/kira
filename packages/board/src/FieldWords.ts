@@ -131,7 +131,7 @@ export interface FieldWords {
 	readonly holds: Holds
 	/** the label is a name a person gave it, such as a table's column: never put in lower case */
 	readonly own?: true
-	/** whether the builder offers it for a condition: one only Kira reads is named, never offered */
+	/** whether the builder offers it for a condition: one only kira reads is named, never offered */
 	readonly offered: boolean
 }
 
@@ -164,7 +164,7 @@ const PRIORITY = offered("priority", "Priority", choice(PRIORITY_WORDS))
 const PROJECT = offered("project", "Project", named("project", "no project"))
 const MAKER = offered("created_by", "Creator", named("person"))
 const ARCHIVED = offered("archived", "Archived", FLAG)
-/** What every record keeps for Kira itself. */
+/** What every record keeps for kira itself. */
 const ITS_OWN: ReadonlyArray<FieldWords> = [
 	kept("id", "Id", TEXT),
 	kept("number", "Number", NUMBER),

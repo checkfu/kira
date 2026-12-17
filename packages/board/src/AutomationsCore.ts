@@ -50,7 +50,7 @@ import { aboutChange, listOf } from "./Conditions.ts"
 import { parseCron } from "./Cron.ts"
 import { fieldsOf } from "./DataTables.ts"
 import { digestOf } from "./Docs.ts"
-import { prefixHere } from "./Issues.ts"
+import { prefixHere } from "./Prefixes.ts"
 import type { NewMessage } from "./Messages.ts"
 import { waitingKey } from "./Notices.ts"
 import type { AutomationNoticeReason, Line, Notices } from "./Notices.ts"
@@ -765,8 +765,8 @@ export const makeAutomationsCore = (
 			whose.secretOf(person, name)
 
 	/**
-	 * Whether another automation has ever been turned on, which is all a step that runs it asks: Kira
-	 * starts that run itself, and it may be one Kira runs, or one whose copy was let go. Off, the
+	 * Whether another automation has ever been turned on, which is all a step that runs it asks: kira
+	 * starts that run itself, and it may be one kira runs, or one whose copy was let go. Off, the
 	 * run's step says so.
 	 */
 	const turnedOnOnce = (other: string): boolean =>
@@ -928,7 +928,7 @@ export const makeAutomationsCore = (
 			label,
 		)[0]?.name ?? label
 
-	/** Where a record is in Kira: a path, which a message or a doc keeps as a link. Null for one on nothing. */
+	/** Where a record is in kira: a path, which a message or a doc keeps as a link. Null for one on nothing. */
 	const linkOf = (type: string, id: string): string | null => {
 		const one = (query: string) =>
 			rows(
@@ -963,7 +963,7 @@ export const makeAutomationsCore = (
 				return "/deploys"
 			case "bot":
 				return "/bots"
-			// where its code host shows it: Kira has no page of one
+			// where its code host shows it: kira has no page of one
 			case "pull_request":
 				return one("SELECT NULL AS type, url AS home FROM code_changes WHERE id = ?")?.home ?? null
 			case "channel":
@@ -1189,7 +1189,7 @@ export const makeAutomationsCore = (
 
 	/**
 	 * What an event run is given as its trigger's body: the record as it is after the change, the
-	 * field that changed ("created" for a new one), its address in Kira, and for an issue its key
+	 * field that changed ("created" for a new one), its address in kira, and for an issue its key
 	 * and its labels by name. A long text is cut, and only the fields a person would name are given.
 	 */
 	const eventBody = (

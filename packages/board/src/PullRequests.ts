@@ -54,7 +54,7 @@ export const Checks = Schema.Struct({
 })
 export type Checks = typeof Checks.Type
 
-/** A pull request as Kira keeps it. Its title is the code host's words: from outside. */
+/** A pull request as kira keeps it. Its title is the code host's words: from outside. */
 export const PullRequest = Schema.Struct({
 	id: Schema.String,
 	/** owner/name */
@@ -150,11 +150,14 @@ const STANDS_AS = {
 /** "Fixes KIR-12", "closes kir-3", "Resolved: KIR-4": the key's letters and number. */
 const FIXES = /\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)\b[\s:]+([a-z]+)-(\d+)\b/giu
 
-/** The numbers of the issues a body says it fixes, under this workspace's prefix only. */
-export const fixedIn = (body: string, prefix: string): ReadonlyArray<number> => [
+/**
+ * The numbers of the issues a body says it fixes, under a prefix this workspace has or had: a
+ * pull request written before the prefix changed still fixes its issue.
+ */
+export const fixedIn = (body: string, has: (letters: string) => boolean): ReadonlyArray<number> => [
 	...new Set(
 		[...body.matchAll(FIXES)].flatMap((match) =>
-			match[1]?.toUpperCase() === prefix.toUpperCase() ? [Number(match[2])] : [],
+			match[1] !== undefined && has(match[1]) ? [Number(match[2])] : [],
 		),
 	),
 ]
@@ -182,7 +185,8 @@ export const makePullRequests = (
 	board: {
 		/** the standing projects' repositories, as owner/name */
 		readonly projectsOn: (repo: string) => ReadonlyArray<string>
-		readonly prefix: () => string
+		/** Whether letters are a prefix the workspace has or had. */
+		readonly hasPrefix: (letters: string) => boolean
 		readonly issueByNumber: (number: number) => Issue | undefined
 		readonly issueHistory: (id: string) => ReadonlyArray<Change>
 		readonly moveIssue: (id: string, was: Status, to: Status, actor: Actor, key: string) => void
@@ -329,7 +333,7 @@ export const makePullRequests = (
 					sql.run("DELETE FROM code_change_checks WHERE change = ? AND sha != ?", id, head)
 				}
 				// the issues it fixes, as its body says now: standing ones, in a project on this repository
-				const fixed = fixedIn(given.body, board.prefix()).flatMap((number) => {
+				const fixed = fixedIn(given.body, board.hasPrefix).flatMap((number) => {
 					const issue = board.issueByNumber(number)
 					return issue !== undefined &&
 						!issue.archived &&

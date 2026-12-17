@@ -38,7 +38,7 @@ type Json = Schema.Json
  *
  * What the request carries is only values. Which command, and the shape of its input, are the run's
  * own version's: the run, the step and the change key come in headers; the body is one piece for
- * each templated string of the input, framed by a boundary only Kira's graph knows
+ * each templated string of the input, framed by a boundary only kira's graph knows
  * (AutomationActWire.ts). The pieces go back into their strings, and the whole is read strictly by
  * the command's own schema, by the door, as the version's bot acting for the run's person: its
  * gate, its holds, its record of what it changed and who for, all as for any bot call.

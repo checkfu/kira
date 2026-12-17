@@ -6,18 +6,18 @@ import * as stylex from "@stylexjs/stylex"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// What opens a turn: its person's words, or a message Kira wrote by itself. Kira's is a quiet line,
+// What opens a turn: its person's words, or a message kira wrote by itself. kira's is a quiet line,
 // as a step of the agent's is, with the words it sent folded under it: a bot's chat, a Code session
 // and the file made of a conversation all read it here.
 
-/** The line for what Kira told an agent as its session began, under what it was asked. */
+/** The line for what kira told an agent as its session began, under what it was asked. */
 export const ABOUT_LINE = "What kira told it first"
 
 /** Who a turn's message is from. */
 type TurnOpening =
 	| { readonly _tag: "Person"; readonly words: string }
 	/** `words`: what the agent was sent, to open; "" where the line says all of it */
-	| { readonly _tag: "Kira"; readonly line: string; readonly words: string }
+	| { readonly _tag: "kira"; readonly line: string; readonly words: string }
 
 /**
  * A turn's opening, by the note its message carried. One sent before messages carried a note is
@@ -28,20 +28,20 @@ export const openedBy = (turn: {
 	readonly kira?: KiraNote | null | undefined
 }): TurnOpening => {
 	if (turn.kira !== undefined && turn.kira !== null) {
-		return { _tag: "Kira", line: turn.kira.line, words: turn.prompt.trim() }
+		return { _tag: "kira", line: turn.kira.line, words: turn.prompt.trim() }
 	}
 	if (isCarryOn({ text: turn.prompt })) {
-		return { _tag: "Kira", line: CARRIED_ON_WORDS, words: "" }
+		return { _tag: "kira", line: CARRIED_ON_WORDS, words: "" }
 	}
 	const run = runCardOf(turn.prompt)
 	return run === undefined
 		? { _tag: "Person", words: turn.prompt }
-		: { _tag: "Kira", line: `${run.what}: ${run.title}, ${run.at}`, words: run.rest }
+		: { _tag: "kira", line: `${run.what}: ${run.title}, ${run.at}`, words: run.rest }
 }
 
 /** A turn's name for a screen reader: the line it opens with. */
 export const openedLabel = (opening: TurnOpening): string =>
-	`Turn: ${opening._tag === "Kira" ? opening.line : (opening.words.split("\n")[0] ?? "")}`
+	`Turn: ${opening._tag === "kira" ? opening.line : (opening.words.split("\n")[0] ?? "")}`
 
 const styles = stylex.create({
 	line: {
@@ -67,7 +67,7 @@ const styles = stylex.create({
 	},
 })
 
-/** Kira's line, with what it sent under it. */
+/** kira's line, with what it sent under it. */
 export const KiraLine = <M>(h: Html.H<M>, { line, words }: { line: string; words: string }) =>
 	words === ""
 		? h.div.attrs(sx(styles.line)).children(line)

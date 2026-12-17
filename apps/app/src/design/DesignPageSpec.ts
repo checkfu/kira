@@ -11,6 +11,7 @@ import { Run } from "@kira/board/Runs"
 import { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
 import { Places } from "./ViewKept.ts"
 import { Side } from "./Side.ts"
+import { SideLevel } from "./SideLevel.ts"
 import { Naming, NAME_SHOWN } from "./FileTitle.ts"
 import { Framing } from "./DesignPageRead.ts"
 import { TabPoint, DesignPageMessage } from "./DesignPageMessages.ts"
@@ -43,7 +44,14 @@ export const DesignPageSpec = Html.component({
 		/** a link's page and layer: shown and picked as the file opens */
 		page: Schema.optional(Schema.NullOr(Schema.String)),
 		layer: Schema.optional(Schema.NullOr(Schema.String)),
+		/**
+		 * The page draws the app's frame around itself, so its side is in the sidebar's column: the
+		 * app passes the frame's rail and the list of designs in the slots. Left out, the page is
+		 * alone and its side is beside its canvas.
+		 */
+		framed: Schema.optional(Schema.Boolean),
 	}),
+	slots: ["rail", "list"],
 	model: Schema.Struct({
 		/** the page shown; null until one is picked: the first */
 		page: Schema.NullOr(Schema.String),
@@ -76,8 +84,13 @@ export const DesignPageSpec = Html.component({
 		),
 		// the words typed to find a layer by its name
 		find: Schema.optional(Schema.String),
+<<<<<<< ours
 		// the words typed to find a component of the design by its name
 		componentFind: Schema.optional(Schema.String),
+=======
+		/** what the sidebar's column holds: the design's own pages and layers, or the list of designs; Inside when left out */
+		level: Schema.optional(SideLevel),
+>>>>>>> theirs
 		/** what is shown beside the canvas: the pages and layers, until the theme is asked for */
 		sideTab: Schema.optional(Schema.Literals(SIDE_TABS)),
 		/** the names given to tokens and text styles here, which the canvas may not have answered with yet */

@@ -1,15 +1,15 @@
-// What travels between the agent service and Kira's door for an act step: how its filled-in values
+// What travels between the agent service and kira's door for an act step: how its filled-in values
 // are framed, and the names of its headers. No imports: the graph (AutomationGraph.ts) reads this,
 // and the allowlist (AutomationActs.ts) reads the door's schemas, which read the graph's owner.
 
 const TEMPLATE = /\{\{[^}]*\}\}/u
 
-// How a run's values reach the command. An act step is sent to Kira by the agent service as a
+// How a run's values reach the command. An act step is sent to kira by the agent service as a
 // request: the command and the shape of its input are never in it (the route reads them from the
 // run's own version), only the values filled in at run time, one piece for each string of the input
 // that holds a template, between a boundary made new each time the automation is sent. A value is
 // therefore only ever a value: quotes, braces and newlines in it change nothing, and it cannot add
-// a field or end the piece it is in without the boundary, which only Kira's own graph knows.
+// a field or end the piece it is in without the boundary, which only kira's own graph knows.
 
 // Their names stay out of `x-kira-`, which says who someone is: the door takes every such header off
 // what comes from outside, and these are an outside caller's own, believed for the proof alone.

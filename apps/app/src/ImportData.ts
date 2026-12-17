@@ -15,7 +15,7 @@ import { FileField } from "./ui/uicontext/components/upload/FileField.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
-// Import: bring another Kira's projects and issues into this one, from its export file. Each
+// Import: bring another kira's projects and issues into this one, from its export file. Each
 // project and issue goes over the RPC on its own, oldest issue first, so each keeps its number.
 // Sending the same file again adds nothing: a project or issue already here is skipped.
 
@@ -134,7 +134,7 @@ const styles = stylex.create({
 /** The Import section of Settings. */
 export const ImportData = Html.component({
 	name: "ImportData",
-	// the pieces' words: Kira's, from the shell
+	// the pieces' words: kira's, from the shell
 	reads: { locale: localeSource },
 	model: Schema.Struct({
 		name: Schema.NullOr(Schema.String),

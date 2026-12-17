@@ -1,17 +1,17 @@
 // A stand-in for an APP that signs people in with an account, served by the agent-service stand-in
 // (host-standin.ts) on its own port under /standin-app. For LOOKING AT the connect link on a dev stage; never
-// deployed, nothing imports it but the stand-in. It is the app's side of the round: where Kira is sent to
-// sign in (a tiny page with Allow and Deny), what Kira registers itself as, and what it trades a code for.
+// deployed, nothing imports it but the stand-in. It is the app's side of the round: where kira is sent to
+// sign in (a tiny page with Allow and Deny), what kira registers itself as, and what it trades a code for.
 //
 //   GET  /standin-app/.well-known/oauth-protected-resource      which server signs people in
 //   GET  /standin-app/.well-known/oauth-authorization-server    where to register, ask and trade
-//   POST /standin-app/register                                  Kira registers itself, as a public client
+//   POST /standin-app/register                                  kira registers itself, as a public client
 //   GET  /standin-app/authorize?redirect_uri&state&...          the sign-in page: Allow or Deny
-//   GET  /standin-app/allow?redirect_uri&state                  Allow: back to Kira with a code
-//   GET  /standin-app/deny?redirect_uri&state                   Deny: back to Kira with access_denied
+//   GET  /standin-app/allow?redirect_uri&state                  Allow: back to kira with a code
+//   GET  /standin-app/deny?redirect_uri&state                   Deny: back to kira with access_denied
 //   POST /standin-app/token                                     the code, for tokens (made up: not secrets)
 //
-// Kira's server only asks an app on a public https address, by design, so the product will not go to this
+// kira's server only asks an app on a public https address, by design, so the product will not go to this
 // one on a machine's own port: the round is run end to end by tests/ConnectRound.test.ts against a client
 // that answers as a public app, and this page shows what a person sees at the app's own page.
 import type http from "node:http"
@@ -24,7 +24,7 @@ export const STANDIN_CODE = "standin-code"
 const page = (title: string, body: string): string =>
 	`<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:16px system-ui;max-width:28rem;margin:4rem auto">${body}`
 
-/** Whether an address is one a person is sent back to: Kira's own, by path, whatever its host. */
+/** Whether an address is one a person is sent back to: kira's own, by path, whatever its host. */
 const sendBack = (given: string | null): URL | undefined => {
 	try {
 		return given === null ? undefined : new URL(given)
@@ -101,7 +101,7 @@ export const standinApp = (
 		res.end(
 			page(
 				"Stand-in app: sign in",
-				`<h1>Stand-in app</h1><p>Kira asks to read and write your notes here.</p>` +
+				`<h1>Stand-in app</h1><p>kira asks to read and write your notes here.</p>` +
 					`<p><a id="allow" href="${APP_PATH}/allow?${escapeHtml(carried)}">Allow</a> ` +
 					`<a id="deny" href="${APP_PATH}/deny?${escapeHtml(carried)}">Deny</a></p>`,
 			),

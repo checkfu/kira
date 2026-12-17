@@ -176,7 +176,7 @@ describe("the server's answers", () => {
 				board.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
 				const api = yield* clientOf(board)
 				assert.strictEqual((yield* api.Me(undefined, ADA)).name, "Ada")
-				sql.run("DROP TABLE settings")
+				sql.run("DROP TABLE workspace")
 				const logged: Array<string> = []
 				const tag = yield* refusedTag(api.Me(undefined, ADA)).pipe(
 					Effect.provide(

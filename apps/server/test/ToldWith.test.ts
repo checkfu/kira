@@ -9,7 +9,7 @@ import { groupHeard } from "../src/GroupHeard.ts"
 import { TOLD, toldWith } from "../src/ToldWith.ts"
 import type { GroupWords, Told } from "../src/ToldWith.ts"
 
-// What Kira tells a bot beside a message: what the others in its group said, kept apart from the
+// What kira tells a bot beside a message: what the others in its group said, kept apart from the
 // person's words and never shown as theirs.
 
 const line = (text: string, more: Partial<GroupWords> = {}): GroupWords => ({
@@ -31,7 +31,7 @@ const said = (by: SessionWords["by"], text: string, at: number, lost = false): S
 	lost,
 })
 
-describe("what Kira tells a bot beside a message", () => {
+describe("what kira tells a bot beside a message", () => {
 	it("is nothing when there is nothing to tell, or no room for it", () => {
 		assert.isNull(toldWith([], 8000))
 		assert.isNull(toldWith([group([])], 8000))
@@ -160,7 +160,7 @@ describe("what was said in a group since a bot last spoke", () => {
 				assert.deepStrictEqual(yield* toldOf(own, [...sent, { text: "three", at: 999 }], max), [
 					"late",
 				])
-				// its session can't be read: when Kira sent the last is the next best
+				// its session can't be read: when kira sent the last is the next best
 				assert.deepStrictEqual(
 					yield* toldOf(null, sent, [said("bot", "before", 900), said("bot", "after", 905)]),
 					["after"],
@@ -171,14 +171,14 @@ describe("what was said in a group since a bot last spoke", () => {
 			}),
 	)
 
-	it.effect("is in the order it was said across the others, and holds nothing Kira wrote", () =>
+	it.effect("is in the order it was said across the others, and holds nothing kira wrote", () =>
 		Effect.gen(function* () {
 			const board = group3()
 			// Max may hold words from outside, Zoe not
 			board.bots.mark(MAX, 1000, "a web page")
 			const words = {
 				max: [said("person", "a", 10), said("person", "b", 30), said("bot", "c", 40)],
-				zoe: [said("kira", "Kira here", 34), said("bot", "d", 35)],
+				zoe: [said("kira", "kira here", 34), said("bot", "d", 35)],
 			}
 			const host = {
 				words: (run: string) =>

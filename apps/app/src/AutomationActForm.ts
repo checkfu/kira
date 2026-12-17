@@ -6,7 +6,7 @@ import { Acts } from "@kira/board/DoorSchemas"
 import { FIELDS } from "@kira/board/FieldWords"
 import { Option, Schema, SchemaAST } from "effect"
 
-// A step that does something in Kira, as a form: each field of the command's input, typed by what
+// A step that does something in kira, as a form: each field of the command's input, typed by what
 // the command's schema says it is, with its value in the step's input as JSON text. The form keeps
 // the text, so whatever a person fills in and whatever they write as text are one thing.
 

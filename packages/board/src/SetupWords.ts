@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 
 /**
- * How a new worktree is made ready, in the words Kira and a machine share: which files git ignores
+ * How a new worktree is made ready, in the words kira and a machine share: which files git ignores
  * are copied in, and a script run before the agent starts. Both are the project's, which anyone in
  * the workspace may change, and both act on one person's computer. So a machine uses neither until
  * its owner was shown that exact text there and said yes to it: one character changed is another text.
@@ -124,8 +124,8 @@ export const SetupState = Schema.Union([
 export type SetupState = typeof SetupState.Type
 
 /**
- * What a machine's owner said of it in Kira. There is no yes here: what may run on a machine is said
- * on that machine, which keeps it there, so nothing Kira says can allow it. A no holds the whole text
+ * What a machine's owner said of it in kira. There is no yes here: what may run on a machine is said
+ * on that machine, which keeps it there, so nothing kira says can allow it. A no holds the whole text
  * they were shown.
  */
 export const SetupAnswer = Schema.Union([

@@ -3,7 +3,7 @@ import type { Definition } from "../src/Automations.ts"
 import { fillAll, fillInput, localSafe, testHolds, turnOf } from "../src/AutomationLocal.ts"
 import type { Scope } from "../src/AutomationLocal.ts"
 
-// What a run Kira drives itself does at each step: decided from the trigger's body and what the
+// What a run kira drives itself does at each step: decided from the trigger's body and what the
 // steps before it gave, as the agent service would decide it.
 
 const BOT = `agent_${"c".repeat(32)}`
@@ -42,7 +42,7 @@ const flow: Definition = {
 	budget: 0,
 }
 
-describe("a flow Kira runs itself", () => {
+describe("a flow kira runs itself", () => {
 	it("is one whose every step needs no model and nothing outside", () => {
 		assert.isTrue(localSafe(flow))
 		assert.isFalse(

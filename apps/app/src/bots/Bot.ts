@@ -768,7 +768,7 @@ const BotHomeShown = Html.component({
 							.on("click", BotMessage.ClickedRetry())
 							.children("Try again"),
 					}),
-				// its host forgot it, and Kira made it there again: said for a week, to its person, once made
+				// its host forgot it, and kira made it there again: said for a week, to its person, once made
 				!teammate &&
 					bot.state === "ready" &&
 					bot.remadeAt !== null &&

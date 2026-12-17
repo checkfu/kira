@@ -11,7 +11,7 @@ const { join } = paths
  * A session's worktree as it was before each of its agent's turns, so a turn can be read on its own
  * and taken back.
  *
- * A checkpoint is a commit of every file git does not ignore, under a ref of Kira's own in the
+ * A checkpoint is a commit of every file git does not ignore, under a ref of kira's own in the
  * worktree's repository. The branch and the index are never written. Besides one for each turn there
  * is `rest`: the files as the last turn left them. It stands in for a turn whose start this program
  * saw too late, when its agent may have changed something already.

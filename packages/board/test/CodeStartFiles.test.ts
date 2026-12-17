@@ -102,7 +102,7 @@ describe("files given to a session before it begins", () => {
 		)
 	})
 
-	it("in Kira's bucket are read for their machine alone, and go a day later once it has begun or could not", () => {
+	it("in kira's bucket are read for their machine alone, and go a day later once it has begun or could not", () => {
 		const { code } = board()
 		const start = (id: string) =>
 			code.start(

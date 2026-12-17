@@ -13,8 +13,8 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // How a session's work lands: from its branch, through a pull request, into the repository.
-// One state, from what Kira already knows, said in the same words wherever the page says it.
-// Kira does not know whether a branch was pushed (only its agent, or its machine, does), so
+// One state, from what kira already knows, said in the same words wherever the page says it.
+// kira does not know whether a branch was pushed (only its agent, or its machine, does), so
 // a session with work and no pull request is said to have its branch, and no more.
 
 /** Where a branch with no pull request is: on the host's clone, or in a worktree on a machine. */
@@ -28,7 +28,7 @@ type BranchAt =
  * - `NoRepository`: nothing to land in. `project`: its project has no repository. `none`: it
  *   has no project, so there is no project's page to give one on. `folder`: on a machine it
  *   works in a folder itself, not a branch of its own.
- * - `NothingYet`: it has changed nothing Kira knows of.
+ * - `NothingYet`: it has changed nothing kira knows of.
  * - `CannotPush`: it has work on its branch, and its agent has no way to open a pull request.
  *   `no_vault`: its project gives its sessions no vault, and a token for the code host is a
  *   secret a vault holds.
@@ -68,7 +68,7 @@ export interface LandingFacts {
 
 /** How a session's work stands on its way into the repository. */
 export const landingOf = ({ session, project, changed, pulls }: LandingFacts): Landing => {
-	// a pull request the code host told of says more than anything Kira can work out
+	// a pull request the code host told of says more than anything kira can work out
 	const pull = pulls[0]
 	if (pull !== undefined) {
 		return {

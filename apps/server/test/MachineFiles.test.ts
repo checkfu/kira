@@ -19,7 +19,7 @@ import { DatabaseSync } from "node:sqlite"
 import { FILES_OFFLINE, FILES_OUTDATED, makeMachineRoutes } from "../src/MachineRoutes.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER } from "../src/UploadedFiles.ts"
 
-// A file a person gives a session that is to begin on their own machine: kept in Kira's bucket, told
+// A file a person gives a session that is to begin on their own machine: kept in kira's bucket, told
 // to that machine with the session, and fetched by it through the calls the connector makes.
 
 const ADA = "ada@example.com"

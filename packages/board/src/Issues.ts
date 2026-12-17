@@ -11,10 +11,11 @@ import { labelIdsOf, labelIdsText, LabelIds, LABELS_ON_AN_ISSUE } from "./Labels
 import { TAKEN_ALONG } from "./Records.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
+import { isAPrefix, prefixHere } from "./Prefixes.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
-import { Day, Description, Email, FIRST_PREFIX, Id, Priority, Title, personFor } from "./Values.ts"
+import { Day, Description, Email, Id, Priority, Title, personFor } from "./Values.ts"
 import type { Actor, Page } from "./Values.ts"
 
 export const Status = Schema.Literals([
@@ -237,7 +238,7 @@ export type IssueToFile = typeof IssueToFile.Type
 /** An issue brought from another tracker: it keeps its number and when it was filed. */
 export const ImportedIssue = Schema.Struct({
 	...NewIssue.fields,
-	/** The number to keep, from another Kira; left out, it takes the next, as a new issue does. */
+	/** The number to keep, from another kira; left out, it takes the next, as a new issue does. */
 	number: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
 	/** The key it had where it came from, such as ENG-12: it is still found by that. */
 	oldKey: Schema.optional(
@@ -403,25 +404,35 @@ const Placed = Schema.Struct({
 })
 const LISTED = `issues.id, number, issues.title, issues.status, issues.priority, assignee, project, original, parent, delegate, issues.due, issues.estimate, ${MILESTONE_NOW} AS milestone, issues.labels, issues.sla_by AS slaBy, issues.archived, issues.created_at AS createdAt, issues.updated_at AS updatedAt`
 
-/** A key typed as text: "KIR-12", "kir12", "-12" or "12". Any prefix reads, so old links work. */
 /** The issue number a search names outright: "KIR-12" or "12". */
 export const numberIn = (text: string): number | undefined => {
 	const match = /^[a-z]{0,5}-?(\d{1,9})$/iu.exec(text.trim())
 	return match?.[1] === undefined ? undefined : Number(match[1])
 }
 
-/** Whether a search names an issue here by its number: a bare number, or this workspace's own key. */
-export const namesAnIssueHere = (text: string, prefix: string): boolean => {
+/** The letters a key starts with: "KIR" of "KIR-12"; none of a bare number. */
+export const lettersOf = (text: string): string | undefined =>
+	/^([a-z]{1,5})-?\d/iu.exec(text.trim())?.[1]
+
+/**
+ * Whether a key or a bare number names an issue here: a bare number does, and so does a key whose
+ * letters `has` says are a prefix the workspace has (its own, or one it had).
+ */
+export const namesAnIssue = (text: string, has: (letters: string) => boolean): boolean => {
 	if (numberIn(text) === undefined) {
 		return false
 	}
-	const letters = /^([a-z]{1,5})-?\d/iu.exec(text.trim())?.[1]
-	return letters === undefined || letters.toUpperCase() === prefix.toUpperCase()
+	const letters = lettersOf(text)
+	return letters === undefined || has(letters)
 }
 
+/** `namesAnIssue` for a client, which knows only the prefix now: the workspace's own key. */
+export const namesAnIssueHere = (text: string, prefix: string): boolean =>
+	namesAnIssue(text, (letters) => letters.toUpperCase() === prefix.toUpperCase())
+
 /**
- * The issue a search's bare number or this workspace's key names, among those the filter leaves,
- * read by itself; none when the words name none.
+ * The issue a search's bare number or a key of this workspace names, among those the filter
+ * leaves, read by itself; none when the words name none.
  */
 export const namedIssue = (
 	issues: {
@@ -429,19 +440,13 @@ export const namedIssue = (
 	},
 	text: string,
 	filter: IssueFilter,
-	prefix: string,
+	has: (letters: string) => boolean,
 ): IssueListed | undefined => {
 	const number = numberIn(text)
-	return number === undefined || !namesAnIssueHere(text, prefix)
+	return number === undefined || !namesAnIssue(text, has)
 		? undefined
 		: issues.list({ ...filter, numbers: [number] }, { take: 1 }).entries[0]
 }
-
-const ValueRow = Schema.Struct({ value: Schema.String })
-
-/** The workspace's own issue prefix, as its settings hold it. */
-export const prefixHere = (sql: Sql) =>
-	rows(sql, ValueRow, "SELECT value FROM settings WHERE name = 'prefix'")[0]?.value ?? FIRST_PREFIX
 
 /** The words of a search, as SQL over a words table and the text it indexes. */
 export const containing = (text: string, words: string, title: string, rowid: string) => {
@@ -494,7 +499,7 @@ const notAmong = (
 		: `(${column} IS NULL OR ${outside})`
 }
 
-const whereOf = (filter: IssueFilter, prefix: string) => {
+const whereOf = (filter: IssueFilter, has: (letters: string) => boolean) => {
 	const where: Array<string> = []
 	const binds: Array<Bind> = []
 	if (filter.archived !== true) {
@@ -661,7 +666,7 @@ const whereOf = (filter: IssueFilter, prefix: string) => {
 		const key = text.trim().toUpperCase()
 		const letters = /^([A-Z]{1,5})-?\d/u.exec(key)?.[1]
 		const named =
-			letters === undefined || letters === prefix
+			letters === undefined || has(letters)
 				? // a bare number, or this workspace's own key: the issue with that number here
 					{ where: "number = ?", binds: [number] }
 				: // a key an issue had where it was imported from (ENG-12) names that issue; with no
@@ -715,8 +720,7 @@ const below = (sql: Sql, id: string) =>
 		id,
 	)
 /** An issue's key, as people read it: KIR-12. */
-const keyOf = (sql: Sql, number: number) =>
-	`${rows(sql, ValueRow, "SELECT value FROM settings WHERE name = 'prefix'")[0]?.value ?? FIRST_PREFIX}-${number}`
+const keyOf = (sql: Sql, number: number) => `${prefixHere(sql)}-${number}`
 
 const TopRow = Schema.Struct({ number: Schema.Int, project: Schema.NullOr(Schema.String) })
 const topOf = (sql: Sql, id: string) => {
@@ -1354,7 +1358,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 				readonly take: number
 			},
 		): Page<IssueListed> => {
-			const { where, binds } = whereOf(filter, prefixHere(sql))
+			const { where, binds } = whereOf(filter, (letters) => isAPrefix(sql, letters))
 			const keys = keysOf(page)
 			if (page.after !== undefined) {
 				where.push(afterKeys(keys))
@@ -1411,7 +1415,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 		 * with how many the list holds and the issues around it.
 		 */
 		place: (number: number, filter: IssueFilter, read: PlaceRead): PlaceInList => {
-			const { where, binds } = whereOf(filter, prefixHere(sql))
+			const { where, binds } = whereOf(filter, (letters) => isAPrefix(sql, letters))
 			const keys =
 				read.columns === undefined || read.columns.length === 0
 					? keysOf(read)
@@ -1445,7 +1449,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 
 		/** How many issues a filter finds, by status. */
 		counts: (filter: IssueFilter): Readonly<Record<string, number>> => {
-			const { where, binds } = whereOf(filter, prefixHere(sql))
+			const { where, binds } = whereOf(filter, (letters) => isAPrefix(sql, letters))
 			return Object.fromEntries(
 				rows(
 					sql,

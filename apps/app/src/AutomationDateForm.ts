@@ -20,7 +20,7 @@ export const FormDate = Schema.Struct({
 	amount: Schema.String,
 	/** what it counts: a calendar day always counts days */
 	unit: Schema.Literals(DATE_UNITS),
-	/** a calendar day only: a moment Kira writes is always waited on after it */
+	/** a calendar day only: a moment kira writes is always waited on after it */
 	side: Schema.Literals(DATE_SIDES),
 	/** a calendar day only: the time of day it starts, "09:00" */
 	time: Schema.String,

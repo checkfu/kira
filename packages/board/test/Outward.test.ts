@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { answer, OutwardPolicy, startingPolicy, strictest } from "../src/Outward.ts"
 
-describe("what leaves Kira", () => {
+describe("what leaves kira", () => {
 	it("the table is whole: four policies, marked or clean", () => {
 		const table = OutwardPolicy.literals.map((policy) => [
 			policy,

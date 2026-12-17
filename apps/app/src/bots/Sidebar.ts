@@ -303,7 +303,7 @@ const noteOf = (group: GroupListed) => {
 
 export const BotsSidebar = Html.component({
 	name: "BotsSidebar",
-	// the pieces' words: Kira's, from the shell
+	// the pieces' words: kira's, from the shell
 	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({
 		/** the bot whose own page is open, if one is */

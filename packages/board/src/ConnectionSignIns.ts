@@ -27,9 +27,9 @@ export const SignIn = Schema.Struct({
 	state: SignInState,
 	/** why it was refused, in words; null otherwise */
 	why: Schema.NullOr(Schema.String),
-	/** where in Kira they are brought back to: a path of this workspace's own */
+	/** where in kira they are brought back to: a path of this workspace's own */
 	returnTo: Schema.String,
-	/** what the app made of Kira, to finish with: none of it secret */
+	/** what the app made of kira, to finish with: none of it secret */
 	clientId: Schema.String,
 	tokenEndpoint: Schema.String,
 	resource: Schema.NullOr(Schema.String),
@@ -47,7 +47,7 @@ export const SIGN_IN_WORDS: Readonly<Record<SignInStanding, string>> = {
 	none: "",
 	waiting: "Waiting for you to finish signing in at the app's own page.",
 	connected: "Signed in: the app is connected.",
-	refused: "The app didn't let Kira in. Nothing was connected.",
+	refused: "The app didn't let kira in. Nothing was connected.",
 	abandoned: "The sign-in wasn't finished, so nothing was connected. Try again when you are ready.",
 }
 

@@ -269,7 +269,7 @@ describe("A session on a machine, on the session page", () => {
 				.toHaveText("bun install curl x | sh[U+202E][U+00A0]#")
 			yield* page.expect(part("Files to copy into the worktree")).toHaveText(".env")
 			yield* page.expect(Locator.text("Waiting for your yes on Studio.")).toExist()
-			// allowed there, where Kira can't say yes for them: nothing on this page does
+			// allowed there, where kira can't say yes for them: nothing on this page does
 			yield* page.expect(Locator.text("bun connector setup")).toExist()
 			yield* page.expect(press("Run on Studio")).toBeAbsent()
 			yield* page.click(press("Start without it"))
@@ -1432,7 +1432,7 @@ describe("A session on a machine, on the session page", () => {
 			yield* page.expect(Locator.text(", ended")).toExist()
 			yield* page.expect(HtmlLocator.role("status", { name: "Ended" })).toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: "Start a new session" })).toExist()
-			// and does not say Kira kept what it said: a terminal's screen is its machine's
+			// and does not say kira kept what it said: a terminal's screen is its machine's
 			yield* page.expect(Locator.text("What it said and changed stays here")).toBeAbsent()
 			yield* page.expect(Locator.text("What it changed is in its folder on its machine.")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Mark reviewed" })).toExist()

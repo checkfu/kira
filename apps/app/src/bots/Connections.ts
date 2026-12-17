@@ -342,7 +342,7 @@ export const Connections = Html.component({
 				}
 				if (!isHttpsAddress(server)) {
 					return $.evolve({
-						asked: ended("Its address isn't an https one, so Kira won't connect to it."),
+						asked: ended("Its address isn't an https one, so kira won't connect to it."),
 					})
 				}
 				return $.evolve({ asked: BUSY }).run(
@@ -799,7 +799,7 @@ export const Connections = Html.component({
 				h.p
 					.attrs(sx(styles.warn))
 					.children(
-						"Calendars, inboxes and trackers carry text written by people outside Kira. Connecting a server shares its tools with the bots that take it: you say which on each bot's page. Every bot in the workspace can use this.",
+						"Calendars, inboxes and trackers carry text written by people outside kira. Connecting a server shares its tools with the bots that take it: you say which on each bot's page. Every bot in the workspace can use this.",
 					),
 				FormField(h, { id: "connection-server", label: "Server address" }, (attrs) =>
 					Input(h, { size: "sm" })

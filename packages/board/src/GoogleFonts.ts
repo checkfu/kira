@@ -2,8 +2,8 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 
 /**
- * The fonts Google gives away, as a design's font menu offers them. Kira's server reads the list
- * and the files, so Google is told that Kira asked, and never who is designing or on what. The
+ * The fonts Google gives away, as a design's font menu offers them. kira's server reads the list
+ * and the files, so Google is told that kira asked, and never who is designing or on what. The
  * files are then the design's own, as any font brought to it.
  *
  *   GET /api/fonts/google               the families, the most used first
@@ -32,7 +32,7 @@ export const GoogleFamilies = Schema.Array(Schema.String)
 export const GoogleFiles = Schema.Array(
 	Schema.Struct({
 		name: Schema.String,
-		/** where a page reads it from: Kira's own address */
+		/** where a page reads it from: kira's own address */
 		uri: Schema.String,
 	}),
 )

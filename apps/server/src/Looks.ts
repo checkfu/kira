@@ -116,7 +116,7 @@ const ofLook = (
 						HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 					),
 				),
-				answeringFault("looks: a request failed", "Kira couldn't take that answer.", { method }),
+				answeringFault("looks: a request failed", "kira couldn't take that answer.", { method }),
 			),
 		),
 	)

@@ -84,7 +84,7 @@ describe("a start's conditions, by name", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
 			const field = HtmlLocator.label("Field for condition 1")
-			// what only Kira reads isn't offered, and no column is said as it is kept
+			// what only kira reads isn't offered, and no column is said as it is kept
 			yield* page
 				.expect(Locator.inside(field, HtmlLocator.role("option", { name: "its due date" })))
 				.toHaveCount(1)

@@ -11,7 +11,7 @@ import type { Sql } from "./Sql.ts"
 import { Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
-// What a bot made or changed in Kira from a chat, as the chat's cards show it. The door answers
+// What a bot made or changed in kira from a chat, as the chat's cards show it. The door answers
 // each of its acts with a receipt, the lines of history it wrote; the chat's page reads those off
 // the bot's calls and asks here what they are. A page's word is never taken for it: only lines this
 // bot wrote for this chat's person, and only their own tasks and watches, are answered.

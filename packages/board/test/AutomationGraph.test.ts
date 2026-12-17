@@ -199,7 +199,7 @@ describe("an automation as Checkfu's workflow", () => {
 		}
 	})
 
-	it("puts a loop's step inside it, and waits for another automation Kira runs as a step", () => {
+	it("puts a loop's step inside it, and waits for another automation kira runs as a step", () => {
 		const made = graphOf(
 			definition({
 				each: {
@@ -391,7 +391,7 @@ describe("an automation as Checkfu's workflow", () => {
 		}
 	})
 
-	it("refuses a step named where Kira puts its yes", () => {
+	it("refuses a step named where kira puts its yes", () => {
 		const made = graphOf(
 			definition({
 				post: {
@@ -409,7 +409,7 @@ describe("an automation as Checkfu's workflow", () => {
 			problems: [
 				{
 					step: "post",
-					why: "Rename post__gate, post__ask or post__off: Kira puts its yes there.",
+					why: "Rename post__gate, post__ask or post__off: kira puts its yes there.",
 				},
 			],
 		})

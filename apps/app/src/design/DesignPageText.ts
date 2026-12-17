@@ -142,7 +142,7 @@ export const textUpdates = {
 		return (
 			$.evolve({ error: null })
 				.run(bringingFonts(from, texts))
-				// it goes by Kira's server and back: said at once, and gone when the font is there
+				// it goes by kira's server and back: said at once, and gone when the font is there
 				.send(
 					ToastProvider,
 					showToast({

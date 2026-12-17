@@ -17,6 +17,7 @@ import { HtmlCommand } from "effect/ui/html"
 import { ThemeSearchRef } from "./Theme.ts"
 import { nextToken } from "./Layers.ts"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
+import { INSIDE, LISTED } from "./SideLevel.ts"
 import { scopeOf } from "./DesignPageScope.ts"
 
 /** What the design page does on each message of the theme group: one handler for each. */
@@ -92,14 +93,21 @@ export const themeUpdates = {
 			showToast({ id: "design:theme", title }),
 		)
 	}),
+	// a tab is of the design's own side: it brings the column back to the design
 	PickedSideTab: DesignPageSpec.update("PickedSideTab", ($, { tab }) => {
-		return $.evolve({ sideTab: tab })
+		return $.evolve({ sideTab: tab, level: INSIDE })
+	}),
+	ClickedBackToList: DesignPageSpec.update("ClickedBackToList", ($) => {
+		return $.evolve({ level: LISTED })
+	}),
+	ClickedBackInside: DesignPageSpec.update("ClickedBackInside", ($) => {
+		return $.evolve({ level: INSIDE })
 	}),
 	SearchedTheme: DesignPageSpec.update("SearchedTheme", ($, { query }) => {
 		return $.evolve({ themeQuery: query })
 	}),
 	PressedFindTheme: DesignPageSpec.update("PressedFindTheme", ($) => {
-		return $.evolve({ panels: "shown" }).run(
+		return $.evolve({ panels: "shown", level: INSIDE }).run(
 			HtmlCommand.focus(ThemeSearchRef, () => Component.noop),
 		)
 	}),

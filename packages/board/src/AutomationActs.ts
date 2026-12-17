@@ -85,7 +85,7 @@ export const actProblem = (command: string, input: unknown): string | null => {
 	if (named === undefined) {
 		return ACTS_EXCLUDED.has(command)
 			? `${command} is not something an automation can do.`
-			: `${command} is not a command Kira has.`
+			: `${command} is not a command kira has.`
 	}
 	if (typeof input !== "object" || input === null || Array.isArray(input)) {
 		return `${command} takes its input as an object of named fields.`

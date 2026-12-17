@@ -6,7 +6,7 @@ import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
 
 /**
- * The door senders outside Kira deliver through: no person, no page, only a secret. Every sender
+ * The door senders outside kira deliver through: no person, no page, only a secret. Every sender
  * has its own. A delivery is read as bytes, up to its sender's most, and checked before anything in
  * it is read. Senders that sign keep their secret and sign the bytes; senders that cannot hold a
  * secret in the address itself. A sender's id for each delivery is kept thirty days, so a replay

@@ -209,10 +209,10 @@ export const FormEdit = Schema.Union([
 		at: Schema.optional(Schema.Int),
 		/** the list it goes in: one of a step's branches; left out, the path */
 		within: Schema.optional(Within),
-		/** for a step that does something in Kira: the command it runs */
+		/** for a step that does something in kira: the command it runs */
 		command: Schema.optional(Schema.String),
 	}),
-	/** one field of what a step does in Kira, as a person typed it; typed nothing, it is left out */
+	/** one field of what a step does in kira, as a person typed it; typed nothing, it is left out */
 	Schema.TaggedStruct("SetActField", {
 		index: Schema.Int,
 		within: Schema.optional(Within),
@@ -696,7 +696,7 @@ const applied = (form: Form, edit: FormEdit): Form => {
 			// a step added after an end goes before it: an end ends the run
 			const last = list.at(-1)
 			const made = blankStep(freshId(allSteps(form), edit.kind), edit.kind)
-			// an action in Kira is named for what it does: "create_issue"
+			// an action in kira is named for what it does: "create_issue"
 			const action = edit.command === undefined ? undefined : catalogAction(edit.command)
 			const step =
 				edit.kind === "act" && action !== undefined

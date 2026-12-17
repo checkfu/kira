@@ -16,7 +16,7 @@ export class Answered extends Data.TaggedError("Answered")<{
 export const answerFor = (thrown: unknown): { readonly status: number; readonly message: string } =>
 	isRefused(thrown)
 		? { status: REFUSAL_STATUS[thrown.tag], message: thrown.message }
-		: { status: 500, message: "Kira couldn't do that." }
+		: { status: 500, message: "kira couldn't do that." }
 
 /** Asks the board; a refusal becomes the answer a route gives for it. */
 export const askBoard = <A>(work: () => A): Effect.Effect<A, Answered> =>

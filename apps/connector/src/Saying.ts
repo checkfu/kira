@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect"
 import type { CoreError, Terminal } from "./Core.ts"
 import type { Pictures } from "./Pictures.ts"
 
-// The words a session's owner sends its agent from Kira, as they are typed into its terminal, and
+// The words a session's owner sends its agent from kira, as they are typed into its terminal, and
 // what the core's refusal to type them says. Delivering.ts types them. No log line has them.
 
 /** Finds a session's live terminal, if it has one. */
