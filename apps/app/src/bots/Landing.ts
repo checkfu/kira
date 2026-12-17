@@ -13,7 +13,7 @@ import { GroupsOf } from "./GroupCalls.ts"
 // Where Bots opens: into a conversation, never a list. The one the person last had open, or
 // wrote in, is theirs — a bot's answer or a task run in the background moves no conversation to
 // the top here. With none they were in, the newest of their chats and groups, and with none of
-// their own, the first bot they have. With none at all, Yours, which says how to make one: Kira
+// their own, the first bot they have. With none at all, Yours, which says how to make one: kira
 // makes no bot for anyone.
 
 interface Read {
