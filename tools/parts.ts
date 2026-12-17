@@ -34,7 +34,8 @@ declare const Bun: {
 }
 
 const MOST_MEGABYTES = 8 * 1024
-const MOST_SECONDS = 3 * 60
+// 4 minutes: the tests lane lints 688 files and ran 192 s on a shared runner against the old 3
+const MOST_SECONDS = 4 * 60
 
 // Both tools are Go programs: near this they give memory back rather than ask for more. It is under
 // the budget, so one that can't work in it is seen to go over.
