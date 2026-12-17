@@ -19,6 +19,9 @@ import { kept } from "./Pixels.ts"
 import { constraintOf, shifted } from "./Constraints.ts"
 import { canvasOfLayers, instanced, inserted, detached } from "./Components.ts"
 import { combined, givenSet, resetPart, resetSlots } from "@kira/board/InstanceEdits"
+import { codeOf } from "./CopyAs.ts"
+import { engineCanvas } from "./Layers.ts"
+import { siteOrigin } from "../SiteOrigin.ts"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
 import { scopeOf } from "./DesignPageScope.ts"
 import { hintRested } from "./DesignPageParts.ts"
@@ -156,8 +159,16 @@ export const layersUpdates = {
 	SearchedComponents: DesignPageSpec.update("SearchedComponents", ($, { text }) => {
 		return $.evolve({ componentFind: text })
 	}),
-	CopySourcePrompt: DesignPageSpec.update("CopySourcePrompt", ($, { text }) => {
-		const { copyPrompt } = scopeOf($)
+	CopySourcePrompt: DesignPageSpec.update("CopySourcePrompt", ($) => {
+		const { copyPrompt, selected, canvas } = scopeOf($)
+		const component = selected !== undefined && selected.component ? selected : undefined
+		const source = component?.source
+		if (component === undefined || source === undefined || source === null) {
+			return $.model
+		}
+		const text =
+			`Update the design component ${component.name} in ${source.path} (export ${source.export}): ` +
+			`keep it in step with this drawing.\n\n${codeOf(engineCanvas(canvas), canvas.layers.get(component.id) ?? component, "react", siteOrigin())}`
 		return copyPrompt(text)
 	}),
 	PickedInstances: DesignPageSpec.update("PickedInstances", ($, { component }) => {

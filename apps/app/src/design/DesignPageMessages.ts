@@ -334,7 +334,7 @@ export const pageMessages = {
 	/** the words typed to find a component of the design by its name */
 	SearchedComponents: { text: Schema.String },
 	/** the prompt that updates the picked component in code, copied for the person's agent */
-	CopySourcePrompt: { text: Schema.String },
+	CopySourcePrompt: {},
 	/** every instance of the component on the shown page is picked */
 	PickedInstances: { component: Schema.String },
 	/** which variant of the picked component the next edits go into; null edits the base */
