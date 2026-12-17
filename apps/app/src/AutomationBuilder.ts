@@ -93,6 +93,7 @@ import type { QueueNeeds } from "./AutomationQueuePart.ts"
 import { cronWords, listed } from "./ScheduleWords.ts"
 import { flow, FlowHead, stepIcon, stepTint, triggerIcon } from "./AutomationFlow.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
@@ -837,6 +838,14 @@ const triggerPart = <M>(
 			h.p
 				.attrs(sx(styles.note))
 				.children(`Runs ${cronWords(trigger.cron)}, by the clock in ${trigger.timezone}.`),
+		// a run missed while kira was down: dropped, or run once late
+		trigger.kind === "schedule" &&
+			Checkbox(h, {
+				key: "catch-up",
+				checked: trigger.catchUp,
+				label: "If a run is missed, run it once when kira is back",
+				onToggle: (checked) => set("catchUp", checked ? "1" : ""),
+			}),
 		// the plain schedule above says it; the cron line is for one the list doesn't name, open then
 		trigger.kind === "schedule" &&
 			h.details

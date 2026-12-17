@@ -918,11 +918,16 @@ describe("a new automation", () => {
 			yield* page.change(HtmlLocator.label("What starts it"), "schedule")
 			yield* page.change(HtmlLocator.label("How often"), "monday")
 			yield* page.expect(Locator.text("Runs every Monday at 9:00", { exact: false })).toExist()
+			// a missed run is dropped unless the person says it runs once when kira is back
+			yield* page.click(
+				HtmlLocator.role("checkbox", { name: "If a run is missed, run it once when kira is back" }),
+			)
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const [made] = board.automations.list()
 		const trigger = board.automations.version(made?.id ?? "", 1)?.definition.trigger
 		assert.deepStrictEqual(trigger?.kind === "schedule" ? trigger.cron : trigger?.kind, "0 9 * * 1")
+		assert.isTrue(trigger?.kind === "schedule" && trigger.catchUp === true)
 	})
 
 	// under deploy skew a board from before takes the automation and drops its draft

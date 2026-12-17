@@ -143,6 +143,7 @@ const TRIGGER_FIELDS = [
 	"runOn",
 	"cron",
 	"timezone",
+	"catchUp",
 	"on",
 	"app",
 	"event",
@@ -441,6 +442,9 @@ const setTrigger = (
 		}
 		case "runOn":
 			return { ...trigger, runOn: oneOf(RunOn.literals, value) ?? null }
+		case "catchUp":
+			// a switch: "1" for on, anything else for off
+			return { ...trigger, catchUp: value === "1" }
 		case "app":
 			return pickApp(trigger, value)
 		case "event":
