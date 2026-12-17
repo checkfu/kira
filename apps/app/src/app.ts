@@ -665,11 +665,7 @@ export const app = createApp({
 									route._tag === "CodeSession" || route._tag === "CodeChanges"
 										? route.params.id
 										: null,
-								home:
-									route._tag === "Code" ||
-									route._tag === "CodeInProject" ||
-									route._tag === "CodeFromMessage" ||
-									route._tag === "CodeAfter",
+								new: route._tag === "CodeNew",
 								machines: route._tag === "CodeMachines",
 							},
 						}),

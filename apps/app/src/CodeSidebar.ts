@@ -6,6 +6,7 @@ import { AsyncResult } from "effect/reactivity"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { codeSessionsOf } from "./Code.ts"
 import { pullsBySession, standingOf, sidebarRowOf } from "./CodeRows.ts"
+import type { StatusGroup } from "./CodeRows.ts"
 import {
 	SessionPulls,
 	CodeProjects,
@@ -59,7 +60,8 @@ export const CodeSidebar = Html.component({
 	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({
 		current: Schema.NullOr(Schema.String),
-		home: Schema.Boolean,
+		/** on the new-workspace page, whose link this lights */
+		new: Schema.Boolean,
 		machines: Schema.Boolean,
 	}),
 	model: Schema.Struct({
@@ -171,7 +173,7 @@ export const CodeSidebar = Html.component({
 			sidebarHeading(h, "Code"),
 			sidebarLink(h, {
 				href: codeNewHref(),
-				current: false,
+				current: h.props.new,
 				icon: "plus",
 				label: "New workspace",
 			}),
