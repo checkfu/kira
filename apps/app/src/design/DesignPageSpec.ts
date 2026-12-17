@@ -84,13 +84,10 @@ export const DesignPageSpec = Html.component({
 		),
 		// the words typed to find a layer by its name
 		find: Schema.optional(Schema.String),
-<<<<<<< ours
 		// the words typed to find a component of the design by its name
 		componentFind: Schema.optional(Schema.String),
-=======
 		/** what the sidebar's column holds: the design's own pages and layers, or the list of designs; Inside when left out */
 		level: Schema.optional(SideLevel),
->>>>>>> theirs
 		/** what is shown beside the canvas: the pages and layers, until the theme is asked for */
 		sideTab: Schema.optional(Schema.Literals(SIDE_TABS)),
 		/** the names given to tokens and text styles here, which the canvas may not have answered with yet */
