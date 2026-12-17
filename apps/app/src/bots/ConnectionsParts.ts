@@ -227,6 +227,8 @@ export type View = {
 	}>
 	readonly mine: ReadonlyArray<{ readonly id: string }>
 	readonly busy: boolean
+	/** what the last press could not do, in words; null when nothing failed */
+	readonly failed: string | null
 	readonly model: {
 		readonly leftOut: Readonly<Record<string, ReadonlyArray<string>>>
 		readonly filter: Readonly<Record<string, string>>
@@ -322,9 +324,9 @@ export const connectionDetail = (
 					)
 			: h.div.attrs({ hidden: "" }),
 		// what a press in this drawer could not do, said here: the page behind it is covered
-		failureOf(view.model.asked) === null
+		view.failed === null
 			? h.div.attrs({ hidden: "" })
-			: InlineNotice(h, { tone: "danger", text: failureOf(view.model.asked) ?? "" }),
+			: InlineNotice(h, { tone: "danger", text: view.failed }),
 		// a bot's key for its server: given here, kept on the agent service, never shown again
 		connection.owner === "workspace"
 			? h.div.attrs({ hidden: "" })

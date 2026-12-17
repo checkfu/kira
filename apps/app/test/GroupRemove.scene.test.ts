@@ -93,7 +93,26 @@ describe("taking a bot out of a conversation", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotGroupPage, { id: GROUP }), (s) => {
 					const board = standing()
-					const spare = { id: `agent_${"c".repeat(32)}`, name: "Zed", state: "ready", emoji: "🐸" }
+					const spare = {
+						id: `agent_${"c".repeat(32)}`,
+						name: "Zed",
+						emoji: "🐸",
+						instructions: "",
+						model: null,
+						owner: BEA,
+						mayWrite: true,
+						state: "ready" as const,
+						offered: false,
+						failure: null,
+						behind: false,
+						createdAt: 1,
+						paused: false,
+						shared: false,
+						remadeAt: null,
+						purpose: "",
+						draft: null,
+						skills: [],
+					}
 					s.loaded("group", board.botGroups.view(GROUP, person(BEA, 6)))
 						.loaded("bots", [spare])
 						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })

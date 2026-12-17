@@ -311,8 +311,7 @@ export const BotGroupPage = Html.component({
 			// the button that opens it: without one the dialog could only ask to close
 			trigger: (parts) =>
 				parts.trigger(Button(h, { size: "sm", emphasis: "ghost" })).children("Add a bot"),
-			children: DialogBody(
-				h,
+			children: DialogBody(h, [
 				joiners.length === 0 &&
 					h.p
 						.attrs(sx(styles.note))
@@ -330,7 +329,7 @@ export const BotGroupPage = Html.component({
 						),
 					),
 				),
-			),
+			]),
 			footer: [
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.on("click", PageMessage.OpenedAddBot({ open: false }))

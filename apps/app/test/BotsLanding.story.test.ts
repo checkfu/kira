@@ -1,6 +1,7 @@
 import type { BotChat, HostedBot } from "@kira/board/HostedBots"
 import type { GroupListed } from "@kira/board/BotGroups"
 import { refusal } from "@kira/board/Refused"
+import { CodeNotFound } from "@kira/wire/CodeApi"
 import { Router } from "effect/ui"
 import type { Steps } from "effect/ui/testing"
 import { Story } from "effect/ui/testing"
@@ -230,7 +231,7 @@ describe("the Bots landing when a read fails", () => {
 				.loaded("shared", [])
 				.loaded("chats", [chat(C1, 5)])
 				.loaded("opened", [])
-				.loadFailed("groups", refusal("NotFound"))
+				.loadFailed("groups", new CodeNotFound({ error: "No groups here." }))
 			assert.deepStrictEqual(s.model.stand, { _tag: "Going" })
 			s.expectExact(Router.replace(AppRoute, AppRoute.BotChat({ params: { id: C1 } })))
 			s.resolve(Router.Replace, "navigated").expectNone()
