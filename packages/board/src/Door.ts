@@ -682,9 +682,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 										runsAs: glance.bot ?? "",
 										trigger: newest?.definition.trigger ?? null,
 										next:
-											glance.nextRunAt === null
-												? null
-												: new Date(glance.nextRunAt).toISOString(),
+											glance.nextRunAt === null ? null : new Date(glance.nextRunAt).toISOString(),
 									}
 								}),
 							// and what it starts on when someone says something
