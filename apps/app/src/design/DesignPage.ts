@@ -1709,6 +1709,35 @@ const DesignPageMade = DesignPageSpec.make({
 											instanceAdded: () => DesignPageMessage.AddedInstance(),
 											wentToComponent: () => DesignPageMessage.WentToComponent(),
 											propSet: (prop, value) => DesignPageMessage.GivenSet({ prop, value }),
+											propRenamed: (prop, name) =>
+												DesignPageMessage.PropRenamed({ component: selected.id, prop, name }),
+											propDeleted: (prop) =>
+												DesignPageMessage.PropDeleted({ component: selected.id, prop }),
+											propDefault: (prop, option) =>
+												DesignPageMessage.PropDefault({ component: selected.id, prop, option }),
+											propOptionAdded: (prop) =>
+												DesignPageMessage.PropOptionAdded({ component: selected.id, prop }),
+											propOptionRenamed: (prop, option, name) =>
+												DesignPageMessage.PropOptionRenamed({
+													component: selected.id,
+													prop,
+													option,
+													name,
+												}),
+											propOptionDeleted: (prop, option) =>
+												DesignPageMessage.PropOptionDeleted({
+													component: selected.id,
+													prop,
+													option,
+												}),
+											propPicked: (layer) =>
+												DesignPageMessage.PressedLayer({ layer, shift: false }),
+											editingOption: (prop, option) =>
+												DesignPageMessage.EditingOption({
+													component: selected.id,
+													prop,
+													option,
+												}),
 											partInstance: () =>
 												DesignPageMessage.PressedLayer({
 													layer: ownerOf(
