@@ -646,6 +646,7 @@ const main = Effect.gen(function* () {
 	for (let i = 0; i < boardSeeds.length; i += 8) {
 		chunks.push(boardSeeds.slice(i, i + 8))
 	}
+	const runs: Array<{ readonly scenario: Scenario; readonly run: Run }> = []
 	// the browser and the tab live as long as the run does; each stage lives as long as its chunk
 	yield* Effect.gen(function* () {
 		const app = yield* Effect.acquireRelease(
@@ -681,45 +682,49 @@ const main = Effect.gen(function* () {
 			catch: (error) =>
 				new LookFailed({ message: `The touch session did not open: ${String(error)}` }),
 		})
-		const runs: Array<{ readonly scenario: Scenario; readonly run: Run }> = []
-		let stage = 0
-		let address = ""
-		for (const [index, each] of boardSeeds.entries()) {
-			// a new stage for the first scenario of a chunk, and every eighth one after it
-			if (index % 8 === 0 && stage < chunks.length) {
-				address = yield* staged(
-					`gestures_${String(stage).padStart(2, "0")}`,
-					chunks[stage].map((one) => asScene(one.doc, one.seed, one.scenario.name)),
-				).pipe(Effect.scoped)
-				stage += 1
-			}
-			broken.length = 0
-			const one = yield* Effect.tryPromise({
-				try: () =>
-					run({
-						page,
-						touch,
-						address,
-						doc: each.doc,
-						scenario: each.scenario,
-						threw: () => broken.splice(0),
-					}),
-				catch: (error) => new LookFailed({ message: `${each.doc} broke: ${String(error)}` }),
-			})
-			runs.push({ scenario: each.scenario, run: one })
-			yield* Console.log(
-				`${one.ok ? "  ok  " : " FAIL "} [${each.scenario.id}] ${each.scenario.name}` +
-					(one.ok ? "" : `\n         ${one.why}`),
+		for (const [stage, chunk] of chunks.entries()) {
+			// the chunk's stage lives as long as the chunk's scenarios do, and no longer: the runs
+			// run inside the take's scope, which is closed when they are done
+			yield* staged(
+				`gestures_${String(stage).padStart(2, "0")}`,
+				chunk.map((one) => asScene(one.doc, one.seed, one.scenario.name)),
+			).pipe(
+				Effect.flatMap((address) =>
+					Effect.gen(function* () {
+						for (const [within, each] of chunk.entries()) {
+							const index = stage * 8 + within
+							broken.length = 0
+							const one = yield* Effect.tryPromise({
+								try: () =>
+									run({
+										page,
+										touch,
+										address,
+										doc: each.doc,
+										scenario: each.scenario,
+										threw: () => broken.splice(0),
+									}),
+								catch: (error) =>
+									new LookFailed({ message: `${each.doc} broke: ${String(error)}` }),
+							})
+							runs.push({ scenario: each.scenario, run: one })
+							yield* Console.log(
+								`${one.ok ? "  ok  " : " FAIL "} [${each.scenario.id}] ${each.scenario.name}` +
+									(one.ok ? "" : `\n         ${one.why}`),
+							)
+							if (!one.ok) {
+								yield* Effect.tryPromise({
+									try: () =>
+										page.screenshot({
+											path: `${OUT}/${String(index).padStart(3, "0")}-${slug(each.scenario.name)}.png`,
+										}),
+									catch: () => new LookFailed({ message: "The picture was not taken" }),
+								})
+							}
+						}
+					}).pipe(Effect.scoped),
+				),
 			)
-			if (!one.ok) {
-				yield* Effect.tryPromise({
-					try: () =>
-						page.screenshot({
-							path: `${OUT}/${String(index).padStart(3, "0")}-${slug(each.scenario.name)}.png`,
-						}),
-					catch: () => new LookFailed({ message: "The picture was not taken" }),
-				})
-			}
 		}
 		const failed = runs.filter((each) => !each.run.ok)
 		const unlisted = failed.filter((each) => known[each.scenario.id] === undefined)
