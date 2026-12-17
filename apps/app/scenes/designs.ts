@@ -83,6 +83,34 @@ export const vector = drawing(
 	</div>`,
 )
 
+/** Where a layer placed by hand on the page stands. */
+const at = (left: number, top: number) => ({
+	position: "absolute",
+	left: `${left}px`,
+	top: `${top}px`,
+})
+/** A padding of the same size on every side, as the canvas keeps it. */
+const padded = (all: number) => ({
+	"padding-top": `${all}px`,
+	"padding-right": `${all}px`,
+	"padding-bottom": `${all}px`,
+	"padding-left": `${all}px`,
+})
+const BUTTON = {
+	display: "flex",
+	"justify-content": "center",
+	...padded(10),
+	"background-color": "#2563eb",
+}
+const WORDS = { "font-size": "14px", color: "#ffffff" }
+const CARD_LOOK = {
+	display: "flex",
+	"flex-direction": "column",
+	"row-gap": "8px",
+	width: "220px",
+	...padded(16),
+	"background-color": "#ffffff",
+}
 /**
  * Components drawn: a button with a choice of look and words of its own, used twice (one as it
  * comes, one in the other look with other words), and a card with a slot holding a layer of its
@@ -110,29 +138,6 @@ export const components: Scene = (() => {
 		slot: Extract<Op, { _tag: "SetLayer" }>["slot"],
 		value: string,
 	): Op => ({ id: `${id}-${slot}-${layer}`, _tag: "SetLayer", layer, slot, value })
-	const at = (left: number, top: number) => ({
-		position: "absolute",
-		left: `${left}px`,
-		top: `${top}px`,
-	})
-	const BUTTON = {
-		display: "flex",
-		"justify-content": "center",
-		padding: "10px 20px",
-		"background-color": "#2563eb",
-		"border-radius": "8px",
-	}
-	const WORDS = { "font-size": "14px", color: "#ffffff" }
-	const CARD_LOOK = {
-		display: "flex",
-		"flex-direction": "column",
-		"row-gap": "8px",
-		width: "220px",
-		padding: "16px",
-		"background-color": "#ffffff",
-		border: "1px solid #d4d4d8",
-		"border-radius": "12px",
-	}
 	return {
 		path: `/design/${id}`,
 		seed: (board: Board) => {
@@ -200,7 +205,7 @@ export const components: Scene = (() => {
 						styles: {
 							display: "flex",
 							"flex-direction": "column",
-							padding: "8px",
+							...padded(8),
 							"min-height": "40px",
 							"background-color": "#f4f4f5",
 						},
