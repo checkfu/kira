@@ -45,6 +45,9 @@ import { HeaderName, WebHeaders } from "./WebHeaders.ts"
 
 /** The most steps one automation holds. */
 export const STEPS_MOST = 100
+
+/** The most connected apps one automation may call: the agent service takes no more for one. */
+const CONNECTIONS_PER_AUTOMATION = 16
 /** The most items a loop goes through. */
 export const LOOP_MOST = 50
 /** The longest a wait step waits, in seconds: a week. */
@@ -867,6 +870,19 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 	}
 	if (definition.steps[definition.start] === undefined) {
 		problems.push({ step: null, why: `It starts at ${definition.start}, which isn't a step.` })
+	}
+	const apps = new Set(
+		Object.values(definition.steps).flatMap((step) =>
+			step.kind === "tool" && typeof step.connection === "string" && step.connection !== ""
+				? [step.connection]
+				: [],
+		),
+	)
+	if (apps.size > CONNECTIONS_PER_AUTOMATION) {
+		problems.push({
+			step: null,
+			why: `It calls ${apps.size} connected apps, and one automation takes at most ${CONNECTIONS_PER_AUTOMATION}.`,
+		})
 	}
 	if (definition.trigger.kind === "schedule") {
 		if (parseCron(definition.trigger.cron) === undefined) {
