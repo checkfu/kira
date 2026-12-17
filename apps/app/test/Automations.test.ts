@@ -987,7 +987,16 @@ describe("a new automation", () => {
 			yield* inStep(
 				page,
 				"Post a message",
-				page.change(HtmlLocator.label("Channel (optional)"), "bugs"),
+				Effect.gen(function* () {
+					// it opens with what it says and where, and no place's field until one is picked
+					yield* page.expect(HtmlLocator.label("Body")).toExist()
+					yield* page.expect(HtmlLocator.label("Where")).toExist()
+					yield* page.expect(HtmlLocator.label("Channel")).toBeAbsent()
+					yield* page.change(HtmlLocator.label("Where"), "channel")
+					// the chosen place's field comes, and no other place's
+					yield* page.expect(HtmlLocator.label("Issue")).toBeAbsent()
+					yield* page.change(HtmlLocator.label("Channel"), "bugs")
+				}),
 			)
 			yield* inStep(
 				page,
@@ -1006,6 +1015,31 @@ describe("a new automation", () => {
 			input: { channel: "bugs", body: "New bug: {{trigger.body.title}}" },
 			next: null,
 		})
+	})
+
+	it("folds a message's quote, layer and reply under More, and takes the words of another place away when the place changes", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.channels.create({ id: "chn_bugs", title: "bugs" }, person(BEA, 3), "c-bugs")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.click(HtmlLocator.role("button", { name: /^Add a step at the end$/u }))
+			yield* pickStep(page, "Chat", "Post a message")
+			yield* inStep(
+				page,
+				"Post a message",
+				Effect.gen(function* () {
+					yield* page.expect(Locator.text("More")).toExist()
+					yield* page.change(HtmlLocator.label("Where"), "channel")
+					yield* page.change(HtmlLocator.label("Channel"), "bugs")
+					// another place: the channel goes, and its own field comes
+					yield* page.change(HtmlLocator.label("Where"), "issue")
+					yield* page.expect(HtmlLocator.label("Channel")).toBeAbsent()
+					yield* page.expect(HtmlLocator.label("Issue")).toExist()
+				}),
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	// KIR-671: what starts it is found by typing, across the apps and their events
