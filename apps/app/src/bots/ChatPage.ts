@@ -32,6 +32,7 @@ import {
 import { Given, WaitingMessages } from "../WaitingMessages.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { record } from "../RecordPage.ts"
+import { ConversationOpened } from "./ConversationOpened.ts"
 import { AppRoute, botsYoursHref, hostedBotHref } from "../routes.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
@@ -795,6 +796,8 @@ export const BotChatPage = Html.component({
 			}
 		}
 		return h.div.attrs(sx(styles.chat, model.beside !== "none" && styles.withPanel)).children(
+			// this is where the person is: Bots opens here next time
+			ConversationOpened(h, { key: `opened:${chat.id}`, props: { id: chat.id } }),
 			// the hidden sidebar comes back from the row's start, as a page's bar has it
 			h.header.attrs(sx(styles.header)).children(
 				ShowSidebarButton(h),

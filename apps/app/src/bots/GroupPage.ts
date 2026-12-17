@@ -21,6 +21,7 @@ import { Checkbox } from "../ui/uicontext/components/Checkbox.ts"
 import { Given } from "../WaitingMessages.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { ConversationOpened } from "./ConversationOpened.ts"
 import { SendToBot } from "./Chat.ts"
 import { BotFace } from "./Face.ts"
 import {
@@ -220,12 +221,11 @@ export const BotGroupPage = Html.component({
 				$.evolve({ asked: BUSY }).run(
 					RemoveGroupMember.make({ id: $.props.id, bot }).pipe(
 						Command.match({
-							onSuccess: () => {
-								// read before the change: the roster it had. One bot left, the group is put
-								// away, and the person goes to that bot's conversation; more stay here.
-								const group = Option.getOrUndefined(AsyncResult.value($.queries.group))
-								const left = group?.members.find((member) => member.bot !== bot)
-								return (group?.members.length ?? 0) - 1 <= 1 && left !== undefined
+							// as the server answered: one bot left, the group is put away, and the person
+							// goes to that bot's conversation; more stay here
+							onSuccess: (group) => {
+								const [left] = group.members
+								return group.archived && left !== undefined
 									? PageMessage.LeftAlone({ chat: left.chat, bot: left.bot })
 									: PageMessage.Settled({ error: null })
 							},
@@ -415,6 +415,7 @@ export const BotGroupPage = Html.component({
 					},
 				}),
 			),
+			ConversationOpened(h, { key: `opened:${group.id}`, props: { id: group.id } }),
 			h.div.attrs(sx(styles.dock)).children(
 				group.members.map(
 					(member) =>

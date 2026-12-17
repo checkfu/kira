@@ -122,4 +122,106 @@ describe("a group's roster", () => {
 		const closed = refusedOf(() => board.botGroups.addMember(group.id, MAX, ada(8), "k-add3"))
 		assert.strictEqual(closed, "Archived")
 	})
+
+	it("keeps a chat out of the list while it is a live group's lane, and gives it back when the group goes", () => {
+		const board = withBots()
+		board.hosted.startChat({ id: `chat_${"1".repeat(32)}`, bot: MAX, text: "Hello" }, ada(3))
+		board.hosted.startChat({ id: `chat_${"2".repeat(32)}`, bot: SAM, text: "Hi" }, ada(3))
+		const listed = () => board.hosted.chatsOf(ADA).map((chat) => chat.id)
+		assert.deepStrictEqual(listed().toSorted(), [
+			`chat_${"1".repeat(32)}`,
+			`chat_${"2".repeat(32)}`,
+		])
+		// kept as Max's lane at the start: it is the group's, and the list has one conversation less
+		const group = board.botGroups.create(
+			{
+				id: "group_abcdefgh",
+				title: "Planning",
+				bots: [MAX, SAM],
+				lead: MAX,
+				chats: [`chat_${"1".repeat(32)}`],
+			},
+			ada(4),
+			"k-g1",
+		)
+		assert.deepStrictEqual(listed(), [`chat_${"2".repeat(32)}`])
+		assert.deepStrictEqual(
+			board.hosted.chats(MAX, ADA).map((chat) => chat.id),
+			[],
+		)
+		// a bot taken out takes its lane with it: that chat is an ordinary one again
+		board.botGroups.addMember(group.id, REX, ada(5), "k-add")
+		board.botGroups.removeMember(group.id, MAX, ada(6), "k-rem")
+		assert.deepStrictEqual(listed().toSorted(), [
+			`chat_${"1".repeat(32)}`,
+			`chat_${"2".repeat(32)}`,
+		])
+	})
+
+	it("leaves the bot it is down to with a chat that is listed, not one hidden in the put-away group", () => {
+		const board = withBots()
+		board.hosted.startChat({ id: `chat_${"1".repeat(32)}`, bot: MAX, text: "Hello" }, ada(3))
+		const group = board.botGroups.create(
+			{
+				id: "group_abcdefgh",
+				title: "Planning",
+				bots: [MAX, SAM],
+				lead: MAX,
+				chats: [`chat_${"1".repeat(32)}`],
+			},
+			ada(4),
+			"k-g1",
+		)
+		assert.deepStrictEqual(board.hosted.chatsOf(ADA), [])
+		const alone = board.botGroups.removeMember(group.id, SAM, ada(5), "k-rem")
+		assert.strictEqual(alone.archived, true)
+		// where the person is sent: the bot left, and its conversation, which the list shows
+		assert.strictEqual(alone.members[0]?.chat, `chat_${"1".repeat(32)}`)
+		assert.deepStrictEqual(
+			board.hosted.chatsOf(ADA).map((chat) => chat.id),
+			[`chat_${"1".repeat(32)}`],
+		)
+	})
+
+	it("changes the roster once for its key and whole: a retry of the same press adds no line", () => {
+		const board = withBots()
+		const group = made(board, "group_abcdefgh")
+		const lines = () => board.lastLine()
+		board.botGroups.addMember(group.id, REX, ada(4), "k-add")
+		const after = lines()
+		const again = board.botGroups.addMember(group.id, REX, ada(5), "k-add")
+		assert.deepStrictEqual(
+			again.members.map((member) => member.bot),
+			[MAX, SAM, REX],
+		)
+		assert.strictEqual(lines(), after)
+		board.botGroups.removeMember(group.id, SAM, ada(6), "k-rem")
+		board.botGroups.removeMember(group.id, MAX, ada(7), "k-rem2")
+		const settled = lines()
+		// the same press again, as a retry: nothing more is said
+		const replay = board.botGroups.removeMember(group.id, MAX, ada(8), "k-rem2")
+		assert.strictEqual(replay.archived, true)
+		assert.strictEqual(lines(), settled)
+	})
+
+	it("puts a member back with the lane it made, when an undo undoes its leaving", () => {
+		const board = withBots()
+		board.hosted.made(SAM, { agent: "a-sam", vault: "v-sam", keyDigest: "k-sam" }, 3)
+		const group = made(board, "group_abcdefgh")
+		// Sam is written to: it has a lane in the group
+		const sent = board.botGroups.say(group.id, `@${SAM} hello`, ada(4), SAM)
+		assert.strictEqual(sent._tag, "Start")
+		const lane = board.botGroups.get(group.id)?.members.find((member) => member.bot === SAM)?.chat
+		assert.isString(lane)
+		const before = board.lastLine()
+		board.botGroups.addMember(group.id, REX, ada(5), "k-add")
+		board.botGroups.removeMember(group.id, SAM, ada(6), "k-rem")
+		const leaving = board
+			.history("bot_group", group.id)
+			.find((line) => line.field === "members" && line.seq > before && line.now === `${MAX},${REX}`)
+		assert.isDefined(leaving)
+		board.undo(leaving?.seq ?? 0, ada(7), "undo-leaving")
+		const back = board.botGroups.get(group.id)?.members.find((member) => member.bot === SAM)
+		assert.strictEqual(back?.chat, lane)
+	})
 })

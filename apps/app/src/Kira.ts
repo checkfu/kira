@@ -388,6 +388,7 @@ export {
 	BotChats,
 	BotChatsMine,
 	ConversationsOpenedOf,
+	OpenConversation,
 	BotChatGet,
 	BotChatHandoffs,
 	BotChatCosts,
