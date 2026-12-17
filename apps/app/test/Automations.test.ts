@@ -3,7 +3,7 @@ import type { Definition } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
 import type { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Clock, Deferred, Effect, Layer, Schema } from "effect"
+import { Clock, Deferred, Effect, Layer, Redacted, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -28,6 +28,7 @@ import {
 } from "../src/AutomationPageWords.ts"
 import { cronWords } from "../src/ScheduleWords.ts"
 import { hookAddress, MakeAutomationHook } from "../src/kira/Automations.ts"
+import { KeepWebhookSecret } from "../src/kira/AutomationSecrets.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import { AutomationsPage, lastWords } from "../src/AutomationsPage.ts"
 import { COULD_NOT_REACH, NO_STEP_FAILED, STEP_FAILED } from "../src/RunSteps.ts"
@@ -1771,8 +1772,9 @@ describe("an automation's page", () => {
 		{
 			name: "create_issue",
 			description: "Creates an issue",
-			method: "POST",
+			method: "post",
 			path: "/issues",
+			parameters: [],
 			effect: "write",
 			input_schema: {
 				type: "object",
@@ -1785,6 +1787,7 @@ describe("an automation's page", () => {
 			description: "Lists issues",
 			method: "get",
 			path: "/issues",
+			parameters: [],
 			effect: "read",
 			input_schema: null,
 		},
@@ -3166,6 +3169,47 @@ describe("a webhook's trigger card", () => {
 				.expect(HtmlLocator.label("A sample of what it receives (optional)"))
 				.toHaveValue("")
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	it("keeps the value a check signs with by the secret picked, and a second one on its own", async () => {
+		const { layer } = webhookWorld()
+		const kept: Array<{ automation: string; name: string; value: string }> = []
+		const keeps = KeepWebhookSecret.toLayer(
+			Effect.succeed(({ automation, name, value }) =>
+				Effect.sync(() => {
+					kept.push({ automation, name, value: Redacted.value(value) })
+					return { error: null }
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* opens
+			yield* page.change(HtmlLocator.label("How a delivery must be signed"), "GitHub")
+			const value = HtmlLocator.label("The secret's value")
+			const keep = HtmlLocator.role("button", { name: "Keep it" })
+			// no secret picked yet: it says to pick one, and sends nothing
+			yield* page.type(value, "whsec-1234")
+			yield* page.click(keep)
+			yield* page
+				.expect(Locator.text("Pick which of your secrets signs it first", { exact: false }))
+				.toExist()
+			assert.deepStrictEqual(kept, [])
+			yield* page.click(HtmlLocator.role("button", { name: "Which secret signs it" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Secret: SIGN_KEY" }))
+			yield* page.type(value, "whsec-1234")
+			yield* page.click(keep)
+			yield* TestHost.settle
+			assert.deepStrictEqual(kept, [{ automation: "a1", name: "SIGN_KEY", value: "whsec-1234" }])
+			// a value is never shown again: the card says it was kept, and the field starts anew
+			yield* page.type(value, "whsec-5678")
+			yield* page.expect(Locator.text("Kept.", { exact: false })).toExist()
+			yield* page.click(keep)
+			yield* TestHost.settle
+			assert.deepStrictEqual(
+				kept.map((each) => each.value),
+				["whsec-1234", "whsec-5678"],
+			)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, keeps)), Effect.runPromise)
 	})
 
 	it("writes a signature check said by a preset, and none where none is picked", async () => {

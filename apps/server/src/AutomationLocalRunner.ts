@@ -326,7 +326,6 @@ export const makeLocalRunner = (board: Board) => {
 							prompt: turn.prompt,
 							bot,
 							runsIn: turn.runsIn,
-							conversationId: turn.conversationId,
 						},
 						zone,
 						at,

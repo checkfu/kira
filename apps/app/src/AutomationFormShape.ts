@@ -118,8 +118,6 @@ export const FormStep = Schema.Struct({
 	bot: Schema.optional(Schema.String),
 	/** chat: where the word goes; "chat" (left out) is its conversation with the person */
 	runsIn: Schema.optional(Schema.Literals(["chat", "local"])),
-	/** chat: the conversation to say it in, when not the bot's own with the person */
-	conversationId: Schema.optional(Schema.String),
 	/** web or act: how it is tried again; kept as it was read */
 	retries: Schema.optional(Retries),
 })

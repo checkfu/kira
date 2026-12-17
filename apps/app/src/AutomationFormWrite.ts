@@ -194,9 +194,6 @@ const writeStep = (step: FormStep, next: string | null, asIs: boolean): Step | U
 				prompt: step.prompt,
 				...(step.bot === undefined || step.bot === "" ? {} : { bot: step.bot }),
 				...(step.runsIn === undefined || step.runsIn === "chat" ? {} : { runsIn: step.runsIn }),
-				...(step.conversationId === undefined || step.conversationId === ""
-					? {}
-					: { conversationId: step.conversationId }),
 				next,
 			}
 		case "tool": {

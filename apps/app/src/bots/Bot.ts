@@ -26,9 +26,10 @@ import {
 	HostedBots,
 	HostedBotsShared,
 	People,
+	readFailed,
 	RetryHostedBot,
-	StartBotChat,
 	settledAs,
+	StartBotChat,
 } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
 import { keptAs } from "../Drafts.ts"

@@ -197,8 +197,6 @@ export const Step = Schema.Union([
 			Schema.optional,
 			Schema.withDecodingDefaultType(Effect.succeed("chat" as const)),
 		),
-		/** the conversation to queue into, when it isn't the bot's own with the run's person */
-		conversationId: Schema.optional(Schema.String),
 		queue: Schema.optional(Schema.Literal(true)),
 		next: Next,
 	}),

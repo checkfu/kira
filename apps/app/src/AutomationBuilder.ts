@@ -5,7 +5,7 @@ import { EVENT_RECORDS } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
 import * as stylex from "@stylexjs/stylex"
 import type { RunsAsChoice } from "./RunsAs.ts"
-import { Option, Redacted, Schema } from "effect"
+import { Option, Schema } from "effect"
 import {
 	actionSchemaOf,
 	samplesOf,
@@ -13,16 +13,16 @@ import {
 	toolInputText,
 	unfilledOf,
 } from "./AutomationToolForms.ts"
-import type { ToolAction } from "./AutomationToolForms.ts"
+import { secretRef, secretsIn } from "@kira/board/SecretRefs"
 import type { NewSecret } from "@kira/board/SecretRefs"
-import { secretRef } from "@kira/board/SecretRefs"
 import type { WebhookVerification } from "@kira/board/AutomationDefinition"
 import {
 	NO_SIGNATURE_CHECK,
 	VERIFY_TOLERANCE,
 	WEBHOOK_VERIFY_WORDS,
 } from "@kira/board/AutomationDefinition"
-import type { ToolField } from "./AutomationToolForms.ts"
+import type { ToolAction, ToolField } from "./AutomationToolForms.ts"
+import { SigningSecretForm } from "./AutomationSigningSecret.ts"
 import { Command } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
@@ -239,17 +239,6 @@ const styles = stylex.create({
 export const ONLY_GET_AGAIN =
 	"Only a GET is tried again if it fails: the agent service sends any other request once."
 
-/**
- * What the webhook card's signing-secret form sends on: the value as typed, as the page's
- * message carries it — Schema.Redacted, so no message log holds it. The card keeps no state of
- * the form here, so history restore saves none of it either — what was typed comes back
- * nowhere:
- *
- *	restore: false,
- */
-const SigningSecretSent = Schema.Struct({ value: Schema.Redacted(Schema.String) })
-type SigningSecretSent = typeof SigningSecretSent.Type
-
 interface BuilderOptions<M> {
 	readonly form: Form
 	/** what a condition picks by name and keeps as its id */
@@ -331,8 +320,8 @@ interface BuilderOptions<M> {
 			readonly onRemove: M
 		}
 	}
-	/** keeps the webhook's signing secret on this server, by the automation; there while the person may */
-	readonly onSigningSecret?: ((sent: SigningSecretSent) => M) | undefined
+	/** the form that keeps the webhook's signing secret on this server, by this automation; there while the person may */
+	readonly signingSecret?: { readonly automation: string } | undefined
 	/** a tool step tried without a run: how its try stands, its samples, and the press that asks */
 	readonly tryStep?: {
 		readonly state: TryState
@@ -450,7 +439,6 @@ const ListenPart = <M>(h: Html.H<M>, state: Listen, onListen: M, onRemove: M): V
 
 /** The webhook's card: its address, a test request listened for, and how a delivery must be signed. */
 const WebhookCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> => {
-	const keepSecret = options_.onSigningSecret
 	const card = options_.webhook
 	const check = options_.form.trigger.verification ?? NO_SIGNATURE_CHECK
 	const words = WEBHOOK_VERIFY_WORDS.find((each) => each._tag === check._tag)
@@ -522,33 +510,14 @@ const WebhookCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 		// the value itself, kept at the press: the flow is to make the secret and then pick it, so a
 		// value only the holder has reaches the check on this server through this form alone
 		check._tag !== "None" &&
-			options_.onSigningSecret !== undefined &&
-			h.form
-				.key("check-secret-value")
-				.attrs({ "aria-label": "Keep the signing secret", ...sx(styles.row) })
-				.on("submit", ({ fields }) => {
-					const value = (fields["check-secret-value"] ?? "").trim()
-					return value === "" || keepSecret === undefined
-						? undefined
-						: keepSecret({ value: Redacted.make(value) })
-				})
-				.children(
-					FormField(h, { id: "check-secret-value", label: "The secret's value" }, (attrs) =>
-						Input(h, { size: "sm" }).attrs({
-							...attrs,
-							type: "password",
-							name: "check-secret-value",
-							autocomplete: "off",
-							spellcheck: "false",
-						}),
-					),
-					h.span
-						.attrs(sx(styles.note))
-						.children(
-							"Keep this, then save the draft: it goes to the address's check and is never shown again.",
-						),
-					Button(h, { size: "sm", tone: "primary", type: "submit" }).children("Keep it"),
-				),
+			options_.signingSecret !== undefined &&
+			SigningSecretForm(h, {
+				key: "check-secret-value",
+				props: {
+					automation: options_.signingSecret.automation,
+					name: check.secretRef === "" ? "" : (secretsIn(check.secretRef)[0] ?? ""),
+				},
+			}),
 		check._tag === "Header" &&
 			h.div.attrs(sx(styles.row)).children(
 				Input(h)
@@ -970,7 +939,6 @@ type TextField =
 	| "message"
 	| "items"
 	| "template"
-	| "conversationId"
 
 /** What a step can take from what started its run: its fields, and a sample's when one is given. */
 const startedFrom = ({ form, names }: { readonly form: Form; readonly names: Names }) => [
@@ -1465,17 +1433,6 @@ const stepFields = <M>(
 							),
 						),
 				),
-				(step.runsIn ?? "chat") === "local" &&
-					stepText(
-						h,
-						options_,
-						step,
-						at,
-						"conversationId",
-						"The conversation to say it in, or none for one of this run's own",
-						"prose",
-						within,
-					),
 			]
 		case "web":
 			return [

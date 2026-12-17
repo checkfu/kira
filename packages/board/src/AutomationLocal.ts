@@ -145,7 +145,6 @@ export type Turn =
 			readonly prompt: string
 			readonly bot: string | null
 			readonly runsIn: "chat" | "local"
-			readonly conversationId: string | null
 			readonly queue: boolean
 			readonly to: string | null
 	  }
@@ -201,7 +200,6 @@ export const turnOf = (definition: Definition, id: string, scope: Scope): Turn =
 				prompt: fillAll(step.prompt, scope),
 				bot: step.bot ?? null,
 				runsIn: step.runsIn ?? "chat",
-				conversationId: step.conversationId ?? null,
 				queue: step.queue === true,
 				to: step.next,
 			}

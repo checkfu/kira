@@ -142,8 +142,6 @@ import { Projects } from "./kira/Issues.ts"
 import { AutomationsOf } from "./kira/Automations.ts"
 import { peopleOf, projectsOf } from "./kira/Selectors.ts"
 import { DOOR_UNREAD, GetDoor } from "./settings/Door.ts"
-import { secretsIn } from "@kira/board/SecretRefs"
-import { KeepWebhookSecret } from "./kira/AutomationSecrets.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import {
@@ -158,7 +156,6 @@ import {
 import {
 	ADDRESSED,
 	EMAIL_STARTS_NOTHING,
-	SIGNING_UNNAMED,
 	causeWords,
 	draftHeading,
 	isAddressed,
@@ -423,7 +420,6 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	CanceledMakeHook: {},
 	MadeHook: { address: Schema.NullOr(Schema.String) },
 	/** the signing secret's value typed in the trigger card, kept at once, held by no state */
-	TypedSigningSecret: { value: Schema.Redacted(Schema.String) },
 	/** the card listens for a test request, from the moment the clock is read */
 	ClickedListen: {},
 	/** the heard request's Remove: the draft's sample is taken back out, and it listens for another */
@@ -1471,32 +1467,6 @@ export const AutomationPage = Html.component({
 								...(address === null ? {} : { address }),
 							}).run(...forgetKept)
 						: $.evolve({ asked: ended(error) }),
-				// the trigger card's signing secret form was sent: the value goes to the server's keeping
-				// by the automation, the once, and is held by no state here — refused, the card's form
-				// stays as it was typed
-				TypedSigningSecret: ({ value }) => {
-					if (detail === undefined || $.model.draft._tag !== "Building") {
-						return $.model
-					}
-					const trigger = $.model.draft.form.trigger
-					const name =
-						trigger.kind === "webhook" &&
-						trigger.verification !== undefined &&
-						trigger.verification._tag !== "None"
-							? secretsIn(trigger.verification.secretRef)[0]
-							: undefined
-					return name === undefined || name === ""
-						? $.evolve({ asked: { _tag: "Failed", text: SIGNING_UNNAMED } })
-						: $.evolve({ asked: BUSY }).run(
-								KeepWebhookSecret.make({ automation: detail.automation.id, name, value }).pipe(
-									Command.match({
-										onSuccess: ({ error }) => AutomationPageMessage.Done({ error }),
-										onFailure: (failure: typeof Failure.Type) =>
-											AutomationPageMessage.Done({ error: failureText(failure) }),
-									}),
-								),
-							)
-				},
 				TypedTitle: ({ title }) =>
 					detail === undefined
 						? $.model
@@ -2116,9 +2086,8 @@ export const AutomationPage = Html.component({
 												onRemove: AutomationPageMessage.ClickedRemoveHeard(),
 											},
 										},
-										// the card's signing-secret form, sent the once: the value is kept on the
-										// server, by the automation, and held by no state here
-										onSigningSecret: (sent) => AutomationPageMessage.TypedSigningSecret(sent),
+										// the card's signing-secret form: a component of its own, which holds the value in no state
+										signingSecret: { automation: detail.automation.id },
 										// a tool step tried without a run: its samples, and what the try came to
 										tryStep: {
 											state: model.trying,

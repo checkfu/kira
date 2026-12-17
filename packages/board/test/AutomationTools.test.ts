@@ -1,3 +1,4 @@
+import type { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { graphOf } from "../src/AutomationGraph.ts"
 import { covers, TOOL_CREDENTIAL_AT, TOOL_VAULT_AT, toolServerAt } from "../src/AutomationTools.ts"
@@ -258,7 +259,7 @@ describe("an API action", () => {
 
 	const apiCalling = (
 		connection: string | null,
-		operation: Record<string, unknown>,
+		operation: Schema.Json,
 		input = { query: "x" },
 	): Definition => ({
 		trigger: { kind: "manual" },

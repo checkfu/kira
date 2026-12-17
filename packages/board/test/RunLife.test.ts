@@ -156,6 +156,8 @@ const NOT_MOVES = {
 	policies: "a read",
 	work: "a read: what the runner has to do",
 	makeHook: "its web hook's secret is set",
+	makeHookIfNone: "the same, only when it has none: sent again, nothing is made twice",
+	latestTriggerOf: "a read: the newest version's trigger, tested or not",
 	hookDigests: "a read",
 	yesFor: "a waiting step asks for a person's yes: the run waits on, and ends only by `ended`",
 	yesSent: "the answer went to the host",

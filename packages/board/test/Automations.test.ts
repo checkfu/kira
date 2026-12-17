@@ -1257,7 +1257,15 @@ describe("automations", () => {
 			const saved = made.automations.saveDraft(
 				"a1",
 				0,
-				{ ...morning, trigger: { ...morning.trigger, catchUp: true } },
+				{
+					...morning,
+					trigger: {
+						kind: "schedule",
+						cron: "0 9 * * 1-5",
+						timezone: "Europe/London",
+						catchUp: true,
+					},
+				},
 				ada(11),
 				"d1",
 			)
