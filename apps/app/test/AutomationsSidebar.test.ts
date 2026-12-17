@@ -27,14 +27,17 @@ const TheSidebar = Html.component({
 })
 
 describe("the automations sidebar", () => {
-	it("holds the views, All automations, On, Built in, Archived, Runs and the runs' two, and no row for each automation", async () => {
+	it("holds the views, All automations, On, From bots, Built in, Archived, Runs and the runs' two, and no row for each automation", async () => {
 		const { layer } = world((made) => {
 			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheSidebar, {})
 			const views = Locator.inside(HtmlLocator.role("navigation"), HtmlLocator.role("link"))
-			yield* page.expect(views).toHaveCount(7)
+			yield* page.expect(views).toHaveCount(8)
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "From bots" }))
+				.toHaveAttribute("href", "/automations?state=bots")
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "All automations" }))
 				.toHaveAttribute("href", "/automations")
