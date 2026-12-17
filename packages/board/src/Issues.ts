@@ -845,7 +845,8 @@ export const issueType = (sql: Sql): RecordType => ({
 			"SELECT original, archived FROM issues WHERE id = ?",
 			String(to),
 		)
-		if (original === undefined || original.archived === 1) {
+		// an undo that puts an original back may bring it back archived, as it may a label or a project
+		if (original === undefined || (original.archived === 1 && !back)) {
 			throw refusal("NotFound", "There is no issue like that to be a duplicate of.")
 		}
 		if (original.original !== null) {
