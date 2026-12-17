@@ -1,4 +1,5 @@
-import { defineConfig, mergeConfig } from "vitest/config"
+import { configDefaults, defineConfig, mergeConfig } from "vitest/config"
+import { RERUN_ON_ROOT } from "../../tools/rerun.ts"
 import app from "./vite.config.ts"
 
 // Tests compile styles as the app does: a screen under test is the screen that ships.
@@ -14,6 +15,11 @@ export default mergeConfig(
 		test: {
 			include: ["test/**/*.test.ts"],
 			globalSetup: "../../packages/board/test/nodeVersion.ts",
+			forceRerunTriggers: [
+				...configDefaults.forceRerunTriggers,
+				...RERUN_ON_ROOT,
+				new URL("tsconfig.json", import.meta.url).pathname,
+			],
 		},
 	}),
 )
