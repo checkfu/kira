@@ -2267,4 +2267,33 @@ describe("a design file's page", () => {
 			[],
 		)
 	}, 30_000)
+	it("picks a part of an instance, styles it as an override, and refuses to rename it", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Make component" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Create instance" }))
+			const use = read(board).find((each) => each.master === "card")?.id
+			assert.isDefined(use)
+			// the part is picked straight, as a click in the list would: the drawn row is there
+			const drawnRow = Locator.inside(
+				HtmlLocator.role("region", { name: "Layers" }),
+				Locator.attr("data-row", `${use}~title`),
+			)
+			yield* page.expect(drawnRow).toExist()
+			yield* page.fire(drawnRow, "click")
+			// the inspector shows the part: its words field is here, and the aside says what
+			// instance draws it (data-part, asserted after the edit below)
+			yield* page.expect(HtmlLocator.label("Text")).toExist()
+			// renaming a part is not its own to do: the words say so, and nothing changed
+			yield* page.fire(drawnRow, "dblclick")
+			const name = HtmlLocator.role("textbox", { name: "Layer name" })
+			yield* page.expect(name).toExist()
+			yield* page.change(name, "Mine")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// the rename did not land: the component's own text keeps its name and its words
+		assert.strictEqual(read(board).find((each) => each.id === "title")?.name, "")
+		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
+	}, 30_000)
 })

@@ -22,7 +22,9 @@ import {
 	zoomPivot,
 	centredOn,
 	PNG_COPIED,
+	DETACH_TO_REARRANGE,
 } from "./DesignPageRead.ts"
+import type { Change } from "./DesignPageRead.ts"
 import type { Layer, Box } from "./StageTypes.ts"
 import type { Gesture, Sizing } from "./Layers.ts"
 import { wordsSaid } from "./CursorChat.ts"
@@ -54,7 +56,7 @@ import {
 } from "./Layers.ts"
 import { presetNamed, plainFrame } from "./FramePresets.ts"
 import { placeIn, laysOut, movedAlong, isAbsolute, intoFlow, outOfFlow } from "./Flow.ts"
-import type { Change } from "./DesignPageRead.ts"
+import { pickedOf, restyled } from "./Picked.ts"
 import type { CanvasOutcome } from "@kira/board/Designs"
 import {
 	failureText,
@@ -477,8 +479,18 @@ export const scopeOf = ($: PageUpdate) => {
 	/** the text being typed in, with what it holds as typed so far and the part of it picked */
 	const typedNow = () =>
 		typedIn($.model.mode, drawn(layers.map(writtenBy($.model.written ?? null))))
-	// type and color go on the words picked, while some are; on a whole text, over its parts' own
+	// type and color go on the words picked, while some are; on a whole text, over its parts' own.
+	// A part picked inside an instance takes its styles as the instance's change at its path; an
+	// edit a part does not take (its name, its link, a move) is said, and nothing is sent
 	const edit = (changes: ReadonlyArray<Change>) => {
+		const picked = pickedOf($.model.selected)
+		if (picked?._tag === "part") {
+			const { changes: forPart, refused } = restyled(picked, changes)
+			if (refused) {
+				return $.evolve({ error: DETACH_TO_REARRANGE, refusals: ($.model.refusals ?? 0) + 1 })
+			}
+			return forPart.length === 0 ? $.evolve({ error: null }) : editPlain(forPart)
+		}
 		// SEEN: a gradient typed where a color goes was kept as the color's text and drew nothing.
 		// What is no color is not sent: the field keeps what it had, and says why
 		if (
@@ -491,6 +503,9 @@ export const scopeOf = ($: PageUpdate) => {
 		) {
 			return $.evolve({ error: NOT_A_COLOUR, refusals: ($.model.refusals ?? 0) + 1 })
 		}
+		return editPlain(changes)
+	}
+	const editPlain = (changes: ReadonlyArray<Change>) => {
 		const typing = typedNow()
 		const { sent, rich } = divided(changes, layers, typing)
 		const next =

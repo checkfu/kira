@@ -10,6 +10,7 @@ import {
 	worded,
 	wordedAt,
 } from "../src/design/Components.ts"
+import { pickedOf, restyled } from "../src/design/Picked.ts"
 import type { Layer } from "../src/design/StageTypes.ts"
 
 // Components on the design page: what is drawn for an instance, and the edits made for one.
@@ -262,5 +263,37 @@ describe("words at any depth of an instance", () => {
 				value: null,
 			},
 		])
+	})
+})
+
+describe("a part picked inside an instance", () => {
+	it("says what is picked, and takes a style as the instance's change", () => {
+		assert.deepStrictEqual(pickedOf("use"), { _tag: "kept", id: "use" })
+		const picked = pickedOf("use~icon~caption")
+		assert.deepStrictEqual(picked, {
+			_tag: "part",
+			id: "use~icon~caption",
+			instance: "use",
+			path: "icon~caption",
+		})
+		const { changes, refused } = restyled(picked!, [
+			{ _tag: "SetStyle", layer: "use~icon~caption", prop: "color", value: "red" },
+		])
+		assert.isFalse(refused)
+		assert.deepStrictEqual(changes, [
+			{
+				_tag: "SetPartStyle",
+				layer: "use",
+				part: "icon~caption",
+				prop: "color",
+				value: "red",
+			},
+		])
+		// its name is not its own to change: the words say why, and nothing is sent
+		const naming = restyled(picked!, [
+			{ _tag: "SetLayer", layer: "use~icon~caption", slot: "name", value: "Mine" },
+		])
+		assert.isTrue(naming.refused)
+		assert.deepStrictEqual(naming.changes, [])
 	})
 })

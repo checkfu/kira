@@ -266,6 +266,8 @@ interface InspectorTo<M> {
 	readonly instanceAdded: () => M
 	/** the instance's component is selected and shown */
 	readonly wentToComponent: () => M
+	/** a part is picked: the instance that draws it is picked instead */
+	readonly partInstance: () => M
 	/** the instance becomes a plain frame holding copies of its component's layers */
 	readonly detached: () => M
 	/** one part of what the instance draws is drawn as its component's again */
@@ -341,6 +343,12 @@ export const Inspector = <M, R>(
 		/** for an instance, its component while it is there, and the texts it may give words */
 		readonly component: Layer | undefined
 		readonly texts: ReadonlyArray<Layer>
+		/** a part of an instance picked: the instance's name and the part's own, for the header */
+		readonly part: {
+			readonly instance: string
+			readonly name: string
+			readonly label: string
+		} | null
 		/** how to connect an agent, shown while nothing is picked */
 		readonly connect: View.Content<M, R>
 		/** how the selected layer is saved and copied: the last section */
@@ -810,9 +818,10 @@ export const Inspector = <M, R>(
 			]),
 		)
 	}
-	// what a frame is as a part: a component to use again, an instance of one, or neither
+	// what a frame is as a part: a component to use again, an instance of one, or neither. A
+	// part picked of an instance takes the instance's block: its owner's component offers texts
 	const components = () => {
-		if (layer.master === null) {
+		if (layer.master === null && options.part === null) {
 			return h.div.attrs(sx(styles.field, styles.wide)).children(
 				layer.component && h.span.children("Component"),
 				!locked &&
@@ -876,10 +885,28 @@ export const Inspector = <M, R>(
 	}
 	// a part picked of a text being typed stays picked while it is styled here (Stage.ts)
 	return h.aside
-		.attrs({ "aria-label": "Inspector", "data-styles-text": "", ...sx(styles.root) })
+		.attrs({
+			"aria-label": "Inspector",
+			"data-styles-text": "",
+			"data-part":
+				options.part === null ? "none" : `${options.part.instance}~${options.part.label}`,
+			...sx(styles.root),
+		})
 		.onMount(leaveOnEscape())
 		.children(
 			options.top ?? false,
+			options.part !== null &&
+				h.section
+					.key("inside")
+					.attrs({ "aria-label": `Inside ${options.part.name}`, ...sx(styles.field, styles.wide) })
+					.children(
+						h.span
+							.attrs(sx(styles.holds))
+							.children(`Inside ${options.part.name} — ${options.part.label}`),
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", to.partInstance())
+							.children("Select instance"),
+					),
 			// what the instance changed of each layer its component draws, one row per part with
 			// the properties it holds there; the cross takes that part back to the component's own
 			layer.master !== null &&

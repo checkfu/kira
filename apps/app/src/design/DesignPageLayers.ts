@@ -140,6 +140,8 @@ export const layersUpdates = {
 		const { pick } = scopeOf($)
 		const owner = layer === null ? null : ownerOf(layer)
 		const group = [$.model.selected, ...alsoOf($.model)]
+		// a press picks what is under it, a part of an instance among them; a shift press that
+		// joins what an instance draws gathers the instance instead
 		return !shift && owner !== null && group.length > 1 && group.includes(owner)
 			? $.evolve({
 					selected: owner,
@@ -149,7 +151,7 @@ export const layersUpdates = {
 					},
 					...hintRested($.model.stacking),
 				})
-			: pick(owner, shift)
+			: pick(layer, shift)
 	}),
 	Hovered: DesignPageSpec.update("Hovered", ($, { layer }) => {
 		return $.evolve({ hovered: layer })

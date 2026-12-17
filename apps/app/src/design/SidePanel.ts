@@ -307,9 +307,12 @@ export const SidePanel = <M, R = never>(
 		readonly pages: View.Content<M, R>
 		/** the components, between them: nothing when there are none */
 		readonly components: View.Content<M, R> | false
-		/** the shown page's top frames, and what is inside a frame, back to front */
+		/** the shown page's top frames, and what is inside a frame, back to front: a frame
+		 * that is an instance holds the layers it draws, listed dimmed but for its slots */
 		readonly tops: ReadonlyArray<Layer>
 		readonly inside: (frame: string) => ReadonlyArray<Layer>
+		/** the ids listed dimmed: parts of an instance, where its component does not say a slot */
+		readonly dimmed: ReadonlySet<string>
 		readonly selected: string | null
 		/** the layers picked beside the selected one */
 		readonly also: ReadonlySet<string>
@@ -435,7 +438,12 @@ export const SidePanel = <M, R = never>(
 									"data-row": layer.id,
 									"data-kind": layer.kind,
 									"data-instance": layer.master === null ? undefined : "",
-									...sx(panel.row, panel.treeRow, panel.inLine, layer.hidden && panel.faded),
+									...sx(
+										panel.row,
+										panel.treeRow,
+										panel.inLine,
+										(layer.hidden || options.dimmed.has(layer.id)) && panel.faded,
+									),
 								})
 								.on("click", ({ shift }) => to.picked(layer.id, shift))
 								.on("dblclick", to.renaming(layer.id))

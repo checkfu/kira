@@ -107,6 +107,9 @@ import { SpacingHandles } from "./SpacingHandles.ts"
 import { PickScreenColor } from "./ScreenColor.ts"
 import { framed } from "./Turn.ts"
 import { arranged, loneFrame, FIRST_VIEW, Stage } from "./Stage.ts"
+import { pickedOf } from "./Picked.ts"
+import { ownerOf } from "@kira/board/Instances"
+import { DRAWN_APART } from "@kira/board/Canvas"
 import type { Layer } from "./StageTypes.ts"
 import {
 	byPlace,
@@ -161,6 +164,26 @@ import { cameraUpdates } from "./DesignPageCamera.ts"
 import { penUpdates } from "./DesignPagePen.ts"
 import { textUpdates } from "./DesignPageText.ts"
 import { presentUpdates } from "./DesignPagePresent.ts"
+
+/** The part picked of an instance, with the instance's and the part's names, for the header. */
+const partPicked = (
+	model: { readonly selected: string | null },
+	layers: ReadonlyArray<Layer>,
+): { readonly instance: string; readonly name: string; readonly label: string } | null => {
+	const picked = pickedOf(model.selected)
+	if (picked?._tag !== "part") {
+		return null
+	}
+	const instance = layers.find((each) => each.id === picked.instance)
+	return {
+		instance: picked.instance,
+		name:
+			instance?.name === "" || instance === undefined
+				? "an instance"
+				: (instance?.name ?? "an instance"),
+		label: layers.find((each) => each.id === picked.path)?.name || picked.path,
+	}
+}
 
 const DesignPageMade = DesignPageSpec.make({
 	// this page is on the design for as long as it shows it, and hears who else is
@@ -466,10 +489,23 @@ const DesignPageMade = DesignPageSpec.make({
 						recoloring.has(layer.id) ? recoloredBy(recolor, tokensOf(canvas))(layer) : layer,
 					)
 		const page = pages.find((each) => each.id === model.page) ?? pages[0]
-		const { tops, inside } = arranged(layers, page?.id)
+		const { tops } = arranged(layers, page?.id)
 		// what the canvas draws: each instance filled with its component's layers
 		const drawnAll = drawn(layers)
 		const stage = arranged(drawnAll, page?.id)
+		// what the list shows dimmed: a part of an instance, where the frame it is drawn at is
+		// no slot of its component
+		const dimmed = new Set(
+			drawnAll
+				.filter((each) => {
+					if (each.id === ownerOf(each.id)) {
+						return false
+					}
+					const frame = each.id.includes(DRAWN_APART) ? each.id.split(DRAWN_APART).at(-1) : ""
+					return layers.find((kept) => kept.id === frame)?.opening !== true
+				})
+				.map((each) => each.id),
+		)
 		const showing = presentingOf(model.mode)
 		const pen = penOf(model.mode)
 		const typing = typingOf(model.mode)
@@ -482,8 +518,17 @@ const DesignPageMade = DesignPageSpec.make({
 		const locked = file?.archived === true
 		// SEEN on the live board: an archived design kept its layer picked, the inspector open and
 		// its fields looking as if they could be changed. An archived file is looked at: nothing
-		// in it is picked
-		const selected = locked ? undefined : layers.find((layer) => layer.id === model.selected)
+		// in it is picked. A part picked is looked up in what the canvas draws, so the inspector
+		// shows the part as it is drawn, with what its instance changes of it beside
+		const selected = locked
+			? undefined
+			: (layers.find((layer) => layer.id === model.selected) ??
+				drawnAll.find((layer) => layer.id === model.selected))
+		// a part picked: the instance that draws it, whose component offers its props and texts
+		const drawnOwner =
+			selected?.id !== undefined && ownerOf(selected.id) !== selected.id
+				? layers.find((each) => each.id === ownerOf(selected.id))
+				: undefined
 		// what the inspector shows: an instance with the styles it is drawn with, its component's under
 		// its own, and a text with how the words picked in it are drawn, or all of them
 		const onShow = drawnAll.find((each) => each.id === selected?.id) ?? selected
@@ -1064,8 +1109,9 @@ const DesignPageMade = DesignPageSpec.make({
 														idle: () => DesignPageMessage.Pointed(),
 													},
 												}),
-												tops,
-												inside,
+												tops: stage.tops,
+												inside: stage.inside,
+												dimmed,
 												selected: pickedId,
 												also,
 												hovered: model.hovered ?? null,
@@ -1536,8 +1582,10 @@ const DesignPageMade = DesignPageSpec.make({
 											selected?.parent === null || selected === undefined
 												? undefined
 												: layers.find((each) => each.id === selected.parent),
-										component: layers.find((each) => each.id === selected?.master && !each.deleted),
-										texts: textsOf(layers, selected?.master ?? ""),
+										component: layers.find(
+											(each) => each.id === (drawnOwner ?? selected)?.master && !each.deleted,
+										),
+										texts: textsOf(layers, drawnOwner?.master ?? selected?.master ?? ""),
 										saves:
 											selected === undefined
 												? false
@@ -1569,6 +1617,7 @@ const DesignPageMade = DesignPageSpec.make({
 																	: DesignPageMessage.ClickedCopyCode({ as }),
 														},
 													}),
+										part: partPicked(model, layers),
 										connect: ConnectAgent(h, { key: "connect-agent", props: {} }),
 										computed: model.computed,
 										drawn:
@@ -1585,6 +1634,13 @@ const DesignPageMade = DesignPageSpec.make({
 											componentToggled: () => DesignPageMessage.ToggledComponent(),
 											instanceAdded: () => DesignPageMessage.AddedInstance(),
 											wentToComponent: () => DesignPageMessage.WentToComponent(),
+											partInstance: () =>
+												DesignPageMessage.PressedLayer({
+													layer: ownerOf(
+														typeof selected === "string" ? selected : (selected?.id ?? ""),
+													),
+													shift: false,
+												}),
 											detached: () => DesignPageMessage.Detached(),
 											worded: (text, words) => DesignPageMessage.Worded({ text, words }),
 											partReset: (path) => DesignPageMessage.ResetPart({ path }),
