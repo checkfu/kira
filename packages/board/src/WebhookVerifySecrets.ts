@@ -14,11 +14,12 @@ import type { Sql } from "./Sql.ts"
  * automation when it is put away. Never shown again, and never in a backup.
  */
 
-/** The secret names one version's webhook check reads, empty where it checks nothing. */
-const namedChecks = (definition: unknown): ReadonlyArray<string> =>
-	Option.match(Schema.decodeUnknownOption(Definition)(definition), {
-		onFailure: () => [],
-		onSuccess: (each) =>
+/** The secret names one version's webhook check reads, empty where it checks nothing. The
+ * definition is kept as its JSON text, said again as one. */
+const namedChecks = (definition: string): ReadonlyArray<string> =>
+	Option.match(Schema.decodeUnknownOption(Schema.fromJsonString(Definition))(definition), {
+		onNone: () => [],
+		onSome: (each) =>
 			each.trigger.kind === "webhook" &&
 			each.trigger.verification !== undefined &&
 			each.trigger.verification._tag !== "None"

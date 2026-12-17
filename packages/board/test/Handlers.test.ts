@@ -1222,6 +1222,7 @@ describe("a webhook draft's first save", () => {
 	it.effect("makes its address on the server, and says it the once", () =>
 		Effect.gen(function* () {
 			const board = joined()
+			board.automations.create({ id: "a1", title: "Triage" }, person("ada@example.com", 3), "a1")
 			const api = yield* clientOf(board)
 			assert.deepStrictEqual(board.automations.hookDigests("a1", 10), [])
 			const saved = yield* api.AutomationSaveDraft(
@@ -1245,6 +1246,7 @@ describe("a webhook draft's first save", () => {
 	it.effect("makes no address for a draft whose start is not a webhook", () =>
 		Effect.gen(function* () {
 			const board = joined()
+			board.automations.create({ id: "a1", title: "Manual" }, person("ada@example.com", 3), "a1")
 			const api = yield* clientOf(board)
 			const saved = yield* api.AutomationSaveDraft(
 				{

@@ -183,13 +183,17 @@ export const makeAutomationHook = (board: Board) => (path: string) =>
 		const on = automation?.on === true
 		const governing = on ? liveCheck : draftCheck
 		const deliveryId = deliveryIdOf(governing, read.request, text)
-		const good = governing === undefined ? true : yield* signedBy(governing)
-		const note = good ? null : WHY_SIGNATURE
-		if (on && liveCheck !== undefined && !(governing === liveCheck || (yield* signedBy(liveCheck)))) {
+		// the check in force decides what the sample says; a run, what the live version's allows
+		const governingGood = governing === undefined || (yield* signedBy(governing))
+		const runGood =
+			!on ||
+			liveCheck === undefined ||
+			(governing === liveCheck ? governingGood : (yield* signedBy(liveCheck)))
+		if (!runGood) {
 			board.webhookSamples.kept(id, at, headers, text, WHY_SIGNATURE, deliveryId ?? null)
 			return answer(401, "The signature didn't match")
 		}
-		board.webhookSamples.kept(id, at, headers, text, note, deliveryId ?? null)
+		board.webhookSamples.kept(id, at, headers, text, governingGood ? null : WHY_SIGNATURE, deliveryId ?? null)
 		// a sample alone starts nothing: a run only comes from one delivered to an automation on
 		if (on) {
 			const named = headerOf(read.request, "idempotency-key")?.trim()
@@ -204,7 +208,7 @@ export const makeAutomationHook = (board: Board) => (path: string) =>
 		}
 		// off: a delivery the check in force refuses is answered so, that the sender stops and the
 		// sample says why; one that checks, or whose start checks nothing, is heard
-		return good ? answer(202, "Accepted") : answer(401, "The signature didn't match")
+		return governingGood ? answer(202, "Accepted") : answer(401, "The signature didn't match")
 	})
 
 /** What a delivery was not taken for, kept beside the sample it is. */
