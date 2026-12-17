@@ -1,7 +1,7 @@
 import { makeKeyOf, personIn } from "@kira/board/AccessToken"
 import { ACTOR_HEADER, DOOR_URL_HEADER } from "@kira/board/Handlers"
 import { AUTOMATION_HOOK_PATH } from "@kira/board/HookSecret"
-import { domainInPath, LOGO_GATE_PATH, LOGO_PATH } from "@kira/board/Logos"
+import { askedInPath, LOGO_GATE_PATH, LOGO_PATH } from "@kira/board/Logos"
 import {
 	dropClaims,
 	FRAME_HEADERS,
@@ -113,11 +113,12 @@ const runtimeCache = (): LogoCache | undefined =>
 /**
  * An app's logo, for a member only: the board's server is asked whether the caller is one, and
  * nothing of the web is fetched for anyone else. The picture is fetched and kept here, in the
- * worker's cache, and never in the workspace's Durable Object.
+ * worker's cache, and never in the workspace's Durable Object. A host the door will not fetch is
+ * answered with its tile, so a page that names such an app never shows a broken picture.
  */
 const logo = async (request: Request, env: Env, ctx: { readonly access?: Access }) => {
-	const domain = domainInPath(new URL(request.url).pathname)
-	if (request.method !== "GET" || domain === undefined) {
+	const asked = askedInPath(new URL(request.url).pathname)
+	if (request.method !== "GET" || asked._tag === "None") {
 		return Response.json({ error: "That isn't a domain kira asks for." }, { status: 404 })
 	}
 	const gate = new Headers()
@@ -138,7 +139,7 @@ const logo = async (request: Request, env: Env, ctx: { readonly access?: Access 
 			// said where the worker's operator reads
 			warn: (what, error) => Effect.runFork(Effect.logWarning(what, error)),
 		},
-		domain,
+		asked,
 	)
 }
 

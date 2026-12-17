@@ -1,4 +1,5 @@
 import { kindOfBytes, webAddress } from "@kira/board/FromWeb"
+import type { LogoAsked } from "@kira/board/Logos"
 
 // An app's logo, fetched once and kept a week. The page asks kira's own address for it, so no
 // third-party host is reached from a person's browser and no app learns who reads kira. This runs
@@ -220,12 +221,38 @@ const readOnce = (world: LogoWorld, domain: string): Promise<Found> => {
 const keyOf = (domain: string) => new Request(`https://logos.kira.invalid/${domain}`)
 
 /**
- * The answer for a domain's logo, for a caller that is a member: from the cache if it is there,
- * else read from the site once, kept for a week, whether a picture or the finding that there is
- * none. A site that could not be read gets a tile for a minute and nothing is kept.
+ * The cache as far as it answers: one that cannot be read or written is said, and done without,
+ * so a logo is still read from its site and answered. The cache is a saving, not a gate.
  */
-export const logoAnswer = async (world: LogoWorld, domain: string): Promise<Response> => {
-	const kept = await world.cache?.match(keyOf(domain))
+const fromCache = async <A>(
+	world: LogoWorld,
+	domain: string,
+	work: () => Promise<A> | undefined,
+): Promise<A | undefined> => {
+	try {
+		return await work()
+	} catch (error) {
+		world.warn(`logos: ${domain} could not be kept in the cache`, error)
+		return undefined
+	}
+}
+
+/**
+ * The answer for what a logo request's path named, for a caller that is a member. A name on the
+ * public web: from the cache if it is there, else read from the site once, kept for a week,
+ * whether a picture or the finding that there is none; a site that could not be read gets a tile
+ * for a minute and nothing is kept. A host the door will not fetch, as this machine or a network
+ * of one's own, gets its tile for a minute too: the page's one picture is never a broken one.
+ */
+export const logoAnswer = async (
+	world: LogoWorld,
+	asked: Extract<LogoAsked, { readonly _tag: "Public" | "Named" }>,
+): Promise<Response> => {
+	if (asked._tag === "Named") {
+		return answered(tile(asked.name), "private, max-age=60")
+	}
+	const domain = asked.domain
+	const kept = await fromCache(world, domain, () => world.cache?.match(keyOf(domain)))
 	if (kept !== undefined) {
 		return answered({
 			type: kept.headers.get("content-type") ?? "image/svg+xml",
@@ -237,14 +264,16 @@ export const logoAnswer = async (world: LogoWorld, domain: string): Promise<Resp
 		return answered(tile(domain), "private, max-age=60")
 	}
 	const picture = found._tag === "Picture" ? found.picture : tile(domain)
-	await world.cache?.put(
-		keyOf(domain),
-		new Response(picture.bytes, {
-			headers: {
-				"content-type": picture.type,
-				"cache-control": `public, max-age=${KEPT_FOR_SECONDS}`,
-			},
-		}),
+	await fromCache(world, domain, () =>
+		world.cache?.put(
+			keyOf(domain),
+			new Response(picture.bytes, {
+				headers: {
+					"content-type": picture.type,
+					"cache-control": `public, max-age=${KEPT_FOR_SECONDS}`,
+				},
+			}),
+		),
 	)
 	return answered(picture)
 }

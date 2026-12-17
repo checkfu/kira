@@ -16,19 +16,42 @@ const NOT_PUBLIC = /(?:^|\.)(?:localhost|local|internal|intranet|lan|home|corp)$
 const DOMAIN =
 	/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,63}$/u
 
-/** The domain a logo may be asked for, or none: only a name on the public web is. */
+// a host's name as a browser would write it: labels of letters, digits and dashes, dotted; not a
+// bare address, a path or an escape
+const HOST =
+	/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/u
+
+/** The domain a logo may be fetched for, or none: only a name on the public web is. */
 export const logoDomain = (text: string): string | undefined =>
 	DOMAIN.test(text) && !NOT_PUBLIC.test(text) ? text : undefined
 
-/** The domain a request's path asks a logo of, read as the path says it, or none. */
-export const domainInPath = (path: string): string | undefined => {
+/**
+ * What a request's path asks a logo of: a name on the public web, whose site is read; a host's
+ * name that is not on the public web, answered with a tile and never fetched, so a page that
+ * names such an app shows its initials and never a broken picture; or no host's name at all.
+ */
+export type LogoAsked =
+	| { readonly _tag: "Public"; readonly domain: string }
+	| { readonly _tag: "Named"; readonly name: string }
+	| { readonly _tag: "None" }
+
+/** The domain a request's path asks a logo of, read as the path says it. */
+export const askedInPath = (path: string): LogoAsked => {
 	if (!path.startsWith(LOGO_PATH)) {
-		return undefined
+		return { _tag: "None" }
 	}
+	let text: string
 	try {
-		return logoDomain(decodeURIComponent(path.slice(LOGO_PATH.length)))
+		text = decodeURIComponent(path.slice(LOGO_PATH.length))
 	} catch {
-		// a bad escape names no domain
-		return undefined
+		// a bad escape names no host
+		return { _tag: "None" }
 	}
+	const domain = logoDomain(text)
+	if (domain !== undefined) {
+		return { _tag: "Public", domain }
+	}
+	return HOST.test(text) && !/^[0-9.]+$/u.test(text)
+		? { _tag: "Named", name: text }
+		: { _tag: "None" }
 }

@@ -1,4 +1,4 @@
-import { domainInPath, logoDomain } from "@kira/board/Logos"
+import { askedInPath, logoDomain } from "@kira/board/Logos"
 import { assert, describe, it } from "vitest"
 import { logoAnswer } from "../LogoProxy.ts"
 import type { LogoCache, LogoWorld } from "../LogoProxy.ts"
@@ -25,6 +25,15 @@ const SITES = new Map<string, () => Response>([
 		() => new Response('<link rel="icon" href="https://cdn.example/mark.png">'),
 	],
 	["https://cdn.example/mark.png", () => new Response(PNG)],
+	["https://cased.example/favicon.ico", () => new Response("", { status: 404 })],
+	[
+		"https://cased.example/",
+		() =>
+			new Response(
+				'<html><head><link rel="stylesheet" href="/a.css"><LINK REL="SHORTCUT ICON" HREF="/mark.png"><title>t</title></head></html>',
+			),
+	],
+	["https://cased.example/mark.png", () => new Response(PNG)],
 	["https://bare.example/favicon.ico", () => new Response("", { status: 404 })],
 	["https://bare.example/", () => new Response("<html><head><title>t</title></head></html>")],
 	["https://huge.example/favicon.ico", () => new Response(HUGE)],
@@ -67,8 +76,8 @@ const setUp = () => {
 		},
 		warn: (what) => void warned.push(what),
 	})
-	const get = async (domain: string, broken = false) => {
-		const answer = await logoAnswer(world(broken), domain)
+	const read = async (world: LogoWorld, askedFor: Parameters<typeof logoAnswer>[1]) => {
+		const answer = await logoAnswer(world, askedFor)
 		return {
 			status: answer.status,
 			type: answer.headers.get("content-type"),
@@ -76,7 +85,9 @@ const setUp = () => {
 			bytes: new Uint8Array(await answer.arrayBuffer()),
 		}
 	}
-	return { asked, warned, kept, get }
+	const get = (domain: string, broken = false) => read(world(broken), { _tag: "Public", domain })
+	const named = (name: string) => read(world(), { _tag: "Named", name })
+	return { asked, warned, kept, get, named }
 }
 
 describe("an app's logo, fetched by the worker", () => {
@@ -143,7 +154,7 @@ describe("an app's logo, fetched by the worker", () => {
 					url.endsWith("/favicon.ico") ? new Response(body) : new Response("", { status: 404 }),
 				warn: () => undefined,
 			},
-			"endless.example",
+			{ _tag: "Public", domain: "endless.example" },
 		)
 		assert.strictEqual(answer.headers.get("content-type"), "image/svg+xml")
 		// stopped at the cap (and the chunk that crossed it), never read to its end
@@ -154,6 +165,16 @@ describe("an app's logo, fetched by the worker", () => {
 		const { get } = setUp()
 		assert.strictEqual((await get("moved.example")).type, "image/png")
 		assert.strictEqual((await get("inside.example")).type, "image/svg+xml")
+	})
+
+	it("finds the icon a home page names behind its other links, in any case, and asks only its own host", async () => {
+		const { asked, get } = await setUp()
+		assert.strictEqual((await get("cased.example")).type, "image/png")
+		assert.deepStrictEqual(asked, [
+			"https://cased.example/favicon.ico",
+			"https://cased.example/",
+			"https://cased.example/mark.png",
+		])
 	})
 
 	it("answers with headers that make nothing of it run, fetched or drawn", async () => {
@@ -179,13 +200,43 @@ describe("an app's logo, fetched by the worker", () => {
 		const later = await get("good.example")
 		assert.strictEqual(later.type, "image/png")
 	})
+
+	it("says so and goes on when the cache cannot be read or written", async () => {
+		const asked: Array<string> = []
+		const warned: Array<string> = []
+		const down = async (): Promise<never> => {
+			throw new TypeError("cache down")
+		}
+		const answer = await logoAnswer(
+			{
+				cache: { match: down, put: down },
+				ask: async (url) => {
+					asked.push(url)
+					return SITES.get(url)?.() ?? new Response("", { status: 404 })
+				},
+				warn: (what) => void warned.push(what),
+			},
+			{ _tag: "Public", domain: "good.example" },
+		)
+		// the site's own picture still, asked for as always: the cache is a saving, not a gate
+		assert.strictEqual(answer.headers.get("content-type"), "image/png")
+		assert.deepStrictEqual(asked, ["https://good.example/favicon.ico"])
+		assert.deepStrictEqual(warned, [
+			"logos: good.example could not be kept in the cache",
+			"logos: good.example could not be kept in the cache",
+		])
+	})
 })
 
-describe("which domains a logo is asked of", () => {
+describe("which hosts a logo is asked of", () => {
 	it("is a name on the public web, as the path says it", () => {
-		assert.strictEqual(domainInPath("/api/logo/good.example"), "good.example")
+		assert.deepStrictEqual(askedInPath("/api/logo/good.example"), {
+			_tag: "Public",
+			domain: "good.example",
+		})
 		assert.strictEqual(logoDomain("sub-domain.good.co.uk"), "sub-domain.good.co.uk")
-		// a bare address, this machine, a made-up ending, a path, a bad escape: none is a domain
+		// a bare address, this machine, a network of one's own, a bare word, a path, a bad escape:
+		// none is a name on the public web
 		for (const text of [
 			"192.168.1.1",
 			"localhost",
@@ -196,8 +247,31 @@ describe("which domains a logo is asked of", () => {
 		]) {
 			assert.isUndefined(logoDomain(text), text)
 		}
-		assert.isUndefined(domainInPath("/api/logo/%E0%A4%A"))
-		assert.isUndefined(domainInPath("/api/logo/good.example%2Fx"))
-		assert.isUndefined(domainInPath("/api/other/good.example"))
+		// this machine and a network of one's own are still hosts' names: tiled, never fetched
+		assert.deepStrictEqual(askedInPath("/api/logo/localhost"), { _tag: "Named", name: "localhost" })
+		assert.deepStrictEqual(askedInPath("/api/logo/box.internal"), {
+			_tag: "Named",
+			name: "box.internal",
+		})
+		// a bare address, a bad escape, a path, or another route's path: no host's name at all
+		for (const path of [
+			"/api/logo/192.168.1.1",
+			"/api/logo/%E0%A4%A",
+			"/api/logo/good.example%2Fx",
+			"/api/logo/",
+			"/api/other/good.example",
+		]) {
+			assert.deepStrictEqual(askedInPath(path), { _tag: "None" }, path)
+		}
+	})
+
+	it("answers a tile for a host it will not fetch, kept a minute, and fetches nothing", async () => {
+		const { asked, kept, named } = setUp()
+		const tile = await named("localhost")
+		assert.strictEqual(tile.status, 200)
+		assert.strictEqual(tile.type, "image/svg+xml")
+		assert.strictEqual(tile.headers.get("cache-control"), "private, max-age=60")
+		assert.include(new TextDecoder().decode(tile.bytes), ">L</text>")
+		assert.deepStrictEqual([asked.length, kept.size], [0, 0])
 	})
 })

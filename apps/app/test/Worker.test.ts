@@ -207,10 +207,10 @@ describe("an app's logo, at the worker", () => {
 		assert.deepStrictEqual(asked, [])
 	})
 
-	it("is no way to anything that is not a domain, and asks the server nothing for it", async () => {
+	it("is no way to anything that is not a host's name, and asks the server nothing for it", async () => {
 		const asked = web()
 		const { sent, ask } = setUp()
-		for (const path of ["/api/logo/192.168.1.1", "/api/logo/localhost", "/api/logo/%E0%A4%A"]) {
+		for (const path of ["/api/logo/192.168.1.1", "/api/logo/%E0%A4%A"]) {
 			const answer = await ask(path, { headers: OWN }, signedIn("ada@example.com"))
 			assert.strictEqual(answer.status, 404)
 		}
@@ -225,5 +225,19 @@ describe("an app's logo, at the worker", () => {
 			404,
 		)
 		assert.deepStrictEqual([sent.length, asked.length], [0, 0])
+	})
+
+	it("answers a tile for a host it will not fetch, so no page shows a broken picture", async () => {
+		const asked = web()
+		const { sent, ask } = setUp()
+		const answer = await ask("/api/logo/localhost", { headers: OWN }, signedIn("ada@example.com"))
+		// the app's initials, kept a minute as a site that could not be read is; nothing is fetched
+		assert.strictEqual(answer.headers.get("content-type"), "image/svg+xml")
+		assert.strictEqual(answer.headers.get("cache-control"), "private, max-age=60")
+		assert.deepStrictEqual(
+			sent.map((request) => new URL(request.url).pathname),
+			[LOGO_GATE_PATH],
+		)
+		assert.deepStrictEqual(asked, [])
 	})
 })
