@@ -16,6 +16,7 @@ import {
 	tableAsked,
 } from "./AutomationDefinition.ts"
 import type { EventCondition, EventRow, Trigger, Policies } from "./AutomationDefinition.ts"
+import { toolNameOf } from "./AutomationTools.ts"
 import { EVENT_FACTS, EVENT_RECORDS, EventOn, heardOn, isOn } from "./AutomationEvents.ts"
 import { needsHostAt, needsHostWords } from "./AutomationLocal.ts"
 import { arriving, queueMostOf } from "./AutomationPace.ts"
@@ -122,9 +123,10 @@ export const makeAutomationsCore = (
 		...picked,
 		...Object.fromEntries(
 			Object.entries(definition.steps).flatMap(([id, step]) => {
+				const tool = step.kind === "tool" ? toolNameOf(step) : null
 				const own =
-					step.kind === "tool" && step.connection !== null && step.tool !== null
-						? whose.toolPolicy?.(definition.bot, step.connection, step.tool)
+					step.kind === "tool" && step.connection !== null && tool !== null
+						? whose.toolPolicy?.(definition.bot, step.connection, tool)
 						: undefined
 				return own === undefined ? [] : [[id, strictest([picked[id] ?? own, own])] as const]
 			}),

@@ -87,10 +87,16 @@ const sentOf = (request: HttpClientRequest.HttpClientRequest): Sent => ({
 			: null,
 })
 
-/** The things a host's lists hold, by the list's path. */
+
+/**
+ * The things a host's lists hold, by the list's path. A path in WHOLE is answered with one thing
+ * of its own — the body is the thing itself, spread beside what every answer carries — never a
+ * page of rows under `data`.
+ */
 interface Lists {
 	readonly [path: string]: Schema.Json
 }
+const WHOLE: ReadonlySet<string> = new Set(["/v1/catalog_entries/mail/openapi_document"])
 
 /** The document a release publishes of itself. */
 type Release = typeof newest | typeof live
@@ -105,7 +111,11 @@ const capturing = (sent: Array<Sent>, lists: Lists, release: Release = newest) =
 				sent.push(one)
 				return HttpClientResponse.fromWeb(
 					request,
-					Response.json({ ...THING, ...release, data: lists[one.path] ?? [] }),
+					Response.json(
+						WHOLE.has(one.path)
+							? { ...THING, ...release, ...(lists[one.path] as object) }
+							: { ...THING, ...release, data: lists[one.path] ?? [] },
+					),
 				)
 			}),
 		),
@@ -562,17 +572,43 @@ const NEW = {
 	"/v1/provider_credentials": [
 		{ id: "pcrd_0123456789abcdef0123456789abcdef", provider: "anthropic" },
 	],
+	// what GET /v1/catalog_entries/mail/openapi_document answers: an openapi_toolset whose
+	// document is OpenAPI 3.1, as the service's own CatalogOpenApiToolset says (Schemas.js)
 	"/v1/catalog_entries/mail/openapi_document": {
-		operations: [
-			{
-				name: "search",
-				description: "Search the app.",
-				method: "GET",
-				path: "/search",
-				effect: "read",
-				input_schema: { type: "object", properties: { query: { type: "string" } } },
+		type: "openapi_toolset",
+		name: "mail",
+		document: {
+			openapi: "3.1.0",
+			info: { title: "Mail", version: "1" },
+			paths: {
+				"/messages": {
+					get: {
+						operationId: "search_messages",
+						summary: "Search messages.",
+						parameters: [
+							{ name: "query", in: "query", required: true, schema: { type: "string" } },
+						],
+						responses: { "200": { description: "Found." } },
+					},
+					post: {
+						summary: "Send a message.",
+						requestBody: {
+							required: true,
+							content: {
+								"application/json": {
+									schema: {
+										type: "object",
+										properties: { to: { type: "string" }, text: { type: "string" } },
+										required: ["to", "text"],
+									},
+								},
+							},
+						},
+						responses: { "201": { description: "Sent." } },
+					},
+				},
 			},
-		],
+		},
 	},
 	"/v1/automations/test": {
 		verdict: "failed",
@@ -585,18 +621,6 @@ const NEW = {
 /** One Kira has used before: what it finds there it changes or uses, and makes no second of. */
 const USED = {
 	...NEW,
-	"/v1/catalog_entries/mail/openapi_document": {
-		operations: [
-			{
-				name: "search",
-				description: "Search the app.",
-				method: "GET",
-				path: "/search",
-				effect: "read",
-				input_schema: { type: "object", properties: { query: { type: "string" } } },
-			},
-		],
-	},
 	"/v1/automations/test": {
 		verdict: "failed",
 		steps: [],

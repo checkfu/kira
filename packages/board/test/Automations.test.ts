@@ -383,8 +383,8 @@ describe("automations", () => {
 				.saveDraft("a1", 4, { ...morning, bot: `agent_${"9".repeat(32)}` }, ada(21), "d5")
 				.problems.map((problem) => problem.why),
 			[
-				"Its bot isn't one this workspace has. Pick one under Runs as.",
-				"Done by: Its bot isn't one this workspace has. Pick one under Runs as.",
+				"Its bot isn't one this workspace has.",
+				"Done by: Its bot isn't one this workspace has.",
 			],
 		)
 	})

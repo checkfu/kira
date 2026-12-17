@@ -5,6 +5,7 @@ import { filledIn } from "./AutomationFill.ts"
 import { stepsInOrder } from "./AutomationOrder.ts"
 import { heldIn } from "./AutomationParallel.ts"
 import { OUTPUT_MOST, shownOutput } from "./AutomationGraph.ts"
+import { toolNameOf } from "./AutomationTools.ts"
 import type { Definition, Step, TraceStep } from "./Automations.ts"
 import { isList, isRecord } from "./JsonValues.ts"
 import { requestWords } from "./WebHeaders.ts"
@@ -57,7 +58,7 @@ const wordsOf = (step: Step): string | null => {
 		case "agent":
 			return step.prompt
 		case "tool":
-			return `${step.connection ?? "(no app)"} · ${step.tool ?? "(no tool)"}\n${shownText(step.input)}`
+			return `${step.connection ?? "(no app)"} · ${toolNameOf(step) ?? "(no tool)"}\n${shownText(step.input)}`
 		case "web":
 			return requestWords(step)
 		case "code":

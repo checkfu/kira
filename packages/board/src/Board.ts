@@ -627,11 +627,11 @@ export const makeBoard = (
 		{
 			ownerOf: (id) => bots.get(id)?.owner,
 			actProblem,
-			toolProblem: (bot, connection, tool, input) =>
+			toolProblem: (bot, connection, action, input) =>
 				toolProblem(
 					connection === null ? undefined : connections.get(connection),
 					connection,
-					tool,
+					action,
 					bot,
 					Schema.is(Schema.Json)(input) ? input : null,
 				),

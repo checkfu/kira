@@ -1,3 +1,4 @@
+import type { ToolAction } from "./AutomationTools.ts"
 import type { Approval } from "./Approvals.ts"
 import { Definition, Problem, TriggerKind, conditionsOf } from "./AutomationDefinition.ts"
 import type { Trigger } from "./AutomationDefinition.ts"
@@ -319,7 +320,7 @@ export interface Whose {
 	readonly toolProblem?: (
 		bot: string,
 		connection: string | null,
-		tool: string | null,
+		action: ToolAction | null,
 		input: unknown,
 	) => string | null
 	readonly toolPolicy?: (bot: string, connection: string, tool: string) => OutwardPolicy | undefined

@@ -1,4 +1,6 @@
 import type { CannotRun } from "./Bots.ts"
+import { actionOfStep, apiOperationOf, methodEffectOf, stricterEffectOf } from "./AutomationTools.ts"
+import type { ToolAction } from "./AutomationTools.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { emailOf } from "./People.ts"
 import { Effect, Schema } from "effect"
@@ -568,7 +570,7 @@ const NO_STEP_BOT = "Pick which bot it asks."
 
 /** Why a version's bot can't run it, said of that bot by name, with what its person can do. */
 const BOT_CANNOT: Readonly<Record<CannotRun, (name: string) => string>> = {
-	Unknown: () => "Its bot isn't one this workspace has. Pick one under Runs as.",
+	Unknown: () => "Its bot isn't one this workspace has.",
 	Disconnected: (name) =>
 		`${name}'s sign-in has ended, so it can't run this. Pick another under Runs as, or connect it again.`,
 	Paused: (name) =>
@@ -665,7 +667,6 @@ const publicHost = (host: string): boolean => {
 
 /** What the board knows that a definition is checked against. */
 export interface Checking {
-	/** Whether this bot is connected and may act. */
 	/** Why its bot can't run it now, and the bot's name; null when it can. */
 	readonly botCannot: (bot: string) => { readonly why: CannotRun; readonly name: string } | null
 	/** Whose a bot is, as an email; none for one this workspace doesn't have. Absent, not asked. */
@@ -701,7 +702,7 @@ export interface Checking {
 	readonly toolProblem?: (
 		bot: string,
 		connection: string | null,
-		tool: string | null,
+		action: ToolAction | null,
 		input: unknown,
 	) => string | null
 	/** Whether a channel of this id stands and is everyone's, to tell how runs end; absent, not asked. */
@@ -728,13 +729,6 @@ export const startsNothing = (trigger: Trigger): string | undefined => {
 export const NO_APPS =
 	"Kira holds no connected apps yet, so it can't run. For something in Kira, such as posting a message or changing an issue, have an agent step do it: its bot acts in Kira."
 
-/**
- * Why a draft cannot be turned on: a step of a kind that doesn't run, a tool or host left to be
- * filled in at run time, a step that goes nowhere that is one, a sub step of itself, a bot that
- * cannot act. None is a draft that can. Connections and the tools each allows are checked here
- * once the board holds them.
- */
-/** The one table a row's trigger is about: its cells are that table's columns. */
 export const tableAsked = (trigger: Conditioned): string | undefined =>
 	conditionsOf(trigger).flatMap((condition) =>
 		condition.field === "table_id" && "is" in condition && typeof condition.is === "string"
@@ -848,6 +842,12 @@ const eventProblems = (
 
 /** The most a decision's question may be: the agent service's own. */
 const QUESTION_MOST = 4096
+/**
+ * Why a draft cannot be turned on: a step of a kind that doesn't run, a tool or host left to be
+ * filled in at run time, a step that goes nowhere that is one, a sub step of itself, a bot that
+ * cannot act. None is a draft that can. Connections and the tools each allows are checked here
+ * once the board holds them.
+ */
 
 export const problemsOf = (definition: Definition, checking: Checking): ReadonlyArray<Problem> => {
 	const problems: Array<Problem> = []
@@ -972,7 +972,7 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 					? `A tool step calls a connected app: ${NO_APPS}`
 					: definition.bot === ""
 						? "Connect this app for the workspace first."
-						: checking.toolProblem(definition.bot, step.connection, step.tool, step.input)
+						: checking.toolProblem(definition.bot, step.connection, actionOfStep(step), step.input)
 			if (why !== null) {
 				problems.push({ step: name, why })
 			}
@@ -1132,20 +1132,16 @@ export const outwardOf = (
 			return []
 		}
 		const text = JSON.stringify(value)
-		// an API action's snapshot says its effect: what its starting policy starts from
+		// an API action's snapshot says its effect, beside what its method says: a step starts at the
+		// stricter of the two, so a DELETE said to read still waits as the destructive one it is
+		const operation =
+			value.kind === "tool" && value.action !== null && value.action !== undefined
+				? apiOperationOf(value.action)
+				: null
 		const effect =
-			value.kind === "tool" &&
-			value.action !== null &&
-			value.action !== undefined &&
-			value.action._tag === "Api" &&
-			typeof value.action.operation === "object" &&
-			value.action.operation !== null &&
-			"effect" in value.action.operation &&
-			(value.action.operation["effect"] === "read" ||
-				value.action.operation["effect"] === "write" ||
-				value.action.operation["effect"] === "destructive")
-				? value.action.operation["effect"]
-				: undefined
+			operation === null
+				? undefined
+				: stricterEffectOf(methodEffectOf(operation.method), operation.effect)
 		return [
 			{
 				step,

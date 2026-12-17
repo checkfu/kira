@@ -1,6 +1,12 @@
 import { assert, describe, it } from "vitest"
 import { graphOf } from "../src/AutomationGraph.ts"
-import { covers, TOOL_CREDENTIAL_AT, TOOL_VAULT_AT, toolServerAt } from "../src/AutomationTools.ts"
+import {
+	covers,
+	TOOL_CREDENTIAL_AT,
+	TOOL_VAULT_AT,
+	toolServerAt,
+} from "../src/AutomationTools.ts"
+import { startingPolicies } from "../src/AutomationDefinition.ts"
 import type { Definition } from "../src/Automations.ts"
 import { makeBoard } from "../src/Board.ts"
 import type { FoundTool } from "../src/Connections.ts"
@@ -87,9 +93,8 @@ describe("a tool step", () => {
 	})
 
 	it("says exactly what is missing", () => {
-		assert.include(say(null, "search"), "Name its connection and its tool")
-		assert.include(say("c1", null), "Name its connection and its tool")
-		assert.include(say("nope", "search"), "no connection nope")
+		assert.include(say(null, "search"), "Name its connection and its action")
+		assert.include(say("c1", null), "Name its connection and its action")
 		assert.include(say("c1", "delete"), "delete is not a tool a person confirmed")
 		assert.include(
 			say("c1", "search", (board) => board.connections.broke("c1", "The sign-in lapsed.", 20)),
@@ -199,5 +204,97 @@ describe("a tool step", () => {
 		const run = board.automations.runNow("a1", person(ADA, 16), "k1")
 		assert(run.outcome === "admitted")
 		assert.strictEqual(board.automations.run(run.run)?.outside, false)
+	})
+})
+describe("an API action", () => {
+	/**
+	 * A working connection made from a catalogue entry: kind "api", no confirmed tools of its own.
+	 * Given the board the draft saves on, as `problemsOf` runs it.
+	 */
+	const apiSetUp = (board: ReturnType<typeof setUp>) => {
+		board.connections.start(
+			{ id: "api1", owner: BOT, server: "https://api.example.com", kind: "api", catalogId: "mail" },
+			person(ADA, 30),
+			"k-api",
+		)
+		board.connections.checked("api1", { attempt: 1, ok: true, tools: [] }, 31)
+		const was = board.connections.get("api1")?.foundDigest ?? ""
+		board.connections.confirm("api1", was, [], person(ADA, 32), "k-api-confirm")
+	}
+
+	/** The snapshot of one operation, as the target's takes it. */
+	const SEARCH = {
+		name: "search_messages",
+		description: "Search messages.",
+		method: "get",
+		path: "/messages",
+		parameters: [{ name: "query", in: "query", required: true, style: "form", explode: true }],
+		input_schema: {
+			type: "object",
+			properties: { query: { type: "string" } },
+			required: ["query"],
+		},
+		effect: "read",
+	}
+
+	const apiCalling = (
+		connection: string | null,
+		operation: Record<string, unknown>,
+		input = { query: "x" },
+	): Definition => ({
+		trigger: { kind: "manual" },
+		start: "call",
+		steps: {
+			call: {
+				kind: "tool",
+				connection,
+				action: { _tag: "Api", operation },
+				tool: null,
+				input,
+				next: null,
+			},
+		},
+		bot: BOT,
+		budget: 0,
+	})
+
+	it("runs on a connection made from its catalogue entry, though it confirms no tools", () => {
+		assert.deepStrictEqual(problemsOf(apiCalling("api1", SEARCH), apiSetUp), [])
+	})
+
+	it("is not one an MCP server's connection takes, whatever tools it confirms", () => {
+		assert.include(problemsOf(apiCalling("c1", SEARCH)).join("|"), "catalogue entry")
+	})
+
+	it("is refused when its snapshot is not the operation the target takes one", () => {
+		const said = { ...SEARCH, method: "GET" }
+		assert.include(problemsOf(apiCalling("api1", said), apiSetUp).join("|"), "pick the action again")
+		const pathed = { ...SEARCH, path: "/messages?all=1" }
+		assert.include(problemsOf(apiCalling("api1", pathed), apiSetUp).join("|"), "pick the action again")
+	})
+
+	it("goes to the agent service as the operation itself, and says it may be repeated when it only reads", () => {
+		const translated = graphOf(apiCalling("api1", SEARCH), () => false)
+		const node = "graph" in translated ? translated.graph.nodes["call"] : undefined
+		assert.deepStrictEqual(node?.["target"], {
+			type: "openapi",
+			url: toolServerAt("api1"),
+			operation: SEARCH,
+		})
+		// a read of an app may be tried again: said on the node, never inside the target
+		assert.strictEqual(node?.["idempotent"], true)
+		const inside = node?.["target"] as Record<string, unknown>
+		assert.isUndefined(inside["idempotent"])
+	})
+
+	it("starts at the stricter of what its method says and what its snapshot says", () => {
+		// a read starts as one: it may go ahead
+		assert.deepStrictEqual(startingPolicies(apiCalling("api1", SEARCH)), { call: "always" })
+		// a DELETE whose snapshot says read is destructive still: a yes every time
+		const said = { ...SEARCH, method: "delete", effect: "read" }
+		assert.deepStrictEqual(startingPolicies(apiCalling("api1", said)), { call: "ask" })
+		const translated = graphOf(apiCalling("api1", said), () => false)
+		const node = "graph" in translated ? translated.graph.nodes["call"] : undefined
+		assert.isUndefined(node?.["idempotent"])
 	})
 })

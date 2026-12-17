@@ -230,16 +230,8 @@ export class AutomationStepTest extends Rpc.make("AutomationStepTest", {
 	error: Refused,
 }) {}
 
-/** One operation of an API app: what a step names, and what its fields and policy start from. */
-export const ApiOperation = Schema.Struct({
-	name: Schema.String,
-	description: Schema.String,
-	method: Schema.String,
-	path: Schema.String,
-	effect: Schema.Literals(["read", "write", "destructive"]),
-	input_schema: Schema.Json,
-})
-export type ApiOperation = typeof ApiOperation.Type
+/** One operation of an API app: what a step names, and what its fields and policy start from (AutomationTools.ts). */
+export { ApiOperation } from "./AutomationTools.ts"
 
 /** What one connection's app holds to call: none found, why not, or the operations it names. */
 export const ActionsOf = Schema.Union([

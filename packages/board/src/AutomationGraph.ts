@@ -26,7 +26,16 @@ import {
 import { graphProblems, reachedOnly } from "./AutomationGraphRules.ts"
 import { decideNodes, decideProblem, JUDGE } from "./AutomationDecide.ts"
 import { stepBotAt } from "./AutomationStepBots.ts"
-import { TOOL_CREDENTIAL_AT, TOOL_VAULT_AT, toolServerAt } from "./AutomationTools.ts"
+import {
+	TOOL_CREDENTIAL_AT,
+	TOOL_VAULT_AT,
+	actionOfStep,
+	apiOperationOf,
+	methodEffectOf,
+	stricterEffectOf,
+	toolNameOf,
+	toolServerAt,
+} from "./AutomationTools.ts"
 import { isList, isRecord } from "./JsonValues.ts"
 import { answer, strictest } from "./Outward.ts"
 import type { Answer } from "./Outward.ts"
@@ -324,7 +333,7 @@ const askedOf = (step: Step, definition: Definition): string | undefined => {
 		return requestWords(step)
 	}
 	if (step.kind === "tool") {
-		return `Calls ${step.tool ?? "a tool"} of connection ${step.connection ?? "?"} with:\n${JSON.stringify(step.input, null, 2)}`
+		return `Calls ${toolNameOf(step) ?? "a tool"} of connection ${step.connection ?? "?"} with:\n${JSON.stringify(step.input, null, 2)}`
 	}
 	if (step.kind === "loop") {
 		const each = definition.steps[step.each]
@@ -655,37 +664,37 @@ const actOf = (step: Extract<Step, { readonly kind: "act" }>, id: string): Made 
  * A tool step: a call of one tool of a connection's server. Its address, its vault and its
  * credential are placeholders the runner replaces as it sends, by asking the host which credential
  * in the bot's vault is for that server; none of it is kept here. The call is never repeated on a
- * failure: only a person says a tool may be, and nothing here does.
+ * failure: only a person says a tool may be, and nothing here does — but an API action whose
+ * effective effect is a read says so on the node itself, for the host to repeat it safely.
  */
 const toolOf = (step: Extract<Step, { readonly kind: "tool" }>): Made => {
 	const { connection, input } = step
 	// a stored step names only its tool: it reads as an MCP action with no schema known here
-	const action =
-		step.action ??
-		(step.tool === null ? null : { _tag: "Mcp" as const, tool: step.tool, inputSchema: {} })
+	const action = actionOfStep(step)
 	if (connection === null || action === null) {
 		return { why: "Name its connection and its action." }
 	}
 	if (typeof input !== "object" || input === null || Array.isArray(input)) {
 		return { why: "A tool's input is an object of its arguments by name." }
 	}
-	// an API action's snapshot says whether a retry is safe: a read is, so the host may repeat it
-	const idempotent =
-		action._tag === "Api" && isRecord(action.operation) && action.operation["effect"] === "read"
+	// an API action's snapshot is the operation as the target takes it; what a call does is the
+	// stricter of what its method says and what the snapshot says, so a DELETE said to read is
+	// still destructive
+	const operation = action._tag === "Api" ? apiOperationOf(action) : null
+	const read =
+		operation !== null && stricterEffectOf(methodEffectOf(operation.method), operation.effect) === "read"
 	return {
 		node: {
 			type: "tool",
 			target:
 				action._tag === "Mcp"
 					? { type: "mcp", url: toolServerAt(connection), name: action.tool }
-					: {
-							type: "openapi",
-							url: toolServerAt(connection),
-							operation: action.operation,
-							...(idempotent ? { idempotent: true } : {}),
-						},
+					: operation === null
+						? { type: "openapi", url: toolServerAt(connection), operation: action.operation }
+						: { type: "openapi", url: toolServerAt(connection), operation },
 			vault_id: TOOL_VAULT_AT,
 			credential_id: TOOL_CREDENTIAL_AT,
+			...(read ? { idempotent: true } : {}),
 			arguments: input,
 			then: { out: step.next, error: step.failed ?? null },
 		},
