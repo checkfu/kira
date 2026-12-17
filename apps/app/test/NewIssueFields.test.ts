@@ -1,4 +1,4 @@
-import { person } from "@kira/board/Values"
+import { person, TITLE_MOST } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -111,6 +111,20 @@ describe.each(stages)("the New issue form, opened by $name", ({ list }) => {
 		assert.strictEqual(filed?.title, "Write the docs")
 		assert.strictEqual(filed?.estimate, 3)
 		assert.strictEqual(filed?.parent, "issue_p")
+	})
+})
+
+describe.each(stages)("the title, in the form opened by $name", ({ list }) => {
+	// SEEN in a browser: a 500-letter title was refused by the server, and the page said only that
+	// something went wrong. The field stops at what the server takes.
+	it("stops at the most a title holds", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* opened(list)
+			yield* page
+				.expect(HtmlLocator.label("Issue title"))
+				.toHaveAttribute("maxlength", String(TITLE_MOST))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
 
