@@ -463,6 +463,7 @@ describe("model keys", () => {
 			const zai = listed.providers.find((each) => each.id === "zai")
 			assert.isDefined(zai)
 			assert.strictEqual(zai.state, "key")
+			assert.isDefined(zai.key)
 			assert.strictEqual(zai.key.provider, "zai-coding-plan")
 		}),
 	)

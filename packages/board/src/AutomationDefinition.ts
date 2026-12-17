@@ -1079,6 +1079,7 @@ export const outwardOf = (
 			value.action._tag === "Api" &&
 			typeof value.action.operation === "object" &&
 			value.action.operation !== null &&
+			"effect" in value.action.operation &&
 			(value.action.operation["effect"] === "read" ||
 				value.action.operation["effect"] === "write" ||
 				value.action.operation["effect"] === "destructive")
@@ -1099,6 +1100,12 @@ export const startingPolicies = (definition: Definition): Policies =>
 	Object.fromEntries(
 		outwardOf(definition).map(
 			(each) =>
-				[each.step, startingPolicy("step", { fixed: each.fixed, effect: each.effect })] as const,
+				[
+					each.step,
+					startingPolicy("step", {
+						fixed: each.fixed,
+						...(each.effect === undefined ? {} : { effect: each.effect }),
+					}),
+				] as const,
 		),
 	)

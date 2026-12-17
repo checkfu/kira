@@ -37,7 +37,9 @@ describe("the README and .env.example", () => {
 			read,
 		)
 		const readme = read("README.md")
-		for (const key of keys) {
+		// the assertion above says every line named a key: what is left are names
+		const named = keys.filter((key): key is string => key !== undefined)
+		for (const key of named) {
 			assert.isTrue(
 				code.some((text) => text.includes(key)),
 				`${key} is read by no source file`,
