@@ -36,6 +36,12 @@ const PARTS = {
 			description: "Hidden: kept, and written with the hidden attribute, but not drawn",
 		}),
 	),
+	slot: Schema.optional(
+		Schema.Boolean.annotate({
+			description:
+				"A slot: a frame inside a component that instances of it may hold their own layers in",
+		}),
+	),
 	locked: Schema.optional(
 		Schema.Boolean.annotate({
 			description:
@@ -262,6 +268,7 @@ export const changeOps = (
 		...slot("link", "link", orNone(change.linkTo)),
 		...slot("master", "master", orNone(change.instanceOf)),
 		...slot("hidden", "hidden", flag(change.hidden)),
+		...slot("opening", "opening", flag(change.slot)),
 		...slot("locked", "locked", flag(change.locked)),
 		...slot("component", "component", flag(change.component)),
 		...partOps,
@@ -296,6 +303,15 @@ export const copyOps = (
 ): Copied => {
 	const copies = new Map<string, string>()
 	const ops: Array<Op> = []
+	/** The layers an instance holds in its slots: kept under its drawn ids. */
+	const slotContent = (instance: Layer): ReadonlyArray<Layer> =>
+		[...canvas.layers.values()].filter(
+			(each) =>
+				!each.deleted &&
+				each.parent !== null &&
+				each.parent.includes(DRAWN_APART) &&
+				each.parent.startsWith(`${instance.id}${DRAWN_APART}`),
+		)
 	const copy = (layer: Layer, into: Home, at: string): void => {
 		const id = `${stem}${copies.size + 1}`
 		copies.set(layer.id, id)
@@ -324,9 +340,32 @@ export const copyOps = (
 		if (layer.master !== null && canvas.layers.get(layer.master)?.component === true) {
 			set("master", layer.master)
 		}
+		if (layer.opening) {
+			set("opening", "1")
+		}
 		for (const slot of ["hidden", "locked"] as const) {
 			if (layer[slot]) {
 				set(slot, "1")
+			}
+		}
+		// a slot's content is kept in the design under the instance's drawn id: it moves with
+		// the copy, re-parented to the copy's drawn ids
+		if (layer.master !== null) {
+			for (const [path, child] of [...slotContent(layer)]) {
+				const id2 = `${stem}${copies.size + 1}`
+				copies.set(child.id, id2)
+				ops.push({
+					_tag: "AddLayer",
+					id: `add:${id2}`,
+					layer: id2,
+					kind: child.kind,
+					home: { parent: `${id}${DRAWN_APART}${path}` },
+					place: child.place,
+					name: child.name,
+					content: child.content,
+					...(child.runs !== undefined && { runs: child.runs }),
+					styles: Object.fromEntries(child.styles),
+				})
 			}
 		}
 		// an instance's changes to what its component draws go with it, each its own op
@@ -513,6 +552,9 @@ export const wholeCanvasOps = (from: Canvas, into: Canvas, stem: string): Readon
 		if (layer.component) {
 			set(layer, "component", "1")
 		}
+		if (layer.opening) {
+			set(layer, "opening", "1")
+		}
 	}
 	for (const layer of shown) {
 		if (layer.master !== null && here.has(layer.master)) {
@@ -532,6 +574,25 @@ export const wholeCanvasOps = (from: Canvas, into: Canvas, stem: string): Readon
 		if (layer.guides !== null) {
 			set(layer, "guides", layer.guides)
 		}
+	}
+	// slot content: kept in the design under the instance's drawn ids, added once the
+	// instance and its openings are there
+	const slotted = [...from.layers.values()].filter(
+		(each) => each.parent !== null && each.parent.includes(DRAWN_APART),
+	)
+	for (const layer of slotted) {
+		ops.push({
+			_tag: "AddLayer",
+			id: `${stem}slot:${layer.id}`,
+			layer: layer.id,
+			kind: layer.kind,
+			home: { parent: layer.parent },
+			place: layer.place,
+			name: layer.name,
+			content: layer.content,
+			...(layer.runs !== undefined && { runs: layer.runs }),
+			styles: Object.fromEntries(layer.styles),
+		})
 	}
 	// an instance's changes to what its component draws, once every master is set
 	for (const layer of shown) {

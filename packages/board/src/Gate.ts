@@ -152,6 +152,7 @@ export const REACH = {
 			"DesignRemove",
 			"DesignPushToComponent",
 			"DesignDetach",
+			"DesignResetSlots",
 			"DesignResetInstance",
 			"DesignMove",
 			"DesignAddPage",

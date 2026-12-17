@@ -27,6 +27,7 @@ interface Drawable<Styles> {
 	readonly deleted: boolean
 	readonly hidden: boolean
 	readonly component: boolean
+	readonly opening?: boolean | undefined
 	readonly master: string | null
 	readonly parts?: Parts | undefined
 	readonly given?: Given | undefined
@@ -228,6 +229,17 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 			inside.set(layer.parent, [...(inside.get(layer.parent) ?? []), layer])
 		}
 	}
+	/** The layer of a frame a path names, or none when a step is missing. */
+	const findLayer = (frame: L | undefined, steps: ReadonlyArray<string>): L | undefined => {
+		let at = frame
+		for (const step of steps) {
+			if (at === undefined) {
+				return undefined
+			}
+			at = (inside.get(at.id) ?? []).find((child) => child.id === step)
+		}
+		return at
+	}
 	const live = (id: string | null) => {
 		const layer = id === null ? undefined : byId.get(id)
 		// a component taken off is no master: what drew as it draws plain (Canvas.ts refuses a
@@ -250,6 +262,59 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 			const part = mergedPart(scopes, here)
 			const own = words.get(layer.id)
 			const master = live(drawnMaster(scopes, here, layer.master))
+			// an opening holds the instance's own layers when there are any, and its own
+			// otherwise; the drawn frame says it is a slot either way
+			if (layer.opening === true) {
+				const slotted = (inside.get(here) ?? []).filter((child) => !child.deleted)
+				const drawnOpen: L = {
+					...layer,
+					id: here,
+					parent: under,
+					page: null,
+					component: false,
+					opening: true,
+					hidden: part?.hidden ?? layer.hidden,
+					styles: withPart(layer.styles, Object.fromEntries(stylesOf(part))),
+				}
+				drawn.push(drawnOpen)
+				if (slotted.length > 0) {
+					// the instance's own layers, kept as they are: they may hold instances of
+					// their own, drawn the same way under them
+					for (const child of slotted) {
+						const held: L = {
+							...child,
+							parent: here,
+							page: null,
+						}
+						drawn.push(held)
+						if (child.master !== null) {
+							const heldMaster = live(child.master)
+							if (
+								heldMaster !== undefined &&
+								depth < INSTANCE_DEPTH &&
+								!through.has(heldMaster.id)
+							) {
+								walk(
+									held,
+									heldMaster,
+									child.id,
+									[
+										{ from: `${child.id}${DRAWN_APART}`, parts: child.parts ?? new Map() },
+										...scopes,
+									],
+									depth + 1,
+									new Set(through).add(heldMaster.id),
+								)
+							}
+						} else {
+							walk(instance, child, child.id, scopes, depth, through)
+						}
+					}
+				} else {
+					walk(instance, layer, here, scopes, depth, through)
+				}
+				continue
+			}
 			const each: L = {
 				...layer,
 				id: here,
@@ -313,6 +378,25 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 		)
 	}
 	for (const layer of layers) {
+		// a layer whose parent is a drawn id is slot content of an instance: it is drawn only
+		// where that opening is drawn, and left out when the instance or the opening is gone
+		if (layer.parent !== null && layer.parent.includes(DRAWN_APART)) {
+			const owner = ownerOf(layer.parent)
+			const holder = owner === layer.parent ? undefined : byId.get(owner)
+			if (holder === undefined || holder.deleted || holder.master === null) {
+				continue
+			}
+			const holderComponent = live(holder.master)
+			if (holderComponent === undefined) {
+				continue
+			}
+			const path = layer.parent.slice(owner.length + DRAWN_APART.length)
+			const opening = live(holder.master)
+			const at = findLayer(opening, path.split(DRAWN_APART))
+			if (at === undefined || !at.opening) {
+				continue
+			}
+		}
 		const component = layer.deleted ? undefined : live(layer.master)
 		if (component === undefined) {
 			drawn.push(layer)

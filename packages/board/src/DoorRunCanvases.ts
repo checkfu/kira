@@ -3,7 +3,7 @@ import { TEXT_STYLE_PARTS, TOKEN_NAME, checkFamily, checkTokenValue, pagesOf } f
 import { DEPTH_LIMIT } from "./CanvasHtml.ts"
 import { layerOutline } from "./CanvasOutline.ts"
 import { changeOps } from "./DesignWrites.ts"
-import { detached, pushed, resetInstance } from "./InstanceEdits.ts"
+import { detached, pushed, resetInstance, resetSlots } from "./InstanceEdits.ts"
 import { CANVAS_OPS, TextStyleValue, stemOf } from "./Designs.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
@@ -41,6 +41,7 @@ type CanvasesCommand = Extract<
 	| "DesignRemove"
 	| "DesignPushToComponent"
 	| "DesignDetach"
+	| "DesignResetSlots"
 	| "DesignResetInstance"
 >
 
@@ -644,6 +645,24 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				board.designs.change(design.id, ops, call.actor, key)
 				return {
 					done: `The component of ${given.layer} took what it changed: every instance follows it now`,
+					doc: design.id,
+				}
+			}
+			case "DesignResetSlots": {
+				const given = decode(Acts.DesignResetSlots.input, input)
+				const design = findDesign(given.design)
+				const ops = resetSlots(board.designs.canvas(design.id), given.layer, given.slot)
+				if (ops.length === 0) {
+					throw refusal(
+						"BadInput",
+						given.slot === undefined
+							? `The instance ${given.layer} of ${design.title} holds nothing in its slots.`
+							: `The slot ${given.slot} of ${given.layer} holds nothing.`,
+					)
+				}
+				board.designs.change(design.id, ops, call.actor, key)
+				return {
+					done: `Emptied ${given.slot === undefined ? "the slots" : `the slot ${given.slot}`} of ${given.layer}`,
 					doc: design.id,
 				}
 			}

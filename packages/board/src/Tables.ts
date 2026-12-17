@@ -2840,4 +2840,9 @@ WHERE state = 'read' AND NOT EXISTS (
 ALTER TABLE design_layers ADD COLUMN parts TEXT;
 ALTER TABLE design_layers ADD COLUMN given TEXT;
 `,
+	// Components: a frame inside a component that instances may hold layers in; the JSON text
+	// CanvasStore writes and reads keeps the flag (Instances.ts, Canvas.ts)
+	`
+ALTER TABLE design_layers ADD COLUMN opening INTEGER NOT NULL DEFAULT 0;
+`,
 ]

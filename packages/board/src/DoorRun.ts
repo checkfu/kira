@@ -119,6 +119,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 			case "DesignRemove":
 			case "DesignPushToComponent":
 			case "DesignDetach":
+			case "DesignResetSlots":
 			case "DesignResetInstance":
 				return canvases(command, input, call, key)
 			case "Remember":

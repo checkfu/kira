@@ -191,6 +191,45 @@ export const resetPart = (
 	return change === undefined ? [] : partOff(instance, part, change)
 }
 
+/**
+ * The instance's own layers in one slot (or all of its slots) are taken out, so the slot's
+ * default content shows again. Kept in the design under the instance's drawn ids, they go as
+ * deletes, and undo brings them back.
+ */
+export const resetSlots = (
+	canvas: Canvas,
+	instance: string,
+	slot?: string,
+): ReadonlyArray<Change> => {
+	const held = canvas.layers.get(instance)
+	if (held === undefined || held.master === null) {
+		return []
+	}
+	const ops: Array<Change> = []
+	for (const layer of canvas.layers.values()) {
+		if (
+			layer.deleted ||
+			layer.parent === null ||
+			!layer.parent.includes(DRAWN_APART) ||
+			!layer.parent.startsWith(`${instance}${DRAWN_APART}`)
+		) {
+			continue
+		}
+		const path = layer.parent.slice(instance.length + DRAWN_APART.length)
+		if (slot !== undefined && path !== slot) {
+			continue
+		}
+		ops.push({
+			_tag: "SetLayer",
+			id: `reset-slot:${instance}:${path}:${layer.id}`,
+			layer: layer.id,
+			slot: "deleted",
+			value: "1",
+		})
+	}
+	return ops
+}
+
 /** The instance with nothing it changed of its component's layers, and none of its own words. */
 export const resetInstance = (canvas: Canvas, instance: string): ReadonlyArray<Change> => {
 	const held = canvas.layers.get(instance)

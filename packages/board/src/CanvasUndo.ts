@@ -11,7 +11,7 @@ import type { Canvas, Home, Layer, MayLoad, Op, Page, TextStyle, TextStyleValue 
 // op as it checks any other, so an undo never breaks the canvas: a part whose parent has gone,
 // that would make a loop or that shows a file no longer attached is left alone too.
 
-const FLAGS = ["deleted", "hidden", "locked", "component"] as const
+const FLAGS = ["deleted", "hidden", "locked", "component", "opening"] as const
 
 const homeOf = (layer: Layer): Home =>
 	layer.parent === null ? { page: layer.page ?? "" } : { parent: layer.parent }

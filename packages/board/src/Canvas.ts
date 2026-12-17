@@ -106,6 +106,8 @@ export interface Layer {
 	readonly locked: boolean
 	/** a frame made to be used again: instances of it may be put anywhere */
 	readonly component: boolean
+	/** a frame inside a component that instances may hold their own layers in: a slot */
+	readonly opening: boolean
 	/** for an instance, the component it is drawn as; null for every other layer */
 	readonly master: string | null
 	/** for an instance, what it changes of each layer its component draws, by that layer's path */
@@ -348,6 +350,8 @@ export type Refusal =
 	| "NotAnInstance"
 	/** the instance's component does not draw a layer at that path any more */
 	| "NotAPart"
+	/** layers go into an instance only in its slots */
+	| "NotAnOpening"
 	/** the page or layer it names is not there */
 	| "NotThere"
 	/** a page or layer with that id is there already */
@@ -670,13 +674,19 @@ const sameHome = (one: Home, other: Home): boolean =>
 const within = (layers: ReadonlyMap<string, Layer>, inside: string, layer: string): boolean => {
 	let at: string | null = inside
 	// a canvas the engine made has no loop, and a bound keeps one it did not make from hanging
-	for (let steps = 0; at !== null && steps <= layers.size; steps += 1) {
+	for (let steps = 0; at !== null && steps <= layers.size * 2; steps += 1) {
 		if (at === layer) {
 			return true
 		}
-		at = layers.get(at)?.parent ?? null
+		at = layers.has(at) ? (layers.get(at)?.parent ?? null) : upOfLayer(layers, at)
 	}
 	return false
+}
+
+/** The parent of a layer or, for a drawn id, the drawn path's owner. */
+const upOfLayer = (layers: ReadonlyMap<string, Layer>, id: string): string | null => {
+	const at = id.lastIndexOf(DRAWN_APART)
+	return at === -1 ? null : id.slice(0, at)
 }
 
 /** Whether content is a layer's of this kind: a shader's is its settings, and any words are another's. */
@@ -696,6 +706,16 @@ const homeRefused = (
 		}
 		return kind === "frame" ? undefined : "TopNotAFrame"
 	}
+	// a drawn parent is an instance's slot: the instance must be live and the frame an opening
+	if (home.parent.includes(DRAWN_APART)) {
+		const at = openingRefused(canvas, home.parent)
+		if (at !== undefined) {
+			return at
+		}
+		return moving !== undefined && within(canvas.layers, home.parent, moving)
+			? "InsideItself"
+			: undefined
+	}
 	const parent = canvas.layers.get(home.parent)
 	if (parent === undefined) {
 		return "NotThere"
@@ -709,6 +729,34 @@ const homeRefused = (
 	return moving !== undefined && within(canvas.layers, home.parent, moving)
 		? "InsideItself"
 		: undefined
+}
+
+/** Why layers may not go into this drawn id: it must be a live instance's opening frame. */
+const openingRefused = (canvas: Canvas, drawn: string): Refusal | undefined => {
+	const [one, ...rest] = drawn.split(DRAWN_APART)
+	const instance = canvas.layers.get(one ?? "")
+	if (
+		instance === undefined ||
+		instance.deleted ||
+		instance.kind !== "frame" ||
+		instance.master === null
+	) {
+		return "NotAnOpening"
+	}
+	// the first step names a layer of the instance's component
+	let frame: Layer | undefined = canvas.layers.get(instance.master ?? "") ?? undefined
+	if (frame !== undefined && (frame.deleted || !frame.component)) {
+		frame = undefined
+	}
+	for (const step of rest) {
+		const inside = insideOf(canvas)
+		const child = (inside.get(frame?.id ?? "") ?? []).find((each) => each.id === step)
+		if (child === undefined) {
+			return "NotAnOpening"
+		}
+		frame = child
+	}
+	return frame !== undefined && frame.kind === "frame" && frame.opening ? undefined : "NotAnOpening"
 }
 
 const withLayer = (canvas: Canvas, id: string, layer: Layer): Canvas => ({
@@ -741,12 +789,25 @@ const withPage = (canvas: Canvas, id: string, page: Page): Canvas => ({
 })
 
 /** The slots of a layer that are yes or no, written "1" or "". */
-type FlagSlot = "deleted" | "hidden" | "locked" | "component"
+type FlagSlot = "deleted" | "hidden" | "locked" | "component" | "opening"
 const isFlagSlot = (slot: string): slot is FlagSlot =>
-	slot === "deleted" || slot === "hidden" || slot === "locked" || slot === "component"
+	slot === "deleted" ||
+	slot === "hidden" ||
+	slot === "locked" ||
+	slot === "component" ||
+	slot === "opening"
 
 /** What sets a layer apart in an instance's drawing: no id the engine keeps holds it. */
 export const DRAWN_APART = "~"
+
+/** The frame a layer or drawn id stands in: a drawn path's owner, its parent's parent. */
+const upOf = (canvas: Canvas, id: string): string | null => {
+	if (canvas.layers.has(id)) {
+		return canvas.layers.get(id)?.parent ?? null
+	}
+	const at = id.lastIndexOf(DRAWN_APART)
+	return at === -1 ? null : id.slice(0, at)
+}
 
 /** The layers that are not deleted, by the frame they are in. */
 const insideOf = (canvas: Canvas): ReadonlyMap<string, ReadonlyArray<Layer>> => {
@@ -861,7 +922,7 @@ const drawsItself = (
 	const held = new Set<string>()
 	for (let at: string | null = instance.id; at !== null && !held.has(at);) {
 		held.add(at)
-		at = canvas.layers.get(at)?.parent ?? null
+		at = upOf(canvas, at)
 	}
 	const seen = new Set<string>()
 	const next = [instance.master]
@@ -885,6 +946,12 @@ const drawsItself = (
 			}
 		}
 		next.push(...(inside.get(at) ?? []).map((child) => child.id))
+		// the slot content of every instance that draws this layer is drawn with it
+		for (const [drawn, children] of inside) {
+			if (drawn.includes(DRAWN_APART) && drawn.endsWith(`${DRAWN_APART}${at}`)) {
+				next.push(...children.map((child) => child.id))
+			}
+		}
 	}
 	return false
 }
@@ -1118,6 +1185,7 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					hidden: false,
 					locked: false,
 					component: false,
+					opening: false,
 					master: null,
 					parts: noParts,
 					given: noGiven,
@@ -1183,6 +1251,33 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				const value = flag(op.value)
 				if (value === undefined) {
 					return refuse("BadValue")
+				}
+				if (slot === "opening") {
+					// a slot is a frame strictly inside a component: instances may hold layers there
+					if (value && layer.kind !== "frame") {
+						return refuse("NotAFrame")
+					}
+					if (value) {
+						if (layer.parent === null || layer.parent.includes(DRAWN_APART)) {
+							return refuse("NotAnOpening")
+						}
+						let at: string | null = layer.parent
+						let inComponent = false
+						for (let steps = 0; at !== null && steps <= canvas.layers.size; steps += 1) {
+							const ancestor = canvas.layers.get(at)
+							if (ancestor === undefined) {
+								break
+							}
+							if (ancestor.component) {
+								inComponent = true
+								break
+							}
+							at = ancestor.parent
+						}
+						if (!inComponent) {
+							return refuse("NotAnOpening")
+						}
+					}
 				}
 				if (slot === "component" && value && layer.kind !== "frame") {
 					return refuse("NotAFrame")

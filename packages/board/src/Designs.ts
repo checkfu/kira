@@ -231,6 +231,7 @@ export const CanvasOutcome = Schema.Literals([
 	"HasInstances",
 	"NotAnInstance",
 	"NotAPart",
+	"NotAnOpening",
 ])
 
 const PageTold = Schema.Struct({
@@ -273,6 +274,8 @@ export const LayerTold = Schema.Struct({
 	locked: Schema.Boolean,
 	// a page newer than the server meets answers from before components (Api.ts)
 	component: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	// and before slots
+	opening: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	master: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** what an instance changes of each layer its component draws, by path; left out, nothing */
 	parts: Schema.optional(
@@ -647,6 +650,7 @@ const WHY: ReadonlyMap<string, string> = new Map([
 		"Only an instance holds changes to the layers its component draws, or prop values.",
 	],
 	["NotAPart", "That layer is not drawn in this instance any more."],
+	["NotAnOpening", "Layers go into an instance only in its slots."],
 	["ComponentInInstance", "An instance cannot be a component, nor a component an instance."],
 	["HasInstances", "Instances use this component: detach them first."],
 ])
@@ -697,12 +701,13 @@ export const makeDesigns = (
 			})),
 		layers: layersOf(sql, file, since)
 			.filter((layer) => since > 0 || layer.deleted === 0)
-			.map(({ seq: _, deleted, hidden, locked, component, parts, given, ...layer }) => ({
+			.map(({ seq: _, deleted, hidden, locked, component, opening, parts, given, ...layer }) => ({
 				...layer,
 				deleted: deleted === 1,
 				hidden: hidden === 1,
 				locked: locked === 1,
 				component: component === 1,
+				opening: opening === 1,
 				// an instance's changes and prop values are said only when there are any, as a
 				// page from before there were any reads a layer without them the same
 				...(parts.size === 0

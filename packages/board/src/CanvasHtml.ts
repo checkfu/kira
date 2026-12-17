@@ -140,6 +140,9 @@ const write = (
 		// a component, and an instance with the component it is drawn as
 		// (every attribute is given a value, so the HTML is XML too: a picture of it is an SVG)
 		(layer.component ? ' data-component=""' : "") +
+		(layer.opening === true && layer.master === null
+			? ` data-slot="${escapeAttr(layer.name)}"`
+			: "") +
 		(layer.master === null ? "" : ` data-instance-of="${escapeAttr(layer.master)}"`) +
 		// what the instance changes of what its component draws, so a paste is an instance again
 		(layer.master === null || entriesOf(layer.parts).length === 0

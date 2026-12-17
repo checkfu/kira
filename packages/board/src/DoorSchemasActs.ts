@@ -593,6 +593,16 @@ export const Acts = {
 		does: "Detach an instance of a component: it becomes a plain frame that looks exactly as it did, holding layers of its own, and no longer follows the component. An instance inside it stays an instance. Name it by its data-layer id. Undone by Undo.",
 		input: Schema.Struct({ design: DocId, layer: Schema.String }),
 	},
+	DesignResetSlots: {
+		does: "Take an instance's own layers out of one slot (or all of its slots), so the component's default content shows again there. Name the instance by its data-layer id, and the slot by the drawn path of its frame (frame~name) to empty one. Undone by Undo.",
+		input: Schema.Struct({
+			design: DocId,
+			layer: Schema.String,
+			slot: Schema.optional(
+				Schema.String.annotate({ description: "The drawn path of the slot's frame" }),
+			),
+		}),
+	},
 	DesignResetInstance: {
 		does: "Reset an instance of a component: every change it made to what its component draws is taken back, so it looks as its component does, where it stands. Its prop values and where it stands stay. Name it by its data-layer id. Undone by Undo.",
 		input: Schema.Struct({ design: DocId, layer: Schema.String }),

@@ -81,6 +81,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	DesignRemove: ["Removing from a design", "Removed from a design"],
 	DesignPushToComponent: ["Pushing changes to the component", "Pushed changes to the component"],
 	DesignDetach: ["Detaching an instance", "Detached an instance"],
+	DesignResetSlots: ["Emptying an instance's slots", "Emptied an instance's slots"],
 	DesignResetInstance: ["Resetting an instance", "Reset an instance"],
 	DesignMove: ["Moving things in a design", "Moved things in a design"],
 	DesignAddPage: ["Adding a page to a design", "Added a page to a design"],

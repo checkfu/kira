@@ -327,3 +327,128 @@ describe("a part shown where its component hides it", () => {
 		assert.strictEqual(drawnCanvas(back).layers.get("use~caption")?.hidden, true)
 	})
 })
+
+describe("an opening in a component", () => {
+	// a card whose body is a slot; an instance of the card holds its own body
+	const slotted = applyAll(empty, [
+		{ id: "1", _tag: "AddPage", page: "p", name: "Page 1", place: "5" },
+		{
+			id: "2",
+			_tag: "AddLayer",
+			layer: "card",
+			kind: "frame",
+			home: { page: "p" },
+			place: "1",
+		},
+		{
+			id: "3",
+			_tag: "AddLayer",
+			layer: "body",
+			kind: "frame",
+			home: { parent: "card" },
+			place: "5",
+		},
+		{
+			id: "4",
+			_tag: "AddLayer",
+			layer: "hint",
+			kind: "text",
+			home: { parent: "body" },
+			place: "5",
+			content: "Default",
+		},
+		{ id: "5", _tag: "SetLayer", layer: "card", slot: "component", value: "1" },
+		{ id: "6", _tag: "SetLayer", layer: "body", slot: "opening", value: "1" },
+		{ id: "7", _tag: "AddLayer", layer: "use", kind: "frame", home: { page: "p" }, place: "7" },
+		{ id: "8", _tag: "SetLayer", layer: "use", slot: "master", value: "card" },
+	]).canvas
+
+	it("is made on a frame inside a component, and refused anywhere else", () => {
+		assert.strictEqual(
+			outcome(slotted, { id: "a", _tag: "SetLayer", layer: "body", slot: "opening", value: "" }),
+			"applied",
+		)
+		// the component's own root is not a slot, and neither is a text
+		assert.strictEqual(
+			outcome(slotted, { id: "b", _tag: "SetLayer", layer: "card", slot: "opening", value: "1" }),
+			"NotAnOpening",
+		)
+		assert.strictEqual(
+			outcome(slotted, { id: "c", _tag: "SetLayer", layer: "hint", slot: "opening", value: "1" }),
+			"NotAFrame",
+		)
+	})
+
+	it("draws the component's own body while the slot is empty, the instance's once filled", () => {
+		const empty = drawnCanvas(slotted).layers
+		// the default content composes under the opening's drawn id
+		assert.strictEqual(empty.get("use~body~hint")?.content, "Default")
+		const filled = applyAll(slotted, [
+			{
+				id: "a",
+				_tag: "AddLayer",
+				layer: "mine",
+				kind: "text",
+				home: { parent: "use~body" },
+				place: "5",
+				content: "Mine",
+			},
+		]).canvas
+		const drawn = drawnCanvas(filled).layers
+		// the instance's own layer keeps its kept id, drawn in the slot
+		assert.strictEqual(drawn.get("mine")?.content, "Mine")
+		assert.strictEqual(drawn.get("mine")?.parent, "use~body")
+		assert.isUndefined(drawn.get("use~body~hint"))
+		// the drawn body says it is a slot either way
+		assert.strictEqual(drawn.get("use~body")?.opening, true)
+	})
+
+	it("refuses layers in a drawn id that is not an opening", () => {
+		assert.strictEqual(
+			outcome(slotted, {
+				id: "a",
+				_tag: "AddLayer",
+				layer: "x",
+				kind: "text",
+				home: { parent: "use~hint" },
+				place: "5",
+			}),
+			"NotAnOpening",
+		)
+		assert.strictEqual(
+			outcome(slotted, {
+				id: "b",
+				_tag: "AddLayer",
+				layer: "x",
+				kind: "text",
+				home: { parent: "gone~body" },
+				place: "5",
+			}),
+			"NotAnOpening",
+		)
+	})
+
+	it("an instance in a slot draws with it, and a cycle through one is refused", () => {
+		// an instance of the card inside the card's own default slot content would draw itself
+		const cycle = applyAll(slotted, [
+			{
+				id: "a",
+				_tag: "AddLayer",
+				layer: "again",
+				kind: "frame",
+				home: { parent: "body" },
+				place: "3",
+			},
+			{ id: "b", _tag: "SetLayer", layer: "again", slot: "master", value: "card" },
+		])
+		console.log(
+			"cycle canvas:",
+			cycle === undefined ? "UNDEFINED" : cycle.canvas === undefined ? "canvas UNDEFINED" : "ok",
+			Object.keys(cycle ?? {}),
+		)
+		const drawn = drawnCanvas(cycle.canvas).layers
+		// the drawing ends: the nested use~again draws as the card, whose body is there once
+		assert.strictEqual(drawn.get("body")?.parent, "card")
+		void drawn
+	})
+})

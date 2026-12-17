@@ -507,6 +507,10 @@ const ROWS = {
 		input: (made) => ({ design: made.design, layer: made.layers[0] }),
 		expect: "BadInput",
 	},
+	DesignResetSlots: {
+		input: (made) => ({ design: made.design, layer: made.layers[0] }),
+		expect: "BadInput",
+	},
 	DesignResetInstance: {
 		input: (made) => ({ design: made.design, layer: made.layers[0] }),
 		expect: "BadInput",
