@@ -1,4 +1,4 @@
-import { Effect, Layer } from "effect"
+import { Effect } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { afterEach, assert, describe, it, vi } from "vitest"
 import { seenOf } from "../src/RepoCheck.ts"
@@ -13,8 +13,8 @@ describe("asking GitHub whether a repository can be seen", () => {
 	const asked = (status: number) => {
 		const wire: Array<{ readonly url: string; readonly headers: ReadonlyArray<string> }> = []
 		vi.stubGlobal("fetch", (given: string | URL | Request, init?: RequestInit) => {
-			const request = typeof given === "string" || given instanceof URL ? undefined : given
-			const headers = new Headers(request?.headers ?? init?.headers)
+			const carried = typeof given !== "string" && "headers" in given ? given.headers : undefined
+			const headers = new Headers(carried ?? init?.headers)
 			wire.push({
 				url: typeof given === "string" ? given : "url" in given ? given.url : given.href,
 				headers: [...headers.keys()],
@@ -27,7 +27,7 @@ describe("asking GitHub whether a repository can be seen", () => {
 				Effect.runPromise(
 					seenOf(repo).pipe(
 						Effect.withSpan("a-command-of-the-app"),
-						Effect.provide(Layer.mergeAll(FetchHttpClient.layer)),
+						Effect.provide([FetchHttpClient.layer]),
 					),
 				),
 		}
