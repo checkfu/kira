@@ -16,6 +16,10 @@ const WORD = /(?:(?<![\w./-])|(?<=\\[nrt]))Kira(?!\w|\.(?:ts|tsx|js|json|md)\b)/
 const WHOLE: ReadonlyMap<string, string> = new Map([
 	["apps/app/test/KiraSpelling.test.ts", "this test names the old spelling"],
 	[
+		"apps/server/test/StackName.test.ts",
+		"it holds the stack's name as deployed: a deployed resource's identity",
+	],
+	[
 		"packages/board/src/Tables.ts",
 		"migrations are frozen by digest (Migrations.test.ts): their text cannot change once merged",
 	],
