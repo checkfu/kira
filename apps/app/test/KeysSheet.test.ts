@@ -230,7 +230,7 @@ describe("?, on an open design", () => {
 			// the design keeps its single keys and its own undo; no issue lists
 			yield* page.expect(Locator.text("New issue; inside a project, in that project")).toBeAbsent()
 			yield* page.expect(Locator.text("Undo your last change")).toBeAbsent()
-			// the design's page answers mod+shift+z (DesignPage.test pins it), so the sheet says it
+			// the design's page answers mod+shift+z (the DesignPage tests pin it), so the sheet says it
 			yield* page.expect(Locator.text("Redo what Undo took back")).toExist()
 			yield* page.expect(Locator.text("Open the issue")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

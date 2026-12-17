@@ -244,6 +244,15 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 		outlineOffset: `calc(-1 * ${stroke.focusGap})`,
 	},
+	foldOnly: {
+		display: "flex",
+		alignItems: "center",
+		padding: 0,
+		borderWidth: 0,
+		backgroundColor: "transparent",
+		color: "inherit",
+		cursor: "pointer",
+	},
 	groupName: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	groupCount: {
 		marginInlineStart: "auto",
@@ -708,28 +717,48 @@ export const WorkspaceList = /* @__PURE__ */ Html.component({
 					.children(
 						h.div.attrs(sx(styles.groupHead)).children(
 							h.h3.attrs(sx(styles.heading)).children(
-								h.button
-									.attrs({
-										type: "button",
-										"aria-expanded": `${!collapsed}`,
-										"aria-controls": listId,
-										...sx(styles.groupButton),
-									})
-									.on("click", WorkspaceListMessage.ClickedGroup({ group: group.id }))
-									.children(
-										Glyph(h, paths.chevron, styles.chevron, collapsed && styles.chevronClosed),
-										group.href !== undefined
-											? h.a
-													.attrs({ href: group.href, ...sx(styles.groupName) })
-													.on("click", (event) => {
-														// the link opens the page; the button around it only folds
-														event.stopPropagation()
-													})
-													.children(group.name)
-											: h.span.attrs(sx(styles.groupName)).children(group.name),
-										collapsed &&
-											h.span.attrs(sx(styles.groupCount)).children(String(group.workspaces.length)),
-									),
+								group.href !== undefined
+									? // the name is a link to the group's page, so the fold is its own button beside it
+										h.div.attrs(sx(styles.groupButton)).children(
+											h.button
+												.attrs({
+													type: "button",
+													"aria-label": group.name,
+													"aria-expanded": `${!collapsed}`,
+													"aria-controls": listId,
+													...sx(styles.foldOnly),
+												})
+												.on("click", WorkspaceListMessage.ClickedGroup({ group: group.id }))
+												.children(
+													Glyph(
+														h,
+														paths.chevron,
+														styles.chevron,
+														collapsed && styles.chevronClosed,
+													),
+												),
+											h.a.attrs({ href: group.href, ...sx(styles.groupName) }).children(group.name),
+											collapsed &&
+												h.span
+													.attrs(sx(styles.groupCount))
+													.children(String(group.workspaces.length)),
+										)
+									: h.button
+											.attrs({
+												type: "button",
+												"aria-expanded": `${!collapsed}`,
+												"aria-controls": listId,
+												...sx(styles.groupButton),
+											})
+											.on("click", WorkspaceListMessage.ClickedGroup({ group: group.id }))
+											.children(
+												Glyph(h, paths.chevron, styles.chevron, collapsed && styles.chevronClosed),
+												h.span.attrs(sx(styles.groupName)).children(group.name),
+												collapsed &&
+													h.span
+														.attrs(sx(styles.groupCount))
+														.children(String(group.workspaces.length)),
+											),
 							),
 						),
 						h.ul.attrs({ id: listId, "aria-label": group.name, ...sx(styles.list) }).children(

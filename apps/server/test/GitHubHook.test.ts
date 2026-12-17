@@ -227,6 +227,9 @@ describe("the code host's webhook", () => {
 	it.effect("moves a fixed issue for a signed pull request on the project's repository", () =>
 		Effect.gen(function* () {
 			const { board, pullRequest, status } = setUp()
+			// moving is a rule a person sets: none moves an issue until they do
+			board.rules.set("pr_opened", null, { _tag: "Move", to: "in_progress" }, person(ADA, 5), "r1")
+			board.rules.set("pr_merged", null, { _tag: "Move", to: "done" }, person(ADA, 5), "r2")
 			const answer = yield* pullRequest(delivery())
 			assert.strictEqual(answer.status, 202)
 			assert.strictEqual(status(), "in_progress")

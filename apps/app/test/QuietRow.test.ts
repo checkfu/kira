@@ -7,7 +7,6 @@ import { assert, describe, it } from "vitest"
 import { AttachmentsOn } from "../src/AttachmentsOn.ts"
 import { FilesOn } from "../src/FilesOn.ts"
 import { SubIssues } from "../src/issue/SubIssues.ts"
-import { IssueCodeSessions } from "../src/IssueCodeSessions.ts"
 import { QuietAction } from "../src/QuietRow.ts"
 import { color } from "../src/ui/uicontext/components/tokens.stylex.ts"
 import { sx } from "../src/ui/uicontext/components/Sx.ts"
@@ -48,10 +47,6 @@ const Row = Html.component({
 			SubIssues(h, {
 				key: "sub-issues",
 				props: { prefix: "KIR", parent: "issue_1", archived: false, subIssues: [] },
-			}),
-			IssueCodeSessions(h, {
-				key: "code",
-				props: { issue: "issue_1", issueKey: "KIR-1", archived: false },
 			}),
 			FilesOn(h, { key: "files", props: { homeType: "issue", home: "issue_1", quiet: true } }),
 			AttachmentsOn(h, {
@@ -96,7 +91,6 @@ describe("the row of small controls under a description", () => {
 			const page = yield* HtmlPlay.make(Row, {})
 			yield* page.expect(classesOf("button", "Add a link to another issue")).toHaveCount(1)
 			yield* page.expect(classesOf("button", "Add sub-issues")).toHaveCount(1)
-			yield* page.expect(classesOf("link", "Start a coding session")).toHaveCount(1)
 			// SEEN: the attach-a-file and add-a-link icons stayed bright beside the dim ones
 			yield* page.expect(classesOf("button", "Add link")).toHaveCount(1)
 			yield* page.expect(pickerOf("Add files")).toHaveCount(1)

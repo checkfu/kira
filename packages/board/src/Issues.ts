@@ -889,10 +889,13 @@ export const issueType = (sql: Sql): RecordType => ({
 			return
 		}
 		if (to === null) {
-			sql.run(
-				"UPDATE issues SET status = COALESCE(status_before, 'backlog'), status_before = NULL WHERE id = ?",
-				String(issue["id"]),
-			)
+			// only a duplicate has a status to give back: unmarking one that is not leaves it as it is
+			if (issue["original"] !== null) {
+				sql.run(
+					"UPDATE issues SET status = COALESCE(status_before, 'backlog'), status_before = NULL WHERE id = ?",
+					String(issue["id"]),
+				)
+			}
 		} else if (issue["original"] === null) {
 			sql.run(
 				"UPDATE issues SET status_before = status, status = 'duplicate' WHERE id = ?",

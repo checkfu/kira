@@ -5,8 +5,9 @@ import { Html, HtmlSubscription } from "effect/ui/html"
 import { InboxOf, MarkNotice } from "./Kira.ts"
 
 // A session's page in front of its person reads what the session tells them. A session tells
-// its person each time it rests or needs them; someone watching it has seen that already, and
-// an unread row in their inbox at every rest would be worse than no notice. So while the page
+// its person each time it waits on them (the one thing the inbox holds of a session besides its
+// limits); someone watching it has seen that already, and an unread row in their inbox at every
+// wait would be worse than no notice. So while the page
 // is showing, a notice of this session that is unread is read: when it comes, not on a timer.
 // With the tab behind another the notice stays unread, which is when it is wanted.
 

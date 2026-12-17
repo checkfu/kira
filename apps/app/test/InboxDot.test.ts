@@ -6,7 +6,7 @@ import { HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { InboxCount, InboxDot, InboxDotMessage } from "../src/InboxCount.ts"
-import { ShowBrowserNotice } from "../src/Kira.ts"
+import { PlaySessionSound, ShowBrowserNotice } from "../src/Kira.ts"
 import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -144,6 +144,54 @@ describe("the browser notice for what newly waits", () => {
 						)
 						.expectHas(told)
 						.resolve(ShowBrowserNotice, false)
+				}),
+			),
+		)
+	})
+
+	it("sounds, once the person turned it on, for the first row that enters a tab that opened with a clean inbox", () => {
+		const { board } = world((made) => {
+			made.people.invite(ADA, person(BEA, 2))
+			made.people.join(ADA, "Ada", person(ADA, 2))
+			made.issues.file({ id: "t", title: "Fix", status: "todo" }, person(BEA, 2), "t")
+		})
+		const clean = board.notices.inbox(BEA)
+		board.messages.post(
+			{ id: "m1", homeType: "issue", home: "t", body: `@${BEA} one` },
+			person(ADA, 3),
+			"m1",
+		)
+		const withMention = board.notices.inbox(BEA)
+		const [entry] = withMention.entries
+		if (entry === undefined) {
+			throw new Error("no notice")
+		}
+		const played = PlaySessionSound.make({}).pipe(Command.asNoop)
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(InboxDot, {}), (s) => {
+					s.loaded("inbox", clean)
+						.loaded("notify", { browser: false, sound: true })
+						.loaded("people", board.people.list())
+						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+						.loaded("approvals", [])
+						.loaded("connections", [])
+						.loaded("bots", [])
+						.loaded("named", [])
+						.loaded("contacts", [])
+						.loaded("hosted", [])
+						.loaded("hostedShared", [])
+						.loaded("groups", { groups: [] })
+						.visibility(false)
+						// what was here when it opened is heard, though it is nothing
+						.subscription('inbox-rows:""', InboxDotMessage.Seen({ ids: [] }))
+						.loaded("inbox", withMention)
+						.subscription(
+							`inbox-rows:${JSON.stringify(String(entry.id))}`,
+							InboxDotMessage.Seen({ ids: [String(entry.id)] }),
+						)
+						.expectHas(played)
+						.resolve(PlaySessionSound, Component.noop)
 				}),
 			),
 		)

@@ -470,7 +470,7 @@ describe("model keys", () => {
 			const zai = listed.providers.find((each) => each.id === "zai")
 			assert.isDefined(zai)
 			assert.strictEqual(zai.state, "key")
-			assert.strictEqual(zai.key.provider, "zai-coding-plan")
+			assert.strictEqual(zai.key?.provider, "zai-coding-plan")
 		}),
 	)
 
@@ -512,7 +512,7 @@ describe("model keys", () => {
 			assert.strictEqual(zai.state, "key")
 			// both keys are said: one as the row's key, the other under "Saved from Kira" with its
 			// own Remove — which of the two is "the key" follows the service's list order
-			const standing = [zai.key, ...zai.others].map((each) => each.id).toSorted()
+			const standing = [zai.key, ...zai.others].flatMap((each) => each?.id ?? []).toSorted()
 			assert.deepStrictEqual(standing, ["pcrd_1", "pcrd_2"])
 			assert.strictEqual(zai.others.length, 1)
 			// history says the new key was set; it does not say the old one was taken away

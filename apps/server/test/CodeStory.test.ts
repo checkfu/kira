@@ -152,13 +152,9 @@ describe("a coding session asked for in a channel", () => {
 					[reply?.body, reply?.by, reply?.author],
 					["Fixed the login bug.", CLAUDE, ADA],
 				)
-				// and the person who asked has it in their inbox
+				// it is heard in the thread it was asked in: a reply in a channel is in no inbox
 				const inbox = yield* api.InboxRead(undefined, asBea)
-				assert.isTrue(
-					inbox.entries.some(
-						(entry) => entry.subjectType === "channel" && entry.excerpt === "Fixed the login bug.",
-					),
-				)
+				assert.isFalse(inbox.entries.some((entry) => entry.subjectType === "channel"))
 			}),
 	)
 })

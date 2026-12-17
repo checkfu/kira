@@ -168,6 +168,8 @@ describe("a record's activity", () => {
 				person(BEA, 3),
 				"k1",
 			)
+			// moving is a rule a person sets: none moves an issue until they do
+			board.rules.set("pr_opened", null, { _tag: "Move", to: "in_progress" }, person(BEA, 3), "r1")
 			board.pullRequests.seen(
 				{
 					repo: "acme/web",

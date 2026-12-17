@@ -165,7 +165,7 @@ describe("settings: AI models", () => {
 			const page = yield* HtmlPlay.make(Stage, {})
 			// the confirmation's own Remove: the row's is named "Remove OpenRouter key"
 			yield* page.click(HtmlLocator.role("button", { name: "Remove OpenRouter key" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Remove", exact: true }))
+			yield* page.click(HtmlLocator.role("button", { name: /^Remove$/u }))
 			yield* page
 				.expect(
 					Locator.text("The agent service couldn't be reached, so nothing was saved: try again."),

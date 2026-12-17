@@ -1,5 +1,6 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
+import { ToastProvider } from "effect/ui/kit"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
@@ -26,7 +27,11 @@ const Stage = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => CodeWorkspacePage(h, { key: "page", props: { project: "p1" } }),
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => CodeWorkspacePage(h, { key: "page", props: { project: "p1" } }),
+						}),
 				}),
 		}),
 })

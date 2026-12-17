@@ -65,7 +65,7 @@ const server = (times: number, then: RpcMessage.ExitEncoded<unknown, unknown>) =
 	)
 	const call = Effect.gen(function* () {
 		const api = readable(yield* RpcClient.make(Api))
-		return yield* api.DeployList({})
+		return yield* api.People()
 	}).pipe(Effect.scoped, Effect.provide(patient(transport)))
 	const unsendable = Effect.gen(function* () {
 		const api = readable(yield* RpcClient.make(Api))
@@ -94,9 +94,9 @@ const refusalIn = (exit: Exit.Exit<unknown, unknown>) => {
 
 describe("a call the server on the version before does not have", () => {
 	it("is told apart from any other death", () => {
-		assert.isTrue(unknownCall(died("Unknown request tag: DeployList")))
+		assert.isTrue(unknownCall(died("Unknown request tag: People")))
 		// as a defect may cross the wire
-		assert.isTrue(unknownCall(died({ name: "Error", message: "Unknown request tag: DeployList" })))
+		assert.isTrue(unknownCall(died({ name: "Error", message: "Unknown request tag: People" })))
 		assert.isFalse(unknownCall(died("Something broke")))
 		assert.isFalse(unknownCall(NONE))
 	})

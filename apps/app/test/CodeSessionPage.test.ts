@@ -27,6 +27,7 @@ import {
 } from "../src/CodeRun.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
+import { toldTo } from "../../../packages/board/test/Told.ts"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Html } from "effect/ui/html"
 import { Refused } from "@kira/board/Refused"
@@ -306,17 +307,15 @@ describe("A hosted session's page", () => {
 		)
 	})
 
-	it("in front of its person reads what the session told them, in the words the page itself says", async () => {
-		const { board, layer } = hosted(BEA, true)
-		const told = () =>
-			board.notices.inbox(BEA).entries.map((entry) => [entry.subject, entry.excerpt, entry.state])
+	it("tells its person it did not start in the words the page itself says", async () => {
+		const { sql, layer } = hosted(BEA, true)
 		const why = startFailedWords("refused", { tool: "Pi", machine: "its machine" })
-		assert.deepStrictEqual(told(), [["code_one", `Didn't start. ${why}`, "unread"]])
+		// the inbox holds only what waits on its person, so the words are read from the notice's rows
+		assert.deepStrictEqual(toldTo(sql, BEA, "code_session"), [`Didn't start. ${why}`])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			// one function words it: the page and the notice say the same
 			yield* page.expect(Locator.text(why)).toExist()
-			assert.deepStrictEqual(told(), [["code_one", `Didn't start. ${why}`, "read"]])
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, serverOf(FetchHttpClient.layer)]),

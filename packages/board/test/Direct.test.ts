@@ -488,6 +488,7 @@ const ROWS = {
 	StandingList: { none: "standing approvals" },
 	StandingGrant: { none: "standing approvals" },
 	StandingRevoke: { none: "standing approvals" },
+	HostedBotEnsureDefault: { none: "makes the caller's own default bot" },
 } satisfies { readonly [Rpc in keyof typeof REACH]: Row }
 
 /** Whether anything the conversation is known by is in what came back. */

@@ -4,7 +4,6 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { CreateProject, failureText, Projects } from "./Kira.ts"
-import { settledAs } from "./kira/Edits.ts"
 import { AppRoute } from "../src/routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -58,8 +57,6 @@ const styles = stylex.create({
 		paddingBlockStart: space.sm,
 	},
 })
-
-const settled = settledAs((reason) => Message.Settled({ reason }))
 
 export const NewWorkspace = Html.component({
 	name: "NewWorkspace",
@@ -164,8 +161,7 @@ export const NewWorkspace = Html.component({
 									.on("click", Message.Opened({ id: taken.id }))
 									.children("Open it"),
 							),
-						model.reason !== null &&
-							InlineNotice(h, { tone: "danger", text: failureText(model.reason) }),
+						model.reason !== null && InlineNotice(h, { tone: "danger", text: model.reason }),
 					),
 			),
 		)

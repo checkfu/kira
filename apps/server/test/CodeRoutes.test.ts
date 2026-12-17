@@ -13,6 +13,7 @@ import type { PullNow } from "@kira/board/PullMerge"
 import type { Sql } from "@kira/board/Sql"
 import { HELD_AT_LIMIT } from "@kira/board/SpendLimits"
 import { person } from "@kira/board/Values"
+import { toldTo } from "../../../packages/board/test/Told.ts"
 import { assert, describe, it } from "@effect/vitest"
 import * as Clock from "effect/Clock"
 import * as DateTime from "effect/DateTime"
@@ -94,7 +95,8 @@ const setUp = (
 	follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => Stream.empty,
 	planFirst = false,
 ) => {
-	const board = makeBoard(memory())
+	const sql = memory()
+	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.people.invite(BEN, person("ada@example.com", 1))
 	board.people.join(BEN, "Ben", person(BEN, 1))
@@ -391,6 +393,7 @@ const setUp = (
 	return {
 		release,
 		board,
+		sql,
 		host,
 		sent,
 		tools,
@@ -1385,14 +1388,11 @@ describe("Code's routes", () => {
 
 	it.effect("its person's own Stop rests it by their hand: they are not told it is ready", () =>
 		Effect.gen(function* () {
-			const { board, ask } = setUp()
+			const { board, sql, ask } = setUp()
 			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
 			board.code.stood(SESSION, "working", 4)
-			const told = () =>
-				board.notices
-					.inbox(ADA)
-					.entries.filter((entry) => entry.subjectType === "code_session")
-					.map((entry) => [entry.excerpt, entry.count])
+			// what it told her, from the rows: the inbox holds a session at rest no more
+			const told = () => toldTo(sql, ADA, "code_session")
 			assert.strictEqual(yield* ask(ADA, "POST", `/api/code/sessions/${SESSION}/interrupt`), 204)
 			// it rests at once, by her doing, and the host saying so after is no change
 			assert.strictEqual(standingIn(board.code.get(SESSION)?.life ?? { _tag: "Starting" }), "idle")

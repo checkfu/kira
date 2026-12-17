@@ -5,6 +5,7 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { memory } from "../../../packages/board/test/sqlite.ts"
+import { toldTo } from "../../../packages/board/test/Told.ts"
 import { TOLD_AFTER } from "../src/Backoff.ts"
 import { BUDGET_AGAIN_AFTER, makeBotBudgetClock, SEND_AGAIN_AFTER } from "../src/BotBudgetClock.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
@@ -34,7 +35,8 @@ interface Turn {
 }
 
 const setUp = Effect.gen(function* () {
-	const board = makeBoard(memory())
+	const sql = memory()
+	const board = makeBoard(sql)
 	const ada = (at: number) => person(ADA, at)
 	board.people.join(ADA, "Ada", ada(1))
 	board.hosted.make({ id: MAX, name: "Max", emoji: "orange-blob", instructions: "" }, ada(2), null)
@@ -84,7 +86,7 @@ const setUp = Effect.gen(function* () {
 	}
 	const set = (to: number | null, at: number) => board.hosted.edit(MAX, { limit: to }, ada(at))
 	const stands = (at: number) => board.botBudgets.standing(MAX, at)._tag
-	return { board, clock, waits, host, asked, sent, turn, set, stands }
+	return { board, sql, clock, waits, host, asked, sent, turn, set, stands }
 })
 
 describe("a bot's monthly limit on the agent service", () => {
@@ -142,7 +144,7 @@ describe("a bot's monthly limit on the agent service", () => {
 		"that the service keeps refusing is asked less and less, and its person is told in words at the fifth",
 		() =>
 			Effect.gen(function* () {
-				const { board, clock, asked, host, set } = yield* setUp
+				const { board, sql, clock, asked, host, set } = yield* setUp
 				set(FIVE, T)
 				host.refuses = 400
 				let at = T
@@ -157,20 +159,14 @@ describe("a bot's monthly limit on the agent service", () => {
 					const due = (yield* clock.nextDue(at)) ?? at
 					gaps.push((due - at) / 60_000)
 					// nothing is said before the fifth
-					assert.strictEqual(
-						JSON.stringify(board.notices.inbox(ADA)).includes("5 tries"),
-						tried >= 5,
-					)
+					assert.strictEqual(toldTo(sql, ADA).join(" ").includes("5 tries"), tried >= 5)
 					at = due
 				}
 				// a minute, then twice that, to an hour
 				assert.deepStrictEqual(gaps, [1, 2, 4, 8, 16, 32, 60])
 				assert.strictEqual(asked.length, 7)
 				// said once, in words that open the bot
-				assert.strictEqual(
-					JSON.stringify(board.notices.inbox(ADA)).split("after 5 tries").length - 1,
-					1,
-				)
+				assert.strictEqual(toldTo(sql, ADA).join(" ").split("after 5 tries").length - 1, 1)
 				// taken at last, it is asked in a minute again from the start
 				host.refuses = null
 				yield* clock.tend(at)

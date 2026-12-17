@@ -4,6 +4,7 @@ import { makeBoard } from "../src/Board.ts"
 import { DELEGATED_AN_HOUR, DELEGATED_APART } from "../src/BotDelegations.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
+import { toldTo } from "./Told.ts"
 
 // An issue given to a bot that lives in Kira, where no coding session can work on it (the issue is in
 // no project with a repository), wakes the bot in a chat that names it; the person who gave it
@@ -16,8 +17,12 @@ const ada = (at: number) => person(ADA, at)
 const ben = (at: number) => person(BEN, at)
 const T0 = 1_000_000
 
+const databases = new WeakMap<object, ReturnType<typeof memory>>()
+
 const board = () => {
-	const made = makeBoard(memory())
+	const sql = memory()
+	const made = makeBoard(sql)
+	databases.set(made, sql)
 	made.people.join(ADA, "Ada", ada(1))
 	made.people.invite(BEN, ada(1))
 	made.people.join(BEN, "Ben", ben(1))
@@ -70,11 +75,13 @@ describe("an issue given to a bot with no repository to work in", () => {
 		})
 		made.hosted.attach(chat, "sess_1", T0 + 2)
 		made.tasks.told(chat, { _tag: "Said", text: "Sorted: 12 invoices filed." }, T0 + 9)
-		const heard = (email: string) =>
-			made.notices.inbox(email).entries.filter((entry) => entry.subjectType === "bot")
+		// the answer is heard in the chat, not in an inbox row (InboxRules.ts): each of them is told it
+		const sql = databases.get(made)
+		assert.isDefined(sql)
+		const heard = (email: string) => (sql === undefined ? [] : toldTo(sql, email, "bot"))
 		assert.strictEqual(heard(ADA).length, 1)
 		assert.strictEqual(heard(BEN).length, 1)
-		assert.include(heard(BEN)[0]?.excerpt ?? "", "Sorted")
+		assert.include(heard(BEN)[0] ?? "", "Sorted")
 	})
 
 	it("waits for a paused bot, and starts nothing in a project with a repository or from a bot at the door", () => {

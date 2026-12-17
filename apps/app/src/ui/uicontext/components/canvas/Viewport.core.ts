@@ -2756,10 +2756,19 @@ const step = (
 					}
 					// pressed twice it is the line that is meant: its points, or an arrow's words
 					if (line !== undefined && message.clicks >= 2) {
-						const opened = startLineEdit(line.id)
+						// as a double press anywhere on it: a line's points open, an arrow's with Mod, else its words
+						const opened =
+							openLine(line.id) !== undefined && (line.kind === "line" || message.mod)
+								? startLineEdit(line.id)
+								: startEditing(line.id)
 						return {
 							...opened,
-							model: { ...pre, gesture: opened.model.gesture },
+							model: {
+								...pre,
+								editing: opened.model.editing,
+								draft: opened.model.draft,
+								gesture: opened.model.gesture,
+							},
 							events: [...preEvents, ...opened.events],
 						}
 					}
@@ -3496,10 +3505,24 @@ const step = (
 						events: presence,
 					}
 				}
-				// cropping and line-editing hold still for the pointer: their drags are read at press and release
 				case "Cropping":
-				case "LineEditing":
-					return none
+					return {
+						model:
+							g.drag === null
+								? base
+								: { ...base, gesture: { ...g, drag: { ...g.drag, current: p } } },
+						events: presence,
+					}
+				case "LineEditing": {
+					const line = openLine(g.id)
+					if (line === undefined || g.drag === null) {
+						return { model: base, events: presence }
+					}
+					return {
+						model: { ...base, gesture: { ...g, drag: pulled(line, g.drag, p, message) } },
+						events: presence,
+					}
+				}
 			}
 			return none
 		}

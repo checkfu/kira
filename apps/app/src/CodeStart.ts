@@ -1,5 +1,5 @@
 import { ago } from "./Dates.ts"
-import { Command, Component, Mount, UiSchema } from "effect/ui"
+import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { SentFiles } from "@kira/board/SentWith"
 import type { SentFile } from "@kira/board/SentWith"
@@ -9,7 +9,7 @@ import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import type { Arranged } from "@kira/board/MachineArranging"
 import { MachineHarness, pushesTo, secretsFrom, SENT_TO_HOST } from "@kira/board/CodeSessions"
-import { repoName, vaultsOf } from "@kira/board/Projects"
+import { vaultsOf } from "@kira/board/Projects"
 import { CodeEffort } from "@kira/board/SpendLimits"
 import { harnessLabel, modelLabel, StartCode } from "./Code.ts"
 import { startFromOf } from "./StartFromText.ts"
@@ -19,7 +19,7 @@ import { ModelKeysOf } from "./ModelKeys.ts"
 import { AppRoute, codeMachinesHref } from "./routes.ts"
 import { HoldForNewSession, NotGiven } from "./CodeStartFiles.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
-import { failureText, GetMe, liveProjectsOf, Machines, Projects } from "./Kira.ts"
+import { CodeProjects, failureText, GetMe, liveProjectsOf, Machines } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
 import { MachineSetupOf } from "./MachineSetup.ts"
 
@@ -197,7 +197,7 @@ const WhereToggle = <M>(
 		h.button
 			.attrs({
 				type: "button",
-				"aria-pressed": cloud,
+				"aria-pressed": cloud ? "true" : "false",
 				...(options.cloudReady
 					? {}
 					: { disabled: "disabled", title: "Cloud isn't set up for this workspace yet." }),
@@ -207,7 +207,7 @@ const WhereToggle = <M>(
 		h.button
 			.attrs({
 				type: "button",
-				"aria-pressed": local,
+				"aria-pressed": local ? "true" : "false",
 				...(localHint === undefined ? {} : { disabled: "disabled", title: localHint }),
 			})
 			.on("click", () => {
@@ -260,7 +260,6 @@ const pickers = <M>(
 		/** The tools its machine has. */
 		readonly harnesses: ReadonlyArray<MachineHarness>
 		readonly picked: (choice: { readonly harness: string; readonly model: string }) => M
-		readonly pickedProject: (project: string | null) => M
 		/** The caller's own machines, and which are reachable now. */
 		readonly machines: ReadonlyArray<Mine>
 		/** Where the person said it runs, as the toggle shows it. */
@@ -519,7 +518,7 @@ export const StartSession = Html.component({
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		machines: { query: Machines, args: () => ({}) },
-		projects: { query: Projects, args: () => ({}) },
+		projects: { query: CodeProjects, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
 		// what the workspace's keys pay for: said when the host has nothing to run a session on
 		keys: { query: ModelKeysOf, args: () => ({}) },

@@ -121,7 +121,7 @@ describe("Code's sidebar", () => {
 	})
 
 	it("keeps archived sessions out, and the old groups and the display menu gone", async () => {
-		const { board, layer } = world((board) => {
+		const { layer } = world((board) => {
 			const bea = person(BEA, 2)
 			board.projects.create({ id: "p1", title: "Web", code: true }, bea, "kp1")
 			board.code.host(

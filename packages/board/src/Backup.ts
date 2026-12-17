@@ -126,6 +126,14 @@ const WORD_INDEXES = ["doc_words", "issue_words", "message_words", "project_word
 	(index) => ["", "_config", "_content", "_data", "_docsize", "_idx"].map((part) => index + part),
 )
 
+/** Tables nothing writes any more: a backup from before still carries them, and they go in nowhere. */
+const RETIRED_TABLES: ReadonlyArray<string> = [
+	"error_groups",
+	"error_counts",
+	"error_samples",
+	"deploys",
+]
+
 /**
  * The tables a backup leaves out, each with why: indexes, the database's own, and bookkeeping
  * that begins again. What people made or set up is never here. Every table the workspace has is in TABLES or
@@ -137,22 +145,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "a search index: the database rebuilds it as the rows it reads go in",
 	})),
 	{ table: "migrations", why: "which changes to the tables have run: the database's own count" },
-	{
-		table: "error_groups",
-		why: "the errors of before: nothing writes here any more, and the tables stay for the rows they hold",
-	},
-	{
-		table: "error_counts",
-		why: "the errors of before: nothing writes here any more, and the tables stay for the rows they hold",
-	},
-	{
-		table: "error_samples",
-		why: "the errors of before: nothing writes here any more, and the tables stay for the rows they hold",
-	},
-	{
-		table: "deploys",
-		why: "the deploys of before: nothing writes here any more, and the tables stay for the rows they hold",
-	},
+	...RETIRED_TABLES.map((table) => ({
+		table,
+		why: "what the tables of before held: nothing writes here any more, and the tables stay for the rows they hold",
+	})),
 	{ table: "sqlite_sequence", why: "the database's own counters" },
 	{ table: "amended", why: "retry bookkeeping for a field's current run of saves, not content" },
 	{ table: "approvals", why: "a held command waiting for a yes: not history" },
@@ -438,12 +434,11 @@ const putIn = (sql: Sql, tables: Backup["tables"]) => {
 export const restore = (sql: Sql, from: Backup): void =>
 	sql.atomically(() => {
 		mustBeEmpty(sql)
-		// tables this version leaves out (the errors and deploys of before) stay in the backup only:
-		// what they held is read by no screen now, and their rows go in nowhere
+		// the errors and deploys of before stay in the backup only: what they held is read by no
+		// screen now, and their rows go in nowhere. Any other table this version doesn't take is refused.
 		const { step, tables: allTables } = from
-		const leftOut = new Set(LEFT_OUT.map(({ table }) => table))
 		const tables = Object.fromEntries(
-			Object.entries(allTables).filter(([table]) => !leftOut.has(table)),
+			Object.entries(allTables).filter(([table]) => !RETIRED_TABLES.includes(table)),
 		)
 		if (step === undefined) {
 			// its age isn't known: today's names, in the order their rows may go in
@@ -452,7 +447,7 @@ export const restore = (sql: Sql, from: Backup): void =>
 			putIn(
 				sql,
 				Object.fromEntries(
-					Object.entries(tables).sort(
+					Object.entries(renamedTables).sort(
 						([one], [other]) =>
 							(order.get(one) ?? TABLES.length) - (order.get(other) ?? TABLES.length),
 					),

@@ -152,28 +152,18 @@ describe("the session sound", () => {
 			yield* TestHost.settle
 		})
 
-	it("plays when a session asks and when it comes to rest, once each, not for what was there", async () => {
+	it("is not played by the tab's mark: the sound is the inbox's, for what newly waits", async () => {
 		const { board, layer, plays, pulse } = playing((made) => {
 			made.notices.setSettings({ browser: true, sound: true }, person(BEA, 1))
 			started(made, "h1")
-			started(made, "h2")
 			made.code.stood("h1", "working", 3)
-			made.code.stood("h2", "waiting", 3)
 		})
 		await Effect.gen(function* () {
 			yield* HtmlPlay.make(Frame, {})
 			yield* TestHost.settle
-			expect(plays.count).toBe(0)
 			board.code.stood("h1", "waiting", 4)
 			yield* rereadBy(pulse)
-			expect(plays.count).toBe(1)
-			board.code.stood("h1", "idle", 5)
-			yield* rereadBy(pulse)
-			expect(plays.count).toBe(2)
-			// it rested already: ending says nothing new
-			board.code.finished("h1", 6, "finished")
-			yield* rereadBy(pulse)
-			expect(plays.count).toBe(2)
+			expect(plays.count).toBe(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -191,7 +181,7 @@ describe("the session sound", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Notifications, {})
-			const sound = HtmlLocator.role("switch", { name: "Session sound" })
+			const sound = HtmlLocator.role("switch", { name: "Sound" })
 			yield* page.click(sound)
 			expect(plays.count).toBe(1)
 			expect(board.notices.settings(BEA)).toEqual({ browser: true, sound: true })

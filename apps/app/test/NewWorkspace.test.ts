@@ -6,7 +6,6 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { NewWorkspace } from "../src/NewWorkspace.ts"
-import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -111,7 +110,7 @@ describe("a new workspace from a repository address", () => {
 			yield* page.type(box, "https://github.com/acme/web")
 			yield* page.click(HtmlLocator.role("button", { name: "Create" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		const created = board.projects.list({ filter: { code: true, archived: true } }, { take: 20 })
+		const created = board.projects.list({ code: true, archived: true }, { take: 20 })
 		assert.deepStrictEqual(
 			created.entries.map((each) => [each.title, each.repo, each.code]),
 			[["acme/web", "https://github.com/acme/web", true]],

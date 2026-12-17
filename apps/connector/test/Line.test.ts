@@ -11,6 +11,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import { DatabaseSync } from "node:sqlite"
+import { toldTo } from "../../../packages/board/test/Told.ts"
 import { kiraOf } from "../src/Line.ts"
 
 /**
@@ -39,7 +40,8 @@ const memory = (): Sql => {
 }
 
 const setUp = Effect.gen(function* () {
-	const board = makeBoard(memory())
+	const sql = memory()
+	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	/** What the bucket holds, by key. */
 	const kept = new Map<string, string | Uint8Array>()
@@ -78,7 +80,7 @@ const setUp = Effect.gen(function* () {
 		)
 	}
 	const http = Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, door))
-	return { board, seen, http, kept }
+	return { board, sql, seen, http, kept }
 })
 
 describe("the machine's client for Kira", () => {
@@ -157,7 +159,7 @@ describe("the machine's client for Kira", () => {
 
 	it.effect("says its setup waits for its owner, who is told", () =>
 		Effect.gen(function* () {
-			const { board, http } = yield* setUp
+			const { board, sql, http } = yield* setUp
 			const kira = kiraOf(holding(TOKEN), http)
 			yield* kira.sessions
 			board.code.start(
@@ -168,10 +170,10 @@ describe("the machine's client for Kira", () => {
 			yield* kira.setup("s1", { _tag: "Asks" })
 			yield* kira.setup("s1", { _tag: "Asks" })
 			assert.strictEqual(board.code.get("s1")?.setupWaits, "asks")
-			assert.deepStrictEqual(
-				board.notices.inbox(ADA).entries.map(({ subject, path, state }) => [subject, path, state]),
-				[["s1", "/code/s1", "unread"]],
-			)
+			// told once, from the notice's rows
+			assert.deepStrictEqual(toldTo(sql, ADA, "code_session"), [
+				"Needs you: allow its project's setup on A machine, or start without it.",
+			])
 		}),
 	)
 

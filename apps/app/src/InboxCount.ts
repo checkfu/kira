@@ -34,7 +34,7 @@ import { BOT_WAITS, botAskRows, waitingOn } from "./InboxBots.ts"
 import { inboxItems } from "./InboxRows.ts"
 import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { InboxItem } from "./ui/uicontext/components/Inbox.core.ts"
 import type { Actor } from "./Issue.ts"
 import type { MeResult } from "./kira/Selectors.ts"
@@ -56,7 +56,7 @@ const styles = stylex.create({
 		lineHeight: 1,
 		fontWeight: 600,
 		fontVariantNumeric: "tabular-nums",
-		color: color.onAccent,
+		color: color.accentFg,
 		backgroundColor: color.accent,
 		pointerEvents: "none",
 	},

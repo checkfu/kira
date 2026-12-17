@@ -1120,7 +1120,13 @@ export const makeBoard = (
 		NotYours: "it isn't yours to change",
 	}
 
-	const repeats = makeRepeats(sql, automations, issues.get, (id) => labels.get(id)?.name)
+	const repeats = makeRepeats(
+		sql,
+		automations,
+		issues.get,
+		(id) => labels.get(id)?.name,
+		(bot) => bots.get(bot)?.owner,
+	)
 
 	/** Changes one field of an issue (see Issues.ts); a delegation to a bot that lives in Kira starts its session. */
 	const editIssue = (

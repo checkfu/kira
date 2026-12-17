@@ -256,4 +256,26 @@ describe("any run of everyday changes to issues", () => {
 		},
 		{ arbitrary: { runs: 100 } },
 	)
+
+	// found by the run above: unmarking an issue that is no duplicate put its status back to
+	// Backlog with no line, so undoing the move before it was refused as changed since
+	it("leaves a status as it is when an issue that is no duplicate is unmarked, and undoes whole", () => {
+		const start = makeBoard(fresh()).backup()
+		const { board, from, at } = run([
+			{ command: { _tag: "Delegate", which: "i1", to: MAX }, by: BEN, minutes: 0 },
+			{ command: { _tag: "NotDuplicate", which: "i1" }, by: BEN, minutes: 0 },
+		])
+		assert.strictEqual(board.issues.get("i1")?.status, "in_progress")
+		const lines = (board.backup().tables["changes"] ?? [])
+			.map((line) => Number(line["seq"]))
+			.filter((seq) => seq > from)
+			.toReversed()
+		for (const seq of lines) {
+			board.undo(seq, person(ADA, at + MINUTE), `undo${seq}`)
+		}
+		assert.deepStrictEqual(
+			recordsOf(board.backup(), () => true),
+			recordsOf(start, () => true),
+		)
+	})
 })

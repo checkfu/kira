@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { TestClock } from "effect/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
+import { toldTo } from "../../../packages/board/test/Told.ts"
 import { makeScheduler } from "../src/Scheduler.ts"
 import type { Alarm } from "../src/Scheduler.ts"
 import {
@@ -31,12 +32,17 @@ const TASK = `task_${"1".repeat(32)}`
 const MONDAY_8 = Date.UTC(2026, 11, 14, 8, 0)
 const NINE = MONDAY_8 + 3_600_000
 
-/** What Ada's bots told her in her inbox, in their words. */
-const toldOf = (board: ReturnType<typeof makeBoard>) =>
-	board.notices
-		.inbox(ADA)
-		.entries.filter((entry) => entry.subjectType === "bot")
-		.map((entry) => entry.excerpt)
+/** The database each board here was made on, so a test can read what its rows hold. */
+const databases = new WeakMap<object, ReturnType<typeof memory>>()
+
+/** What Ada's bots told her, in their words (see toldTo). */
+const toldOf = (board: ReturnType<typeof makeBoard>) => {
+	const sql = databases.get(board)
+	if (sql === undefined) {
+		throw new Error("a board made elsewhere")
+	}
+	return toldTo(sql, ADA, "bot")
+}
 
 type Turn = {
 	readonly turn: "working" | "ready" | "ended"
@@ -61,7 +67,9 @@ const setUp = (
 	/** What the agent service has said moved: nothing, unless a test says so. */
 	heardFrom = makeHostMoved(),
 ) => {
-	const board = makeBoard(memory())
+	const sql = memory()
+	const board = makeBoard(sql)
+	databases.set(board, sql)
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.hosted.make(
 		{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
@@ -217,7 +225,7 @@ describe("the clocks of bots that live in Kira", () => {
 	})
 
 	it.effect(
-		"on the workspace's one alarm, a task's chat starts and its answer reaches the inbox",
+		"on the workspace's one alarm, a task's chat starts and its answer is told to its person",
 		() =>
 			Effect.gen(function* () {
 				const { board, tasks, heard, code } = setUp()
@@ -445,7 +453,7 @@ describe("the clocks of bots that live in Kira", () => {
 				)
 				// what it was not allowed to do is said, with how to go on; the run is no longer waited on
 				const told = toldOf(board)
-				// the bot's one line in their inbox now says it
+				// the bot's one line to them now says it
 				assert.strictEqual(told.length, 1)
 				assert.include(
 					told.join(" "),
@@ -919,7 +927,7 @@ describe("a task or a watch that runs in its person's conversation", () => {
 	}
 
 	it.effect(
-		"sends the run to the conversation under its own name, once, and the answer comes to the inbox",
+		"sends the run to the conversation under its own name, once, and the answer is told to its person",
 		() =>
 			Effect.gen(function* () {
 				const { board, tasks, delivering, heard, told, notes, starts } = conversation()

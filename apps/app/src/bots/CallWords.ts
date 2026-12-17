@@ -122,7 +122,6 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	Propose: ["Proposing a note", "Proposed a note"],
 	Forget: ["Deleting a note", "Deleted a note"],
 	Recall: ["Reading a note", "Read a note"],
-	ErrorLinkIssue: ["Linking an error to its issue", "Linked an error to its issue"],
 	SecretAsk: ["Asking for a secret", "Asked for a secret"],
 }
 

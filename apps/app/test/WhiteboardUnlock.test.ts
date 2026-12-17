@@ -39,12 +39,19 @@ const opened = (shapes: ReadonlyArray<Shape>, locked = false) =>
 	Effect.gen(function* () {
 		const page = yield* HtmlPlay.make(Board, props(shapes, locked))
 		yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 900, h: 600 })
+		// the view is the board as it is: a press at a point lands on what is there
+		yield* page.mounted(Track, { _tag: "ChangedFollow", x: 450, y: 300, w: 900, h: 600 })
 		return page
 	})
 
 const held = { shift: false, alt: false, mod: false }
-const press = { _tag: "PressedPointer", x: 10, y: 10, button: 0, clicks: 1, ...held } as const
-const letGo = { _tag: "ReleasedPointer", x: 10, y: 10, ...held } as const
+const press = (x: number, y: number) =>
+	({ _tag: "PressedPointer", x, y, button: 0, clicks: 1, ...held }) as const
+const letGo = (x: number, y: number) => ({ _tag: "ReleasedPointer", x, y, ...held }) as const
+// on a, on b (in the locked group g), and on nothing
+const onA = [50, 150] as const
+const onB = [350, 150] as const
+const nowhere = [700, 500] as const
 
 describe("a locked shape", () => {
 	const shapes = [
@@ -58,15 +65,19 @@ describe("a locked shape", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened(shapes)
 			yield* page.expect(button("Unlock a")).toBeAbsent()
-			yield* page.mounted(Track, press)
-			yield* page.mounted(Track, letGo)
+			yield* page.mounted(Track, press(...onA))
+			yield* page.mounted(Track, letGo(...onA))
 			yield* page.expect(button("Unlock a")).toExist()
 			// a press elsewhere takes the offer away
-			yield* page.mounted(Track, press)
-			yield* page.mounted(Track, letGo)
+			yield* page.mounted(Track, press(...nowhere))
+			yield* page.mounted(Track, letGo(...nowhere))
 			yield* page.expect(button("Unlock a")).toBeAbsent()
-			yield* page.mounted(Track, press)
-			yield* page.mounted(Track, letGo)
+			// of a locked group, it is the group (before a pick moves the view)
+			yield* page.mounted(Track, press(...onB))
+			yield* page.mounted(Track, letGo(...onB))
+			yield* page.expect(button("Unlock g")).toExist()
+			yield* page.mounted(Track, press(...onA))
+			yield* page.mounted(Track, letGo(...onA))
 			yield* page.click(button("Unlock a"))
 			yield* page.expect(button("Unlock a")).toBeAbsent()
 			const canvas = page.root.model()?.canvas
@@ -75,10 +86,6 @@ describe("a locked shape", () => {
 				[false, true, false],
 			)
 			assert.deepStrictEqual(canvas?.selection, ["a"])
-			// of a locked group, it is the group
-			yield* page.mounted(Track, press)
-			yield* page.mounted(Track, letGo)
-			yield* page.expect(button("Unlock g")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -86,8 +93,8 @@ describe("a locked shape", () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {
 			const page = yield* opened(shapes, true)
-			yield* page.mounted(Track, press)
-			yield* page.mounted(Track, letGo)
+			yield* page.mounted(Track, press(...onA))
+			yield* page.mounted(Track, letGo(...onA))
 			yield* page.expect(button("Unlock a")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
