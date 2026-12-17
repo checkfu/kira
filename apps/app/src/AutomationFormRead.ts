@@ -85,6 +85,8 @@ export const BLANK_TRIGGER: FormTrigger = {
 	table: "",
 	conditions: [],
 	any: [],
+	once: null,
+	catchUp: false,
 	date: BLANK_DATE,
 	queue: BLANK_QUEUE,
 }
@@ -228,7 +230,14 @@ const formTrigger = (trigger: Trigger): FormTrigger | null => {
 		case "email":
 			return { ...BLANK_TRIGGER, kind: trigger.kind }
 		case "schedule":
-			return { ...BLANK_TRIGGER, kind: "schedule", cron: trigger.cron, timezone: trigger.timezone }
+			return {
+				...BLANK_TRIGGER,
+				kind: "schedule",
+				cron: trigger.cron,
+				timezone: trigger.timezone,
+				once: trigger.once ?? null,
+				catchUp: trigger.catchUp ?? false,
+			}
 		case "event": {
 			const conditions = formConditions(trigger)
 			return {

@@ -33,10 +33,11 @@ export const FORM_KINDS = [
 
 export type FormKind = (typeof FORM_KINDS)[number]
 
-/** The kinds a person adds here. A tool step needs a connected app, which Kira doesn't hold yet. */
+/** The kinds a person adds here. */
 export const ADDABLE: ReadonlyArray<FormKind> = [
 	"agent",
 	"chat",
+	"tool",
 	"web",
 	"code",
 	"wait",
@@ -54,9 +55,8 @@ export const ADDABLE: ReadonlyArray<FormKind> = [
 /** How each kind is called where a person picks one. */
 export const KIND_WORDS = {
 	agent: "Bot",
-	chat: "Chat",
-	tool: "Tool in a connected app",
-	web: "Web request",
+	chat: "Message a bot",
+	tool: "App action",
 	code: "Code",
 	wait: "Wait",
 	end: "End",
@@ -177,6 +177,10 @@ export const FormTrigger = Schema.Struct({
 	runOn: Schema.NullOr(RunOn).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	cron: Schema.String,
 	timezone: Schema.String,
+	/** schedule: the one moment it runs at, as ms from the epoch; null for a schedule that repeats */
+	once: Schema.NullOr(Schema.Finite).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** schedule: a missed slot runs once late, however late it is */
+	catchUp: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	on: EventOn,
 	/** the project it's in, by id; empty is any */
 	project: Schema.String,

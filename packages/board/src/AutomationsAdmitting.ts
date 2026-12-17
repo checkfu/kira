@@ -1,6 +1,7 @@
 import { nextWaited, waitedBetween } from "./ApprovalsWaiting.ts"
 import { DATES_EVERY, DATES_FROM, comeBetween, dateKey, nextCome } from "./AutomationDates.ts"
 import { Definition, conditionsOf, holdsAll } from "./AutomationDefinition.ts"
+import type { Trigger } from "./AutomationDefinition.ts"
 import { EVENT_RECORDS, heardOn, isOn } from "./AutomationEvents.ts"
 import { couldHold, watchesInside } from "./AutomationHere.ts"
 import type { AutomationsOnRecord, RunOn } from "./AutomationHere.ts"
@@ -12,7 +13,8 @@ import {
 	QUEUE_EVERY,
 } from "./AutomationRunTypes.ts"
 import type { Admitted, Delivery, Happened } from "./AutomationRunTypes.ts"
-import { nextSlot } from "./Cron.ts"
+import { MISSED_AFTER, onceCronOf } from "./BotTasks.ts"
+import { nextSlot, parseCron } from "./Cron.ts"
 import type { Line } from "./Notices.ts"
 import { RECORD_VIEWS, compileIds } from "./Questions.ts"
 import { any, rows } from "./Sql.ts"
@@ -47,6 +49,13 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 		records,
 		whose,
 	} = core
+	/** The live version's schedule trigger, once it is read back: what its once and catch-up say. */
+	const scheduleOf = (id: string): Extract<Trigger, { readonly kind: "schedule" }> | undefined => {
+		const live = existing(id).live
+		const trigger = live === null ? undefined : version(id, live)?.definition.trigger
+		return trigger !== undefined && trigger.kind === "schedule" ? trigger : undefined
+	}
+
 	return {
 		admit,
 
@@ -438,43 +447,84 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 		/** When the next schedule slot of any automation that is on falls; null with none. */
 		nextScheduled: (): number | null =>
 			scheduled().reduce<number | null>((soonest, each) => {
-				const due = nextSlot(each.cron, each.timezone, each.lastSlot)
+				const schedule = scheduleOf(each.id)
+				// a once automation's slots are its one moment's, whatever line was given beside it
+				const cron =
+					schedule === undefined || schedule.once === null
+						? each.cron
+						: parseCron(onceCronOf(schedule.once, each.timezone))
+				if (cron === undefined) {
+					return soonest
+				}
+				const due = nextSlot(cron, each.timezone, each.lastSlot)
 				return due === undefined ? soonest : soonest === null ? due : Math.min(soonest, due)
 			}, null),
 
 		/**
-		 * Each schedule whose slot has come gets a trigger for its latest slot by now: slots missed
-		 * while nothing was awake are never caught up.
+		 * Each schedule whose slot has come gets a trigger for its latest slot by now. A once
+		 * automation's slot is its moment, however late it is come round to, and once it is spent
+		 * the automation turns itself off. A repeating one's slot missed while nothing was awake is
+		 * never caught up: it is marked taken and dropped, unless the version says a missed slot
+		 * runs late (`catchUp`), and then it runs once, however late.
 		 */
 		tendSchedules: (now: number): ReadonlyArray<Admitted> =>
 			scheduled().flatMap((each) => {
-				const first = nextSlot(each.cron, each.timezone, Math.max(each.lastSlot, now - LATEST_FROM))
-				const from =
-					first !== undefined && first <= now
-						? first
-						: nextSlot(each.cron, each.timezone, each.lastSlot)
-				if (from === undefined || from > now) {
+				const schedule = scheduleOf(each.id)
+				if (schedule === undefined) {
 					return []
 				}
-				let slot = from
+				const cron =
+					schedule.once === null
+						? each.cron
+						: parseCron(onceCronOf(schedule.once, schedule.timezone))
+				if (cron === undefined) {
+					return []
+				}
+				// looked for no further back than two days, unless the line has no slot in there at all:
+				// a once whose moment is older, or one that rarely comes round, is looked for from the
+				// last slot taken
+				const soon = nextSlot(cron, each.timezone, Math.max(each.lastSlot, now - LATEST_FROM))
+				const first =
+					soon !== undefined && soon <= now ? soon : nextSlot(cron, each.timezone, each.lastSlot)
+				if (first === undefined || first > now) {
+					return []
+				}
+				let slot = first
 				for (
-					let next = nextSlot(each.cron, each.timezone, slot);
+					let next = nextSlot(cron, each.timezone, slot);
 					next !== undefined && next <= now;
 				) {
 					slot = next
-					next = nextSlot(each.cron, each.timezone, slot)
+					next = nextSlot(cron, each.timezone, slot)
 				}
-				return [
-					admit(
-						each.id,
-						{
-							key: `slot:${new Date(slot).toISOString()}`,
-							cause: { kind: "schedule", slot },
-							outside: false,
-						},
-						now,
-					),
-				]
+				if (schedule.once === null && schedule.catchUp !== true && now - slot > MISSED_AFTER) {
+					sql.atomically(() => {
+						// the missed slots are marked taken, so none of them is asked for again
+						sql.run("UPDATE automations SET last_slot = ? WHERE id = ?", slot, each.id)
+						sql.run(
+							"INSERT INTO automation_triggers (automation, key, outcome, why, at) VALUES (?, ?, 'dropped', ?, ?)",
+							each.id,
+							`slot:${new Date(slot).toISOString()}`,
+							"It missed its slot while nothing was awake.",
+							now,
+						)
+					})
+					return []
+				}
+				const admitted = admit(
+					each.id,
+					{
+						key: `slot:${new Date(slot).toISOString()}`,
+						cause: { kind: "schedule", slot },
+						outside: false,
+					},
+					now,
+				)
+				// its one moment spent, a once automation is off, whatever came of the run
+				if (schedule.once !== null && admitted.outcome !== "off") {
+					sql.run("UPDATE automations SET turned_on = 0 WHERE id = ?", each.id)
+				}
+				return [admitted]
 			}),
 
 		/**

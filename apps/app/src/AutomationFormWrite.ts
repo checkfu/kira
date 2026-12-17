@@ -88,7 +88,14 @@ const writeTrigger = (trigger: FormTrigger): Trigger | { readonly why: string } 
 		case "email":
 			return { kind: trigger.kind }
 		case "schedule":
-			return { kind: "schedule", cron: trigger.cron.trim(), timezone: trigger.timezone.trim() }
+			return {
+				kind: "schedule",
+				cron: trigger.cron.trim(),
+				timezone: trigger.timezone.trim(),
+				// a definition says no more than it means: a repeating line writes no once, no catch-up
+				...(trigger.once === null ? {} : { once: trigger.once }),
+				...(trigger.catchUp ? { catchUp: true } : {}),
+			}
 		case "event": {
 			const conditions = conditionsWithTable(trigger)
 			return {

@@ -202,12 +202,12 @@ const MERGED: ReadonlyArray<string> = [
 	"3ae1613cda8b4190",
 	"5cbd856d9a3d2798",
 	"23d14da119d902f6",
-	"91ebc69536bf8885",
-	"d7916ea04bc29d3f",
 	"66990334be0cc964",
 	"9c4ba2f7b9f31207",
 	"8de3edd53fe36509",
 	"0770efda78d54cad",
+	"7c2f04935c2a5ec7",
+	"d3555491c4c58cde",
 ]
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
@@ -235,6 +235,22 @@ describe("migrations", () => {
 			MERGED.length,
 			"a new entry: add its digest at the end of MERGED",
 		)
+	})
+
+	// The entries this branch adds sit at the end: a stage that ran the list as it was takes
+	// them by running nothing that came before again, and ends the shape a fresh board ends in.
+	it("take the samples' and the moved tasks' entries last, on a stage that ran the list without them", () => {
+		const samples = MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE webhook_samples"))
+		const moved = MIGRATIONS.findIndex((entry) => entry.includes("made_by_bot"))
+		assert.isAbove(samples, 0)
+		assert.strictEqual(samples, MIGRATIONS.length - 2)
+		assert.strictEqual(moved, MIGRATIONS.length - 1)
+		const sql = memory()
+		migrate(sql, MIGRATIONS.filter((_, at) => at !== samples && at !== moved))
+		migrate(sql, MIGRATIONS)
+		const fresh = memory()
+		migrate(fresh, MIGRATIONS)
+		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
 	})
 
 	// #504 first put the hosted bots' tables inside the entry before the queue's, which stages
@@ -580,11 +596,14 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 				createdBy: Schema.String,
 				runs: Schema.Int,
 				lastSlot: Schema.NullOr(Schema.Int),
+				latestDigest: Schema.NullOr(Schema.String),
+				liveDigest: Schema.NullOr(Schema.String),
 				definition: Schema.String,
 			}),
 			`SELECT a.id, a.title, a.turned_on AS "on", a.turned_on_by AS turnedOnBy,
 				a.made_by_bot AS madeByBot, a.created_by AS createdBy, a.runs,
-				a.last_slot AS lastSlot, v.definition
+				a.last_slot AS lastSlot, a.latest_digest AS latestDigest, a.live_digest AS liveDigest,
+				v.definition
 			FROM automations AS a JOIN automation_versions AS v ON v.automation = a.id AND v.number = a.live`,
 		)
 		assert.deepStrictEqual(
@@ -599,9 +618,11 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 					on: 1,
 					turnedOnBy: "ada@example.com",
 					madeByBot: "agent_a",
-					createdBy: "agent_a",
+					createdBy: "ada@example.com",
+					latestDigest: "moved:task_1",
+					liveDigest: "moved:task_1",
 					runs: 4,
-					lastSlot: 1_800_000,
+					lastSlot: 1_799_999,
 					trigger: {
 						kind: "schedule",
 						cron: "0 9 * * 1-5",
@@ -649,6 +670,53 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 				"SELECT kind FROM bot_conversation_runs",
 			).map((row) => row.kind),
 			["due"],
+		)
+	})
+
+	// A one-time task moves as one that runs at its moment, once, and turns itself off after; the
+	// moment it was due is not marked taken, so it still runs.
+	it("move a one-time task into an automation that runs at its moment once", () => {
+		const sql = memory()
+		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN credential_id"))
+		assert.isAbove(step, 0)
+		migrate(sql, MIGRATIONS.slice(0, step))
+		sql.run("INSERT INTO people (email, name, joined_at) VALUES ('ada@example.com', 'Ada', 1)")
+		sql.run(
+			"INSERT INTO bots (id, client, owner, connected, connected_at, may_write, trusted) VALUES ('agent_a', 'Max', 'ada@example.com', 1, 1, 1, 1)",
+		)
+		sql.run(
+			`INSERT INTO bot_tasks (id, bot, person, prompt, cron, timezone, paused, runs_in, once, catch_up, next_at, runs, created_at, updated_at)
+			VALUES ('task_2', 'agent_a', 'ada@example.com', 'p', '30 14 20 12 *', 'UTC', 0, 'chat', 1, 0, 1800000, 0, 1, 2)`,
+		)
+		migrate(sql, MIGRATIONS)
+		const moved = rows(
+			sql,
+			Schema.Struct({
+				on: Schema.Int,
+				createdBy: Schema.String,
+				lastSlot: Schema.NullOr(Schema.Int),
+				definition: Schema.String,
+			}),
+			`SELECT a.turned_on AS "on", a.created_by AS createdBy, a.last_slot AS lastSlot,
+				v.definition
+			FROM automations AS a JOIN automation_versions AS v ON v.automation = a.id AND v.number = a.live`,
+		)
+		assert.deepStrictEqual(
+			moved.map(({ definition, ...rest }) => ({ ...rest, trigger: stored(definition).trigger })),
+			[
+				{
+					on: 1,
+					createdBy: "ada@example.com",
+					lastSlot: 1_799_999,
+					trigger: {
+						kind: "schedule",
+						cron: "30 14 20 12 *",
+						timezone: "UTC",
+						once: 1_800_000,
+						catchUp: false,
+					},
+				},
+			],
 		)
 	})
 

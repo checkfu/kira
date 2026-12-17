@@ -182,6 +182,22 @@ const HELD: ReadonlyArray<readonly [string, Definition]> = [
 			budget: 100,
 		},
 	],
+	[
+		"a bot's once, catching up: it chats in its person's conversation and runs as nobody",
+		{
+			trigger: {
+				kind: "schedule",
+				cron: "30 15 20 12 *",
+				timezone: "America/New_York",
+				once: 1766255400000,
+				catchUp: true,
+			},
+			start: "say",
+			steps: { say: { kind: "chat", prompt: "It's 3:30 — head out.", bot: BOT, next: null } },
+			bot: "",
+			budget: 0,
+		},
+	],
 ]
 
 /** One of HELD's definitions. */
