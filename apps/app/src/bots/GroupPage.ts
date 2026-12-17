@@ -308,8 +308,15 @@ export const BotGroupPage = Html.component({
 			open: model.adding,
 			onOpenChange: (open) => PageMessage.OpenedAddBot({ open }),
 			title: "Add a bot",
+			// the button that opens it: without one the dialog could only ask to close
+			trigger: (parts) =>
+				parts.trigger(Button(h, { size: "sm", emphasis: "ghost" })).children("Add a bot"),
 			children: DialogBody(
 				h,
+				joiners.length === 0 &&
+					h.p
+						.attrs(sx(styles.note))
+						.children("None of your other bots is free to join. Make another bot first."),
 				h.div.attrs({ role: "group", "aria-label": "Bots that may join" }).children(
 					joiners.map((bot) =>
 						h.div.key(bot.id).children(
@@ -395,7 +402,9 @@ export const BotGroupPage = Html.component({
 					: h.div
 							.attrs(sx(styles.actions))
 							.children(
-								group.members.length < 6 && addBotDialog,
+								group.members.length < 6
+									? addBotDialog
+									: h.span.attrs(sx(styles.note)).children("6 bots is the most one holds."),
 								Button(h, { size: "sm", emphasis: "ghost" })
 									.on("click", PageMessage.ClickedPutAway())
 									.children("Put away"),

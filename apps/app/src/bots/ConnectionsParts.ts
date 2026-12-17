@@ -307,18 +307,24 @@ export const connectionDetail = (
 				connection.signedInBy === null
 					? view.accountWords(connection)
 					: `Connected as ${view.personName(connection.signedInBy)} · ${view.accountWords(connection)}`,
-				connection.owner === WORKSPACE ? " · every bot in the workspace can use this." : "",
+				connection.owner === WORKSPACE ? " · a bot takes it on its own page." : "",
 			),
 		// the bots that take it, by name: what a card's Used-by count opens
-		connection.owner === WORKSPACE && connection.attached.length > 0
+		connection.owner === WORKSPACE
 			? h.p
 					.attrs(sx(styles.hint))
 					.children(
-						`Used by ${connection.attached
-							.map((id) => view.bots.find((each) => each.id === id)?.client ?? "a bot")
-							.join(", ")}.`,
+						connection.attached.length > 0
+							? `Used by ${connection.attached
+									.map((id) => view.bots.find((each) => each.id === id)?.client ?? "a bot")
+									.join(", ")}.`
+							: "No bot uses this yet. Open a bot's page to give it this app.",
 					)
 			: h.div.attrs({ hidden: "" }),
+		// what a press in this drawer could not do, said here: the page behind it is covered
+		failureOf(view.model.asked) === null
+			? h.div.attrs({ hidden: "" })
+			: InlineNotice(h, { tone: "danger", text: failureOf(view.model.asked) ?? "" }),
 		// a bot's key for its server: given here, kept on the agent service, never shown again
 		connection.owner === "workspace"
 			? h.div.attrs({ hidden: "" })

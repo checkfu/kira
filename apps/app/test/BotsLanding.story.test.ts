@@ -221,3 +221,33 @@ describe("the Bots landing's read order", () => {
 		}
 	}
 })
+
+describe("the Bots landing when a read fails", () => {
+	it("is not stuck on Opening: an older server's refused groups mean none, and the chats decide", async () => {
+		await Effect.gen(function* () {
+			const s = yield* Story.make(Landing, {})
+			s.loaded("bots", [bot(MAX, "Max")])
+				.loaded("shared", [])
+				.loaded("chats", [chat(C1, 5)])
+				.loaded("opened", [])
+				.loadFailed("groups", refusal("NotFound"))
+			assert.deepStrictEqual(s.model.stand, { _tag: "Going" })
+			s.expectExact(Router.replace(AppRoute, AppRoute.BotChat({ params: { id: C1 } })))
+			s.resolve(Router.Replace, "navigated").expectNone()
+		}).pipe(Effect.scoped, Effect.runPromise)
+	})
+
+	it("goes to Yours, which says how to make a bot, when the bots' own read fails", async () => {
+		await Effect.gen(function* () {
+			const s = yield* Story.make(Landing, {})
+			s.loaded("shared", [])
+				.loaded("chats", [])
+				.loaded("groups", { groups: [] })
+				.loaded("opened", [])
+				.loadFailed("bots", refusal("NotFound"))
+			assert.deepStrictEqual(s.model.stand, { _tag: "Going" })
+			s.expectExact(Router.replace(AppRoute, AppRoute.BotsYours()))
+			s.resolve(Router.Replace, "navigated").expectNone()
+		}).pipe(Effect.scoped, Effect.runPromise)
+	})
+})

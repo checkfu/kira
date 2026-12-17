@@ -181,11 +181,27 @@ describe("the connections screen", () => {
 			yield* page.expect(Locator.text("Used by 1 bot")).toExist()
 			// the drawer says it in full: connected as, and the bot by name
 			yield* page.click(HtmlLocator.role("button", { name: /team\.example\.com\/mcp/u }))
-			yield* page
-				.expect(Locator.text("Team account · every bot in the workspace can use this."))
-				.toExist()
+			yield* page.expect(Locator.text("Team account · a bot takes it on its own page.")).toExist()
 			yield* page.expect(Locator.text("Used by Claude.")).toExist()
 			assert.deepStrictEqual(board.connections.get("c-team")?.attached, [BOT])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says in the drawer when no bot uses a workspace connection yet, and where to give it one", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.connections.start(
+				{ id: "c-team", owner: "workspace", server: "https://team.example.com/mcp" },
+				person(BEA, 3),
+				"k-team",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("button", { name: /team\.example\.com\/mcp/u }))
+			yield* page
+				.expect(Locator.text("No bot uses this yet. Open a bot's page to give it this app."))
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

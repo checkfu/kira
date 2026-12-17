@@ -25,11 +25,16 @@ describe("an old address", () => {
 		assert.strictEqual(landsOn("/bots/refused"), "/bots (redirected)")
 		assert.strictEqual(landsOn("/agents/refused"), "/bots (redirected)")
 		assert.strictEqual(landsOn("/bots/skills"), "/bots (redirected)")
+		assert.strictEqual(landsOn("/agents/skills"), "/bots (redirected)")
+		// the list of groups is gone: a group is a conversation in the one list
+		assert.strictEqual(landsOn("/bots/groups"), "/bots (redirected)")
+		assert.strictEqual(landsOn("/agents/groups"), "/bots (redirected)")
 		// the apps connected as bots live in Settings now
 		assert.strictEqual(landsOn("/bots/connected"), "/settings/mcp (redirected)")
 		assert.strictEqual(landsOn("/agents/connected"), "/settings/mcp (redirected)")
 		// the connectors page has its own word
 		assert.strictEqual(landsOn("/bots/connections"), "/bots/connectors (redirected)")
+		assert.strictEqual(landsOn("/agents/connections"), "/bots/connectors (redirected)")
 	})
 
 	it("and the new addresses are their own", () => {
