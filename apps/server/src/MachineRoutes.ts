@@ -529,11 +529,6 @@ const answering = <R2>(
 export const makeMachineRoutes = <E, R, BodyE>(
 	board: Board,
 	bucket: ShownBucket<E, R, BodyE>,
-	/** a reply being written on a machine, for the live page: transient, never stored */
-	previews: {
-		readonly set: (key: string, text: string) => Effect.Effect<void>
-		readonly clear: (key: string) => Effect.Effect<void>
-	},
 	/** how a machine is asked for a file; without it no machine is, and every one reads as not connected */
 	askPatch: AskPatch = () => Effect.succeed({ _tag: "Offline" }),
 	/** how a machine is asked to stop and end; without it every one reads as not connected */
@@ -557,6 +552,11 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	behind: (work: Effect.Effect<void>) => Effect.Effect<void> = () => Effect.void,
 	/** a pull request as the code host says it stands now */
 	readPull?: typeof pullFromHost,
+	/** a reply being written on a machine, for the live page: transient, never stored; unsaid, none is kept */
+	previews: {
+		readonly set: (key: string, text: string) => Effect.Effect<void>
+		readonly clear: (key: string) => Effect.Effect<void>
+	} = { set: () => Effect.void, clear: () => Effect.void },
 ) => {
 	const merging = makePullMerging(board, readPull)
 	const waiting = makeMachineWaiting(board, hand, behind)
@@ -777,6 +777,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						return { wanted: true }
 					}),
 				),
+			// a machine says a purged session's leftovers are gone from it: kira keeps nothing of a purged
+			// session, so there is nothing to mark, and the call is answered for the machine to go on
+			forget: () => Effect.flatMap(CallingMachine, () => asked(() => ({}))),
 			run: ({ payload: { session, id, state } }) =>
 				Effect.flatMap(CallingMachine, ({ machine }) =>
 					asked(() => {
@@ -1185,7 +1188,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					mode: "rest",
 					pick,
 				})
-				if (asked._tag === "Answered" && asked.outcome._tag === "sent") {
+				if (asked._tag === "Answered" && asked.outcome === "sent") {
 					return HttpServerResponse.empty({ status: 204 })
 				}
 				return yield* new Answered({

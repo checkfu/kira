@@ -2,7 +2,6 @@ import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Size } from "@kira/wire/Machine"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
-import * as Exit from "effect/Exit"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
@@ -253,9 +252,18 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				/** Whether its line is up and its connector can carry a session on. */
 				carries: () => heard(() => relay.carries()),
 				/** A purged session's leftovers go from this machine. */
-				forget: (session: string) =>
-					heard(
-						Effect.callback((resume) => relay.askForget(session, () => resume(Exit.succeed(true)))),
+				forget: (session: string): Effect.Effect<boolean> =>
+					asking<StopAnswer>((resume) => {
+						const giveUp = relay.askForget(session, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(STOP_WAIT),
+						Effect.map(
+							Option.match({
+								onNone: () => false,
+								onSome: (answer) => answer._tag === "Answered",
+							}),
+						),
 					),
 				/** Whether its line is up and its connector fetches the files given to a session. */
 				takesFiles: () => heard(() => relay.takesFiles()),

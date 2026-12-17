@@ -198,10 +198,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						get: (key) => bucket.get(key),
 						delete: (keys) => bucket.delete(keys),
 					},
-					{
-						set: (key, text) => Effect.sync(() => previews.set(key, text)),
-						clear: (key) => Effect.sync(() => previews.delete(key)),
-					},
 					// asked of the machine's own object; one that cannot be reached is not up
 					(machine, session, path) =>
 						machines
@@ -293,6 +289,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								Effect.suspend(() => tell),
 							),
 						),
+					undefined,
+					{
+						set: (key, text) => Effect.sync(() => previews.set(key, text)),
+						clear: (key) => Effect.sync(() => previews.delete(key)),
+					},
 				)
 				const code =
 					checkfu === undefined
@@ -912,6 +913,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							previews.delete(id)
 						}),
 					previewOf: (id: string) => Effect.sync(() => previews.get(id) ?? null),
+					/** What a session on a machine said after a place, for the live page to follow. */
+					eventsOf: (id: string, after: number) =>
+						Effect.sync(() => board.code.eventsOf(id, after)),
 					feedSaw: (id: string, item: CodeFeedItem) =>
 						codeFeed === undefined ? Effect.void : codeFeed.saw(id, item),
 					feedGone: (id: string) => (codeFeed === undefined ? Effect.void : codeFeed.gone(id)),

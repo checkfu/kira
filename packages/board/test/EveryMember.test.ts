@@ -598,6 +598,7 @@ const PERSON_ONLY_WHY: Readonly<
 	Follow: { why: "a person's own follows and what they have seen" },
 	Notifications: { why: "a person's own notification settings" },
 	UndoSession: { why: "putting back a bot's day is a person's, after reading what it holds" },
+	PurgeSession: { why: "erasing a session for good cannot be undone: a person, not an agent" },
 	UndoGroup: {
 		why: "putting back a group of changes at once is a person's, after reading the plan",
 	},

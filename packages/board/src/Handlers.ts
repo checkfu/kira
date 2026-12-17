@@ -680,11 +680,15 @@ export const handlers = (
 				return board.backup(actor.by)
 			}),
 		CodePurge: ({ id, key }) =>
-			acting((actor) => {
-				const machine = board.code.get(id)?.machine ?? null
-				board.code.purge(id, actor, key)
-				return purged(id, machine).pipe(Effect.asVoid)
-			}),
+			Effect.flatMap(
+				acting((actor) => {
+					// the machine that held it, read before the row goes
+					const machine = board.code.get(id)?.machine ?? null
+					board.code.purge(id, actor, key)
+					return machine
+				}),
+				(machine) => purged(id, machine),
+			),
 		CodeList: ({ filter, after, take }) =>
 			acting((actor) => {
 				const page = board.code.list(

@@ -3,12 +3,12 @@ import { ACTOR_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
 import { VOUCH_KEY } from "@kira/board/Vouching"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
 import * as Telemetry from "alchemy/Telemetry"
-import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
+import * as Schedule from "effect/Schedule"
 import * as Stream from "effect/Stream"
 import {
 	LINE_HEADER,
@@ -123,26 +123,26 @@ export default KiraServer.make(
 			}
 			const id = run.slice("machine:".length)
 			let cursor = after
-			return Stream.repeat(
-				Stream.fromIterableEffect(
-					Effect.gen(function* () {
-						const events = board().code.eventsOf(id, cursor)
-						for (const event of events) {
-							cursor = Math.max(cursor, event.seq)
-						}
-						const items = events.map((event) => ({ _tag: "Event", event }) satisfies CodeFeedItem)
-						// a reply being written streams after what is already said; the finished
-						// words arrive through said and the preview is taken
-						const preview = yield* board()
-							.previewOf(id)
-							.pipe(Effect.orElseSucceed(() => null))
-						if (preview !== null) {
-							items.push({ _tag: "Preview", id, text: preview })
-						}
-						return items
-					}).pipe(Effect.orDie),
-				).pipe(Stream.schedule(Duration.seconds(1))),
-			)
+			return Stream.fromIterableEffect(
+				Effect.gen(function* () {
+					const events = yield* board().eventsOf(id, cursor)
+					for (const event of events) {
+						cursor = Math.max(cursor, event.seq)
+					}
+					const items: Array<CodeFeedItem> = events.map(
+						(event) => ({ _tag: "Event", event }) satisfies CodeFeedItem,
+					)
+					// a reply being written streams after what is already said; the finished
+					// words arrive through said and the preview is taken
+					const preview = yield* board()
+						.previewOf(id)
+						.pipe(Effect.orElseSucceed(() => null))
+					if (preview !== null) {
+						items.push({ _tag: "Preview", id, text: preview })
+					}
+					return items
+				}).pipe(Effect.orDie),
+			).pipe(Stream.repeat(Schedule.spaced("1 second")))
 		}
 		const feeds = makeFeedRoutes(
 			feedKinds(
