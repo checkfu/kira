@@ -37,6 +37,11 @@ const KEPT_EVERYWHERE: ReadonlyArray<RegExp> = [
 /** Lines of one file that keep the capital. */
 const KEPT_IN: ReadonlyMap<string, ReadonlyArray<RegExp>> = new Map([
 	// the stack's and the sign-in application's names are deployed resources
+	// the bridge's type is named Kira, as the language spells a type: the test names it
+	[
+		"apps/connector/test/AcpBridge.test.ts",
+		[/import type \{ Bridge, BridgeOptions, Kira, KiraError/u, /Partial<Kira>/u],
+	],
 	["alchemy.run.ts", [/^\t"Kira",$/u, /name: "Kira",$/u, /"Kira-SignIn-/u]],
 	// the connector's line to the server is a type called Kira
 	["apps/connector/src/Bridge.ts", [/export interface Kira \{/u, /kira: Kira,/u]],
