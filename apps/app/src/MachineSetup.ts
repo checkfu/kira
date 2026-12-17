@@ -126,7 +126,7 @@ const FAULTS = {
 const PATH_WORDS = "A folder starts with / or ~/."
 const COMMAND_WORDS =
 	"A command line is one line, with no control characters, up to 500 characters."
-const COMMAND_HELP = "Run by sh in the session's worktree. The first words are in $KIRA_PROMPT."
+const COMMAND_HELP = "Run by sh in the session's folder. The first words are in $KIRA_PROMPT."
 const AGENT_COMMAND_WORDS = "One line with no control characters"
 const AGENT_COMMAND_MOST = 400
 const MODEL_WORDS = "A model's name has no spaces and doesn't start with a dash."

@@ -31,7 +31,7 @@ const FIELDS = {
 	setup_script: {
 		label: "Setup script",
 		hint: "bun install",
-		about: "Shell commands, run in a new worktree before the agent starts.",
+		about: "Shell commands, run in a new folder before the agent starts.",
 	},
 	copy_files: {
 		label: "Files to copy",
@@ -43,7 +43,7 @@ const FIELDS = {
 		label: "Archive script",
 		hint: "docker compose down",
 		about:
-			"Shell commands, run in a session's worktree when the session is archived, before its work is saved and the worktree is removed. It has two minutes.",
+			"Shell commands, run in a session's folder when the session is archived, before its work is saved and the folder is removed. It has two minutes.",
 	},
 	run_script: {
 		label: "Run script",
@@ -274,7 +274,7 @@ export const ProjectSetup = Html.component({
 					.key("setup")
 					.attrs({ "aria-labelledby": "setup-heading", ...sx(styles.box) })
 					.children(
-						h.h2.attrs({ id: "setup-heading", ...sx(styles.title) }).children("Worktrees"),
+						h.h2.attrs({ id: "setup-heading", ...sx(styles.title) }).children("Session folders"),
 						h.p
 							.attrs(sx(styles.note))
 							.children(
@@ -318,7 +318,7 @@ export const ProjectSetup = Html.component({
 					.key("adds")
 					.attrs(sx(styles.adds))
 					.children(
-						!isSetUp && adds("setup_script", "Set up worktrees"),
+						!isSetUp && adds("setup_script", "Set up session folders"),
 						!isRun && adds("run_script", "Add a run script"),
 					),
 			wrong,

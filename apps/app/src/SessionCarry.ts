@@ -98,7 +98,7 @@ interface Where {
 const notCarriedWords = (why: CarryFailed, { tool, machine }: Where): string => {
 	switch (why) {
 		case "worktree_missing": {
-			return `This session's worktree is gone from ${machine}, so it can't be carried on there. No new one was made.`
+			return `This session's folder is gone from ${machine}, so it can't be carried on there. No new one was made.`
 		}
 		case "agent_there": {
 			return `${tool} is running there after all. Write to it in its terminal.`

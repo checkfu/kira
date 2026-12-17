@@ -248,16 +248,16 @@ export const placeSaid = (
 			if (stays !== undefined && (stands.archived || stays === "not_all_back")) {
 				return {
 					words: stands.archived
-						? `${first}Its worktree was kept on ${machine}: ${stayWords(stays)}. Its work is there, on branch ${branch}:`
-						: `Its worktree is back on ${machine}, on branch ${branch}, but ${stayWords(stays)}. The rest is still saved there, and the connector's output says where:`,
+						? `${first}Its folder was kept on ${machine}: ${stayWords(stays)}. Its work is there, on branch ${branch}:`
+						: `Its folder is back on ${machine}, on branch ${branch}, but ${stayWords(stays)}. The rest is still saved there, and the connector's output says where:`,
 					path,
 				}
 			}
 			return {
 				words: `${fell}${
 					stands.over
-						? `Its work is kept on ${machine}, on branch ${branch}, in its worktree:`
-						: `It works on branch ${branch}, in a worktree of its own on ${machine}:`
+						? `Its work is kept on ${machine}, on branch ${branch}, in its folder:`
+						: `It works on branch ${branch}, in a folder of its own on ${machine}:`
 				}`,
 				path,
 			}
@@ -274,14 +274,14 @@ const clearedWords = (
 	archived: boolean,
 ): string => {
 	if (saved !== true) {
-		return `It changed nothing, so its worktree and its branch ${branch} were removed from ${machine}.`
+		return `It changed nothing, so its folder and its branch ${branch} were removed from ${machine}.`
 	}
 	if (stays !== undefined) {
 		return `Its work is saved on ${machine}, but ${stayWords(stays)}.${archived ? " Restore brings its work back." : ""}`
 	}
 	return archived
-		? `Its work is saved on ${machine}, in its repository, and its worktree was removed. The files git ignores are kept beside it, but not installed packages. Restore brings its work back, on branch ${branch}.${dropped === true ? " That branch was deleted there, as all of it is on the remote, and Restore makes it again." : ""}${script === undefined ? "" : ` ${scriptWords(script)}`}`
-		: `Its work is saved on ${machine}. Its worktree is made again, on branch ${branch}, when the connector there next looks.`
+		? `Its work is saved on ${machine}, in its repository, and its folder was removed. The files git ignores are kept beside it, but not installed packages. Restore brings its work back, on branch ${branch}.${dropped === true ? " That branch was deleted there, as all of it is on the remote, and Restore makes it again." : ""}${script === undefined ? "" : ` ${scriptWords(script)}`}`
+		: `Its work is saved on ${machine}. Its folder is made again, on branch ${branch}, when the connector there next looks.`
 }
 
 /** How much of a path's end always shows: its last letters, where one worktree differs from the next. */

@@ -84,7 +84,7 @@ export const workNote = (shown: WorkShown, mine = false): string => {
 			return ""
 		}
 		case "unread": {
-			return "It works in its folder itself, not in a worktree of its own, so there is nothing to compare its work with. What it changed is in that folder on its machine."
+			return "It works in its folder itself, not in a folder of its own, so there is nothing to compare its work with. What it changed is in that folder on its machine."
 		}
 		case "files": {
 			return `What its work changed against where its branch began, as its machine last read it. kira keeps the names and line counts only. ${

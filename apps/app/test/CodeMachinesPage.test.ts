@@ -212,7 +212,7 @@ describe("The Machines screen", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
 
-	it("says each session's worktree and what it takes, and lets its owner archive it from here", async () => {
+	it("says each session's folder and what it takes, and lets its owner archive it from here", async () => {
 		const laptop = `machine_${"c".repeat(32)}`
 		const base = "0123456789abcdef"
 		const { board, layer } = world((board) => {
