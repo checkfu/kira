@@ -128,9 +128,9 @@ lane_lint_changed_and_conformance() {
 }
 
 # tests <package dir> <shard> <how>: how is test (all of it) or changed (what the branch reaches).
-# The app's tests wait on the machine's disk and its modules as much as on its cores, and go a
-# sixth faster with a worker for each of the four; the board's do not (a share took 190 and 235
-# seconds, against 130 and 185 with the usual three).
+# The app's tests go a sixth faster with a worker for each of the machine's four cores and not the
+# usual three (a share took 160 seconds in eight runs, against 190 in twelve). The board's showed
+# no gain in the one run tried, so it keeps the usual.
 tests() {
 	local workers=
 	[ "$1" = apps/app ] && workers=--maxWorkers=4
