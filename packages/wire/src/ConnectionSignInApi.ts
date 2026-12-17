@@ -4,7 +4,7 @@ import { CodeRefused } from "./CodeApi.ts"
 import { ConnectionName } from "./ConnectionApi.ts"
 
 /**
- * What the app asks Kira's server about a person's sign-in to an app with an account, declared once
+ * What the app asks kira's server about a person's sign-in to an app with an account, declared once
  * (UIX-11). Refused as Code's calls are (`CodeRefused`). No token is in an answer: only how the
  * newest sign-in stands, in words.
  */
@@ -27,5 +27,5 @@ const SignInGroup = HttpApiGroup.make("signIn").add(
 	}),
 )
 
-/** Everything the app asks Kira's server about a connection's sign-in that is declared here so far. */
+/** Everything the app asks kira's server about a connection's sign-in that is declared here so far. */
 export class ConnectionSignInApi extends HttpApi.make("kira-connection-sign-in").add(SignInGroup) {}

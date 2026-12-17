@@ -1,4 +1,4 @@
-/* Base resets for embedded Kira app windows live in @layer kreset (declared before StyleX priority layers) */
+/* Base resets for embedded kira app windows live in @layer kreset (declared before StyleX priority layers) */
 @layer kreset {
 	.kscreen *,
 	.kscreen ::before,
@@ -246,7 +246,7 @@ body {
 	padding-bottom: 54px;
 }
 
-/* ---------- Embedded Real Kira Window (.kwin) ---------- */
+/* ---------- Embedded Real kira Window (.kwin) ---------- */
 .kwin {
 	position: relative;
 	background: #fff;

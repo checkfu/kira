@@ -83,7 +83,7 @@ const callsShown = (view: unknown) => {
 	return found
 }
 
-/** A call Kira labeled by the tool it called, as the chat says it. */
+/** A call kira labeled by the tool it called, as the chat says it. */
 const call = (label: string, target: string, status: "running" | "succeeded" = "succeeded") =>
 	spoken({ id: "c", kind: "other", target, status, label: `Called ${label}` })
 
@@ -281,7 +281,7 @@ describe("a task's run in the conversation", () => {
 						.loaded("files", [])
 						.expect(Locator.text("Task: Morning summary, 9:00"))
 						.toExist()
-						// the mark Kira sends it under is not shown as words
+						// the mark kira sends it under is not shown as words
 						.expect(Locator.text("kira run:", { exact: false }))
 						.toBeAbsent()
 				}),

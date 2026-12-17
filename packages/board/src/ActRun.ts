@@ -6,7 +6,7 @@ import { answering } from "./Door.ts"
 import type { Door } from "./Door.ts"
 
 // One act step done, whoever drives the run: the agent service reaching the door by a request
-// (apps/server's route), or Kira running the run itself. The one place a step's command is run, so
+// (apps/server's route), or kira running the run itself. The one place a step's command is run, so
 // the door's gate and holds, the outside mark, the chain and the change key are the same for both.
 
 type Acting = NonNullable<ReturnType<Automations["actingFor"]>>

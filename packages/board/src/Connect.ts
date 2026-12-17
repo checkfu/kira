@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema"
 
-/** Where the door asks Kira to connect an app its person allowed. */
+/** Where the door asks kira to connect an app its person allowed. */
 export const CONNECT_PATH = "/door/connect"
 
 /**

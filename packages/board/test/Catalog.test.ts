@@ -27,7 +27,7 @@ describe("how an app signs in", () => {
 		assert.isNull(whyNot("key"))
 		assert.isNull(whyNot("open"))
 		assert.isNull(whyNot("sign_in"))
-		assert.match(whyNot("other") ?? "", /setup Kira can't do/u)
+		assert.match(whyNot("other") ?? "", /setup kira can't do/u)
 	})
 })
 
@@ -54,7 +54,7 @@ describe("an app's address", () => {
 		})
 	})
 
-	it("is one Kira connects to only over https", () => {
+	it("is one kira connects to only over https", () => {
 		assert.isTrue(isHttpsAddress("https://tools.example/mcp"))
 		assert.isFalse(isHttpsAddress("http://tools.example/mcp"))
 		assert.isFalse(isHttpsAddress("not a url"))

@@ -4,7 +4,7 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import { askTools, listTools } from "../src/McpTools.ts"
 
-// A server that needs no key is asked for its tools by Kira, the way an MCP client asks: hello, then the
+// A server that needs no key is asked for its tools by kira, the way an MCP client asks: hello, then the
 // list. What it answers is only names, read as data; one that won't say is none.
 
 const SERVER = "https://docs.example.com/mcp"

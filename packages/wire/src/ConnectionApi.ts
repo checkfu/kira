@@ -3,7 +3,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { CodeRefused } from "./CodeApi.ts"
 
 /**
- * What the app asks Kira's server about a connection's key, declared once: the server answers from
+ * What the app asks kira's server about a connection's key, declared once: the server answers from
  * this and the app calls through it (UIX-11). Refused as Code's calls are (`CodeRefused`). The key's
  * value is never in an answer: only whether one is set, for which address, by whom and when.
  */
@@ -28,5 +28,5 @@ const ConnectionKeyGroup = HttpApiGroup.make("key").add(
 	}),
 )
 
-/** Everything the app asks Kira's server about a connection's key that is declared here so far. */
+/** Everything the app asks kira's server about a connection's key that is declared here so far. */
 export class ConnectionApi extends HttpApi.make("kira-connections").add(ConnectionKeyGroup) {}

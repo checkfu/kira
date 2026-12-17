@@ -8,7 +8,7 @@ import { ModelKeysClient } from "./ModelKeysClient.ts"
 
 // What the app asks of a workspace's model keys, kept apart from the page that shows them, so
 // the page's code is only fetched when its section is opened. A key is typed once, sent to
-// Kira's server, which sends it to the agent service, and kept by no one in Kira.
+// kira's server, which sends it to the agent service, and kept by no one in kira.
 
 /** What the page reads of the keys and of the service that keeps them. */
 export class ModelKeysOf extends UiHttpApi.QueryService<ModelKeysOf>()("kira/ModelKeysOf", {

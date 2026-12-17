@@ -39,7 +39,7 @@ const gives = (script: string) => {
 	}
 }
 
-/** Kira's door: an action is done once for its change key, and may die before it is done or after. */
+/** kira's door: an action is done once for its change key, and may die before it is done or after. */
 const makeDoor = () => {
 	const keys = new Set<string>()
 	const did: Array<string> = []

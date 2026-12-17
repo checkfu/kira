@@ -1446,7 +1446,7 @@ const ComposerShown = Html.component({
 		outcome: Schema.optional(Schema.NullOr(Outcome)),
 		/**
 		 * a mic beside the attach button: what the person says is written into the field. Shown only
-		 * where the browser can hear (its own speech recognition); Kira keeps no sound
+		 * where the browser can hear (its own speech recognition); kira keeps no sound
 		 */
 		dictation: Schema.optional(Schema.Boolean),
 	}),

@@ -96,7 +96,7 @@ export const CLIENTS: ReadonlyArray<McpClient> = [
 			[
 				"1. Open Customize, then Connectors (claude.ai/customize/connectors).",
 				"2. Select Add, then Add custom connector.",
-				`3. Enter the address ${mcp} and the name Kira, then Continue.`,
+				`3. Enter the address ${mcp} and the name kira, then Continue.`,
 				"4. Keep the sign-in settings Claude detects, then Add.",
 				"5. Select Connect, and sign in.",
 			].join("\n"),
@@ -109,7 +109,7 @@ export const CLIENTS: ReadonlyArray<McpClient> = [
 		text: (mcp) =>
 			[
 				"1. Open chatgpt.com/plugins, select the plus button, then Add custom MCP server.",
-				`2. Enter the name Kira and, under Connection, the Server URL ${mcp}.`,
+				`2. Enter the name kira and, under Connection, the Server URL ${mcp}.`,
 				"3. Choose OAuth for authentication, confirm the warning, then Create as a plugin.",
 				"4. Install it, and sign in when asked.",
 			].join("\n"),
@@ -132,7 +132,7 @@ export const DOOR_UNKNOWN =
 
 /**
  * Where an AI app connects, as far as the page knows: still reading; the read failed; the door's
- * MCP address; or this Kira does not say (the door answered no address).
+ * MCP address; or this kira does not say (the door answered no address).
  */
 export type Address =
 	| { readonly _tag: "Reading" }

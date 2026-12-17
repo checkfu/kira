@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema"
 
 // The door speaks MCP 2026-07-28, which needs no session: each request carries who is asking.
 // Apps on the two revisions before it (2025-11-25, 2025-06-18, and 2025-03-26 too) open with
-// `initialize` and then send plain calls. Kira answers those without a session as well: it
+// `initialize` and then send plain calls. kira answers those without a session as well: it
 // answers `initialize` from the door's own discovery, answers a ping and a notification itself,
 // and hands every other call to the door as a 2026 request, then answers it in the older shape.
 // No session id is ever made or sent, and GET is still answered 405 by the door.
@@ -59,7 +59,7 @@ const metaOf = (meta: Schema.Json | undefined): Readonly<Record<string, Schema.J
 
 const isJsonObject = Schema.is(Schema.Record(Schema.String, Schema.Json))
 
-/** The revision an app asked for, if Kira answers it; otherwise the newest older one. */
+/** The revision an app asked for, if kira answers it; otherwise the newest older one. */
 const revisionFor = (asked: unknown): string => OLDER.find((each) => each === asked) ?? OLDER[0]
 
 /** A name as a header holds it: printable ASCII only, or not at all. */
@@ -181,7 +181,7 @@ export const withOlderRevisions = <E, R>(
 				return answer({ jsonrpc: "2.0", id, error }, found.status)
 			}
 			if (result === undefined) {
-				return refused(id, NOT_ANSWERED, "Kira couldn't say what it serves just now. Try again.")
+				return refused(id, NOT_ANSWERED, "kira couldn't say what it serves just now. Try again.")
 			}
 			const meta = result["_meta"]
 			const serverInfo = Option.match(decodeMeta(meta), {
@@ -203,7 +203,7 @@ export const withOlderRevisions = <E, R>(
 		}
 		const done = yield* ask(method, params)
 		if (done.reply._tag === "None") {
-			return refused(id, NOT_ANSWERED, "Kira couldn't answer that just now. Try again.")
+			return refused(id, NOT_ANSWERED, "kira couldn't answer that just now. Try again.")
 		}
 		const reply: Reply = done.reply.value
 		return answer(

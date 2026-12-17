@@ -262,7 +262,7 @@ export const InboxDot = Html.component({
 								ShowBrowserNotice.make({
 									// what the row is about, by its own name
 									title: row.title,
-									// who did what, never the words themselves: those stay in Kira
+									// who did what, never the words themselves: those stay in kira
 									body: row.summary,
 									tag: `kira-inbox-${row.id}`,
 								}).pipe(

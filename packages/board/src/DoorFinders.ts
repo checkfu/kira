@@ -104,13 +104,13 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 			if (given.issue !== undefined) {
 				throw refusal(
 					"BadInput",
-					`An issue is for a session on Kira's host (leave harness out). On a machine, say what to do in the prompt.`,
+					`An issue is for a session on kira's host (leave harness out). On a machine, say what to do in the prompt.`,
 				)
 			}
 			if (given.model !== undefined) {
 				throw refusal(
 					"BadInput",
-					`A model is for a session on Kira's host (leave harness out). On a machine its coding tool picks its own: leave model out.`,
+					`A model is for a session on kira's host (leave harness out). On a machine its coding tool picks its own: leave model out.`,
 				)
 			}
 			return harness
@@ -119,8 +119,8 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 			throw refusal(
 				"BadInput",
 				harness === undefined
-					? "A session on a machine starts one of its coding tools: name it as the harness. Or leave machine out, for a session on Kira's host."
-					: `Harness ${HOSTED_HARNESS} runs on Kira's host, not on a machine. Leave machine out, or name the machine's coding tool as the harness.`,
+					? "A session on a machine starts one of its coding tools: name it as the harness. Or leave machine out, for a session on kira's host."
+					: `Harness ${HOSTED_HARNESS} runs on kira's host, not on a machine. Leave machine out, or name the machine's coding tool as the harness.`,
 			)
 		}
 		if (!hosted) {
@@ -135,7 +135,7 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		if (theirs.length === 0) {
 			throw refusal(
 				"NotFound",
-				"The person you act for has no machine connected to Kira. They connect one in Code, under Machines.",
+				"The person you act for has no machine connected to kira. They connect one in Code, under Machines.",
 			)
 		}
 		if (named === undefined) {
@@ -227,7 +227,7 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 	}
 	/**
 	 * The bots an automation may run as for a person: their own that are still connected, bots
-	 * that live in Kira first, as Runs as on an automation's page lists them. The first that runs
+	 * that live in kira first, as Runs as on an automation's page lists them. The first that runs
 	 * is the one a new draft starts as.
 	 */
 	const runsAsOf = (person: string): ReadonlyArray<RunsAsLine> => {

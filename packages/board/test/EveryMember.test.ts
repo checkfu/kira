@@ -17,7 +17,7 @@ import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS, served } from "../
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
-// Kira is for small teams: every member may do anything, and an agent a member connects is that
+// kira is for small teams: every member may do anything, and an agent a member connects is that
 // member. This holds the rule where it is easiest to lose it, one command at a time. For each
 // command the door has, and for the calls the screens send for the same things, Ada makes
 // something. Then Ada's own agent, Ben (a member who did not make it) and Ben's agent each do the
@@ -198,7 +198,7 @@ const CANVAS =
 const OF_THE_AGENT =
 	"Belongs to the agent itself (its notes, tasks, watches, instructions): nothing a maker made for another member to change"
 const NEEDS_A_HOST =
-	"Needs a bot that lives in Kira, on an agents' host: its rules are in HostedBots.test.ts and SharedBots.test.ts"
+	"Needs a bot that lives in kira, on an agents' host: its rules are in HostedBots.test.ts and SharedBots.test.ts"
 const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	IssueDelegate: NEEDS_A_HOST,
 	DocWrite:

@@ -98,7 +98,7 @@ const CloudFieldText = Schema.String.check(
 /** A project whose app is run once at a time on a machine. */
 const RunAlone = Schema.Literals(["yes"])
 
-/** When Kira writes to a project's sessions by itself, and how their work is merged: people alone set these. */
+/** When kira writes to a project's sessions by itself, and how their work is merged: people alone set these. */
 const PEOPLE_FIELDS: ReadonlySet<string> = new Set(["merge_method", "spend_limit", "effort"])
 
 /** How many hours a coding session of a project may work before it is ended: one unless set. */

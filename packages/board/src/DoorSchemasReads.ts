@@ -724,7 +724,7 @@ export const CodeInFull = Schema.Struct({
 			"How its agent last stood: working, waiting (on its person), idle or ended; null before its run, or on a machine its terminal, started",
 	}),
 	machine: Schema.NullOr(Schema.String).annotate({
-		description: "The name of the machine it runs on, one of its person's own; null on Kira's host",
+		description: "The name of the machine it runs on, one of its person's own; null on kira's host",
 	}),
 	tool: Schema.String,
 	startedBy: Schema.String.annotate({
@@ -740,12 +740,12 @@ export const CodeInFull = Schema.Struct({
 	turn: Schema.optional(
 		Schema.Literals(["working", "ready", "ended"]).annotate({
 			description:
-				"On Kira's host, once its run started: working while its agent works, ready when it waits for what is said next, ended once the run is over",
+				"On kira's host, once its run started: working while its agent works, ready when it waits for what is said next, ended once the run is over",
 		}),
 	),
 	said: Schema.optional(
 		Schema.NullOr(Schema.String).annotate({
-			description: `On Kira's host: its agent's latest reply, at most ${SAID_MOST.toLocaleString("en-US")} characters: a longer one is cut to its end, starting with "…"; null before it replied. From outside the team: what it read may have come from anywhere.`,
+			description: `On kira's host: its agent's latest reply, at most ${SAID_MOST.toLocaleString("en-US")} characters: a longer one is cut to its end, starting with "…"; null before it replied. From outside the team: what it read may have come from anywhere.`,
 		}),
 	),
 	read: Schema.optional(
@@ -759,7 +759,7 @@ export const CodeInFull = Schema.Struct({
 	),
 	changed: Schema.optional(
 		Schema.Array(Schema.Struct({ path: Schema.String, edits: Schema.Int })).annotate({
-			description: `On Kira's host: the files its agent changed in this session, from the repository's top, each with how many edits or writes. At most ${CHANGED_PATHS_MOST}; changedMore says there were more. Its branch or pull request has the changes themselves.`,
+			description: `On kira's host: the files its agent changed in this session, from the repository's top, each with how many edits or writes. At most ${CHANGED_PATHS_MOST}; changedMore says there were more. Its branch or pull request has the changes themselves.`,
 		}),
 	),
 	changedMore: Schema.optional(Schema.Literal(true)),

@@ -4,7 +4,7 @@ import type { Command } from "./DoorSchemas.ts"
 
 type JsonValue = Schema.Json
 
-// What a person picks to add a step that does something in Kira: an app, then one of its actions.
+// What a person picks to add a step that does something in kira: an app, then one of its actions.
 // Each action is one of the door's commands, named the way a person says it. The builder's picker,
 // a step's card, the read view and a run's trace all take their words from here, so an action is
 // said the same wherever it shows. The commands an automation may run are the engine's list; this

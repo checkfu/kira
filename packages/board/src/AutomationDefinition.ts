@@ -337,7 +337,7 @@ export const Trigger = Schema.Union([
 		timezone: Schema.String.check(Schema.isMaxLength(64)),
 	}),
 	/**
-	 * Something happening in Kira: a change of one kind to a type of record, maybe in a project,
+	 * Something happening in kira: a change of one kind to a type of record, maybe in a project,
 	 * holding its conditions after it. `fields` are conditions of "is", as written before
 	 * `conditions` were.
 	 */
@@ -579,20 +579,20 @@ export interface Checking {
 /** A record type with its article: "an issue", "a doc". */
 export const an = (noun: string): string => `${/^[aeiou]/u.test(noun) ? "an" : "a"} ${noun}`
 
-/** Why nothing starts an automation that listens for what Kira no longer has; undefined for others. */
+/** Why nothing starts an automation that listens for what kira no longer has; undefined for others. */
 export const startsNothing = (trigger: Trigger): string | undefined => {
 	if (trigger.kind !== "event") {
 		return undefined
 	}
 	const { retired, noun } = EVENT_RECORDS[trigger.on]
 	return retired === true
-		? `It waits for ${an(noun)}, and Kira has none any more, so nothing starts it. Pick another event.`
+		? `It waits for ${an(noun)}, and kira has none any more, so nothing starts it. Pick another event.`
 		: undefined
 }
 
-/** Why a step that calls a connected app can't run, and what does the same in Kira. */
+/** Why a step that calls a connected app can't run, and what does the same in kira. */
 export const NO_APPS =
-	"Kira holds no connected apps yet, so it can't run. For something in Kira, such as posting a message or changing an issue, have an agent step do it: its bot acts in Kira."
+	"kira holds no connected apps yet, so it can't run. For something in kira, such as posting a message or changing an issue, have an agent step do it: its bot acts in kira."
 
 /**
  * Why a draft cannot be turned on: a step of a kind that doesn't run, a tool or host left to be
@@ -649,7 +649,7 @@ const eventProblems = (
 		}
 	} else if (EVENT_RECORDS[on].happensOnly === true) {
 		never(
-			`Kira keeps no history of ${an(noun)}, so say what happens to it: when {kind:"happens", event}.`,
+			`kira keeps no history of ${an(noun)}, so say what happens to it: when {kind:"happens", event}.`,
 		)
 	}
 	if (trigger.when?.kind === "changed" && trigger.when.field !== undefined) {
@@ -917,7 +917,7 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 
 /**
  * What would stop this flow being sent to the agent service, for the steps nothing is said of yet:
- * a person hears it as they save, not once they turn it on. A flow Kira runs itself is never sent.
+ * a person hears it as they save, not once they turn it on. A flow kira runs itself is never sent.
  */
 const unsendableOf = (
 	definition: Definition,

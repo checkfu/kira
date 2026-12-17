@@ -1,8 +1,8 @@
 import { Schema } from "effect"
 
 // The apps a bot can be connected to, as the agent service lists them: its own catalogue, read live
-// and never copied into Kira, so no app is named here. A row says how the app signs in before
-// anyone picks it. Only what a connection of Kira's can use is kept of an entry: a server's address
+// and never copied into kira, so no app is named here. A row says how the app signs in before
+// anyone picks it. Only what a connection of kira's can use is kept of an entry: a server's address
 // (which may hold {setting} placeholders a person fills in) and how it signs in.
 
 /** How an app signs in, as a person is told before choosing it. */
@@ -10,7 +10,7 @@ const CatalogHow = Schema.Literals(["key", "sign_in", "open", "other"])
 type CatalogHow = typeof CatalogHow.Type
 
 /**
- * Whether Kira can connect an app that signs in so: a key goes to the vault, an open one needs none, and an
+ * Whether kira can connect an app that signs in so: a key goes to the vault, an open one needs none, and an
  * account is signed in at the app's own page, with the tokens going to the vault.
  */
 export const canConnect = (how: CatalogHow): boolean =>
@@ -49,7 +49,7 @@ export const HOW_WORDS: Readonly<Record<CatalogHow, string>> = {
 
 /** Why one can't be chosen here, or null when it can. */
 export const whyNot = (how: CatalogHow): string | null =>
-	how === "other" ? "This app needs a setup Kira can't do from here." : null
+	how === "other" ? "This app needs a setup kira can't do from here." : null
 
 /** A setting an app's address or sign-in takes: its label, what it is for, and what to start with. */
 const CatalogSetting = Schema.Struct({
@@ -132,7 +132,7 @@ export const addressOf = (
 	}
 }
 
-/** Whether an address is one Kira connects to: https. */
+/** Whether an address is one kira connects to: https. */
 export const isHttpsAddress = (url: string): boolean => {
 	try {
 		return new URL(url).protocol === "https:"

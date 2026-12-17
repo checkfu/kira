@@ -22,7 +22,7 @@ import { memory } from "./sqlite.ts"
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
 const CARA = "cara@example.com"
-/** Ben's bot that lives in Kira: what the automation runs as. */
+/** Ben's bot that lives in kira: what the automation runs as. */
 const REX = `agent_${"a".repeat(32)}`
 /** Cara's. */
 const MIA = `agent_${"d".repeat(32)}`

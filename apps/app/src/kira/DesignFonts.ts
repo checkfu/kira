@@ -13,7 +13,7 @@ import { bytesOf, FilesOf, makeUpload, uploadRefused } from "./Messages.ts"
 import { failureText } from "./Selectors.ts"
 
 // Fonts brought to a design and kept with it, so everyone who opens it has them, and so has what
-// is saved from it. They come as files, from Google through Kira's server, or off this computer.
+// is saved from it. They come as files, from Google through kira's server, or off this computer.
 
 /** Where fonts are brought from. */
 export const FontsFrom = UiSchema.TaggedEnum({

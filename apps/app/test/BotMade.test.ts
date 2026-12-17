@@ -14,7 +14,7 @@ import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 import { hearing } from "./Hearing.ts"
 
-// What a bot makes or changes in Kira shows as a card under the calls that did it. The answers
+// What a bot makes or changes in kira shows as a card under the calls that did it. The answers
 // here are the door's own, carried by a feed's events as the agent service sends them.
 
 const MAX = `agent_${"d".repeat(32)}`

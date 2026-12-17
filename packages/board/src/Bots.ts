@@ -19,7 +19,7 @@ export const ClientName = Schema.String.check(
 
 /**
  * An app a person connected over MCP. It acts for that person, and only
- * while it is connected and they are still a member. Kira does not run it.
+ * while it is connected and they are still a member. kira does not run it.
  */
 export const Bot = Schema.Struct({
 	id: BotId,

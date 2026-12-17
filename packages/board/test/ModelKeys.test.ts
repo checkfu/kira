@@ -6,7 +6,7 @@ import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
 // A workspace's model keys, as history: who set, replaced or took away the key of which provider.
-// The key itself lives on the agent service and Kira never holds it, so a line of this history
+// The key itself lives on the agent service and kira never holds it, so a line of this history
 // names the provider and who acted, and nothing can be undone — a value taken away cannot be
 // put back.
 

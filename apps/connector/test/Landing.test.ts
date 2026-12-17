@@ -213,7 +213,7 @@ describe("pushing a session's work to the pull request it started from", () => {
 		}),
 	)
 
-	it.effect("refuses a pull request from a fork, whatever Kira says, and pushes nothing", () =>
+	it.effect("refuses a pull request from a fork, whatever kira says, and pushes nothing", () =>
 		Effect.gen(function* () {
 			const { commit, landing, there } = yield* scratch({}, { fork: true })
 			commit("b.txt", "Fix the login")

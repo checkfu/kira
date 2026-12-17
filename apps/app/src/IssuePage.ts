@@ -368,7 +368,7 @@ const setLink = (link: NewLink, on: boolean) =>
 
 export const IssuePage = Html.component({
 	name: "IssuePage",
-	// the pieces' words: Kira's, from the shell
+	// the pieces' words: kira's, from the shell
 	reads: { locale: localeSource, now: nowSource, beside: besideSource },
 	props: Schema.Struct({
 		number: Schema.NullOr(Schema.Int),
@@ -413,7 +413,7 @@ export const IssuePage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
-		// the faces of the ones made in Kira
+		// the faces of the ones made in kira
 		hosted: { query: HostedBots, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ALL_LABELS },
 		// the milestones of the issue's project, once it is read and has one

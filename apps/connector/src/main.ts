@@ -36,8 +36,8 @@ import type { Kept } from "./SignIn.ts"
 const { resolve } = paths
 
 /**
- * The Kira connector: the small program a person runs on a computer to let
- * Kira show and steer the coding sessions there.
+ * The kira connector: the small program a person runs on a computer to let
+ * kira show and steer the coding sessions there.
  *
  *   bun connector connect <kira's door address> [--dir <folder>] [--name <name>] [models]
  *   bun connector run [--dir <folder>] [models]
@@ -59,15 +59,15 @@ const { resolve } = paths
  * model here, a cheaper one say; left out, each tool picks its own.
  *
  * The coding agents run here, as the person, on the sign-ins already on
- * this machine. Kira is never given one. herdr-core keeps the terminals, so
- * sessions go on when this program, or the line to Kira, stops.
+ * this machine. kira is never given one. herdr-core keeps the terminals, so
+ * sessions go on when this program, or the line to kira, stops.
  */
 
 const NOT_CONNECTED =
 	"This machine is not connected yet. Run: bun connector connect <kira's door address>"
 
 const SIGNED_OUT =
-	"This machine was disconnected from Kira, or its sign-in ended. To connect it again, run: connect <kira's door address>"
+	"This machine was disconnected from kira, or its sign-in ended. To connect it again, run: connect <kira's door address>"
 
 const now = Clock.currentTimeMillis
 
@@ -87,7 +87,7 @@ const signedIn = Effect.flatMap(
 	Option.match({ onNone: () => notDone(NOT_CONNECTED), onSome: Effect.succeed }),
 )
 
-/** Holds the line to Kira, dialing again whenever it goes. */
+/** Holds the line to kira, dialing again whenever it goes. */
 const hold = (signed: Kept, { dir, models: usual }: Going) =>
 	Effect.gen(function* () {
 		const cwd = resolve(dir ?? ".")
@@ -101,7 +101,7 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 		const start = (core: Core) =>
 			Effect.gen(function* () {
 				const kira = kiraOf(signedIn)
-				// Kira answers 401 once this machine was disconnected there
+				// kira answers 401 once this machine was disconnected there
 				const asked = yield* Effect.result(kira.sessions)
 				const refused = Result.isFailure(asked)
 					? refusedFirst(asked.failure, SIGNED_OUT)
@@ -173,12 +173,12 @@ const cli = runCli<CliError.UserError, Needs>({
 			const [project, ...others] = found
 			if (project === undefined) {
 				return yield* notDone(
-					`Kira has no project named "${name}". Nothing was kept. Check the name on the project's page.`,
+					`kira has no project named "${name}". Nothing was kept. Check the name on the project's page.`,
 				)
 			}
 			if (others.length > 0) {
 				return yield* notDone(
-					`Kira has ${found.length} projects named "${name}". Nothing was kept. Rename one in Kira first.`,
+					`kira has ${found.length} projects named "${name}". Nothing was kept. Rename one in kira first.`,
 				)
 			}
 			yield* keepFolder(project, folder)

@@ -309,7 +309,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								checkfu,
 								Effect.suspend(() => tell),
 							)
-				// chats with bots that live in Kira: their runs are on the same host
+				// chats with bots that live in kira: their runs are on the same host
 				const botChats =
 					checkfu === undefined
 						? undefined
@@ -477,7 +477,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						checkfu === undefined ? Layer.empty : Layer.succeed(Services.Host, checkfu),
 					]),
 				)
-				// bots that live in Kira are made on the host, and their chats' runs started, the same way
+				// bots that live in kira are made on the host, and their chats' runs started, the same way
 				const tendBots = yield* makeBotTending(
 					checkfu,
 					behind("workspace: tending a bot behind an answer died"),
@@ -694,7 +694,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							// The bot is read again on every call, never the token alone. One whose
 							// sign-in has ended is answered 401, not a tool error, so its app signs in
 							// again or stops; the door's worker ends its grant. Paused is not that.
-							// A bot that lives in Kira comes with its key, which the door passed on unread: its
+							// A bot that lives in kira comes with its key, which the door passed on unread: its
 							// digest names the bot and the person it acts for. A key that names none is refused
 							// plainly; there is no grant for the door to end.
 							const key = Option.getOrUndefined(Headers.get(request.headers, BOT_KEY_HEADER))

@@ -27,7 +27,7 @@ describe("a notice from a newer version", () => {
 			snoozedUntil: null,
 			asks: false,
 		}
-		assert.strictEqual(whatHappened(notice, "Kira"), "Kira did something there")
+		assert.strictEqual(whatHappened(notice, "kira"), "kira did something there")
 		assert.strictEqual(whatHappened({ ...notice, reason: "mention" }, "Ada"), "Ada mentioned you")
 		// a reply after a standing mention says the reply: the words go with who did the latest
 		assert.strictEqual(

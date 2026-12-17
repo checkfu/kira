@@ -79,7 +79,7 @@ describe("a page in the frame", () => {
 	})
 })
 
-// Kira's frame: the control that shows and hides the sidebar leads the page's header, so nothing
+// kira's frame: the control that shows and hides the sidebar leads the page's header, so nothing
 // ever goes on top of the rail and its icons stay put from app to app. The host does no layout, so
 // this pins where the button is, not pixels.
 

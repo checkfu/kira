@@ -24,10 +24,10 @@ export const HANDOFF_WORDS_MOST = BOT_MESSAGE_MOST
 /** The chat a hand-off makes for the other bot: the same key is the same chat. */
 export const handoffChatId = (key: string) => `chat_${shortOf(key)}h`
 
-/** What the other bot is told: Kira says it, not its person, and says whose bot handed it. */
+/** What the other bot is told: kira says it, not its person, and says whose bot handed it. */
 const handoffPrompt = (from: string, what: string) =>
 	[
-		`Kira here, not your person: ${from}, another of your person's bots, hands you this work. Do it, and say in a few lines what came of it: your last words go back to ${from}, which tells your person.`,
+		`kira here, not your person: ${from}, another of your person's bots, hands you this work. Do it, and say in a few lines what came of it: your last words go back to ${from}, which tells your person.`,
 		"",
 		what,
 	].join("\n")
@@ -101,7 +101,7 @@ export const makeBotHandoffs = (
 		if (me === undefined || me.owner !== owner) {
 			throw refusal(
 				"NotYours",
-				"Only a bot that lives in Kira hands work on, and only to another of its own person's bots.",
+				"Only a bot that lives in kira hands work on, and only to another of its own person's bots.",
 			)
 		}
 		const wanted = named.trim().toLowerCase()

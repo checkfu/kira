@@ -12,7 +12,7 @@ import type { Launch } from "./Starting.ts"
 // Carrying on a session where its agent left it: another terminal in the worktree it has, for the same
 // session. The new one is up before the old one goes, so a start that fails takes nothing away. It runs
 // this machine's own command for the session's tool, with that tool's own words for going on; nothing of
-// the command comes from Kira but the first words of a fresh start, which are words to the tool.
+// the command comes from kira but the first words of a fresh start, which are words to the tool.
 
 /** On a terminal started for an ask: the ask's id, so one is started for it once. */
 const CARRIED_LABEL = "kira.carried"
@@ -149,7 +149,7 @@ export const makeCarrying = (
 		})
 
 	/**
-	 * Carries on every session that is to be. One that could not be said to Kira is said at the next
+	 * Carries on every session that is to be. One that could not be said to kira is said at the next
 	 * look, and one started for an ask that was taken back meanwhile is ended.
 	 */
 	return (sessions: ReadonlyArray<MachineSession>, archived: ReadonlyArray<string>) =>
@@ -159,7 +159,7 @@ export const makeCarrying = (
 				const id = terminal.labels?.[SESSION_LABEL]
 				const session = sessions.find((each) => each.id === id)
 				const isItsOwn = session?.terminal === terminal.address || session?.carry?.id === ask
-				// one of a session this Kira says nothing of is not this Kira's to end
+				// one of a session this kira says nothing of is not this kira's to end
 				const isKnownHere = session !== undefined || (id !== undefined && archived.includes(id))
 				if (ask !== undefined && !isItsOwn && isKnownHere) {
 					yield* clear(terminal)

@@ -8,7 +8,7 @@ import { Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 // An import from another tool: a small part with its own states. It is started and its
-// people confirmed by a person on Kira's own screens; the job behind it reports progress
+// people confirmed by a person on kira's own screens; the job behind it reports progress
 // and finishes it. What it writes goes through the import door, each change keyed
 // `import:<id>:...`, so one group undo takes the whole import back. The key that lets the
 // job read the source is never kept here, nor anywhere History or a backup can see it.

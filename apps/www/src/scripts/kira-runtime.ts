@@ -95,24 +95,6 @@ const pickRoute = (screens: ScreenMap, raw: string, after: boolean): string | nu
 }
 
 const sanitizeRenderedScreen = (container: HTMLElement): void => {
-	const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT)
-	let node: Node | null = walker.nextNode()
-	while (node !== null) {
-		if (node.nodeValue !== null && node.nodeValue.includes("Kira")) {
-			node.nodeValue = node.nodeValue.replaceAll(/\bKira\b/gu, "kira")
-		}
-		node = walker.nextNode()
-	}
-
-	container.querySelectorAll("[aria-label*='Kira'],[title*='Kira']").forEach((el) => {
-		for (const attr of ["aria-label", "title"]) {
-			const val = el.getAttribute(attr)
-			if (val !== null) {
-				el.setAttribute(attr, val.replaceAll(/\bKira\b/gu, "kira"))
-			}
-		}
-	})
-
 	container.querySelectorAll("*").forEach((el) => {
 		const text = el.textContent ?? ""
 		if (
@@ -316,7 +298,7 @@ export const mountKiraWindow = (
 				"button,input,textarea,select,a,[role=button],[role=tab],[role=radio],[role=menuitem],[contenteditable],[tabindex]",
 			)
 		) {
-			say("Read-only demo · deploy Kira to edit", event)
+			say("Read-only demo · deploy kira to edit", event)
 		}
 	})
 

@@ -28,7 +28,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 
-// What a bot made or changed in Kira, as cards under the calls that did it: the issue, the doc,
+// What a bot made or changed in kira, as cards under the calls that did it: the issue, the doc,
 // the task, each as it is now, a link to it, and Undo where the change can be put back. The calls
 // are known by what the door answered them; what is shown is the board's word, not the bot's.
 
@@ -310,7 +310,7 @@ export const MadeCards = Html.component({
 		}
 		const shown = all ? h.props.made : h.props.made.slice(0, CARDS_SHOWN)
 		const more = h.props.made.length - shown.length
-		return h.ul.attrs({ "aria-label": "Made in Kira", ...sx(styles.list) }).children(
+		return h.ul.attrs({ "aria-label": "Made in kira", ...sx(styles.list) }).children(
 			shown.map((made) => {
 				const id = idOf(made)
 				const card = cardOf(made, known)

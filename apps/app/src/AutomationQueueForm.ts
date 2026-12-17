@@ -106,7 +106,7 @@ export const opsFor = (view: RecordView, { column, op }: FormFilter): ReadonlyAr
 	return all.includes(op) ? all : [...all, op]
 }
 
-/** A column's values with their names, where Kira has a fixed few; null where it doesn't. */
+/** A column's values with their names, where kira has a fixed few; null where it doesn't. */
 export const fixedValues = (column: string): ReadonlyArray<readonly [string, string]> | null =>
 	column === "status"
 		? STATUSES.map((each) => [each, statusLabel[each]] as const)

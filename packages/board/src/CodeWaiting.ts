@@ -9,7 +9,7 @@ import type { Actor } from "./Values.ts"
 
 // What a person wrote to a session whose agent was busy, kept until it can be sent: the same for a
 // session on the agents' host, one on a machine, and a bot's chat, which is why nothing here asks
-// which. Kira holds it, so it can be read and taken back until the moment it goes, and nothing waits
+// which. kira holds it, so it can be read and taken back until the moment it goes, and nothing waits
 // in a machine's memory or in the agent service, which lists and deletes nothing it holds.
 //
 // A message is sent once. It is claimed in the one step that picks it (`sending_at`), and is sent

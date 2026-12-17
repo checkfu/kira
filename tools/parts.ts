@@ -44,7 +44,7 @@ const MEMORY = { GOMEMLIMIT: "6GiB" }
 const LINT = { ...MEMORY, GOGC: "40", GOMAXPROCS: "1" }
 
 // Each of the compiler's checkers works out for itself the types its files share, and nearly all of
-// Kira's types are shared. Four, its usual number, take twice the memory of two and longer. The app
+// kira's types are shared. Four, its usual number, take twice the memory of two and longer. The app
 // is checked by one: two of them hold 10 GB.
 const types = (project: string, checkers = 2) => [
 	"effect-tsgo",

@@ -16,7 +16,7 @@ import { GroupsOf } from "./GroupCalls.ts"
 // Where Bots opens: into a conversation, never a list. The one the person last had open, or
 // wrote in, is theirs — a bot's answer or a task run in the background moves no conversation to
 // the top here. With none they were in, the newest of their chats and groups, and with none of
-// their own, the first bot they have, or one made for them — Kira, once, so retiring it keeps it
+// their own, the first bot they have, or one made for them — kira, once, so retiring it keeps it
 // retired. Where there is no agent service to make it on, the page says so instead of asking
 // again and again.
 
@@ -30,7 +30,7 @@ interface Read {
 /**
  * Where the landing sends a person, once its reads are in: the conversation they last opened or
  * wrote in (`opened`, by id to when), else the newest of their chats and groups, else the first
- * bot they have, else Kira asked for. Null while a read is still on its way.
+ * bot they have, else kira asked for. Null while a read is still on its way.
  */
 export const whereTo = (
 	chats: ReadonlyArray<Read> | undefined,
@@ -95,7 +95,7 @@ export const whereTo = (
 }
 
 const LandingMessage = UiSchema.TaggedEnum({
-	/** the reads are in: where to go is decided, or Kira is asked for */
+	/** the reads are in: where to go is decided, or kira is asked for */
 	Decide: {},
 	/** a conversation's address replaces this page's, so Back does not bounce here */
 	Opened: {
@@ -106,7 +106,7 @@ const LandingMessage = UiSchema.TaggedEnum({
 			Schema.TaggedStruct("yours", {}),
 		]),
 	},
-	/** Kira was asked for: its page, or why not */
+	/** kira was asked for: its page, or why not */
 	Made: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 })
 
@@ -115,7 +115,7 @@ export const Landing = Html.component({
 	model: Schema.Struct({
 		/** where the page is sending them, so the reads' answers decide once */
 		going: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-		/** Kira could not be made: this workspace has no agent service to make a bot on */
+		/** kira could not be made: this workspace has no agent service to make a bot on */
 		noHost: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		asked: Asked,
 	}),
@@ -207,7 +207,7 @@ export const Landing = Html.component({
 								h.p
 									.attrs(sx(part.lede))
 									.children(
-										"Bots need the agent service, which this workspace doesn't have. Everything else in Kira works.",
+										"Bots need the agent service, which this workspace doesn't have. Everything else in kira works.",
 									),
 								h.p.children(
 									ButtonLink(

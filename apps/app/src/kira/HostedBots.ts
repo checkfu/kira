@@ -12,11 +12,11 @@ import { hookAddress } from "./Automations.ts"
 import { Failure, KiraClient, together, held, refreshed, withClient } from "./Client.ts"
 import { BotNames, Bots } from "./Workspace.ts"
 
-// Bots that live in Kira: each a bot of its person's, made on the agents' host, that they chat
+// Bots that live in kira: each a bot of its person's, made on the agents' host, that they chat
 // with. What the host says in a chat streams from the server (see BotChat.ts); these are the
 // board's records of them.
 
-/** The caller's own bots that live in Kira, newest first. */
+/** The caller's own bots that live in kira, newest first. */
 export class HostedBots extends UiRpc.QueryService<HostedBots>()("kira/HostedBots", {
 	group: Api,
 	client: KiraClient,
@@ -150,7 +150,7 @@ export class MakeHostedBot extends AppCommand.Service<MakeHostedBot>()("kira/Mak
 }
 
 /**
- * The bot of the caller's own to open when they have none: the first they have, else Kira, made
+ * The bot of the caller's own to open when they have none: the first they have, else kira, made
  * for them the first time only. The server refuses it where there is no host, as it refuses a bot
  * made there.
  */

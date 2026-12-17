@@ -233,7 +233,7 @@ interface BuilderOptions<M> {
 	readonly secrets: ReadonlyArray<NewSecret>
 	/** the step a problem is at, to say it there */
 	readonly problem: { readonly step: string | null; readonly why: string } | null
-	/** the steps a version of this draft comes to on the host, with the ones Kira adds; null while it can't be written */
+	/** the steps a version of this draft comes to on the host, with the ones kira adds; null while it can't be written */
 	readonly nodes: number | null
 	readonly edit: (edit: FormEdit) => M
 	/** the mount that hears a step dragged to another place in its list: the page's own, from `stepDrag` */
@@ -258,7 +258,7 @@ interface RunsOptions<M> {
 const TRIGGER_WORDS = [
 	["manual", "By hand"],
 	["schedule", "On a schedule"],
-	["event", "When something changes in Kira"],
+	["event", "When something changes in kira"],
 	["date", "By a date it has"],
 	["queue", "For each record in a queue"],
 	["webhook", "When its webhook is called"],
@@ -875,7 +875,7 @@ const fieldWords = (name: string): string => {
 	return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }
 
-/** What a step does in Kira, as a form: the action by app, then each field it takes, by its type. */
+/** What a step does in kira, as a form: the action by app, then each field it takes, by its type. */
 const actFields = <M>(
 	h: Html.H<M>,
 	options_: BuilderOptions<M>,
@@ -897,7 +897,7 @@ const actFields = <M>(
 	const listed_ = CATALOG.some((each) => each.command === command)
 	return [
 		h.label.attrs(sx(kit.label)).children(
-			"What it does in Kira",
+			"What it does in kira",
 			Select(h)
 				.on("change", ({ value }) =>
 					options_.edit({ _tag: "SetStep", index: at, ...where(within), field: "command", value }),
@@ -1292,7 +1292,7 @@ const link = <M>(
 					...(options_.nodes !== null && options_.nodes >= NODES_MOST
 						? {
 								disabled: true,
-								title: `It comes to ${options_.nodes} steps with the ones Kira adds, and the agent service takes at most ${NODES_MOST}.`,
+								title: `It comes to ${options_.nodes} steps with the ones kira adds, and the agent service takes at most ${NODES_MOST}.`,
 							}
 						: {}),
 					entries: stepEntries(last),
@@ -1320,7 +1320,7 @@ const link = <M>(
 			!last && h.span.attrs({ "aria-hidden": "true", ...sx(flow.line, flow.short) }),
 		)
 
-/** An action in Kira, in a line of words: what it does and what it is about. */
+/** An action in kira, in a line of words: what it does and what it is about. */
 const actSummary = (step: FormStep): string => {
 	return actWords(step.command ?? "", inputOf(step.input))
 }
@@ -1363,13 +1363,13 @@ const stepSummary = (step: FormStep, automations: ReadonlyArray<Pickable>): stri
 	}
 }
 
-/** The mark of the app a step that does something in Kira belongs to. */
+/** The mark of the app a step that does something in kira belongs to. */
 const appIconOf = (step: FormStep) => {
 	const action = step.kind === "act" ? catalogAction(step.command ?? "") : undefined
 	return action === undefined ? undefined : APP_ICONS[action.app]
 }
 
-/** What a step that does something in Kira is called on its card: its action. */
+/** What a step that does something in kira is called on its card: its action. */
 const actionOf = (step: FormStep) => catalogAction(step.command ?? "")?.name ?? KIND_WORDS.act
 
 /** A step in a list: its tile, what it is and does, and its name, which opens its settings. */

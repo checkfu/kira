@@ -18,7 +18,7 @@ import { makeChatAppRoutes } from "../src/ChatAppRoutes.ts"
 import { answeredBy, builtOf } from "./Calls.ts"
 
 // A member links their own private conversation in the team's chat app to a bot: a channel of their
-// own on the agent service, under their own vault, the app's token in that vault and nowhere in Kira.
+// own on the agent service, under their own vault, the app's token in that vault and nowhere in kira.
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -222,7 +222,7 @@ describe("a member's chat app linked to a bot", () => {
 			}),
 	)
 
-	it.effect("keeps the app's token and signing secret nowhere in Kira, and says neither back", () =>
+	it.effect("keeps the app's token and signing secret nowhere in kira, and says neither back", () =>
 		Effect.gen(function* () {
 			const { call, everything } = yield* setUp()
 			const made = yield* call(BEN, "POST", link)
@@ -270,7 +270,7 @@ describe("a member's chat app linked to a bot", () => {
 	)
 
 	it.effect(
-		"lets go of the channel it made when the board then refuses the link, so none is left that nothing of Kira's names",
+		"lets go of the channel it made when the board then refuses the link, so none is left that nothing of kira's names",
 		() =>
 			Effect.gen(function* () {
 				const { board, sent, call } = yield* setUp()
@@ -333,7 +333,7 @@ describe("a member's chat app linked to a bot", () => {
 			}),
 	)
 
-	it.effect("a path that is no bot of Kira's is not this file's: the next routes try it", () =>
+	it.effect("a path that is no bot of kira's is not this file's: the next routes try it", () =>
 		Effect.gen(function* () {
 			const { call } = yield* setUp()
 			assert.strictEqual(

@@ -68,7 +68,7 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 		version,
 
 		/** Automations, the newest first; archived ones only when asked for. */
-		/** What each step of a run Kira runs itself took in and gave back. */
+		/** What each step of a run kira runs itself took in and gave back. */
 		outputs: makeStepOutputs(sql),
 
 		list: (archived = false): ReadonlyArray<Automation> =>

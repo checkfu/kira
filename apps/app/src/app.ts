@@ -318,7 +318,7 @@ const issuePage = <M>(h: Parameters<typeof IssuePage>[0] & Html.H<M>, key: strin
 	})
 
 export const app = createApp({
-	name: "Kira",
+	name: "kira",
 	routes: AppRoute,
 	title: (title) => `${title} · kira`,
 	theme: createAppTheme({

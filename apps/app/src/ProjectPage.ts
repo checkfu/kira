@@ -304,7 +304,7 @@ const fillWidth = stylex.create({
 	at: (percent: number) => ({ width: `${percent}%` }),
 })
 
-/** What its repository's webhook doesn't send Kira, in words. */
+/** What its repository's webhook doesn't send kira, in words. */
 const hookOf = (detail: Detail): string | null =>
 	Option.getOrNull(
 		Option.flatMapNullishOr(AsyncResult.value(detail), ({ hook }) => hookWords(hook)),
@@ -334,7 +334,7 @@ const linksOf = (detail: Detail): ReadonlyArray<LinkShown> =>
 export const TIME_LIMIT_NOTE =
 	"A session is ended at this limit, as it stands when it is looked at: a shorter one can end a long run at once."
 
-/** What its repository's webhook doesn't send Kira, and what to do about it; null when it sends it all. */
+/** What its repository's webhook doesn't send kira, and what to do about it; null when it sends it all. */
 const hookWords = (heard: HookHeard | undefined): string | null => {
 	if (heard === undefined || heard._tag === "All") {
 		return null
@@ -358,7 +358,7 @@ export const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Prop
 
 export const ProjectPage = Html.component({
 	name: "ProjectPage",
-	// the pieces' words: Kira's, from the shell
+	// the pieces' words: kira's, from the shell
 	reads: { locale: localeSource },
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({

@@ -35,7 +35,7 @@ export type RunState = typeof RunState.Type
 
 /**
  * What a run is, as every reader matches it: `due`, one that came at its time (a task's or a watch's);
- * `tried`, a task tried by hand, no scheduled run; `missed`, a time that came while Kira was away
+ * `tried`, a task tried by hand, no scheduled run; `missed`, a time that came while kira was away
  * and was never run.
  */
 const RunKind = Schema.Literals(["due", "tried", "missed"])
@@ -62,7 +62,7 @@ const RUN_MARK = "Kira run: "
 export const runMessage = (what: "task" | "watch", title: string, at: string, words: string) =>
 	`${RUN_MARK}${what === "task" ? "Task" : "Watch"}: ${title.replaceAll(/\s+/gu, " ").slice(0, 80)}, ${at}\n\n${words}`
 
-/** What goes with a run's message: the line its card shows, which is how it is known for Kira's. */
+/** What goes with a run's message: the line its card shows, which is how it is known for kira's. */
 export const runNote = (run: Pick<ConversationRun, "source" | "title" | "text">): KnownNote => {
 	const card = runCardOf(run.text)
 	return noteOf(
@@ -307,7 +307,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 					at,
 					id,
 				)
-				// words others wrote are handed to the bot there: its day in Kira is marked as outside, as
+				// words others wrote are handed to the bot there: its day in kira is marked as outside, as
 				// reading them at the door marks it
 				if (run.source === "watch" && run.outside === 1) {
 					sql.run(
@@ -318,7 +318,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 						`words from outside, for the watch "${run.title.slice(0, 60)}"`,
 					)
 				}
-				// the conversation's answer is awaited as a chat Kira woke its bot in is
+				// the conversation's answer is awaited as a chat kira woke its bot in is
 				sql.run(
 					"UPDATE code_sessions SET woken_at = ?, standing = 'working', updated_at = ? WHERE id = ?",
 					at,

@@ -1,4 +1,4 @@
-// The agents' service, driven the way Kira uses it, against a stage that runs on the release Kira
+// The agents' service, driven the way kira uses it, against a stage that runs on the release kira
 // is moved to: `bun apps/server/tools/agents-canary.ts --help`. It deploys and destroys nothing,
 // and prints each flow as PASS, FAIL or SKIP.
 //
@@ -8,12 +8,12 @@
 //   putBack  the files are put back to before that turn: the file is gone from Files
 //   fork     a session is made from that turn and its agent answers
 //
-// Flows that need Kira's own pages (files, put back, fork) need a sign-in's cookie; without it
+// Flows that need kira's own pages (files, put back, fork) need a sign-in's cookie; without it
 // they are SKIP, and a run that skipped is not a run that passed.
 import { Data, Predicate, Schema } from "effect"
 import type { Answer, Fields } from "./RehearseRewind.ts"
 
-/** What Kira's pages answered. */
+/** What kira's pages answered. */
 export interface Reply {
 	readonly status: number
 	readonly body: Schema.Json | undefined
@@ -23,7 +23,7 @@ export interface Reply {
 export interface CanaryStage {
 	/** One call of the stage's MCP door as its signed-in caller. */
 	readonly door: (tool: "act" | "get", args: Fields) => Promise<Answer>
-	/** One call of Kira's own routes as a signed-in person; null where no sign-in was given. */
+	/** One call of kira's own routes as a signed-in person; null where no sign-in was given. */
 	readonly api: ((method: "GET" | "POST", path: string, body?: Fields) => Promise<Reply>) | null
 	/** The session's events as its feed gives them, until a turn has ended or the time is up. */
 	readonly events: ((session: string, within: number) => Promise<ReadonlyArray<Fields>>) | null

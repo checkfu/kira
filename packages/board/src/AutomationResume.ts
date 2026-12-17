@@ -6,7 +6,7 @@ import { GRAPH_MOST, reachedOnly, SCRIPT_MOST } from "./AutomationGraphRules.ts"
 import { isList, isRecord, recordOf } from "./JsonValues.ts"
 
 // A retry goes on from the step that failed. The agent service starts a run with nothing from any
-// other, so a step that read an earlier answer read it as empty. Kira holds those answers: a retry
+// other, so a step that read an earlier answer read it as empty. kira holds those answers: a retry
 // is sent the same workflow with each step that was done put as one that does nothing and answers
 // what it answered, going the way it went. Nothing done is done again, in an at-once branch too,
 // and a loop's bot goes on at the item it failed at.

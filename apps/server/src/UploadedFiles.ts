@@ -65,7 +65,7 @@ export const givenFile = (request: HttpServerRequest) =>
 		const sent = Option.getOrElse(Headers.get(request.headers, FILE_NAME_HEADER), () => "")
 		const name = yield* Effect.try({
 			try: () => fileNameOf(decodeURIComponent(sent)),
-			catch: () => new Answered({ status: 400, message: "That file has no name Kira can read." }),
+			catch: () => new Answered({ status: 400, message: "That file has no name kira can read." }),
 		})
 		if (name === undefined) {
 			return yield* new Answered({ status: 400, message: "Send the file's name with it." })

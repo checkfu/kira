@@ -4,7 +4,7 @@ import { FilePatch, SessionWork } from "./MachineWords.ts"
 /**
  * The turns of a machine session's agent: its worktree is kept as it was before each, on the
  * machine, so its owner can read one on its own and put the files back to before it. They ask its
- * machine, and Kira passes the words on and keeps none of them.
+ * machine, and kira passes the words on and keeps none of them.
  *
  * Schemas only, as MachineWords is, so the connector takes them without taking the board.
  */

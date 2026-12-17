@@ -12,11 +12,11 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { GetDoor } from "./Door.ts"
 import { failed, part, row } from "./parts.ts"
 
-// Whether Kira hears from the agent service as sessions move, or asks after each on a timer. A
+// Whether kira hears from the agent service as sessions move, or asks after each on a timer. A
 // person presses once to register the service's webhook at this workspace's public address; nothing
 // registers by itself, and a workspace with no public address (a local stage) cannot.
 
-/** How Kira stands with the service's webhook. */
+/** How kira stands with the service's webhook. */
 export class HostHookOf extends Query.Service<HostHookOf>()("kira/HostHookOf", {
 	success: HostHookShown,
 	error: Schema.String,
@@ -57,7 +57,7 @@ export class RegisterHostHook extends AppCommand.Service<RegisterHostHook>()(
 	)
 }
 
-/** Takes the webhook away: Kira asks on the timer again. */
+/** Takes the webhook away: kira asks on the timer again. */
 export class ForgetHostHook extends AppCommand.Service<ForgetHostHook>()("kira/ForgetHostHook", {
 	args: {},
 	success: Schema.Void,

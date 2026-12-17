@@ -3,7 +3,7 @@ import { Context, Layer } from "effect"
 import { HttpApiClient } from "effect/http-api"
 
 /**
- * The app's client for what Kira's server declares about a connection's sign-in
+ * The app's client for what kira's server declares about a connection's sign-in
  * (`ConnectionSignInApi`): the query made from its endpoint calls through it, over the app's own
  * HTTP client.
  */

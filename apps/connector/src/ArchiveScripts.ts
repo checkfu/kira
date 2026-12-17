@@ -10,9 +10,9 @@ import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import * as Stream from "effect/Stream"
 
 // A project's archive script: shell commands run in an archived session's worktree before it is saved
-// and removed, to stop what its setup started, say. It comes from Kira, where anyone in the workspace
+// and removed, to stop what its setup started, say. It comes from kira, where anyone in the workspace
 // may write it, and this is one person's computer: it runs only once this machine's owner said yes to
-// that very text here (Allowing.ts). What it writes is kept in a file here and never sent to Kira.
+// that very text here (Allowing.ts). What it writes is kept in a file here and never sent to kira.
 
 /** How long it may take. Then it is stopped, and the worktree is put away as it left it. */
 const SCRIPT_TAKES = "2 minutes"
@@ -88,7 +88,7 @@ const runOf = (
 
 /**
  * The archive scripts that run now, by session. Each runs apart from the look at the board, which goes
- * on meanwhile. Made once for this program: a line to Kira that drops does not stop one.
+ * on meanwhile. Made once for this program: a line to kira that drops does not stop one.
  */
 export const makeArchiveScripts = (
 	/** whether this machine's owner said yes to this text for this project, here */

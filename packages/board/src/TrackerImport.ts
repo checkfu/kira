@@ -174,7 +174,7 @@ const PRIORITY_OF: ReadonlyMap<number, Priority> = new Map([
 	[4, "low"],
 ])
 
-/** A title as Kira takes it: trimmed, never empty, at most 256 characters. */
+/** A title as kira takes it: trimmed, never empty, at most 256 characters. */
 const titleOf = (text: string) => text.trim().slice(0, 256) || "Untitled"
 
 /** What one page did: how many records came in, and how many were left out, by why. */
@@ -323,7 +323,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 			if (parent === null) {
 				return filed(null)
 			}
-			// nested deeper than Kira allows: it goes under its nearest ancestor that takes it, or
+			// nested deeper than kira allows: it goes under its nearest ancestor that takes it, or
 			// at the top, with a link to the parent it had there
 			for (let under: string | null = parent; under !== null;) {
 				try {

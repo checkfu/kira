@@ -33,11 +33,11 @@ import { memberCalling } from "./Callers.ts"
  *   GET  /api/connections/:id/sign-in                how their newest attempt stands, in words
  *   GET  /api/connections/oauth/callback             where the app's page brings them back to
  *
- * The app's server is asked who may sign people in to it, Kira registers itself there (the app must let it),
+ * The app's server is asked who may sign people in to it, kira registers itself there (the app must let it),
  * and the person goes to the app's own page. What comes back is a code, once, for the person who pressed:
  * the server trades it (with a proof only it holds) for tokens and gives them straight to the bot's own vault
  * on the agent service, bound to that server's address. No token is sent to a page, kept in a table or written
- * to a log, and nothing the app answered with is repeated: a refusal is in Kira's own words. The proof of an
+ * to a log, and nothing the app answered with is repeated: a refusal is in kira's own words. The proof of an
  * attempt is kept with it, in the workspace's table, until the callback takes it (the object may sleep while
  * the person is at the app's page): one that came back after ten minutes says so, and is tried again.
  */
@@ -46,7 +46,7 @@ type Checkfu = Pick<Effect.Success<ReturnType<typeof makeCheckfu>>, "addOAuthCre
 
 /** How long a proof is held, and so how long an app's page may take. */
 const HELD = 10 * 60 * 1000
-/** The most an app's answer to a question of Kira's may weigh. */
+/** The most an app's answer to a question of kira's may weigh. */
 const ANSWER_MOST = 64 * 1024
 
 const SIGN_IN_PATH = "/api/connections"
@@ -107,12 +107,12 @@ const Given = Schema.Struct({ returnTo: Schema.String })
 
 const WORDS = {
 	noSignIn:
-		"This app doesn't let Kira start an account sign-in for it. Use its key, or ask whoever runs it.",
+		"This app doesn't let kira start an account sign-in for it. Use its key, or ask whoever runs it.",
 	denied: "You didn't allow it at the app's page. Nothing was connected.",
-	refused: "The app didn't let Kira in. Nothing was connected.",
+	refused: "The app didn't let kira in. Nothing was connected.",
 	lost: "The sign-in took too long to come back, so nothing was connected. Try again.",
 	unreached: "The agent service couldn't be reached, so nothing was connected: try again.",
-	given: "The app didn't give Kira a sign-in. Nothing was connected.",
+	given: "The app didn't give kira a sign-in. Nothing was connected.",
 } as const
 
 const back = (to: string) =>
@@ -140,13 +140,13 @@ const originOf = (request: HttpServerRequest): string | undefined => {
  */
 const answering = answeringWith(
 	"connections: a sign-in failed",
-	"Kira couldn't finish that sign-in.",
+	"kira couldn't finish that sign-in.",
 )
 const ofConnection = ofConnectionWith(answering)
 // the callback is where a person lands from the app's page: a refusal there is a page they can read
 const answeringPage = answeringPageWith(
 	"connections: a sign-in failed",
-	"Kira couldn't finish that sign-in.",
+	"kira couldn't finish that sign-in.",
 	"/bots/connectors",
 	"Connectors",
 )
@@ -274,7 +274,7 @@ export const makeConnectionSignInRoutes = (
 				HttpClientRequest.post(found2.registration_endpoint).pipe(
 					HttpClientRequest.setHeader("accept", "application/json"),
 					HttpClientRequest.bodyJsonUnsafe({
-						client_name: "Kira",
+						client_name: "kira",
 						redirect_uris: [redirect],
 						grant_types: ["authorization_code", "refresh_token"],
 						response_types: ["code"],

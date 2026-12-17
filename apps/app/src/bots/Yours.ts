@@ -49,8 +49,8 @@ import { Browse } from "./Browse.ts"
 import { RetiredBots } from "./Retired.ts"
 import { Templates } from "./Templates.ts"
 
-// The bots that live in Kira that a person made: each one theirs alone, run on the agents' host,
-// with Kira's tools to act for them. Making one is a name, a mark and what it should do.
+// The bots that live in kira that a person made: each one theirs alone, run on the agents' host,
+// with kira's tools to act for them. Making one is a name, a mark and what it should do.
 
 /** What a person sees of how their bot stands. */
 export const standingOf = (bot: HostedBot) =>
@@ -75,7 +75,7 @@ const YoursMessage = UiSchema.TaggedEnum({
 	PickedMark: { value: Schema.String },
 	TypedInstructions: { value: Schema.String },
 	PickedModel: { value: Schema.String },
-	/** the switch for what it may do in Kira */
+	/** the switch for what it may do in kira */
 	ToggledWrites: { to: Schema.Boolean },
 	ClickedMake: {},
 	Made: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
@@ -176,7 +176,7 @@ const YoursShown = Html.component({
 		instructions: Schema.String,
 		/** "" is the host's first */
 		model: Schema.String,
-		/** whether it may change things in Kira, as it is made: on, as every bot has been */
+		/** whether it may change things in kira, as it is made: on, as every bot has been */
 		writes: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 		/** making a bot: on its way, or why it was not made */
 		asked: Asked,
@@ -378,7 +378,7 @@ const YoursShown = Html.component({
 						h.p
 							.attrs(sx(part.hint, styles.said))
 							.children("Each chat is paid for by this workspace."),
-					// what it may do in Kira: on, it acts as you; off, it only reads and posts messages
+					// what it may do in kira: on, it acts as you; off, it only reads and posts messages
 					FormField(
 						h,
 						{ id: "bot-writes", label: "Let it change things", description: CHOICE_HINTS.mayWrite },

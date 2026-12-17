@@ -32,7 +32,7 @@ const board = () => {
 const madeOnHost = (b: ReturnType<typeof board>) =>
 	b.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "digest-1" }, 5)
 
-describe("bots that live in Kira", () => {
+describe("bots that live in kira", () => {
 	it("is made by its person as a bot that may write and is trusted, waiting for the host", () => {
 		const b = board()
 		const bot = b.hosted.make(NEW, person(ADA, 2), DOOR)

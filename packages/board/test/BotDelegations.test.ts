@@ -6,7 +6,7 @@ import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 import { toldTo } from "./Told.ts"
 
-// An issue given to a bot that lives in Kira, where no coding session can work on it (the issue is in
+// An issue given to a bot that lives in kira, where no coding session can work on it (the issue is in
 // no project with a repository), wakes the bot in a chat that names it; the person who gave it
 // hears the answer; taking it back stops the work.
 

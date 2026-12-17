@@ -20,7 +20,7 @@ const bytesOf = async (message: Cloudflare.ForwardableEmailMessage): Promise<Uin
 }
 
 /**
- * Kira's mail: a Worker that Email Routing hands each email to, for automations started by one. It is
+ * kira's mail: a Worker that Email Routing hands each email to, for automations started by one. It is
  * made only when the workspace has a mail address (KIRA_EMAIL_ADDRESS), and it changes nothing of that
  * address's domain: whoever runs the workspace points the one address at it by hand, as the README says,
  * since a domain's routing is shared by all its addresses. It has no public address and answers

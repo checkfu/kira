@@ -52,7 +52,7 @@ const { basename, dirname, isAbsolute, join, resolve } = paths
  * repository's working tree, where each would show as an untracked folder,
  * and never inside its git directory, which is git's own. A new one is given the
  * files git ignores that a program needs (Copying.ts). What this program
- * made is found there by the session's id alone, whatever Kira remembers.
+ * made is found there by the session's id alone, whatever kira remembers.
  *
  * When a session ends, a worktree it left as it found it (nothing changed,
  * nothing untracked, no commit) is removed with its branch. Anything else is
@@ -86,7 +86,7 @@ export type Git = (
  * - `cleared`: its session ended having left nothing, and it was removed.
  * - `saved`: its session was archived: all of it is saved, and its folder is removed, or about to be.
  *
- * `said` is the place Kira last took for the session, so one it has not heard is said again.
+ * `said` is the place kira last took for the session, so one it has not heard is said again.
  */
 const Kept = Schema.Struct({
 	state: Schema.Literals(["open", "kept", "cleared", "saved"]),
@@ -98,7 +98,7 @@ const Kept = Schema.Struct({
 	branch: Schema.String,
 	base: Schema.String,
 	said: Schema.NullOr(Schema.String),
-	/** what its work changed, as Kira last took it; absent in a record from before this was read */
+	/** what its work changed, as kira last took it; absent in a record from before this was read */
 	worked: Schema.optional(Schema.NullOr(Schema.String)),
 	/** its work as it was left when its session ended has been read: it is not read again */
 	settled: Schema.optional(Schema.Literal("read")),
@@ -311,7 +311,7 @@ const recordsOn = (files: FileSystem.FileSystem) => {
 						}),
 					)
 
-	/** What came of it, with why it stays written down, so its place says so in Kira. */
+	/** What came of it, with why it stays written down, so its place says so in kira. */
 	const noting = <A extends { readonly _tag: string }>(
 		session: string,
 		work: Effect.Effect<A | Stays | undefined>,
@@ -1016,7 +1016,7 @@ export const makePlaces = (machine: Machine) => {
 			}),
 
 		/**
-		 * The sessions whose work Kira has not taken as it now is, each with its work. One that
+		 * The sessions whose work kira has not taken as it now is, each with its work. One that
 		 * may still be worked in is read every time; one that ended is read once more, as it
 		 * was left, and never again.
 		 */
@@ -1046,7 +1046,7 @@ export const makePlaces = (machine: Machine) => {
 				return unworked
 			}),
 
-		/** Kira took what a session's work changed, or will never take it: it is not said again as it is. */
+		/** kira took what a session's work changed, or will never take it: it is not said again as it is. */
 		worked: (session: string, work: SessionWork) =>
 			Effect.gen(function* () {
 				const record = yield* read(session)
@@ -1060,7 +1060,7 @@ export const makePlaces = (machine: Machine) => {
 				})
 			}),
 
-		/** The places Kira has not taken yet, each with its session. */
+		/** The places kira has not taken yet, each with its session. */
 		unsaid: Effect.gen(function* () {
 			const names = yield* worktreeNames
 			const unsaid: Array<{ readonly session: string; readonly place: SessionPlace }> = []
@@ -1077,14 +1077,14 @@ export const makePlaces = (machine: Machine) => {
 			return unsaid
 		}),
 
-		/** Kira took a session's place, or will never take it: it is not said again. */
+		/** kira took a session's place, or will never take it: it is not said again. */
 		said: (session: string, place: SessionPlace) =>
 			Effect.gen(function* () {
 				const record = yield* read(session)
 				if (record === undefined) {
 					return
 				}
-				// nothing is left of a cleared one once Kira knows
+				// nothing is left of a cleared one once kira knows
 				yield* record.state === "cleared"
 					? forget(session)
 					: write(session, { ...record, said: JSON.stringify(place) })

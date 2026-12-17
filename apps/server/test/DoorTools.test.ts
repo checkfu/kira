@@ -53,7 +53,7 @@ describe("the door's tools", () => {
 		const commands = [{ name: "IssueFile" }, { name: "DesignDraw" }]
 		const answer = designGuideOf({ commands })
 		assert.deepStrictEqual(answer.commands, [{ name: "DesignDraw" }])
-		assert.include(answer.guide, "# Designing in Kira")
+		assert.include(answer.guide, "# Designing in kira")
 	})
 
 	it.effect(
@@ -133,7 +133,7 @@ describe("the door's tools", () => {
 	)
 
 	it.effect(
-		"whoami tells a bot that lives in Kira its tasks and its person's time zone: the tool's answer keeps both",
+		"whoami tells a bot that lives in kira its tasks and its person's time zone: the tool's answer keeps both",
 		() =>
 			Effect.gen(function* () {
 				const board = makeBoard(memory())

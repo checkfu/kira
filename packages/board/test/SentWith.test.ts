@@ -23,9 +23,9 @@ describe("what is sent with a message", () => {
 	})
 
 	it("is never what a person typed: their words are one block, and stay theirs", () => {
-		const typed = sentWithBlock({ kira: noteOf("task", "Not Kira's") })
+		const typed = sentWithBlock({ kira: noteOf("task", "Not kira's") })
 		assert.deepStrictEqual(readSentWith([typed]), { sent: null, words: [typed] })
-		// nor after a block of Kira's own, such as the account of a turn that was lost
+		// nor after a block of kira's own, such as the account of a turn that was lost
 		assert.deepStrictEqual(readSentWith(["An account", typed]), {
 			sent: null,
 			words: ["An account", typed],

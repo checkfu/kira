@@ -9,15 +9,15 @@ import { PORT_LABEL, portFor } from "./Ports.ts"
 import type { Agreements } from "./Readying.ts"
 import { outputOf } from "./Setup.ts"
 
-// A project's run script, in a terminal of its own where a session's agent works. Kira says which
-// session wants one, and each reading makes this machine so. The script is written in Kira, where
+// A project's run script, in a terminal of its own where a session's agent works. kira says which
+// session wants one, and each reading makes this machine so. The script is written in kira, where
 // anyone in the workspace may change it, so it runs only once this machine's owner said yes to that
-// very text here (Allowing.ts). Nothing Kira says stands for that yes.
+// very text here (Allowing.ts). Nothing kira says stands for that yes.
 //
 // Each run's terminal carries the run's id, and only a terminal that carries it is ever stopped for
 // it: nothing else on this machine is touched, whatever port it is on.
 
-/** The label a run's terminal carries: the run's id in Kira. */
+/** The label a run's terminal carries: the run's id in kira. */
 export const SCRIPT_LABEL = "kira.script"
 /** The project it is of, for one that has one run at a time. */
 const SCRIPT_OF_LABEL = "kira.script_of"
@@ -69,7 +69,7 @@ export const makeRunning = (
 	tell: TellRun,
 	{ places, agreed, size, log }: RunningOptions,
 ) => {
-	/** The runs stopped here for another of their project, until Kira knows. */
+	/** The runs stopped here for another of their project, until kira knows. */
 	const replaced = new Set<string>()
 
 	/** Ends one, and says whether it is over. One that could not be ended is tried at the next reading. */
@@ -161,7 +161,7 @@ export const makeRunning = (
 			)
 		})
 
-	/** Makes one what Kira wants of it, and says how it stands where Kira has not heard. */
+	/** Makes one what kira wants of it, and says how it stands where kira has not heard. */
 	const settle = (
 		session: MachineSession,
 		run: RunWanted,
@@ -238,7 +238,7 @@ export const makeRunning = (
 		})
 
 	/**
-	 * Reads every session's run against what Kira wants. `agentOf` finds a session's own terminal among
+	 * Reads every session's run against what kira wants. `agentOf` finds a session's own terminal among
 	 * the live ones.
 	 */
 	return (
@@ -246,14 +246,14 @@ export const makeRunning = (
 		agentOf: (session: string) => Terminal | undefined,
 	): Effect.Effect<void, CoreError | KiraError> =>
 		Effect.gen(function* () {
-			// a Kira from before runs names none, and nothing is judged by that
+			// a kira from before runs names none, and nothing is judged by that
 			const named = sessions.flatMap((session) =>
 				session.run === undefined ? [] : [{ session, run: session.run }],
 			)
 			const there = [...(yield* core.list), ...(yield* core.finished)].filter(
 				({ labels }) => labels?.[SCRIPT_LABEL] !== undefined,
 			)
-			// what Kira no longer wants of a session it named goes first: its ports are free for the next
+			// what kira no longer wants of a session it named goes first: its ports are free for the next
 			for (const terminal of there) {
 				const of = named.find(({ session }) => session.id === terminal.labels?.[OF_LABEL])
 				if (of === undefined || of.run?.id === terminal.labels?.[SCRIPT_LABEL]) {

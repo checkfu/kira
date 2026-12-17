@@ -50,14 +50,14 @@ describe("the screens door", () => {
 
 	it("no page loads inside another site's frame", () => {
 		assert.match(FRAME_HEADERS["Content-Security-Policy"], /frame-ancestors 'none'/u)
-		// and what Kira's page frames is its own address or an https one, never http, data: or blob:
+		// and what kira's page frames is its own address or an https one, never http, data: or blob:
 		const policy = FRAME_HEADERS["Content-Security-Policy"]
 		assert.match(policy, /(?:^|;\s*)frame-src 'self' https:(?:;|$)/u)
 		assert.notMatch(policy, /frame-src[^;]*(?:\bhttp:|data:|blob:|\*)/u)
 		assert.strictEqual(FRAME_HEADERS["X-Frame-Options"], "DENY")
 	})
 
-	it("a command is taken only from Kira's own page", () => {
+	it("a command is taken only from kira's own page", () => {
 		assert.isFalse(ask({ origin: "https://kira.example", site: "same-origin" }))
 		assert.isFalse(ask({ origin: "https://kira.example" }))
 		assert.isTrue(ask({ origin: "https://evil.example", site: "cross-site" }))
@@ -90,7 +90,7 @@ describe("the screens door", () => {
 		})
 		dropClaims(headers)
 		assert.deepStrictEqual([...headers.keys()].toSorted(), ["accept", "x-kiran"])
-		// the names Kira's workers trust all carry the prefix, so a new one is dropped too
+		// the names kira's workers trust all carry the prefix, so a new one is dropped too
 		for (const name of [ACTOR_HEADER, AGENT_HEADER, APP_URL_HEADER, SIGNED_OUT_HEADER]) {
 			assert.isTrue(name.startsWith(CLAIM_PREFIX))
 		}

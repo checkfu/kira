@@ -30,7 +30,7 @@ const nodeOf = (definition: Definition) => {
 const at = (url: string) => credentialWritten({ post: { kind: "web", url } })
 
 describe("a web request's headers", () => {
-	it("are sent with it, beside Kira's own key, which one it names itself takes the place of", () => {
+	it("are sent with it, beside kira's own key, which one it names itself takes the place of", () => {
 		assert.deepStrictEqual(nodeOf(saved({ "Content-Type": "application/json" }))?.["headers"], {
 			"Content-Type": "application/json",
 			"Idempotency-Key": "kira-{{trigger.body.run}}-post",

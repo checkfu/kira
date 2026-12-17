@@ -82,10 +82,10 @@ const roles = new Map<
 const forbidden = () => new Response("Forbidden", { status: 403 })
 
 /**
- * Kira said this sign-in has ended: an app was disconnected, a machine was
+ * kira said this sign-in has ended: an app was disconnected, a machine was
  * revoked, or their person was removed. Its grant is ended here, so its next refresh fails with
  * invalid_grant, and it is answered 401 with where to sign in again. A grant
- * can look alive in the store for a while; Kira's own read is what decided.
+ * can look alive in the store for a while; kira's own read is what decided.
  */
 /** Whether a grant's note says it was made for this agent or this machine. */
 const madeFor = (
@@ -152,7 +152,7 @@ const rolesFor = (origin: string) => {
 		resourceMetadata: {
 			resource: `${origin}/mcp`,
 			authorization_servers: [origin],
-			resource_name: "Kira",
+			resource_name: "kira",
 		},
 		requiredScopes: ["kira"],
 		validateToken: (env) => (resource, token) => auth.validateToken(resource, token, env),
@@ -175,7 +175,7 @@ const rolesFor = (origin: string) => {
 		resourceMetadata: {
 			resource: `${origin}${MACHINE_PATH}`,
 			authorization_servers: [origin],
-			resource_name: "Kira, for a machine",
+			resource_name: "kira, for a machine",
 		},
 		requiredScopes: [MACHINE_SCOPE],
 		validateToken: (env) => (resource, token) => auth.validateToken(resource, token, env),
@@ -217,7 +217,7 @@ const page = (status: number, message: string) =>
 		},
 	)
 
-/** A machine's name in Kira: what it called itself when it signed in, cut to fit. */
+/** A machine's name in kira: what it called itself when it signed in, cut to fit. */
 const machineName = (client: string) => client.trim().slice(0, 80).trim() || "A machine"
 
 /**
@@ -298,7 +298,7 @@ const answered = async (request: Request, env: Env, auth: OAuthAuthorizationServ
 	const approved = await oauth.approveConsent(request, waiting.handle)
 	const person = waiting.answer.person
 	if (approved.request.scope.includes(MACHINE_SCOPE)) {
-		// the machine is connected in Kira the first time it uses this sign-in, not before:
+		// the machine is connected in kira the first time it uses this sign-in, not before:
 		// a sign-in whose code is never traded leaves nothing behind
 		const machine = `machine_${newWaitingId().slice(0, 32)}`
 		const name = machineName(waiting.client.name)
@@ -326,7 +326,7 @@ const answered = async (request: Request, env: Env, auth: OAuthAuthorizationServ
 		}),
 	)
 	if (!connected.ok) {
-		return page(403, "Kira could not connect this app for you. Have you joined the workspace?")
+		return page(403, "kira could not connect this app for you. Have you joined the workspace?")
 	}
 	const { redirectTo } = await oauth.completeAuthorization({
 		request: approved.request,
@@ -339,13 +339,13 @@ const answered = async (request: Request, env: Env, auth: OAuthAuthorizationServ
 	return new Response(null, { status: 302, headers: approved.headers })
 }
 
-/** Where a bot that lives in Kira calls the door. */
+/** Where a bot that lives in kira calls the door. */
 const BOT_MCP_PATH = "/bot/mcp"
 /** A bot's key: "kbt_" and 64 hex characters, as the server makes them. */
 const BOT_KEY = /^Bearer (kbt_[0-9a-f]{64})$/u
 
 /**
- * A call from a bot that lives in Kira: its key, passed on for the server to check, and the
+ * A call from a bot that lives in kira: its key, passed on for the server to check, and the
  * workspace's MCP door answering as that bot. Anything else is refused here.
  */
 const botCall = async (request: Request, env: Env) => {
@@ -444,7 +444,7 @@ export default {
 			if (url.pathname.startsWith(`${MACHINE_PATH}/`)) {
 				return asLine(await machine.fetch(withLineToken(clean), env, ctx))
 			}
-			// A bot that lives in Kira calls with its key, not a sign-in: the key goes to the server
+			// A bot that lives in kira calls with its key, not a sign-in: the key goes to the server
 			// unread, and the server says which bot it opens the door for, if any.
 			if (url.pathname === BOT_MCP_PATH) {
 				return await botCall(clean, env)

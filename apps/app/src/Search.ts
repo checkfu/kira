@@ -862,7 +862,7 @@ const Leaving = Schema.Literals(["back", "away"]).pipe(
 
 const SearchShown = Html.component({
 	name: "Search",
-	// the pieces' words: Kira's, from the shell
+	// the pieces' words: kira's, from the shell
 	reads: { locale: localeSource },
 	// `active`: the row Enter opens, by its place among the rows shown (see rowsOf)
 	model: Schema.Struct({

@@ -1,7 +1,7 @@
 /**
- * The agents' service Kira is tested against: the commit it is released from, which the service
+ * The agents' service kira is tested against: the commit it is released from, which the service
  * says in `checkfu-release-revision` on /health, and the name that release goes by. The one line
- * to change when Kira is moved to another release, after `tools/agents-canary.ts` passed on it.
+ * to change when kira is moved to another release, after `tools/agents-canary.ts` passed on it.
  */
 export const AGENTS_SERVICE = { revision: "726d61504d", release: "v0.0.6" } as const
 
@@ -33,9 +33,9 @@ export const pinWords = (check: PinCheck): string | undefined => {
 		case "Pinned":
 			return undefined
 		case "Differs":
-			return `The agents' service is at ${check.reported}; Kira is tested against ${AGENTS_SERVICE.revision} (${AGENTS_SERVICE.release}).`
+			return `The agents' service is at ${check.reported}; kira is tested against ${AGENTS_SERVICE.revision} (${AGENTS_SERVICE.release}).`
 		case "Unsaid":
-			return `The agents' service does not say which release it is; Kira is tested against ${AGENTS_SERVICE.revision} (${AGENTS_SERVICE.release}).`
+			return `The agents' service does not say which release it is; kira is tested against ${AGENTS_SERVICE.revision} (${AGENTS_SERVICE.release}).`
 	}
 }
 

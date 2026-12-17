@@ -129,7 +129,7 @@ export const BotsNeedYou = Html.component({
 					...fresh.map(({ chat, name }) =>
 						ShowBrowserNotice.make({
 							title: `${name} needs you`,
-							// never what it asks: that stays in Kira
+							// never what it asks: that stays in kira
 							body: "It waits for your answer in its chat.",
 							tag: `kira-bot-${chat}`,
 						}).pipe(

@@ -64,7 +64,7 @@ import { shellOf, ShellPanel } from "../CodeShell.ts"
 import { onNarrow } from "../Narrow.ts"
 import { CloseButton } from "../CloseButton.ts"
 
-// A chat with one of a person's bots: what they said, and what the bot said and did in Kira,
+// A chat with one of a person's bots: what they said, and what the bot said and did in kira,
 // live, with a composer under it. Its run is on the agents' host, started by the server.
 
 const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
@@ -239,7 +239,7 @@ const atWork = (turns: ReadonlyArray<Turn>, working: boolean, sentAfter: number 
 
 /** What the page says, once, while its chat's feed is broken and asked for less often. */
 export const CHAT_FEED_BROKEN =
-	"Can't hear this chat right now. Kira keeps trying, less often the longer it takes."
+	"Can't hear this chat right now. kira keeps trying, less often the longer it takes."
 
 const ChatMessage = UiSchema.TaggedEnum({
 	SentMessage: {
@@ -354,7 +354,7 @@ export const lacksWords = ({ browser, pages }: HostLacks): string | null => {
 
 /** What archiving a chat does, asked before it is done. */
 const ARCHIVE_MEANS =
-	"It leaves your lists. A link to it still opens it, and it can be restored there. What the bot did in Kira stays, and can still be put back from history."
+	"It leaves your lists. A link to it still opens it, and it can be restored there. What the bot did in kira stays, and can still be put back from history."
 
 /** What the header's button for the browser says. */
 const browserButton = (watching: boolean): string =>
@@ -450,7 +450,7 @@ export const BotChatPage = Html.component({
 		},
 		// what became of what it held for a yes: a held call waits only while its approval does
 		approvals: { query: ApprovalsPastOf, args: () => ({ take: 50 }) },
-		// what its calls made or changed in Kira, as the door answered them: its cards
+		// what its calls made or changed in kira, as the door answered them: its cards
 		made: {
 			query: BotChatMadeOf,
 			args: ({ props, queries }) => {
@@ -989,7 +989,7 @@ export const BotChatPage = Html.component({
 					onTold: (text) => ChatMessage.ToldAnswer({ text }),
 				}),
 				model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
-				// what was written for the bot while it worked and is not read yet: kept by Kira, each
+				// what was written for the bot while it worked and is not read yet: kept by kira, each
 				// with a way to take it back, and sent when the bot rests
 				ended === undefined &&
 					WaitingMessages(h, {

@@ -324,7 +324,7 @@ describe("when a session ends", () => {
 	)
 })
 
-describe("what Kira has not taken", () => {
+describe("what kira has not taken", () => {
 	it.effect("is said until it is taken; nothing is left of a cleared one", () =>
 		Effect.gen(function* () {
 			const { repo } = scratch()
@@ -594,7 +594,7 @@ describe("the files git ignores that a worktree starts with", () => {
 			put(repo, "config/dev.json")
 			put(repo, "config/.env")
 			symlinkSync(root, join(repo, "conf"))
-			// Kira takes no such name; one that came all the same is not used here either
+			// kira takes no such name; one that came all the same is not used here either
 			const { cwd, copied } = yield* copying(
 				repo,
 				"config/*.json\n../secret.json\n/etc/hosts\nconf/secret.json\nconf",

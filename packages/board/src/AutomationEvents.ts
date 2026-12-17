@@ -64,7 +64,7 @@ interface EventRecord {
 	readonly unless?: string
 	/** The column that says when one came, where it isn't created_at. */
 	readonly came?: string
-	/** It keeps no history in Kira, so only what happens to it starts anything. */
+	/** It keeps no history in kira, so only what happens to it starts anything. */
 	readonly happensOnly?: true
 	/** What a happening says beside the record: a field a condition may name too. */
 	readonly about?: ReadonlyArray<string>

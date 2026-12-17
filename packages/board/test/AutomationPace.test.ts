@@ -117,7 +117,7 @@ describe("an automation's pace", () => {
 		assert.deepStrictEqual(starting(made), ["a1.3"])
 	})
 
-	it("counts the same for runs Kira runs itself", () => {
+	it("counts the same for runs kira runs itself", () => {
 		const made = on({ concurrency: 3 })
 		const waits: Definition = {
 			...definition,

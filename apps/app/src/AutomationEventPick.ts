@@ -164,7 +164,7 @@ export const pickApp = (trigger: FormTrigger, app: string): FormTrigger => {
 	return first === undefined || app === appPicked(trigger) ? trigger : withEvent(trigger, first)
 }
 
-/** The event a trigger was saved with, when Kira no longer has it: listed while it is the one picked. */
+/** The event a trigger was saved with, when kira no longer has it: listed while it is the one picked. */
 const retiredChoice = (trigger: FormTrigger): ReadonlyArray<readonly [string, string]> => {
 	const event = eventPicked(trigger)
 	return event === undefined || EVENT_RECORDS[event.on].retired !== true

@@ -4,7 +4,7 @@ import { CatalogList } from "@kira/board/Catalog"
 import { CodeRefused } from "./CodeApi.ts"
 
 /**
- * What the app asks Kira's server about the agent service's catalogue of apps, declared once (UIX-11).
+ * What the app asks kira's server about the agent service's catalogue of apps, declared once (UIX-11).
  * Refused as Code's calls are (`CodeRefused`). An app's own page is not here: its id may hold
  * slashes, which a path part of this contract does not.
  */
@@ -18,5 +18,5 @@ const CatalogGroup = HttpApiGroup.make("catalog").add(
 	}),
 )
 
-/** Everything the app asks Kira's server about the catalogue that is declared here so far. */
+/** Everything the app asks kira's server about the catalogue that is declared here so far. */
 export class CatalogApi extends HttpApi.make("kira-catalog").add(CatalogGroup) {}

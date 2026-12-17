@@ -133,7 +133,7 @@ describe("dictation in the composer", () => {
 				yield* page
 					.expect(HtmlLocator.role("alert"))
 					.toHaveText(
-						"The browser didn't let Kira use the microphone. Allow it for this page, then try again.",
+						"The browser didn't let kira use the microphone. Allow it for this page, then try again.",
 					)
 				yield* page.expect(mic).toHaveAttribute("aria-pressed", "false")
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise),

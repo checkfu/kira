@@ -65,7 +65,7 @@ const ended = Effect.gen(function* () {
 	return { root, remote, repo, places, cwd }
 })
 
-/** The same, archived in a Kira whose project has this script, and a bridge that looks. */
+/** The same, archived in a kira whose project has this script, and a bridge that looks. */
 const archived = (script: string, takes?: Duration.Input) =>
 	Effect.gen(function* () {
 		const made = yield* ended
@@ -105,7 +105,7 @@ describe("a project's archive script", () => {
 			yield* keepArchiveAgreed("p1", script)
 			yield* gone
 			assert.deepInclude(place(), { _tag: "Cleared", saved: true, script: "ran" })
-			// what it wrote stays here, for this machine's owner alone, and is in nothing Kira is told
+			// what it wrote stays here, for this machine's owner alone, and is in nothing kira is told
 			const output = join(worktreesPath(), "code_a.archive.log")
 			assert.strictEqual(readFileSync(output, "utf8"), "KEY=secret\n")
 			assert.strictEqual(lstatSync(output).mode & 0o777, 0o600)

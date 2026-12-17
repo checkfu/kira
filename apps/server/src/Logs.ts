@@ -29,7 +29,7 @@ const logLine: Logger.Logger<unknown, string> = Logger.make((options) => {
 })
 
 /**
- * What Kira's server logs to: a line of JSON at the console's own level, so an error is one where
+ * What kira's server logs to: a line of JSON at the console's own level, so an error is one where
  * the logs are read, and an event on the span it was logged in.
  */
 export const jsonLogs = Logger.layer([Logger.withLeveledConsole(logLine), Logger.tracerLogger])

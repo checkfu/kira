@@ -21,7 +21,7 @@ import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// What a person wrote while an agent worked and has not been read yet: kept by Kira, listed above the
+// What a person wrote while an agent worked and has not been read yet: kept by kira, listed above the
 // box in the order it goes, each with a way to take it back. The same for a session on the host, on
 // a machine and a bot's chat. One whose end is not known says it may have been sent, and its person
 // sends it again or deletes it. When the session is over, what waited stays here, unsent, to copy.

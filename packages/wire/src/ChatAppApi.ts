@@ -3,7 +3,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { CodeRefused, listOf } from "./CodeApi.ts"
 
 /**
- * What the app asks Kira's server about a member's link of their team's chat app, declared once
+ * What the app asks kira's server about a member's link of their team's chat app, declared once
  * (UIX-11). A link is to a bot or to a project, in two route files, so each has its own contract
  * (one Api answers all of its groups' calls from one file). Refused as Code's calls are
  * (`CodeRefused`). The app's token and signing secret are never in an answer.
@@ -17,7 +17,7 @@ export const ChatLink = Schema.Struct({
 	at: Schema.Int,
 })
 
-/** Where a member's link stands, said for the card; a Kira built before a field says it empty. */
+/** Where a member's link stands, said for the card; a kira built before a field says it empty. */
 export const LinkState = Schema.Struct({
 	link: Schema.NullOr(ChatLink).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** when messages last came in by the app, newest first as the service gives them */

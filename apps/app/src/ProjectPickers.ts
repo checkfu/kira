@@ -67,7 +67,7 @@ const decodePriority = Schema.decodeUnknownOption(
 	Schema.Literals(["urgent", "high", "medium", "low", "none"]),
 )
 
-/** The host's environments, as a project's field: none is Kira's own. */
+/** The host's environments, as a project's field: none is kira's own. */
 const environmentField = (environments: ReadonlyArray<HostThing>): Property => ({
 	key: "environment",
 	label: "Code runs on",
@@ -102,7 +102,7 @@ export const sessionHoursField: Property = {
 	})),
 }
 
-/** How a project's pull requests are merged from Kira, as its field: none picked is squash. */
+/** How a project's pull requests are merged from kira, as its field: none picked is squash. */
 export const mergeMethodField: Property = {
 	key: "merge_method",
 	label: "Merge method",

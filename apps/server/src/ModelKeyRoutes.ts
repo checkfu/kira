@@ -25,13 +25,13 @@ import { orNotOurs } from "./RouteCalls.ts"
 
 /**
  * Where a member keeps this workspace's model keys, which live on the agent service and pass
- * through Kira once, as they are saved:
+ * through kira once, as they are saved:
  *
  *   GET    /api/models/keys                      how the service stands, and every provider's keys
  *   PUT    /api/models/keys/:provider { value }  saves a key, or replaces this workspace's own
  *   DELETE /api/models/keys/:provider/:id        takes one key away
  *
- * A refusal is answered in Kira's own words: the service's own can say again what it was sent,
+ * A refusal is answered in kira's own words: the service's own can say again what it was sent,
  * so none of them passes through. Who set what is history's to keep (board.modelKeys), and
  * never a value. Where the workspace has no agent service, the list says so and asks for
  * nothing; the changes are refused.
@@ -48,7 +48,7 @@ type Checkfu = Pick<
 	| "lacksRoute"
 >
 
-/** A key as the service lists it, with what Kira said of the ones it saved. */
+/** A key as the service lists it, with what kira said of the ones it saved. */
 interface Saved {
 	readonly id: string
 	readonly provider: string
@@ -80,7 +80,7 @@ const NOT_KEPT = " Nothing was kept: paste the key again."
 const addressOf = (url: string) => url.replace(/\/+$/u, "")
 
 /**
- * The service's refusals of a key, in Kira's words: one the provider didn't take is said as
+ * The service's refusals of a key, in kira's words: one the provider didn't take is said as
  * that; a description of a provider's own the service wouldn't take is said as that (its words
  * could name the address); any other answer that wasn't a success is the service's to have, and
  * is said so; a service that couldn't be asked says nothing was saved. Never the host's own
@@ -194,7 +194,7 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 				providers: MODEL_PROVIDERS.map((provider) => rowOf(provider.id, provider.label, [], 0)),
 			}
 		}
-		// a release that takes no keys from Kira says so, and its lists are not asked: the page
+		// a release that takes no keys from kira says so, and its lists are not asked: the page
 		// renders read-only. A document that could not be read is taken for a current one.
 		const canKeepKeys = !(yield* checkfu.lacksRoute("POST", "/v1/provider_credentials"))
 		if (!canKeepKeys) {
@@ -220,7 +220,7 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 			const service = yield* host
 			const by = nameOf(actor)
 			const { value, definition } = given
-			// an older release takes no keys from Kira at all; said before anything is sent on
+			// an older release takes no keys from kira at all; said before anything is sent on
 			if ((yield* service.lacksRoute("POST", "/v1/provider_credentials")) === true) {
 				return yield* new Answered({ status: 501, message: NOT_KEPT_HERE })
 			}
@@ -291,9 +291,9 @@ export const makeModelKeyRoutes = (board: Board, checkfu: Checkfu | undefined) =
 					`model-key-${provider}-${kept.id}-${once}`,
 				),
 			)
-			// one key of Kira's per row: saving the coding plan's takes the general API's back, and
+			// one key of kira's per row: saving the coding plan's takes the general API's back, and
 			// the other way round. Best effort: the new key stands either way, and a sibling that
-			// couldn't go still shows on the page under "Saved from Kira" with its own Remove. What
+			// couldn't go still shows on the page under "Saved from kira" with its own Remove. What
 			// is logged names the provider and the credential, never the value.
 			const row = listedRowOf(provider)
 			if (row !== undefined) {

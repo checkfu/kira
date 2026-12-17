@@ -163,7 +163,7 @@ describe("a session the service stopped for its limit", () => {
 
 	it("says nothing of its limit not put on the service, however it stands", () => {
 		const made = limited()
-		const said = "Kira could not put this session's spending limit on the agent service."
+		const said = "kira could not put this session's spending limit on the agent service."
 		made.notices.fromCode({ person: ADA, session: "h1", said, key: "limit_unsent:h1:9" }, 9)
 		// how it stands is another matter: at work, the limit is still not there;
 		// the telling that could not be put there takes no row now

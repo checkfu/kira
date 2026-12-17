@@ -114,7 +114,7 @@ describe("a call from the agent service", () => {
 		}),
 	)
 
-	// What a bot's chat or an automation's run waits on is a session Kira holds no code row for: the call
+	// What a bot's chat or an automation's run waits on is a session kira holds no code row for: the call
 	// still says a session moved, so the clocks that ask the host on a timer ask at once.
 	it.effect(
 		"says a session moved, one of a bot's or an automation's as well as a code session's",
@@ -159,7 +159,7 @@ describe("a call from the agent service", () => {
 	)
 
 	it.effect(
-		"hands a session Kira holds no row for to be taken up only when it says it started",
+		"hands a session kira holds no row for to be taken up only when it says it started",
 		() =>
 			Effect.gen(function* () {
 				yield* TestClock.setTime(START)
@@ -220,7 +220,7 @@ describe("a call from the agent service", () => {
 	)
 
 	it.effect(
-		"says no more than it read: a session Kira does not have, or an event it does not act on",
+		"says no more than it read: a session kira does not have, or an event it does not act on",
 		() =>
 			Effect.gen(function* () {
 				yield* TestClock.setTime(START)
@@ -236,7 +236,7 @@ describe("a call from the agent service", () => {
 	)
 })
 
-describe("how often Kira asks the agent service meanwhile", () => {
+describe("how often kira asks the agent service meanwhile", () => {
 	it.effect("is every minute until a signed call has come, and every five once it has", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(START)

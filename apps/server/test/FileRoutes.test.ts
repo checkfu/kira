@@ -217,7 +217,7 @@ describe("a file's bytes", () => {
 		}),
 	)
 
-	it.effect("of a PDF are shown in a page of Kira's own, beside the download as it was", () =>
+	it.effect("of a PDF are shown in a page of kira's own, beside the download as it was", () =>
 		Effect.gen(function* () {
 			const { ask, put } = setUp()
 			const pdf = Buffer.from("%PDF-1.7\n…the rest")

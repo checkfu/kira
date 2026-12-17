@@ -57,7 +57,7 @@ export class MarkAutomationNotice extends UiRpc.CommandService<MarkAutomationNot
 	},
 ) {}
 
-/** How the signed-in person hears of things: a browser notice while Kira is in another tab. */
+/** How the signed-in person hears of things: a browser notice while kira is in another tab. */
 export class NotifySettingsOf extends UiRpc.QueryService<NotifySettingsOf>()(
 	"kira/NotifySettings",
 	{
@@ -105,7 +105,7 @@ export class AskNotifyPermission extends AppCommand.Service<AskNotifyPermission>
 }
 
 /**
- * Shows a notice from the browser, if it allows them. Pressing it brings Kira forward, and the
+ * Shows a notice from the browser, if it allows them. Pressing it brings kira forward, and the
  * answer says so: whoever showed it opens what it is about, in the app as it stands.
  */
 export class ShowBrowserNotice extends AppCommand.Service<ShowBrowserNotice>()(

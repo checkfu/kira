@@ -7,7 +7,7 @@ import type { KiraError } from "./Bridge.ts"
 import type { CoreError } from "./Core.ts"
 import type { LineEnded } from "./Line.ts"
 
-// Holding the line to Kira: herdr-core and the line are each got anew for every try, and whichever of
+// Holding the line to kira: herdr-core and the line are each got anew for every try, and whichever of
 // the two goes first ends it. So a herdr-core that was stopped or put in its place by a newer one is
 // started again, as a line that dropped is dialed again. Only a sign-in that is over ends it all.
 
@@ -15,8 +15,8 @@ import type { LineEnded } from "./Line.ts"
 export class SignedOut extends Data.TaggedError("SignedOut")<{ readonly message: string }> {}
 
 /**
- * What a first call Kira refused means for this try: a sign-in that is over (401) ends them all; one
- * Kira refused for a reason that may pass (403: a workspace nobody has started yet, say) says why and
+ * What a first call kira refused means for this try: a sign-in that is over (401) ends them all; one
+ * kira refused for a reason that may pass (403: a workspace nobody has started yet, say) says why and
  * is made again; an answer not heard, or any other, leaves the try to go on.
  */
 export const refusedFirst = (
@@ -79,7 +79,7 @@ export const holding = <
 		const mine = yield* core
 		const { ended } = yield* start(mine)
 		const [up, { code, reason }] = yield* Effect.timed(Effect.raceFirst(ended, mine.lost))
-		const message = `The line to Kira closed (${code}${reason === "" ? "" : `: ${reason}`}).`
+		const message = `The line to kira closed (${code}${reason === "" ? "" : `: ${reason}`}).`
 		if (Duration.isLessThan(up, STEADY)) {
 			return yield* new Dropped({ message })
 		}

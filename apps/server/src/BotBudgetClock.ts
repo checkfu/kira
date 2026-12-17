@@ -71,7 +71,7 @@ const botBudgetClockOf = (
 						{
 							person: found.owner,
 							bot,
-							said: `Kira could not ${what} ${found.name}'s monthly limit on the agent service after ${TOLD_AFTER} tries, so the service may not hold it to one. It tries again every hour; changing the limit starts it afresh.`,
+							said: `kira could not ${what} ${found.name}'s monthly limit on the agent service after ${TOLD_AFTER} tries, so the service may not hold it to one. It tries again every hour; changing the limit starts it afresh.`,
 							key: `limit_unsent:${agent}:${now}`,
 						},
 						now,

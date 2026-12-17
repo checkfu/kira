@@ -114,7 +114,7 @@ describe("a chat archived from its page", () => {
 				.expect(question)
 				.toHaveText(/It leaves your lists/u)
 				.expect(question)
-				.toHaveText(/What the bot did in Kira stays/u)
+				.toHaveText(/What the bot did in kira stays/u)
 				.click(Locator.inside(question, button("Cancel")))
 				.expectNone()
 				.expect(question)

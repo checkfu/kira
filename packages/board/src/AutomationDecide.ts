@@ -1,7 +1,7 @@
 import type { Definition, Step } from "./Automations.ts"
 
 // A decision, asked of a model as one question with its answers written out. The agent service has a
-// step of its own for this, which runs only where its deployment holds a key of its own: Kira sends
+// step of its own for this, which runs only where its deployment holds a key of its own: kira sends
 // steps it always runs instead. One asks, with no tools and nobody's keys; the decision's own name
 // reads the answer; and a test goes back to ask once more when it was none of them, or goes the
 // answer's way. Nothing is guessed: a second answer that is none of them fails the run there. The

@@ -542,7 +542,7 @@ const projectOf = (id: string | null) => (id === null ? null : id)
 
 const IssuesPageShown = Html.component({
 	name: "IssuesPage",
-	// the pieces' words: Kira's, from the shell; and its time, for what an SLA leaves
+	// the pieces' words: kira's, from the shell; and its time, for what an SLA leaves
 	reads: { locale: localeSource, now: nowSource },
 	/** The project whose issues to list, or null for every issue. */
 	props: Schema.Struct({
@@ -653,7 +653,7 @@ const IssuesPageShown = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
-		// the faces of the ones made in Kira
+		// the faces of the ones made in kira
 		hosted: { query: HostedBots, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ALL_LABELS },
 		// every project's milestones: the groups of a list grouped by milestone

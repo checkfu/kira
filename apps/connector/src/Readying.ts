@@ -86,7 +86,7 @@ export const makeReadying = (
 			) {
 				return yield* stop(session, terminal)
 			}
-			// in the person's own folder nothing is copied or run, and a Kira from before this names nothing
+			// in the person's own folder nothing is copied or run, and a kira from before this names nothing
 			if (place === undefined) {
 				return "now"
 			}

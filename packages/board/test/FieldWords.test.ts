@@ -40,7 +40,7 @@ describe("a field in words", () => {
 		}
 	})
 
-	it("is offered only where a run is given it, and never one that only Kira reads", () => {
+	it("is offered only where a run is given it, and never one that only kira reads", () => {
 		for (const on of EventOn.literals) {
 			const asked = FIELDS[on].flatMap((each) => (each.offered ? [each.field] : []))
 			for (const field of asked) {

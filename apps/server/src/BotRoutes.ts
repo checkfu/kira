@@ -42,7 +42,7 @@ const PICTURES_CANT_WAIT_FOR_LIMIT =
 	"The bot is at its monthly limit, and a picture can't wait for it. Send it once the limit is raised."
 
 /**
- * What a chat with a bot that lives in Kira asks of its run on the host:
+ * What a chat with a bot that lives in kira asks of its run on the host:
  *
  *   (the chat's feed, GET /api/bots/chats/:id/feed, is carried by the server's Worker: FeedRoutes.ts)
  *   POST /api/bots/chats/:id/messages    { text, pictures? }: pictures as { mediaType, data } in base64
@@ -301,7 +301,7 @@ export const makeBotRoutes = (
 	/**
 	 * Retires a bot for its person: each turn it is on is stopped first, whoever's conversation it
 	 * is in, then its access ends. A turn the host would not stop does not keep the bot: its key is
-	 * refused from here on, so it can change nothing in Kira, and the answer counts it.
+	 * refused from here on, so it can change nothing in kira, and the answer counts it.
 	 */
 	const retire = (bot: string): Answer =>
 		Effect.gen(function* () {
@@ -414,7 +414,7 @@ export const makeBotRoutes = (
 			const sent = Option.getOrElse(Headers.get(request.headers, FILE_NAME_HEADER), () => "")
 			const name = yield* Effect.try({
 				try: () => fileNameOf(decodeURIComponent(sent)),
-				catch: () => new Answered({ status: 400, message: "That file has no name Kira can read." }),
+				catch: () => new Answered({ status: 400, message: "That file has no name kira can read." }),
 			})
 			if (name === undefined) {
 				return yield* new Answered({ status: 400, message: "Send the file's name with it." })
@@ -480,7 +480,7 @@ export const makeBotRoutes = (
 	/**
 	 * One of those files, to download. Only a file the chat's bot left there, so an id is no key to
 	 * anything else on the host. Always saved, never shown: what a bot wrote is not run as a page
-	 * of Kira's.
+	 * of kira's.
 	 */
 	const download = (id: string, file: string): Answer =>
 		Effect.gen(function* () {

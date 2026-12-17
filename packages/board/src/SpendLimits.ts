@@ -5,7 +5,7 @@ import type { Sql } from "./Sql.ts"
 
 // The most a coding session on the agent service may spend, and how hard its agent thinks. A limit is
 // a field of the session like its title: its person sets it, its history says so, and it can be undone.
-// The service is what holds a session to it, so Kira keeps what the service was last told
+// The service is what holds a session to it, so kira keeps what the service was last told
 // (`spend_limit_sent`), and a clock tells it again whenever the two differ. When the service stops a
 // session for its limit that is kept too (`limit_stop`): until it is put right nothing more is sent to
 // its agent, and what its person writes waits. Amounts are in millionths of a dollar.

@@ -22,7 +22,7 @@ export const DATES_EVERY = MINUTE
 export const DateOn = Schema.Literals(["issue", "project", "doc", "row"])
 export type DateOn = typeof DateOn.Type
 
-/** A date a record holds: a calendar day, or a moment Kira writes itself. */
+/** A date a record holds: a calendar day, or a moment kira writes itself. */
 export const DateField = Schema.Literals(["due", "start", "target", "created_at", "updated_at"])
 export type DateField = typeof DateField.Type
 

@@ -6,7 +6,7 @@ import { hostNotice, listHostNotice } from "../src/AutomationsPage.ts"
 
 // The word about the agent service is for flows that need it, said on the automation's own page with
 // the step that needs it; the list says it only of automations that are on. What needs it is what
-// Kira's own runner cannot run (`needsHostAt`, the same check that sends a run to Kira's runner).
+// kira's own runner cannot run (`needsHostAt`, the same check that sends a run to kira's runner).
 
 describe("the notice about the agent service", () => {
 	const none = AsyncResult.success<ReadonlyArray<string>>([])

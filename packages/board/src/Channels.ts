@@ -65,7 +65,7 @@ export const Channel = Schema.Struct({
 	project: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	// nor a listener, from before a channel could have one
 	listener: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	/** Where a bridge mirrors it from, '<system>:<its id there>'; null for a channel of Kira's own. */
+	/** Where a bridge mirrors it from, '<system>:<its id there>'; null for a channel of kira's own. */
 	bridged: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** A direct conversation: only its members read it. False for a channel from before. */
 	direct: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
@@ -255,7 +255,7 @@ export const mayReadChange = (sql: Sql, seq: number, reader: string): boolean =>
 
 /**
  * The reader of a call, as the rule asks it: the person, or the person their own agent acts for.
- * A bot hosted in Kira is the workspace's (its chats, tasks, watches and automation runs show to
+ * A bot hosted in kira is the workspace's (its chats, tasks, watches and automation runs show to
  * others), so it reads as itself, and no bot is in a direct conversation. Nor is an
  * automation's run, whoever it runs as: every member reads what its steps took in and gave back.
  */

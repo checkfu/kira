@@ -55,11 +55,11 @@ export interface CallerHeaders {
 export const APP_URL_HEADER = "x-kira-app-url"
 /**
  * Where the door is, as the screens' worker knows it from its own address: set by that worker
- * only (every x-kira- header a caller sends is dropped first). A bot made in Kira is given it.
+ * only (every x-kira- header a caller sends is dropped first). A bot made in kira is given it.
  */
 export const DOOR_URL_HEADER = "x-kira-door-url"
 /**
- * The key a bot that lives in Kira opens the door with, passed on by the door's worker for the
+ * The key a bot that lives in kira opens the door with, passed on by the door's worker for the
  * server to check. Never a caller's word: the door drops every x-kira- header it is sent.
  */
 export const BOT_KEY_HEADER = "x-kira-bot-key"
@@ -280,7 +280,7 @@ export const handlers = (
 	 * and a refusal noted in the gate's log, is the gate's, once, by the call's name.
 	 */
 	// the door says its own address on every request it brings: the workspace keeps the last,
-	// so an automation with no bot of its own has an address to reach Kira by
+	// so an automation with no bot of its own has an address to reach kira by
 	const seenDoor = (headers: Headers.Headers): void => {
 		const url = Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER))
 		if (url !== null) {
@@ -993,7 +993,7 @@ export const handlers = (
 				acting(() => board.automations.traced(id)),
 				(traced) =>
 					Effect.map(
-						// a run Kira ran itself has its steps in its own table, none on the agent service
+						// a run kira ran itself has its steps in its own table, none on the agent service
 						traced.ran !== null || traced.checkfuRun === null
 							? Effect.succeed(traced.ran ?? [])
 							: stepsOf(traced.checkfuRun),

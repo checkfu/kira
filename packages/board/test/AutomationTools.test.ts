@@ -117,7 +117,7 @@ describe("a tool step", () => {
 		)
 	})
 
-	it("goes to the agent service with placeholders for its server and credential, never an id of Kira's", () => {
+	it("goes to the agent service with placeholders for its server and credential, never an id of kira's", () => {
 		const translated = graphOf(calling("c1", "search", { q: "x" }), () => false)
 		const node = "graph" in translated ? translated.graph.nodes["call"] : undefined
 		assert.deepStrictEqual(node?.["target"], {

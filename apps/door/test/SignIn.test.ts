@@ -6,8 +6,8 @@ import { readWaiting, writeWaiting } from "../src/Waiting.ts"
 import { CONNECT_PATH, ConnectRequest } from "@kira/board/Connect"
 
 // An app signs in through the door from start to end (it registers, its person allows it, it
-// trades the code for tokens) and calls Kira. Once Kira says the app was disconnected, its next
-// call is refused 401 and its refresh token no longer works; a call Kira merely refuses (a paused
+// trades the code for tokens) and calls kira. Once kira says the app was disconnected, its next
+// call is refused 401 and its refresh token no longer works; a call kira merely refuses (a paused
 // app) ends nothing.
 
 const DOOR = "https://kira-door-test.example.workers.dev"
@@ -77,20 +77,20 @@ const base64url = (bytes: Uint8Array) =>
 		.replaceAll("/", "_")
 		.replaceAll("=", "")
 
-/** What Kira answers a call until a test says otherwise. */
+/** What kira answers a call until a test says otherwise. */
 const SERVED = () => new Response("the server answered")
 
-/** A door, with what Kira answers each call set by the test. */
+/** A door, with what kira answers each call set by the test. */
 const setUp = () => {
 	let answer = SERVED
-	/** What Kira answers each call from now on. */
+	/** What kira answers each call from now on. */
 	const kiraAnswers = (next: () => Response) => {
 		answer = next
 	}
 	const env = {
 		OAUTH_KV: new MemoryStore(),
 		KIRA: {
-			// Kira reads the door's connect request with the one shape both sides share: a door that
+			// kira reads the door's connect request with the one shape both sides share: a door that
 			// names a field its own way is refused here, as the server would refuse it
 			fetch: async (request: Request) =>
 				new URL(request.url).pathname === CONNECT_PATH
@@ -184,7 +184,7 @@ const setUp = () => {
 }
 
 describe("an app signed in through the door", () => {
-	it("calls Kira, and once it is disconnected its next call is 401 and its refresh is refused", async () => {
+	it("calls kira, and once it is disconnected its next call is 401 and its refresh is refused", async () => {
 		const { kiraAnswers, signIn, call, refresh } = setUp()
 		const { client, access_token: access, refresh_token: renewal } = await signIn()
 		assert.strictEqual(await (await call(access)).text(), "the server answered")
@@ -193,7 +193,7 @@ describe("an app signed in through the door", () => {
 		assert.strictEqual(renewed.status, 200, await renewed.clone().text())
 		const next = Tokens(await renewed.json())
 		assert.notStrictEqual(next.refresh_token, renewal)
-		// Kira says the app was disconnected
+		// kira says the app was disconnected
 		kiraAnswers(
 			() =>
 				new Response("This app's sign-in has ended.", {
@@ -209,7 +209,7 @@ describe("an app signed in through the door", () => {
 		assert.strictEqual(Failed(await refused.json()).error, "invalid_grant")
 	})
 
-	it("keeps its sign-in when Kira only refuses a call, as for a paused app", async () => {
+	it("keeps its sign-in when kira only refuses a call, as for a paused app", async () => {
 		const { kiraAnswers, signIn, call, refresh } = setUp()
 		const { client, access_token: access, refresh_token: renewal } = await signIn()
 		kiraAnswers(() =>

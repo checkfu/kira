@@ -276,7 +276,7 @@ describe("what is said of a session's changes", () => {
 
 	it("shows what an older session's review found on its lines: each is sent to the agent, or dismissed", async () => {
 		const { board, layers, sent, sql } = page(MARKED, () => Effect.succeed(THREE), BEA)
-		// a finding a review left, from when Kira asked an agent to review changes
+		// a finding a review left, from when kira asked an agent to review changes
 		const finding = (id: string, line: number, quoted: string, text: string) =>
 			sql.run(
 				`INSERT INTO code_comments (id, session, path, side, from_line, to_line, quoted, cut, text, by, review, created_at, updated_at)

@@ -77,7 +77,7 @@ describe("the size a terminal starts at", () => {
 							: Effect.void,
 				}),
 			)
-			// the first thing on its line, before Kira says anything: without it Kira hands it no words
+			// the first thing on its line, before kira says anything: without it kira hands it no words
 			assert.deepStrictEqual(readFromMachine(yield* Queue.take(answers)), {
 				_tag: "hello",
 				can: [CHECKS_PROGRAM],
@@ -112,7 +112,7 @@ describe("what is kept of a terminal", () => {
 })
 
 describe("a terminal whose program has ended", () => {
-	it.effect("is removed once Kira has what it showed at the last", () =>
+	it.effect("is removed once kira has what it showed at the last", () =>
 		Effect.gen(function* () {
 			const { bridge, ends, shows, shown, told, held } = yield* setUp
 			shows.set("t1", "goodbye")
@@ -124,7 +124,7 @@ describe("a terminal whose program has ended", () => {
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
-	it.effect("stays until Kira could be reached, and for good when Kira will not take it", () =>
+	it.effect("stays until kira could be reached, and for good when kira will not take it", () =>
 		Effect.gen(function* () {
 			const { bridge, ends, shows, shown, held, kira } = yield* setUp
 			shows.set("t1", "goodbye")
@@ -163,7 +163,7 @@ describe("a terminal whose program has ended", () => {
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
-	it.effect("is neither read nor removed when it is not a session of this Kira", () =>
+	it.effect("is neither read nor removed when it is not a session of this kira", () =>
 		Effect.gen(function* () {
 			const { bridge, core, change, held, ends, asked } = yield* setUp
 			yield* core.run({ argv: ["sh"], cwd: "/", labels: { [SESSION_LABEL]: "elsewhere" } })

@@ -897,7 +897,7 @@ const press = (made: ReturnType<typeof board>, key: string, held: Partial<typeof
 const left = (made: ReturnType<typeof board>, id: string) =>
 	made.shapes().find((each) => each.id === id)
 
-// KIR-364: the keys another drawing tool has, beside Kira's own: nothing is taken away. Kept as they
+// KIR-364: the keys another drawing tool has, beside kira's own: nothing is taken away. Kept as they
 // were because they mean other things here: Alt+H and Alt+V (align centres here, spread there), and
 // Tab (siblings here, a shape's type there).
 describe("a whiteboard's canvas, with the other tool's keys beside its own", () => {

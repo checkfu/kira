@@ -2,9 +2,9 @@ import { SHOWN_MOST } from "@kira/wire/MachineApi"
 import type { Read } from "./Core.ts"
 
 /**
- * What a session's terminal showed, as Kira keeps it once the terminal is gone: the end of
+ * What a session's terminal showed, as kira keeps it once the terminal is gone: the end of
  * its screen and the history above it, as text. The core gives it,
- * so nothing here taps the terminal's stream; this cuts it to what Kira keeps of one.
+ * so nothing here taps the terminal's stream; this cuts it to what kira keeps of one.
  */
 
 /** How many lines of history above the screen are asked of the core: more than fit in what is kept. */
@@ -59,7 +59,7 @@ const missing = (read: Read): string | null => {
 }
 
 /**
- * What Kira keeps of a reading: its end, and above it a line that says so when part of what the
+ * What kira keeps of a reading: its end, and above it a line that says so when part of what the
  * terminal showed is missing from it. The line counts towards what is kept.
  */
 export const keptOf = (read: Read, most: number = SHOWN_MOST): string => {

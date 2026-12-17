@@ -6,7 +6,7 @@ import type { Terminal } from "./Core.ts"
 // not yet the agent a message was written for. The program's number is written on its terminal when
 // it is started, and read against the one running there: this connector may have started again since.
 
-/** The number of the program Kira was last told of, on its terminal. */
+/** The number of the program kira was last told of, on its terminal. */
 const PROGRAM_LABEL = "kira.program"
 /** On a terminal whose program is not known to be the one it was started with. */
 const REPLACED_LABEL = "kira.replaced"
@@ -15,13 +15,13 @@ const REPLACED_LABEL = "kira.replaced"
 export const startedAs = ({ pid }: Terminal): Record<string, string> | null =>
 	pid === null || pid === undefined ? null : { [PROGRAM_LABEL]: String(pid) }
 
-/** What to write on one whose other program Kira was told of. */
+/** What to write on one whose other program kira was told of. */
 export const replacedAs = (terminal: Terminal): Record<string, string> | null => {
 	const started = startedAs(terminal)
 	return started === null ? null : { ...started, [REPLACED_LABEL]: "yes" }
 }
 
-/** Whether the program Kira knows of is the one running there. No when nobody can say. */
+/** Whether the program kira knows of is the one running there. No when nobody can say. */
 export const isKnown = ({ pid, labels }: Terminal): boolean =>
 	pid !== null && pid !== undefined && labels?.[PROGRAM_LABEL] === String(pid)
 

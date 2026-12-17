@@ -58,7 +58,7 @@ const limitClockOf = (
 						{
 							person: owner,
 							session: id,
-							said: `Kira could not put this session's spending limit on the agent service after ${TOLD_AFTER} tries, so it may run past it. It tries again every hour; changing the limit starts it afresh.`,
+							said: `kira could not put this session's spending limit on the agent service after ${TOLD_AFTER} tries, so it may run past it. It tries again every hour; changing the limit starts it afresh.`,
 							key: `limit_unsent:${id}:${now}`,
 						},
 						now,

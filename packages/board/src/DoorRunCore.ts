@@ -36,11 +36,11 @@ export const shapeSaid = (shape: Shape | undefined, label?: Shape): string | und
 export const runsAsOffered = (person: string, choices: ReadonlyArray<RunsAsLine>): string => {
 	const running = choices.filter((each) => each.runs)
 	return running.length === 0
-		? `None of ${person}'s bots can run one now: they make a bot in Kira under Bots.`
+		? `None of ${person}'s bots can run one now: they make a bot in kira under Bots.`
 		: `${person}'s bots that can run it: ${running
 				.map(
 					(each) =>
-						`${each.name} (${each.id}, ${each.inKira ? "lives in Kira" : "connected from outside Kira"})`,
+						`${each.name} (${each.id}, ${each.inKira ? "lives in kira" : "connected from outside kira"})`,
 				)
 				.join(", ")}. whoami lists them as bots.`
 }
@@ -48,7 +48,7 @@ export const runsAsOffered = (person: string, choices: ReadonlyArray<RunsAsLine>
 /**
  * What a saved draft's answer says of the bot it runs as, past its problems: what an agent step
  * run as it can't do, or that it isn't the person's; with the bots that can run it, when one of
- * these holds. Nothing when it is one of theirs that lives in Kira and can run it.
+ * these holds. Nothing when it is one of theirs that lives in kira and can run it.
  */
 export const runsAsSaid = (
 	bot: string,
@@ -64,7 +64,7 @@ export const runsAsSaid = (
 		return known ? ` Its bot ${bot} isn't one of ${person}'s. ${offered}` : ` ${offered}`
 	}
 	if (!named.inKira && acting) {
-		return ` Its bot, ${named.name}, is an app connected from outside Kira: Kira doesn't run it, so its agent steps run as Kira's own agent, which can't act in Kira (post a message, file or change an issue). ${offered}`
+		return ` Its bot, ${named.name}, is an app connected from outside kira: kira doesn't run it, so its agent steps run as kira's own agent, which can't act in kira (post a message, file or change an issue). ${offered}`
 	}
 	return named.runs ? "" : ` ${offered}`
 }

@@ -61,7 +61,7 @@ const copyOne = (files: FileSystem.FileSystem, from: string, to: string, path: s
  * Copies the ignored files a session needs from a repository's folder into its new worktree, and
  * answers which. `names` are the ones its project has, agreed to by this machine's owner; a
  * `.worktreeinclude` of the folder's own goes before them. A name that could lead out of the folder
- * is not used, though Kira takes none. Nothing that goes wrong keeps the session from starting.
+ * is not used, though kira takes none. Nothing that goes wrong keeps the session from starting.
  */
 export const copyIgnored = (
 	run: Git,

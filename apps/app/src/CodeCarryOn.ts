@@ -7,7 +7,7 @@ import { codeAfterHref } from "./routes.ts"
 // Carrying a session on in a new one. A session on the host that is over hears nothing more:
 // its workspace there is gone, and what is left of its work is whatever it pushed. A new
 // session can go on from that. It is told, after what its person asks, which session it
-// carries on, how that one ended and where its work was; and those same lines, which Kira
+// carries on, how that one ended and where its work was; and those same lines, which kira
 // writes and reads, are how the new session's page links back to the earlier one. Nothing
 // new is stored for it.
 
@@ -85,7 +85,7 @@ export const carryOnPreface = (earlier: Earlier): string =>
 const READ =
 	/\n\n---\nThis carries on from an earlier session, "(.*)" \(([A-Za-z0-9_-]+)\), which [^\n]*\n[^\n]*$/u
 
-/** The session a prompt says it carries on, by the lines Kira wrote after what was asked. */
+/** The session a prompt says it carries on, by the lines kira wrote after what was asked. */
 export const carriedFrom = (
 	prompt: string | null,
 ): { readonly id: string; readonly title: string } | null => {

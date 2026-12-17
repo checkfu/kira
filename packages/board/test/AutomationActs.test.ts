@@ -91,7 +91,7 @@ describe("the commands an act step may take", () => {
 describe("an act step's input, checked at save", () => {
 	it("is refused for a command that is not allowed or not there, with why", () => {
 		assert.match(actProblem("Undo", {}) ?? "", /not something an automation can do/u)
-		assert.match(actProblem("Nope", {}) ?? "", /not a command Kira has/u)
+		assert.match(actProblem("Nope", {}) ?? "", /not a command kira has/u)
 		assert.match(actProblem("IssueFile", "title") ?? "", /object of named fields/u)
 	})
 
@@ -141,7 +141,7 @@ describe("saving a draft with an act step", () => {
 })
 
 describe("an act step as the agent service runs it", () => {
-	it("is a request to Kira's door: the run and step in headers, the proof in one, nothing of the command in the body", () => {
+	it("is a request to kira's door: the run and step in headers, the proof in one, nothing of the command in the body", () => {
 		const translated = graphOf(issuing, () => false)
 		assert.isTrue("graph" in translated)
 		const node = "graph" in translated ? translated.graph.nodes["file"] : undefined

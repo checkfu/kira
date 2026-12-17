@@ -59,12 +59,12 @@ export * from "./HostedBotRows.ts"
 
 /** The name of the bot made for a person who has none, spelled as the product is. */
 const DEFAULT_BOT_NAME = "kira"
-/** What that bot is told. The migration that renamed it from "Kira" holds the old text, frozen. */
+/** What that bot is told. The migration that renamed it from its capital-letter spelling holds the old text, frozen. */
 const DEFAULT_BOT_INSTRUCTIONS =
 	"You are kira, this workspace's assistant. Keep answers short, ask before you change anything, and say what you did."
 
 /**
- * Bots that live in Kira. A member makes one with a name and instructions; its brain runs on the
+ * Bots that live in kira. A member makes one with a name and instructions; its brain runs on the
  * agents' host, and it reaches the board through the door like any connected bot: as itself,
  * acting for the member who made it, with that member's choices about what it may do. Its row in
  * `bots` is its identity. Its row here is what it is, and what the host made for it.
@@ -409,7 +409,7 @@ export const makeHostedBots = (
 				return get(id) ?? shownBot(found)
 			}),
 
-		/** Where a bot is: see `BotLife`. Undefined for a bot that does not live in Kira. */
+		/** Where a bot is: see `BotLife`. Undefined for a bot that does not live in kira. */
 		life: (id: string): BotLife | undefined => {
 			const found = row(id)
 			switch (found?.stay) {
@@ -455,7 +455,7 @@ export const makeHostedBots = (
 
 		/**
 		 * Deletes a retired bot for good: the host is to archive its agent and drop its vault, and
-		 * Kira forgets both. Its row stays, as its name is on what it did, and so do the chats. A bot
+		 * kira forgets both. Its row stays, as its name is on what it did, and so do the chats. A bot
 		 * let go before bots could be retired reads as gone and still holds its agent and vault: it is
 		 * deleted the same way, and what it held is queued for the host then.
 		 */
@@ -1239,7 +1239,7 @@ export const makeHostedBots = (
 		},
 		/**
 		 * Chats left at work that nothing else looks after, oldest first: their run began, they
-		 * last moved at or before `before`, and Kira did not wake them (one it woke is asked after
+		 * last moved at or before `before`, and kira did not wake them (one it woke is asked after
 		 * until its person is told). A chat's open page keeps its standing as it follows the run;
 		 * with the page closed, only asking the host can say its turn is over.
 		 */
@@ -1263,7 +1263,7 @@ export const makeHostedBots = (
 			).map((row) => ({ ...row, paused: row.paused === 1 })),
 		/**
 		 * The agent and vault on the host a bot runs as, once the host made it: what an automation of
-		 * its runs its agent steps as, so they work in Kira with its door key. Null for a bot that
+		 * its runs its agent steps as, so they work in kira with its door key. Null for a bot that
 		 * connects from outside, or one not made yet.
 		 */
 		onHost: (bot: string): { readonly agent: string; readonly vault: string } | null =>
@@ -1336,7 +1336,7 @@ export const makeHostedBots = (
 		doorOf: (bot: string): string | null => live(bot)?.door ?? doorSeen(),
 		/**
 		 * The workspace's door address, as any request through the door last said: what an automation
-		 * with no bot of its own uses to reach Kira. Null until a request has said.
+		 * with no bot of its own uses to reach kira. Null until a request has said.
 		 */
 		doorSeen: (): string | null => doorSeen(),
 		/** That address, said again: kept in the workspace's settings, one row. */

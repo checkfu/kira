@@ -11,7 +11,7 @@ import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// A right click on an issue's row did nothing of Kira's. It opens the row's menu: the fields' own
+// A right click on an issue's row did nothing of kira's. It opens the row's menu: the fields' own
 // choices, then what the actions palette does, for that row or for every selected one.
 
 const TheList = Html.component({

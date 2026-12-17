@@ -10,7 +10,7 @@ import { MIGRATIONS } from "./Tables.ts"
  * A workspace as one value: every row of every table. Taking one and
  * restoring it into an empty database gives the same workspace, so this is
  * the backup, the way to move a workspace, and how one made by an older
- * version of Kira is brought in.
+ * version of kira is brought in.
  *
  * No key, token or secret is in it: a connection's credential lives in its bot's vault on the
  * host, and an automation's secret in a vault of its own there, never in a table here
@@ -337,7 +337,7 @@ const RENAMED_COLUMNS = new Map([
 	["session_marks", new Map([["agent", "bot"]])],
 ])
 
-/** A backup's rows under today's names, whichever version of Kira took it. */
+/** A backup's rows under today's names, whichever version of kira took it. */
 const renamed = (from: Backup): Backup["tables"] =>
 	Object.fromEntries(
 		Object.entries(from.tables).map(([name, held]) => {
@@ -464,7 +464,7 @@ export const restore = (sql: Sql, from: Backup): void =>
 		if (step > MIGRATIONS.length) {
 			throw refusal(
 				"BadInput",
-				"A newer version of Kira took this backup. Upgrade this workspace first, then restore it.",
+				"A newer version of kira took this backup. Upgrade this workspace first, then restore it.",
 			)
 		}
 		if (step < MIGRATIONS.length) {

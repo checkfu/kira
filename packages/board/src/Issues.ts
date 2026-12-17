@@ -238,7 +238,7 @@ export type IssueToFile = typeof IssueToFile.Type
 /** An issue brought from another tracker: it keeps its number and when it was filed. */
 export const ImportedIssue = Schema.Struct({
 	...NewIssue.fields,
-	/** The number to keep, from another Kira; left out, it takes the next, as a new issue does. */
+	/** The number to keep, from another kira; left out, it takes the next, as a new issue does. */
 	number: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
 	/** The key it had where it came from, such as ENG-12: it is still found by that. */
 	oldKey: Schema.optional(

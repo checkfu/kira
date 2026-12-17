@@ -5,7 +5,7 @@ import { rows } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 
 // A workspace's model keys, as history: who set, replaced or took away the key of which
-// provider, and when. The keys themselves live on the agent service and Kira never holds one,
+// provider, and when. The keys themselves live on the agent service and kira never holds one,
 // so a row here names only the service's credential and who acted last, and no line of it can
 // be undone — a value taken away cannot be put back.
 

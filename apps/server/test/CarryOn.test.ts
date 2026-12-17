@@ -173,7 +173,7 @@ describe("a turn that ended at the service's cap", () => {
 	)
 
 	it.effect(
-		"is carried on with Kira's own words, under a key of its turn, so it is taken once",
+		"is carried on with kira's own words, under a key of its turn, so it is taken once",
 		() =>
 			Effect.gen(function* () {
 				const { layer, posts } = host([IDLE, LIMIT], [])
@@ -334,7 +334,7 @@ describe("the turns a session lost", () => {
 	})
 })
 
-describe("what Kira tells a bot of its group", () => {
+describe("what kira tells a bot of its group", () => {
 	it.effect("goes as a block before the person's words, which stay as they wrote them", () =>
 		Effect.gen(function* () {
 			const { layer, posts } = host([], [])
@@ -349,7 +349,7 @@ describe("what Kira tells a bot of its group", () => {
 				[2, true, "Which day?"],
 			)
 			assert.include(content[0]?.text ?? "", "Max:\n> Monday.")
-			// and it is read back as what they said, with nothing of Kira's
+			// and it is read back as what they said, with nothing of kira's
 			const again = host(
 				[{ ...IDLE, stop_reason: { type: "end_turn" } }],
 				[

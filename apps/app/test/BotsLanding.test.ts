@@ -11,7 +11,7 @@ import { appLayer, opened, standInBrowser } from "./boardApp.ts"
 import { BEA } from "./world.ts"
 
 // Bots opens into a conversation: the newest of the person's chats and groups, else the first bot
-// they have, else Kira, made for them the first time only. Read on the whole app, where the
+// they have, else kira, made for them the first time only. Read on the whole app, where the
 // landing's address is replaced in the browser's history.
 
 const MAX = `agent_${"d".repeat(32)}`
@@ -25,7 +25,7 @@ const beas = (): Board => {
 }
 
 describe("where the landing sends a person", () => {
-	it("reads the newest of their chats and groups, else their first bot, else asks for Kira", () => {
+	it("reads the newest of their chats and groups, else their first bot, else asks for kira", () => {
 		const read = (id: string, updatedAt: number) => ({ id, updatedAt })
 		assert.deepStrictEqual(whereTo([read("c1", 5), read("c2", 9)], [], [{ id: "b1" }], []), {
 			_tag: "chat",
@@ -39,7 +39,7 @@ describe("where the landing sends a person", () => {
 			_tag: "bot",
 			id: "b1",
 		})
-		// none of their own, and none shared: Kira asked for
+		// none of their own, and none shared: kira asked for
 		assert.deepStrictEqual(whereTo([], [], [], []), { _tag: "ask" })
 		// a read still on its way: not decided yet
 		assert.strictEqual(whereTo([], [], undefined, []), null)

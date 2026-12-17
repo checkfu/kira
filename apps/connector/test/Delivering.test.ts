@@ -6,7 +6,7 @@ import * as Fiber from "effect/Fiber"
 import { makeDelivering, makeTyped } from "../src/Delivering.ts"
 import { saying, setUp } from "./fakeBridge.ts"
 
-// One message Kira has for an agent now: typed or refused, and never held on the machine.
+// One message kira has for an agent now: typed or refused, and never held on the machine.
 
 const delivering = Effect.gen(function* () {
 	const made = yield* setUp
@@ -71,7 +71,7 @@ describe("a message delivered to an agent on this machine", () => {
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
-	it.effect("is typed once under its name, also over a new line to Kira", () =>
+	it.effect("is typed once under its name, also over a new line to kira", () =>
 		Effect.gen(function* () {
 			const { deliver, make, says, typed } = yield* delivering
 			const one = { id: "msg_1", text: "one", mode: "rest" } as const

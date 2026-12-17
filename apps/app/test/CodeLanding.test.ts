@@ -137,7 +137,7 @@ const ROWS = {
 		ask: "Checks",
 	},
 	"a pull request merged": {
-		// the code host's word stands, whatever Kira knows of the project now
+		// the code host's word stands, whatever kira knows of the project now
 		facts: { session: hosted, project: null, changed: 0, pulls: [pull("merged")] },
 		tag: "Merged",
 		words: /^Pull request #7 was merged\.$/u,

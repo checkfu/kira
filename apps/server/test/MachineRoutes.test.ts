@@ -716,7 +716,7 @@ describe("a connector built before the calls were declared", () => {
 					(yield* send("POST", "/machine/shown", { session: "none", text: first })).status,
 					403,
 				)
-				// a call this Kira does not know is a 404: what a machine built after it reads to stop asking
+				// a call this kira does not know is a 404: what a machine built after it reads to stop asking
 				assert.strictEqual((yield* send("POST", "/machine/later", { session: "s1" })).status, 404)
 				// a bucket that cannot be reached is a fault to try again after, and the board is not told
 				bucket.down = true
@@ -1088,7 +1088,7 @@ const sending = (gate: ReturnType<typeof makeMachineRoutes<string, never, never>
 				),
 	)
 
-describe("a session on a machine, stopped and ended from Kira", () => {
+describe("a session on a machine, stopped and ended from kira", () => {
 	const STOPPED: StopAsked = { _tag: "Answered", outcome: "stopped" }
 	const SAID: SayAsked = { _tag: "Answered", outcome: "sent" }
 	/** Ada's working session on her machine, which answers a stop as `answer` says. */
@@ -2209,7 +2209,7 @@ describe("landing a session's work from its machine", () => {
 			const { answers, ask, asked, host } = setUpLanding()
 			const press = (head: string, headers?: Record<string, string>) =>
 				Effect.map(ask("POST", "merge", ADA, { pull: PULL, head }, headers), ({ status }) => status)
-			// the commit Kira remembers, which is not the one there now
+			// the commit kira remembers, which is not the one there now
 			assert.strictEqual(yield* press("a".repeat(40)), 409)
 			assert.strictEqual(yield* press(HEAD, AN_APP), 403)
 			host.now = null

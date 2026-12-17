@@ -20,11 +20,11 @@ import { answer, headerOf, notFound, readDelivery } from "./SignedDoor.ts"
 import { memberCalling } from "./Callers.ts"
 
 /**
- * Kira hearing from the agent service as a session moves, instead of asking after each on a timer:
+ * kira hearing from the agent service as a session moves, instead of asking after each on a timer:
  *
  *   POST   /api/code/github      a signed call from the agent service (the same address the code host's
  *                                webhook comes in by, told apart by its Standard Webhooks headers)
- *   GET    /api/code/host-hook   how Kira stands with it, for Settings; never its secret
+ *   GET    /api/code/host-hook   how kira stands with it, for Settings; never its secret
  *   POST   /api/code/host-hook   a person's press: register the webhook on the agent service, at the
  *                                door's address { door }
  *   DELETE /api/code/host-hook   take it away
@@ -43,7 +43,7 @@ export const HOST_HOOK_WINDOW = 300
 
 const SCREEN_PATH = "/api/code/host-hook"
 
-/** The parts of a call Kira reads: that it is an event, which, and what it is about. */
+/** The parts of a call kira reads: that it is an event, which, and what it is about. */
 const Event = Schema.Struct({
 	type: Schema.String,
 	data: Schema.Struct({ type: Schema.String, id: Schema.String }),
@@ -128,7 +128,7 @@ export const isHostCall = (request: HttpServerRequest): boolean =>
 export const makeHostCall = (
 	board: Board,
 	looks: CodeLooks | undefined,
-	/** takes up a session a chat app's channel started, which Kira did not (ChatAppAdoption.ts) */
+	/** takes up a session a chat app's channel started, which kira did not (ChatAppAdoption.ts) */
 	adopt?: (run: string, at: number) => Effect.Effect<Adopted>,
 	/** a session's turn ended: one the bot's agent changed under is given its tools (SessionTools.ts) */
 	turnEnded?: (run: string) => Effect.Effect<void>,
@@ -174,9 +174,9 @@ export const makeHostCall = (
 			return answer(202, "Not read")
 		}
 		// any session's move is heard, a bot's chat's or an automation's run as well as a code session's:
-		// what Kira asks the host about on a timer it asks about now
+		// what kira asks the host about on a timer it asks about now
 		moved?.(now)
-		// a session Kira did not start: one a chat app's channel did is taken up, when its channel is Kira's
+		// a session kira did not start: one a chat app's channel did is taken up, when its channel is kira's
 		// own and standing, and ended when it is not. Only a session starting says so, once.
 		const adopted =
 			board.code.onRun(event.value.data.id) === undefined &&
@@ -186,7 +186,7 @@ export const makeHostCall = (
 				: undefined
 		const session = board.code.onRun(event.value.data.id)
 		if (session === undefined) {
-			return answer(202, adopted === "ended" ? "Not a session of Kira's" : "No such session")
+			return answer(202, adopted === "ended" ? "Not a session of kira's" : "No such session")
 		}
 		if (turnEnded !== undefined && event.value.data.type === "session.status_idled") {
 			yield* turnEnded(event.value.data.id)
@@ -291,7 +291,7 @@ export const makeHostHookScreen = (
 			return yield* new Answered({
 				status: 409,
 				message:
-					"Kira can hear from the agent service only where this workspace has a public address. A local stage has none.",
+					"kira can hear from the agent service only where this workspace has a public address. A local stage has none.",
 			})
 		}
 		if (!(yield* Effect.mapError(service.hasRoute("POST", "/v1/webhooks"), () => unreached))) {

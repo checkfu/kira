@@ -2409,7 +2409,7 @@ describe("a tracker import's pages", () => {
 			made.projects.get("tracker:p")?.description,
 			"Ship it.\n\nInitiative: Growth, Q1",
 		)
-		// a chain seven deep: Kira takes five
+		// a chain seven deep: kira takes five
 		const chain = ["1", "2", "3", "4", "5", "6", "7"].map((id, at) =>
 			issue(id, { parentId: at === 0 ? null : String(at), createdAt: 20 + at }),
 		)

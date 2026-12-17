@@ -87,7 +87,7 @@ const styles = stylex.create({
 /** What the list says where none is made. */
 const NONE_YET = {
 	title: "No automations yet",
-	hint: "An automation is a trigger and steps: a schedule, a webhook or something in Kira starts a run, and its steps do the rest. Start from one of these, or from New automation.",
+	hint: "An automation is a trigger and steps: a schedule, a webhook or something in kira starts a run, and its steps do the rest. Start from one of these, or from New automation.",
 	art: "statuses",
 } as const
 
@@ -100,7 +100,7 @@ export const hostNotice = (
 	models: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>,
 	/**
 	 * The first step that needs the agent service, by its place and kind (`needsHostAt`, the check
-	 * that sends a run to Kira's own runner); none when every step runs in Kira itself: then a host
+	 * that sends a run to kira's own runner); none when every step runs in kira itself: then a host
 	 * that is missing or down is no news.
 	 */
 	needs: { readonly number: number; readonly kind: Step["kind"] } | null,
@@ -160,7 +160,7 @@ const STARTS: ReadonlyArray<{
 }> = [
 	{ value: "manual", label: "By hand", icon: "person", tint: color.neutral },
 	{ value: "schedule", label: "Schedule", icon: "calendar", tint: color.info },
-	{ value: "event", label: "Change in Kira", icon: "pulse", tint: color.agent },
+	{ value: "event", label: "Change in kira", icon: "pulse", tint: color.agent },
 	{ value: "date", label: "Date", icon: "clock", tint: color.info },
 	{ value: "queue", label: "Queue", icon: "inbox", tint: color.warning },
 	{ value: "webhook", label: "Webhook", icon: "link", tint: color.done },
@@ -413,7 +413,7 @@ export const AutomationsPage = Html.component({
 		// only what is on and needs the agent service would wait with no word: said on the list
 		const needing = all.filter((one) => one.on && glances.get(one.id)?.local === false).length
 		const away = archived ? 0 : AsyncResult.getOrElse(h.queries.archivedOnes, () => []).length
-		// the rules Kira comes with, after the ones people made; with none made, the list says how to
+		// the rules kira comes with, after the ones people made; with none made, the list says how to
 		// make one, and the sidebar still names these
 		const rules = Option.getOrUndefined(AsyncResult.value(h.queries.rules))
 		const builtIn =

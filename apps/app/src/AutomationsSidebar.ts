@@ -16,7 +16,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Automations' sidebar: its views, as the issues' sidebar has them. Every automation, the ones that
-// are turned on, the rules Kira comes with, the archived ones, and the runs: every one, those that
+// are turned on, the rules kira comes with, the archived ones, and the runs: every one, those that
 // failed and those waiting on the reader's yes. The automations themselves are the list beside it.
 
 const styles = stylex.create({
@@ -38,7 +38,7 @@ export const AutomationsSidebar = Html.component({
 		on: Schema.Boolean,
 		/** the list of the archived ones is open */
 		archived: Schema.Boolean,
-		/** the rules Kira comes with are open */
+		/** the rules kira comes with are open */
 		builtIn: Schema.Boolean,
 		/** the runs list is open, and as which of its views */
 		runs: Schema.NullOr(RunsView),

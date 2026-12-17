@@ -119,7 +119,7 @@ const setUp = (
 	const pictured: Array<ReadonlyArray<Picture>> = []
 	/** what each message asked the host to do with it while the agent works, in the order sent */
 	const modes: Array<"steer" | "queue" | null> = []
-	/** what went with each message: who wrote it, when Kira did */
+	/** what went with each message: who wrote it, when kira did */
 	const notes: Array<SentWith["kira"] | null> = []
 	/** how the next messages fail, and whether the host took them all the same, as a test sets it */
 	const messageFails: Array<{ readonly landed: boolean; readonly status: number }> = []
@@ -544,7 +544,7 @@ describe("Code's routes", () => {
 			},
 			4,
 		)
-		// what Kira heard last: its checks passed, on a commit that may be old
+		// what kira heard last: its checks passed, on a commit that may be old
 		board.pullRequests.checked(
 			{
 				repo: "acme/web",
@@ -593,7 +593,7 @@ describe("Code's routes", () => {
 			const { ask, host, path, sent } = toMerge()
 			host.now = { ...host.now, head: "c".repeat(40) }
 			assert.strictEqual(yield* ask(ADA, "POST", path, { pull: PULL, head: HEAD }), 409)
-			// nor at the commit Kira remembers
+			// nor at the commit kira remembers
 			assert.strictEqual(yield* ask(ADA, "POST", path, { pull: PULL, head: OLD }), 409)
 			assert.deepStrictEqual(sent, [])
 		}),
@@ -1170,7 +1170,7 @@ describe("Code's routes", () => {
 		Effect.gen(function* () {
 			const { board, modes, ask } = setUp()
 			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
-			// at rest, where one to queue goes now (while it works, Kira holds it: see below)
+			// at rest, where one to queue goes now (while it works, kira holds it: see below)
 			board.code.stood(SESSION, "idle", 4)
 			const messages = `/api/code/sessions/${SESSION}/messages`
 			assert.deepStrictEqual(
@@ -1377,7 +1377,7 @@ describe("Code's routes", () => {
 			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
 			waiting.push({ id: "sevt_1", tool: "bash", input: "ls" })
 			const messages = `/api/code/sessions/${SESSION}/messages`
-			// the host's conflict, as Kira's own: not a fault of the host's
+			// the host's conflict, as kira's own: not a fault of the host's
 			assert.strictEqual(yield* ask(ADA, "POST", messages, { text: "and also" }), 409)
 			assert.deepStrictEqual(sent, [])
 			waiting.length = 0

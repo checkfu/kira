@@ -357,7 +357,7 @@ const parentOn = (board: ReturnType<typeof setUp>["board"]) => {
 		1,
 		{
 			...morning,
-			// a step that needs the agent service, or Kira would run the flow itself
+			// a step that needs the agent service, or kira would run the flow itself
 			start: "say",
 			steps: {
 				say: { kind: "agent", prompt: "Say hi.", next: "child" },
@@ -413,10 +413,10 @@ describe("running automations on Checkfu", () => {
 		}),
 	)
 
-	// An automation's agent steps are sessions of its bot. A bot that lives in Kira has its own agent
-	// on the host, with the vault its door key is in: the steps run as it, so they can work in Kira.
+	// An automation's agent steps are sessions of its bot. A bot that lives in kira has its own agent
+	// on the host, with the vault its door key is in: the steps run as it, so they can work in kira.
 	it.effect(
-		"sends an automation whose bot lives in Kira to run its steps as that bot's own agent",
+		"sends an automation whose bot lives in kira to run its steps as that bot's own agent",
 		() =>
 			Effect.gen(function* () {
 				yield* TestClock.setTime(100)
@@ -439,7 +439,7 @@ describe("running automations on Checkfu", () => {
 				board.automations.turnOn("a3", 1, saved.digest, {}, person(ADA, 24), "on3")
 				yield* runner.pass
 				assert.include(asked, "twin a3 new as agent_host_max vlt_max")
-				// a bot that connects from outside has no agent on the host: its steps run as Kira's own
+				// a bot that connects from outside has no agent on the host: its steps run as kira's own
 				assert.include(asked, "twin a1 new")
 			}),
 	)
@@ -482,7 +482,7 @@ describe("running automations on Checkfu", () => {
 	)
 
 	// SEEN on a real deployment: the host says "skipped" of a run that ran out of steps with no end
-	// step, though each of them was done, and Kira called it stopped
+	// step, though each of them was done, and kira called it stopped
 	it.effect("ends a run the host calls skipped by how its last step ended", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(100)
@@ -546,7 +546,7 @@ describe("running automations on Checkfu", () => {
 		}),
 	)
 
-	// An action step is a request to Kira's door, at the address the bot's own door has.
+	// An action step is a request to kira's door, at the address the bot's own door has.
 	it.effect("sends an automation with an action step, its request at its bot's own door", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(100)
@@ -563,7 +563,7 @@ describe("running automations on Checkfu", () => {
 			const acting: Definition = {
 				...morning,
 				bot: MAX,
-				// a step that needs the agent service, or Kira would run the flow itself
+				// a step that needs the agent service, or kira would run the flow itself
 				start: "say",
 				steps: {
 					say: { kind: "agent", prompt: "Say hi.", next: "go" },
@@ -891,7 +891,7 @@ describe("running automations on Checkfu", () => {
 	})
 
 	// A twin sent before its bot had an agent on the host, or before steps ran as their bot, ran as
-	// Kira's own coding agent. The agent a twin runs as is part of what was sent: once the bot has
+	// kira's own coding agent. The agent a twin runs as is part of what was sent: once the bot has
 	// one, the twin and its dry twin are sent again; an outside bot's are not.
 	it.effect("sends a twin again once its bot has its own agent on the host, and a try's too", () =>
 		Effect.gen(function* () {
@@ -1181,7 +1181,7 @@ describe("running automations on Checkfu", () => {
 		}),
 	)
 
-	// A host replaced has none of the copies Kira keeps the ids of. Before this, each run on one
+	// A host replaced has none of the copies kira keeps the ids of. Before this, each run on one
 	// failed as refused, and the errors turned the automation off
 	it.effect(
 		"sends again a copy the host forgot, and starts the waiting run on it, counting nothing",
@@ -1289,7 +1289,7 @@ describe("running automations on Checkfu", () => {
 		}),
 	)
 
-	// The reference shows a failed run with its reason. Kira keeps what the host said: the run's own
+	// The reference shows a failed run with its reason. kira keeps what the host said: the run's own
 	// error, else the step that failed; a run that ended well keeps none.
 	it.effect(
 		"keeps why a run the host failed failed, in the host's words, and none for one that ended well",
@@ -1506,7 +1506,7 @@ describe("running automations on Checkfu", () => {
 		}),
 	)
 
-	// KIR-337: a retry after item 6 of a loop of Kira's actions repeats none of 1 to 5. The door does
+	// KIR-337: a retry after item 6 of a loop of kira's actions repeats none of 1 to 5. The door does
 	// a change key once, so each retry of a run asks under the keys that run asked under
 	it.effect(
 		"retries a loop of actions under the first run's keys, and a changed one under its own",
@@ -1979,7 +1979,7 @@ describe("running automations on Checkfu", () => {
 			yield* TestClock.adjust(1)
 			yield* runner.pass
 			assert.deepStrictEqual(told(), ["limit sesn_2 1500000"])
-			// the host would refuse it all once a request has no price: it is let go, and Kira counts
+			// the host would refuse it all once a request has no price: it is let go, and kira counts
 			unpriced("sesn_2")
 			yield* TestClock.adjust(1)
 			yield* runner.pass

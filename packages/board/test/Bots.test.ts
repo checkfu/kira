@@ -14,7 +14,7 @@ const ADA = "ada@example.com"
 describe("bots, renamed from agents", () => {
 	it("a workspace from before the rename keeps its bots, their mentions and their reviewed days", () => {
 		const sql = memory()
-		// every migration but the rename, as an older Kira left the database
+		// every migration but the rename, as an older kira left the database
 		const at = MIGRATIONS.findIndex((migration) =>
 			migration.includes("ALTER TABLE agents RENAME TO bots"),
 		)
@@ -52,7 +52,7 @@ describe("bots, renamed from agents", () => {
 		made.people.join(ADA, "Ada", person(ADA, 1))
 		const bot = made.bots.connect(`agent_${"b".repeat(32)}`, "Claude", person(ADA, 2))
 		const taken = made.backup()
-		// as an older Kira wrote it: the old table name
+		// as an older kira wrote it: the old table name
 		const { bots, bot_mentions: mentions, ...rest } = taken.tables
 		const older = {
 			version: 1 as const,

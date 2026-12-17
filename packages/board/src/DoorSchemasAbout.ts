@@ -54,7 +54,7 @@ export const NEXT_STEP = new Map(
 		Archived: "Restore it first with IssueRestore or ProjectRestore.",
 		Changed: "Read it again with get.",
 		NeedsApproval:
-			"Don't send it again: it runs by itself once a person approves it in Kira, where the answer above said, and is dropped if they say no or a day passes.",
+			"Don't send it again: it runs by itself once a person approves it in kira, where the answer above said, and is dropped if they say no or a day passes.",
 		SignedOut: "Ask its person to connect the agent again.",
 		NotYourAccount: "Ask the person whose account it is.",
 	}),
@@ -62,7 +62,7 @@ export const NEXT_STEP = new Map(
 
 /**
  * One bot an automation may run as, as whoami lists them for the person an agent acts for: its
- * name and id, whether it lives in Kira (only then can its agent steps act in Kira), and whether
+ * name and id, whether it lives in kira (only then can its agent steps act in kira), and whether
  * it can run one now.
  */
 export interface RunsAsLine {
@@ -74,4 +74,4 @@ export interface RunsAsLine {
 
 /** What whoami's bots says of what an automation runs as, and AutomationSaveDraft's bot points to. */
 export const ABOUT_RUNS_AS =
-	"An automation runs as the person who turns it on; only an agent step names a bot, and that bot must be its owner's. These are the bots of the person you act for that an agent step may name (AutomationSaveDraft's definition.bot, or a step's own bot): bots that live in Kira first. inKira: it lives in Kira, so an agent step run as it can act in Kira. An app connected from outside Kira doesn't run an automation's steps itself: they run as Kira's own agent, which can't act in Kira. runs: it can run one now (connected, not paused, may change things, and made on the host)."
+	"An automation runs as the person who turns it on; only an agent step names a bot, and that bot must be its owner's. These are the bots of the person you act for that an agent step may name (AutomationSaveDraft's definition.bot, or a step's own bot): bots that live in kira first. inKira: it lives in kira, so an agent step run as it can act in kira. An app connected from outside kira doesn't run an automation's steps itself: they run as kira's own agent, which can't act in kira. runs: it can run one now (connected, not paused, may change things, and made on the host)."

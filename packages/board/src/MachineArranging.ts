@@ -5,7 +5,7 @@ import { MachineTool, NamedTool } from "./MachineWords.ts"
 /**
  * How a machine is set up: the folder each project's sessions start in, and the model each coding
  * tool starts on. The machine keeps both in files of its own. Its owner reads and changes them from
- * Kira, and Kira passes the words on and keeps none of them.
+ * kira, and kira passes the words on and keeps none of them.
  *
  * Schemas only, as MachineWords is, so the connector takes them without taking the board.
  */

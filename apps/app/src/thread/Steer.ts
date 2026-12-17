@@ -2,7 +2,7 @@ import { isLive } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 
 // A reply under a message that started a coding session can also go to that session's agent:
-// only from the session's own person, and only while it runs on Kira's host. Anyone else's
+// only from the session's own person, and only while it runs on kira's host. Anyone else's
 // reply stays in the thread, as every reply does.
 
 /** The composer's modes when a reply can steer: the first, a plain reply, is the default. */

@@ -116,15 +116,15 @@ const serving = <A, E>(
 const wallStage = HtmlLocator.role("list", { name: "Apps" })
 
 describe("the wall of apps on the connectors page", () => {
-	it("renders the catalogue's rows as tiles, saying how each signs in, and offers only what Kira can connect", async () => {
+	it("renders the catalogue's rows as tiles, saying how each signs in, and offers only what kira can connect", async () => {
 		const { layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.expect(HtmlLocator.role("button", { name: "Keyed App, Key" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Open App, No sign-in" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Signing App, Sign-in" })).toExist()
-			// the one Kira can't set up says why, and is a line of text, not a button
-			yield* page.expect(Locator.text("needs a setup Kira can't do", { exact: false })).toExist()
+			// the one kira can't set up says why, and is a line of text, not a button
+			yield* page.expect(Locator.text("needs a setup kira can't do", { exact: false })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Odd App, Other setup" })).toBeAbsent()
 			// the server by its address stands first, whatever the list holds
 			yield* page

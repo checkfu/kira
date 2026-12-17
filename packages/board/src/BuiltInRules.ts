@@ -8,7 +8,7 @@ import type { Sql } from "./Sql.ts"
 import { Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
-// The rules Kira comes with: what a pull request does to the issues it says it fixes. Each is a
+// The rules kira comes with: what a pull request does to the issues it says it fixes. Each is a
 // moment and what happens then, set for everywhere and, where a project differs, for that project.
 // One never set does what it always did, so a workspace that set nothing sees nothing change. Only
 // what a person set is kept, one row of settings each.

@@ -634,7 +634,7 @@ describe("automations", () => {
 
 	describe("through the door: the bot it runs as", () => {
 		const MAX = `agent_${"a".repeat(32)}`
-		/** Ada's door as Claude, an app connected from outside, and Max, a bot of hers that lives in Kira. */
+		/** Ada's door as Claude, an app connected from outside, and Max, a bot of hers that lives in kira. */
 		const withMax = () => {
 			const made = board()
 			made.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, ada(4), null)
@@ -655,9 +655,9 @@ describe("automations", () => {
 			budget: morning.budget,
 		}
 
-		// SEEN: an agent outside Kira found definition.bot required, with nothing at the door saying
+		// SEEN: an agent outside kira found definition.bot required, with nothing at the door saying
 		// what it is or where to find one, and guessed its own id
-		it("whoami lists the bots Ada's automations may run as: those that live in Kira first", () => {
+		it("whoami lists the bots Ada's automations may run as: those that live in kira first", () => {
 			const { door, call } = withMax()
 			assert.deepStrictEqual(door.whoami(call).bots, [
 				{ id: MAX, name: "Max", inKira: true, runs: true },
@@ -669,7 +669,7 @@ describe("automations", () => {
 			assert.include(JSON.stringify(described?.input), "whoami's bots lists the ones you may name")
 		})
 
-		it("left out, a first draft runs as the first of Ada's bots that can, one that lives in Kira", () => {
+		it("left out, a first draft runs as the first of Ada's bots that can, one that lives in kira", () => {
 			const { made, door, call } = withMax()
 			const saved = door.act(
 				{
@@ -698,7 +698,7 @@ describe("automations", () => {
 			assert.strictEqual(made.automations.version("a1", 2)?.definition.bot, BOT)
 		})
 
-		it("an app connected from outside is said plainly: its agent steps can't act in Kira; and the bots that can", () => {
+		it("an app connected from outside is said plainly: its agent steps can't act in kira; and the bots that can", () => {
 			const { door, call } = withMax()
 			const outside = door.act(
 				{
@@ -708,9 +708,9 @@ describe("automations", () => {
 				},
 				call,
 			)
-			assert.include(outside.done, "is an app connected from outside Kira")
-			assert.include(outside.done, "can't act in Kira")
-			assert.include(outside.done, `Max (${MAX}, lives in Kira)`)
+			assert.include(outside.done, "is an app connected from outside kira")
+			assert.include(outside.done, "can't act in kira")
+			assert.include(outside.done, `Max (${MAX}, lives in kira)`)
 			const inKira = door.act(
 				{
 					command: "AutomationSaveDraft",
@@ -740,7 +740,7 @@ describe("automations", () => {
 				call,
 			)
 			assert.include(unknown.done, "Its bot isn't one this workspace has.")
-			assert.include(unknown.done, `Max (${MAX}, lives in Kira)`)
+			assert.include(unknown.done, `Max (${MAX}, lives in kira)`)
 		})
 
 		it("AutomationArchive puts it away and turns it off; again, it says so", () => {
@@ -871,7 +871,7 @@ describe("automations", () => {
 			)
 		})
 
-		it("hears a change in Kira: a new issue in its project, with the fields it names", () => {
+		it("hears a change in kira: a new issue in its project, with the fields it names", () => {
 			const made = board()
 			made.projects.create({ id: "p1", title: "Billing" }, ada(4), "p1")
 			made.projects.create({ id: "p2", title: "Other" }, ada(4), "p2")
@@ -1103,7 +1103,7 @@ describe("automations", () => {
 						: 0,
 					EVENT_TEXT_MOST + 1,
 				)
-				// only the fields a person would name: SEEN, an issue's body led with Kira's bookkeeping
+				// only the fields a person would name: SEEN, an issue's body led with kira's bookkeeping
 				for (const field of [
 					"original",
 					"status_before",
@@ -2304,7 +2304,7 @@ describe("a person stopping a run", () => {
 })
 
 describe("a run's steps", () => {
-	it("are read through Kira by its person and their agent once it has started", () => {
+	it("are read through kira by its person and their agent once it has started", () => {
 		const made = on()
 		manual(made, "k1", 20)
 		refused("NotAllowedHere", () => made.automations.traced("a1.1"))

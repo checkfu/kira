@@ -17,7 +17,7 @@ export const DISPLAY = { ...defaultWorkspaceDisplay, facts: ["activity", "branch
 /**
  * How a session ended, as every place says it (its row, its page's header and foot): why the
  * server kept, which says `unanswered` for one that ended waiting on its person's yes. One that
- * ended before the server kept that, kept as finished (or before Kira kept why), is read from its
+ * ended before the server kept that, kept as finished (or before kira kept why), is read from its
  * last turn where that is read (its page): one whose last turn waited on a yes that never came
  * did not finish anything. It stopped waiting for that yes.
  */
@@ -27,7 +27,7 @@ export const endedAs = (
 ): EndedWhy | null =>
 	last?.state === "unanswered" && (why === "finished" || why === null) ? "unanswered" : why
 
-/** How a session ended, in a word or two, as its row says it; "Ended" when it ended before Kira kept why. */
+/** How a session ended, in a word or two, as its row says it; "Ended" when it ended before kira kept why. */
 export const endedWord = (why: EndedWhy | null): string => SHOWN[endedStanding(why)].word
 
 /** How a session ended, as its page says it under what it did. */
@@ -85,7 +85,7 @@ export const mayMove = (life: CodeLife): boolean => life._tag === "Starting" || 
  * - `terminal_open`: its terminal on a machine is open; its machine has not said how it stands.
  * - `finished`, `failed`, `timed_out`, `at_budget`, `refused`, `stopped`: it ended, and why.
  *   `unanswered`: it ended while its agent waited on its person's yes, which never came.
- *   `ended`: it ended before Kira kept why, or its terminal on a machine closed.
+ *   `ended`: it ended before kira kept why, or its terminal on a machine closed.
  * - `pull_request`, `checks_passed`, `checks_running`, `checks_failed`: it rests or is over
  *   with a pull request open from its branch, and how that pull request's checks stand.
  */
@@ -260,7 +260,7 @@ const pullStanding = (pull: OpenPull): Standing =>
 				? "checks_running"
 				: "checks_failed"
 
-/** How a run on the host ended; "ended" for one that ended before Kira kept why. */
+/** How a run on the host ended; "ended" for one that ended before kira kept why. */
 const endedStanding = (why: EndedWhy | null): Standing => why ?? "ended"
 
 /** How an agent that is going stands for the reader: its own waits on them and rests for them. */
@@ -587,9 +587,9 @@ export const lifeWords = (life: CodeLife, why: EndedWhy | null = null): string =
 export const wordsOf = (standing: Standing): string => SHOWN[standing].word.toLowerCase()
 
 /**
- * Where a session's work goes, as far as Kira knows: on the host, its project's repository and
+ * Where a session's work goes, as far as kira knows: on the host, its project's repository and
  * the branch that is the session's own. Null with no repository; and on a machine, where the
- * work is in a folder the machine keeps and Kira is not told which.
+ * work is in a folder the machine keeps and kira is not told which.
  */
 export const worksIn = (
 	session: Pick<CodeSessionListed, "id" | "machine">,
