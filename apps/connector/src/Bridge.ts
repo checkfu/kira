@@ -1,4 +1,3 @@
-import type { LeftBehind } from "@kira/wire/Machine"
 import type {
 	CodeEvent,
 	MachineArchiving,
@@ -20,7 +19,7 @@ import {
 	TAKES_FILES,
 	readToMachine,
 } from "@kira/wire/Machine"
-import type { FromMachine } from "@kira/wire/Machine"
+import type { FromMachine, LeftBehind } from "@kira/wire/Machine"
 import * as Clock from "effect/Clock"
 import * as Console from "effect/Console"
 import * as Deferred from "effect/Deferred"
