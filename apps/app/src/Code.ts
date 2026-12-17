@@ -54,6 +54,8 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 		project: Schema.NullOr(Schema.String),
 		machine: MachineId,
 		harness: MachineHarness,
+		/** which of the machine's agents runs it, for an "acp" session */
+		agent: Schema.optionalKey(Schema.String),
 		/** the message it is started from, when it is: that message then shows the session */
 		askedIn: Schema.NullOr(Schema.String),
 		/** the issue it works on, when it is started from one: it is told the issue, and the issue moves on */
@@ -70,7 +72,7 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 		Effect.gen(function* () {
 			const client = yield* KiraClient
 			const random = yield* SecureRandom.SecureRandom
-			return ({ id: chosen, prompt, project, machine, harness, askedIn, issue, base }) =>
+			return ({ id: chosen, prompt, project, machine, harness, agent, askedIn, issue, base }) =>
 				Effect.gen(function* () {
 					const id = chosen ?? `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					const key = yield* random.uuidV4()
@@ -82,6 +84,7 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 							project,
 							machine,
 							harness,
+							...(agent === undefined ? {} : { agent }),
 							...(asked === "" ? {} : { prompt: asked }),
 							...(issue === undefined || issue === null ? {} : { issue }),
 							...(base === undefined ? {} : { base }),

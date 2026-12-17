@@ -298,6 +298,7 @@ describe("The Machines screen", () => {
 		const folders = new Map<string, string>()
 		const models = new Map<string, string>()
 		const command = { kept: null as string | null }
+		const agents = { kept: [] as ReadonlyArray<{ id: string; name: string; command: string }> }
 		const read = (): Arrangement => ({
 			start: "/work",
 			folders: [...folders].map(([id, path]) => ({
@@ -323,6 +324,7 @@ describe("The Machines screen", () => {
 					command: command.kept,
 				},
 			],
+			agents: agents.kept,
 		})
 		const keep = (kept: Map<string, string>, key: string, value: string | null) =>
 			value === null ? kept.delete(key) : kept.set(key, value)
@@ -330,10 +332,20 @@ describe("The Machines screen", () => {
 			if (asked._tag === "Folder" && asked.path === "/gone") {
 				return { _tag: "Refused", why: "missing" } as const
 			}
+			if (asked._tag === "TestAgent") {
+				return {
+					_tag: "Probe",
+					words: asked.command.startsWith("omp") ? "Works: it answered." : "Not installed here.",
+				} as const
+			}
 			if (asked._tag === "Folder") {
 				keep(folders, asked.project, asked.path)
+			} else if (asked._tag === "Clone") {
+				keep(folders, asked.project, `/work/${asked.repo.split("/").pop() ?? asked.repo}`)
 			} else if (asked._tag === "Command") {
 				command.kept = asked.command
+			} else if (asked._tag === "Agents") {
+				agents.kept = asked.agents
 			} else {
 				keep(models, asked.tool, asked.model)
 			}
@@ -343,6 +355,7 @@ describe("The Machines screen", () => {
 			folders,
 			models,
 			command,
+			agents,
 			layers: [
 				MachineSetupOf.toLayer(
 					Effect.succeed(() =>
@@ -478,6 +491,44 @@ describe("The Machines screen", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
 			yield* page.expect(Locator.text("small, as the connector was started")).toExist()
 			assert.strictEqual(machine.models.size, 0)
+		}).pipe(Effect.scoped, Effect.provide([layer, door, ...machine.layers]), Effect.runPromise)
+	})
+
+	it("lists the agents a machine runs, adds one, tests one, removes one, and undoes", async () => {
+		const machine = arranged()
+		machine.agents.kept = [{ id: "omp", name: "omp", command: "omp acp" }]
+		const { layer } = twoUp()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Agents" })).toExist()
+			yield* page.expect(Locator.text("omp acp")).toExist()
+			// tested: the machine says what it found, beside the agent
+			yield* page.click(HtmlLocator.role("button", { name: "Test the agent omp" }))
+			yield* page.expect(Locator.text("Works: it answered.")).toExist()
+			// added: a name and a command, saved on the machine
+			yield* page.click(HtmlLocator.role("button", { name: "Add an agent" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* page.expect(Locator.text("An agent needs a name", { exact: false })).toExist()
+			yield* page.type(HtmlLocator.role("textbox", { name: "Agent name" }), "Helper")
+			yield* page.type(HtmlLocator.role("textbox", { name: "Agent command" }), "helper --acp")
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Remove the agent Helper" })).toExist()
+			assert.deepStrictEqual(machine.agents.kept, [
+				{ id: "omp", name: "omp", command: "omp acp" },
+				{ id: "helper", name: "Helper", command: "helper --acp" },
+			])
+			// removed, and put back by Undo
+			yield* page.click(HtmlLocator.role("button", { name: "Remove the agent omp" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Remove the agent omp" })).toBeAbsent()
+			assert.deepStrictEqual(
+				machine.agents.kept.map((each) => each.id),
+				["helper"],
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+			assert.deepStrictEqual(
+				machine.agents.kept.map((each) => each.id),
+				["omp", "helper"],
+			)
 		}).pipe(Effect.scoped, Effect.provide([layer, door, ...machine.layers]), Effect.runPromise)
 	})
 })

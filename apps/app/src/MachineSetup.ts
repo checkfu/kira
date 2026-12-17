@@ -117,6 +117,7 @@ const styles = stylex.create({
 const FAULTS = {
 	missing: "There is no such folder on this machine.",
 	no_repository: "That folder is not in a git repository.",
+	clone_failed: "This machine could not clone that repository.",
 	not_kept:
 		"This machine could not read or write the file it keeps this in (folders.json or models.json, beside its sign-in). Nothing was changed.",
 } as const
@@ -125,6 +126,9 @@ const PATH_WORDS = "A folder starts with / or ~/."
 const COMMAND_WORDS =
 	"A command line is one line, with no control characters, up to 500 characters."
 const COMMAND_HELP = "Run by sh in the session's worktree. The first words are in $KIRA_PROMPT."
+const AGENT_WORDS =
+	"An agent needs a name, and a command of one line, up to 400 characters, that starts it."
+const AGENT_COMMAND_MOST = 400
 const MODEL_WORDS = "A model's name has no spaces and doesn't start with a dash."
 
 /** What is being changed: one thing at a time. */
@@ -145,6 +149,34 @@ const Came = Schema.Union([
 	Schema.TaggedStruct("Refused", { why: Schema.String }),
 ])
 
+/** The form that adds an agent: shut, or being filled in. */
+const AgentForm = Schema.Union([
+	Schema.TaggedStruct("Closed", {}),
+	Schema.TaggedStruct("Adding", { name: Schema.String, command: Schema.String }),
+])
+const CLOSED = { _tag: "Closed" } as const
+
+/** What testing an agent's command stands at: not asked, being run, or what it said. */
+const Probe = Schema.Union([
+	Schema.TaggedStruct("Nothing", {}),
+	Schema.TaggedStruct("Testing", { id: Schema.String }),
+	Schema.TaggedStruct("Said", { id: Schema.String, words: Schema.String }),
+])
+
+/** An id for a new agent from its name, one that no agent here has. */
+const agentIdOf = (name: string, taken: ReadonlyArray<string>): string => {
+	const base =
+		name
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, "-")
+			.replace(/^-+|-+$/g, "") || "agent"
+	let id = base
+	for (let n = 2; taken.includes(id); n++) {
+		id = `${base}-${n}`
+	}
+	return id
+}
+
 const SetupMessage = UiSchema.TaggedEnum({
 	ClickedFolder: { project: Schema.String, path: Schema.String },
 	ClickedModel: { tool: NamedTool, model: Schema.String },
@@ -162,9 +194,11 @@ const SetupMessage = UiSchema.TaggedEnum({
 	ClickedAddAgent: {},
 	TypedAgentName: { text: Schema.String },
 	TypedAgentCommand: { text: Schema.String },
+	SubmittedAgent: {},
 	ClickedTestAgent: { id: Schema.String },
 	ClickedRemoveAgent: { id: Schema.String },
-	SavedAgents: { arranged: Arranged },
+	/** what the machine made of an agent's command */
+	AgentTested: { id: Schema.String, words: Schema.String },
 })
 
 const isPath = Schema.is(FolderPath)
@@ -183,47 +217,32 @@ const modelWords = ({ tool, installed, model, usual, command }: ArrangedTool): s
 
 export const MachineSetup = Html.component({
 	name: "MachineSetup",
-	props: Schema.Struct({
-		id: Schema.String,
-		/** the models section is the machine owner's own; the machines page leaves it out */
-		models: Schema.optional(Schema.Boolean).pipe(
-			Schema.withDecodingDefaultKey(Effect.succeed(true)),
-		),
-	}),
+	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
 		editing: Editing,
 		came: Came,
 		/** the agent being added, until it is saved */
-		adding: Schema.Struct({
-			name: Schema.String,
-			command: Schema.String,
-		}).pipe(Schema.withDecodingDefaultKey(Effect.succeed(undefined))),
+		agentForm: AgentForm.pipe(Schema.withDecodingDefaultKey(Effect.succeed(CLOSED))),
 		/** what testing an agent's command said, in words */
-		probe: Schema.Struct({
-			id: Schema.String,
-			words: Schema.String,
-		}).pipe(Schema.withDecodingDefaultKey(Effect.succeed(undefined))),
+		probe: Probe.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NOTHING))),
 	}),
 	message: SetupMessage,
 	// a request that was out is not asked again by Back or a reload: nothing is on its way
 	restore: (model) => ({
 		...model,
 		came: model.came._tag === "Sending" ? NOTHING : model.came,
+		probe: model.probe._tag === "Testing" ? NOTHING : model.probe,
 	}),
 	queries: {
 		setup: { query: MachineSetupOf, args: ({ props }) => ({ id: props.id }) },
 		projects: { query: Projects, args: () => ({}) },
 	},
 }).make({
-	init: () => ({
-		editing: NOTHING,
-		came: NOTHING,
-		adding: undefined,
-		probe: undefined,
-	}),
+	init: () => ({ editing: NOTHING, came: NOTHING, agentForm: CLOSED, probe: NOTHING }),
 	update: ($, message) => {
-		const { editing, came } = $.model
+		const { editing, came, agentForm } = $.model
 		const refused = (why: string) => $.evolve({ came: { _tag: "Refused", why } as const })
+		const projects = liveProjectsOf($.queries.projects)
 		const arrangement = Option.getOrUndefined(
 			Option.flatMap(AsyncResult.value($.queries.setup), (read) =>
 				read._tag === "Stands" ? Option.some(read.arrangement) : Option.none(),
@@ -242,75 +261,105 @@ export const MachineSetup = Html.component({
 					)
 		return SetupMessage.match(message, {
 			ClickedFolder: ({ project, path }) =>
-				$.evolve({ editing: { _tag: "Folder", project, path } as const, came: NOTHING }),
+				$.evolve({
+					editing: { _tag: "Folder", project, path } as const,
+					agentForm: CLOSED,
+					came: NOTHING,
+				}),
 			ClickedModel: ({ tool, model }) =>
-				$.evolve({ editing: { _tag: "Model", tool, model } as const, came: NOTHING }),
+				$.evolve({
+					editing: { _tag: "Model", tool, model } as const,
+					agentForm: CLOSED,
+					came: NOTHING,
+				}),
 			ClickedAddAgent: () =>
 				$.evolve({
-					adding: { name: "", command: "" },
-					probe: undefined,
+					editing: NOTHING,
+					agentForm: { _tag: "Adding", name: "", command: "" } as const,
+					probe: NOTHING,
 					came: NOTHING,
 				}),
 			TypedAgentName: ({ text }) =>
-				$.model.adding === undefined
-					? $.model
-					: $.evolve({ adding: { ...$.model.adding, name: text } }),
+				agentForm._tag === "Adding"
+					? $.evolve({ agentForm: { ...agentForm, name: text } })
+					: $.model,
 			TypedAgentCommand: ({ text }) =>
-				$.model.adding === undefined
-					? $.model
-					: $.evolve({ adding: { ...$.model.adding, command: text } }),
+				agentForm._tag === "Adding"
+					? $.evolve({ agentForm: { ...agentForm, command: text } })
+					: $.model,
+			SubmittedAgent: () => {
+				if (agentForm._tag !== "Adding") {
+					return $.model
+				}
+				const name = agentForm.name.trim()
+				const command = agentForm.command.trim()
+				if (name === "" || !isCommand(command) || command.length > AGENT_COMMAND_MOST) {
+					return refused(AGENT_WORDS)
+				}
+				const agents = arrangement?.agents ?? []
+				const id = agentIdOf(
+					name,
+					agents.map((each) => each.id),
+				)
+				return send(
+					{ _tag: "Agents", agents: [...agents, { id, name, command }] },
+					{ _tag: "Agents", agents },
+				)
+			},
 			ClickedTestAgent: ({ id }) => {
 				const agent = (arrangement?.agents ?? []).find((each) => each.id === id)
 				if (agent === undefined) {
 					return refused("The agent is gone from this machine's list.")
 				}
-				return $.run(
+				return $.evolve({ probe: { _tag: "Testing", id } as const }).run(
 					ArrangeMachine.make({
 						id: $.props.id,
 						change: { _tag: "TestAgent", command: agent.command },
 					}).pipe(
 						Command.match({
-							onSuccess: (arranged) =>
-								arranged._tag === "Probe"
-									? SetupMessage.AgentTested({ id, words: arranged.words })
-									: SetupMessage.Settled({ arranged }),
+							onSuccess: (arranged) => {
+								switch (arranged._tag) {
+									case "Probe": {
+										return SetupMessage.AgentTested({ id, words: arranged.words })
+									}
+									case "Refused": {
+										return SetupMessage.Failed({ error: FAULTS[arranged.why] })
+									}
+									case "Stands": {
+										return SetupMessage.Failed({ error: "The machine did not say what it found." })
+									}
+								}
+							},
 							onFailure: (error: string) => SetupMessage.Failed({ error }),
 						}),
 					),
 				)
 			},
 			ClickedRemoveAgent: ({ id }) => {
-				const rest = (arrangement?.agents ?? []).filter((each) => each.id !== id)
-				return $.run(
-					ArrangeMachine.make({
-						id: $.props.id,
-						change: { _tag: "Agents", agents: rest },
-					}).pipe(
-						Command.match({
-							onSuccess: (arranged) => SetupMessage.Settled({ arranged }),
-							onFailure: (error: string) => SetupMessage.Failed({ error }),
-						}),
-					),
-				)
+				const agents = arrangement?.agents ?? []
+				return agents.some((each) => each.id === id)
+					? send(
+							{ _tag: "Agents", agents: agents.filter((each) => each.id !== id) },
+							{ _tag: "Agents", agents },
+						)
+					: refused("The agent is gone from this machine's list.")
 			},
-			AgentTested: ({ id, words }) => $.evolve({ probe: { id, words } }),
-			SavedAgents: ({ arranged }) =>
-				$.evolve({
-					adding: undefined,
-					probe: undefined,
-					came: { _tag: "Nothing" } as const,
-				}).run(Effect.void),
+			AgentTested: ({ id, words }) => $.evolve({ probe: { _tag: "Said", id, words } as const }),
 			PickedProject: ({ project }) =>
 				editing._tag === "Folder" ? $.evolve({ editing: { ...editing, project } }) : $.model,
 			TypedPath: ({ path }) =>
 				editing._tag === "Folder" ? $.evolve({ editing: { ...editing, path } }) : $.model,
 			ClickedCommand: ({ command }) =>
-				$.evolve({ editing: { _tag: "Command", command } as const, came: NOTHING }),
+				$.evolve({
+					editing: { _tag: "Command", command } as const,
+					agentForm: CLOSED,
+					came: NOTHING,
+				}),
 			TypedModel: ({ model }) =>
 				editing._tag === "Model" ? $.evolve({ editing: { ...editing, model } }) : $.model,
 			TypedCommand: ({ command }) =>
 				editing._tag === "Command" ? $.evolve({ editing: { ...editing, command } }) : $.model,
-			Canceled: () => $.evolve({ editing: NOTHING, came: NOTHING }),
+			Canceled: () => $.evolve({ editing: NOTHING, agentForm: CLOSED, came: NOTHING }),
 			Submitted: () => {
 				if (editing._tag === "Nothing") {
 					return $.model
@@ -353,24 +402,34 @@ export const MachineSetup = Html.component({
 				arranged._tag === "Refused"
 					? refused(FAULTS[arranged.why])
 					: came._tag === "Sending"
-						? $.evolve({ editing: NOTHING, came: { ...came, _tag: "Saved" } as const })
+						? $.evolve({
+								editing: NOTHING,
+								agentForm: CLOSED,
+								came: { ...came, _tag: "Saved" } as const,
+							})
 						: $.model,
-			Failed: ({ error }) => refused(error),
+			Failed: ({ error }) =>
+				$.evolve({ came: { _tag: "Refused", why: error } as const, probe: NOTHING }),
 		})
 	},
 	view: (h, model) => {
 		const { setup } = h.queries
 		const why = Option.getOrUndefined(AsyncResult.error(setup))
 		const read = Option.getOrUndefined(AsyncResult.value(setup))
-		if (read === undefined || read._tag === "Refused" || why !== undefined) {
+		if (read === undefined || read._tag !== "Stands" || why !== undefined) {
 			return h.p
 				.attrs(sx(styles.note))
 				.children(
-					why ?? (read === undefined ? "Reading how this machine is set up…" : FAULTS.not_kept),
+					why ??
+						(read === undefined
+							? "Reading how this machine is set up…"
+							: read._tag === "Refused"
+								? FAULTS[read.why]
+								: FAULTS.not_kept),
 				)
 		}
 		const { arrangement } = read
-		const { editing, came } = model
+		const { editing, came, agentForm, probe } = model
 		const projects = liveProjectsOf(h.queries.projects)
 		const busy = came._tag === "Sending"
 		const press = (label: string, named: string) =>
@@ -481,7 +540,8 @@ export const MachineSetup = Html.component({
 						),
 			)
 		}
-		const adding =
+		const adding = agentForm._tag === "Adding" ? agentForm : null
+		const addingFolder =
 			editing._tag === "Folder" &&
 			!arrangement.folders.some((each) => each.project.id === editing.project)
 				? editing
@@ -502,8 +562,8 @@ export const MachineSetup = Html.component({
 						),
 					arrangement.folders.length > 0 &&
 						h.ul.attrs(sx(styles.list)).children(arrangement.folders.map(folderRow)),
-					adding !== null
-						? folderForm(adding, false)
+					addingFolder !== null
+						? folderForm(addingFolder, false)
 						: h.div.children(
 								Button(h, { size: "sm" })
 									.disabled(busy)
@@ -511,108 +571,190 @@ export const MachineSetup = Html.component({
 									.children("Add a folder"),
 							),
 				),
-			...(model.models === false
-				? []
-				: [
-						h.div
-							.key("models")
-							.attrs(sx(styles.part))
-							.children(
-								h.h3.attrs(sx(styles.head)).children("Models"),
-								h.ul.attrs(sx(styles.list)).children(
-									arrangement.tools.map((tool) => {
-										const name = harnessLabel(tool.tool)
-										const other = tool.tool === "other"
-										return h.li.key(tool.tool).children(
-											editing._tag === "Command" && other
-												? h.form
-														.attrs({ "aria-label": `Command line of ${name}`, ...sx(styles.form) })
-														.on("submit", () => SetupMessage.Submitted())
-														.children(
-															h.label.attrs(sx(styles.field)).children(
-																`Command line of ${name}`,
-																Input(h, { size: "sm" })
-																	.attrs({
-																		type: "text",
-																		autocomplete: "off",
-																		spellcheck: "false",
-																		"aria-label": `Command line of ${name}`,
-																		placeholder: 'aider --message "$KIRA_PROMPT"',
-																	})
-																	.value(editing.command)
-																	.on("input", ({ value }) =>
-																		SetupMessage.TypedCommand({ command: value }),
-																	),
-																h.span.attrs(sx(styles.path)).children(COMMAND_HELP),
-															),
-															ends,
-														)
-												: editing._tag === "Model" && editing.tool === tool.tool
-													? h.form
-															.attrs({ "aria-label": `Model of ${name}`, ...sx(styles.form) })
-															.on("submit", () => SetupMessage.Submitted())
-															.children(
-																h.label.attrs(sx(styles.field)).children(
-																	`Model of ${name}`,
-																	Input(h, { size: "sm" })
-																		.attrs({
-																			type: "text",
-																			autocomplete: "off",
-																			spellcheck: "false",
-																			"aria-label": `Model of ${name}`,
-																			placeholder: "Empty: the tool's own choice",
-																		})
-																		.value(editing.model)
-																		.on("input", ({ value }) =>
-																			SetupMessage.TypedModel({ model: value }),
-																		),
-																),
-																ends,
-															)
-													: h.div.attrs(sx(styles.row)).children(
-															h.span
-																.attrs(sx(styles.words))
-																.children(
-																	name,
-																	h.span.attrs(sx(styles.path)).children(modelWords(tool)),
-																),
-															other
-																? h.span.attrs(sx(styles.tools)).children(
-																		press("Change", `Change the command line of ${name}`)
-																			.on(
-																				"click",
-																				SetupMessage.ClickedCommand({
-																					command: tool.command ?? "",
-																				}),
-																			)
-																			.children(tool.command === null ? "Set" : "Change"),
-																		tool.command !== null &&
-																			press("Remove", `Remove the command line of ${name}`)
-																				.on(
-																					"click",
-																					SetupMessage.Changed({
-																						change: { _tag: "Command", command: null },
-																						back: { _tag: "Command", command: tool.command },
-																					}),
-																				)
-																				.children("Remove"),
-																	)
-																: tool.installed &&
-																		press("Change", `Change the model of ${name}`)
-																			.on(
-																				"click",
-																				SetupMessage.ClickedModel({
-																					tool: tool.tool,
-																					model: tool.model ?? "",
-																				}),
-																			)
-																			.children("Change"),
+			h.div
+				.key("models")
+				.attrs(sx(styles.part))
+				.children(
+					h.h3.attrs(sx(styles.head)).children("Models"),
+					h.ul.attrs(sx(styles.list)).children(
+						arrangement.tools.map((tool) => {
+							const name = harnessLabel(tool.tool)
+							const other = tool.tool === "other"
+							return h.li.key(tool.tool).children(
+								editing._tag === "Command" && other
+									? h.form
+											.attrs({ "aria-label": `Command line of ${name}`, ...sx(styles.form) })
+											.on("submit", () => SetupMessage.Submitted())
+											.children(
+												h.label.attrs(sx(styles.field)).children(
+													`Command line of ${name}`,
+													Input(h, { size: "sm" })
+														.attrs({
+															type: "text",
+															autocomplete: "off",
+															spellcheck: "false",
+															"aria-label": `Command line of ${name}`,
+															placeholder: 'aider --message "$KIRA_PROMPT"',
+														})
+														.value(editing.command)
+														.on("input", ({ value }) =>
+															SetupMessage.TypedCommand({ command: value }),
 														),
-										)
-									}),
+													h.span.attrs(sx(styles.path)).children(COMMAND_HELP),
+												),
+												ends,
+											)
+									: editing._tag === "Model" && editing.tool === tool.tool
+										? h.form
+												.attrs({ "aria-label": `Model of ${name}`, ...sx(styles.form) })
+												.on("submit", () => SetupMessage.Submitted())
+												.children(
+													h.label.attrs(sx(styles.field)).children(
+														`Model of ${name}`,
+														Input(h, { size: "sm" })
+															.attrs({
+																type: "text",
+																autocomplete: "off",
+																spellcheck: "false",
+																"aria-label": `Model of ${name}`,
+																placeholder: "Empty: the tool's own choice",
+															})
+															.value(editing.model)
+															.on("input", ({ value }) =>
+																SetupMessage.TypedModel({ model: value }),
+															),
+													),
+													ends,
+												)
+										: h.div.attrs(sx(styles.row)).children(
+												h.span
+													.attrs(sx(styles.words))
+													.children(name, h.span.attrs(sx(styles.path)).children(modelWords(tool))),
+												other
+													? h.span.attrs(sx(styles.tools)).children(
+															press("Change", `Change the command line of ${name}`)
+																.on(
+																	"click",
+																	SetupMessage.ClickedCommand({
+																		command: tool.command ?? "",
+																	}),
+																)
+																.children(tool.command === null ? "Set" : "Change"),
+															tool.command !== null &&
+																press("Remove", `Remove the command line of ${name}`)
+																	.on(
+																		"click",
+																		SetupMessage.Changed({
+																			change: { _tag: "Command", command: null },
+																			back: { _tag: "Command", command: tool.command },
+																		}),
+																	)
+																	.children("Remove"),
+														)
+													: tool.installed &&
+															press("Change", `Change the model of ${name}`)
+																.on(
+																	"click",
+																	SetupMessage.ClickedModel({
+																		tool: tool.tool,
+																		model: tool.model ?? "",
+																	}),
+																)
+																.children("Change"),
+											),
+							)
+						}),
+					),
+				),
+			h.div
+				.key("agents")
+				.attrs(sx(styles.part))
+				.children(
+					h.h3.attrs(sx(styles.head)).children("Agents"),
+					h.p
+						.attrs(sx(styles.note))
+						.children(
+							"An agent starts coding sessions on this machine, by its command. Test runs the command and says what it found.",
+						),
+					arrangement.agents.length > 0 &&
+						h.ul.attrs(sx(styles.list)).children(
+							arrangement.agents.map((agent) =>
+								h.li.key(agent.id).children(
+									h.div.attrs(sx(styles.row)).children(
+										h.span
+											.attrs(sx(styles.words))
+											.children(
+												agent.name,
+												h.span.attrs(sx(styles.path)).children(agent.command),
+												probe._tag === "Testing" &&
+													probe.id === agent.id &&
+													h.span.attrs({ role: "status", ...sx(styles.path) }).children("Testing…"),
+												probe._tag === "Said" &&
+													probe.id === agent.id &&
+													h.span
+														.attrs({ role: "status", ...sx(styles.path) })
+														.children(probe.words),
+											),
+										h.span.attrs(sx(styles.tools)).children(
+											press("Test", `Test the agent ${agent.name}`)
+												.disabled(busy || probe._tag === "Testing")
+												.on("click", SetupMessage.ClickedTestAgent({ id: agent.id }))
+												.children("Test"),
+											press("Remove", `Remove the agent ${agent.name}`)
+												.on("click", SetupMessage.ClickedRemoveAgent({ id: agent.id }))
+												.children("Remove"),
+										),
+									),
 								),
 							),
-					]),
+						),
+					adding === null
+						? h.div.children(
+								Button(h, { size: "sm" })
+									.disabled(busy)
+									.on("click", SetupMessage.ClickedAddAgent())
+									.children("Add an agent"),
+							)
+						: h.form
+								.attrs({ "aria-label": "A new agent", ...sx(styles.form) })
+								.on("submit", () => SetupMessage.SubmittedAgent())
+								.children(
+									h.label
+										.key("name")
+										.attrs(sx(styles.field))
+										.children(
+											"Name",
+											Input(h, { size: "sm" })
+												.attrs({
+													type: "text",
+													autocomplete: "off",
+													"aria-label": "Agent name",
+													placeholder: "omp",
+												})
+												.value(adding.name)
+												.on("input", ({ value }) => SetupMessage.TypedAgentName({ text: value })),
+										),
+									h.label
+										.key("command")
+										.attrs(sx(styles.field))
+										.children(
+											"Command",
+											Input(h, { size: "sm" })
+												.attrs({
+													type: "text",
+													autocomplete: "off",
+													spellcheck: "false",
+													"aria-label": "Agent command",
+													placeholder: "omp acp",
+												})
+												.value(adding.command)
+												.on("input", ({ value }) =>
+													SetupMessage.TypedAgentCommand({ text: value }),
+												),
+										),
+									ends,
+								),
+				),
 			came._tag === "Refused" && InlineNotice(h, { tone: "danger", text: came.why }),
 			came._tag === "Saved" &&
 				h.div

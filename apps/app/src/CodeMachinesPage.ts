@@ -364,7 +364,7 @@ export const CodeMachinesPage = Html.component({
 									up &&
 									MachineSetup(h, {
 										key: `setup:${machine.id}`,
-										props: { id: machine.id, models: false },
+										props: { id: machine.id },
 									}),
 								here.length === 0
 									? h.p.attrs(sx(styles.note)).children("No sessions here.")
