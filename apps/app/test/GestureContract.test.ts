@@ -4,9 +4,10 @@ import type { Scenario } from "./gestures/contract.ts"
 import { known, listed } from "./gestures/known.ts"
 import { board } from "./gestures/reducer.ts"
 
-// The contract's scenarios, replayed through the reducer alone. The scene and the camera say
-// where everything is on screen, the messages carry nothing but points, and what the acts did is
-// read off the board's own shapes. What fails here and in the browser is the DOM and the
+// The contract's whiteboard scenarios, replayed through the reducer alone: each act is said as the
+// DOM would say it, `Track.step` answers as it does in the browser, and what the acts did is read
+// off the board's own shapes and the reducer's own events. A design's stage has no reducer replay
+// yet: its scenarios are the browser's. What fails here and in the browser is the DOM and the
 // geometry disagreeing, which is a bug either way; what is listed in known.ts is a finding whose
 // fix has yet to land.
 
@@ -16,12 +17,22 @@ const check = (scenario: Scenario): Array<string> => {
 		throw new Error(`The scene ${scenario.scene} is not a whiteboard`)
 	}
 	const zoom = [...scenario.acts].reverse().find((act) => act.act === "zoom")?.zoom ?? 1
-	const made = board(seed.shapes, zoom)
+	const made = board(seed.shapes, zoom, scenario.pointer)
 	const before = made.boxes()
 	for (const act of scenario.acts) {
 		made.act(act)
 	}
-	return judge(scenario, { zoom, picked: made.picked(), before, after: made.boxes() })
+	return judge(scenario, {
+		zoom,
+		picked: made.picked(),
+		before,
+		after: made.boxes(),
+		excused: made.named(),
+		menuTarget: made.menuTarget(),
+		typing: made.typing(),
+		commentOn: made.commentOn(),
+		arrowEnds: made.arrowEnds(),
+	})
 }
 
 describe("the gesture contract, by the reducer alone", () => {

@@ -32,6 +32,16 @@ export type Part =
 	| "beside-right"
 	| "beside-top"
 	| "beside-bottom"
+	/** five pixels outside the middle of each edge: one short of a press's reach, `HIT - 1` */
+	| "reach-left"
+	| "reach-right"
+	| "reach-top"
+	| "reach-bottom"
+	/** eight pixels outside it: two past a press's reach, `HIT + 2` */
+	| "past-left"
+	| "past-right"
+	| "past-top"
+	| "past-bottom"
 	/** a quarter of the way in from the left edge, at the middle height */
 	| "quarter-left"
 
@@ -47,7 +57,15 @@ export interface Spot {
 	readonly y: number
 }
 
-export type Place = Anchor | Spot
+/** A control of the page that floats over the canvas, by its accessible name. */
+export interface Button {
+	readonly button: string
+}
+
+export type Place = Anchor | Spot | Button
+
+/** Whether a place is named by a shape's box. */
+export const isAnchor = (place: Place): place is Anchor => "shape" in place
 
 /** What a scenario does, in the order it does it. */
 export type Act =
@@ -57,13 +75,23 @@ export type Act =
 	| { readonly act: "zoom"; readonly zoom: (typeof ZOOM_STEPS)[number] }
 	/** drag one place out as the tool in hand draws; names what it makes */
 	| { readonly act: "draw"; readonly from: Place; readonly to: Place; readonly name: string }
+	/** let a picture go at a place on the stage; names the layer it makes */
+	| { readonly act: "dropPicture"; readonly at: Place; readonly name: string }
 	| { readonly act: "press"; readonly at: Place }
 	/** carry the pressed pointer by so much, in screen pixels */
 	| { readonly act: "moveBy"; readonly by: readonly [number, number] }
 	| { readonly act: "release" }
 	/** a second finger lands by so much from where the carried pointer is; `release` lifts both */
 	| { readonly act: "second"; readonly by: readonly [number, number] }
+	/**
+	 * a click is a gesture on its own: what follows it is another gesture, never the second press
+	 * of a double, so a runner lets the double-click window pass before the next act
+	 */
 	| { readonly act: "click"; readonly at: Place }
+	/** two presses in one place within the double-click window, with Mod held when `mod` */
+	| { readonly act: "double"; readonly at: Place; readonly mod?: boolean }
+	/** a right click: the menu */
+	| { readonly act: "menu"; readonly at: Place }
 	/** press and carry and let go, in one go */
 	| { readonly act: "drag"; readonly from: Place; readonly by: readonly [number, number] }
 	| { readonly act: "hover"; readonly at: Place }
@@ -107,6 +135,22 @@ export const atPart = (b: Box, part: Part): Spot => {
 			return { x: b.x + b.w / 4, y: cy }
 		case "beside-bottom":
 			return { x: cx, y: b.y + b.h + 4 }
+		case "reach-left":
+			return { x: b.x - 5, y: cy }
+		case "reach-right":
+			return { x: b.x + b.w + 5, y: cy }
+		case "reach-top":
+			return { x: cx, y: b.y - 5 }
+		case "reach-bottom":
+			return { x: cx, y: b.y + b.h + 5 }
+		case "past-left":
+			return { x: b.x - 8, y: cy }
+		case "past-right":
+			return { x: b.x + b.w + 8, y: cy }
+		case "past-top":
+			return { x: cx, y: b.y - 8 }
+		case "past-bottom":
+			return { x: cx, y: b.y + b.h + 8 }
 	}
 }
 
@@ -122,6 +166,18 @@ export interface Expect {
 	readonly mark?: boolean
 	/** what the picked selection offers at a place once the acts are done: the handle's name, or none */
 	readonly handles?: ReadonlyArray<{ readonly at: Anchor; readonly name: string | null }>
+	/** a menu opens over the canvas, for `target`: a layer, a shape, or the page (null) */
+	readonly menu?: { readonly target?: string | null; readonly open?: boolean }
+	/** the shape a press with the comment tool asks its comment on; null for the page */
+	readonly commentOn?: string | null
+	/** the shapes an arrow's two ends are on, as the drag that drew it let them go; null for a free end */
+	readonly arrowEnds?: { readonly from: string | null; readonly to: string | null }
+	/** words are being typed in place on the canvas */
+	readonly typing?: boolean
+	/** the cursor the page shows at a place once the acts are done */
+	readonly cursors?: ReadonlyArray<{ readonly at: Place; readonly cursor: string }>
+	/** the zoom the page stands at once the acts are done is not the one it began at */
+	readonly zoomChanged?: boolean
 }
 
 /** How far a shape may be off, in world pixels, and still be where it was said to be. */
@@ -141,6 +197,20 @@ export interface Seen {
 	readonly handleAt?: (at: Anchor) => string | null
 	/** whether a drop mark showed on the way; a runner that cannot say leaves it out */
 	readonly mark?: boolean
+	/** the layer or shape the menu opened for; a runner that cannot say leaves it out */
+	readonly menuTarget?: string | null
+	/** whether a menu stands open over the canvas; a runner that cannot see leaves it out */
+	readonly menuOpen?: boolean
+	/** the shape the last comment was asked on; a runner that cannot say leaves it out */
+	readonly commentOn?: string | null
+	/** the shapes the arrow the acts drew has its ends on; a runner that cannot say leaves it out */
+	readonly arrowEnds?: { readonly from: string | null; readonly to: string | null }
+	/** whether words are being typed in place; a runner that cannot say leaves it out */
+	readonly typing?: boolean
+	/** the cursor at a place, as the page computes it; a runner that cannot see leaves it out */
+	readonly cursorAt?: (at: Place) => string | null
+	/** the zoom the page stands at once the acts are done; a runner that cannot see leaves it out */
+	readonly zoomAfter?: number
 }
 
 /** What a scenario's expectations find wrong with what was seen, said in words: none when it holds. One judge for the reducer and the browser. */
@@ -207,6 +277,51 @@ export const judge = (scenario: Scenario, seen: Seen): Array<string> => {
 	if (seen.mark !== undefined && expect.mark === true && !seen.mark) {
 		wrong.push("no drop mark showed on the way")
 	}
+	if (expect.menu !== undefined) {
+		if (expect.menu.target !== undefined && seen.menuTarget !== undefined) {
+			if (seen.menuTarget !== expect.menu.target) {
+				wrong.push(
+					`the menu is for ${seen.menuTarget ?? "the page"}, wanted ${expect.menu.target ?? "the page"}`,
+				)
+			}
+		}
+		if (expect.menu.open === true && seen.menuOpen === false) {
+			wrong.push("no menu stands open over the canvas")
+		}
+	}
+	if (
+		expect.commentOn !== undefined &&
+		seen.commentOn !== undefined &&
+		seen.commentOn !== expect.commentOn
+	) {
+		wrong.push(
+			`the comment is asked on ${seen.commentOn ?? "the page"}, wanted ${expect.commentOn ?? "the page"}`,
+		)
+	}
+	if (expect.arrowEnds !== undefined && seen.arrowEnds !== undefined) {
+		const { from, to } = expect.arrowEnds
+		if (seen.arrowEnds.from !== from || seen.arrowEnds.to !== to) {
+			wrong.push(
+				`the arrow's ends are on ${seen.arrowEnds.from ?? "nothing"} and ${seen.arrowEnds.to ?? "nothing"}, wanted ${from ?? "nothing"} and ${to ?? "nothing"}`,
+			)
+		}
+	}
+	if (expect.typing !== undefined && seen.typing !== undefined && seen.typing !== expect.typing) {
+		wrong.push(
+			expect.typing ? "no words are being typed in place" : "words are being typed in place",
+		)
+	}
+	if (seen.cursorAt !== undefined) {
+		for (const each of expect.cursors ?? []) {
+			const got = seen.cursorAt(each.at)
+			if (got !== each.cursor) {
+				wrong.push(`the cursor is ${got ?? "not to be read"}, wanted ${each.cursor}`)
+			}
+		}
+	}
+	if (expect.zoomChanged === true && seen.zoomAfter !== undefined && seen.zoomAfter === seen.zoom) {
+		wrong.push(`the zoom stayed at ${seen.zoomAfter}`)
+	}
 	return wrong
 }
 
@@ -221,6 +336,8 @@ export interface Scenario {
 	readonly pointer: "mouse" | "touch"
 	readonly acts: ReadonlyArray<Act>
 	readonly expect: Expect
+	/** a gesture only the reducer can make: a tool the page does not offer */
+	readonly only?: "reducer"
 }
 
 /** What a runner seeds for a scenario: a whiteboard's shapes, or a design's HTML. */
@@ -779,6 +896,200 @@ scenarios.push(
 	},
 )
 
+// W7: an arrow's end lands by the reach every press has, HIT screen pixels at every zoom, and on
+// the member it is let go on, where that is in a group, not on the group. And an arrow
+// double-pressed with Mod on its line opens its words (an elbow has no points to change).
+for (const [zoom, said] of [
+	[0.25, "25%"],
+	[1, "100%"],
+	[2, "200%"],
+] as const) {
+	scenarios.push({
+		id: "W7",
+		name: `an arrow let go 5px beside a box at ${said} has its end on the box`,
+		app: "board",
+		scene: "attach",
+		pointer: "mouse",
+		acts: [
+			{ act: "zoom", zoom },
+			{ act: "tool", tool: "arrow" },
+			{
+				act: "draw",
+				from: { x: 600, y: 300 },
+				to: { shape: "under", part: "reach-left" },
+				name: "arrow",
+			},
+		],
+		expect: { arrowEnds: { from: null, to: "under" } },
+	})
+}
+scenarios.push(
+	{
+		id: "W7",
+		name: "an arrow let go on a filled member of a group has its end on the member, not the group",
+		app: "board",
+		scene: "group-filled",
+		pointer: "mouse",
+		acts: [
+			{ act: "zoom", zoom: 1 },
+			{ act: "tool", tool: "arrow" },
+			{
+				act: "draw",
+				from: { x: 700, y: 600 },
+				to: { shape: "one", part: "middle" },
+				name: "arrow",
+			},
+		],
+		expect: { arrowEnds: { from: null, to: "one" } },
+	},
+	{
+		id: "W7",
+		name: "an arrow double-pressed with Mod on its line opens its words",
+		app: "board",
+		scene: "arrow-elbow",
+		pointer: "mouse",
+		acts: [
+			{ act: "zoom", zoom: 1 },
+			{ act: "double", at: { shape: "arrow", part: "top" }, mod: true },
+		],
+		expect: { picked: ["arrow"], typing: true },
+	},
+
+	// W8: a press with the comment tool reaches as far as any press. The whiteboard's bar offers no
+	// comment tool, so the reducer alone makes this gesture.
+
+	{
+		id: "W8",
+		name: "a press with the comment tool 5px beside an empty box asks the comment on the box",
+		app: "board",
+		scene: "rect-200",
+		pointer: "mouse",
+		only: "reducer",
+		acts: [
+			{ act: "tool", tool: "comment" },
+			{ act: "click", at: { shape: "rect", part: "reach-left" } },
+		],
+		expect: { commentOn: "rect" },
+	},
+	{
+		id: "W8",
+		name: "a press with the comment tool 8px beside an empty box asks the comment on nothing",
+		app: "board",
+		scene: "rect-200",
+		pointer: "mouse",
+		only: "reducer",
+		acts: [
+			{ act: "tool", tool: "comment" },
+			{ act: "click", at: { shape: "rect", part: "past-left" } },
+		],
+		expect: { commentOn: null },
+	},
+
+	// W9: the menu is asked where a press would land: inside the selection it keeps the selection
+	// and is for the shape held; on empty canvas it is the page's own.
+
+	{
+		id: "W9",
+		name: "a right click inside the selection keeps it, and the menu is for the shape held",
+		app: "board",
+		scene: "rect-200",
+		pointer: "mouse",
+		acts: [
+			{ act: "click", at: { shape: "rect", part: "middle" } },
+			{ act: "menu", at: { shape: "rect", part: "middle" } },
+		],
+		expect: { picked: ["rect"], menu: { target: "rect", open: true } },
+	},
+	{
+		id: "W9",
+		name: "a right click on empty canvas clears the selection and opens the page's menu",
+		app: "board",
+		scene: "rect-200",
+		pointer: "mouse",
+		acts: [
+			{ act: "click", at: { shape: "rect", part: "middle" } },
+			{ act: "menu", at: { x: 900, y: 650 } },
+		],
+		expect: { picked: [], menu: { target: null, open: true } },
+	},
+
+	// W11: an empty box with rounded corners is found by its rounded line, not by its box.
+
+	{
+		id: "W11",
+		name: "an empty box with rounded corners is not picked at its box's corner: the shape below is",
+		app: "board",
+		scene: "rounded-over",
+		pointer: "mouse",
+		acts: [{ act: "click", at: { shape: "round-corner", part: "corner-nw" } }],
+		expect: { picked: ["under"] },
+	},
+	{
+		id: "W11",
+		name: "an empty box with rounded corners is picked on its rounded side",
+		app: "board",
+		scene: "rounded-over",
+		pointer: "mouse",
+		acts: [{ act: "click", at: { shape: "round-corner", part: "corner-sw" } }],
+		expect: { picked: ["round-corner"] },
+	},
+
+	// D1 for a path and a picture; D2 the cursor says what a drag will do; D5 what floats over the
+	// canvas takes its own press.
+
+	{
+		id: "D1",
+		name: "a path drawn with the pen on empty canvas is moved by dragging it straight after",
+		app: "design",
+		scene: "design-empty",
+		pointer: "mouse",
+		acts: [
+			{ act: "tool", tool: "pen" },
+			{ act: "draw", from: { x: 420, y: 300 }, to: { x: 560, y: 380 }, name: "drawn" },
+			{ act: "drag", from: { shape: "drawn", part: "middle" }, by: [40, 20] },
+		],
+		expect: { moved: [{ shape: "drawn", by: [40, 20] }] },
+	},
+	{
+		id: "D1",
+		name: "a picture dropped on empty canvas is moved by dragging it straight after",
+		app: "design",
+		scene: "design-empty",
+		pointer: "mouse",
+		acts: [
+			{ act: "dropPicture", at: { x: 420, y: 300 }, name: "dropped" },
+			{ act: "drag", from: { shape: "dropped", part: "middle" }, by: [40, 20] },
+		],
+		expect: { moved: [{ shape: "dropped", by: [40, 20] }] },
+	},
+	{
+		id: "D2",
+		name: "the cursor over an unpicked frame's empty part says a box will be drawn, and over a layer says a move",
+		app: "design",
+		scene: "design-divider",
+		pointer: "mouse",
+		acts: [
+			{ act: "hover", at: { shape: "Page", part: "middle" } },
+			{ act: "hover", at: { shape: "divider", part: "middle" } },
+		],
+		expect: {
+			cursors: [
+				{ at: { shape: "Page", part: "middle" }, cursor: "crosshair" },
+				{ at: { shape: "divider", part: "middle" }, cursor: "default" },
+			],
+		},
+	},
+	{
+		id: "D5",
+		name: "a press on the zoom buttons over a frame picks nothing, and zooms",
+		app: "design",
+		scene: "design-full",
+		pointer: "mouse",
+		acts: [{ act: "click", at: { button: "Zoom in" } }],
+		expect: { picked: [], zoomChanged: true },
+	},
+)
+
 /** The scenes the scenarios name, each seeded fresh for its scenario. */
 export interface Scenes {
 	readonly [name: string]: SceneSeed
@@ -800,9 +1111,39 @@ export const scenes: Scenes = {
 	round: ROUND_SCENE,
 	frame: FRAME_SCENE,
 	group: GROUP_SCENE,
+	// a group of filled boxes: a press on one finds it, not the group's box
+	"group-filled": {
+		app: "board",
+		shapes: [
+			shape("held", "group", 100, 100, 420, 220),
+			shape("one", "rect", 120, 140, 100, 80, { parent: "held", ...FILLED }),
+			shape("two", "rect", 260, 140, 100, 80, { parent: "held", ...FILLED }),
+		],
+	},
 	over: OVER_SCENE,
 	"filled-diamond-over": over("diamond"),
 	"filled-ellipse-over": over("ellipse"),
+	// a filled box with room round it, for an arrow's end to reach from beside it
+	attach: { app: "board", shapes: [shape("under", "rect", 60, 60, 90, 70, FILLED)] },
+	// an empty box with rounded corners over a filled one: its corner is the one below's
+	"rounded-over": {
+		app: "board",
+		shapes: [
+			shape("under", "rect", 8, 8, 92, 72, FILLED),
+			shape("round-corner", "rect", 8, 8, 200, 150, { radius: 60 }),
+		],
+	},
+	// an elbow arrow: a double press on its run has no points to change, so its words open
+	"arrow-elbow": {
+		app: "board",
+		shapes: [
+			shape("arrow", "arrow", 8, 83, 200, 100, {
+				from: { x: 8, y: 83 },
+				to: { x: 208, y: 183 },
+				route: "elbow",
+			}),
+		],
+	},
 	thin: one("thin", "rect", 200, 6),
 	// a straight line whose box is the line: a drag of its middle bends it there (W12), and the
 	// box's own corner stays where it was

@@ -4,6 +4,7 @@ import { chromium } from "playwright-core"
 import type { CDPSession, Page } from "playwright-core"
 import { atPart, contract, judge, scenes } from "../apps/app/test/gestures/contract.ts"
 import type { Place, Scenario, SceneSeed } from "../apps/app/test/gestures/contract.ts"
+import type { Point } from "../apps/app/src/ui/uicontext/components/canvas/Geometry.ts"
 import { known, listed } from "../apps/app/test/gestures/known.ts"
 import { Shape as BoardShape } from "@kira/board/Whiteboards"
 import { LookFailed, staged } from "./Stage.ts"
@@ -230,6 +231,9 @@ const slug = (name: string) =>
 		.slice(0, 60)
 
 /** The steps the zoom buttons take from 100% to the zoom a scenario asks for. */
+/** A place's own words, to read a hover's cursor back by. */
+const placeKey = (place: Place): string => JSON.stringify(place)
+
 const zoomClicks = (zoom: (typeof ZOOM_STEPS)[number]): ReadonlyArray<string> => {
 	const from = ZOOM_STEPS.indexOf(1)
 	const to = ZOOM_STEPS.indexOf(zoom)
@@ -250,9 +254,19 @@ const run = async (kits: {
 	const attribute = scenario.app === "board" ? "shape" : "layer"
 	const seed = scenario.app === "board" ? scenes[scenario.scene] : undefined
 	const seedIds = seed?.app === "board" ? seed.shapes.map((s) => s.id) : []
-	await page.goto(`${address}/${scenario.app === "board" ? "whiteboard" : "design"}/${doc}`, {
-		waitUntil: "domcontentloaded",
-	})
+	// the stage prints its address a moment before its workers answer: the first page waits for them
+	const url = `${address}/${scenario.app === "board" ? "whiteboard" : "design"}/${doc}`
+	for (let tries = 0; ; tries++) {
+		try {
+			await page.goto(url, { waitUntil: "domcontentloaded" })
+			break
+		} catch (error) {
+			if (tries >= 20 || !String(error).includes("ERR_CONNECTION_REFUSED")) {
+				throw error
+			}
+			await page.waitForTimeout(500)
+		}
+	}
 	try {
 		// attached, not visible: a design with nothing drawn yet has a plane no bigger than a point
 		await page.waitForSelector(scenario.app === "board" ? "[data-shape]" : "[data-plane]", {
@@ -285,9 +299,17 @@ const run = async (kits: {
 	// `by` of page pixels moved in the world is that zoom's to divide
 	let pressedAt = 1
 	const byId = (shape: string) => named[shape] ?? before.names[shape] ?? shape
-	const placeNow = async (place: Place) => {
+	const placeNow = async (place: Place): Promise<Point> => {
 		if ("x" in place) {
 			return place
+		}
+		if ("button" in place) {
+			// a control of the page floating over the canvas: its own middle
+			const box = await page.locator(`[aria-label="${place.button}"]`).first().boundingBox()
+			if (box === null) {
+				throw new Error(`No control named "${place.button}" on the page`)
+			}
+			return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 		}
 		const snapshot = await readSnapshot(page, attribute)
 		const b = snapshot.boxes[byId(place.shape)]
@@ -296,6 +318,23 @@ const run = async (kits: {
 		}
 		return atPart(b, place.part)
 	}
+	/** The cursor the page shows at a point of the page: the first one named, from the element under it up. */
+	const cursorAt = (p: Point) =>
+		page.evaluate((at) => {
+			let el = document.elementFromPoint(at.x, at.y)
+			while (el !== null) {
+				const cursor = getComputedStyle(el).cursor
+				if (cursor !== "auto") {
+					return cursor
+				}
+				el = el.parentElement
+			}
+			return null
+		}, p)
+	/** the cursor read at each place the pointer was hovered over, by the place's own words */
+	const cursors = new Map<string, string>()
+	/** Mod, as the platform's keyboard names it. */
+	const MOD = process.platform === "darwin" ? "Meta" : "Control"
 	const press = async (p: { readonly x: number; readonly y: number }) => {
 		if (scenario.pointer === "touch") {
 			await touch.send("Input.dispatchTouchEvent", {
@@ -446,6 +485,10 @@ const run = async (kits: {
 					pointer = await placeNow(act.at)
 					await page.mouse.move(pointer.x, pointer.y)
 					await page.waitForTimeout(SETTLE)
+					const cursor = await cursorAt(pointer)
+					if (cursor !== null) {
+						cursors.set(placeKey(act.at), cursor)
+					}
 					break
 				}
 				case "draw": {
@@ -475,6 +518,60 @@ const run = async (kits: {
 					// where what the draw made stands, for a move said of it: it had no box before
 					// the scenario began, so its own first place is the one the drag is measured from
 					drawnBox[act.name] = (await readSnapshot(page, attribute)).boxes[last]
+					break
+				}
+				case "menu": {
+					pointer = await placeNow(act.at)
+					await page.mouse.click(pointer.x, pointer.y, { button: "right" })
+					await page.waitForTimeout(SETTLE)
+					break
+				}
+				case "double": {
+					pointer = await placeNow(act.at)
+					if (act.mod === true) {
+						await page.keyboard.down(MOD)
+					}
+					// two presses in one place, soon: the second counts as the double's, as Track counts it
+					await page.mouse.click(pointer.x, pointer.y)
+					await page.mouse.click(pointer.x, pointer.y)
+					if (act.mod === true) {
+						await page.keyboard.up(MOD)
+					}
+					await page.waitForTimeout(SETTLE)
+					break
+				}
+				case "dropPicture": {
+					const at = await placeNow(act.at)
+					// a picture made in the page, let go on the stage as a file from outside is
+					const carried = await page.evaluateHandle(() => {
+						const canvas = document.createElement("canvas")
+						canvas.width = 120
+						canvas.height = 80
+						const context = canvas.getContext("2d")
+						if (context !== null) {
+							context.fillStyle = "#3b82f6"
+							context.fillRect(0, 0, 120, 80)
+						}
+						const data = new DataTransfer()
+						data.items.add(
+							new File([canvas.toDataURL("image/png")], "dropped.png", { type: "image/png" }),
+						)
+						return data
+					})
+					await page.dispatchEvent(
+						scenario.app === "board"
+							? "[data-canvas]"
+							: '[role="application"][aria-label="Canvas"]',
+						"drop",
+						{ dataTransfer: carried, clientX: at.x, clientY: at.y },
+					)
+					await page.waitForTimeout(SETTLE)
+					const made = (await readSnapshot(page, attribute)).picked.at(-1)
+					if (made === undefined) {
+						throw new Error(`The picture let go at ${at.x},${at.y} made nothing`)
+					}
+					named[act.name] = made
+					drawnBox[act.name] = (await readSnapshot(page, attribute)).boxes[made]
 					break
 				}
 			}
@@ -543,12 +640,25 @@ const run = async (kits: {
 		}
 		return out
 	}
+	const menuOpen = await page.evaluate(() =>
+		[...document.querySelectorAll('[role="menu"]')].some((each) => each.checkVisibility()),
+	)
+	const typing = await page.evaluate(() => {
+		const active = document.activeElement
+		return (
+			active !== null && active.tagName === "TEXTAREA" && active.closest("[data-canvas]") !== null
+		)
+	})
 	const wrong = judge(scenario, {
 		zoom: pressedAt,
 		picked: after.picked,
 		before: inWorld(before, drawnBox),
 		after: inWorld(after, {}),
 		excused: Object.keys(named),
+		menuOpen,
+		typing,
+		zoomAfter: after.plane.s,
+		cursorAt: (at) => cursors.get(placeKey(at)) ?? null,
 		handleAt: (at) => {
 			const b = after.boxes[byId(at.shape)]
 			if (b === undefined) {
@@ -584,7 +694,8 @@ const main = Effect.gen(function* () {
 		)
 		return
 	}
-	const plan = contract.filter(wanted)
+	// a gesture only the reducer can make is not made here
+	const plan = contract.filter((each) => wanted(each) && each.only === undefined)
 	if (plan.length === 0) {
 		yield* Console.log(USAGE)
 		return
@@ -643,12 +754,15 @@ const main = Effect.gen(function* () {
 				new LookFailed({ message: `The touch session did not open: ${String(error)}` }),
 		})
 		for (const [stage, chunk] of chunks.entries()) {
-			// the chunk's stage lives as long as the chunk's scenarios do, and no longer: the runs
-			// run inside the take's scope, which is closed when they are done
+			// the chunk's stage lives as long as the chunk's scenarios do, and no longer: the take is
+			// scoped here, so the stage's finalizer runs when the chunk's runs are done. Left to the
+			// run's own scope, every chunk's stage stayed alive to the end, and the runner ran out of
+			// room
 			yield* staged(
 				`gestures_${String(stage).padStart(2, "0")}`,
 				chunk.map((one) => asScene(one.doc, one.seed, one.scenario.name)),
 			).pipe(
+				Effect.scoped,
 				Effect.flatMap((address) =>
 					Effect.gen(function* () {
 						for (const [within, each] of chunk.entries()) {
@@ -682,7 +796,7 @@ const main = Effect.gen(function* () {
 								})
 							}
 						}
-					}).pipe(Effect.scoped),
+					}),
 				),
 			)
 		}
