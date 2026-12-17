@@ -419,6 +419,8 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ConfirmedMakeHook: {},
 	CanceledMakeHook: {},
 	MadeHook: { address: Schema.NullOr(Schema.String) },
+	/** the signing secret's value typed in the trigger card, kept at once, held by no state */
+	TypedSigningSecret: { value: Schema.Redacted(Schema.String) },
 	/** the card listens for a test request, from the moment the clock is read */
 	ClickedListen: {},
 	/** the listen started, at the moment it began */
@@ -427,9 +429,7 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ListenedLong: { since: Schema.Finite },
 	/** a test request arrived while the card listened: its body is the draft's sample now */
 	SampleHeard: { sample: WebhookSample },
-	/** the sample a request filled is taken back out, and the field is a fill-out again */
-	ClickedRemoveSample: {},
-	/** the automation's record, or the door, was read again: a webhook with no address asks for one */
+	/** the automation's record, or the door, was read again */
 	RecordArrived: {},
 	/** read-only, as it was written outside the builder */
 	OpenedUnbuildable: { definition: Definition, why: Schema.String },
@@ -699,7 +699,7 @@ export const AutomationPage = Html.component({
 		address: Schema.NullOr(Schema.String),
 		/** whether making a new address is being asked about before it is made */
 		askingHook: Schema.Boolean,
-		/** a test request listened for on the webhook's card: Idle, Listening since a moment, or Heard one */
+		/** a test request listened for on the webhook's card: Idle, or Listening since a moment */
 		listen: Listen.pipe(Schema.withDecodingDefaultKey(Effect.succeed(LISTEN_IDLE))),
 		/** one step of the draft tried without a run: how its try stands, by its step */
 		trying: Trying.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NOT_TRYING))),
@@ -935,43 +935,8 @@ export const AutomationPage = Html.component({
 			/** What turns it on now, by its kind: the live version's trigger. */
 			const liveKind = detail?.versions.find((version) => version.number === detail.automation.live)
 				?.definition.trigger.kind
-			/**
-			 * A webhook with no address yet asks for one as soon as its record and the door are read —
-			 * a draft saved with a webhook start finds its address made. Nothing is asked and nothing is
-			 * said where it cannot be: the door unread, or it is not this page's turn.
-			 */
-			const hookUnasked = () => {
-				if (
-					detail === undefined ||
-					detail.automation.hookMadeAt !== null ||
-					$.model.address !== null ||
-					isBusy($.model.asked)
-				) {
-					return $.model
-				}
-				const draftWebhook =
-					$.model.draft._tag === "Building" && $.model.draft.form.trigger.kind === "webhook"
-				if (liveKind !== "webhook" && !draftWebhook) {
-					return $.model
-				}
-				const door = Option.getOrUndefined(AsyncResult.value($.queries.door))
-				if (door === undefined) {
-					// its address is built on the door's: unread, it would be given the wrong one
-					return $.model
-				}
-				return $.evolve({ asked: BUSY, address: null }).run(
-					MakeAutomationHook.make({
-						id: detail.automation.id,
-						takes: { _tag: "Webhook", door: door.url },
-					}).pipe(
-						Command.match({
-							onSuccess: (address) => AutomationPageMessage.MadeHook({ address }),
-							onFailure: (failure: typeof Failure.Type) =>
-								AutomationPageMessage.Done({ error: failureText(failure) }),
-						}),
-					),
-				)
-			}
+			/** The explicit "Make a new address" press: the address before keeps working for ten
+			 * minutes, then not, and the new one is shown the once. */
 			const makeHook = () => {
 				if (detail === undefined) {
 					return $.evolve({ askingHook: false })
@@ -1241,13 +1206,13 @@ export const AutomationPage = Html.component({
 					$.model.listen._tag === "Listening" && $.model.listen.since === since
 						? $.evolve({ listen: LISTEN_IDLE })
 						: $.model,
-				// what arrived fills the draft's sample, as a run's input does: nothing said, no change held
+				// what arrived is the draft's sample, and the listen is over: the sample below it holds it
 				SampleHeard: ({ sample }) => {
 					if ($.model.listen._tag !== "Listening") {
 						return $.model
 					}
 					return $.evolve({
-						listen: { _tag: "Heard", sample },
+						listen: LISTEN_IDLE,
 						draft:
 							$.model.draft._tag === "Building"
 								? {
@@ -1261,22 +1226,6 @@ export const AutomationPage = Html.component({
 								: $.model.draft,
 					})
 				},
-				// the sample taken back out: the field is a fill-out again
-				ClickedRemoveSample: () =>
-					$.evolve({
-						listen: LISTEN_IDLE,
-						draft:
-							$.model.draft._tag === "Building"
-								? {
-										_tag: "Building",
-										form: edited($.model.draft.form, {
-											_tag: "Set",
-											field: "sample",
-											value: "",
-										}),
-									}
-								: $.model.draft,
-					}),
 				// what is typed for a try's sample, kept by the step and the field it fills
 				TypedTrySample: ({ step, path, value }) =>
 					$.evolve({
@@ -1369,6 +1318,8 @@ export const AutomationPage = Html.component({
 									step: stepAfter(edit, now.form, form, $.model.step),
 									changed: true,
 									asked: withoutFailure($.model.asked),
+									// another action picked: what the old one would have called says nothing now
+									trying: edit._tag === "PickToolAction" ? NOT_TRYING : $.model.trying,
 								})
 					).run(...focusAfter(now.form, form, edit))
 				},
@@ -2104,12 +2055,10 @@ export const AutomationPage = Html.component({
 											listen: {
 												state: model.listen,
 												onListen: AutomationPageMessage.ClickedListen(),
-												onForget: AutomationPageMessage.ClickedRemoveSample(),
 											},
 										},
 										// a tool step tried without a run: its samples, and what the try came to
 										tryStep: {
-											step: model.trying._tag === "Idle" ? null : model.trying.step,
 											state: model.trying,
 											samples: model.trySamples[model.step ?? ""] ?? {},
 											ask: (step, samples) =>

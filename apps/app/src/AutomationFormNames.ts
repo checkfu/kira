@@ -5,7 +5,7 @@ import type { FormKind, FormStep } from "./AutomationFormShape.ts"
 const NAMED = {
 	agent: "ask_a_bot",
 	chat: "chat",
-	tool: "tool",
+	tool: "app_action",
 	web: "web",
 	code: "code",
 	wait: "wait",

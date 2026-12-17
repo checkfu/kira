@@ -621,6 +621,10 @@ export const AutomationNewPage = Html.component({
 									AsyncResult.getOrElse(h.queries.automations, () => []).find(
 										(each) => each.id === id,
 									)?.title,
+								named: (id) =>
+									Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []).find(
+										(bot) => bot.id === id,
+									)?.name,
 								face: (id) =>
 									BotFace(h, {
 										bot: Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []).find(

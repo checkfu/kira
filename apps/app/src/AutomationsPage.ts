@@ -32,7 +32,13 @@ import {
 import { nowOf, nowSource } from "./Now.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { RecipeGallery } from "./AutomationRecipesPart.ts"
-import { AppRoute, automationFromHref, automationHref, automationsArchivedHref } from "./routes.ts"
+import {
+	AppRoute,
+	automationFromHref,
+	automationHref,
+	automationsArchivedHref,
+	ListView,
+} from "./routes.ts"
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
@@ -268,19 +274,32 @@ export const lastWords = (glance: AutomationGlance | undefined, now: number | nu
 			: `Not run yet · tested ${ago(tested, now)}`
 }
 
+/** Whose the list says an automation is: the bot that made it from its chat, when one did — said
+ * alone, as the person it runs as is already in the bot's words ("Bea via Helper") — else who it
+ * runs as, or nothing while no bot is picked yet. */
+export const ownerWords = (glance: AutomationGlance | undefined, bot: (id: string) => string): string => {
+	const madeBy = glance?.madeByBot ?? null
+	if (madeBy !== null) {
+		return bot(madeBy)
+	}
+	const by = glance?.bot ?? null
+	return by === null ? "" : bot(by)
+}
+
 /** Cents as the list says them: nothing for none. */
 const spentWords = (cents: number | undefined): string =>
 	cents === undefined || cents === 0 ? "" : `$${(cents / 100).toFixed(2)}`
 
-/** Whose the list says an automation is: the person it runs as, or, when a bot made it from its
- * chat, that person via the bot. */
+/** Whose the list says an automation is: the bot that made it from its chat, when one did — said
+ * alone, as the person it runs as is already in the bot's words ("Bea via Helper") — else who it
+ * runs as, or nothing while no bot is picked yet. */
 const ownerWords = (glance: AutomationGlance | undefined, bot: (id: string) => string): string => {
-	const by = glance?.bot ?? null
 	const madeBy = glance?.madeByBot ?? null
-	if (by === null) {
-		return ""
+	if (madeBy !== null) {
+		return bot(madeBy)
 	}
-	return madeBy === null ? bot(by) : `${bot(by)} via ${bot(madeBy)}`
+	const by = glance?.bot ?? null
+	return by === null ? "" : bot(by)
 }
 
 /** What the list's columns say of one automation beyond its own fields. */
@@ -345,16 +364,18 @@ const foundBy = (records: ReadonlyArray<Item>, words: string): ReadonlyArray<Ite
 			})
 }
 
+
+/**
+ * The automations, newest first; the address's `?state=` narrows it to the on ones, the ones a
+ * bot made, or the archived ones. The rules Kira comes with are said after the ones people made,
+ * on the lists of the workspace's own.
+ */
 export const AutomationsPage = Html.component({
 	name: "AutomationsPage",
 	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({
-		/** from the address (`?state=on`): only the automations that are turned on */
-		on: Schema.optional(Schema.Boolean),
-		/** from the address (`?state=archived`): the archived ones, which the others leave out */
-		archived: Schema.optional(Schema.Boolean),
-		/** from the address (`?state=bots`): only the ones a bot made from its chat */
-		bots: Schema.optional(Schema.Boolean),
+		/** which of the lists this is, from the address (`?state=`); every automation when left out */
+		view: ListView,
 	}),
 	model: Schema.Struct({
 		error: Schema.NullOr(Schema.String),
@@ -365,13 +386,13 @@ export const AutomationsPage = Html.component({
 	queries: {
 		automations: {
 			query: AutomationsOf,
-			args: ({ props }) => ({ archived: props.archived === true }),
+			args: ({ props }) => ({ archived: props.view._tag === "Archived" }),
 		},
 		// the archived ones, counted when the others are none: the list says where they went
 		archivedOnes: { query: AutomationsOf, args: () => ({ archived: true }) },
 		glances: {
 			query: AutomationGlancesOf,
-			args: ({ props }) => ({ archived: props.archived === true }),
+			args: ({ props }) => ({ archived: props.view._tag === "Archived" }),
 		},
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
@@ -403,7 +424,14 @@ export const AutomationsPage = Html.component({
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const now = nowOf(h)
 		const botName = (id: string) => runsAsWords(actors, id)
-		const hosted = AsyncResult.getOrElse(h.queries.hosted, () => [])
+		const view = h.props.view
+		const archived = view._tag === "Archived"
+		const all = AsyncResult.getOrElse(h.queries.automations, () => [])
+		// the ones a bot made from its chat, when the address asks for those alone
+		const fromBots =
+			view._tag === "FromBots"
+				? all.filter((one) => (glances.get(one.id)?.madeByBot ?? null) !== null)
+				: all
 		// each owner cell shown, by the words its column says, with whose face it has: the face is
 		// the bot that made it, when one did, else the bot it runs as
 		const shownBots = [...glances.values()].flatMap((glance) => {
@@ -419,14 +447,6 @@ export const AutomationsPage = Html.component({
 				[words, { id: face, emoji: hosted.find((bot) => bot.id === face)?.emoji ?? "" }] as const,
 			]
 		})
-		const on = h.props.on === true
-		const archived = h.props.archived === true
-		const all = AsyncResult.getOrElse(h.queries.automations, () => [])
-		// the ones a bot made from its chat, when the address asks for those alone
-		const fromBots =
-			h.props.bots === true
-				? all.filter((one) => (glances.get(one.id)?.madeByBot ?? null) !== null)
-				: all
 		// only what is on and needs the agent service would wait with no word: said on the list
 		const needing = all.filter((one) => one.on && glances.get(one.id)?.local === false).length
 		const away = archived ? 0 : AsyncResult.getOrElse(h.queries.archivedOnes, () => []).length
@@ -434,16 +454,20 @@ export const AutomationsPage = Html.component({
 		// make one, and the sidebar still names these
 		const rules = Option.getOrUndefined(AsyncResult.value(h.queries.rules))
 		const builtIn =
-			archived || all.length === 0 || rules === undefined
+			// the ones a bot made lists those alone: a rule of the workspace's is not one of them
+			view._tag === "Archived" ||
+			view._tag === "FromBots" ||
+			all.length === 0 ||
+			rules === undefined
 				? []
 				: [
 						...builtInItems(rules),
 						...staleItems(AsyncResult.getOrElse(h.queries.stale, () => [])),
-					].filter((item) => !on || item.values["state"] === "On")
+					].filter((item) => view._tag !== "On" || item.values["state"] === "On")
 		// SEEN: "No automations yet" while Archived held one
-		const onlyArchived = !failed && !on && all.length === 0 && away > 0
+		const onlyArchived = !failed && view._tag === "Every" && all.length === 0 && away > 0
 		const everything = [
-			...failingFirst(on ? fromBots.filter(isOn) : fromBots).map((automation) =>
+			...failingFirst(view._tag === "On" ? fromBots.filter(isOn) : fromBots).map((automation) =>
 				itemOf(automation, glanceValues(glances.get(automation.id), botName, now)),
 			),
 			...builtIn,
@@ -452,7 +476,7 @@ export const AutomationsPage = Html.component({
 		const records = foundBy(everything, find)
 		const noneYet =
 			!failed &&
-			!archived &&
+			view._tag === "Every" &&
 			!onlyArchived &&
 			all.length === 0 &&
 			!AsyncResult.isInitial(h.queries.automations)
@@ -565,17 +589,23 @@ export const AutomationsPage = Html.component({
 												hint: "Try other words, or clear the find.",
 												art: "statuses",
 											}
-										: on && all.length > 0
+										: view._tag === "On" && all.length > 0
 											? {
 													title: "No automation is on",
 													hint: "One runs once it is turned on, from its own page.",
 													art: "statuses",
 												}
-											: {
-													title: NONE_YET.title,
-													hint: NONE_YET.hint,
-													art: "statuses",
-												},
+											: view._tag === "FromBots" && all.length > 0
+												? {
+														title: "No automation from a bot yet",
+														hint: "When a bot makes one from its chat, it is listed here.",
+														art: "statuses",
+													}
+												: {
+														title: NONE_YET.title,
+														hint: NONE_YET.hint,
+														art: "statuses",
+													},
 					},
 					slots: {
 						empty: failed

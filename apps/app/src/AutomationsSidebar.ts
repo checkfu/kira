@@ -33,15 +33,15 @@ const styles = stylex.create({
 export const AutomationsSidebar = Html.component({
 	name: "AutomationsSidebar",
 	props: Schema.Struct({
-		/** the whole list is open */
-		list: Schema.Boolean,
-		/** the list of the turned-on ones is open */
-		on: Schema.Boolean,
-		/** the list of the ones bots made is open */
-		bots: Schema.Boolean,
-		/** the list of the archived ones is open */
-		archived: Schema.Boolean,
-		builtIn: Schema.Boolean,
+		/** which of the lists is open, as the address holds it; none, when a page beside them is */
+		view: Schema.Union([
+			Schema.TaggedStruct("Every", {}),
+			Schema.TaggedStruct("On", {}),
+			Schema.TaggedStruct("FromBots", {}),
+			Schema.TaggedStruct("BuiltIn", {}),
+			Schema.TaggedStruct("Archived", {}),
+			Schema.TaggedStruct("None", {}),
+		]),
 		/** the runs list is open, and as which of its views */
 		runs: Schema.NullOr(RunsView),
 	}),
@@ -57,31 +57,31 @@ export const AutomationsSidebar = Html.component({
 			sidebarHeading(h, "Automations"),
 			sidebarLink(h, {
 				href: automationsHref(),
-				current: h.props.list,
+				current: h.props.view._tag === "Every",
 				icon: "flow",
 				label: "All automations",
 			}),
 			sidebarLink(h, {
 				href: automationsOnHref(),
-				current: h.props.on,
+				current: h.props.view._tag === "On",
 				icon: "check",
 				label: "On",
 			}),
 			sidebarLink(h, {
 				href: automationsFromBotsHref(),
-				current: h.props.bots,
+				current: h.props.view._tag === "FromBots",
 				icon: "bot",
 				label: "From bots",
 			}),
 			sidebarLink(h, {
 				href: builtInRulesHref(),
-				current: h.props.builtIn,
+				current: h.props.view._tag === "BuiltIn",
 				icon: "branch",
 				label: "Built in",
 			}),
 			sidebarLink(h, {
 				href: automationsArchivedHref(),
-				current: h.props.archived,
+				current: h.props.view._tag === "Archived",
 				icon: "archive",
 				label: "Archived",
 			}),

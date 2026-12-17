@@ -392,6 +392,27 @@ export const automationsOnHref = () => AppRoute.Automations.href({ search: { sta
 /** The ones a bot made from its chat. */
 export const automationsFromBotsHref = () =>
 	AppRoute.Automations.href({ search: { state: "bots" } })
+
+/** Which of the lists the automations address asks for: every automation, the on ones, the ones a
+ * bot made from its chat, or the archived ones. One of these, never flags that agree. */
+export const ListView = Schema.Union([
+	Schema.TaggedStruct("Every", {}),
+	Schema.TaggedStruct("On", {}),
+	Schema.TaggedStruct("FromBots", {}),
+	Schema.TaggedStruct("Archived", {}),
+])
+export type ListView = typeof ListView.Type
+
+/** The list a `?state=` asks for: one it doesn't name is every automation. */
+export const listViewOf = (state: string | undefined): ListView =>
+	state === "on"
+		? { _tag: "On" }
+		: state === "bots"
+			? { _tag: "FromBots" }
+			: state === "archived"
+				? { _tag: "Archived" }
+				: { _tag: "Every" }
+
 /** The rules Kira comes with, each with its switch. */
 export const builtInRulesHref = () => AppRoute.Automations.href({ search: { state: "built_in" } })
 /** The archived automations: off, and kept with their versions and runs. */

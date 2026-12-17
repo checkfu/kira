@@ -14,9 +14,7 @@ import {
 	VERIFY_TOLERANCE,
 	WEBHOOK_VERIFY_WORDS,
 } from "@kira/board/AutomationDefinition"
-import { WebhookSample } from "@kira/board/WebhookSamples"
 import type { ToolField } from "./AutomationToolForms.ts"
-import { clockTime } from "./Dates.ts"
 import { Command } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
@@ -290,16 +288,10 @@ interface BuilderOptions<M> {
 		/** the address as it was shown this once; null when this session has none */
 		readonly address: string | null
 		/** the test request, listened for; only a saved automation's draft can hear one */
-		readonly listen?: {
-			readonly state: Listen
-			readonly onListen: M
-			readonly onForget: M
-		}
+		readonly listen?: { readonly state: Listen; readonly onListen: M }
 	}
 	/** a tool step tried without a run: how its try stands, its samples, and the press that asks */
 	readonly tryStep?: {
-		/** the step the state is of; null while none is going or shown */
-		readonly step: string | null
 		readonly state: TryState
 		/** what is typed for the samples, by the field path each fills */
 		readonly samples: Readonly<Record<string, string>>
@@ -329,11 +321,11 @@ type TryState =
 			readonly arguments: Schema.Json | null
 	  }
 	| { readonly _tag: "Refused"; readonly step: string; readonly why: string }
-/** A test request a webhook's draft listens for: nothing yet, listening since a moment, or one heard. */
+/** A test request a webhook's draft listens for: nothing yet, or listening since a moment. What
+ * it hears is the draft's sample, and there it is said. */
 export const Listen = Schema.Union([
 	Schema.TaggedStruct("Idle", {}),
 	Schema.TaggedStruct("Listening", { since: Schema.Finite }),
-	Schema.TaggedStruct("Heard", { sample: WebhookSample }),
 ])
 export type Listen = typeof Listen.Type
 
@@ -382,8 +374,8 @@ const withSecret = (check: WebhookVerification, name: string): WebhookVerificati
 	}
 }
 
-/** A test request, as the card says it: the press, the wait, and what came of it. */
-const ListenPart = <M>(h: Html.H<M>, state: Listen, onListen: M, onForget: M): View.Content<M> => {
+/** A test request, as the card says it: the press, and the wait. */
+const ListenPart = <M>(h: Html.H<M>, state: Listen, onListen: M): View.Content<M> => {
 	switch (state._tag) {
 		case "Idle":
 			return Button(h, { size: "sm", emphasis: "ghost" })
@@ -393,19 +385,6 @@ const ListenPart = <M>(h: Html.H<M>, state: Listen, onListen: M, onForget: M): V
 			return h.p
 				.attrs(sx(styles.note))
 				.children("Listening for a test request: send one to its address.")
-		case "Heard":
-			return h.div
-				.attrs(sx(styles.row))
-				.children(
-					h.p
-						.attrs(sx(styles.note))
-						.children(
-							state.sample.note === null
-								? `Heard a request at ${clockTime(state.sample.at)}: the sample below is it, and its fields can be picked in a step.`
-								: `Heard a request at ${clockTime(state.sample.at)}: ${state.sample.note}.`,
-						),
-					Button(h, { size: "sm", emphasis: "ghost" }).on("click", onForget).children("Remove"),
-				)
 	}
 }
 
@@ -432,7 +411,7 @@ const WebhookCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 		// a test request, listened for while the draft is of an automation
 		card?.saved === true &&
 			card.listen !== undefined &&
-			ListenPart(h, card.listen.state, card.listen.onListen, card.listen.onForget),
+			ListenPart(h, card.listen.state, card.listen.onListen),
 		h.label.attrs({ for: "trigger-check" }).children("How a delivery must be signed"),
 		Select(h, { style: styles.fit })
 			.attrs({ id: "trigger-check", "aria-label": "How a delivery must be signed" })
@@ -1342,7 +1321,7 @@ const stepFields = <M>(
 								options(
 									h,
 									[
-										["", "The bot the automation runs as"] as const,
+										["", "Nobody yet — pick who it runs as"] as const,
 										...options_.bots
 											.filter(
 												(bot) => bot.runs && bot.kind === "bot" && bot.id !== options_.form.bot,
@@ -1368,7 +1347,7 @@ const stepFields = <M>(
 								options(
 									h,
 									[
-										["", "The bot the automation runs as"] as const,
+										["", "Nobody yet — pick who it runs as"] as const,
 										...options_.bots
 											.filter(
 												(bot) => bot.runs && bot.kind === "bot" && bot.id !== options_.form.bot,

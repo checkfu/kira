@@ -55,6 +55,7 @@ import {
 	myIssuesProps,
 	projectIssuesProps,
 } from "./Pages.ts"
+import { listViewOf } from "./routes.ts"
 import { PagesAhead } from "./PagesAhead.ts"
 import { staying } from "./PageStays.ts"
 import { SavedViewPage } from "./SavedViewPage.ts"
@@ -498,11 +499,7 @@ export const app = createApp({
 							: route.search.state === "bots"
 								? "automations-bots"
 								: "automations",
-					props: {
-						on: route.search.state === "on",
-						archived: route.search.state === "archived",
-						bots: route.search.state === "bots",
-					},
+					props: { view: listViewOf(route.search.state) },
 				})
 			case "AutomationRuns":
 				return AutomationRunsPage(h, {
@@ -708,16 +705,16 @@ export const app = createApp({
 						AutomationsSidebar(h, {
 							key: "automations-sidebar",
 							props: {
-								list: route._tag === "Automations" && route.search.state === undefined,
-								on: route._tag === "Automations" && route.search.state === "on",
-								bots: route._tag === "Automations" && route.search.state === "bots",
-								archived: route._tag === "Automations" && route.search.state === "archived",
-								builtIn: route._tag === "Automations" && route.search.state === "built_in",
+								view:
+									route._tag !== "Automations"
+										? { _tag: "None" }
+										: route.search.state === "built_in"
+											? { _tag: "BuiltIn" }
+											: listViewOf(route.search.state),
 								runs: route._tag === "AutomationRuns" ? runsViewOf(route.search) : null,
 							},
 						}),
 					]
-				case "chat":
 					return [
 						ChatSidebar(h, {
 							key: "chat-sidebar",

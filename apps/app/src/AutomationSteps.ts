@@ -235,12 +235,14 @@ export const stepSentenceParts = (
 	step: Step,
 	/** another automation's title, by its id */
 	titled: (automation: string) => string | undefined = () => undefined,
+	/** a bot's name, by its id; none for one this page doesn't know */
+	named: (bot: string) => string | undefined = () => undefined,
 ): ReadonlyArray<{ readonly words: string; readonly filled: boolean }> =>
 	step.kind === "agent"
 		? filledParts(definition, step.prompt)
 		: step.kind === "decide"
 			? filledParts(definition, step.question)
-			: [{ words: stepSentence(definition, step, titled), filled: false }]
+			: [{ words: stepSentence(definition, step, titled, named), filled: false }]
 
 /** ", using what step 1, Work, wrote": what a step fills in that its sentence doesn't show. */
 /** What is said of a step's retries: nothing without any. */
@@ -287,13 +289,17 @@ export const stepSentence = (
 	definition: Definition,
 	step: Step,
 	titled: (automation: string) => string | undefined = () => undefined,
+	/** a bot's name, by its id; none for one this page doesn't know */
+	named: (bot: string) => string | undefined = () => undefined,
 ): string => {
 	switch (step.kind) {
 		case "agent":
 			return inWords(definition, step.prompt)
-		case "chat":
+		case "chat": {
 			// a word to the bot whose chat it is; it waits for what the bot says back
-			return `Says ${inWords(definition, step.prompt)} to its bot`
+			const to = named(step.bot ?? definition.bot) ?? "its bot"
+			return `Says to ${to}: “${inWords(definition, step.prompt)}”`
+		}
 		case "tool":
 			return `Calls ${step.tool ?? "a tool picked when it runs"} in ${step.connection ?? "an app picked when it runs"}${using(definition, step)}`
 		case "act":

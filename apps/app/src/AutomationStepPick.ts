@@ -23,8 +23,8 @@ const FLOW: ReadonlyArray<FormKind> = [
 	"end",
 ]
 
-/** What reaches beyond Kira. */
-const OUTSIDE: ReadonlyArray<FormKind> = ["web", "code"]
+/** What reaches beyond Kira: the app action, a web request, and code. */
+const OUTSIDE: ReadonlyArray<FormKind> = ["tool", "web", "code"]
 
 const ACT = "act:"
 

@@ -50,6 +50,8 @@ export const VersionFlow = <M>(
 		readonly titled: (automation: string) => string | undefined
 		/** the face of the bot a step runs as */
 		readonly face: (bot: string) => View.Content<M>
+		/** a bot's name, by its id; none when the page doesn't say, and the step then says "its bot" */
+		readonly named?: ((bot: string) => string | undefined) | undefined
 		/** its name, where a press does something; plain words otherwise */
 		readonly title?: ((step: FlowStep) => View.Content<M>) | undefined
 		/** at the end of its head */
@@ -104,10 +106,11 @@ export const VersionFlow = <M>(
 							h.p
 								.attrs(sx(flow.sentence))
 								.children(
-									stepSentenceParts(definition, step, options.titled).map((part, index) =>
-										part.filled
-											? h.span.key(String(index)).attrs(sx(flow.filled)).children(part.words)
-											: h.span.key(String(index)).children(part.words),
+									stepSentenceParts(definition, step, options.titled, options.named).map(
+										(part, index) =>
+											part.filled
+												? h.span.key(String(index)).attrs(sx(flow.filled)).children(part.words)
+												: h.span.key(String(index)).children(part.words),
 									),
 								),
 							wrong.map((problem, index) =>
