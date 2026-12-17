@@ -4,7 +4,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { assert, describe, it } from "vitest"
+import { afterEach, assert, describe, it, vi } from "vitest"
 import { NewWorkspace } from "../src/NewWorkspace.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -109,11 +109,9 @@ describe("a new workspace from a repository address", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("creates a Code workspace named after the repository", async () => {
-		const { board, layer } = world((made) => {
-			made.people.join(BEA, "Bea", person(BEA, 1))
-		})
-		const Stage = Html.component({
+	/** The page, for a workspace with nothing yet. */
+	const Making = () =>
+		Html.component({
 			name: "StageCreate",
 			model: Schema.Struct({}),
 			message: StageMessage,
@@ -126,16 +124,70 @@ describe("a new workspace from a repository address", () => {
 					view: () => NewWorkspace(h, { key: "page", props: {} }),
 				}),
 		})
+
+	/** What GitHub's API answers for the repository, as the page asks it. */
+	const githubAnswers = (status: number | "down") => {
+		const asked: Array<string> = []
+		vi.stubGlobal("fetch", (given: string | URL | Request) => {
+			asked.push(given instanceof Request ? given.url : String(given))
+			return status === "down"
+				? Promise.reject(new Error("offline"))
+				: Promise.resolve(new Response("{}", { status }))
+		})
+		return asked
+	}
+	const made = (board: ReturnType<typeof world>["board"]) =>
+		board.projects
+			.list({ code: true, archived: true }, { take: 20 })
+			.entries.map((each) => [each.title, each.repo, each.code])
+
+	afterEach(() => vi.unstubAllGlobals())
+
+	it("creates a Code workspace named after the repository, once GitHub shows it", async () => {
+		const { board, layer } = world((made) => {
+			made.people.join(BEA, "Bea", person(BEA, 1))
+		})
+		const asked = githubAnswers(200)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Stage, {})
+			const page = yield* HtmlPlay.make(Making(), {})
 			const box = HtmlLocator.role("textbox", { name: "Repository address" })
 			yield* page.type(box, "https://github.com/acme/web")
 			yield* page.click(HtmlLocator.role("button", { name: "Create" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		const created = board.projects.list({ code: true, archived: true }, { take: 20 })
-		assert.deepStrictEqual(
-			created.entries.map((each) => [each.title, each.repo, each.code]),
-			[["acme/web", "https://github.com/acme/web", true]],
-		)
+		assert.deepStrictEqual(asked, ["https://api.github.com/repos/acme/web"])
+		assert.deepStrictEqual(made(board), [["acme/web", "https://github.com/acme/web", true]])
+	})
+
+	it("says a repository GitHub does not show, makes nothing, and makes it only when asked to anyway", async () => {
+		const { board, layer } = world((made) => {
+			made.people.join(BEA, "Bea", person(BEA, 1))
+		})
+		githubAnswers(404)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Making(), {})
+			const box = HtmlLocator.role("textbox", { name: "Repository address" })
+			yield* page.type(box, "https://github.com/acme/web")
+			yield* page.click(HtmlLocator.role("button", { name: "Create" }))
+			yield* page
+				.expect(Locator.text("kira can't see https://github.com/acme/web", { exact: false }))
+				.toExist()
+			assert.deepStrictEqual(made(board), [])
+			yield* page.click(HtmlLocator.role("button", { name: "Make the workspace anyway" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(made(board), [["acme/web", "https://github.com/acme/web", true]])
+	})
+
+	it("makes the workspace where GitHub cannot be asked, as it did before", async () => {
+		const { board, layer } = world((made) => {
+			made.people.join(BEA, "Bea", person(BEA, 1))
+		})
+		githubAnswers("down")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Making(), {})
+			const box = HtmlLocator.role("textbox", { name: "Repository address" })
+			yield* page.type(box, "https://github.com/acme/web")
+			yield* page.click(HtmlLocator.role("button", { name: "Create" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(made(board), [["acme/web", "https://github.com/acme/web", true]])
 	})
 })
