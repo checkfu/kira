@@ -47,7 +47,7 @@ import { HeaderName, WebHeaders } from "./WebHeaders.ts"
 export const STEPS_MOST = 100
 
 /** The most connected apps one automation may call: the agent service takes no more for one. */
-export const CONNECTIONS_PER_AUTOMATION = 16
+const CONNECTIONS_PER_AUTOMATION = 16
 /** The most items a loop goes through. */
 export const LOOP_MOST = 50
 /** The longest a wait step waits, in seconds: a week. */
