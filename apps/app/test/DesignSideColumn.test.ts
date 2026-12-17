@@ -8,6 +8,7 @@ import type { Play, TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "vitest"
 import { DesignPage } from "../src/design/DesignPage.ts"
 import { HearOpenRow } from "../src/design/SideLevel.ts"
+import { SegmentedControl } from "../src/ui/uicontext/components/SegmentedControl.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -166,6 +167,41 @@ describe("a design in the one sidebar", () => {
 			page.root.setProps({ id: "g" })
 			yield* page.expect(layersInSidebar).toExist()
 			yield* page.expect(list).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(seeded().layer), Effect.runPromise)
+	})
+})
+
+// SEEN in a browser: the Design | Theme selector at the kit's `sm` was 24 tall with 11px words, under
+// the rows below it. It is the kit's column size, `lg`: the rows' text size and a row's height and more.
+const Reference = Html.component({
+	name: "Reference",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		SegmentedControl(h, {
+			label: "Beside the canvas",
+			value: "design",
+			size: "lg",
+			fullWidth: true,
+			options: [
+				{ value: "design", label: "Design" },
+				{ value: "theme", label: "Theme" },
+			],
+			onChange: () => StageMessage.Noop(),
+		}),
+})
+
+describe("the selector in a design's column", () => {
+	it("is drawn at the kit's column size, as wide as its column", () => {
+		const group = Locator.attr("aria-label", "Beside the canvas")
+		return Effect.gen(function* () {
+			const reference = (yield* HtmlPlay.make(Reference, {})).root.get(group).attrs?.class
+			const drawn = (yield* start()).root.get(group).attrs?.class
+			expect(reference).toBeTypeOf("string")
+			expect(drawn).toBe(reference)
 		}).pipe(Effect.scoped, Effect.provide(seeded().layer), Effect.runPromise)
 	})
 })
