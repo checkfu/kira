@@ -87,7 +87,7 @@ import {
 	nameOf,
 	People,
 	ProjectGet,
-	Projects,
+	CodeProjects,
 	readFailed,
 	refusedAs,
 } from "./Kira.ts"
@@ -595,13 +595,13 @@ const restsIn = (events: ReadonlyArray<CodeEvent>) => {
  */
 const rootIn = (
 	detail: Parameters<typeof sessionOf>[0],
-	projects: Parameters<typeof liveProjectsOf>[0],
+	projects: ReadonlyArray<{ readonly id: string; readonly repo: string | null }>,
 ): string | undefined => {
 	const card = sessionOf(detail)
 	if (card === undefined || card.machine !== null) {
 		return undefined
 	}
-	const repo = liveProjectsOf(projects).find((project) => project.id === card.project)?.repo
+	const repo = projects.find((project) => project.id === card.project)?.repo
 	return repo === undefined || repo === null ? "/workspace" : cloneRoot(repo)
 }
 
@@ -756,7 +756,8 @@ export const CodeSessionPage = Html.component({
 		// whose bots said something to it: theirs, and everyone's connected ones
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
-		projects: { query: Projects, args: () => ({}) },
+		// a session's project is a workspace: a project the list of projects for Issues leaves out
+		projects: { query: CodeProjects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		// what one on the agents' host changed in its workspace, by edit or command: read again each
 		// time its feed sees it rest, as the host saves its workspace when a turn ends
@@ -795,12 +796,20 @@ export const CodeSessionPage = Html.component({
 		folder: {
 			query: FolderOf,
 			args: ({ props, model, queries }) =>
-				folderNamed(props.id, rootIn(queries.detail, queries.projects), model.naming),
+				folderNamed(
+					props.id,
+					rootIn(queries.detail, liveProjectsOf(queries.projects)),
+					model.naming,
+				),
 		},
 		found: {
 			query: FoundIn,
 			args: ({ props, model, queries }) =>
-				wordsNamed(props.id, rootIn(queries.detail, queries.projects), model.naming),
+				wordsNamed(
+					props.id,
+					rootIn(queries.detail, liveProjectsOf(queries.projects)),
+					model.naming,
+				),
 		},
 		// the session a fork was made from, for its title; nothing for any other
 		first: {
@@ -1170,10 +1179,11 @@ export const CodeSessionPage = Html.component({
 			!card.archived &&
 			(onAgent ? standingIn(card.life) !== null : card.life._tag === "Terminal") &&
 			card.endAskedAt === null
+		const projectsHere = liveProjectsOf(h.queries.projects)
 		const project =
 			card?.project === null || card === undefined
 				? undefined
-				: liveProjectsOf(h.queries.projects).find((p) => p.id === card.project)
+				: projectsHere.find((p) => p.id === card.project)
 		// with no repository its files are in the workspace itself: a path is said from its top
 		const root =
 			project?.repo === null || project === undefined ? "/workspace" : cloneRoot(project.repo)
@@ -1325,12 +1335,14 @@ export const CodeSessionPage = Html.component({
 		// how its work lands, and its owner's one next step on the way to merged
 		// a session that only answers has no branch to land: it never shows a landing line
 		const landing =
-			card === undefined || card.mode === "only_asks"
+			card === undefined ||
+			card.mode === "only_asks" ||
+			// its project not read (yet), or gone: nothing is said of a repository that is not known
+			(card.project !== null && project === undefined)
 				? ({ _tag: "NothingYet" } as const)
 				: landingOf({
 						session: card,
-						// a project not read (yet) is said as one with no repository
-						project: card.project === null ? null : (project ?? { id: card.project, repo: null }),
+						project: project ?? null,
 						changed,
 						pulls: detail?.pullRequests ?? [],
 					})
@@ -2303,7 +2315,7 @@ export const CodeSessionPage = Html.component({
 											folder: h.queries.folder,
 											found: h.queries.found,
 										},
-										rootIn(h.queries.detail, h.queries.projects) ?? "/workspace",
+										rootIn(h.queries.detail, projectsHere) ?? "/workspace",
 										model.naming,
 									),
 								},
