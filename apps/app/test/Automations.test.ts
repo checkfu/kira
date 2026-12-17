@@ -3123,7 +3123,7 @@ const WEBHOOK_NOTE =
 	"Save this draft and its address is made: what is sent to it is kept as a sample until it is turned on."
 
 /** A webhook whose automation is on, with a door, for the trigger card's tests. */
-const webhookWorld = () =>
+const webhookWorld = (off = false) =>
 	world(
 		(made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
@@ -3135,7 +3135,12 @@ const webhookWorld = () =>
 				person(BEA, 4),
 				"d1",
 			)
-			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			if (off) {
+				// off, with its address made at its save, as the server does for a webhook's draft
+				made.automations.makeHookIfNone("a1", "digest-1", person(BEA, 5), "hook")
+			} else {
+				made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			}
 			// the person's secret a signature check is picked to sign with
 			made.secrets.added(
 				{ name: "SIGN_KEY", site: "https://sender.example", header: "X-Signature", before: "" },
@@ -3182,6 +3187,32 @@ describe("a webhook's trigger card", () => {
 			yield* page
 				.expect(HtmlLocator.role("button", { name: "Listen for a test request" }))
 				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	it("listens as long as the draft of a webhook that is off is open, and says Heard when a request comes", async () => {
+		const { board, layer } = webhookWorld(true)
+		await Effect.gen(function* () {
+			const page = yield* opens
+			// no press: it is listening already, and has no five-minute end while the automation is off
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Listening for a test request", { exact: false })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Listen for a test request" }))
+				.toBeAbsent()
+			yield* TestClock.adjust("10 minutes")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Listening for a test request", { exact: false })).toExist()
+			board.webhookSamples.kept(
+				"a1",
+				yield* Clock.currentTimeMillis,
+				"{}",
+				JSON.stringify({ customer: { email: "a@b.test" } }),
+				null,
+			)
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Heard a request at", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
