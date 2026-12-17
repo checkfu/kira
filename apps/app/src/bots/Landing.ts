@@ -97,7 +97,7 @@ export const whereTo = (
 	return first === undefined ? { _tag: "yours" } : { _tag: "bot", id: first.id }
 }
 
-const LandingMessage = UiSchema.TaggedEnum({
+export const LandingMessage = UiSchema.TaggedEnum({
 	/** a read finished, with an answer or a failure */
 	SettledRead: {},
 })
