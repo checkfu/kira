@@ -1,6 +1,5 @@
 import { Effect } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { person } from "@kira/board/Values"
 import { FIRST_PAGE } from "@kira/board/Designs"
