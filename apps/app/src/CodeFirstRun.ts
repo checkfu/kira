@@ -66,7 +66,7 @@ const FIRST_PROMPT = "Read the README and tell me how to run the tests."
 
 /** The steps of Code's first run, as a checklist that ticks itself. */
 export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
-	const step = (
+	const step = <R = never>(
 		key: string,
 		number: number,
 		done: boolean,
@@ -75,7 +75,7 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 		detail: string | null,
 		link?: { readonly href: string; readonly label: string },
 		/** more after the detail, such as a control that opens a panel */
-		after?: View.Input<M, unknown>,
+		after?: View.Input<M, R>,
 	) =>
 		h.li
 			.key(key)
