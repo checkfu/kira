@@ -1721,6 +1721,18 @@
 		"error": "095eb234760d0b2f",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"WorkspacePrefix": {
+		"payload": "3eacb7e067800267",
+		"success": "b1f558c1152f198c",
+		"error": "095eb234760d0b2f",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"WorkspacePrefixSet": {
+		"payload": "759a6ff6c7488e05",
+		"success": "b1f558c1152f198c",
+		"error": "095eb234760d0b2f",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"WorkspaceSizeGet": {
 		"payload": "3eacb7e067800267",
 		"success": "164c4debd91e5865",
