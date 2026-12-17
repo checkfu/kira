@@ -61,6 +61,21 @@ export const ArrangedTool = Schema.Struct({
 })
 export type ArrangedTool = typeof ArrangedTool.Type
 
+/** What a probe of an agent's start command learned: the app words each case for its person. */
+export const ProbeResult = Schema.Union([
+	Schema.TaggedStruct("Works", {
+		name: Schema.NullOr(Schema.String),
+		version: Schema.NullOr(Schema.String),
+		authMethods: Schema.Array(Schema.String),
+		loadSession: Schema.Boolean,
+	}),
+	Schema.TaggedStruct("NotInstalled", { detail: Schema.String }),
+	Schema.TaggedStruct("NotAcp", { detail: Schema.String }),
+	Schema.TaggedStruct("NoAnswer", { detail: Schema.String }),
+	Schema.TaggedStruct("SignInFirst", { detail: Schema.String }),
+])
+export type ProbeResult = typeof ProbeResult.Type
+
 /** The most repositories a machine offers to pick from. */
 export const OFFERED_MOST = 100
 
@@ -74,7 +89,7 @@ export const Arrangement = Schema.Struct({
 	/** the agents this machine runs, each its own command (an agent session that is not a terminal) */
 	agents: Schema.Array(
 		Schema.Struct({ id: Schema.String, name: Schema.String, command: Schema.String }),
-	),
+	).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type Arrangement = typeof Arrangement.Type
 
@@ -105,8 +120,8 @@ export type ArrangeChange = typeof ArrangeChange.Type
 /** What reading or changing it came to: how it stands now, or why nothing was changed. */
 export const Arranged = Schema.Union([
 	Schema.TaggedStruct("Stands", { arrangement: Arrangement }),
-	/** what testing an agent's command learned, in words for the person */
-	Schema.TaggedStruct("Probe", { words: Schema.String }),
+	/** what testing an agent's command learned: the app words it */
+	Schema.TaggedStruct("Probe", { result: ProbeResult }),
 	/** `not_kept`: the machine's own file could not be read or written */
 	Schema.TaggedStruct("Refused", { why: Schema.Union([FolderFault, Schema.Literal("not_kept")]) }),
 ])

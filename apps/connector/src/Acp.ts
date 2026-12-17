@@ -6,6 +6,7 @@ import * as FileSystem from "effect/FileSystem"
 import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
+import type { ProbeResult } from "@kira/wire/MachineApi"
 import { ChildProcess } from "effect/process"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 
@@ -601,21 +602,6 @@ export const makeAcp = Effect.gen(function* () {
 
 	return { run }
 })
-
-/** What a probe of a start command learned, in the words the app says to its person. */
-export const ProbeResult = Schema.Union([
-	Schema.TaggedStruct("Works", {
-		name: Schema.NullOr(Schema.String),
-		version: Schema.NullOr(Schema.String),
-		authMethods: Schema.Array(Schema.String),
-		loadSession: Schema.Boolean,
-	}),
-	Schema.TaggedStruct("NotInstalled", { detail: Schema.String }),
-	Schema.TaggedStruct("NotAcp", { detail: Schema.String }),
-	Schema.TaggedStruct("NoAnswer", { detail: Schema.String }),
-	Schema.TaggedStruct("SignInFirst", { detail: Schema.String }),
-])
-export type ProbeResult = typeof ProbeResult.Type
 
 /** Asks a start command whether it speaks the protocol, in a folder of its own. */
 export const probeWith =

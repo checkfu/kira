@@ -335,7 +335,15 @@ describe("The Machines screen", () => {
 			if (asked._tag === "TestAgent") {
 				return {
 					_tag: "Probe",
-					words: asked.command.startsWith("omp") ? "Works: it answered." : "Not installed here.",
+					result: asked.command.startsWith("omp")
+						? ({
+								_tag: "Works",
+								name: "oh-my-pi",
+								version: "1.2",
+								authMethods: [],
+								loadSession: true,
+							} as const)
+						: ({ _tag: "NotInstalled", detail: "not found" } as const),
 				} as const
 			}
 			if (asked._tag === "Folder") {
@@ -504,11 +512,14 @@ describe("The Machines screen", () => {
 			yield* page.expect(Locator.text("omp acp")).toExist()
 			// tested: the machine says what it found, beside the agent
 			yield* page.click(HtmlLocator.role("button", { name: "Test the agent omp" }))
-			yield* page.expect(Locator.text("Works: it answered.")).toExist()
+			yield* page
+				.expect(Locator.text("oh-my-pi 1.2 speaks the agent protocol", { exact: false }))
+				.toExist()
 			// added: a name and a command, saved on the machine
 			yield* page.click(HtmlLocator.role("button", { name: "Add an agent" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* page.expect(Locator.text("An agent needs a name", { exact: false })).toExist()
+			yield* page.expect(Locator.text("Give the agent a name")).toExist()
+			yield* page.expect(Locator.text("Give the command that starts it")).toExist()
 			yield* page.type(HtmlLocator.role("textbox", { name: "Agent name" }), "Helper")
 			yield* page.type(HtmlLocator.role("textbox", { name: "Agent command" }), "helper --acp")
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
@@ -517,6 +528,9 @@ describe("The Machines screen", () => {
 				{ id: "omp", name: "omp", command: "omp acp" },
 				{ id: "helper", name: "Helper", command: "helper --acp" },
 			])
+			// a test of another says its own case in words: not installed
+			yield* page.click(HtmlLocator.role("button", { name: "Test the agent Helper" }))
+			yield* page.expect(Locator.text("not installed on this machine", { exact: false })).toExist()
 			// removed, and put back by Undo
 			yield* page.click(HtmlLocator.role("button", { name: "Remove the agent omp" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Remove the agent omp" })).toBeAbsent()
