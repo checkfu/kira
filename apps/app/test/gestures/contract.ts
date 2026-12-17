@@ -492,6 +492,11 @@ const DESIGN_SCENES = {
 		app: "design",
 		html: `<div data-name="Page" style="position:relative;width:480px;height:320px;background-color:#f4f4f5"><div data-name="divider" style="position:absolute;left:40px;top:150px;width:200px;height:2px;background-color:#d4d4d8"></div></div>`,
 	},
+	// a frame as big as the stage: whatever floats over the canvas floats over it
+	"design-full": {
+		app: "design",
+		html: `<div data-name="All" style="position:relative;width:2400px;height:1600px;background-color:#f4f4f5"></div>`,
+	},
 } satisfies Record<string, SceneSeed>
 
 const scenarios: Array<Scenario> = []

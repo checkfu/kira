@@ -59,6 +59,13 @@ describe("the gesture contract, by the reducer alone", () => {
 			[],
 		)
 	})
+	it("seeds a scene for every scenario, of the app the scenario runs on", () => {
+		for (const scenario of contract) {
+			const seed = scenes[scenario.scene]
+			assert.ok(seed !== undefined, `${scenario.name} names no scene`)
+			assert.equal(seed.app, scenario.app, `${scenario.name} runs on the ${scenario.app}`)
+		}
+	})
 	it("lists only scenarios the contract has", () => {
 		const names = new Set(contract.map((scenario) => scenario.name))
 		assert.deepEqual(
