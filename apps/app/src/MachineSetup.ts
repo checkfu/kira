@@ -168,8 +168,8 @@ const agentIdOf = (name: string, taken: ReadonlyArray<string>): string => {
 	const base =
 		name
 			.toLowerCase()
-			.replace(/[^a-z0-9]+/g, "-")
-			.replace(/^-+|-+$/g, "") || "agent"
+			.replaceAll(/[^a-z0-9]+/g, "-")
+			.replaceAll(/^-+|-+$/g, "") || "agent"
 	let id = base
 	for (let n = 2; taken.includes(id); n++) {
 		id = `${base}-${n}`
