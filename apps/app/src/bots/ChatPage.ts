@@ -714,6 +714,11 @@ export const BotChatPage = Html.component({
 				.on("click", ChatMessage.OpenedAddBot({ open: !model.adding }))
 				.children(model.adding ? "Close" : "Add a bot"),
 			model.adding &&
+				joiners.length === 0 &&
+				h.span
+					.attrs({ role: "status", ...sx(styles.note) })
+					.children("No other bot of yours is free to join. Make another bot first."),
+			model.adding &&
 				joiners.map((each) =>
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.key(each.id)
