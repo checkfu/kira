@@ -1850,11 +1850,13 @@ const toolStepFields = <M>(
 								.value(held)
 								.on("input", ({ value }) => fill(field.path, value))
 			made.push(
-				h.div.attrs(sx(styles.row)).children(
-					h.label
-						.attrs(sx(kit.label))
-						.children(`${fieldWords(field.name)}${field.required ? " *" : ""}`, control),
-				),
+				h.div
+					.attrs(sx(styles.row))
+					.children(
+						h.label
+							.attrs(sx(kit.label))
+							.children(`${fieldWords(field.name)}${field.required ? " *" : ""}`, control),
+					),
 			)
 		}
 	} else {

@@ -166,7 +166,17 @@ describe("automations", () => {
 			"a2",
 		)
 		assert.deepStrictEqual([made2.latest, made2.live, made2.on], [1, null, false])
-		assert.deepStrictEqual(made.automations.version("a2", 1)?.definition, morning)
+		assert.deepStrictEqual(made.automations.version("a2", 1)?.definition, {
+			...morning,
+			// the board decodes a schedule back whole: what decodes by default is there, as Repeats reads
+			trigger: {
+				catchUp: false,
+				cron: "0 9 * * 1-5",
+				kind: "schedule",
+				once: null,
+				timezone: "Europe/London",
+			},
+		})
 		// sent again with the same key: the same one, still with one version
 		assert.strictEqual(
 			made.automations.create(

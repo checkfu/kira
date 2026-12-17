@@ -697,10 +697,7 @@ describe("a bot setting its own tasks at the door", () => {
 			call,
 		)
 		const id = door.whoami(call).automations?.[0]?.id ?? ""
-		assert.include(
-			added.done,
-			`Made the automation Check KIR-1 (${id}), on, on 0 9 * * 1-5 in UTC`,
-		)
+		assert.include(added.done, `Made the automation Check KIR-1 (${id}), on, on 0 9 * * 1-5 in UTC`)
 		assert.deepStrictEqual(b.tasks.of(MAX, ADA), [])
 		assert.deepStrictEqual(
 			door.whoami(call).automations?.map((each) => each.id),

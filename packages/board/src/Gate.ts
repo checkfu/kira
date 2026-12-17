@@ -334,10 +334,15 @@ export const REACH = {
 	StaleRules: "read",
 	StaleRuleCount: "read",
 	Slas: "read",
-	AutomationCreate: { act: ["AutomationCreate"] },
-	// archiving, at the door; renaming, describing or moving one is on its page for now
-	AutomationEdit: { act: ["AutomationArchive"] },
-	AutomationSaveDraft: { act: ["AutomationSaveDraft"] },
+	// a bot makes one from its chat with TaskAdd, on at once; its person's alone otherwise
+	AutomationCreate: { act: ["AutomationCreate", "TaskAdd"] },
+	// archiving, at the door; renaming, describing or moving one is on its page for now; a bot
+	// stops the one it made with TaskRemove
+	AutomationEdit: { act: ["AutomationArchive", "TaskRemove"] },
+	// a bot re-drafts one it made from its chat with TaskChange: its words and its schedule
+	AutomationSaveDraft: { act: ["AutomationSaveDraft", "TaskChange"] },
+	// a person's alone, but for one made from a bot's chat: TaskAdd turns it on, TaskChange
+	// resumes it (turnOnMadeByBot)
 	AutomationTurnOn: { person: "TurnOnAutomation" },
 	AutomationHandOver: { person: "TurnOnAutomation" },
 	// it turns its automation on
@@ -368,7 +373,8 @@ export const REACH = {
 	AutomationRunList: "read",
 	AutomationRunsWaiting: "read",
 	AutomationRunsListed: "read",
-	AutomationTurnOff: { act: ["AutomationTurnOff"] },
+	// a bot pauses one it made from its chat with TaskChange
+	AutomationTurnOff: { act: ["AutomationTurnOff", "TaskChange"] },
 	AutomationRunNow: { act: ["AutomationRun"] },
 	TableList: "read",
 	RowsOpen: "read",

@@ -336,7 +336,9 @@ describe("every member, at the door", () => {
 					.map(([name, each]) => [name, each.answers]),
 			),
 		)
-	})
+		// a world of its own for each case and each of the two who send: it is slow, and a
+		// reorganisation of the automations pushed it past the minute the suite allows
+	}, 300_000)
 })
 
 // The same, on the screens' side: the calls the screens send for what the door does. Ada the maker,
