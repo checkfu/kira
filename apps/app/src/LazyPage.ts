@@ -6,9 +6,10 @@ import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
 import { reload } from "./kira/Client.ts"
-import { PageLoading } from "./PageLoading.ts"
+import { columnOf, LoadingShape, PageLoading } from "./PageLoading.ts"
 import { PageStopped, ReloadPage } from "./PageStays.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 
 // A page whose code is fetched when it is first opened. A deploy takes the files of the version
@@ -103,7 +104,7 @@ const PageNotFetched = Html.component({
 	model: Schema.Struct({ standing: Standing }),
 	message: NotFetchedMessage,
 	/** what did not come: a page the person went to, or a part of the one they are on */
-	props: Schema.Struct({ part: Schema.Literals(["page", "inside"]) }),
+	props: Schema.Struct({ part: Schema.Literals(["page", "inside"]), shape: LoadingShape }),
 }).make({
 	init: ($) =>
 		// a page someone is in the middle of is theirs to load again
@@ -124,7 +125,7 @@ const PageNotFetched = Html.component({
 		}),
 	view: (h, { standing }) =>
 		standing._tag === "Loading"
-			? PageLoading(h, "this page")
+			? awaited(h, h.props.shape)
 			: h.div.attrs({ role: "alert" }).children(
 					EmptyState(h, {
 						title:
@@ -145,14 +146,24 @@ const isNotFetched = Schema.is(NotFetched)
 const notFetched = (cause: Cause.Cause<unknown>) =>
 	cause.reasons.some((reason) => reason._tag === "Die" && isNotFetched(reason.defect))
 
-/** What stands in a lazy page's place: until its code is here, when it did not come, or after a fault. */
+/** The page's place while its code comes: its bar with nothing in it, then its shape. */
+const awaited = <M>(h: Html.H<M>, shape: LoadingShape) => {
+	const body = PageLoading(h, "this page", shape)
+	const column = columnOf(shape)
+	return Page(h, { trail: [] }, column === "none" ? body : PageColumn(h, { width: column }, body))
+}
+
+/**
+ * What stands in a lazy page's place: until its code is here, in the shape of the page, when it did
+ * not come, or after a fault. Every page names its shape.
+ */
 export const arriving =
-	<M>(h: Html.H<M>) =>
+	<M>(h: Html.H<M>, shape: LoadingShape) =>
 	(result: Component.Lazy.Result) =>
 		AsyncResult.isInitial(result)
-			? PageLoading(h, "this page")
+			? awaited(h, shape)
 			: notFetched(result.cause)
-				? PageNotFetched(h, { key: "page-not-fetched", props: { part: "page" } })
+				? PageNotFetched(h, { key: "page-not-fetched", props: { part: "page", shape } })
 				: PageStopped(h, { key: "page-stopped" })
 
 /** The same for a part of a page, such as a sheet over it: one that did not come leaves Reload to the person. */
@@ -160,7 +171,10 @@ export const arrivingInside =
 	<M>(h: Html.H<M>) =>
 	(result: Component.Lazy.Result) =>
 		AsyncResult.isInitial(result)
-			? PageLoading(h, "this")
+			? PageLoading(h, "this", LoadingShape.Generic())
 			: notFetched(result.cause)
-				? PageNotFetched(h, { key: "part-not-fetched", props: { part: "inside" } })
+				? PageNotFetched(h, {
+						key: "part-not-fetched",
+						props: { part: "inside", shape: LoadingShape.Generic() },
+					})
 				: PageStopped(h, { key: "part-stopped" })

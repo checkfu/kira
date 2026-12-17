@@ -1,5 +1,5 @@
 import { keptDrawn } from "./Drawn.ts"
-import { PageLoading } from "./PageLoading.ts"
+import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { pillStyle } from "./ui/uicontext/components/PillRow.ts"
 import { flow, triggerIcon } from "./AutomationFlow.ts"
 import { atOnceWords } from "./AutomationPaceFields.ts"
@@ -1377,7 +1377,7 @@ export const AutomationPage = Html.component({
 									density: "comfortable",
 									placement: "page",
 								})
-							: PageLoading(h, "this automation"),
+							: PageLoading(h, "this automation", LoadingShape.Generic()),
 					),
 				)
 			}

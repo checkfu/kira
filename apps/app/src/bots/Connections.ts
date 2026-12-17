@@ -291,7 +291,7 @@ const settled = Command.match({
 })
 
 export const Connections = Html.component({
-	name: "BotConnections",
+	name: "Connectors",
 	reads: { locale: localeSource },
 	model: Schema.Struct({
 		/** a tile or card chosen: an app of the catalogue, "custom", or a connection whose drawer is open */
