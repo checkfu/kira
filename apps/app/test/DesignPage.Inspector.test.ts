@@ -2299,6 +2299,42 @@ describe("a design file's page", () => {
 		assert.strictEqual(read(board).find((each) => each.id === "title")?.name, "")
 		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
 	}, 30_000)
+	it("stopping a component asks first, and on a yes detaches its instances and stops it", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Make component" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		board.designs.change(
+			"f",
+			[
+				{
+					_tag: "AddLayer",
+					id: "inst",
+					layer: "use",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "u",
+				},
+				{ _tag: "SetLayer", id: "inst-master", layer: "use", slot: "master", value: "card" },
+			],
+			person(BEA, 21),
+			"k-stop",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Stop being a component" }))
+			// asked about first: nothing has changed yet
+			const confirm = HtmlLocator.role("button", { name: "Detach them and stop" })
+			yield* page.expect(confirm).toExist()
+			yield* page.click(confirm)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const after = read(board)
+		assert.strictEqual(after.find((each) => each.id === "card")?.component, false)
+		assert.strictEqual(after.find((each) => each.id === "use")?.master, null)
+	}, 30_000)
 	it("shows a component's props on its instance, and the panel counts and picks them", async () => {
 		const { board, layer } = seeded()
 		// the card becomes a component whose Title text is a prop, then an instance is made

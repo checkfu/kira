@@ -984,14 +984,16 @@ export const Inspector = <M, R>(
 					.attrs({ "aria-label": "Editing variant", ...sx(styles.field, styles.wide) })
 					.children(
 						h.span.attrs(sx(styles.holds)).children("Editing variant"),
-						...options.choices.map((choice) =>
-							h.label
+						...options.choices.map((choice) => {
+							// only the choice being edited shows its option: another choice is at its base
+							const shown = options.editing?.prop === choice.prop ? options.editing.option : null
+							return h.label
 								.key(choice.prop)
 								.attrs(sx(styles.field))
 								.children(
 									choice.name,
 									Select(h, { size: "sm", style: styles.control })
-										.key(`${choice.prop}:${options.editing?.option ?? "base"}`)
+										.key(`${choice.prop}:${shown ?? "base"}`)
 										.attrs({ "aria-label": `Editing ${choice.name}` })
 										.on("change", ({ value }) =>
 											to.editingOption(choice.prop, value === "" ? null : value),
@@ -1001,14 +1003,13 @@ export const Inspector = <M, R>(
 												h.option
 													.attrs({
 														value: option.id,
-														selected:
-															option.id === (options.editing?.option ?? "") ? "" : undefined,
+														selected: option.id === (shown ?? "") ? "" : undefined,
 													})
 													.children(option.name),
 											),
 										),
-								),
-						),
+								)
+						}),
 					),
 			layer.component &&
 				options.propsEditor.length > 0 &&

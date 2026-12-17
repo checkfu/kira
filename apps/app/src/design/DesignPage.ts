@@ -1101,11 +1101,11 @@ const DesignPageMade = DesignPageSpec.make({
 					set: (px) => DesignPageMessage.SetFarNudge({ px }),
 					closed: DesignPageMessage.ShownNudge({ open: false }),
 				}),
-			model.stopComponent === true &&
+			model.stopComponent !== undefined &&
 				ConfirmDialog(h, {
 					key: "stop-component",
 					open: true,
-					title: `Stop ${selected?.name || "this frame"} being a component?`,
+					title: `Stop ${layers.find((each) => each.id === model.stopComponent)?.name || "this frame"} being a component?`,
 					description:
 						"Every instance of it becomes a plain frame that looks the same and no longer follows it.",
 					confirmLabel: "Detach them and stop",
@@ -1607,7 +1607,8 @@ const DesignPageMade = DesignPageSpec.make({
 							props: instanceProps,
 							propsEditor,
 							choices: variantChoices,
-							editing: model.editing ?? null,
+							// the variant being edited counts only for the component it is of
+							editing: model.editing?.component === selected?.id ? model.editing : null,
 							code:
 								drawnOwner === undefined && selected?.component === true
 									? {

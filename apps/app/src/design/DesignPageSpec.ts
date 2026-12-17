@@ -272,8 +272,8 @@ export const DesignPageSpec = Html.component({
 		error: Schema.NullOr(Schema.String),
 		/** how many typed colors were turned away: the color fields are made anew by each */
 		refusals: Schema.optional(Schema.Finite),
-		/** stopping a component with instances is asked about first: the dialog is open */
-		stopComponent: Schema.optional(Schema.Boolean),
+		/** stopping a component with instances is asked about first: the dialog is open, for this one */
+		stopComponent: Schema.optional(Schema.String),
 		/**
 		 * How a stacking frame places its layers, said on the canvas: being said until the next
 		 * press, or said already on this visit. Absent until it is first said. A layer added says

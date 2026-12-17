@@ -405,19 +405,19 @@ export const layersUpdates = {
 			selected !== undefined &&
 			selected.component &&
 			layers.some((each) => !each.deleted && each.master === selected.id)
-		return used ? $.evolve({ stopComponent: true }) : toggleComponent()
+		return used ? $.evolve({ stopComponent: selected.id }) : toggleComponent()
 	}),
 	ConfirmedStopComponent: DesignPageSpec.update("ConfirmedStopComponent", ($) => {
-		const { made, minted, layers, selected, edit } = scopeOf($)
-		if (selected === undefined || $.model.stopComponent !== true) {
+		const { made, minted, layers, edit } = scopeOf($)
+		// what was asked about when the dialog opened, not what is picked now
+		const stopping = $.model.stopComponent
+		if (stopping === undefined) {
 			return $.model
 		}
-		const instances = layers.filter((each) => !each.deleted && each.master === selected.id)
+		const instances = layers.filter((each) => !each.deleted && each.master === stopping)
 		const changes = [
-			...instances.flatMap((each, at) =>
-				detached(layers, each, `${selected.id}-d${minted}-${at}-`),
-			),
-			{ _tag: "SetLayer" as const, layer: selected.id, slot: "component" as const, value: "" },
+			...instances.flatMap((each, at) => detached(layers, each, `${stopping}-d${minted}-${at}-`)),
+			{ _tag: "SetLayer" as const, layer: stopping, slot: "component" as const, value: "" },
 		]
 		return edit(changes).evolve({ made, stopComponent: undefined })
 	}),
@@ -425,12 +425,12 @@ export const layersUpdates = {
 		return $.evolve({ stopComponent: undefined })
 	}),
 	ResetPart: DesignPageSpec.update("ResetPart", ($, { path }) => {
-		const { minted, layers, selected, edit } = scopeOf($)
+		const { made, minted, layers, selected, edit } = scopeOf($)
 		if (selected === undefined || selected.master === null) {
 			return $.model
 		}
 		const changes = resetPart(canvasOfLayers(layers), selected.id, path, `p${minted}-`)
-		return changes.length === 0 ? $.model : edit(changes)
+		return changes.length === 0 ? $.model : edit(changes).evolve({ made })
 	}),
 	ResetInstance: DesignPageSpec.update("ResetInstance", ($) => {
 		const { resetted } = scopeOf($)

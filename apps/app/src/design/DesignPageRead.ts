@@ -680,6 +680,11 @@ export const REFUSED: ReadonlyMap<string, string> = new Map([
 	["InInstance", "An instance holds no layers of its own."],
 	["ComponentInInstance", "An instance can't be a component, nor a component an instance."],
 	["HasInstances", "Instances use this component: detach them first."],
+	["NotAnInstance", "Only an instance holds changes to what its component draws."],
+	["NotAPart", "That layer is not drawn in this instance any more."],
+	["NotAnOpening", "Layers go into an instance only in its slots."],
+	["NotAProp", "The component has no such prop, or it does not take that value."],
+	["BadProps", "Those prop definitions can't be used."],
 ])
 
 export const readFile = (queries: {
