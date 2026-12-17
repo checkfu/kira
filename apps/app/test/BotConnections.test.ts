@@ -95,7 +95,7 @@ describe("what a bot may use", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("reads a connection the bot was given, and opens the wall to connect a new app", async () => {
+	it("reads a connection the bot was given, and connects a server by its address from the same wall", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Max", person(BEA, 2))
 			made.connections.start(
@@ -109,15 +109,25 @@ describe("what a bot may use", () => {
 			// its own one reads with nothing to take: the switch is on the workspace's alone
 			yield* page.expect(Locator.text("this bot's own")).toExist()
 			assert.strictEqual(board.connections.get("c-own")?.attached.length, 0)
-			// the wall opens in the sheet: the picker the Connectors page has, without the
-			// custom-server tile — a server by its address is connected on the Connectors page
+			// the wall opens in the sheet, with the tile for a server by its address as the Connectors
+			// page has it: the form it opens is the same one, so no page dead-ends
 			yield* page.click(HtmlLocator.role("button", { name: "Connect an app" }))
 			yield* page.expect(Locator.text("Connect an app for Max")).toExist()
-			yield* page.type(HtmlLocator.label("Search apps"), "keyed")
+			yield* page.click(HtmlLocator.role("button", { name: "Add a server by its address" }))
+			yield* page.type(HtmlLocator.label("Server address"), "https://tools.example.com/mcp")
+			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
+			// it is the workspace's connection, made from a bot's page; the wall is back for another
+			assert.deepStrictEqual(
+				board.connections
+					.list()
+					.map((each) => each.owner)
+					.toSorted(),
+				["workspace", BOT].toSorted(),
+			)
+			yield* page.expect(HtmlLocator.label("Search apps")).toExist()
 			yield* page
-				.expect(HtmlLocator.role("button", { name: "Add a server by its address" }))
-				.toHaveCount(0)
-			assert.deepStrictEqual(board.connections.list().length, 1)
+				.expect(Locator.text("The workspace also has, not taken yet:", { exact: false }))
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

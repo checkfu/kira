@@ -1,6 +1,5 @@
 import { WORKSPACE } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
-import { isHttpsAddress } from "@kira/board/Catalog"
 import { Command, Head } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
@@ -20,9 +19,9 @@ import {
 	ConfirmTools,
 	ConnectionsOf,
 	DisconnectTool,
-	NameTool,
 	failureText,
 	GetMe,
+	NameTool,
 	People,
 	ReconnectTool,
 	SetToolPolicy,
@@ -45,28 +44,30 @@ import { ConnectForm } from "./ConnectApp.ts"
 // connected here is the workspace's, and a bot takes the ones it uses on its page. A bot's own
 // connection from before is here to read, marked as its own, with a press that connects the same
 // server for the workspace. The wall lists the apps the agent service knows, with a tile for any
-// other server by its address; a tile opens what connecting it needs, a card its tools.
+// other server by its address; a tile opens what connecting it needs, a card its tools and choices.
 
 import {
 	ConnectionsMessage,
 	connectionCard,
 	connectionDetail,
-	customForm,
-	settled,
+	CustomServerForm,
 	styles,
 } from "./ConnectionsParts.ts"
 import type { View } from "./ConnectionsParts.ts"
+
+/** What stands open over the page: the form for a server by its address, an app's form, or a connection's drawer. */
+const Open = Schema.Union([
+	Schema.TaggedStruct("Custom", {}),
+	Schema.TaggedStruct("App", { id: Schema.String }),
+	Schema.TaggedStruct("Drawer", { id: Schema.String }),
+])
 
 export const Connections = Html.component({
 	name: "Connectors",
 	reads: { locale: localeSource },
 	model: Schema.Struct({
-		/** a tile or card chosen: an app of the catalogue, "custom", or a connection whose drawer is open */
-		chosen: Schema.String,
-		server: Schema.String,
-		bringsOutside: Schema.Boolean,
-		/** whether it is the person's own account: their mailbox, their calendar */
-		own: Schema.Boolean,
+		/** what stands open: a sheet or a drawer; null, the page alone */
+		open: Schema.NullOr(Open),
 		/** the found tools a person left out, by connection */
 		leftOut: Schema.Record(Schema.String, Schema.Array(Schema.String)),
 		/** what narrows a long list of found tools, by connection */
@@ -85,49 +86,20 @@ export const Connections = Html.component({
 		connections: { query: ConnectionsOf, args: () => ({}) },
 	},
 }).make({
-	init: () => ({
-		chosen: "",
-		server: "",
-		bringsOutside: true,
-		own: false,
-		leftOut: {},
-		filter: {},
-		named: {},
-		asked: IDLE,
-	}),
+	init: () => ({ open: null, leftOut: {}, filter: {}, named: {}, asked: IDLE }),
 	head: () => [Head.title("Connectors")],
 	update: ($, message) =>
 		ConnectionsMessage.match(message, {
-			Chose: ({ id }) => $.evolve({ chosen: id, asked: withoutFailure($.model.asked) }),
-			TypedServer: ({ value }) => $.evolve({ server: value }),
-			ToggledOutside: ({ on }) => $.evolve({ bringsOutside: on }),
-			ToggledOwn: ({ on }) => $.evolve({ own: on }),
-			ClickedConnect: ({ me }) => {
-				const server = $.model.server.trim()
-				if (isBusy($.model.asked) || server === "") {
-					return $.model
-				}
-				if (!isHttpsAddress(server)) {
-					return $.evolve({
-						asked: ended("Its address isn't an https one, so kira won't connect to it."),
-					})
-				}
-				return $.evolve({ asked: BUSY }).run(
-					StartConnection.make({
-						// the workspace's connection: a bot takes the ones it uses on its page
-						owner: WORKSPACE,
-						server,
-						bringsOutside: $.model.bringsOutside,
-						ownAccount: $.model.own ? me : null,
-					}).pipe(
-						Command.match({
-							onSuccess: () => ConnectionsMessage.Settled({ error: null, connected: true }),
-							onFailure: (failure: typeof Failure.Type) =>
-								ConnectionsMessage.Settled({ error: failureText(failure), connected: false }),
-						}),
-					),
-				)
-			},
+			ClickedCard: ({ id }) =>
+				$.evolve({ open: { _tag: "Drawer", id }, asked: withoutFailure($.model.asked) }),
+			ClickedCustomWall: () =>
+				$.evolve({ open: { _tag: "Custom" }, asked: withoutFailure($.model.asked) }),
+			PickedAppWall: ({ id }) =>
+				$.evolve({ open: { _tag: "App", id }, asked: withoutFailure($.model.asked) }),
+			ClosedSheet: () => $.evolve({ open: null }),
+			// a form connected one: its sheet closes, and the new connection's card is in the list
+			ConnectedCustomServerForm: () => $.evolve({ open: null }),
+			ConnectedConnectForm: () => $.evolve({ open: null }),
 			ClickedForWorkspace: ({ connection }) => {
 				const at = Option.getOrUndefined(AsyncResult.value($.queries.connections))?.find(
 					(each) => each.id === connection,
@@ -143,9 +115,9 @@ export const Connections = Html.component({
 						ownAccount: null,
 					}).pipe(
 						Command.match({
-							onSuccess: () => ConnectionsMessage.Settled({ error: null, connected: true }),
+							onSuccess: () => ConnectionsMessage.SucceededStartConnection(),
 							onFailure: (failure: typeof Failure.Type) =>
-								ConnectionsMessage.Settled({ error: failureText(failure), connected: false }),
+								ConnectionsMessage.FailedStartConnection({ error: failureText(failure) }),
 						}),
 					),
 				)
@@ -167,7 +139,13 @@ export const Connections = Html.component({
 						id: connection,
 						was,
 						tools: found.map((tool) => tool.name).filter((name) => !out.has(name)),
-					}).pipe(settled),
+					}).pipe(
+						Command.match({
+							onSuccess: () => ConnectionsMessage.SucceededConfirmTools(),
+							onFailure: (failure: typeof Failure.Type) =>
+								ConnectionsMessage.FailedConfirmTools({ error: failureText(failure) }),
+						}),
+					),
 				)
 			},
 			TypedFilter: ({ connection, value }) =>
@@ -202,22 +180,36 @@ export const Connections = Html.component({
 				was === to
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
-							SetToolPolicy.make({ connection, tool, was, to }).pipe(settled),
+							SetToolPolicy.make({ connection, tool, was, to }).pipe(
+								Command.match({
+									onSuccess: () => ConnectionsMessage.SucceededSetToolPolicy(),
+									onFailure: (failure: typeof Failure.Type) =>
+										ConnectionsMessage.FailedSetToolPolicy({ error: failureText(failure) }),
+								}),
+							),
 						),
 			ClickedReconnect: ({ connection }) =>
-				$.evolve({ asked: BUSY }).run(ReconnectTool.make({ id: connection }).pipe(settled)),
+				$.evolve({ asked: BUSY }).run(
+					ReconnectTool.make({ id: connection }).pipe(
+						Command.match({
+							onSuccess: () => ConnectionsMessage.SucceededReconnectTool(),
+							onFailure: (failure: typeof Failure.Type) =>
+								ConnectionsMessage.FailedReconnectTool({ error: failureText(failure) }),
+						}),
+					),
+				),
 			ClickedDisconnect: ({ connection, server }) =>
-				$.evolve({ asked: BUSY, chosen: "" }).run(
+				$.evolve({ asked: BUSY, open: null }).run(
 					DisconnectTool.make({ id: connection }).pipe(
 						Command.match({
-							onSuccess: () => ConnectionsMessage.Disconnected({ server }),
+							onSuccess: () => ConnectionsMessage.SucceededDisconnectTool({ server }),
 							onFailure: (failure: typeof Failure.Type) =>
-								ConnectionsMessage.Settled({ error: failureText(failure), connected: false }),
+								ConnectionsMessage.FailedDisconnectTool({ error: failureText(failure) }),
 						}),
 					),
 				),
 			// its key is gone from the agent service with it: it comes back only by connecting again
-			Disconnected: ({ server }) =>
+			SucceededDisconnectTool: ({ server }) =>
 				$.evolve({ asked: ended(null) }).send(
 					ToastProvider,
 					showToast({
@@ -226,10 +218,15 @@ export const Connections = Html.component({
 						variant: "success",
 					}),
 				),
-			Settled: ({ error, connected }) =>
-				connected
-					? $.evolve({ asked: ended(error), server: "", chosen: "" })
-					: $.evolve({ asked: ended(error) }),
+			SucceededStartConnection: () => $.evolve({ asked: ended(null), open: null }),
+			SucceededConfirmTools: () => $.evolve({ asked: ended(null) }),
+			SucceededSetToolPolicy: () => $.evolve({ asked: ended(null) }),
+			SucceededReconnectTool: () => $.evolve({ asked: ended(null) }),
+			FailedStartConnection: ({ error }) => $.evolve({ asked: ended(error) }),
+			FailedConfirmTools: ({ error }) => $.evolve({ asked: ended(error) }),
+			FailedSetToolPolicy: ({ error }) => $.evolve({ asked: ended(error) }),
+			FailedReconnectTool: ({ error }) => $.evolve({ asked: ended(error) }),
+			FailedDisconnectTool: ({ error }) => $.evolve({ asked: ended(error) }),
 		}),
 	view: (h, model) => {
 		const busy = isBusy(model.asked)
@@ -260,8 +257,10 @@ export const Connections = Html.component({
 					: `${personName(connection.ownAccount)}'s account`
 		const personName = (email: string) =>
 			people.find((one) => one.email === email)?.name ?? "A teammate"
-		const chosenApp = model.chosen !== "" && model.chosen !== "custom" ? model.chosen : ""
-		const drawer = connections?.find((each) => each.id === model.chosen)
+		const open = model.open
+		const app = open?._tag === "App" ? open.id : ""
+		const drawer =
+			open?._tag === "Drawer" ? connections?.find((each) => each.id === open.id) : undefined
 		// the workspace's connections, and the ones a bot was given before: theirs to change here,
 		// a teammate's to read
 		const workspaceOnes = connections?.filter((each) => each.owner === WORKSPACE) ?? []
@@ -333,34 +332,49 @@ export const Connections = Html.component({
 				// address, which stands however the list stands
 				AppWall(h, {
 					key: "connectors-wall",
-					onEmit: only({ Picked: ({ id }) => ConnectionsMessage.Chose({ id }) }),
+					onEmit: only({
+						PickedApp: ({ id }) => ConnectionsMessage.PickedAppWall({ id }),
+						ClickedCustom: () => ConnectionsMessage.ClickedCustomWall(),
+					}),
 				}),
 			),
 			Sheet(h, {
 				key: "connect-custom",
-				open: model.chosen === "custom",
+				open: open?._tag === "Custom",
 				side: "end",
 				size: "sm",
 				title: "Add a server by its address",
 				description: "Its tools are checked first, and none is listed until you have read them.",
-				onOpenChange: (open) => ConnectionsMessage.Chose({ id: open ? "custom" : "" }),
-				children: [customForm(h, view)],
+				onOpenChange: (on) =>
+					on ? ConnectionsMessage.ClickedCustomWall() : ConnectionsMessage.ClosedSheet(),
+				children: [
+					open?._tag !== "Custom"
+						? h.div.attrs({ hidden: "" })
+						: CustomServerForm(h, {
+								key: "custom-server",
+								props: { me: me?.email ?? null },
+								onEmit: only({
+									Connected: () => ConnectionsMessage.ConnectedCustomServerForm(),
+								}),
+							}),
+				],
 			}),
 			Sheet(h, {
 				key: "connect-app",
-				open: chosenApp !== "",
+				open: app !== "",
 				side: "end",
 				size: "sm",
 				title: "Connect an app",
 				description: "Its tools are checked first, and none is listed until you have read them.",
-				onOpenChange: (open) => ConnectionsMessage.Chose({ id: open ? chosenApp : "" }),
+				onOpenChange: (on) =>
+					on ? ConnectionsMessage.PickedAppWall({ id: app }) : ConnectionsMessage.ClosedSheet(),
 				children: [
-					chosenApp === ""
+					app === ""
 						? h.div.attrs({ hidden: "" })
 						: ConnectForm(h, {
-								key: chosenApp,
-								props: { id: chosenApp, open: chosenApp !== "" },
-								onEmit: only({ Connected: () => ConnectionsMessage.Chose({ id: "" }) }),
+								key: app,
+								props: { id: app, open: true },
+								onEmit: only({ Connected: () => ConnectionsMessage.ConnectedConnectForm() }),
 							}),
 				],
 			}),
@@ -377,7 +391,10 @@ export const Connections = Html.component({
 					drawer === undefined || drawer.ownAccount === null
 						? "What it may do there, and what each thing asks first."
 						: `Its tools, and the account of ${personName(drawer.ownAccount)} they run under.`,
-				onOpenChange: (open) => ConnectionsMessage.Chose({ id: open ? (drawer?.id ?? "") : "" }),
+				onOpenChange: (on) =>
+					on && drawer !== undefined
+						? ConnectionsMessage.ClickedCard({ id: drawer.id })
+						: ConnectionsMessage.ClosedSheet(),
 				children: [
 					drawer === undefined ? h.div.attrs({ hidden: "" }) : connectionDetail(h, view, drawer),
 				],

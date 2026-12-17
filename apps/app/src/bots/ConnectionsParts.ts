@@ -1,13 +1,13 @@
+import { isHttpsAddress } from "@kira/board/Catalog"
 import { unseenWritten } from "@kira/board/Approvals"
 import { plural } from "../Plural.ts"
 import { WORKSPACE } from "@kira/board/Connections"
 import type { Connection, FoundTool, Tool } from "@kira/board/Connections"
 import { OutwardPolicy, POLICY_WORDS } from "@kira/board/Outward"
 import { Command, UiSchema } from "effect/ui"
-import type { Html } from "effect/ui/html"
+import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
-import type { Failure } from "../kira/Client.ts"
 import { Badge } from "../ui/uicontext/components/Badge.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
@@ -16,7 +16,18 @@ import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
-import { failureText } from "../Kira.ts"
+import {
+	Asked,
+	askedAtRest,
+	BUSY,
+	ended,
+	failureOf,
+	IDLE,
+	isBusy,
+	withoutFailure,
+} from "../Asked.ts"
+import { failureText, StartConnection } from "../Kira.ts"
+import type { Failure } from "../kira/Client.ts"
 import { StandingList } from "./StandingList.ts"
 import { ConnectionKey } from "./ConnectionKey.ts"
 import { ConnectionSignIn } from "./ConnectionSignIn.ts"
@@ -27,11 +38,12 @@ import { hostOf, logo } from "./AppWall.ts"
 // the words it says in one place.
 
 export const ConnectionsMessage = UiSchema.TaggedEnum({
-	Chose: { id: Schema.String },
-	TypedServer: { value: Schema.String },
-	ToggledOutside: { on: Schema.Boolean },
-	ToggledOwn: { on: Schema.Boolean },
-	ClickedConnect: { me: Schema.NullOr(Schema.String) },
+	/** a connected server's card: its drawer opens */
+	ClickedCard: { id: Schema.String },
+	/** the wall's tile for a server by its address: that form's sheet opens */
+	ClickedCustomWall: {},
+	/** the wall's tile for an app: its form's sheet opens */
+	PickedAppWall: { id: Schema.String },
 	/** one of a bot's own is connected the same way for the workspace */
 	ClickedForWorkspace: { connection: Schema.String },
 	ToggledTool: { connection: Schema.String, tool: Schema.String, on: Schema.Boolean },
@@ -48,9 +60,22 @@ export const ConnectionsMessage = UiSchema.TaggedEnum({
 	},
 	ClickedReconnect: { connection: Schema.String },
 	ClickedDisconnect: { connection: Schema.String, server: Schema.String },
+	/** a sheet was shut: nothing stands open */
+	ClosedSheet: {},
+	/** a form for a server by its address, or for an app, connected one: its sheet closes */
+	ConnectedCustomServerForm: {},
+	ConnectedConnectForm: {},
+	SucceededStartConnection: {},
+	FailedStartConnection: { error: Schema.String },
+	SucceededConfirmTools: {},
+	FailedConfirmTools: { error: Schema.String },
+	SucceededSetToolPolicy: {},
+	FailedSetToolPolicy: { error: Schema.String },
+	SucceededReconnectTool: {},
+	FailedReconnectTool: { error: Schema.String },
 	/** one was disconnected: it leaves the list, and the page says so */
-	Disconnected: { server: Schema.String },
-	Settled: { error: Schema.NullOr(Schema.String), connected: Schema.Boolean },
+	SucceededDisconnectTool: { server: Schema.String },
+	FailedDisconnectTool: { error: Schema.String },
 	/** a typed tool name was checked: confirmed, or why not; the name is kept until it is confirmed */
 	ToolNamed: { connection: Schema.String, error: Schema.NullOr(Schema.String) },
 })
@@ -191,12 +216,6 @@ const toolWords = <M>(h: Html.H<M>, tool: FoundTool | Tool) =>
 			h.span.attrs(sx(styles.described)).children(unseenWritten(tool.description)),
 		)
 
-export const settled = Command.match({
-	onSuccess: () => ConnectionsMessage.Settled({ error: null, connected: false }),
-	onFailure: (failure: typeof Failure.Type) =>
-		ConnectionsMessage.Settled({ error: failureText(failure), connected: false }),
-})
-
 /** What the page's view gives the parts: who is here, and the choices already made. */
 export type View = {
 	readonly me: { readonly email: string } | undefined
@@ -209,9 +228,6 @@ export type View = {
 	readonly mine: ReadonlyArray<{ readonly id: string }>
 	readonly busy: boolean
 	readonly model: {
-		readonly server: string
-		readonly bringsOutside: boolean
-		readonly own: boolean
 		readonly leftOut: Readonly<Record<string, ReadonlyArray<string>>>
 		readonly filter: Readonly<Record<string, string>>
 		readonly named: Readonly<Record<string, string>>
@@ -237,7 +253,7 @@ export const connectionCard = (
 				"aria-haspopup": "dialog",
 				...sx(styles.card),
 			})
-			.on("click", ConnectionsMessage.Chose({ id: connection.id }))
+			.on("click", ConnectionsMessage.ClickedCard({ id: connection.id }))
 			.children(
 				h.span.attrs(sx(styles.cardHead)).children(
 					logo(h, connection.id, connection.server, host),
@@ -520,52 +536,131 @@ export const connectionDetail = (
 	)
 }
 
-/** The form for a server by its address, as the custom tile's sheet holds it. */
-export const customForm = (h: Html.H<ConnectionsMessageOf>, view: View) =>
-	h.form
-		.attrs({ "aria-label": "Connect a server", ...sx(styles.form) })
-		.on("submit", ConnectionsMessage.ClickedConnect({ me: view.me?.email ?? null }))
-		.children(
-			h.p
-				.attrs(sx(styles.warn))
-				.children(
-					"Calendars, inboxes and trackers carry text written by people outside kira. Connecting a server shares its tools with the bots that take it: you say which on each bot's page. Every bot in the workspace can use this.",
-				),
-			FormField(h, { id: "connection-server", label: "Server address" }, (attrs) =>
-				Input(h, { size: "sm" })
-					.attrs({ ...attrs, type: "url", placeholder: "https://tools.example.com/mcp" })
-					.value(view.model.server)
-					.on("input", ({ value }) => ConnectionsMessage.TypedServer({ value })),
-			),
-			// where a key goes, said before connecting: its field is on the card the connection gets, not here
-			h.p
-				.attrs(sx(styles.warn))
-				.children(
-					"A server that wants a key (or a sign-in) is given it on its card once it is connected: a key is kept on the agent service, sent to that address alone, and never shown again.",
-				),
-			Switch(h, {
-				label: "What it reads may carry words from outside",
-				checked: view.model.bringsOutside,
-				onToggle: (on) => ConnectionsMessage.ToggledOutside({ on }),
-			}),
-			Switch(h, {
-				label: "This is my own account",
-				checked: view.model.own,
-				onToggle: (on) => ConnectionsMessage.ToggledOwn({ on }),
-			}),
-			view.model.own
-				? h.p
-						.attrs(sx(styles.warn))
-						.children(
-							"Only your own sessions with this bot, and automations you turn on, can use your account, to read or to send. Nobody else can ask the bot to use it, change its settings, or answer its approvals. What your bots read from it is kept in their sessions, which every member can open.",
-						)
-				: h.div.attrs({ hidden: "" }),
-			h.div.attrs(sx(styles.actions)).children(
-				Button(h, { size: "sm" })
-					.attrs({
-						type: "submit",
-						disabled: view.busy || view.model.server.trim() === "" ? "" : undefined,
+const FormMessage = UiSchema.TaggedEnum({
+	TypedServer: { value: Schema.String },
+	ToggledOutside: { on: Schema.Boolean },
+	ToggledOwn: { on: Schema.Boolean },
+	ClickedConnect: {},
+	SucceededStartConnection: {},
+	FailedStartConnection: { error: Schema.String },
+})
+
+/** Said to what shows the form, once a server is connected, so its sheet can close. */
+const CustomServerFormEvents = UiSchema.TaggedEnum({ Connected: {} })
+
+/**
+ * The form for a server by its address: the workspace's connection, made the usual way. Both the
+ * Connectors page and a bot's page show it, so a server the agent service lists none of is
+ * connected from either.
+ */
+export const CustomServerForm = Html.component({
+	name: "CustomServerForm",
+	props: Schema.Struct({
+		/** the person's own account is one's to give: who is here, for whose it then is */
+		me: Schema.NullOr(Schema.String),
+	}),
+	model: Schema.Struct({
+		server: Schema.String,
+		bringsOutside: Schema.Boolean,
+		/** whether it is the person's own account: their mailbox, their calendar */
+		own: Schema.Boolean,
+		/** what was last asked: on its way, or why it did not happen */
+		asked: Asked,
+	}),
+	message: FormMessage,
+	events: CustomServerFormEvents,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
+}).make({
+	init: () => ({ server: "", bringsOutside: true, own: false, asked: IDLE }),
+	update: ($, message) =>
+		FormMessage.match(message, {
+			TypedServer: ({ value }) => $.evolve({ server: value, asked: withoutFailure($.model.asked) }),
+			ToggledOutside: ({ on }) => $.evolve({ bringsOutside: on }),
+			ToggledOwn: ({ on }) => $.evolve({ own: on }),
+			ClickedConnect: () => {
+				const server = $.model.server.trim()
+				if (isBusy($.model.asked) || server === "") {
+					return $.model
+				}
+				if (!isHttpsAddress(server)) {
+					return $.evolve({
+						asked: ended("Its address isn't an https one, so kira won't connect to it."),
 					})
-					.children("Connect"),
-			),
-		)
+				}
+				return $.evolve({ asked: BUSY }).run(
+					StartConnection.make({
+						// the workspace's connection: a bot takes the ones it uses on its page
+						owner: WORKSPACE,
+						server,
+						bringsOutside: $.model.bringsOutside,
+						ownAccount: $.model.own ? ($.props.me ?? null) : null,
+					}).pipe(
+						Command.match({
+							onSuccess: () => FormMessage.SucceededStartConnection(),
+							onFailure: (failure: typeof Failure.Type) =>
+								FormMessage.FailedStartConnection({ error: failureText(failure) }),
+						}),
+					),
+				)
+			},
+			// connected: the address is forgotten, and the sheet holding the form closes
+			SucceededStartConnection: () =>
+				$.evolve({ asked: IDLE, server: "" }).emit(CustomServerFormEvents.Connected()),
+			// refused: what was typed stays, to be changed and tried again
+			FailedStartConnection: ({ error }) => $.evolve({ asked: ended(error) }),
+		}),
+	view: (h, model) => {
+		const busy = isBusy(model.asked)
+		const failed = failureOf(model.asked)
+		return h.form
+			.attrs({ "aria-label": "Connect a server", ...sx(styles.form) })
+			.on("submit", FormMessage.ClickedConnect())
+			.children(
+				h.p
+					.attrs(sx(styles.warn))
+					.children(
+						"Calendars, inboxes and trackers carry text written by people outside kira. Connecting a server shares its tools with the bots that take it: you say which on each bot's page. Every bot in the workspace can use this.",
+					),
+				FormField(h, { id: "connection-server", label: "Server address" }, (attrs) =>
+					Input(h, { size: "sm" })
+						.attrs({ ...attrs, type: "url", placeholder: "https://tools.example.com/mcp" })
+						.value(model.server)
+						.on("input", ({ value }) => FormMessage.TypedServer({ value })),
+				),
+				// where a key goes, said before connecting: its field is on the card the connection gets, not here
+				h.p
+					.attrs(sx(styles.warn))
+					.children(
+						"A server that wants a key (or a sign-in) is given it on its card once it is connected: a key is kept on the agent service, sent to that address alone, and never shown again.",
+					),
+				Switch(h, {
+					label: "What it reads may carry words from outside",
+					checked: model.bringsOutside,
+					onToggle: (on) => FormMessage.ToggledOutside({ on }),
+				}),
+				Switch(h, {
+					label: "This is my own account",
+					checked: model.own,
+					onToggle: (on) => FormMessage.ToggledOwn({ on }),
+				}),
+				model.own
+					? h.p
+							.attrs(sx(styles.warn))
+							.children(
+								"Only your own sessions with this bot, and automations you turn on, can use your account, to read or to send. Nobody else can ask the bot to use it, change its settings, or answer its approvals. What your bots read from it is kept in their sessions, which every member can open.",
+							)
+					: h.div.attrs({ hidden: "" }),
+				failed === null
+					? h.div.attrs({ hidden: "" })
+					: InlineNotice(h, { tone: "danger", text: failed }),
+				h.div.attrs(sx(styles.actions)).children(
+					Button(h, { size: "sm" })
+						.attrs({
+							type: "submit",
+							disabled: busy || model.server.trim() === "" ? "" : undefined,
+						})
+						.children(busy ? "Connecting…" : "Connect"),
+				),
+			)
+	},
+})

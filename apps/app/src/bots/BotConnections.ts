@@ -11,6 +11,7 @@ import { peopleOf } from "../kira/Selectors.ts"
 import type { Failure } from "../kira/Client.ts"
 import { AppWall, hostOf, logo } from "./AppWall.ts"
 import { ConnectForm } from "./ConnectApp.ts"
+import { CustomServerForm } from "./ConnectionsParts.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Sheet } from "../ui/uicontext/components/Sheet.ts"
@@ -21,17 +22,30 @@ import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // The outside apps a bot takes its tools from. What is connected on the Connectors page is the
 // workspace's: here its person says which of it this bot takes, and connects an app the workspace
-// has none of yet, picking it from the same wall the Connectors page shows. A connection given to
-// this bot from before is its own, and reads here with nothing to change.
+// has none of yet, picking it from the same wall the Connectors page shows, or giving a server's
+// address. A connection given to this bot from before is its own, and reads here with nothing to
+// change.
 
-const Message = UiSchema.TaggedEnum({
+export const BotConnectionsMessage = UiSchema.TaggedEnum({
 	ToggledTake: { id: Schema.String, on: Schema.Boolean },
 	ClickedConnect: {},
-	Closed: {},
-	PickedApp: { id: Schema.String },
-	LeftApp: {},
-	Settled: { error: Schema.NullOr(Schema.String) },
+	PickedAppWall: { id: Schema.String },
+	ClickedCustomWall: {},
+	/** the sheet was shut: it keeps nothing */
+	ClosedSheet: {},
+	/** a form connected one: the sheet closes, and the connection is the workspace's to take */
+	ConnectedCustomServerForm: {},
+	ConnectedConnectForm: {},
+	SucceededConnectionAttach: {},
+	FailedConnectionAttach: { error: Schema.String },
 })
+
+/** What the sheet in the corner shows: the wall of apps, one app's form, or the form for a server by its address. */
+const Shown = Schema.Union([
+	Schema.TaggedStruct("Wall", {}),
+	Schema.TaggedStruct("App", { id: Schema.String }),
+	Schema.TaggedStruct("Custom", {}),
+])
 
 const styles = stylex.create({
 	rows: {
@@ -70,12 +84,11 @@ export const BotConnections = Html.component({
 		name: Schema.String,
 	}),
 	model: Schema.Struct({
-		open: Schema.Boolean,
-		/** the app of the catalogue chosen in the wall, "custom", or "" */
-		app: Schema.String,
+		/** the sheet: shut (null), or open on one of its three */
+		shown: Schema.NullOr(Shown),
 		asked: Asked,
 	}),
-	message: Message,
+	message: BotConnectionsMessage,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		connections: { query: ConnectionsOf, args: () => ({}) },
@@ -83,27 +96,30 @@ export const BotConnections = Html.component({
 		people: { query: People, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ open: false, app: "", asked: IDLE }),
+	init: () => ({ shown: null, asked: IDLE }),
 	update: ($, message) =>
-		Message.match(message, {
+		BotConnectionsMessage.match(message, {
 			ToggledTake: ({ id, on }) =>
 				isBusy($.model.asked)
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
 							ConnectionAttach.make({ id, bot: $.props.bot, on }).pipe(
 								Command.match({
-									onSuccess: () => Message.Settled({ error: null }),
+									onSuccess: () => BotConnectionsMessage.SucceededConnectionAttach(),
 									onFailure: (failure: typeof Failure.Type) =>
-										Message.Settled({ error: failureText(failure) }),
+										BotConnectionsMessage.FailedConnectionAttach({ error: failureText(failure) }),
 								}),
 							),
 						),
-			ClickedConnect: () => $.evolve({ open: true, app: "" }),
-			Closed: () => $.evolve({ open: false, app: "" }),
-			PickedApp: ({ id }) => $.evolve({ app: id }),
-			LeftApp: () => $.evolve({ app: "" }),
-			Settled: ({ error }) =>
-				error === null ? $.evolve({ asked: ended(null) }) : $.evolve({ asked: ended(error) }),
+			ClickedConnect: () => $.evolve({ shown: { _tag: "Wall" } }),
+			PickedAppWall: ({ id }) => $.evolve({ shown: { _tag: "App", id } }),
+			ClickedCustomWall: () => $.evolve({ shown: { _tag: "Custom" } }),
+			ClosedSheet: () => $.evolve({ shown: null }),
+			// connected: back to the wall, to connect another, or shut the sheet and take what was connected
+			ConnectedCustomServerForm: () => $.evolve({ shown: { _tag: "Wall" } }),
+			ConnectedConnectForm: () => $.evolve({ shown: { _tag: "Wall" } }),
+			SucceededConnectionAttach: () => $.evolve({ asked: ended(null) }),
+			FailedConnectionAttach: ({ error }) => $.evolve({ asked: ended(error) }),
 		}),
 	view: (h, model) => {
 		const failed = failureOf(model.asked)
@@ -147,7 +163,7 @@ export const BotConnections = Html.component({
 							? Switch(h, {
 									ariaLabel: `Take ${connection.server}`,
 									checked: taken.some((each) => each.id === connection.id),
-									onToggle: (on) => Message.ToggledTake({ id: connection.id, on }),
+									onToggle: (on) => BotConnectionsMessage.ToggledTake({ id: connection.id, on }),
 								})
 							: h.span.attrs({ hidden: "" }),
 					),
@@ -206,30 +222,41 @@ export const BotConnections = Html.component({
 				.attrs(sx(styles.actions))
 				.children(
 					Button(h, { size: "sm", emphasis: "outline" })
-						.on("click", Message.ClickedConnect())
+						.on("click", BotConnectionsMessage.ClickedConnect())
 						.children("Connect an app"),
 				),
 			Sheet(h, {
 				key: `connect:${h.props.bot}`,
-				open: model.open,
+				open: model.shown !== null,
 				side: "end",
 				size: "sm",
 				title: `Connect an app for ${h.props.name}`,
 				description:
 					"It is the workspace's: this bot takes it here, its person takes it for others where theirs are.",
-				onOpenChange: (open) => (open ? Message.ClickedConnect() : Message.Closed()),
+				onOpenChange: (open) =>
+					open ? BotConnectionsMessage.ClickedConnect() : BotConnectionsMessage.ClosedSheet(),
 				children: [
-					model.app === ""
-						? AppWall(h, {
-								key: `wall:${h.props.bot}`,
-								props: { hideCustom: true },
-								onEmit: only({ Picked: ({ id }) => Message.PickedApp({ id }) }),
+					model.shown?._tag === "App"
+						? ConnectForm(h, {
+								key: model.shown.id,
+								props: { id: model.shown.id, open: true },
+								onEmit: only({ Connected: () => BotConnectionsMessage.ConnectedConnectForm() }),
 							})
-						: ConnectForm(h, {
-								key: model.app,
-								props: { id: model.app, open: model.open },
-								onEmit: only({ Connected: () => Message.LeftApp() }),
-							}),
+						: model.shown?._tag === "Custom"
+							? CustomServerForm(h, {
+									key: "custom-server",
+									props: { me: me?.email ?? null },
+									onEmit: only({
+										Connected: () => BotConnectionsMessage.ConnectedCustomServerForm(),
+									}),
+								})
+							: AppWall(h, {
+									key: `wall:${h.props.bot}`,
+									onEmit: only({
+										PickedApp: ({ id }) => BotConnectionsMessage.PickedAppWall({ id }),
+										ClickedCustom: () => BotConnectionsMessage.ClickedCustomWall(),
+									}),
+								}),
 				],
 			}),
 		)
