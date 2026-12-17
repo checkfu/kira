@@ -1470,9 +1470,19 @@ describe("a design file's page", () => {
 				),
 			)
 			yield* page.expect(HtmlLocator.label("Name")).toHaveAttribute("placeholder", "3 layers")
+			// dragged from the panel and let go on the canvas, it is another instance, where it was let go
+			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
+			yield* page.mounted(Track, {
+				_tag: "DroppedComponent",
+				component: "card",
+				x: 600,
+				y: 400,
+				frame: null,
+			})
+			yield* page.expect(canvasText("Hello there")).toHaveCount(4)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const instances = read(board).filter((each) => each.master === "card" && !each.deleted)
-		assert.strictEqual(instances.length, 2)
+		assert.strictEqual(instances.length, 3)
 		// each on the page itself, one not on the other
 		assert.isTrue(instances.every((each) => each.parent === null))
 		assert.notStrictEqual(instances[0]?.styles.left, undefined)

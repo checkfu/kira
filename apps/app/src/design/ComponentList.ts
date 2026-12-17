@@ -4,6 +4,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { panel } from "./SidePanel.ts"
+import { COMPONENT_DRAG } from "./StageReads.ts"
 import { side } from "./SideRows.ts"
 
 // The design's components, listed under its pages: pressed, one puts a new instance of it on the
@@ -85,6 +86,8 @@ export const ComponentList = <M>(
 										...sx(panel.row),
 									})
 									.on("click", options.to.inserted(each.id))
+									// carried onto the canvas, it is let go as an instance where it lands
+									.draggable({ [COMPONENT_DRAG]: each.id }, { effectAllowed: "copy" })
 									.children(h.span.attrs(sx(side.name)).children(name)),
 								// its instances on the page, picked together by pressing their count
 								count > 0 &&

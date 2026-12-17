@@ -242,6 +242,16 @@ export const stageMessages = {
 			}),
 		),
 	},
+	/**
+	 * A component was dragged from the panel and let go on the canvas: which, where, and the frame
+	 * there with where it starts, all in the stage's pixels.
+	 */
+	DroppedComponent: {
+		component: Schema.String,
+		x: Schema.Finite,
+		y: Schema.Finite,
+		frame: Schema.NullOr(Schema.String),
+	},
 	/** a handle of the selected layer was dragged: how far, in the stage's pixels */
 	DraggedHandle: {
 		edge: Edge,

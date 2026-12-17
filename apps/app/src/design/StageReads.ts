@@ -277,12 +277,18 @@ export const onScrolled = ({ target }: Event) => {
 /** The browser's own pinch would zoom the whole page. */
 export const onGesture = (event: Event) => event.preventDefault()
 
+/** What a component dragged from the panel carries, by its id. */
+export const COMPONENT_DRAG = "application/x-kira-component"
+
 // Files carried over the canvas may be let go on it; without this the browser would leave the
 // design to show the file
 export const onFilesOver = (event: DragEvent) => {
-	if (event.dataTransfer?.types.includes("Files") === true) {
+	const types = event.dataTransfer?.types
+	if (types?.includes("Files") === true || types?.includes(COMPONENT_DRAG) === true) {
 		event.preventDefault()
-		event.dataTransfer.dropEffect = "copy"
+		if (event.dataTransfer !== null) {
+			event.dataTransfer.dropEffect = "copy"
+		}
 	}
 }
 
