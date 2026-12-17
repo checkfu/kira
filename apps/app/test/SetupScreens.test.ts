@@ -1,15 +1,17 @@
-import { Redacted } from "effect"
-import { Effect } from "effect"
+import { Effect, Redacted } from "effect"
+import { Command } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator, Scene } from "effect/ui/testing"
-import { describe, it } from "vitest"
-import { assert } from "vitest"
+import { assert, describe, it } from "vitest"
 import { SetModelKey } from "../src/ModelKeys.ts"
 import { SetupConnect, SetupEvents, SetupKey, SKIP_CONNECT, SKIP_KEY } from "../src/SetupScreens.ts"
 import { ConnectClients } from "../src/settings/McpClients.ts"
 
 // The two steps offered after starting the workspace: each screen, what skipping it says, and how
 // it ends for the screen that placed it.
+
+/** What an ask comes back with is left aside: a scene matches it by its arguments. */
+const asked = Command.match({ onSuccess: () => "done", onFailure: () => "failed" })
 
 const KEY = "sk-test-0123456789"
 const save = HtmlLocator.role("button", { name: "Save key" })
@@ -40,7 +42,9 @@ describe("setup, step one: a model key", () => {
 			s.change(HtmlLocator.label("Provider"), "anthropic")
 				.type(HtmlLocator.label("Key"), `  ${KEY}\n`)
 				.click(save)
-				.expectExact(SetModelKey.make({ provider: "anthropic", value: Redacted.make(KEY) }))
+				.expectExact(
+					SetModelKey.make({ provider: "anthropic", value: Redacted.make(KEY) }).pipe(asked),
+				)
 				.resolve(SetModelKey, undefined)
 				.emitted(SetupEvents.Answered({ answer: "Done" }))
 		})
@@ -50,7 +54,9 @@ describe("setup, step one: a model key", () => {
 		keyScene((s) => {
 			s.type(HtmlLocator.label("Key"), KEY)
 				.click(save)
-				.expectExact(SetModelKey.make({ provider: "openai", value: Redacted.make(KEY) }))
+				.expectExact(
+					SetModelKey.make({ provider: "openai", value: Redacted.make(KEY) }).pipe(asked),
+				)
 				.fail(SetModelKey, "That key was refused by the agent service.")
 				.expect(Locator.text("That key was refused by the agent service."))
 				.toExist()

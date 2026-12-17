@@ -160,7 +160,6 @@ export const SetupKey = Html.component({
 								type: "password",
 								autocomplete: "off",
 								spellcheck: "false",
-								autofocus: "",
 								placeholder:
 									provider === undefined || provider.hint === "" ? "" : `${provider.hint}…`,
 								...(locked ? { disabled: "" } : {}),

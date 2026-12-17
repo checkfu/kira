@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect"
+import { Command } from "effect/ui"
 import { HtmlScene } from "effect/ui/html/testing"
 import { Locator, Scene } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -82,13 +83,17 @@ describe("who is shown the setup", () => {
 			s.resolve(ReadOnboarding, null)
 				.loaded("whoami", { ...member, name: null, claiming: true })
 				.childEmit(Welcome, "welcome", WelcomeEvents.Started())
-				.expectExact(KeepOnboarding.make({ stage: STARTED }))
+				.expectExact(KeepOnboarding.make({ stage: STARTED }).pipe(Command.asNoop))
 				.resolve(KeepOnboarding, undefined)
 				// the board has taken the join: they are a member, and what is asked is the key
 				.loaded("whoami", member)
 			assert.deepStrictEqual(shows(s), { key: 1, connect: 0 })
 			s.childEmit(SetupKey, "setup-key", SetupEvents.Answered({ answer: "Skipped" }))
-				.expectExact(KeepOnboarding.make({ stage: { _tag: "AskingConnect", key: "Skipped" } }))
+				.expectExact(
+					KeepOnboarding.make({ stage: { _tag: "AskingConnect", key: "Skipped" } }).pipe(
+						Command.asNoop,
+					),
+				)
 				.resolve(KeepOnboarding, undefined)
 			assert.deepStrictEqual(shows(s), { key: 0, connect: 1 })
 			s.childEmit(SetupConnect, "setup-connect", SetupEvents.Answered({ answer: "Done" }))
@@ -131,7 +136,7 @@ describe("what the browser keeps", () => {
 			{ _tag: "AskingConnect", key: "Skipped" },
 			{ _tag: "Done", key: "Done", connect: "Skipped" },
 		] as const) {
-			assert.deepStrictEqual(Schema.decodeUnknownSync(as)(Schema.encodeSync(as)(stage)), stage)
+			assert.deepStrictEqual(Schema.decodeSync(as)(Schema.encodeSync(as)(stage)), stage)
 		}
 	})
 })
