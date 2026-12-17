@@ -300,6 +300,9 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 						if (change.master !== undefined) {
 							held.master = change.master
 						}
+						if (change.given !== undefined) {
+							held.given = new Map([...(held.given ?? []), ...givenOf(change)])
+						}
 					}
 					break
 				}
@@ -369,32 +372,42 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 					// the instance's own layers, kept as they are: they may hold instances of
 					// their own, drawn the same way under them
 					for (const child of slotted) {
+						const heldMaster = child.master === null ? undefined : live(child.master)
+						if (heldMaster !== undefined && depth < INSTANCE_DEPTH && !through.has(heldMaster.id)) {
+							// an instance in a slot draws as an instance on a page does: its component
+							// under it, and the values its instance holds
+							const chosen = optionScope(heldMaster, child)
+							const held: L = {
+								...child,
+								parent: here,
+								page: null,
+								styles: over(
+									over(heldMaster.styles, withPart(heldMaster.styles, chosen.root)),
+									child.styles,
+								),
+							}
+							drawn.push(held)
+							walk(
+								held,
+								heldMaster,
+								child.id,
+								[
+									chosen.scope,
+									{ from: `${child.id}${DRAWN_APART}`, parts: child.parts ?? new Map() },
+									...scopes,
+								],
+								depth + 1,
+								new Set(through).add(heldMaster.id),
+							)
+							continue
+						}
 						const held: L = {
 							...child,
 							parent: here,
 							page: null,
 						}
 						drawn.push(held)
-						if (child.master !== null) {
-							const heldMaster = live(child.master)
-							if (
-								heldMaster !== undefined &&
-								depth < INSTANCE_DEPTH &&
-								!through.has(heldMaster.id)
-							) {
-								walk(
-									held,
-									heldMaster,
-									child.id,
-									[
-										{ from: `${child.id}${DRAWN_APART}`, parts: child.parts ?? new Map() },
-										...scopes,
-									],
-									depth + 1,
-									new Set(through).add(heldMaster.id),
-								)
-							}
-						} else {
+						if (heldMaster === undefined) {
 							walk(instance, child, child.id, scopes, depth, through)
 						}
 					}
@@ -477,11 +490,23 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 			new Set(through).add(component.id),
 		)
 	}
+	// slot content of an instance, and what is in it, is drawn where its opening is drawn (in
+	// `walk`): left out here, so no layer of a slot is drawn twice, at any depth
+	const seenInSlot = new Set<string>()
+	const inSlot = (layer: L): boolean => {
+		if (seenInSlot.has(layer.id)) {
+			return true
+		}
+		for (let at = layer.parent; at !== null; at = byId.get(at)?.parent ?? null) {
+			if (at.includes(DRAWN_APART)) {
+				seenInSlot.add(layer.id)
+				return true
+			}
+		}
+		return false
+	}
 	for (const layer of layers) {
-		// a layer whose parent is a drawn id is slot content of an instance: it is drawn where that
-		// opening is drawn (in `walk`), and so left out here, and when the instance or the opening
-		// is gone
-		if (layer.parent !== null && layer.parent.includes(DRAWN_APART)) {
+		if (inSlot(layer)) {
 			continue
 		}
 		const component = layer.deleted ? undefined : live(layer.master)

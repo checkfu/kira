@@ -403,6 +403,39 @@ describe("an opening in a component", () => {
 		assert.strictEqual(drawn.get("use~body")?.opening, true)
 	})
 
+	it("draws a frame dropped in the slot once, with what is in it once", () => {
+		const filled = applyAll(slotted, [
+			{
+				id: "a",
+				_tag: "AddLayer",
+				layer: "box",
+				kind: "frame",
+				home: { parent: "use~body" },
+				place: "5",
+			},
+			{
+				id: "b",
+				_tag: "AddLayer",
+				layer: "words",
+				kind: "text",
+				home: { parent: "box" },
+				place: "5",
+				content: "Mine",
+			},
+		]).canvas
+		const drawn = [...drawnCanvas(filled).layers.values()]
+		// each layer the instance holds in its slot is drawn once, under its own name or the slot's path
+		for (const kept of ["box", "words"]) {
+			const times = drawn.filter((each) => each.id.split("~").at(-1) === kept)
+			assert.strictEqual(
+				times.length,
+				1,
+				`${kept} is drawn as ${times.map((each) => each.id).join(", ")}`,
+			)
+		}
+		assert.strictEqual(drawn.find((each) => each.id.split("~").at(-1) === "words")?.parent, "box")
+	})
+
 	it("refuses layers in a drawn id that is not an opening", () => {
 		assert.strictEqual(
 			outcome(slotted, {
@@ -428,8 +461,62 @@ describe("an opening in a component", () => {
 		)
 	})
 
-	it("an instance in a slot draws with it, and a cycle through one is refused", () => {
-		// an instance of the card inside the card's own default slot content would draw itself
+	it("an instance in a slot draws with its own values over its component's look", () => {
+		// a button with a text prop, dropped in the card's slot: it draws as an instance on a page does
+		const button = applyAll(slotted, [
+			{
+				id: "a",
+				_tag: "AddLayer",
+				layer: "btn",
+				kind: "frame",
+				home: { page: "p" },
+				place: "3",
+				styles: { "background-color": "blue" },
+			},
+			{
+				id: "b",
+				_tag: "AddLayer",
+				layer: "btn-label",
+				kind: "text",
+				home: { parent: "btn" },
+				place: "5",
+				content: "Buy",
+				styles: { color: "black" },
+			},
+			{ id: "c", _tag: "SetLayer", layer: "btn", slot: "component", value: "1" },
+			{
+				id: "d",
+				_tag: "SetLayer",
+				layer: "btn",
+				slot: "props",
+				value: JSON.stringify([{ _tag: "Text", id: "t", name: "T", layer: "btn-label" }]),
+			},
+			{
+				id: "e",
+				_tag: "AddLayer",
+				layer: "again",
+				kind: "frame",
+				home: { parent: "use~body" },
+				place: "3",
+			},
+			{ id: "f", _tag: "SetLayer", layer: "again", slot: "master", value: "btn" },
+			{ id: "g", _tag: "SetGiven", layer: "again", part: "", prop: "t", value: "Hi" },
+		])
+		assert.deepStrictEqual(button.outcomes, [
+			"applied",
+			"applied",
+			"applied",
+			"applied",
+			"applied",
+			"applied",
+			"applied",
+		])
+		const drawn = drawnCanvas(button.canvas).layers
+		assert.strictEqual(drawn.get("again~btn-label")?.content, "Hi")
+		assert.strictEqual(drawn.get("again")?.styles.get("background-color"), "blue")
+	})
+
+	it("refuses an instance of the card put inside the card's own content: it would draw itself", () => {
 		const cycle = applyAll(slotted, [
 			{
 				id: "a",
@@ -441,9 +528,8 @@ describe("an opening in a component", () => {
 			},
 			{ id: "b", _tag: "SetLayer", layer: "again", slot: "master", value: "card" },
 		])
-		const drawn = drawnCanvas(cycle.canvas).layers
-		// the drawing ends: the nested use~again draws as the card, whose body is there once
-		assert.strictEqual(drawn.get("body")?.parent, "card")
-		void drawn
+		assert.deepStrictEqual(cycle.outcomes, ["applied", "InsideItself"])
+		// what was refused leaves the frame plain
+		assert.strictEqual(cycle.canvas.layers.get("again")?.master, null)
 	})
 })
