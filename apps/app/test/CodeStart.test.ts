@@ -7,25 +7,18 @@ import { makeBoard } from "@kira/board/Board"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { DatabaseSync } from "node:sqlite"
-import { assert, describe, it } from "vitest"
+import { describe, it } from "vitest"
 import { StartCode } from "../src/Code.ts"
 import { HostCode } from "../src/CodeRun.ts"
 import { HoldForNewSession } from "../src/CodeStartFiles.ts"
-import { ASKS, StartSession, StartSessionEvents } from "../src/CodeStart.ts"
+import { StartSession, StartSessionEvents } from "../src/CodeStart.ts"
 import { codeMachinesHref } from "../src/routes.ts"
-import { Menu } from "../src/ui/uicontext/components/Menu.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { KeepDraft } from "../src/ui/uicontext/components/KeptDraft.ts"
 
 // Starting a session, driven as a person drives it: on the agents' host where there is one, or on
 // one of the person's own machines that is online. With neither, it says what a person can do.
-
-/** What the control in the box's row says when it is picked from. */
-const pickWay = (value: "work" | "plan" | "answer") =>
-	({ _tag: "RequestedPickRadio", group: "way", value }) as const
-const turnAsks = (checked: boolean) =>
-	({ _tag: "RequestedToggle", value: "asks", checked }) as const
 
 const BEA = "bea@example.com"
 const STUDIO = `machine_${"a".repeat(32)}`
