@@ -430,7 +430,9 @@ const ListenPart = <M>(h: Html.H<M>, state: Listen, onListen: M, onRemove: M): V
 					h.p
 						.attrs(sx(styles.note))
 						.children(
-							`Heard a request at ${new Date(state.sample.at).toLocaleString()}: its fields are on the step's form now.`,
+							state.sample.note === null
+								? `Heard a request at ${new Date(state.sample.at).toLocaleString()}: its fields are on the step's form now.`
+								: `Heard a request at ${new Date(state.sample.at).toLocaleString()}, but it was not taken: ${state.sample.note}`,
 						),
 					Button(h, { size: "sm", emphasis: "ghost" }).on("click", onRemove).children("Remove"),
 				)
