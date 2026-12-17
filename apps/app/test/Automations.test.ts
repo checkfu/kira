@@ -863,6 +863,19 @@ describe("a new automation", () => {
 		assert.strictEqual(board.automations.version(made?.id ?? "", 1)?.definition.bot, MADE)
 	})
 
+	it("says on an app action step where to connect an app, while none is connected", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
+			yield* pickStep(page, "Outside kira", "App action")
+			yield* page.click(HtmlLocator.role("button", { name: "Edit App action" }))
+			yield* page.expect(HtmlLocator.role("link", { name: "Connect an app" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says on a step that asks a bot where to make one, while none of the person's bots can run it", async () => {
 		const { layer } = world()
 		await Effect.gen(function* () {
