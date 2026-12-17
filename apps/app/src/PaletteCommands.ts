@@ -20,6 +20,8 @@ type ShellDoes =
 	/** opens the New issue C opens on the page (NewIssueAsked) */
 	| { readonly _tag: "NewIssue" }
 	| { readonly _tag: "NewDoc" }
+	| { readonly _tag: "NewDesign" }
+	| { readonly _tag: "NewWhiteboard" }
 	| { readonly _tag: "NewChannel" }
 	/** opens the automations of the record the page is of (AutomationsOnAsked) */
 	| { readonly _tag: "RunAutomation" }
@@ -60,6 +62,13 @@ const go = (id: string, label: string, icon: FrameIconName, href: string): Shell
 const SHELL_COMMANDS: ReadonlyArray<ShellCommand> = [
 	{ id: "new:issue", label: "New issue", icon: "issues", key: "c", does: { _tag: "NewIssue" } },
 	{ id: "new:doc", label: "New doc", icon: "doc", does: { _tag: "NewDoc" } },
+	{ id: "new:design", label: "New design", icon: "palette", does: { _tag: "NewDesign" } },
+	{
+		id: "new:whiteboard",
+		label: "New whiteboard",
+		icon: "shapes",
+		does: { _tag: "NewWhiteboard" },
+	},
 	{ id: "new:channel", label: "New channel", icon: "chat", does: { _tag: "NewChannel" } },
 	{
 		id: "new:session",
