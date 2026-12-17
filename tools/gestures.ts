@@ -115,14 +115,6 @@ const wanted = (each: Scenario): boolean =>
  * selection draws. A shape's box is the union of its own and its children's: an svg of a line is a
  * one-pixel thing with its line drawn outside it, so the too-small boxes are left out.
  */
-/** The camera's own matrix, as the plane's style carries it. */
-const matrixOf = (style: string): RegExpExecArray | null =>
-	/matrix\(([-0-9.]+),\s*([-0-9.]+),\s*[-0-9.]+,\s*[-0-9.]+,\s*([-0-9.]+),\s*([-0-9.]+)\)/u.exec(
-		style,
-	)
-
-/** Hundredths of a page pixel, so a read at one zoom and a read at another differ by real things. */
-const round2 = (v: number) => Math.round(v * 100) / 100
 
 const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapshot> =>
 	page.evaluate(
