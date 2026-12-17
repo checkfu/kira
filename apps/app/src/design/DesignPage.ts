@@ -34,6 +34,7 @@ import { Present } from "./Present.ts"
 import { heardOnRow, keysOf } from "./Keys.ts"
 import type { CanvasVersion } from "@kira/board/Designs"
 import { Component, Head, Mount, Subscription } from "effect/ui"
+import type { View } from "effect/ui"
 import { ExportSection } from "./ExportSection.ts"
 import { FIRST_EXPORT, formatsFor } from "./ExportSettings.ts"
 import { CopyText } from "../Clipboard.ts"
@@ -41,6 +42,7 @@ import { ShareMenu } from "../ShareMenu.ts"
 import { designLinks } from "./LinkTo.ts"
 import { CopyHtml } from "./CopyHtml.ts"
 import { HtmlSubscription } from "effect/ui/html"
+import type { Html } from "effect/ui/html"
 import { Effect, Option, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { meOf, peopleOf, prefixShown, projectsOf } from "../Kira.ts"
@@ -56,6 +58,12 @@ import { Mode, armedOf, inHand, penOf, pointsOf, presentingOf, typingOf } from "
 import { Side } from "./Side.ts"
 import { FileMenu } from "./FileMenu.ts"
 import { ContextMenu, contextMenuClosed } from "../ui/uicontext/components/ContextMenu.ts"
+import type { ContextMenuArea } from "../ui/uicontext/components/ContextMenu.ts"
+import { AppShell } from "../ui/uicontext/components/AppShell.ts"
+import type { AppShellSlots } from "../ui/uicontext/components/AppShell.ts"
+import { SHELL_FRAME } from "../ShellFrame.ts"
+import { sidebar } from "../Sidebar.ts"
+import { HearOpenRow, INSIDE, sideHeader } from "./SideLevel.ts"
 import { choices, chosen } from "./LayerChoice.ts"
 import { layerEntries, layerPicked } from "./LayerMenu.ts"
 import { OpenTab } from "../OpenTab.ts"
@@ -732,883 +740,923 @@ const DesignPageMade = DesignPageSpec.make({
 		// frame tool in hand; the corner has it where the panel is put away, or holds comments
 		const zoomInPanel =
 			panels === "shown" && model.side._tag !== "Comments" && armedOf(model.mode) !== "frame"
-		return Page(
-			h,
-			{
-				// with no canvas there is nothing to give the room to
-				barless: panels === "minimal" && canvas !== undefined,
-				trail: designTrail({
-					title: file?.title ?? "Design",
-					project: projectsOf(h.queries.projects).find((each) => each.id === file?.project),
-					under: Option.getOrUndefined(AsyncResult.value(h.queries.file))?.under ?? null,
-					prefix: prefixShown(h.queries.me),
-					phone: onAPhone(model.view),
-				}),
-				current: title,
-				actions: [
-					(others.length > 0 || working.length > 0) && !zoomInPanel && faces(),
-					file !== undefined &&
-						!locked &&
-						ShareMenu(h, {
-							key: `share:${file.id}`,
-							props: { rows: designLinks(selected !== undefined) },
-							onEmit: (event) => DesignPageMessage.ClickedShareLink({ value: event.value }),
+		// what this page says, for the parts below that are written once for both ways of drawing it
+		type Msg = typeof h extends Html.H<infer M> ? M : never
+		const bar = {
+			// with no canvas there is nothing to give the room to
+			barless: panels === "minimal" && canvas !== undefined,
+			trail: designTrail({
+				title: file?.title ?? "Design",
+				project: projectsOf(h.queries.projects).find((each) => each.id === file?.project),
+				under: Option.getOrUndefined(AsyncResult.value(h.queries.file))?.under ?? null,
+				prefix: prefixShown(h.queries.me),
+				phone: onAPhone(model.view),
+			}),
+			current: title,
+			actions: [
+				(others.length > 0 || working.length > 0) && !zoomInPanel && faces(),
+				file !== undefined &&
+					!locked &&
+					ShareMenu(h, {
+						key: `share:${file.id}`,
+						props: { rows: designLinks(selected !== undefined) },
+						onEmit: (event) => DesignPageMessage.ClickedShareLink({ value: event.value }),
+					}),
+				file !== undefined &&
+					!locked &&
+					FileMenu(h, {
+						key: `file:${file.id}`,
+						props: {
+							id: file.id,
+							title: file.title,
+							archived: locked,
+							list: "designs",
+							// a picture or the HTML of the layer picked, where a file is saved from
+							// the same four rows whatever is picked, so Archive stays under the pointer
+							// (SEEN, KIR-247: with nothing picked they collapsed to one line); with nothing
+							// picked they are off, and say why
+							exports: [
+								...SAVES.map(({ value, label }) => {
+									const none =
+										selected === undefined
+											? loneFrame(layers, page?.id) === undefined ||
+												model.loneBox === undefined ||
+												model.loneBox === null
+											: model.box === null
+									return {
+										value,
+										label: none ? `${label} · pick a frame first` : label,
+										disabled: none,
+									}
+								}),
+								{
+									value: "hidden",
+									label: "Hide panels",
+									disabled: false,
+									checked: panels === "hidden",
+								},
+								{
+									value: "minimal",
+									label: "Only the name and the tools",
+									disabled: false,
+									checked: panels === "minimal",
+								},
+								{
+									value: DEEP_PICK,
+									label: "Click picks the deepest layer",
+									disabled: false,
+									checked: model.deep === true,
+								},
+								{
+									value: NUMBER_ZOOM,
+									label: "Zoom using number keys",
+									disabled: false,
+									checked: model.digits === true,
+								},
+								{
+									value: PIXEL_GRID,
+									label: "Pixel grid, from 600%",
+									disabled: false,
+									checked: model.pixelsOff?.includes("grid") !== true,
+								},
+								{
+									value: PIXEL_SNAP,
+									label: "Snap to whole pixels",
+									disabled: false,
+									checked: model.pixelsOff?.includes("snap") !== true,
+								},
+								{ value: NUDGE, label: "Nudge settings", disabled: false },
+								{
+									value: LAYOUT_GUIDES,
+									label: "Layout guides",
+									disabled: false,
+									checked: model.guidesHidden !== true,
+								},
+								{
+									value: RULERS,
+									label: "Rulers",
+									disabled: false,
+									checked: model.rulers === true,
+								},
+								{
+									value: CALM_BOTS,
+									label: "Show bots at work without motion",
+									disabled: false,
+									checked: model.calm === true,
+								},
+								// a phone looks, presents and comments: the panels, the keys and the pointer's own
+								// ways are not its to set, so the menu holds only what it can use
+							].filter((row) => !onAPhone(model.view) || PHONE_FILE_ROWS.has(row.value)),
+						},
+						onEmit: (event) =>
+							event._tag === "PickedRename"
+								? DesignPageMessage.Naming({ step: NameStep.Opened({ was: event.was }) })
+								: exportOf(event.value),
+					}),
+				// with no design read there is nothing to present, talk about or copy
+				...(canvas === undefined && missing !== "loading"
+					? []
+					: [
+							// the header's actions keep their places too: one that does not apply is off, and
+							// its title says what it waits for
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({
+									title:
+										tops.length > 0
+											? "Show the frames of this page one at a time"
+											: "Add a frame to present it",
+								})
+								.disabled(tops.length === 0)
+								.on("click", DesignPageMessage.ClickedPresent())
+								.children("Present"),
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
+								.on("click", DesignPageMessage.ClickedComments())
+								.children(commented.length > 0 ? `Comments ${commented.length}` : "Comments"),
+							// the selected layer's HTML to copy. Not on a phone: it ran over the file's name
+							h.span
+								.key("layer-tools")
+								.attrs(sx(styles.layerTools))
+								.children(
+									// one weight with File, Present and Comments beside it
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.key("copy-html")
+										.attrs({
+											title:
+												selected === undefined
+													? "Pick a layer to copy its HTML"
+													: "Copy the picked layer's HTML",
+										})
+										.disabled(selected === undefined)
+										.on("click", DesignPageMessage.ClickedCopyHtml())
+										.children("Copy HTML"),
+								),
+						]),
+			],
+		}
+		const notice =
+			file !== undefined &&
+			locked &&
+			FileMenu(h, {
+				key: `archived:${file.id}`,
+				props: { id: file.id, title: file.title, archived: true, list: "designs" },
+				onEmit: only({}),
+			})
+		// no canvas to draw: said in words, in place of panels and a stage nobody could use
+		const notLoaded = h.div
+			.attrs(sx(styles.root))
+			.children(NotLoaded(h, { key: "not-loaded", props: { what: "this design", page: true } }))
+		// where this person last looked is read as the file opens, and kept as it changes
+		const overlays = [
+			// where this person last looked is read as the file opens, and kept as it changes
+			file !== undefined &&
+				h.span
+					.key("read-places")
+					.attrs({ "aria-hidden": "true", hidden: "" })
+					.onMount(
+						ReadPlaces({ design: file.id }).pipe(
+							Mount.map((places) => DesignPageMessage.ReadPlaces({ places })),
+						),
+					),
+			file !== undefined &&
+				page !== undefined &&
+				model.framing === "done" &&
+				model.fitted !== undefined &&
+				h.span
+					.key("keep-place")
+					.attrs({ "aria-hidden": "true", hidden: "" })
+					.onMount(
+						KeepPlace({
+							design: file.id,
+							page: page.id,
+							camera: model.camera,
+							fitted: model.fitted,
 						}),
-					file !== undefined &&
+					),
+			model.nudging === true &&
+				NudgeSettings(h, {
+					far: model.farNudge ?? FAR_NUDGE,
+					set: (px) => DesignPageMessage.SetFarNudge({ px }),
+					closed: DesignPageMessage.ShownNudge({ open: false }),
+				}),
+			presentingFrame !== undefined &&
+				Present(h, {
+					title: file?.title ?? "the design",
+					frame: { id: presentingFrame.id, label: labelOf(presentingFrame) },
+					at: followed === undefined ? (showing?.at ?? 0) : null,
+					count: tops.length,
+					html: aloneHtml(engineCanvas(canvas), presentingFrame.id),
+					faces: fontFaces(engineCanvas(canvas)),
+					page: { background: page?.background, tokens: tokensOf(canvas) },
+					to: {
+						stepped: (by) => DesignPageMessage.SteppedPresent({ by }),
+						closed: () => DesignPageMessage.ClosedPresent(),
+						pressed: (key) => DesignPageMessage.PressedPresentKey({ key }),
+						followed: (frame) => DesignPageMessage.FollowedLink({ frame }),
+					},
+				}),
+		]
+		const inMenu = <const C extends View.Content<Msg, unknown>>(
+			view: (area: ContextMenuArea) => C,
+		) =>
+			ContextMenu(h, {
+				key: "layers-here",
+				state: model.choice?.menu ?? contextMenuClosed,
+				onStateChange: (menu) => DesignPageMessage.ChangedChoice({ menu }),
+				entries:
+					menuPage !== null
+						? pageEntries(pages.length)
+						: under.length > 0
+							? choices(layers, under)
+							: layerEntries(menuOn),
+				onSelect: (event) => {
+					if (menuPage !== null) {
+						return pageAsked(event, menuPage)
+					}
+					if (under.length === 0) {
+						return layerPicked(event, menuOn)
+					}
+					const layer = chosen(event)
+					return layer === undefined
+						? undefined
+						: DesignPageMessage.PickedLayer({ layer, shift: false })
+				},
+				// a field typed in keeps the browser's own menu, for its spelling and its paste
+				disabled:
+					locked ||
+					typing !== null ||
+					model.renaming !== null ||
+					(model.renamingPage ?? null) !== null ||
+					commentingAt(model.mode) !== null,
+				view,
+			})
+		const pageOf = <const C extends ReadonlyArray<View.Input<Msg, unknown>>>(...body: C) =>
+			Page(h, bar, notice, ...body)
+		// the layers and pages, and the theme, in the column the shell gives
+		const sidePanel = (area: ContextMenuArea) =>
+			SidePanel(h, {
+				locked,
+				inColumn: h.props.framed === true,
+				tab: model.sideTab ?? "design",
+				theme:
+					model.sideTab === "theme"
+						? Theme(h, {
+								locked,
+								query: model.themeQuery ?? "",
+								describing: model.describing ?? null,
+								tokens: tokensOf(canvas),
+								textStyles: textStylesOf(canvas),
+								fonts: fontsOf(canvas),
+								to: {
+									searched: (query) => DesignPageMessage.SearchedTheme({ query }),
+									tokenSet: (name, value) => DesignPageMessage.SetToken({ name, value }),
+									tokenAdded: (kind) => DesignPageMessage.AddedToken({ kind }),
+									tokenRenamed: (from, to) => DesignPageMessage.RenamedToken({ from, to }),
+									tokenCopied: (name) => DesignPageMessage.CopiedToken({ name }),
+									describing: (name) => DesignPageMessage.DescribingToken({ name }),
+									tokenDescribed: (name, words) =>
+										DesignPageMessage.DescribedToken({ name, words }),
+									themeCopied: () => DesignPageMessage.CopiedTheme(),
+									themePasted: () => DesignPageMessage.PressedPasteTheme(),
+									textStyleSet: (name, value) => DesignPageMessage.SetTextStyle({ name, value }),
+									textStyleAdded: () => DesignPageMessage.AddedTextStyle(),
+									fontsPicked: (files) => DesignPageMessage.PickedFonts({ files: [...files] }),
+									fontRemoved: (family) => DesignPageMessage.RemovedFont({ family }),
+								},
+							})
+						: [],
+				menuArea: area,
+				components: ComponentList(h, {
+					locked,
+					components: componentsOf(layers).map((each) => ({
+						id: each.id,
+						name: each.name,
+					})),
+					to: {
+						inserted: (component) => DesignPageMessage.InsertedInstance({ component }),
+					},
+				}),
+				pages: PageList(h, {
+					locked,
+					pages,
+					page: page?.id,
+					renaming: model.renamingPage ?? null,
+					menuArea: area,
+					to: {
+						added: () => DesignPageMessage.ClickedAddPage(),
+						picked: (id) => DesignPageMessage.PickedPage({ page: id }),
+						renaming: (id) => DesignPageMessage.RenamingPage({ page: id }),
+						renamed: (id, name) => DesignPageMessage.RenamedPage({ page: id, name }),
+						moved: (id, over, side) => DesignPageMessage.MovedPage({ page: id, over, side }),
+						idle: () => DesignPageMessage.Pointed(),
+					},
+				}),
+				tops,
+				inside,
+				selected: pickedId,
+				also,
+				hovered: model.hovered ?? null,
+				renaming: model.renaming,
+				folded: new Set(model.folded ?? []),
+				versionsOpen: model.versionsOpen === true,
+				find: model.find ?? "",
+				stepped: model.stepped ?? null,
+				versions,
+				byOf,
+				linkedTo,
+				talkedOf,
+				after: AgentEdits(h, {
+					key: `agent-edits:${h.props.id}`,
+					props: { id: h.props.id, locked },
+				}),
+				to: {
+					tabbed: (tab) => DesignPageMessage.PickedSideTab({ tab }),
+					picked: (layer, shift) => DesignPageMessage.PickedLayer({ layer, shift }),
+					hovered: (layer) => DesignPageMessage.Hovered({ layer }),
+					renaming: (layer) => DesignPageMessage.RenamingLayer({ layer }),
+					renamed: (layer, name) => DesignPageMessage.RenamedLayer({ layer, name }),
+					flagged: (layer, slot) => DesignPageMessage.ToggledFlag({ layer, slot }),
+					dropped: (drop) => DesignPageMessage.DroppedLayer(drop),
+					folded: (frame) => DesignPageMessage.ToggledFold({ frame }),
+					shown: (layer) => DesignPageMessage.ShownPicked({ layer }),
+					versionPicked: (mark) => DesignPageMessage.ClickedVersion({ mark }),
+					versionsToggled: (open) => DesignPageMessage.ToggledVersions({ open }),
+					found: (text) => DesignPageMessage.TypedFind({ text }),
+					stepped: (layer, shift) => DesignPageMessage.SteppedRow({ layer, shift }),
+					idle: () => DesignPageMessage.Pointed(),
+					// ⌘D as the canvas hears it; any other key the canvas answers, as there
+					pressed: (pressed) =>
+						pressed.mod && !pressed.alt && pressed.key.toLowerCase() === "d"
+							? DesignPageMessage.PressedDuplicate()
+							: heardOnRow(pressed)
+								? DesignPageMessage.PressedStageKey(pressed)
+								: undefined,
+				},
+			})
+		const canvasArea = (area: ContextMenuArea) =>
+			area(h.div.attrs({ tabindex: "-1" }), "layer-canvas", styles.around).children(
+				Stage(
+					h,
+					{
+						camera: model.camera,
+						tops: stage.tops,
+						inside: stage.inside,
+						selected: pickedId,
+						hovered: locked ? null : (model.hovered ?? null),
+						deep: model.deep === true,
+						panning: model.mode._tag === "Panning",
+						commenting: model.mode._tag === "Commenting",
+						background: page?.background,
+						typing,
+						refused: model.refused,
+						archived: locked,
+						shows:
+							model.mode._tag === "Typing" && model.mode.shows !== undefined
+								? { content: model.mode.shows, runs: model.mode.showsRuns }
+								: undefined,
+						caretAt: model.mode._tag === "Typing" ? (model.mode.at ?? null) : null,
+						drop: model.drop,
+						// what a copy or a cut puts on the clipboard: every layer picked
+						html:
+							selected === undefined
+								? null
+								: copiedHtml(
+										pickedHtml(engineCanvas(canvas), layers, [selected.id, ...also]),
+										h.props.id,
+									),
+						pointers: model.points.flatMap((point) =>
+							model.pointersHidden !== true &&
+							point.page === page?.id &&
+							point.x !== null &&
+							point.y !== null
+								? [
+										{
+											key: `${point.from}:${point.tab}`,
+											name: nameOf(point.from),
+											color: personColor(point.from),
+											words: point.words,
+											x: (point.x - model.camera.x) * model.camera.zoom,
+											y: (point.y - model.camera.y) * model.camera.zoom,
+										},
+									]
+								: [],
+						),
+						atWork: inFrames(working, layers),
+						calm: model.calm === true,
+						also,
+						lone: selected === undefined ? (loneFrame(layers, page?.id)?.id ?? null) : null,
+						guided: guided?.id ?? null,
+						guidesHidden: model.guidesHidden === true,
+						// layers meet the guides dragged out of the rulers, while they are shown
+						...(model.rulers === true
+							? {
+									snapGuides: guidesOnScreen(rulerGuidesIn(page?.guides), model.camera),
+								}
+							: {}),
+						theirs: new Map([
+							...ringed(working, model.calm === true),
+							...model.points.flatMap((point): ReadonlyArray<readonly [string, string]> =>
+								point.layer === null ? [] : [[point.layer, personColor(point.from)]],
+							),
+						]),
+						handles:
+							handled !== null && pickedBoxes.length > 1
+								? { ...boxAround(pickedBoxes), turn: 0 }
+								: handled,
+						turns: pickedBoxes.length < 2,
+						size:
+							selected === undefined || locked || typing !== null || model.box === null
+								? null
+								: sizeSaid(pickedBoxes, model.lie, model.camera.zoom),
+						talked: model.pinsHidden === true ? [] : talked,
+						strays,
+						pins: model.pins,
+						tokens: tokensOf(canvas),
+						fonts: fontsOf(canvas),
+						pen: pen === null ? null : penShown(pen, model.camera),
+						marquee: model.marquee,
+						armed: armedOf(model.mode),
+						guides: model.guides,
+						measures: model.measures,
+						points: pointsShown({ ...model, pathPoints: pointsOf(model.mode) }, layers),
+						to: (message) => message,
+					},
+					GuideOverlay(h, {
+						box: model.guidedBox,
+						guides: guided?.guides ?? null,
+						zoom: model.camera.zoom,
+					}),
+					model.pixelsOff?.includes("grid") !== true && PixelGrid(h, model.camera),
+					model.rulers === true &&
+						Rulers(h, {
+							camera: model.camera,
+							view: model.view,
+							guides: rulerGuidesIn(page?.guides),
+							guiding: model.guiding ?? null,
+							to: (dragged) => DesignPageMessage.DraggedGuide(dragged),
+						}),
+					// the space between a flex frame's layers and inside its edges, to drag
+					SpacingHandles(h, {
+						zones:
+							selected === undefined ||
+							model.within === undefined ||
+							model.within === null ||
+							pickedBoxes.length > 1
+								? []
+								: zonesOf(
+										drawnAll.find((each) => each.id === selected.id) ?? selected,
+										layers,
+										model.within,
+									),
+						frame: model.mode._tag === "Idle" ? handled : null,
+						zoom: model.camera.zoom,
+						pulling: model.drag._tag === "Spacing" ? model.drag : null,
+						pulled: (pull) => DesignPageMessage.SpacingPulled({ pull }),
+					}),
+					// an open gradient's handles, over the layer's own
+					GradientHandles(h, {
+						layer: drawnAll.find((each) => each.id === selected?.id),
+						picking: model.side._tag === "Inspector" ? model.picking : null,
+						frame: handled,
+						tokens: tokensOf(canvas),
+						tinted: (props, value, live) =>
+							DesignPageMessage.Tinted({ props: [...props], value, live }),
+					}),
+					// the pen's keys are not on the screen anywhere else
+					pen !== null &&
+						h.p
+							.attrs({ role: "status", ...sx(styles.hint) })
+							.children(
+								pen.points.length === 0
+									? "Click to start a path, or the end of one to go on with it."
+									: "Click to add a point. Enter keeps the path, Escape puts the pen away.",
+							),
+					model.mode._tag === "Commenting" &&
+						model.mode.at === null &&
+						h.p
+							.attrs({ role: "status", ...sx(styles.hint) })
+							.children("Click a layer to comment on it, or any other point of the page."),
+					armedOf(model.mode) !== null &&
+						h.p
+							.attrs({ role: "status", ...sx(styles.hint) })
+							.children(
+								armedOf(model.mode) === "text"
+									? "Click where the text goes, or drag to set how wide it is."
+									: armedOf(model.mode) === "frame"
+										? `Drag on the canvas to draw it, or click to add it at ${sizeWords(presetNamed(model.preset))}.`
+										: "Drag on the canvas to draw it, or click to add it at its starting size.",
+							),
+					pen === null &&
+						armedOf(model.mode) === null &&
+						model.mode._tag !== "Commenting" &&
+						model.stacking === "saying" &&
+						h.p
+							.attrs({ role: "status", ...sx(styles.hint) })
+							.children(
+								"This frame stacks its layers. To place one freely, turn on its Absolute position.",
+							),
+					// someone brought an earlier version back: said to everyone on the design, since
+					// what they made after it has left the canvas without a word otherwise
+					pen === null &&
+						model.stacking !== "saying" &&
+						earlierShown(versions) &&
+						h.p
+							.attrs({ role: "status", ...sx(styles.hint) })
+							.children(
+								"An earlier version is shown. What was made after it is kept: bring it back from Versions.",
+							),
+					// a phone looks, presents and comments. Said while there is something to look at, or
+					// a person would press on a layer and take the page for broken
+					pen === null &&
+						model.stacking !== "saying" &&
+						!earlierShown(versions) &&
 						!locked &&
-						FileMenu(h, {
-							key: `file:${file.id}`,
+						tops.length > 0 &&
+						h.p.key("look-only").attrs(sx(styles.hint, styles.phoneOnly)).children(PHONE_LOOKS),
+					model.error !== null &&
+						h.div
+							.attrs(sx(styles.notice))
+							.children(InlineNotice(h, { tone: "danger", text: model.error })),
+					h.div
+						.key("said")
+						.attrs({ role: "status", ...sx(visuallyHidden) })
+						.children(
+							model.said.words !== "" &&
+								h.span.key(`said-${model.said.count}`).children(model.said.words),
+						),
+					// while the pen is up its hint says what to do, and the canvas takes its clicks
+					pen === null &&
+						canvas !== undefined &&
+						tops.length === 0 &&
+						h.div.attrs(sx(styles.empty)).children(
+							h.p.children("Nothing on this page yet."),
+							// SEEN as a newcomer: the whiteboard's empty page says which keys draw and that a
+							// picture pastes or drops; this one said only "Add a frame". A phone has no keys, and
+							// changes nothing
+							!locked &&
+								h.p
+									.attrs(sx(styles.wideText, styles.emptyHint))
+									.children(
+										"Press ",
+										Kbd(h, "F", { size: "sm" }),
+										" and drag out a frame, then ",
+										Kbd(h, "R", { size: "sm" }),
+										" for a box, ",
+										Kbd(h, "O", { size: "sm" }),
+										" for an ellipse, ",
+										Kbd(h, "T", { size: "sm" }),
+										" for words.",
+									),
+							!locked && h.p.attrs(sx(styles.wideText, styles.emptyHint)).children(EMPTY_PASTE),
+							// a phone looks, presents and comments: what it would add has nowhere to be styled
+							!locked && h.p.attrs(sx(styles.phoneOnly)).children("Add to it on a wider screen."),
+							// the one thing a phone can do with it: take its link to where it can be drawn on
+							!locked &&
+								h.span
+									.attrs(sx(styles.phoneOnly, styles.emptyAction))
+									.children(
+										Button(h, { size: "sm" })
+											.on("click", DesignPageMessage.ClickedCopyLink())
+											.children("Copy link to open it on a computer"),
+									),
+							!locked &&
+								h.span
+									.attrs(sx(styles.wideOnly, styles.emptyAction))
+									.children(
+										Button(h, { size: "sm" })
+											.on("click", DesignPageMessage.ClickedAddFirst())
+											.children("Add a frame"),
+									),
+						),
+					// the canvas kit's zoom: fit, the selection and 100% are in its level's menu
+					h.div.attrs(sx(styles.zoom, zoomInPanel && styles.zoomOnPhone)).children(
+						ZoomControl(h, {
+							zoom: model.camera.zoom,
+							selection: selected !== undefined,
+							actualSizeKey: keysOf("zoomReset"),
+							// a phone has no keys to name
+							noKeys: onAPhone(model.view),
+							onZoomOut: DesignPageMessage.ClickedZoom({ direction: -1 }),
+							onZoomIn: DesignPageMessage.ClickedZoom({ direction: 1 }),
+							onPick: (value) => DesignPageMessage.PickedZoom({ value }),
+						}),
+					),
+				),
+				// beside the stage, not in it: what is typed in the box is not the canvas's keys
+				...commentBox,
+				...PanelsAway(h, {
+					panels,
+					name: title,
+					shown: DesignPageMessage.ShowedPanels(),
+				}),
+				model.mode._tag === "Saying" &&
+					WordsSaying(h, {
+						words: model.mode.words,
+						color: personColor(mine ?? ""),
+						at:
+							model.aim === null
+								? {
+										x: (model.view?.width ?? 0) / 2,
+										y: (model.view?.height ?? 0) / 2,
+									}
+								: {
+										x: (model.aim.x - model.camera.x) * model.camera.zoom,
+										y: (model.aim.y - model.camera.y) * model.camera.zoom,
+									},
+						typed: (words) => DesignPageMessage.SaidWords({ words }),
+						ended: (by) => DesignPageMessage.EndedWords({ by }),
+					}),
+			)
+		// the comments, or the inspector: what stands across from the layers
+		const beside =
+			model.side._tag === "Comments"
+				? h.aside.attrs({ "aria-label": "Comments", ...sx(styles.comments) }).children(
+						ThreadPanel(h, {
+							key: `comments:${h.props.id}`,
 							props: {
-								id: file.id,
-								title: file.title,
+								homeType: "doc",
+								home: h.props.id,
 								archived: locked,
-								list: "designs",
-								// a picture or the HTML of the layer picked, where a file is saved from
-								// the same four rows whatever is picked, so Archive stays under the pointer
-								// (SEEN, KIR-247: with nothing picked they collapsed to one line); with nothing
-								// picked they are off, and say why
-								exports: [
-									...SAVES.map(({ value, label }) => {
-										const none =
-											selected === undefined
-												? loneFrame(layers, page?.id) === undefined ||
-													model.loneBox === undefined ||
-													model.loneBox === null
-												: model.box === null
-										return {
-											value,
-											label: none ? `${label} · pick a frame first` : label,
-											disabled: none,
-										}
-									}),
-									{
-										value: "hidden",
-										label: "Hide panels",
-										disabled: false,
-										checked: panels === "hidden",
-									},
-									{
-										value: "minimal",
-										label: "Only the name and the tools",
-										disabled: false,
-										checked: panels === "minimal",
-									},
+								heading: "Comments",
+								// with the comment tool a new one is written where it is put, on the canvas
+								spot:
+									selected === undefined || model.mode._tag === "Commenting"
+										? null
+										: {
+												quote: labelOf(selected).slice(0, 500),
+												at: Math.max(0, layers.indexOf(selected)),
+												item: selected.id,
+												// where its pin is now, at the layer's top right corner, in the
+												// page's own pixels: where it stays if the layer is deleted
+												...(model.box === null || page === undefined
+													? {}
+													: {
+															place: {
+																page: page.id,
+																x: Math.round(
+																	(model.box.x + model.box.width) / model.camera.zoom +
+																		model.camera.x,
+																),
+																y: Math.round(model.box.y / model.camera.zoom + model.camera.y),
+															},
+														}),
+											},
+								gone: commented.flatMap(({ id, gone }) => (gone ? [id] : [])),
+								finds: true,
+								order: commented.toSorted((a, b) => a.place - b.place).map((each) => each.id),
+								open: model.side.open,
+							},
+							onEmit: (event) =>
+								event._tag === "OpenedSpot"
+									? DesignPageMessage.OpenedComment({ id: event.id })
+									: event._tag === "CanceledSpot"
+										? DesignPageMessage.CanceledComment()
+										: undefined,
+						}),
+					)
+				: panels !== "shown"
+					? false
+					: Inspector(h, {
+							top: PanelTop(h, {
+								here: (others.length > 0 || working.length > 0) && faces(),
+								zoom: model.camera.zoom,
+								selection: selected !== undefined,
+								actualSizeKey: keysOf("zoomReset"),
+								toggles: [
 									{
 										value: DEEP_PICK,
 										label: "Click picks the deepest layer",
-										disabled: false,
 										checked: model.deep === true,
-									},
-									{
-										value: NUMBER_ZOOM,
-										label: "Zoom using number keys",
-										disabled: false,
-										checked: model.digits === true,
 									},
 									{
 										value: PIXEL_GRID,
 										label: "Pixel grid, from 600%",
-										disabled: false,
 										checked: model.pixelsOff?.includes("grid") !== true,
 									},
 									{
 										value: PIXEL_SNAP,
 										label: "Snap to whole pixels",
-										disabled: false,
 										checked: model.pixelsOff?.includes("snap") !== true,
 									},
-									{ value: NUDGE, label: "Nudge settings", disabled: false },
 									{
 										value: LAYOUT_GUIDES,
 										label: "Layout guides",
-										disabled: false,
 										checked: model.guidesHidden !== true,
 									},
 									{
 										value: RULERS,
 										label: "Rulers",
-										disabled: false,
 										checked: model.rulers === true,
 									},
 									{
-										value: CALM_BOTS,
-										label: "Show bots at work without motion",
-										disabled: false,
-										checked: model.calm === true,
+										value: POINTERS,
+										label: "Other people's pointers",
+										checked: model.pointersHidden !== true,
 									},
-									// a phone looks, presents and comments: the panels, the keys and the pointer's own
-									// ways are not its to set, so the menu holds only what it can use
-								].filter((row) => !onAPhone(model.view) || PHONE_FILE_ROWS.has(row.value)),
-							},
-							onEmit: (event) =>
-								event._tag === "PickedRename"
-									? DesignPageMessage.Naming({ step: NameStep.Opened({ was: event.was }) })
-									: exportOf(event.value),
-						}),
-					// with no design read there is nothing to present, talk about or copy
-					...(canvas === undefined && missing !== "loading"
-						? []
-						: [
-								// the header's actions keep their places too: one that does not apply is off, and
-								// its title says what it waits for
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({
-										title:
-											tops.length > 0
-												? "Show the frames of this page one at a time"
-												: "Add a frame to present it",
-									})
-									.disabled(tops.length === 0)
-									.on("click", DesignPageMessage.ClickedPresent())
-									.children("Present"),
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
-									.on("click", DesignPageMessage.ClickedComments())
-									.children(commented.length > 0 ? `Comments ${commented.length}` : "Comments"),
-								// the selected layer's HTML to copy. Not on a phone: it ran over the file's name
-								h.span
-									.key("layer-tools")
-									.attrs(sx(styles.layerTools))
-									.children(
-										// one weight with File, Present and Comments beside it
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.key("copy-html")
-											.attrs({
-												title:
-													selected === undefined
-														? "Pick a layer to copy its HTML"
-														: "Copy the picked layer's HTML",
-											})
-											.disabled(selected === undefined)
-											.on("click", DesignPageMessage.ClickedCopyHtml())
-											.children("Copy HTML"),
-									),
-							]),
-				],
-			},
-			file !== undefined &&
-				locked &&
-				FileMenu(h, {
-					key: `archived:${file.id}`,
-					props: { id: file.id, title: file.title, archived: true, list: "designs" },
-					onEmit: only({}),
-				}),
-			// no canvas to draw: said in words, in place of panels and a stage nobody could use
-			canvas === undefined && missing !== "loading"
-				? h.div
-						.attrs(sx(styles.root))
-						.children(
-							NotLoaded(h, { key: "not-loaded", props: { what: "this design", page: true } }),
-						)
-				: h.div.attrs(sx(styles.root)).children(
-						// where this person last looked is read as the file opens, and kept as it changes
-						file !== undefined &&
-							h.span
-								.key("read-places")
-								.attrs({ "aria-hidden": "true", hidden: "" })
-								.onMount(
-									ReadPlaces({ design: file.id }).pipe(
-										Mount.map((places) => DesignPageMessage.ReadPlaces({ places })),
-									),
-								),
-						file !== undefined &&
-							page !== undefined &&
-							model.framing === "done" &&
-							model.fitted !== undefined &&
-							h.span
-								.key("keep-place")
-								.attrs({ "aria-hidden": "true", hidden: "" })
-								.onMount(
-									KeepPlace({
-										design: file.id,
-										page: page.id,
-										camera: model.camera,
-										fitted: model.fitted,
-									}),
-								),
-						model.nudging === true &&
-							NudgeSettings(h, {
-								far: model.farNudge ?? FAR_NUDGE,
-								set: (px) => DesignPageMessage.SetFarNudge({ px }),
-								closed: DesignPageMessage.ShownNudge({ open: false }),
+									{
+										value: PINS,
+										label: "Comments on the canvas",
+										checked: model.pinsHidden !== true,
+									},
+								],
+								picked: (value) => exportOf(value) ?? DesignPageMessage.PickedZoom({ value }),
 							}),
-						presentingFrame !== undefined &&
-							Present(h, {
-								title: file?.title ?? "the design",
-								frame: { id: presentingFrame.id, label: labelOf(presentingFrame) },
-								at: followed === undefined ? (showing?.at ?? 0) : null,
-								count: tops.length,
-								html: aloneHtml(engineCanvas(canvas), presentingFrame.id),
-								faces: fontFaces(engineCanvas(canvas)),
-								page: { background: page?.background, tokens: tokensOf(canvas) },
-								to: {
-									stepped: (by) => DesignPageMessage.SteppedPresent({ by }),
-									closed: () => DesignPageMessage.ClosedPresent(),
-									pressed: (key) => DesignPageMessage.PressedPresentKey({ key }),
-									followed: (frame) => DesignPageMessage.FollowedLink({ frame }),
-								},
-							}),
-						ContextMenu(h, {
-							key: "layers-here",
-							state: model.choice?.menu ?? contextMenuClosed,
-							onStateChange: (menu) => DesignPageMessage.ChangedChoice({ menu }),
-							entries:
-								menuPage !== null
-									? pageEntries(pages.length)
-									: under.length > 0
-										? choices(layers, under)
-										: layerEntries(menuOn),
-							onSelect: (event) => {
-								if (menuPage !== null) {
-									return pageAsked(event, menuPage)
-								}
-								if (under.length === 0) {
-									return layerPicked(event, menuOn)
-								}
-								const layer = chosen(event)
-								return layer === undefined
+							instead:
+								armedOf(model.mode) === "frame" &&
+								FramePresets(h, {
+									key: "frame-sizes",
+									props: { current: model.preset },
+									onEmit: ({ name }) => DesignPageMessage.PickedPreset({ name }),
+								}),
+							picked: 1 + alsoOf(model).length,
+							...(model.eachSide !== undefined && { eachSide: model.eachSide }),
+							borderSide:
+								model.borderSide?.layer === selected?.id
+									? (model.borderSide?.side ?? "all")
+									: "all",
+							layer: inspected?.layer,
+							mixed: inspected?.mixed ?? new Set(),
+							locked,
+							picking: model.picking,
+							typing: model.typing ?? null,
+							page,
+							spare: pages.length > 1,
+							frames: selected === undefined ? [] : framesFor(selected, layers),
+							targets: linkTargets(pages, layers),
+							colors: colorsIn(layers),
+							refusals: model.refusals ?? 0,
+							used: usedColors(within, tokensOf(canvas)),
+							recolor,
+							tokens: tokensOf(canvas),
+							fonts: fontsOf(canvas),
+							textStyles: textStylesOf(canvas),
+							parent:
+								selected?.parent === null || selected === undefined
 									? undefined
-									: DesignPageMessage.PickedLayer({ layer, shift: false })
-							},
-							// a field typed in keeps the browser's own menu, for its spelling and its paste
-							disabled:
-								locked ||
-								typing !== null ||
-								model.renaming !== null ||
-								(model.renamingPage ?? null) !== null ||
-								commentingAt(model.mode) !== null,
-							view: (area) =>
-								placeKept(h, () =>
-									h.div.attrs(sx(styles.both)).children(
-										panels === "shown" &&
-											SidePanel(h, {
-												locked,
-												tab: model.sideTab ?? "design",
-												theme:
-													model.sideTab === "theme"
-														? Theme(h, {
-																locked,
-																query: model.themeQuery ?? "",
-																describing: model.describing ?? null,
-																tokens: tokensOf(canvas),
-																textStyles: textStylesOf(canvas),
-																fonts: fontsOf(canvas),
-																to: {
-																	searched: (query) => DesignPageMessage.SearchedTheme({ query }),
-																	tokenSet: (name, value) =>
-																		DesignPageMessage.SetToken({ name, value }),
-																	tokenAdded: (kind) => DesignPageMessage.AddedToken({ kind }),
-																	tokenRenamed: (from, to) =>
-																		DesignPageMessage.RenamedToken({ from, to }),
-																	tokenCopied: (name) => DesignPageMessage.CopiedToken({ name }),
-																	describing: (name) => DesignPageMessage.DescribingToken({ name }),
-																	tokenDescribed: (name, words) =>
-																		DesignPageMessage.DescribedToken({ name, words }),
-																	themeCopied: () => DesignPageMessage.CopiedTheme(),
-																	themePasted: () => DesignPageMessage.PressedPasteTheme(),
-																	textStyleSet: (name, value) =>
-																		DesignPageMessage.SetTextStyle({ name, value }),
-																	textStyleAdded: () => DesignPageMessage.AddedTextStyle(),
-																	fontsPicked: (files) =>
-																		DesignPageMessage.PickedFonts({ files: [...files] }),
-																	fontRemoved: (family) =>
-																		DesignPageMessage.RemovedFont({ family }),
-																},
-															})
-														: [],
-												menuArea: area,
-												components: ComponentList(h, {
-													locked,
-													components: componentsOf(layers).map((each) => ({
-														id: each.id,
-														name: each.name,
-													})),
-													to: {
-														inserted: (component) =>
-															DesignPageMessage.InsertedInstance({ component }),
-													},
-												}),
-												pages: PageList(h, {
-													locked,
-													pages,
-													page: page?.id,
-													renaming: model.renamingPage ?? null,
-													menuArea: area,
-													to: {
-														added: () => DesignPageMessage.ClickedAddPage(),
-														picked: (id) => DesignPageMessage.PickedPage({ page: id }),
-														renaming: (id) => DesignPageMessage.RenamingPage({ page: id }),
-														renamed: (id, name) =>
-															DesignPageMessage.RenamedPage({ page: id, name }),
-														moved: (id, over, side) =>
-															DesignPageMessage.MovedPage({ page: id, over, side }),
-														idle: () => DesignPageMessage.Pointed(),
-													},
-												}),
-												tops,
-												inside,
-												selected: pickedId,
-												also,
-												hovered: model.hovered ?? null,
-												renaming: model.renaming,
-												folded: new Set(model.folded ?? []),
-												versionsOpen: model.versionsOpen === true,
-												find: model.find ?? "",
-												stepped: model.stepped ?? null,
-												versions,
-												byOf,
-												linkedTo,
-												talkedOf,
-												after: AgentEdits(h, {
-													key: `agent-edits:${h.props.id}`,
-													props: { id: h.props.id, locked },
-												}),
-												to: {
-													tabbed: (tab) => DesignPageMessage.PickedSideTab({ tab }),
-													picked: (layer, shift) => DesignPageMessage.PickedLayer({ layer, shift }),
-													hovered: (layer) => DesignPageMessage.Hovered({ layer }),
-													renaming: (layer) => DesignPageMessage.RenamingLayer({ layer }),
-													renamed: (layer, name) => DesignPageMessage.RenamedLayer({ layer, name }),
-													flagged: (layer, slot) => DesignPageMessage.ToggledFlag({ layer, slot }),
-													dropped: (drop) => DesignPageMessage.DroppedLayer(drop),
-													folded: (frame) => DesignPageMessage.ToggledFold({ frame }),
-													shown: (layer) => DesignPageMessage.ShownPicked({ layer }),
-													versionPicked: (mark) => DesignPageMessage.ClickedVersion({ mark }),
-													versionsToggled: (open) => DesignPageMessage.ToggledVersions({ open }),
-													found: (text) => DesignPageMessage.TypedFind({ text }),
-													stepped: (layer, shift) => DesignPageMessage.SteppedRow({ layer, shift }),
-													idle: () => DesignPageMessage.Pointed(),
-													// ⌘D as the canvas hears it; any other key the canvas answers, as there
-													pressed: (pressed) =>
-														pressed.mod && !pressed.alt && pressed.key.toLowerCase() === "d"
-															? DesignPageMessage.PressedDuplicate()
-															: heardOnRow(pressed)
-																? DesignPageMessage.PressedStageKey(pressed)
-																: undefined,
-												},
-											}),
-										panels !== "hidden" && strip,
-										area(h.div.attrs({ tabindex: "-1" }), "layer-canvas", styles.around).children(
-											Stage(
-												h,
-												{
-													camera: model.camera,
-													tops: stage.tops,
-													inside: stage.inside,
-													selected: pickedId,
-													hovered: locked ? null : (model.hovered ?? null),
-													deep: model.deep === true,
-													panning: model.mode._tag === "Panning",
-													commenting: model.mode._tag === "Commenting",
-													background: page?.background,
-													typing,
-													refused: model.refused,
-													archived: locked,
-													shows:
-														model.mode._tag === "Typing" && model.mode.shows !== undefined
-															? { content: model.mode.shows, runs: model.mode.showsRuns }
-															: undefined,
-													caretAt: model.mode._tag === "Typing" ? (model.mode.at ?? null) : null,
-													drop: model.drop,
-													// what a copy or a cut puts on the clipboard: every layer picked
-													html:
-														selected === undefined
-															? null
-															: copiedHtml(
-																	pickedHtml(engineCanvas(canvas), layers, [selected.id, ...also]),
-																	h.props.id,
-																),
-													pointers: model.points.flatMap((point) =>
-														model.pointersHidden !== true &&
-														point.page === page?.id &&
-														point.x !== null &&
-														point.y !== null
-															? [
-																	{
-																		key: `${point.from}:${point.tab}`,
-																		name: nameOf(point.from),
-																		color: personColor(point.from),
-																		words: point.words,
-																		x: (point.x - model.camera.x) * model.camera.zoom,
-																		y: (point.y - model.camera.y) * model.camera.zoom,
-																	},
-																]
-															: [],
-													),
-													atWork: inFrames(working, layers),
-													calm: model.calm === true,
-													also,
-													lone:
-														selected === undefined
-															? (loneFrame(layers, page?.id)?.id ?? null)
-															: null,
-													guided: guided?.id ?? null,
-													guidesHidden: model.guidesHidden === true,
-													// layers meet the guides dragged out of the rulers, while they are shown
-													...(model.rulers === true
-														? {
-																snapGuides: guidesOnScreen(
-																	rulerGuidesIn(page?.guides),
-																	model.camera,
-																),
-															}
-														: {}),
-													theirs: new Map([
-														...ringed(working, model.calm === true),
-														...model.points.flatMap(
-															(point): ReadonlyArray<readonly [string, string]> =>
-																point.layer === null
-																	? []
-																	: [[point.layer, personColor(point.from)]],
-														),
-													]),
-													handles:
-														handled !== null && pickedBoxes.length > 1
-															? { ...boxAround(pickedBoxes), turn: 0 }
-															: handled,
-													turns: pickedBoxes.length < 2,
-													size:
-														selected === undefined ||
-														locked ||
-														typing !== null ||
-														model.box === null
-															? null
-															: sizeSaid(pickedBoxes, model.lie, model.camera.zoom),
-													talked: model.pinsHidden === true ? [] : talked,
-													strays,
-													pins: model.pins,
-													tokens: tokensOf(canvas),
-													fonts: fontsOf(canvas),
-													pen: pen === null ? null : penShown(pen, model.camera),
-													marquee: model.marquee,
-													armed: armedOf(model.mode),
-													guides: model.guides,
-													measures: model.measures,
-													points: pointsShown(
-														{ ...model, pathPoints: pointsOf(model.mode) },
-														layers,
-													),
-													to: (message) => message,
-												},
-												GuideOverlay(h, {
-													box: model.guidedBox,
-													guides: guided?.guides ?? null,
-													zoom: model.camera.zoom,
-												}),
-												model.pixelsOff?.includes("grid") !== true && PixelGrid(h, model.camera),
-												model.rulers === true &&
-													Rulers(h, {
-														camera: model.camera,
-														view: model.view,
-														guides: rulerGuidesIn(page?.guides),
-														guiding: model.guiding ?? null,
-														to: (dragged) => DesignPageMessage.DraggedGuide(dragged),
-													}),
-												// the space between a flex frame's layers and inside its edges, to drag
-												SpacingHandles(h, {
-													zones:
-														selected === undefined ||
-														model.within === undefined ||
-														model.within === null ||
-														pickedBoxes.length > 1
-															? []
-															: zonesOf(
-																	drawnAll.find((each) => each.id === selected.id) ?? selected,
-																	layers,
-																	model.within,
-																),
-													frame: model.mode._tag === "Idle" ? handled : null,
-													zoom: model.camera.zoom,
-													pulling: model.drag._tag === "Spacing" ? model.drag : null,
-													pulled: (pull) => DesignPageMessage.SpacingPulled({ pull }),
-												}),
-												// an open gradient's handles, over the layer's own
-												GradientHandles(h, {
-													layer: drawnAll.find((each) => each.id === selected?.id),
-													picking: model.side._tag === "Inspector" ? model.picking : null,
-													frame: handled,
-													tokens: tokensOf(canvas),
-													tinted: (props, value, live) =>
-														DesignPageMessage.Tinted({ props: [...props], value, live }),
-												}),
-												// the pen's keys are not on the screen anywhere else
-												pen !== null &&
-													h.p
-														.attrs({ role: "status", ...sx(styles.hint) })
-														.children(
-															pen.points.length === 0
-																? "Click to start a path, or the end of one to go on with it."
-																: "Click to add a point. Enter keeps the path, Escape puts the pen away.",
-														),
-												model.mode._tag === "Commenting" &&
-													model.mode.at === null &&
-													h.p
-														.attrs({ role: "status", ...sx(styles.hint) })
-														.children(
-															"Click a layer to comment on it, or any other point of the page.",
-														),
-												armedOf(model.mode) !== null &&
-													h.p
-														.attrs({ role: "status", ...sx(styles.hint) })
-														.children(
-															armedOf(model.mode) === "text"
-																? "Click where the text goes, or drag to set how wide it is."
-																: armedOf(model.mode) === "frame"
-																	? `Drag on the canvas to draw it, or click to add it at ${sizeWords(presetNamed(model.preset))}.`
-																	: "Drag on the canvas to draw it, or click to add it at its starting size.",
-														),
-												pen === null &&
-													armedOf(model.mode) === null &&
-													model.mode._tag !== "Commenting" &&
-													model.stacking === "saying" &&
-													h.p
-														.attrs({ role: "status", ...sx(styles.hint) })
-														.children(
-															"This frame stacks its layers. To place one freely, turn on its Absolute position.",
-														),
-												// someone brought an earlier version back: said to everyone on the design, since
-												// what they made after it has left the canvas without a word otherwise
-												pen === null &&
-													model.stacking !== "saying" &&
-													earlierShown(versions) &&
-													h.p
-														.attrs({ role: "status", ...sx(styles.hint) })
-														.children(
-															"An earlier version is shown. What was made after it is kept: bring it back from Versions.",
-														),
-												// a phone looks, presents and comments. Said while there is something to look at, or
-												// a person would press on a layer and take the page for broken
-												pen === null &&
-													model.stacking !== "saying" &&
-													!earlierShown(versions) &&
-													!locked &&
-													tops.length > 0 &&
-													h.p
-														.key("look-only")
-														.attrs(sx(styles.hint, styles.phoneOnly))
-														.children(PHONE_LOOKS),
-												model.error !== null &&
-													h.div
-														.attrs(sx(styles.notice))
-														.children(InlineNotice(h, { tone: "danger", text: model.error })),
-												h.div
-													.key("said")
-													.attrs({ role: "status", ...sx(visuallyHidden) })
-													.children(
-														model.said.words !== "" &&
-															h.span.key(`said-${model.said.count}`).children(model.said.words),
-													),
-												// while the pen is up its hint says what to do, and the canvas takes its clicks
-												pen === null &&
-													canvas !== undefined &&
-													tops.length === 0 &&
-													h.div.attrs(sx(styles.empty)).children(
-														h.p.children("Nothing on this page yet."),
-														// SEEN as a newcomer: the whiteboard's empty page says which keys draw and that a
-														// picture pastes or drops; this one said only "Add a frame". A phone has no keys, and
-														// changes nothing
-														!locked &&
-															h.p
-																.attrs(sx(styles.wideText, styles.emptyHint))
-																.children(
-																	"Press ",
-																	Kbd(h, "F", { size: "sm" }),
-																	" and drag out a frame, then ",
-																	Kbd(h, "R", { size: "sm" }),
-																	" for a box, ",
-																	Kbd(h, "O", { size: "sm" }),
-																	" for an ellipse, ",
-																	Kbd(h, "T", { size: "sm" }),
-																	" for words.",
-																),
-														!locked &&
-															h.p
-																.attrs(sx(styles.wideText, styles.emptyHint))
-																.children(EMPTY_PASTE),
-														// a phone looks, presents and comments: what it would add has nowhere to be styled
-														!locked &&
-															h.p
-																.attrs(sx(styles.phoneOnly))
-																.children("Add to it on a wider screen."),
-														// the one thing a phone can do with it: take its link to where it can be drawn on
-														!locked &&
-															h.span
-																.attrs(sx(styles.phoneOnly, styles.emptyAction))
-																.children(
-																	Button(h, { size: "sm" })
-																		.on("click", DesignPageMessage.ClickedCopyLink())
-																		.children("Copy link to open it on a computer"),
-																),
-														!locked &&
-															h.span
-																.attrs(sx(styles.wideOnly, styles.emptyAction))
-																.children(
-																	Button(h, { size: "sm" })
-																		.on("click", DesignPageMessage.ClickedAddFirst())
-																		.children("Add a frame"),
-																),
-													),
-												// the canvas kit's zoom: fit, the selection and 100% are in its level's menu
-												h.div.attrs(sx(styles.zoom, zoomInPanel && styles.zoomOnPhone)).children(
-													ZoomControl(h, {
-														zoom: model.camera.zoom,
-														selection: selected !== undefined,
-														actualSizeKey: keysOf("zoomReset"),
-														// a phone has no keys to name
-														noKeys: onAPhone(model.view),
-														onZoomOut: DesignPageMessage.ClickedZoom({ direction: -1 }),
-														onZoomIn: DesignPageMessage.ClickedZoom({ direction: 1 }),
-														onPick: (value) => DesignPageMessage.PickedZoom({ value }),
-													}),
-												),
-											),
-											// beside the stage, not in it: what is typed in the box is not the canvas's keys
-											...commentBox,
-											...PanelsAway(h, {
-												panels,
-												name: title,
-												shown: DesignPageMessage.ShowedPanels(),
-											}),
-											model.mode._tag === "Saying" &&
-												WordsSaying(h, {
-													words: model.mode.words,
-													color: personColor(mine ?? ""),
-													at:
-														model.aim === null
-															? {
-																	x: (model.view?.width ?? 0) / 2,
-																	y: (model.view?.height ?? 0) / 2,
-																}
-															: {
-																	x: (model.aim.x - model.camera.x) * model.camera.zoom,
-																	y: (model.aim.y - model.camera.y) * model.camera.zoom,
-																},
-													typed: (words) => DesignPageMessage.SaidWords({ words }),
-													ended: (by) => DesignPageMessage.EndedWords({ by }),
-												}),
-										),
-									),
-								),
-						}),
-						model.side._tag === "Comments"
-							? h.aside.attrs({ "aria-label": "Comments", ...sx(styles.comments) }).children(
-									ThreadPanel(h, {
-										key: `comments:${h.props.id}`,
-										props: {
-											homeType: "doc",
-											home: h.props.id,
-											archived: locked,
-											heading: "Comments",
-											// with the comment tool a new one is written where it is put, on the canvas
-											spot:
-												selected === undefined || model.mode._tag === "Commenting"
+									: layers.find((each) => each.id === selected.parent),
+							component: layers.find((each) => each.id === selected?.master && !each.deleted),
+							texts: textsOf(layers, selected?.master ?? ""),
+							saves:
+								selected === undefined
+									? false
+									: ExportSection(h, {
+											kind: selected.kind,
+											drawn:
+												model.box === null
 													? null
 													: {
-															quote: labelOf(selected).slice(0, 500),
-															at: Math.max(0, layers.indexOf(selected)),
-															item: selected.id,
-															// where its pin is now, at the layer's top right corner, in the
-															// page's own pixels: where it stays if the layer is deleted
-															...(model.box === null || page === undefined
-																? {}
-																: {
-																		place: {
-																			page: page.id,
-																			x: Math.round(
-																				(model.box.x + model.box.width) / model.camera.zoom +
-																					model.camera.x,
-																			),
-																			y: Math.round(
-																				model.box.y / model.camera.zoom + model.camera.y,
-																			),
-																		},
-																	}),
+															width: model.box.width / model.camera.zoom,
+															height: model.box.height / model.camera.zoom,
 														},
-											gone: commented.flatMap(({ id, gone }) => (gone ? [id] : [])),
-											finds: true,
-											order: commented.toSorted((a, b) => a.place - b.place).map((each) => each.id),
-											open: model.side.open,
-										},
-										onEmit: (event) =>
-											event._tag === "OpenedSpot"
-												? DesignPageMessage.OpenedComment({ id: event.id })
-												: event._tag === "CanceledSpot"
-													? DesignPageMessage.CanceledComment()
-													: undefined,
-									}),
-								)
-							: panels !== "shown"
-								? false
-								: Inspector(h, {
-										top: PanelTop(h, {
-											here: (others.length > 0 || working.length > 0) && faces(),
-											zoom: model.camera.zoom,
-											selection: selected !== undefined,
-											actualSizeKey: keysOf("zoomReset"),
-											toggles: [
-												{
-													value: DEEP_PICK,
-													label: "Click picks the deepest layer",
-													checked: model.deep === true,
-												},
-												{
-													value: PIXEL_GRID,
-													label: "Pixel grid, from 600%",
-													checked: model.pixelsOff?.includes("grid") !== true,
-												},
-												{
-													value: PIXEL_SNAP,
-													label: "Snap to whole pixels",
-													checked: model.pixelsOff?.includes("snap") !== true,
-												},
-												{
-													value: LAYOUT_GUIDES,
-													label: "Layout guides",
-													checked: model.guidesHidden !== true,
-												},
-												{
-													value: RULERS,
-													label: "Rulers",
-													checked: model.rulers === true,
-												},
-												{
-													value: POINTERS,
-													label: "Other people's pointers",
-													checked: model.pointersHidden !== true,
-												},
-												{
-													value: PINS,
-													label: "Comments on the canvas",
-													checked: model.pinsHidden !== true,
-												},
-											],
-											picked: (value) => exportOf(value) ?? DesignPageMessage.PickedZoom({ value }),
+											settings: model.exports?.[selected.id] ?? [FIRST_EXPORT],
+											formats: formatsFor(selected.kind, model.formats ?? []),
+											picked: Math.max(1, pickedBoxes.length),
+											pages:
+												pickedBoxes.length > 1 &&
+												[selected.id, ...also].every(
+													(id) => layers.find((each) => each.id === id)?.kind === "frame",
+												),
+											to: {
+												changed: (settings) =>
+													DesignPageMessage.ChangedExports({ layer: selected.id, settings }),
+												saved: () => DesignPageMessage.ClickedExportAll(),
+												combined: () => DesignPageMessage.ClickedCombinedPdf(),
+												copied: (as) =>
+													as === "png"
+														? DesignPageMessage.ClickedCopyPng()
+														: DesignPageMessage.ClickedCopyCode({ as }),
+											},
 										}),
-										instead:
-											armedOf(model.mode) === "frame" &&
-											FramePresets(h, {
-												key: "frame-sizes",
-												props: { current: model.preset },
-												onEmit: ({ name }) => DesignPageMessage.PickedPreset({ name }),
-											}),
-										picked: 1 + alsoOf(model).length,
-										...(model.eachSide !== undefined && { eachSide: model.eachSide }),
-										borderSide:
-											model.borderSide?.layer === selected?.id
-												? (model.borderSide?.side ?? "all")
-												: "all",
-										layer: inspected?.layer,
-										mixed: inspected?.mixed ?? new Set(),
-										locked,
-										picking: model.picking,
-										typing: model.typing ?? null,
-										page,
-										spare: pages.length > 1,
-										frames: selected === undefined ? [] : framesFor(selected, layers),
-										targets: linkTargets(pages, layers),
-										colors: colorsIn(layers),
-										refusals: model.refusals ?? 0,
-										used: usedColors(within, tokensOf(canvas)),
-										recolor,
-										tokens: tokensOf(canvas),
-										fonts: fontsOf(canvas),
-										textStyles: textStylesOf(canvas),
-										parent:
-											selected?.parent === null || selected === undefined
-												? undefined
-												: layers.find((each) => each.id === selected.parent),
-										component: layers.find((each) => each.id === selected?.master && !each.deleted),
-										texts: textsOf(layers, selected?.master ?? ""),
-										saves:
-											selected === undefined
-												? false
-												: ExportSection(h, {
-														kind: selected.kind,
-														drawn:
-															model.box === null
-																? null
-																: {
-																		width: model.box.width / model.camera.zoom,
-																		height: model.box.height / model.camera.zoom,
-																	},
-														settings: model.exports?.[selected.id] ?? [FIRST_EXPORT],
-														formats: formatsFor(selected.kind, model.formats ?? []),
-														picked: Math.max(1, pickedBoxes.length),
-														pages:
-															pickedBoxes.length > 1 &&
-															[selected.id, ...also].every(
-																(id) => layers.find((each) => each.id === id)?.kind === "frame",
-															),
-														to: {
-															changed: (settings) =>
-																DesignPageMessage.ChangedExports({ layer: selected.id, settings }),
-															saved: () => DesignPageMessage.ClickedExportAll(),
-															combined: () => DesignPageMessage.ClickedCombinedPdf(),
-															copied: (as) =>
-																as === "png"
-																	? DesignPageMessage.ClickedCopyPng()
-																	: DesignPageMessage.ClickedCopyCode({ as }),
-														},
-													}),
-										connect: ConnectAgent(h, { key: "connect-agent", props: {} }),
-										computed: model.computed,
-										drawn:
-											model.lie === null
-												? null
-												: {
-														width: model.lie.width / model.camera.zoom,
-														height: model.lie.height / model.camera.zoom,
-													},
-										to: {
-											colorNamed: (color) => DesignPageMessage.NamedColor({ color }),
-											textStyleUsed: (style) => DesignPageMessage.UsedTextStyle({ style }),
-											textStyleMade: () => DesignPageMessage.MadeTextStyle(),
-											componentToggled: () => DesignPageMessage.ToggledComponent(),
-											instanceAdded: () => DesignPageMessage.AddedInstance(),
-											wentToComponent: () => DesignPageMessage.WentToComponent(),
-											detached: () => DesignPageMessage.Detached(),
-											worded: (text, words) => DesignPageMessage.Worded({ text, words }),
-											fontWanted: (from) =>
-												DesignPageMessage.WantedFont({
-													from,
-													texts: textsPicked(model, layers).map((text) => text.id),
-												}),
-											shaded: (content, live) => DesignPageMessage.Shaded({ content, live }),
-											fillPicked: (file) => DesignPageMessage.PickedFill({ file }),
-											aligned: (how) => DesignPageMessage.Aligned({ how }),
-											stroked: (width) => DesignPageMessage.Stroked({ width }),
-											moved: (frame) => DesignPageMessage.MovedInto({ frame }),
-											linked: (frame) => DesignPageMessage.Linked({ frame }),
-											pageNamed: (name) =>
-												DesignPageMessage.NamedPage({ page: page?.id ?? "", name }),
-											pageRemoved: () => DesignPageMessage.RemovedPage({ page: page?.id ?? "" }),
-											pageBackground: (value) =>
-												DesignPageMessage.PaintedPage({ page: page?.id ?? "", value }),
-											screened: (width, height) => DesignPageMessage.Screened({ width, height }),
-											picking: (prop) => DesignPageMessage.TogglePicker({ prop }),
-											eachSide: (label) => DesignPageMessage.ToggledEachSide({ label }),
-											borderSided: (side) => DesignPageMessage.PickedBorderSide({ side }),
-											tinted: (props, value, live) =>
-												DesignPageMessage.Tinted({ props: [...props], value, live }),
-											named: (name) => DesignPageMessage.Named({ name }),
-											wrote: (content) => DesignPageMessage.Wrote({ content }),
-											typed: (content) => DesignPageMessage.Typed({ content }),
-											styled: (props, value) =>
-												DesignPageMessage.Styled({ props: [...props], value }),
-											absoluted: () => DesignPageMessage.ToggledAbsolute(),
-											sized: (axis, as) => DesignPageMessage.PickedSizing({ axis, as }),
-											constrained: (axis, as) => DesignPageMessage.PickedConstraint({ axis, as }),
-											laidOut: (as) => DesignPageMessage.PickedLayout({ as }),
-											dressed: (styles) => DesignPageMessage.Dressed({ styles: [...styles] }),
-											guided: (text) => DesignPageMessage.GuidesSet({ text }),
-											recolored: (from, to, live) =>
-												DesignPageMessage.Recolored({ from, to, live }),
-											oriented: (how) => DesignPageMessage.Oriented({ how }),
-											hiddenToggled: (layer) =>
-												DesignPageMessage.ToggledFlag({ layer, slot: "hidden" }),
+							connect: ConnectAgent(h, { key: "connect-agent", props: {} }),
+							computed: model.computed,
+							drawn:
+								model.lie === null
+									? null
+									: {
+											width: model.lie.width / model.camera.zoom,
+											height: model.lie.height / model.camera.zoom,
 										},
+							to: {
+								colorNamed: (color) => DesignPageMessage.NamedColor({ color }),
+								textStyleUsed: (style) => DesignPageMessage.UsedTextStyle({ style }),
+								textStyleMade: () => DesignPageMessage.MadeTextStyle(),
+								componentToggled: () => DesignPageMessage.ToggledComponent(),
+								instanceAdded: () => DesignPageMessage.AddedInstance(),
+								wentToComponent: () => DesignPageMessage.WentToComponent(),
+								detached: () => DesignPageMessage.Detached(),
+								worded: (text, words) => DesignPageMessage.Worded({ text, words }),
+								fontWanted: (from) =>
+									DesignPageMessage.WantedFont({
+										from,
+										texts: textsPicked(model, layers).map((text) => text.id),
 									}),
+								shaded: (content, live) => DesignPageMessage.Shaded({ content, live }),
+								fillPicked: (file) => DesignPageMessage.PickedFill({ file }),
+								aligned: (how) => DesignPageMessage.Aligned({ how }),
+								stroked: (width) => DesignPageMessage.Stroked({ width }),
+								moved: (frame) => DesignPageMessage.MovedInto({ frame }),
+								linked: (frame) => DesignPageMessage.Linked({ frame }),
+								pageNamed: (name) => DesignPageMessage.NamedPage({ page: page?.id ?? "", name }),
+								pageRemoved: () => DesignPageMessage.RemovedPage({ page: page?.id ?? "" }),
+								pageBackground: (value) =>
+									DesignPageMessage.PaintedPage({ page: page?.id ?? "", value }),
+								screened: (width, height) => DesignPageMessage.Screened({ width, height }),
+								picking: (prop) => DesignPageMessage.TogglePicker({ prop }),
+								eachSide: (label) => DesignPageMessage.ToggledEachSide({ label }),
+								borderSided: (side) => DesignPageMessage.PickedBorderSide({ side }),
+								tinted: (props, value, live) =>
+									DesignPageMessage.Tinted({ props: [...props], value, live }),
+								named: (name) => DesignPageMessage.Named({ name }),
+								wrote: (content) => DesignPageMessage.Wrote({ content }),
+								typed: (content) => DesignPageMessage.Typed({ content }),
+								styled: (props, value) => DesignPageMessage.Styled({ props: [...props], value }),
+								absoluted: () => DesignPageMessage.ToggledAbsolute(),
+								sized: (axis, as) => DesignPageMessage.PickedSizing({ axis, as }),
+								constrained: (axis, as) => DesignPageMessage.PickedConstraint({ axis, as }),
+								laidOut: (as) => DesignPageMessage.PickedLayout({ as }),
+								dressed: (styles) => DesignPageMessage.Dressed({ styles: [...styles] }),
+								guided: (text) => DesignPageMessage.GuidesSet({ text }),
+								recolored: (from, to, live) => DesignPageMessage.Recolored({ from, to, live }),
+								oriented: (how) => DesignPageMessage.Oriented({ how }),
+								hiddenToggled: (layer) => DesignPageMessage.ToggledFlag({ layer, slot: "hidden" }),
+							},
+						})
+		if (h.props.framed !== true) {
+			return pageOf(
+				canvas === undefined && missing !== "loading"
+					? notLoaded
+					: h.div.attrs(sx(styles.root)).children(
+							...overlays,
+							inMenu((area) =>
+								placeKept(h, () =>
+									h.div
+										.attrs(sx(styles.both))
+										.children(
+											panels === "shown" && sidePanel(area),
+											panels !== "hidden" && strip,
+											canvasArea(area),
+										),
+								),
+							),
+							beside,
+						),
+			)
+		}
+		// framed: this page draws the frame of the app, so the sidebar's column holds its own side. The
+		// frame's rail and the list of designs are what the app passed in
+		const frame = <const S extends AppShellSlots<Msg>>(slots: S) =>
+			AppShell(h, {
+				key: "shell",
+				props: { label: "Designs", ...SHELL_FRAME },
+				onEmit: {},
+				slots,
+			})
+		const level = model.level ?? INSIDE
+		const name = file?.title ?? "Design"
+		const sideTo = {
+			list: () => DesignPageMessage.ClickedBackToList(),
+			inside: () => DesignPageMessage.ClickedBackInside(),
+		}
+		// the section's list, as the app passed it; a press on the open design's own row goes back inside
+		const listed = h.div.key("listed").onMount(HearOpenRow({})).children(h.slots.list)
+		const column = (area: ContextMenuArea) => {
+			switch (level._tag) {
+				case "Inside":
+					return h.div
+						.key("inside")
+						.attrs(sx(sidebar.frame, styles.column))
+						.children(
+							...sideHeader(h, { level, section: "Designs", name, to: sideTo }),
+							sidePanel(area),
+						)
+				case "List":
+					return h.div
+						.key("list")
+						.attrs(sx(sidebar.frame))
+						.children(...sideHeader(h, { level, section: "Designs", name, to: sideTo }), listed)
+			}
+		}
+		if (canvas === undefined && missing !== "loading") {
+			return frame({
+				rail: h.slots.rail,
+				sidebar: h.div.attrs(sx(sidebar.frame)).children(listed),
+				main: pageOf(notLoaded),
+			})
+		}
+		return inMenu((area) =>
+			frame({
+				rail: h.slots.rail,
+				sidebar: column(area),
+				main: pageOf(
+					h.div.attrs(sx(styles.root)).children(
+						...overlays,
+						placeKept(h, () =>
+							h.div.attrs(sx(styles.both)).children(panels !== "hidden" && strip, canvasArea(area)),
+						),
+						beside,
 					),
+				),
+			}),
 		)
 	}),
 })
