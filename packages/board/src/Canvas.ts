@@ -151,7 +151,7 @@ export const noParts: ReadonlyMap<string, PartOverride> = new Map()
 export const noGiven: ReadonlyMap<string, string> = new Map()
 
 /** A component's props, while it declares none. */
-export const noProps: ReadonlyArray<PropDef> = []
+const noProps: ReadonlyArray<PropDef> = []
 
 export interface Layer {
 	readonly id: string
@@ -1340,15 +1340,19 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				? layer[slot]
 					? "1"
 					: ""
-				: slot === "master"
-					? (layer.master ?? "")
-					: slot === "textStyle"
-						? (layer.textStyle ?? "")
-						: slot === "link"
-							? (layer.link ?? "")
-							: slot === "guides"
-								? (layer.guides ?? "")
-								: layer[slot]
+				: slot === "props"
+					? JSON.stringify(layer.props ?? [])
+					: slot === "source"
+						? JSON.stringify(layer.source ?? null)
+						: slot === "master"
+							? (layer.master ?? "")
+							: slot === "textStyle"
+								? (layer.textStyle ?? "")
+								: slot === "link"
+									? (layer.link ?? "")
+									: slot === "guides"
+										? (layer.guides ?? "")
+										: layer[slot]
 			if (
 				op.strict === true &&
 				(was !== op.before || (op.beforeRuns !== undefined && !sameRuns(op.beforeRuns, layer.runs)))

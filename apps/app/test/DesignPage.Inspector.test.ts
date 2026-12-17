@@ -1478,7 +1478,7 @@ describe("a design file's page", () => {
 			// and another from the instance itself, with no going back to the component for it
 			yield* page.click(HtmlLocator.role("button", { name: "Create another" }))
 			yield* page.expect(canvasText("Hi again")).toHaveCount(3)
-			yield* page.click(HtmlLocator.role("button", { name: "Detach" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Detach instance" }))
 			yield* page.expect(Locator.text("Make component")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const layers = read(board)

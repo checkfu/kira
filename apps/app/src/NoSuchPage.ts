@@ -21,7 +21,11 @@ const styles = stylex.create({
 })
 
 /** Where the way back goes: the app the missing thing lived in, the issues where that isn't known. */
-const wayBack = (what: string | undefined): { readonly label: string; readonly href: string } => {
+interface WayBack {
+	readonly label: string
+	readonly href: string
+}
+const wayBack = (what: string | undefined): WayBack => {
 	switch (what) {
 		case "doc":
 		case "table":

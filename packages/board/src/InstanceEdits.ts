@@ -630,41 +630,6 @@ export const pushed = (canvas: Canvas, instance: string, stem: string): Readonly
 	return ops
 }
 
-/**
- * The ops that write a component's whole prop definitions: one edit, so the names stay unique
- * within it and every path is checked whole. `defs` carries ids the caller minted and names
- * people read; the engine refuses a definition that names a layer the component does not have.
- */
-export const propsSet = (
-	component: string,
-	defs: ReadonlyArray<unknown>,
-): ReadonlyArray<Change> => [
-	{
-		_tag: "SetLayer",
-		id: `props:${component}`,
-		layer: component,
-		slot: "props",
-		value: JSON.stringify(defs),
-	},
-]
-
-/** The instance's value for one prop of its component: null gives the default back. */
-export const givenSet = (
-	instance: string,
-	prop: string,
-	value: string | null,
-	stem: string,
-): ReadonlyArray<Change> => [
-	{
-		_tag: "SetGiven",
-		id: `${stem}given:${instance}:${prop}`,
-		layer: instance,
-		part: "",
-		prop,
-		value,
-	},
-]
-
 /** One layer's own look, as its component may draw it: none of it when nothing differs. */
 const said = (styles: Layer["styles"], content: string, hidden: boolean): PartOverride => {
 	const change: Writable<PartOverride> = {}

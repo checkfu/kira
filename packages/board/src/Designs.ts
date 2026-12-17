@@ -264,7 +264,7 @@ const PageTold = Schema.Struct({
 })
 
 /** What one instance change of a drawn layer says, as it is told over the wire. */
-export const PartChangesTold = Schema.Struct({
+const PartChangesTold = Schema.Struct({
 	styles: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 	content: Schema.optional(Schema.String),
 	runs: Schema.optional(Schema.Array(Run)),
@@ -272,7 +272,7 @@ export const PartChangesTold = Schema.Struct({
 	master: Schema.optional(Schema.String),
 	given: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 })
-export type PartChangesTold = typeof PartChangesTold.Type
+type PartChangesTold = typeof PartChangesTold.Type
 
 export type LayerTold = typeof LayerTold.Type
 

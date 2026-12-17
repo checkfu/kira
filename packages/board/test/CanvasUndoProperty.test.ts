@@ -20,8 +20,11 @@ const Valued = Schema.Union([
 	Schema.TaggedStruct("Content", { layer: Which, value: Schema.Literals(["", "Hi", "Bye"]) }),
 	Schema.TaggedStruct("Shown", {
 		layer: Which,
-		slot: Schema.Literals(["hidden", "locked"]),
+		slot: Schema.Literals(["hidden", "locked", "opening"]),
 		value: On,
+	}),
+	Schema.TaggedStruct("Given", {
+		value: Schema.NullOr(Schema.Literals(["1", "words"])),
 	}),
 	Schema.TaggedStruct("Style", {
 		layer: Which,
@@ -44,6 +47,8 @@ const Change = Schema.Union([
 		slot: Schema.Literals(["deleted", "component"]),
 		value: On,
 	}),
+	Schema.TaggedStruct("Slot", { layer: Which, on: Schema.Boolean }),
+	Schema.TaggedStruct("Props", { layer: Which }),
 	Schema.TaggedStruct("Instance", { layer: Which, of: Schema.Union([Which, Schema.Null]) }),
 	Schema.TaggedStruct("Page", {
 		slot: Schema.Literals(["name", "background", "deleted"]),
@@ -133,6 +138,33 @@ const opOf = (part: Part, change: Change, id: string): Op => {
 			const value = change.on ? part.name : ""
 			return { id, _tag: "SetLayer", layer: part.layers[change.layer], slot: "textStyle", value }
 		}
+		case "Slot":
+			return {
+				id,
+				_tag: "SetLayer",
+				layer: part.layers[change.layer],
+				slot: "opening",
+				value: change.on ? "1" : "",
+			}
+		case "Props":
+			// the inputs a component takes: a text bound to its first drawn layer
+			return {
+				id,
+				_tag: "SetLayer",
+				layer: part.layers[change.layer],
+				slot: "props",
+				value: JSON.stringify([{ _tag: "Text", id: "tone", name: "Tone", layer: part.layers[0] }]),
+			}
+		case "Given":
+			// the instance's value for that prop: refused unless its component declares it
+			return {
+				id,
+				_tag: "SetGiven",
+				layer: part.layers[0],
+				part: "",
+				prop: "tone",
+				value: change.value,
+			}
 		case "PartStyle":
 			return {
 				id,

@@ -73,10 +73,10 @@ const PartChanges = Schema.Struct({
 	master: Schema.optional(Schema.String),
 	given: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 })
-export type PartChanges = typeof PartChanges.Type
+type PartChanges = typeof PartChanges.Type
 
 /** A layer's part changes, as the JSON text a row holds; null for none. */
-export const partsText = (parts: ReadonlyMap<string, PartOverride>): string | null =>
+const partsText = (parts: ReadonlyMap<string, PartOverride>): string | null =>
 	parts.size === 0
 		? null
 		: JSON.stringify(
@@ -96,7 +96,7 @@ export const partsText = (parts: ReadonlyMap<string, PartOverride>): string | nu
 			)
 
 /** The part changes a row's JSON text holds; none when it holds none, or one this reader does not know. */
-export const partsOfText = (text: string | null): ReadonlyMap<string, PartOverride> => {
+const partsOfText = (text: string | null): ReadonlyMap<string, PartOverride> => {
 	if (text === null) {
 		return noParts
 	}
@@ -123,11 +123,11 @@ export const partsOfText = (text: string | null): ReadonlyMap<string, PartOverri
 }
 
 /** A component's prop definitions, as the JSON text a row holds; null for none. */
-export const propsText = (props: ReadonlyArray<PropDef>): string | null =>
+const propsText = (props: ReadonlyArray<PropDef>): string | null =>
 	props.length === 0 ? null : JSON.stringify(props)
 
 /** The prop definitions a row's JSON text holds; none when it holds none or is unreadable. */
-export const propsOfText = (text: string | null): ReadonlyArray<PropDef> => {
+const propsOfText = (text: string | null): ReadonlyArray<PropDef> => {
 	if (text === null) {
 		return []
 	}
@@ -136,12 +136,12 @@ export const propsOfText = (text: string | null): ReadonlyArray<PropDef> => {
 }
 
 /** A component's code link, as the JSON text a row holds; null for none. */
-export const sourceText = (
+const sourceText = (
 	source: { readonly path: string; readonly export: string } | null,
 ): string | null => (source === null ? null : JSON.stringify(source))
 
 /** The code link a row's JSON text holds; none when it holds none. */
-export const sourceOfText = (
+const sourceOfText = (
 	text: string | null,
 ): { readonly path: string; readonly export: string } | null => {
 	if (text === null) {
@@ -154,11 +154,11 @@ export const sourceOfText = (
 }
 
 /** An instance's prop values, as the JSON text a row holds; null for none. */
-export const givenText = (given: ReadonlyMap<string, string>): string | null =>
+const givenText = (given: ReadonlyMap<string, string>): string | null =>
 	given.size === 0 ? null : JSON.stringify(Object.fromEntries(given))
 
 /** The prop values a row's JSON text holds; none when it holds none. */
-export const givenOfText = (text: string | null): ReadonlyMap<string, string> => {
+const givenOfText = (text: string | null): ReadonlyMap<string, string> => {
 	if (text === null) {
 		return noGiven
 	}

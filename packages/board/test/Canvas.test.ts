@@ -4,6 +4,7 @@ import {
 	apply,
 	applyAll,
 	checkStyle,
+	DRAWN_APART,
 	empty,
 	layersIn,
 	pageOf,
@@ -63,7 +64,13 @@ const sequence = (seed: number, length = 60): ReadonlyArray<Op> => {
 	const next = seeded(seed)
 	const pick = <A>(from: readonly [A, ...Array<A>]): A =>
 		from[Math.floor(next() * from.length)] ?? from[0]
-	const home = (): Home => (next() < 0.4 ? { page: pick(PAGES) } : { parent: pick(LAYERS) })
+	const home = (): Home =>
+		next() < 0.4
+			? { page: pick(PAGES) }
+			: next() < 0.15
+				? // a drawn id: an instance's slot, which only a live instance's opening takes
+					{ parent: `${pick(LAYERS)}${DRAWN_APART}${pick(LAYERS)}` }
+				: { parent: pick(LAYERS) }
 	// half the sequences start from a page with frames on it, so later ops meet layers that are there
 	const ops: Array<Op> =
 		seed % 2 === 0
@@ -165,7 +172,37 @@ const sequence = (seed: number, length = 60): ReadonlyArray<Op> => {
 			// refused, since the layer named is not always an instance that draws such a part
 			const layer = mastered ?? pick(LAYERS)
 			const part = pick(LAYERS)
-			if (next() < 0.5) {
+			const which = next()
+			if (which < 0.15) {
+				// a component's inputs, whole as the door writes them: often refused, since the
+				// layer named is not always a component that draws what a prop names
+				ops.push({
+					id,
+					_tag: "SetLayer",
+					layer,
+					slot: "props",
+					value: JSON.stringify([{ _tag: "Text", id: "tone", name: "Tone", layer: pick(LAYERS) }]),
+				})
+			} else if (which < 0.3) {
+				// an instance's value for a prop: refused unless its component declares one
+				ops.push({
+					id,
+					_tag: "SetGiven",
+					layer,
+					part: "",
+					prop: "tone",
+					value: next() < 0.2 ? null : pick(["1", "words", ""]),
+				})
+			} else if (which < 0.45) {
+				// a slot, on a frame inside a component
+				ops.push({
+					id,
+					_tag: "SetLayer",
+					layer: pick(LAYERS),
+					slot: "opening",
+					value: pick(["1", ""]),
+				})
+			} else if (next() < 0.5) {
 				ops.push({
 					id,
 					_tag: "SetPartStyle",
