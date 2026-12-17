@@ -911,6 +911,12 @@ export const Inspector = <M, R>(
 					Button(h, { size: "sm", emphasis: "outline" })
 						.on("click", to.instanceAdded())
 						.children("Create another"),
+				// what it changed of its component's layers, given back at once: shown only while it holds some
+				!locked &&
+					Object.keys(layer.parts ?? {}).length > 0 &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", to.instanceReset())
+						.children("Reset instance"),
 				!locked &&
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.on("click", to.detached())

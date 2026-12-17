@@ -1475,6 +1475,12 @@ describe("a design file's page", () => {
 			yield* page.change(HtmlLocator.label("Text"), "Hi again")
 			yield* page.expect(canvasText("Hi again")).toExist()
 			yield* page.expect(canvasText("Hello there")).toHaveCount(1)
+			// what it changed is given back by one press, which is there only while it holds a change
+			yield* page.click(HtmlLocator.role("button", { name: "Reset instance" }))
+			yield* page.expect(canvasText("Hello there")).toHaveCount(2)
+			yield* page.expect(HtmlLocator.role("button", { name: "Reset instance" })).toBeAbsent()
+			yield* page.change(HtmlLocator.label("Text"), "Hi again")
+			yield* page.expect(canvasText("Hi again")).toExist()
 			// duplicated, it is another instance with the same words
 			yield* page.mounted(Track, { _tag: "PressedDuplicate" })
 			yield* page.expect(canvasText("Hi again")).toHaveCount(2)
