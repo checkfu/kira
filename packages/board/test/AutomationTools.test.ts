@@ -87,6 +87,30 @@ describe("a tool step", () => {
 		assert.deepStrictEqual(problemsOf(calling("c1", "search", { query: "{{trigger.body.q}}" })), [])
 	})
 
+	// SEEN: with no bot named, every tool step said to connect the app for the workspace first, so a
+	// tool-only automation could never be turned on, though the connection it picked was the workspace's
+	it("can be turned on with no bot at all when its connection is the workspace's", () => {
+		const noBot = { ...calling("w1", "search"), bot: "" }
+		const workspace = (board: ReturnType<typeof setUp>) => {
+			board.connections.start(
+				{ id: "w1", owner: "workspace", server: SERVER },
+				person(ADA, 15),
+				"k-w1",
+			)
+			board.connections.checked("w1", { attempt: 1, ok: true, tools: [SEARCH, SEND] }, 16)
+			const was = board.connections.get("w1")?.foundDigest ?? ""
+			board.connections.confirm("w1", was, ["search", "send"], person(ADA, 17), "k-w1c")
+		}
+		assert.deepStrictEqual(problemsOf(noBot, workspace), [])
+		// a connection that is a bot's own is not the workspace's: with no bot, it is said so
+		assert.include(
+			problemsOf({ ...noBot, steps: { call: { ...noBot.steps.call, connection: "c1" } } }).join(
+				"|",
+			),
+			"not this workspace's",
+		)
+	})
+
 	it("says exactly what is missing", () => {
 		assert.include(say(null, "search"), "Name its connection and its action")
 		assert.include(say("c1", null), "Name its connection and its action")

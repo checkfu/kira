@@ -975,9 +975,8 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 			const why =
 				checking.toolProblem === undefined
 					? `A tool step calls a connected app: ${NO_APPS}`
-					: definition.bot === ""
-						? "Connect this app for the workspace first."
-						: checking.toolProblem(definition.bot, step.connection, actionOfStep(step), step.input)
+					: // with no bot named only the workspace's connections are the step's to call
+						checking.toolProblem(definition.bot, step.connection, actionOfStep(step), step.input)
 			if (why !== null) {
 				problems.push({ step: name, why })
 			}
