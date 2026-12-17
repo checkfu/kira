@@ -1,3 +1,8 @@
+import { keepWith, noteOf } from "./SentWith.ts"
+import { SEND_GIVE_UP, runIdOf, runMessage } from "./ConversationRuns.ts"
+import { shortOf, timeOf } from "./BotTasks.ts"
+import { any } from "./Sql.ts"
+import type { ConversationRuns } from "./ConversationRuns.ts"
 export {
 	CONDITIONS_MOST,
 	Definition,
@@ -101,13 +106,92 @@ export const makeAutomations = (
 	messages: {
 		readonly post: (message: NewMessage, actor: Actor, key: string) => void
 	},
+	/** The runs of tasks, watches and automation chat steps in people's conversations. */
+	conversations: ConversationRuns,
 ) => {
 	const core = makeAutomationsCore(sql, records, approvals, notices, botCannot, whose, messages)
+	const { existing } = core
 	return {
 		...automationsDefinitions(core),
 		...automationsAdmitting(core),
 		...automationsRuns(core),
 		...automationsHosting(core),
+
+		/**
+		 * A chat step's word goes to its bot: queued into the bot's conversation with the person the
+		 * run is for, or, for a chat of its own, a chat made for this run that the tending starts as
+		 * it starts any chat. Answers the conversation run's id, which the run holds and waits on.
+		 */
+		chatOfStep: (
+			run: {
+				readonly id: string
+				readonly automation: string
+				readonly forPerson: string
+			},
+			step: {
+				readonly name: string
+				readonly visit: number
+				readonly prompt: string
+				readonly bot: string
+				readonly runsIn: "chat" | "local"
+				readonly conversationId: string | null
+			},
+			/** the time zone the message's moment is named in */
+			zone: string,
+			at: number,
+		): string => {
+			const title = existing(run.automation).title
+			const id = runIdOf("automation", `${run.id}:${step.name}:${step.visit}`, at)
+			if (step.runsIn === "local") {
+				// a chat of its own for this run: one, made once, that the tending starts
+				const chat = `chat_${shortOf(`kira-chat-${run.id}-${step.name}`)}a`
+				if (!any(sql, "SELECT 1 FROM code_sessions WHERE id = ?", chat)) {
+					sql.run(
+						`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, woken_at, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?)`,
+						chat,
+						step.bot,
+						run.forPerson,
+						title,
+						step.prompt,
+						at,
+						at,
+						at,
+					)
+					keepWith(sql, chat, { kira: noteOf("automation", `Automation: ${title}`) })
+					conversations.tried(
+						{
+							id,
+							source: "automation",
+							sourceId: run.automation,
+							bot: step.bot,
+							person: run.forPerson,
+							title,
+							chat,
+						},
+						at,
+					)
+				}
+				return id
+			}
+			conversations.queue(
+				{
+					id,
+					source: "automation",
+					sourceId: run.automation,
+					bot: step.bot,
+					person: run.forPerson,
+					slot: at,
+					patience: SEND_GIVE_UP,
+					title,
+					text: runMessage("automation", title, timeOf(at, zone), step.prompt),
+					// the automation's words are its person's own
+					outside: false,
+				},
+				at,
+			)
+			return id
+		},
 	}
 }
 export type Automations = ReturnType<typeof makeAutomations>

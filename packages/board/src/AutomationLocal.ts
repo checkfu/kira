@@ -22,6 +22,7 @@ const LOCAL_STEPS: ReadonlySet<Step["kind"]> = new Set([
 	"sub",
 	"end",
 	"approve",
+	"chat",
 ])
 
 /**
@@ -140,6 +141,15 @@ export type Turn =
 	| { readonly _tag: "Go"; readonly to: string | null }
 	| { readonly _tag: "Wait"; readonly seconds: number; readonly to: string | null }
 	| {
+			readonly _tag: "Chat"
+			readonly prompt: string
+			readonly bot: string | null
+			readonly runsIn: "chat" | "local"
+			readonly conversationId: string | null
+			readonly queue: boolean
+			readonly to: string | null
+	  }
+	| {
 			readonly _tag: "Ask"
 			readonly message: string
 			readonly yes: string | null
@@ -184,6 +194,16 @@ export const turnOf = (definition: Definition, id: string, scope: Scope): Turn =
 			return {
 				_tag: "End",
 				result: step.result === undefined ? null : fillAll(step.result, scope),
+			}
+		case "chat":
+			return {
+				_tag: "Chat",
+				prompt: fillAll(step.prompt, scope),
+				bot: step.bot === undefined || step.bot === "" ? null : step.bot,
+				runsIn: step.runsIn,
+				conversationId: step.conversationId ?? null,
+				queue: step.queue === true,
+				to: step.next,
 			}
 		default:
 			return { _tag: "Cannot", why: `A ${step.kind} step needs the agent service.` }

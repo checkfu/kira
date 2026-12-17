@@ -45,7 +45,7 @@ export const onceCronOf = (at: number, timezone: string): string => {
 }
 
 /** A time in a zone as a person reads it on a card: "9:00". */
-const timeOf = (at: number, timezone: string): string => {
+export const timeOf = (at: number, timezone: string): string => {
 	try {
 		const parts = new Intl.DateTimeFormat("en-US", {
 			hour: "numeric",
@@ -720,6 +720,7 @@ export const makeBotTasks = (
 					conversationRuns.tried(
 						{
 							id: `kira-try-${found.id}-${Math.floor(actor.at / 1000).toString(36)}`,
+							source: "task",
 							sourceId: found.id,
 							bot: found.bot,
 							person: found.person,
