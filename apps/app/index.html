@@ -15,11 +15,31 @@
 				if (s === "light" || s === "dark") document.documentElement.dataset.scheme = s
 			} catch (e) {}
 			// A file of the app that does not come, or one that fails as it starts: the app will not
-			// start, and the page says so. On the window, since the build writes the files' own tags.
+			// start. Just after a deploy that is usually a file not served everywhere yet, so the page
+			// says it is starting and loads again by itself, three times, before it says it could not
+			// load. On the window, since the build writes the files' own tags. Once the app has
+			// started (its placeholder gone) a later error is the app's own, and this does nothing.
+			var waiting = false
 			addEventListener(
 				"error",
 				function () {
-					document.documentElement.dataset.boot = "stopped"
+					if (!document.querySelector("#app > .boot") || waiting) return
+					var tried = 0
+					try {
+						tried = Number(sessionStorage.getItem("kira-boot-tries")) || 0
+					} catch (e) {}
+					if (tried >= 3) {
+						document.documentElement.dataset.boot = "stopped"
+						return
+					}
+					waiting = true
+					try {
+						sessionStorage.setItem("kira-boot-tries", String(tried + 1))
+					} catch (e) {}
+					document.documentElement.dataset.boot = "retrying"
+					setTimeout(function () {
+						location.reload()
+					}, 4000)
 				},
 				true,
 			)
@@ -88,6 +108,15 @@
 				visibility: hidden;
 				animation: boot-show 0s 10s forwards;
 			}
+			.boot-retrying {
+				display: none;
+			}
+			:root[data-boot="retrying"] .boot-retrying {
+				display: block;
+			}
+			:root[data-boot="retrying"] .boot-slow {
+				display: none;
+			}
 			.boot-stopped {
 				display: none;
 				justify-items: center;
@@ -140,6 +169,7 @@
 				<div class="boot-line" aria-hidden="true"></div>
 				<div class="boot-below">
 					<div class="boot-slow">Still loading. A slow connection can take a while.</div>
+					<div class="boot-retrying" role="status">kira is starting. One moment…</div>
 					<div class="boot-stopped" role="alert">
 						<div>kira could not be loaded. Check your connection, then reload.</div>
 						<button type="button" onclick="location.reload()">Reload</button>
