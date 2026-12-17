@@ -558,11 +558,8 @@ export const drawnCanvas = (canvas: Canvas): Canvas => ({
 	),
 })
 /** How a canvas draws, as `drawnCanvas` draws it: one function, so a count is the same draw. */
-const asDrawn = <S, L extends Drawable<S>>(
-	layers: ReadonlyArray<L>,
-	most?: number,
-): ReadonlyArray<L> =>
-	drawnLayers<S, L>(
+const asDrawn = (layers: ReadonlyArray<Layer>, most?: number): ReadonlyArray<Layer> =>
+	drawnLayers<ReadonlyMap<string, string>, Layer>(
 		layers,
 		(component, own) => new Map([...component, ...own]),
 		(under, change) => {
@@ -580,7 +577,7 @@ const asDrawn = <S, L extends Drawable<S>>(
 
 /** How many layers drawing this canvas makes, counted no further than the most a draw makes. */
 export const drawnCount = (canvas: Canvas): number =>
-	asDrawn<ReadonlyMap<string, string>, Layer>([...canvas.layers.values()], DRAWN_MOST).length
+	asDrawn([...canvas.layers.values()], DRAWN_MOST).length
 
 /**
  * The canvas as it is drawn, around one layer or a few: each with what is in it, every instance
@@ -645,7 +642,7 @@ export const drawnOf = (canvas: Canvas, ids: string | ReadonlyArray<string>): Ca
 		}
 	}
 	const drawn = new Map(
-		asDrawn<ReadonlyMap<string, string>, Layer>([...needed.values()])
+		asDrawn([...needed.values()])
 			.filter((layer) => under(canvas, asked, above, layer))
 			.map((layer) => [layer.id, layer]),
 	)
@@ -661,15 +658,16 @@ const under = (
 ): boolean => {
 	let at: string | null = layer.id
 	while (at !== null) {
-		if (above.has(at) || asked.some((id) => at === id || at.startsWith(`${id}${DRAWN_APART}`))) {
+		const now = at
+		if (above.has(now) || asked.some((id) => now === id || now.startsWith(`${id}${DRAWN_APART}`))) {
 			return true
 		}
-		const kept = canvas.layers.get(at)
+		const kept = canvas.layers.get(now)
 		if (kept !== undefined) {
 			at = kept.parent
 			continue
 		}
-		at = at.includes(DRAWN_APART) ? at.slice(0, at.lastIndexOf(DRAWN_APART)) : null
+		at = now.includes(DRAWN_APART) ? now.slice(0, now.lastIndexOf(DRAWN_APART)) : null
 	}
 	return false
 }

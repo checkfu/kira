@@ -1040,7 +1040,8 @@ const swapsOf = (canvas: Canvas, layer: Layer): ReadonlyArray<string> => {
 		// a value a part holds for a swap prop of the instance it names draws that component
 		const held = partAt(canvas, layer, path)?.layer
 		const of = held === undefined ? undefined : canvas.layers.get(held.master ?? "")
-		const values = Symbol.iterator in part.given ? [...part.given] : Object.entries(part.given)
+		const values: ReadonlyArray<readonly [string, string]> =
+			Symbol.iterator in part.given ? [...part.given] : Object.entries(part.given)
 		for (const [prop, value] of values) {
 			const def = of?.props.find((each) => each.id === prop)
 			if (def?._tag === "Swap" && value !== "") {
