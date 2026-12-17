@@ -590,7 +590,7 @@ const USED = {
 
 // What kira sends that the release pinned here doesn't know and 0.0.6 does. Each was read against
 // 0.0.6 by hand; on an older host the routes say so in words (README, "Agent service"). With the
-// pin moved to 0.0.6 this list is empty, and the test asks for that.
+// pin moved to 0.0.7 this list is empty, and the test asks for that.
 const SINCE_0_0_6: ReadonlyArray<RegExp> = []
 
 // Sent under no key, so a lost answer may leave two: a person's own words to a session, and a stop,
