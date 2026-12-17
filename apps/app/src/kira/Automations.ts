@@ -11,6 +11,7 @@ import {
 	Policies,
 	RunListed,
 } from "@kira/board/Automations"
+import { StepTested } from "@kira/board/ApiAutomation"
 import { BuiltInRule, RuleDoes, RulesShown } from "@kira/board/BuiltInRules"
 import { Refused } from "@kira/board/Refused"
 import { RunFilter } from "@kira/board/RunList"
@@ -185,6 +186,11 @@ export class AutomationOf extends UiRpc.QueryService<AutomationOf>()("kira/Autom
 	tag: "AutomationGet",
 	staleTime: "30 seconds",
 }) {}
+/** What one automation's webhook has delivered, newest first, at most five: a read again and again while a draft listens for a test request. */
+export class AutomationSamplesOf extends UiRpc.QueryService<AutomationSamplesOf>()(
+	"kira/AutomationSamples",
+	{ group: Api, client: KiraClient, tag: "AutomationSamples", staleTime: 0, refetchInterval: "2 seconds" },
+) {}
 
 /** Makes an automation under a new id, off and with no draft. */
 export class CreateAutomation extends AppCommand.Service<CreateAutomation>()(
@@ -628,6 +634,28 @@ export class MakeAutomationHook extends AppCommand.Service<MakeAutomationHook>()
 	)
 }
 
+/** Tries one step of a draft without a run: what the host resolved, or why not. */
+export class TryAutomationStep extends AppCommand.Service<TryAutomationStep>()(
+	"kira/TryAutomationStep",
+	{
+		args: {
+			definition: Definition,
+			step: Schema.String,
+			samples: Schema.Record(Schema.String, Schema.Json),
+		},
+		success: StepTested,
+		error: Failure,
+	},
+) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ definition, step, samples }) =>
+					UiRpc.wrap(client.AutomationStepTest({ definition, step, samples })),
+		),
+	)
+}
+
 /** An automation's runs, read and changed: apart, since one pipe is typed for twenty steps at most. */
 const RunsData = together(
 	refreshed(AutomationRunsOf),
@@ -648,6 +676,7 @@ export const AutomationsData = together(
 	refreshed(AutomationsOf),
 	refreshed(AutomationGlancesOf),
 	refreshed(AutomationOf),
+	refreshed(AutomationSamplesOf),
 	refreshed(AutomationsHereOf),
 	refreshed(AutomationsPausedOf),
 	held(CreateAutomation),
@@ -658,6 +687,7 @@ export const AutomationsData = together(
 	held(HandOverAutomation),
 	held(MakeAutomationHook),
 	held(PauseAutomations),
+	held(TryAutomationStep),
 	refreshed(BuiltInRulesOf),
 	held(SetBuiltInRule),
 	refreshed(StaleRulesOf),

@@ -215,6 +215,8 @@ const formTrigger = (trigger: Trigger): FormTrigger | null => {
 		case "manual":
 			return { ...BLANK_TRIGGER, kind: "manual", runOn: trigger.on ?? null }
 		case "webhook":
+			// a board from before sends none: the check is nothing, as it always was
+			return { ...BLANK_TRIGGER, kind: trigger.kind, verification: trigger.verification }
 		case "email":
 			return { ...BLANK_TRIGGER, kind: trigger.kind }
 		case "schedule":

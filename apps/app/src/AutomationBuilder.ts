@@ -4,9 +4,19 @@ import { RunOn } from "@kira/board/AutomationHere"
 import * as stylex from "@stylexjs/stylex"
 import type { RunsAsChoice } from "./RunsAs.ts"
 import { Option, Schema } from "effect"
-import { toolFieldsOf, toolInputText, unfilledOf } from "./AutomationToolForms.ts"
-import { Command } from "effect/ui"
+import { samplesOf, toolFieldsOf, toolInputText, unfilledOf } from "./AutomationToolForms.ts"
 import type { NewSecret } from "@kira/board/SecretRefs"
+import { secretRef } from "@kira/board/SecretRefs"
+import {
+	NO_SIGNATURE_CHECK,
+	VERIFY_TOLERANCE,
+	WEBHOOK_VERIFY_WORDS,
+	WebhookVerification,
+} from "@kira/board/AutomationDefinition"
+import { WebhookSample } from "@kira/board/WebhookSamples"
+import type { ToolField } from "./AutomationToolForms.ts"
+import { clockTime } from "./Dates.ts"
+import { Command } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import {
@@ -166,6 +176,8 @@ const styles = stylex.create({
 	},
 	/** a field in a grid's column: never wider than it */
 	cell: { minInlineSize: 0 },
+	/** what a try resolved, as JSON: as it is written, never a control over it */
+	said: { margin: 0, fontFamily: "ui-monospace, monospace", fontSize: font.xs },
 	/** the cron line, behind its own disclosure: the schedule is said in words above it */
 	advanced: { display: "flex", flexDirection: "column", gap: space.sm },
 	advancedSummary: {
@@ -250,10 +262,235 @@ interface BuilderOptions<M> {
 	readonly sampleFromRun?: M | undefined
 	/** takes the fields of what a test's steps gave back, where there is a run to take them from */
 	readonly fieldsFromRun?: M | undefined
+	/** the webhook's card, when what starts it is one: its address, and a test request listened for */
+	readonly webhook?: {
+		/** an automation exists: its address is made, and a test request can be listened for */
+		readonly saved: boolean
+		/** its address was made; the card says so where this session has none to show */
+		readonly made: boolean
+		/** the address as it was shown this once; null when this session has none */
+		readonly address: string | null
+		/** the test request, listened for; only a saved automation's draft can hear one */
+		readonly listen?: {
+			readonly state: Listen
+			readonly onListen: M
+			readonly onForget: M
+		}
+	}
+	/** a tool step tried without a run: how its try stands, its samples, and the press that asks */
+	readonly tryStep?: {
+		/** the step the state is of; null while none is going or shown */
+		readonly step: string | null
+		readonly state: TryState
+		/** what is typed for the samples, by the field path each fills */
+		readonly samples: Readonly<Record<string, string>>
+		/** asks for the try: the samples go with it, as the fields and the step's own input hold them */
+		readonly ask: (step: string, samples: Record<string, Schema.Json>) => M
+		/** a sample field typed in */
+		readonly typed: (step: string, path: string, value: string) => M
+	}
 	/** the step whose settings are open beside the path, by its id; null when none is */
 	readonly open: string | null
 	/** a step's settings asked to open, or (null) to close */
 	readonly onOpen: (step: string | null) => M
+}
+
+/**
+ * One step of the draft tried without a run: nothing asked, the ask on its way, what the step
+ * would call, or why it came to nothing. The page keeps it; the builder only shows it.
+ */
+export type TryState =
+	| { readonly _tag: "Idle" }
+	| { readonly _tag: "Asking"; readonly step: string }
+	| {
+			readonly _tag: "Tested"
+			readonly step: string
+			readonly verdict: string
+			readonly actionName: string | null
+			readonly arguments: Schema.Json | null
+	  }
+	| { readonly _tag: "Refused"; readonly step: string; readonly why: string }
+/** A test request a webhook's draft listens for: nothing yet, listening since a moment, or one heard. */
+export const Listen = Schema.Union([
+	Schema.TaggedStruct("Idle", {}),
+	Schema.TaggedStruct("Listening", { since: Schema.Finite }),
+	Schema.TaggedStruct("Heard", { sample: WebhookSample }),
+])
+export type Listen = typeof Listen.Type
+
+/** How long a listen waits for a test request: five minutes, then it stops. */
+export const LISTEN_MOST = 5 * 60 * 1000
+
+/** What the card says of the address a draft with a webhook start is given at its save. */
+const ADDRESS_AT_SAVE = "Save this draft and its address is made: anything sent to it starts a run."
+
+/** What the card says when an address was made and this session has none to show. */
+const ADDRESS_MADE = "Its address is made: it is shown on its page, and it keeps working."
+
+/** The check a picked name names, with the secret that signs it still to be picked. */
+const checkPicked = (value: string): WebhookVerification | undefined => {
+	switch (value) {
+		case "None":
+			return NO_SIGNATURE_CHECK
+		case "Header":
+			return { _tag: "Header", secretRef: "", header: "", algorithm: "sha256" }
+		case "StandardWebhooks":
+			return { _tag: "StandardWebhooks", secretRef: "" }
+		case "GitHub":
+			return { _tag: "GitHub", secretRef: "" }
+		case "Stripe":
+			return { _tag: "Stripe", secretRef: "" }
+		default:
+			return undefined
+	}
+}
+
+/** The check with one of the person's secrets put in as the one that signs it. */
+const withSecret = (check: WebhookVerification, name: string): WebhookVerification => {
+	const signs = secretRef(name)
+	switch (check._tag) {
+		case "None":
+			return check
+		case "Header":
+			return { ...check, secretRef: signs }
+		case "StandardWebhooks":
+			return { _tag: "StandardWebhooks", secretRef: signs }
+		case "GitHub":
+			return { _tag: "GitHub", secretRef: signs }
+		case "Stripe":
+			return { _tag: "Stripe", secretRef: signs }
+	}
+}
+
+/** A test request, as the card says it: the press, the wait, and what came of it. */
+const ListenPart = <M>(
+	h: Html.H<M>,
+	state: Listen,
+	onListen: M,
+	onForget: M,
+): View.Content<M> => {
+	switch (state._tag) {
+		case "Idle":
+			return Button(h, { size: "sm", emphasis: "ghost" })
+				.on("click", onListen)
+				.children("Listen for a test request")
+		case "Listening":
+			return h.p
+				.attrs(sx(styles.note))
+				.children("Listening for a test request: send one to its address.")
+		case "Heard":
+			return h.div.attrs(sx(styles.row)).children(
+				h.p
+					.attrs(sx(styles.note))
+					.children(
+						state.sample.note === null
+							? `Heard a request at ${clockTime(state.sample.at)}: the sample below is it, and its fields can be picked in a step.`
+							: `Heard a request at ${clockTime(state.sample.at)}: ${state.sample.note}.`,
+					),
+				Button(h, { size: "sm", emphasis: "ghost" }).on("click", onForget).children("Remove"),
+			)
+	}
+}
+
+/** The webhook's card: its address, a test request listened for, and how a delivery must be signed. */
+const WebhookCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> => {
+	const card = options_.webhook
+	const check = options_.form.trigger.verification ?? NO_SIGNATURE_CHECK
+	const words = WEBHOOK_VERIFY_WORDS.find((each) => each._tag === check._tag)
+	const set = (verification: WebhookVerification) =>
+		options_.edit({ _tag: "SetVerification", verification })
+	return h.div.attrs(sx(kit.label)).children(
+		// its address: made when the draft with it is saved, shown once, and kept for the session here
+		card !== undefined &&
+			(!card.saved
+				? h.p.attrs(sx(styles.note)).children(ADDRESS_AT_SAVE)
+				: card.address !== null
+					? h.div.children(
+							Input(h)
+								.attrs({ "aria-label": "Its webhook address", readonly: "" })
+								.value(card.address),
+							h.p.attrs(sx(styles.note)).children("Anything sent to it starts a run."),
+						)
+					: h.p.attrs(sx(styles.note)).children(card.made ? ADDRESS_MADE : ADDRESS_AT_SAVE)),
+		// a test request, listened for while the draft is of an automation
+		card?.saved === true &&
+			card.listen !== undefined &&
+			ListenPart(h, card.listen.state, card.listen.onListen, card.listen.onForget),
+		h.label.attrs({ for: "trigger-check" }).children("How a delivery must be signed"),
+		Select(h, { style: styles.fit })
+			.attrs({ id: "trigger-check", "aria-label": "How a delivery must be signed" })
+			.on("change", ({ value }) => {
+				const picked = checkPicked(value)
+				if (picked !== undefined) {
+					set(picked)
+				}
+			})
+			.children(
+				options(
+					h,
+					WEBHOOK_VERIFY_WORDS.map(({ _tag, name }) => [_tag, name] as const),
+					check._tag,
+				),
+			),
+		check._tag !== "None" &&
+			words !== undefined &&
+			h.p.attrs(sx(styles.note)).children(words.setup),
+		check._tag !== "None" &&
+			h.div.attrs(sx(styles.row)).children(
+				options_.secrets.length > 0 &&
+					Menu(h, {
+						key: "check-secret",
+						props: {
+							label: "Which secret signs it",
+							title: "Which secret signs it",
+							entries: options_.secrets.map((each) => ({
+								_tag: "Item" as const,
+								value: each.name,
+								label: `Secret: ${each.name}`,
+							})),
+						},
+						onEmit: only({
+							RequestedPick: ({ value }) => set(withSecret(check, value)),
+						}),
+					}),
+				h.span
+					.attrs(sx(styles.note))
+					.children(
+						check.secretRef === ""
+							? options_.secrets.length > 0
+								? "Pick which of your secrets signs it."
+								: "Add one under Your secrets, then pick it here: its value is never shown again."
+							: `It signs with ${check.secretRef}.`,
+					),
+			),
+		check._tag === "Header" &&
+			h.div.attrs(sx(styles.row)).children(
+				Input(h)
+					.attrs({
+						"aria-label": "The header it signs in",
+						placeholder: "X-Signature",
+						spellcheck: "false",
+						autocapitalize: "off",
+					})
+					.value(check.header)
+					.on("input", ({ value }) => set({ ...check, header: value })),
+				Select(h, { style: styles.fit })
+					.attrs({ "aria-label": "How the signature is made" })
+					.on("change", ({ value }) =>
+						set({ ...check, algorithm: value === "sha1" ? "sha1" : "sha256" }),
+					)
+					.children(options(h, [["sha256", "SHA-256"], ["sha1", "SHA-1"]], check.algorithm)),
+				Input(h)
+					.attrs({ "aria-label": "Minutes a delivery may be late", inputmode: "numeric" })
+					.value(String((check.tolerance ?? VERIFY_TOLERANCE) / 60))
+					.on("input", ({ value }) => {
+						const minutes = Number(value)
+						if (Number.isInteger(minutes) && minutes >= 0 && minutes <= 1440) {
+							set({ ...check, tolerance: minutes * 60 })
+						}
+					}),
+			),
+	)
 }
 
 /** What the fields of each run take: the draft they edit, and where a person makes a bot. */
@@ -575,10 +812,7 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 					.on("click", options_.edit({ _tag: "AddCondition", group: "any" }))
 					.children(trigger.any.length === 0 ? "Any of these…" : "Or this…"),
 			),
-		trigger.kind === "webhook" &&
-			h.p
-				.attrs(sx(styles.note))
-				.children("Once it's turned on, make its address on its page: it is shown once."),
+		trigger.kind === "webhook" && WebhookCard(h, options_),
 		(trigger.kind === "webhook" || trigger.kind === "email") &&
 			h.div.attrs(sx(kit.label)).children(
 				h.label
@@ -1476,9 +1710,76 @@ const toolStepFields = <M>(
 				.children(`Still to fill in: ${missing.map(fieldWords).join(", ")}.`),
 		)
 	}
+	const tryStep = options_.tryStep
+	if (tryStep !== undefined) {
+		made.push(stepTry(h, tryStep, step, picked, fields))
+	}
 	return made
 }
 
+/**
+ * A tool step's try: what to fill its texts from, typed over what the step itself holds, and
+ * what the try came to — what the step would call, or why not. Nothing is sent.
+ */
+const stepTry = <M>(
+	h: Html.H<M>,
+	trying: NonNullable<BuilderOptions<M>["tryStep"]>,
+	step: FormStep,
+	picked: ToolAction | undefined,
+	fields: ReadonlyArray<ToolField>,
+): View.Content<M> => {
+	const held =
+		trying.state._tag === "Idle" || trying.state.step !== step.id ? null : trying.state
+	// a sample starts from what the step's own input holds at that field, until it is typed over
+	const sample = (field: ToolField): string =>
+		trying.samples[field.path] ?? (toolInputText(step.input, field) ?? "")
+	const samples = Object.fromEntries(fields.map((field) => [field.path, sample(field)]))
+	const asking = held?._tag === "Asking"
+	const made: View.Content<M>[] = [
+		h.label.attrs(sx(kit.label)).children(
+			"Try this step",
+			...(fields.length > 0
+				? fields.map((field) =>
+						h.label
+							.key(field.path)
+							.attrs(sx(kit.label))
+							.children(
+								`Sample: ${fieldWords(field.name)}`,
+								Input(h)
+									.attrs({
+										id: `${step.id}:try:${field.path}`,
+										spellcheck: "false",
+										"aria-label": `Sample ${fieldWords(field.name)} of ${nameWords(step.id)}`,
+										placeholder: toolInputText(step.input, field) ?? "",
+									})
+									.value(sample(field))
+									.on("input", ({ value }) => trying.typed(step.id, field.path, value)),
+							),
+					)
+				: []),
+			Button(h, { size: "sm", emphasis: "outline" })
+				.attrs({
+					disabled: asking || picked === undefined ? "" : undefined,
+					"aria-busy": asking ? "true" : undefined,
+				})
+				.on("click", trying.ask(step.id, samplesOf(fields, samples)))
+				.children(asking ? "Trying…" : "Try this step"),
+		),
+	]
+	if (held?._tag === "Tested") {
+		const name = held.actionName ?? (picked?._tag === "Mcp" ? picked.tool : "its action")
+		made.push(
+			h.p.attrs(sx(styles.note)).children(`It would call ${name} with:`),
+			h.pre
+				.attrs({ "aria-label": `What ${nameWords(step.id)} would be called with`, ...sx(styles.said) })
+				.children(JSON.stringify(held.arguments, null, 2)),
+		)
+	}
+	if (held?._tag === "Refused") {
+		made.push(InlineNotice(h, { tone: "danger", text: held.why }))
+	}
+	return h.div.attrs(sx(styles.cell)).children(made)
+}
 /** An action in Kira, in a line of words: what it does and what it is about. */
 const actSummary = (step: FormStep): string => {
 	return actWords(step.command ?? "", inputOf(step.input))

@@ -6,6 +6,7 @@ import { HeaderRow } from "./WebHeadersForm.ts"
 import { EventOn } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
 import { EventValue, Retries } from "@kira/board/Automations"
+import { WebhookVerification } from "@kira/board/AutomationDefinition"
 import { OPERATORS } from "@kira/board/Conditions"
 import { RuleTest } from "@kira/board/RuleTests"
 import { Effect, Schema } from "effect"
@@ -186,6 +187,8 @@ export const FormTrigger = Schema.Struct({
 	date: FormDate,
 	/** queue: which records, and what each must be */
 	queue: FormQueue,
+	/** webhook: how a delivery must be signed; none is what an older draft holds, and it is not written when it is none */
+	verification: Schema.optional(WebhookVerification),
 })
 
 export type FormTrigger = typeof FormTrigger.Type

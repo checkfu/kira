@@ -30,6 +30,7 @@ import { RunOn } from "@kira/board/AutomationHere"
 import { BRANCHES_MOST } from "@kira/board/AutomationParallel"
 import { FieldKind } from "@kira/board/DataTables"
 import { RuleTest, testWords } from "@kira/board/RuleTests"
+import { WebhookVerification } from "@kira/board/AutomationDefinition"
 import { Option, Schema } from "effect"
 import { freshId, idFrom, nameWords, unnamed, withRefsTo } from "./AutomationFormNames.ts"
 import { BLANK_TRIGGER, blankBranches, blankStep } from "./AutomationFormRead.ts"
@@ -183,6 +184,8 @@ export const FormEdit = Schema.Union([
 	}),
 	/** how long a bot's ask goes unanswered before it starts */
 	Schema.TaggedStruct("SetWaited", { waited: FormWaited }),
+	/** webhook: how a delivery to its address must be signed, none for no check */
+	Schema.TaggedStruct("SetVerification", { verification: WebhookVerification }),
 	/** the date it waits for: which one, how long from it, on which side, at what time */
 	Schema.TaggedStruct("SetDate", {
 		field: Schema.Literals(["field", "amount", "unit", "side", "time"]),
@@ -658,6 +661,8 @@ const applied = (form: Form, edit: FormEdit): Form => {
 				...form,
 				trigger: triggerSet(form.trigger, edit.field, edit.value, edit.zone),
 			}
+		case "SetVerification":
+			return { ...form, trigger: { ...form.trigger, verification: edit.verification } }
 		case "PickStarts": {
 			const picked = startsPicked(edit.value)
 			if (picked === undefined) {

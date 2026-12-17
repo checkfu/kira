@@ -225,6 +225,21 @@ export const withToolInput = (
 	return JSON.stringify(withAt(held, field.path.split("."), valueOf(field.kind, text)), null, 2)
 }
 
+/**
+ * What a person typed for a step's try, as the JSON each field names by its path: only what was
+ * typed, and what a field holds by its kind (a number a number, a list split on commas).
+ */
+export const samplesOf = (
+	fields: ReadonlyArray<ToolField>,
+	typed: Readonly<Record<string, string>>,
+): Record<string, Schema.Json> =>
+	Object.fromEntries(
+		fields.flatMap((field) => {
+			const value = valueOf(field.kind, typed[field.path] ?? "")
+			return value === undefined ? [] : [[field.path, value] as const]
+		}),
+	)
+
 /** The fields the input needs that hold nothing: the ones a person still has to fill in. */
 export const unfilledOf = (
 	input: string,

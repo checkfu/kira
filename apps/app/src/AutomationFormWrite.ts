@@ -78,6 +78,13 @@ const writeTrigger = (trigger: FormTrigger): Trigger | { readonly why: string } 
 		case "manual":
 			return trigger.runOn === null ? { kind: "manual" } : { kind: "manual", on: trigger.runOn }
 		case "webhook":
+			return {
+				kind: trigger.kind,
+				// a check of none decodes by default, and none is written: a definition says no more than it means
+				...(trigger.verification === undefined || trigger.verification._tag === "None"
+					? {}
+					: { verification: trigger.verification }),
+			}
 		case "email":
 			return { kind: trigger.kind }
 		case "schedule":

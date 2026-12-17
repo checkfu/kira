@@ -22,6 +22,7 @@ import {
 	failureText,
 	GetMe,
 	nameOf,
+	AutomationSamplesOf,
 	AutomationSecretsOf,
 	MakeAutomationHook,
 	People,
@@ -70,7 +71,16 @@ import {
 } from "./AutomationWords.ts"
 import type { RunFailed } from "./RunSteps.ts"
 import { RunFailure, runFailed } from "./RunSteps.ts"
-import { Builder, focusAfter, RunsPart, StepCard, stepDrag } from "./AutomationBuilder.ts"
+import {
+	Builder,
+	focusAfter,
+	LISTEN_MOST,
+	Listen,
+	RunsPart,
+	StepCard,
+	stepDrag,
+} from "./AutomationBuilder.ts"
+import { WebhookSample } from "@kira/board/WebhookSamples"
 import { onlyMovesCaret } from "./AutomationPillField.ts"
 import { queuePeople } from "./AutomationQueuePart.ts"
 import {
@@ -404,6 +414,18 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ConfirmedMakeHook: {},
 	CanceledMakeHook: {},
 	MadeHook: { address: Schema.NullOr(Schema.String) },
+	/** the card listens for a test request, from the moment the clock is read */
+	ClickedListen: {},
+	/** the listen started, at the moment it began */
+	StartedListening: { since: Schema.Finite },
+	/** the listen came to its five minutes, and hears no more */
+	ListenedLong: { since: Schema.Finite },
+	/** a test request arrived while the card listened: its body is the draft's sample now */
+	SampleHeard: { sample: WebhookSample },
+	/** the sample a request filled is taken back out, and the field is a fill-out again */
+	ClickedRemoveSample: {},
+	/** the automation's record, or the door, was read again: a webhook with no address asks for one */
+	RecordArrived: {},
 	/** read-only, as it was written outside the builder */
 	OpenedUnbuildable: { definition: Definition, why: Schema.String },
 	/** with the step it was opened at, whose name it starts in */
@@ -462,6 +484,19 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 /** Discard, and its Undo: the two messages that leave Undo where it is (every other lets it go). */
 const undoesOrDiscards = (message: typeof AutomationPageMessage.Type) =>
 	message._tag === "ClosedEditor" || message._tag === "UndidDiscard"
+
+/** No test request is listened for on the webhook's card. */
+const LISTEN_IDLE: Listen["Type"] = { _tag: "Idle" }
+
+/**
+ * Reads the clock, so a listen on the webhook's card starts at the moment it began, and the
+ * five minutes it may wait are said from there.
+ */
+const ListenAt = Command.make("ListenAt", {}, () =>
+	Effect.map(Clock.currentTimeMillis, (at) =>
+		AutomationPageMessage.StartedListening({ since: Math.floor(at) }),
+	),
+)
 
 /** Asks for a run of one that is on, now, and says what came of it. */
 const runNow = (id: string) =>
@@ -629,6 +664,8 @@ export const AutomationPage = Html.component({
 		address: Schema.NullOr(Schema.String),
 		/** whether making a new address is being asked about before it is made */
 		askingHook: Schema.Boolean,
+		/** a test request listened for on the webhook's card: Idle, Listening since a moment, or Heard one */
+		listen: Listen.pipe(Schema.withDecodingDefaultKey(Effect.succeed(LISTEN_IDLE))),
 		/**
 		 * What is typed in its title, until it is kept; null when nothing is. `saw` is the title
 		 * it was typed over: the one shown as the typing began, then each one a pause saved.
@@ -670,14 +707,35 @@ export const AutomationPage = Html.component({
 		taking: null,
 		runAsk: NOT_ASKING,
 		address: null,
+		listen: LISTEN_IDLE,
 	}),
 	reads: { locale: localeSource, now: nowSource },
 	queries: {
 		// where a webhook is delivered: the public door, since sign-in stands in front of the app
-		door: { query: GetDoor, args: () => ({}) },
+		door: {
+			query: GetDoor,
+			args: () => ({}),
+			onChange: () => AutomationPageMessage.RecordArrived(),
+		},
 		// what a tool step may call, each with the actions confirmed on it
 		connections: { query: ConnectionsOf, args: () => ({}) },
-		detail: { query: AutomationOf, args: ({ props }) => ({ id: props.id }) },
+		detail: {
+			query: AutomationOf,
+			args: ({ props }) => ({ id: props.id }),
+			onChange: () => AutomationPageMessage.RecordArrived(),
+		},
+		// what its webhook has delivered, read again and again while the card listens for a test request
+		samples: {
+			query: AutomationSamplesOf,
+			args: ({ model, props }) =>
+				model.listen._tag === "Listening" ? { id: props.id } : undefined,
+			onChange: (result) => {
+				const samples = Option.getOrUndefined(AsyncResult.value(result))
+				return samples !== undefined && samples.length > 0
+					? AutomationPageMessage.SampleHeard({ sample: samples[0] })
+					: undefined
+			},
+		},
 		// who reads it: turned on by anyone but the person it runs as, it becomes theirs
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
@@ -729,6 +787,7 @@ export const AutomationPage = Html.component({
 			runAsk: NOT_ASKING,
 			turning: AS_READ,
 			refused: null,
+			listen: LISTEN_IDLE,
 		}),
 		subscriptions: ($) => {
 			const naming = $.model.naming
@@ -737,6 +796,21 @@ export const AutomationPage = Html.component({
 			const keptKey = unsavedKey($.queries.me, keptPlace($.props.id))
 			return [
 				...holding($.model.press),
+				// a listen on the webhook's card ends after five minutes, and hears no more
+				...($.model.listen._tag === "Listening"
+					? [
+							Subscription.make("listen-ends", $.model.listen.since, (since) =>
+								Stream.fromEffect(
+									Effect.flatMap(Clock.currentTimeMillis, (at) =>
+										Effect.as(
+											Effect.sleep(Math.max(0, since + LISTEN_MOST - at)),
+											AutomationPageMessage.ListenedLong({ since }),
+										),
+									),
+								),
+							),
+						]
+					: []),
 				// who is reading it and what it is are known: look for a draft kept from before a reload
 				keptKey !== null &&
 					saved > 0 &&
@@ -788,7 +862,43 @@ export const AutomationPage = Html.component({
 			/** What turns it on now, by its kind: the live version's trigger. */
 			const liveKind = detail?.versions.find((version) => version.number === detail.automation.live)
 				?.definition.trigger.kind
-			/** A new webhook or email address, in place of the one shown: the question about it is answered. */
+			/**
+			 * A webhook with no address yet asks for one as soon as its record and the door are read —
+			 * a draft saved with a webhook start finds its address made. Nothing is asked and nothing is
+			 * said where it cannot be: the door unread, or it is not this page's turn.
+			 */
+			const hookUnasked = () => {
+				if (
+					detail === undefined ||
+					detail.automation.hookMadeAt !== null ||
+					$.model.address !== null ||
+					isBusy($.model.asked)
+				) {
+					return $.model
+				}
+				const draftWebhook =
+					$.model.draft._tag === "Building" && $.model.draft.form.trigger.kind === "webhook"
+				if (liveKind !== "webhook" && !draftWebhook) {
+					return $.model
+				}
+				const door = Option.getOrUndefined(AsyncResult.value($.queries.door))
+				if (door === undefined) {
+					// its address is built on the door's: unread, it would be given the wrong one
+					return $.model
+				}
+				return $.evolve({ asked: BUSY, address: null }).run(
+					MakeAutomationHook.make({
+						id: detail.automation.id,
+						takes: { _tag: "Webhook", door: door.url },
+					}).pipe(
+						Command.match({
+							onSuccess: (address) => AutomationPageMessage.MadeHook({ address }),
+							onFailure: (failure: typeof Failure.Type) =>
+								AutomationPageMessage.Done({ error: failureText(failure) }),
+						}),
+					),
+				)
+			}
 			const makeHook = () => {
 				if (detail === undefined) {
 					return $.evolve({ askingHook: false })
@@ -1042,6 +1152,59 @@ export const AutomationPage = Html.component({
 				ConfirmedMakeHook: () => makeHook(),
 				CanceledMakeHook: () => $.evolve({ askingHook: false }),
 				MadeHook: ({ address }) => $.evolve({ address, asked: IDLE }),
+				// a webhook's draft listens for a test request, from the moment the clock says
+				ClickedListen: () =>
+					detail === undefined ||
+					$.model.draft._tag !== "Building" ||
+					$.model.listen._tag !== "Idle" ||
+					isBusy($.model.asked)
+						? $.model
+						: $.run(ListenAt.make({})),
+				StartedListening: ({ since }) =>
+					$.model.listen._tag === "Idle"
+						? $.evolve({ listen: { _tag: "Listening", since } })
+						: $.model,
+				ListenedLong: ({ since }) =>
+					$.model.listen._tag === "Listening" && $.model.listen.since === since
+						? $.evolve({ listen: LISTEN_IDLE })
+						: $.model,
+				// what arrived fills the draft's sample, as a run's input does: nothing said, no change held
+				SampleHeard: ({ sample }) => {
+					if ($.model.listen._tag !== "Listening") {
+						return $.model
+					}
+					return $.evolve({
+						listen: { _tag: "Heard", sample },
+						draft:
+							$.model.draft._tag === "Building"
+								? {
+										_tag: "Building",
+										form: edited($.model.draft.form, {
+											_tag: "Set",
+											field: "sample",
+											value: sample.body,
+										}),
+									}
+								: $.model.draft,
+					})
+				},
+				// the sample taken back out: the field is a fill-out again
+				ClickedRemoveSample: () =>
+					$.evolve({
+						listen: LISTEN_IDLE,
+						draft:
+							$.model.draft._tag === "Building"
+								? {
+										_tag: "Building",
+										form: edited($.model.draft.form, {
+											_tag: "Set",
+											field: "sample",
+											value: "",
+										}),
+									}
+								: $.model.draft,
+					}),
+				RecordArrived: hookUnasked,
 				// read-only, as it was written outside the builder
 				OpenedUnbuildable: ({ definition, why }) =>
 					$.evolve({
@@ -1801,6 +1964,17 @@ export const AutomationPage = Html.component({
 											runs.length > 0 ? AutomationPageMessage.ClickedSampleFromRun() : undefined,
 										fieldsFromRun:
 											runs.length > 0 ? AutomationPageMessage.ClickedFieldsFromRun() : undefined,
+										// the webhook's card: the address made at the last save, a test request listened for
+										webhook: {
+											saved: true,
+											made: detail.automation.hookMadeAt !== null,
+											address: model.address,
+											listen: {
+												state: model.listen,
+												onListen: AutomationPageMessage.ClickedListen(),
+												onForget: AutomationPageMessage.ClickedRemoveSample(),
+											},
+										},
 										open: model.step,
 										onOpen: (step) => AutomationPageMessage.OpenedStep({ step }),
 									}),
