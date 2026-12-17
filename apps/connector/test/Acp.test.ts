@@ -1,0 +1,252 @@
+import { NodeServices } from "@effect/platform-node"
+import { Effect, Fiber, Stream } from "effect"
+import { existsSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+import { assert, describe, it } from "vitest"
+import { makeAcp, probeWith } from "../src/Acp.ts"
+import type { PermissionAsk, Update } from "../src/Acp.ts"
+
+// The ACP client against a real process: the handshake, a turn with its words
+// and its diff, the ask to allow something and its answer, an agent that dies,
+// and the probe that tells a speaking tool from one that is not there. These
+// run on plain vitest with the Effect awaited: the effect/vitest runner's clock
+// gates the real pipes this speaks over.
+
+const FAKE = fileURLToPath(new URL("./fakeAgent.ts", import.meta.url))
+
+const run = <A, E>(effect: Effect.Effect<A, E, never>) => Effect.runPromise(effect)
+
+describe("the ACP client", () => {
+	it("shakes hands: the tool says what it is", async () => {
+		const make = await Effect.runPromise(makeAcp.pipe(Effect.provide(NodeServices.layer)))
+		await run(
+			Effect.scoped(
+				make.run({ command: `bun ${FAKE}`, cwd: process.cwd(), env: { FAKE_ACP_MODE: "ok" } }).pipe(
+					Effect.flatMap((connection) =>
+						Effect.gen(function* () {
+							const about = yield* connection.initialize
+							assert.strictEqual(about.name, "Fake")
+							assert.strictEqual(about.version, "1.2.3")
+							yield* connection.kill
+						}),
+					),
+				),
+			).pipe(Effect.provide(NodeServices.layer)),
+		)
+	})
+
+	it("runs a turn: its words in order, then the turn's end", async () => {
+		const make = await Effect.runPromise(makeAcp.pipe(Effect.provide(NodeServices.layer)))
+		await run(
+			Effect.scoped(
+				make.run({ command: `bun ${FAKE}`, cwd: process.cwd(), env: { FAKE_ACP_MODE: "ok" } }).pipe(
+					Effect.flatMap((connection) =>
+						Effect.gen(function* () {
+							const sessionId = yield* connection.newSession(process.cwd())
+							const seen: Array<string> = []
+							const reader = yield* Effect.forkScoped(
+								Stream.runForEach(Stream.take(connection.updates, 3), (each) =>
+									Effect.sync(() => {
+										seen.push(each._tag)
+									}),
+								),
+							)
+							const why = yield* connection.prompt(sessionId, "fix it")
+							yield* Fiber.join(reader)
+							assert.strictEqual(why, "end_turn")
+							assert.deepStrictEqual(seen, ["message", "tool_call", "message"])
+							yield* connection.kill
+						}),
+					),
+				),
+			).pipe(Effect.provide(NodeServices.layer)),
+		)
+	})
+
+	it("carries a diff on its tool call", async () => {
+		const make = await Effect.runPromise(makeAcp.pipe(Effect.provide(NodeServices.layer)))
+		await run(
+			Effect.scoped(
+				make.run({ command: `bun ${FAKE}`, cwd: process.cwd(), env: { FAKE_ACP_MODE: "ok" } }).pipe(
+					Effect.flatMap((connection) =>
+						Effect.gen(function* () {
+							const sessionId = yield* connection.newSession(process.cwd())
+							const calls: Array<Extract<Update, { _tag: "tool_call" }>> = []
+							const reader = yield* Effect.forkScoped(
+								Stream.runForEach(Stream.take(connection.updates, 3), (each) =>
+									Effect.sync(() => {
+										if (each._tag === "tool_call") {
+											calls.push(each)
+										}
+									}),
+								),
+							)
+							yield* connection.prompt(sessionId, "fix it")
+							yield* Fiber.join(reader)
+							const one = calls[0]
+							assert.isDefined(one)
+							if (one?._tag !== "tool_call") {
+								throw new Error("the second update was not the tool call")
+							}
+							assert.strictEqual(one.diffs?.[0]?.path, "src/client.ts")
+							assert.strictEqual(one.diffs?.[0]?.oldText, "a\nb\n")
+							assert.strictEqual(one.diffs?.[0]?.newText, "a\nc\n")
+							yield* connection.kill
+						}),
+					),
+				),
+			).pipe(Effect.provide(NodeServices.layer)),
+		)
+	})
+
+	it("asks to allow something, and ends the turn on the answer", async () => {
+		const make = await Effect.runPromise(makeAcp.pipe(Effect.provide(NodeServices.layer)))
+		await run(
+			Effect.scoped(
+				make
+					.run({ command: `bun ${FAKE}`, cwd: process.cwd(), env: { FAKE_ACP_MODE: "ask" } })
+					.pipe(
+						Effect.flatMap((connection) =>
+							Effect.gen(function* () {
+								const sessionId = yield* connection.newSession(process.cwd())
+								const asks: Array<PermissionAsk> = []
+								const reader = yield* Effect.forkScoped(
+									Stream.runForEach(Stream.take(connection.permissionAsks, 1), (each) =>
+										Effect.sync(() => {
+											asks.push(each)
+										}),
+									),
+								)
+								const turn = yield* Effect.forkScoped(connection.prompt(sessionId, "tidy"))
+								yield* Fiber.join(reader)
+								const ask = asks[0]
+								assert.isDefined(ask)
+								assert.strictEqual(ask?.options[0]?.name, "Allow once")
+								yield* connection.answerPermission(ask?.id ?? 0, ask?.options[0]?.id ?? null)
+								const why = yield* Fiber.join(turn)
+								assert.strictEqual(why, "end_turn")
+								yield* connection.kill
+							}),
+						),
+					),
+			).pipe(Effect.provide(NodeServices.layer)),
+		)
+	})
+
+	it("says when the agent dies mid-turn, keeping what it wrote", async () => {
+		const make = await Effect.runPromise(makeAcp.pipe(Effect.provide(NodeServices.layer)))
+		const how = await run(
+			Effect.scoped(
+				make
+					.run({ command: `bun ${FAKE}`, cwd: process.cwd(), env: { FAKE_ACP_MODE: "crash" } })
+					.pipe(
+						Effect.flatMap((connection) =>
+							Effect.gen(function* () {
+								const sessionId = yield* connection.newSession(process.cwd())
+								yield* Effect.forkScoped(connection.prompt(sessionId, "go"))
+								const ended = yield* connection.ended
+								return { ended, said: yield* connection.saidAnything }
+							}),
+						),
+					),
+			).pipe(Effect.provide(NodeServices.layer)),
+		)
+		assert.strictEqual(how.ended, "died")
+		assert.isTrue(how.said)
+	}, 120_000)
+})
+
+describe("decoding what the agent says", () => {
+	it("an update of an unknown kind is dropped, and a bad shape never crashes the reader", async () => {
+		// decodeUpdate is module-private; the client's update stream is where it shows:
+		// feed it a session/update with an unknown kind and one with a broken shape
+		const make = await Effect.runPromise(makeAcp.pipe(Effect.provide(NodeServices.layer)))
+		await Effect.runPromise(
+			Effect.scoped(
+				make
+					.run({
+						command: `printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"switch_mode","currentModeId":"code"}}}' '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":123}}}' '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"still here"}}}}' ; sleep 2`,
+						cwd: process.cwd(),
+					})
+					.pipe(
+						Effect.flatMap((connection) =>
+							Effect.gen(function* () {
+								const said = Array.from(
+									yield* Stream.runCollect(Stream.take(connection.updates, 1)),
+								)
+								const first = said[0]
+								assert.strictEqual(first?._tag, "message")
+								assert.strictEqual(first?._tag === "message" ? first.text : "", "still here")
+							}),
+						),
+					),
+			).pipe(Effect.provide(NodeServices.layer)),
+		)
+	}, 120_000)
+})
+
+describe("the probe of a start command", () => {
+	// a real agent on this machine, where there is one: the probe says what it is
+	const realAgent = process.env.PATH?.split(":").some((dir) => existsSync(`${dir}/omp`)) ?? false
+	it.skipIf(!realAgent)(
+		"the real agent on this machine speaks the protocol",
+		async () => {
+			const make = await Effect.runPromise(makeAcp.pipe(Effect.provide(NodeServices.layer)))
+			const said = await run(
+				Effect.scoped(probeWith(make)("omp acp", process.cwd())).pipe(
+					Effect.provide(NodeServices.layer),
+				),
+			)
+			assert.strictEqual(said._tag, "Works")
+			if (said._tag === "Works") {
+				assert.strictEqual(said.loadSession, true)
+				assert.notStrictEqual(said.name, null)
+			}
+		},
+		120_000,
+	)
+
+	it("a tool that speaks ACP: what it is, and whether it can pick a session back up", async () => {
+		const make = await Effect.runPromise(makeAcp.pipe(Effect.provide(NodeServices.layer)))
+		const said = await run(
+			Effect.scoped(probeWith(make)(`bun ${FAKE}`, process.cwd(), { FAKE_ACP_MODE: "load" })).pipe(
+				Effect.provide(NodeServices.layer),
+			),
+		)
+		assert.strictEqual(said._tag, "Works")
+		if (said._tag === "Works") {
+			assert.strictEqual(said.name, "Fake")
+			assert.isTrue(said.loadSession)
+		}
+	})
+
+	it("a tool that prints itself: not the protocol", async () => {
+		const make = await Effect.runPromise(makeAcp.pipe(Effect.provide(NodeServices.layer)))
+		const said = await run(
+			Effect.scoped(probeWith(make)("echo starting the app; sleep 30", process.cwd())).pipe(
+				Effect.provide(NodeServices.layer),
+			),
+		)
+		assert.strictEqual(said._tag, "NotAcp")
+	}, 120_000)
+
+	it("a command that is not there: not installed", async () => {
+		const make = await Effect.runPromise(makeAcp.pipe(Effect.provide(NodeServices.layer)))
+		const said = await run(
+			Effect.scoped(probeWith(make)("definitely-not-a-tool-xyz --acp", process.cwd())).pipe(
+				Effect.provide(NodeServices.layer),
+			),
+		)
+		assert.strictEqual(said._tag, "NotInstalled")
+	})
+
+	it("a tool that wants its person signed in first", async () => {
+		const make = await Effect.runPromise(makeAcp.pipe(Effect.provide(NodeServices.layer)))
+		const said = await run(
+			Effect.scoped(probeWith(make)(`bun ${FAKE}`, process.cwd(), { FAKE_ACP_MODE: "auth" })).pipe(
+				Effect.provide(NodeServices.layer),
+			),
+		)
+		assert.strictEqual(said._tag, "SignInFirst")
+	}, 120_000)
+})

@@ -1,0 +1,870 @@
+import type * as Cause from "effect/Cause"
+import * as Deferred from "effect/Deferred"
+import * as Duration from "effect/Duration"
+import * as Effect from "effect/Effect"
+import * as FileSystem from "effect/FileSystem"
+import * as Fiber from "effect/Fiber"
+import * as Option from "effect/Option"
+import * as Queue from "effect/Queue"
+import * as Ref from "effect/Ref"
+import * as Schema from "effect/Schema"
+import type { Scope } from "effect/Scope"
+import * as Stream from "effect/Stream"
+import type { ProbeResult } from "@kira/wire/MachineApi"
+import { ChildProcess } from "effect/process"
+import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
+
+// An agent in ACP mode: JSON-RPC 2.0 over its stdio, one line a message. The
+// connector starts it in the session's folder and speaks the protocol with it.
+// Never through herdr; whatever this starts, it asks to stop kindly first, and
+// kills only when it will not go.
+
+/** The agent did not answer in time, or went silent. */
+class AcpLost extends Schema.TaggedError<AcpLost, { readonly brand: unique symbol }>()("AcpLost", {
+	message: Schema.String,
+	/** what the agent wrote last, for a word after it died */
+	tail: Schema.String,
+}) {}
+
+/** The agent answered with a refusal of its own: its words are the reason. */
+class AcpRefused extends Schema.TaggedError<AcpRefused, { readonly brand: unique symbol }>()(
+	"AcpRefused",
+	{
+		message: Schema.String,
+		tail: Schema.String,
+	},
+) {}
+
+/** The agent's process is gone, or never started: `exit` is how it ended, where it did. */
+class AcpGone extends Schema.TaggedError<AcpGone, { readonly brand: unique symbol }>()("AcpGone", {
+	message: Schema.String,
+	tail: Schema.String,
+	exit: Schema.NullOr(Schema.Finite),
+}) {}
+
+/** Why a call to the agent did not do what was asked: each is told to its person with its own action. */
+export type AcpError = AcpLost | AcpRefused | AcpGone
+
+/** How the protocol names a call's kind, as far as the feed reads it. */
+const ToolKind = Schema.Literals([
+	"read",
+	"edit",
+	"delete",
+	"move",
+	"search",
+	"execute",
+	"fetch",
+	"think",
+	"switch_mode",
+	"other",
+])
+
+/** How a call stands: left out until the agent says. */
+const ToolStatus = Schema.Literals(["pending", "in_progress", "completed", "failed"])
+
+/** One diff entry: the text before and after, where old is null for a cut. */
+const Diff = Schema.Struct({
+	path: Schema.String,
+	oldText: Schema.NullOr(Schema.String),
+	newText: Schema.String,
+})
+
+/**
+ * The one union of what an agent says while it works, decoded with the schema
+ * (an unknown shape is dropped, not an error). `kind` and `rawInput` are the
+ * protocol's own: the feed reads them, it does not guess from titles.
+ */
+export const Update = Schema.Union([
+	Schema.TaggedStruct("message", { text: Schema.String }),
+	Schema.TaggedStruct("thinking", { text: Schema.String }),
+	Schema.TaggedStruct("tool_call", {
+		id: Schema.String,
+		title: Schema.optional(Schema.String),
+		kind: Schema.optional(ToolKind),
+		status: Schema.optional(ToolStatus),
+		diffs: Schema.optional(Schema.Array(Diff)),
+		output: Schema.optional(Schema.String),
+		rawInput: Schema.optional(Schema.String),
+	}),
+	Schema.TaggedStruct("plan", { entries: Schema.Array(Schema.String) }),
+	Schema.TaggedStruct("command", { commands: Schema.Array(Schema.String) }),
+	Schema.TaggedStruct("mode", { mode: Schema.String }),
+])
+export type Update = typeof Update.Type
+
+/** The agent asks to run something gated: the call it is on, and its own words for the choice. */
+export interface PermissionAsk {
+	readonly id: number | string
+	readonly sessionId: string
+	/** the call it belongs to, as the agent named it */
+	readonly toolCallId: string | null
+	readonly title: string
+	readonly options: ReadonlyArray<{
+		readonly id: string
+		readonly name: string
+		readonly kind?: string | undefined
+	}>
+}
+
+/** What the agent says of itself at hello. */
+interface AgentAbout {
+	readonly name: string | null
+	readonly version: string | null
+	readonly protocolVersion: number
+	readonly authMethods: ReadonlyArray<string>
+	readonly loadSession: boolean
+}
+
+/** How long hello or a session may take. A turn itself takes as long as it takes: its
+ * person sees it move, and the agent's death ends a hung one. */
+const HANDSHAKE_TAKES = Duration.seconds(15)
+
+/** The most kept of what an agent wrote, for a word after it died. */
+const TAIL_KEPT = 4 * 1024
+
+/** How long a stop asked for kindly may take before the agent is killed. */
+const STOP_TAKES = Duration.seconds(5)
+
+/** What may wait unread: a reader that falls behind slows the agent, it does not grow memory. */
+const OUTBOX_MOST = 256
+const UPDATES_MOST = 1024
+const ASKS_MOST = 64
+
+// What comes over the wire is decoded with schemas, never read with casts. Each
+// shape is lenient where the protocol lets a field be left out or null, and a
+// line that is not one of them is read as nothing.
+
+const RequestId = Schema.Union([Schema.Finite, Schema.String])
+type RequestId = typeof RequestId.Type
+
+const NullableString = Schema.optionalKey(Schema.NullOr(Schema.String))
+
+/** One line of the wire, request, answer or notice: which it is shows in which fields it has. */
+const WireMessage = Schema.Struct({
+	id: Schema.optionalKey(RequestId),
+	method: Schema.optionalKey(Schema.String),
+	params: Schema.optionalKey(Schema.Unknown),
+	result: Schema.optionalKey(Schema.Unknown),
+	error: Schema.optionalKey(Schema.Struct({ message: Schema.optionalKey(Schema.String) })),
+})
+const readWire = Schema.decodeUnknownOption(Schema.fromJsonString(WireMessage))
+
+const TextContent = Schema.Struct({
+	type: Schema.String,
+	text: Schema.optionalKey(Schema.String),
+})
+
+/** A part of a tool call's content that is a diff. */
+const DiffPart = Schema.Struct({
+	type: Schema.Literal("diff"),
+	path: Schema.String,
+	oldText: Schema.optionalKey(Schema.NullOr(Schema.String)),
+	newText: Schema.String,
+})
+
+/** A part of a tool call's content that is words it printed. */
+const PrintedPart = Schema.Struct({
+	type: Schema.Literal("content"),
+	content: TextContent,
+})
+
+const readDiffPart = Schema.decodeUnknownOption(DiffPart)
+const readPrintedPart = Schema.decodeUnknownOption(PrintedPart)
+
+/** What the agent says of the session as it works, by its `sessionUpdate`. */
+const WireUpdate = Schema.Union([
+	Schema.Struct({
+		sessionUpdate: Schema.Literal("agent_message_chunk"),
+		content: TextContent,
+	}),
+	Schema.Struct({
+		sessionUpdate: Schema.Literal("agent_thought_chunk"),
+		content: TextContent,
+	}),
+	Schema.Struct({
+		sessionUpdate: Schema.Literals(["tool_call", "tool_call_update"]),
+		toolCallId: Schema.String,
+		title: NullableString,
+		kind: NullableString,
+		status: NullableString,
+		rawInput: Schema.optionalKey(Schema.Unknown),
+		content: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.Unknown))),
+	}),
+	Schema.Struct({
+		sessionUpdate: Schema.Literal("plan"),
+		entries: Schema.Array(Schema.Struct({ content: Schema.optionalKey(Schema.String) })),
+	}),
+	Schema.Struct({
+		sessionUpdate: Schema.Literal("available_commands_update"),
+		availableCommands: Schema.Array(Schema.Struct({ name: Schema.optionalKey(Schema.String) })),
+	}),
+	Schema.Struct({
+		sessionUpdate: Schema.Literal("current_mode_update"),
+		currentModeId: Schema.String,
+	}),
+])
+type WireUpdate = typeof WireUpdate.Type
+const readUpdate = Schema.decodeUnknownOption(WireUpdate)
+
+const isToolKind = Schema.is(ToolKind)
+const isToolStatus = Schema.is(ToolStatus)
+
+/** The words a chunk carries: none where it is not text. */
+const textOf = (content: typeof TextContent.Type): string | null =>
+	content.type === "text" && content.text !== undefined ? content.text : null
+
+/** What a call's raw input says, as the one line the feed shows. */
+const rawInputOf = (raw: unknown): string | undefined =>
+	typeof raw === "string"
+		? raw
+		: raw === undefined || raw === null
+			? undefined
+			: JSON.stringify(raw)
+
+/** The update as the feed reads it: null for what says nothing to the feed. */
+const updateOf = (wire: WireUpdate): Update | null => {
+	switch (wire.sessionUpdate) {
+		case "agent_message_chunk": {
+			const text = textOf(wire.content)
+			return text === null ? null : { _tag: "message", text }
+		}
+		case "agent_thought_chunk": {
+			const text = textOf(wire.content)
+			return text === null ? null : { _tag: "thinking", text }
+		}
+		case "tool_call":
+		case "tool_call_update": {
+			const parts = wire.content ?? []
+			const diffs = parts.flatMap((part) =>
+				Option.toArray(readDiffPart(part)).map((diff) => ({
+					path: diff.path,
+					oldText: diff.oldText ?? null,
+					newText: diff.newText,
+				})),
+			)
+			// what a call printed, for the feed's tool result to say
+			const output = parts
+				.flatMap((part) => Option.toArray(readPrintedPart(part)))
+				.map((part) => textOf(part.content))
+				.find((text) => text !== null)
+			const rawInput = rawInputOf(wire.rawInput)
+			return {
+				_tag: "tool_call",
+				id: wire.toolCallId,
+				...(typeof wire.title === "string" ? { title: wire.title } : {}),
+				...(typeof wire.kind === "string" && isToolKind(wire.kind) ? { kind: wire.kind } : {}),
+				...(typeof wire.status === "string" && isToolStatus(wire.status)
+					? { status: wire.status }
+					: {}),
+				...(diffs.length > 0 ? { diffs } : {}),
+				...(output === undefined || output === null ? {} : { output }),
+				...(rawInput === undefined ? {} : { rawInput }),
+			}
+		}
+		case "plan":
+			return {
+				_tag: "plan",
+				entries: wire.entries.flatMap((each) => (each.content === undefined ? [] : [each.content])),
+			}
+		case "available_commands_update":
+			return {
+				_tag: "command",
+				commands: wire.availableCommands.flatMap((each) =>
+					each.name === undefined ? [] : [each.name],
+				),
+			}
+		case "current_mode_update":
+			return { _tag: "mode", mode: wire.currentModeId }
+	}
+}
+
+/** What the agent asks when it wants leave to run something. */
+const PermissionParams = Schema.Struct({
+	sessionId: Schema.optionalKey(Schema.String),
+	toolCall: Schema.optionalKey(
+		Schema.Struct({
+			toolCallId: Schema.optionalKey(Schema.String),
+			title: NullableString,
+		}),
+	),
+	options: Schema.optionalKey(Schema.Array(Schema.Unknown)),
+})
+const readPermissionParams = Schema.decodeUnknownOption(PermissionParams)
+
+const PermissionOption = Schema.Struct({
+	optionId: Schema.String,
+	name: Schema.String,
+	kind: Schema.optionalKey(Schema.String),
+})
+const readPermissionOption = Schema.decodeUnknownOption(PermissionOption)
+
+const UpdateParams = Schema.Struct({ update: Schema.Unknown })
+const readUpdateParams = Schema.decodeUnknownOption(UpdateParams)
+
+// What each method's answer must be: an answer of another shape is the agent's
+// failure, said as one, not a value of the wrong type.
+
+const InitializeAnswer = Schema.Struct({
+	protocolVersion: Schema.optionalKey(Schema.Finite),
+	agentInfo: Schema.optionalKey(
+		Schema.NullOr(
+			Schema.Struct({
+				name: Schema.optionalKey(Schema.String),
+				version: Schema.optionalKey(Schema.String),
+			}),
+		),
+	),
+	authMethods: Schema.optionalKey(
+		Schema.NullOr(Schema.Array(Schema.Struct({ name: Schema.optionalKey(Schema.String) }))),
+	),
+	agentCapabilities: Schema.optionalKey(
+		Schema.NullOr(Schema.Struct({ loadSession: Schema.optionalKey(Schema.Boolean) })),
+	),
+})
+const NewSessionAnswer = Schema.Struct({ sessionId: Schema.String })
+const PromptAnswer = Schema.Struct({ stopReason: Schema.optionalKey(Schema.String) })
+
+/** A spoken line with the agent: a connection, for as long as its scope lasts. */
+interface AcpConnection {
+	/** Says hello. The agent's answer, or why there was none. */
+	readonly initialize: Effect.Effect<AgentAbout, AcpError>
+	/** A session in a folder. */
+	readonly newSession: (cwd: string) => Effect.Effect<string, AcpError>
+	/** A session again, with what it kept: what the agent replays of its history is not said again.
+	 * False where the agent refused to; any other failure is the agent's own. */
+	readonly loadSession: (sessionId: string, cwd: string) => Effect.Effect<boolean, AcpError>
+	/** One turn: what is asked, as text. Answers how the turn ended. */
+	readonly prompt: (sessionId: string, text: string) => Effect.Effect<string, AcpError>
+	/** Stops the turn under way; every ask it left open is answered as taken back. */
+	readonly cancel: (sessionId: string) => Effect.Effect<void>
+	/** What it says while it works, in order; it ends when the agent is gone. */
+	readonly updates: Stream.Stream<Update>
+	/** Where it asks to run something gated, and the ways it may be answered. */
+	readonly permissionAsks: Stream.Stream<PermissionAsk>
+	/** Answers one of those: the way picked, or null for no. */
+	readonly answerPermission: (id: number | string, optionId: string | null) => Effect.Effect<void>
+	/** When the agent is gone, and whether it went of itself. */
+	readonly ended: Effect.Effect<"closed" | "died", never>
+	/** What it wrote last, kept for a word after it died. */
+	readonly whatItSaid: Effect.Effect<string>
+	/** Whether it ever wrote a line at all: a probe reads this to tell a tool from a talker. */
+	readonly saidAnything: Effect.Effect<boolean>
+	/** Whether it wrote on its standard out a line that was not protocol: a normal app run. */
+	readonly saidPlainly: Effect.Effect<boolean>
+	/** Stops the agent: asked first, then killed where it will not go within the time given. */
+	readonly kill: Effect.Effect<void>
+	/** Kills the agent at once, for when the kind way did not work. */
+	readonly forceKill: Effect.Effect<void>
+}
+
+export interface AcpFactory {
+	readonly run: (options: {
+		readonly command: string
+		readonly cwd: string
+		readonly env?: Readonly<Record<string, string>> | undefined
+	}) => Effect.Effect<AcpConnection, AcpError, Scope>
+}
+
+/** Everything one connection keeps while the agent runs: changed only through its Ref. */
+interface Conn {
+	readonly nextId: number
+	/** the calls waiting for their answer */
+	readonly pending: ReadonlyMap<RequestId, Deferred.Deferred<unknown, AcpError>>
+	/** the asks left open, by their wire id, with the session they are in */
+	readonly openAsks: ReadonlyMap<RequestId, string>
+	/** what the agent wrote last */
+	readonly tail: string
+	readonly words: boolean
+	/** the agent wrote a line on its standard out that was not protocol */
+	readonly plainOut: boolean
+	/** while a session is being loaded, what the agent replays of its history is dropped */
+	readonly replaying: boolean
+	/** set when the process is gone: no call can be answered after */
+	readonly gone: AcpGone | null
+}
+
+/** Where a call stands when it is made: refused for an agent already gone, or waiting under its id. */
+type Placement =
+	| { readonly _tag: "Gone"; readonly gone: AcpGone }
+	| { readonly _tag: "Placed"; readonly id: number }
+
+/** Starts agents in ACP mode, one connection a call, for as long as its scope lasts. */
+export const makeAcp = Effect.gen(function* () {
+	const spawner = yield* ChildProcessSpawner
+
+	const run = (options: {
+		/** the start command, as the machine's owner set it: run through the shell */
+		readonly command: string
+		readonly cwd: string
+		readonly env?: Readonly<Record<string, string>> | undefined
+	}): Effect.Effect<AcpConnection, AcpError, Scope> =>
+		Effect.gen(function* () {
+			const child = yield* spawner
+				.spawn(
+					ChildProcess.make("/bin/sh", ["-c", options.command], {
+						cwd: options.cwd,
+						env: options.env ?? {},
+						extendEnv: true,
+						stdin: "pipe",
+						// asked first, and killed only where it will not go
+						killSignal: "SIGTERM",
+						forceKillAfter: STOP_TAKES,
+					}),
+				)
+				.pipe(
+					Effect.mapError(
+						() =>
+							new AcpGone({
+								message: "The agent could not be started.",
+								tail: "",
+								exit: null,
+							}),
+					),
+				)
+
+			const conn = yield* Ref.make<Conn>({
+				nextId: 1,
+				pending: new Map(),
+				openAsks: new Map(),
+				tail: "",
+				words: false,
+				plainOut: false,
+				replaying: false,
+				gone: null,
+			})
+			const outbox = yield* Queue.bounded<string, Cause.Done>(OUTBOX_MOST)
+			const updates = yield* Queue.bounded<Update, Cause.Done>(UPDATES_MOST)
+			const asks = yield* Queue.bounded<PermissionAsk, Cause.Done>(ASKS_MOST)
+			const ended = yield* Deferred.make<"closed" | "died">()
+
+			// one protocol message a line: a frame without its newline is not a frame
+			yield* Effect.forkScoped(
+				Stream.fromQueue(outbox).pipe(
+					Stream.map((line) => `${line}\n`),
+					Stream.encodeText,
+					Stream.run(child.stdin),
+					Effect.ignore,
+				),
+			)
+
+			const note = (line: string, fromStdout: boolean) =>
+				Ref.update(conn, (state) => ({
+					...state,
+					tail: `${state.tail}${line}\n`.slice(-TAIL_KEPT),
+					...(line.trim() === ""
+						? {}
+						: {
+								words: true,
+								// a tool that talks but not in protocol lines, on its standard out: a normal app run
+								plainOut: state.plainOut || (fromStdout && !line.trim().startsWith("{")),
+							}),
+				}))
+
+			const send = (message: unknown) =>
+				Queue.offer(outbox, JSON.stringify(message)).pipe(Effect.asVoid)
+
+			/** takes the waiting call for an id out, so it is answered once */
+			const takePending = (id: RequestId) =>
+				Ref.modify(conn, (state) => {
+					const wait = state.pending.get(id)
+					if (wait === undefined) {
+						return [undefined, state] as const
+					}
+					const rest = new Map(state.pending)
+					rest.delete(id)
+					return [wait, { ...state, pending: rest }] as const
+				})
+
+			const call = <A>(
+				method: string,
+				params: unknown,
+				answer: Schema.ConstraintDecoder<A>,
+				/** how long the answer may take; a turn is unbounded, its agent's death ends it */
+				takes: Duration.Input | null = HANDSHAKE_TAKES,
+			): Effect.Effect<A, AcpError> => {
+				const spoken = Effect.gen(function* () {
+					const wait = yield* Deferred.make<unknown, AcpError>()
+					const placed = yield* Ref.modify(conn, (state): readonly [Placement, Conn] => {
+						if (state.gone !== null) {
+							return [{ _tag: "Gone", gone: state.gone }, state]
+						}
+						const pending = new Map(state.pending)
+						pending.set(state.nextId, wait)
+						return [
+							{ _tag: "Placed", id: state.nextId },
+							{ ...state, nextId: state.nextId + 1, pending },
+						]
+					})
+					// a call to an agent that is gone is lost at once, not hung
+					if (placed._tag === "Gone") {
+						return yield* placed.gone
+					}
+					yield* send({ jsonrpc: "2.0", id: placed.id, method, params })
+					const result = yield* Deferred.await(wait).pipe(
+						// a call given up on (a timeout, an interrupt) no longer waits for its answer
+						Effect.ensuring(takePending(placed.id)),
+					)
+					const tail = yield* Ref.get(conn).pipe(Effect.map((state) => state.tail))
+					return yield* Schema.decodeUnknownEffect(answer)(result).pipe(
+						Effect.mapError(
+							() =>
+								new AcpRefused({
+									message: `The agent answered ${method} in a shape this build does not know.`,
+									tail,
+								}),
+						),
+					)
+				})
+				return takes === null
+					? spoken
+					: spoken.pipe(
+							Effect.timeoutOrElse({
+								duration: takes,
+								orElse: () =>
+									Ref.get(conn).pipe(
+										Effect.flatMap((state) =>
+											Effect.fail(
+												new AcpLost({
+													message: "The agent stopped answering.",
+													tail: state.tail,
+												}),
+											),
+										),
+									),
+							}),
+						)
+			}
+
+			const onRequest = (id: RequestId, method: string, params: unknown) =>
+				Effect.gen(function* () {
+					if (method === "session/request_permission") {
+						const read = readPermissionParams(params)
+						if (Option.isNone(read)) {
+							yield* send({
+								jsonrpc: "2.0",
+								id,
+								error: { code: -32_602, message: "Invalid params" },
+							})
+							return
+						}
+						const ways = (read.value.options ?? []).flatMap((each) =>
+							Option.toArray(readPermissionOption(each)).map((way) => ({
+								id: way.optionId,
+								name: way.name,
+								kind: way.kind,
+							})),
+						)
+						const sessionId = read.value.sessionId ?? ""
+						const toolCall = read.value.toolCall
+						yield* Ref.update(conn, (state) => ({
+							...state,
+							openAsks: new Map(state.openAsks).set(id, sessionId),
+						}))
+						yield* Queue.offer(asks, {
+							id,
+							sessionId,
+							// the ask is said on the call it belongs to, so the gate lands on its card
+							toolCallId: toolCall?.toolCallId ?? null,
+							title: toolCall?.title ?? ways[0]?.name ?? "",
+							options: ways,
+						})
+						return
+					}
+					// a thing this build does not do: said so, in the protocol's own words
+					yield* send({
+						jsonrpc: "2.0",
+						id,
+						error: { code: -32_601, message: `Method not found: ${method}` },
+					})
+				})
+
+			const onLine = (line: string): Effect.Effect<void> =>
+				Effect.gen(function* () {
+					yield* note(line, true)
+					const read = readWire(line.trim())
+					if (Option.isNone(read)) {
+						return
+					}
+					const message = read.value
+					// an answer to one of ours
+					if (message.id !== undefined && message.method === undefined) {
+						const wait = yield* takePending(message.id)
+						if (wait === undefined) {
+							return
+						}
+						if (message.error !== undefined) {
+							const tail = yield* Ref.get(conn).pipe(Effect.map((state) => state.tail))
+							yield* Deferred.fail(
+								wait,
+								new AcpRefused({ message: message.error.message ?? "The agent refused.", tail }),
+							)
+							return
+						}
+						yield* Deferred.succeed(wait, message.result)
+						return
+					}
+					// it asks us for a thing
+					if (message.id !== undefined && message.method !== undefined) {
+						yield* onRequest(message.id, message.method, message.params)
+						return
+					}
+					// it says a thing of the session
+					if (message.method === "session/update") {
+						const replaying = yield* Ref.get(conn).pipe(Effect.map((state) => state.replaying))
+						if (replaying) {
+							return
+						}
+						const update = readUpdateParams(message.params).pipe(
+							Option.flatMap((params) => readUpdate(params.update)),
+							Option.flatMap((wire) => Option.fromNullishOr(updateOf(wire))),
+						)
+						if (Option.isSome(update)) {
+							yield* Queue.offer(updates, update.value)
+						}
+					}
+				})
+
+			// one line at a time, as the stream cuts them: a cut at a read joins its rest
+			const reading = yield* Effect.forkScoped(
+				child.stdout.pipe(
+					Stream.decodeText(),
+					Stream.splitLines,
+					Stream.runForEach(onLine),
+					Effect.ignore,
+				),
+			)
+			const readingErrors = yield* Effect.forkScoped(
+				child.stderr.pipe(
+					Stream.decodeText(),
+					Stream.runForEach((chunk) => note(chunk, false)),
+					Effect.ignore,
+				),
+			)
+			yield* Effect.forkScoped(
+				Effect.gen(function* () {
+					const code = yield* child.exitCode.pipe(
+						Effect.map(Number),
+						Effect.orElseSucceed(() => null),
+					)
+					// what it wrote before it went is read before what waited on it is settled
+					yield* Fiber.await(reading)
+					yield* Fiber.await(readingErrors)
+					const gone = yield* Ref.modify(conn, (state) => {
+						const how = new AcpGone({
+							// an exit of 127 is the shell saying the tool is not there, and the probe reads that word
+							message:
+								code === 0 ? "The agent closed." : `The agent stopped (exit ${code ?? "?"}).`,
+							tail: state.tail,
+							exit: code,
+						})
+						return [
+							{ how, waiting: [...state.pending.values()] },
+							{ ...state, pending: new Map(), openAsks: new Map(), gone: how },
+						] as const
+					})
+					// the agent is gone: what it left waiting is lost, not hung
+					for (const wait of gone.waiting) {
+						yield* Deferred.fail(wait, gone.how)
+					}
+					// nothing more is said, and what reads from these ends with what they hold
+					yield* Queue.end(updates)
+					yield* Queue.end(asks)
+					yield* Queue.end(outbox)
+					yield* Deferred.succeed(ended, code === 0 ? ("closed" as const) : ("died" as const))
+				}),
+			)
+
+			/** answers an ask as taken back, in the protocol's own words */
+			const takeBack = (id: RequestId) =>
+				send({ jsonrpc: "2.0", id, result: { outcome: { outcome: "cancelled" } } })
+
+			const killKindly = child
+				.kill({ killSignal: "SIGTERM", forceKillAfter: STOP_TAKES })
+				.pipe(Effect.ignore)
+
+			return {
+				initialize: call(
+					"initialize",
+					{
+						protocolVersion: 1,
+						clientCapabilities: {
+							fs: { readTextFile: false, writeTextFile: false },
+							terminal: false,
+						},
+						clientInfo: { name: "kira", version: "1" },
+					},
+					InitializeAnswer,
+				).pipe(
+					Effect.map((answer): AgentAbout => ({
+						name: answer.agentInfo?.name ?? null,
+						version: answer.agentInfo?.version ?? null,
+						protocolVersion: answer.protocolVersion ?? 1,
+						authMethods: (answer.authMethods ?? []).flatMap((each) =>
+							each.name === undefined ? [] : [each.name],
+						),
+						loadSession: answer.agentCapabilities?.loadSession === true,
+					})),
+				),
+				newSession: (cwd: string) =>
+					call("session/new", { cwd, mcpServers: [] }, NewSessionAnswer).pipe(
+						Effect.map((answer) => answer.sessionId),
+					),
+				loadSession: (sessionId: string, cwd: string) =>
+					Ref.update(conn, (state) => ({ ...state, replaying: true })).pipe(
+						Effect.andThen(
+							call("session/load", { sessionId, cwd, mcpServers: [] }, Schema.Unknown).pipe(
+								Effect.as(true),
+								// only the agent's own refusal is "it cannot": a lost or dead agent is not
+								Effect.catchTag("AcpRefused", () => Effect.succeed(false)),
+							),
+						),
+						Effect.ensuring(Ref.update(conn, (state) => ({ ...state, replaying: false }))),
+					),
+				prompt: (sessionId: string, text: string) =>
+					call(
+						"session/prompt",
+						{ sessionId, prompt: [{ type: "text", text }] },
+						PromptAnswer,
+						// a turn takes as long as it takes
+						null,
+					).pipe(Effect.map((answer) => answer.stopReason ?? "end_turn")),
+				cancel: (sessionId: string) =>
+					// the asks it left open are answered as taken back: the spec asks that much
+					Effect.gen(function* () {
+						const open = yield* Ref.modify(conn, (state) => {
+							const mine = [...state.openAsks].filter(
+								([, openSession]) => openSession === sessionId || openSession === "",
+							)
+							const rest = new Map(state.openAsks)
+							for (const [id] of mine) {
+								rest.delete(id)
+							}
+							return [mine.map(([id]) => id), { ...state, openAsks: rest }] as const
+						})
+						for (const id of open) {
+							yield* takeBack(id)
+						}
+						yield* send({ jsonrpc: "2.0", method: "session/cancel", params: { sessionId } })
+					}),
+				updates: Stream.fromQueue(updates),
+				permissionAsks: Stream.fromQueue(asks),
+				answerPermission: (id: number | string, optionId: string | null) =>
+					Ref.update(conn, (state) => {
+						const rest = new Map(state.openAsks)
+						rest.delete(id)
+						return { ...state, openAsks: rest }
+					}).pipe(
+						Effect.andThen(
+							send({
+								jsonrpc: "2.0",
+								id,
+								result: {
+									outcome:
+										optionId === null
+											? { outcome: "cancelled" }
+											: { outcome: "selected", optionId },
+								},
+							}),
+						),
+					),
+				ended: Deferred.await(ended),
+				whatItSaid: Ref.get(conn).pipe(Effect.map((state) => state.tail)),
+				saidAnything: Ref.get(conn).pipe(Effect.map((state) => state.words)),
+				saidPlainly: Ref.get(conn).pipe(Effect.map((state) => state.plainOut)),
+				kill: killKindly,
+				forceKill: child.kill({ killSignal: "SIGKILL" }).pipe(Effect.ignore),
+			}
+		})
+
+	return { run }
+})
+
+/** Whether the agent's own words say it wants its person signed in before it will work. */
+export const wantsSignIn = (message: string): boolean => /auth|sign|log ?in/iu.test(message)
+
+/** What an agent that started says of itself: hello, and whether it opens a session. It never fails:
+ * each way it could not is said as one of the ways a person is told, and it is stopped after. */
+const probe = (connection: AcpConnection, dir: string): Effect.Effect<ProbeResult> => {
+	/** No hello: what it wrote, and whether it talked plainly, tell a tool from an app. */
+	const worded = (error: AcpError): Effect.Effect<ProbeResult> =>
+		connection.saidPlainly.pipe(Effect.map((plain) => classify(error, plain)))
+	return connection.initialize.pipe(
+		Effect.flatMap((about) =>
+			connection.newSession(dir).pipe(
+				Effect.map((): ProbeResult => ({
+					_tag: "Works",
+					name: about.name,
+					version: about.version,
+					authMethods: about.authMethods,
+					loadSession: about.loadSession,
+				})),
+				// a session it will not open until its person signed in says so; any other way it
+				// refused is its own words, as are a lost or dead agent
+				Effect.catchTags({
+					AcpRefused: (refused): Effect.Effect<ProbeResult> =>
+						Effect.succeed(
+							wantsSignIn(refused.message)
+								? { _tag: "SignInFirst", detail: refused.message }
+								: { _tag: "NoAnswer", detail: refused.message },
+						),
+					AcpLost: (lost): Effect.Effect<ProbeResult> =>
+						Effect.succeed({ _tag: "NoAnswer", detail: lost.message }),
+					AcpGone: (gone): Effect.Effect<ProbeResult> =>
+						Effect.succeed({ _tag: "NoAnswer", detail: gone.message }),
+				}),
+			),
+		),
+		// each way it did not say hello is its own to word
+		Effect.catch(worded),
+		// the agent is stopped whichever way the probe ends
+		Effect.ensuring(connection.kill),
+	)
+}
+
+/** Asks a start command whether it speaks the protocol, in a folder of its own. */
+export const probeWith =
+	(acp: AcpFactory) =>
+	(
+		command: string,
+		cwd: string,
+		env?: Readonly<Record<string, string>>,
+	): Effect.Effect<ProbeResult, never, FileSystem.FileSystem> =>
+		Effect.scoped(
+			Effect.flatMap(FileSystem.FileSystem, (fs) =>
+				fs.makeTempDirectoryScoped().pipe(
+					Effect.flatMap((dir) =>
+						acp.run({ command, cwd: dir, env }).pipe(
+							Effect.flatMap((connection) => probe(connection, dir)),
+							// the shell itself would not start it: the one way `run` fails, said as the shell said
+							Effect.catch((error: AcpError): Effect.Effect<ProbeResult> =>
+								Effect.succeed(classify(error, false)),
+							),
+						),
+					),
+					// a folder that could not be made is no word about the tool
+					Effect.catchTag("PlatformError", (error): Effect.Effect<ProbeResult> =>
+						Effect.succeed({ _tag: "NoAnswer", detail: error.message }),
+					),
+				),
+			),
+		)
+
+/** Why a probe failed, said as one of the ways a person is told. */
+const classify = (error: AcpError, saidPlainly: boolean): ProbeResult => {
+	const said = error.tail
+	// a tool that is not there: the shell says so, as exit 127 or its words
+	if (
+		error._tag === "AcpGone" &&
+		(error.exit === 127 || /command not found/u.test(`${error.message} ${said}`))
+	) {
+		return { _tag: "NotInstalled", detail: last(said) }
+	}
+	// something that talked on its standard out, but not in lines of JSON: a normal app run
+	if (saidPlainly) {
+		return { _tag: "NotAcp", detail: last(said) }
+	}
+	return { _tag: "NoAnswer", detail: last(said) || "The agent never answered." }
+}
+
+/** The end of what was written, for a person to read. */
+const last = (said: string): string => said.slice(-400)

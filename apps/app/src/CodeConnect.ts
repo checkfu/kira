@@ -79,9 +79,8 @@ const CLONE_STEP =
 const CONNECT_STEP =
 	"3. In that folder, connect, then approve it in the browser. Sessions start there; add --dir <folder> for another."
 
-/** What the connector needs: its packages, and herdr-core, which keeps each session's terminal running. */
-const PREPARE_CONNECTOR =
-	"bun install && curl -fsSL https://releases.herdr.dev/core/install.sh | sh"
+/** What the connector needs: its packages. */
+const PREPARE_CONNECTOR = "bun install"
 
 /** Where the panel's machine wait stands, read from the board and not kept beside it. */
 type Standing =
@@ -178,7 +177,7 @@ export const ConnectMachine = Html.component({
 			...step("copy-clone", CLONE_STEP, CLONE_KIRA),
 			...step(
 				"copy-get",
-				"2. In that folder, install what the connector needs. It links this machine to kira; herdr-core keeps each session's terminal running when you close the page.",
+				"2. In that folder, install what the connector needs. It links this machine to kira.",
 				PREPARE_CONNECTOR,
 			),
 			// The command is shown once the door's address is known, so what is copied is what runs.

@@ -148,6 +148,8 @@ export const RunsOnMachine = Html.component({
 			.attrs({
 				href: machineHref(h.props.machine),
 				"aria-label": `Runs on ${name}, ${online ? "online" : "offline"}`,
+				// the dot's phrase on hover, as every status dot has one
+				title: `${name} is ${online ? "online" : "offline"}`,
 				// one of the header's facts, in their one look: the dot where the others have an icon
 				...sx(...factLink()),
 			})

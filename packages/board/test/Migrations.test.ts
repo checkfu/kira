@@ -211,6 +211,10 @@ const MERGED: ReadonlyArray<string> = [
 	"d3555491c4c58cde",
 	"784975aebd7e51e3",
 	"f66a118c087f762f",
+	"431cb8cfed78fcc3",
+	"056a8eb2025180d5",
+	"d94addd631a5dc68",
+	"35d43f055d30d48d",
 ]
 
 /**
@@ -218,6 +222,9 @@ const MERGED: ReadonlyArray<string> = [
  * adds comes after it, so a stage that ran main's list as it was takes the new entries alone.
  */
 const MAIN = 191
+/** Where the bots' connection rows stand (after the automations' three), and the agent sessions' four after them. */
+const BOTS = MAIN + 3
+const SESSIONS = BOTS + 1
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
 
@@ -267,6 +274,28 @@ describe("migrations", () => {
 		const sql = memory()
 		migrate(sql, ofMain)
 		assert.strictEqual(stepsDone(sql), MAIN)
+		migrate(sql, MIGRATIONS)
+		assert.strictEqual(stepsDone(sql), MIGRATIONS.length)
+		const fresh = memory()
+		migrate(fresh, MIGRATIONS)
+		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
+	})
+
+	// the agent sessions' four stand after all of it, the bots' connection rows included, in this order
+	it("the agent sessions' entries come after the bots' rows, so a stage that ran that list takes them and nothing else", () => {
+		const added = ["CREATE TABLE session_events", "can_acp", "ADD COLUMN agent ", "agent_name"]
+		const ofMain = MIGRATIONS.slice(0, SESSIONS)
+		assert.isTrue(ofMain.every((entry) => !added.some((word) => entry.includes(word))))
+		assert.isTrue(ofMain[BOTS]?.includes("CREATE TABLE connection_bots"))
+		assert.deepStrictEqual(
+			MIGRATIONS.slice(SESSIONS, SESSIONS + added.length).map((entry) =>
+				added.filter((word) => entry.includes(word)),
+			),
+			[["CREATE TABLE session_events"], ["can_acp"], ["ADD COLUMN agent "], ["agent_name"]],
+		)
+		const sql = memory()
+		migrate(sql, ofMain)
+		assert.strictEqual(stepsDone(sql), SESSIONS)
 		migrate(sql, MIGRATIONS)
 		assert.strictEqual(stepsDone(sql), MIGRATIONS.length)
 		const fresh = memory()

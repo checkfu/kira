@@ -806,6 +806,7 @@ describe("the server's answers", () => {
 				UndoSession: refusedTag(
 					api.SessionUndo({ bot: AGENT, day: "2026-12-11", key: "s" }, CLAUDE),
 				),
+				PurgeSession: refusedTag(api.CodePurge({ id: "code_x", key: "pg" }, CLAUDE)),
 			}
 			for (const operation of PERSON_ONLY) {
 				assert.strictEqual(yield* asBot[operation], "PeopleOnly", operation)

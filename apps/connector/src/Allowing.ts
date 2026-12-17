@@ -1,4 +1,9 @@
 import { oneLine, plainly } from "@kira/wire/MachineApi"
+/** What this machine's owner allowed, as this machine keeps it. Only they add to it. */
+export interface Agreements {
+	readonly is: (project: string, text: ProjectText) => Effect.Effect<boolean>
+}
+
 import type { MachineArchiving } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import type { ProjectText } from "./Agreed.ts"

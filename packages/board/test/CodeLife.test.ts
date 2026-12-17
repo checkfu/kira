@@ -127,6 +127,10 @@ const NOT_MOVES = {
 	archivedOn: "a read: the archived sessions with a worktree still on a machine",
 	asksTo: "a read: the session with what its agent asks, for its owner",
 	list: "a read",
+	agentOf: "a read: which of its machine's agents runs it, said when it began",
+	eventsOf: "a read: the events its agent said, after a place",
+	said: "the events its agent said, kept as the machine sent them: never its life",
+	purge: "erases an archived session's rows for good: no state is left for it to move",
 } as const
 type Unplaced = Exclude<
 	keyof Board["code"],

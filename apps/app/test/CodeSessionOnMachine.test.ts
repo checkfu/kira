@@ -229,7 +229,9 @@ describe("A session on a machine, on the session page", () => {
 					yield* page.expect(stop).toBeAbsent()
 				}
 				yield* page.click(HtmlLocator.role("button", { name: "End session" }))
-				yield* page.expect(Locator.text("its worktree and its branch are kept there")).toExist()
+				yield* page
+					.expect(Locator.text("its own copy of the folder and its branch are kept there"))
+					.toExist()
 				yield* page.click(HtmlLocator.role("button", { name: "End for good" }))
 			}).pipe(Effect.scoped, Effect.provide([layer, commands]), Effect.runPromise)
 			assert.deepStrictEqual(ended, ["code_one"])
@@ -513,7 +515,7 @@ describe("A session on a machine, on the session page", () => {
 	})
 
 	it("says what it waits for while it is ending, and when its machine has not heard", () => {
-		const on = { machine: "Studio", askedAt: 1000 }
+		const on = { machine: "Studio", askedAt: 1000, inTerminal: true }
 		assert.strictEqual(endingWords({ ...on, up: true, now: 2000 }), "Ending on Studio…")
 		assert.include(endingWords({ ...on, up: true, now: 99_000 }), "Update the kira connector")
 		assert.strictEqual(endingWords({ ...on, up: false, now: 99_000 }), "Ends when Studio is back.")

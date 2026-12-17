@@ -27,8 +27,12 @@ export const makeFeedOpening = (board: Board) => (id: string, caller: string) =>
 			if (session === undefined) {
 				return yield* new Answered({ status: 404, message: "No such session" })
 			}
+			// an agent that is not in a terminal says its own feed: the route follows the session,
+			// not a run on the host
+			const said = session.machine !== null && session.harness === "acp" ? `machine:${id}` : null
 			const run = runIn(session.life)
-			return { run: run === null || session.endedWhy === "failed" ? null : run }
+			const place = said ?? run
+			return { run: place === null || session.endedWhy === "failed" ? null : place }
 		}),
 	)
 

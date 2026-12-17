@@ -8,6 +8,8 @@ import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
+import * as Schedule from "effect/Schedule"
+import * as Stream from "effect/Stream"
 import {
 	LINE_HEADER,
 	Machine,
@@ -16,6 +18,7 @@ import {
 	STEER_HEADER,
 	TERMINAL_HEADER,
 } from "./Machine.ts"
+import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import type { Mail } from "./AutomationMail.ts"
 import { COMPATIBILITY_DATE } from "./CompatibilityDate.ts"
 import { jsonLogs } from "./Logs.ts"
@@ -109,24 +112,53 @@ export default KiraServer.make(
 		 */
 		const settings = yield* Effect.orDie(hostSettings)
 		const host = Option.isSome(settings) ? yield* makeCheckfu(settings.value) : undefined
-		const feeds =
-			host === undefined
-				? undefined
-				: makeFeedRoutes(
-						feedKinds(
-							{
-								opening: (id, caller) => board().feedOpening(id, caller).pipe(asking),
-								saw: (id, item) => board().feedSaw(id, item).pipe(asking),
-								gone: (id) => board().feedGone(id).pipe(asking),
-							},
-							{
-								opening: (id, caller) => board().botFeedOpening(id, caller).pipe(asking),
-								saw: (id, item) => board().botFeedSaw(id, item).pipe(asking),
-								gone: () => Effect.void,
-							},
-						),
-						{ follow: host.follow },
+		// an agent session that is not in a terminal says its own feed: the board keeps it, and
+		// this follows it from there, a look a second, whether or not there is a host at all
+		const follow: (run: string, after: number) => ReturnType<NonNullable<typeof host>["follow"]> = (
+			run,
+			after,
+		) => {
+			if (!run.startsWith("machine:")) {
+				if (host === undefined) {
+					return Stream.empty
+				}
+				return host.follow(run, after)
+			}
+			const id = run.slice("machine:".length)
+			let cursor = after
+			return Stream.fromIterableEffect(
+				Effect.gen(function* () {
+					const events = yield* board().eventsOf(id, cursor)
+					for (const event of events) {
+						cursor = Math.max(cursor, event.seq)
+					}
+					const items: Array<CodeFeedItem> = events.map(
+						(event) => ({ _tag: "Event", event }) satisfies CodeFeedItem,
 					)
+					// replies being written stream after what is already said; the finished
+					// words arrive through said and clear their preview
+					for (const preview of yield* board().previewsOf(id)) {
+						items.push({ _tag: "Preview", id: preview.id, text: preview.text })
+					}
+					return items
+				}).pipe(Effect.orDie),
+			).pipe(Stream.repeat(Schedule.spaced("1 second")))
+		}
+		const feeds = makeFeedRoutes(
+			feedKinds(
+				{
+					opening: (id, caller) => board().feedOpening(id, caller).pipe(asking),
+					saw: (id, item) => board().feedSaw(id, item).pipe(asking),
+					gone: (id) => board().feedGone(id).pipe(asking),
+				},
+				{
+					opening: (id, caller) => board().botFeedOpening(id, caller).pipe(asking),
+					saw: (id, item) => board().botFeedSaw(id, item).pipe(asking),
+					gone: () => Effect.void,
+				},
+			),
+			{ follow },
+		)
 		return {
 			// an email to an automation, for the workspace to take or send back
 			mailed: (mail: Mail) => board().mailed(mail).pipe(Effect.orDie),

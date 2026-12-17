@@ -146,6 +146,7 @@ export {
 	CodeSessions,
 	TeamCodeSessions,
 	CodeListed,
+	CodePurge,
 	SessionPulls,
 	CodeProjects,
 	EditCode,

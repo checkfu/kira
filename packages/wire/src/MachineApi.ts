@@ -26,6 +26,7 @@ import {
 	TerminalAddress,
 	WORK_FILES_MOST,
 } from "@kira/board/MachineWords"
+import { CodeEvent } from "@kira/board/CodeFeed"
 import { SessionBase } from "@kira/board/SessionBase"
 import { CarryOutcome, CarryWanted } from "@kira/board/CarryWords"
 import { RunState, RunWanted } from "@kira/board/RunWords"
@@ -46,6 +47,7 @@ export * from "@kira/board/StayWords"
 export * from "@kira/board/SessionTurns"
 export * from "@kira/board/RunWords"
 export * from "@kira/board/CarryWords"
+export { CHANGE_TEXT_MOST, CodeChange, CodeEvent, PLAN_TOOL } from "@kira/board/CodeFeed"
 
 /** The board's words, for whoever speaks to kira through this declaration. */
 export {
@@ -106,6 +108,8 @@ export const MachineSession = Schema.Struct({
 	id: Schema.String,
 	title: Schema.String,
 	harness: MachineTool,
+	/** which of the machine's agents runs it, for a session that is not a terminal */
+	agent: Schema.optionalKey(Schema.String),
 	/** Its terminal on this machine; null while the machine is still to start it. */
 	terminal: Schema.NullOr(Schema.String),
 	/** How the machine last said it stands; null before it has said. */
@@ -322,6 +326,37 @@ class MachineCalls extends HttpApiGroup.make("machine")
 		/** How a session's run of its project's run script stands. Said only of the one kira named. */
 		HttpApiEndpoint.post("run", "/run", {
 			payload: Schema.Struct({ session: Schema.String, id: Schema.String, state: RunState }),
+			success: Schema.Struct({}),
+			error: MachineRefused,
+		}),
+		/**
+		 * What an agent that is not in a terminal said in a session: feed events, the very words a
+		 * hosted session's feed carries (board/CodeFeed). Said in batches by the machine that runs
+		 * it; each event takes the next place, and a batch said twice is read as nothing.
+		 */
+		HttpApiEndpoint.post("said", "/said", {
+			payload: Schema.Struct({
+				session: Schema.String,
+				events: Schema.Array(CodeEvent).check(Schema.isMaxLength(500)),
+			}),
+			success: Schema.Struct({}),
+			error: MachineRefused,
+		}),
+		/**
+		 * A reply being written, before it is done: for the live page only, never stored. The
+		 * finished words arrive through `said` and replace it.
+		 */
+		HttpApiEndpoint.post("preview", "/preview", {
+			payload: Schema.Struct({
+				session: Schema.String,
+				id: Schema.String,
+				text: Schema.String.check(Schema.isMaxLength(20_000)),
+			}),
+			success: Schema.Struct({}),
+			error: MachineRefused,
+		}),
+		HttpApiEndpoint.post("previewClear", "/preview/clear", {
+			payload: Schema.Struct({ session: Schema.String, id: Schema.String }),
 			success: Schema.Struct({}),
 			error: MachineRefused,
 		}),
