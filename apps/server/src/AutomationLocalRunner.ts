@@ -336,15 +336,20 @@ export const makeLocalRunner = (board: Board) => {
 				}
 				switch (convo.state) {
 					case "due":
-					case "sent":
 						// delivery gives up on its own at SEND_GIVE_UP; this is the same look from the step
 						return at - convo.slot > SEND_GIVE_UP
 							? finish({ reason: "it was not delivered in time." }, true)
 							: "waits"
+					case "sent":
+						// delivered: however slow the bot, its answer ends this when it comes — a write
+						// that wakes the run — so no clock of its own hurries it
+						return "waits"
 					case "answered":
 						return finish({ said: convo.answer ?? "" })
 					case "stopped":
-						return finish({ reason: "it stopped to ask for a yes nobody could give." }, true)
+						// the why the chat was told with: it stopped to ask for a yes nobody could give,
+						// or Kira stopped it at its limit — the real reason, not one guessed here
+						return finish({ reason: convo.why ?? "it stopped short." }, true)
 					default:
 						return finish({ reason: convo.why ?? "it could not be delivered." }, true)
 				}
@@ -403,9 +408,14 @@ export const makeLocalRunner = (board: Board) => {
 				const child = board.automations.childOf(entry.run.id, open.step, open.visit)
 				soon(child === undefined || child.state === "ended" ? at : at + LOCAL_SUB_LOOK_EVERY)
 			} else if (step?.kind === "chat") {
-				// a chat step is looked at again soon: its conversation run moves when the bot answers,
-				// which is a write that wakes the clock, but delivery may also give up on it in time
-				soon(at)
+				// its bot's answer is a write that wakes the clock; only delivery's giving up needs the
+				// time: one look, at the conversation run's slot plus how long delivery may take. Once
+				// it is sent, however slow the bot, the answer alone wakes this — never a tick of its own
+				const known = isRecord(held) ? held["run"] : undefined
+				const convo = typeof known === "string" ? board.conversationRuns.get(known) : undefined
+				if (convo?.state === "due") {
+					soon(Math.max(convo.slot + SEND_GIVE_UP, at))
+				}
 			} else {
 				soon(isRecord(held) && typeof held["until"] === "number" ? held["until"] : at)
 			}

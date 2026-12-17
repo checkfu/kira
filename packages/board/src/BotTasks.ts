@@ -71,7 +71,7 @@ export const TASK_FAILS_IN_A_ROW = 3
 /** How late a run may be, in ms, and still run: past it, one missed is skipped unless it is to be caught up. */
 export const MISSED_AFTER = 10 * 60_000
 /** How far ahead a task set for one date and time may be. */
-const ONCE_WITHIN = 366 * 86_400_000
+export const ONCE_WITHIN = 366 * 86_400_000
 /** How much of an answer an inbox line keeps. */
 const NOTICE_MOST = 600
 
@@ -1136,12 +1136,27 @@ export const makeBotTasks = (
 				notices.botWaitsNoMore(chat)
 				// which of the two it told: what stopped short is withdrawn once it goes on, an answer stays
 				const told = `${stopped(heard) ? "bot_chat_stopped" : "bot_chat"}:${chat}:${found.wokenAt}`
+				// what it said, or why it stopped short, in words: the run it started ends with them,
+				// its answer the output a chat step reads, its why the reason a stopped step reports
+				const words =
+					heard._tag === "Said"
+						? heard.text.trim()
+						: heard._tag === "Asked"
+							? askedWords(heard.what)
+							: heard._tag === "Capped"
+								? cappedWords
+								: heard._tag === "Unanswered"
+									? unansweredWords(heard.what, heard.count)
+									: heard._tag === "Limited"
+										? LIMITED_WORDS[heard.stop]
+										: ""
 				// a run in the conversation ends with the answer that follows it: it did, or it did not
 				const ran = conversationRuns.answered(
 					chat,
 					stopped(heard) ? "stopped" : "answered",
-					null,
+					stopped(heard) ? words : null,
 					at,
+					stopped(heard) || words === "" ? null : words,
 				)
 				if (ran?.source === "task" && ran.kind !== "tried") {
 					happened(
@@ -1173,24 +1188,12 @@ export const makeBotTasks = (
 				) {
 					return
 				}
-				const text =
-					heard._tag === "Said"
-						? heard.text.trim()
-						: heard._tag === "Asked"
-							? askedWords(heard.what)
-							: heard._tag === "Capped"
-								? cappedWords
-								: heard._tag === "Unanswered"
-									? unansweredWords(heard.what, heard.count)
-									: heard._tag === "Limited"
-										? LIMITED_WORDS[heard.stop]
-										: ""
 				const said =
-					text === ""
+					words === ""
 						? "It finished without saying anything."
-						: text.length > NOTICE_MOST
-							? `${text.slice(0, NOTICE_MOST - 1)}…`
-							: text
+						: words.length > NOTICE_MOST
+							? `${words.slice(0, NOTICE_MOST - 1)}…`
+							: words
 				// a person who muted it hears no answer of it, and still hears that it needs them
 				const hears = (person: string) =>
 					stopped(heard) || !hosted.muted(person).includes(found.bot)

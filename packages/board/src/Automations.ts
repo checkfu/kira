@@ -127,14 +127,8 @@ export const makeAutomations = (
 				readonly id: string
 				readonly automation: string
 				readonly forPerson: string
-			},
-			step: {
-				readonly name: string
-				readonly visit: number
-				readonly prompt: string
-				readonly bot: string
-				readonly runsIn: "chat" | "local"
-				readonly conversationId: string | null
+				/** whether the run was started by words from outside the team: they stay marked so */
+				readonly outside: boolean
 			},
 			/** the time zone the message's moment is named in */
 			zone: string,
@@ -143,8 +137,9 @@ export const makeAutomations = (
 			const title = existing(run.automation).title
 			const id = runIdOf("automation", `${run.id}:${step.name}:${step.visit}`, at)
 			if (step.runsIn === "local") {
-				// a chat of its own for this run: one, made once, that the tending starts
-				const chat = `chat_${shortOf(`kira-chat-${run.id}-${step.name}`)}a`
+				// a chat of its own for this visit of the step: one, made once, that the tending starts
+				// (a second visit is another chat, not the first one again, whose run is over)
+				const chat = `chat_${shortOf(`kira-chat-${run.id}-${step.name}-${step.visit}`)}a`
 				if (!any(sql, "SELECT 1 FROM code_sessions WHERE id = ?", chat)) {
 					sql.run(
 						`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, woken_at, created_at, updated_at)
@@ -185,8 +180,9 @@ export const makeAutomations = (
 					patience: SEND_GIVE_UP,
 					title,
 					text: runMessage("automation", title, timeOf(at, zone), step.prompt),
-					// the automation's words are its person's own
-					outside: false,
+					// the automation's words are its person's own only while the run is: a webhook or
+					// an email that started it holds words from outside, and stays marked so
+					outside: run.outside,
 				},
 				at,
 			)

@@ -189,6 +189,9 @@ const NOT_MOVES = {
 		"a read: the live version's trigger — what its address starts, and how a delivery must be signed",
 	turnOnMadeByBot:
 		"the automation a bot made from its chat is turned on: no run starts until its trigger fires",
+	atomically: "several acts in one write: what a turn-on refused in them left is taken back",
+	countOfBot: "a read: how many automations a bot made from its chat and keeps",
+	ofBot: "a read: the automations a bot made from its chat, for whoami",
 } as const
 type Unplaced = Exclude<
 	keyof Board["automations"],

@@ -1,4 +1,6 @@
+import { nextOf, onceCronOf, ONCE_WITHIN, TASKS_MOST } from "./BotTasks.ts"
 import { suggestionId } from "./BotSuggestions.ts"
+import { isZone } from "./Cron.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
 import { refusal } from "./Refused.ts"
@@ -86,39 +88,69 @@ export const makeAgentsActs = (core: DoorCore) => {
 			case "TaskAdd": {
 				const given = decode(Acts.TaskAdd.input, input)
 				const person = emailOf(personFor(call.actor))
+				// the checks its page keeps, at the door too: only a bot that lives in Kira sets one,
+				// and only for the person it acts for. A bot outside the workspace, or one acting for
+				// somebody else, is refused — not quietly made an automation that is turned on.
+				const itself = call.actor.kind === "agent" ? board.hosted.get(call.actor.by) : undefined
+				if (itself === undefined || itself.owner !== person) {
+					throw refusal(
+						itself === undefined ? "PeopleOnly" : "NotYours",
+						"Only a bot that lives in Kira sets one of these, for the person it acts for.",
+					)
+				}
+				const moment = given.once === undefined ? null : onceAt(given.once)
+				if (moment !== null) {
+					if (moment <= call.actor.at || moment > call.actor.at + ONCE_WITHIN) {
+						throw refusal("BadInput", "A task set for one time needs a time that is still to come.")
+					}
+					if (!isZone(given.timezone)) {
+						throw refusal("BadInput", `"${given.timezone}" isn't a time zone.`)
+					}
+				}
+				// one set for a time reads as its moment's schedule line, so it runs once: the cron it
+				// sent beside it is not kept, or a once with */5 would remind every five minutes for ever
+				const cron = moment === null ? given.cron.trim() : onceCronOf(moment, given.timezone)
+				// refused when it isn't a schedule, never comes round, or comes sooner than five minutes
+				nextOf(cron, given.timezone, call.actor.at)
+				if (board.automations.countOfBot(call.actor.by) >= TASKS_MOST) {
+					throw refusal("BadInput", `A bot keeps at most ${TASKS_MOST} automations.`)
+				}
 				const id = call.newId("automation")
 				const title = titleOf(given.prompt)
-				const made = board.automations.create(
-					{ id, title, description: "", madeByBot: call.actor.by },
-					// the automation is theirs: the history names the person, the record the bot
-					{ ...call.actor, by: person },
-					`${key}:create`,
-				)
-				const moment = given.once === undefined ? null : onceAt(given.once)
-				board.automations.saveDraft(
-					id,
-					0,
-					{
-						trigger: {
-							kind: "schedule",
-							cron: given.cron,
-							timezone: given.timezone,
-							...(moment === null ? {} : { once: moment }),
-							...(given.catchUp === undefined ? {} : { catchUp: given.catchUp }),
+				// one write: a turn-on that is refused leaves nothing behind, and a retry starts over
+				// rather than making another
+				board.automations.atomically(() => {
+					board.automations.create(
+						{ id, title, description: "", madeByBot: call.actor.by },
+						// the automation is theirs: the history names the person, the record the bot
+						{ ...call.actor, by: person },
+						`${key}:create`,
+					)
+					board.automations.saveDraft(
+						id,
+						0,
+						{
+							trigger: {
+								kind: "schedule",
+								cron,
+								timezone: given.timezone,
+								...(moment === null ? {} : { once: moment }),
+								...(given.catchUp === undefined ? {} : { catchUp: given.catchUp }),
+							},
+							start: "chat",
+							steps: { chat: { kind: "chat", prompt: given.prompt, bot: call.actor.by, next: null } },
+							bot: "",
+							// its chat runs spend from the bot's monthly budget, not a run budget of its own
+							budget: 0,
 						},
-						start: "chat",
-						steps: { chat: { kind: "chat", prompt: given.prompt, bot: call.actor.by, next: null } },
-						bot: "",
-						// its chat runs spend from the bot's monthly budget, not a run budget of its own
-						budget: 0,
-					},
-					call.actor,
-					`${key}:draft`,
-				)
-				board.automations.turnOnMadeByBot(id, person, call.actor, `${key}:on`)
+						call.actor,
+						`${key}:draft`,
+					)
+					board.automations.turnOnMadeByBot(id, person, call.actor, `${key}:on`)
+				})
 				const when = moment === null ? `on ${given.cron} in ${given.timezone}` : `at ${given.once}`
 				return {
-					done: `Made the automation ${title} (${made.id}), on, ${when}. Each time it comes round you are asked in your conversation, as a card that names it, and they hear your answer in their inbox.`,
+					done: `Made the automation ${title} (${id}), on, ${when}. Each time it comes round you are asked in your conversation, as a card that names it, and they hear your answer in their inbox.`,
 				}
 			}
 			case "TaskChange": {

@@ -572,7 +572,8 @@ describe("a task's schedules, limits and failures", () => {
 				ADA,
 				{
 					kind: "schedule",
-					cron: "0 9 * * *",
+					// its moment as a line, not the cron the bot sent beside it: it runs once
+					cron: "30 14 20 12 *",
 					timezone: "UTC",
 					once: Date.UTC(2026, 11, 20, 14, 30),
 					catchUp: true,
@@ -699,16 +700,189 @@ describe("a bot setting its own tasks at the door", () => {
 		const id = door.whoami(call).automations?.[0]?.id ?? ""
 		assert.include(added.done, `Made the automation Check KIR-1 (${id}), on, on 0 9 * * 1-5 in UTC`)
 		assert.deepStrictEqual(b.tasks.of(MAX, ADA), [])
-		assert.deepStrictEqual(
-			door.whoami(call).automations?.map((each) => each.id),
-			[id],
-		)
+		// whoami lists each with its title, its words, its schedule whole and whether it is on
+		assert.deepStrictEqual(door.whoami(call).automations, [
+			{
+				id,
+				title: "Check KIR-1",
+				prompt: "Check KIR-1",
+				on: true,
+				runsAs: "",
+				trigger: {
+					kind: "schedule",
+					cron: "0 9 * * 1-5",
+					timezone: "UTC",
+					once: null,
+					catchUp: false,
+				},
+				next: new Date(MONDAY_8 + 25 * HOUR).toISOString(),
+			},
+		])
 		// pausing it turns the automation off; stopping it puts it away for good
 		door.act({ command: "TaskChange", input: { task: id, paused: true } }, call)
 		assert.isFalse(b.automations.get(id)?.on)
 		door.act({ command: "TaskRemove", input: { task: id } }, call)
 		assert.isTrue(b.automations.get(id)?.archived)
 		assert.deepStrictEqual(door.whoami(call).automations, [])
+	})
+
+	it("is a bot that lives in Kira's alone, and only for the person it acts for", () => {
+		const b = board()
+		const door = makeDoor(b)
+		const ask = { command: "TaskAdd" as const, input: { prompt: "Remind me.", cron: "0 9 * * *", timezone: "UTC" } }
+		// a bot of the workspace that doesn't live in Kira, and any caller acting for nobody's own
+		refused(
+			"PeopleOnly",
+			() =>
+				door.act(ask, {
+					actor: actorOf(ADA, OTHER, "mcp", MONDAY_8),
+					link: (path) => path,
+					newId: (type) => `${type}_01door1`,
+				}),
+		)
+		// Max, but for Bob, who is not its person
+		refused(
+			"NotYours",
+			() =>
+				door.act(ask, {
+					actor: actorOf(BOB, MAX, "mcp", MONDAY_8),
+					link: (path) => path,
+					newId: (type) => `${type}_01door2`,
+				}),
+		)
+		// nothing was made by either
+		assert.strictEqual(b.automations.countOfBot(MAX), 0)
+	})
+
+	it("refuses what its page refuses: too often, a once that has gone by, and a zone that isn't one", () => {
+		const b = board()
+		const door = makeDoor(b)
+		const call: DoorCall = {
+			actor: actorOf(ADA, MAX, "mcp", MONDAY_8),
+			link: (path) => path,
+			newId: (type) => `${type}_01door`,
+		}
+		const at = (input: Record<string, unknown>) => door.act({ command: "TaskAdd", input }, call)
+		refused("BadInput", () => at({ prompt: "Poke me.", cron: "* * * * *", timezone: "UTC" }))
+		refused("BadInput", () =>
+			at({ prompt: "Remind me.", cron: "0 9 * * *", timezone: "UTC", once: "2026-12-14T07:00:00+00:00" }),
+		)
+		refused("BadInput", () =>
+			at({ prompt: "Remind me.", cron: "0 9 * * *", timezone: "UTC", once: "2028-01-01T09:00:00+00:00" }),
+		)
+		refused("BadInput", () => at({ prompt: "Remind me.", cron: "0 9 * * *", timezone: "Mars/Olympus" }))
+		assert.strictEqual(b.automations.countOfBot(MAX), 0)
+	})
+
+	it("keeps a once's own moment, not the cron sent beside it", () => {
+		const b = board()
+		const door = makeDoor(b)
+		const call: DoorCall = {
+			actor: actorOf(ADA, MAX, "mcp", MONDAY_8),
+			link: (path) => path,
+			newId: (type) => `${type}_01door`,
+		}
+		door.act(
+			{
+				command: "TaskAdd",
+				// a once with */5 would remind every five minutes for ever, were the cron kept
+				input: { prompt: "Remind me.", cron: "*/5 * * * *", timezone: "UTC", once: "2026-12-20T14:30:00+00:00" },
+			},
+			call,
+		)
+		const made = b.automations.list()[0]
+		assert.deepStrictEqual(
+			b.automations.version(made?.id ?? "", made?.latest ?? 0)?.definition.trigger,
+			{
+				kind: "schedule",
+				cron: onceCronOf(Date.UTC(2026, 11, 20, 14, 30), "UTC"),
+				timezone: "UTC",
+				once: Date.UTC(2026, 11, 20, 14, 30),
+				catchUp: false,
+			},
+		)
+	})
+
+	it("keeps at most fifty automations for its person", () => {
+		const b = board()
+		for (let n = 0; n < TASKS_MOST; n += 1) {
+			b.automations.create(
+				{ id: `auto_kept${n}`, title: `Kept ${n}`, madeByBot: MAX },
+				person(ADA, MONDAY_8),
+				`kept${n}`,
+			)
+		}
+		const door = makeDoor(b)
+		refused(
+			"BadInput",
+			() =>
+				door.act(
+					{
+						command: "TaskAdd",
+						input: { prompt: "Remind me.", cron: "0 9 * * *", timezone: "UTC" },
+					},
+					{
+						actor: actorOf(ADA, MAX, "mcp", MONDAY_8),
+						link: (path) => path,
+						newId: (type) => `${type}_01doormost`,
+					},
+				),
+		)
+	})
+
+	it("leaves nothing behind when its turn-on is refused", () => {
+		const b = board()
+		const door = makeDoor(b)
+		// a paused bot can't run its chat step, so the turn-on is refused as a problem
+		b.bots.set(MAX, "paused", true, person(ADA, MONDAY_8))
+		refused(
+			"NotAllowedHere",
+			() =>
+				door.act(
+					{
+						command: "TaskAdd",
+						input: { prompt: "Remind me.", cron: "0 9 * * *", timezone: "UTC" },
+					},
+					{
+						actor: actorOf(ADA, MAX, "mcp", MONDAY_8),
+						link: (path) => path,
+						newId: (type) => `${type}_01doorstop`,
+					},
+				),
+		)
+		// the act was one write: no automation, and no draft of one either
+		assert.deepStrictEqual(b.automations.list(), [])
+		assert.strictEqual(b.automations.countOfBot(MAX), 0)
+	})
+
+	it("turns on only a version it wrote itself: one a person wrote waits for them", () => {
+		const b = board()
+		const door = makeDoor(b)
+		const call: DoorCall = {
+			actor: actorOf(ADA, MAX, "mcp", MONDAY_8),
+			link: (path) => path,
+			newId: (type) => `${type}_01doorresume`,
+		}
+		door.act(
+			{
+				command: "TaskAdd",
+				input: { prompt: "Check KIR-1", cron: "0 9 * * 1-5", timezone: "UTC" },
+			},
+			call,
+		)
+		const id = door.whoami(call).automations?.[0]?.id ?? ""
+		// Ada writes her own draft of it, then pauses it and asks Max to resume
+		const live = b.automations.version(id, 1)
+		assert.isDefined(live)
+		b.automations.saveDraft(id, 1, live.definition, person(ADA, MONDAY_8 + HOUR), "ada-draft")
+		door.act({ command: "TaskChange", input: { task: id, paused: true } }, call)
+		assert.isFalse(b.automations.get(id)?.on)
+		refused(
+			"NotAllowedHere",
+			() => door.act({ command: "TaskChange", input: { task: id, paused: false } }, call),
+		)
+		// it stays off: a person turns their own words on
+		assert.isFalse(b.automations.get(id)?.on)
 	})
 })
 

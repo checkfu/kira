@@ -63,6 +63,25 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 		notices,
 		whose,
 	} = core
+	/** One address made: the one before keeps working for HOOK_OVERLAP, then not. */
+	const madeHook = (id: string, secretDigest: string, actor: Actor, key: string): boolean => {
+		if (existing(id).archived) {
+			throw refusal("Archived")
+		}
+		sql.run(
+			"UPDATE automation_hooks SET retired_at = ? WHERE automation = ? AND retired_at IS NULL",
+			actor.at,
+			id,
+		)
+		sql.run(
+			"INSERT INTO automation_hooks (automation, secret_digest, created_at) VALUES (?, ?, ?)",
+			id,
+			secretDigest,
+			actor.at,
+		)
+		records.set("automation", id, "hook_made_at", actor.at, actor, key)
+		return true
+	}
 	return {
 		get: read,
 
@@ -415,6 +434,10 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 		 * deliberate exception to "only a person turns a version on": a bot that set the automation
 		 * from its chat turns it on at once, for its person, who can turn it off as anyone can. It
 		 * carries no policy of its own: what the bot wrote has no step that reaches outside.
+		 * Only a version the bot itself wrote, and nothing in it but a schedule trigger and chat
+		 * steps, is turned on this way: one a person wrote, or one a bot wrote that reaches outside,
+		 * waits for a person to turn it on — else a bot coming back would turn on its person's
+		 * changes as its person.
 		 */
 		turnOnMadeByBot: (id: string, forPerson: string, actor: Actor, key: string): Automation =>
 			existing(
@@ -426,6 +449,16 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 					const asked = version(id, automation.latest)
 					if (asked === undefined) {
 						throw refusal("NotFound")
+					}
+					if (
+						asked.by !== actor.by ||
+						asked.definition.trigger.kind !== "schedule" ||
+						Object.values(asked.definition.steps).some((step) => step.kind !== "chat")
+					) {
+						throw refusal(
+							"NotAllowedHere",
+							"A person must turn this version on: a bot turns on only the version it wrote itself, and only a schedule whose steps are messages to a bot.",
+						)
 					}
 					if (asked.problems.length > 0) {
 						throw refusal(
@@ -465,6 +498,70 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 					return id
 				}),
 			),
+
+		/** Runs a few acts of automations as one change: a turn-on refused in it leaves nothing behind. */
+		atomically: <A>(work: () => A): A => sql.atomically(work),
+
+		/** How many automations a bot made from its chat and keeps: what TaskAdd is held to. */
+		countOfBot: (bot: string): number =>
+			rows(
+				sql,
+				Schema.Struct({ count: Schema.Int }),
+				"SELECT count(*) AS count FROM automations WHERE made_by_bot = ? AND archived = 0",
+				bot,
+			)[0]?.count ?? 0,
+
+		/**
+		 * The automations a bot made from its chat, in one read: its title, the words of its chat
+		 * step, its schedule whole (TaskChange rewrites it), whether it is on, and when it is next
+		 * due. What whoami answers, instead of a page of glances and each one's versions.
+		 */
+		ofBot: (bot: string, at: number): ReadonlyArray<{
+			readonly id: string
+			readonly title: string
+			readonly prompt: string
+			readonly on: boolean
+			readonly runsAs: string
+			readonly trigger: Trigger | null
+			readonly next: string | null
+		}> =>
+			rows(
+				sql,
+				Schema.Struct({
+					id: Schema.String,
+					title: Schema.String,
+					prompt: Schema.NullOr(Schema.String),
+					on: Flag,
+					runsAs: Schema.NullOr(Schema.String),
+					definition: Schema.NullOr(Schema.fromJsonString(Definition)),
+					lastSlot: Schema.NullOr(Schema.Int),
+				}),
+				`SELECT a.id, a.title,
+					json_extract(v.definition, '$.steps.chat.prompt') AS prompt,
+					a.turned_on AS "on", json_extract(v.definition, '$.bot') AS runsAs, v.definition,
+					a.last_slot AS lastSlot
+				FROM automations AS a
+				LEFT JOIN automation_versions AS v ON v.automation = a.id AND v.number = COALESCE(a.live, a.latest)
+				WHERE a.made_by_bot = ? AND a.archived = 0
+				ORDER BY a.created_at DESC, a.id LIMIT 100`,
+				bot,
+			).map((row) => {
+				const trigger = row.definition?.trigger
+				const cron = trigger?.kind === "schedule" ? parseCron(trigger.cron) : undefined
+				const nextRunAt =
+					row.on === 0 || trigger?.kind !== "schedule" || cron === undefined
+						? null
+						: (nextSlot(cron, trigger.timezone, Math.max(row.lastSlot ?? 0, at)) ?? null)
+				return {
+					id: row.id,
+					title: row.title,
+					prompt: row.prompt ?? "",
+					on: row.on === 1,
+					runsAs: row.runsAs ?? "",
+					trigger: trigger ?? null,
+					next: nextRunAt === null ? null : new Date(nextRunAt).toISOString(),
+				}
+			}),
 
 		/**
 		 * Asks a member to take it over: they are told, and nothing else changes. It goes on as it was
@@ -528,26 +625,6 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 				}
 			}
 		},
-
-		/** The policies the live version was turned on with. */
-		policies: (id: string): Policies =>
-			rows(
-				sql,
-				Schema.Struct({ policies: Schema.fromJsonString(Policies) }),
-				"SELECT policies FROM automations WHERE id = ?",
-				id,
-			)[0]?.policies ?? {},
-
-		/** Cents its runs made since the first of this month, UTC, have spent. */
-		spentMonth: (id: string, at: number): number =>
-			rows(
-				sql,
-				Schema.Struct({ spent: Schema.Int }),
-				"SELECT COALESCE(SUM(spent), 0) AS spent FROM automation_runs WHERE automation = ? AND created_at >= ?",
-				id,
-				monthOf(at),
-			)[0]?.spent ?? 0,
-
 		/**
 		 * A person's secrets changed: the newest version of each automation that runs as them and
 		 * names one is looked at again, so a draft that waited for a secret can be turned on once it
@@ -566,23 +643,27 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 			let made = false
 			records.once(key, () => {
 				personOnly("MakeAutomationHook", actor)
-				const automation = existing(id)
-				if (automation.archived) {
-					throw refusal("Archived")
+				made = madeHook(id, secretDigest, actor, key)
+				return id
+			})
+			return made
+		},
+
+		/**
+		 * The address a webhook draft is first saved with, made only where none was made yet: the
+		 * page no longer makes one just by being opened, so opening cannot retire an address a
+		 * pasted link still works by. A person alone makes one; a bot's save leaves the making to
+		 * the person who turns it on. Answers whether this key made one now: sent again, nothing is
+		 * made twice, and what was made is never shown again.
+		 */
+		makeHookIfNone: (id: string, secretDigest: string, actor: Actor, key: string): boolean => {
+			let made = false
+			records.once(key, () => {
+				if (existing(id).hookMadeAt !== null) {
+					return id
 				}
-				sql.run(
-					"UPDATE automation_hooks SET retired_at = ? WHERE automation = ? AND retired_at IS NULL",
-					actor.at,
-					id,
-				)
-				sql.run(
-					"INSERT INTO automation_hooks (automation, secret_digest, created_at) VALUES (?, ?, ?)",
-					id,
-					secretDigest,
-					actor.at,
-				)
-				records.set("automation", id, "hook_made_at", actor.at, actor, key)
-				made = true
+				personOnly("MakeAutomationHook", actor)
+				made = madeHook(id, secretDigest, actor, key)
 				return id
 			})
 			return made
@@ -609,6 +690,14 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 				? null
 				: (version(id, automation.live)?.definition.trigger ?? null)
 		},
+
+		/**
+		 * The newest version's trigger: what a delivery is checked by while the automation is being
+		 * tested — the draft's check, not the live one's — and what its webhook start is. Null
+		 * before any version.
+		 */
+		latestTriggerOf: (id: string): Trigger | null =>
+			version(id, existing(id).latest)?.definition.trigger ?? null,
 
 		/**
 		 * Why it is off, when it turned itself off after it was last turned on: what it told its

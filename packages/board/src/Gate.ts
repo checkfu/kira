@@ -43,7 +43,7 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	// a bot asks for a secret; a person saves one themselves
 	SecretAsk: "POST /api/automations/secrets",
 	// a bot suggests a task to its person; a person sets one themselves, or presses Add (BotSuggestionAnswer)
-	TaskSuggest: "BotTaskAdd",
+	TaskSuggest: "BotSuggestionAnswer",
 	// a bot offers to take an issue; a person gives it one themselves, or presses Go ahead
 	WorkOffer: "IssueEdit",
 	// a bot drafts a skill at the door; a person writes one on the Skills page, saved as it is made

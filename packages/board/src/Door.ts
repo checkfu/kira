@@ -676,25 +676,21 @@ export const makeDoor = (board: Board, hosted = false) => {
 				...(board.hosted.get(call.actor.by) === undefined
 					? {}
 					: {
-							// the automations it made with TaskAdd: what TaskChange and TaskRemove take
-							automations: board.automations
-								.glances(call.actor.at)
-								.filter((glance) => glance.madeByBot === call.actor.by)
-								.map((glance) => {
-									// the glance names the trigger only by its kind; the bot is told the
-									// whole schedule, since TaskChange rewrites it
-									const newest = board.automations.versions(glance.id).at(0)
-									return {
-										id: glance.id,
-										runsAs: glance.bot ?? "",
-										trigger:
-											newest === undefined
-												? null
-												: triggerAsJson(Schema.encodeSync(Trigger)(newest.definition.trigger)),
-										next:
-											glance.nextRunAt === null ? null : new Date(glance.nextRunAt).toISOString(),
-									}
-								}),
+							// the automations it made with TaskAdd: what TaskChange and TaskRemove take. One
+							// read, only theirs: not a page of glances and each one's versions
+							automations: board.automations.ofBot(call.actor.by, call.actor.at).map((made) => ({
+								id: made.id,
+								title: made.title,
+								prompt: made.prompt,
+								on: made.on,
+								runsAs: made.runsAs,
+								// the schedule whole, since TaskChange rewrites it
+								trigger:
+									made.trigger === null
+										? null
+										: triggerAsJson(Schema.encodeSync(Trigger)(made.trigger)),
+								next: made.next,
+							})),
 							// and what it starts on when someone says something
 							watches: board.watches
 								.of(call.actor.by, person)
