@@ -151,14 +151,20 @@ export const shownTurns = (
 			cost: costOfTurn(of.costs, turn, turns[index + 1]),
 			answerer: of.answerer,
 			opening: of.openings?.get(turn.id),
-			parts: turn.items.map((item) =>
+			// a bot's chat has what it said and the calls it made: a coding session's thinking and
+			// approvals are drawn by its own page
+			parts: turn.items.flatMap((item) =>
 				item._tag === "Text"
-					? { item }
-					: {
-							item,
-							calls: item.calls.map((call) => spoken(call, of.tools.get(call.id) ?? null)),
-							made: of.madeOf(item.calls),
-						},
+					? [{ item }]
+					: item._tag === "Tools"
+						? [
+								{
+									item,
+									calls: item.calls.map((call) => spoken(call, of.tools.get(call.id) ?? null)),
+									made: of.madeOf(item.calls),
+								},
+							]
+						: [],
 			),
 		})),
 	)

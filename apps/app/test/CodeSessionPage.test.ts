@@ -22,6 +22,7 @@ import {
 	saidBy,
 	LookAtPull,
 	MergePull,
+	PickCodeAsk,
 	SendCode,
 	turnsOf,
 } from "../src/CodeRun.ts"
@@ -1900,6 +1901,56 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 							raw(3, "agent.message", "All done", null),
 							raw(4, "agent.message", "Filed KIR-7 for it. ISO-8601 stays words.", null),
 							raw(5, "session.status_idle", "end_turn", null),
+						]),
+					),
+				),
+			]),
+			Effect.runPromise,
+		)
+	})
+
+	it("draws what an agent thought as one folded line, and its ask under its call with the agent's own ways", async () => {
+		const { layer } = hosted(BEA, false, "running")
+		const { host } = asksOf(BEA, true, [])
+		const picks: Array<{ ask: string; option: string | null }> = []
+		const picked = PickCodeAsk.toLayer(
+			Effect.succeed(({ ask, option }: { readonly ask: string; readonly option: string | null }) =>
+				Effect.sync(() => void picks.push({ ask, option })),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Thinking…")).toExist()
+			yield* page.expect(HtmlLocator.role("group", { name: "Approval for Run" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Allow once" }))
+			assert.deepStrictEqual(picks, [{ ask: "7", option: "once" }])
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([
+				layer,
+				host,
+				picked,
+				serverOf(
+					Layer.succeed(
+						HttpClient.HttpClient,
+						serving([
+							raw(1, "user.message", "Fix the login bug", null),
+							raw(2, "session.status_running", "", null),
+							raw(3, "agent.thinking", "Weighing the two ways", null),
+							{
+								...raw(4, "agent.tool_use", "rm -rf build", "Run"),
+								toolId: "t9",
+								kind: "execute",
+								gate: "asked",
+								ask: {
+									id: "7",
+									choices: [
+										{ id: "once", name: "Allow", kind: "allow_once" },
+										{ id: "reject", name: "Reject", kind: "reject_once" },
+									],
+								},
+							},
+							raw(5, "session.status_idle", "requires_action", null),
 						]),
 					),
 				),

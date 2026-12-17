@@ -123,4 +123,112 @@ describe("the chat view on an ACP session's events", () => {
 		// the turn is over, and why
 		expect(turn?.state).toBe("done")
 	})
+
+	const ev = (
+		seq: number,
+		type: string,
+		more: Partial<CodeEvent> & { readonly text?: string } = {},
+	): CodeEvent => ({
+		seq,
+		id: `x-${seq}`,
+		at: at(seq),
+		type,
+		text: "",
+		tool: null,
+		toolId: null,
+		kind: null,
+		isError: false,
+		tokens: 0,
+		...more,
+	})
+	const asked = {
+		id: "7",
+		choices: [
+			{ id: "o1", name: "Yes", kind: "allow_once" as const },
+			{ id: "o2", name: "Always", kind: "allow_always" as const },
+			{ id: "o3", name: "No", kind: "reject_once" as const },
+		],
+	}
+
+	it("groups consecutive calls into one row of the turn, a reply between them making another", () => {
+		const turns = turnsOf(
+			[
+				ev(1, "user.message", { text: "go" }),
+				ev(2, "agent.tool_use", { text: "a.ts", tool: "Read", toolId: "r1", kind: "read" }),
+				ev(3, "agent.tool_use", { text: "b.ts", tool: "Read", toolId: "r2", kind: "read" }),
+				ev(4, "agent.message", { text: "ok" }),
+				ev(5, "agent.tool_use", { text: "ls", tool: "Run", toolId: "r3", kind: "execute" }),
+			],
+			null,
+			undefined,
+			"a coding session",
+			false,
+		)
+		const items = turns[0]?.items ?? []
+		expect(items.map((each) => each._tag)).toEqual(["Tools", "Text", "Tools"])
+		expect(items[0]?._tag === "Tools" ? items[0].calls.length : 0).toBe(2)
+	})
+
+	it("keeps what the agent thought as one item of its own, apart from what it said", () => {
+		const turns = turnsOf(
+			[
+				ev(1, "user.message", { text: "go" }),
+				ev(2, "agent.thinking", { text: "Weighing the two options" }),
+				ev(3, "agent.message", { text: "Done" }),
+			],
+			null,
+			undefined,
+			"a coding session",
+			true,
+		)
+		expect(turns[0]?.items.map((each) => each._tag)).toEqual(["Thinking", "Text"])
+	})
+
+	it("ties an ask to its call: waiting while it is unanswered, allowed or denied once answered", () => {
+		const base = [
+			ev(1, "user.message", { text: "go" }),
+			ev(2, "agent.tool_use", {
+				text: "rm -rf build",
+				tool: "Run",
+				toolId: "t9",
+				kind: "execute",
+				gate: "asked",
+				ask: asked,
+			}),
+		]
+		const standing = (events: ReadonlyArray<CodeEvent>) =>
+			turnsOf(events, null, undefined, "a coding session", false)[0]?.items.flatMap((each) =>
+				each._tag === "Approval" ? [each.standing] : [],
+			)
+		expect(standing(base)).toEqual(["Waiting"])
+		expect(
+			standing([...base, ev(3, "user.tool_confirmation", { toolId: "t9", gate: "allowed" })]),
+		).toEqual(["Allowed"])
+		expect(
+			standing([...base, ev(3, "user.tool_confirmation", { toolId: "t9", gate: "denied" })]),
+		).toEqual(["Denied"])
+	})
+
+	it("says an ask that its turn left behind was not answered", () => {
+		const turns = turnsOf(
+			[
+				ev(1, "user.message", { text: "go" }),
+				ev(2, "agent.tool_use", {
+					tool: "Run",
+					toolId: "t9",
+					kind: "execute",
+					gate: "asked",
+					ask: asked,
+				}),
+				ev(3, "session.status_idle", { text: "cancelled" }),
+			],
+			null,
+			undefined,
+			"a coding session",
+			true,
+		)
+		expect(
+			turns[0]?.items.flatMap((each) => (each._tag === "Approval" ? [each.standing] : [])),
+		).toEqual(["Unanswered"])
+	})
 })
