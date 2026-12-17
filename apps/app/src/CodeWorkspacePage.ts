@@ -5,12 +5,21 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { AppRoute, codeHref } from "./routes.ts"
 import { Html } from "effect/ui/html"
-import { CodeListed, CodePurge, EditProject, failureText, GetMe, ProjectGet } from "./Kira.ts"
+import {
+	CodeListed,
+	CodePurge,
+	EditCode,
+	EditProject,
+	failureText,
+	GetMe,
+	ProjectGet,
+} from "./Kira.ts"
 import { ProjectBase } from "./ProjectBase.ts"
 import { ProjectSetup } from "./ProjectSetup.ts"
 import { ProjectSpend } from "./ProjectSpend.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { StartSession } from "./CodeStart.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
@@ -37,6 +46,8 @@ const Message = UiSchema.TaggedEnum({
 	ClickedDelete: { id: Schema.String },
 	CanceledDelete: {},
 	ConfirmedDelete: { id: Schema.String },
+	ClickedRestore: { id: Schema.String },
+	Restored: { said: Schema.NullOr(Schema.String) },
 	Deleted: { said: Schema.NullOr(Schema.String) },
 	AskedSettings: { open: Schema.Boolean },
 	TypedTitle: { text: Schema.String },
@@ -272,6 +283,16 @@ export const CodeWorkspacePage = Html.component({
 						)
 					: $.model,
 			Deleted: ({ said }) => $.evolve({ deleting: IDLE, said }),
+			ClickedRestore: ({ id }) =>
+				$.evolve({ said: null }).run(
+					EditCode.make({ id, field: "archived", was: true, to: false }).pipe(
+						Command.match({
+							onSuccess: () => Message.Restored({ said: null }),
+							onFailure: (failure) => Message.Restored({ said: failureText(failure) }),
+						}),
+					),
+				),
+			Restored: ({ said }) => $.evolve({ said }),
 			AskedSettings: ({ open }) => $.evolve({ settings: open, said: null }),
 			TypedTitle: ({ text }) => $.evolve({ typed: { ...$.model.typed, title: text } }),
 			TypedRepo: ({ text }) => $.evolve({ typed: { ...$.model.typed, repo: text } }),
@@ -345,6 +366,12 @@ export const CodeWorkspacePage = Html.component({
 					h.span.attrs(sx(styles.age)).children(ageOf(session.updatedAt, now) ?? ""),
 				)
 		}
+		const restoreOf = (session: CodeSessionListed) =>
+			Button(h, { size: "sm", emphasis: "ghost" })
+				.key(`restore:${session.id}`)
+				.attrs({ "aria-label": `Restore ${session.title || session.id}` })
+				.on("click", Message.ClickedRestore({ id: session.id }))
+				.children("Restore")
 		const deleteOf = (session: CodeSessionListed) => {
 			const label = session.title || session.id
 			const { deleting } = model
@@ -354,6 +381,13 @@ export const CodeWorkspacePage = Html.component({
 			}
 			if (deleting._tag === "Confirming" && deleting.id === session.id) {
 				return h.span.attrs(sx(styles.row)).children(
+					h.span
+						.attrs({ role: "status", ...sx(styles.note) })
+						.children(
+							session.machine === null
+								? "Its chat and saved work are removed for good."
+								: "Its chat and saved work are removed for good, and its machine forgets the branch and the folder.",
+						),
 					h.button
 						.attrs({
 							"aria-label": `Confirm delete ${label}: its chat and saved work are removed for good`,
@@ -383,8 +417,16 @@ export const CodeWorkspacePage = Html.component({
 					.children(model.starting ? "Close" : "New session"),
 			},
 			h.div.attrs(sx(styles.body)).children(
+				model.said !== null &&
+					!model.settings &&
+					InlineNotice(h, { tone: "danger", text: model.said }),
 				model.starting &&
-					StartSession(h, { key: "start", props: { project: h.props.project, from: null } }),
+					StartSession(h, {
+						key: "start",
+						props: { project: h.props.project, from: null },
+						// its answer takes the person to the session, as Code's own page does
+						onEmit: only({ Started: ({ id }) => Message.Opened({ id }) }),
+					}),
 				h.div
 					.attrs(sx(styles.head))
 					.children(
@@ -394,7 +436,9 @@ export const CodeWorkspacePage = Html.component({
 							h.a.attrs({ href: project.repo, ...sx(styles.repo) }).children(project.repo),
 					),
 				active.length === 0
-					? h.div.attrs(sx(styles.note)).children("No sessions yet")
+					? h.div
+							.attrs(sx(styles.note))
+							.children("No sessions yet. Press New session to start one.")
 					: h.div.attrs(sx(styles.sessions)).children([...mine, ...others].map(row)),
 				archived.length > 0 &&
 					h.div.attrs(sx(styles.archived)).children(
@@ -408,7 +452,11 @@ export const CodeWorkspacePage = Html.component({
 									h.div
 										.key(`archived:${session.id}`)
 										.attrs(sx(styles.row))
-										.children(row(session), session.owner === me?.email && deleteOf(session)),
+										.children(
+											row(session),
+											session.owner === me?.email && restoreOf(session),
+											session.owner === me?.email && deleteOf(session),
+										),
 								),
 							),
 					),

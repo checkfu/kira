@@ -123,7 +123,7 @@ export class EditCode extends AppCommand.Service<EditCode>()("kira/EditCode", {
 			list.map((session) => (session.id === id ? { ...session, [field]: to } : session)),
 		),
 	],
-	invalidates: ({ id }) => [CodeSessions, TeamCodeSessions, CodeGet.entry({ id })],
+	invalidates: ({ id }) => [CodeSessions, TeamCodeSessions, CodeListed, CodeGet.entry({ id })],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(

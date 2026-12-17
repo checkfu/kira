@@ -10,8 +10,8 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { space } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// What the page of an archived session on a machine says first, with Restore for its owner: the
-// session is back at once, and its machine brings back its worktree when it next looks.
+// What the page of an archived session says first, with Restore for its owner: the session is
+// back at once, and a session on a machine has its machine bring back its folder when it next looks.
 
 const styles = stylex.create({
 	bar: {
