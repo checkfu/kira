@@ -301,8 +301,8 @@ const SayRequest = Schema.Struct({
 	/** an answer to a permission ask of an agent that is not in a terminal */
 	pick: Schema.optional(
 		Schema.Struct({
-			ask: Schema.String,
-			option: Schema.NullOr(Schema.String),
+			ask: Schema.String.check(Schema.isMaxLength(200)),
+			option: Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))),
 		}),
 	),
 })
@@ -533,6 +533,9 @@ const answering = <R2>(
 	)
 
 /** The replies being written on machines, by session and by the event each will become. */
+/** The most a machine's call may carry: a batch of 500 events, or a terminal's picture. */
+const MACHINE_BODY_MOST = 4_000_000
+
 export interface Previews {
 	readonly set: (session: string, id: string, text: string) => void
 	readonly clear: (session: string, id: string) => void
@@ -1709,14 +1712,28 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					Layer.provide([admitting, HttpServer.layerServices]),
 				),
 			),
-			// every way a call fails is an answer: what could not be read 400, no such call 404, a fault of ours 500
-			Effect.catchCause((cause) =>
-				Effect.flatMap(causeResponse(cause), ([response]) =>
-					response.status < 500
-						? Effect.succeed(response)
-						: Effect.as(Effect.logError("A machine's call failed", cause), response),
+			(handle) =>
+				// a body is bounded before anything reads it, here in the workspace's own object
+				Effect.flatMap(HttpServerRequest, (request) =>
+					Number(Option.getOrElse(Headers.get(request.headers, "content-length"), () => "0")) >
+					MACHINE_BODY_MOST
+						? Effect.succeed(
+								HttpServerResponse.jsonUnsafe(
+									{ error: "That call is too big for kira to take." },
+									{ status: 413 },
+								),
+							)
+						: handle,
+				).pipe(
+					// every way a call fails is an answer: what could not be read 400, no such call 404, a fault of ours 500
+					Effect.catchCause((cause) =>
+						Effect.flatMap(causeResponse(cause), ([response]) =>
+							response.status < 500
+								? Effect.succeed(response)
+								: Effect.as(Effect.logError("A machine's call failed", cause), response),
+						),
+					),
 				),
-			),
 		),
 	}
 }
