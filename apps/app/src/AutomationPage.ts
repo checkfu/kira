@@ -17,10 +17,13 @@ import {
 	AutomationOf,
 	BotNames,
 	Bots,
+	ConnectionsOf,
 	EditAutomation,
 	failureText,
 	GetMe,
 	nameOf,
+	AutomationSamplesOf,
+	AutomationActionsOf,
 	AutomationSecretsOf,
 	MakeAutomationHook,
 	People,
@@ -28,6 +31,7 @@ import {
 	ReadRunOutputs,
 	RetryAutomationRun,
 	StopAutomationRun,
+	TryAutomationStep,
 	RunAutomationNow,
 	TablesOf,
 	Docs,
@@ -42,8 +46,8 @@ import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward
 import {
 	Backlog,
 	Definition,
-	NODES_MOST_NEAR,
-	nodeCountOf,
+	automationNodeCountOf,
+	outwardOf,
 	startsNothing,
 	STOPS_AFTER,
 	upTo,
@@ -54,6 +58,7 @@ import { Clock, Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
+import { AppCommand } from "./AppCommand.ts"
 import { hostMissing, hostNotice } from "./AutomationsPage.ts"
 import { leavePrompt, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
@@ -69,7 +74,18 @@ import {
 } from "./AutomationWords.ts"
 import type { RunFailed } from "./RunSteps.ts"
 import { RunFailure, runFailed } from "./RunSteps.ts"
-import { Builder, focusAfter, RunsPart, StepCard, stepDrag } from "./AutomationBuilder.ts"
+import {
+	Builder,
+	focusAfter,
+	LISTEN_MOST,
+	Listen,
+	RunsPart,
+	StepCard,
+	stepDrag,
+	openToolConnectionOf,
+} from "./AutomationBuilder.ts"
+import { CatalogEntryOf } from "./bots/ConnectApp.ts"
+import { WebhookSample } from "@kira/board/WebhookSamples"
 import { onlyMovesCaret } from "./AutomationPillField.ts"
 import { queuePeople } from "./AutomationQueuePart.ts"
 import {
@@ -403,6 +419,17 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ConfirmedMakeHook: {},
 	CanceledMakeHook: {},
 	MadeHook: { address: Schema.NullOr(Schema.String) },
+	/** the signing secret's value typed in the trigger card, kept at once, held by no state */
+	/** the card listens for a test request, from the moment the clock is read */
+	ClickedListen: {},
+	/** the heard request's Remove: the draft's sample is taken back out, and it listens for another */
+	ClickedRemoveHeard: {},
+	/** the listen started, at the moment it began */
+	StartedListening: { since: Schema.Finite },
+	/** the listen came to its five minutes, and hears no more */
+	ListenedLong: { since: Schema.Finite },
+	/** a test request arrived while the card listened: its body is the draft's sample now */
+	SampleHeard: { sample: WebhookSample },
 	/** read-only, as it was written outside the builder */
 	OpenedUnbuildable: { definition: Definition, why: Schema.String },
 	/** with the step it was opened at, whose name it starts in */
@@ -420,11 +447,24 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ClickedSampleFromRun: {},
 	/** the fields of what a test's steps gave back, taken from its newest run */
 	ClickedFieldsFromRun: {},
+	/** one step of the draft tried without a run: its samples go with it */
+	ClickedTryStep: { step: Schema.String, samples: Schema.Record(Schema.String, Schema.Json) },
+	/** what a try's sample field holds, as it is typed */
+	TypedTrySample: { step: Schema.String, path: Schema.String, value: Schema.String },
+	/** the try came back: what the step would call, as the host resolved it */
+	TriedStep: {
+		step: Schema.String,
+		verdict: Schema.String,
+		actionName: Schema.NullOr(Schema.String),
+		arguments: Schema.NullOr(Schema.Json),
+	},
+	/** the try came to nothing: the host refused it, or there is no host to ask */
+	TryRefused: { step: Schema.String, why: Schema.String },
 	/** what each step gave back, as JSON text by step id; empty when none gave fields */
 	ReadOutputs: { outputs: Schema.Record(Schema.String, Schema.String) },
 	/** that input, as it was read: empty when the run kept none to show */
 	ReadSample: { words: Schema.String },
-	Saved: { error: Schema.NullOr(Schema.String) },
+	Saved: { error: Schema.NullOr(Schema.String), address: Schema.NullOr(Schema.String) },
 	TypedTitle: { title: Schema.String },
 	/** typing in the title paused: what is typed is saved, and stays in the field as typed */
 	TitlePaused: {},
@@ -461,6 +501,36 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 /** Discard, and its Undo: the two messages that leave Undo where it is (every other lets it go). */
 const undoesOrDiscards = (message: typeof AutomationPageMessage.Type) =>
 	message._tag === "ClosedEditor" || message._tag === "UndidDiscard"
+
+/** No test request is listened for on the webhook's card. */
+const LISTEN_IDLE: Listen = { _tag: "Idle" }
+
+/** One step of the draft tried without a run: nothing yet, on its way, what it would call, or why not. */
+const Trying = Schema.Union([
+	Schema.TaggedStruct("Idle", {}),
+	Schema.TaggedStruct("Asking", { step: Schema.String }),
+	Schema.TaggedStruct("Tested", {
+		step: Schema.String,
+		verdict: Schema.String,
+		actionName: Schema.NullOr(Schema.String),
+		arguments: Schema.NullOr(Schema.Json),
+	}),
+	Schema.TaggedStruct("Refused", { step: Schema.String, why: Schema.String }),
+])
+const NOT_TRYING: typeof Trying.Type = { _tag: "Idle" }
+
+/** What a try says where this workspace has no agents' host to ask. */
+const NO_HOST_TO_TRY = "There is no agent service in this workspace, so a step can't be tried."
+
+/**
+ * Reads the clock, so a listen on the webhook's card starts at the moment it began, and the
+ * five minutes it may wait are said from there.
+ */
+const ListenAt = AppCommand.make("ListenAt", {}, () =>
+	Effect.map(Clock.currentTimeMillis, (at) =>
+		AutomationPageMessage.StartedListening({ since: Math.floor(at) }),
+	),
+)
 
 /** Asks for a run of one that is on, now, and says what came of it. */
 const runNow = (id: string) =>
@@ -628,6 +698,14 @@ export const AutomationPage = Html.component({
 		address: Schema.NullOr(Schema.String),
 		/** whether making a new address is being asked about before it is made */
 		askingHook: Schema.Boolean,
+		/** a test request listened for on the webhook's card: Idle, or Listening since a moment */
+		listen: Listen.pipe(Schema.withDecodingDefaultKey(Effect.succeed(LISTEN_IDLE))),
+		/** one step of the draft tried without a run: how its try stands, by its step */
+		trying: Trying.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NOT_TRYING))),
+		/** what is typed for a try's samples, by the step and the field path each fills */
+		trySamples: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed({})),
+		),
 		/**
 		 * What is typed in its title, until it is kept; null when nothing is. `saw` is the title
 		 * it was typed over: the one shown as the typing began, then each one a pause saved.
@@ -669,13 +747,32 @@ export const AutomationPage = Html.component({
 		taking: null,
 		runAsk: NOT_ASKING,
 		address: null,
+		listen: LISTEN_IDLE,
 	}),
 	reads: { locale: localeSource, now: nowSource },
 	queries: {
 		// where a webhook is delivered: the public door, since sign-in stands in front of the app
 		door: { query: GetDoor, args: () => ({}) },
-		detail: { query: AutomationOf, args: ({ props }) => ({ id: props.id }) },
-		// who reads it: turned on by anyone but the person it runs as, it becomes theirs
+		// what a tool step may call, each with the actions confirmed on it
+		connections: { query: ConnectionsOf, args: () => ({}) },
+		detail: {
+			query: AutomationOf,
+			args: ({ props }) => ({ id: props.id }),
+		},
+		// what its webhook has delivered, read again and again while the card listens for a test
+		// request: what it hears first is for the listen to take, from the moment it began
+		samples: {
+			query: AutomationSamplesOf,
+			args: ({ model, props }) =>
+				model.listen._tag === "Listening" ? { id: props.id } : undefined,
+			onChange: (result) => {
+				const heard = Option.getOrUndefined(AsyncResult.value(result))
+				const heardOne = heard?.samples[0]
+				return heardOne !== undefined
+					? AutomationPageMessage.SampleHeard({ sample: heardOne })
+					: undefined
+			},
+		},
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
@@ -702,6 +799,35 @@ export const AutomationPage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		// a "Run another automation" step picks one by its name
 		automations: { query: AutomationsOf, args: () => ({}) },
+		// the open tool step's API app, read while that step is open: its operations, and its name
+		actions: {
+			query: AutomationActionsOf,
+			args: ({ model }) => {
+				const connection = openToolConnectionOf(
+					model.draft._tag === "Building" ? model.draft.form : null,
+					model.step,
+				)
+				return connection === null ? undefined : { connection }
+			},
+		},
+		app: {
+			query: CatalogEntryOf,
+			args: ({ model, queries }) => {
+				const connection = openToolConnectionOf(
+					model.draft._tag === "Building" ? model.draft.form : null,
+					model.step,
+				)
+				const found =
+					connection === null
+						? undefined
+						: AsyncResult.getOrElse(queries.connections, () => []).find(
+								(each) => each.id === connection,
+							)
+				return found !== undefined && found.kind === "api" && found.catalogId !== null
+					? { id: found.catalogId }
+					: undefined
+			},
+		},
 	},
 })
 	.make({
@@ -726,6 +852,9 @@ export const AutomationPage = Html.component({
 			runAsk: NOT_ASKING,
 			turning: AS_READ,
 			refused: null,
+			listen: LISTEN_IDLE,
+			trying: NOT_TRYING,
+			trySamples: {},
 		}),
 		subscriptions: ($) => {
 			const naming = $.model.naming
@@ -734,6 +863,21 @@ export const AutomationPage = Html.component({
 			const keptKey = unsavedKey($.queries.me, keptPlace($.props.id))
 			return [
 				...holding($.model.press),
+				// a listen on the webhook's card ends after five minutes, and hears no more
+				...($.model.listen._tag === "Listening"
+					? [
+							Subscription.make("listen-ends", $.model.listen.since, (since) =>
+								Stream.fromEffect(
+									Effect.flatMap(Clock.currentTimeMillis, (at) =>
+										Effect.as(
+											Effect.sleep(Math.max(0, since + LISTEN_MOST - at)),
+											AutomationPageMessage.ListenedLong({ since }),
+										),
+									),
+								),
+							),
+						]
+					: []),
 				// who is reading it and what it is are known: look for a draft kept from before a reload
 				keptKey !== null &&
 					saved > 0 &&
@@ -785,7 +929,8 @@ export const AutomationPage = Html.component({
 			/** What turns it on now, by its kind: the live version's trigger. */
 			const liveKind = detail?.versions.find((version) => version.number === detail.automation.live)
 				?.definition.trigger.kind
-			/** A new webhook or email address, in place of the one shown: the question about it is answered. */
+			/** The explicit "Make a new address" press: the address before keeps working for ten
+			 * minutes, then not, and the new one is shown the once. */
 			const makeHook = () => {
 				if (detail === undefined) {
 					return $.evolve({ askingHook: false })
@@ -1039,6 +1184,112 @@ export const AutomationPage = Html.component({
 				ConfirmedMakeHook: () => makeHook(),
 				CanceledMakeHook: () => $.evolve({ askingHook: false }),
 				MadeHook: ({ address }) => $.evolve({ address, asked: IDLE }),
+				// a webhook's draft listens for a test request, from the moment the clock says
+				ClickedListen: () =>
+					detail === undefined ||
+					$.model.draft._tag !== "Building" ||
+					$.model.listen._tag !== "Idle" ||
+					isBusy($.model.asked)
+						? $.model
+						: $.run(ListenAt.make({})),
+				StartedListening: ({ since }) =>
+					$.model.listen._tag === "Idle"
+						? $.evolve({ listen: { _tag: "Listening", since } })
+						: $.model,
+				ListenedLong: ({ since }) =>
+					$.model.listen._tag === "Listening" && $.model.listen.since === since
+						? $.evolve({ listen: LISTEN_IDLE })
+						: $.model,
+				// what arrived is the draft's sample, and the listen is over: the sample below it holds
+				// it — but only one that came after the listen began, for the query answers with the
+				// newest kept, which may be one a pasted request left there before the press
+				SampleHeard: ({ sample }) => {
+					if ($.model.listen._tag !== "Listening" || sample.at < $.model.listen.since) {
+						return $.model
+					}
+					return $.evolve({
+						listen: { _tag: "Heard", sample },
+						draft:
+							$.model.draft._tag === "Building"
+								? {
+										_tag: "Building",
+										form: edited($.model.draft.form, {
+											_tag: "Set",
+											field: "sample",
+											value: sample.body,
+										}),
+									}
+								: $.model.draft,
+					})
+				},
+				ClickedRemoveHeard: () =>
+					$.model.listen._tag !== "Heard"
+						? $.model
+						: $.evolve({
+								listen: LISTEN_IDLE,
+								draft:
+									$.model.draft._tag === "Building"
+										? {
+												_tag: "Building",
+												form: edited($.model.draft.form, {
+													_tag: "Set",
+													field: "sample",
+													value: "",
+												}),
+											}
+										: $.model.draft,
+							}),
+				// what is typed for a try's sample, kept by the step and the field it fills
+				TypedTrySample: ({ step, path, value }) =>
+					$.evolve({
+						trySamples: {
+							...$.model.trySamples,
+							[step]: { ...($.model.trySamples[step] ?? {}), [path]: value },
+						},
+					}),
+				// the try is asked with the draft as it stands, saved or not: nothing is saved, nothing runs
+				ClickedTryStep: ({ step, samples }) => {
+					if (
+						detail === undefined ||
+						$.model.draft._tag !== "Building" ||
+						$.model.trying._tag === "Asking"
+					) {
+						return $.model
+					}
+					const saved = savedOf($.model.draft.form)
+					if ("refused" in saved) {
+						return $.evolve({ trying: { _tag: "Refused", step, why: saved.refused } })
+					}
+					return $.evolve({ trying: { _tag: "Asking", step } }).run(
+						TryAutomationStep.make({ definition: saved.definition, step, samples }).pipe(
+							Command.match({
+								onSuccess: (tried) =>
+									tried._tag === "Tested"
+										? AutomationPageMessage.TriedStep({
+												step,
+												verdict: tried.verdict,
+												actionName: tried.actionName,
+												arguments: tried.arguments,
+											})
+										: tried._tag === "NoHost"
+											? AutomationPageMessage.TryRefused({ step, why: NO_HOST_TO_TRY })
+											: AutomationPageMessage.TryRefused({ step, why: tried.why }),
+								onFailure: (failure: typeof Failure.Type) =>
+									AutomationPageMessage.TryRefused({ step, why: failureText(failure) }),
+							}),
+						),
+					)
+				},
+				TriedStep: ({ step, verdict, actionName, arguments: resolved }) =>
+					$.model.trying._tag === "Asking" && $.model.trying.step === step
+						? $.evolve({
+								trying: { _tag: "Tested", step, verdict, actionName, arguments: resolved },
+							})
+						: $.model,
+				TryRefused: ({ step, why }) =>
+					$.model.trying._tag === "Asking" && $.model.trying.step === step
+						? $.evolve({ trying: { _tag: "Refused", step, why } })
+						: $.model,
 				// read-only, as it was written outside the builder
 				OpenedUnbuildable: ({ definition, why }) =>
 					$.evolve({
@@ -1079,6 +1330,8 @@ export const AutomationPage = Html.component({
 									step: stepAfter(edit, now.form, form, $.model.step),
 									changed: true,
 									asked: withoutFailure($.model.asked),
+									// another action picked: what the old one would have called says nothing now
+									trying: edit._tag === "PickToolAction" ? NOT_TRYING : $.model.trying,
 								})
 					).run(...focusAfter(now.form, form, edit))
 				},
@@ -1127,7 +1380,15 @@ export const AutomationPage = Html.component({
 							// the version the draft started from, not the newest read since
 							was: $.model.from,
 							definition: saved.definition,
-						}).pipe(finished((error) => AutomationPageMessage.Saved({ error }))),
+						}).pipe(
+							Command.match({
+								// a webhook draft's first save makes its address on the server, and the answer
+								// says it the once: shown till the page is left, never read back
+								onSuccess: ({ address }) => AutomationPageMessage.Saved({ error: null, address }),
+								onFailure: (failure: typeof Failure.Type) =>
+									AutomationPageMessage.Saved({ error: failureText(failure), address: null }),
+							}),
+						),
 					)
 				},
 				Done: ({ error }) => $.evolve({ asked: ended(error) }),
@@ -1194,7 +1455,7 @@ export const AutomationPage = Html.component({
 											}
 										: $.model.draft,
 							}),
-				Saved: ({ error }) =>
+				Saved: ({ error, address }) =>
 					error === null
 						? $.evolve({
 								asked: IDLE,
@@ -1202,6 +1463,8 @@ export const AutomationPage = Html.component({
 								changed: false,
 								picked: {},
 								letGo: KEPT,
+								// an address made by this save is shown from here; one made before stands
+								...(address === null ? {} : { address }),
 							}).run(...forgetKept)
 						: $.evolve({ asked: ended(error) }),
 				TypedTitle: ({ title }) =>
@@ -1415,10 +1678,11 @@ export const AutomationPage = Html.component({
 			)
 			// a flow of steps kira runs itself needs no agent service: a missing host is no news for it
 			const needsHost = latest === undefined ? null : (needsHostAt(latest.definition) ?? null)
-			// its own address, for a live version that has one: an email's only where the workspace has a mail address
+			// its own address, once its newest version starts by one (made at the draft's first save,
+			// before it is turned on): an email's only where the workspace has a mail address
 			const door = Option.getOrUndefined(AsyncResult.value(h.queries.door))
 			const mailless = door !== undefined && door.mail === undefined
-			const starts = live?.definition.trigger.kind
+			const starts = latest?.definition.trigger.kind
 			const addressed =
 				starts === undefined || !isAddressed(starts) || (starts === "email" && mailless)
 					? undefined
@@ -1440,12 +1704,28 @@ export const AutomationPage = Html.component({
 			const outrun = written._tag === "Building" && automation.latest !== model.from
 			// a definition the builder can't hold, read as it stands
 			const unbuildable = written._tag === "Unbuildable" ? written : null
+			// what each outward step of the draft answers to: what is picked here, or the version's
+			// own, or what it starts with — the same the turn-on picker offers
+			const policyOf = (step: string, fixed: boolean) =>
+				model.picked[step] ??
+				(automation.live === automation.latest ? policies[step] : undefined) ??
+				startingPolicy("step", { fixed })
 			// the steps a version of this draft comes to on the host, said once it nears the most
 			const nodes =
 				written._tag === "Building" && "form" in written
 					? (() => {
 							const made = definitionOf(written.form)
-							return "definition" in made ? nodeCountOf(made.definition, () => true) : null
+							return "definition" in made
+								? automationNodeCountOf(
+										made.definition,
+										Object.fromEntries(
+											outwardOf(made.definition).map(({ step, fixed }) => [
+												step,
+												policyOf(step, fixed),
+											]),
+										),
+									)
+								: null
 						})()
 					: null
 			const unwritten =
@@ -1560,10 +1840,6 @@ export const AutomationPage = Html.component({
 									: value === "archive"
 										? AutomationPageMessage.ClickedArchive()
 										: undefined
-			const policyOf = (step: string, fixed: boolean) =>
-				model.picked[step] ??
-				(automation.live === automation.latest ? policies[step] : undefined) ??
-				startingPolicy("step", { fixed })
 			// the version shown turns on from the state control, or the page's one action, unless a queue
 			// asks first what to do with what already matches it
 			const turned = turnedAway(detail.triggers)
@@ -1770,14 +2046,57 @@ export const AutomationPage = Html.component({
 										),
 										botsHref: botsYoursHref(),
 										secrets: Option.getOrElse(AsyncResult.value(h.queries.secrets), () => []),
+										connections: Option.getOrElse(
+											AsyncResult.value(h.queries.connections),
+											() => [],
+										)
+											.filter((each) => each.owner === "workspace" && each.state === "working")
+											.map((each) => ({
+												id: each.id,
+												server: each.server,
+												kind: each.kind,
+												catalogId: each.catalogId,
+												tools: each.tools.map((tool) => ({
+													name: tool.name,
+													inputSchema: tool.inputSchema ?? {},
+												})),
+											})),
+										apiActions: Option.match(AsyncResult.value(h.queries.actions), {
+											onSome: (said) => (said._tag === "Actions" ? said.actions : null),
+											// still on its way: the page says so where the step's settings are
+											onNone: () => (AsyncResult.isInitial(h.queries.actions) ? undefined : null),
+										}),
+										appName: Option.getOrUndefined(AsyncResult.value(h.queries.app))?.name ?? null,
 										problem: unwritten !== null && "why" in unwritten ? unwritten : null,
-										nodes: nodes !== null && nodes >= NODES_MOST_NEAR ? nodes : null,
+										nodes,
 										edit: (edit) => AutomationPageMessage.EditedForm({ edit }),
 										drag: StepDrag,
 										sampleFromRun:
 											runs.length > 0 ? AutomationPageMessage.ClickedSampleFromRun() : undefined,
 										fieldsFromRun:
 											runs.length > 0 ? AutomationPageMessage.ClickedFieldsFromRun() : undefined,
+										// the webhook's card: the address made at the last save, a test request listened for
+										webhook: {
+											saved: true,
+											made: detail.automation.hookMadeAt !== null,
+											address: model.address,
+											listen: {
+												state: model.listen,
+												onListen: AutomationPageMessage.ClickedListen(),
+												onRemove: AutomationPageMessage.ClickedRemoveHeard(),
+											},
+										},
+										// the card's signing-secret form: a component of its own, which holds the value in no state
+										signingSecret: { automation: detail.automation.id },
+										// a tool step tried without a run: its samples, and what the try came to
+										tryStep: {
+											state: model.trying,
+											samples: model.trySamples[model.step ?? ""] ?? {},
+											ask: (step, samples) =>
+												AutomationPageMessage.ClickedTryStep({ step, samples }),
+											typed: (step, path, value) =>
+												AutomationPageMessage.TypedTrySample({ step, path, value }),
+										},
 										open: model.step,
 										onOpen: (step) => AutomationPageMessage.OpenedStep({ step }),
 									}),

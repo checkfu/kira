@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Logger, Schema } from "effect"
 import { RpcTest } from "effect/rpc"
 import { Api } from "../src/Api.ts"
+import type { Definition } from "../src/AutomationDefinition.ts"
 import { Backup } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
@@ -1081,6 +1082,86 @@ describe("the server's answers", () => {
 			)
 		}),
 	)
+	/** A draft with one tool step, as the builder holds it before it is saved. */
+	const TOOL_DRAFT = {
+		trigger: { kind: "manual" },
+		start: "send",
+		steps: {
+			send: {
+				kind: "tool",
+				connection: "c1",
+				action: {
+					_tag: "Mcp",
+					tool: "send",
+					inputSchema: {
+						type: "object",
+						properties: { text: { type: "string" } },
+						required: ["text"],
+					},
+				},
+				tool: null,
+				input: { text: "{{trigger.body.text}}" },
+				next: null,
+			},
+		},
+		bot: AGENT,
+		budget: 100,
+	} satisfies Definition
+
+	it.effect(
+		"a draft's step tried without a run says what it would call, on the graph a run is sent with",
+		() =>
+			Effect.gen(function* () {
+				const board = joined()
+				const asked: Array<{ readonly step: string; readonly nodes: ReadonlyArray<string> }> = []
+				const api = yield* Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
+					Effect.provide(
+						served(
+							Effect.sync(() =>
+								handlers(board, PLAIN_HEADERS, {
+									hosted: true,
+									testStep: (graph, step, samples) =>
+										Effect.sync(() => {
+											asked.push({ step, nodes: Object.keys(graph.nodes) })
+											return {
+												verdict: "passed",
+												action: {
+													type: "tool" as const,
+													node: "send",
+													name: "send",
+													arguments: { text: samples.text ?? null },
+												},
+											}
+										}),
+								}),
+							),
+						),
+					),
+				)
+				assert.deepStrictEqual(
+					yield* api.AutomationStepTest(
+						{ definition: TOOL_DRAFT, step: "send", samples: { text: "hello" } },
+						ADA,
+					),
+					{ _tag: "Tested", verdict: "passed", arguments: { text: "hello" }, actionName: "send" },
+				)
+				// the step's node, as the compile of the draft made it: the tool node, with the yes
+				// its starting policy puts before it, exactly as a run is sent with
+				assert.deepStrictEqual(asked, [
+					{ step: "send", nodes: ["send", "send__ask", "send__gate"] },
+				])
+			}),
+	)
+
+	it.effect("a step tried where there is no agents' host says so in the answer", () =>
+		Effect.gen(function* () {
+			const api = yield* clientOf(joined())
+			assert.deepStrictEqual(
+				yield* api.AutomationStepTest({ definition: TOOL_DRAFT, step: "send", samples: {} }, ADA),
+				{ _tag: "NoHost" },
+			)
+		}),
+	)
 })
 
 const MAX = `agent_${"a".repeat(32)}`
@@ -1127,6 +1208,60 @@ describe("delegating through the Api", () => {
 			)
 			assert.strictEqual(edited.delegate, MAX)
 			assert.deepStrictEqual(sessionsOn(board), [])
+		}),
+	)
+})
+
+/** A draft with a webhook start and one agent step. */
+const HOOK_DRAFT = {
+	trigger: { kind: "webhook" },
+	start: "triage",
+	steps: { triage: { kind: "agent", prompt: "Triage {{trigger.body.title}}", next: null } },
+	bot: AGENT,
+	budget: 100,
+} satisfies Definition
+
+describe("a webhook draft's first save", () => {
+	it.effect("makes its address on the server, and says it the once", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			board.automations.create({ id: "a1", title: "Triage" }, person("ada@example.com", 3), "a1")
+			const api = yield* clientOf(board)
+			assert.deepStrictEqual(board.automations.hookDigests("a1", 10), [])
+			const saved = yield* api.AutomationSaveDraft(
+				{ id: "a1", was: 0, definition: HOOK_DRAFT, key: "t" },
+				asPerson("ada@example.com"),
+			)
+			// the answer says the address the save made, the once
+			assert.notStrictEqual(saved.address, null)
+			assert.ok((saved.address ?? "").startsWith("/api/hooks/automation/a1/"))
+			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
+			// a save where an address stands makes none, and says none
+			const again = yield* api.AutomationSaveDraft(
+				{ id: "a1", was: 1, definition: HOOK_DRAFT, key: "t2" },
+				asPerson("ada@example.com"),
+			)
+			assert.strictEqual(again.address, null)
+			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
+		}),
+	)
+
+	it.effect("makes no address for a draft whose start is not a webhook", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			board.automations.create({ id: "a1", title: "Manual" }, person("ada@example.com", 3), "a1")
+			const api = yield* clientOf(board)
+			const saved = yield* api.AutomationSaveDraft(
+				{
+					id: "a1",
+					was: 0,
+					definition: { ...HOOK_DRAFT, trigger: { kind: "manual" } },
+					key: "t",
+				},
+				asPerson("ada@example.com"),
+			)
+			assert.strictEqual(saved.address, null)
+			assert.deepStrictEqual(board.automations.hookDigests("a1", 10), [])
 		}),
 	)
 })

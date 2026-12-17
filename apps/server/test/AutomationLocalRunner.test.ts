@@ -1,3 +1,5 @@
+import { actorOf } from "@kira/board/Bots"
+import { SEND_GIVE_UP } from "@kira/board/ConversationRuns"
 import type { Definition } from "@kira/board/Automations"
 import { makeBoard } from "@kira/board/Board"
 import { makeDoor } from "@kira/board/Door"
@@ -13,6 +15,14 @@ import { makeLocalRunner } from "../src/AutomationLocalRunner.ts"
 
 const ADA = "ada@example.com"
 const BOT = `agent_${"c".repeat(32)}`
+const DOOR = "https://kira-door-x.example.workers.dev"
+/** 2026-12-14, a Monday, 08:00 UTC: when Max makes the automation. */
+const MADE = Date.UTC(2026, 11, 14, 8, 0)
+/** 2026-12-15, a Tuesday, 09:00 UTC: the automation's first slot. */
+const SLOT = Date.UTC(2026, 11, 15, 9, 0)
+const HOUR = 3_600_000
+/** Ada's conversation with Max. */
+const CHAT = "chat_adamax00"
 
 const memory = (): Sql => {
 	const database = new DatabaseSync(":memory:")
@@ -524,6 +534,76 @@ describe("a retry of a run kira ran itself", () => {
 			])
 			assert.strictEqual(board.issues.byNumber(2)?.status, "in_progress")
 			assert.isUndefined(board.issues.byNumber(3))
+		}),
+	)
+})
+
+describe("a chat step of a bot's automation", () => {
+	it.effect("queues its word at the slot, and the answer becomes the run's output", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			board.people.join(ADA, "Ada", person(ADA, 1))
+			board.hosted.make(
+				{ id: BOT, name: "Max", emoji: "🦊", instructions: "" },
+				person(ADA, 2),
+				DOOR,
+			)
+			board.hosted.made(BOT, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 3)
+			const runner = makeLocalRunner(board)
+			const door = makeDoor(board)
+			// Max sets its person a morning automation at the door
+			door.act(
+				{
+					command: "TaskAdd",
+					input: { prompt: "What's due today?", cron: "0 9 * * *", timezone: "UTC" },
+				},
+				{
+					actor: actorOf(ADA, BOT, "mcp", MADE),
+					link: (path) => path,
+					newId: (type) => `${type}_01chatrun`,
+				},
+			)
+			const id = "automation_01chatrun"
+			// the slot comes round: the schedule admits one run, and kira's own pass queues the word
+			yield* TestClock.setTime(SLOT)
+			const [admitted] = board.automations.tendSchedules(SLOT)
+			assert.strictEqual(admitted?.outcome, "admitted")
+			const run = admitted?.outcome === "admitted" ? admitted.run : ""
+			yield* runner.pass
+			const [queued] = board.conversationRuns.of("automation", id, 5)
+			assert.strictEqual(queued?.state, "due")
+			assert.include(queued?.text ?? "", "What's due today?")
+			// while it waits to be delivered, the runner's next look is when delivery gives up,
+			// not a tick of its own
+			assert.strictEqual(runner.nextDue(SLOT + 1), SLOT + SEND_GIVE_UP)
+			// delivered into Ada's conversation with Max, where the bot answers, slowly
+			board.hosted.startChat({ id: CHAT, bot: BOT, text: "Hi" }, person(ADA, 4))
+			board.conversationRuns.sent(queued?.id ?? "", CHAT, SLOT + 2)
+			// sent: no clock hurries it — its answer is the wake
+			assert.isNull(runner.nextDue(SLOT + 3))
+			board.tasks.told(CHAT, { _tag: "Said", text: "Three cards are due." }, SLOT + HOUR)
+			// answered, the run waits on nothing but the runner's next look: due now, with no other
+			// run's write to ring the clock (a Durable Object has one alarm, and the scheduler runs
+			// only the clocks whose next look is due)
+			assert.strictEqual(runner.nextDue(SLOT + HOUR), SLOT + HOUR)
+			yield* runner.pass
+			// the run is done, the answer is kept with the conversation run it ended, and what the
+			// bot said is the step's output
+			assert.strictEqual(
+				board.conversationRuns.of("automation", id, 5)[0]?.answer,
+				"Three cards are due.",
+			)
+			assert.deepStrictEqual(
+				[board.automations.run(run)?.endedHow, board.automations.run(run)?.why],
+				["done", null],
+			)
+			const [chat] = board.automations.outputs.list(run)
+			assert.deepStrictEqual(JSON.parse(chat?.output ?? "null"), { said: "Three cards are due." })
+			// the bot's answer stays in its conversation with Ada, unread there: the inbox lists only
+			// what waits on her (InboxRules.ts), and a bot's answer in a chat is not that
+			assert.isEmpty(
+				board.notices.inbox(ADA).entries.filter((entry) => entry.subjectType === "bot"),
+			)
 		}),
 	)
 })

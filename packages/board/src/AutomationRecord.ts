@@ -1,3 +1,4 @@
+import type { ToolAction } from "./AutomationTools.ts"
 import type { Approval } from "./Approvals.ts"
 import { Definition, Problem, TriggerKind, conditionsOf } from "./AutomationDefinition.ts"
 import type { Trigger } from "./AutomationDefinition.ts"
@@ -131,6 +132,10 @@ export const Automation = Schema.Struct({
 	errorLimit: Schema.Int,
 	errorsInRow: Schema.Int,
 	runs: Schema.Int,
+	/** When its webhook address was last made; null before one was. */
+	hookMadeAt: Schema.NullOr(Schema.Int),
+	/** The bot that made it from its chat, when one did; null when a person made it. */
+	madeByBot: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	archived: Schema.Boolean,
 	/**
 	 * Where it stands. Null only in an answer from a board before this was sent: its reader works
@@ -169,18 +174,24 @@ export const NewAutomation = Schema.Struct({
 	definition: Schema.optional(Definition),
 	/** The automation it is a copy of: words it saves unchanged keep the mark they have there. */
 	copyOf: Schema.optional(Id),
+	/** The bot that made it from its chat; left out, a person made it. */
+	madeByBot: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export type NewAutomation = typeof NewAutomation.Type
 
 export const AutomationField = Schema.Literals(["title", "description", "project", "archived"])
 export type AutomationField = typeof AutomationField.Type
 
-/** What a save answers: the version it made, from which, and what stands in its way. */
+/** What a save answers: the version it made, from which, and what stands in its way. A draft
+ * whose webhook start has no address yet is given one at its first save; `address` is the one
+ * made by this save, said the once, and null when there is none to say. Absent from an answer an
+ * older server gave, and it reads as null. */
 export const DraftSaved = Schema.Struct({
 	from: Schema.Int,
 	to: Schema.Int,
 	digest: Schema.String,
 	problems: Schema.Array(Problem),
+	address: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type DraftSaved = typeof DraftSaved.Type
 
@@ -206,10 +217,12 @@ export const automationType = (sql: Sql): RecordType => ({
 			throw refusal("NotFound")
 		}
 	},
-	// archived, it is off: an archive turns it off in the same step
+	// archived, it is off: an archive turns it off in the same step, and its webhook address
+	// takes nothing more, so the signing secret's value kept for its check goes with it
 	follow: (record, field, to) => {
 		if (field === "archived" && to === true) {
 			sql.run("UPDATE automations SET turned_on = 0 WHERE id = ?", record["id"] ?? null)
+			sql.run("DELETE FROM webhook_verify_secrets WHERE automation = ?", record["id"] ?? null)
 		}
 	},
 })
@@ -243,6 +256,8 @@ export const AutomationGlance = Schema.Struct({
 	 * newer than its server says what it said before
 	 */
 	local: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** the bot that made it from its chat, when one did; null when a person made it */
+	madeByBot: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type AutomationGlance = typeof AutomationGlance.Type
 
@@ -273,7 +288,8 @@ export const automationOf = (
 export const SELECT = `SELECT id, title, description, project, latest, latest_digest AS latestDigest,
 	latest_problems AS latestProblems, live, live_digest AS liveDigest, turned_on AS "on",
 	turned_on_by AS turnedOnBy, error_limit AS errorLimit, errors_in_row AS errorsInRow, runs,
-	archived, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt
+	made_by_bot AS madeByBot, hook_made_at AS hookMadeAt, archived, created_by AS createdBy,
+	created_at AS createdAt, updated_at AS updatedAt
 	FROM automations`
 
 /** The record's read, with what the live version's event trigger is on: a trigger no product
@@ -310,7 +326,7 @@ export interface Whose {
 	readonly toolProblem?: (
 		bot: string,
 		connection: string | null,
-		tool: string | null,
+		action: ToolAction | null,
 		input: unknown,
 	) => string | null
 	readonly toolPolicy?: (bot: string, connection: string, tool: string) => OutwardPolicy | undefined

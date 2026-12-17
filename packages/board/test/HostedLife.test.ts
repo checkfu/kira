@@ -5,7 +5,7 @@ import type { Board } from "../src/Board.ts"
 import type { BotLife } from "../src/HostedBots.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
-import { memory } from "./sqlite.ts"
+import { copiesOf } from "./sqlite.ts"
 
 // A bot that lives here, as a table: every state against every move the board offers on such a
 // bot, and where it lands. Each cell is what the board does. A new state, or a new method on
@@ -165,13 +165,13 @@ const isMove = (name: string): name is Move => name in MOVES
 const STATES = Object.keys(REACH).filter(isState)
 const MOVE_NAMES = Object.keys(MOVES).filter(isMove)
 
-/** Ada and her bot Max, just asked for: the host has yet to make it. */
-const withBot = () => {
-	const board = makeBoard(memory())
+/** Ada and her bot Max, just asked for, copied: the migrations run once, and no two boards share. */
+const fresh = copiesOf((sql) => {
+	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", ada(1))
 	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, ada(2), null)
-	return board
-}
+})
+const withBot = (): Board => makeBoard(fresh())
 
 const stateOf = (board: Board): State => {
 	const life = board.hosted.life(MAX)

@@ -189,7 +189,7 @@ const launch = (
 	rowAdds: Parameters<typeof world>[11] = null,
 ) =>
 	world(
-		(board) => {
+		(board, sql) => {
 			board.tables.create({ id: "t1", title: "Launch" }, bea(2), "k-t1")
 			board.tables.addField("t1", { id: "f_name", name: "Name", kind: "text" }, bea(3), "k-f1")
 			board.tables.addField("t1", { id: "f_note", name: "Note", kind: "text" }, bea(4), "k-f2")
@@ -221,7 +221,7 @@ const launch = (
 				bea(after),
 				"k-v1",
 			)
-			more(board)
+			more(board, sql)
 		},
 		[],
 		{ environments: [], vaults: [] },

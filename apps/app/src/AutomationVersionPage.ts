@@ -439,6 +439,7 @@ export const AutomationVersionPage = Html.component({
 								AsyncResult.getOrElse(h.queries.automations, () => []).find(
 									(each) => each.id === id,
 								)?.title,
+							named: (id) => hosted.find((bot) => bot.id === id)?.name,
 							face: (id) =>
 								BotFace(h, { bot: hosted.find((bot) => bot.id === id) ?? { id, emoji: "" } }),
 						}),

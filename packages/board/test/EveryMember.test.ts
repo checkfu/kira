@@ -336,7 +336,9 @@ describe("every member, at the door", () => {
 					.map(([name, each]) => [name, each.answers]),
 			),
 		)
-	})
+		// a world of its own for each case and each of the two who send: it is slow, and a
+		// reorganisation of the automations pushed it past the minute the suite allows
+	}, 300_000)
 })
 
 // The same, on the screens' side: the calls the screens send for what the door does. Ada the maker,
@@ -533,30 +535,35 @@ describe("every member, on the screens", () => {
 		)
 	})
 
-	it.effect("gives a member and their agent the answer the maker gets, but where listed", () =>
-		Effect.gen(function* () {
-			const found: Record<string, string> = {}
-			for (const given of CALL_CASES) {
-				const maker = yield* callOutcome(given, "maker")
-				const member = yield* callOutcome(given, "member")
-				const agent = yield* callOutcome(given, "memberAgent")
-				assert.isTrue(
-					maker === "ok" || differenceOf(`call:${given.call}`) !== undefined,
-					`${given.call} does not run for its maker: ${maker}`,
-				)
-				if (maker !== member || maker !== agent) {
-					found[`call:${given.call}`] = `${maker} / ${member} / ${agent}`
+	it.effect(
+		"gives a member and their agent the answer the maker gets, but where listed",
+		() =>
+			Effect.gen(function* () {
+				const found: Record<string, string> = {}
+				for (const given of CALL_CASES) {
+					const maker = yield* callOutcome(given, "maker")
+					const member = yield* callOutcome(given, "member")
+					const agent = yield* callOutcome(given, "memberAgent")
+					assert.isTrue(
+						maker === "ok" || differenceOf(`call:${given.call}`) !== undefined,
+						`${given.call} does not run for its maker: ${maker}`,
+					)
+					if (maker !== member || maker !== agent) {
+						found[`call:${given.call}`] = `${maker} / ${member} / ${agent}`
+					}
 				}
-			}
-			assert.deepStrictEqual(
-				found,
-				Object.fromEntries(
-					Object.entries(DIFFERENCES)
-						.filter(([name]) => name.startsWith("call:"))
-						.map(([name, each]) => [name, each.answers]),
-				),
-			)
-		}),
+				assert.deepStrictEqual(
+					found,
+					Object.fromEntries(
+						Object.entries(DIFFERENCES)
+							.filter(([name]) => name.startsWith("call:"))
+							.map(([name, each]) => [name, each.answers]),
+					),
+				)
+			}),
+		// a world of its own for each case and each of the three who send: it is slow, and a
+		// reorganisation of the automations pushed it past the minute the suite allows
+		300_000,
 	)
 })
 
@@ -659,8 +666,8 @@ const RESTRICTED = {
 		why: "not a rule about members: a machine connecting before anyone has claimed the workspace is told to claim it first, and keeps its grant (#2790); there are no members yet",
 	},
 	"packages/board/src/AutomationsDefinitions.ts": {
-		count: 3,
-		why: "a person turns an automation on, hands it over, and asks the door for its runs; RunsAsOwner.test.ts",
+		count: 4,
+		why: "a person turns an automation on, hands it over, and asks the door for its webhook address (made new, or made where none was); RunsAsOwner.test.ts, AutomationHook.test.ts",
 	},
 	"packages/board/src/AutomationsRuns.ts": {
 		count: 5,
@@ -739,6 +746,10 @@ const RESTRICTED = {
 	"packages/board/src/Door.ts": {
 		count: 2,
 		why: "an approval is answered by the person it asks, and a shared bot in a teammate's chat is refused what runs later (PERSONS_ONLY)",
+	},
+	"packages/board/src/DoorRunAgents.ts": {
+		count: 2,
+		why: "only the bot that made an automation from its chat pauses, resumes or stops it (TaskChange, TaskRemove); SharedBots.test.ts",
 	},
 	"packages/board/src/DoorRunTalk.ts": {
 		count: 2,

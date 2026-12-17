@@ -35,6 +35,7 @@ const Result = Schema.Struct({
 						annotations: Schema.optional(
 							Schema.Struct({ readOnlyHint: Schema.optional(Schema.Boolean) }),
 						),
+						inputSchema: Schema.optional(Schema.Json),
 					}),
 				),
 			),
@@ -63,11 +64,16 @@ export interface Refused {
 	readonly refused: number
 }
 
-/** A tool as a server lists it: its name, its own words for it (outside text), and whether it says it only reads. */
+/**
+ * A tool as a server lists it: its name, its own words for it (outside text), whether it says it
+ * only reads, and the schema of what it takes — the server's own words too, held to be shown as
+ * data and never obeyed.
+ */
 export interface Listed {
 	readonly name: string
 	readonly description: string
 	readonly readOnly: boolean
+	readonly inputSchema: Schema.Json
 }
 
 /** A name kira can hold: letters, digits and . _ - only, up to 64 (a connection's tool). */
@@ -182,6 +188,7 @@ export const listTools = (
 						name: tool.name,
 						description: (tool.description ?? "").slice(0, 2000),
 						readOnly: tool.annotations?.readOnlyHint === true,
+						inputSchema: tool.inputSchema ?? {},
 					})),
 			)
 			cursor = read.value.result.nextCursor

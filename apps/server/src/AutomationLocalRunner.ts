@@ -1,7 +1,8 @@
 import { acted } from "@kira/board/ActRun"
 import { bodyOf } from "@kira/board/AutomationFill"
 import { filtersOut, turnOf } from "@kira/board/AutomationLocal"
-import type { Scope } from "@kira/board/AutomationLocal"
+import type { Scope, Turn } from "@kira/board/AutomationLocal"
+import { SEND_GIVE_UP } from "@kira/board/ConversationRuns"
 import { FILTERED, RETRY } from "@kira/board/Automations"
 import type { Definition } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
@@ -71,6 +72,15 @@ const onwardOf = (
 		}
 		case "End":
 			return { ends: true }
+		case "Chat": {
+			if (row.failed) {
+				return { fails: `${step}: ${reasonOf(row.output)}` }
+			}
+			const said = outputOf(row.output)
+			return isRecord(said) && (said["dry"] === true || said["said"] !== undefined)
+				? { to: turn.to }
+				: { fails: `${step}: ${reasonOf(row.output)}` }
+		}
 		case "Cannot":
 			return { fails: turn.why }
 	}
@@ -213,11 +223,11 @@ export const makeLocalRunner = (board: Board) => {
 		entry: Entry,
 		step: string,
 		visit: number,
-		turn: ReturnType<typeof turnOf>,
+		turn: Turn,
 		held: string | null,
 		at: number,
 	): "done" | "waits" => {
-		const { run } = entry
+		const { run, definition } = entry
 		const finish = (output: unknown, failed = false) => {
 			outputs.finish(run.id, step, visit, at, output, failed)
 			return "done" as const
@@ -293,6 +303,56 @@ export const makeLocalRunner = (board: Board) => {
 				board.automations.yesSent(run.id, { node: step, visit })
 				return finish({ answer })
 			}
+			case "Chat": {
+				if (run.dry) {
+					return finish({ dry: true, would_say: turn.prompt })
+				}
+				const read = outputOf(held)
+				const known = isRecord(read) ? read["run"] : undefined
+				const convo = typeof known === "string" ? board.conversationRuns.get(known) : undefined
+				if (convo === undefined) {
+					// first pass here: the message is queued, and its id held, so a pass that stopped
+					// after queueing waits on the same run instead of queueing twice
+					const bot = turn.bot ?? (definition.bot === "" ? null : definition.bot)
+					if (bot === null) {
+						return finish({ reason: "no bot to ask: the step and the automation name none." }, true)
+					}
+					const zone = definition.trigger.kind === "schedule" ? definition.trigger.timezone : "UTC"
+					const id = board.automations.chatOfStep(
+						run,
+						{
+							name: step,
+							visit,
+							prompt: turn.prompt,
+							bot,
+							runsIn: turn.runsIn,
+						},
+						zone,
+						at,
+					)
+					outputs.hold(run.id, step, visit, { run: id })
+					return "waits"
+				}
+				switch (convo.state) {
+					case "due":
+						// delivery gives up on its own at SEND_GIVE_UP; this is the same look from the step
+						return at - convo.slot > SEND_GIVE_UP
+							? finish({ reason: "it was not delivered in time." }, true)
+							: "waits"
+					case "sent":
+						// delivered: however slow the bot, its answer ends this when it comes — a write
+						// that wakes the run — so no clock of its own hurries it
+						return "waits"
+					case "answered":
+						return finish({ said: convo.answer ?? "" })
+					case "stopped":
+						// the why the chat was told with: it stopped to ask for a yes nobody could give,
+						// or kira stopped it at its limit — the real reason, not one guessed here
+						return finish({ reason: convo.why ?? "it stopped short." }, true)
+					default:
+						return finish({ reason: convo.why ?? "it could not be delivered." }, true)
+				}
+			}
 			case "Sub": {
 				const sub = board.automations.child(run.id, step, visit, at)
 				if (sub.outcome !== "admitted") {
@@ -346,6 +406,18 @@ export const makeLocalRunner = (board: Board) => {
 			} else if (step?.kind === "sub") {
 				const child = board.automations.childOf(entry.run.id, open.step, open.visit)
 				soon(child === undefined || child.state === "ended" ? at : at + LOCAL_SUB_LOOK_EVERY)
+			} else if (step?.kind === "chat") {
+				// delivery's giving up is the one look it needs a time for: the conversation run's slot plus
+				// how long delivery may take. Once it is sent, however slow the bot, nothing hurries it. Any
+				// other state (answered, stopped, failed, or none queued yet) is a turn to take now: an
+				// answer is a write, but a write does not ring the scheduler's one alarm
+				const known = isRecord(held) ? held["run"] : undefined
+				const convo = typeof known === "string" ? board.conversationRuns.get(known) : undefined
+				if (convo?.state === "due") {
+					soon(Math.max(convo.slot + SEND_GIVE_UP, at))
+				} else if (convo?.state !== "sent") {
+					soon(at)
+				}
 			} else {
 				soon(isRecord(held) && typeof held["until"] === "number" ? held["until"] : at)
 			}

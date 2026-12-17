@@ -166,7 +166,17 @@ describe("automations", () => {
 			"a2",
 		)
 		assert.deepStrictEqual([made2.latest, made2.live, made2.on], [1, null, false])
-		assert.deepStrictEqual(made.automations.version("a2", 1)?.definition, morning)
+		assert.deepStrictEqual(made.automations.version("a2", 1)?.definition, {
+			...morning,
+			// the board decodes a schedule back whole: what decodes by default is there, as Repeats reads
+			trigger: {
+				catchUp: false,
+				cron: "0 9 * * 1-5",
+				kind: "schedule",
+				once: null,
+				timezone: "Europe/London",
+			},
+		})
 		// sent again with the same key: the same one, still with one version
 		assert.strictEqual(
 			made.automations.create(
@@ -372,10 +382,7 @@ describe("automations", () => {
 			made.automations
 				.saveDraft("a1", 4, { ...morning, bot: `agent_${"9".repeat(32)}` }, ada(21), "d5")
 				.problems.map((problem) => problem.why),
-			[
-				"Its bot isn't one this workspace has. Pick one under Runs as.",
-				"Done by: Its bot isn't one this workspace has. Pick one under Runs as.",
-			],
+			["Its bot isn't one this workspace has.", "Done by: Its bot isn't one this workspace has."],
 		)
 	})
 
@@ -1218,7 +1225,7 @@ describe("automations", () => {
 			})
 		})
 
-		it("runs a schedule's latest slot once, never the ones missed or before it was on", () => {
+		it("runs a schedule's slot as it comes, and none missed while nothing was awake", () => {
 			const made = board()
 			const friday = Date.parse("2026-12-11T10:00:00Z")
 			const saved = made.automations.saveDraft("a1", 0, morning, ada(11), "d1")
@@ -1226,18 +1233,91 @@ describe("automations", () => {
 			// weekdays at nine in London: Monday next
 			assert.strictEqual(made.automations.nextScheduled(), Date.parse("2026-12-14T09:00:00Z"))
 			assert.deepStrictEqual(made.automations.tendSchedules(friday + 60_000), [])
-			// asleep until Wednesday noon: only Wednesday's slot runs
-			const wednesday = Date.parse("2026-12-16T12:00:00Z")
+			// Monday nine, a minute late: the slot runs once, and none before it was on does
+			const monday = Date.parse("2026-12-14T09:01:00Z")
 			assert.deepStrictEqual(
-				made.automations.tendSchedules(wednesday).map((each) => each.outcome),
+				made.automations.tendSchedules(monday).map((each) => each.outcome),
 				["admitted"],
 			)
 			assert.deepStrictEqual(made.automations.runs("a1")[0]?.cause, {
 				kind: "schedule",
-				slot: Date.parse("2026-12-16T09:00:00Z"),
+				slot: Date.parse("2026-12-14T09:00:00Z"),
 			})
-			assert.deepStrictEqual(made.automations.tendSchedules(wednesday + 1), [])
+			assert.deepStrictEqual(made.automations.tendSchedules(monday + 1), [])
+			assert.strictEqual(made.automations.nextScheduled(), Date.parse("2026-12-15T09:00:00Z"))
+			// asleep until Wednesday noon: Wednesday's nine is three hours gone, and is not caught up
+			const wednesday = Date.parse("2026-12-16T12:00:00Z")
+			assert.deepStrictEqual(made.automations.tendSchedules(wednesday), [])
 			assert.strictEqual(made.automations.nextScheduled(), Date.parse("2026-12-17T09:00:00Z"))
+		})
+
+		it("catches up one slot missed while nothing was awake, when the version says to", () => {
+			const made = board()
+			const sunday = Date.parse("2026-12-13T10:00:00Z")
+			const saved = made.automations.saveDraft(
+				"a1",
+				0,
+				{
+					...morning,
+					trigger: {
+						kind: "schedule",
+						cron: "0 9 * * 1-5",
+						timezone: "Europe/London",
+						catchUp: true,
+					},
+				},
+				ada(11),
+				"d1",
+			)
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, sunday), "on")
+			// asleep from the Sunday until Tuesday noon: Tuesday's nine, missed by three hours, runs
+			const tuesday = Date.parse("2026-12-15T12:00:00Z")
+			assert.deepStrictEqual(
+				made.automations.tendSchedules(tuesday).map((each) => each.outcome),
+				["admitted"],
+			)
+			assert.deepStrictEqual(made.automations.runs("a1")[0]?.cause, {
+				kind: "schedule",
+				slot: Date.parse("2026-12-15T09:00:00Z"),
+			})
+			// the gap brings one run, not one a slot: the tend that follows brings nothing
+			assert.deepStrictEqual(made.automations.tendSchedules(tuesday + 1), [])
+			assert.strictEqual(made.automations.nextScheduled(), Date.parse("2026-12-16T09:00:00Z"))
+		})
+
+		it("runs a once automation at its moment, once, and turns it off after", () => {
+			const made = board()
+			const moment = Date.parse("2026-12-14T09:00:00Z")
+			const saved = made.automations.saveDraft(
+				"a1",
+				0,
+				{
+					...morning,
+					trigger: {
+						kind: "schedule",
+						cron: "0 9 14 12 *",
+						timezone: "Europe/London",
+						once: moment,
+					},
+				},
+				ada(11),
+				"d1",
+			)
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, moment - 3_600_000), "on")
+			assert.strictEqual(made.automations.nextScheduled(), moment)
+			assert.deepStrictEqual(made.automations.tendSchedules(moment - 60_000), [])
+			// its moment come round, however late: it runs, and is off after
+			assert.deepStrictEqual(
+				made.automations.tendSchedules(moment + 60_000).map((each) => each.outcome),
+				["admitted"],
+			)
+			assert.deepStrictEqual(made.automations.runs("a1")[0]?.cause, {
+				kind: "schedule",
+				slot: moment,
+			})
+			assert.isFalse(made.automations.get("a1")?.on)
+			assert.strictEqual(made.automations.nextScheduled(), null)
+			assert.deepStrictEqual(made.automations.tendSchedules(moment + 120_000), [])
 		})
 
 		it("through the door: a bot runs one that is on, and none while it is off", () => {
@@ -2132,6 +2212,7 @@ describe("an automation at a glance", () => {
 				trigger: "schedule",
 				lastTestAt: null,
 				local: false,
+				madeByBot: null,
 			},
 		])
 	})

@@ -35,6 +35,7 @@ import { makeChatMade } from "./ChatMade.ts"
 import { botGroupType, makeBotGroups } from "./BotGroups.ts"
 import { makeBotSuggestions } from "./BotSuggestions.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
+import { titleOf } from "./HostedBotTypes.ts"
 import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
@@ -94,6 +95,8 @@ import {
 } from "./Automations.ts"
 import { makeDeliveries } from "./Deliveries.ts"
 import type { Automations, Happened } from "./Automations.ts"
+import { makeWebhookSamples } from "./WebhookSamples.ts"
+import { makeWebhookVerifySecrets } from "./WebhookVerifySecrets.ts"
 import { makeAutomationSecrets } from "./AutomationSecrets.ts"
 import { makeSecretAsks } from "./SecretAsks.ts"
 import { dashboardType, makeDashboards } from "./Dashboards.ts"
@@ -579,6 +582,9 @@ export const makeBoard = (
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const deliveries = makeDeliveries(sql)
 	const hostHook = makeHostHook(sql)
+	// what webhooks have delivered while nobody watched, and the signing secrets their checks read
+	const webhookSamples = makeWebhookSamples(sql)
+	const webhookVerifySecrets = makeWebhookVerifySecrets(sql)
 	const nameOfPerson = (email: string): string => {
 		const name = people.list().find((each) => each.email === email)?.name ?? ""
 		return name === "" ? email : name
@@ -621,11 +627,11 @@ export const makeBoard = (
 		{
 			ownerOf: (id) => bots.get(id)?.owner,
 			actProblem,
-			toolProblem: (bot, connection, tool, input) =>
+			toolProblem: (bot, connection, action, input) =>
 				toolProblem(
 					connection === null ? undefined : connections.get(connection),
 					connection,
-					tool,
+					action,
 					bot,
 					Schema.is(Schema.Json)(input) ? input : null,
 				),
@@ -660,6 +666,7 @@ export const makeBoard = (
 				),
 		},
 		messages,
+		conversationRuns,
 	)
 	hearing.automations = automations
 	/** Something that happened, told to automations and to bots' watches alike. */
@@ -771,6 +778,51 @@ export const makeBoard = (
 	const botSuggestions = makeBotSuggestions(sql, {
 		hosted,
 		tasks,
+		// what the door's TaskAdd makes: an automation on at once, the bot's chat step saying it
+		makeAutomation: ({ bot, person, words, cron, timezone }, actor) => {
+			// one automation for what the bot would do: pressed Add again after an Undo, the same
+			// one comes back, as the same task did
+			const id = `auto_${shortOf(`${bot}:${words}`)}`
+			const made = automations.get(id)
+			if (made === undefined) {
+				automations.create(
+					{ id, title: titleOf(words), description: "", madeByBot: bot },
+					{ ...actor, by: emailOf(person) },
+					`auto:${id}:create:${actor.at}`,
+				)
+			} else if (made.archived) {
+				automations.edit(
+					id,
+					"archived",
+					true,
+					false,
+					{ ...actor, by: emailOf(person) },
+					`auto:${id}:back:${actor.at}`,
+				)
+			}
+			automations.saveDraft(
+				id,
+				made?.latest ?? 0,
+				{
+					trigger: { kind: "schedule", cron, timezone },
+					start: "chat",
+					steps: { chat: { kind: "chat", prompt: words, bot, next: null } },
+					bot: "",
+					budget: 0,
+				},
+				actor,
+				`auto:${id}:draft:${actor.at}`,
+			)
+			automations.turnOnMadeByBot(id, emailOf(person), actor, `auto:${id}:on:${actor.at}`)
+			return id
+		},
+		// undoing an add puts the automation away, as the door's TaskRemove does
+		takeAutomationBack: (id, actor) => {
+			const made = automations.get(id)
+			if (made !== undefined && !made.archived) {
+				automations.edit(id, "archived", false, true, actor, `auto:${id}:undo`)
+			}
+		},
 		// a person's go-ahead delegates as any person's delegation does: it starts the bot's session
 		issues: {
 			get: issues.get,
@@ -1467,6 +1519,10 @@ export const makeBoard = (
 		prefixes,
 		secretAsks,
 		deliveries,
+		/** What the automations' webhooks have delivered: see WebhookSamples.ts. */
+		webhookSamples,
+		/** The signing secrets webhook checks read: see WebhookVerifySecrets.ts. */
+		webhookVerifySecrets,
 		/** The agent service's webhook, when a person has registered it: see HostHook.ts. */
 		hostHook,
 		/** Asks a question of the lake; see Questions.ts. */
@@ -1639,6 +1695,15 @@ export const makeBoard = (
 		/** What a bot made or changed from one of the caller's chats, by its acts' receipts (ChatMade.ts). */
 		chatMade: makeChatMade(sql, {
 			hosted,
+			automations: (ids, at) =>
+				// the list's own read, now: the card shows the name and whether it stands on beside the glance
+				automations
+					.glances(at)
+					.filter((glance) => ids.includes(glance.id))
+					.flatMap((glance) => {
+						const record = automations.get(glance.id)
+						return record === undefined ? [] : [{ ...glance, title: record.title, on: record.on }]
+					}),
 			tasks,
 			watches,
 			issue: issues.get,

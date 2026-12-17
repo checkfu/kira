@@ -25,6 +25,10 @@ export const SCENES: ReadonlyMap<string, Scene> = new Map<string, Scene>([
 	["chat", pages.chat],
 	["models", pages.models],
 	["suggestions", pages.suggestions],
+	["automation-tool", pages.automationTool],
+	["automation-listen", pages.automationListen],
+	["automation-chat", pages.automationChat],
+	["automation-made", pages.automationMade],
 ])
 
 /** Scenes on a board that holds nothing yet: each has ids of its own, so one board may hold many. */
