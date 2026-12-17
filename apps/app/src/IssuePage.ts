@@ -97,7 +97,7 @@ import {
 import { copiedToast, onOpenFiled, openFiled } from "./NewIssue.ts"
 import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
 import type { LinkShown, NewLink } from "@kira/board/Links"
-import { LinksPanel, linkFrom, linkOf } from "./LinksPanel.ts"
+import { LinksPanel, linkFrom, linkOf, repeatsWay } from "./LinksPanel.ts"
 import type { Project } from "./Project.ts"
 import type { SubIssue, IssueRef } from "@kira/board/Issues"
 import { IssueStop } from "@kira/board/IssuePlace"
@@ -645,6 +645,9 @@ export const IssuePage = Html.component({
 						return value === "blocks" || value === "blocked_by" || value === "relates"
 							? $.evolve({ picker: openPicker(value) })
 							: $.evolve({ picker: closedPicker })
+					}
+					if (repeatsWay(key, value)) {
+						return $.model
 					}
 					if (key === "blocks" || key === "blocked_by" || key === "relates") {
 						const link = linkFrom(id, key, value)
