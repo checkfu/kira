@@ -1937,7 +1937,16 @@ const stepTry = <M>(
 					disabled: asking || picked === undefined ? "" : undefined,
 					"aria-busy": asking ? "true" : undefined,
 				})
-				.on("click", trying.ask(step.id, samplesOf(fields, samples)))
+				.on(
+					"click",
+					trying.ask(
+						step.id,
+						samplesOf(
+							fields,
+							Object.fromEntries(fields.map((field) => [field.path, sample(field)])),
+						),
+					),
+				)
 				.children(asking ? "Trying…" : "Try this step"),
 		),
 	]

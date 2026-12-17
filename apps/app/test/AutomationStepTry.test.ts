@@ -115,11 +115,10 @@ describe("a step of a draft tried without a run", () => {
 			yield* page
 				.expect(Locator.text('"query": "resolved from invoices this week"', { exact: false }))
 				.toExist()
-			// the board asked the host with the draft compiled as a run is sent with: the step's
-			// node, with the yes its starting policy puts before it
-			assert.deepStrictEqual(asked, [
-				{ step: "query", nodes: ["query", "query__ask", "query__gate"] },
-			])
+			// the board asked the host with the draft compiled as a run is sent with: the agent's
+			// node, then the tool's own; an MCP tool that says no effect starts always, so no
+			// yes-waiting nodes come with it
+			assert.deepStrictEqual(asked, [{ step: "query", nodes: ["ask", "query"] }])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
