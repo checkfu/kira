@@ -210,6 +210,8 @@ describe("a picture on a whiteboard", () => {
 			const page = yield* opened
 			yield* page.mounted(Track, picture({ x: 300, y: 250 }))
 			const [one] = picturesOn(board)
+			// the view is the board as it is, so a press at a point lands on what is there
+			yield* page.mounted(Track, { _tag: "ChangedFollow", x: VIEW.w / 2, y: VIEW.h / 2, ...VIEW })
 			// it is picked as it lands: its bottom right corner is pulled right, a little down
 			const corner = { x: (one?.x ?? 0) + (one?.w ?? 0), y: (one?.y ?? 0) + (one?.h ?? 0) }
 			const keys = { shift: false, alt: false, mod: false }
