@@ -541,6 +541,49 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN (KIR-831) with a scripted pointer: a rectangle drawn the instant after a frame, while the
+	// frame was still being kept, was taken for one drawn on empty canvas and got a stacking frame of
+	// its own, which replaced the frame. Drawn inside a frame that is on its way, it goes in it
+	it("draws a rectangle into a frame whose making is still on its way", async () => {
+		const { state, wait, letGo } = holding()
+		const { board, layer } = seeded(wait)
+		const made = () =>
+			read(board).filter((each) => !each.deleted && each.id !== "card" && each.id !== "title")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
+			// from here on the board keeps nothing until it is let go
+			state.on = true
+			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+			yield* page.mounted(Track, {
+				_tag: "Drew",
+				box: { x: 500, y: 300, width: 300, height: 200 },
+				over: null,
+			})
+			// the pointer finds nothing under it: the frame is not drawn yet
+			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
+			yield* page.mounted(Track, {
+				_tag: "Drew",
+				box: { x: 540, y: 340, width: 100, height: 80 },
+				over: null,
+			})
+			yield* letGo
+			yield* TestHost.settle
+			const frames = made().filter((each) => each.kind === "frame" && each.name !== "Rectangle")
+			const [rectangle] = made().filter((each) => each.name === "Rectangle")
+			// one frame holds the rectangle, and it is the one that was dragged out, not a wrapper
+			assert.lengthOf(frames, 1)
+			assert.strictEqual(rectangle?.parent, frames[0]?.id)
+			assert.strictEqual(frames[0]?.styles["width"], "300px")
+			assert.notStrictEqual(frames[0]?.styles["display"], "flex")
+			// where it was drawn in the frame: 40 from its corner each way, placed by its offsets
+			assert.deepStrictEqual(
+				[rectangle?.styles["position"], rectangle?.styles["left"], rectangle?.styles["top"]],
+				["absolute", "40px", "40px"],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// SEEN by a new person: the text tool made its text at once, elsewhere; their click to put it
 	// where they wanted took its caret, and the words they typed then worked the tools' keys
 	it("puts a text where it is clicked, open to be written in, and as wide as it is dragged", async () => {
