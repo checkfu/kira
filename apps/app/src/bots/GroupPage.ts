@@ -413,7 +413,7 @@ export const BotGroupPage = Html.component({
 				ConversationViewport(h, {
 					key: group.id,
 					props: {
-						label: `Group: ${group.title}`,
+						label: `Conversation: ${group.title}`,
 						...(model.sends === 0 ? {} : { latest: String(model.sends) }),
 					},
 					slots: {

@@ -345,7 +345,7 @@ export const botGroupType = (sql: Sql): RecordType => ({
 				String(to),
 			)
 		) {
-			throw refusal("BadInput", "The lead is one of the group's bots.")
+			throw refusal("BadInput", "The lead is one of the conversation's bots.")
 		}
 		// a group put back counts against the person's live ones as a new one does
 		if (field === "archived" && to === false) {
@@ -356,7 +356,10 @@ export const botGroupType = (sql: Sql): RecordType => ({
 				String(group["person"]),
 			)
 			if ((live?.count ?? 0) >= GROUPS_A_PERSON) {
-				throw refusal("TooMany", `You keep ${GROUPS_A_PERSON} groups at most. Put one away first.`)
+				throw refusal(
+					"TooMany",
+					`You keep ${GROUPS_A_PERSON} conversations with several bots at most. Put one away first.`,
+				)
 			}
 		}
 	},
@@ -431,7 +434,7 @@ export const makeBotGroups = (
 		personOnly("ChatWithBot", actor)
 		const group = read(id)
 		if (group === undefined || group.person !== emailOf(actor.by)) {
-			throw refusal("NotFound", "There's no group like that.")
+			throw refusal("NotFound", "There's no conversation like that.")
 		}
 		return group
 	}
@@ -629,7 +632,7 @@ export const makeBotGroups = (
 	): GroupSend => {
 		const member = group.members.find((each) => each.bot === bot)
 		if (member === undefined) {
-			throw refusal("BadInput", "That bot is not in this group.")
+			throw refusal("BadInput", "That bot is not in this conversation.")
 		}
 		const why = cantAnswer(member, actor.by, actor.at)
 		if (why !== null) {
@@ -642,7 +645,7 @@ export const makeBotGroups = (
 			throw refusal(
 				"Unavailable",
 				busy === undefined
-					? "Messages are waiting to be sent in this group. Say yes again when they have gone."
+					? "Messages are waiting to be sent in this conversation. Say yes again when they have gone."
 					: `${hostedName(busy.bot)} is still answering. Wait for it to finish, or stop it, and then say yes again.`,
 			)
 		}
@@ -715,7 +718,7 @@ export const makeBotGroups = (
 		}
 		// a bot chosen on the page, else the one the words name, else the lead
 		if (to !== undefined && !group.members.some((member) => member.bot === to)) {
-			throw refusal("BadInput", "That bot is not in this group.")
+			throw refusal("BadInput", "That bot is not in this conversation.")
 		}
 		return { group, said, bot: to ?? targetOf(said, group.members, group.lead) }
 	}
@@ -810,12 +813,12 @@ export const makeBotGroups = (
 				if (!Schema.is(NewBotGroup)(input) || new Set(input.bots).size !== input.bots.length) {
 					throw refusal(
 						"BadInput",
-						`A group is ${GROUP_MEMBERS_LEAST} to ${GROUP_MEMBERS_MOST} different bots of yours, with a name.`,
+						`A conversation with several bots is ${GROUP_MEMBERS_LEAST} to ${GROUP_MEMBERS_MOST} different bots of yours.`,
 					)
 				}
 				const lead = input.lead ?? input.bots[0]
 				if (lead === undefined || !input.bots.includes(lead)) {
-					throw refusal("BadInput", "The lead is one of the group's bots.")
+					throw refusal("BadInput", "The lead is one of the conversation's bots.")
 				}
 				if (read(input.id) !== undefined) {
 					throw refusal("IdTaken")
@@ -833,7 +836,7 @@ export const makeBotGroups = (
 				if ((live?.count ?? 0) >= GROUPS_A_PERSON) {
 					throw refusal(
 						"TooMany",
-						`You keep ${GROUPS_A_PERSON} groups at most. Put one away first.`,
+						`You keep ${GROUPS_A_PERSON} conversations with several bots at most. Put one away first.`,
 					)
 				}
 				sql.run(
@@ -865,7 +868,7 @@ export const makeBotGroups = (
 					if (kept === undefined || groupOfChat(sql, named) !== undefined) {
 						throw refusal(
 							"BadInput",
-							"That conversation is the caller's own with that bot, in no group already.",
+							"That conversation is the caller's own with that bot, and not in one with several bots already.",
 						)
 					}
 					sql.run(
@@ -928,7 +931,7 @@ export const makeBotGroups = (
 				if (was.length >= GROUP_MEMBERS_MOST) {
 					throw refusal(
 						"TooMany",
-						`A group is ${GROUP_MEMBERS_LEAST} to ${GROUP_MEMBERS_MOST} bots.`,
+						`A conversation with several bots is ${GROUP_MEMBERS_LEAST} to ${GROUP_MEMBERS_MOST} bots.`,
 					)
 				}
 				roster(id, actor, key, group, [...was, bot])
@@ -1074,7 +1077,7 @@ export const makeBotGroups = (
 					actor.by !== from ||
 					!group.members.some((member) => member.bot === from && member.chat !== null)
 				) {
-					throw refusal("NotFound", "There's no group like that for this bot.")
+					throw refusal("NotFound", "There's no conversation like that for this bot.")
 				}
 				// the other bot by its id, or by its name as the group's bots go by
 				const named = group.members.find(

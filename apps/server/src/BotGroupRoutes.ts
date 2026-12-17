@@ -262,7 +262,10 @@ export const makeBotGroupRoutes = (
 						),
 					),
 			}),
-			answeringFault("groups: a group's request failed", "kira couldn't do that for the group."),
+			answeringFault(
+				"groups: a group's request failed",
+				"kira couldn't do that for the conversation.",
+			),
 		)
 	const ofGroup = (answer: (id: string) => Answer) =>
 		partsOf(OfGroup).pipe(Effect.flatMap(({ id }) => answering(answer(id))))

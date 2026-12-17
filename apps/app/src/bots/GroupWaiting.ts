@@ -49,7 +49,7 @@ export const GroupWaiting = Html.component({
 			return h.div.attrs({ hidden: "" })
 		}
 		return h.section
-			.attrs({ "aria-label": "Waiting for the group", ...sx(waitingLook.list) })
+			.attrs({ "aria-label": "Waiting for the bots", ...sx(waitingLook.list) })
 			.children(
 				waiting.length > 0 &&
 					h.p.key("head").attrs(sx(waitingLook.head)).children("Waiting for the bots to finish:"),
