@@ -375,7 +375,8 @@ export const Watches = Html.component({
 			PageWatched: ({ reason }) =>
 				reason === null
 					? $.evolve({ asked: IDLE, page: "", pageAbout: "", adding: false })
-					: $.evolve({ asked: ended(reason) }),
+					// a failed draft save leaves nothing made: the link would point nowhere
+					: $.evolve({ asked: ended(reason), made: null }),
 			ChangedRunsIn: ({ id, value }) =>
 				$.evolve({ asked: withoutFailure($.model.asked) }).run(
 					SetWatchRunsIn.make({ id, runsIn: value }).pipe(settled),
