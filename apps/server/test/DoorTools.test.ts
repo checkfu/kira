@@ -190,7 +190,10 @@ describe("the door's tools", () => {
 					{ id: `watch_${"1".repeat(26)}`, bot: AGENT, prompt: "Look into it.", phrase: "outage" },
 					person(ADA, 5),
 				)
-				const asked = (tool: "whoami" | "describe", given: { readonly command?: string }) =>
+				const asked = (
+					tool: "whoami" | "describe",
+					given: { readonly command?: string; readonly full?: boolean },
+				) =>
 					tools.handle(tool, given).pipe(
 						Effect.flatMap(Stream.runCollect),
 						Effect.provideService(
@@ -208,8 +211,17 @@ describe("the door's tools", () => {
 				const one = yield* asked("describe", { command: "watchadd" })
 				assert.include(one, '"name":"WatchAdd"')
 				assert.notInclude(one, '"name":"IssueFile"')
-				assert.include(yield* asked("describe", {}), '"name":"IssueFile"')
+				assert.include(one, '"input"')
+				// with none named, an index: every command and what it does, small enough for a first call
+				const index = yield* asked("describe", {})
+				assert.include(index, '"name":"IssueFile"')
+				assert.notInclude(index, '"input"')
+				assert.isBelow(index.length, 20_000)
 				assert.include(yield* asked("describe", { command: "NoSuchCommand" }), '"name":"IssueFile"')
+				// and all of them with what each takes, for whoever asks for the whole list
+				const full = yield* asked("describe", { full: true })
+				assert.include(full, '"input"')
+				assert.isAbove(full.length, index.length)
 			}),
 	)
 

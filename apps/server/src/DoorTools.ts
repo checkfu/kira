@@ -366,17 +366,45 @@ const Get = Tool.make("get", {
 	.annotate(Tool.Idempotent, true)
 	.annotate(Tool.OpenWorld, false)
 
+/** The first sentence of what a command does, at most 120 characters. */
+const firstLine = (does: string): string => {
+	const sentence = /^.*?[.!?](?=\s|$)/su.exec(does)?.[0] ?? does
+	return sentence.length > 120 ? `${sentence.slice(0, 117)}...` : sentence
+}
+
 /**
- * What describe answers: all the commands, or the one named, in any case. A name that is no
- * command's answers with them all, so a wrong guess still finds the right one.
+ * What describe answers: the one command named, in any case, with what it takes; with `full`, all
+ * of them with what each takes; otherwise an index of every command and what it does, which is
+ * short enough for a first call (the whole list is over a hundred thousand characters). A name that
+ * is no command's answers with the index, so a wrong guess still finds the right one.
  */
-const describeOf = <D extends { readonly commands: ReadonlyArray<{ readonly name: string }> }>(
+const describeOf = <
+	D extends {
+		readonly commands: ReadonlyArray<{
+			readonly name: string
+			readonly does: string
+			readonly input: unknown
+		}>
+	},
+>(
 	whole: D,
 	command: string | undefined,
-): D => {
+	full: boolean | undefined,
+) => {
 	const wanted = command?.trim().toLowerCase() ?? ""
 	const one = whole.commands.filter((each) => each.name.toLowerCase() === wanted)
-	return one.length === 0 ? whole : { ...whole, commands: one }
+	if (one.length > 0 || full === true) {
+		return { ...whole, commands: one.length > 0 ? one : whole.commands }
+	}
+	return {
+		...whole,
+		// one line each: the first sentence, cut where a line would run on
+		commands: whole.commands.map(({ input: _input, does, ...each }) => ({
+			...each,
+			does: firstLine(does),
+		})),
+		next: "This is the index. Name one command to read what it takes: describe with command, such as IssueFile.",
+	}
 }
 
 /** The design guide, with the commands it is about and none of the rest. */
@@ -392,12 +420,18 @@ export const designGuideOf = <
 
 const Describe = Tool.make("describe", {
 	description:
-		'List the commands act can run, with what each takes, and every refusal a call can answer with, in the words it uses. Name one command to read that one alone: far shorter than the whole list. Before you draw on a design, read guide: "design".',
+		'List the commands act can run, each with what it does, and every refusal a call can answer with, in the words it uses. Name one command to read what it takes (the whole list with every input is over 100,000 characters: full: true). Before you draw on a design, read guide: "design".',
 	parameters: Schema.Struct({
 		command: Schema.optional(
 			Schema.String.annotate({
 				description:
 					'One command\'s name, such as "IssueFile": only it is listed. Leave out for all.',
+			}),
+		),
+		full: Schema.optional(
+			Schema.Boolean.annotate({
+				description:
+					"All the commands with what each takes (over 100,000 characters). Leave out: an index.",
 			}),
 		),
 		guide: Schema.optional(
@@ -409,8 +443,13 @@ const Describe = Tool.make("describe", {
 	}),
 	success: Schema.Struct({
 		commands: Schema.Array(
-			Schema.Struct({ name: Schema.String, does: Schema.String, input: Schema.Unknown }),
+			Schema.Struct({
+				name: Schema.String,
+				does: Schema.String,
+				input: Schema.optional(Schema.Unknown),
+			}),
 		),
+		next: Schema.optional(Schema.String),
 		refusals: Schema.Array(Schema.Struct({ refused: Schema.String, reason: Schema.String })),
 		mentions: Schema.String.annotate({ description: "What it means when a message names you" }),
 		retryKey: Schema.String.annotate({ description: "What act's own `key` is" }),
@@ -829,7 +868,7 @@ export const doorHandlers = (
 			Effect.succeed(
 				given.guide === "design"
 					? designGuideOf(door.describe())
-					: describeOf(door.describe(), given.command),
+					: describeOf(door.describe(), given.command, given.full),
 			),
 		act: (given) =>
 			withBrought([given], ([one], caller) => told(caller, door.act(one ?? given, caller))),
