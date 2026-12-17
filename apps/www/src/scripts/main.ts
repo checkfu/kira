@@ -79,21 +79,21 @@ const APP_MCP_STEPS: ReadonlyMap<ToolId, ReadonlyArray<McpStep>> = new Map([
 		"issues",
 		[
 			{
-				label: "Search",
-				call: {
-					fn: "search",
-					args: '{ query: "safari" }',
-					lines: [["r", "KIR-11  Deploy button does nothing on Safari"]],
-				},
-				go: "/issue/KIR-11",
-				after: false,
-			},
-			{
 				label: "File issue",
 				call: {
 					fn: "act",
-					args: 'IssueFile { title: "Link release notes", project: "Website" }',
-					lines: [["ok", "✓ Filed KIR-12 in Website"]],
+					args: 'IssueFile { title: "Fix mobile tab overflow on iOS Safari", project: "Website" }',
+					lines: [["ok", "✓ Filed KIR-12 · In Progress · assigned to Theo"]],
+				},
+				go: "/issues",
+				after: true,
+			},
+			{
+				label: "Inspect KIR-12",
+				call: {
+					fn: "read",
+					args: '{ issue: "KIR-12" }',
+					lines: [["r", "KIR-12  Fix mobile tab overflow on iOS Safari"]],
 				},
 				go: "/issue/KIR-12",
 				after: true,
@@ -103,7 +103,7 @@ const APP_MCP_STEPS: ReadonlyMap<ToolId, ReadonlyArray<McpStep>> = new Map([
 				call: {
 					fn: "read",
 					args: '{ issues: "board" }',
-					lines: [["ok", "✓ 11 issues · In Progress (3), Todo (4), Done (1)"]],
+					lines: [["ok", "✓ 11 issues · In Progress (4), In Review (2), Todo (3)"]],
 				},
 				go: "/issues?view=board",
 				after: false,
@@ -117,30 +117,30 @@ const APP_MCP_STEPS: ReadonlyMap<ToolId, ReadonlyArray<McpStep>> = new Map([
 				label: "Suggest edit",
 				call: {
 					fn: "act",
-					args: 'DocSuggest { doc: "Changelog 1.0", summary: "Add launch checks" }',
-					lines: [["ok", "✓ Suggested 1 change on Changelog 1.0 · Accept or reject"]],
+					args: 'DocSuggest { doc: "Changelog 1.0", summary: "Add verified launch checks" }',
+					lines: [["ok", "✓ Proposed inline edit on Changelog 1.0 · Accept or reject"]],
 				},
 				go: "/doc/doc_notes",
 				after: true,
 			},
 			{
-				label: "Open guide",
+				label: "Read guide",
 				call: {
 					fn: "read",
 					args: '{ doc: "Self-hosting guide" }',
-					lines: [["ok", "✓ Self-hosting guide · bun run deploy"]],
+					lines: [["ok", "✓ Self-hosting guide · git clone → bun install → bun run deploy"]],
 				},
 				go: "/doc/doc_runbook",
 				after: false,
 			},
 			{
-				label: "Changelog",
+				label: "MCP spec",
 				call: {
 					fn: "read",
-					args: '{ doc: "Changelog 1.0" }',
-					lines: [["ok", "✓ Changelog 1.0 · tracked in KIR-3, KIR-2"]],
+					args: '{ doc: "MCP tool reference" }',
+					lines: [["ok", "✓ <door URL>/mcp · scoped per agent · one-click undo"]],
 				},
-				go: "/doc/doc_notes",
+				go: "/doc/doc_mcp",
 				after: false,
 			},
 		],
@@ -149,11 +149,11 @@ const APP_MCP_STEPS: ReadonlyMap<ToolId, ReadonlyArray<McpStep>> = new Map([
 		"designs",
 		[
 			{
-				label: "Draw hero",
+				label: "Redesign hero",
 				call: {
 					fn: "act",
-					args: 'DesignDraw { design: "Landing hero", html: "<div>Open source…</div>" }',
-					lines: [["ok", "✓ Drew on Landing hero"]],
+					args: 'DesignDraw { design: "Landing hero", html: "<section>Own your context…</section>" }',
+					lines: [["ok", "✓ Drew updated hero on Landing hero"]],
 				},
 				then: {
 					fn: "act",
@@ -179,7 +179,7 @@ const APP_MCP_STEPS: ReadonlyMap<ToolId, ReadonlyArray<McpStep>> = new Map([
 		"whiteboards",
 		[
 			{
-				label: "Add sticky",
+				label: "Add check",
 				call: {
 					fn: "act",
 					args: 'BoardDraw { board: "Launch flow", sticky: "CI green ✓" }',
@@ -189,21 +189,21 @@ const APP_MCP_STEPS: ReadonlyMap<ToolId, ReadonlyArray<McpStep>> = new Map([
 				after: true,
 			},
 			{
-				label: "All boards",
+				label: "MCP diagram",
 				call: {
-					fn: "list",
-					args: '{ kind: "whiteboards" }',
-					lines: [["r", "Launch flow · MCP architecture"]],
+					fn: "read",
+					args: '{ board: "MCP architecture" }',
+					lines: [["ok", "✓ MCP architecture · Agent → Door Worker → SQLite DO"]],
 				},
-				go: "/whiteboards",
+				go: "/whiteboard/wb_mcp",
 				after: false,
 			},
 			{
-				label: "Open flow",
+				label: "Launch flow",
 				call: {
 					fn: "read",
 					args: '{ board: "Launch flow" }',
-					lines: [["ok", "✓ Launch flow · Freeze 1.0 → Ship 1.0"]],
+					lines: [["ok", "✓ Launch flow · Freeze 1.0 → Green CI? → Ship 1.0"]],
 				},
 				go: "/whiteboard/wb_launch",
 				after: false,
@@ -217,18 +217,18 @@ const APP_MCP_STEPS: ReadonlyMap<ToolId, ReadonlyArray<McpStep>> = new Map([
 				label: "Post update",
 				call: {
 					fn: "act",
-					args: 'MessagePost { channel: "#launch", body: "Hero + KIR-12 done" }',
+					args: 'MessagePost { channel: "#launch", body: "Hero + Changelog + KIR-12 ready" }',
 					lines: [["ok", "✓ Posted in #launch as Claude (for Ana)"]],
 				},
 				go: "/chat/c_launch",
 				after: true,
 			},
 			{
-				label: "Check #support",
+				label: "Read #support",
 				call: {
 					fn: "read",
 					args: '{ channel: "#support", limit: 10 }',
-					lines: [["r", "Theo: Safari 18 fix confirmed · kira/s_fix ready"]],
+					lines: [["r", "Theo: Safari redirect fix verified · kira/s_fix ready"]],
 				},
 				go: "/chat/c_support",
 				after: false,
@@ -238,7 +238,7 @@ const APP_MCP_STEPS: ReadonlyMap<ToolId, ReadonlyArray<McpStep>> = new Map([
 				call: {
 					fn: "read",
 					args: '{ channel: "#launch", limit: 10 }',
-					lines: [["ok", "✓ #launch · 6 messages · 9 of 11 done"]],
+					lines: [["ok", "✓ #launch · 6 messages · 9 of 11 complete"]],
 				},
 				go: "/chat/c_launch",
 				after: false,
@@ -249,11 +249,11 @@ const APP_MCP_STEPS: ReadonlyMap<ToolId, ReadonlyArray<McpStep>> = new Map([
 		"code",
 		[
 			{
-				label: "Inspect trace",
+				label: "Inspect diff",
 				call: {
 					fn: "read",
 					args: '{ session: "s_fix", trace: true }',
-					lines: [["ok", "✓ kira/s_fix · 1 file +2 -2 · 4 tests passing"]],
+					lines: [["ok", "✓ kira/s_fix · apps/app/worker.ts +3 -1 · 4 tests passing"]],
 				},
 				go: "/code/s_fix",
 				after: true,
@@ -284,7 +284,17 @@ const APP_MCP_STEPS: ReadonlyMap<ToolId, ReadonlyArray<McpStep>> = new Map([
 		"automations",
 		[
 			{
-				label: "All rules",
+				label: "Run triage",
+				call: {
+					fn: "act",
+					args: 'AutomationRun { name: "Triage new bug reports" }',
+					lines: [["ok", "✓ #4 · Done · $0.01 of $1.00 spend cap"]],
+				},
+				go: "/automations/runs",
+				after: true,
+			},
+			{
+				label: "Inspect rules",
 				call: {
 					fn: "list",
 					args: '{ automations: "all" }',
@@ -292,16 +302,6 @@ const APP_MCP_STEPS: ReadonlyMap<ToolId, ReadonlyArray<McpStep>> = new Map([
 				},
 				go: "/automations",
 				after: false,
-			},
-			{
-				label: "Trigger run",
-				call: {
-					fn: "act",
-					args: 'AutomationRun { name: "Triage new bug reports" }',
-					lines: [["ok", "✓ #4 · Done · $0.01 of $1.00"]],
-				},
-				go: "/automations/runs",
-				after: true,
 			},
 		],
 	],
@@ -322,14 +322,14 @@ const APP_MCP_STEPS: ReadonlyMap<ToolId, ReadonlyArray<McpStep>> = new Map([
 				label: "Audit log",
 				call: {
 					fn: "read",
-					args: '{ bots: "sessions" }',
-					lines: [["ok", "✓ Every bot edit logged · 1-click undo"]],
+					args: '{ bots: "activity" }',
+					lines: [["ok", "✓ Every agent write logged · one-click undo"]],
 				},
 				go: "/bots",
 				after: false,
 			},
 			{
-				label: "All bots",
+				label: "Your bots",
 				call: {
 					fn: "list",
 					args: '{ bots: "yours" }',
@@ -664,23 +664,36 @@ const initMcpTerminal = (): void => {
 }
 
 /* ---------- Deploy Terminal & Copy Button ---------- */
-const DEPLOY_STEPS: ReadonlyArray<
-	readonly [string, ReadonlyArray<readonly ["d" | "ok" | "", string]>]
-> = [
-	["git clone https://github.com/checkfu/kira && cd kira", [["d", "Cloning into 'kira'…"]]],
-	["bun install", [["d", "382 packages installed"]]],
-	[
-		"bun run deploy",
-		[
-			["d", "Signing in to Cloudflare…"],
-			["", "[KiraServer] created"],
-			["", "[Files] created"],
-			["", "[App] created  behind Cloudflare Access"],
-			["", "[Door] created"],
-			["ok", "{ app: 'https://kira-app-live.your-account.workers.dev',"],
-			["ok", "  door: 'https://kira-door-live.your-account.workers.dev' }"],
+interface DeployResource {
+	readonly name: string
+	readonly meta: string
+	readonly time: string
+	readonly ms: number
+}
+
+const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const
+
+const DEPLOY_COMMANDS: ReadonlyArray<{
+	readonly cmd: string
+	readonly steps: ReadonlyArray<DeployResource>
+}> = [
+	{
+		cmd: "git clone https://github.com/checkfu/kira && cd kira",
+		steps: [{ name: "checkfu/kira", meta: "cloned", time: "0.8s", ms: 340 }],
+	},
+	{
+		cmd: "bun install",
+		steps: [{ name: "dependencies", meta: "555 packages installed", time: "1.3s", ms: 380 }],
+	},
+	{
+		cmd: "bun run deploy",
+		steps: [
+			{ name: "Cloudflare Access", meta: "sign-in configured", time: "1.9s", ms: 340 },
+			{ name: "Checkfu v0.0.7", meta: "agents_live_you ready", time: "4.2s", ms: 460 },
+			{ name: "Workspace DO", meta: "SQLite database + R2 bucket", time: "1.4s", ms: 340 },
+			{ name: "App & Door", meta: "Workers deployed", time: "2.1s", ms: 360 },
 		],
-	],
+	},
 ]
 
 const initDeployTerminal = (): void => {
@@ -694,8 +707,9 @@ const initDeployTerminal = (): void => {
 		return
 	}
 
-	let stepIndex = 0
 	let busy = false
+	let ranOnce = false
+	let runToken = 0
 
 	const appendLine = (cls: string, text: string): HTMLDivElement => {
 		const div = document.createElement("div")
@@ -706,52 +720,117 @@ const initDeployTerminal = (): void => {
 		return div
 	}
 
-	const syncPrompt = (): void => {
-		const previewStep = DEPLOY_STEPS[stepIndex] ?? DEPLOY_STEPS[0]
-		if (previewStep) {
-			cmd.textContent = previewStep[0]
+	const runResource = async (step: DeployResource, token: number): Promise<boolean> => {
+		const row = document.createElement("div")
+		row.className = "dep-step"
+		const icon = document.createElement("span")
+		icon.className = "dep-icon"
+		icon.textContent = SPINNER_FRAMES[0]
+		const name = document.createElement("span")
+		name.className = "dep-name"
+		name.textContent = step.name
+		const meta = document.createElement("span")
+		meta.className = "dep-meta"
+		meta.textContent = step.meta
+		const time = document.createElement("span")
+		time.className = "dep-time"
+		row.append(icon, name, meta, time)
+		log.append(row)
+		log.scrollTop = log.scrollHeight
+
+		if (!reducedMotion) {
+			const frames = Math.max(3, Math.round(step.ms / 70))
+			for (let f = 0; f < frames; f++) {
+				if (token !== runToken) {
+					return false
+				}
+				icon.textContent = SPINNER_FRAMES[f % SPINNER_FRAMES.length] ?? "⠋"
+				await sleep(70)
+			}
 		}
-		if (stepIndex === 0) {
-			btnLabel.textContent = `Run${enterGlyph}`
-		} else if (stepIndex >= DEPLOY_STEPS.length) {
-			btnLabel.textContent = `Replay${enterGlyph}`
-		} else {
-			btnLabel.textContent = `Next${enterGlyph}`
+		if (token !== runToken) {
+			return false
 		}
+		row.classList.add("done")
+		icon.textContent = "✓"
+		time.textContent = step.time
+		log.scrollTop = log.scrollHeight
+		return true
 	}
 
-	const runStep = async (): Promise<void> => {
+	const appendResultCard = (): void => {
+		const card = document.createElement("div")
+		card.className = "dep-card"
+		const entries: ReadonlyArray<readonly [string, string]> = [
+			["app", "https://kira-app-live.your-account.workers.dev"],
+			["door", "https://kira-door-live.your-account.workers.dev"],
+		]
+		for (const [k, v] of entries) {
+			const row = document.createElement("div")
+			row.className = "dep-card-row"
+			const keyEl = document.createElement("span")
+			keyEl.className = "dep-card-k"
+			keyEl.textContent = k
+			const valEl = document.createElement("span")
+			valEl.className = "dep-card-v"
+			valEl.textContent = v
+			row.append(keyEl, valEl)
+			card.append(row)
+		}
+		log.append(card)
+		log.scrollTop = log.scrollHeight
+	}
+
+	const syncPrompt = (): void => {
+		cmd.textContent = "bun run deploy"
+		btnLabel.textContent = ranOnce ? `Replay${enterGlyph}` : `Deploy${enterGlyph}`
+	}
+
+	const runFullDeploy = async (): Promise<void> => {
 		if (busy) {
 			return
 		}
+		const token = ++runToken
 		busy = true
+		ranOnce = true
 		nextBtn.classList.add("busy")
+		cmd.textContent = "deploying to cloudflare…"
+		btnLabel.textContent = "Running…"
+		log.innerHTML = ""
 
-		if (stepIndex >= DEPLOY_STEPS.length) {
-			log.innerHTML = ""
-			stepIndex = 0
-		}
-
-		const current = DEPLOY_STEPS[stepIndex]
-		stepIndex += 1
-		if (current) {
-			const [commandText, output] = current
+		for (const stage of DEPLOY_COMMANDS) {
+			if (token !== runToken) {
+				return
+			}
 			const row = appendLine("call", "")
-			for (let pos = 0; pos <= commandText.length; pos += 2) {
-				row.textContent = `$ ${commandText.slice(0, pos)}`
-				await sleep(14)
+			if (reducedMotion) {
+				row.innerHTML = `<span class="pr-inline">$</span> ${escapeHtml(stage.cmd)}`
+			} else {
+				const stepSize = Math.max(2, Math.ceil(stage.cmd.length / 18))
+				for (let pos = 0; pos <= stage.cmd.length; pos += stepSize) {
+					if (token !== runToken) {
+						return
+					}
+					row.innerHTML = `<span class="pr-inline">$</span> ${escapeHtml(stage.cmd.slice(0, pos))}`
+					await sleep(16)
+				}
+				row.innerHTML = `<span class="pr-inline">$</span> ${escapeHtml(stage.cmd)}`
 			}
-			row.textContent = `$ ${commandText}`
-			await sleep(200)
-			for (const [kind, lineText] of output) {
-				const cls = kind === "ok" ? "r ok" : kind === "d" ? "r dim" : "r"
-				appendLine(cls, lineText)
-				await sleep(180)
+			await sleep(100)
+			for (const res of stage.steps) {
+				const ok = await runResource(res, token)
+				if (!ok) {
+					return
+				}
 			}
-			if (stepIndex === DEPLOY_STEPS.length) {
-				appendLine("note", "# kira is live in your Cloudflare account.")
-			}
+			await sleep(140)
 		}
+
+		if (token !== runToken) {
+			return
+		}
+		appendResultCard()
+		appendLine("note", "# Live in your Cloudflare account. 100% yours.")
 
 		busy = false
 		nextBtn.classList.remove("busy")
@@ -759,16 +838,31 @@ const initDeployTerminal = (): void => {
 	}
 
 	nextBtn.addEventListener("click", () => {
-		void runStep()
+		void runFullDeploy()
 	})
 	enterTargets.push({
 		container: term,
 		run: () => {
-			void runStep()
+			void runFullDeploy()
 		},
 	})
-	appendLine("note", "# Deploy kira to your Cloudflare account.")
+
+	appendLine("note", "# Zero config. No .env. One command to deploy.")
 	syncPrompt()
+
+	// Auto-run once when scrolled into view so visitors immediately see the deploy come alive
+	if ("IntersectionObserver" in window) {
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((entry) => entry.isIntersecting) && !ranOnce && !busy) {
+					observer.disconnect()
+					void runFullDeploy()
+				}
+			},
+			{ threshold: 0.45 },
+		)
+		observer.observe(term)
+	}
 }
 
 const initCopyButton = (): void => {

@@ -57,7 +57,7 @@ export const loadScreens = (): Promise<ScreenMap> => {
 		return cachedScreens
 	}
 	cachedScreens = (async () => {
-		const response = await fetch("/demo/screens.bin?v=7")
+		const response = await fetch("/demo/screens.bin?v=8")
 		if (!response.ok) {
 			throw new Error(`Failed to load demo screens (${response.status})`)
 		}
