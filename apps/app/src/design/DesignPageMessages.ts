@@ -331,6 +331,12 @@ export const pageMessages = {
 		name: Schema.String,
 	},
 	PropOptionDeleted: { component: Schema.String, prop: Schema.String, option: Schema.String },
+	/** which variant of the picked component the next edits go into; null edits the base */
+	EditingOption: {
+		component: Schema.String,
+		prop: Schema.String,
+		option: Schema.NullOr(Schema.String),
+	},
 	CombinedVariants: {},
 	PushedToComponent: {},
 	ConfirmedStopComponent: {},

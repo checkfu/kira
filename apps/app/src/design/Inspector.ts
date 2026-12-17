@@ -278,6 +278,7 @@ interface InspectorTo<M> {
 	readonly propOptionRenamed: (prop: string, option: string, name: string) => M
 	readonly propOptionDeleted: (prop: string, option: string) => M
 	readonly propPicked: (layer: string) => M
+	readonly editingOption: (prop: string, option: string | null) => M
 	/** the instance becomes a plain frame holding copies of its component's layers */
 	readonly detached: () => M
 	/** one part of what the instance draws is drawn as its component's again */
@@ -916,6 +917,39 @@ export const Inspector = <M, R>(
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.on("click", to.partInstance())
 							.children("Select instance"),
+					),
+			layer.component &&
+				options.choices.length > 0 &&
+				h.section
+					.key("variant")
+					.attrs({ "aria-label": "Editing variant", ...sx(styles.field, styles.wide) })
+					.children(
+						h.span.attrs(sx(styles.holds)).children("Editing variant"),
+						...options.choices.map((choice) =>
+							h.label
+								.key(choice.prop)
+								.attrs(sx(styles.field))
+								.children(
+									choice.name,
+									Select(h, { size: "sm", style: styles.control })
+										.key(`${choice.prop}:${options.editing?.option ?? "base"}`)
+										.attrs({ "aria-label": `Editing ${choice.name}` })
+										.on("change", ({ value }) =>
+											to.editingOption(choice.prop, value === "" ? null : value),
+										)
+										.children(
+											[{ id: "", name: "Base" }, ...choice.options].map((option) =>
+												h.option
+													.attrs({
+														value: option.id,
+														selected:
+															option.id === (options.editing?.option ?? "") ? "" : undefined,
+													})
+													.children(option.name),
+											),
+										),
+								),
+						),
 					),
 			layer.component &&
 				options.propsEditor.length > 0 &&

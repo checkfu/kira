@@ -56,6 +56,9 @@ export const EMPTY_PASTE = "Paste HTML or a picture, or drop a picture here."
 /** What is said when an edit is one a part of an instance does not take. */
 export const DETACH_TO_REARRANGE = "Detach to rearrange."
 
+/** What is said when an edit needs the component's base and a variant is being edited. */
+export const LEAVE_VARIANT_EDITING = "Leave variant editing to add or move layers."
+
 /** What a phone says over a design with something on it: it is for looking at there. */
 export const PHONE_LOOKS =
 	"A phone shows a design, presents it and comments on it. Change it on a wider screen."

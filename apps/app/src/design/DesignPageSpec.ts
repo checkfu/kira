@@ -65,6 +65,15 @@ export const DesignPageSpec = Html.component({
 		),
 		/** whether the side's list of versions is open */
 		versionsOpen: Schema.optional(Schema.Boolean),
+		/** the variant being edited of a picked component: the choice prop and the option, by id;
+		 * option null edits the base */
+		editing: Schema.optional(
+			Schema.Struct({
+				component: Schema.String,
+				prop: Schema.String,
+				option: Schema.NullOr(Schema.String),
+			}),
+		),
 		// the words typed to find a layer by its name
 		find: Schema.optional(Schema.String),
 		/** what is shown beside the canvas: the pages and layers, until the theme is asked for */

@@ -188,6 +188,13 @@ export const propsUpdates = {
 						),
 			),
 	),
+	EditingOption: DesignPageSpec.update(
+		"EditingOption",
+		($, { component, prop, option }: { component: string; prop: string; option: string | null }) =>
+			option === null
+				? $.evolve({ editing: undefined })
+				: $.evolve({ editing: { component, prop, option } }),
+	),
 	PropOptionDeleted: DesignPageSpec.update(
 		"PropOptionDeleted",
 		($, { component, prop, option }: { component: string; prop: string; option: string }) =>

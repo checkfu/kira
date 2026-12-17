@@ -56,6 +56,7 @@ import {
 } from "./Layers.ts"
 import { presetNamed, plainFrame } from "./FramePresets.ts"
 import { placeIn, laysOut, movedAlong, isAbsolute, intoFlow, outOfFlow } from "./Flow.ts"
+import { DRAWN_APART } from "@kira/board/Canvas"
 import { pickedOf, restyled } from "./Picked.ts"
 import type { CanvasOutcome } from "@kira/board/Designs"
 import {
@@ -481,8 +482,17 @@ export const scopeOf = ($: PageUpdate) => {
 		typedIn($.model.mode, drawn(layers.map(writtenBy($.model.written ?? null))))
 	// type and color go on the words picked, while some are; on a whole text, over its parts' own.
 	// A part picked inside an instance takes its styles as the instance's change at its path; an
-	// edit a part does not take (its name, its link, a move) is said, and nothing is sent
+	// edit a part does not take (its name, its link, a move) is said, and nothing is sent. While
+	// a variant is being edited, the edits go into that option instead of the component's layers
 	const edit = (changes: ReadonlyArray<Change>) => {
+		const variant = variantEdits(changes)
+		if (variant !== null) {
+			return variant.refused
+				? $.evolve({ error: LEAVE_VARIANT_EDITING, refusals: ($.model.refusals ?? 0) + 1 })
+				: variant.changes.length === 0
+					? $.evolve({ error: null })
+					: editPlain(variant.changes)
+		}
 		const picked = pickedOf($.model.selected)
 		if (picked?._tag === "part") {
 			const { changes: forPart, refused } = restyled(picked, changes)
@@ -504,6 +514,99 @@ export const scopeOf = ($: PageUpdate) => {
 			return $.evolve({ error: NOT_A_COLOUR, refusals: ($.model.refusals ?? 0) + 1 })
 		}
 		return editPlain(changes)
+	}
+	/**
+	 * While a variant of the picked component is being edited, its edits go into that option's
+	 * parts: a style, words or hiding on one of the component's layers, at the path the layer is
+	 * inside the component. Anything else is said in `refused`, so the caller asks to leave
+	 * variant editing first.
+	 */
+	const variantEdits = (
+		changes: ReadonlyArray<Change>,
+	): { readonly changes: ReadonlyArray<Change>; readonly refused: boolean } | null => {
+		const editing = $.model.editing
+		const component =
+			selected !== undefined && selected.id === editing?.component ? selected : undefined
+		if (editing === undefined || component === undefined) {
+			return null
+		}
+		const path = (id: string): string | null => {
+			const steps: Array<string> = []
+			let at: string | null = id
+			while (at !== null && at !== component.id) {
+				const held = layers.find((each) => each.id === at)
+				if (held === undefined) {
+					return null
+				}
+				steps.unshift(held.id)
+				at = held.parent
+			}
+			return at === component.id ? steps.join(DRAWN_APART) : null
+		}
+		const prop = component.props.find((each) => each.id === editing.prop)
+		if (prop === undefined || prop._tag !== "Choice") {
+			return null
+		}
+		const refused = changes.some(
+			(change) =>
+				!(
+					(change._tag === "SetStyle" || change._tag === "SetLayer") &&
+					"layer" in change &&
+					path(change.layer) !== null
+				),
+		)
+		if (refused) {
+			return { changes: [], refused: true }
+		}
+		const touched = changes
+			.flatMap((change) => {
+				const at = "layer" in change ? path(change.layer) : null
+				return at === null ? [] : [{ at, change }]
+			})
+			.toSorted((one, other) => other.at.length - one.at.length)
+		if (touched.length === 0) {
+			return { changes: [], refused: false }
+		}
+		const defs = JSON.parse(JSON.stringify(component.props)) as Array<
+			Extract<import("@kira/board/Canvas").PropDef, { _tag: "Choice" }>
+		>
+		const choice = defs.find((each) => each.id === editing.prop)
+		if (choice === undefined) {
+			return { changes: [], refused: true }
+		}
+		const option = choice.options.find((each) => each.id === editing.option)
+		if (option === undefined) {
+			return { changes: [], refused: true }
+		}
+		for (const { at, change } of touched) {
+			const was = option.parts[at] ?? {}
+			const next: Record<string, unknown> = { ...was }
+			if (change._tag === "SetStyle") {
+				const styles = { ...(was.styles ?? {}) }
+				if (change.value === null) {
+					delete styles[change.prop]
+				} else {
+					styles[change.prop] = change.value
+				}
+				next.styles = styles
+			} else if (change.slot === "content") {
+				next.content = change.value
+			} else if (change.slot === "hidden") {
+				next.hidden = change.value === "1"
+			}
+			option.parts[at] = next
+		}
+		return {
+			changes: [
+				{
+					_tag: "SetLayer",
+					layer: component.id,
+					slot: "props",
+					value: JSON.stringify(defs),
+				},
+			],
+			refused: false,
+		}
 	}
 	const editPlain = (changes: ReadonlyArray<Change>) => {
 		const typing = typedNow()
