@@ -52,6 +52,15 @@ const member = {
 	agentService: true,
 }
 const APP = "The app"
+const machine = (owner: string, name: string, online: boolean) => ({
+	id: `m-${name}`,
+	owner,
+	name,
+	connectedAt: 0,
+	lastSeenAt: null,
+	revokedAt: null,
+	online,
+})
 const start = () =>
 	HtmlScene.make(ForMembers, {}, { slots: (h) => ({ content: h.p.children(APP) }) })
 const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
@@ -140,8 +149,8 @@ describe("who is shown the setup", () => {
 			s.resolve(ReadOnboarding, { _tag: "AskingMachine", key: "Done", connect: "Done" })
 				.loaded("whoami", member)
 				.loaded("machines", [
-					{ owner: "bea@example.com", name: "laptop", online: false },
-					{ owner: "sam@example.com", name: "desk", online: true },
+					machine("bea@example.com", "laptop", false),
+					machine("sam@example.com", "desk", true),
 				])
 			s.expect(Locator.text(APP)).toBeAbsent()
 			assert.deepStrictEqual(shows(s), { key: 0, connect: 0, machine: 1 })
@@ -152,7 +161,7 @@ describe("who is shown the setup", () => {
 		scene((s) => {
 			s.resolve(ReadOnboarding, { _tag: "AskingMachine", key: "Done", connect: "Skipped" })
 				.loaded("whoami", member)
-				.loaded("machines", [{ owner: "bea@example.com", name: "laptop", online: true }])
+				.loaded("machines", [machine("bea@example.com", "laptop", true)])
 				.expectExact(
 					KeepOnboarding.make({
 						stage: { _tag: "Done", key: "Done", connect: "Skipped", machine: "Done" },
@@ -170,7 +179,7 @@ describe("who is shown the setup", () => {
 			s.resolve(ReadOnboarding, { _tag: "AskingMachine", key: "Done", connect: "Done" })
 				.loaded("whoami", member)
 				.loaded("machines", [])
-				.loaded("machines", [{ owner: "bea@example.com", name: "laptop", online: true }])
+				.loaded("machines", [machine("bea@example.com", "laptop", true)])
 			s.expect(Locator.text(APP)).toBeAbsent()
 			assert.deepStrictEqual(shows(s), { key: 0, connect: 0, machine: 1 })
 		})
