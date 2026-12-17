@@ -75,7 +75,7 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 		detail: string | null,
 		link?: { readonly href: string; readonly label: string },
 		/** more after the detail, such as a control that opens a panel */
-		after?: View.Input<M>,
+		after?: View.Input<M, unknown>,
 	) =>
 		h.li
 			.key(key)
@@ -132,7 +132,7 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 						undefined,
 						ConnectMachineLink(h, {
 							key: "connect-machine",
-							props: { label: "Connect a machine" },
+							props: { label: "Connect a machine", offered: !run.machineOnline },
 						}),
 					),
 				step(
