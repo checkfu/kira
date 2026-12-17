@@ -777,15 +777,29 @@ export const makeBoard = (
 		tasks,
 		// what the door's TaskAdd makes: an automation on at once, the bot's chat step saying it
 		makeAutomation: ({ bot, person, words, cron, timezone }, actor) => {
-			const id = `auto_${shortOf(`${bot}:${words}:${actor.at}`)}a${actor.at % 97}`
-			automations.create(
-				{ id, title: titleOf(words), description: "", madeByBot: bot },
-				{ ...actor, by: emailOf(person) },
-				`auto:${id}:create`,
-			)
+			// one automation for what the bot would do: pressed Add again after an Undo, the same
+			// one comes back, as the same task did
+			const id = `auto_${shortOf(`${bot}:${words}`)}`
+			const made = automations.get(id)
+			if (made === undefined) {
+				automations.create(
+					{ id, title: titleOf(words), description: "", madeByBot: bot },
+					{ ...actor, by: emailOf(person) },
+					`auto:${id}:create:${actor.at}`,
+				)
+			} else if (made.archived) {
+				automations.edit(
+					id,
+					"archived",
+					true,
+					false,
+					{ ...actor, by: emailOf(person) },
+					`auto:${id}:back:${actor.at}`,
+				)
+			}
 			automations.saveDraft(
 				id,
-				0,
+				made?.latest ?? 0,
 				{
 					trigger: { kind: "schedule", cron, timezone },
 					start: "chat",
@@ -794,10 +808,17 @@ export const makeBoard = (
 					budget: 0,
 				},
 				actor,
-				`auto:${id}:draft`,
+				`auto:${id}:draft:${actor.at}`,
 			)
-			automations.turnOnMadeByBot(id, emailOf(person), actor, `auto:${id}:on`)
+			automations.turnOnMadeByBot(id, emailOf(person), actor, `auto:${id}:on:${actor.at}`)
 			return id
+		},
+		// undoing an add puts the automation away, as the door's TaskRemove does
+		takeAutomationBack: (id, actor) => {
+			const made = automations.get(id)
+			if (made !== undefined && !made.archived) {
+				automations.edit(id, "archived", false, true, actor, `auto:${id}:undo`)
+			}
 		},
 		// a person's go-ahead delegates as any person's delegation does: it starts the bot's session
 		issues: {

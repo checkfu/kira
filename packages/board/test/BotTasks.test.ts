@@ -550,9 +550,35 @@ describe("a task's schedules, limits and failures", () => {
 			},
 			call,
 		)
-		assert.include(made.done, "Set the task")
-		const [task] = b.tasks.of(MAX, ADA)
-		assert.deepStrictEqual([task?.once, task?.catchUp, task?.cron], [true, true, "30 14 20 12 *"])
+		const id = `automation_${"5".repeat(12)}`
+		assert.include(
+			made.done,
+			`Made the automation Remind me. (${id}), on, at 2026-12-20T14:30:00+00:00`,
+		)
+		// an automation, not a task: made by the bot, on at once for its person, its schedule the
+		// one moment with catch-up
+		assert.deepStrictEqual(b.tasks.of(MAX, ADA), [])
+		const record = b.automations.get(id)
+		assert.deepStrictEqual(
+			[
+				record?.madeByBot,
+				record?.on,
+				record?.turnedOnBy,
+				b.automations.version(id, record?.live ?? 0)?.definition.trigger,
+			],
+			[
+				MAX,
+				true,
+				ADA,
+				{
+					kind: "schedule",
+					cron: "0 9 * * *",
+					timezone: "UTC",
+					once: Date.UTC(2026, 11, 20, 14, 30),
+					catchUp: true,
+				},
+			],
+		)
 		refused("BadInput", () =>
 			door.act(
 				{
@@ -670,16 +696,22 @@ describe("a bot setting its own tasks at the door", () => {
 			},
 			call,
 		)
-		const [task] = b.tasks.of(MAX, ADA)
-		assert.include(added.done, `Set the task ${task?.id ?? "none"}`)
+		const id = door.whoami(call).automations?.[0]?.id ?? ""
+		assert.include(
+			added.done,
+			`Made the automation Check KIR-1 (${id}), on, on 0 9 * * 1-5 in UTC`,
+		)
+		assert.deepStrictEqual(b.tasks.of(MAX, ADA), [])
 		assert.deepStrictEqual(
 			door.whoami(call).automations?.map((each) => each.id),
-			[task?.id],
+			[id],
 		)
-		door.act({ command: "TaskChange", input: { task: task?.id, paused: true } }, call)
-		assert.isTrue(b.tasks.get(task?.id ?? "")?.paused)
-		door.act({ command: "TaskRemove", input: { task: task?.id } }, call)
-		assert.deepStrictEqual(b.tasks.of(MAX, ADA), [])
+		// pausing it turns the automation off; stopping it puts it away for good
+		door.act({ command: "TaskChange", input: { task: id, paused: true } }, call)
+		assert.isFalse(b.automations.get(id)?.on)
+		door.act({ command: "TaskRemove", input: { task: id } }, call)
+		assert.isTrue(b.automations.get(id)?.archived)
+		assert.deepStrictEqual(door.whoami(call).automations, [])
 	})
 })
 

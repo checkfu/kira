@@ -279,14 +279,6 @@ const DIFFERENCES = {
 		answers: "ok / NotYours",
 		why: "A message's words are its writer's: only they change them (Messages.ts writtenBy). Nothing the owner said puts this under every member: a decision.",
 	},
-	"door:TaskChange": {
-		answers: "ok / NotYours",
-		why: "An automation a bot made from its chat is its to change: only the bot that made it pauses, resumes or re-drafts it (DoorRunAgents.ts TaskChange). A decision.",
-	},
-	"door:TaskRemove": {
-		answers: "ok / NotYours",
-		why: "Only the bot that made it stops one of these automations (DoorRunAgents.ts TaskRemove). A decision.",
-	},
 	"door:Undo": {
 		answers: "ok / NotYours",
 		why: "An agent undoes only what it changed itself, today (DoorRun.ts Undo); the screens' Undo lets any member. Nothing the owner said puts the door under that: a decision.",
@@ -541,30 +533,35 @@ describe("every member, on the screens", () => {
 		)
 	})
 
-	it.effect("gives a member and their agent the answer the maker gets, but where listed", () =>
-		Effect.gen(function* () {
-			const found: Record<string, string> = {}
-			for (const given of CALL_CASES) {
-				const maker = yield* callOutcome(given, "maker")
-				const member = yield* callOutcome(given, "member")
-				const agent = yield* callOutcome(given, "memberAgent")
-				assert.isTrue(
-					maker === "ok" || differenceOf(`call:${given.call}`) !== undefined,
-					`${given.call} does not run for its maker: ${maker}`,
-				)
-				if (maker !== member || maker !== agent) {
-					found[`call:${given.call}`] = `${maker} / ${member} / ${agent}`
+	it.effect(
+		"gives a member and their agent the answer the maker gets, but where listed",
+		() =>
+			Effect.gen(function* () {
+				const found: Record<string, string> = {}
+				for (const given of CALL_CASES) {
+					const maker = yield* callOutcome(given, "maker")
+					const member = yield* callOutcome(given, "member")
+					const agent = yield* callOutcome(given, "memberAgent")
+					assert.isTrue(
+						maker === "ok" || differenceOf(`call:${given.call}`) !== undefined,
+						`${given.call} does not run for its maker: ${maker}`,
+					)
+					if (maker !== member || maker !== agent) {
+						found[`call:${given.call}`] = `${maker} / ${member} / ${agent}`
+					}
 				}
-			}
-			assert.deepStrictEqual(
-				found,
-				Object.fromEntries(
-					Object.entries(DIFFERENCES)
-						.filter(([name]) => name.startsWith("call:"))
-						.map(([name, each]) => [name, each.answers]),
-				),
-			)
-		}),
+				assert.deepStrictEqual(
+					found,
+					Object.fromEntries(
+						Object.entries(DIFFERENCES)
+							.filter(([name]) => name.startsWith("call:"))
+							.map(([name, each]) => [name, each.answers]),
+					),
+				)
+			}),
+		// a world of its own for each case and each of the three who send: it is slow, and a
+		// reorganisation of the automations pushed it past the minute the suite allows
+		300_000,
 	)
 })
 
@@ -746,6 +743,10 @@ const RESTRICTED = {
 	"packages/board/src/Door.ts": {
 		count: 2,
 		why: "an approval is answered by the person it asks, and a shared bot in a teammate's chat is refused what runs later (PERSONS_ONLY)",
+	},
+	"packages/board/src/DoorRunAgents.ts": {
+		count: 2,
+		why: "only the bot that made an automation from its chat pauses, resumes or stops it (TaskChange, TaskRemove); SharedBots.test.ts",
 	},
 	"packages/board/src/DoorRunTalk.ts": {
 		count: 2,

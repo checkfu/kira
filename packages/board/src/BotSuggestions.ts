@@ -126,6 +126,8 @@ export const makeBotSuggestions = (
 			},
 			actor: Actor,
 		) => string
+		/** puts away the automation a suggestion's add made, as the door's TaskRemove does */
+		readonly takeAutomationBack: (id: string, actor: Actor) => void
 		readonly issues: {
 			readonly get: (id: string) => Issue | undefined
 			readonly edit: (
@@ -142,7 +144,7 @@ export const makeBotSuggestions = (
 		readonly beat: () => void
 	},
 ) => {
-	const { hosted, tasks, issues, makeAutomation } = reads
+	const { hosted, tasks, issues, makeAutomation, takeAutomationBack } = reads
 	const one = (id: string) => rows(sql, Row, `${SELECT} WHERE id = ?`, id)[0]
 
 	/** The bot's person, when the caller is the bot itself acting for them. */
@@ -272,9 +274,9 @@ export const makeBotSuggestions = (
 			return
 		}
 		if (row.kind === "task") {
-			if (tasks.get(row.made) !== undefined) {
-				tasks.remove(row.made, actor)
-			}
+			// a suggested task, added, was an automation: it is put away for good, as the door's
+			// TaskRemove does, and its runs stay on its page
+			takeAutomationBack(row.made, actor)
 			return
 		}
 		const [line] = rows(sql, SeqRow, "SELECT seq FROM changes WHERE key = ?", row.made)
