@@ -52,6 +52,9 @@ export const VersionFlow = <M>(
 		readonly face: (bot: string) => View.Content<M>
 		/** a bot's name, by its id; none when the page doesn't say, and the step then says "its bot" */
 		readonly named?: ((bot: string) => string | undefined) | undefined
+		/** the app a connection is, by its id, for a tool step's card; none when the page doesn't
+		 * say, and the step then says the connection's id */
+		readonly connected?: ((connection: string) => string | undefined) | undefined
 		/** its name, where a press does something; plain words otherwise */
 		readonly title?: ((step: FlowStep) => View.Content<M>) | undefined
 		/** at the end of its head */
@@ -106,7 +109,7 @@ export const VersionFlow = <M>(
 							h.p
 								.attrs(sx(flow.sentence))
 								.children(
-									stepSentenceParts(definition, step, options.titled, options.named).map(
+									stepSentenceParts(definition, step, options.titled, options.named, options.connected).map(
 										(part, index) =>
 											part.filled
 												? h.span.key(String(index)).attrs(sx(flow.filled)).children(part.words)

@@ -267,6 +267,13 @@ interface BuilderOptions<M> {
 		readonly kind: "mcp" | "api"
 		/** the catalogue entry an API app was made from; null for an MCP server */
 		readonly catalogId: string | null
+		/**
+		 * Whose the connection is and how it stands, as the page read them: only the working
+		 * workspace's are offered, since a bot's own or a broken one would fail the step's check.
+		 * Absent (an older page), every connection is offered as before.
+		 */
+		readonly owner?: string | undefined
+		readonly state?: string | undefined
 		readonly tools: ReadonlyArray<{ readonly name: string }>
 	}>
 	/**
@@ -338,6 +345,9 @@ export const Listen = Schema.Union([
 export type Listen = typeof Listen.Type
 
 /** How long a listen waits for a test request: five minutes, then it stops. */
+/** The words an app's name is said in: the host of its address. */
+const appNameOf = (server: string): string => (URL.canParse(server) ? new URL(server).hostname : server)
+
 export const LISTEN_MOST = 5 * 60 * 1000
 
 /** What the card says of the address a draft with a webhook start is given at its save. */
@@ -1693,7 +1703,15 @@ const toolStepFields = <M>(
 		h,
 		[
 			["", "None yet"] as const,
-			...options_.connections.map((each) => [each.id, each.server] as const),
+			...options_.connections
+				// a step runs on the workspace's working connections: a bot's own or a broken one
+				// would fail the step's check before any run
+				.filter(
+					(each) =>
+						(each.owner === undefined || each.owner === "workspace") &&
+						(each.state === undefined || each.state === "working"),
+				)
+				.map((each) => [each.id, appNameOf(each.server)] as const),
 		],
 		step.connection,
 	)
