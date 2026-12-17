@@ -63,7 +63,7 @@ import { AppShell } from "../ui/uicontext/components/AppShell.ts"
 import type { AppShellSlots } from "../ui/uicontext/components/AppShell.ts"
 import { SHELL_FRAME } from "../ShellFrame.ts"
 import { sidebar } from "../Sidebar.ts"
-import { HearOpenRow, INSIDE, sideHeader } from "./SideLevel.ts"
+import { HearOpenRow, INSIDE, insideHeader } from "./SideLevel.ts"
 import { choices, chosen } from "./LayerChoice.ts"
 import { layerEntries, layerPicked } from "./LayerMenu.ts"
 import { OpenTab } from "../OpenTab.ts"
@@ -1625,11 +1625,7 @@ const DesignPageMade = DesignPageSpec.make({
 			})
 		const level = model.level ?? INSIDE
 		const name = file?.title ?? "Design"
-		const sideTo = {
-			list: () => DesignPageMessage.ClickedBackToList(),
-			inside: () => DesignPageMessage.ClickedBackInside(),
-		}
-		// the section's list, as the app passed it; a press on the open design's own row goes back inside
+		// the section's list, as the app passed it; a press on the open design's own row opens it
 		const listed = h.div.key("listed").onMount(HearOpenRow({})).children(h.slots.list)
 		const column = (area: ContextMenuArea) => {
 			switch (level._tag) {
@@ -1638,14 +1634,15 @@ const DesignPageMade = DesignPageSpec.make({
 						.key("inside")
 						.attrs(sx(sidebar.frame, styles.column))
 						.children(
-							...sideHeader(h, { level, section: "Designs", name, to: sideTo }),
+							...insideHeader(h, {
+								section: "Designs",
+								name,
+								up: () => DesignPageMessage.ClickedUp(),
+							}),
 							sidePanel(area),
 						)
 				case "List":
-					return h.div
-						.key("list")
-						.attrs(sx(sidebar.frame))
-						.children(...sideHeader(h, { level, section: "Designs", name, to: sideTo }), listed)
+					return h.div.key("list").attrs(sx(sidebar.frame)).children(listed)
 			}
 		}
 		if (canvas === undefined && missing !== "loading") {

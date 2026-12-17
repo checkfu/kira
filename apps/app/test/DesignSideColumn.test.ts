@@ -7,7 +7,7 @@ import { Locator } from "effect/ui/testing"
 import type { Play, TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "vitest"
 import { DesignPage } from "../src/design/DesignPage.ts"
-import { HearOpenRow } from "../src/design/SideLevel.ts"
+import { HearOpenRow, INSIDE, LISTED, up } from "../src/design/SideLevel.ts"
 import { SegmentedControl } from "../src/ui/uicontext/components/SegmentedControl.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -94,7 +94,6 @@ const layersInSidebar = layers.pipe(Locator.inside(sidebar))
 const layersInPage = layers.pipe(Locator.inside(main))
 const row = Locator.attr("data-row", "card-f").pipe(Locator.inside(sidebar))
 const toList = Locator.attr("aria-label", "Show all designs").pipe(Locator.inside(sidebar))
-const toInside = Locator.attr("aria-label", "Back to Home screen").pipe(Locator.inside(sidebar))
 const list = Locator.attr("aria-label", "All designs").pipe(Locator.inside(sidebar))
 const openRow = Locator.attr("aria-current", "page").pipe(Locator.inside(list))
 const name = Locator.text("Home screen", { exact: true }).pipe(Locator.inside(sidebar))
@@ -137,7 +136,7 @@ describe("a design in the one sidebar", () => {
 			}),
 		))
 
-	it("shows the list in the same column on Back, the canvas where it was, and returns to the layers", () =>
+	it("shows the list in the same column on Up, the canvas where it was, and no way back from it", () =>
 		onPage((page) =>
 			Effect.gen(function* () {
 				yield* page.click(toList)
@@ -147,17 +146,32 @@ describe("a design in the one sidebar", () => {
 				yield* page.expect(openRow).toExist()
 				yield* page.expect(tools).toExist()
 				yield* page.expect(layersInPage).toBeAbsent()
-				// the header's arrow goes back to the layers
-				yield* page.click(toInside)
-				yield* page.expect(layersInSidebar).toExist()
-				yield* page.expect(list).toBeAbsent()
-				// and so does a press on the open design's own row, which goes nowhere
-				yield* page.click(toList)
-				yield* page.expect(list).toExist()
-				yield* page.mounted(HearOpenRow, { _tag: "ClickedBackInside" })
-				yield* page.expect(layersInSidebar).toExist()
+				// the list is the top: no button in it goes up, or back to the design, so Up cannot be
+				// pressed twice and the column cannot be sent round
+				yield* page.expect(toList).toBeAbsent()
+				yield* page.expect(Locator.attr("aria-label", "Back to Home screen")).toBeAbsent()
+				yield* page.expect(HtmlLocator.role("button", { name: /^Back/ })).toBeAbsent()
 			}),
 		))
+
+	it("goes into the open design again by its row in the list, and by none of the list's own controls", () =>
+		onPage((page) =>
+			Effect.gen(function* () {
+				yield* page.click(toList)
+				yield* page.expect(list).toExist()
+				// a press on the open design's row goes nowhere by address, so the page is told
+				yield* page.mounted(HearOpenRow, { _tag: "OpenedDesign" })
+				yield* page.expect(layersInSidebar).toExist()
+				yield* page.expect(list).toBeAbsent()
+				yield* page.expect(toList).toExist()
+			}),
+		))
+
+	it("goes up from a design to the list and never from the list to a design", () => {
+		expect(up(INSIDE)).toEqual(LISTED)
+		expect(up(LISTED)).toEqual(LISTED)
+		expect(up(up(INSIDE))).toEqual(LISTED)
+	})
 
 	it("starts at its layers again for another design", async () => {
 		await Effect.gen(function* () {
