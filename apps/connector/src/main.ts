@@ -140,7 +140,7 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 					"ended" in error && error.ended ? new SignedOut({ message: SIGNED_OUT }) : error,
 				),
 			)
-		// no herdr-core to lose: the line's own end and Kira's refusal are the whole story
+		// no herdr-core to lose: the line's own end and kira's refusal are the whole story
 		return start().pipe(Effect.scoped)
 	}).pipe(Effect.scoped)
 

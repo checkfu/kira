@@ -284,7 +284,7 @@ export const LANDS = "lands"
 export const ARRANGES = "arranges"
 
 /** What a connector says it can do: run an agent session that is not in a terminal, and carry
- * its words as feed events. A Kira starts one only on a machine that has said this. */
+ * its words as feed events. A kira starts one only on a machine that has said this. */
 export const ACP_SESSIONS = "acp_sessions"
 
 /**

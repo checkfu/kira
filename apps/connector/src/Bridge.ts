@@ -51,11 +51,11 @@ import type { TellRun } from "./Running.ts"
 import type { Places } from "./Places.ts"
 
 /**
- * The bridge: what the connector does between Kira and the agents it runs.
+ * The bridge: what the connector does between kira and the agents it runs.
  *
  * It runs an agent session that is not in a terminal for each session the
  * board says is waiting on this machine, and carries what the agent says to
- * Kira as feed events. The person's words and their answers go the other way,
+ * kira as feed events. The person's words and their answers go the other way,
  * on the same line.
  */
 
@@ -67,17 +67,17 @@ export interface MachineSession {
 	readonly terminal: string | null
 	/** How the board last heard it stands. */
 	readonly state?: string | null
-	/** What to ask its coding agent first, if the person wrote it in Kira. */
+	/** What to ask its coding agent first, if the person wrote it in kira. */
 	readonly prompt?: string | null
 	/** The project it is filed under, if any: this machine may keep a folder for it. */
 	readonly project?: { readonly id: string; readonly title: string } | null
-	/** Its owner asked in Kira for it to end: it is ended here. */
+	/** Its owner asked in kira for it to end: it is ended here. */
 	readonly ending?: boolean
 	/** Which of this machine's agents runs it, when it is not in a terminal. */
 	readonly agent?: string | undefined
-	/** What makes its worktree ready, until it is going. Left out by a Kira that knows of none. */
+	/** What makes its worktree ready, until it is going. Left out by a kira that knows of none. */
 	readonly setup?: SetupWanted | undefined
-	/** The run of its project's run script it is to have; left out by a Kira that knows of none. */
+	/** The run of its project's run script it is to have; left out by a kira that knows of none. */
 	readonly run?:
 		| {
 				readonly id: string
@@ -103,11 +103,11 @@ const READ_EVERY = "20 seconds"
 export interface KiraError {
 	readonly _tag: "KiraError"
 	readonly message: string
-	/** The HTTP status Kira answered with, when it answered. */
+	/** The HTTP status kira answered with, when it answered. */
 	readonly status?: number
 }
 
-/** The machine's line to Kira. */
+/** The machine's line to kira. */
 export interface Line {
 	readonly incoming: Stream.Stream<string | Uint8Array>
 	readonly send: (message: string | Uint8Array) => Effect.Effect<void>
@@ -130,39 +130,39 @@ export interface Kira {
 		why?: StartFailed,
 		/** what the standing alone does not say: what it waits on, or how it came to rest */
 		detail?: StandingDetail,
-		/** another program runs there than the one Kira knew of, or nobody can say it is the same */
+		/** another program runs there than the one kira knew of, or nobody can say it is the same */
 		restarted?: true,
 	) => Effect.Effect<void, KiraError>
-	/** Where on this machine a session works. A Kira built before it could be said answers 404. */
+	/** Where on this machine a session works. A kira built before it could be said answers 404. */
 	readonly housed: (session: string, place: SessionPlace) => Effect.Effect<void, KiraError>
-	/** What a session's work changed in its worktree. A Kira built before it could be said answers 404. */
+	/** What a session's work changed in its worktree. A kira built before it could be said answers 404. */
 	readonly worked: (session: string, work: SessionWork) => Effect.Effect<void, KiraError>
-	/** What an agent that is not in a terminal said, as feed events. A Kira built before it answers 404. */
+	/** What an agent that is not in a terminal said, as feed events. A kira built before it answers 404. */
 	readonly said?: (
 		session: string,
 		events: ReadonlyArray<CodeEvent>,
 	) => Effect.Effect<void, KiraError>
-	/** A reply being written, for the live page only. A Kira built before it answers 404. */
+	/** A reply being written, for the live page only. A kira built before it answers 404. */
 	readonly preview?: (session: string, id: string, text: string) => Effect.Effect<void, KiraError>
 	readonly previewClear?: (session: string, id: string) => Effect.Effect<void, KiraError>
 	/** How a session's run of its project's run script stands. */
 	readonly ran: TellRun
-	/** A purged session's leftovers go from this machine. A Kira built before it answers 404. */
+	/** A purged session's leftovers go from this machine. A kira built before it answers 404. */
 	readonly forget?: (session: string) => Effect.Effect<void, KiraError>
-	/** The end of what a session's terminal showed, as text. A Kira built before it could be sent answers 404. */
+	/** The end of what a session's terminal showed, as text. A kira built before it could be sent answers 404. */
 	readonly shown: (session: string, text: string) => Effect.Effect<void, KiraError>
-	/** How far making a session's worktree ready is. Only of one Kira named the plan of. */
+	/** How far making a session's worktree ready is. Only of one kira named the plan of. */
 	readonly setup: (session: string, state: SetupState) => Effect.Effect<void, KiraError>
-	/** Where a session's other terminal is and how it stands. Only of one Kira named. */
+	/** Where a session's other terminal is and how it stands. Only of one kira named. */
 	readonly extra: TellExtra
-	/** What came of carrying a session on. Only of one Kira named. */
+	/** What came of carrying a session on. Only of one kira named. */
 	readonly carried: TellCarried
 }
 
 export interface BridgeOptions {
 	/** The folder new sessions start in. */
 	readonly cwd: string
-	/** The folders this machine keeps, which its owner may read and change from Kira. Left
+	/** The folders this machine keeps, which its owner may read and change from kira. Left
 	 * out, every session starts in `cwd`. */
 	readonly arranging?: Arranging
 	/** Gives each session a worktree of its own where its folder is a repository. Left out, each works in its folder. */
@@ -297,7 +297,7 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 					.spawn(
 						// the run script runs in the session's folder, told which session and port
 						// it serves, as the hosted ones are
-						// biome-ignore lint: the script is Kira's own words
+						// biome-ignore lint: the script is kira's own words
 						ChildProcess.make("/bin/sh", ["-c", run.script], {
 							cwd,
 							env: {
@@ -383,7 +383,7 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 		const reconcile = one.withPermits(1)(
 			Effect.gen(function* () {
 				const sessions = yield* kira.sessions
-				// agents are read at each look: one added in Kira runs without a restart
+				// agents are read at each look: one added in kira runs without a restart
 				const agents = yield* options.arranging?.agentsOf ?? Effect.succeed([])
 				yield* endAsked(sessions)
 				for (const session of sessions) {
@@ -431,7 +431,7 @@ export const makeBridge = (kira: Kira, options: BridgeOptions) =>
 						yield* runStart(session, session.run, housed.cwd).pipe(Effect.ignore)
 					}
 				}
-				// runs that Kira stopped or that its person took back
+				// runs that kira stopped or that its person took back
 				for (const session of sessions) {
 					if (session.run === undefined || session.run === null) {
 						continue

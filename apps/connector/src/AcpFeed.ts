@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema"
 import { withoutSecrets } from "./Secrets.ts"
 import type { PermissionAsk, Update } from "./Acp.ts"
 
-// An agent's sayings as Kira's feed carries them. The types are the very ones a
+// An agent's sayings as kira's feed carries them. The types are the very ones a
 // hosted session's feed uses (apps/server/src/CheckfuEvents.ts), so turnsOf and
 // the session page read an ACP session exactly as they read a hosted one, and
 // no screen changes for the new kind of session.

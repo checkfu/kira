@@ -9,7 +9,7 @@ import { makeAcp, type AcpConnection, type PermissionAsk, type Update } from "./
 import { make as makeFeed, type AcpFeed } from "./AcpFeed.ts"
 
 // An agent session that is not in a terminal: the agent speaks the protocol
-// over its stdio, and this carries its words to Kira as feed events, and the
+// over its stdio, and this carries its words to kira as feed events, and the
 // person's words and their answers to it.
 //
 // One turn at a time. The person's words queue and are sent in order when the
@@ -53,7 +53,7 @@ export interface AcpRunnerOptions {
 	readonly prompt: string | null
 	/** what a previous run kept: the agent's session, its resume word, and the feed's last place */
 	readonly kept: SessionKept | null
-	/** says feed events to Kira, in batches */
+	/** says feed events to kira, in batches */
 	readonly said: (events: ReadonlyArray<CodeEvent>) => Effect.Effect<void>
 	/** says a reply being written, before it is done: not stored, for the live page only */
 	readonly preview: (text: string) => Effect.Effect<void>
@@ -119,7 +119,7 @@ export const runAcpSession = (
 			env: { KIRA_SESSION: options.session },
 		})
 
-		/** what the agent has said since it was last said to Kira: never dropped */
+		/** what the agent has said since it was last said to kira: never dropped */
 		const saidSo: Update[] = []
 		const drain = () =>
 			Effect.gen(function* () {
