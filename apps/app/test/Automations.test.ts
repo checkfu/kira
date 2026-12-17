@@ -863,6 +863,20 @@ describe("a new automation", () => {
 		assert.strictEqual(board.automations.version(made?.id ?? "", 1)?.definition.bot, MADE)
 	})
 
+	it("says on a step that asks a bot where to make one, while none of the person's bots can run it", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* inStep(
+				page,
+				"Ask a bot",
+				page.expect(Locator.text("none of yours can run it yet", { exact: false })).toExist(),
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "Edit Ask a bot" }))
+			yield* page.expect(HtmlLocator.role("link", { name: "Make a bot" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says where a webhook's address is made, once one is picked to start it", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

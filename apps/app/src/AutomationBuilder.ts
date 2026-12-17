@@ -1371,6 +1371,18 @@ const actFields = <M>(
 	]
 }
 
+/** What a step that asks a bot says while none of the person's bots can run it: where to make one. */
+const noBotNote = <M>(h: Html.H<M>, options_: BuilderOptions<M>) =>
+	options_.readingBots !== true &&
+	!options_.bots.some((bot) => bot.runs && bot.kind === "bot") &&
+	h.p
+		.attrs({ role: "status", ...sx(styles.note) })
+		.children(
+			"This step asks a bot, and none of yours can run it yet. ",
+			h.a.attrs({ href: options_.botsHref, ...sx(styles.link) }).children("Make a bot"),
+			".",
+		)
+
 const stepFields = <M>(
 	h: Html.H<M>,
 	options_: BuilderOptions<M>,
@@ -1384,6 +1396,7 @@ const stepFields = <M>(
 		case "agent":
 			return [
 				stepText(h, options_, step, at, "prompt", "What its bot is asked", "prose", within),
+				noBotNote(h, options_),
 				// the automation's own bot unless another of the person's is named here
 				options_.bots.filter((bot) => bot.runs && bot.kind === "bot").length > 1 &&
 					h.label.attrs(sx(kit.label, styles.cell)).children(
@@ -1410,6 +1423,7 @@ const stepFields = <M>(
 		case "chat":
 			return [
 				stepText(h, options_, step, at, "prompt", "What to say to the bot", "prose", within),
+				noBotNote(h, options_),
 				// the automation's own bot unless another of the person's is named here
 				options_.bots.filter((bot) => bot.runs && bot.kind === "bot").length > 1 &&
 					h.label.attrs(sx(kit.label, styles.cell)).children(
