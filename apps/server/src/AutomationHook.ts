@@ -227,9 +227,13 @@ export const WHY_SIGNATURE = "The signature didn't match"
 /** Headers that name a secret of their own: none of them is kept with a sample. */
 const SECRET_HEADERS = /authorization|cookie|signature|secret|token|api[-_]?key|apikey/iu
 
-/** Headers that say where a delivery came from: no sample keeps where its sender stands. */
+/**
+ * Headers that say where a delivery came from: no sample keeps where its sender stands. Every `cf-`
+ * header is Cloudflare's own about the request it carried (the sender's address and country, the
+ * request's ray), and the forwarding headers are a proxy's.
+ */
 const CLIENT_IP =
-	/^(x-)?(forwarded|forwarded-for|real-ip|client-ip|true-client-ip|originating-ip|cluster-client-ip)$/iu
+	/^(?:cf-.*|cdn-loop|(?:x-)?(?:forwarded|forwarded-for|real-ip|client-ip|true-client-ip|originating-ip|cluster-client-ip))$/iu
 
 /** A delivery's headers, without their secrets or where it came from, as the JSON a sample keeps.
  * The header a check signs in is left out whatever name it was given, not only where its name

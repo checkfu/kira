@@ -507,6 +507,11 @@ describe("an automation's webhook", () => {
 				"x-kira-sign": mac,
 				"x-forwarded-for": "203.0.113.7",
 				"real-ip": "203.0.113.8",
+				// what Cloudflare adds to every request it carries: where the sender stands
+				"cf-connecting-ip": "203.0.113.9",
+				"cf-connecting-ipv6": "2001:db8::9",
+				"cf-ipcountry": "NL",
+				"cf-ray": "8a1b2c3d4e5f-AMS",
 				"x-said": "kept",
 			})
 			assert.strictEqual(answer.status, 202)
