@@ -452,15 +452,6 @@ export class WorkspaceSizeGet extends Rpc.make("WorkspaceSizeGet", {
 /** Everything the workspace holds, as one value to keep somewhere safe. Only a person may take it. */
 export class BackupTake extends Rpc.make("BackupTake", { success: Backup, error: Refused }) {}
 
-/**
- * Puts a backup into a workspace that holds nothing yet: how a workspace is
- * moved, and how one is brought back. Refused once anything is here.
- */
-export class BackupRestore extends Rpc.make("BackupRestore", {
-	payload: { backup: Backup },
-	error: Refused,
-}) {}
-
 /** An automation a search found by its name. */
 const AutomationFound = Schema.Struct({
 	id: Id,
@@ -748,6 +739,4 @@ export const WorkCalls = RpcGroup.make(
 	UndoLast,
 	WorkspaceSizeGet,
 	BackupTake,
-)
-	.middleware(Gated)
-	.add(BackupRestore)
+).middleware(Gated)

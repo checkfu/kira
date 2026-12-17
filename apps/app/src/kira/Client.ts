@@ -192,8 +192,6 @@ export const Failure = Schema.Union([Refused, UiRpc.UiRpcError])
 
 export const Settled = Schema.Struct({ error: Schema.NullOr(Schema.String) })
 
-export const reload = Effect.sync(() => location.reload())
-
 export const settledBy = <E>(
 	effect: Effect.Effect<void, E>,
 	words: (error: E) => string,

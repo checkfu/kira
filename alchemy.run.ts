@@ -7,7 +7,8 @@ import { ASSETS_PATH } from "./apps/app/AssetFiles.ts"
 import { COMPATIBILITY_DATE } from "@kira/server/CompatibilityDate"
 import KiraMail from "@kira/server/KiraMail"
 import KiraServerLive from "@kira/server/KiraServer"
-import { KiraServer, VouchingText } from "@kira/server/Server"
+import { KiraServer, StartingBackupText, VouchingText } from "@kira/server/Server"
+import { STARTING_BACKUP_KEY } from "@kira/server/StartingBackup"
 import * as Alchemy from "alchemy"
 import * as accounts from "@distilled.cloud/cloudflare/accounts"
 import * as Output from "alchemy/Output"
@@ -63,9 +64,21 @@ export default Alchemy.Stack(
 		// Whom the workspace lets in without an invitation: the people of the Cloudflare account it
 		// is deployed to, as they are now. A local run has no account and is its owner's alone.
 		const vouching = dev ? ANYONE : yield* accountPeople
+		// The backup a local run's workspace starts from (the look and goldens stages hold their scenes
+		// so); a deployment is never given one.
+		const starting = dev
+			? yield* Config.String(STARTING_BACKUP_KEY).pipe(Config.withDefault(""))
+			: ""
 		const server = yield* KiraServer.pipe(
 			Effect.provide(
-				KiraServerLive.pipe(Layer.provide(Layer.succeed(VouchingText, vouchingSetting(vouching)))),
+				KiraServerLive.pipe(
+					Layer.provide(
+						Layer.mergeAll(
+							Layer.succeed(VouchingText, vouchingSetting(vouching)),
+							Layer.succeed(StartingBackupText, starting),
+						),
+					),
+				),
 			),
 		)
 		// Kira's mail worker, for automations started by an email: made only for a workspace with a

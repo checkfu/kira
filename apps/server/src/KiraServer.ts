@@ -24,7 +24,8 @@ import { GateUnanswered } from "./FileGate.ts"
 import { feedKinds, makeFeedRoutes } from "./FeedRoutes.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import { nameIn, UNCLAIMED } from "./MachineRoutes.ts"
-import { KiraServer, VouchingText } from "./Server.ts"
+import { KiraServer, StartingBackupText, VouchingText } from "./Server.ts"
+import { STARTING_BACKUP_KEY } from "./StartingBackup.ts"
 import { CONNECT_PATH, Files, MCP_PATH, pathOf, workspace } from "./Workspace.ts"
 
 /**
@@ -56,13 +57,19 @@ export default KiraServer.make(
 	Effect.gen(function* () {
 		// said by the stack that deploys the server; the running Worker runs this too, and has none
 		const vouching = yield* Effect.serviceOption(VouchingText)
+		const starting = yield* Effect.serviceOption(StartingBackupText)
 		return {
 			main: import.meta.url,
 			workersDev: false,
 			compatibility: { date: COMPATIBILITY_DATE, flags: ["global_fetch_strictly_public"] },
 			// whom the deployment lets into the workspace without an invitation; the workspace reads
 			// it as a setting (see Workspace.ts), and with none it lets in no one new
-			env: Option.isSome(vouching) ? { [VOUCH_KEY]: vouching.value } : {},
+			env: {
+				...(Option.isSome(vouching) ? { [VOUCH_KEY]: vouching.value } : {}),
+				...(Option.isSome(starting) && starting.value !== ""
+					? { [STARTING_BACKUP_KEY]: starting.value }
+					: {}),
+			},
 		}
 	}),
 	Effect.gen(function* () {
