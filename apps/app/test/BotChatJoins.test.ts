@@ -61,4 +61,27 @@ describe("a bot joins a one-bot conversation", () => {
 			Effect.runPromise,
 		)
 	})
+
+	it("says so when there is no other bot to add, and what to do", async () => {
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
+		board.hosted.made(MAX, { agent: "aMax", vault: "vMax", keyDigest: "kMax" }, 4)
+		board.hosted.startChat(
+			{ id: CHAT, bot: MAX, text: "What is stuck?", main: true },
+			person(BEA, 5),
+		)
+		const history = Router.memoryHistory(`/bots/chats/${CHAT}`)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("button", { name: "Add a bot" }))
+			yield* page
+				.expect(Locator.text("No other bot of yours is free to join. Make another bot first."))
+				.toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(appLayer(`/bots/chats/${CHAT}`, { board, history })),
+			Effect.runPromise,
+		)
+	})
 })
