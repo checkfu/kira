@@ -2686,6 +2686,23 @@ describe("a session the host cannot say more of", () => {
 	const reading = HtmlLocator.role("status", { name: "Reading the session" })
 	const again = HtmlLocator.role("button", { name: "Try again" })
 	it("reads a feed by where its session is: one row for each", () => {
+		// on a machine, one board and four sessions: a terminal's line is its terminal; an agent's
+		// session says a feed kira keeps, followed while it goes and read once its machine says so
+		const machine = makeBoard(memory())
+		machine.people.join(BEA, "Bea", person(BEA, 1))
+		const studio = `machine_${"a".repeat(32)}`
+		machine.machines.connect({ id: studio, name: "Studio" }, person(BEA, 1))
+		machine.machines.saidAcp(studio, true)
+		const onMachine = (id: string, harness: "codex" | "acp", placed = false, over = false) => {
+			machine.code.start({ id, title: "Go", machine: studio, harness }, person(BEA, 2), `s-${id}`)
+			if (placed) {
+				machine.code.placed(id, `t-${id}`, person(BEA, 3), `p-${id}`)
+			}
+			if (over) {
+				machine.code.told(id, "ended", person(BEA, 4), 4)
+			}
+			return feedPlan(machine.code.get(id))
+		}
 		assert.deepStrictEqual(
 			[
 				feedPlan(undefined),
@@ -2698,8 +2715,14 @@ describe("a session the host cannot say more of", () => {
 				planOf(finished),
 				// went away on the host: not asked for
 				planOf(gone),
+				// a terminal on a machine: no feed, before and once it is placed
+				onMachine("code_unplaced", "codex"),
+				onMachine("code_placed", "codex", true),
+				// an agent on a machine: followed while it goes, read once its machine says it is over
+				onMachine("code_agent", "acp", true),
+				onMachine("code_over", "acp", true, true),
 			],
-			["none", "none", "none", "live", "whole", "gone"],
+			["none", "none", "none", "live", "whole", "gone", "none", "none", "live", "whole"],
 		)
 	})
 

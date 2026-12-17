@@ -27,6 +27,7 @@ import type { Actor, Page } from "./Values.ts"
 import {
 	CodeState,
 	FileKept,
+	HARNESS_LABELS,
 	HELD_OVER,
 	HOSTED_HARNESS,
 	NewCodeSession,
@@ -36,6 +37,7 @@ import {
 	START_FILES_MOST,
 	isLive,
 	isOver,
+	startFailedWords,
 	runIn,
 	standingIn,
 	terminalIn,
@@ -350,11 +352,23 @@ export const makeCodeSessions = (
 						session.machine !== null &&
 						!machines.saidAcpOf(session.machine)
 					) {
-						throw refusal("BadInput", "machine_too_old")
+						// said in words its person can act on, as a start the machine reports is: the machine, and what to do
+						throw refusal(
+							"BadInput",
+							startFailedWords("machine_too_old", {
+								tool: HARNESS_LABELS[session.harness],
+								machine:
+									machines.of(personFor(actor)).find((each) => each.id === session.machine)?.name ??
+									"its machine",
+							}),
+						)
 					}
 					// a terminal's tool is its harness: only an agent that is not in one has one of the machine's to name
 					if (session.agent !== undefined && session.harness !== "acp") {
 						throw refusal("BadInput", "An agent is named only for an agent session.")
+					}
+					if (session.agentName !== undefined && session.agent === undefined) {
+						throw refusal("BadInput", "An agent's name is given only with the agent it names.")
 					}
 					const before = read(session.id)
 					if (before !== undefined) {
@@ -372,8 +386,8 @@ export const makeCodeSessions = (
 					type.check?.("project", project)
 					const base = startFrom(sql, project, session.base)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						// an agent's session is its person's: it runs on their machine, with their tools
 						personFor(actor),
@@ -388,6 +402,7 @@ export const makeCodeSessions = (
 						session.issue ?? null,
 						base === undefined ? null : writeBase(base),
 						session.agent ?? null,
+						session.agentName ?? null,
 						actor.at,
 						actor.at,
 					)

@@ -1,0 +1,215 @@
+import { person } from "@kira/board/Values"
+import { Effect, Layer, Schema } from "effect"
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { describe, it } from "vitest"
+import { CodeSessionPage } from "../src/CodeSessionPage.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { NowProvider } from "../src/Now.ts"
+import type { Board } from "@kira/board/Board"
+import { BEA, StageMessage, world } from "./world.ts"
+import { serverOf } from "./Hearing.ts"
+
+// A session an agent runs on a person's machine, not in a terminal: the same page as one on the
+// agents' host. What the agent said is its feed, drawn as the conversation, and its person writes
+// in one box under it. Its machine's line is up or down as each test says.
+
+const STUDIO = `machine_${"a".repeat(32)}`
+
+const Page = Html.component({
+	name: "Page",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => CodeSessionPage(h, { key: "page", props: { id: "code_one" } }),
+						}),
+				}),
+		}),
+})
+
+/** One of a session's events as its feed sends it, with only what a test says. */
+const raw = (seq: number, type: string, text: string, tool: string | null = null) => ({
+	seq,
+	id: `e${seq}`,
+	at: "2026-01-01T00:00:00Z",
+	type,
+	text,
+	tool,
+	toolId: null,
+	kind: null,
+	isError: false,
+	tokens: 0,
+})
+
+/** One turn: asked, at work, its reply, at rest. */
+const ONE_TURN = [
+	raw(1, "user.message", "Fix the login bug"),
+	raw(2, "session.status_running", ""),
+	raw(3, "agent.message", "Fixed it."),
+	raw(4, "session.status_idle", "end_turn"),
+]
+
+/** Session code_one placed on its machine's agent, standing this way. */
+const placed =
+	(state: "working" | "waiting" | "idle", owner = BEA) =>
+	(board: Board) => {
+		board.code.placed("code_one", "acp", person(owner, 3), "p1")
+		board.code.told("code_one", state, person(owner, 4), 4)
+	}
+
+/** An event as a feed sends it, with its place in the session. */
+type Fed = { readonly seq: number } & Readonly<Record<string, Schema.Json>>
+
+/** A server whose feed for the session sends these events once, then nothing new. */
+const serving = (events: ReadonlyArray<Fed>) =>
+	serverOf(
+		Layer.succeed(
+			HttpClient.HttpClient,
+			HttpClient.make((request) => {
+				const after = Number(new URL(request.url, "http://kira").searchParams.get("after") ?? "0")
+				const said = events.filter((event) => event.seq > after)
+				const body = said
+					.map((event) => `data: ${JSON.stringify({ _tag: "Event", event })}\n\n`)
+					.join("")
+				return Effect.succeed(
+					HttpClientResponse.fromWeb(
+						request,
+						new Response(body, { headers: { "content-type": "text/event-stream" } }),
+					),
+				)
+				// the page asks by path, as a browser does on its own origin
+			}).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira"))),
+		),
+	)
+
+/**
+ * A session an agent runs on Studio, owned by `owner`, started with the agent named "Codex" unless
+ * `named` says otherwise; Studio has said it runs such sessions, and its line is up when `up` says
+ * so (offline by default).
+ */
+const onStudio = (
+	owner: string,
+	then: (board: Board) => void = () => undefined,
+	up = false,
+	named: string | null = "Codex",
+) =>
+	world(
+		(board) => {
+			const who = person(owner, 2)
+			if (owner !== BEA) {
+				board.people.invite(owner, person(BEA, 1))
+				board.people.join(owner, "Ada", person(owner, 1))
+			}
+			board.machines.connect({ id: STUDIO, name: "Studio" }, who)
+			board.machines.saidAcp(STUDIO, true)
+			board.code.start(
+				{
+					id: "code_one",
+					title: "Fix the login bug",
+					machine: STUDIO,
+					harness: "acp",
+					agent: "codex",
+					...(named === null ? {} : { agentName: named }),
+				},
+				who,
+				"s1",
+			)
+			then(board)
+		},
+		[],
+		{ environments: [], vaults: [] },
+		null,
+		up ? [STUDIO] : [],
+	)
+
+const box = HtmlLocator.role("combobox", { name: "Message the agent" })
+const OFFLINE =
+	"Studio is offline. The agent can't answer until it is back. A message you send now is kept here, for you to send once it is."
+const END_WORDS =
+	"Its agent stops on Studio. If it changed anything, its own copy of the folder and its branch are kept there. This can't be undone."
+
+describe("A session an agent runs on a machine, on the session page", () => {
+	it("draws what its agent said as the conversation, from its feed", async () => {
+		const { layer } = onStudio(BEA, placed("idle"), true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Fix the login bug")).toExist()
+			yield* page.expect(Locator.text("Fixed it.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide([layer, serving(ONE_TURN)]), Effect.runPromise)
+	})
+
+	it("offers one box to write in, and sends its person to no terminal", async () => {
+		const { layer } = onStudio(BEA, placed("idle"), true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(box).toHaveCount(1)
+			yield* page.expect(Locator.text("Answer in the terminal first")).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide([layer, serving(ONE_TURN)]), Effect.runPromise)
+	})
+
+	it("says in its header where it runs: Local, the agent it started with, and its machine", async () => {
+		const { layer } = onStudio(BEA, placed("idle"), true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Local · Codex")).toExist()
+			// the machine's own chip is the link to it, and its dot says on hover how the machine stands
+			const machine = HtmlLocator.role("link", { name: "Runs on Studio, online" })
+			yield* page.expect(machine).toExist()
+			yield* page.expect(machine).toHaveAttribute("title", "Studio is online")
+			yield* page.expect(Locator.text("Agent (ACP)")).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says the plain word for a session that kept no agent's name", async () => {
+		const { layer } = onStudio(BEA, placed("idle"), true, null)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Local · an agent")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says over its conversation that its machine is offline, and what becomes of a message", async () => {
+		const away = onStudio(BEA, placed("working"))
+		const home = onStudio(BEA, placed("working"), true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text(OFFLINE)).toExist()
+			// how it last stood is not how it stands while its machine is away
+			yield* page
+				.expect(box)
+				.toHaveAttribute(
+					"placeholder",
+					"Studio is offline. Write a message to send when it is back…",
+				)
+		}).pipe(Effect.scoped, Effect.provide(away.layer), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Studio is offline")).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(home.layer), Effect.runPromise)
+	})
+
+	it("asks before ending it in plain words, with what stays on its machine", async () => {
+		const { layer } = onStudio(BEA, placed("idle"), true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(HtmlLocator.role("button", { name: "End session" }))
+			yield* page.expect(Locator.text(END_WORDS)).toExist()
+			yield* page.expect(Locator.text("worktree")).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

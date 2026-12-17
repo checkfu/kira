@@ -228,16 +228,29 @@ describe("the ACP feed mapping", () => {
 				{ id: "reject_once", name: "Deny" },
 			],
 		}
-		const askEvents = feed.ask(ask)
-		const askEvent = askEvents.at(-1)
+		const [askEvent, rests] = feed.ask(ask)
 		expect(askEvent?.type).toBe("agent.tool_use")
 		expect(askEvent?.gate).toBe("asked")
 		expect(askEvent?.toolId).toBe("call_7")
+		// the ask by its id, with the agent's own ways: a way of no kind is a yes, once
+		expect(askEvent?.ask).toEqual({
+			id: "9001",
+			choices: [
+				{ id: "allow_once", name: "Allow once", kind: "allow_once" },
+				{ id: "reject_once", name: "Deny", kind: "reject_once" },
+			],
+		})
+		// and the turn rests on it until it is answered
+		expect(rests?.type).toBe("session.status_idle")
+		expect(rests?.text).toBe("requires_action")
 		const answer = feed.answered(9001, "allow_once", "allow_once")
-		expect(answer?.toolId).toBe("call_7")
-		expect(answer?.gate).toBe("allowed")
+		expect(answer[0]?.type).toBe("user.tool_confirmation")
+		expect(answer[0]?.toolId).toBe("call_7")
+		expect(answer[0]?.gate).toBe("allowed")
+		// answered, the turn is at work again
+		expect(answer[1]?.type).toBe("session.status_running")
 		// answered again: nothing
-		expect(feed.answered(9001, "allow_once")).toBeNull()
+		expect(feed.answered(9001, "allow_once")).toEqual([])
 	})
 
 	it("what looks like a secret is taken out before it leaves", () => {
@@ -280,7 +293,7 @@ describe("the ACP feed mapping", () => {
 				title: "Run tests",
 				options: [{ id: "allow_once", name: "Allow once" }],
 			}) ?? []),
-			feed.answered(9, "allow_once") ?? feed.running(),
+			...feed.answered(9, "allow_once"),
 			...feed.ended("end_turn", 0),
 			...feed.died("gone"),
 		]

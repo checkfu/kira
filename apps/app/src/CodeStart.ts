@@ -106,10 +106,20 @@ const toolsOn = (
 	return installed.length === 0 ? named : installed
 }
 
-/** What a start carries of what it runs on: a tool by its name, an agent as an agent session of the machine's. */
-const harnessOf = (runs: Runs) =>
+/**
+ * What a start carries of what it runs on: a tool by its name; an agent as an agent session of the
+ * machine's, with the name its person knows it by, kept on the session from then on.
+ */
+const harnessOf = (runs: Runs, offered: Offered) =>
 	runs._tag === "Agent"
-		? ({ harness: "acp", agent: runs.id } as const)
+		? ({
+				harness: "acp",
+				agent: runs.id,
+				agentName:
+					offered._tag === "Agents"
+						? (offered.agents.find((each) => each.id === runs.id)?.name ?? runs.id)
+						: runs.id,
+			} as const)
 		: ({ harness: runs.harness } as const)
 
 /** The tool a session starts on: the one picked where it is offered, or the first that is. */
@@ -672,12 +682,13 @@ export const StartSession = Html.component({
 			}
 			// the session on a person's own machine, on the tool picked there
 			const machineStart = (id: string | undefined, text: string, machine: string) => {
+				const offered = offeredOn($.queries.setup)
 				return StartCode.make({
 					...(id === undefined ? {} : { id }),
 					prompt: text,
 					project: $.props.project,
 					machine,
-					...harnessOf(runsOf($.model.runs, offeredOn($.queries.setup))),
+					...harnessOf(runsOf($.model.runs, offered), offered),
 					askedIn: $.props.from?.id ?? null,
 					...startOf($.props.project, $.queries.projects, $.model.startFrom),
 				})

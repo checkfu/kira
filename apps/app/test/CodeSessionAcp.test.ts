@@ -231,4 +231,37 @@ describe("the chat view on an ACP session's events", () => {
 			turns[0]?.items.flatMap((each) => (each._tag === "Approval" ? [each.standing] : [])),
 		).toEqual(["Unanswered"])
 	})
+
+	it("says why an agent that died stopped, in the turn it stopped in, and nothing for a quiet end", () => {
+		const died = ev(4, "session.status_terminated", {
+			text: "Codex is not installed on this machine: its command was not found. Install it, then start a new session.",
+			isError: true,
+		})
+		const [turn] = turnsOf(
+			[ev(1, "user.message", { text: "go" }), ev(2, "session.status_running"), died],
+			null,
+			undefined,
+			"a coding session",
+			true,
+		)
+		expect(turn?.items.at(-1)).toEqual({
+			_tag: "Text",
+			id: "x-4",
+			body: "**It stopped before it finished.** Codex is not installed on this machine: its command was not found. Install it, then start a new session.",
+		})
+		expect(turn?.state).toBe("stopped")
+		// a run that simply went, with no word of why, says none
+		const [quiet] = turnsOf(
+			[
+				ev(1, "user.message", { text: "go" }),
+				ev(2, "session.status_running"),
+				ev(3, "session.status_terminated"),
+			],
+			null,
+			undefined,
+			"a coding session",
+			true,
+		)
+		expect(quiet?.items.map((each) => each._tag)).toEqual([])
+	})
 })
