@@ -793,7 +793,7 @@ const Given = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String))
 
 /** What one of those attributes holds, read with its schema; absent or of another shape, none. */
 const attribute = <A>(schema: Schema.Codec<A, string>, text: string | undefined): A | undefined =>
-	Option.getOrUndefined(Schema.decodeOption(schema)(text))
+	text === undefined ? undefined : Option.getOrUndefined(Schema.decodeOption(schema)(text))
 
 /**
  * The words an instance was drawn with, from the texts written inside it: each under the
