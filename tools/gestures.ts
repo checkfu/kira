@@ -25,8 +25,9 @@ import { parseArgs } from "node:util"
 const USAGE = `bun run gestures [--grep <words>] [--list]
 
 --grep runs the scenarios whose name says one of the words, or whose finding is the word.
---list only names them. Fails on any failure that known.ts does not list, and on any finding
-of known.ts that fails nothing any more.`
+--list only names them. Fails on any failure that known.ts does not list. A finding of known.ts
+that fails nothing any more, or that no scenario serves, is named to be taken out: ledger
+housekeeping, which the run reports and does not fail on.`
 
 const OUT = new URL("../.look/gestures", import.meta.url).pathname
 
@@ -509,7 +510,10 @@ const main = Effect.gen(function* () {
 		if (unserved.length > 0) {
 			yield* Console.error(`\nFindings of known.ts no scenario serves: ${unserved.join(", ")}`)
 		}
-		if (unlisted.length > 0 || fixed.length > 0 || unserved.length > 0) {
+		// only an unlisted failure fails the run: the ledger's own hygiene is reported above. The
+		// two runners (this one and the reducer's) share known.ts on main and do not always agree,
+		// so an entry one of them no longer needs still stands until both do
+		if (unlisted.length > 0) {
 			process.exitCode = 1
 		}
 	}).pipe(Effect.scoped)
