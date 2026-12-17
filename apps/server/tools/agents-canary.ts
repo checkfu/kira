@@ -1,4 +1,4 @@
-// The agents' service, driven the way Kira uses it, against a stage: `bun apps/server/tools/agents-canary.ts --help`.
+// The agents' service, driven the way kira uses it, against a stage: `bun apps/server/tools/agents-canary.ts --help`.
 // It deploys and destroys nothing.
 import process from "node:process"
 import { parseArgs } from "node:util"
@@ -15,7 +15,7 @@ const { values } = parseArgs({
 		help: { type: "boolean", default: false },
 	},
 })
-const USAGE = `Drives the agents' service as Kira uses it, on a stage that runs the release Kira is
+const USAGE = `Drives the agents' service as kira uses it, on a stage that runs the release kira is
 moved to: a bot answers in a channel, a hosted session writes a file and Files lists it, the files
 are put back, and a session is forked. Prints PASS, FAIL or SKIP for each flow.
 

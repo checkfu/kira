@@ -371,7 +371,7 @@ export const makeBoard = (
 	const noteProposals = makeNoteProposals(sql, (bot) => bots.get(bot)?.owner, botNotes)
 	// a member's private conversation in a team chat app, linked to a bot: a channel of their own
 	const chatChannels = makeBotChatChannels(sql)
-	// the same for a project's code agent, and the sessions Kira took up by such a channel
+	// the same for a project's code agent, and the sessions kira took up by such a channel
 	const projectChat = makeProjectChatApp(sql)
 	// a person's sign-in to an app, at the app's own page, for a connection of theirs
 	const signIns = makeConnectionSignIns(sql)
@@ -558,8 +558,6 @@ export const makeBoard = (
 	const spendLimits = makeSpendLimits(sql, () => records.beat())
 	const messages = makeMessages(sql, records)
 	const channels = makeChannels(sql, records)
-	/** The first channel of a workspace, made as it is claimed. */
-	const GENERAL = "channel_general"
 	const labels = makeLabels(sql, records)
 	const milestones = makeMilestones(sql, records)
 	/** The limit a bot is stopped at, as this reader is told of it; null when it is not. */
@@ -840,7 +838,7 @@ export const makeBoard = (
 				key,
 			),
 		)
-	// Delegating an issue to a bot that lives in Kira starts a coding session on it, for the
+	// Delegating an issue to a bot that lives in kira starts a coding session on it, for the
 	// person who delegated it; when that session ends without a pull request that fixes the
 	// issue, the bot no longer has it and its assignee is told. A bot signed in from outside
 	// is only named on the issue, as before: it acts when it next calls.
@@ -853,13 +851,13 @@ export const makeBoard = (
 			"SELECT id FROM code_sessions WHERE issue = ? AND bot IS NULL AND archived = 0 AND COALESCE(state, '') != 'ended'",
 			issue,
 		).map((row) => row.id)
-	/** Whether a bot lives in Kira and may be given work now: made on the host, not paused. */
+	/** Whether a bot lives in kira and may be given work now: made on the host, not paused. */
 	const livesHere = (bot: string): boolean => {
 		const life = hosted.life(bot)
 		return life?._tag === "Ready" && life.now !== "Paused"
 	}
 	/**
-	 * After a person delegated an issue to a bot that lives in Kira: its session, in the same
+	 * After a person delegated an issue to a bot that lives in kira: its session, in the same
 	 * write. Only a person's delegation starts one; a bot's at the door does not. An issue that
 	 * already has a session going gets no second. With no repository to work in none is started:
 	 * the bot is woken in a chat instead.
@@ -898,7 +896,7 @@ export const makeBoard = (
 		})
 	}
 	/**
-	 * A session ended: if it worked on an issue whose delegate lives in Kira, opened no pull
+	 * A session ended: if it worked on an issue whose delegate lives in kira, opened no pull
 	 * request that fixes the issue, and no other session on the issue is going, the bot no
 	 * longer has it. The clear is a line of history of its own, so it can be put back, and the
 	 * assignee is told. A person who delegated it to another bot meanwhile keeps that. Answers
@@ -1109,7 +1107,7 @@ export const makeBoard = (
 		(bot) => bots.get(bot)?.owner,
 	)
 
-	/** Changes one field of an issue (see Issues.ts); a delegation to a bot that lives in Kira starts its session. */
+	/** Changes one field of an issue (see Issues.ts); a delegation to a bot that lives in kira starts its session. */
 	const editIssue = (
 		id: string,
 		field: Parameters<typeof issues.edit>[1],
@@ -1178,7 +1176,7 @@ export const makeBoard = (
 		duplicates,
 		/** Pull requests the code host told of, and the issues they move; see PullRequests.ts. */
 		pullRequests,
-		/** The rules Kira comes with, as each is set; see BuiltInRules.ts. */
+		/** The rules kira comes with, as each is set; see BuiltInRules.ts. */
 		rules,
 		/** Triage's rules, in order, and who is on triage; see TriageRules.ts. */
 		triage,
@@ -1534,11 +1532,8 @@ export const makeBoard = (
 					throw refusal("BadInput", "Only the person claiming the workspace picks its prefix.")
 				}
 				prefixes.start(prefix, actor.at)
-				const first = people.join(email, name, actor)
-				// a new workspace starts with #general, made in the first person's name, once, in this
-				// same change; workspaces that already exist are not touched
-				channels.create({ id: GENERAL, title: "general" }, actor, `claim${postedWith}general`)
-				return first
+				// only that: chat starts empty, and a person makes the first channel
+				return people.join(email, name, actor)
 			}),
 
 		settings: {
@@ -1783,7 +1778,7 @@ export const makeBoard = (
 			}),
 
 		/**
-		 * Ends a bot's access (see `endAccess`). One that lives in Kira is retired, which its person
+		 * Ends a bot's access (see `endAccess`). One that lives in kira is retired, which its person
 		 * can undo; a connected app is gone, and signs in anew.
 		 */
 		disconnectBot: (id: string, actor: Actor) =>

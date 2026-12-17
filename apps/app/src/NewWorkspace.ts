@@ -13,7 +13,7 @@ import * as stylex from "@stylexjs/stylex"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
-// New workspace: paste a repository's address, and Kira makes a project for it.
+// New workspace: paste a repository's address, and kira makes a project for it.
 // The address must be a GitHub repository; a project that has the address
 // already is opened, not made twice.
 

@@ -32,7 +32,7 @@ const Pull = Schema.Struct({
  * Where a session starts from, as it is kept, read from what a person picked. Nothing picked is
  * nothing kept: the session starts from its project's base branch. A branch must be a name git can
  * be given as an argument. A pull request must be an open one of the project's own repository whose
- * branch Kira has kept; whether its head is in another repository is read as the code host said,
+ * branch kira has kept; whether its head is in another repository is read as the code host said,
  * and where the host never said, it is taken for a fork: not told is not "from this repository".
  */
 export const startFrom = (
@@ -71,13 +71,13 @@ export const startFrom = (
 		`${repoName(repo).toLowerCase()}#${picked.number}`,
 	)[0]
 	if (found === undefined) {
-		throw refusal("NotFound", "Kira has not heard of that pull request.")
+		throw refusal("NotFound", "kira has not heard of that pull request.")
 	}
 	if (found.state !== "open") {
 		throw refusal("BadInput", "That pull request is not open.")
 	}
 	if (found.head_branch === null || !isRefName(found.head_branch)) {
-		throw refusal("BadInput", "Kira does not have that pull request's branch to start from.")
+		throw refusal("BadInput", "kira does not have that pull request's branch to start from.")
 	}
 	return {
 		kind: "pull",

@@ -110,7 +110,7 @@ export const AppRoute = Route.union(
 			},
 		}),
 		// `?state=on` is the turned-on ones: the sidebar's On; `?state=archived`, the archived ones;
-		// `?state=built_in`, the rules Kira comes with
+		// `?state=built_in`, the rules kira comes with
 		Automations: Route.make("/automations", {
 			search: { state: Schema.optional(Schema.Literals(["on", "archived", "built_in"])) },
 		}),
@@ -184,7 +184,7 @@ export const AppRoute = Route.union(
 		BotsRun: Route.make("/bots/run/:id", { params: { id: Schema.String } }),
 		// the outside servers a person gave their bots, and the tools on each
 		BotsConnectors: Route.make("/bots/connectors"),
-		// the bots that live in Kira: a person's own, one of them, and a chat with one
+		// the bots that live in kira: a person's own, one of them, and a chat with one
 		BotsYours: Route.make("/bots/yours"),
 		HostedBot: Route.make("/bots/yours/:id", { params: { id: Schema.String } }),
 		/** Everything one of them did, newest first. */
@@ -387,7 +387,7 @@ export const dashboardsHref = () => AppRoute.Dashboards.href()
 export const automationsHref = () => AppRoute.Automations.href()
 /** The automations that are turned on, failing or not. */
 export const automationsOnHref = () => AppRoute.Automations.href({ search: { state: "on" } })
-/** The rules Kira comes with, each with its switch. */
+/** The rules kira comes with, each with its switch. */
 export const builtInRulesHref = () => AppRoute.Automations.href({ search: { state: "built_in" } })
 /** The archived automations: off, and kept with their versions and runs. */
 export const automationsArchivedHref = () =>
@@ -524,7 +524,7 @@ export const runChangesHref = (run: string) => AppRoute.BotsRun.href({ params: {
 export const changesSinceHref = (by: string, from: number) =>
 	AppRoute.BotsChanges.href({ params: { by, from } })
 
-/** The caller's own bots that live in Kira. */
+/** The caller's own bots that live in kira. */
 export const botsYoursHref = () => AppRoute.BotsYours.href()
 
 /** One of the caller's bots: its chats, and what it was told. */

@@ -1114,7 +1114,7 @@ describe("a design file", () => {
 		// Seen on a real chat: a bot made a design in one turn and changed it in the next, a minute
 		// on; the two folded into one line, and its Undo emptied the design. A bot's calls in one turn
 		// are one line; a turn its person starts after begins another.
-		describe("a bot that lives in Kira, turn by turn", () => {
+		describe("a bot that lives in kira, turn by turn", () => {
 			const MAX = `agent_${"a".repeat(32)}`
 			const CHAT = "chat_0123456789ab"
 			const max = (at: number): Actor => actorOf(ADA, MAX, "mcp", at)

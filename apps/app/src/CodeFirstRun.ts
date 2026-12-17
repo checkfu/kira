@@ -53,7 +53,7 @@ interface FirstRun {
 	readonly machineOnline: boolean
 	/** a project that has a repository, if any does */
 	readonly repoProject: { readonly id: string; readonly title: string } | undefined
-	/** the code host has told Kira of a pull request: its hook is set up */
+	/** the code host has told kira of a pull request: its hook is set up */
 	readonly github: boolean
 	/** the workspace's issue prefix, for the example */
 	readonly prefix: string

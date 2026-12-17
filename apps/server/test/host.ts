@@ -47,7 +47,7 @@ export const scriptedHost = () => {
 	/** what each turn of a run changed, the oldest first, and the files of its workspace now */
 	const turns = new Map<string, ReadonlyArray<HostRunDiff>>()
 	const files = new Map<string, Readonly<Record<string, string>>>()
-	/** the calls of Kira's own tools that nothing has answered, and each answer given */
+	/** the calls of kira's own tools that nothing has answered, and each answer given */
 	const calls = new Map<string, ReadonlyArray<typeof StoredEvent.Type>>()
 	const answers: Array<{ readonly run: string; readonly call: string; readonly text: string }> = []
 	/** each time it was told the most a run may spend */
@@ -177,7 +177,7 @@ export const scriptedHost = () => {
 			turns.set(run, diffs)
 			files.set(run, now)
 		},
-		/** A run's agent calls one of Kira's own tools, and waits on its answer. */
+		/** A run's agent calls one of kira's own tools, and waits on its answer. */
 		toolCalled: (run: string, id: string, name: string, input: unknown) =>
 			void calls.set(run, [
 				{ id, seq: 1, type: "agent.custom_tool_use", name, input },
@@ -264,7 +264,7 @@ interface StartAsked {
 	readonly effort?: string | undefined
 }
 
-/** All a start tells an agent, in the order it is told: what Kira says, what is asked, what is given. */
+/** All a start tells an agent, in the order it is told: what kira says, what is asked, what is given. */
 export const toldOf = (
 	start:
 		| {

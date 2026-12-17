@@ -279,7 +279,7 @@ export const ConditionsPart = <M>(
 									(field) =>
 										[
 											field,
-											// beside "the one who changed it", which picks who: a person, a bot or Kira
+											// beside "the one who changed it", which picks who: a person, a bot or kira
 											field === "by_kind"
 												? "what changed it"
 												: subjectWords(trigger.on, field, columns),

@@ -169,9 +169,9 @@ const problemsWords = (
 ) =>
 	`It can't run: ${problems.map((each) => (each.step === null || each.step === "" ? each.why : `${each.step}: ${each.why}`)).join("; ")}`
 
-/** Why an automation with an action step cannot be sent: the step reaches Kira by its bot's door. */
+/** Why an automation with an action step cannot be sent: the step reaches kira by its bot's door. */
 const NO_ACT_DOOR =
-	"A Kira action step reaches Kira through its bot's own address, and this one has none here. Make the bot from the deployed app."
+	"A kira action step reaches kira through its bot's own address, and this one has none here. Make the bot from the deployed app."
 
 /** What a person is told when the agent service takes no more automations: waiting does not help. */
 export const FULL =
@@ -188,7 +188,7 @@ const SETTING = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/u
 const saidNo = (error: CheckfuError): string => {
 	const words = hostWords(error)
 	return SETTING.test(words)
-		? "it isn't set up for one of these steps. Whoever runs the agent service can see which in Kira's log."
+		? "it isn't set up for one of these steps. Whoever runs the agent service can see which in kira's log."
 		: words
 }
 
@@ -406,7 +406,7 @@ const runnerOf = (
 				continue
 			}
 			const as = board.hosted.onHost(each.bot)
-			// an action step reaches Kira's door through the bot's own address, proved by a key and
+			// an action step reaches kira's door through the bot's own address, proved by a key and
 			// framed by a boundary made now: both are put in as it is sent
 			const door = board.hosted.doorOf(each.bot)
 			const next = yield* goingOn(checkfu, each.translated.graph, each.resumes)
@@ -713,7 +713,7 @@ const runnerOf = (
 		) =>
 			Effect.gen(function* () {
 				if (wait.kind === "signal") {
-					// another automation run as a step: Kira admits it, then wakes this run when it is done
+					// another automation run as a step: kira admits it, then wakes this run when it is done
 					const sub = board.automations.child(
 						going.run,
 						wait.node,

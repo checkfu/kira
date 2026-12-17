@@ -177,10 +177,10 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 		},
 
 		/**
-		 * A change in Kira, as its line in history: each automation that is on and listens for it
+		 * A change in kira, as its line in history: each automation that is on and listens for it
 		 * gets a trigger, keyed by the change, so a line told twice starts one run. A project is
 		 * matched against the record's project of record; field values against the record as it
-		 * now stands. Kira's own admitting is never a trigger.
+		 * now stands. kira's own admitting is never a trigger.
 		 */
 		heard: (line: Line): ReadonlyArray<Admitted> => {
 			const [heardAs] = heardOn(line.type)

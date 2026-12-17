@@ -15,12 +15,12 @@ import type { Places } from "./Places.ts"
 
 /**
  * How a session's work leaves this machine: its branch is pushed and its pull request opened, or
- * that pull request is merged. Each time it is its owner's own press in Kira that asked, for that
+ * that pull request is merged. Each time it is its owner's own press in kira that asked, for that
  * one thing; nothing here runs by itself.
  *
- * What runs is the person's own `git` and `gh`, with the sign-ins they already have: Kira is given
+ * What runs is the person's own `git` and `gh`, with the sign-ins they already have: kira is given
  * none. Only the session's own branch is pushed, never with force, and never the repository's
- * default branch, and only a pull request from that branch is merged, whatever Kira says. A merge names the commit its owner was shown, and goes by the code host's rules
+ * default branch, and only a pull request from that branch is merged, whatever kira says. A merge names the commit its owner was shown, and goes by the code host's rules
  * for the branch: no `--admin`, no `--auto`.
  */
 
@@ -236,7 +236,7 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
 		/**
 		 * Pushes a session's commits onto the branch of the pull request it started from: its own
 		 * pull request, in this repository, so a fork's is never pushed to. Checked here against how
-		 * the session began, whatever Kira says: that pull request's number and branch alone, a name
+		 * the session began, whatever kira says: that pull request's number and branch alone, a name
 		 * git takes for a branch, never the default branch, never with force (a branch that moved on
 		 * is left as it is), and only what the session committed.
 		 */
@@ -309,7 +309,7 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
 				if (not !== undefined) {
 					return not
 				}
-				// asked of the code host from here: Kira's word alone merges nothing else of the person's
+				// asked of the code host from here: kira's word alone merges nothing else of the person's
 				const seen = yield* run("gh", at.path, [
 					"pr",
 					"view",

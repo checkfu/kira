@@ -10,7 +10,7 @@ import { recovering } from "./Recover.ts"
  * Asks the workspace to leave a backup of itself in its own bucket. Anyone
  * may ask, and is told nothing but that it was kept: the backup goes only to
  * the bucket, which has no public address and only the deployment's owner
- * can read. So whoever deployed Kira can take a backup with nobody signed in,
+ * can read. So whoever deployed kira can take a backup with nobody signed in,
  * before changing how the board is stored. One a minute at most.
  */
 export const DUMP_PATH = "/api/dump"

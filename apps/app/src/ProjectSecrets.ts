@@ -29,8 +29,8 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A project's repository access and its secrets, given in its page. A value is typed here once and
-// goes in one request to Kira's server, which passes it straight to the agent service's vault for
-// this project; Kira keeps no part of it, so what a page shows after is a name, the hosts, who set it
+// goes in one request to kira's server, which passes it straight to the agent service's vault for
+// this project; kira keeps no part of it, so what a page shows after is a name, the hosts, who set it
 // and when. Who may change them is the project's lead's (or, with none, its maker's), asked of the
 // server before anything is sent on. The typed value is held only while the sheet is open and is let
 // go of the moment it is sent.

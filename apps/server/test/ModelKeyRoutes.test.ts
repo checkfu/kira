@@ -21,9 +21,9 @@ import { answeredBy, builtOf } from "./Calls.ts"
 /** A refusal of the page's, as the wire says one: its words alone. */
 const SaidError = Schema.Struct({ error: Schema.String })
 
-// A workspace's model keys: typed on Kira's page, sent to the agent service's vault of provider
-// keys, and kept nowhere in Kira — not in its database, its history, its answers or its words
-// when the service refuses one. What Kira keeps is history's line: who set, replaced or took
+// A workspace's model keys: typed on kira's page, sent to the agent service's vault of provider
+// keys, and kept nowhere in kira — not in its database, its history, its answers or its words
+// when the service refuses one. What kira keeps is history's line: who set, replaced or took
 // away the key of which provider, and when.
 
 const ADA = "ada@example.com"
@@ -121,7 +121,7 @@ const setUp = (document: typeof OPENAPI | typeof OPENAPI_WITHOUT = OPENAPI) =>
 						return answer(200, { data: [agent], next_page: null })
 					}
 					if (request.method === "POST" && /^\/v1\/agents\/[^/]+$/u.test(path)) {
-						// what the agent is pinned to from then on, as Kira sent it
+						// what the agent is pinned to from then on, as kira sent it
 						const said = JSON.parse(body)
 						agent.model = said.model
 						return answer(200, { id: agent.id })
@@ -258,9 +258,9 @@ describe("model keys", () => {
 			assert.strictEqual(lines[0]?.field, "created")
 			assert.match(lines[0]?.now ?? "", /"provider":"openai"/u)
 			assert.strictEqual(t.kept().length, 1)
-			// the value is in the request the service took, and nowhere else in Kira
+			// the value is in the request the service took, and nowhere else in kira
 			const everywhere = JSON.stringify([t.history(), t.kept(), t.sent.map(({ line }) => line)])
-			assert.ok(!everywhere.includes(VALUE), "the value leaked into Kira")
+			assert.ok(!everywhere.includes(VALUE), "the value leaked into kira")
 		}),
 	)
 
@@ -299,7 +299,7 @@ describe("model keys", () => {
 	)
 
 	it.effect(
-		"a refused key is said in Kira's words, with nothing saved and no value said again",
+		"a refused key is said in kira's words, with nothing saved and no value said again",
 		() =>
 			Effect.gen(function* () {
 				const t = yield* setUp()
@@ -328,7 +328,7 @@ describe("model keys", () => {
 		}),
 	)
 
-	it.effect("an older release says keys can't be kept from Kira, and lists none", () =>
+	it.effect("an older release says keys can't be kept from kira, and lists none", () =>
 		Effect.gen(function* () {
 			const t = yield* setUp(OPENAPI_WITHOUT)
 			const listed = yield* t.call("GET", "/api/models/keys")
@@ -374,7 +374,7 @@ describe("model keys", () => {
 		}),
 	)
 
-	it.effect("a key Kira saved stands before one saved elsewhere, and a replace keeps its id", () =>
+	it.effect("a key kira saved stands before one saved elsewhere, and a replace keeps its id", () =>
 		Effect.gen(function* () {
 			const t = yield* setUp()
 			t.held.push({
@@ -384,7 +384,7 @@ describe("model keys", () => {
 				display_name: "Set on the dashboard",
 				base_url: null,
 			})
-			// the one the agent service lists first is not the one a replace touches: Kira's own is
+			// the one the agent service lists first is not the one a replace touches: kira's own is
 			yield* t.call("PUT", "/api/models/keys/anthropic", { value: VALUE })
 			const listed = yield* Schema.decodeUnknownEffect(ModelKeysListed)(
 				JSON.parse((yield* t.call("GET", "/api/models/keys")).said),
@@ -396,7 +396,7 @@ describe("model keys", () => {
 			const mine = anthropic.key.id
 			const again = yield* t.call("PUT", "/api/models/keys/anthropic", { value: NEXT })
 			assert.ok(again.status < 300, `status ${again.status}`)
-			// the id Kira's key has there is the one given a new value; the dashboard's is left alone
+			// the id kira's key has there is the one given a new value; the dashboard's is left alone
 			assert.isDefined(t.sent.find(({ line }) => line === `POST /v1/provider_credentials/${mine}`))
 			assert.ok(t.sent.every(({ line }) => line !== `POST /v1/provider_credentials/pcrd_dash`))
 			const relisted = yield* Schema.decodeUnknownEffect(ModelKeysListed)(
@@ -450,7 +450,7 @@ describe("model keys", () => {
 			}),
 	)
 
-	it.effect("saving one Z.ai variant takes Kira's key for the other back", () =>
+	it.effect("saving one Z.ai variant takes kira's key for the other back", () =>
 		Effect.gen(function* () {
 			const t = yield* setUp()
 			yield* t.call("PUT", "/api/models/keys/zai", { value: VALUE })
@@ -474,7 +474,7 @@ describe("model keys", () => {
 		}),
 	)
 
-	it.effect("a Kira key wins over a dashboard key an agent is pinned to", () =>
+	it.effect("a kira key wins over a dashboard key an agent is pinned to", () =>
 		Effect.gen(function* () {
 			const t = yield* setUp()
 			t.held.push({
@@ -484,10 +484,10 @@ describe("model keys", () => {
 				display_name: "Set on the dashboard",
 				base_url: null,
 			})
-			// an agent already pinned to the dashboard's key keeps it while nothing of Kira's stands
+			// an agent already pinned to the dashboard's key keeps it while nothing of kira's stands
 			assert.strictEqual(yield* t.checkfu.keyFor("anthropic", "pcrd_dash"), "pcrd_dash")
 			yield* t.call("PUT", "/api/models/keys/anthropic", { value: VALUE })
-			// the Kira key now speaks for the provider: it is what the agent is pinned to next
+			// the kira key now speaks for the provider: it is what the agent is pinned to next
 			assert.strictEqual(yield* t.checkfu.keyFor("anthropic", "pcrd_dash"), "pcrd_2")
 			assert.strictEqual(yield* t.checkfu.keyFor("anthropic", "pcrd_2"), "pcrd_2")
 			assert.strictEqual(yield* t.checkfu.keyFor("anthropic", null), "pcrd_2")
@@ -499,7 +499,7 @@ describe("model keys", () => {
 			const t = yield* setUp()
 			yield* t.call("PUT", "/api/models/keys/zai", { value: VALUE })
 			// the general API's key refuses to go: the save still stands, and the page still
-			// offers its Remove under "Saved from Kira"
+			// offers its Remove under "Saved from kira"
 			t.failDelete("pcrd_1")
 			const saved = yield* t.call("PUT", "/api/models/keys/zai-coding-plan", { value: NEXT })
 			assert.ok(saved.status < 300, `status ${saved.status}`)
@@ -510,7 +510,7 @@ describe("model keys", () => {
 			const zai = listed.providers.find((each) => each.id === "zai")
 			assert.isDefined(zai)
 			assert.strictEqual(zai.state, "key")
-			// both keys are said: one as the row's key, the other under "Saved from Kira" with its
+			// both keys are said: one as the row's key, the other under "Saved from kira" with its
 			// own Remove — which of the two is "the key" follows the service's list order
 			const standing = [zai.key, ...zai.others].flatMap((each) => each?.id ?? []).toSorted()
 			assert.deepStrictEqual(standing, ["pcrd_1", "pcrd_2"])

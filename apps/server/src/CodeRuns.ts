@@ -240,7 +240,7 @@ const BRIEF_NOTES = 300
 const cutTo = (text: string, most: number): string =>
 	text.length <= most
 		? text
-		: `${text.slice(0, most).replace(/[\uD800-\uDBFF]$/u, "")}…\n(The description goes on in Kira.)`
+		: `${text.slice(0, most).replace(/[\uD800-\uDBFF]$/u, "")}…\n(The description goes on in kira.)`
 
 /** What a session started to Ask is told before anything else. */
 export const ASK_ONLY_BRIEF =
@@ -283,7 +283,7 @@ export const briefOf = (
 		.toSorted((a, b) => a.number - b.number)
 		.map((issue) => `- ${prefix}-${issue.number} ${issue.title} (${issue.status})`)
 	const opening = [
-		`This session is for the project "${found.title}" in Kira, the team's tracker.`,
+		`This session is for the project "${found.title}" in kira, the team's tracker.`,
 		found.repo !== null && asking
 			? `The project's repository, ${repoName(found.repo)}, is cloned at ${cloneRoot(found.repo)}, read only.`
 			: "",

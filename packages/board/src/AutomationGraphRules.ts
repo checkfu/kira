@@ -10,7 +10,7 @@ import type { Schema } from "effect"
 type Json = Schema.Json
 type Node = Graph["nodes"][string]
 
-/** The most steps the agent service takes, with the ones Kira puts beside a person's. */
+/** The most steps the agent service takes, with the ones kira puts beside a person's. */
 export const NODES_MOST = 32
 /** The longest name a step has there. */
 export const NAME_MOST = 40
@@ -34,7 +34,7 @@ const ITS_OWN_HEADERS: ReadonlySet<string> = new Set([
 
 const NUMERIC: ReadonlySet<Json> = new Set(["gt", "gte", "lt", "lte"])
 
-/** The step a node was made for: Kira puts its own beside a step, each named for it. */
+/** The step a node was made for: kira puts its own beside a step, each named for it. */
 export const stepOfNode = (node: string): string => node.replace(/__[a-z]+$/u, "")
 
 const listOf = (value: Json | undefined) => (isList(value) ? value : [])
@@ -198,7 +198,7 @@ export const graphProblems = ({ start, nodes }: Graph): ReadonlyArray<Problem> =
 	if (all.length > NODES_MOST) {
 		say(
 			null,
-			`It comes to ${all.length} steps with the ones Kira adds, and the agent service takes at most ${NODES_MOST}.`,
+			`It comes to ${all.length} steps with the ones kira adds, and the agent service takes at most ${NODES_MOST}.`,
 		)
 	}
 	if (JSON.stringify(nodes).length > GRAPH_MOST) {
@@ -208,7 +208,7 @@ export const graphProblems = ({ start, nodes }: Graph): ReadonlyArray<Problem> =
 		if (id.length > NAME_MOST) {
 			say(
 				id,
-				`Its name is too long: at most ${NAME_MOST - (id.length - stepOfNode(id).length)} characters, for the step Kira puts beside it.`,
+				`Its name is too long: at most ${NAME_MOST - (id.length - stepOfNode(id).length)} characters, for the step kira puts beside it.`,
 			)
 		}
 		for (const why of ownProblems(node)) {

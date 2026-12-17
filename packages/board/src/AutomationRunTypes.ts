@@ -31,7 +31,7 @@ export const Cause = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("manual") }),
 	/** A schedule's slot, as a moment. */
 	Schema.Struct({ kind: Schema.Literal("schedule"), slot: Schema.Int }),
-	/** A change in Kira: which record, and which of its fields. */
+	/** A change in kira: which record, and which of its fields. */
 	Schema.Struct({
 		kind: Schema.Literal("event"),
 		type: Schema.String,
@@ -187,18 +187,18 @@ export const readsOutside = (
 /**
  * One step of a run as a person reads it: what went wrong there and what it gave back, as Checkfu
  * ran it, and what the step is, as its version wrote it. Checkfu keeps no step's filled-in input:
- * `written` is the step before anything was filled in, `filled` the same filled in by Kira, and
+ * `written` is the step before anything was filled in, `filled` the same filled in by kira, and
  * the page says which it shows.
  */
 export const TraceStep = Schema.Struct({
 	step: Schema.String,
 	failed: Schema.NullOr(Schema.String),
 	output: Schema.NullOr(Schema.Json),
-	/** which kind of step it is; null for one Kira put in (a yes before an outward step) */
+	/** which kind of step it is; null for one kira put in (a yes before an outward step) */
 	kind: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** the step as its version wrote it, as text: its `{{…}}` are not filled in */
 	written: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	/** the same with what Kira holds filled in, credentials hidden; null when nothing was */
+	/** the same with what kira holds filled in, credentials hidden; null when nothing was */
 	filled: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** false for a step of the version this run never came to */
 	reached: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
@@ -223,9 +223,9 @@ export type TraceStep = typeof TraceStep.Type
 
 /** A run to read the steps of: its run on Checkfu, the version it ran, and what started it. */
 export interface Traced {
-	/** its run on Checkfu; none for a run Kira ran itself, whose steps are in `ran` */
+	/** its run on Checkfu; none for a run kira ran itself, whose steps are in `ran` */
 	readonly checkfuRun: string | null
-	/** the steps of a run Kira ran itself, from its own table; null for one on Checkfu */
+	/** the steps of a run kira ran itself, from its own table; null for one on Checkfu */
 	readonly ran: ReadonlyArray<TraceStep> | null
 	readonly definition: Definition | null
 	readonly run: AutomationRun
@@ -259,12 +259,12 @@ export const AutomationRun = Schema.Struct({
 	depth: Schema.Int,
 	state: Schema.Literals(["queued", "running", "waiting", "ended"]),
 	endedHow: Schema.NullOr(EndedHow),
-	/** Why it failed, in words, when it did and Kira could tell. */
+	/** Why it failed, in words, when it did and kira could tell. */
 	why: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	createdAt: Schema.Int,
 	startedAt: Schema.NullOr(Schema.Int),
 	endedAt: Schema.NullOr(Schema.Int),
-	/** Kira ran its steps itself, without the agent service: `why` is in Kira's own plain words. */
+	/** kira ran its steps itself, without the agent service: `why` is in kira's own plain words. */
 	inKira: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type AutomationRun = typeof AutomationRun.Type
@@ -326,7 +326,7 @@ export const runFrom = (row: typeof RunRow.Type): AutomationRun => ({
 	dry: row.dry === 1,
 	inKira: row.inKira === 1,
 })
-/** Whether Kira ran a run's steps itself: it started, and has no run on the host. */
+/** Whether kira ran a run's steps itself: it started, and has no run on the host. */
 const IN_KIRA = "(started_at IS NOT NULL AND checkfu_run IS NULL) AS inKira"
 export const RUN = `SELECT id, automation, number, version, cause, trigger_key AS triggerKey, for_person AS forPerson,
 	outside, dry, result, only_step AS only, budget, spent, depth, state, ended_how AS endedHow, why,
@@ -338,8 +338,8 @@ export const RUN = `SELECT id, automation, number, version, cause, trigger_key A
  */
 /**
  * The agent on Checkfu a version's agent steps run as, as part of what was sent: "|" and its bot's
- * own agent once a bot that lives in Kira has one there; nothing for a bot that connects from
- * outside, whose steps run as Kira's own agent. A twin sent before its bot had one is sent again.
+ * own agent once a bot that lives in kira has one there; nothing for a bot that connects from
+ * outside, whose steps run as kira's own agent. A twin sent before its bot had one is sent again.
  */
 export const runsAs = (definition: string) =>
 	`COALESCE('|' || (SELECT agent FROM hosted_bots WHERE bot = json_extract(${definition}, '$.bot')
@@ -369,7 +369,7 @@ const secretsOf = (definition: string) =>
 const LIVE =
 	"(SELECT live.definition FROM automation_versions AS live WHERE live.automation = automations.id AND live.number = automations.live)"
 /**
- * How Kira writes what it sends. Raise it when the same version would be written another way, and
+ * How kira writes what it sends. Raise it when the same version would be written another way, and
  * every automation that is on is sent again. 2: an act step's headers got through the door.
  * 3: an automation's secrets are its owner's, not its bot's owner's.
  */
@@ -538,7 +538,7 @@ export interface Work {
 		readonly input: string | null
 	}>
 	/**
-	 * Runs of automations whose steps all need no agent service, which Kira runs itself: queued
+	 * Runs of automations whose steps all need no agent service, which kira runs itself: queued
 	 * ones to start (`fresh`), and the ones going or waiting. Never in `start` or `follow`.
 	 */
 	readonly local: ReadonlyArray<{
@@ -576,7 +576,7 @@ export interface Work {
 
 /**
  * The fields of each record an event run is given: what a person would name, as its page and the
- * door show it. Listed, not left out, so a column added later stays Kira's own until it is named
+ * door show it. Listed, not left out, so a column added later stays kira's own until it is named
  * here. SEEN: an issue's whole row led with original, status_before, archived_with, old_key,
  * counter and two ranks.
  */

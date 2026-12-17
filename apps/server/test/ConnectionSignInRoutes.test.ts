@@ -21,7 +21,7 @@ import {
 import { answeredBy, builtOf } from "./Calls.ts"
 
 // A person signs in to an app with an account, at the app's own page, for a connection of theirs: the
-// app's server says how, Kira registers itself, and what comes back is tokens that go to the bot's own vault
+// app's server says how, kira registers itself, and what comes back is tokens that go to the bot's own vault
 // and nowhere else. A refused or abandoned sign-in says so in words. A stand-in app stands in for the real
 // one: what only the owner's own account can prove is whether a real app's server answers this way.
 
@@ -246,7 +246,7 @@ describe("signing in to an app with an account", () => {
 					standing: "refused",
 					words: "You didn't allow it at the app's page. Nothing was connected.",
 				})
-				// the app's token endpoint refuses what Kira brings
+				// the app's token endpoint refuses what kira brings
 				stand.refuses = true
 				const second = yield* begin()
 				yield* call(ADA, "GET", `${CALLBACK_PATH}?code=${CODE}&state=${second.state}`)
@@ -343,14 +343,14 @@ describe("signing in to an app with an account", () => {
 	)
 
 	it.effect(
-		"is refused in words for an app that gives Kira no way in, or one that is not on the internet",
+		"is refused in words for an app that gives kira no way in, or one that is not on the internet",
 		() =>
 			Effect.gen(function* () {
 				const closed = yield* setUp()
 				closed.stand.closed = true
 				const refused = yield* closed.begin()
 				assert.strictEqual(refused.made.status, 409)
-				assert.include(refused.made.said, "doesn't let Kira start an account sign-in")
+				assert.include(refused.made.said, "doesn't let kira start an account sign-in")
 				assert.isUndefined(closed.board.signIns.latest("c1", ADA))
 				// a machine's own address is never asked
 				const own = yield* setUp("https://localhost/mcp")

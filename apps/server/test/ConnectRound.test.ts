@@ -143,7 +143,7 @@ describe("the connect link's whole round", () => {
 				)
 
 				yield* Effect.gen(function* () {
-					// 3. Connect: the answer is the app's own page, with a proof of what Kira asked
+					// 3. Connect: the answer is the app's own page, with a proof of what kira asked
 					const begun = yield* call("POST", "/api/connections/c1/sign-in", {
 						returnTo: "/bots/tools",
 					})

@@ -233,7 +233,7 @@ describe("code sessions", () => {
 		made.code.start(NEW, claude, "k1")
 		made.code.placed(NEW.id, "t7", ada(11), "k2")
 		const taken = made.backup()
-		// as an older Kira wrote it: the session's rows without the three later columns
+		// as an older kira wrote it: the session's rows without the three later columns
 		const older = {
 			...taken,
 			tables: {
@@ -506,7 +506,7 @@ describe("code sessions", () => {
 				[ADA, MINI.id, { _tag: "Starting" }, null],
 			)
 			assert.deepStrictEqual(code.start(ON_MINI, ada(), "k2"), opened)
-			// with the first thing to ask, when the person wrote one in Kira
+			// with the first thing to ask, when the person wrote one in kira
 			const asked = code.start({ ...ON_MINI, id: "m9", prompt: "Fix the login bug" }, ada(), "k9")
 			assert.strictEqual(asked.prompt, "Fix the login bug")
 			assert.strictEqual(

@@ -5,8 +5,8 @@
  */
 
 /**
- * No page of Kira's is shown inside another site's page: a yes is never clicked through a frame.
- * And a frame in Kira's page loads only Kira's own address or an https one (the agents' live view, a
+ * No page of kira's is shown inside another site's page: a yes is never clicked through a frame.
+ * And a frame in kira's page loads only kira's own address or an https one (the agents' live view, a
  * doc's embedded page, its PDF): never http, data: or blob:. A design's present mode is a document of
  * its own text (srcdoc), which no frame rule applies to.
  */
@@ -29,13 +29,13 @@ export const FRAME_HEADERS_FILE = [
  * request came from, and a page cannot change what it says: `Sec-Fetch-Site`
  * on every request, `Origin` on every command and socket. A request that
  * says nothing (an old browser reading, a script with no page) passes the
- * read; a command must say it came from Kira's own page.
+ * read; a command must say it came from kira's own page.
  */
 /** Where the code host's webhook comes in: signed, never from a page. See the server's GitHubHook.ts. */
 export const GITHUB_HOOK_PATH = "/api/code/github"
 
 /**
- * Where a person comes back to Kira from an app's own sign-in page, with a code: a link from another site's
+ * Where a person comes back to kira from an app's own sign-in page, with a code: a link from another site's
  * page, so a browser says it is cross-site. The server takes it only from the person whose sign-in it is,
  * and only with the state that sign-in began with, so a read of this path alone is let through here.
  */
@@ -67,7 +67,7 @@ export const fromAnotherSite = (request: {
 	return !(reads && !request.upgrade) && request.site === null
 }
 
-/** Every header Kira's own workers use to tell each other who is calling starts with this. */
+/** Every header kira's own workers use to tell each other who is calling starts with this. */
 export const CLAIM_PREFIX = "x-kira-"
 
 /**

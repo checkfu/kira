@@ -125,7 +125,7 @@ export const startedFields = (
 /** A draft being written, in the builder. */
 export const Building = Schema.TaggedStruct("Building", { form: Form })
 
-/** A definition the builder can't hold, read as it stands: it is changed through the Kira MCP. */
+/** A definition the builder can't hold, read as it stands: it is changed through the kira MCP. */
 export const Unbuildable = Schema.TaggedStruct("Unbuildable", {
 	definition: DefinitionSchema,
 	why: Schema.String,

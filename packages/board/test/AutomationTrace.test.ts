@@ -7,7 +7,7 @@ import { TraceStep } from "../src/Automations.ts"
 import { ranStep, startedWith, withWritten, writtenOf } from "../src/AutomationTrace.ts"
 
 // A run's steps as a person reads them: what Checkfu ran, with what each step's version wrote
-// beside it, and the steps the run never came to. Nothing is filled in that Kira does not hold.
+// beside it, and the steps the run never came to. Nothing is filled in that kira does not hold.
 
 const BOT = `agent_${"c".repeat(32)}`
 
@@ -60,7 +60,7 @@ describe("a run's steps with what their version wrote", () => {
 		assert.strictEqual(steps[0]?.tokens, 300)
 	})
 
-	it("leaves a step Kira put in, and a run whose version no longer reads, as Checkfu ran them", () => {
+	it("leaves a step kira put in, and a run whose version no longer reads, as Checkfu ran them", () => {
 		const gate = ranStep({ step: "file__ask", went: "approved" })
 		assert.deepStrictEqual(withWritten(triage, [gate])[0], gate)
 		assert.deepStrictEqual(withWritten(null, [gate]), [gate])

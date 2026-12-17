@@ -75,7 +75,7 @@ const NOT_MOVES = {
 	history: "a read: the times it ran",
 	namedDue: "a read: when a bot that messages name may be woken",
 	waitingOnYes:
-		"a chat Kira woke its bot in waits for a yes: its person hears, the task is not touched",
+		"a chat kira woke its bot in waits for a yes: its person hears, the task is not touched",
 	waitsNoMore: "a chat waits on no yes now: its person is told so no more, the task is not touched",
 	goesOn: "a chat is set going again: nothing of a task",
 	wakeNamed: "a chat starts for a bot that messages name: nothing of a task",

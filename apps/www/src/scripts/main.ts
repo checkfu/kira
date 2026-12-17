@@ -367,7 +367,7 @@ const routeToToolId = (route: string): ToolId => {
 	return "issues"
 }
 
-/* ---------- Unified Interactive Kira Window & "Own your" Rail ---------- */
+/* ---------- Unified Interactive kira Window & "Own your" Rail ---------- */
 const kiraWin = document.getElementById("kira-kwin")
 let kiraCtrl: KiraController | null = null
 let onAppChanged: ((toolId: ToolId) => void) | null = null
@@ -749,7 +749,7 @@ const initDeployTerminal = (): void => {
 				await sleep(180)
 			}
 			if (stepIndex === DEPLOY_STEPS.length) {
-				appendLine("note", "# Kira is live in your Cloudflare account.")
+				appendLine("note", "# kira is live in your Cloudflare account.")
 			}
 		}
 
@@ -767,7 +767,7 @@ const initDeployTerminal = (): void => {
 			void runStep()
 		},
 	})
-	appendLine("note", "# Deploy Kira to your Cloudflare account.")
+	appendLine("note", "# Deploy kira to your Cloudflare account.")
 	syncPrompt()
 }
 

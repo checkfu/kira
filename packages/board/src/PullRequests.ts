@@ -54,7 +54,7 @@ export const Checks = Schema.Struct({
 })
 export type Checks = typeof Checks.Type
 
-/** A pull request as Kira keeps it. Its title is the code host's words: from outside. */
+/** A pull request as kira keeps it. Its title is the code host's words: from outside. */
 export const PullRequest = Schema.Struct({
 	id: Schema.String,
 	/** owner/name */

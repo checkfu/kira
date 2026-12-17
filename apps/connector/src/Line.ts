@@ -20,14 +20,14 @@ import { SignInError } from "./SignIn.ts"
 import type { Kept, SignedIn } from "./SignIn.ts"
 
 /**
- * The machine's side of Kira: its line, a WebSocket it dials out on, and
+ * The machine's side of kira: its line, a WebSocket it dials out on, and
  * the two things it asks the board. Nothing on the machine listens for
- * Kira; the machine always calls.
+ * kira; the machine always calls.
  */
 
 const kiraError = (message: string): KiraError => ({ _tag: "KiraError", message })
 
-/** What a failed call comes to here: a sentence, and the status when Kira answered. */
+/** What a failed call comes to here: a sentence, and the status when kira answered. */
 const failed = (error: unknown): KiraError => {
 	if (error instanceof SignInError) {
 		// a sign-in that is over is what the door says with 401
@@ -35,15 +35,15 @@ const failed = (error: unknown): KiraError => {
 	}
 	if (isRefused(error)) {
 		const status = statusOf(error)
-		return { ...kiraError(`Kira answered ${status}: ${error.error.slice(0, 200)}`), status }
+		return { ...kiraError(`kira answered ${status}: ${error.error.slice(0, 200)}`), status }
 	}
 	if (HttpClientError.isHttpClientError(error)) {
 		const status = error.response?.status
 		return status === undefined
-			? kiraError("Kira could not be reached")
-			: { ...kiraError(`Kira answered ${status}`), status }
+			? kiraError("kira could not be reached")
+			: { ...kiraError(`kira answered ${status}`), status }
 	}
-	return kiraError("Kira's answer was not understood")
+	return kiraError("kira's answer was not understood")
 }
 
 const isRefused = Schema.is(Schema.Union(MachineRefused))
@@ -70,9 +70,9 @@ const statusOf = (refused: MachineRefused): number => {
 /**
  * The board, asked as this machine: the client the wire's `MachineApi`
  * gives, with a token that works at the time of each call. `http` is how it
- * reaches Kira; a test gives its own.
+ * reaches kira; a test gives its own.
  *
- * `refused` fails once Kira has answered that this sign-in does not hold,
+ * `refused` fails once kira has answered that this sign-in does not hold,
  * which no later call with it can mend.
  */
 export const kiraOf = (
@@ -169,24 +169,24 @@ const endedBy = ({ reason }: Socket.SocketError): LineEnded =>
 /** Why a line was not opened. */
 const notOpened = ({ reason }: Socket.SocketError): KiraError => {
 	if (reason._tag === "SocketOpenError" && reason.kind === "Timeout") {
-		return kiraError("Kira did not answer in time.")
+		return kiraError("kira did not answer in time.")
 	}
 	return kiraError(
 		reason._tag === "SocketCloseError" && (reason.closeReason ?? "") !== ""
 			? (reason.closeReason ?? "")
-			: "Kira did not take this machine's line. Is it still connected in Kira?",
+			: "kira did not take this machine's line. Is it still connected in kira?",
 	)
 }
 
-/** How long Kira is given to take the line. */
+/** How long kira is given to take the line. */
 const OPEN_WAIT = "10 seconds"
 /** How often a line is tried, and how long its answer may take. */
 export const PING_EVERY = "30 seconds"
 const PONG_WAIT = "20 seconds"
 
 /**
- * Settles once Kira no longer answers: a computer that slept or changed networks is told nothing of
- * a line it lost. A Kira that does not answer the first ping is one from before them, and is not
+ * Settles once kira no longer answers: a computer that slept or changed networks is told nothing of
+ * a line it lost. A kira that does not answer the first ping is one from before them, and is not
  * asked again.
  */
 const silence = (ping: Effect.Effect<void>, pongs: Queue.Dequeue<void>) => {
@@ -199,7 +199,7 @@ const silence = (ping: Effect.Effect<void>, pongs: Queue.Dequeue<void>) => {
 			return yield* Effect.never
 		}
 		yield* Effect.repeat(Effect.delay(answered, PING_EVERY), { while: (heard) => heard })
-		return { code: NO_GOODBYE, reason: "Kira stopped answering" }
+		return { code: NO_GOODBYE, reason: "kira stopped answering" }
 	})
 }
 

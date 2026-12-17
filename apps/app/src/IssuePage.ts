@@ -1,7 +1,7 @@
 import { keptAs } from "./Drafts.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { nowOf, nowSource } from "./Now.ts"
-import { PageLoading } from "./PageLoading.ts"
+import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
@@ -368,7 +368,7 @@ const setLink = (link: NewLink, on: boolean) =>
 
 export const IssuePage = Html.component({
 	name: "IssuePage",
-	// the pieces' words: Kira's, from the shell
+	// the pieces' words: kira's, from the shell
 	reads: { locale: localeSource, now: nowSource, beside: besideSource },
 	props: Schema.Struct({
 		number: Schema.NullOr(Schema.Int),
@@ -413,7 +413,7 @@ export const IssuePage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
-		// the faces of the ones made in Kira
+		// the faces of the ones made in kira
 		hosted: { query: HostedBots, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ALL_LABELS },
 		// the milestones of the issue's project, once it is read and has one
@@ -847,7 +847,7 @@ export const IssuePage = Html.component({
 					onNone: () =>
 						readFailed(h.queries.detail)
 							? NotLoaded(h, { key: "not-loaded", props: { what: "this issue", page: true } })
-							: PageLoading(h, "this issue"),
+							: PageLoading(h, "this issue", LoadingShape.Issue()),
 					onSome: (loaded) =>
 						issueView(
 							h,

@@ -83,7 +83,7 @@ export const makeSecretAsks = (
 ) => {
 	const open = (id: string) => rows(sql, Row, `${SELECT} WHERE id = ? AND ended_at IS NULL`, id)[0]
 
-	/** The person a bot of Kira's acts for in the ask: its own person, and only it. */
+	/** The person a bot of kira's acts for in the ask: its own person, and only it. */
 	const personOf = (bot: string, actor: Actor): string => {
 		const found = hosted.get(bot)
 		if (found === undefined) {

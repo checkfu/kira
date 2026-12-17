@@ -7,7 +7,7 @@ import { assert, describe, it } from "vitest"
 import { builtInItems, BuiltInRulesPage } from "../src/BuiltInRulesPage.ts"
 import { SetBuiltInRule } from "../src/Kira.ts"
 
-// The rules Kira comes with: what each does, for everywhere and for one project.
+// The rules kira comes with: what each does, for everywhere and for one project.
 
 const asked = Command.match({ onSuccess: () => null, onFailure: () => null })
 const NONE: RulesShown = { set: [], heard: true }

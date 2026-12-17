@@ -10,7 +10,7 @@ import type { Actor } from "./Values.ts"
 import { personFor } from "./Values.ts"
 
 // The secrets a person's automations sign in to other services with. One belongs to the person it
-// is for and serves only automations that run as them, as their connections and spending do. Kira
+// is for and serves only automations that run as them, as their connections and spending do. kira
 // keeps where the agent service holds its value, and nothing of the value: it goes to the service
 // as it is given (apps/server, AutomationSecretRoutes) and can't be read back.
 

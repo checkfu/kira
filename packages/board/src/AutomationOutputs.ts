@@ -5,7 +5,7 @@ import { isRecord } from "./JsonValues.ts"
 import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
-// What each step of a run Kira runs itself took in and gave back (automation_step_outputs): one
+// What each step of a run kira runs itself took in and gave back (automation_step_outputs): one
 // row for each visit of a step. The run reads its own way forward from these rows alone, so a
 // restart of the workspace loses nothing, and the trace reads them as it reads a host's steps.
 
@@ -60,7 +60,7 @@ const whyOf = (output: Schema.Json | null): string => {
 
 /**
  * A visit as the trace of a run shows a step: what went wrong, what it gave back (credentials
- * hidden), and how long it took. Nothing of a model, since Kira's own steps use none.
+ * hidden), and how long it took. Nothing of a model, since kira's own steps use none.
  */
 export const localStep = (visit: StepOutput): TraceStep => {
 	const output = Option.getOrNull(

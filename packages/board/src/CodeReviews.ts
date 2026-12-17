@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
 // REVIEW_LOOKS_MOST: the longest a project's "What to look for in review" may be. The setting fed
-// a review of a session's changes, a feature Kira has taken away; the column stays for the rows
+// a review of a session's changes, a feature kira has taken away; the column stays for the rows
 // that have it, and so does the longest it may be.
 
 const REVIEW_LOOKS_MOST = 4000

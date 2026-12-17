@@ -14,7 +14,7 @@ import {
 import * as Tools from "../src/CheckfuTools.ts"
 import * as Whole from "../src/Checkfu.ts"
 
-// The host's events, read on their own: what Kira keeps of one event as the host stores it, and the
+// The host's events, read on their own: what kira keeps of one event as the host stores it, and the
 // one shape it leaves as. No client is built here: these are the decoders, as the feed uses them.
 
 const stored = (fields: Partial<typeof StoredEvent.Encoded>) =>
@@ -110,7 +110,7 @@ describe("where a tool call stands with its person's yes", () => {
 	})
 })
 
-describe("an event as Kira's feed carries it", () => {
+describe("an event as kira's feed carries it", () => {
 	it("keeps a message's words, its time and the tokens it cost", () => {
 		const event = codeEventOf(
 			stored({

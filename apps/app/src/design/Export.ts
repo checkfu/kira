@@ -100,7 +100,7 @@ const withHeld = (html: string, held: ReadonlyMap<string, string>, from?: string
 	)
 }
 
-/** How much a page of HTML holds of its pictures as bytes; past it, a picture is read from Kira. */
+/** How much a page of HTML holds of its pictures as bytes; past it, a picture is read from kira. */
 const HELD_CAP = 20 * 1024 * 1024
 
 /** The pictures read, by address, kept in order while their bytes stay within `cap`. */
@@ -126,7 +126,7 @@ const escaped = (words: string) =>
 /**
  * A layer's HTML as a page of its own, to open in any browser with nothing else beside it: its
  * stored pictures and the fonts it names held in it as bytes, as a picture holds them, so it
- * fetches nothing. A picture not held (past HELD_CAP) is read from Kira at `from`, and the page
+ * fetches nothing. A picture not held (past HELD_CAP) is read from kira at `from`, and the page
  * says so. The layer sits at its own size in the page's top left corner.
  */
 export const pageOf = (

@@ -68,14 +68,14 @@ describe("a bot's watches", () => {
 		assert.isAtMost(b.watches.due(T0 + 3) ?? Infinity, T0 + 3)
 		const [chat = ""] = b.watches.wake(T0 + 3)
 		assert.strictEqual(chat, watchChatId(WATCH, T0 + 2))
-		// the chat starts with the watch's words, then what was said and by whom, as Kira's telling
+		// the chat starts with the watch's words, then what was said and by whom, as kira's telling
 		const [waiting] = b.hosted.unstarted(5)
 		assert.strictEqual(waiting?.chat.person, ADA)
 		assert.strictEqual(waiting?.chat.title, "Look into it and tell me.")
 		assert.deepStrictEqual(waiting?.sentWith, {
 			kira: { kind: "watch", line: "Watch: Look into it and tell me." },
 		})
-		assert.match(waiting?.first ?? "", /^Look into it and tell me\.\n\nKira here, not your person/u)
+		assert.match(waiting?.first ?? "", /^Look into it and tell me\.\n\nkira here, not your person/u)
 		// what it finds is for its person: it posts where everyone reads only if the watch says to
 		assert.match(
 			waiting?.first ?? "",
@@ -235,7 +235,7 @@ describe("a bot's watches", () => {
 	})
 })
 
-describe("a watch that starts on something that happens in Kira", () => {
+describe("a watch that starts on something that happens in kira", () => {
 	const ISSUES = { id: WATCH, bot: MAX, prompt: "Look at it.", kind: "event" as const }
 	const filed = (
 		b: ReturnType<typeof board>["b"],
@@ -250,7 +250,7 @@ describe("a watch that starts on something that happens in Kira", () => {
 		b.watches.add({ ...ISSUES, event: "issue.created" }, person(ADA, T0))
 		assert.isNull(b.watches.due(T0 + 1))
 		filed(b, "i1", "Billing is down", T0 + 2)
-		// what a member did to a record in Kira is not words from outside
+		// what a member did to a record in kira is not words from outside
 		assert.deepStrictEqual(outsideOf(sql), [0])
 		assert.isAtMost(b.watches.due(T0 + 3) ?? Infinity, T0 + 3)
 		const [chat = ""] = b.watches.wake(T0 + 3)
@@ -258,7 +258,7 @@ describe("a watch that starts on something that happens in Kira", () => {
 		const [waiting] = b.hosted.unstarted(5)
 		assert.match(
 			waiting?.first ?? "",
-			/^Look at it\.\n\nKira here, not your person: this started because this happened in Kira \(an issue is filed\)/u,
+			/^Look at it\.\n\nkira here, not your person: this started because this happened in kira \(an issue is filed\)/u,
 		)
 		assert.include(waiting?.first, "Billing is down")
 		// told once: the same thing starts nothing more
@@ -306,7 +306,7 @@ describe("a watch that starts on something that happens in Kira", () => {
 		filed(b, "i3", "Third thing", T0 + 4)
 		assert.strictEqual(b.watches.wake(T0 + 5).length, 1)
 		const [waiting] = b.hosted.unstarted(5)
-		assert.include(waiting?.first, "3 things happened in Kira")
+		assert.include(waiting?.first, "3 things happened in kira")
 		for (const title of ["First thing", "Second thing", "Third thing"]) {
 			assert.include(waiting?.first, title)
 		}

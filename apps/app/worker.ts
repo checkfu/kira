@@ -124,7 +124,7 @@ const answer = async (request: Request, env: Env, ctx: { readonly access?: Acces
 			upgrade: request.headers.get("upgrade") !== null,
 		})
 	) {
-		return Response.json({ error: "That didn't come from Kira's own page." }, { status: 403 })
+		return Response.json({ error: "That didn't come from kira's own page." }, { status: 403 })
 	}
 	if (path === "/api/door") {
 		return Response.json({

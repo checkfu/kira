@@ -3,7 +3,7 @@ import { AGENTS_SERVICE, pinCheck, pinWords, revisionAt } from "../src/AgentsPin
 
 const header = (value: string | null) => ({ headers: { get: () => value } })
 
-describe("the agents' service Kira is tested against", () => {
+describe("the agents' service kira is tested against", () => {
 	it("is the pinned release when it says that commit, as long or as short as it likes", () => {
 		assert.deepStrictEqual(pinCheck(AGENTS_SERVICE.revision), { _tag: "Pinned" })
 		assert.deepStrictEqual(pinCheck(`${AGENTS_SERVICE.revision}0123456789abcdef0123456789ab`), {

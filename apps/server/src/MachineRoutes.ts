@@ -88,7 +88,7 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *   POST /machine/run        { session, id, state }: how its run of its project's run script stands
  *   POST /machine/shown      { session, text }: the end of what its terminal showed, as text
  *
- * A machine is connected in Kira the first time its sign-in is used: the
+ * A machine is connected in kira the first time its sign-in is used: the
  * door names it, its owner and what it called itself, and the board makes
  * its row then. A sign-in that is never used leaves nothing behind.
  *
@@ -106,7 +106,7 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *   POST /api/code/sessions/:id/messages    { text, pictures? } says it to its agent, in its terminal →
  *                                           { outcome }: "sent", or "queued" until it rests;
  *                                           with mode "steer", "steered" when it went into its work
- *                                           with mode "queue", "queued" and its `id`: Kira holds it
+ *                                           with mode "queue", "queued" and its `id`: kira holds it
  *   GET /api/code/sessions/:id/waiting      { waiting }: what waits for its agent, the oldest first
  *   POST /api/code/sessions/:id/waiting/:message/send   sends one kept for its owner to send →
  *                                           { outcome }: "sent", or "queued" until its agent rests
@@ -161,7 +161,7 @@ const gated = <A>(work: () => A): Gated<A> => {
 }
 
 /** What a machine is told when it is signed in before anyone has started the workspace. */
-export const UNCLAIMED = "Sign in to Kira once to claim this workspace, then connect again."
+export const UNCLAIMED = "Sign in to kira once to claim this workspace, then connect again."
 
 /** What the machine called itself when it signed in, as the door passes it on. */
 export const nameIn = (headers: Headers.Headers) => {
@@ -218,7 +218,7 @@ export const PATCH_UNANSWERED =
 	"Its machine did not answer. Update the connector on that machine to read patches."
 /** What is said when the machine's line is not up. */
 export const PATCH_OFFLINE =
-	"Its machine is not connected right now. Run the Kira connector there, then open the file again."
+	"Its machine is not connected right now. Run the kira connector there, then open the file again."
 
 /** What the routes need of a machine's own object to stop and end a session there. */
 export interface MachineHand {
@@ -270,7 +270,7 @@ const ARRANGE_ROUTE = /^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/setup$/u
 const GIVE_ROUTE =
 	/^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/uploads\/(code_[0-9a-z]{8,64})$/u
 /** Said of a machine whose connector would start a session without its files. */
-export const FILES_OUTDATED = `The Kira connector on that machine is too old to take files. Run git pull in its clone of Kira, restart ${CONNECTOR} run, then start the session again.`
+export const FILES_OUTDATED = `The kira connector on that machine is too old to take files. Run git pull in its clone of kira, restart ${CONNECTOR} run, then start the session again.`
 export const FILES_OFFLINE = "That machine is not connected right now, so it can't take files."
 const ArrangeRequest = Schema.Struct({ change: ArrangeChange })
 const TERMINALS_ROUTE =
@@ -396,7 +396,7 @@ const stopRefused = (asked: StopAsked): string | null => {
 	}
 }
 
-/** What git or gh said of it, after Kira's own words. */
+/** What git or gh said of it, after kira's own words. */
 const andSaid = (words: string, said: string) => (said === "" ? words : `${words} It said: ${said}`)
 
 /** Why a session's work did not land from its machine, in words. */
@@ -412,7 +412,7 @@ const notLanded = (why: NotLanded, said: string): string => {
 			return "Its repository doesn't say which branch is its default, so nothing was pushed."
 		}
 		case "default_branch": {
-			return "Its branch is the repository's default branch. Kira never pushes that one."
+			return "Its branch is the repository's default branch. kira never pushes that one."
 		}
 		case "nothing_committed": {
 			return "Nothing is committed on its branch, so there is nothing to push. Commit its changes on that machine first."
@@ -481,7 +481,7 @@ const landed = <Done extends { readonly _tag: string }>(
 const arrangedOf = (asked: ArrangeAnswer): Effect.Effect<Arranged, Answered> => {
 	switch (asked._tag) {
 		case "Offline": {
-			return not("This machine is not connected right now. Run the Kira connector there first.")
+			return not("This machine is not connected right now. Run the kira connector there first.")
 		}
 		case "Outdated": {
 			return not("Update the connector on this machine to set it up from here.")
@@ -569,7 +569,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			}
 			const made = Schema.decodeOption(NewMachine)({ id: machine, name })
 			if (Option.isNone(made)) {
-				// what the door named is no machine of Kira's: refused, as a machine that is not there is
+				// what the door named is no machine of kira's: refused, as a machine that is not there is
 				throw refusal("BadInput")
 			}
 			board.machines.connect(made.value, actor)
@@ -891,7 +891,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	 */
 	const arrange = (id: string, method: "GET" | "POST") =>
 		Effect.gen(function* () {
-			yield* personsPress("Only a person sets a machine up from Kira.")
+			yield* personsPress("Only a person sets a machine up from kira.")
 			const { request, actor } = yield* asking
 			yield* askBoard(() => board.machines.arranged(id, actor()))
 			const change =
@@ -924,7 +924,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 
 	/**
 	 * A file for a session that is to begin on a person's own machine, for the id the page chose: kept
-	 * in Kira's bucket until the machine has it. Only where the machine's connector says it fetches
+	 * in kira's bucket until the machine has it. Only where the machine's connector says it fetches
 	 * them: an older one would start the session without a word of its files.
 	 */
 	const give = (machine: string, session: string) =>
@@ -1115,7 +1115,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 
 	/**
 	 * Its owner says something to the agent of a session on their machine. What the agent can't take
-	 * yet waits in Kira until it can; nothing else of it is kept.
+	 * yet waits in kira until it can; nothing else of it is kept.
 	 */
 	const message = (id: string) =>
 		Effect.gen(function* () {
@@ -1317,7 +1317,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	/** Its owner has its machine push its branch and open its pull request: one press, one push. */
 	const push = (id: string) =>
 		Effect.gen(function* () {
-			yield* personsPress("Only a person pushes from Kira.")
+			yield* personsPress("Only a person pushes from kira.")
 			const { machine, issue } = yield* landing(id)
 			const number = yield* askBoard(() =>
 				issue === null ? undefined : board.issues.get(issue)?.number,
@@ -1335,12 +1335,12 @@ export const makeMachineRoutes = <E, R, BodyE>(
 
 	/**
 	 * Its owner has its machine push its work onto the branch of the pull request it started from:
-	 * one press, one push, never to a branch of Kira's choosing. Only a pull request of the
+	 * one press, one push, never to a branch of kira's choosing. Only a pull request of the
 	 * repository itself: one from a fork, or one the host never said was not, is someone else's code.
 	 */
 	const pushToPull = (id: string) =>
 		Effect.gen(function* () {
-			yield* personsPress("Only a person pushes from Kira.")
+			yield* personsPress("Only a person pushes from kira.")
 			const { machine } = yield* landing(id)
 			const session = yield* askBoard(() => board.code.get(id))
 			const base = session?.base ?? null
@@ -1351,7 +1351,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			}
 			if (trustOf(base) === "foreign") {
 				return yield* not(
-					"That pull request is from a fork, or Kira can't tell: it is someone else's code, so nothing is pushed to it from here.",
+					"That pull request is from a fork, or kira can't tell: it is someone else's code, so nothing is pushed to it from here.",
 				)
 			}
 			const { left } = yield* Effect.flatMap(
@@ -1422,14 +1422,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				const asked =
 					method === "GET" ? ("GET" as const) : method === "POST" ? ("POST" as const) : undefined
 				return Option.map(Option.fromUndefinedOr(asked), (found) =>
-					answering({ method, path }, arrange(arrangeOf, found), "Kira couldn't do that."),
+					answering({ method, path }, arrange(arrangeOf, found), "kira couldn't do that."),
 				)
 			}
 			const [, giveTo, giveOf] = GIVE_ROUTE.exec(path) ?? []
 			if (giveTo !== undefined && giveOf !== undefined) {
 				return Option.map(
 					Option.fromUndefinedOr(method === "POST" ? give(giveTo, giveOf) : undefined),
-					(found) => answering({ method, path }, found, "Kira couldn't take that file."),
+					(found) => answering({ method, path }, found, "kira couldn't take that file."),
 				)
 			}
 			const [, of, terminal] = TERMINALS_ROUTE.exec(path) ?? []
@@ -1441,7 +1441,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 							? ({ _tag: "Close", terminal } as const)
 							: undefined
 				return Option.map(Option.fromUndefinedOr(change), (found) =>
-					answering({ method, path }, terminals(of, found), "Kira couldn't do that."),
+					answering({ method, path }, terminals(of, found), "kira couldn't do that."),
 				)
 			}
 			const [, waitingOf, waitingMessage, send] = WAITING_ROUTE.exec(path) ?? []
@@ -1449,7 +1449,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				const change = waitingChange(method, waitingMessage, send !== undefined)
 				return Option.map(
 					Option.fromUndefinedOr(isOnMachine(waitingOf) ? change : undefined),
-					(found) => answering({ method, path }, held(waitingOf, found), "Kira couldn't do that."),
+					(found) => answering({ method, path }, held(waitingOf, found), "kira couldn't do that."),
 				)
 			}
 			const [, setupOf] = SETUP_ROUTE.exec(path) ?? []
@@ -1464,7 +1464,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 									? setupAnswered(setupOf)
 									: undefined,
 					),
-					(found) => answering({ method, path }, found, "Kira couldn't do that."),
+					(found) => answering({ method, path }, found, "kira couldn't do that."),
 				)
 			}
 			const [, carryId] = CARRY_ROUTE.exec(path) ?? []
@@ -1479,21 +1479,21 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					Option.fromUndefinedOr(
 						isOnMachine(carryId) && change !== undefined ? carry(carryId, change) : undefined,
 					),
-					(found) => answering({ method, path }, found, "Kira couldn't do that."),
+					(found) => answering({ method, path }, found, "kira couldn't do that."),
 				)
 			}
 			const [, runOf, run] = RUN_ROUTE.exec(path) ?? []
 			if (runOf !== undefined) {
 				return Option.map(
 					Option.fromUndefinedOr(isOnMachine(runOf) ? runAsked(runOf, run, method) : undefined),
-					(found) => answering({ method, path }, found, "Kira couldn't do that."),
+					(found) => answering({ method, path }, found, "kira couldn't do that."),
 				)
 			}
 			const turn = turns(path, method)
 			if (turn !== undefined) {
 				return Option.map(
 					Option.fromUndefinedOr(isOnMachine(turn.session) ? turn.answers : undefined),
-					(found) => answering({ method, path }, found, "Kira couldn't do that."),
+					(found) => answering({ method, path }, found, "kira couldn't do that."),
 				)
 			}
 			const [, landOf, land] = LAND_ROUTE.exec(path) ?? []
@@ -1512,7 +1512,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 									? mergeLook(landOf)
 									: undefined,
 					),
-					(found) => answering({ method, path }, found, "Kira couldn't do that."),
+					(found) => answering({ method, path }, found, "kira couldn't do that."),
 				)
 			}
 			const [, id = "", action] = ACT_ROUTE.exec(path) ?? []
@@ -1529,7 +1529,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 									? act(id, action)
 									: undefined,
 				),
-				(found) => answering({ method: "POST", path }, found, "Kira couldn't do that."),
+				(found) => answering({ method: "POST", path }, found, "kira couldn't do that."),
 			)
 		},
 		/** Answers the route for one changed file, or None when the path is not it. */
@@ -1537,7 +1537,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			const [, id] = PATCH_ROUTE.exec(path) ?? []
 			return Option.map(
 				Option.fromUndefinedOr(id === undefined || method !== "GET" ? undefined : patch(id)),
-				(found) => answering({ method: "GET", path }, found, "Kira couldn't read that."),
+				(found) => answering({ method: "GET", path }, found, "kira couldn't read that."),
 			)
 		},
 		/** Answers the route for what a terminal showed, or None when the path is not it. */
@@ -1555,7 +1555,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 								),
 							),
 						),
-						answeringFault("code: a request failed", "Kira couldn't read that.", {
+						answeringFault("code: a request failed", "kira couldn't read that.", {
 							method: "GET",
 							path,
 						}),
@@ -1591,7 +1591,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					: (board.codeScriptRuns.reach(session, terminal, actor) ??
 							board.codeTerminals.reach(terminal, session, actor))
 			}),
-		/** Nobody has started this workspace yet: a machine signed in now is not yet one of Kira's to refuse. */
+		/** Nobody has started this workspace yet: a machine signed in now is not yet one of kira's to refuse. */
 		unclaimed: (): boolean => board.people.claiming(),
 		/** Whether this is still the machine its sign-in was for. Marks it seen. */
 		admit: (machine: string, owner: string, name: string, at: number): boolean => {

@@ -54,7 +54,7 @@ describe("what a cold load shows before the app", () => {
 	})
 
 	it("tells a screen reader only what needs doing: the app names the page once it is there", () => {
-		assert.match(page, /<div aria-hidden="true">Kira<\/div>/u)
+		assert.match(page, /<div aria-hidden="true">kira<\/div>/u)
 		assert.match(page, /class="boot-line" aria-hidden="true"/u)
 		assert.match(page, /class="boot-stopped" role="alert"/u)
 	})

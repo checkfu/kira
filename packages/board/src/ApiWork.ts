@@ -234,9 +234,9 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		 * For everyone who can open it: the money is the workspace's. Null from a server that does not say yet.
 		 */
 		cost: Schema.NullOr(Cost).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-		/** The terminals it has on its machine besides its agent's; left out by a Kira before them. */
+		/** The terminals it has on its machine besides its agent's; left out by a kira before them. */
 		terminals: Schema.optionalKey(Schema.Array(SessionTerminal)),
-		/** Whether it may be carried on where its agent left it on its machine; left out by a Kira before that, and on the host. */
+		/** Whether it may be carried on where its agent left it on its machine; left out by a kira before that, and on the host. */
 		carry: Schema.optionalKey(CarryShown),
 		/** Not started because its person already has all their runs going: it waits for one to end. */
 		waitsForSlot: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),

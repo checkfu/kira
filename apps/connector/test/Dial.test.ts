@@ -59,12 +59,12 @@ describe("the machine's line", () => {
 			yield* TestClock.adjust("9 seconds")
 			assert.isUndefined(dialing.pollUnsafe())
 			yield* TestClock.adjust("1 second")
-			assert.strictEqual((yield* Fiber.join(dialing)).message, "Kira did not answer in time.")
+			assert.strictEqual((yield* Fiber.join(dialing)).message, "kira did not answer in time.")
 		}),
 	)
 
 	it.effect(
-		"says why Kira closed it, and hands on all that was said but the answers to pings",
+		"says why kira closed it, and hands on all that was said but the answers to pings",
 		() =>
 			Effect.gen(function* () {
 				const socket = new FakeSocket(true)
@@ -81,7 +81,7 @@ describe("the machine's line", () => {
 			}),
 	)
 
-	it.effect("ends a line on which Kira stops answering, though nothing closed it", () =>
+	it.effect("ends a line on which kira stops answering, though nothing closed it", () =>
 		Effect.gen(function* () {
 			const socket = new FakeSocket(true)
 			const { ended } = yield* Effect.provide(dial(KEPT), over(socket))
@@ -96,12 +96,12 @@ describe("the machine's line", () => {
 			yield* TestClock.adjust("51 seconds")
 			assert.deepStrictEqual(yield* Fiber.join(gone), {
 				code: 1006,
-				reason: "Kira stopped answering",
+				reason: "kira stopped answering",
 			})
 		}),
 	)
 
-	it.effect("keeps a line to a Kira from before pings, and asks it once", () =>
+	it.effect("keeps a line to a kira from before pings, and asks it once", () =>
 		Effect.gen(function* () {
 			const socket = new FakeSocket(true)
 			socket.answers = false

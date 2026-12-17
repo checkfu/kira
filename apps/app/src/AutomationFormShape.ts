@@ -31,7 +31,7 @@ export const FORM_KINDS = [
 
 export type FormKind = (typeof FORM_KINDS)[number]
 
-/** The kinds a person adds here. A tool step needs a connected app, which Kira doesn't hold yet. */
+/** The kinds a person adds here. A tool step needs a connected app, which kira doesn't hold yet. */
 export const ADDABLE: ReadonlyArray<FormKind> = [
 	"agent",
 	"web",
@@ -56,7 +56,7 @@ export const KIND_WORDS = {
 	code: "Code",
 	wait: "Wait",
 	end: "End",
-	act: "Action in Kira",
+	act: "Action in kira",
 	if: "If",
 	decide: "Decide",
 	approve: "Approval",

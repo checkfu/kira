@@ -67,7 +67,7 @@ const tagOf = (work: () => void) => {
 	return Result.isFailure(result) ? result.failure.refused : "answered"
 }
 
-/** The words a 21st new issue of the day is held with, asked by a bot in Kira or an agent outside. */
+/** The words a 21st new issue of the day is held with, asked by a bot in kira or an agent outside. */
 const heldWords = (hosted: boolean) => {
 	const { act, board, call } = door()
 	const max = `agent_${"a".repeat(32)}`
@@ -106,9 +106,9 @@ const batch = (from: number, count: number) => ({
 })
 
 describe("the door", () => {
-	// A bot that lives in Kira sent its person to the inbox with an id and a link, for a yes its chat
-	// shows under its answer; an agent outside Kira has only the link. The door knows which asks.
-	it("says where a held command's yes is given by who asks: a bot in Kira its chat, any other agent the inbox's link", () => {
+	// A bot that lives in kira sent its person to the inbox with an id and a link, for a yes its chat
+	// shows under its answer; an agent outside kira has only the link. The door knows which asks.
+	it("says where a held command's yes is given by who asks: a bot in kira its chat, any other agent the inbox's link", () => {
 		const inKira = heldWords(true)
 		assert.include(inKira, "in this chat, under your answer, or in their inbox")
 		assert.notInclude(inKira, "https://app.example/inbox")
@@ -3110,7 +3110,7 @@ describe("the door", () => {
 			board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 5))
 			board.bots.set(CLAUDE, "trusted", true, person(ADA, 5))
 			const done = act({ command: "CodeStart", input: start, key: "a" }, call)
-			assert.include(done.done, "on Kira's host")
+			assert.include(done.done, "on kira's host")
 			const [session] = sessionsOn(board)
 			assert.deepStrictEqual([session?.machine, session?.model], [null, null])
 			// the door reads it back: no machine, and no word yet on how it stands
@@ -3177,7 +3177,7 @@ describe("the door", () => {
 				],
 				[
 					"BadInput",
-					"Harness pi runs on Kira's host, not on a machine. Leave machine out, or name the machine's coding tool as the harness.",
+					"Harness pi runs on kira's host, not on a machine. Leave machine out, or name the machine's coding tool as the harness.",
 				],
 			)
 			assert.strictEqual(said({ prompt: "Go", harness: "codex", model: "sonnet" })?.tag, "BadInput")
@@ -3189,7 +3189,7 @@ describe("the door", () => {
 				],
 				[
 					"BadInput",
-					"A session on a machine starts one of its coding tools: name it as the harness. Or leave machine out, for a session on Kira's host.",
+					"A session on a machine starts one of its coding tools: name it as the harness. Or leave machine out, for a session on kira's host.",
 				],
 			)
 			// no host: the same words a screen is given, and nothing waits for a yes

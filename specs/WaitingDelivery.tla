@@ -1,5 +1,5 @@
 -------------------------- MODULE WaitingDelivery --------------------------
-(* What a person wrote to a busy agent on their machine, from the moment it waits in Kira to the  *)
+(* What a person wrote to a busy agent on their machine, from the moment it waits in kira to the  *)
 (* moment it is typed: packages/board/src/CodeWaiting.ts (claim, putBack, remove),                *)
 (* apps/server/src/MachineWaiting.ts (send, deliver), apps/server/src/Relay.ts (a question and    *)
 (* its answer, by number) and apps/connector/src/Delivering.ts (the names of what was typed).     *)
@@ -226,13 +226,13 @@ Spec == Init /\ [][Next]_vars
 \* which message is which makes no difference: half the states to look at
 SameEither == Permutations(Messages)
 
-(* ---- what Kira promises ---- *)
+(* ---- what kira promises ---- *)
 
 \* Typed twice only when its person sent one again that was shown as maybe sent, to a connector
 \* restarted since, which no longer knows what it typed.
 TypedOnce == \A m \in Messages: typed[m] > 1 => m \in again /\ crashed
 
-\* One Kira says the agent has, it has.
+\* One kira says the agent has, it has.
 NotLost == \A m \in Messages: place[m] = "delivered" => typed[m] > 0
 
 \* One that may have been typed is never shown as still waiting.

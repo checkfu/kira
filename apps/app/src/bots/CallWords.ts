@@ -5,7 +5,7 @@ import { Option, Schema } from "effect"
 import type { ToolCall } from "../ui/uicontext/components/ToolCallGroup.ts"
 
 // What a bot's tool calls read as in its chat: what it is doing, or did, in a person's words,
-// never the tool's own name. Kira's door has a handful of tools, and one of them (act) runs a
+// never the tool's own name. kira's door has a handful of tools, and one of them (act) runs a
 // command by its name: each is said here. Any other tool is said by its name made into words.
 
 /** A call's words while it runs, and once it ran. */
@@ -124,7 +124,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 /** The door's own tools, by name: act and act_many are said by what they run. */
 const DOOR_WORDS = new Map<string, Said>([
 	["whoami", ["Checking who it acts as", "Checked who it acts as"]],
-	["search", ["Searching Kira", "Searched Kira"]],
+	["search", ["Searching kira", "Searched kira"]],
 	["get", ["Reading", "Read"]],
 	["describe", ["Reading up on what it can do", "Read up on what it can do"]],
 	["approvals", ["Checking what needs approval", "Checked what needs approval"]],
@@ -149,7 +149,7 @@ const commandWords = (name: string): Said | undefined =>
 
 /**
  * The door's tools. The agent service names a call by the tool's own name ("act"), and its
- * server apart; a bot's only server is Kira's door. An older name has the server in it.
+ * server apart; a bot's only server is kira's door. An older name has the server in it.
  */
 const DOOR_NAMES = new Set([
 	"whoami",

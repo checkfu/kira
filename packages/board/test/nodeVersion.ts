@@ -13,7 +13,7 @@ export const nodeRefusal = (running: string, wanted: string): string | undefined
 	const at = needs.findIndex((part, place) => part !== has[place])
 	return at === -1 || (has[at] ?? 0) > (needs[at] ?? 0)
 		? undefined
-		: `Kira's tests need Node ${wanted.trim()} or newer (.node-version): this is Node ${running}.`
+		: `kira's tests need Node ${wanted.trim()} or newer (.node-version): this is Node ${running}.`
 }
 
 export const wantedNode = readFileSync(new URL("../../../.node-version", import.meta.url), "utf8")

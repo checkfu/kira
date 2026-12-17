@@ -99,7 +99,7 @@ interface Answerer {
 }
 
 /**
- * What a group says over an answer in place of the words the bot was sent, which carry Kira's own:
+ * What a group says over an answer in place of the words the bot was sent, which carry kira's own:
  * what its person wrote and to whom, or whose suggestion it was that this bot answers.
  */
 export type Opening =
@@ -109,7 +109,7 @@ export type Opening =
 type TextItem = Extract<Turn["items"][number], { readonly _tag: "Text" }>
 type ToolsItem = Extract<Turn["items"][number], { readonly _tag: "Tools" }>
 
-/** A turn with all it shows: who answers, what its groups of calls say, and what each made in Kira. */
+/** A turn with all it shows: who answers, what its groups of calls say, and what each made in kira. */
 interface ShownTurn {
 	readonly id: string
 	readonly turn: Turn
@@ -137,7 +137,7 @@ export const shownTurns = (
 		/** the name of the tool each call called, by the call's id, as its event says it */
 		readonly tools: ReadonlyMap<string, string | null>
 		readonly costs: Parameters<typeof costOfTurn>[0]
-		/** what a group of calls made or changed in Kira */
+		/** what a group of calls made or changed in kira */
 		readonly madeOf: (calls: ReadonlyArray<{ readonly id: string }>) => ReadonlyArray<Made>
 		readonly answerer: Answerer | undefined
 		readonly openings?: ReadonlyMap<string, Opening> | undefined
@@ -228,7 +228,7 @@ export const turnView = <M>(
 		.children(
 			opening !== undefined
 				? openingView(h, opening)
-				: opened._tag === "Kira"
+				: opened._tag === "kira"
 					? KiraLine(h, opened)
 					: saidView(h, opened.words),
 			opening === undefined &&

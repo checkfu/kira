@@ -99,7 +99,7 @@ export interface BotChoice {
 type BotsResult = Loaded<ReadonlyArray<BotChoice>>
 
 /**
- * The signed-in person's bots, connected ones first. With the ones made in Kira (`hosted`), each of
+ * The signed-in person's bots, connected ones first. With the ones made in kira (`hosted`), each of
  * those carries the mark of its face.
  */
 export const botsOf = (

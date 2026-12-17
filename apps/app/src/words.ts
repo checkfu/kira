@@ -1,4 +1,4 @@
-// The words Kira gives uicontext's pieces where their own don't fit: Code's list holds sessions,
+// The words kira gives uicontext's pieces where their own don't fit: Code's list holds sessions,
 // not workspaces, and a session starts in a project until environments come.
 
 export const KIRA_WORDS = {

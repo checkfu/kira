@@ -123,7 +123,7 @@ describe("a pull request read from the code host before it is merged", () => {
 			github({ pull: { head: { sha: "not a commit" } } })
 			assert.isString(yield* why)
 			github({ runs: Array.from({ length: 501 }, () => passed) })
-			assert.match(yield* why, /more checks than Kira reads/u)
+			assert.match(yield* why, /more checks than kira reads/u)
 		}),
 	)
 })

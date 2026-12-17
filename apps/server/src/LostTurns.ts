@@ -9,7 +9,7 @@ import { MESSAGE_MOST } from "./HostMessages.ts"
 // So the next message to such a session brings an account of it, as a block of its own in that same
 // message: one is never without the other, and no feed shows it, since it is not what its person said.
 
-/** How an account begins, by which it is known for Kira's. */
+/** How an account begins, by which it is known for kira's. */
 export const LOST =
 	"[From Kira: your last turn was stopped or reached a limit, and you remember nothing of it. This is what it was.]"
 
@@ -22,7 +22,7 @@ export interface LostEvent {
 	readonly tool: string | null
 	/** on a call that failed: what it answered, such as which steps a script had made before it stopped */
 	readonly failed?: string | undefined
-	/** a message Kira wrote by itself: what it is */
+	/** a message kira wrote by itself: what it is */
 	readonly kira?: KiraNote | null
 	/** on the end of a turn: why it ended */
 	readonly stopped: string | null

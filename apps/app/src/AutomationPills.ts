@@ -3,7 +3,7 @@ import { startedWords } from "@kira/board/FieldWords"
 import { cellPath } from "@kira/board/RowEvents"
 // The {{…}} in a step's text, drawn as chips while it is edited. The text a step keeps is the same
 // {{…}} as ever; a chip is one stop for the arrow keys and Backspace, and copy and paste give the raw
-// text. Only a token Kira knows is a chip: any other stays text. This is the pure part: where the text
+// text. Only a token kira knows is a chip: any other stays text. This is the pure part: where the text
 // splits, where a caret is, and what a key does at a chip.
 
 /** A token as it is written. */
@@ -15,7 +15,7 @@ export interface Runs {
 	readonly pills: ReadonlyArray<string>
 }
 
-/** A token Kira knows, said in words; nothing for one it does not know. */
+/** A token kira knows, said in words; nothing for one it does not know. */
 export type Said = (token: string) => string | undefined
 
 /** The value split at each token that `said` knows; any other token stays in its run. */
@@ -162,6 +162,6 @@ export const tokenWords = (
 	return undefined
 }
 
-/** The value as a line of words: each token Kira knows is said as its chip says it. */
+/** The value as a line of words: each token kira knows is said as its chip says it. */
 export const spokenOf = (value: string, said: Said): string =>
 	value.replaceAll(TOKEN, (token) => said(token) ?? token)

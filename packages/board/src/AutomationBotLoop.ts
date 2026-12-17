@@ -2,7 +2,7 @@ import type { Schema } from "effect"
 import type { Definition, Step } from "./Automations.ts"
 
 // A loop whose step for each item is a bot's. The agent service's own loop runs requests and code
-// alone, so Kira sends this one as steps that go round: one takes the next item, the bot works on
+// alone, so kira sends this one as steps that go round: one takes the next item, the bot works on
 // it, and a test goes back while items are left, at most ten times, the most the service goes back.
 // The loop's own name is the last of them, and answers what the service's loop does: what each item
 // gave back, in order. The page draws one loop, and the run's page puts each bot under it.

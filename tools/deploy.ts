@@ -111,7 +111,7 @@ const agentsConnection = async (
 	if (code !== 0) {
 		stop(
 			[
-				`The agents' service did not deploy (it ended with ${code}); Kira was not deployed.`,
+				`The agents' service did not deploy (it ended with ${code}); kira was not deployed.`,
 				...tail.map((line) => `  ${line}`),
 			].join("\n"),
 		)

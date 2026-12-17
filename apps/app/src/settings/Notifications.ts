@@ -29,7 +29,7 @@ const permissionHint = (permission: string) =>
 			? "This browser can't show notices."
 			: "Only while kira is open in a tab that isn't in front. Nothing is sent when every tab is closed."
 
-/** How Kira tells the reader something needs them while they are elsewhere. */
+/** How kira tells the reader something needs them while they are elsewhere. */
 export const Notifications = Html.component({
 	name: "SettingsNotifications",
 	model: Schema.Struct({

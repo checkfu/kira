@@ -77,7 +77,7 @@ export const Terminal = Schema.Struct({
 	reported: Schema.optionalKey(Schema.Boolean),
 	title: Schema.optionalKey(Schema.NullOr(Schema.String)),
 	turn: Schema.optionalKey(Schema.Finite),
-	/** What whoever started it wrote on it. Kira's sessions are marked this way. */
+	/** What whoever started it wrote on it. kira's sessions are marked this way. */
 	labels: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 	cols: Schema.optionalKey(Schema.Finite),
 	rows: Schema.optionalKey(Schema.Finite),

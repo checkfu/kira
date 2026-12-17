@@ -1,5 +1,5 @@
 // A stand-in for the agent service, for LOOKING AT PAGES on a `bun run dev` stage. Never deployed: no
-// binding in alchemy.run.ts mentions it, and nothing imports it. It answers the calls Kira makes at the
+// binding in alchemy.run.ts mentions it, and nothing imports it. It answers the calls kira makes at the
 // contract of fc9c5a06 (models, environments, vaults, agents, sessions, events, a held tool call, its
 // answer, idle) with scripted replies, so a bot can be made, spoken to, and asked a question of.
 //
@@ -11,7 +11,7 @@
 //   long: it writes a long reply, streamed in pieces over a few seconds
 //   else  it answers in a line
 // Every reply it makes is read against `@checkfu/sdk`'s contract before it is sent (see `check`): one that
-// the contract would refuse is said in this process's log, and kept out of what Kira is given as a fault.
+// the contract would refuse is said in this process's log, and kept out of what kira is given as a fault.
 import { CheckfuApi } from "@checkfu/sdk/Api"
 import * as HttpApi from "effect/http-api/HttpApi"
 import * as Schema from "effect/Schema"
@@ -61,7 +61,7 @@ interface Agent {
 	archived_at: string | null
 }
 
-/** Ids that no other start of the stand-in makes: Kira keeps them, and a restart must not make one it holds. */
+/** Ids that no other start of the stand-in makes: kira keeps them, and a restart must not make one it holds. */
 export const idsOf = (boot: string) => {
 	let counter = 0
 	return (kind: string) => `${kind}_${(++counter).toString(36).padStart(6, "0")}${boot}`
@@ -377,7 +377,7 @@ const route = async (
 	if (path === "/v1/environments" && method === "POST") {
 		const made = {
 			id: idOf("env"),
-			name: String(body["name"] ?? "Kira bots"),
+			name: String(body["name"] ?? "kira bots"),
 			config: (body["config"] ?? {}) as Json,
 		}
 		environments.set(made.id, made)
@@ -412,7 +412,7 @@ const route = async (
 		/^\/v1\/vaults\/([^/]+)(?:\/(credentials|catalog_credentials)(?:\/([^/]+)(\/archive)?)?)?$/u,
 	)
 	if (vault !== null) {
-		// a vault Kira made before this was last started: kept as an empty one, so a restart does not orphan it
+		// a vault kira made before this was last started: kept as an empty one, so a restart does not orphan it
 		const known = vaults.get(vault[1] ?? "")
 		if (known === undefined && vault[2] === "credentials" && vault[1] !== undefined) {
 			vaults.set(vault[1], {
@@ -551,7 +551,7 @@ const route = async (
 			return ok(automationJson(held))
 		}
 		if (automation[2] === "/run_with_input" && method === "POST") {
-			// a run that is over at once: its steps are not played (a step that calls Kira's door is not made here)
+			// a run that is over at once: its steps are not played (a step that calls kira's door is not made here)
 			const run: Run = {
 				id: idOf("arun"),
 				automation: held.id,
@@ -564,7 +564,7 @@ const route = async (
 				result: null,
 			}
 			runs.set(run.id, run)
-			// its steps are played after the answer is sent: the run is queued as Kira is told of it
+			// its steps are played after the answer is sent: the run is queued as kira is told of it
 			const start = held.body["start"]
 			const written = held.body["nodes"]
 			setTimeout(() => {
@@ -809,7 +809,7 @@ const route = async (
 		const key = String(body["key"] ?? "")
 		if (key === "bad") {
 			// what the provider answers a key it doesn't take, as the service says it: a 400 whose
-			// words name the key's owner, so Kira can say "<Provider> refused that key"
+			// words name the key's owner, so kira can say "<Provider> refused that key"
 			return {
 				status: 400,
 				body: {

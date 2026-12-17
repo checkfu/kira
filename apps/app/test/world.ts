@@ -40,7 +40,7 @@ export const BEA = "bea@example.com"
 export type Seeded = Board
 
 /**
- * A whole Kira in memory for a screen under test: a real board on a real
+ * A whole kira in memory for a screen under test: a real board on a real
  * database, answered by the real handlers, reached through the app's own
  * client as Bea. Nothing is mocked, so a screen that passes here asks the
  * board for what the board gives.

@@ -44,7 +44,7 @@ import {
  * An automation's version as the workflow Checkfu runs: one node per step, under the step's own id.
  * Texts pass through as they are, so `{{trigger.body.x}}` and `{{nodes.<step>.output}}` read what
  * the trigger sent and what a step gave back. What Checkfu has no node for, or what needs a
- * connection Kira does not hold yet, comes back as a problem instead.
+ * connection kira does not hold yet, comes back as a problem instead.
  */
 
 type Json =
@@ -64,7 +64,7 @@ export interface Graph {
 export type Translated = { readonly graph: Graph } | { readonly problems: ReadonlyArray<Problem> }
 
 /**
- * A version's graph, or every reason it can't be sent: what Kira can't write as one, and what the
+ * A version's graph, or every reason it can't be sent: what kira can't write as one, and what the
  * agent service would refuse (AutomationGraphRules.ts). Asked as a draft is saved, as a version is
  * turned on and as it is sent, so all three say the same.
  *
@@ -125,7 +125,7 @@ export const graphOf = (
 				(name) => name !== id && name !== looped?.loop.each,
 			)
 			if (own.some((name) => name in definition.steps)) {
-				problems.push({ step: id, why: `Rename ${own.join(", ")}: Kira puts its own there.` })
+				problems.push({ step: id, why: `Rename ${own.join(", ")}: kira puts its own there.` })
 			}
 			Object.assign(nodes, node.nodes)
 			entered.set(id, node.first)
@@ -150,7 +150,7 @@ export const graphOf = (
 					const step = definition.steps[id]
 					// the action a loop runs for each item, when it is one
 					const body = step?.kind === "loop" ? definition.steps[step.each] : undefined
-					// an action says what it would do, and the node that would reach Kira is never in a dry run
+					// an action says what it would do, and the node that would reach kira is never in a dry run
 					return [
 						id,
 						step?.kind === "act"
@@ -188,7 +188,7 @@ export const graphOf = (
 		const off = `${id}${OFF}`
 		if (gate in definition.steps || ask in definition.steps || off in definition.steps) {
 			return {
-				problems: [{ step: id, why: `Rename ${gate}, ${ask} or ${off}: Kira puts its yes there.` }],
+				problems: [{ step: id, why: `Rename ${gate}, ${ask} or ${off}: kira puts its yes there.` }],
 			}
 		}
 		const target = (answered: Answer): string => {
@@ -288,7 +288,7 @@ const wouldSend = (node: Node) => {
 /**
  * A node as a dry run has it: a request, or a loop's request, answers with what it would have sent
  * instead of sending it. Every other node is as it was; another automation run as a step is run
- * dry by Kira.
+ * dry by kira.
  */
 const dryOf = (node: Node) => {
 	const then = node["then"] ?? null
@@ -304,12 +304,12 @@ const dryOf = (node: Node) => {
 /** How long a run waits for another automation it runs as a step: a day, in seconds. */
 const SUB_WAIT = 24 * 60 * 60
 
-/** Where Kira puts the yes an outward step waits for: a branch on whether the run is marked, then the ask. */
+/** Where kira puts the yes an outward step waits for: a branch on whether the run is marked, then the ask. */
 const GATE = "__gate"
 export const ASK = "__ask"
 export const OFF = "__off"
 
-/** The steps Kira writes itself: where they go on to is said already. */
+/** The steps kira writes itself: where they go on to is said already. */
 const KIRAS = [GATE, ASK, OFF, MORE, BACK, JUDGE]
 
 /** What a person is shown before an outward step runs: its request as Checkfu will send it. */
@@ -418,7 +418,7 @@ const nodeOf = (
 			}
 		case "code":
 			return step.tools.length > 0
-				? { why: "Code that calls tools needs connected apps, which Kira does not hold yet." }
+				? { why: "Code that calls tools needs connected apps, which kira does not hold yet." }
 				: {
 						node: {
 							type: "code",
@@ -489,7 +489,7 @@ const nodeOf = (
 						: undefined
 			return action === undefined
 				? {
-						why: "A loop runs a bot, a Kira action, a web request or code with no tools for each item.",
+						why: "A loop runs a bot, a kira action, a web request or code with no tools for each item.",
 					}
 				: {
 						node: {
@@ -512,7 +512,7 @@ const nodeOf = (
 				},
 			}
 		case "sub":
-			// Kira runs the other automation itself, through its own admitting, and wakes this run
+			// kira runs the other automation itself, through its own admitting, and wakes this run
 			// when that one is done; a run that never wakes is given up after SUB_WAIT
 			return !turnedOnOnce(step.automation)
 				? { why: "The automation it runs has not been turned on yet." }
@@ -597,7 +597,7 @@ export const keyedAs = (graph: Graph, run: string): Graph => {
 }
 
 /**
- * A Kira action as a request to Kira's own door: the run and the step in headers, a secret in
+ * A kira action as a request to kira's own door: the run and the step in headers, a secret in
  * another, and a body of nothing but the values filled in at run time (AutomationActs.ts). Where
  * the address, the secret and the boundary go it holds a placeholder: the runner puts them in when
  * it sends. One change key for the run and the step, so a retry acts once.
@@ -680,7 +680,7 @@ const dryActOf = (step: Extract<Step, { readonly kind: "act" }>) =>
 	}) satisfies Node
 
 /**
- * A request as Checkfu sends it: its own headers, then Kira's key unless it names one itself. A
+ * A request as Checkfu sends it: its own headers, then kira's key unless it names one itself. A
  * header that names a secret is left out, and the request names where the secret is kept instead:
  * Checkfu writes the header as the request goes out, so its value is in no workflow, run or trace.
  */
@@ -719,7 +719,7 @@ const retryOf = (retries: Retries | undefined) =>
 const keyOf = (step: Web, id: string): string | undefined =>
 	step.method === "GET" ? undefined : `${RUN_KEY}${id}`
 
-/** How many steps a version comes to on the host, with the ones Kira adds: a draft's live count. */
+/** How many steps a version comes to on the host, with the ones kira adds: a draft's live count. */
 export const nodeCountOf = (
 	definition: Definition,
 	turnedOnOnce: (automation: string) => boolean,

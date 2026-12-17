@@ -159,7 +159,7 @@ describe("a screen whose Model holds a call on its way", () => {
 
 const ROOT = new URL("../src/", import.meta.url)
 
-/** Every file of Kira's own under src, as a path from it: the kit's hold no request. */
+/** Every file of kira's own under src, as a path from it: the kit's hold no request. */
 const files = (dir = ""): ReadonlyArray<string> =>
 	readdirSync(new URL(dir, ROOT), { withFileTypes: true }).flatMap((entry) =>
 		entry.isDirectory()

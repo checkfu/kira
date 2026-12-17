@@ -4,7 +4,7 @@ import { steerableOf } from "../src/thread/Steer.ts"
 import { sessionRow } from "./codeSessionRow.ts"
 
 // Which session a reply may also tell: the reader's own, started from the message, still running
-// on Kira's host; the newest when there are several.
+// on kira's host; the newest when there are several.
 
 const BEA = "bea@example.com"
 const session = (id: string, over: Partial<CodeSessionListed> = {}): CodeSessionListed =>

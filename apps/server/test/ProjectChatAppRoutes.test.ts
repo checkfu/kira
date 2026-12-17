@@ -20,7 +20,7 @@ import { answeredBy, builtOf } from "./Calls.ts"
 
 // A member links their own private conversation in the team's chat app to a project: a channel of
 // their own, bound to the project's code agent and its repository, under their own vault. A session the
-// channel starts is theirs, taken up because the channel is Kira's own; any other is ended.
+// channel starts is theirs, taken up because the channel is kira's own; any other is ended.
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -236,7 +236,7 @@ describe("a member's chat app linked to a project", () => {
 	)
 
 	it.effect(
-		"keeps neither secret anywhere in Kira, and leaves nothing when the service refuses",
+		"keeps neither secret anywhere in kira, and leaves nothing when the service refuses",
 		() =>
 			Effect.gen(function* () {
 				const { board, call, everything, failing, sent } = yield* setUp()
@@ -279,7 +279,7 @@ describe("a member's chat app linked to a project", () => {
 	)
 
 	it.effect(
-		"lets go of the channel it made when the board then refuses the link, so none is left that nothing of Kira's names",
+		"lets go of the channel it made when the board then refuses the link, so none is left that nothing of kira's names",
 		() =>
 			Effect.gen(function* () {
 				const { board, sent, call } = yield* setUp()
@@ -356,7 +356,7 @@ describe("a member's chat app linked to a project", () => {
 	)
 
 	it.effect(
-		"ends a session of a channel it does not know or one taken away, and leaves Kira's own and other agents' alone",
+		"ends a session of a channel it does not know or one taken away, and leaves kira's own and other agents' alone",
 		() =>
 			Effect.gen(function* () {
 				const { board, sent, sessions, conversations, call, adopt } = yield* setUp()
@@ -373,7 +373,7 @@ describe("a member's chat app linked to a project", () => {
 				yield* call(BEN, "DELETE")
 				assert.strictEqual(yield* adopt("sess_b", 101), "ended")
 				assert.isUndefined(board.code.onRun("sess_b"))
-				// Kira's own session on the same agent says so; another agent's is not a chat app's
+				// kira's own session on the same agent says so; another agent's is not a chat app's
 				sessions.set("sess_k", {
 					agent: "agent_code",
 					metadata: { kira_session: "code_1" },
@@ -387,7 +387,7 @@ describe("a member's chat app linked to a project", () => {
 			}),
 	)
 
-	it.effect("a path that is no project of Kira's is not this file's: the next routes try it", () =>
+	it.effect("a path that is no project of kira's is not this file's: the next routes try it", () =>
 		Effect.gen(function* () {
 			const { call } = yield* setUp()
 			assert.strictEqual(

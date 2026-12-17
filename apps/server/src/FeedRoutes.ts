@@ -79,7 +79,7 @@ const told = (what: string, id: string) =>
 	Effect.catchCause((cause: unknown) => Effect.logWarning(what, { session: id, cause }))
 
 /** What is answered while the workspace is from before it could be asked this: a deploy under way. */
-const UPDATING = "Kira is being updated. Try again in a moment."
+const UPDATING = "kira is being updated. Try again in a moment."
 
 export const makeFeedRoutes = <E>(kinds: ReadonlyArray<FeedKind>, host: FeedHost<E>) => {
 	const feed = ({ whose, gate, matters }: FeedKind, id: string) =>
@@ -152,7 +152,7 @@ export const makeFeedRoutes = <E>(kinds: ReadonlyArray<FeedKind>, host: FeedHost
 										Effect.as(HttpServerResponse.jsonUnsafe({ error: UPDATING }, { status: 503 })),
 									),
 							}),
-							answeringFault(`${kind.whose} failed`, "Kira couldn't do that.", { method, path }),
+							answeringFault(`${kind.whose} failed`, "kira couldn't do that.", { method, path }),
 						),
 					)
 				}

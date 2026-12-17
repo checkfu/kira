@@ -53,7 +53,7 @@ const checkfuAnswering = (
 		readonly bare?: true | undefined
 	}
 	const asked: Array<Asked> = []
-	/** The runs Kira asked the host to end. */
+	/** The runs kira asked the host to end. */
 	const ended: Array<string> = []
 	const start = (options: Asked) => {
 		const answer = answers[asked.length]
@@ -89,7 +89,7 @@ const started = (sql: Sql = memory()) => {
 	return { board, session }
 }
 
-/** A board's write that cannot be done: a fault of Kira's own. */
+/** A board's write that cannot be done: a fault of kira's own. */
 const threw = () => {
 	throw new TypeError("the disk is full")
 }
@@ -627,7 +627,7 @@ describe("starting a run", () => {
 		board.projects.edit("p", "description", "Ship it.", "y".repeat(60_000), ada, "kd")
 		const long = briefOf(board, "p", "s1")
 		assert.isAtMost(long.length, BRIEF_MOST)
-		assert.include(long, "The description goes on in Kira.")
+		assert.include(long, "The description goes on in kira.")
 		assert.include(long, `- KIR-2 ${"x".repeat(200)}`)
 	})
 

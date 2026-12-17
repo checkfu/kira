@@ -14,7 +14,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // What a session on a person's machine changed, as its machine last read its worktree: the
-// files against where its branch began, with line counts. Kira keeps the names and counts
+// files against where its branch began, with line counts. kira keeps the names and counts
 // only. The person whose session and machine it is opens a file to read its change: its two
 // texts are read from the machine then, drawn, and kept nowhere.
 

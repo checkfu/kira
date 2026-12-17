@@ -512,7 +512,8 @@ export const SidePanel = <M, R = never>(
 	const tabs = SegmentedControl(h, {
 		label: "Beside the canvas",
 		value: options.tab,
-		size: "sm",
+		// the column's own size: the kit's `sm` is a toolbar's 11px text, under the rows' below it
+		size: "lg",
 		fullWidth: true,
 		options: [
 			{ value: "design", label: "Design", title: "Pages and layers (⌥1)" },

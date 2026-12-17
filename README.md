@@ -46,7 +46,7 @@ Deploying needs a Cloudflare account with Workers Paid, R2, and Zero Trust (free
 
 `bun run deploy` from your machine is the whole story. Your workspace is named for your username (`live_<you>`); the name only matters if you want a second, separate workspace, with `bun run deploy --stage <name>`. Every other argument goes to `alchemy deploy` as given.
 
-On the first run it signs you in to Cloudflare (Alchemy's own browser sign-in, saved in your Alchemy profile) when this machine is not. Then it deploys the agents' service Kira is tested against, [Checkfu](https://github.com/checkfu/checkfu), onto a stage of its own (`agents_<your stage>`), about two minutes, and gives its address and key to the deploy. Its connection is kept in `~/.config/kira/agents/<stage>`, apart from any Checkfu login of yours. Running `bun run deploy` again updates both. To use an agents' service you already run, set `CHECKFU_URL` and `CHECKFU_API_KEY` yourself and it is left alone. `bun run destroy` removes the workspace and not the agents' service.
+On the first run it signs you in to Cloudflare (Alchemy's own browser sign-in, saved in your Alchemy profile) when this machine is not. Then it deploys the agents' service kira is tested against, [Checkfu](https://github.com/checkfu/checkfu), onto a stage of its own (`agents_<your stage>`), about two minutes, and gives its address and key to the deploy. Its connection is kept in `~/.config/kira/agents/<stage>`, apart from any Checkfu login of yours. Running `bun run deploy` again updates both. To use an agents' service you already run, set `CHECKFU_URL` and `CHECKFU_API_KEY` yourself and it is left alone. `bun run destroy` removes the workspace and not the agents' service.
 
 To deploy from GitHub Actions instead, use the `deploy` workflow. It runs `bun run check` first:
 
@@ -89,7 +89,7 @@ The first call opens your browser to sign in and choose permissions. kira logs e
 
 ### Agent service (hosted sessions and bots)
 
-Built-in bots and hosted coding sessions run on [Checkfu](https://github.com/checkfu/checkfu) `0.0.6+`. Everything else works without it.
+Built-in bots and hosted coding sessions run on [Checkfu](https://github.com/checkfu/checkfu) `0.0.7+`. Everything else works without it.
 
 1. `bun run deploy` sets it up (see [Deploy](#deploy)); to use one you already run, set `CHECKFU_URL` and `CHECKFU_API_KEY` and deploy.
 2. Add model keys in kira, under **Settings → AI models** — or set `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `OPENROUTER_API_KEY` when you run `checkfu deploy`. A key a workspace saves there wins over the deployment's own while it stands; where it says "a provider of your own", that is a provider the deployment can run with no built-in key for, described in the app (its turns count as unpriced under a spend limit, and it takes text only).

@@ -31,7 +31,6 @@ export const RefusalTag = Schema.Literals([
 	"NotInvited",
 	"LastPerson",
 	"ReadOnlyAgent",
-	"DefaultRetired",
 	"TooMany",
 ])
 export type RefusalTag = typeof RefusalTag.Type
@@ -43,7 +42,7 @@ export const REFUSALS = {
 	BadInput: "That value can't be used here.",
 	IdTaken: "Something else already has that id.",
 	PeopleOnly: "Only a person can do this, not an agent.",
-	StampNotYours: "Who did it and when is filled in by Kira: leave by, for, door and at out.",
+	StampNotYours: "Who did it and when is filled in by kira: leave by, for, door and at out.",
 	NotYours: "This belongs to someone else.",
 	NotArchived: "Archive this first.",
 	HasChildren: "Other things still point at this. Move them first.",
@@ -61,10 +60,9 @@ export const REFUSALS = {
 	NeedsApproval: "This waits for a person's approval.",
 	NotInvited: "You haven't been invited to this workspace. Ask a member to invite this address.",
 	LastPerson: "This is the workspace's last member, so they can't be removed.",
-	Paused: "This agent is paused. Its person can resume it in Kira; signing in again won't.",
+	Paused: "This agent is paused. Its person can resume it in kira; signing in again won't.",
 	ReadOnlyAgent:
-		"This agent may read and post messages, not change things. Its person can allow it in Kira.",
-	DefaultRetired: "The bot Kira made for you is retired. Bring it back, or make another.",
+		"This agent may read and post messages, not change things. Its person can allow it in kira.",
 	TooMany: "There are already as many of these as can be kept. Remove one first.",
 } satisfies { readonly [Tag in RefusalTag]: string }
 
@@ -113,13 +111,12 @@ export const REFUSAL_STATUS = {
 	NotInvited: 403,
 	LastPerson: 409,
 	ReadOnlyAgent: 403,
-	DefaultRetired: 409,
 	TooMany: 409,
 } satisfies { readonly [Tag in RefusalTag]: number }
 
 /**
  * Asks the board, which answers or throws a refusal, as an Effect that
- * fails with the refusal. Anything else thrown is a fault in Kira, not an
+ * fails with the refusal. Anything else thrown is a fault in kira, not an
  * answer, and stays a defect.
  */
 export const asking = <A>(work: () => A): Effect.Effect<A, Refused> =>

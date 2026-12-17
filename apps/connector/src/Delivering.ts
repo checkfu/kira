@@ -7,8 +7,8 @@ import { typedAs, wordsWith } from "./Saying.ts"
 import type { Find } from "./Saying.ts"
 import { standingOf } from "./Standing.ts"
 
-// One message Kira has for an agent now: typed into its terminal, or turned away with why. Nothing
-// is held here: what waits, waits in Kira, where its person sees it and can take it back.
+// One message kira has for an agent now: typed into its terminal, or turned away with why. Nothing
+// is held here: what waits, waits in kira, where its person sees it and can take it back.
 
 type Say = Extract<ToMachine, { readonly _tag: "say" }>
 export type Delivered = Pick<Say, "id" | "text" | "pictures" | "byItself"> & {
@@ -18,12 +18,12 @@ export type Delivered = Pick<Say, "id" | "text" | "pictures" | "byItself"> & {
 /** What became of a message that may have been typed; `unsure` while it goes in, and for good if it was cut off. */
 type Typed = "unsure" | Extract<SayOutcome, "sent" | "steered">
 
-/** How many names of messages are remembered: far more than Kira sends again. */
+/** How many names of messages are remembered: far more than kira sends again. */
 const REMEMBERED = 500
 
 /**
- * The messages typed here, by the names Kira gave them, so one sent again is not typed again. It
- * outlasts the line to Kira, and not this program.
+ * The messages typed here, by the names kira gave them, so one sent again is not typed again. It
+ * outlasts the line to kira, and not this program.
  */
 export const makeTyped = () => {
 	const names = new Map<string, Typed>()

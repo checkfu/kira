@@ -19,8 +19,8 @@ import { makeAutomationSecretRoutes, SECRETS_PATH } from "../src/AutomationSecre
 import { answeredBy, builtOf } from "./Calls.ts"
 import { makeConnectionKeyRoutes, unkept } from "../src/ConnectionKeyRoutes.ts"
 
-// A key for a connection: typed on Kira's page, sent to the agent service into the bot's own vault,
-// bound to the connection's address alone, and kept nowhere in Kira.
+// A key for a connection: typed on kira's page, sent to the agent service into the bot's own vault,
+// bound to the connection's address alone, and kept nowhere in kira.
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -153,7 +153,7 @@ const setUp = () =>
 
 describe("a connection's key", () => {
 	it.effect(
-		"goes to the bot's own vault for that server's address alone, and is kept nowhere in Kira",
+		"goes to the bot's own vault for that server's address alone, and is kept nowhere in kira",
 		() =>
 			Effect.gen(function* () {
 				const { sql, sent, call, everything } = yield* setUp()
@@ -257,7 +257,7 @@ describe("a key a bot asked for, for one of its connections", () => {
 		)
 
 	it.effect(
-		"goes into the bot's vault for the connection's address, and is kept nowhere in Kira",
+		"goes into the bot's vault for the connection's address, and is kept nowhere in kira",
 		() =>
 			Effect.gen(function* () {
 				const { sql, board, sent, gives, everything } = yield* setUp()
@@ -301,7 +301,7 @@ describe("a key a bot asked for, for one of its connections", () => {
 	)
 })
 
-describe("what Kira says when the agent service refuses a key's call", () => {
+describe("what kira says when the agent service refuses a key's call", () => {
 	it("names the refusal and carries the service's own reason, short", () => {
 		const refused = unkept(new CheckfuError({ status: 404, message: "The vault was not found." }))
 		assert.strictEqual(refused.status, 502)

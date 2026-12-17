@@ -9,7 +9,7 @@ type Json = Schema.Json
 
 // What a run was given, read again: the body its trigger brought, each step's text with that body
 // and the steps before it filled in, and the same body handed to a new run. Checkfu keeps no
-// step's filled-in input, so Kira fills the text the same way, from what it holds, and leaves
+// step's filled-in input, so kira fills the text the same way, from what it holds, and leaves
 // written as it is anything it can't know. Credentials are hidden by name before anything is filled.
 
 const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
@@ -19,7 +19,7 @@ export const bodyOf = (delivered: string): Json =>
 
 /**
  * What a run is started with, its trigger's body on the host: what was delivered, field by field,
- * so `{{trigger.body.title}}` reads as a person writes it, and whole as `body`; then Kira's own
+ * so `{{trigger.body.title}}` reads as a person writes it, and whole as `body`; then kira's own
  * fields, last, so nothing delivered can say it is a different run or came from inside.
  */
 export const runInput = (
@@ -55,7 +55,7 @@ const at = (value: Json | undefined, keys: ReadonlyArray<string>): Json | undefi
 /**
  * A step's text filled in from the trigger's body and what the steps before it gave back, as the
  * host fills it: text as it is, any other value as JSON, a missing one as nothing. A path into
- * what Kira does not hold (a loop's item, a step this run has no output of) stays as written.
+ * what kira does not hold (a loop's item, a step this run has no output of) stays as written.
  */
 export const fillText = (
 	text: string,

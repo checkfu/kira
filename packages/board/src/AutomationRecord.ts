@@ -14,13 +14,13 @@ import { Description, Id, Title } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import { Effect, Schema } from "effect"
 
-// Automations: a trigger and steps that Checkfu runs, while Kira keeps the record and decides.
+// Automations: a trigger and steps that Checkfu runs, while kira keeps the record and decides.
 // An automation is a record at the top of the workspace (it may name a project). What it does
 // is a version: one value kept by its digest. Every save makes a new draft, and nothing live
 // changes until a person turns the version they were shown on. Runs, triggers and Checkfu's copy
 // come in their own parts; here are the record, its versions, and on and off.
 
-/** Who admits triggers and queues runs: Kira itself. */
+/** Who admits triggers and queues runs: kira itself. */
 export const AUTOMATIONS = "automations"
 export const automationsActor = (at: number): Actor => ({
 	by: AUTOMATIONS,
@@ -239,7 +239,7 @@ export const AutomationGlance = Schema.Struct({
 	 */
 	lastTestAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/**
-	 * whether Kira runs it itself, its steps needing no agent service; false when absent, so an app
+	 * whether kira runs it itself, its steps needing no agent service; false when absent, so an app
 	 * newer than its server says what it said before
 	 */
 	local: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),

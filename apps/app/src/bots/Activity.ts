@@ -43,7 +43,7 @@ import { loading, part } from "./parts.ts"
 import { BotTabs } from "./Tabs.ts"
 
 // Everything one bot did, a day at a time, the newest first: what started it and how that went, each
-// change it made with its Undo, what Kira refused it, and what it asked a yes for. For its person
+// change it made with its Undo, what kira refused it, and what it asked a yes for. For its person
 // alone; what every bot changed is under Sessions, and every refusal under Refused.
 
 const ActivityMessage = UiSchema.TaggedEnum({

@@ -33,7 +33,7 @@ const workspace = () => {
 	// a bot's memory: a doc the lists leave out on purpose, and each get still reads
 	made.bots.connect(CLAUDE, "Claude", ada(11))
 	made.docs.remember(CLAUDE, "Claude", 12)
-	// a bot that lives in Kira, whose task stopped by itself: its person's inbox holds the notice
+	// a bot that lives in kira, whose task stopped by itself: its person's inbox holds the notice
 	made.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, ada(13), null)
 	made.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 14)
 	made.tasks.add(

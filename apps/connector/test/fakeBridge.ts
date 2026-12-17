@@ -51,7 +51,7 @@ export const fakePictures = () => {
 	return { ...pictures, of, full }
 }
 
-/** How Kira answers what a terminal showed: the status it refuses it with, if it does. */
+/** How kira answers what a terminal showed: the status it refuses it with, if it does. */
 interface FakeKira {
 	refuses: number | null
 	/** the files it keeps for sessions, by id */
@@ -68,7 +68,7 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 		const sessions: Array<MachineSession> = [
 			{ id: "s1", title: "Fix login", harness: "shell", terminal: null, state: null },
 		]
-		/** The archived sessions Kira says still have a worktree here. */
+		/** The archived sessions kira says still have a worktree here. */
 		const archived: Array<string> = []
 		/** What their projects say is done as they are put away. */
 		const archiving: Array<MachineArchiving> = []
@@ -77,7 +77,7 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 		const told: Array<string> = []
 		/** What was said beside each of them. */
 		const details: Array<StandingDetail | undefined> = []
-		/** The sessions Kira was told run another program than before. */
+		/** The sessions kira was told run another program than before. */
 		const restarts: Array<string> = []
 		/** How far making a worktree ready was said to be. */
 		const setups: Array<SetupState> = []
@@ -88,7 +88,7 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 		const ran: Array<readonly [string, RunState]> = []
 		/** What was said came of carrying sessions on. */
 		const carried: Array<CarryOutcome> = []
-		/** The status Kira refuses what a terminal showed with, if it does. */
+		/** The status kira refuses what a terminal showed with, if it does. */
 		const kira: FakeKira = { refuses: null, files: new Map(), answers: true }
 		const change = (id: string, to: Partial<MachineSession>) => {
 			const at = sessions.findIndex((each) => each.id === id)
@@ -108,7 +108,7 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 						const text = kira.files.get(file)
 						const not: KiraError = {
 							_tag: "KiraError",
-							message: "Kira did not give it",
+							message: "kira did not give it",
 							...(kira.answers ? { status: 404 } : {}),
 						}
 						return kira.answers && text !== undefined
@@ -170,7 +170,7 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 						if (kira.refuses !== null) {
 							const refused: KiraError = {
 								_tag: "KiraError",
-								message: "Kira did not take it",
+								message: "kira did not take it",
 								status: kira.refuses,
 							}
 							return Effect.fail(refused)

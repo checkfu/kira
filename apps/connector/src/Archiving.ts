@@ -14,7 +14,7 @@ const { basename, dirname, join } = paths
  *
  * All that is in it is saved first, in its own repository and beside this machine's sign-in:
  *
- * - Its files as they are, and what was staged, as a commit under a ref of Kira's own. Not on the
+ * - Its files as they are, and what was staged, as a commit under a ref of kira's own. Not on the
  *   branch: a push of the branch never carries what its person had not committed. The branch and
  *   its commits stay as they are.
  * - The files git ignores (an .env, a local database) are moved to a folder beside the worktrees.
@@ -60,9 +60,9 @@ export const savedRef = (session: string, commit: string) =>
 
 /** Who the saved commit is by: this machine may have no name set for git, and it is nobody's commit. */
 export const BY_KIRA = {
-	GIT_AUTHOR_NAME: "Kira",
+	GIT_AUTHOR_NAME: "kira",
 	GIT_AUTHOR_EMAIL: "kira@localhost",
-	GIT_COMMITTER_NAME: "Kira",
+	GIT_COMMITTER_NAME: "kira",
 	GIT_COMMITTER_EMAIL: "kira@localhost",
 }
 
@@ -275,7 +275,7 @@ export const save = (
 		}
 		const index = yield* run(
 			path,
-			["commit-tree", line(staged), "-p", line(head), "-m", "Staged when Kira saved this"],
+			["commit-tree", line(staged), "-p", line(head), "-m", "Staged when kira saved this"],
 			BY_KIRA,
 		)
 		const commit =
@@ -290,7 +290,7 @@ export const save = (
 							"-p",
 							line(index),
 							"-m",
-							"Saved by Kira on archive",
+							"Saved by kira on archive",
 						],
 						BY_KIRA,
 					)

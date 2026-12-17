@@ -220,7 +220,7 @@ describe("connections", () => {
 		assert.strictEqual(board.connections.get("c1")?.state, "disconnected")
 	})
 
-	// the agent service takes twenty servers on an agent, and Kira's door is one of them: one more is refused
+	// the agent service takes twenty servers on an agent, and kira's door is one of them: one more is refused
 	// whole, and the agent then holds none of its connections, while its cards say Working
 	it("holds a server and its tools only as many as the agent service takes", () => {
 		assert.strictEqual(CONNECTIONS_MOST, 19)

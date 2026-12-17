@@ -15,7 +15,7 @@ import { orNotOurs, partsOf } from "./RouteCalls.ts"
 
 /**
  * A connected app's logo, fetched once and kept a week: the browser asks this server for it, so no
- * third-party host is reached from a person's browser, and no app learns who reads Kira. The
+ * third-party host is reached from a person's browser, and no app learns who reads kira. The
  * picture is the app's own favicon: its `/favicon.ico`, or the icon its home page names. When there
  * is none, the answer is a tile drawn here — the app's initials on a hue fixed by its address, the
  * way a person's avatar is drawn in the app (Glyph.ts).
@@ -58,7 +58,7 @@ const tile = (domain: string) => {
 
 /**
  * Every logo answer's headers: kept a week, and — because a fetched one is another site's own
- * bytes served from Kira's origin — never sniffed into a runnable kind and sandboxed so nothing
+ * bytes served from kira's origin — never sniffed into a runnable kind and sandboxed so nothing
  * in it runs even as the signed-in member (the file routes' own, FileRoutes.ts).
  */
 const KEPT_HEADERS = {
@@ -157,7 +157,7 @@ export const makeLogoRoutes = (member: Member) => {
 		Effect.gen(function* () {
 			// a network's own name is no domain the web is asked for
 			if (NOT_PUBLIC.test(domain)) {
-				return yield* new Answered({ status: 404, message: "That isn't a domain Kira asks for." })
+				return yield* new Answered({ status: 404, message: "That isn't a domain kira asks for." })
 			}
 			// only a member's page asks: this is no way to the web for anyone else
 			const email = yield* signedInAs
@@ -192,7 +192,7 @@ export const makeLogoRoutes = (member: Member) => {
 							HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 						),
 					),
-					answeringFault("logos: a read failed", "Kira couldn't read that logo."),
+					answeringFault("logos: a read failed", "kira couldn't read that logo."),
 				),
 			),
 		),

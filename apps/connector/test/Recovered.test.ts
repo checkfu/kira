@@ -92,7 +92,7 @@ describe.skipIf(!installed)("a kept terminal whose program is lost", () => {
 				for (const how of every) {
 					expect(yield* say(words, how)).toBe("no_terminal")
 				}
-				// nor once Kira was told another program runs there
+				// nor once kira was told another program runs there
 				yield* core.label(address, replacedAs(shell) ?? {})
 				for (const how of every) {
 					expect(yield* say(words, how)).toBe("no_terminal")

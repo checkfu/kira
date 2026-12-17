@@ -35,7 +35,7 @@ interface WorkspaceClocksGiven {
 	readonly storage: ClockStorage
 	/** automations' runs on the agent service: sent, started and followed while any is going */
 	readonly runner: AutomationRunner
-	/** deletes what is kept in Kira's bucket under a key: whether it is gone */
+	/** deletes what is kept in kira's bucket under a key: whether it is gone */
 	readonly erase: (key: string) => Effect.Effect<boolean>
 	/** tells the pages, and tends what a change may have left to do */
 	readonly settle: Effect.Effect<void>
@@ -174,7 +174,7 @@ const clocksOf = ({
 		nextDue: (now) => Effect.sync(() => runner.nextDue(now)),
 		tend: () => Effect.andThen(runner.pass, tell),
 	}
-	/** Runs of flows that need no agent service: Kira's own, with or without one. */
+	/** Runs of flows that need no agent service: kira's own, with or without one. */
 	const local = makeLocalRunner(board)
 	const localClock: Timed = {
 		name: "local automation runs",

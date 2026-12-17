@@ -427,7 +427,7 @@ export const botNames = (bots: ReadonlyArray<BotChoice>): ReadonlyMap<string, st
  * The delegate field. A picker offers the bots that can be given work, and
  * keeps the one named now (`current`) even if it was disconnected, so its name
  * still shows; a list shows every bot ever named (`current: "all"`). Each is
- * named apart from the others it is listed with (`botNames`). A bot made in Kira is drawn by its
+ * named apart from the others it is listed with (`botNames`). A bot made in kira is drawn by its
  * own face, as in the Bots list and a chat; an app someone connected has none, so the agent's mark.
  */
 export const delegateField = (

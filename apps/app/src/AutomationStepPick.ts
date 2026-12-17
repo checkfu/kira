@@ -4,8 +4,8 @@ import type { FormKind } from "./AutomationForm.ts"
 import { KIND_WORDS } from "./AutomationForm.ts"
 
 // Picking a step to add: the app first, then one of its actions, as picking what starts an
-// automation is the app first, then its event. Kira's own apps list what an automation can do in
-// them; "Flow" holds what steers a run, and "Outside" what reaches beyond Kira.
+// automation is the app first, then its event. kira's own apps list what an automation can do in
+// them; "Flow" holds what steers a run, and "Outside" what reaches beyond kira.
 
 /** What steers a run: the kinds that are no app's. */
 const FLOW: ReadonlyArray<FormKind> = [
@@ -22,12 +22,12 @@ const FLOW: ReadonlyArray<FormKind> = [
 	"end",
 ]
 
-/** What reaches beyond Kira. */
+/** What reaches beyond kira. */
 const OUTSIDE: ReadonlyArray<FormKind> = ["web", "code"]
 
 const ACT = "act:"
 
-/** What a pick is: a kind of step, and for an action in Kira, its command. */
+/** What a pick is: a kind of step, and for an action in kira, its command. */
 interface StepPick {
 	readonly kind: FormKind
 	readonly command?: string
@@ -54,7 +54,7 @@ export const stepEntries = (last: boolean): ReadonlyArray<MenuEntry> => {
 		})),
 		{ _tag: "Separator" as const },
 		{ _tag: "Submenu" as const, value: "flow", label: "Flow", entries: kinds(FLOW) },
-		{ _tag: "Submenu" as const, value: "outside", label: "Outside Kira", entries: kinds(OUTSIDE) },
+		{ _tag: "Submenu" as const, value: "outside", label: "Outside kira", entries: kinds(OUTSIDE) },
 	]
 }
 

@@ -60,7 +60,7 @@ const not = (message: string, status = 409) => Effect.fail(new Answered({ status
 const told = (asked: LandAnswer<TurnTold>, want: TurnWant) => {
 	switch (asked._tag) {
 		case "Offline": {
-			return not("Its machine is not connected right now. Run the Kira connector there first.")
+			return not("Its machine is not connected right now. Run the kira connector there first.")
 		}
 		case "Outdated": {
 			return not("Update the connector on that machine to see a session's turns.")
@@ -121,7 +121,7 @@ export const makeSessionTurns = <R>(needs: {
 		})
 	const putBack = (session: string, turn: number) =>
 		Effect.gen(function* () {
-			yield* personsPress("Only a person puts files back from Kira.")
+			yield* personsPress("Only a person puts files back from kira.")
 			const request = yield* HttpServerRequest
 			const { now } = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(PutBackRequest)),

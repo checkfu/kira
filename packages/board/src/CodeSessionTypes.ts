@@ -30,24 +30,24 @@ export const START_FILES_KEPT = 24 * 60 * 60 * 1000
 
 /**
  * Where a file given to a session waits for its start: on the agents' host, for a session there, or
- * in Kira's own bucket, for one on a machine, which fetches it.
+ * in kira's own bucket, for one on a machine, which fetches it.
  */
 export const FileKept = Schema.Literals(["host", "kira"])
 
 export type FileKept = typeof FileKept.Type
 
 /**
- * The files whose session will not take them any more: it never began. One in Kira's bucket is also
+ * The files whose session will not take them any more: it never began. One in kira's bucket is also
  * over once its machine has started the session, and has it, or could not.
  */
 export const HELD_OVER = `code_start_files.session NOT IN (SELECT id FROM code_sessions WHERE code_start_files.kept = 'host'
 	OR (terminal IS NULL AND state IS NOT 'ended' AND archived = 0))`
 
-/** What its coding agent is asked first, when the person wrote it in Kira. */
+/** What its coding agent is asked first, when the person wrote it in kira. */
 export const CodePrompt = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100_000))
 
 /**
- * The words a machine and Kira say to each other are in MachineWords, which
+ * The words a machine and kira say to each other are in MachineWords, which
  * the wire's declaration of a machine's calls is written in: what a machine
  * sends cannot drift from what the board keeps.
  */
@@ -80,13 +80,13 @@ export const HARNESS_LABELS: Readonly<Record<CodeHarness, string>> = {
 export const NO_HOST =
 	"This workspace has no agent service. Whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again; the README says how."
 
-/** What leaves Kira for the host when a hosted session starts: said wherever one is started or agreed to. */
+/** What leaves kira for the host when a hosted session starts: said wherever one is started or agreed to. */
 export const SENT_TO_HOST =
 	"What is asked is sent to the agent service, and with a project its description and the titles of up to 200 of its issues."
 
 /**
  * What a session with a repository may do there, said wherever one is started
- * or agreed to: a yes allows it. Kira does not know whether the host holds a
+ * or agreed to: a yes allows it. kira does not know whether the host holds a
  * credential for the repository, so it says no more than that it might.
  */
 export const pushesTo = (repo: string): string => {
@@ -199,7 +199,7 @@ export const startFailedWords = (
 	said: string | null = null,
 ): string => {
 	const there =
-		"The Kira connector's output on that machine says more. Fix it there, then start a new session."
+		"The kira connector's output on that machine says more. Fix it there, then start a new session."
 	switch (why) {
 		case "refused": {
 			return said === null
@@ -255,7 +255,7 @@ export type EndedWhy = typeof EndedWhy.Type
 
 /**
  * Why a session ended, as it is read: a reason added since the reader's version reads as null,
- * as one that ended before Kira kept why does ("Ended", and told as finished), so a new reason
+ * as one that ended before kira kept why does ("Ended", and told as finished), so a new reason
  * never leaves a page unable to read the session, or the list it is in.
  */
 const EndedWhyRead = Schema.NullOr(EndedWhy).pipe(
@@ -536,7 +536,7 @@ export type CodeAsks = typeof CodeAsks.Type
 /**
  * A coding session. It runs on the agents' host, or in a terminal on its
  * owner's machine with their own coding tool: then `machine` is set and there
- * is no model. Kira holds what it is for and whose it is, never what happened
+ * is no model. kira holds what it is for and whose it is, never what happened
  * in it. Its prompt, if it has one, is what its agent is asked first.
  */
 /** What a session may do: see `CodeSession.mode`. */
@@ -565,7 +565,7 @@ export const CodeSession = Schema.Struct({
 	...CodeSessionFields,
 	/** Null when its terminal was opened bare. */
 	prompt: Schema.NullOr(CodePrompt),
-	/** what goes with its prompt: set when Kira wrote it (SentWith.ts); absent from an older server */
+	/** what goes with its prompt: set when kira wrote it (SentWith.ts); absent from an older server */
 	sentWith: Schema.optionalKey(
 		Schema.NullOr(KeptWith).pipe(Schema.catchDecoding(() => Effect.succeedSome(null))),
 	),
@@ -594,7 +594,7 @@ export const CodeSession = Schema.Struct({
 	 * whole session, and nothing can give it more). One state, read from two columns in one place (`modeOf`).
 	 */
 	mode: SessionMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("works" as const))),
-	/** Why it ended, once it has; null before, and for one that ended before Kira kept why. */
+	/** Why it ended, once it has; null before, and for one that ended before kira kept why. */
 	endedWhy: EndedWhyRead.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/**
 	 * When its owner asked for a session on their machine to end: its machine ends it, at once or
@@ -650,7 +650,7 @@ export const CodeSession = Schema.Struct({
 		Schema.catchDecoding(() => Effect.succeedSome(null)),
 		Schema.withDecodingDefaultKey(Effect.succeed(null)),
 	),
-	/** Whether a team chat app's channel started it, and Kira took it up (ProjectChatApp.ts). */
+	/** Whether a team chat app's channel started it, and kira took it up (ProjectChatApp.ts). */
 	fromApp: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
@@ -679,7 +679,7 @@ export const NewCodeSession = Schema.Struct({
 	project: Schema.optional(Schema.NullOr(Id)),
 	machine: MachineId,
 	harness: MachineHarness,
-	/** What to ask its coding agent first, when the person wrote it in Kira. Left out, the terminal opens bare. */
+	/** What to ask its coding agent first, when the person wrote it in kira. Left out, the terminal opens bare. */
 	prompt: Schema.optional(CodePrompt),
 	/** The issue it works on, as an older start named it: an id of before is kept, and nothing is built from it. */
 	issue: Schema.optional(Schema.NullOr(Id)).pipe(Schema.withDecodingDefaultKey(Effect.undefined)),

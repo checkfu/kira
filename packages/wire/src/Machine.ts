@@ -10,17 +10,17 @@ import * as Schema from "effect/Schema"
 import * as SchemaTransformation from "effect/SchemaTransformation"
 
 /**
- * What passes between Kira and a person's machine, and between Kira and a
+ * What passes between kira and a person's machine, and between kira and a
  * page showing a terminal.
  *
- * A machine holds one line to Kira. Every terminal a page is showing is a
- * view on that line, named by a number Kira makes up. Words about a view
+ * A machine holds one line to kira. Every terminal a page is showing is a
+ * view on that line, named by a number kira makes up. Words about a view
  * are JSON text; a terminal's bytes are binary, the view's number first.
  * A page's line carries one view, so its bytes go bare.
  *
- * Nothing typed or shown in a terminal is kept by Kira: it is passed on and
+ * Nothing typed or shown in a terminal is kept by kira: it is passed on and
  * forgotten. The same holds for a changed file its session's person asks to
- * read: the machine answers on the line, and Kira passes the answer on.
+ * read: the machine answers on the line, and kira passes the answer on.
  */
 
 /** The header that names the machine a request comes from. Only a gate sets it. */
@@ -67,7 +67,7 @@ export const Size = Schema.Struct({ cols: Cells, rows: Cells })
 export type Size = typeof Size.Type
 
 const View = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0xff_ff_ff_ff }))
-/** The number Kira gives one question to a machine, so its answer is known for it. */
+/** The number kira gives one question to a machine, so its answer is known for it. */
 const Ask = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0xff_ff_ff_ff }))
 
 /** The most that is read of why a terminal's view is over, in characters. */
@@ -114,13 +114,13 @@ export type MergeWords = typeof MergeWords.Type
 
 /**
  * What a machine sends now and then to find out whether its line still carries anything, and the
- * answer. Kira's runtime answers it by these exact characters while the machine's object sleeps, so
- * neither is among the words below, and a Kira from before them says nothing to it.
+ * answer. kira's runtime answers it by these exact characters while the machine's object sleeps, so
+ * neither is among the words below, and a kira from before them says nothing to it.
  */
 export const MACHINE_PING = "kira-ping"
 export const MACHINE_PONG = "kira-pong"
 
-/** Kira to a machine. */
+/** kira to a machine. */
 export const ToMachine = Schema.Union([
 	/** A page wants this terminal. Without `steer` the machine only shows it: no keys, no resizing. */
 	Schema.TaggedStruct("open", {
@@ -136,7 +136,7 @@ export const ToMachine = Schema.Union([
 	Schema.TaggedStruct("poke", {}),
 	/**
 	 * A session's person asks to read one file its work changed. A machine built before this
-	 * reads no such word and answers nothing: Kira waits a little, then says to update it.
+	 * reads no such word and answers nothing: kira waits a little, then says to update it.
 	 */
 	Schema.TaggedStruct("patch", {
 		ask: Ask,
@@ -164,7 +164,7 @@ export const ToMachine = Schema.Union([
 		/** its name where it may be sent again: the machine types one name once. Read only with a `mode` */
 		id: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
 		/**
-		 * It waited, and goes with nobody pressing Send: only to the agent Kira knows of, and answered
+		 * It waited, and goes with nobody pressing Send: only to the agent kira knows of, and answered
 		 * `no_terminal` when another program runs there. A machine built before this does not read it.
 		 */
 		byItself: Schema.optionalKey(Schema.Literal(true)),
@@ -267,7 +267,7 @@ export const ARRANGES = "arranges"
 
 /**
  * What a connector says it can do: push a session's work onto the branch of the pull request it
- * started from. One that cannot is never asked, so its press is refused in Kira in words.
+ * started from. One that cannot is never asked, so its press is refused in kira in words.
  */
 export const LANDS_PULL = "lands_pull"
 
@@ -291,7 +291,7 @@ export const TAKES_FILES = "takes_files"
  * `origin`; which branch is its default could not be told, or it is this one, which is never pushed;
  * nothing is committed on the branch; `gh` is not on the machine, or not signed in; or git, or `gh`
  * for the pull request (its branch was pushed) or the merge, said no. `not_its_pull`: the pull
- * request to merge is not from the session's own branch, whatever Kira says.
+ * request to merge is not from the session's own branch, whatever kira says.
  */
 export const NotLanded = Schema.Literals([
 	"no_worktree",
@@ -334,11 +334,11 @@ export type PullPushOutcome = typeof PullPushOutcome.Type
 export const MergeOutcome = Schema.Union([Schema.TaggedStruct("Taken", {}), Refused])
 export type MergeOutcome = typeof MergeOutcome.Type
 
-/** A machine to Kira. */
+/** A machine to kira. */
 export const FromMachine = Schema.Union([
 	/**
 	 * The first thing on its line: what this connector can do. One built before this says nothing,
-	 * and is handed no words (see `say`). A word Kira does not know is let be.
+	 * and is handed no words (see `say`). A word kira does not know is let be.
 	 */
 	Schema.TaggedStruct("hello", { can: Schema.Array(Schema.String) }),
 	/** The terminal's own size, so a page that only watches can draw it as it is. */
@@ -364,11 +364,11 @@ export const FromMachine = Schema.Union([
 ])
 export type FromMachine = typeof FromMachine.Type
 
-/** A page to Kira: the size it draws at. The first one opens the view. */
+/** A page to kira: the size it draws at. The first one opens the view. */
 const FromPage = Schema.TaggedStruct("size", { cols: Cells, rows: Cells })
 type FromPage = typeof FromPage.Type
 
-/** Kira to a page. */
+/** kira to a page. */
 export const ToPage = Schema.Union([
 	/** Whether the machine is reachable, and whether this page may type. */
 	Schema.TaggedStruct("state", { online: Schema.Boolean, steer: Schema.Boolean }),

@@ -87,7 +87,7 @@ export const ran = (status: RunStatus) =>
 
 /**
  * "Read 4 files, edited 2 files, ran 3 commands": the calls that ran in one sentence, by kind; in the
- * reader's language when given `h`. Calls a person refused, ones Kira held for approval, and ones
+ * reader's language when given `h`. Calls a person refused, ones kira held for approval, and ones
  * asked about that never ran, are said as that, after: "denied 1 tool call", "1 waits for approval",
  * "asked about 1 tool call". One that is held has not failed and has not run.
  */

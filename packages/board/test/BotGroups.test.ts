@@ -156,7 +156,7 @@ describe("writing to a group", () => {
 		assert.strictEqual(prompt?.first, "Plan the week")
 		// what it is told before them says where it is and that the others do not see them
 		assert.isUndefined(prompt?.sentWith?.kira)
-		assert.include(prompt?.sentWith?.about ?? "", "Kira here")
+		assert.include(prompt?.sentWith?.about ?? "", "kira here")
 		assert.include(prompt?.sentWith?.about ?? "", "Handoff")
 		// hidden from the bot's own list of chats
 		assert.deepStrictEqual(b.hosted.chats(MAX, ADA), [])
@@ -405,7 +405,7 @@ describe("the words a bot is sent", () => {
 	it("tell it where it is, that it is told what was said there, and that a pass waits for a yes", () => {
 		const words = framing({ id: GROUP, title: "Planning" }, "Max", ["Max", "Sam"])
 		assert.include(words, 'the group conversation "Planning" with Max, Sam')
-		assert.include(words, "Kira first tells you what was said in the group since you last spoke")
+		assert.include(words, "kira first tells you what was said in the group since you last spoke")
 		assert.include(words, "nothing is sent until your person says yes")
 		assert.include(words, `group "${GROUP}"`)
 	})

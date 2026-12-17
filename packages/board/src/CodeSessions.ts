@@ -507,7 +507,7 @@ export const makeCodeSessions = (
 
 		/**
 		 * A session a chat app started on the host, taken up for the member whose channel it came by: with
-		 * its run already named (the host made it), no prompt of Kira's, and nothing for Kira to start.
+		 * its run already named (the host made it), no prompt of kira's, and nothing for kira to start.
 		 * Taken up again, it answers with the session it made. The server has checked whose channel it is.
 		 */
 		adopted: (
@@ -851,7 +851,7 @@ export const makeCodeSessions = (
 				run,
 			).flatMap(sessionOf)[0],
 
-		/** Whether Kira holds a session for this run on the host, live or over: a run it has no row for is not its own. */
+		/** Whether kira holds a session for this run on the host, live or over: a run it has no row for is not its own. */
 		heldRun: (run: string): boolean =>
 			rows(
 				sql,

@@ -108,7 +108,7 @@ describe("a thread", () => {
 
 	describe("a reply under a session started there", () => {
 		const ADA = "ada@example.com"
-		/** A message in #general that a session on Kira's host was started from, by this person. */
+		/** A message in #general that a session on kira's host was started from, by this person. */
 		const asked = (owner: string) =>
 			world(
 				(board) => {

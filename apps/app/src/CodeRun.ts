@@ -48,7 +48,7 @@ import { picturesOf } from "./bots/Pictures.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
 
 // A session that runs on the agents' host: start it, talk to it, and follow what its agent does.
-// Every call goes to Kira's server, which passes it on to the host.
+// Every call goes to kira's server, which passes it on to the host.
 
 /**
  * The models the host can run here, as the server lists them; the first is the default. Made from
@@ -429,7 +429,7 @@ export class MergePull extends AppCommand.Service<MergePull>()("kira/MergePull",
 	)
 }
 
-/** What came of it: typed in to an agent at rest, or into its work; or kept by Kira until it can be. */
+/** What came of it: typed in to an agent at rest, or into its work; or kept by kira until it can be. */
 const SaidOutcome = Schema.Literals(["sent", "steered", "queued"])
 
 /** Say something to the agent of a session on your machine: typed into its terminal, as it can be. */
@@ -1175,11 +1175,11 @@ type TurnItem =
 export interface Turn {
 	readonly id: string
 	readonly prompt: string
-	/** set when Kira wrote the message by itself, not the person: `prompt` is then its words */
+	/** set when kira wrote the message by itself, not the person: `prompt` is then its words */
 	readonly kira?: KiraNote
 	/** the files its person sent with it */
 	readonly files?: ReadonlyArray<SentFile>
-	/** on the first turn: what Kira told the agent of its session as it began */
+	/** on the first turn: what kira told the agent of its session as it began */
 	readonly about?: string
 	readonly startedAt: string
 	readonly endedAt: string | null
@@ -1197,7 +1197,7 @@ export interface Turn {
 	readonly tokens: number
 	/** how long it rested on a yes that then came, in ms: not time it worked */
 	readonly waited: number
-	/** it ended at the service's limit, which is no failure while Kira carries it on: what is said of it */
+	/** it ended at the service's limit, which is no failure while kira carries it on: what is said of it */
 	readonly capped?: string
 	/** what it last rested on a yes for, by the tool it stopped to ask about, when the host named one */
 	readonly restsOn?: string
@@ -1269,7 +1269,7 @@ const kindOf = (name: string | null, kind: string | null): ToolCallKind => {
 }
 
 /**
- * A session's first message without the project brief Kira put in front of it, as sessions from
+ * A session's first message without the project brief kira put in front of it, as sessions from
  * before ABOUT_SESSION were sent it (withOneOpening leaves the others' out). Only the first
  * carries one, and only where the page does not hold what was asked (it does for a session: see
  * CodeSessionPage): there the end of the brief is the last rule in the text.
@@ -1283,7 +1283,7 @@ const BRIEF_END = "\n\n---\n\n"
 /**
  * How a turn ended, by the host's own name for why it stopped, and what the turn says of it
  * where "done" would hide that the work did not finish. Those names are a closed set, read
- * exactly; one Kira has not met (a newer host's) ends the turn as done, never as a failure it
+ * exactly; one kira has not met (a newer host's) ends the turn as done, never as a failure it
  * did not say.
  */
 const STOPPED: ReadonlyMap<
@@ -1338,14 +1338,14 @@ const askedWords = (tool: string | undefined) => {
 }
 
 /**
- * What Kira's door answers a command it holds for a person's approval: `{refused: "NeedsApproval",
+ * What kira's door answers a command it holds for a person's approval: `{refused: "NeedsApproval",
  * reason}`. The call ended, but the command has not run: it runs once someone approves it.
  */
 const isHeldAnswer = Schema.is(Schema.Struct({ refused: Schema.Literal("NeedsApproval") }))
 const readAnswer = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
 
 /**
- * Whether a call's result says Kira held its command for approval: the answer itself, or one line
+ * Whether a call's result says kira held its command for approval: the answer itself, or one line
  * of a batch's (act_many answers a line each). Not a mention inside another answer: describe
  * lists every refusal a call can get, NeedsApproval among them, and holds nothing.
  */
@@ -1434,7 +1434,7 @@ export const withAnswers = (
 
 /**
  * How a call went, as its row says it: one that waits on its session's ask has not run, and one
- * its person denied never did, which is not a failure. One Kira's door held for approval has not
+ * its person denied never did, which is not a failure. One kira's door held for approval has not
  * run either: it is held, past its turn, until someone answers. A denial's reason is under it.
  */
 const callWent = (
@@ -1482,7 +1482,7 @@ export const saidBy = (
 		.toSorted((a, b) => a.at - b.at)) {
 		const turn = turns
 			.slice(1)
-			// one Kira wrote by itself was said by nobody
+			// one kira wrote by itself was said by nobody
 			.find(
 				(each) =>
 					each.kira === undefined &&
@@ -1695,7 +1695,7 @@ export const turnsOf = (
 		cutOff.endedAt = cutOff.lastAt
 	}
 	const most = kind === "a coding session" ? CODE_CARRY_ON_MOST : BOT_CARRY_ON_MOST
-	/** how many turns in a row Kira has carried on, up to the one looked at */
+	/** how many turns in a row kira has carried on, up to the one looked at */
 	let carried = 0
 	for (const [index, turn] of turns.entries()) {
 		carried = isCarriedOn(turn) ? carried + 1 : 0

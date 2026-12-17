@@ -172,7 +172,7 @@ export const ModelPicker = <M>(h: Html.H<M>, options: ModelPickerOptions<M>) => 
 export const CHOICE_HINTS = {
 	/** a bot made here: it answers chats and runs tasks itself */
 	pausedHere: "Paused, it answers no chat, and its tasks and automations wait.",
-	/** a connected app: it calls Kira */
+	/** a connected app: it calls kira */
 	pausedConnected: "Paused, its calls are refused until you resume it. It stays signed in.",
 	mayWrite: "Off, it only reads and posts messages, and runs no automation.",
 	trusted: "Off, what it writes is marked as from outside, and its new issues go to triage.",
@@ -200,7 +200,7 @@ export const countsOf = (session: Pick<Session, "changes" | "standing">) => {
 }
 
 /**
- * What a bot of yours may do, said under where Kira first says it works as you: what the board
+ * What a bot of yours may do, said under where kira first says it works as you: what the board
  * lets a bot do (a person's own commands are refused it, and Let it change things keeps it to
  * reading), and how its changes are recorded (its session, "<bot> for <you>").
  */

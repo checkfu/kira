@@ -1,5 +1,5 @@
 import { keptDrawn } from "./Drawn.ts"
-import { PageLoading } from "./PageLoading.ts"
+import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { pillStyle } from "./ui/uicontext/components/PillRow.ts"
 import { flow, triggerIcon } from "./AutomationFlow.ts"
 import { atOnceWords } from "./AutomationPaceFields.ts"
@@ -1377,7 +1377,7 @@ export const AutomationPage = Html.component({
 									density: "comfortable",
 									placement: "page",
 								})
-							: PageLoading(h, "this automation"),
+							: PageLoading(h, "this automation", LoadingShape.Generic()),
 					),
 				)
 			}
@@ -1413,7 +1413,7 @@ export const AutomationPage = Html.component({
 			const live: AutomationVersion | undefined = versions.find(
 				(version) => version.number === automation.live,
 			)
-			// a flow of steps Kira runs itself needs no agent service: a missing host is no news for it
+			// a flow of steps kira runs itself needs no agent service: a missing host is no news for it
 			const needsHost = latest === undefined ? null : (needsHostAt(latest.definition) ?? null)
 			// its own address, for a live version that has one: an email's only where the workspace has a mail address
 			const door = Option.getOrUndefined(AsyncResult.value(h.queries.door))
@@ -1949,7 +1949,7 @@ export const AutomationPage = Html.component({
 												h.p
 													.attrs(sx(styles.note))
 													.children(
-														"Copy it now: Kira keeps only a digest, and won't show it again.",
+														"Copy it now: kira keeps only a digest, and won't show it again.",
 													),
 											),
 									writes &&
@@ -2351,7 +2351,7 @@ export const AutomationPage = Html.component({
 					main: [
 						// SEEN: one the host refused turned itself off at once, and the page said only "Off"
 						detail.offWhy !== null && InlineNotice(h, { tone: "danger", text: detail.offWhy }),
-						// its host forgot it, and Kira made it there again: said for a week
+						// its host forgot it, and kira made it there again: said for a week
 						detail.remadeAt !== null &&
 							(now ?? 0) - detail.remadeAt < REMADE_SAID_FOR &&
 							InlineNotice(h, { tone: "info", text: remadeWords(detail.remadeAt, now) }),
@@ -2445,7 +2445,7 @@ export const AutomationPage = Html.component({
 												.attrs(sx(styles.stateNote))
 												.children(
 													outward.length === 0
-														? "None of its steps reach outside Kira."
+														? "None of its steps reach outside kira."
 														: "Each step that reaches outside: let every run go ahead, or have each run wait for approval.",
 												),
 										]
@@ -2513,7 +2513,7 @@ export const AutomationPage = Html.component({
 											!each.fixed && policyOf(each.step, each.fixed) === "always"
 												? InlineNotice(h, {
 														tone: "danger",
-														text: "Always allow sends it even when its words came from outside Kira, with nobody asked.",
+														text: "Always allow sends it even when its words came from outside kira, with nobody asked.",
 													})
 												: h.div.attrs({ hidden: "" }),
 										),

@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
-// Merging a session's pull request from Kira: its owner's press, told to its agent, which runs the
-// code host's own command for it. Nothing goes by what Kira remembers: the pull request is read from
+// Merging a session's pull request from kira: its owner's press, told to its agent, which runs the
+// code host's own command for it. Nothing goes by what kira remembers: the pull request is read from
 // the host as the question opens, and again at the press, and the commit its owner was shown goes
 // with the command, so the host refuses one that moved. What protects the branch there always holds.
 

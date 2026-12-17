@@ -7,7 +7,7 @@ import type { Approval } from "@kira/board/Approvals"
 import { turnsOf, withAnswers } from "../src/CodeRun.ts"
 import { ToolCallGroup, toolCallSummary } from "../src/ui/uicontext/components/ToolCallGroup.ts"
 
-// SEEN in a bot's chat: a command Kira held for approval read "Searched once, called 2 tools · 1
+// SEEN in a bot's chat: a command kira held for approval read "Searched once, called 2 tools · 1
 // failed" in red. A held command has not failed: it waits, and runs once someone approves it.
 
 let seq = 0
@@ -25,7 +25,7 @@ const event = (type: string, more: Partial<CodeEvent> = {}): CodeEvent => ({
 	...more,
 })
 
-/** A turn with three calls: one ran, one Kira held for approval, and one really failed. */
+/** A turn with three calls: one ran, one kira held for approval, and one really failed. */
 const TURN = [
 	event("user.message", { text: "Archive the old issues" }),
 	event("session.status_running"),

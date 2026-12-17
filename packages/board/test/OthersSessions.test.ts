@@ -17,7 +17,7 @@ const BOB = "bob@example.com"
 /** Ada's agent, and Bob's. */
 const CLAUDE = `agent_${"c".repeat(32)}`
 const CODEX = `agent_${"d".repeat(32)}`
-/** Ada's bot that lives in Kira, and her chat with it. */
+/** Ada's bot that lives in kira, and her chat with it. */
 const MAX = `agent_${"a".repeat(32)}`
 const CHAT = "chat_00000001"
 const MINI = { id: `machine_${"a".repeat(32)}`, name: "Studio Mac mini" } as const

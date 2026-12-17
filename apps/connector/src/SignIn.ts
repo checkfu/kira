@@ -16,11 +16,11 @@ import { createInterface } from "node:readline"
 const { dirname, join } = paths
 
 /**
- * Signing a machine in to Kira.
+ * Signing a machine in to kira.
  *
- * The machine asks Kira's door for a sign-in that is for a machine and
+ * The machine asks kira's door for a sign-in that is for a machine and
  * nothing else. The person opens the address it prints, in any browser,
- * and says yes on Kira's own page. Kira sends the browser back to this
+ * and says yes on kira's own page. kira sends the browser back to this
  * machine with a code, which the machine trades for its tokens.
  *
  * When the browser is on another computer (a machine in the cloud), that
@@ -28,7 +28,7 @@ const { dirname, join } = paths
  * open. Pasting that address here finishes the sign-in the same way.
  *
  * The tokens are kept in a file only this account can read. They open the
- * machine's line to Kira and nothing else there.
+ * machine's line to kira and nothing else there.
  */
 
 export class SignInError extends Data.TaggedError("SignInError")<{
@@ -93,20 +93,20 @@ const ask = <S extends Schema.Top & { readonly DecodingServices: never }>(
 	Effect.gen(function* () {
 		const http = yield* HttpClient.HttpClient
 		const response = yield* Effect.mapError(http.execute(request), () =>
-			failed(`Could not reach Kira to ${what}. Is the address right?`),
+			failed(`Could not reach kira to ${what}. Is the address right?`),
 		)
 		const body = yield* Effect.mapError(response.text, () =>
-			failed(`Kira's answer could not be read (${what})`),
+			failed(`kira's answer could not be read (${what})`),
 		)
 		if (response.status >= 300) {
 			return yield* new SignInError({
-				message: `Kira would not ${what} (${response.status}): ${body.slice(0, 200)}`,
+				message: `kira would not ${what} (${response.status}): ${body.slice(0, 200)}`,
 				// the door refuses a sign-in that was ended with 400 invalid_grant or 401
 				ended: response.status === 401 || body.includes("invalid_grant"),
 			})
 		}
 		return yield* Effect.mapError(Schema.decodeEffect(Schema.fromJsonString(schema))(body), () =>
-			failed(`Kira's answer was not understood (${what})`),
+			failed(`kira's answer was not understood (${what})`),
 		)
 	})
 
@@ -130,7 +130,7 @@ export const onDoor = (door: string, endpoint: string): boolean =>
 	URL.canParse(endpoint) && new URL(endpoint).origin === door
 
 const NOT_KIRAS =
-	"Kira's sign-in named an address that is not Kira's. Use the address Kira's settings show."
+	"kira's sign-in named an address that is not kira's. Use the address kira's settings show."
 
 /** The code and state in an address the browser was sent back to. */
 const answerIn = (address: string) => {
@@ -157,7 +157,7 @@ const listen = Effect.gen(function* () {
 		response.end(
 			found === undefined
 				? "This is not a sign-in answer."
-				: "This machine is connected to Kira. You can close this tab.",
+				: "This machine is connected to kira. You can close this tab.",
 		)
 		if (found !== undefined) {
 			arrived(found)
@@ -207,14 +207,14 @@ export const signIn = Effect.fn("SignIn.signIn")(function* (
 	options: {
 		readonly now: Effect.Effect<number>
 		readonly say: (line: string) => Effect.Effect<void>
-		/** What this machine is called in Kira. */
+		/** What this machine is called in kira. */
 		readonly name?: string
 	},
 ) {
 	const door = doorOf(address)
 	if (door === undefined) {
 		return yield* failed(
-			`"${address}" cannot be signed in to: it must be the https address Kira's settings show. Plain http is sent unhidden, so it is taken only for this machine itself (localhost).`,
+			`"${address}" cannot be signed in to: it must be the https address kira's settings show. Plain http is sent unhidden, so it is taken only for this machine itself (localhost).`,
 		)
 	}
 	const metadata = yield* ask(
@@ -353,7 +353,7 @@ export const signedInAs = (
 			).pipe(
 				Effect.timeoutOrElse({
 					duration: RENEWAL_WAIT,
-					orElse: () => Effect.fail(failed("Kira took too long to renew the sign-in.")),
+					orElse: () => Effect.fail(failed("kira took too long to renew the sign-in.")),
 				}),
 				Effect.forkDetach,
 				Effect.flatMap(Fiber.join),

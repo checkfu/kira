@@ -109,7 +109,7 @@ export const Connections = Html.component({
 				}
 				if (!isHttpsAddress(server)) {
 					return $.evolve({
-						asked: ended("Its address isn't an https one, so Kira won't connect to it."),
+						asked: ended("Its address isn't an https one, so kira won't connect to it."),
 					})
 				}
 				return $.evolve({ asked: BUSY }).run(

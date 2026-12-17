@@ -109,7 +109,7 @@ const tested = <E>(work: Effect.Effect<void, E, NodeServices.NodeServices>) =>
 	work.pipe(Effect.provide(NodeServices.layer))
 
 describe("what makes a worktree ready", () => {
-	it.effect("is never run on Kira's word that its owner said yes", () =>
+	it.effect("is never run on kira's word that its owner said yes", () =>
 		Effect.gen(function* () {
 			const { bridge, change, answers, started, setups } = yield* inRepository(PLAN)
 			// a server that is wrong, or was changed, says it in every way it can

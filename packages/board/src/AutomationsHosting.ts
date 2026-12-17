@@ -153,7 +153,7 @@ export const automationsHosting = (core: AutomationsCore) => {
 			}),
 
 		/**
-		 * A run Kira runs itself begins: it is going, as one on the host is, with no run of the
+		 * A run kira runs itself begins: it is going, as one on the host is, with no run of the
 		 * host's to name. False when it is no longer waiting to start.
 		 */
 		startedHere: (run: string, at: number): boolean =>

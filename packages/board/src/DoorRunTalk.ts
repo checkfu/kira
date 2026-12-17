@@ -133,7 +133,7 @@ export const makeTalkActs = (core: DoorCore) => {
 					key,
 				)
 				return {
-					done: `Said it to "${session.title}" on Kira's host: ${call.link(`/code/${session.id}`)}`,
+					done: `Said it to "${session.title}" on kira's host: ${call.link(`/code/${session.id}`)}`,
 				}
 			}
 			case "CodeStart": {
@@ -169,12 +169,12 @@ export const makeTalkActs = (core: DoorCore) => {
 						key,
 						askedIn,
 					)
-					// a bot that lives in Kira hears in its chat when the session stops, and tells its person
+					// a bot that lives in kira hears in its chat when the session stops, and tells its person
 					if (call.actor.for !== null && board.hosted.get(call.actor.by) !== undefined) {
 						board.tasks.followCode(hostedSession.id, call.actor.by, call.actor.for, call.actor.at)
 					}
 					return {
-						done: `Started "${hostedSession.title}" on Kira's host: ${call.link(`/code/${hostedSession.id}`)}`,
+						done: `Started "${hostedSession.title}" on kira's host: ${call.link(`/code/${hostedSession.id}`)}`,
 					}
 				}
 				const machine = machineFor(personFor(call.actor), given.machine)

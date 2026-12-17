@@ -13,7 +13,7 @@ import { space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Opening a machine's folder in its person's own editor. Each editor answers an address of its own
 // on the computer it is installed on, and nowhere else: so this is for the machine's owner, and
-// says which machine. Kira can't tell whether the browser is on that machine, or the editor there.
+// says which machine. kira can't tell whether the browser is on that machine, or the editor there.
 
 const Editor = Schema.Literals(["vscode", "cursor", "windsurf", "zed"])
 type Editor = typeof Editor.Type

@@ -3,7 +3,7 @@ import { HeaderName } from "./WebHeaders.ts"
 import type { WebHeaders } from "./WebHeaders.ts"
 
 // A secret an automation's web request signs in with. Its value lives only on the agent service,
-// in a vault of its own that no session is given; Kira keeps its name and where it may be sent. A
+// in a vault of its own that no session is given; kira keeps its name and where it may be sent. A
 // step names it in a header, {{secrets.NAME}}, and the service puts the value in as the request
 // goes out. It is bound, when made, to one address and one header, and the service holds to both:
 // a step that points somewhere else cannot carry it there.

@@ -5,8 +5,8 @@ import { makeBoard } from "../src/Board.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
-// A flow with no step that needs the agent service is run by Kira: it has no twin there, its runs
-// are Kira's to start and follow, and what each step gave back is kept in a table of its own.
+// A flow with no step that needs the agent service is run by kira: it has no twin there, its runs
+// are kira's to start and follow, and what each step gave back is kept in a table of its own.
 
 const ADA = "ada@example.com"
 const BOT = `agent_${"c".repeat(32)}`
@@ -50,8 +50,8 @@ const setUp = (definition: Definition) => {
 	return { sql, board }
 }
 
-describe("a flow Kira runs itself", () => {
-	it("has no twin on the agent service, and its runs are Kira's to start and follow", () => {
+describe("a flow kira runs itself", () => {
+	it("has no twin on the agent service, and its runs are kira's to start and follow", () => {
 		const { board } = setUp(flow)
 		assert.deepStrictEqual(
 			board.automations.work().send.map((each) => each.id),

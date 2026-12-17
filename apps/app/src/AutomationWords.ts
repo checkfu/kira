@@ -83,7 +83,7 @@ export const madeFrom = (
 }
 
 /**
- * What a retry of this workflow does twice, in words, or null when nothing. Kira does nothing of its
+ * What a retry of this workflow does twice, in words, or null when nothing. kira does nothing of its
  * own twice, but a web request in a loop carries nothing to tell its receiver that it came before.
  */
 export const retrySendsAgain = (steps: Definition["steps"] | undefined): string | null =>

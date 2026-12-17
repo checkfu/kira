@@ -51,7 +51,7 @@ export const handOf = (asked: Handoff | null, holding: string | null): Hand =>
 
 /**
  * Whether a link is one to load in the frame: an address on https with no name or password in it.
- * It came from the agent service's own answer (Kira's server asked it), and is still not drawn
+ * It came from the agent service's own answer (kira's server asked it), and is still not drawn
  * unless it is that.
  */
 export const isFramable = (url: string): boolean => {
@@ -65,7 +65,7 @@ export const isFramable = (url: string): boolean => {
 /**
  * What the frame may do: run its own scripts, keep its own storage and send its own forms, as the
  * live view needs. Not: open windows, navigate the page around it, download, or use its own
- * origin's powers over Kira's (it is another origin, so it never has them).
+ * origin's powers over kira's (it is another origin, so it never has them).
  */
 export const FRAME_SANDBOX = "allow-scripts allow-same-origin allow-forms"
 

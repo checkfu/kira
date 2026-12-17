@@ -95,7 +95,7 @@ export const cloudflareIn = (printed: string): CloudflareLogin => {
 export type Step =
 	/** Alchemy's own sign-in: connects Cloudflare to the profile, or signs in to it again */
 	| { readonly _tag: "SignIn"; readonly profile: string; readonly connect: "add" | "reconfigure" }
-	/** the agents' service, deployed on its own stage with its connection kept in a folder of Kira's own */
+	/** the agents' service, deployed on its own stage with its connection kept in a folder of kira's own */
 	| {
 			readonly _tag: "AgentService"
 			readonly release: string
@@ -118,7 +118,7 @@ export interface Situation {
 	/** a person is at a terminal, so a browser sign-in can be done */
 	readonly interactive: boolean
 	readonly cloudflare: CloudflareLogin
-	/** the agents' service release Kira is tested against */
+	/** the agents' service release kira is tested against */
 	readonly release: string
 }
 
@@ -130,7 +130,7 @@ const needsAgentService = (env: Environment) =>
 	!isCi(env) &&
 	!(given(env, "CHECKFU_URL") !== undefined && given(env, "CHECKFU_API_KEY") !== undefined)
 
-/** The folder Kira keeps its agents' service connection in, apart from the user's own Checkfu one. */
+/** The folder kira keeps its agents' service connection in, apart from the user's own Checkfu one. */
 export const configDirOf = (home: string, stage: string): string =>
 	`${home.replace(/\/+$/u, "")}/.config/kira/agents/${stage}`
 
