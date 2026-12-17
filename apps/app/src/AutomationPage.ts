@@ -23,6 +23,7 @@ import {
 	GetMe,
 	nameOf,
 	AutomationSamplesOf,
+	AutomationActionsOf,
 	AutomationSecretsOf,
 	MakeAutomationHook,
 	People,
@@ -80,7 +81,9 @@ import {
 	RunsPart,
 	StepCard,
 	stepDrag,
+	openToolConnectionOf,
 } from "./AutomationBuilder.ts"
+import { CatalogEntryOf } from "./bots/ConnectApp.ts"
 import { WebhookSample } from "@kira/board/WebhookSamples"
 import { onlyMovesCaret } from "./AutomationPillField.ts"
 import { queuePeople } from "./AutomationQueuePart.ts"
@@ -800,6 +803,33 @@ export const AutomationPage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		// a "Run another automation" step picks one by its name
 		automations: { query: AutomationsOf, args: () => ({}) },
+		// the open tool step's API app, read while that step is open: its operations, and its name
+		actions: {
+			query: AutomationActionsOf,
+			args: ({ model }) => {
+				const connection = openToolConnectionOf(
+					model.draft._tag === "Building" ? model.draft.form : null,
+					model.step,
+				)
+				return connection === null ? undefined : { connection }
+			},
+		},
+		app: {
+			query: CatalogEntryOf,
+			args: ({ model, queries }) => {
+				const connection = openToolConnectionOf(
+					model.draft._tag === "Building" ? model.draft.form : null,
+					model.step,
+				)
+				const found =
+					connection === null
+						? undefined
+						: AsyncResult.getOrElse(queries.connections, []).find((each) => each.id === connection)
+				return found !== undefined && found.kind === "api" && found.catalogId !== null
+					? { id: found.catalogId }
+					: undefined
+			},
+		},
 	},
 })
 	.make({
@@ -2044,8 +2074,16 @@ export const AutomationPage = Html.component({
 										).map((each) => ({
 											id: each.id,
 											server: each.server,
+											kind: each.kind,
+											catalogId: each.catalogId,
 											tools: each.tools.map((tool) => ({ name: tool.name })),
 										})),
+										apiActions: Option.match(AsyncResult.value(h.queries.actions), {
+											onSome: (said) => (said._tag === "Actions" ? said.actions : null),
+											// still on its way: the page says so where the step's settings are
+											onNone: () => (AsyncResult.isInitial(h.queries.actions) ? undefined : null),
+										}),
+										appName: Option.getOrUndefined(AsyncResult.value(h.queries.app))?.name ?? null,
 										problem: unwritten !== null && "why" in unwritten ? unwritten : null,
 										nodes,
 										edit: (edit) => AutomationPageMessage.EditedForm({ edit }),

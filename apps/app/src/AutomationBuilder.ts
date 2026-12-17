@@ -1,4 +1,5 @@
-import { an, NODES_MOST } from "@kira/board/Automations"
+import type { ApiOperation } from "@kira/board/ApiAutomation"
+import { an, NODES_MOST, NODES_MOST_NEAR } from "@kira/board/Automations"
 import { EVENT_RECORDS } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
 import * as stylex from "@stylexjs/stylex"
@@ -92,6 +93,7 @@ import { field as kit, Input, Select, Textarea } from "./ui/uicontext/components
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { AppRoute } from "./routes.ts"
 
 // An automation's draft as the path a run takes: what starts it at the top, a line down through each
 // step, a "+" on the line between two to add one there, and below it each run's bot and budget.
@@ -199,6 +201,12 @@ const styles = stylex.create({
 		textDecorationLine: { default: "none", ":hover": "underline" },
 		textUnderlineOffset: 3,
 	},
+	/** a link inside the settings: said in the line's words, underlined as a link reads */
+	link: {
+		color: "inherit",
+		textDecorationLine: { default: "underline", ":hover": "none" },
+		textUnderlineOffset: 3,
+	},
 	/** what a step does, in a line, under its head */
 	summary: {
 		margin: 0,
@@ -243,14 +251,23 @@ interface BuilderOptions<M> {
 	readonly channels: ReadonlyArray<{ readonly id: string; readonly name: string }>
 	/** the workspace's automations but this one: a "Run another automation" step picks from the ones that are on */
 	readonly automations: ReadonlyArray<Pickable>
-	/** the person's secrets, for a web request's headers */
-	readonly secrets: ReadonlyArray<NewSecret>
 	/** the workspace's connections a tool step may call, each with the actions it was confirmed to have */
 	readonly connections: ReadonlyArray<{
 		readonly id: string
 		readonly server: string
+		/** an MCP server, or an API app made from a catalogue entry */
+		readonly kind: "mcp" | "api"
+		/** the catalogue entry an API app was made from; null for an MCP server */
+		readonly catalogId: string | null
 		readonly tools: ReadonlyArray<{ readonly name: string }>
 	}>
+	/**
+	 * The operations of the open tool step's API app, as Kira read them: null when it read none or
+	 * couldn't read, left out while the read is on its way.
+	 */
+	readonly apiActions?: ReadonlyArray<ApiOperation> | null
+	/** the API app's name from the catalogue, for the link that connects it; null when it didn't say */
+	readonly appName?: string | null
 	/** the step a problem is at, to say it there */
 	readonly problem: { readonly step: string | null; readonly why: string } | null
 	/** the steps a version of this draft comes to on the host, with the ones Kira adds; null while it can't be written */
@@ -1596,6 +1613,16 @@ type ToolAction =
 	| { readonly _tag: "Mcp"; readonly tool: string; readonly inputSchema: Schema.Json }
 	| { readonly _tag: "Api"; readonly operation: Schema.Json }
 
+/** The open step's connection, when the open step is a tool step with one picked; null otherwise. */
+export const openToolConnectionOf = (form: Form | null, open: string | null): string | null => {
+	if (form === null || open === null) {
+		return null
+	}
+	const found = locate(form, open)
+	const step = found === undefined ? undefined : stepsIn(form, found.within)[found.index]
+	return step !== undefined && step.kind === "tool" && step.connection !== "" ? step.connection : null
+}
+
 /** A tool step's picked action, as the step keeps it; none when it doesn't read as one. */
 const actionPicked = (step: FormStep): ToolAction | undefined => {
 	if (step.action === undefined || step.action === "") {
@@ -1604,16 +1631,29 @@ const actionPicked = (step: FormStep): ToolAction | undefined => {
 	const held = Option.getOrUndefined(
 		Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))(step.action),
 	)
-	if (
-		held === undefined ||
-		typeof held !== "object" ||
-		held === null ||
-		(held as { readonly _tag?: unknown })._tag !== "Mcp" ||
-		typeof (held as { readonly tool?: unknown }).tool !== "string"
-	) {
+	if (held === null || typeof held !== "object" || Array.isArray(held)) {
 		return undefined
 	}
-	return held as ToolAction
+	// an MCP action names its tool; an API action names the operation, whose name says it was picked
+	if (!("_tag" in held)) {
+		return undefined
+	}
+	if (held._tag === "Mcp" && typeof held.tool === "string" && "inputSchema" in held) {
+		return { _tag: "Mcp", tool: held.tool, inputSchema: held.inputSchema }
+	}
+	if (held._tag === "Mcp") {
+		return undefined
+	}
+	if (
+		held._tag === "Api" &&
+		typeof held.operation === "object" &&
+		held.operation !== null &&
+		"name" in held.operation &&
+		typeof held.operation.name === "string"
+	) {
+		return { _tag: "Api", operation: held }
+	}
+	return undefined
 }
 
 /** What an action's fields start from: its input schema, or an API operation's own. */
@@ -1628,6 +1668,16 @@ const actionSchemaOf = (picked: ToolAction): Schema.Json => {
 		? (said.input_schema as Schema.Json)
 		: null
 }
+
+/** An API action's operation's name, as the select and the card say it; empty when it says none. */
+const operationName = (operation: Schema.Json): string =>
+	operation !== null &&
+	typeof operation === "object" &&
+	!Array.isArray(operation) &&
+	"name" in operation &&
+	typeof operation.name === "string"
+		? operation.name
+		: ""
 
 /** A tool step: the connection and the action picked as one, then the action's own fields. */
 const toolStepFields = <M>(
@@ -1649,6 +1699,8 @@ const toolStepFields = <M>(
 		options_.edit({ _tag: "SetToolField", index: at, ...where(within), path, value })
 	const picked = actionPicked(step)
 	const connection = options_.connections.find((each) => each.id === step.connection)
+	const api = connection?.kind === "api"
+	const operations = api && Array.isArray(options_.apiActions) ? options_.apiActions : []
 	const fields = picked === undefined ? [] : toolFieldsOf(actionSchemaOf(picked))
 	const missing = unfilledOf(step.input, fields)
 	const picks = options(h, [
@@ -1658,10 +1710,24 @@ const toolStepFields = <M>(
 	const actions =
 		connection === undefined
 			? []
-			: options(h, [
-					["", "Pick one"] as const,
-					...connection.tools.map((tool) => [tool.name, tool.name] as const),
-				], picked !== undefined && picked._tag === "Mcp" ? picked.tool : "")
+			: api
+				? // an API app's operations, each with its effect: what a run would read, send or delete
+					options(
+						h,
+						[
+							["", "Pick one"] as const,
+							...operations.map((each) => [each.name, `${each.name} — ${each.effect}`] as const),
+						],
+						picked !== undefined && picked._tag === "Api" ? operationName(picked.operation) : "",
+					)
+				: options(
+						h,
+						[
+							["", "Pick one"] as const,
+							...connection.tools.map((tool) => [tool.name, tool.name] as const),
+						],
+						picked !== undefined && picked._tag === "Mcp" ? picked.tool : "",
+					)
 	const made: View.Content<M>[] = [
 		h.div.attrs(sx(styles.row)).children(
 			h.label.attrs(sx(kit.label, styles.grow)).children(
@@ -1678,19 +1744,44 @@ const toolStepFields = <M>(
 							"Action",
 							Select(h, { style: styles.fit })
 								.attrs({ "aria-label": "Action" })
-								.on("change", ({ value }) =>
-									value === ""
-										? pick(step.connection, null)
-										: pick(step.connection, {
-												_tag: "Mcp",
-												tool: value,
-												inputSchema: {},
-											}),
-								)
+								.on("change", ({ value }) => {
+									if (value === "") {
+										pick(step.connection, null)
+										return
+									}
+									const operation = operations.find((each) => each.name === value)
+									pick(
+										step.connection,
+										operation === undefined
+											? { _tag: "Mcp", tool: value, inputSchema: {} }
+											: { _tag: "Api", operation },
+									)
+								})
 								.children(actions),
 						),
 					]),
 		),
+		// its actions are read as the step opens; while they are not here yet, the select is empty
+		...(connection === undefined || !api || options_.apiActions !== undefined
+			? []
+			: [h.p.attrs(sx(styles.note)).children("Reading the app's actions…")]),
+		// nothing on either side to pick: the app has nothing to call, and is connected for it here
+		...(connection === undefined ||
+		!(connection.tools.length === 0 && operations.length === 0) ||
+		(api && options_.apiActions === undefined)
+			? []
+			: [
+					h.p.attrs(sx(styles.note)).children(
+						`${connection.server} has nothing to call yet. Connect it, and what it offers is listed here. `,
+						h.a
+							.attrs({ href: AppRoute.BotsConnectors.href(), ...sx(styles.link) })
+							.children(
+								options_.appName === undefined || options_.appName === null
+									? "Connect the app"
+									: `Connect ${options_.appName}`,
+							),
+					),
+				]),
 	]
 	// the action's fields, said by its schema; one Kira doesn't hold a schema for keeps the
 	// input as it is written
@@ -1783,12 +1874,6 @@ const stepTry = <M>(
 ): View.Content<M> => {
 	const held =
 		trying.state._tag === "Idle" || trying.state.step !== step.id ? null : trying.state
-	// a sample starts from what the step's own input holds at that field, until it is typed over
-	const sample = (field: ToolField): string =>
-		trying.samples[field.path] ?? (toolInputText(step.input, field) ?? "")
-	const samples = Object.fromEntries(fields.map((field) => [field.path, sample(field)]))
-	const asking = held?._tag === "Asking"
-	const made: View.Content<M>[] = [
 		h.label.attrs(sx(kit.label)).children(
 			"Try this step",
 			...(fields.length > 0
@@ -1857,12 +1942,7 @@ const stepSummary = (step: FormStep, automations: ReadonlyArray<Pickable>): stri
 					? step.tool
 					: picked._tag === "Mcp"
 						? picked.tool
-						: firstLine(
-								String(
-									(picked.operation as { readonly summary?: unknown } | null)?.summary ??
-										"",
-								),
-							)
+						: operationName(picked.operation)
 			return [step.connection, action].filter((part) => part !== "").join(" · ")
 		}
 		case "wait":

@@ -364,6 +364,7 @@ export const REACH = {
 	AutomationRunStop: { person: "StopRun" },
 	AutomationRunTrace: "read",
 	AutomationStepTest: "read",
+	AutomationActionsOf: "read",
 	AutomationRunList: "read",
 	AutomationRunsWaiting: "read",
 	AutomationRunsListed: "read",

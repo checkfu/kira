@@ -24,7 +24,7 @@ import {
 	TalkCalls,
 	WorkCalls,
 } from "./Api.ts"
-import { StepTested } from "./ApiAutomation.ts"
+import { ActionsOf, ApiOperation, StepTested } from "./ApiAutomation.ts"
 import type { Board } from "./Board.ts"
 import { personsOwn } from "./Approvals.ts"
 import { makeDoor } from "./Door.ts"
@@ -155,6 +155,13 @@ export interface HandlerOptions {
 	 * holds for the server: null when it can, else why not, in words. Unsaid, nothing can be checked.
 	 */
 	readonly checkTool?: (connection: Connection, tool: string) => Effect.Effect<string | null>
+	/**
+	 * An API app's operations, from the document its host keeps for its catalogue entry. Whoever
+	 * holds the board reads the agents' host; unsaid, there is none to ask.
+	 */
+	readonly catalogActions?: (
+		entry: string,
+	) => Effect.Effect<ReadonlyArray<ApiOperation>, Refused>
 }
 
 /**
@@ -170,6 +177,7 @@ export const handlers = (
 		hosted = false,
 		stepsOf = () => Effect.fail(refusal("Unavailable", "Runs' steps can't be read here.")),
 		testStep,
+		catalogActions,
 		checkTool = () => Effect.succeed("Tools can't be checked here: there is no agent service."),
 	}: HandlerOptions = {},
 ) => {
@@ -1033,6 +1041,33 @@ export const handlers = (
 								}),
 								onFailure: (refused) => ({ _tag: "Refused" as const, why: refused.message }),
 							}),
+			),
+		AutomationActionsOf: ({ connection: id }) =>
+			Effect.flatMap(
+				acting(() => {
+					const found = board.connections.get(id)
+					if (found === undefined) {
+						throw refusal("NotFound", "There's no such connection.")
+					}
+					return found
+				}),
+				(found) => {
+					const entry = found.kind === "api" ? found.catalogId : null
+					if (entry === null || catalogActions === undefined) {
+						return Effect.succeed<ActionsOf.Type>({ _tag: "NotFound" })
+					}
+					return Effect.match(
+						Effect.map(catalogActions(entry), (actions) => ({
+							_tag: "Actions" as const,
+							entry,
+							actions,
+						})),
+						{
+							onSuccess: (said) => said,
+							onFailure: (refused) => ({ _tag: "Refused" as const, why: refused.message }),
+						},
+					),
+				},
 			),
 		AutomationRunStop: ({ run, key }) =>
 			acting((actor) => {

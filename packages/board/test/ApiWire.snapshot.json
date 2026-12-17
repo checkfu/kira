@@ -35,6 +35,12 @@
 		"error": "095eb234760d0b2f",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"AutomationActionsOf": {
+		"payload": "c5ea773c1adb434e",
+		"success": "9a25b5f10de8c302",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"AutomationCreate": {
 		"payload": "31110a92452958e6",
 		"success": "f1d1699b15678aa7",

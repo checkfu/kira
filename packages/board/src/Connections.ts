@@ -65,6 +65,10 @@ export const Connection = Schema.Struct({
 	/** The agent it was given to, or "workspace" for a bridge's. */
 	owner: Schema.String,
 	server: Schema.String,
+	/** what it connects to: an MCP server (as every connection had before), or an API app */
+	kind: Schema.Literals(["mcp", "api"]).pipe(Schema.withDecodingDefaultKey(Effect.succeed("mcp"))),
+	/** the catalogue entry an API connection was made from; null for an MCP server */
+	catalogId: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** Who signed in to the server for it, once someone has. */
 	signedInBy: Schema.NullOr(Schema.String),
 	/** Whether what it reads may carry words from outside: yes unless a person says no. */
@@ -235,6 +239,8 @@ export const makeConnections = (sql: Sql, records: Records) => {
 			id: stored.id,
 			owner: stored.owner,
 			server: stored.server,
+			kind: stored.kind,
+			catalogId: stored.catalogId,
 			signedInBy: stored.signedInBy,
 			bringsOutside: stored.bringsOutside === 1,
 			ownAccount: stored.ownAccount,

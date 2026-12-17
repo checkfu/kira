@@ -583,6 +583,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 											: Effect.mapError(checkfu.testStep(graph, step, samples), (error) =>
 													refusal("Unavailable", hostWords(error)),
 												),
+									catalogActions: (entry) =>
+										checkfu === undefined
+											? Effect.fail(refusal("Unavailable", "This workspace has no agent service."))
+											: Effect.mapError(checkfu.catalogActions(entry), (error) =>
+													refusal("Unavailable", hostWords(error)),
+												),
 								}),
 							),
 						),

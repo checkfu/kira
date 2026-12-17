@@ -656,6 +656,12 @@ export class TryAutomationStep extends AppCommand.Service<TryAutomationStep>()(
 	)
 }
 
+/** What one connection's app holds to call, as Kira read it: its operations, or why not. */
+export class AutomationActionsOf extends UiRpc.QueryService<AutomationActionsOf>()(
+	"kira/AutomationActions",
+	{ group: Api, client: KiraClient, tag: "AutomationActionsOf", staleTime: "1 minute" },
+) {}
+
 /** An automation's runs, read and changed: apart, since one pipe is typed for twenty steps at most. */
 const RunsData = together(
 	refreshed(AutomationRunsOf),
@@ -688,6 +694,7 @@ export const AutomationsData = together(
 	held(MakeAutomationHook),
 	held(PauseAutomations),
 	held(TryAutomationStep),
+	refreshed(AutomationActionsOf),
 	refreshed(BuiltInRulesOf),
 	held(SetBuiltInRule),
 	refreshed(StaleRulesOf),

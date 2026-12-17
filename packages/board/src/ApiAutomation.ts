@@ -229,6 +229,39 @@ export class AutomationStepTest extends Rpc.make("AutomationStepTest", {
 	error: Refused,
 }) {}
 
+/** One operation of an API app: what a step names, and what its fields and policy start from. */
+export const ApiOperation = Schema.Struct({
+	name: Schema.String,
+	description: Schema.String,
+	method: Schema.String,
+	path: Schema.String,
+	effect: Schema.Literals(["read", "write", "destructive"]),
+	input_schema: Schema.Json,
+})
+export type ApiOperation = typeof ApiOperation.Type
+
+/** What one connection's app holds to call: none found, why not, or the operations it names. */
+export const ActionsOf = Schema.Union([
+	Schema.TaggedStruct("NotFound", {}),
+	Schema.TaggedStruct("Refused", { why: Schema.String }),
+	Schema.TaggedStruct("Actions", {
+		/** the catalogue entry the connection's app was made from */
+		entry: Schema.String,
+		actions: Schema.Array(ApiOperation),
+	}),
+])
+export type ActionsOf = typeof ActionsOf.Type
+
+/**
+ * What one connection's app holds to call, read through Kira: an API app's operations, each with
+ * the input schema a step's fields are drawn from. A member's read alone.
+ */
+export class AutomationActionsOf extends Rpc.make("AutomationActionsOf", {
+	payload: { connection: Id },
+	success: ActionsOf,
+	error: Refused,
+}) {}
+
 /** A person stops a run: queued, it ends now; going, it is cancelled and ends stopped. */
 export class AutomationRunStop extends Rpc.make("AutomationRunStop", {
 	payload: { run: Schema.String, key: Key },
@@ -528,6 +561,7 @@ export const AutomationCalls = RpcGroup.make(
 	AutomationRunStop,
 	AutomationRunTrace,
 	AutomationStepTest,
+	AutomationActionsOf,
 	AutomationRunList,
 	AutomationRunsWaiting,
 	AutomationRunsListed,

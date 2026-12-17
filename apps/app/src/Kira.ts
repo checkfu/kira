@@ -341,6 +341,7 @@ export {
 	AutomationOf,
 	AutomationSamplesOf,
 	TryAutomationStep,
+	AutomationActionsOf,
 	AutomationGlancesOf,
 	AutomationsHereOf,
 	CreateAutomation,

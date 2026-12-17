@@ -31,6 +31,10 @@ import { hookAddress, MakeAutomationHook } from "../src/kira/Automations.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import { AutomationsPage, lastWords } from "../src/AutomationsPage.ts"
 import { COULD_NOT_REACH, NO_STEP_FAILED, STEP_FAILED } from "../src/RunSteps.ts"
+import { CatalogEntryOf } from "../src/bots/ConnectApp.ts"
+import type { ApiOperation } from "@kira/board/ApiAutomation"
+import type { CatalogDetail } from "@kira/board/Catalog"
+import type { Sql } from "@kira/board/Sql"
 import { AutomationNewPage } from "../src/AutomationNewPage.ts"
 import { AutomationCopyPage } from "../src/AutomationCopyPage.ts"
 import {
@@ -1741,6 +1745,135 @@ describe("an automation's page", () => {
 			yield* page.expect(Locator.inside(send, HtmlLocator.role("alert"))).toExist()
 			yield* page.expect(Locator.text("step needs fixing")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	const OPERATIONS: ReadonlyArray<ApiOperation> = [
+		{
+			name: "create_issue",
+			description: "Creates an issue",
+			method: "POST",
+			path: "/issues",
+			effect: "write",
+			input_schema: {
+				type: "object",
+				properties: { title: { type: "string", description: "What it is about" } },
+				required: ["title"],
+			},
+		},
+		{
+			name: "list_issues",
+			description: "Lists issues",
+			method: "GET",
+			path: "/issues",
+			effect: "read",
+			input_schema: null,
+		},
+	]
+
+	/** An API app connected to the workspace, as its row says: nothing found, nothing confirmed. */
+	const apiConnection = (sql: Sql) =>
+		sql.run(
+			`INSERT INTO connections (id, owner, server, kind, catalog_id, credential_id, brings_outside, state, attempt, created_by, created_at, updated_at)
+			VALUES ('c_api', 'workspace', 'https://api.example.com', 'api', 'entry_1', 'cred_1', 1, 'working', 1, ?, ?, ?)`,
+			BEA,
+			3,
+			3,
+		)
+
+	/** A draft whose second step calls that app, with no action picked yet. */
+	const withToolStep: Definition = {
+		...morning,
+		steps: {
+			...morning.steps,
+			summarize: { kind: "agent", prompt: "Summarize yesterday's issues.", next: "call" },
+			call: { kind: "tool", connection: "c_api", action: null, input: {}, next: "post" },
+		},
+	}
+
+	it("lists an API app's operations in a tool step, and picking one makes its fields", async () => {
+		const { layer, board } = world(
+			(made, sql) => {
+				made.bots.connect(BOT, "Claude", person(BEA, 2))
+				apiConnection(sql)
+				made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 4), "a1")
+				made.automations.saveDraft("a1", 0, withToolStep, person(BEA, 5), "d1")
+			},
+			[],
+			{ environments: [], vaults: [] },
+			null,
+			[],
+			null,
+			null,
+			null,
+			null,
+			null,
+			null,
+			null,
+			null,
+			null,
+			() => Effect.succeed(OPERATIONS),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* inStep(
+				page,
+				"Call",
+				Effect.gen(function* () {
+					// the app's operations, each with what a run would do, where a server's tools were
+					yield* page
+						.expect(HtmlLocator.role("option", { name: "create_issue — write" }))
+						.toExist()
+					yield* page.expect(HtmlLocator.role("option", { name: "list_issues — read" })).toExist()
+					// picking one makes the fields its schema says, and the raw JSON goes
+					yield* page.change(HtmlLocator.label("Action"), "create_issue")
+					yield* page.expect(HtmlLocator.label("Title *")).toExist()
+					yield* page.expect(HtmlLocator.label("Input, as JSON")).toBeAbsent()
+				}),
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(board.automations.version("a1", 1)?.definition.steps["call"], {
+			kind: "tool",
+			connection: "c_api",
+			action: { _tag: "Api", operation: OPERATIONS[0] },
+			tool: null,
+			input: {},
+			next: "post",
+		})
+	})
+
+	it("says so, and offers its app, where a connection has nothing to call yet", async () => {
+		const tracker: CatalogDetail = {
+			id: "entry_1",
+			name: "Tracker",
+			domain: null,
+			categories: [],
+			how: "sign_in",
+			url: "https://api.example.com",
+			settings: [],
+			header: null,
+			permissions: null,
+		}
+		const app = CatalogEntryOf.toLayer(Effect.succeed(() => Effect.succeed(tracker)))
+		const { layer } = world((made, sql) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			apiConnection(sql)
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 4), "a1")
+			made.automations.saveDraft("a1", 0, withToolStep, person(BEA, 5), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* inStep(
+				page,
+				"Call",
+				Effect.gen(function* () {
+					yield* page.expect(Locator.text("has nothing to call yet", { exact: false })).toExist()
+					const connect = HtmlLocator.role("link", { name: "Connect Tracker" })
+					yield* page.expect(connect).toExist()
+					yield* page.expect(connect).toHaveAttribute("href", "/bots/connectors")
+				}),
+			)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, app)), Effect.runPromise)
 	})
 
 	it("says a budget of nothing stops any run that spends", async () => {

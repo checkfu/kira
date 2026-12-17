@@ -16,6 +16,7 @@ import {
 	People,
 	TablesOf,
 	SaveAutomationDraft,
+	AutomationActionsOf,
 } from "./Kira.ts"
 import {
 	automationNodeCountOf,
@@ -37,7 +38,8 @@ import {
 	isBusy,
 	withoutFailure,
 } from "./Asked.ts"
-import { Builder, focusAfter, StepCard, stepDrag } from "./AutomationBuilder.ts"
+import { Builder, focusAfter, StepCard, stepDrag, openToolConnectionOf } from "./AutomationBuilder.ts"
+import { CatalogEntryOf } from "./bots/ConnectApp.ts"
 import { onlyMovesCaret } from "./AutomationPillField.ts"
 import { VersionFlow } from "./AutomationVersionFlow.ts"
 import { queuePeople } from "./AutomationQueuePart.ts"
@@ -246,6 +248,33 @@ export const AutomationNewPage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		// a "Run another automation" step picks one by its name
 		automations: { query: AutomationsOf, args: () => ({}) },
+		// the open tool step's API app, read while that step is open: its operations, and its name
+		actions: {
+			query: AutomationActionsOf,
+			args: ({ model }) => {
+				const connection = openToolConnectionOf(
+					model.draft._tag === "Building" ? model.draft.form : null,
+					model.step,
+				)
+				return connection === null ? undefined : { connection }
+			},
+		},
+		app: {
+			query: CatalogEntryOf,
+			args: ({ model, queries }) => {
+				const connection = openToolConnectionOf(
+					model.draft._tag === "Building" ? model.draft.form : null,
+					model.step,
+				)
+				const found =
+					connection === null
+						? undefined
+						: AsyncResult.getOrElse(queries.connections, []).find((each) => each.id === connection)
+				return found !== undefined && found.kind === "api" && found.catalogId !== null
+					? { id: found.catalogId }
+					: undefined
+			},
+		},
 	},
 	reads: { locale: localeSource },
 }).make({
@@ -552,12 +581,16 @@ export const AutomationNewPage = Html.component({
 								).map((each) => ({
 									id: each.id,
 									server: each.server,
+									kind: each.kind,
+									catalogId: each.catalogId,
 									tools: each.tools.map((tool) => ({ name: tool.name })),
 								})),
-								readingBots:
-									AsyncResult.isInitial(h.queries.bots) || AsyncResult.isInitial(h.queries.hosted),
-								problem: unwritten !== null && "why" in unwritten ? unwritten : null,
-								nodes,
+								apiActions: Option.match(AsyncResult.value(h.queries.actions), {
+									onSome: (said) => (said._tag === "Actions" ? said.actions : null),
+									// still on its way: the page says so where the step's settings are
+									onNone: () => (AsyncResult.isInitial(h.queries.actions) ? undefined : null),
+								}),
+								appName: Option.getOrUndefined(AsyncResult.value(h.queries.app))?.name ?? null,
 								edit: (edit) => NewAutomationMessage.EditedForm({ edit }),
 								drag: StepDrag,
 								// no automation yet: the card says the address is made when the draft is saved

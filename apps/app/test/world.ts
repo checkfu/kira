@@ -4,8 +4,8 @@ import { BackOr, FollowLink } from "../src/ui/uicontext/components/app/FollowLin
 import { makeBoard } from "@kira/board/Board"
 import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
-import type { HandlerOptions } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
+import type { Sql } from "@kira/board/Sql"
 import { Effect, Layer, PubSub, Stream } from "effect"
 import { Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
@@ -36,9 +36,8 @@ export const UNREACHED = "unreached"
 /** The person every test world starts with: joined, and the one signed in. */
 export const BEA = "bea@example.com"
 
-/** The board a test fills before its page opens. */
+/** The board a test fills before its page opens, with its database for what no call of its own makes. */
 export type Seeded = Board
-
 /**
  * A whole Kira in memory for a screen under test: a real board on a real
  * database, answered by the real handlers, reached through the app's own
@@ -57,7 +56,7 @@ export type Seeded = Board
  * `page.root`, or a board changed or read directly after any of those.
  */
 export const world = (
-	seed: (board: Board) => void = () => {},
+	seed: (board: Board, sql: Sql) => void = () => {},
 	/**
 	 * The models the agents' host can run. None, as here by default, is a workspace with no host
 	 * set up; UNREACHED is one set up that did not answer, so the read fails.
@@ -101,11 +100,13 @@ export const world = (
 	rowAdds: Effect.Effect<void> | null = null,
 	/** What a step's try resolves to, where a test holds the agents' host; null, as where there is none. */
 	testStep: HandlerOptions["testStep"] | null = null,
+	/** What the host holds for an API app, by its catalogue entry; null, as where there is none. */
+	catalogActions: HandlerOptions["catalogActions"] | null = null,
 ) => {
 	const sql = memory()
 	const board = makeBoard(sql)
 	board.people.join(BEA, "Bea", person(BEA, 1))
-	seed(board)
+	seed(board, sql)
 	const moved = Effect.runSync(PubSub.unbounded<number>())
 	const pulses = Layer.succeed(
 		Pulses,
@@ -177,6 +178,7 @@ export const world = (
 							? {}
 							: { stepsOf: (run: string) => Effect.sync(() => steps(run).map(ranStep)) }),
 						...(testStep !== null && { testStep }),
+						...(catalogActions !== null && { catalogActions }),
 					})
 					return {
 						...answers,
