@@ -2,7 +2,13 @@ import * as Schema from "effect/Schema"
 import { assert, describe, it } from "vitest"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
-import { SHOWN_MOST, terminalIn } from "../src/CodeSessions.ts"
+import {
+	EVENT_TEXT_MOST,
+	EVENTS_PAGE,
+	SESSION_EVENTS_MOST,
+	SHOWN_MOST,
+	terminalIn,
+} from "../src/CodeSessions.ts"
 import { migrate, rows } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { isRefused } from "../src/Refused.ts"
@@ -44,7 +50,71 @@ const board = () => {
 	return made
 }
 
+const event = (seq: number, text = "said") => ({
+	seq,
+	id: `e${seq}`,
+	type: "agent.message",
+	at: "2026-12-17T00:00:00.000Z",
+	text,
+	tool: null,
+	toolId: null,
+	kind: null,
+	isError: false,
+	tokens: 0,
+})
+
 describe("code sessions", () => {
+	it("keeps what an agent said once, in pages, with a long text cut and the oldest dropped past the most", () => {
+		const { code } = board()
+		code.start(NEW, ada(), "k1")
+		code.said("s1", [event(1), event(2), event(2), event(1, "again")], ada())
+		assert.deepStrictEqual(
+			code.eventsOf("s1", 0).map((each) => each.seq),
+			[1, 2],
+		)
+		assert.deepStrictEqual(
+			code.eventsOf("s1", 1).map((each) => each.seq),
+			[2],
+		)
+		code.said("s1", [event(3, "x".repeat(EVENT_TEXT_MOST + 10))], ada())
+		const cut = code.eventsOf("s1", 2)[0]
+		assert.strictEqual(cut?.text.length, EVENT_TEXT_MOST + " [cut]".length)
+		// past the most, the oldest go, and one read gives a page
+		code.said(
+			"s1",
+			Array.from({ length: SESSION_EVENTS_MOST + 5 }, (_, at) => event(at + 4)),
+			ada(),
+		)
+		const first = code.eventsOf("s1", 0)
+		assert.strictEqual(first.length, EVENTS_PAGE)
+		assert.strictEqual(first[0]?.seq, 9)
+	}, 60_000)
+
+	it("is gone with all it left when purged, and a pull request it opened stays, session none", () => {
+		const sql = memory()
+		const { code } = (() => {
+			const made = makeBoard(sql)
+			made.people.join(ADA, "Ada", person(ADA, 1))
+			made.machines.connect(MINI, person(ADA, 2))
+			return made
+		})()
+		code.start(NEW, ada(), "k1")
+		code.said("s1", [event(1)], ada())
+		sql.run("INSERT INTO code_says (id, session, text, at) VALUES ('say1', 's1', 'hi', 1)")
+		sql.run(
+			"INSERT INTO code_changes (id, repo, number, title, url, state, session, opened_at, at) VALUES ('c1', 'r', 1, 't', 'u', 'open', 's1', 1, 1)",
+		)
+		refused("BadInput", () => code.purge("s1", ada(), "k2"))
+		code.edit("s1", "archived", false, true, ada(), "k3")
+		code.purge("s1", ada(), "k4")
+		for (const table of ["code_sessions", "session_events", "code_says"]) {
+			assert.strictEqual(sql.all(`SELECT 1 FROM ${table}`).length, 0, table)
+		}
+		assert.deepStrictEqual(sql.all("SELECT id, session FROM code_changes"), [
+			{ id: "c1", session: null },
+		])
+	})
+
 	it("keeps which of its machine's agents runs an agent session, and takes none named for a terminal", () => {
 		const { code, machines } = board()
 		refused("BadInput", () => code.start({ ...NEW, id: "a0", harness: "acp" }, ada(), "k0"))

@@ -1,3 +1,4 @@
+import { shownKey } from "@kira/board/CodeSessions"
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
@@ -573,15 +574,21 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 									importMoved: nudge,
 									purged: (id, machine) => {
 										previews.delete(id)
-										return machine === null
-											? Effect.void
-											: machines
-													.getByName(machine)
-													.forget(id)
-													.pipe(
-														Effect.orElseSucceed(() => false),
-														Effect.asVoid,
-													)
+										// what its terminal showed was kept in the bucket under its own key: the row that
+										// named it is gone, so nothing would sweep it later
+										const shown = bucket.delete([shownKey(id)]).pipe(Effect.ignore)
+										return Effect.andThen(
+											shown,
+											machine === null
+												? Effect.void
+												: machines
+														.getByName(machine)
+														.forget(id)
+														.pipe(
+															Effect.orElseSucceed(() => false),
+															Effect.asVoid,
+														),
+										)
 									},
 									linesUp: (ids) =>
 										// asked of each machine's own object, which alone knows; one that cannot answer is not up

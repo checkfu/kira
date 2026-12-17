@@ -82,6 +82,26 @@ import {
 export * from "./CodeSessionTypes.ts"
 export * from "./CodeSessionRows.ts"
 
+/** The longest text one stored event keeps: a row stays well under a Durable Object's 2 MB value limit. */
+export const EVENT_TEXT_MOST = 200_000
+/** The most events one session keeps; the oldest go as newer ones come. */
+export const SESSION_EVENTS_MOST = 20_000
+/** The most events one read of a session's feed gives: the next read goes on from the last. */
+export const EVENTS_PAGE = 500
+/** What a session leaves behind that goes with it when it is purged, each keyed by its session. */
+const PURGED_WITH = [
+	"session_events",
+	"code_says",
+	"code_comments",
+	"code_viewed",
+	"code_waiting",
+	"code_terminals",
+	"code_change_tells",
+	"code_turn_costs",
+	"code_script_runs",
+	"chat_app_sessions",
+] as const
+
 export const makeCodeSessions = (
 	sql: Sql,
 	records: Records,
@@ -1196,55 +1216,59 @@ export const makeCodeSessions = (
 			if (session.archived) {
 				throw refusal("NotFound")
 			}
-			const [row] = rows(
-				sql,
-				Schema.Struct({ seq: Schema.Finite }),
-				"SELECT COALESCE(MAX(seq), 0) AS seq FROM session_events WHERE session = ?",
-				id,
-			)
-			let seq = row?.seq ?? 0
-			for (const event of events) {
-				const kept = Schema.is(CodeEvent)(event) ? event : null
-				if (kept === null || kept.seq <= seq) {
-					continue
-				}
-				seq = kept.seq
-				sql.run(
-					"INSERT OR REPLACE INTO session_events (session, seq, type, payload) VALUES (?, ?, ?, ?)",
+			sql.atomically(() => {
+				const [row] = rows(
+					sql,
+					Schema.Struct({ seq: Schema.Finite }),
+					"SELECT COALESCE(MAX(seq), 0) AS seq FROM session_events WHERE session = ?",
 					id,
-					seq,
-					kept.type,
-					JSON.stringify(kept),
 				)
-			}
-			if (events.length > 0) {
-				records.beat()
-			}
+				let seq = row?.seq ?? 0
+				for (const event of events) {
+					const said = Schema.is(CodeEvent)(event) ? event : null
+					if (said === null || said.seq <= seq) {
+						continue
+					}
+					seq = said.seq
+					// one row stays under the object's limit: a longer text is cut, not refused, or a
+					// batch would half go in and its feed would never move again
+					const kept =
+						said.text.length > EVENT_TEXT_MOST
+							? { ...said, text: `${said.text.slice(0, EVENT_TEXT_MOST)} [cut]` }
+							: said
+					sql.run(
+						"INSERT OR IGNORE INTO session_events (session, seq, type, payload) VALUES (?, ?, ?, ?)",
+						id,
+						seq,
+						kept.type,
+						JSON.stringify(kept),
+					)
+				}
+				// the oldest go past the most one session keeps: a feed that resumes from before them
+				// gets what is left
+				sql.run(
+					"DELETE FROM session_events WHERE session = ? AND seq <= ?",
+					id,
+					seq - SESSION_EVENTS_MOST,
+				)
+			})
+			// no beat: pages follow a session's feed through its own stream, and what changes the
+			// session's state beats where it changes it
 		},
 
 		/** What an agent that is not in a terminal said, after a place: the feed reads it. */
-		eventsOf: (id: string, after: number): ReadonlyArray<CodeEvent> => {
-			const [row] = rows(
-				sql,
-				Schema.Struct({ n: Schema.Finite }),
-				"SELECT COUNT(*) AS n FROM session_events WHERE session = ?",
-				id,
-			)
-			if ((row?.n ?? 0) === 0) {
-				return []
-			}
-			const stored = rows(
+		eventsOf: (id: string, after: number): ReadonlyArray<CodeEvent> =>
+			rows(
 				sql,
 				Schema.Struct({ payload: Schema.String }),
-				"SELECT payload FROM session_events WHERE session = ? AND seq > ? ORDER BY seq",
+				"SELECT payload FROM session_events WHERE session = ? AND seq > ? ORDER BY seq LIMIT ?",
 				id,
 				after,
-			)
-			return stored.flatMap((each) => {
+				EVENTS_PAGE,
+			).flatMap((each) => {
 				const parsed: unknown = JSON.parse(each.payload)
 				return Schema.is(CodeEvent)(parsed) ? [parsed] : []
-			})
-		},
+			}),
 
 		/** What is kept of what a session's terminal showed; null when nothing is, and on the host. */
 		shown: (id: string): SessionShown | null => {
@@ -1426,8 +1450,11 @@ export const makeCodeSessions = (
 				)
 			}
 			records.once(key, () => {
-				sql.run("DELETE FROM session_events WHERE session = ?", id)
-				sql.run("DELETE FROM code_says WHERE session = ?", id)
+				for (const table of PURGED_WITH) {
+					sql.run(`DELETE FROM ${table} WHERE session = ?`, id)
+				}
+				// a pull request it opened is the code host's and stays, no longer its session's
+				sql.run("UPDATE code_changes SET session = NULL WHERE session = ?", id)
 				sql.run("DELETE FROM code_sessions WHERE id = ?", id)
 				records.beat()
 				return id
