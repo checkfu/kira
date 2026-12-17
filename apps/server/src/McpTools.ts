@@ -136,7 +136,7 @@ export const listTools = (
 				params: {
 					protocolVersion: "2025-03-26",
 					capabilities: {},
-					clientInfo: { name: "Kira", version: "1" },
+					clientInfo: { name: "kira", version: "1" },
 				},
 			},
 			undefined,

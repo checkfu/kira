@@ -57,6 +57,12 @@ import type { BotLife, HostedBotChanged } from "./HostedBotRows.ts"
 export * from "./HostedBotTypes.ts"
 export * from "./HostedBotRows.ts"
 
+/** The name of the bot made for a person who has none, spelled as the product is. */
+export const DEFAULT_BOT_NAME = "kira"
+/** What that bot is told. The migration that renamed it from "Kira" holds the old text, frozen. */
+export const DEFAULT_BOT_INSTRUCTIONS =
+	"You are kira, this workspace's assistant. Keep answers short, ask before you change anything, and say what you did."
+
 /**
  * Bots that live in Kira. A member makes one with a name and instructions; its brain runs on the
  * agents' host, and it reaches the board through the door like any connected bot: as itself,
@@ -234,7 +240,7 @@ export const makeHostedBots = (
 
 		/**
 		 * The bot of their own to open when a person lands in Bots with none: the first they have,
-		 * else Kira — one made for them, once, so retiring it keeps it retired. Where there is no
+		 * else kira — one made for them, once, so retiring it keeps it retired. Where there is no
 		 * host to make it on, refused as the server refuses a bot made there.
 		 */
 		ensureDefault: (actor: Actor, door: string | null): HostedBot =>
@@ -258,7 +264,7 @@ export const makeHostedBots = (
 					person,
 				)[0]?.bot
 				if (known !== undefined) {
-					// their Kira, living or retired: never a second one
+					// their kira, living or retired: never a second one
 					const found = get(known)
 					if (found !== undefined) {
 						return found
@@ -269,10 +275,9 @@ export const makeHostedBots = (
 				makeBot(
 					{
 						id,
-						name: "Kira",
+						name: DEFAULT_BOT_NAME,
 						emoji: "drop-blue",
-						instructions:
-							"You are Kira, this workspace's assistant. Keep answers short, ask before you change anything, and say what you did.",
+						instructions: DEFAULT_BOT_INSTRUCTIONS,
 					},
 					actor,
 					door,

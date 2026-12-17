@@ -314,7 +314,7 @@ export const FIELDS: Readonly<Record<EventOn, ReadonlyArray<FieldWords>>> = {
 /** Who made the change: no column of the record, so it is asked of any. */
 const BY: ReadonlyArray<FieldWords> = [
 	kept("by", "Changed by", named("actor")),
-	kept("by_kind", "Changed by", choice({ person: "a person", agent: "a bot", system: "Kira" })),
+	kept("by_kind", "Changed by", choice({ person: "a person", agent: "a bot", system: "kira" })),
 ]
 
 /** A column no dictionary names, read as words: one kept by a newer version, or written by hand. */
