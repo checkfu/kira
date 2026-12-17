@@ -160,6 +160,9 @@ export const codeSessionsOf = (result: SessionsResult): ReadonlyArray<CodeSessio
 /** A model's id without the route it is reached by. */
 const unrouted = (id: string) => id.split("/").at(-1) ?? id
 
+/** A model's id as it is told from another's: with no route, and "5.5" the same as "5-5". */
+const sameModel = (id: string) => unrouted(id).replaceAll(".", "-")
+
 /**
  * The models a person picks from, where the route is not theirs to choose: one row a model, named
  * without its route, the first way the host lists it kept. SEEN: "claude-sonnet-5-5" and
@@ -169,7 +172,7 @@ export const modelChoices = (
 	ids: ReadonlyArray<string>,
 ): ReadonlyArray<{ readonly id: string; readonly name: string }> =>
 	ids.flatMap((id, at) =>
-		ids.findIndex((other) => unrouted(other) === unrouted(id)) === at
+		ids.findIndex((other) => sameModel(other) === sameModel(id)) === at
 			? [{ id, name: modelLabel(unrouted(id)) }]
 			: [],
 	)

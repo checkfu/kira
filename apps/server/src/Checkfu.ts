@@ -1414,14 +1414,13 @@ export const makeCheckfu = (
 		const keyFor = (provider: string, pinned: string | null = null) =>
 			Effect.map(all("/v1/provider_credentials", Credential), (credentials) => {
 				const live = credentials.filter((each) => !each.revoked_at)
-				const forProvider = (each: typeof Credential.Type) => each.provider === provider
 				const pinnedKey = pinned === null ? undefined : live.find((each) => each.id === pinned)
 				return (
 					(
 						(pinnedKey !== undefined && isKiraModelKey(pinnedKey) ? pinnedKey : undefined) ??
-						live.find((each) => forProvider(each) && isKiraModelKey(each)) ??
+						live.find((each) => each.provider === provider && isKiraModelKey(each)) ??
 						pinnedKey ??
-						live.find(forProvider)
+						live.find((each) => each.provider === provider)
 					)?.id ?? null
 				)
 			})

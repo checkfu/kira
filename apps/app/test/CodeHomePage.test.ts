@@ -358,7 +358,7 @@ describe("Code's home", () => {
 			yield* page
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(/Nothing here can run a session yet.*CHECKFU_URL and CHECKFU_API_KEY/u)
-			yield* page.expect(steps("Give a project its repository (optional): to do")).toExist()
+			yield* page.expect(steps("Add a workspace for your repository (optional): to do")).toExist()
 			yield* page
 				.expect(steps("Let GitHub tell Kira about pull requests (optional): to do"))
 				.toHaveText(/says "Fixes KIR-12"/u)
@@ -395,7 +395,9 @@ describe("Code's home", () => {
 			yield* page
 				.expect(steps("The agent service is connected: done"))
 				.toHaveText(/^The agent service is connected$/u)
-			yield* page.expect(steps("Give a project its repository: Launch has one: done")).toExist()
+			yield* page
+				.expect(steps("Add a workspace for your repository: Launch has one: done"))
+				.toExist()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([seeded("https://github.com/acme/api").layer, door]),

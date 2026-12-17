@@ -303,7 +303,7 @@ const ApprovalCardsEvents = UiSchema.TaggedEnum({
  * word, as it will run; any member may approve or deny it.
  */
 /** A start runs a person's own coding tool on their machine: only they answer it. */
-export const theirsAlone = (approval: HeldCommand) => approval.command === "CodeStart"
+const theirsAlone = (approval: HeldCommand) => approval.command === "CodeStart"
 
 export const ApprovalCards = Html.component({
 	name: "ApprovalCards",

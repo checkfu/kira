@@ -129,7 +129,7 @@ describe("a hosted session's spending limit", () => {
 		"the service could not be told is told again a minute on, and nothing goes before",
 		() =>
 			Effect.gen(function* () {
-				const { board, sql, host, ends, raise, limits } = yield* setUp
+				const { board, host, ends, raise, limits } = yield* setUp
 				yield* ends("budget_reached", START + 1000)
 				raise(FIVE, 2 * FIVE, START + 100_000)
 				host.goes("down")

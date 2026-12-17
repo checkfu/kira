@@ -15,10 +15,10 @@ import { keepModel } from "../src/Models.ts"
 // keeps is its owner's alone, and so is the folder it makes to keep it in.
 
 /** Keeps one thing in a config folder the writer made itself, and says what the modes came out as. */
-const keptBy = (
-	write: Effect.Effect<unknown, unknown, FileSystem.FileSystem>,
+const keptBy = <E>(
+	write: Effect.Effect<unknown, E, FileSystem.FileSystem>,
 	file: string,
-): Effect.Effect<void, unknown> =>
+): Effect.Effect<void, E> =>
 	Effect.gen(function* () {
 		const root = realpathSync(mkdtempSync(join(tmpdir(), "kira-kept-")))
 		vi.stubEnv("KIRA_CONFIG_DIR", join(root, "config"))

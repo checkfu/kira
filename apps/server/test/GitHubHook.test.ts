@@ -35,7 +35,7 @@ describe("the workspace's webhook secret", () => {
 	})
 
 	it("stops the workspace when the one given is too short to hold a guess off", async () => {
-		const stopped = (await readSecret("it is a secret")) as Error
+		const stopped = await readSecret("it is a secret")
 		assert.match(String(stopped), /shorter than 24 characters/u)
 	})
 

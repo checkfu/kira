@@ -1,5 +1,5 @@
 import type { Board as TheBoard } from "@kira/board/Board"
-import { Clock, Effect, Option } from "effect"
+import { Effect, Option } from "effect"
 import { makeLocalRunner } from "./AutomationLocalRunner.ts"
 import type { AutomationRunner } from "./AutomationRunner.ts"
 import { makeBotBudgetClock } from "./BotBudgetClock.ts"

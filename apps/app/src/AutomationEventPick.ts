@@ -29,7 +29,7 @@ export const isApp = (app: string): app is EventApp => app in EVENT_APPS
 /** The apps, as the first choice lists them. */
 export const APP_CHOICES: ReadonlyArray<readonly [EventApp, string]> = Object.entries(
 	EVENT_APPS,
-).flatMap(([app, words]) => (isApp(app) ? [[app, words] as const] : []))
+).flatMap(([app, words]) => (isApp(app) && eventsIn(app).length > 0 ? [[app, words] as const] : []))
 
 const conditionsIn = (trigger: FormTrigger) =>
 	trigger.conditions.map(({ field, op, value }) =>

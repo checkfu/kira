@@ -15,7 +15,7 @@ import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { PersonaAvatar } from "./ui/uicontext/components/Persona.ts"
 import { personaFor } from "./ui/uicontext/components/domain/Persona.ts"
@@ -41,6 +41,30 @@ const Message = UiSchema.TaggedEnum({
 })
 
 const styles = stylex.create({
+	body: {
+		display: "flex",
+		flexDirection: "column",
+		padding: space.lg,
+		maxWidth: 860,
+	},
+	rowButton: {
+		inlineSize: "100%",
+		paddingInline: space.sm,
+		borderWidth: 0,
+		borderRadius: corner.control,
+		backgroundColor: {
+			default: "transparent",
+			"@media (hover: hover) and (pointer: fine)": {
+				default: "transparent",
+				":hover": color.hover,
+			},
+		},
+		color: "inherit",
+		fontFamily: "inherit",
+		fontSize: font.sm,
+		textAlign: "start",
+		cursor: "pointer",
+	},
 	head: {
 		display: "flex",
 		alignItems: "center",
@@ -50,7 +74,7 @@ const styles = stylex.create({
 	title: {
 		fontSize: font.xl,
 		fontWeight: 600,
-		flex: 1,
+		margin: 0,
 	},
 	repo: {
 		color: color.muted,
@@ -258,7 +282,10 @@ export const CodeWorkspacePage = Html.component({
 			const theirs = session.owner !== me?.email
 			return h.button
 				.key(session.id)
-				.attrs({ "aria-label": `${session.title || session.id}, ${standing}` })
+				.attrs({
+					"aria-label": `${session.title || session.id}, ${standing}`,
+					...sx(styles.row, styles.rowButton),
+				})
 				.on("click", Message.Opened({ id: session.id }))
 				.children(
 					h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot, tone) }),
@@ -280,7 +307,7 @@ export const CodeWorkspacePage = Html.component({
 					.on("click", model.starting ? Message.CanceledNew() : Message.AskedNew())
 					.children(model.starting ? "Close" : "New session"),
 			},
-			h.div.children(
+			h.div.attrs(sx(styles.body)).children(
 				model.starting &&
 					StartSession(h, { key: "start", props: { project: h.props.project, from: null } }),
 				h.div
@@ -296,7 +323,7 @@ export const CodeWorkspacePage = Html.component({
 					: h.div.attrs(sx(styles.sessions)).children([...mine, ...others].map(row)),
 				archived.length > 0 &&
 					h.div.attrs(sx(styles.archived)).children(
-						h.button
+						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ "aria-expanded": model.archivedOpen ? "true" : "false" })
 							.on("click", Message.ToggledArchived({ open: !model.archivedOpen }))
 							.children(`Archived (${archived.length})`),
@@ -304,7 +331,7 @@ export const CodeWorkspacePage = Html.component({
 					),
 				project !== undefined &&
 					h.div.attrs(sx(styles.archived)).children(
-						h.button
+						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ "aria-expanded": model.settings ? "true" : "false" })
 							.on("click", Message.AskedSettings({ open: !model.settings }))
 							.children("Settings"),

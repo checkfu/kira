@@ -1,4 +1,3 @@
-import type { Definition, Policies } from "./AutomationDefinition.ts"
 import type { Graph } from "./AutomationGraph.ts"
 import type { Problem } from "./Automations.ts"
 import { isList, isRecord, recordOf } from "./JsonValues.ts"

@@ -138,6 +138,8 @@ describe("making a bot of your own", () => {
 		const { layer } = world(undefined, [
 			"claude-sonnet-5-5",
 			"cloudflare-ai-gateway/claude-sonnet-5-5",
+			// the same model, its version written with a dot
+			"openrouter/anthropic/claude-sonnet-5.5",
 			"claude-haiku-5-5",
 		])
 		await Effect.gen(function* () {

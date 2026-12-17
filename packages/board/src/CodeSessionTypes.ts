@@ -682,9 +682,7 @@ export const NewCodeSession = Schema.Struct({
 	/** What to ask its coding agent first, when the person wrote it in Kira. Left out, the terminal opens bare. */
 	prompt: Schema.optional(CodePrompt),
 	/** The issue it works on, as an older start named it: an id of before is kept, and nothing is built from it. */
-	issue: Schema.optional(Schema.NullOr(Id)).pipe(
-		Schema.withDecodingDefaultKey(Effect.succeed(undefined)),
-	),
+	issue: Schema.optional(Schema.NullOr(Id)).pipe(Schema.withDecodingDefaultKey(Effect.undefined)),
 	/** Where it starts from; left out, its project's base branch. */
 	base: Schema.optional(StartFrom),
 })
@@ -700,9 +698,7 @@ export const NewHostedSession = Schema.Struct({
 	/** Left out, the host's first model. */
 	model: Schema.optional(CodeModel),
 	/** The issue it works on, as an older start named it: an id of before is kept, and nothing is built from it. */
-	issue: Schema.optional(Schema.NullOr(Id)).pipe(
-		Schema.withDecodingDefaultKey(Effect.succeed(undefined)),
-	),
+	issue: Schema.optional(Schema.NullOr(Id)).pipe(Schema.withDecodingDefaultKey(Effect.undefined)),
 	/** What it stops to ask its person before. Left out, nothing, as before it could ask. */
 	asks: Schema.optional(CodeAsks),
 	/** Where it starts from; left out, its project's base branch. */

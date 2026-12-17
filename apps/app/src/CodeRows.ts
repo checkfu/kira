@@ -128,7 +128,7 @@ export type Standing = (typeof STANDINGS)[number]
 
 /** The four ways a sidebar row says how a session stands. */
 const DISPLAY_STATES = ["working", "needs_you", "unseen", "error"] as const
-export type DisplayState = (typeof DISPLAY_STATES)[number]
+type DisplayState = (typeof DISPLAY_STATES)[number]
 
 /** Every standing, said as one of the four ways a sidebar row shows it. */
 export const DISPLAY_STATE_OF: Readonly<Record<Standing, DisplayState>> = {

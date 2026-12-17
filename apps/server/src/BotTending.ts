@@ -603,7 +603,7 @@ const tending = (
 		const vault = yield* checkfu.workspaceVault(door, key).pipe(Effect.timeout(ASK_FOR))
 		board.settings.sayWorkspaceVaultId(vault)
 		return true
-	}).pipe(Effect.catch(() => Effect.succeed(false)))
+	}).pipe(Effect.orElseSucceed(() => false))
 
 	const tend: Effect.Effect<void> = Effect.gen(function* () {
 		const jobs = [

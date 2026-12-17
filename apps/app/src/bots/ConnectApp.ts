@@ -83,7 +83,7 @@ export class CatalogEntryOf extends Query.Service<CatalogEntryOf>()("kira/Catalo
 }
 
 /** What a person is told of what a connected app may do, before they choose one. */
-export const APP_WRITES_NOTE =
+const APP_WRITES_NOTE =
 	"What an app can do is read from the app itself once it is connected, and each tool then says whether it only reads. A tool that sends, posts, changes or deletes asks you first, until you let it run."
 
 /** What an app that signs in with an account asks of the person: nothing but a sign-in at its own page. */
@@ -104,7 +104,7 @@ const Message = UiSchema.TaggedEnum({
 })
 
 /** Said to what shows the form, once a connection is made, so its sheet can close. */
-export const ConnectFormEvents = UiSchema.TaggedEnum({ Connected: {} })
+const ConnectFormEvents = UiSchema.TaggedEnum({ Connected: {} })
 
 /** Goes on to the app's own page, for a connection that is made. */
 const beginSignIn = (id: string) =>

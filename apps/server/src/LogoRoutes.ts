@@ -21,7 +21,7 @@ import { orNotOurs, partsOf } from "./RouteCalls.ts"
 
 const LOGO_PATH = "/api/logo/"
 /** How long a fetched logo, or the knowledge that there is none, is kept. */
-export const LOGO_KEPT_FOR = 7 * 24 * 60 * 60 * 1000
+const LOGO_KEPT_FOR = 7 * 24 * 60 * 60 * 1000
 /** The most a fetched picture may weigh, and the most of a home page read to find its icon link. */
 const PICTURE_MOST = 64 * 1024
 const HOME_MOST = 256 * 1024

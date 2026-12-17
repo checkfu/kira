@@ -4,7 +4,6 @@ import { makeBoard } from "../src/Board.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import type { Command } from "../src/DoorSchemas.ts"
-import { fingerprintOf } from "../src/ErrorPrints.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 

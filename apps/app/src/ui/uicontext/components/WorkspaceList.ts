@@ -6,7 +6,6 @@ import * as Agent from "./agent/Agent.ts"
 import { Kbd } from "./Kbd.ts"
 import { Menu } from "./Menu.ts"
 import { only } from "./Emit.ts"
-import { EmptyState } from "./EmptyState.ts"
 import { sx } from "./Sx.ts"
 import type { Style } from "./Sx.ts"
 import { workspaceRow } from "./workspaceList.stylex.ts"
@@ -507,7 +506,13 @@ const styles = stylex.create({
 	newLabel: { flexGrow: 1 },
 	kbd: { display: { default: "inline-flex", "@media (pointer: coarse)": "none" } },
 	// an empty group sits in the sidebar: it keeps the rows' inset, not a region's
-	empty: { paddingBlock: space.md, paddingInline: space.md },
+	empty: {
+		margin: 0,
+		paddingBlock: space.xs,
+		paddingInline: space.sm,
+		color: color.faint,
+		fontSize: font.xs,
+	},
 })
 
 const paths = {
@@ -906,11 +911,7 @@ export const WorkspaceList = /* @__PURE__ */ Html.component({
 						),
 						!collapsed &&
 							group.workspaces.length === 0 &&
-							EmptyState(h, {
-								title: t(h, "workspaceList.noWorkspacesYet"),
-								density: "compact",
-								style: styles.empty,
-							}),
+							h.p.attrs(sx(styles.empty)).children(t(h, "workspaceList.noWorkspacesYet")),
 						!collapsed &&
 							group.readOnly !== true &&
 							h.button
