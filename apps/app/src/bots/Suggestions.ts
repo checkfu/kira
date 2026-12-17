@@ -79,7 +79,12 @@ const styles = stylex.create({
 
 /** What its two buttons say, and what the card says once one was pressed. */
 const WORDS = {
-	Task: { add: "Add", dismiss: "Dismiss", added: "Added to its automations", dismissed: "Dismissed" },
+	Task: {
+		add: "Add",
+		dismiss: "Dismiss",
+		added: "Added to its automations",
+		dismissed: "Dismissed",
+	},
 	Work: {
 		add: "Go ahead",
 		dismiss: "Not now",
