@@ -406,6 +406,28 @@ const pathsProblem = (step: FormStep, held: ReadonlyArray<FormBranch>): string |
 
 const decodeDefinition = Schema.decodeUnknownOption(DefinitionSchema)
 
+/** The definition with what decodes by default taken back out, when it holds only the default: a
+ * schedule's once and catchUp, and a webhook's signature check of none. A definition says no more
+ * than it means, and an older reader that has never heard of the field still meets one. */
+const withoutDecodeDefaults = (definition: Definition): Definition => {
+	const { trigger } = definition
+	if (trigger.kind === "schedule" && trigger.once === null && trigger.catchUp === false) {
+		const { once, catchUp, ...rest } = trigger
+		return { ...definition, trigger: rest }
+	}
+	if (
+		trigger.kind === "webhook" &&
+		typeof trigger.verification === "object" &&
+		trigger.verification !== null &&
+		"_tag" in trigger.verification &&
+		trigger.verification._tag === "None"
+	) {
+		const { verification, ...rest } = trigger
+		return { ...definition, trigger: rest }
+	}
+	return definition
+}
+
 /**
  * The definition a form says, or the first thing in it the definition can't take. Its steps run in
  * the order shown, each going on to the next; an end step ends it wherever it is.
@@ -472,7 +494,11 @@ export const definitionOf = (
 		...paced.pace,
 	})
 	return Option.isSome(definition)
-		? { definition: definition.value }
+		? // the schedule's once and catchUp decode with defaults: what holds only them is written
+			// without them, so a definition says no more than it means
+			{
+				definition: withoutDecodeDefaults(definition.value),
+			}
 		: {
 				step: null,
 				why: "Something here is too long, or a step's name isn't one a definition takes.",
