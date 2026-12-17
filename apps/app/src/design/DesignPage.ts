@@ -1608,7 +1608,10 @@ const DesignPageMade = DesignPageSpec.make({
 							propsEditor,
 							choices: variantChoices,
 							// the variant being edited counts only for the component it is of
-							editing: model.editing?.component === selected?.id ? model.editing : null,
+							editing:
+								model.editing !== undefined && model.editing.component === selected?.id
+									? model.editing
+									: null,
 							code:
 								drawnOwner === undefined && selected?.component === true
 									? {
