@@ -51,6 +51,8 @@ const setUp = () => {
 	board.machines.connect({ id: OTHER, name: "Laptop" }, person(ADA, 2))
 	const kept = new Map<string, string | Uint8Array>()
 	const line = { up: true, takes: true, full: false }
+	/** what the machine routes were told of replies being written */
+	const previewed: Array<string> = []
 	const gate = makeMachineRoutes<string, never, never>(
 		board,
 		{
@@ -84,6 +86,13 @@ const setUp = () => {
 			turns: offline,
 			arrange: offline,
 			poke: () => Effect.void,
+		},
+		undefined,
+		undefined,
+		{
+			set: (session, id, text) => previewed.push(`set ${session} ${id} ${text}`),
+			clear: (session, id) => previewed.push(`clear ${session} ${id}`),
+			forget: (session) => previewed.push(`forget ${session}`),
 		},
 	)
 	const give = (
@@ -125,7 +134,12 @@ const setUp = () => {
 						HttpServerRequest.fromWeb(
 							new Request(url, {
 								method: request.method,
+								// a call that carries a payload sends it as the client built it
+								...(request.body._tag === "Uint8Array" ? { body: request.body.body.slice() } : {}),
 								headers: {
+									...(request.body._tag === "Uint8Array"
+										? { "content-type": request.body.contentType }
+										: {}),
 									[ACTOR_HEADER]: ADA,
 									[MACHINE_HEADER]: machine,
 									...(can === undefined ? {} : { [MACHINE_CAN_HEADER]: can }),
@@ -151,7 +165,7 @@ const setUp = () => {
 			person(ADA, 5),
 			"k1",
 		)
-	return { board, kept, line, give, asMachine, start }
+	return { board, kept, line, give, asMachine, start, previewed }
 }
 
 describe("a file for a session on a person's machine", () => {
@@ -230,6 +244,45 @@ describe("what a machine says it can do", () => {
 				assert.isTrue(board.machines.saidAcpOf(MINI))
 				yield* (yield* asMachine(MINI, "other")).sessions()
 				assert.isFalse(board.machines.saidAcpOf(MINI))
+			}),
+	)
+})
+
+describe("a reply being written on a machine", () => {
+	it.effect(
+		"is kept by session and event for the live page, and goes when its words are said",
+		() =>
+			Effect.gen(function* () {
+				const { board, asMachine, start, previewed } = setUp()
+				start()
+				const mini = yield* asMachine(MINI)
+				yield* mini.preview({ payload: { session: NEW, id: "e1", text: "Wor" } })
+				yield* mini.said({
+					payload: {
+						session: NEW,
+						events: [
+							{
+								seq: 1,
+								id: "e1",
+								type: "agent.message",
+								at: "t",
+								text: "Words",
+								tool: null,
+								toolId: null,
+								kind: null,
+								isError: false,
+								tokens: 0,
+							},
+						],
+					},
+				})
+				yield* mini.previewClear({ payload: { session: NEW, id: "e2" } })
+				assert.deepStrictEqual(previewed, [
+					`set ${NEW} e1 Wor`,
+					`clear ${NEW} e1`,
+					`clear ${NEW} e2`,
+				])
+				assert.strictEqual(board.code.eventsOf(NEW, 0).length, 1)
 			}),
 	)
 })

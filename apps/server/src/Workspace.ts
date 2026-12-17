@@ -171,7 +171,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				)
 				const bytes = () => state.raw.storage.sql.databaseSize
 				yield* warnOfSize(bytes())
-				const previews = new Map<string, string>()
+				/** a reply being written on a machine, by session and then by the event it will become: transient */
+				const previews = new Map<string, Map<string, string>>()
 				const board = makeBoard(
 					sql,
 					(line) => {
@@ -291,8 +292,17 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						),
 					undefined,
 					{
-						set: (key, text) => Effect.sync(() => previews.set(key, text)),
-						clear: (key) => Effect.sync(() => previews.delete(key)),
+						set: (session, id, text) => {
+							const of = previews.get(session) ?? new Map<string, string>()
+							of.set(id, text)
+							previews.set(session, of)
+						},
+						clear: (session, id) => {
+							previews.get(session)?.delete(id)
+						},
+						forget: (session) => {
+							previews.delete(session)
+						},
 					},
 				)
 				const code =
@@ -561,8 +571,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								handlers(board, names, {
 									vouching: vouchingOf(Option.getOrUndefined(vouch)),
 									importMoved: nudge,
-									purged: (id, machine) =>
-										machine === null
+									purged: (id, machine) => {
+										previews.delete(id)
+										return machine === null
 											? Effect.void
 											: machines
 													.getByName(machine)
@@ -570,7 +581,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 													.pipe(
 														Effect.orElseSucceed(() => false),
 														Effect.asVoid,
-													),
+													)
+									},
 									linesUp: (ids) =>
 										// asked of each machine's own object, which alone knows; one that cannot answer is not up
 										Effect.map(
@@ -901,19 +913,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					fileArrived: fileGate.arrived,
 					/** What the server's Worker asks of a session's feed before it carries it: see CodeFeedGate.ts. */
 					feedOpening: openingOfFeed,
-					/** What an agent that is not in a terminal said in a session, after a place: the feed of one. */
-					feedEvents: (id: string, after: number) =>
-						Effect.sync(() => board.code.eventsOf(id, after)),
-					/** A reply being written on a machine, for the live page; not stored. */
-					previewSet: (id: string, text: string) =>
-						Effect.sync(() => {
-							previews.set(id, text)
-						}),
-					previewClear: (id: string) =>
-						Effect.sync(() => {
-							previews.delete(id)
-						}),
-					previewOf: (id: string) => Effect.sync(() => previews.get(id) ?? null),
+					/** The replies being written on a machine in a session, for the live page; not stored. */
+					previewsOf: (id: string) =>
+						Effect.sync(() =>
+							[...(previews.get(id) ?? [])].map(([event, text]) => ({ id: event, text })),
+						),
 					/** What a session on a machine said after a place, for the live page to follow. */
 					eventsOf: (id: string, after: number) =>
 						Effect.sync(() => board.code.eventsOf(id, after)),

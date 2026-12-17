@@ -135,13 +135,10 @@ export default KiraServer.make(
 					const items: Array<CodeFeedItem> = events.map(
 						(event) => ({ _tag: "Event", event }) satisfies CodeFeedItem,
 					)
-					// a reply being written streams after what is already said; the finished
-					// words arrive through said and the preview is taken
-					const preview = yield* board()
-						.previewOf(id)
-						.pipe(Effect.orElseSucceed(() => null))
-					if (preview !== null) {
-						items.push({ _tag: "Preview", id, text: preview })
+					// replies being written stream after what is already said; the finished
+					// words arrive through said and clear their preview
+					for (const preview of yield* board().previewsOf(id)) {
+						items.push({ _tag: "Preview", id: preview.id, text: preview.text })
 					}
 					return items
 				}).pipe(Effect.orDie),

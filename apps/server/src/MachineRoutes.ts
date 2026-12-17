@@ -532,6 +532,14 @@ const answering = <R2>(
 		answeringFault("code: a request failed", fault, call),
 	)
 
+/** The replies being written on machines, by session and by the event each will become. */
+export interface Previews {
+	readonly set: (session: string, id: string, text: string) => void
+	readonly clear: (session: string, id: string) => void
+	/** all of a session's: it ended, or was purged */
+	readonly forget: (session: string) => void
+}
+
 export const makeMachineRoutes = <E, R, BodyE>(
 	board: Board,
 	bucket: ShownBucket<E, R, BodyE>,
@@ -559,10 +567,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	/** a pull request as the code host says it stands now */
 	readPull?: typeof pullFromHost,
 	/** a reply being written on a machine, for the live page: transient, never stored; unsaid, none is kept */
-	previews: {
-		readonly set: (key: string, text: string) => Effect.Effect<void>
-		readonly clear: (key: string) => Effect.Effect<void>
-	} = { set: () => Effect.void, clear: () => Effect.void },
+	previews: Previews = { set: () => {}, clear: () => {}, forget: () => {} },
 ) => {
 	const merging = makePullMerging(board, readPull)
 	const waiting = makeMachineWaiting(board, hand, behind)
@@ -765,6 +770,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						if (restarted === true) {
 							board.codeWaiting.holdAll(session, "offline")
 						}
+						if (state === "ended") {
+							previews.forget(session)
+						}
 						const { life } = board.code.told(
 							session,
 							state,
@@ -851,6 +859,10 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					asked(() => {
 						own(session, machine)
 						board.code.said(session, events, person(owner, at))
+						// what was said is the words themselves now: the reply being written is done
+						for (const event of events) {
+							previews.clear(session, event.id)
+						}
 						return {}
 					}),
 				),
@@ -858,14 +870,16 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				Effect.flatMap(CallingMachine, ({ machine }) =>
 					asked(() => {
 						own(session, machine)
-						return previews.set(`${session}:${id}`, text)
+						previews.set(session, id, text)
+						return {}
 					}),
 				),
 			previewClear: ({ payload: { session, id } }) =>
 				Effect.flatMap(CallingMachine, ({ machine }) =>
 					asked(() => {
 						own(session, machine)
-						return previews.clear(`${session}:${id}`)
+						previews.clear(session, id)
+						return {}
 					}),
 				),
 			shown: ({ payload: { session, text } }) =>
