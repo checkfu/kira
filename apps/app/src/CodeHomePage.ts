@@ -26,6 +26,7 @@ import { nowOf, nowSource } from "./Now.ts"
 import { AppRoute, codeSessionHref } from "./routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
+import { Select } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -201,6 +202,36 @@ export const CodeHome = Html.component({
 								),
 								picked: model.project,
 							}),
+						),
+				// Code's own page names no workspace: a session started here with none has no repository
+				// and no branch, so the person says which one it is for
+				h.props.project === null &&
+					liveProjectsOf(h.queries.projects).length > 0 &&
+					h.div
+						.key("workspace")
+						.attrs(sx(styles.column))
+						.children(
+							Select(h, { size: "sm" })
+								.attrs({ "aria-label": "Workspace" })
+								.value(model.project ?? "")
+								.on("change", ({ value }) =>
+									CodeHomeMessage.PickedProject({ project: value === "" ? null : value }),
+								)
+								.children(
+									h.option
+										.key("none")
+										.attrs({ value: "", selected: model.project === null ? "" : undefined })
+										.children("No workspace"),
+									liveProjectsOf(h.queries.projects).map((each) =>
+										h.option
+											.key(each.id)
+											.attrs({
+												value: each.id,
+												selected: model.project === each.id ? "" : undefined,
+											})
+											.children(each.title),
+									),
+								),
 						),
 				// keyed, so the field keeps what is in it as the checklist above it comes and goes
 				h.div

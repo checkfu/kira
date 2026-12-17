@@ -895,7 +895,7 @@ export const StartSession = Html.component({
 										.children("Settings → AI models"),
 									".",
 								]
-							: "Or set up the agent service, which runs sessions in the cloud for the whole workspace: whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again. The README says how.",
+							: "Or ask whoever runs this workspace to turn on the agent service, which runs sessions in the cloud for everyone.",
 					),
 				)
 			}
@@ -1044,7 +1044,7 @@ export const StartSession = Html.component({
 									].map((line) => h.li.children(line)),
 								),
 							)
-						: "Everyone in this workspace can read what you ask here and watch the terminal. Only you can type in it.",
+						: "Everyone in this workspace can read what you ask here and watch the session. Only you can message it.",
 				),
 			)
 		},
