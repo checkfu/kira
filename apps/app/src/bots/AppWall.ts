@@ -203,7 +203,11 @@ export const AppWall = Html.component({
 				.on("submit", WallMessage.SubmittedSearch())
 				.children(
 					Input(h, { size: "sm" })
-						.attrs({ "aria-label": "Search apps", type: "search", placeholder: "Search by name" })
+						.attrs({
+							"aria-label": "Search apps",
+							type: "search",
+							placeholder: "Search by name, then press Enter",
+						})
 						.value(model.typed)
 						.on("input", ({ value }) => WallMessage.TypedSearch({ value })),
 				),
@@ -211,13 +215,21 @@ export const AppWall = Html.component({
 				h.div.attrs({ role: "group", "aria-label": "Kinds", ...sx(styles.chips) }).children(
 					h.button
 						.key(":all")
-						.attrs({ type: "button", ...chip(model.category === "") })
+						.attrs({
+							type: "button",
+							"aria-pressed": model.category === "" ? "true" : "false",
+							...chip(model.category === ""),
+						})
 						.on("click", WallMessage.PickedCategory({ value: "" }))
 						.children("All"),
 					categories.map((one) =>
 						h.button
 							.key(one)
-							.attrs({ type: "button", ...chip(model.category === one) })
+							.attrs({
+								type: "button",
+								"aria-pressed": model.category === one ? "true" : "false",
+								...chip(model.category === one),
+							})
 							.on("click", WallMessage.PickedCategory({ value: one }))
 							.children(one),
 					),

@@ -140,7 +140,14 @@ describe("the wall of apps on the connectors page", () => {
 		const { layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
+			// the chip lit says so to a reader that cannot see its colour
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "All" }))
+				.toHaveAttribute("aria-pressed", "true")
 			yield* page.click(HtmlLocator.role("button", { name: "made-up" }))
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "made-up" }))
+				.toHaveAttribute("aria-pressed", "true")
 			yield* page.expect(HtmlLocator.role("button", { name: "Open App, No sign-in" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Keyed App, Key" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "All" }))
