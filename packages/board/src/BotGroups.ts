@@ -167,6 +167,8 @@ export const GroupView = Schema.Struct({
 	turns: Schema.Array(GroupTurn),
 	/** what waits for its bots to finish, in the order it goes */
 	waiting: Schema.Array(GroupWaiting).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** put away with one bot left: where its person lands — that bot's conversation */
+	landedAt: Schema.optionalKey(Schema.Struct({ bot: BotId, chat: Schema.NullOr(Schema.String) })),
 })
 export type GroupView = typeof GroupView.Type
 
@@ -335,6 +337,24 @@ export const botGroupType = (sql: Sql): RecordType => ({
 	},
 	// the member rows are the roster's, so an undo of it undoes them too
 	follow: (group, field, to) => {
+		if (field === "archived") {
+			const id = String(group["id"])
+			// put away: each member's conversation is the bot's own again (the words stay).
+			// brought back: the group claims its members' chats that are still free.
+			const free = to === true
+			for (const row of rows(
+				sql,
+				Schema.Struct({ chat: Schema.NullOr(Schema.String) }),
+				"SELECT chat FROM bot_group_members WHERE grp = ? AND chat IS NOT NULL",
+				id,
+			)) {
+				if (row.chat === null) {
+					continue
+				}
+				sql.run("UPDATE code_sessions SET grp = ? WHERE id = ?", free ? null : id, row.chat)
+			}
+			return
+		}
 		if (field !== "members") {
 			return
 		}
@@ -467,6 +487,25 @@ export const makeBotGroups = (
 			id,
 		)[0]?.next ?? 1
 	const hostedName = (bot: string) => hosted.nameOf(bot) ?? "A bot"
+	const viewOf = (id: string, actor: Actor): GroupView => {
+		const group = mine(id, actor)
+		const listedGroup = listed(group)
+		// put away with one bot left: the person lands in that bot's conversation (Landing.ts)
+		const landedAt =
+			group.archived && listedGroup.members.length === 1
+				? {
+						bot: listedGroup.members[0]!.bot,
+						chat: listedGroup.members[0]!.chat,
+					}
+				: undefined
+		return {
+			...listedGroup,
+			archived: group.archived,
+			turns: turnsOf(id),
+			waiting: waitingIn(id),
+			...(landedAt === undefined ? {} : { landedAt }),
+		}
+	}
 
 	/**
 	 * Who is answering now, if anyone: a member whose chat has not begun or is working or waiting for
@@ -709,15 +748,7 @@ export const makeBotGroups = (
 		speaking,
 
 		/** A group of this person's as its page shows it. */
-		view: (id: string, actor: Actor): GroupView => {
-			const group = mine(id, actor)
-			return {
-				...listed(group),
-				archived: group.archived,
-				turns: turnsOf(id),
-				waiting: waitingIn(id),
-			}
-		},
+		view: viewOf,
 
 		/** This person's live groups, as a list shows them. */
 		list: (actor: Actor): ReadonlyArray<GroupListed> => {
@@ -886,9 +917,10 @@ export const makeBotGroups = (
 			}
 			const kept = was.filter((each) => each !== bot)
 			if (kept.length < GROUP_MEMBERS_LEAST) {
-				const next = roster(id, actor, key, group, kept)
+				roster(id, actor, key, group, kept)
 				records.edit("bot_group", id, "archived", false, true, actor, `${key}:away`)
-				return next
+				// read again: the group is put away, and the view says where its person lands
+				return viewOf(id, actor)
 			}
 			return roster(id, actor, key, group, kept)
 		},

@@ -179,9 +179,17 @@ export const BotGroupPage = Html.component({
 	],
 	subscriptions: ($) => {
 		const groupIn = AsyncResult.isSuccess($.queries.group) || AsyncResult.isFailure($.queries.group)
-		return [
-			...(groupIn ? [Subscription.make("opened", Stream.make(PageMessage.AnnouncedOpen()))] : []),
-		]
+		const group = Option.getOrUndefined(AsyncResult.value($.queries.group))
+		// put away with one bot left: the server answers where the person lands
+		const landed =
+			group !== undefined && group.archived && group.landedAt !== undefined
+				? [PageMessage.LeftAlone({ chat: group.landedAt.chat, bot: group.landedAt.bot })]
+				: []
+		const announce =
+			groupIn && group === undefined
+				? [Subscription.make("opened", Stream.make(PageMessage.AnnouncedOpen()))]
+				: []
+		return [...announce, ...landed]
 	},
 	update: ($, message) =>
 		PageMessage.match(message, {

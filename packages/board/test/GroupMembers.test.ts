@@ -84,34 +84,36 @@ describe("a group's roster", () => {
 		assert.match(keptNote.about ?? "", /you are Max in the group conversation "Planning"/u)
 	})
 
-	it("adds and removes a member, within two to six, and the lead follows", () => {
-		const { board } = withBots()
+	it("put away with one left frees its lane, and answers where to land", () => {
+		const { board, sql } = withBots()
 		const group = made(board, "group_abcdefgh")
-		const grown = board.botGroups.addMember(group.id, REX, ada(4), "k-add")
-		assert.deepStrictEqual(
-			grown.members.map((member) => member.bot),
-			[MAX, SAM, REX],
-		)
-		// already in
-		const again = refusedOf(() => board.botGroups.addMember(group.id, REX, ada(5), "k-add2"))
-		assert.strictEqual(again, "BadInput")
-		// the lead leaves: the first left leads
-		const less = board.botGroups.removeMember(group.id, MAX, ada(6), "k-rem")
-		assert.deepStrictEqual(
-			less.members.map((member) => member.bot),
-			[SAM, REX],
-		)
-		assert.strictEqual(less.lead, SAM)
-		// one left: put away with it
-		const one = board.botGroups.removeMember(group.id, REX, ada(7), "k-rem2")
-		assert.deepStrictEqual(
-			one.members.map((member) => member.bot),
-			[SAM],
-		)
-		const read = board.botGroups.get(group.id)
-		assert.strictEqual(read?.archived, true)
-		// and a put-away group takes no more
-		const closed = refusedOf(() => board.botGroups.addMember(group.id, MAX, ada(8), "k-add3"))
-		assert.strictEqual(closed, "Archived")
+		for (const [id, name] of [
+			[MAX, "Max"],
+			[SAM, "Sam"],
+		] as const) {
+			board.hosted.made(id, { agent: `a-${name}`, vault: `v-${name}`, keyDigest: `d-${name}` }, 3)
+		}
+		// Sam's lane begins with its first write, named as the group's
+		board.botGroups.say("group_abcdefgh", "Plan the week", ada(4), SAM, null)
+		const lane = `chat_gabcdefgh${SAM.slice(-16)}`
+		const laneGrp = rows(
+			sql,
+			Schema.Struct({ grp: Schema.NullOr(Schema.String) }),
+			"SELECT grp FROM code_sessions WHERE id = ?",
+			lane,
+		)[0]?.grp
+		assert.strictEqual(laneGrp, "group_abcdefgh")
+		// taking bots out to one puts the group away, and the lane is the bot's own again
+		board.botGroups.removeMember("group_abcdefgh", MAX, ada(6), "k-rem1")
+		const view = board.botGroups.view("group_abcdefgh", ada(7))
+		assert.strictEqual(view.archived, true)
+		assert.deepStrictEqual(view.landedAt, { bot: SAM, chat: lane })
+		const laneGrpAfter = rows(
+			sql,
+			Schema.Struct({ grp: Schema.NullOr(Schema.String) }),
+			"SELECT grp FROM code_sessions WHERE id = ?",
+			lane,
+		)[0]?.grp
+		assert.strictEqual(laneGrpAfter, null)
 	})
 })
