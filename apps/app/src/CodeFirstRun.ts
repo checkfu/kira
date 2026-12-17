@@ -55,8 +55,6 @@ interface FirstRun {
 	readonly repoProject: { readonly id: string; readonly title: string } | undefined
 	/** the code host has told kira of a pull request: its hook is set up */
 	readonly github: boolean
-	/** the workspace's issue prefix, for the example */
-	readonly prefix: string
 	/** the project picked on home, if any */
 	readonly picked: string | null
 }
@@ -140,7 +138,7 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 					run.host ? 3 : 2,
 					run.repoProject !== undefined,
 					run.repoProject === undefined
-						? "Add a workspace for your repository (optional)"
+						? "Add a workspace for your repository"
 						: `Add a workspace for your repository: ${run.repoProject.title} has one`,
 					"Paste the repository's address under New workspace. Its sessions then work on their own copy of that repository. ",
 					{ href: where, label: run.picked === null ? "New workspace" : "Open the workspace" },
@@ -150,7 +148,7 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 					run.host ? 4 : 3,
 					run.github,
 					"Let GitHub tell kira about pull requests (optional)",
-					`Whoever runs this workspace adds a webhook to the repository, for pull requests and their checks. A pull request that says "Fixes ${run.prefix}-12" then moves that issue along, and its checks show on the issue and the session.`,
+					"Whoever runs this workspace adds a webhook to the repository, for pull requests and their checks. A session then shows its pull request and how its checks stand.",
 				),
 				step(
 					"first",
