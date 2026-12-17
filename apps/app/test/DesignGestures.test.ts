@@ -4,7 +4,19 @@ import { resized, resizedBy, sizeSaid } from "../src/design/Resize.ts"
 import type { Began } from "../src/design/Resize.ts"
 import type { Layer } from "../src/design/StageTypes.ts"
 import { encloses, sweepHome } from "../src/design/Sweep.ts"
+import { carriedWithFrame } from "../src/design/StageTrack.ts"
 import { sweptWith } from "../src/design/Walk.ts"
+
+/** Just so much of an element as reading the frame a press carries needs. */
+interface Fake {
+	readonly tag: string
+	readonly attrs: Readonly<Record<string, string | undefined>>
+	children: Array<Fake>
+	parentElement: Fake | null
+	closest(selector: string): Fake | null
+	querySelectorAll(selector: string): ReadonlyArray<Fake>
+	getAttribute(name: string): string | null
+}
 
 // While someone else drags a layer, the others draw it as they drag it; nothing is kept.
 
@@ -21,6 +33,7 @@ const card: Layer = {
 	locked: false,
 	component: false,
 	master: null,
+	around: false,
 	textStyle: null,
 	link: null,
 	styles: { width: "100px", color: "red" },
@@ -192,6 +205,90 @@ describe("a layer pulled by a handle", () => {
 			words: "120 × 20",
 		})
 		assert.strictEqual(sizeSaid([box, { ...box, x: 310 }], null, 1).words, "500 × 100")
+	})
+})
+
+// A frame made of its own about what was added on empty canvas is carried with what it holds,
+// for as long as it holds just that: a press on its only child carries the frame.
+describe("a press on a frame of its own", () => {
+	const node = (
+		tag: string,
+		attrs: Readonly<Record<string, string | undefined>>,
+		...children: Array<Fake>
+	): Fake => {
+		const each: Fake = {
+			tag,
+			attrs,
+			children,
+			parentElement: null,
+			getAttribute: (name) => attrs[name] ?? null,
+			closest(selector: string): Fake | null {
+				let at: Fake | null = each
+				while (at !== null && !fits(at, selector)) {
+					at = at.parentElement
+				}
+				return at
+			},
+			querySelectorAll: (selector) =>
+				each.children.flatMap((child) =>
+					fits(child, selector)
+						? [child, ...child.querySelectorAll(selector)]
+						: child.querySelectorAll(selector),
+				),
+		}
+		for (const child of children) {
+			child.parentElement = each
+		}
+		return each
+	}
+	const fits = (one: Fake, selector: string): boolean => {
+		const said = (name: string) => one.attrs[name] !== undefined
+		const parts = selector.split("]").filter((part) => part !== "")
+		return parts.every((part) =>
+			part.endsWith("'") || part.endsWith('"')
+				? said(part.slice(1, part.indexOf("="))) &&
+					one.attrs[part.slice(1, part.indexOf("="))] === part.slice(part.indexOf("=") + 2, -1)
+				: said(part.slice(1)),
+		)
+	}
+	const plane = node("div", { "data-plane": "" })
+	const board = node("div", {})
+	const around = node("div", { "data-kind": "frame", "data-layer": "around-1", "data-around": "" })
+	const shape = node("div", { "data-kind": "frame", "data-layer": "around-1-box" })
+	plane.children = [board]
+	board.parentElement = plane
+	board.children = [around]
+	around.parentElement = board
+	around.children = [shape]
+	shape.parentElement = around
+
+	it("carries the frame from a press on its only child", () => {
+		assert.strictEqual(carriedWithFrame(shape), around)
+	})
+
+	it("leaves the frame itself and anything else to carry itself", () => {
+		assert.strictEqual(carriedWithFrame(around), null)
+		assert.strictEqual(carriedWithFrame(board), null)
+	})
+
+	it("stops carrying once the frame holds more than the one", () => {
+		const second = node("div", { "data-kind": "text", "data-layer": "around-1-note" })
+		around.children = [shape, second]
+		second.parentElement = around
+		assert.strictEqual(carriedWithFrame(shape), null)
+		assert.strictEqual(carriedWithFrame(second), null)
+		around.children = [shape]
+		assert.strictEqual(carriedWithFrame(shape), around)
+	})
+
+	it("carries nothing of a frame the person made", () => {
+		const plain = node("div", { "data-kind": "frame", "data-layer": "card" })
+		const held = node("div", { "data-kind": "text", "data-layer": "title" })
+		board.children = [around, plain]
+		plain.parentElement = board
+		plain.children = [held]
+		held.parentElement = plain
+		assert.strictEqual(carriedWithFrame(held), null)
 	})
 })
 
