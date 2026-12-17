@@ -774,7 +774,7 @@ const BotHomeShown = Html.component({
 				teammate &&
 					InlineNotice(h, {
 						tone: "info",
-						text: `${person} shares ${bot.name} with you. ${TEAMMATE_TRUST} Any member may change what it is told and name it; its tasks, watches, automations and memory are ${person}'s.`,
+						text: `${person} shares ${bot.name} with you. ${TEAMMATE_TRUST} Any member may change what it is told and name it; its watches, automations and memory are ${person}'s.`,
 					}),
 				bot.state === "failed" &&
 					teammate &&
@@ -1066,7 +1066,7 @@ const BotHomeShown = Html.component({
 							teammate
 								? `More about ${bot.name}: your chat app`
 								: beginning
-									? `More about ${bot.name}: settings, tasks, watches and more`
+									? `More about ${bot.name}: settings, automations, watches and more`
 									: `More about ${bot.name}: sharing, memory, chat app`,
 						),
 					// each only once asked for: the page is short until then
@@ -1088,7 +1088,7 @@ const BotHomeShown = Html.component({
 										h.span
 											.attrs(sx(settings.hint, settings.hintWrap))
 											.children(
-												`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} ${TEAMMATE_TRUST} They can read what it was told. Its tasks, watches, automations and memory stay yours, and only you change it.`,
+												`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} ${TEAMMATE_TRUST} They can read what it was told. Its watches, automations and memory stay yours, and only you change it.`,
 											),
 										Switch(h, {
 											key: "shared",
