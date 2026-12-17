@@ -290,7 +290,31 @@ const overview = (canvas: Canvas): DesignAnswer => {
 				}
 			}),
 		})),
-		components: live.flatMap(({ component, id, name }) => (component ? [{ id, name }] : [])),
+		components: live.flatMap(({ component, id, name }) =>
+			component
+				? [
+						{
+							id,
+							name,
+							props: (component.props ?? []).map((prop) => ({
+								id: prop.id,
+								name: prop.name,
+								kind: prop._tag,
+								...(prop._tag === "Choice"
+									? { options: prop.options.map((one) => one.name), default: prop.default }
+									: {}),
+							})),
+							slots: live
+								.filter((each) => each.opening && each.parent === id)
+								.map((each) => each.name),
+							instances: live.filter((each) => each.master === id).length,
+							...(component.source === undefined || component.source === null
+								? {}
+								: { source: component.source }),
+						},
+					]
+				: [],
+		),
 		tokens: tokensOf(canvas).map(({ name, value, description }) => ({
 			name,
 			value,

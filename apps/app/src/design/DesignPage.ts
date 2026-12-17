@@ -1626,12 +1626,8 @@ const DesignPageMade = DesignPageSpec.make({
 										checked: model.pinsHidden !== true,
 									},
 								].filter((row) => !onAPhone(model.view) || PHONE_FILE_ROWS.has(row.value)),
-							},
-							onEmit: (event) =>
-								event._tag === "PickedRename"
-									? DesignPageMessage.Naming({ step: NameStep.Opened({ was: event.was }) })
-									: exportOf(event.value),
-						}),
+								picked: (value) => exportOf(value) ?? DesignPageMessage.PickedZoom({ value }),
+							}),
 					// with no design read there is nothing to present, talk about or copy
 					...(canvas === undefined && missing !== "loading"
 						? []
