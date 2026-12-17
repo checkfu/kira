@@ -288,6 +288,7 @@ describe("a project's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
 			yield* page.expect(HtmlLocator.role("button", { name: "Status: Backlog" })).toExist()
+			yield* page.expect(HtmlLocator.role("group", { name: "Settings" })).toBeAbsent()
 			for (const name of [
 				"Repository",
 				"New saved prompt",

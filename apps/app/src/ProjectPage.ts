@@ -1034,8 +1034,9 @@ const projectView = (
 		],
 		// where its coding sessions run and the keys they get: there only with a host to pick from and
 		// a repository for those sessions to work on. A narrow page keeps them under everything else
-		setup: coding
-			? [
+		setup: !coding
+			? undefined
+			: [
 					host !== undefined &&
 						project.repo !== null &&
 						ProjectPickers(h, {
@@ -1151,7 +1152,6 @@ const projectView = (
 							key: `chat-app:${project.id}`,
 							props: { id: project.id, title: project.title, archived: project.archived },
 						}),
-				]
-			: [],
+				],
 	})
 }
