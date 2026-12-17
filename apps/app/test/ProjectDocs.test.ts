@@ -87,7 +87,7 @@ describe("a project's docs", () => {
 				.expect(Locator.inside(tables, HtmlLocator.role("link", { name: "Launch tasks" })))
 				.toHaveAttribute("href", "/table/t1")
 			yield* page.expect(HtmlLocator.role("link", { name: "Other tasks" })).toBeAbsent()
-			yield* page.click(HtmlLocator.role("button", { name: "New" }))
+			yield* page.click(HtmlLocator.role("button", { name: "New table or import" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Table" }))
 			const made = board.tables.list("p1").find((table) => table.id !== "t1")
 			assert.strictEqual(made?.title, "Untitled table")
@@ -118,7 +118,7 @@ describe("a project's docs", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage, {})
 			yield* page.expect(Locator.text("No docs in this project yet")).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: "New" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "New doc" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })

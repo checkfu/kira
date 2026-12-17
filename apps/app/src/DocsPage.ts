@@ -108,7 +108,7 @@ const KINDS = {
 		noun: { one: "doc", other: "docs" },
 		failed: "the docs",
 		noneHint:
-			"Write a spec, a plan or notes. A doc can sit on its own, in a project or on an issue. Tables are here too, for rows of anything. Start either with New.",
+			"Write a spec, a plan or notes. A doc can sit on its own, in a project or on an issue. Tables are here too, for rows of anything. Start a doc with New doc; the arrow beside it starts a table.",
 		art: "docs",
 		route: (id: string) => AppRoute.Doc({ params: { id } }),
 	},
