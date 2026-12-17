@@ -34,6 +34,9 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+      # the runner image's browser cache lags the playwright-core in the lockfile: name the
+      # build the launch wants, or the run dies before the first scenario
+      - run: bunx playwright-core install --only-shell chromium-headless-shell
       - run: |
           if ! bun run gestures 2>&1 | tee gestures.log; then
             echo "::error::$(tail -n 30 gestures.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
