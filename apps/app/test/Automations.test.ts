@@ -1847,9 +1847,10 @@ describe("an automation's page", () => {
 			)
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// the seed's draft is the first version: this save is the next one
 		const [createIssue] = OPERATIONS
 		assert(createIssue !== undefined)
-		assert.deepStrictEqual(board.automations.version("a1", 1)?.definition.steps["call"], {
+		assert.deepStrictEqual(board.automations.version("a1", 2)?.definition.steps["call"], {
 			kind: "tool",
 			connection: "c_api",
 			action: { _tag: "Api", operation: createIssue },
