@@ -560,6 +560,8 @@ export const AutomationNewPage = Html.component({
 								nodes,
 								edit: (edit) => NewAutomationMessage.EditedForm({ edit }),
 								drag: StepDrag,
+								// no automation yet: the card says the address is made when the draft is saved
+								webhook: { saved: false, made: false, address: null },
 								open: model.step,
 								onOpen: (step) => NewAutomationMessage.OpenedStep({ step }),
 							}),

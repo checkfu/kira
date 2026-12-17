@@ -846,9 +846,11 @@ describe("a new automation", () => {
 			const page = yield* HtmlPlay.make(TheNew, {})
 			yield* page.change(HtmlLocator.label("What starts it"), "webhook")
 			yield* page.expect(Locator.text(WEBHOOK_NOTE)).toExist()
-			yield* page
-				.expect(Locator.text("Its address is made once it's turned on.", { exact: false }))
-				.toBeAbsent()
+			// no automation yet: nothing to listen on, and no address to show
+			yield* page.expect(
+				HtmlLocator.role("button", { name: "Listen for a test request" }),
+			).toBeAbsent()
+			yield* page.expect(HtmlLocator.label("Its webhook address")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -2743,17 +2745,19 @@ describe("an automation's page", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.expect(HtmlLocator.role("heading", { name: "Webhook" })).toExist()
+			// the address exists before it is turned on: made as the page opens, and shown once
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.label("Webhook address")).toExist()
+			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
 			// one may be in use: asked first, saying what happens to it
 			yield* page.click(HtmlLocator.role("button", { name: "Make a new address" }))
 			yield* page.expect(ask).toHaveText(/keeps working for 10 minutes after the new one is made/u)
-			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 0)
+			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
 			yield* page.click(
 				Locator.inside(ask, HtmlLocator.role("button", { name: "Make a new address" })),
 			)
-			yield* page.expect(HtmlLocator.label("Webhook address")).toExist()
 			yield* page.expect(Locator.text("won't show it again")).toExist()
-			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
+			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 2)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -2869,8 +2873,8 @@ describe("an automation's page", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			const address = HtmlLocator.label("Webhook address")
 			const press = HtmlLocator.role("button", { name: "Make a new address" })
-			yield* page.click(press)
-			yield* page.click(Locator.inside(ask, press))
+			// the first one is made as the page opens, and shown once
+			yield* TestHost.settle
 			yield* page.expect(address).toHaveValue("https://door.example/hook/first")
 			// pressed again: the address shown stays until the question is answered
 			yield* page.click(press)
@@ -2888,8 +2892,160 @@ describe("an automation's page", () => {
 })
 
 const ask = HtmlLocator.role("dialog", { name: "Make a new address?" })
-/** What the builder says under a webhook start: its address is made by hand, on its page. */
-const WEBHOOK_NOTE = "Once it's turned on, make its address on its page: it is shown once."
+/** What the builder says under a webhook start: its address is made when the draft with it is saved. */
+const WEBHOOK_NOTE = "Save this draft and its address is made: anything sent to it starts a run."
+
+/** A webhook whose automation is on, with a door, for the trigger card's tests. */
+const webhookWorld = () =>
+	world(
+		(made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Triage" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft(
+				"a1",
+				0,
+				{ ...morning, trigger: { kind: "webhook" } },
+				person(BEA, 4),
+				"d1",
+			)
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+		},
+		[],
+		undefined,
+		"https://kira-door-test.example.workers.dev",
+	)
+
+describe("a webhook's trigger card", () => {
+	const opens = Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(TheAutomation, {})
+		yield* page.click(HtmlLocator.role("button", { name: "More" }))
+		yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
+		return page
+	})
+
+	it("fills the draft's sample with what it heard, and takes it back out on Remove", async () => {
+		const { board, layer } = webhookWorld()
+		await Effect.gen(function* () {
+			const page = yield* opens
+			yield* page.click(HtmlLocator.role("button", { name: "Listen for a test request" }))
+			// the sender sends one to its address while the card listens
+			board.webhookSamples.kept(
+				"a1",
+				Date.now(),
+				"{}",
+				JSON.stringify({ customer: { email: "a@b.test" } }),
+				null,
+			)
+			// the read again, every two seconds, hears it: the sample is the draft's
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			const sample = HtmlLocator.label("A sample of what it receives (optional)")
+			yield* page.expect(sample).toHaveValue('{"customer":{"email":"a@b.test"}}')
+			yield* page.expect(Locator.text("Heard a request at", { exact: false })).toExist()
+			// removed, the field is a fill-out again, and it listens for another
+			yield* page.click(HtmlLocator.role("button", { name: "Remove" }))
+			yield* page.expect(sample).toHaveValue("")
+			yield* page.expect(HtmlLocator.role("button", { name: "Listen for a test request" })).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(layer, TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+
+	it("writes a signature check said by a preset, and none where none is picked", async () => {
+		const { board, layer } = webhookWorld()
+		await Effect.gen(function* () {
+			const page = yield* opens
+			const check = HtmlLocator.label("How a delivery must be signed")
+			// saved as it came: the trigger holds no check at all, for none is what it decodes to
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(board.automations.version("a1", 2)?.definition.trigger, {
+				kind: "webhook",
+			})
+			// a preset picked: its words say where its secret goes
+			yield* page.change(check, "GitHub")
+			yield* page
+				.expect(Locator.text("the repository's Settings → Webhooks", { exact: false }))
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Which secret signs it" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Secret: SIGN_KEY" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(board.automations.version("a1", 3)?.definition.trigger, {
+				kind: "webhook",
+				verification: { _tag: "GitHub", secretRef: "{{secrets.SIGN_KEY}}" },
+			})
+			// none picked again, and the check is gone
+			yield* page.change(check, "None")
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(board.automations.version("a1", 4)?.definition.trigger, {
+				kind: "webhook",
+			})
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(layer, TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+
+	it("keeps a secret of the person's for the check to sign with", async () => {
+		const { board, layer } = world(
+			(made) => {
+				made.bots.connect(BOT, "Claude", person(BEA, 2))
+				made.automations.create({ id: "a1", title: "Triage" }, person(BEA, 3), "a1")
+				made.automations.saveDraft(
+					"a1",
+					0,
+					{ ...morning, trigger: { kind: "webhook" } },
+					person(BEA, 4),
+					"d1",
+				)
+				made.secrets.added(
+					{
+						name: "SIGN_KEY",
+						site: "https://sender.example",
+						header: "X-Signature",
+						before: "",
+					},
+					{ vault: "v1", credential: "c1" },
+					person(BEA, 5),
+				)
+			},
+			[],
+			undefined,
+			"https://kira-door-test.example.workers.dev",
+		)
+		await Effect.gen(function* () {
+			const page = yield* opens
+			// the sender's own header, said with it
+			yield* page.change(HtmlLocator.label("How a delivery must be signed"), "Header")
+			yield* page.type(HtmlLocator.label("The header it signs in"), "X-Sent-Signature")
+			yield* page.click(HtmlLocator.role("button", { name: "Which secret signs it" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Secret: SIGN_KEY" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+			const trigger = board.automations.version("a1", 2)?.definition.trigger
+			assert.deepStrictEqual(
+				trigger?.kind === "webhook" ? trigger.verification : trigger?.kind,
+				{
+					_tag: "Header",
+					secretRef: "{{secrets.SIGN_KEY}}",
+					header: "X-Sent-Signature",
+					algorithm: "sha256",
+					tolerance: 300,
+				},
+			)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(layer, TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+})
 
 describe("an automation's words", () => {
 	it("says a schedule as a person would, and a cron it cannot say as it is", () => {

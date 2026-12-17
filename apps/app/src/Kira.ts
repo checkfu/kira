@@ -339,6 +339,7 @@ export {
 export {
 	AutomationsOf,
 	AutomationOf,
+	AutomationSamplesOf,
 	AutomationGlancesOf,
 	AutomationsHereOf,
 	CreateAutomation,
