@@ -203,7 +203,7 @@ const MERGED: ReadonlyArray<string> = [
 	"8de3edd53fe36509",
 	"0770efda78d54cad",
 	"25311c2f0506a456",
-	"4628453c670b1085",
+	"dacbb8e3175d38bc",
 ]
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
@@ -580,6 +580,38 @@ describe("migrations", () => {
 				"SELECT kind FROM bot_conversation_runs",
 			).map((row) => row.kind),
 			["due"],
+		)
+	})
+
+	// a frame a design made of its own about a layer put on empty canvas was named when it was made
+	it("mark the frames a design made about its layers before they were marked, by the name they were made with", () => {
+		const sql = memory()
+		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN around"))
+		assert.isAbove(step, 0)
+		migrate(sql, MIGRATIONS.slice(0, step))
+		for (const [layer, kind] of [
+			["around-k1", "frame"],
+			["card", "frame"],
+			["around-k1-box", "box"],
+		] as const) {
+			sql.run(
+				"INSERT INTO design_layers (file, layer, kind, place, seq) VALUES ('f', ?, ?, '{}', 1)",
+				layer,
+				kind,
+			)
+		}
+		migrate(sql, MIGRATIONS)
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({ layer: Schema.String, around: Schema.Int }),
+				"SELECT layer, around FROM design_layers ORDER BY layer",
+			),
+			[
+				{ layer: "around-k1", around: 1 },
+				{ layer: "around-k1-box", around: 0 },
+				{ layer: "card", around: 0 },
+			],
 		)
 	})
 })

@@ -2887,6 +2887,10 @@ DELETE FROM settings WHERE name = 'prefix';
 `,
 
 	// a frame a design made of its own about what was added on empty canvas (DesignPage.ts): it is
-	// carried with what it holds, for as long as it holds just that. Every layer keeps it
-	`ALTER TABLE design_layers ADD COLUMN around INTEGER NOT NULL DEFAULT 0;`,
+	// carried with what it holds, for as long as it holds just that. Every layer keeps it, and the
+	// frames made before it was kept are known by the name they were made with
+	`
+ALTER TABLE design_layers ADD COLUMN around INTEGER NOT NULL DEFAULT 0;
+UPDATE design_layers SET around = 1 WHERE kind = 'frame' AND layer LIKE 'around-%';
+`,
 ]
