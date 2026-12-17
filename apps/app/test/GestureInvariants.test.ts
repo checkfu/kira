@@ -163,16 +163,16 @@ const cameraOf = (random: () => number) => ({
 })
 
 const input = (selection: ReadonlyArray<string>, over: Partial<AimInput> = {}): AimInput => ({
-	tool: "select",
-	fine: true,
+	tool: over.tool ?? "select",
+	fine: over.fine ?? true,
 	selection,
-	scope: null,
-	deep: false,
-	sketch: true,
-	edit: true,
-	double: false,
-	handles: null,
-	...over,
+	scope: over.scope ?? null,
+	deep: over.deep ?? false,
+	sketch: over.sketch ?? true,
+	edit: over.edit ?? true,
+	double: over.double ?? false,
+	shift: over.shift ?? false,
+	handles: over.handles ?? null,
 })
 
 const pickOf = (on: Aim): string | null =>
