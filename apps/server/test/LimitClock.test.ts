@@ -4,6 +4,7 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { memory } from "../../../packages/board/test/sqlite.ts"
+import { toldTo } from "../../../packages/board/test/Told.ts"
 import { startRun } from "../src/CodeRuns.ts"
 import { LOOK_AT_WORK_EVERY } from "../src/CodeStandings.ts"
 import { TOLD_AFTER } from "../src/Backoff.ts"
@@ -21,7 +22,8 @@ const ID = "code_1"
 
 /** Ada's session with a $5 limit, started on a scripted host, and the two clocks that follow it. */
 const setUp = Effect.gen(function* () {
-	const board = makeBoard(memory())
+	const sql = memory()
+	const board = makeBoard(sql)
 	const ada = (at: number) => person(ADA, at)
 	board.people.join(ADA, "Ada", ada(1))
 	const host = scriptedHost()
@@ -46,7 +48,7 @@ const setUp = Effect.gen(function* () {
 	}
 	const raise = (was: number | null, to: number | null, at: number) =>
 		board.code.edit(ID, "spend_limit", was, to, ada(at), `raise:${at}`)
-	return { board, host, run, ends, raise, limits, ada }
+	return { board, sql, host, run, ends, raise, limits, ada }
 })
 
 describe("a hosted session's spending limit", () => {
@@ -100,7 +102,7 @@ describe("a hosted session's spending limit", () => {
 		"that the service keeps refusing is told less and less, and its person is told in words at the fifth",
 		() =>
 			Effect.gen(function* () {
-				const { board, host, ends, raise, limits } = yield* setUp
+				const { board, sql, host, ends, raise, limits } = yield* setUp
 				yield* ends("budget_reached", START + 1000)
 				raise(FIVE, 2 * FIVE, START + 100_000)
 				host.goes("down")
@@ -115,10 +117,7 @@ describe("a hosted session's spending limit", () => {
 					}
 					const due = (yield* limits.nextDue(at + 1)) ?? at
 					gaps.push((due - at) / 60_000)
-					assert.strictEqual(
-						JSON.stringify(board.notices.inbox(ADA)).includes("5 tries"),
-						tried >= 5,
-					)
+					assert.strictEqual(toldTo(sql, ADA).join(" ").includes("5 tries"), tried >= 5)
 					at = due
 				}
 				assert.deepStrictEqual(gaps, [1, 2, 4, 8, 16, 32, 60])
@@ -130,7 +129,7 @@ describe("a hosted session's spending limit", () => {
 		"the service could not be told is told again a minute on, and nothing goes before",
 		() =>
 			Effect.gen(function* () {
-				const { board, host, ends, raise, limits } = yield* setUp
+				const { board, sql, host, ends, raise, limits } = yield* setUp
 				yield* ends("budget_reached", START + 1000)
 				raise(FIVE, 2 * FIVE, START + 100_000)
 				host.goes("down")
