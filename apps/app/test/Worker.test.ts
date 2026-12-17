@@ -1,6 +1,7 @@
 import { ACTOR_HEADER, DOOR_URL_HEADER } from "@kira/board/Handlers"
+import { LOGO_GATE_PATH } from "@kira/board/Logos"
 import { Schema } from "effect"
-import { assert, describe, it } from "vitest"
+import { afterEach, assert, describe, it, vi } from "vitest"
 import worker from "../worker.ts"
 
 const APP = "https://kira-app-test-abc.example.workers.dev"
@@ -160,5 +161,83 @@ describe("the gate in front of the board", () => {
 		})
 		await ask("/api/rpc", { method: "POST", headers: OWN }, signedIn("ada@example.com"))
 		assert.strictEqual(sent[0]?.headers.get(DOOR_URL_HEADER), "https://door.tunnel.example")
+	})
+})
+
+describe("an app's logo, at the worker", () => {
+	const SITE = "https://good.example/favicon.ico"
+	const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+	const web = () => {
+		const asked: Array<string> = []
+		vi.stubGlobal("fetch", async (url: string) => {
+			asked.push(url)
+			return url === SITE ? new Response(PNG) : new Response("", { status: 404 })
+		})
+		return asked
+	}
+	afterEach(() => vi.unstubAllGlobals())
+
+	it("is asked of the server whether the caller is a member, then fetched here and not by the server", async () => {
+		const asked = web()
+		const { sent, ask } = setUp()
+		const answer = await ask(
+			"/api/logo/good.example",
+			{ headers: OWN },
+			signedIn("Ada@Example.com"),
+		)
+		assert.strictEqual(answer.headers.get("content-type"), "image/png")
+		// the server was asked only the gate, naming the person and nothing else of the request
+		assert.deepStrictEqual(
+			sent.map((request) => [new URL(request.url).pathname, request.headers.get(ACTOR_HEADER)]),
+			[[LOGO_GATE_PATH, "ada@example.com"]],
+		)
+		assert.deepStrictEqual(asked, [SITE])
+	})
+
+	it("fetches nothing for one the server sends away", async () => {
+		const asked = web()
+		const { ask, env } = setUp()
+		env.KIRA.fetch = async () => Response.json({ error: "no" }, { status: 401 })
+		const answer = await ask(
+			"/api/logo/good.example",
+			{ headers: OWN },
+			signedIn("eve@example.com"),
+		)
+		assert.strictEqual(answer.status, 401)
+		assert.deepStrictEqual(asked, [])
+	})
+
+	it("is no way to anything that is not a host's name, and asks the server nothing for it", async () => {
+		const asked = web()
+		const { sent, ask } = setUp()
+		for (const path of ["/api/logo/192.168.1.1", "/api/logo/%E0%A4%A"]) {
+			const answer = await ask(path, { headers: OWN }, signedIn("ada@example.com"))
+			assert.strictEqual(answer.status, 404)
+		}
+		assert.strictEqual(
+			(
+				await ask(
+					"/api/logo/good.example",
+					{ method: "POST", headers: OWN },
+					signedIn("ada@example.com"),
+				)
+			).status,
+			404,
+		)
+		assert.deepStrictEqual([sent.length, asked.length], [0, 0])
+	})
+
+	it("answers a tile for a host it will not fetch, so no page shows a broken picture", async () => {
+		const asked = web()
+		const { sent, ask } = setUp()
+		const answer = await ask("/api/logo/localhost", { headers: OWN }, signedIn("ada@example.com"))
+		// the app's initials, kept a minute as a site that could not be read is; nothing is fetched
+		assert.strictEqual(answer.headers.get("content-type"), "image/svg+xml")
+		assert.strictEqual(answer.headers.get("cache-control"), "private, max-age=60")
+		assert.deepStrictEqual(
+			sent.map((request) => new URL(request.url).pathname),
+			[LOGO_GATE_PATH],
+		)
+		assert.deepStrictEqual(asked, [])
 	})
 })

@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Data, Schema } from "effect"
 import { toScreen, toWorld } from "./Camera.ts"
 import type { Camera } from "./Camera.ts"
 import {
@@ -12,7 +12,15 @@ import {
 import type { Box, Point } from "./Geometry.ts"
 import { insideRing, isLoop, lineThrough } from "./Line.ts"
 import { hitsOutlines, outlinesOf } from "./Path.ts"
-import { ancestorsOf, connectorRoute, isConnector, isHidden, isLocked, boundsOf } from "./Scene.ts"
+import {
+	ancestorsOf,
+	connectorRoute,
+	isConnector,
+	isHidden,
+	isLocked,
+	boundsOf,
+	selectionBounds,
+} from "./Scene.ts"
 import type { HandleName, SceneIndex, Shape } from "./Scene.ts"
 import type { SpacingHandle } from "./Spacing.ts"
 import type { CanvasTool } from "./Viewport.core.ts"
@@ -121,11 +129,16 @@ export const hitsShape = (
 	return containsPoint({ x: shape.x, y: shape.y, w: shape.w, h: shape.h }, p)
 }
 
-/** A box, an ellipse or a diamond with no color and no words in it: there is nothing to it but its line. */
+/**
+ * A box, an ellipse or a diamond with no color in it and nothing it holds: there is nothing to it
+ * but its line. Words, a sticky or a picture it holds make it a box with an inside of its own.
+ */
 const isBare = (index: SceneIndex, shape: Shape) =>
 	(shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond") &&
 	!(shape.fills ?? []).some((f) => f.visible !== false) &&
-	!(index.children.get(shape.id) ?? []).some((c) => c.kind === "text")
+	!(index.children.get(shape.id) ?? []).some(
+		(c) => c.kind === "text" || c.kind === "sticky" || c.kind === "image",
+	)
 
 /** Whether a world point is on a box's, an ellipse's or a diamond's line, or within `reach` of it on either side. */
 export const onOutline = (
@@ -176,7 +189,7 @@ const clippedAt = (index: SceneIndex, shape: Shape, point: Point) =>
 export interface HitOptions {
 	/** the camera's zoom: how far a screen pixel reaches in the world */
 	readonly zoom: number
-	/** how far from a thin line still hits it, in screen pixels: 4 for a mouse, 12 for a finger */
+	/** how far from a thin line still hits it, in screen pixels (`HIT` for a mouse, `HIT_COARSE` for a finger): the same at every zoom */
 	readonly slop?: number
 	/** a shape with no color and no words is found on its line only, so what it goes round can be reached */
 	readonly outline?: boolean
@@ -188,7 +201,7 @@ export interface HitOptions {
  * locked shapes are found, so the rules can refuse them.
  */
 export const shapeAt = (index: SceneIndex, point: Point, options: HitOptions): string | null => {
-	const reach = (options.slop ?? 4) / options.zoom
+	const reach = (options.slop ?? HIT) / options.zoom
 	const visit = (parent: string | null): string | null => {
 		const kids = index.children.get(parent) ?? []
 		for (let i = kids.length - 1; i >= 0; i--) {
@@ -399,7 +412,12 @@ export const handleAt = (
 	const near = (p: Point, r: number) => Math.hypot(screen.x - p.x, screen.y - p.y) <= r
 	const corners = ["nw", "ne", "se", "sw"] as const
 	if (options.resizable) {
-		const hit = corners.find((name) => near(at[name], reach))
+		// a box too small on the screen to have a corner apart from its middle keeps itself for
+		// moving: its corners are taken from outside it alone, as its sides are
+		const small = Math.min(distance(at.nw, at.ne), distance(at.ne, at.se)) <= reach * 4
+		const inside =
+			small && containsPoint(b, rotatePoint(toWorld(camera, screen), center(b), -rotation))
+		const hit = inside ? undefined : corners.find((name) => near(at[name], reach))
 		if (hit !== undefined) {
 			return hit
 		}
@@ -409,16 +427,25 @@ export const handleAt = (
 			["s", at.se, at.sw],
 			["w", at.sw, at.nw],
 		]
-		// a small box keeps its edges for moving: only a box wide enough on screen gives them up, and a
-		// thin one takes a press inside it as a move, not a resize from the edge
-		const inside = containsPoint(b, rotatePoint(toWorld(camera, screen), center(b), -rotation))
+		// a side is taken hold of by its outside half alone: from a reach outside the edge to a
+		// pixel inside it, and only when the side is wide enough on screen — a narrow side keeps
+		// itself for moving, and a press inside the box moves, never resizes
 		const edge = edges.find(([name, a, z]) => {
-			const across = name === "n" || name === "s" ? distance(at.ne, at.se) : distance(at.nw, at.ne)
-			return (
-				distance(a, z) > reach * 4 &&
-				(!inside || across > reach * 4) &&
-				nearSegment(screen, a, z, reach / 2 + 2)
-			)
+			const len = distance(a, z)
+			if (len <= reach * 4) {
+				return false
+			}
+			const ux = (z.x - a.x) / len
+			const uy = (z.y - a.y) / len
+			// along the edge, between its ends
+			const t = (screen.x - a.x) * ux + (screen.y - a.y) * uy
+			if (t < 0 || t > len) {
+				return false
+			}
+			// out from the edge, whose corners run clockwise: past a pixel inside it is the box's
+			// own inside
+			const d = (screen.x - a.x) * uy - (screen.y - a.y) * ux
+			return d <= reach && d > -1
 		})
 		if (edge !== undefined) {
 			return edge[0]
@@ -486,22 +513,32 @@ export interface SelectionHandles {
 		readonly points: ReadonlyArray<Point>
 		readonly mids: ReadonlyArray<{ readonly run: number; readonly at: Point }>
 		readonly ends: readonly [Point, Point] | null
+		/** how far across the line is on the screen, its longer side: a loop's ends meet, and it is not short */
+		readonly span: number
 	}
 }
 
-/** What a press at a screen point lands on. One decider for every path that asks: a press, a hover, a menu, an eraser, an arrow's end (I6). */
-export type Aim =
-	| { readonly _tag: "Handle"; readonly handle: PressedHandle }
-	| { readonly _tag: "Selection"; readonly ids: ReadonlyArray<string> }
-	| {
-			readonly _tag: "Shape"
-			readonly id: string
-			readonly carry: boolean
-			readonly title: boolean
-			readonly leaf: string
-	  }
-	| { readonly _tag: "Container"; readonly id: string; readonly scope: string | null }
-	| { readonly _tag: "Canvas"; readonly scope: string | null; readonly leaf: string | null }
+/**
+ * What a press at a screen point lands on. One decider for every path that asks: a press, a hover,
+ * a menu, an eraser, an arrow's end (I6).
+ */
+export type Aim = Data.TaggedEnum<{
+	/** a handle of the picked selection */
+	Handle: { handle: PressedHandle }
+	/** inside what is picked: the press moves the selection, whatever lies under it */
+	Selection: {
+		ids: ReadonlyArray<string>
+		/** the shape the press was found on, whose root the press would carry */
+		leaf: string | null
+	}
+	/** a shape by its line, its inside or its name */
+	Shape: { id: string; title: boolean; leaf: string }
+	/** an empty shape that holds others: its click is its own, and a drag in it draws a box */
+	Container: { id: string; scope: string | null }
+	/** the canvas itself: a selection box */
+	Canvas: { scope: string | null; leaf: string | null }
+}>
+export const Aim = Data.taggedEnum<Aim>()
 
 export interface AimInput {
 	readonly tool: CanvasTool
@@ -516,34 +553,58 @@ export interface AimInput {
 	readonly edit: boolean
 	/** the second press of a double, which opens what it is on */
 	readonly double: boolean
+	/** Shift, which adds to a pick and never moves what is picked by pressing it */
+	readonly shift: boolean
 	/** the handles drawn over the scene, or none for the tools that draw */
 	readonly handles: SelectionHandles | null
 }
 
-/** The deepest shape whose whole box covers the point: the empty shape the browser would have found, whose middle is looked through. */
+/**
+ * The smallest empty shape the point is inside, by its true outline (an ellipse's curve, a
+ * diamond's sides, a turned box's turn): the one a press means when it lands in a room of
+ * several, whose middle is looked through. The topmost of equals.
+ */
 export const bareAt = (index: SceneIndex, point: Point): Shape | null => {
-	const visit = (parent: string | null): Shape | null => {
-		const kids = index.children.get(parent) ?? []
-		for (let i = kids.length - 1; i >= 0; i--) {
-			const shape = kids[i]!
+	let smallest: Shape | null = null
+	const visit = (parent: string | null) => {
+		for (const shape of index.children.get(parent) ?? []) {
 			if (shape.hidden === true) {
 				continue
 			}
-			const inner = visit(shape.id)
-			if (inner !== null) {
-				return inner
-			}
+			visit(shape.id)
 			if (
 				isBare(index, shape) &&
-				containsPoint({ x: shape.x, y: shape.y, w: shape.w, h: shape.h }, point) &&
-				!clippedAt(index, shape, point)
+				hitsShape(index, shape, point, 0) &&
+				!clippedAt(index, shape, point) &&
+				(smallest === null || shape.w * shape.h <= smallest.w * smallest.h)
 			) {
-				return shape
+				smallest = shape
 			}
 		}
-		return null
 	}
-	return visit(null)
+	visit(null)
+	return smallest
+}
+
+/**
+ * Whether an empty shape holds anything: a shape of its parent's whose bounds reach into it, past
+ * its own line. One that holds nothing behaves like a filled one (a press picks it, a drag moves
+ * it); one that holds things is a container drawn round them, and its inside stays theirs.
+ */
+export const enclosesNothing = (index: SceneIndex, shape: Shape): boolean => {
+	const band = (shape.strokeWidth ?? 2) / 2 + 1
+	const inside = {
+		x: shape.x + band,
+		y: shape.y + band,
+		w: shape.w - band * 2,
+		h: shape.h - band * 2,
+	}
+	for (const each of index.children.get(shape.parent ?? null) ?? []) {
+		if (each.id !== shape.id && each.hidden !== true && intersects(boundsOf(index, each), inside)) {
+			return false
+		}
+	}
+	return true
 }
 
 /** Where a frame's name is written, on screen: a press there picks the frame, as the words do. */
@@ -568,57 +629,104 @@ export const frameTitleAt = (index: SceneIndex, camera: Camera, screen: Point): 
 }
 
 /**
- * What a press at a screen point is on, from the scene alone: the handles drawn over it, then the
- * frame's name, then shapes by their geometry — an empty shape by its line, its middle looked
- * through to what it holds, and, when nothing is there but empty middles, the bare shape the
- * browser would have said, picked when it is already in the selection or opened by a double press.
+ * What a press at a screen point is on, from the scene alone. In order: the handles drawn over
+ * it; the frame's name; inside what is already picked, which moves the selection whatever lies
+ * under it; shapes by their geometry — an empty shape by its line, its middle looked through to
+ * what it holds; and, when nothing is there but empty middles, an empty shape that holds nothing
+ * behaves like a filled one, and one that holds things keeps them in reach and takes a click for
+ * itself.
  */
 export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: AimInput): Aim => {
-	const slop = (input.fine ? HIT : HIT_COARSE) / camera.zoom
+	// the reach in screen pixels, which shapeAt turns into the world's; `reach` is the same in the world
+	const slop = input.fine ? HIT : HIT_COARSE
+	const reach = slop / camera.zoom
 	const world = toWorld(camera, screen)
 	const h = input.handles
 	if (h !== null) {
-		const on = handlesAt(h, camera, screen, input.fine)
+		const on = handleUnder(h, camera, screen, input.fine)
 		if (on !== null) {
-			return { _tag: "Handle", handle: on }
+			return Aim.Handle({ handle: on })
 		}
 	}
 	if (input.tool === "select" || input.tool === "comment") {
 		const title = frameTitleAt(index, camera, screen)
 		if (title !== null) {
-			return { _tag: "Shape", id: title, carry: true, title: true, leaf: title }
+			return Aim.Shape({ id: title, title: true, leaf: title })
 		}
 	}
 	const found = shapeAt(index, world, { zoom: camera.zoom, slop, outline: input.sketch })
+	// inside what is picked: the press moves the selection, whatever lies under it. A picked
+	// frame keeps its room for the marquee (what is in it stays in reach), and a press on one of
+	// its own reaches into it; anything else a selected shape's box covers — an empty middle, a
+	// member of a picked group, a shape drawn under — moves the selection
+	// a second press of a double is no different at its first move: what was picked moves, and
+	// what a double opens opens only when the press comes to rest
+	if (input.tool === "select" && !input.deep && !input.shift && input.selection.length > 0) {
+		const root = found !== null ? pickTarget(index, found, input.scope, false) : null
+		if (root !== null) {
+			const held = [root, ...ancestorsOf(index, root).map((a) => a.id)].find((id) =>
+				input.selection.includes(id),
+			)
+			const shape = held === undefined ? undefined : index.byId.get(held)
+			if (held !== undefined && shape !== undefined && !isBoard(shape)) {
+				return Aim.Selection({ ids: input.selection, leaf: found })
+			}
+		}
+		const covered = input.selection.some((id) => {
+			const s = index.byId.get(id)
+			return s !== undefined && !isBoard(s) && containsPoint(boundsOf(index, s), world)
+		})
+		if (covered) {
+			return Aim.Selection({ ids: input.selection, leaf: found })
+		}
+		if (input.selection.length > 1) {
+			const bounds = selectionBounds(index, input.selection)
+			if (bounds !== null && containsPoint(bounds, world)) {
+				return Aim.Selection({ ids: input.selection, leaf: found })
+			}
+		}
+	}
 	if (found !== null) {
 		const shape = index.byId.get(found)!
 		// a frame is its line: the room inside it marquees, taken up by nothing
-		if (input.sketch && isBoard(shape) && onOutline(index, shape, world, slop)) {
-			return { _tag: "Shape", id: found, carry: true, title: false, leaf: found }
+		if (input.sketch && isBoard(shape) && onOutline(index, shape, world, reach)) {
+			return Aim.Shape({ id: found, title: false, leaf: found })
 		}
 		const root = pickTarget(index, found, input.scope, input.deep)
 		if (root === null) {
-			return {
-				_tag: "Canvas",
+			return Aim.Canvas({
 				scope: input.sketch && isBoard(shape) && !isLocked(index, shape) ? found : input.scope,
 				leaf: found,
-			}
+			})
 		}
-		return { _tag: "Shape", id: root, carry: true, title: false, leaf: found }
+		return Aim.Shape({ id: root, title: false, leaf: found })
 	}
 	const seen = bareAt(index, world)
 	if (seen !== null) {
-		const picked = input.tool === "select" && input.selection.includes(seen.id)
-		if (picked || input.double) {
+		// a double press opens it, and what is already picked moves from its middle
+		if (input.double || (input.tool === "select" && input.selection.includes(seen.id))) {
 			const root = pickTarget(index, seen.id, input.scope, input.deep) ?? seen.id
-			return { _tag: "Shape", id: root, carry: true, title: false, leaf: seen.id }
+			return Aim.Shape({ id: root, title: false, leaf: seen.id })
+		}
+		if (input.tool === "select" && input.edit && !isLocked(index, seen)) {
+			// an empty shape that holds nothing takes a press like a filled one; one that holds
+			// things keeps them in reach, and a click on it picks it when the drag comes to nothing
+			if (enclosesNothing(index, seen)) {
+				const root = pickTarget(index, seen.id, input.scope, input.deep) ?? seen.id
+				return Aim.Shape({ id: root, title: false, leaf: seen.id })
+			}
+			return Aim.Container({ id: seen.id, scope: input.scope })
 		}
 	}
-	return { _tag: "Canvas", scope: input.scope, leaf: null }
+	return Aim.Canvas({ scope: input.scope, leaf: null })
 }
 
-/** The handle a press on the screen takes, in the order they are drawn: a line's points over its middles over its ends, a box's corners over its edges, the link over them all, and the frame's paddings and gaps under the box. */
-const handlesAt = (
+/**
+ * The handle a press on the screen takes, in the order they are drawn: a line's points over its
+ * middles over its ends, a box's corners over its edges, the link over them all, and the frame's
+ * paddings and gaps under the box. `aim` asks it first, and the cursor asks it the same way.
+ */
+export const handleUnder = (
 	h: SelectionHandles,
 	camera: Camera,
 	screen: Point,
@@ -640,7 +748,9 @@ const handlesAt = (
 		return null
 	}
 	if (h.line.ends !== null) {
-		const end = h.line.ends.findIndex((p) => near(p, 4.5))
+		// a line too short on the screen to have ends apart from its middle keeps itself for moving
+		const short = h.line.span <= (fine ? HIT : HIT_COARSE) * 4
+		const end = short ? -1 : h.line.ends.findIndex((p) => near(p, 4.5))
 		if (end >= 0) {
 			return end === 0 ? "end-from" : "end-to"
 		}

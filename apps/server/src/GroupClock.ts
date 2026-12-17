@@ -4,7 +4,7 @@ import * as Option from "effect/Option"
 import { againAfter } from "./Backoff.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import { groupHeard } from "./GroupHeard.ts"
-import { toldWith, TOLD_MOST } from "./ToldWith.ts"
+import { groupTold, toldWith, TOLD_MOST } from "./ToldWith.ts"
 import { notTaken } from "./CodeWaitingSend.ts"
 import { faultOf } from "./HostWhy.ts"
 import type { Clock } from "./Scheduler.ts"
@@ -62,32 +62,34 @@ const groupClockOf = (
 				return
 			}
 			const { text, once } = claimed
-			yield* checkfu.message(run, text, [], once, undefined, undefined, notes).pipe(
-				Effect.flatMap(() =>
-					Effect.sync(() => {
-						failures.delete(group)
-						board.botGroups.gone(group, claimed.seq)
-						board.hosted.touched(claimed.chat, now)
-						board.tasks.goesOn(claimed.chat, now)
-					}),
-				),
-				Effect.andThen(started),
-				Effect.catch((error) =>
-					Effect.sync(() => {
-						failures.set(group, { at: now, count: (failures.get(group)?.count ?? 0) + 1 })
-						if (notTaken(error)) {
-							board.botGroups.turnedAway(group, claimed.seq)
-						}
-					}).pipe(
-						Effect.andThen(
-							Effect.logWarning("groups: a message that waited could not be sent", {
-								group,
-								...faultOf(error),
-							}),
+			yield* checkfu
+				.message(run, text, [], once, undefined, undefined, groupTold(claimed.about, notes))
+				.pipe(
+					Effect.flatMap(() =>
+						Effect.sync(() => {
+							failures.delete(group)
+							board.botGroups.gone(group, claimed.seq)
+							board.hosted.touched(claimed.chat, now)
+							board.tasks.goesOn(claimed.chat, now)
+						}),
+					),
+					Effect.andThen(started),
+					Effect.catch((error) =>
+						Effect.sync(() => {
+							failures.set(group, { at: now, count: (failures.get(group)?.count ?? 0) + 1 })
+							if (notTaken(error)) {
+								board.botGroups.turnedAway(group, claimed.seq)
+							}
+						}).pipe(
+							Effect.andThen(
+								Effect.logWarning("groups: a message that waited could not be sent", {
+									group,
+									...faultOf(error),
+								}),
+							),
 						),
 					),
-				),
-			)
+				)
 		})
 	return [
 		{

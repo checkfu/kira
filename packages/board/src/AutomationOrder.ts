@@ -51,6 +51,7 @@ const waysOut = (
 		case "agent":
 		case "transform":
 		case "wait":
+		case "chat":
 		case "sub":
 			return on(step.next)
 		case "tool":
@@ -222,6 +223,7 @@ export const STEP_WORDS = {
 	wait: "wait",
 	approve: "approval",
 	sub: "automation",
+	chat: "message",
 	parallel: "at once",
 	end: "end",
 } as const satisfies Record<Step["kind"], string>

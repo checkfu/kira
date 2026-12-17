@@ -65,13 +65,14 @@ const dragged = (
 ) => {
 	const pressed = reduce(props, rested, {
 		_tag: "PressedPointer",
+		by: "mouse",
 		button: 0,
 		clicks: 1,
 		...at(...from),
 	}).model
 	const moved = reduce(props, pressed, {
 		_tag: "MovedPointer",
-		pressed: true,
+		by: "mouse",
 		...at(...to),
 	}).model
 	const { events } = reduce(props, moved, { _tag: "ReleasedPointer", ...at(...to) })

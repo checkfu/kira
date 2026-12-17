@@ -238,22 +238,29 @@ export const sessionOf = (
 
 /**
  * How a session's feed is read, by where the session is: `none` while there is no feed to ask
- * for (it is not read yet, it runs on a machine, or it has no run); `gone` when its run went
- * away on the host, which has nothing more of it to give; `live` while its run goes; `whole`,
- * once, when its run is over and still on the host.
+ * for (it is not read yet, it has no run, or it is a terminal on a machine, whose line is its
+ * terminal); `gone` when its run went away on the host, which has nothing more of it to give;
+ * `live` while its run goes; `whole`, once, when its run is over and still on the host. An agent
+ * that is not in a terminal says a feed like a hosted one wherever it runs: kira keeps what it
+ * said, so it is followed while its machine has it, and read once once its machine says it is over.
  */
 export const feedPlan = (
-	session: Pick<SessionRecord, "machine" | "life" | "endedWhy"> | undefined,
+	session: Pick<SessionRecord, "machine" | "harness" | "life" | "endedWhy"> | undefined,
 ): "none" | "gone" | FeedRead => {
-	if (session === undefined || session.machine !== null) {
+	// a session in a terminal on a machine has no feed: its line is its terminal
+	if (session === undefined || (session.machine !== null && session.harness !== "acp")) {
 		return "none"
 	}
 	switch (session.life._tag) {
 		case "Starting":
-		case "NotStarted":
-		case "Terminal":
-		case "Closed": {
+		case "NotStarted": {
 			return "none"
+		}
+		case "Terminal": {
+			return "live"
+		}
+		case "Closed": {
+			return "whole"
 		}
 		case "Ended": {
 			return session.endedWhy === "failed" ? "gone" : "whole"

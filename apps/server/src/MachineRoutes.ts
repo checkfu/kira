@@ -22,7 +22,13 @@ import type {
 	PullPushOutcome,
 	PushOutcome,
 } from "@kira/wire/Machine"
-import { MACHINE_HEADER, MACHINE_NAME_HEADER, SAID_MOST } from "@kira/wire/Machine"
+import {
+	ACP_SESSIONS,
+	MACHINE_CAN_HEADER,
+	MACHINE_HEADER,
+	MACHINE_NAME_HEADER,
+	SAID_MOST,
+} from "@kira/wire/Machine"
 import { CONNECTOR } from "@kira/wire/ConnectorInstall"
 import {
 	Admitted,
@@ -234,6 +240,8 @@ export interface MachineHand {
 	readonly runs: (machine: string) => Effect.Effect<boolean>
 	/** Whether its line is up and its connector can carry on a session where its agent left it. */
 	readonly carries: (machine: string) => Effect.Effect<boolean>
+	/** A purged session's leftovers go from the machine. */
+	readonly forget: (machine: string, session: string) => Effect.Effect<boolean>
 	/** Whether its line is up and its connector fetches the files given to a session before it began. */
 	readonly takesFiles: (machine: string) => Effect.Effect<boolean>
 	/** Pushes a session's branch and opens its pull request, whose description says it fixes that issue. */
@@ -290,6 +298,13 @@ const SayRequest = Schema.Struct({
 	pictures: Schema.optional(MessagePictures),
 	/** into its work now, or once it rests; left out, now if it rests and else once it does */
 	mode: Schema.optional(Schema.Literals(["steer", "queue"])),
+	/** an answer to a permission ask of an agent that is not in a terminal */
+	pick: Schema.optional(
+		Schema.Struct({
+			ask: Schema.String.check(Schema.isMaxLength(200)),
+			option: Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))),
+		}),
+	),
 })
 /** What is asked of the messages that wait: to read them, or to send one or take it back. */
 type WaitingChange =
@@ -517,6 +532,17 @@ const answering = <R2>(
 		answeringFault("code: a request failed", fault, call),
 	)
 
+/** The most a machine's call may carry: a batch of 500 events, or a terminal's picture. */
+const MACHINE_BODY_MOST = 4_000_000
+
+/** The replies being written on machines, by session and by the event each will become. */
+interface Previews {
+	readonly set: (session: string, id: string, text: string) => void
+	readonly clear: (session: string, id: string) => void
+	/** all of a session's: it ended, or was purged */
+	readonly forget: (session: string) => void
+}
+
 export const makeMachineRoutes = <E, R, BodyE>(
 	board: Board,
 	bucket: ShownBucket<E, R, BodyE>,
@@ -526,6 +552,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	hand: MachineHand = {
 		stop: () => Effect.succeed({ _tag: "Offline" }),
 		say: () => Effect.succeed({ _tag: "Offline" }),
+		forget: () => Effect.succeed(false),
 		online: () => Effect.succeed(false),
 		outdated: () => Effect.succeed(false),
 		runs: () => Effect.succeed(false),
@@ -542,6 +569,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	behind: (work: Effect.Effect<void>) => Effect.Effect<void> = () => Effect.void,
 	/** a pull request as the code host says it stands now */
 	readPull?: typeof pullFromHost,
+	/** a reply being written on a machine, for the live page: transient, never stored; unsaid, none is kept */
+	previews: Previews = { set: () => {}, clear: () => {}, forget: () => {} },
 ) => {
 	const merging = makePullMerging(board, readPull)
 	const waiting = makeMachineWaiting(board, hand, behind)
@@ -589,6 +618,16 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				return yield* Effect.die("A machine's call named no machine or no person")
 			}
 			const { id } = yield* asked(() => admitted(machine, owner, nameIn(request.headers), at))
+			// what it can do, said on every call: a kira starts an agent session only where it is said
+			const can = Option.getOrUndefined(Headers.get(request.headers, MACHINE_CAN_HEADER))
+			if (can !== undefined) {
+				const acp = can.split(",").includes(ACP_SESSIONS)
+				yield* asked(() => {
+					if (board.machines.saidAcpOf(id) !== acp) {
+						board.machines.saidAcp(id, acp)
+					}
+				})
+			}
 			return yield* Effect.provideService(answering, CallingMachine, { machine: id, owner, at })
 		}),
 	)
@@ -632,7 +671,11 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		const given = board.code.heldFiles(session.id, session.owner, "kira")
 		return given.length === 0 ? {} : { files: given.map(({ file, name }) => ({ id: file, name })) }
 	}
-	/** That a session is to be carried on; nothing to say of one that is not. */
+	/** The machine's own agent that runs a session not in a terminal; nothing said when none is named. */
+	const agentOf = (session: string) => {
+		const agent = board.code.agentOf(session)
+		return agent === null ? {} : { agent }
+	}
 	const carryOf = (session: string) => {
 		const carry = board.codeCarry.wanted(session)
 		return carry === null ? {} : { carry }
@@ -657,6 +700,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 										id: session.id,
 										title: session.title,
 										harness: session.harness,
+										...agentOf(session.id),
 										terminal: terminalIn(session.life),
 										state: stateIn(session.life),
 										// what to ask first, only until its terminal has started
@@ -727,6 +771,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						own(session, machine)
 						if (restarted === true) {
 							board.codeWaiting.holdAll(session, "offline")
+						}
+						if (state === "ended") {
+							previews.forget(session)
 						}
 						const { life } = board.code.told(
 							session,
@@ -807,6 +854,34 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					asked(() => {
 						own(session, machine)
 						return { files: board.code.worked(session, work, person(owner, at)).files.length }
+					}),
+				),
+			said: ({ payload: { session, events } }) =>
+				Effect.flatMap(CallingMachine, ({ machine, owner, at }) =>
+					asked(() => {
+						own(session, machine)
+						board.code.said(session, events, person(owner, at))
+						// what was said is the words themselves now: the reply being written is done
+						for (const event of events) {
+							previews.clear(session, event.id)
+						}
+						return {}
+					}),
+				),
+			preview: ({ payload: { session, id, text } }) =>
+				Effect.flatMap(CallingMachine, ({ machine }) =>
+					asked(() => {
+						own(session, machine)
+						previews.set(session, id, text)
+						return {}
+					}),
+				),
+			previewClear: ({ payload: { session, id } }) =>
+				Effect.flatMap(CallingMachine, ({ machine }) =>
+					asked(() => {
+						own(session, machine)
+						previews.clear(session, id)
+						return {}
 					}),
 				),
 			shown: ({ payload: { session, text } }) =>
@@ -1136,10 +1211,26 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				text,
 				pictures = [],
 				mode,
+				pick,
 			} = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(SayRequest)),
 				() => new Answered({ status: 400, message: UNREAD_MESSAGE }),
 			)
+			// an answer to an ask goes straight on the line: nothing is queued, nothing kept
+			if (pick !== undefined) {
+				const asked = yield* hand.say(machine, id, {
+					text: "",
+					mode: "rest",
+					pick,
+				})
+				if (asked._tag === "Answered" && asked.outcome === "sent") {
+					return HttpServerResponse.empty({ status: 204 })
+				}
+				return yield* new Answered({
+					status: 409,
+					message: "The machine is offline. It answers when it is back.",
+				})
+			}
 			const words = text.trim()
 			const refused = refusedMessage(words, pictures)
 			if (refused !== undefined) {
@@ -1183,6 +1274,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			const asked = yield* hand.say(machine, id, {
 				text: words,
 				mode: mode ?? "rest",
+				...(pick === undefined ? {} : { pick }),
 				...(pictures.length === 0
 					? {}
 					: {
@@ -1619,14 +1711,28 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					Layer.provide([admitting, HttpServer.layerServices]),
 				),
 			),
-			// every way a call fails is an answer: what could not be read 400, no such call 404, a fault of ours 500
-			Effect.catchCause((cause) =>
-				Effect.flatMap(causeResponse(cause), ([response]) =>
-					response.status < 500
-						? Effect.succeed(response)
-						: Effect.as(Effect.logError("A machine's call failed", cause), response),
+			(handle) =>
+				// a body is bounded before anything reads it, here in the workspace's own object
+				Effect.flatMap(HttpServerRequest, (request) =>
+					Number(Option.getOrElse(Headers.get(request.headers, "content-length"), () => "0")) >
+					MACHINE_BODY_MOST
+						? Effect.succeed(
+								HttpServerResponse.jsonUnsafe(
+									{ error: "That call is too big for kira to take." },
+									{ status: 413 },
+								),
+							)
+						: handle,
+				).pipe(
+					// every way a call fails is an answer: what could not be read 400, no such call 404, a fault of ours 500
+					Effect.catchCause((cause) =>
+						Effect.flatMap(causeResponse(cause), ([response]) =>
+							response.status < 500
+								? Effect.succeed(response)
+								: Effect.as(Effect.logError("A machine's call failed", cause), response),
+						),
+					),
 				),
-			),
 		),
 	}
 }

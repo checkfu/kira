@@ -1,6 +1,6 @@
-import { Command, Router, Subscription, UiSchema } from "effect/ui"
+import { Command, Router, UiSchema } from "effect/ui"
 import { AsyncResult } from "effect/reactivity"
-import { Effect, Option, Schema, Stream } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { BotChatsMine, HostedBots, HostedBotsShared } from "../Kira.ts"
 import { ConversationsOpenedOf } from "../kira/HostedBots.ts"
@@ -23,59 +23,66 @@ interface Read {
 	readonly members?: ReadonlyArray<{ readonly chat: string | null }>
 }
 
+/** Where the landing sends a person. */
+type Place =
+	| { readonly _tag: "chat"; readonly id: string }
+	| { readonly _tag: "group"; readonly id: string }
+	| { readonly _tag: "bot"; readonly id: string }
+	| { readonly _tag: "yours" }
+
+/** The newer of two opened rows. */
+const later = (
+	last: { readonly conversation: string; readonly at: number } | undefined,
+	each: { readonly conversation: string; readonly at: number },
+) => (last === undefined || each.at > last.at ? each : last)
+
 /**
  * Where the landing sends a person, once its reads are in: the conversation they last opened or
- * wrote in (`opened`, by id to when), else the newest of their chats and groups, else the first
- * bot they have, else Yours, which says how to make one. Null while a read is still on its way.
+ * wrote in (`opened`, by id to when, chat or group alike), else the newest of their chats and
+ * groups, else the first bot they have, else Yours, which says how to make one. Null while a read
+ * is still on its way.
  */
 export const whereTo = (
 	chats: ReadonlyArray<Read> | undefined,
 	groups: ReadonlyArray<Read> | undefined,
 	bots: ReadonlyArray<{ readonly id: string }> | undefined,
 	shared: ReadonlyArray<{ readonly id: string }> | undefined,
-	opened?: ReadonlyArray<{ readonly conversation: string; readonly at: number }>,
-):
-	| { readonly _tag: "chat"; readonly id: string }
-	| { readonly _tag: "group"; readonly id: string }
-	| { readonly _tag: "bot"; readonly id: string }
-	| { readonly _tag: "yours" }
-	| null => {
-	if (bots === undefined || shared === undefined || chats === undefined || groups === undefined) {
+	opened: ReadonlyArray<{ readonly conversation: string; readonly at: number }> | undefined,
+): Place | null => {
+	if (
+		bots === undefined ||
+		shared === undefined ||
+		chats === undefined ||
+		groups === undefined ||
+		opened === undefined
+	) {
 		return null
 	}
 	// a chat a group took as a member's own is that conversation's lane: the group is where
 	// the person goes, never the lane on its own
 	const taken = new Set(
-		(groups ?? []).flatMap((group) =>
+		groups.flatMap((group) =>
 			(group.members ?? []).flatMap((member) => (member.chat === null ? [] : [member.chat])),
 		),
 	)
+	const own = chats.filter((chat) => !taken.has(chat.id))
 	// where the person last was, before any clock a bot's background work moved
-	const been = (opened ?? [])
-		.filter((each) => chats.some((chat) => chat.id === each.conversation && !taken.has(chat.id)))
-		.reduce<{ readonly conversation: string; readonly at: number } | undefined>(
-			(last, each) => (last === undefined || each.at > last.at ? each : last),
-			undefined,
+	const been = opened
+		.filter(
+			(each) =>
+				own.some((chat) => chat.id === each.conversation) ||
+				groups.some((group) => group.id === each.conversation),
 		)
+		.reduce<{ readonly conversation: string; readonly at: number } | undefined>(later, undefined)
 	if (been !== undefined) {
-		return { _tag: "chat", id: been.conversation }
+		return groups.some((group) => group.id === been.conversation)
+			? { _tag: "group", id: been.conversation }
+			: { _tag: "chat", id: been.conversation }
 	}
-	const beenGroup = (opened ?? [])
-		.filter((each) => (groups ?? []).some((group) => group.id === each.conversation))
-		.reduce<{ readonly conversation: string; readonly at: number } | undefined>(
-			(last, each) => (last === undefined || each.at > last.at ? each : last),
-			undefined,
-		)
-	if (beenGroup !== undefined) {
-		return { _tag: "group", id: beenGroup.conversation }
-	}
-	// a page may meet an older server with no groups: none, then, and the chats decide
-	const chat = chats
-		.filter((each) => !taken.has(each.id))
-		.reduce<Read | undefined>(
-			(newest, each) => (newest === undefined || each.updatedAt > newest.updatedAt ? each : newest),
-			undefined,
-		)
+	const chat = own.reduce<Read | undefined>(
+		(newest, each) => (newest === undefined || each.updatedAt > newest.updatedAt ? each : newest),
+		undefined,
+	)
 	const group = groups.reduce<Read | undefined>(
 		(newest, each) => (newest === undefined || each.updatedAt > newest.updatedAt ? each : newest),
 		undefined,
@@ -90,70 +97,63 @@ export const whereTo = (
 	return first === undefined ? { _tag: "yours" } : { _tag: "bot", id: first.id }
 }
 
-const LandingMessage = UiSchema.TaggedEnum({
-	/** the reads are in: where to go is decided */
-	Decide: {},
-	/** a conversation's address replaces this page's, so Back does not bounce here */
-	Opened: {
-		at: Schema.Union([
-			Schema.TaggedStruct("chat", { id: Schema.String }),
-			Schema.TaggedStruct("group", { id: Schema.String }),
-			Schema.TaggedStruct("bot", { id: Schema.String }),
-			Schema.TaggedStruct("yours", {}),
-		]),
-	},
+export const LandingMessage = UiSchema.TaggedEnum({
+	/** a read finished, with an answer or a failure */
+	SettledRead: {},
 })
+
+/** Whether a read has an answer or a failure: its result is no longer on its way. */
+const settledOf = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
+	AsyncResult.isSuccess(result) || AsyncResult.isFailure(result)
+
+/** What a read's change tells the page: that it finished, once it has. */
+const whenSettled = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
+	settledOf(result) ? LandingMessage.SettledRead() : undefined
 
 export const Landing = Html.component({
 	name: "BotsLanding",
 	model: Schema.Struct({
-		/** where the page is sending them, so the reads' answers decide once */
-		going: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** reading what decides, or sent on: the reads' answers decide once */
+		stand: Schema.Union([
+			Schema.TaggedStruct("Reading", {}),
+			Schema.TaggedStruct("Going", {}),
+		]).pipe(Schema.withDecodingDefaultKey(Effect.succeed({ _tag: "Reading" as const }))),
 	}),
 	message: LandingMessage,
 	queries: {
-		bots: { query: HostedBots, args: () => ({}) },
-		shared: { query: HostedBotsShared, args: () => ({}) },
-		chats: { query: BotChatsMine, args: () => ({}) },
+		bots: { query: HostedBots, args: () => ({}), onChange: whenSettled },
+		shared: { query: HostedBotsShared, args: () => ({}), onChange: whenSettled },
+		chats: { query: BotChatsMine, args: () => ({}), onChange: whenSettled },
 		// a page may meet an older server with no groups: none, then, and the chats decide
-		groups: { query: GroupsOf, args: () => ({}) },
-		opened: { query: ConversationsOpenedOf, args: () => ({}) },
+		groups: { query: GroupsOf, args: () => ({}), onChange: whenSettled },
+		opened: { query: ConversationsOpenedOf, args: () => ({}), onChange: whenSettled },
 	},
 }).make({
-	init: () => ({ going: false }),
+	init: () => ({ stand: { _tag: "Reading" } }),
 	update: ($, message) =>
 		LandingMessage.match(message, {
-			Decide: () => {
+			SettledRead: () => {
+				if ($.model.stand._tag === "Going") {
+					return $.model
+				}
 				const at = whereTo(
 					Option.getOrUndefined(AsyncResult.value($.queries.chats)),
 					Option.getOrUndefined(AsyncResult.value($.queries.groups))?.groups,
 					Option.getOrUndefined(AsyncResult.value($.queries.bots)),
 					Option.getOrUndefined(AsyncResult.value($.queries.shared)),
+					// an older server knows no opened rows: none, then, and the newest decides
+					AsyncResult.isFailure($.queries.opened)
+						? []
+						: Option.getOrUndefined(AsyncResult.value($.queries.opened)),
 				)
-				if (at === null) {
-					return $.model
-				}
-				return $.evolve({ going: true }).run(
-					Router.replace(AppRoute, placeOf(at)).pipe(Command.asNoop),
-				)
+				return at === null
+					? $.model
+					: $.evolve({ stand: { _tag: "Going" } }).run(
+							Router.replace(AppRoute, placeOf(at)).pipe(Command.asNoop),
+						)
 			},
-			Opened: ({ at }) =>
-				$.evolve({ going: true }).run(Router.replace(AppRoute, placeOf(at)).pipe(Command.asNoop)),
 		}),
-	subscriptions: ($) => {
-		// decided once, whatever the reads say after: the page is on its way out
-		if ($.model.going) {
-			return []
-		}
-		const reads = [
-			AsyncResult.isSuccess($.queries.bots) || AsyncResult.isFailure($.queries.bots),
-			AsyncResult.isSuccess($.queries.shared) || AsyncResult.isFailure($.queries.shared),
-			AsyncResult.isSuccess($.queries.chats) || AsyncResult.isFailure($.queries.chats),
-			AsyncResult.isSuccess($.queries.groups) || AsyncResult.isFailure($.queries.groups),
-		].every(Boolean)
-		return reads ? [Subscription.make("decide", Stream.make(LandingMessage.Decide()))] : []
-	},
-	view: (h, model) =>
+	view: (h) =>
 		Page(
 			h,
 			{ trail: [{ label: "Bots" }] },
@@ -166,13 +166,7 @@ export const Landing = Html.component({
 })
 
 /** A decided place, as its route. */
-const placeOf = (
-	at:
-		| { readonly _tag: "chat"; readonly id: string }
-		| { readonly _tag: "group"; readonly id: string }
-		| { readonly _tag: "bot"; readonly id: string }
-		| { readonly _tag: "yours" },
-): typeof AppRoute.Type =>
+const placeOf = (at: Place): typeof AppRoute.Type =>
 	at._tag === "chat"
 		? AppRoute.BotChat({ params: { id: at.id } })
 		: at._tag === "group"

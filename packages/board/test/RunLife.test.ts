@@ -156,6 +156,8 @@ const NOT_MOVES = {
 	policies: "a read",
 	work: "a read: what the runner has to do",
 	makeHook: "its web hook's secret is set",
+	makeHookIfNone: "the same, only when it has none: sent again, nothing is made twice",
+	latestTriggerOf: "a read: the newest version's trigger, tested or not",
 	hookDigests: "a read",
 	yesFor: "a waiting step asks for a person's yes: the run waits on, and ends only by `ended`",
 	yesSent: "the answer went to the host",
@@ -183,6 +185,15 @@ const NOT_MOVES = {
 	matchingHappened: "a read: the same for what is no line of a history; it makes no run",
 	neverStart: "a read: queued runs that can never start, for the runner to end by `ended`",
 	actingFor: "a read: the run an action is made for, and whom as",
+	chatOfStep:
+		"a chat step's word is queued: the run waits on it, and where it stands is not changed",
+	triggerOf:
+		"a read: the live version's trigger — what its address starts, and how a delivery must be signed",
+	turnOnMadeByBot:
+		"the automation a bot made from its chat is turned on: no run starts until its trigger fires",
+	atomically: "several acts in one write: what a turn-on refused in them left is taken back",
+	countOfBot: "a read: how many automations a bot made from its chat and keeps",
+	ofBot: "a read: the automations a bot made from its chat, for whoami",
 } as const
 type Unplaced = Exclude<
 	keyof Board["automations"],

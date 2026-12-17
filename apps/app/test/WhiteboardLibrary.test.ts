@@ -113,9 +113,10 @@ describe("the whiteboard library", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Board, props)
 			yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 900, h: 600 })
-			const at = { x: 450, y: 300, target: "a", shift: false, alt: false, mod: false }
+			const at = { x: 450, y: 300, shift: false, alt: false, mod: false }
 			yield* page.mounted(Track, {
 				_tag: "PressedPointer",
+				by: "mouse",
 				...at,
 				button: 0,
 				clicks: 1,

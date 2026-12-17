@@ -209,6 +209,9 @@ describe("a picture on a whiteboard", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.mounted(Track, picture({ x: 300, y: 250 }))
+			yield* TestHost.settle
+			// keep the camera at the view's middle, zoom 1: the corner is then where the handle is
+			yield* page.mounted(Track, { _tag: "ChangedFollow", x: VIEW.w / 2, y: VIEW.h / 2 })
 			const [one] = picturesOn(board)
 			// the view is the board as it is, so a press at a point lands on what is there
 			yield* page.mounted(Track, { _tag: "ChangedFollow", x: VIEW.w / 2, y: VIEW.h / 2, ...VIEW })
@@ -217,6 +220,7 @@ describe("a picture on a whiteboard", () => {
 			const keys = { shift: false, alt: false, mod: false }
 			yield* page.mounted(Track, {
 				_tag: "PressedPointer",
+				by: "mouse",
 				...corner,
 				button: 0,
 				clicks: 1,
@@ -224,9 +228,9 @@ describe("a picture on a whiteboard", () => {
 			})
 			yield* page.mounted(Track, {
 				_tag: "MovedPointer",
+				by: "mouse",
 				x: corner.x + 200,
 				y: corner.y + 20,
-				pressed: true,
 				...keys,
 			})
 			yield* page.mounted(Track, {

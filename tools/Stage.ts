@@ -1,6 +1,6 @@
 import { makeBoard } from "@kira/board/Board"
 import { STARTING_BACKUP_FILE_KEY } from "@kira/server/StartingBackup"
-import { Data, Deferred, Effect, FileSystem, Ref, Stream } from "effect"
+import { Console, Data, Deferred, Effect, FileSystem, Ref, Stream } from "effect"
 import { ChildProcess } from "effect/process"
 import { stripVTControlCharacters } from "node:util"
 import { BEA } from "../apps/app/scenes/scene.ts"
@@ -136,15 +136,17 @@ const started = (stage: string, standin: boolean, startingBackup: string) =>
 					}),
 				),
 			),
-			// it stopped, or was never heard from: what it said last is why
+			// it stopped, or was never heard from: what it said last is why. A stage that stops after it
+			// came up can no longer fail the take, so it says its last words where the run's log shows them
 			Effect.andThen(Ref.get(said)),
 			Effect.flatMap((all) =>
-				Deferred.fail(
-					address,
-					new LookFailed({ message: `The stage stopped.\n${all.slice(-4000)}` }),
-				),
+				addressIn(all) === undefined
+					? Deferred.fail(
+							address,
+							new LookFailed({ message: `The stage stopped.\n${all.slice(-4000)}` }),
+						)
+					: Console.error(`The stage stopped after it came up:\n${all.slice(-4000)}`),
 			),
-			Effect.forkScoped,
 		)
 		return yield* Deferred.await(address).pipe(
 			Effect.timeoutOrElse({

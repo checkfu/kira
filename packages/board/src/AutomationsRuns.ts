@@ -1,5 +1,6 @@
 import { stepAskPrefix } from "./Approvals.ts"
 import { Definition, Policies } from "./AutomationDefinition.ts"
+import { actionOfStep } from "./AutomationTools.ts"
 import { changedInput, inputWords } from "./AutomationFill.ts"
 import { graphOf } from "./AutomationGraph.ts"
 import { localSafe } from "./AutomationLocal.ts"
@@ -728,7 +729,12 @@ export const automationsRuns = (core: AutomationsCore) => {
 					const stopped = Object.entries(definition.steps).flatMap(([step, value]) => {
 						const why =
 							value.kind === "tool"
-								? whose.toolProblem?.(definition.bot, value.connection, value.tool, value.input)
+								? whose.toolProblem?.(
+										definition.bot,
+										value.connection,
+										actionOfStep(value),
+										value.input,
+									)
 								: null
 						return why === null || why === undefined ? [] : [{ step, why }]
 					})

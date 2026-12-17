@@ -1,0 +1,267 @@
+import type { CodeEvent } from "@kira/board/CodeFeed"
+import { turnsOf } from "../src/CodeRun.ts"
+import { describe, expect, it } from "vitest"
+
+// The chat view reads an ACP session's events exactly as it reads a hosted
+// session's: these are the events the connector's feed makes (the same ones its
+// end-to-end test produces from a real child process), run through the one
+// function that draws a session's turns. One turn, said once, with the reply as
+// text, the call with its diff, and the result beside it.
+
+const at = (n: number) => `2026-12-17T12:00:0${n}Z`
+
+const events: ReadonlyArray<CodeEvent> = [
+	{
+		seq: 1,
+		id: "e-1",
+		at: at(1),
+		type: "user.message",
+		text: "fix it",
+		tool: null,
+		toolId: null,
+		kind: null,
+		isError: false,
+		tokens: 0,
+	},
+	{
+		seq: 2,
+		id: "e-2",
+		at: at(2),
+		type: "session.status_running",
+		text: "",
+		tool: null,
+		toolId: null,
+		kind: null,
+		isError: false,
+		tokens: 0,
+	},
+	{
+		seq: 3,
+		id: "e-3",
+		at: at(3),
+		type: "agent.message",
+		text: "Looking at it",
+		tool: null,
+		toolId: null,
+		kind: null,
+		isError: false,
+		tokens: 0,
+	},
+	{
+		seq: 4,
+		id: "e-4",
+		at: at(4),
+		type: "agent.tool_use",
+		text: "Edit client.ts",
+		tool: "Edit client.ts",
+		toolId: "t1",
+		kind: "write",
+		isError: false,
+		tokens: 0,
+		change: {
+			path: "src/client.ts",
+			edits: [{ before: "a\nb\n", after: "a\nc\n" }],
+			whole: false,
+			cut: false,
+		},
+	},
+	{
+		seq: 5,
+		id: "e-5",
+		at: at(5),
+		type: "agent.tool_result",
+		text: "",
+		tool: null,
+		toolId: "t1",
+		kind: null,
+		isError: false,
+		tokens: 0,
+	},
+	{
+		seq: 6,
+		id: "e-6",
+		at: at(6),
+		type: "agent.message",
+		text: " done",
+		tool: null,
+		toolId: null,
+		kind: null,
+		isError: false,
+		tokens: 0,
+	},
+	{
+		seq: 7,
+		id: "e-7",
+		at: at(7),
+		type: "session.status_idle",
+		text: "end_turn",
+		tool: null,
+		toolId: null,
+		kind: null,
+		isError: false,
+		tokens: 0,
+	},
+]
+
+describe("the chat view on an ACP session's events", () => {
+	it("one turn: the reply as text, the call with its diff, its result beside it", () => {
+		const turns = turnsOf(events, null, undefined, "a coding session", true)
+		expect(turns).toHaveLength(1)
+		const turn = turns[0]
+		expect(turn?.prompt).toBe("fix it")
+		expect(turn?.items.map((each) => each._tag)).toEqual(["Text", "Tools", "Text"])
+		const text = turn?.items.filter((each) => each._tag === "Text")
+		expect(text?.map((each) => (each as { body: string }).body).join("")).toBe("Looking at it done")
+		const tools = turn?.items.find((each) => each._tag === "Tools") as
+			| { calls: ReadonlyArray<{ id: string; kind: string; target: string }> }
+			| undefined
+		expect(tools?.calls).toHaveLength(1)
+		expect(tools?.calls[0]?.id).toBe("e-4")
+		// the view reads the kind from the tool it names, as it does for a hosted session
+		expect(tools?.calls[0]?.kind).toBe("edit")
+		expect(tools?.calls[0]?.target).toBe("Edit client.ts")
+		// the turn is over, and why
+		expect(turn?.state).toBe("done")
+	})
+
+	const ev = (
+		seq: number,
+		type: string,
+		more: Partial<CodeEvent> & { readonly text?: string } = {},
+	): CodeEvent => ({
+		seq,
+		id: `x-${seq}`,
+		at: at(seq),
+		type,
+		text: "",
+		tool: null,
+		toolId: null,
+		kind: null,
+		isError: false,
+		tokens: 0,
+		...more,
+	})
+	const asked = {
+		id: "7",
+		choices: [
+			{ id: "o1", name: "Yes", kind: "allow_once" as const },
+			{ id: "o2", name: "Always", kind: "allow_always" as const },
+			{ id: "o3", name: "No", kind: "reject_once" as const },
+		],
+	}
+
+	it("groups consecutive calls into one row of the turn, a reply between them making another", () => {
+		const turns = turnsOf(
+			[
+				ev(1, "user.message", { text: "go" }),
+				ev(2, "agent.tool_use", { text: "a.ts", tool: "Read", toolId: "r1", kind: "read" }),
+				ev(3, "agent.tool_use", { text: "b.ts", tool: "Read", toolId: "r2", kind: "read" }),
+				ev(4, "agent.message", { text: "ok" }),
+				ev(5, "agent.tool_use", { text: "ls", tool: "Run", toolId: "r3", kind: "execute" }),
+			],
+			null,
+			undefined,
+			"a coding session",
+			false,
+		)
+		const items = turns[0]?.items ?? []
+		expect(items.map((each) => each._tag)).toEqual(["Tools", "Text", "Tools"])
+		expect(items[0]?._tag === "Tools" ? items[0].calls.length : 0).toBe(2)
+	})
+
+	it("keeps what the agent thought as one item of its own, apart from what it said", () => {
+		const turns = turnsOf(
+			[
+				ev(1, "user.message", { text: "go" }),
+				ev(2, "agent.thinking", { text: "Weighing the two options" }),
+				ev(3, "agent.message", { text: "Done" }),
+			],
+			null,
+			undefined,
+			"a coding session",
+			true,
+		)
+		expect(turns[0]?.items.map((each) => each._tag)).toEqual(["Thinking", "Text"])
+	})
+
+	it("ties an ask to its call: waiting while it is unanswered, allowed or denied once answered", () => {
+		const base = [
+			ev(1, "user.message", { text: "go" }),
+			ev(2, "agent.tool_use", {
+				text: "rm -rf build",
+				tool: "Run",
+				toolId: "t9",
+				kind: "execute",
+				gate: "asked",
+				ask: asked,
+			}),
+		]
+		const standing = (events: ReadonlyArray<CodeEvent>) =>
+			turnsOf(events, null, undefined, "a coding session", false)[0]?.items.flatMap((each) =>
+				each._tag === "Approval" ? [each.standing] : [],
+			)
+		expect(standing(base)).toEqual(["Waiting"])
+		expect(
+			standing([...base, ev(3, "user.tool_confirmation", { toolId: "t9", gate: "allowed" })]),
+		).toEqual(["Allowed"])
+		expect(
+			standing([...base, ev(3, "user.tool_confirmation", { toolId: "t9", gate: "denied" })]),
+		).toEqual(["Denied"])
+	})
+
+	it("says an ask that its turn left behind was not answered", () => {
+		const turns = turnsOf(
+			[
+				ev(1, "user.message", { text: "go" }),
+				ev(2, "agent.tool_use", {
+					tool: "Run",
+					toolId: "t9",
+					kind: "execute",
+					gate: "asked",
+					ask: asked,
+				}),
+				ev(3, "session.status_idle", { text: "cancelled" }),
+			],
+			null,
+			undefined,
+			"a coding session",
+			true,
+		)
+		expect(
+			turns[0]?.items.flatMap((each) => (each._tag === "Approval" ? [each.standing] : [])),
+		).toEqual(["Unanswered"])
+	})
+
+	it("says why an agent that died stopped, in the turn it stopped in, and nothing for a quiet end", () => {
+		const died = ev(4, "session.status_terminated", {
+			text: "Codex is not installed on this machine: its command was not found. Install it, then start a new session.",
+			isError: true,
+		})
+		const [turn] = turnsOf(
+			[ev(1, "user.message", { text: "go" }), ev(2, "session.status_running"), died],
+			null,
+			undefined,
+			"a coding session",
+			true,
+		)
+		expect(turn?.items.at(-1)).toEqual({
+			_tag: "Text",
+			id: "x-4",
+			body: "**It stopped before it finished.** Codex is not installed on this machine: its command was not found. Install it, then start a new session.",
+		})
+		expect(turn?.state).toBe("stopped")
+		// a run that simply went, with no word of why, says none
+		const [quiet] = turnsOf(
+			[
+				ev(1, "user.message", { text: "go" }),
+				ev(2, "session.status_running"),
+				ev(3, "session.status_terminated"),
+			],
+			null,
+			undefined,
+			"a coding session",
+			true,
+		)
+		expect(quiet?.items.map((each) => each._tag)).toEqual([])
+	})
+})

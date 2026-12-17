@@ -50,16 +50,6 @@ describe("every page mounts in the app as the browser has it", () => {
  */
 const ACTS: ReadonlyArray<readonly [name: string, at: string, steps: ReadonlyArray<Step>]> = [
 	[
-		"a bot's task",
-		`/bots/yours/${BOT}`,
-		[
-			unfold,
-			press("Add a task"),
-			fill("What to do", "Sum up the day", region("On its own")),
-			press("Set task"),
-		],
-	],
-	[
 		"a bot's watch",
 		`/bots/yours/${BOT}`,
 		[

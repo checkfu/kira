@@ -37,7 +37,7 @@ export const CommandLine = Schema.String.check(
 export type CommandLine = typeof CommandLine.Type
 
 /** Why a folder can't be used: it is not there (or is no folder), or it is in no git repository. */
-export const FolderFault = Schema.Literals(["missing", "no_repository"])
+export const FolderFault = Schema.Literals(["missing", "no_repository", "clone_failed"])
 export type FolderFault = typeof FolderFault.Type
 
 /** The folder kept for one project, and what is wrong with it now, if anything is. */
@@ -61,8 +61,35 @@ export const ArrangedTool = Schema.Struct({
 })
 export type ArrangedTool = typeof ArrangedTool.Type
 
+/** What a probe of an agent's start command learned: the app words each case for its person. */
+export const ProbeResult = Schema.Union([
+	Schema.TaggedStruct("Works", {
+		name: Schema.NullOr(Schema.String),
+		version: Schema.NullOr(Schema.String),
+		authMethods: Schema.Array(Schema.String),
+		loadSession: Schema.Boolean,
+	}),
+	Schema.TaggedStruct("NotInstalled", { detail: Schema.String }),
+	Schema.TaggedStruct("NotAcp", { detail: Schema.String }),
+	Schema.TaggedStruct("NoAnswer", { detail: Schema.String }),
+	Schema.TaggedStruct("SignInFirst", { detail: Schema.String }),
+])
+export type ProbeResult = typeof ProbeResult.Type
+
 /** The most repositories a machine offers to pick from. */
 export const OFFERED_MOST = 100
+
+/**
+ * One agent a machine runs, as its machine keeps it: an id, the name its person gave it, and the
+ * command that starts it speaking the protocol. The command never leaves the machine except to
+ * come back to its own owner.
+ */
+export const MachineAgent = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	command: Schema.String,
+})
+export type MachineAgent = typeof MachineAgent.Type
 
 export const Arrangement = Schema.Struct({
 	/** where the sessions of every other project start */
@@ -71,6 +98,8 @@ export const Arrangement = Schema.Struct({
 	/** repositories to pick from: the ones in use, and those right inside `start`. Paths, nothing in them */
 	offered: Schema.Array(Schema.String).check(Schema.isMaxLength(OFFERED_MOST)),
 	tools: Schema.Array(ArrangedTool),
+	/** the agents this machine runs, each its own command (an agent session that is not a terminal) */
+	agents: Schema.Array(MachineAgent).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type Arrangement = typeof Arrangement.Type
 
@@ -80,14 +109,27 @@ export const ArrangeChange = Schema.Union([
 		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
 		path: Schema.NullOr(FolderPath),
 	}),
+	/** clone it where the machine keeps its folders, then it is the project's folder here */
+	Schema.TaggedStruct("Clone", {
+		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+		repo: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(400)),
+	}),
 	Schema.TaggedStruct("Model", { tool: NamedTool, model: Schema.NullOr(ModelName) }),
 	Schema.TaggedStruct("Command", { command: Schema.NullOr(CommandLine) }),
+	/** replace the agents list wholesale: add, remove and edit are all one write */
+	Schema.TaggedStruct("Agents", {
+		agents: Schema.Array(MachineAgent).check(Schema.isMaxLength(50)),
+	}),
+	/** try an agent's command here, and say what it is */
+	Schema.TaggedStruct("TestAgent", { command: Schema.String.check(Schema.isMaxLength(400)) }),
 ])
 export type ArrangeChange = typeof ArrangeChange.Type
 
 /** What reading or changing it came to: how it stands now, or why nothing was changed. */
 export const Arranged = Schema.Union([
 	Schema.TaggedStruct("Stands", { arrangement: Arrangement }),
+	/** what testing an agent's command learned: the app words it */
+	Schema.TaggedStruct("Probe", { result: ProbeResult }),
 	/** `not_kept`: the machine's own file could not be read or written */
 	Schema.TaggedStruct("Refused", { why: Schema.Union([FolderFault, Schema.Literal("not_kept")]) }),
 ])

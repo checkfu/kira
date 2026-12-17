@@ -127,19 +127,17 @@ const Whoami = Tool.make("whoami", {
 				}),
 			).annotate({ description: ABOUT_RUNS_AS }),
 		),
-		tasks: Schema.optional(
+		automations: Schema.optional(
 			Schema.Array(
 				Schema.Struct({
 					id: Schema.String,
-					prompt: Schema.String,
-					cron: Schema.String,
-					timezone: Schema.String,
-					paused: Schema.Boolean,
+					runsAs: Schema.String,
+					trigger: Schema.Json,
 					next: Schema.NullOr(Schema.String),
 				}),
 			).annotate({
 				description:
-					"Only for a bot that lives in kira: what it does on its own for its person, on a schedule. TaskAdd, TaskChange and TaskRemove change them.",
+					"Only for a bot that lives in kira: the automations it made from its chat, on a schedule. TaskAdd makes one, TaskChange and TaskRemove change them.",
 			}),
 		),
 		watches: Schema.optional(

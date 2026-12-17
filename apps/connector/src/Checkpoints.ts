@@ -20,7 +20,7 @@ const { join } = paths
  */
 
 /** How many turns are kept; older ones go. */
-export const TURNS_KEPT = 30
+const TURNS_KEPT = 30
 
 /** A worktree: its repository and its folder. */
 interface Tree {

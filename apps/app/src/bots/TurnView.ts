@@ -110,20 +110,21 @@ type TextItem = Extract<Turn["items"][number], { readonly _tag: "Text" }>
 type ToolsItem = Extract<Turn["items"][number], { readonly _tag: "Tools" }>
 
 /** A turn with all it shows: who answers, what its groups of calls say, and what each made in kira. */
+type ShownPart =
+	| { readonly item: TextItem }
+	| {
+			readonly item: ToolsItem
+			readonly calls: ReadonlyArray<ToolCall>
+			readonly made: ReadonlyArray<Made>
+	  }
+
 interface ShownTurn {
 	readonly id: string
 	readonly turn: Turn
 	readonly cost: Cost | null
 	readonly answerer: Answerer | undefined
 	readonly opening: Opening | undefined
-	readonly parts: ReadonlyArray<
-		| { readonly item: TextItem }
-		| {
-				readonly item: ToolsItem
-				readonly calls: ReadonlyArray<ToolCall>
-				readonly made: ReadonlyArray<Made>
-		  }
-	>
+	readonly parts: ReadonlyArray<ShownPart>
 }
 
 /** A chat's turns, each the same object until something in it changes. */
@@ -151,14 +152,20 @@ export const shownTurns = (
 			cost: costOfTurn(of.costs, turn, turns[index + 1]),
 			answerer: of.answerer,
 			opening: of.openings?.get(turn.id),
-			parts: turn.items.map((item) =>
+			// a bot's chat has what it said and the calls it made: a coding session's thinking and
+			// approvals are drawn by its own page
+			parts: turn.items.flatMap<ShownPart>((item) =>
 				item._tag === "Text"
-					? { item }
-					: {
-							item,
-							calls: item.calls.map((call) => spoken(call, of.tools.get(call.id) ?? null)),
-							made: of.madeOf(item.calls),
-						},
+					? [{ item }]
+					: item._tag === "Tools"
+						? [
+								{
+									item,
+									calls: item.calls.map((call) => spoken(call, of.tools.get(call.id) ?? null)),
+									made: of.madeOf(item.calls),
+								},
+							]
+						: [],
 			),
 		})),
 	)

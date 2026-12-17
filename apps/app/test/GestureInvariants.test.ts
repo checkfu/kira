@@ -1,5 +1,11 @@
 import { assert, describe, it } from "vitest"
-import { aim, connectorLine, pickTarget } from "../src/ui/uicontext/components/canvas/Hit.ts"
+import {
+	HIT,
+	aim,
+	connectorLine,
+	enclosesNothing,
+	pickTarget,
+} from "../src/ui/uicontext/components/canvas/Hit.ts"
 import { indexScene, isConnector, settle } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { SceneIndex, Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { Aim, AimInput } from "../src/ui/uicontext/components/canvas/Hit.ts"
@@ -163,16 +169,16 @@ const cameraOf = (random: () => number) => ({
 })
 
 const input = (selection: ReadonlyArray<string>, over: Partial<AimInput> = {}): AimInput => ({
-	tool: "select",
-	fine: true,
+	tool: over.tool ?? "select",
+	fine: over.fine ?? true,
 	selection,
-	scope: null,
-	deep: false,
-	sketch: true,
-	edit: true,
-	double: false,
-	handles: null,
-	...over,
+	scope: over.scope ?? null,
+	deep: over.deep ?? false,
+	sketch: over.sketch ?? true,
+	edit: over.edit ?? true,
+	double: over.double ?? false,
+	shift: over.shift ?? false,
+	handles: over.handles ?? null,
 })
 
 const pickOf = (on: Aim): string | null =>
@@ -194,17 +200,74 @@ const aimAt = (
 		input(selection),
 	)
 
-/** A point that lands on the shape itself, or very near it. */
-const probeOf = (index: SceneIndex, s: Shape): Point => {
+const screenOf = (camera: { x: number; y: number; zoom: number }, world: Point): Point => ({
+	x: (world.x - camera.x) * camera.zoom,
+	y: (world.y - camera.y) * camera.zoom,
+})
+
+/** Points along a shape's own stroke: round its box, an ellipse or a diamond, or along the line it runs. */
+const outlineOf = (index: SceneIndex, s: Shape): ReadonlyArray<Point> => {
 	if (s.kind === "arrow" || s.kind === "line") {
 		const line = connectorLine(index, s)
-		return line[Math.floor(line.length / 2)]!
+		return line.flatMap((a, i, all) =>
+			i === 0
+				? []
+				: Array.from({ length: 4 }, (_, k) => {
+						const t = (k + 1) / 4
+						return {
+							x: all[i - 1]!.x + (a.x - all[i - 1]!.x) * t,
+							y: all[i - 1]!.y + (a.y - all[i - 1]!.y) * t,
+						}
+					}),
+		)
 	}
 	if (s.kind === "draw") {
-		return { x: s.x + s.w / 2, y: s.y + s.h / 2 }
+		return (s.points ?? []).map(([x, y]) => ({ x: s.x + x, y: s.y + y }))
 	}
-	return center({ x: s.x, y: s.y, w: s.w, h: s.h })
+	const c = center({ x: s.x, y: s.y, w: s.w, h: s.h })
+	const turned = ((s.rotation ?? 0) * Math.PI) / 180
+	// the stroke in the shape's own frame, from its middle, as the kind draws it
+	const local: ReadonlyArray<Point> =
+		s.kind === "ellipse"
+			? Array.from({ length: 16 }, (_, k) => {
+					const t = (k / 16) * Math.PI * 2
+					return { x: Math.cos(t) * (s.w / 2), y: Math.sin(t) * (s.h / 2) }
+				})
+			: s.kind === "diamond"
+				? [
+						[0, -1],
+						[1, 0],
+						[0, 1],
+						[-1, 0],
+					].flatMap(([x, y], i, all) => {
+						const [nx, ny] = all[(i + 1) % 4]!
+						return [0.25, 0.5, 0.75].map((t) => ({
+							x: (x! + (nx! - x!) * t) * (s.w / 2),
+							y: (y! + (ny! - y!) * t) * (s.h / 2),
+						}))
+					})
+				: [
+						[-1, -1],
+						[1, -1],
+						[1, 1],
+						[-1, 1],
+					].flatMap(([x, y], i, all) => {
+						const [nx, ny] = all[(i + 1) % 4]!
+						return [0.25, 0.5, 0.75].map((t) => ({
+							x: (x! + (nx! - x!) * t) * (s.w / 2),
+							y: (y! + (ny! - y!) * t) * (s.h / 2),
+						}))
+					})
+	return local.map(({ x, y }) => ({
+		x: c.x + x * Math.cos(turned) - y * Math.sin(turned),
+		y: c.y + x * Math.sin(turned) + y * Math.cos(turned),
+	}))
 }
+
+/** An empty box, ellipse or diamond: what is drawn by its line alone. */
+const isBare = (s: Shape) =>
+	(s.kind === "rect" || s.kind === "ellipse" || s.kind === "diamond") &&
+	!(s.fills ?? []).some((f) => f.visible !== false)
 
 /** What a click on the shape picks: the same rule the press uses. */
 const rootOf = (index: SceneIndex, id: string): string | null => pickTarget(index, id, null, false)
@@ -216,143 +279,210 @@ describe("the gesture invariants, over generated scenes", () => {
 			const random = mulberry32(seed)
 			const shapes = generated(random)
 			const camera = cameraOf(random)
-			const index = indexScene(shapes)
-			const world = (): Point => ({
-				x: random() * 1400,
-				y: random() * 1000,
-			})
-			// I1: what a hover lights is what a click picks
-			for (let i = 0; i < 60; i++) {
-				const p = world()
-				const hovered = pickOf(aimAt(index, camera, p))
-				const clicked = pickOf(aimAt(index, camera, p))
-				assert.equal(hovered, clicked, `I1 at ${JSON.stringify([p, camera])}`)
-			}
-			// I2: the pick does not depend on what else is picked, short of a press inside it
-			for (let i = 0; i < 60; i++) {
-				const p = world()
-				const alone = aimAt(index, camera, p, [])
-				const some = aimAt(index, camera, p, ["s0"])
-				if (alone._tag === "Selection" || some._tag === "Selection") {
-					continue
-				}
-				const inside = some._tag === "Shape" && ["s0"].includes(some.id)
-				if (!inside) {
-					assert.equal(pickOf(alone), pickOf(some), `I2 at ${JSON.stringify([p, camera])}`)
-				}
-			}
-			// I4: every shape is pickable from somewhere, at this zoom — one wholly covered by
-			// what is drawn over it is not, and that is not the shape's fault
-			for (const s of shapes) {
-				if (s.hidden === true) {
-					continue
-				}
-				const root = rootOf(index, s.id)
-				// the shape's own edge: round its box, or along the line it runs
-				const probes: ReadonlyArray<Point> =
-					s.kind === "arrow" || s.kind === "line"
-						? connectorLine(index, s).flatMap((a, i, all) =>
-								i === 0
-									? []
-									: Array.from({ length: 4 }, (_, k) => {
-											const t = (k + 1) / 4
-											return {
-												x: all[i - 1]!.x + (a.x - all[i - 1]!.x) * t,
-												y: all[i - 1]!.y + (a.y - all[i - 1]!.y) * t,
-											}
-										}),
-							)
-						: [
-								probeOf(index, s),
-								...Array.from({ length: 16 }, (_, k) => {
-									const t = (k / 16) * Math.PI * 2
-									return {
-										x: s.x + s.w / 2 + (Math.cos(t) * s.w) / 2,
-										y: s.y + s.h / 2 + (Math.sin(t) * s.h) / 2,
-									}
-								}),
-							]
-				const picks = probes.map((p) => pickOf(aimAt(index, camera, p)))
-				if (picks.some((picked) => picked === root)) {
-					continue
-				}
-				// what is wholly covered by what is drawn over it, or cut off by a clipping frame,
-				// is beyond reach, and that is not the shape's fault
-				const covered = picks.every((picked) => picked !== root)
-				assert.isTrue(
-					covered,
-					`I4: ${s.id} (${s.kind}, at ${s.x},${s.y} ${s.w}×${s.h}, picks ${JSON.stringify(picks)}) at zoom ${camera.zoom}`,
-				)
-			}
-			// I5: what is picked moves from its middle, by the drag and only by it. An exposed
-			// shape at least a hand's width across: its middle picks it, and the drag of that
-			// middle moves it and nothing else. An empty shape's middle is W1, still open.
-			let tried = 0
-			for (const s of shapes) {
-				if (tried >= 4) {
-					break
-				}
-				if (s.hidden === true || s.w * camera.zoom < 8 * 6 || s.h * camera.zoom < 8 * 6) {
-					continue
-				}
-				// a line or arrow dragged by its middle bends there (W12, as it should), a layer a
-				// frame lays out takes a place in its order, and a drag that ends in a frame may
-				// drop the shape into it: none of those is a free drag
-				const into = shapes.some(
-					(each) =>
-						each.kind === "frame" &&
-						containsPoint(
-							{
-								x: each.x,
-								y: each.y,
-								w: each.w,
-								h: each.h,
-							},
-							{
-								x: s.x + s.w / 2 + 40 / camera.zoom,
-								y: s.y + s.h / 2 + 20 / camera.zoom,
-							},
-						),
-				)
-				if (isConnector(s) || s.parent !== null || s.layout !== undefined || into) {
-					continue
-				}
-				const middle = center({ x: s.x, y: s.y, w: s.w, h: s.h })
-				const root = pickOf(aimAt(index, camera, middle))
-				if (root === null || root !== rootOf(index, s.id)) {
-					// covered by what is drawn over it, or an empty middle: not this shape's turn
-					continue
-				}
-				tried += 1
-				const made = board(shapes, camera.zoom)
-				made.act({ act: "click", at: { shape: s.id, part: "middle" } })
-				assert.deepEqual(made.picked(), [root], `I5: the click on ${s.id}'s middle picks ${root}`)
-				const before = made.before()
-				made.act({ act: "drag", from: { shape: s.id, part: "middle" }, by: [40, 20] })
-				const after = made.after()
-				for (const [id, was] of Object.entries(before)) {
-					const now = after[id]
-					if (now === undefined) {
-						assert.fail(`I5: ${id} is gone after the drag`)
+			// the points tried are this seed's own, so a failure can be shrunk on the same points
+			const points = Array.from({ length: 400 }, () => ({ x: random() * 1400, y: random() * 1000 }))
+			/** What goes wrong with these shapes, at these points, in words; undefined when nothing does. */
+			const wrongOf = (shapes: ReadonlyArray<Shape>): string | undefined => {
+				const index = indexScene(shapes)
+				let tried = 0
+				const world = (): Point => points[tried++]!
+				try {
+					// I1: what a hover lights is what a click picks: the board hovered at a point, and a
+					// board clicked there, by the reducer each time
+					for (let i = 0; i < 60; i++) {
+						const p = screenOf(camera, world())
+						const hovering = board(shapes, camera.zoom)
+						hovering.act({ act: "hover", at: p })
+						const clicking = board(shapes, camera.zoom)
+						clicking.act({ act: "click", at: p })
+						// a frame's title and an empty shape that holds others are lit and picked by their
+						// own rules, which the click shares: one id lit, the same id picked, or neither
+						const picked = clicking.picked()
+						assert.equal(
+							hovering.hovered(),
+							picked.length === 1 ? picked[0] : null,
+							`I1 at ${JSON.stringify([p, camera])}`,
+						)
 					}
-					const movedRoot = rootOf(index, id) === root
-					const dx = Math.abs(now.x - was.x),
-						dy = Math.abs(now.y - was.y)
-					if (movedRoot) {
-						const me = shapes.find((each) => each.id === id)
+					// I2: the pick does not depend on what else is picked, short of a press inside it
+					for (let i = 0; i < 60; i++) {
+						const p = world()
+						const alone = aimAt(index, camera, p, [])
+						const some = aimAt(index, camera, p, ["s0"])
+						// a press inside what is picked is the selection's own: the shape it was found on is
+						// still the one a click there would pick, when it was found on one
+						if (some._tag === "Selection") {
+							// (a frame is picked by its line alone, which a press inside the selection takes first)
+							const under = some.leaf === null ? null : rootOf(index, some.leaf)
+							if (under !== null) {
+								assert.equal(pickOf(alone), under, `I2 at ${JSON.stringify([p, camera])}`)
+							}
+							continue
+						}
+						assert.equal(pickOf(alone), pickOf(some), `I2 at ${JSON.stringify([p, camera])}`)
+					}
+					// I4: every shape has a grab area at least HIT across, at every zoom: a grid of
+					// points round its outline, within HIT of the stroke, picks it — one wholly covered by
+					// what is drawn over it, or cut off by a clipping frame, is not the shape's fault
+					for (const s of shapes) {
+						if (s.hidden === true) {
+							continue
+						}
+						const root = rootOf(index, s.id)
+						const along = outlineOf(index, s)
+						// some point at the stroke itself is the shape's, or what lies over it is
+						const here = along.map((p) => pickOf(aimAt(index, camera, p)))
+						const covered = here.every((picked) => picked !== root)
+						if (covered) {
+							continue
+						}
 						assert.isTrue(
-							Math.abs(now.x - was.x - 40 / camera.zoom) < 2 &&
-								Math.abs(now.y - was.y - 20 / camera.zoom) < 2,
-							`I5: ${id} (of ${root}, ${me?.kind} in ${me?.parent ?? "page"}, layout ${JSON.stringify(me?.layout)}) went ${dx * camera.zoom},${dy * camera.zoom}, wanted 40,20`,
+							here.some((picked) => picked === root),
+							`I4: ${s.id} (${s.kind}) is not picked on its own stroke at zoom ${camera.zoom}`,
 						)
-					} else if (dx > 0.5 / camera.zoom || dy > 0.5 / camera.zoom) {
-						const holder: Shape | undefined = shapes.find((each) => each.id === root)
-						assert.fail(
-							`I5: ${id} moved with ${root}'s drag by ${now.x - was.x},${now.y - was.y} (root ${root}: ${holder?.kind} at ${holder?.x},${holder?.y} ${holder?.w}×${holder?.h})`,
-						)
+						// a point within HIT-1 screen pixels of an exposed stroke picks something, the shape
+						// or what lies over it, on every side
+						// (a filled shape has its box and no reach beyond it: only what is drawn by its line has)
+						const byItsLine =
+							isConnector(s) ||
+							s.kind === "draw" ||
+							((s.kind === "rect" || s.kind === "ellipse" || s.kind === "diamond") &&
+								!(s.fills ?? []).some((f) => f.visible !== false) &&
+								!shapes.some((each) => each.parent === s.id))
+						const exposed = byItsLine
+							? along.filter((at) => pickOf(aimAt(index, camera, at)) === root)
+							: []
+						for (const at of exposed.slice(0, 8)) {
+							for (const [dx, dy] of [
+								[1, 0],
+								[-1, 0],
+								[0, 1],
+								[0, -1],
+							] as const) {
+								const near = {
+									x: at.x + (dx * (HIT - 1)) / camera.zoom,
+									y: at.y + (dy * (HIT - 1)) / camera.zoom,
+								}
+								assert.isNotNull(
+									pickOf(aimAt(index, camera, near)),
+									`I4: ${s.id} (${s.kind}) is not reached ${HIT - 1} px from its stroke at zoom ${camera.zoom}, by ${dx},${dy} from ${JSON.stringify(at)}`,
+								)
+							}
+						}
 					}
+					// I5: what is picked moves from its middle, by the drag and only by it. An exposed
+					// shape at least a hand's width across: its middle picks it, and the drag of that
+					// middle moves it and nothing else. An empty shape's middle is W1, still open.
+					let tried = 0
+					for (const s of shapes) {
+						if (tried >= 4) {
+							break
+						}
+						if (s.hidden === true || s.w * camera.zoom < 8 * 6 || s.h * camera.zoom < 8 * 6) {
+							continue
+						}
+						// a line or arrow dragged by its middle bends there (W12, as it should), a layer a
+						// frame lays out takes a place in its order, and a drag that ends in a frame may
+						// drop the shape into it: none of those is a free drag
+						const into = shapes.some(
+							(each) =>
+								each.kind === "frame" &&
+								containsPoint(
+									{
+										x: each.x,
+										y: each.y,
+										w: each.w,
+										h: each.h,
+									},
+									{
+										x: s.x + s.w / 2 + 40 / camera.zoom,
+										y: s.y + s.h / 2 + 20 / camera.zoom,
+									},
+								),
+						)
+						const laid = shapes.some((each) => each.id === s.parent && each.layout !== undefined)
+						if (isConnector(s) || laid || s.layout !== undefined || into) {
+							continue
+						}
+						const middle = center({ x: s.x, y: s.y, w: s.w, h: s.h })
+						const root = pickOf(aimAt(index, camera, middle))
+						if (root === null || root !== rootOf(index, s.id)) {
+							// covered by what is drawn over it, or an empty middle: not this shape's turn
+							continue
+						}
+						tried += 1
+						// I3: a click and then a press-drag from the same point ends as the press-drag alone.
+						// An empty shape that holds others is the rule's one exception (rule 4): its click
+						// picks it, and its drag draws a selection box, where the pair moves what is picked
+						const container = isBare(s) && !enclosesNothing(index, s)
+						const dragged = board(shapes, camera.zoom)
+						dragged.act({ act: "drag", from: { shape: s.id, part: "middle" }, by: [40, 20] })
+						const clicked = board(shapes, camera.zoom)
+						clicked.act({ act: "click", at: { shape: s.id, part: "middle" } })
+						clicked.act({ act: "drag", from: { shape: s.id, part: "middle" }, by: [40, 20] })
+						if (!container) {
+							assert.deepEqual(
+								clicked.boxes(),
+								dragged.boxes(),
+								`I3: a click then a drag on ${s.id} (${s.kind}) ends differently from the drag alone`,
+							)
+						}
+						const made = board(shapes, camera.zoom)
+						made.act({ act: "click", at: { shape: s.id, part: "middle" } })
+						assert.deepEqual(
+							made.picked(),
+							[root],
+							`I5: the click on ${s.id}'s middle picks ${root}`,
+						)
+						const before = made.boxes()
+						made.act({ act: "drag", from: { shape: s.id, part: "middle" }, by: [40, 20] })
+						const after = made.boxes()
+						for (const [id, was] of Object.entries(before)) {
+							const now = after[id]
+							if (now === undefined) {
+								assert.fail(`I5: ${id} is gone after the drag`)
+							}
+							const movedRoot = rootOf(index, id) === root
+							const dx = Math.abs(now.x - was.x),
+								dy = Math.abs(now.y - was.y)
+							if (movedRoot) {
+								const me = shapes.find((each) => each.id === id)
+								assert.isTrue(
+									Math.abs(now.x - was.x - 40 / camera.zoom) < 2 &&
+										Math.abs(now.y - was.y - 20 / camera.zoom) < 2,
+									`I5: ${id} (of ${root}, ${me?.kind} in ${me?.parent ?? "page"}, layout ${JSON.stringify(me?.layout)}) went ${dx * camera.zoom},${dy * camera.zoom}, wanted 40,20`,
+								)
+							} else if (dx > 0.5 / camera.zoom || dy > 0.5 / camera.zoom) {
+								const holder: Shape | undefined = shapes.find((each) => each.id === root)
+								assert.fail(
+									`I5: ${id} moved with ${root}'s drag by ${now.x - was.x},${now.y - was.y} (root ${root}: ${holder?.kind} at ${holder?.x},${holder?.y} ${holder?.w}×${holder?.h})`,
+								)
+							}
+						}
+					}
+					return undefined
+				} catch (error) {
+					return error instanceof Error ? error.message : String(error)
 				}
 			}
+			const wrong = wrongOf(shapes)
+			if (wrong === undefined) {
+				return
+			}
+			// the least scene that still fails as this one did: a shape stays only when, without it,
+			// the failure goes or becomes another's
+			const least = shapes.filter((each) => {
+				const other = wrongOf(shapes.filter((s) => s !== each))
+				return other !== wrong
+			})
+			assert.fail(
+				`${wrong}\nThe least scene that still fails so (${least.length} shapes): ${least
+					.map(
+						(s) =>
+							`${s.id} ${s.kind} at ${s.x},${s.y} ${s.w}×${s.h}${s.parent === null ? "" : ` in ${s.parent}`}`,
+					)
+					.join("; ")}`,
+			)
 		})
 	}
 })

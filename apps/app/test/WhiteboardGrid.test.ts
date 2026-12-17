@@ -43,13 +43,14 @@ const dragged = (
 	const at = { x: x + w / 2, y: y + h / 2 }
 	board.send({
 		_tag: "PressedPointer",
+		by: "mouse",
 		...at,
 		button: 0,
 		clicks: 1,
 		...keys,
 	})
-	const to = { x: at.x + by[0], y: at.y + by[1], target: "a" }
-	board.send({ _tag: "MovedPointer", ...to, pressed: true, ...held })
+	const to = { x: at.x + by[0], y: at.y + by[1] }
+	board.send({ _tag: "MovedPointer", by: "mouse", ...to, ...held })
 	board.send({ _tag: "ReleasedPointer", ...to, ...held })
 	return placeOf(board.first())
 }

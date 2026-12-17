@@ -163,6 +163,7 @@ const layerOf = (more: Partial<Layer>): Layer => ({
 	component: false,
 	opening: false,
 	master: null,
+	around: false,
 	textStyle: null,
 	link: null,
 	styles: {},

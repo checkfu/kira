@@ -362,7 +362,10 @@ export const CodeMachinesPage = Html.component({
 								// its owner's alone, and read from the machine: only while it is there to answer
 								machine.owner === me?.email &&
 									up &&
-									MachineSetup(h, { key: `setup:${machine.id}`, props: { id: machine.id } }),
+									MachineSetup(h, {
+										key: `setup:${machine.id}`,
+										props: { id: machine.id },
+									}),
 								here.length === 0
 									? h.p.attrs(sx(styles.note)).children("No sessions here.")
 									: h.ul.attrs(sx(styles.sessions)).children(

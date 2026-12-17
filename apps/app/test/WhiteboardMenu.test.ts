@@ -237,6 +237,7 @@ describe("the canvas under the menu", () => {
 			// on its edge: an empty box is not held by its middle
 			x: 1,
 			y: 10,
+			by: "touch",
 			button: 0,
 			clicks: 1,
 			shift: false,

@@ -78,6 +78,7 @@ export const PERSON_ONLY = [
 	"Import",
 	"TakeBackup",
 	"PurgeProject",
+	"PurgeSession",
 	"PurgeDoc",
 	"DocDiscard",
 	"TableDiscard",

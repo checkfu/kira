@@ -517,9 +517,21 @@ export const pullsBySession = (
 /** The machines a row may name: each one's id and name, as the Machines read lists them. */
 export type Named = ReadonlyArray<{ readonly id: string; readonly name: string }>
 
-/** What runs a session and, on a machine, where: "Sonnet", or "Codex · Studio". */
+/**
+ * The agent that runs a session on a machine, by name: the one kept when it started, and the plain
+ * word for a session that started before the name was kept, or that named none.
+ */
+export const agentNameOf = (session: Pick<CodeSessionListed, "agentName">): string =>
+	session.agentName ?? "an agent"
+
+/** What runs a session and, on a machine, where: "Sonnet", "Codex · Studio", or "Codex · Studio" for an agent. */
 export const runsOn = (session: CodeSessionListed, machines: Named = []): string => {
-	const what = session.model === null ? harnessLabel(session.harness) : modelLabel(session.model)
+	const what =
+		session.model === null
+			? session.harness === "acp"
+				? agentNameOf(session)
+				: harnessLabel(session.harness)
+			: modelLabel(session.model)
 	if (session.machine === null) {
 		return what
 	}

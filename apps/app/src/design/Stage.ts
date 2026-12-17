@@ -166,12 +166,12 @@ const styles = stylex.create({
 		touchAction: "none",
 		backgroundColor: "transparent",
 	},
-	// the sides are lines to catch, not drawn, and mostly outside the layer: a thin one can still be
-	// pressed to be carried
-	left: { insetBlock: 0, left: -6, width: 8, cursor: "ew-resize" },
-	right: { insetBlock: 0, right: -6, width: 8, cursor: "ew-resize" },
-	top: { insetInline: 0, top: -6, height: 8, cursor: "ns-resize" },
-	bottom: { insetInline: 0, bottom: -6, height: 8, cursor: "ns-resize" },
+	// the sides are lines to catch, not drawn, and outside the edge only: a thin one is not
+	// offered at all, and a press on it is carried
+	left: { insetBlock: 0, left: -6, width: 7, cursor: "ew-resize" },
+	right: { insetBlock: 0, right: -6, width: 7, cursor: "ew-resize" },
+	top: { insetInline: 0, top: -6, height: 7, cursor: "ns-resize" },
+	bottom: { insetInline: 0, bottom: -6, height: 7, cursor: "ns-resize" },
 	"top-left": { top: -4, left: -4, cursor: "nwse-resize" },
 	"top-right": { top: -4, right: -4, cursor: "nesw-resize" },
 	"bottom-left": { bottom: -4, left: -4, cursor: "nesw-resize" },
@@ -230,6 +230,8 @@ const styles = stylex.create({
 	},
 	hand: { cursor: "grab" },
 	commenting: { cursor: "crosshair" },
+	// the marquee: a drag from here sweeps a box, in the frame under the pointer
+	sweep: { cursor: "crosshair" },
 	plane: {
 		position: "absolute",
 		insetBlockStart: 0,
@@ -305,6 +307,37 @@ const styles = stylex.create({
 
 /** The kinds of layer this page draws; any other word is a kind a newer writer made. */
 const KNOWN: ReadonlySet<string> = new Set(KINDS)
+
+/** How wide a side must be on screen to offer its band: four presses (HIT, 6 screen px, each). */
+const SIDE_LEAST = 24
+
+/**
+ * The edges of a box this size on screen that offer a band to resize by: a side narrower than
+ * four presses is carried by a press on it, not resized. The corners keep their spots.
+ */
+const sideBandsOf = (width: number, height: number): ReadonlyArray<(typeof EDGES)[number]> =>
+	EDGES.filter((edge) =>
+		edge.includes("-")
+			? true
+			: (edge === "left" || edge === "right" ? width : height) >= SIDE_LEAST,
+	)
+
+/**
+ * Whether the pointer over this layer would, pressed and dragged, sweep a box in it: a frame on
+ * the page that is not picked, holding layers of its own to sweep. The marquee cursor says so.
+ */
+const sweepUnder = (
+	hovered: string | null | undefined,
+	picked: { readonly selected: string | null; readonly also: ReadonlySet<string> },
+	tops: ReadonlyArray<{ readonly id: string }>,
+	inside: (frame: string) => ReadonlyArray<unknown>,
+): boolean =>
+	hovered !== null &&
+	hovered !== undefined &&
+	hovered !== picked.selected &&
+	!picked.also.has(hovered) &&
+	tops.some((each) => each.id === hovered) &&
+	inside(hovered).length > 0
 
 /** What a layer of a kind this page does not know says, in its place. */
 export const UNKNOWN_KIND = "Reload to see this layer"
@@ -474,6 +507,14 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 	...overlay: C
 ) => {
 	const { camera, selected } = options
+	// a drag from where the pointer is would sweep a box in the frame under it: the marquee
+	// cursor says so before the press
+	const sweeping = sweepUnder(
+		options.hovered,
+		{ selected, also: options.also },
+		options.tops,
+		options.inside,
+	)
 	/** A layer's styles with the ring it is drawn in: picked, theirs, hovered or a text in a picked frame. */
 	const ringed = (layer: Layer) => {
 		const ring = options.also.has(layer.id) ? String(color.accent) : options.theirs.get(layer.id)
@@ -624,6 +665,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				"data-deep": options.deep === true ? "" : undefined,
 				"data-commenting": options.commenting === true ? "" : undefined,
 				"data-panning": options.panning === true ? "" : undefined,
+				// a drag from where the pointer is would sweep a box: the marquee cursor says so
+				"data-sweep": sweeping ? "" : undefined,
 				role: "application",
 				"aria-label": "Canvas",
 				tabindex: "0",
@@ -641,6 +684,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 					styles.stage,
 					options.panning === true && styles.hand,
 					options.commenting === true && styles.commenting,
+					sweeping && styles.sweep,
 				),
 			})
 			.onMount(Track().pipe(Mount.map(options.to)))
@@ -727,7 +771,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							rotate: `${options.handles.turn}deg`,
 						})
 						.children(
-							...EDGES.map((edge) =>
+							...sideBandsOf(options.handles.width, options.handles.height).map((edge) =>
 								h.div
 									.key(edge)
 									.attrs({

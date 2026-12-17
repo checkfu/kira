@@ -19,7 +19,11 @@ import { hearing } from "./Hearing.ts"
 
 const MAX = `agent_${"d".repeat(32)}`
 const CHAT = `chat_${"1".repeat(32)}`
-const KNOWN = { prefix: "KIR", nameOf: (email: string) => (email === BEA ? "Bea" : email) }
+const KNOWN = {
+	prefix: "KIR",
+	nameOf: (email: string) => (email === BEA ? "Bea" : email),
+	now: null,
+}
 
 const event = (seq: number, type: string, more: Partial<CodeEvent>): CodeEvent => ({
 	seq,
@@ -125,7 +129,7 @@ describe("what a bot makes in kira, in its chat", () => {
 			["KIR-1", "Fix the login", "Todo · Bea"],
 			[null, "Plan", "Doc"],
 			[null, "Fix the login bug", "Starting"],
-			[null, "What is due?", "Every weekday at 9:00"],
+			[null, "What is due?", "On a schedule"],
 			[null, "Look into it", "When someone says “outage”"],
 		])
 	})

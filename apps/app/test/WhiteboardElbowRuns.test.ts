@@ -67,6 +67,7 @@ const moved = (made: Made, id: string, by: readonly [number, number]) => {
 	made.click(at)
 	made.send({
 		_tag: "PressedPointer",
+		by: "mouse",
 		x: at[0],
 		y: at[1],
 		button: 0,
@@ -78,9 +79,9 @@ const moved = (made: Made, id: string, by: readonly [number, number]) => {
 	for (const _ of [1, 2]) {
 		made.send({
 			_tag: "MovedPointer",
+			by: "mouse",
 			x: at[0] + by[0],
 			y: at[1] + by[1],
-			pressed: true,
 			shift: false,
 			alt: false,
 			mod: false,

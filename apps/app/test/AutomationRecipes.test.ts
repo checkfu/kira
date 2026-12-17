@@ -43,7 +43,7 @@ const TheList = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => AutomationsPage(h, { key: "page", props: {} }),
+					view: () => AutomationsPage(h, { key: "page", props: { view: { _tag: "Every" } } }),
 				}),
 		}),
 })

@@ -45,7 +45,7 @@ export const onceCronOf = (at: number, timezone: string): string => {
 }
 
 /** A time in a zone as a person reads it on a card: "9:00". */
-const timeOf = (at: number, timezone: string): string => {
+export const timeOf = (at: number, timezone: string): string => {
 	try {
 		const parts = new Intl.DateTimeFormat("en-US", {
 			hour: "numeric",
@@ -71,7 +71,7 @@ export const TASK_FAILS_IN_A_ROW = 3
 /** How late a run may be, in ms, and still run: past it, one missed is skipped unless it is to be caught up. */
 export const MISSED_AFTER = 10 * 60_000
 /** How far ahead a task set for one date and time may be. */
-const ONCE_WITHIN = 366 * 86_400_000
+export const ONCE_WITHIN = 366 * 86_400_000
 /** How much of an answer an inbox line keeps. */
 const NOTICE_MOST = 600
 
@@ -81,7 +81,7 @@ const Prompt = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(BOT
 const CronLine = Schema.String.check(Schema.isMinLength(9), Schema.isMaxLength(100))
 const Zone = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64))
 
-export const NewBotTask = Schema.Struct({
+const NewBotTask = Schema.Struct({
 	id: TaskId,
 	bot: BotId,
 	/** What the bot is asked each time. */
@@ -96,9 +96,9 @@ export const NewBotTask = Schema.Struct({
 	/** When a run was missed (kira was away), run it once when back: off if left out. */
 	catchUp: Schema.optional(Schema.Boolean),
 })
-export type NewBotTask = typeof NewBotTask.Type
+type NewBotTask = typeof NewBotTask.Type
 
-export const BotTaskChanges = Schema.Struct({
+const BotTaskChanges = Schema.Struct({
 	prompt: Schema.optional(Prompt),
 	cron: Schema.optional(CronLine),
 	timezone: Schema.optional(Zone),
@@ -106,7 +106,7 @@ export const BotTaskChanges = Schema.Struct({
 	runsIn: Schema.optional(RunsIn),
 	catchUp: Schema.optional(Schema.Boolean),
 })
-export type BotTaskChanges = typeof BotTaskChanges.Type
+type BotTaskChanges = typeof BotTaskChanges.Type
 
 export const BotTask = Schema.Struct({
 	id: TaskId,
@@ -204,7 +204,7 @@ export const wokenState = (chat: {
 				: "answered"
 
 /** One time a task ran: the chat it started, and how that went. */
-export const TaskRun = Schema.Struct({
+const TaskRun = Schema.Struct({
 	/** the chat to read it in: its own, or the conversation it ran in; empty when there is none */
 	chat: Schema.String,
 	at: Schema.Int,
@@ -216,7 +216,7 @@ export const TaskRun = Schema.Struct({
 	/** it was tried by hand, and is no scheduled run */
 	tried: Schema.optional(Schema.Boolean),
 })
-export type TaskRun = typeof TaskRun.Type
+type TaskRun = typeof TaskRun.Type
 
 /** Told of how a time a task ran went: which bot's, for whom, and the chat it was. */
 export type TaskHappened = (
@@ -720,6 +720,7 @@ export const makeBotTasks = (
 					conversationRuns.tried(
 						{
 							id: `kira-try-${found.id}-${Math.floor(actor.at / 1000).toString(36)}`,
+							source: "task",
 							sourceId: found.id,
 							bot: found.bot,
 							person: found.person,
@@ -1135,12 +1136,27 @@ export const makeBotTasks = (
 				notices.botWaitsNoMore(chat)
 				// which of the two it told: what stopped short is withdrawn once it goes on, an answer stays
 				const told = `${stopped(heard) ? "bot_chat_stopped" : "bot_chat"}:${chat}:${found.wokenAt}`
+				// what it said, or why it stopped short, in words: the run it started ends with them,
+				// its answer the output a chat step reads, its why the reason a stopped step reports
+				const words =
+					heard._tag === "Said"
+						? heard.text.trim()
+						: heard._tag === "Asked"
+							? askedWords(heard.what)
+							: heard._tag === "Capped"
+								? cappedWords
+								: heard._tag === "Unanswered"
+									? unansweredWords(heard.what, heard.count)
+									: heard._tag === "Limited"
+										? LIMITED_WORDS[heard.stop]
+										: ""
 				// a run in the conversation ends with the answer that follows it: it did, or it did not
 				const ran = conversationRuns.answered(
 					chat,
 					stopped(heard) ? "stopped" : "answered",
-					null,
+					stopped(heard) ? words : null,
 					at,
+					stopped(heard) || words === "" ? null : words,
 				)
 				if (ran?.source === "task" && ran.kind !== "tried") {
 					happened(
@@ -1172,24 +1188,12 @@ export const makeBotTasks = (
 				) {
 					return
 				}
-				const text =
-					heard._tag === "Said"
-						? heard.text.trim()
-						: heard._tag === "Asked"
-							? askedWords(heard.what)
-							: heard._tag === "Capped"
-								? cappedWords
-								: heard._tag === "Unanswered"
-									? unansweredWords(heard.what, heard.count)
-									: heard._tag === "Limited"
-										? LIMITED_WORDS[heard.stop]
-										: ""
 				const said =
-					text === ""
+					words === ""
 						? "It finished without saying anything."
-						: text.length > NOTICE_MOST
-							? `${text.slice(0, NOTICE_MOST - 1)}…`
-							: text
+						: words.length > NOTICE_MOST
+							? `${words.slice(0, NOTICE_MOST - 1)}…`
+							: words
 				// a person who muted it hears no answer of it, and still hears that it needs them
 				const hears = (person: string) =>
 					stopped(heard) || !hosted.muted(person).includes(found.bot)

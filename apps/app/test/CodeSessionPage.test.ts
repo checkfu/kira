@@ -22,6 +22,7 @@ import {
 	saidBy,
 	LookAtPull,
 	MergePull,
+	PickCodeAsk,
 	SendCode,
 	turnsOf,
 } from "../src/CodeRun.ts"
@@ -165,7 +166,9 @@ const feeding = (changes: ReadonlyArray<CodeChange>) => {
 }
 
 /** A server whose feed for the session sends these events once, then nothing new. */
-const serving = (events: ReadonlyArray<{ readonly seq: number }>) => {
+const serving = (
+	events: ReadonlyArray<{ readonly seq: number } & Readonly<Record<string, Schema.Json>>>,
+) => {
 	return HttpClient.make((request) => {
 		const after = Number(new URL(request.url, "http://kira").searchParams.get("after") ?? "0")
 		const body = events
@@ -1908,6 +1911,56 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 		)
 	})
 
+	it("draws what an agent thought as one folded line, and its ask under its call with the agent's own ways", async () => {
+		const { layer } = hosted(BEA, false, "running")
+		const { host } = asksOf(BEA, true, [])
+		const picks: Array<{ ask: string; option: string | null }> = []
+		const picked = PickCodeAsk.toLayer(
+			Effect.succeed(({ ask, option }: { readonly ask: string; readonly option: string | null }) =>
+				Effect.sync(() => void picks.push({ ask, option })),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Thinking…")).toExist()
+			yield* page.expect(HtmlLocator.role("group", { name: "Approval for Run" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Allow once" }))
+			assert.deepStrictEqual(picks, [{ ask: "7", option: "once" }])
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([
+				layer,
+				host,
+				picked,
+				serverOf(
+					Layer.succeed(
+						HttpClient.HttpClient,
+						serving([
+							raw(1, "user.message", "Fix the login bug", null),
+							raw(2, "session.status_running", "", null),
+							raw(3, "agent.thinking", "Weighing the two ways", null),
+							{
+								...raw(4, "agent.tool_use", "rm -rf build", "Run"),
+								toolId: "t9",
+								kind: "execute",
+								gate: "asked",
+								ask: {
+									id: "7",
+									choices: [
+										{ id: "once", name: "Allow", kind: "allow_once" },
+										{ id: "reject", name: "Reject", kind: "reject_once" },
+									],
+								},
+							},
+							raw(5, "session.status_idle", "requires_action", null),
+						]),
+					),
+				),
+			]),
+			Effect.runPromise,
+		)
+	})
+
 	// SEEN on a dev stage: a session whose agent asked for a yes to write a file, and never got
 	// one, read "Finished" in its header and "This session finished." at its foot, and its turn
 	// "Stopped after 1h 1m": a minute of work, then the hour the agent service waited on the yes
@@ -2633,6 +2686,23 @@ describe("a session the host cannot say more of", () => {
 	const reading = HtmlLocator.role("status", { name: "Reading the session" })
 	const again = HtmlLocator.role("button", { name: "Try again" })
 	it("reads a feed by where its session is: one row for each", () => {
+		// on a machine, one board and four sessions: a terminal's line is its terminal; an agent's
+		// session says a feed kira keeps, followed while it goes and read once its machine says so
+		const machine = makeBoard(memory())
+		machine.people.join(BEA, "Bea", person(BEA, 1))
+		const studio = `machine_${"a".repeat(32)}`
+		machine.machines.connect({ id: studio, name: "Studio" }, person(BEA, 1))
+		machine.machines.saidAcp(studio, true)
+		const onMachine = (id: string, harness: "codex" | "acp", placed = false, over = false) => {
+			machine.code.start({ id, title: "Go", machine: studio, harness }, person(BEA, 2), `s-${id}`)
+			if (placed) {
+				machine.code.placed(id, `t-${id}`, person(BEA, 3), `p-${id}`)
+			}
+			if (over) {
+				machine.code.told(id, "ended", person(BEA, 4), 4)
+			}
+			return feedPlan(machine.code.get(id))
+		}
 		assert.deepStrictEqual(
 			[
 				feedPlan(undefined),
@@ -2645,8 +2715,14 @@ describe("a session the host cannot say more of", () => {
 				planOf(finished),
 				// went away on the host: not asked for
 				planOf(gone),
+				// a terminal on a machine: no feed, before and once it is placed
+				onMachine("code_unplaced", "codex"),
+				onMachine("code_placed", "codex", true),
+				// an agent on a machine: followed while it goes, read once its machine says it is over
+				onMachine("code_agent", "acp", true),
+				onMachine("code_over", "acp", true, true),
 			],
-			["none", "none", "none", "live", "whole", "gone"],
+			["none", "none", "none", "live", "whole", "gone", "none", "none", "live", "whole"],
 		)
 	})
 

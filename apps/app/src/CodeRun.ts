@@ -4,7 +4,7 @@ import { Data, Effect, Equal, Layer, Option, Ref, Schema, Stream } from "effect"
 import * as Sse from "effect/encoding/Sse"
 import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
-import type { CallState, CodeFeedItem } from "@kira/board/CodeFeed"
+import type { AgentAsk, CallState, CodeFeedItem } from "@kira/board/CodeFeed"
 import {
 	ASK_TOOL,
 	callStates,
@@ -469,6 +469,42 @@ export class SayOnMachine extends AppCommand.Service<SayOnMachine>()("kira/SayOn
 }
 
 /**
+ * Answers what an agent that is not in a terminal asks: one of the ways it offered, or null to take
+ * the question back. The machine goes by what is said there; the answer is not kept here.
+ */
+export class PickCodeAsk extends AppCommand.Service<PickCodeAsk>()("kira/PickCodeAsk", {
+	args: { id: Schema.String, ask: Schema.String, option: Schema.NullOr(Schema.String) },
+	success: Schema.Void,
+	/** the server's words for why not */
+	error: Schema.String,
+	invalidates: () => [CodeSessions, TeamCodeSessions, CodeGet],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, ask, option }) =>
+					http
+						.execute(
+							HttpClientRequest.post(`/api/code/sessions/${id}/messages`).pipe(
+								HttpClientRequest.bodyJsonUnsafe({ text: "", pick: { ask, option } }),
+							),
+						)
+						.pipe(
+							Effect.mapError(() => "Couldn't reach the server."),
+							Effect.flatMap((response) =>
+								response.status < 300
+									? Effect.void
+									: Effect.flatMap(problemOf(response), (said) =>
+											Effect.fail(said ?? `The server answered ${response.status}.`),
+										),
+							),
+						),
+		),
+	)
+}
+
+/**
  * Open another terminal in a session on your machine: your shell where it works (`tool` null), or
  * another agent there. Its machine starts it.
  */
@@ -698,9 +734,17 @@ export const END_WORDS =
 export const closesWords = (machine: string, up: boolean, others: number): string =>
 	`Its agent stops and ${others === 0 ? "its terminal closes" : `all ${others + 1} of its terminals close`} on ${machine}${up ? "" : ", once that machine is back"}.`
 
-/** What ending a session on a person's own machine costs, said before it is done. */
+/** What ending a session on a person's machine keeps, said before it is done: its work stays there. */
+const KEPT_THERE =
+	"If it changed anything, its own copy of the folder and its branch are kept there. This can't be undone."
+
+/** What ending a session in a terminal on a person's own machine costs, said before it is done. */
 export const endOnMachineWords = (machine: string, up: boolean, others = 0): string =>
-	`${closesWords(machine, up, others)} If it changed anything, its worktree and its branch are kept there. This can't be undone.`
+	`${closesWords(machine, up, others)} ${KEPT_THERE}`
+
+/** What ending a session an agent runs on a person's machine costs, said before it is done. */
+export const endAgentWords = (machine: string, up: boolean): string =>
+	`Its agent stops on ${machine}${up ? "" : ", once that machine is back"}. ${KEPT_THERE}`
 
 /** How long a machine that is connected is given to end a session before its page says it has not. */
 const ENDS_WITHIN = 60_000
@@ -711,10 +755,12 @@ export const endingWords = (on: {
 	readonly up: boolean
 	readonly askedAt: number
 	readonly now: number | null
+	/** it runs in a terminal, where its person can end it by hand; an agent that is not in one has none */
+	readonly inTerminal: boolean
 }): string =>
 	on.up
 		? on.now !== null && on.now - on.askedAt > ENDS_WITHIN
-			? `${on.machine} hasn't ended it yet. Update the kira connector there, or end it in its terminal.`
+			? `${on.machine} hasn't ended it yet. Update the kira connector there${on.inTerminal ? ", or end it in its terminal" : ""}.`
 			: `Ending on ${on.machine}…`
 		: `Ends when ${on.machine} is back.`
 
@@ -880,6 +926,7 @@ export const CodeCommands = Layer.mergeAll(
 	OpenTerminal.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 	CloseTerminal.layer,
 	AnswerCodeAsk.layer,
+	PickCodeAsk.layer,
 	AnswerCodeQuestion.layer,
 	AnswerCodePlan.layer,
 	ReadPatch.layer,
@@ -1170,7 +1217,22 @@ export class CodeFeedOf extends Query.StreamService<CodeFeedOf>()("kira/CodeFeed
 /** What the agent did with one message: its replies and its tool calls, in order. */
 type TurnItem =
 	| { readonly _tag: "Text"; readonly id: string; readonly body: string }
+	/** what an agent thought, kept apart from what it said: drawn as one quiet line */
+	| { readonly _tag: "Thinking"; readonly id: string; readonly body: string }
 	| { readonly _tag: "Tools"; readonly id: string; readonly calls: ReadonlyArray<ToolCall> }
+	/** what an agent that is not in a terminal asks about one of its calls, and where the answer stands */
+	| {
+			readonly _tag: "Approval"
+			readonly id: string
+			/** the call it is about, by the id of the row in the group above */
+			readonly call: string
+			readonly title: string
+			readonly ask: AgentAsk
+			readonly standing: ApprovalStanding
+	  }
+
+/** Where an approval stands: asked and waiting, answered either way, or never answered as its turn ended. */
+export type ApprovalStanding = "Waiting" | "Allowed" | "Denied" | "Unanswered"
 
 export interface Turn {
 	readonly id: string
@@ -1527,7 +1589,16 @@ export const turnsOf = (
 		state: Turn["state"]
 		items: Array<
 			| { _tag: "Text"; id: string; body: string }
+			| { _tag: "Thinking"; id: string; body: string }
 			| { _tag: "Tools"; id: string; calls: Array<ToolCall> }
+			| {
+					_tag: "Approval"
+					id: string
+					call: string
+					title: string
+					ask: AgentAsk
+					standing: ApprovalStanding
+			  }
 		>
 		tokens: number
 		waited: number
@@ -1631,12 +1702,21 @@ export const turnsOf = (
 				turn.endedAt = event.at
 				break
 			}
-			case "session.status_terminated":
+			case "session.status_terminated": {
 				// over with its run: one at work was stopped; one resting on a yes, none came
 				turn.state =
 					turn.state === "running" ? "stopped" : turn.state === "asked" ? "unanswered" : turn.state
 				turn.endedAt = turn.endedAt ?? event.at
+				// an agent that died says why it did, with what its person can do: said in its turn
+				if (event.isError && event.text.trim() !== "") {
+					turn.items.push({
+						_tag: "Text",
+						id: event.id,
+						body: `**It stopped before it finished.** ${event.text}`,
+					})
+				}
 				break
+			}
 			case "session.error":
 				if (event.kind !== null && CAP_ERRORS.has(event.kind)) {
 					caps.set(turn.id, event)
@@ -1652,6 +1732,11 @@ export const turnsOf = (
 			case "agent.message":
 				if (event.text.trim() !== "") {
 					turn.items.push({ _tag: "Text", id: event.id, body: event.text })
+				}
+				break
+			case "agent.thinking":
+				if (event.text.trim() !== "") {
+					turn.items.push({ _tag: "Thinking", id: event.id, body: event.text })
 				}
 				break
 			case "agent.tool_use":
@@ -1685,6 +1770,18 @@ export const turnsOf = (
 				} else {
 					turn.items.push({ _tag: "Tools", id: event.id, calls: [call] })
 				}
+				// an agent that is not in a terminal asked: its ways to answer go under the call
+				if (event.ask !== undefined && event.ask !== null) {
+					turn.items.push({
+						_tag: "Approval",
+						id: `${event.id}:ask`,
+						call: call.id,
+						title: event.tool ?? "",
+						ask: event.ask,
+						standing:
+							went._tag === "Waiting" ? "Waiting" : went._tag === "Denied" ? "Denied" : "Allowed",
+					})
+				}
 				break
 			}
 		}
@@ -1713,7 +1810,10 @@ export const turnsOf = (
 		}
 		// A call that never answered stopped with its turn. One that still waits on a yes waits
 		// only while its turn rests on it: once the turn is over, it was asked about and never ran.
-		for (const item of turn.items) {
+		for (const [at, item] of turn.items.entries()) {
+			if (item._tag === "Approval" && item.standing === "Waiting" && turn.state !== "asked") {
+				turn.items[at] = { ...item, standing: "Unanswered" }
+			}
 			if (item._tag === "Tools") {
 				for (const [i, call] of item.calls.entries()) {
 					if (call.status === "running" && turn === turns.at(-1)) {

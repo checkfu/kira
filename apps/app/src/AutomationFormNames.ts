@@ -4,7 +4,8 @@ import type { FormKind, FormStep } from "./AutomationFormShape.ts"
 /** What a new step of each kind is named, by what it does: a bot step is "Ask a bot". */
 const NAMED = {
 	agent: "ask_a_bot",
-	tool: "tool",
+	chat: "chat",
+	tool: "app_action",
 	web: "web",
 	code: "code",
 	wait: "wait",

@@ -7,11 +7,18 @@ import { makeBoard } from "@kira/board/Board"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { DatabaseSync } from "node:sqlite"
-import { describe, it } from "vitest"
+import { assert, describe, it } from "vitest"
 import { StartCode } from "../src/Code.ts"
 import { HostCode } from "../src/CodeRun.ts"
 import { HoldForNewSession } from "../src/CodeStartFiles.ts"
-import { StartSession, StartSessionEvents } from "../src/CodeStart.ts"
+import { AsyncResult } from "effect/reactivity"
+import {
+	agentChoices,
+	offeredOn,
+	runsOf,
+	StartSession,
+	StartSessionEvents,
+} from "../src/CodeStart.ts"
 import { codeMachinesHref } from "../src/routes.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
@@ -40,13 +47,19 @@ const other = (command: string | null) => ({
 })
 
 /** What a machine says of how it is set up: which tools are installed on it. */
-const setUp = (claude: boolean, codex: boolean, command: string | null = null) => ({
+const setUp = (
+	claude: boolean,
+	codex: boolean,
+	command: string | null = null,
+	agents: ReadonlyArray<{ id: string; name: string; command: string }> = [],
+) => ({
 	_tag: "Stands" as const,
 	arrangement: {
 		start: "/Users/bea",
 		folders: [],
 		offered: [],
 		tools: [tool("claude-code", claude), tool("codex", codex), other(command)],
+		agents,
 	},
 })
 const SET_UP = setUp(true, true)
@@ -88,6 +101,26 @@ const starts = (harness: "claude-code" | "codex" | "other") =>
 		harness,
 		askedIn: null,
 	}).pipe(answered)
+
+/**
+ * A session on one of the machine's agents: an agent session of the machine, told which, with the
+ * name its person knows it by.
+ */
+const startsOnAgent = (agent: string) =>
+	StartCode.make({
+		prompt: "Tidy up",
+		project: null,
+		machine: STUDIO,
+		harness: "acp",
+		agent,
+		agentName: AGENTS.find((each) => each.id === agent)?.name ?? agent,
+		askedIn: null,
+	}).pipe(answered)
+
+const AGENTS = [
+	{ id: "omp", name: "omp", command: "omp acp" },
+	{ id: "helper", name: "Helper", command: "helper --acp" },
+]
 
 describe("starting a session", () => {
 	it("starts on the agents' host when there is one, on its first model, with no machine needed", () => {
@@ -166,6 +199,46 @@ describe("starting a session", () => {
 					.emitted(StartSessionEvents.Started({ id: "code_1" }))
 			})
 		}
+	})
+
+	it("on a machine that keeps agents, starts on its first agent, whatever tools are installed", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.loaded("setup", setUp(true, true, null, AGENTS))
+				.childEmit(Composer, "start", {
+					_tag: "Sent",
+					text: "Tidy up",
+					mode: null,
+					queued: false,
+				})
+				.expectExact(startsOnAgent("omp"))
+				.resolve(StartCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+		})
+	})
+
+	it("on a machine that keeps no agents yet, still starts on a tool", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.loaded("setup", setUp(true, true, null, []))
+				.childEmit(Composer, "start", {
+					_tag: "Sent",
+					text: "Tidy up",
+					mode: null,
+					queued: false,
+				})
+				.expectExact(starts("claude-code"))
+				.resolve(StartCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+		})
 	})
 
 	it("on a machine that does not say how it is set up, starts as it always did", () => {
@@ -643,5 +716,57 @@ describe("starting a session from a branch or a pull request", () => {
 				.resolve(HostCode, { id: "code_1" })
 				.emitted(StartSessionEvents.Started({ id: "code_1" }))
 		})
+	})
+})
+
+describe("what a machine offers to start a session on", () => {
+	const read = (value: ReturnType<typeof setUp>) => offeredOn(AsyncResult.success(value))
+
+	it("offers its agents where it keeps any, and its installed tools where it keeps none", () => {
+		assert.deepStrictEqual(read(setUp(true, true, null, AGENTS)), {
+			_tag: "Agents",
+			agents: AGENTS,
+		})
+		assert.deepStrictEqual(read(setUp(false, true)), { _tag: "Tools", tools: ["codex"] })
+		// not answered yet: the tools, as before agents
+		assert.deepStrictEqual(offeredOn(AsyncResult.initial()), {
+			_tag: "Tools",
+			tools: ["claude-code", "codex"],
+		})
+	})
+
+	it("starts on the agent picked where it is offered, and on the first where it is not", () => {
+		const offered = read(setUp(true, true, null, AGENTS))
+		assert.deepStrictEqual(runsOf({ _tag: "Agent", id: "helper" }, offered), {
+			_tag: "Agent",
+			id: "helper",
+		})
+		assert.deepStrictEqual(runsOf({ _tag: "Agent", id: "gone" }, offered), {
+			_tag: "Agent",
+			id: "omp",
+		})
+		// a tool picked before the machine told of its agents is not one now
+		assert.deepStrictEqual(runsOf({ _tag: "Tool", harness: "codex" }, offered), {
+			_tag: "Agent",
+			id: "omp",
+		})
+		const tools = read(setUp(true, true))
+		assert.deepStrictEqual(runsOf({ _tag: "Agent", id: "omp" }, tools), {
+			_tag: "Tool",
+			harness: "claude-code",
+		})
+	})
+
+	it("names its agents in the picker apart from the host and from the tools", () => {
+		const choices = agentChoices(read(setUp(true, true, null, AGENTS)), {
+			_tag: "Agent",
+			id: "helper",
+		})
+		assert.deepStrictEqual(choices.agents, [
+			{ id: "agent:omp", name: "omp" },
+			{ id: "agent:helper", name: "Helper" },
+		])
+		assert.deepStrictEqual(choices.models, [{ id: "agent:helper", name: "Helper" }])
+		assert.strictEqual(choices.value.harness, "agent:helper")
 	})
 })

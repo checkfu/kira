@@ -31,22 +31,47 @@ describe("where a person last was", () => {
 		assert.deepStrictEqual(board.opened.list(BEA), [
 			{ conversation: `chat_${"1".repeat(32)}`, at: 6 },
 		])
-		// a newer group, read once, is the last place they were
+		// a group made lands the person in it
 		board.botGroups.create(
 			{ id: `group_${"1".repeat(24)}`, title: "Planning", bots: [MAX, SAM], lead: MAX },
 			person(BEA, 9),
 			"k-g1",
 		)
-		board.botGroups.view(`group_${"1".repeat(24)}`, person(BEA, 10))
 		assert.deepStrictEqual(board.opened.list(BEA)[0], {
 			conversation: `group_${"1".repeat(24)}`,
-			at: 10,
+			at: 9,
 		})
-		// seen marks a chat again, later; nothing but their own move brings it back to the top
-		board.hosted.seen(`chat_${"1".repeat(32)}`, 20, person(BEA, 20))
+		// reading a group is not having it open: the read marks nothing
+		board.botGroups.view(`group_${"1".repeat(24)}`, person(BEA, 10))
+		assert.strictEqual(board.opened.list(BEA)[0]?.at, 9)
+		// the page says it opened: that is the mark, at the command's own time
+		board.hosted.open(`chat_${"1".repeat(32)}`, person(BEA, 20))
 		assert.deepStrictEqual(board.opened.list(BEA)[0], {
 			conversation: `chat_${"1".repeat(32)}`,
 			at: 20,
 		})
+		board.botGroups.open(`group_${"1".repeat(24)}`, person(BEA, 30))
+		assert.deepStrictEqual(board.opened.list(BEA)[0], {
+			conversation: `group_${"1".repeat(24)}`,
+			at: 30,
+		})
+	})
+
+	it("is kept under one spelling of the person, and for a conversation that is theirs only", () => {
+		const board = setUp()
+		board.hosted.startChat(
+			{ id: `chat_${"1".repeat(32)}`, bot: MAX, text: "Hello", main: true },
+			person(BEA, 6),
+		)
+		board.hosted.open(`chat_${"1".repeat(32)}`, person("Bea@Example.com", 8))
+		assert.deepStrictEqual(board.opened.list("BEA@example.com"), [
+			{ conversation: `chat_${"1".repeat(32)}`, at: 8 },
+		])
+		// someone else's chat, and a group that is not there, are no conversation of theirs
+		board.people.invite("ada@example.com", person(BEA, 7))
+		board.people.join("ada@example.com", "Ada", person("ada@example.com", 9))
+		assert.throws(() => board.hosted.open(`chat_${"1".repeat(32)}`, person("ada@example.com", 10)))
+		assert.throws(() => board.botGroups.open(`group_${"9".repeat(24)}`, person(BEA, 10)))
+		assert.deepStrictEqual(board.opened.list("ada@example.com"), [])
 	})
 })

@@ -1,6 +1,5 @@
 import { SentFiles } from "@kira/board/SentWith"
 import { Api, BotTemplateWhole, HostedBotCopied } from "@kira/board/Api"
-import { BotTask } from "@kira/board/BotTasks"
 import { BotWatch, WatchKind } from "@kira/board/BotWatches"
 import { RunsIn } from "@kira/board/ConversationRuns"
 import { BotChat, BotChatField, HostedBot } from "@kira/board/HostedBots"
@@ -78,6 +77,17 @@ export class ConversationsOpenedOf extends UiRpc.QueryService<ConversationsOpene
 		client: KiraClient,
 		tag: "ConversationsOpened",
 		staleTime: "10 seconds",
+	},
+) {}
+
+/** The caller has a conversation open, a chat or a group: where they last were. */
+export class OpenConversation extends UiRpc.CommandService<OpenConversation>()(
+	"kira/OpenConversation",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "ConversationOpen",
+		invalidates: () => [ConversationsOpenedOf],
 	},
 ) {}
 
@@ -325,78 +335,6 @@ export class RetryBotChat extends UiRpc.CommandService<RetryBotChat>()("kira/Ret
 	invalidates: () => [BotChats, BotChatsMine, BotChatGet],
 }) {}
 
-/** What one of the caller's bots does on its own, on a schedule. */
-export class BotTasks extends UiRpc.QueryService<BotTasks>()("kira/BotTasks", {
-	group: Api,
-	client: KiraClient,
-	tag: "BotTasks",
-	staleTime: "30 seconds",
-}) {}
-
-/** Sets one of the caller's bots a task: its id made here. */
-export class AddBotTask extends AppCommand.Service<AddBotTask>()("kira/AddBotTask", {
-	args: {
-		bot: Schema.String,
-		prompt: Schema.String,
-		cron: Schema.String,
-		timezone: Schema.String,
-		runsIn: Schema.optional(RunsIn),
-		once: Schema.optional(Schema.Int),
-		catchUp: Schema.optional(Schema.Boolean),
-	},
-	success: BotTask,
-	error: Failure,
-	invalidates: () => [BotTasks],
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client, _keyed, newId) =>
-				({ bot, prompt, cron, timezone, runsIn, once, catchUp }) =>
-					UiRpc.wrap(
-						Effect.flatMap(newId("task"), (id) =>
-							client.BotTaskAdd({
-								task: {
-									id,
-									bot,
-									prompt,
-									cron,
-									timezone,
-									...(runsIn === undefined ? {} : { runsIn }),
-									...(once === undefined ? {} : { once }),
-									...(catchUp === undefined ? {} : { catchUp }),
-								},
-							}),
-						),
-					),
-		),
-	)
-}
-
-/** Changes a task, or pauses it. */
-export class EditBotTask extends UiRpc.CommandService<EditBotTask>()("kira/EditBotTask", {
-	group: Api,
-	client: KiraClient,
-	tag: "BotTaskEdit",
-	invalidates: () => [BotTasks],
-}) {}
-
-/** Runs a task now: its chat starts, and the answer comes to the inbox. */
-export class RunBotTask extends UiRpc.CommandService<RunBotTask>()("kira/RunBotTask", {
-	group: Api,
-	client: KiraClient,
-	tag: "BotTaskRun",
-	invalidates: () => [BotTasks, BotTaskRuns, BotChats, BotChatsMine],
-}) {}
-
-/** The latest times a task ran, newest first. */
-export class BotTaskRuns extends UiRpc.QueryService<BotTaskRuns>()("kira/BotTaskRuns", {
-	group: Api,
-	client: KiraClient,
-	tag: "BotTaskRuns",
-	staleTime: "30 seconds",
-}) {}
-
-/** What one of the caller's bots does when a message in a channel says something. */
 export class BotWatches extends UiRpc.QueryService<BotWatches>()("kira/BotWatches", {
 	group: Api,
 	client: KiraClient,
@@ -493,14 +431,6 @@ export class RemoveBotWatch extends UiRpc.CommandService<RemoveBotWatch>()("kira
 	invalidates: () => [BotWatches],
 }) {}
 
-/** Takes a task away. */
-export class RemoveBotTask extends UiRpc.CommandService<RemoveBotTask>()("kira/RemoveBotTask", {
-	group: Api,
-	client: KiraClient,
-	tag: "BotTaskRemove",
-	invalidates: () => [BotTasks],
-}) {}
-
 /** What one of the caller's bots keeps: its notes by path. Private to the bot and its person. */
 export class BotNotes extends UiRpc.QueryService<BotNotes>()("kira/BotNotes", {
 	group: Api,
@@ -562,7 +492,7 @@ export class AnswerSuggestion extends UiRpc.CommandService<AnswerSuggestion>()(
 		group: Api,
 		client: KiraClient,
 		tag: "BotSuggestionAnswer",
-		invalidates: () => [BotSuggestions, BotTasks, IssueDelegationOf],
+		invalidates: () => [BotSuggestions, IssueDelegationOf],
 	},
 ) {}
 
@@ -579,7 +509,7 @@ export class SetBotCheckIn extends UiRpc.CommandService<SetBotCheckIn>()("kira/S
 	group: Api,
 	client: KiraClient,
 	tag: "BotCheckInSet",
-	invalidates: () => [BotCheckIn, BotTasks],
+	invalidates: () => [BotCheckIn],
 }) {}
 
 /** Saves a note as its person edited it, against what they read. */
@@ -648,12 +578,6 @@ export const HostedBotsData = together(
 	held(StartBotChat),
 	held(RetryBotChat),
 	held(EditBotChat),
-	refreshed(BotTasks),
-	held(AddBotTask),
-	held(EditBotTask),
-	held(RunBotTask),
-	refreshed(BotTaskRuns),
-	held(RemoveBotTask),
 	// a pipe takes twenty steps: what a bot does when something is said, and templates, in their own
 	refreshed(BotWatches),
 	held(AddBotWatch),
@@ -668,4 +592,5 @@ export const HostedBotsData = together(
 	refreshed(BotsMuted),
 	held(MuteBot),
 	held(SeeBotChat),
+	held(OpenConversation),
 )

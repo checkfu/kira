@@ -7,6 +7,7 @@ import type { Layer } from "../src/design/StageTypes.ts"
 const layer = (id: string, styles: Record<string, string>): Layer => ({
 	id,
 	kind: "frame",
+	around: false,
 	page: "p",
 	parent: null,
 	place: "i",
