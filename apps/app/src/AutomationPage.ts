@@ -2129,6 +2129,14 @@ export const AutomationPage = Html.component({
 										.children(
 											`Version ${latest.number}${automation.live === latest.number && automation.on ? " · on" : ""}`,
 										),
+									// changing it is a press you can see, not only an item in "More": a saved version
+									// is read here, and Edit opens a new draft of it
+									editable &&
+										unbuildable === null &&
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.attrs({ title: "Opens a new draft of it, which you change and save" })
+											.on("click", opened)
+											.children("Edit"),
 									// SEEN: with version 1 on, a saved version 2 was turned on only from the State
 									// menu, which nothing said
 									automation.on &&

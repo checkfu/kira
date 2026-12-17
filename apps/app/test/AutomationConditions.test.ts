@@ -77,6 +77,16 @@ describe("a start's conditions, by name", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("opens a new draft from an Edit press on the version, not only from More", async () => {
+		const { layer } = asking(asks("issue", [{ field: "title", contains: "bug" }]))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Edit" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("picks a value the way its field is picked, and keeps its id", async () => {
 		const { board, layer } = asking(asks("issue", [{ field: "title", contains: "bug" }]))
 		await Effect.gen(function* () {
