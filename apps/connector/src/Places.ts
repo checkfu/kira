@@ -1,4 +1,4 @@
-import type { LeftBehind } from "@kira/board/CodeSessions"
+import type { LeftBehind } from "@kira/wire/Machine"
 import { holdsSecret, isRefName, PATCH_MOST, SECRET_HIDDEN } from "@kira/wire/MachineApi"
 import type {
 	FilePatch,

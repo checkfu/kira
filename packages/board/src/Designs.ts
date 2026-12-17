@@ -104,6 +104,8 @@ const CHANGES = {
 		content: Schema.optional(Schema.String),
 		runs: Schema.optional(Schema.Array(Run)),
 		styles: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+		/** a frame of its own about what is added: left out, none */
+		around: Schema.optional(Schema.Boolean),
 	},
 	MoveLayer: {
 		layer: Part,
@@ -296,6 +298,8 @@ export const LayerTold = Schema.Struct({
 	component: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	// and before slots
 	opening: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	// and before a frame could be made of its own about what was added on empty canvas
+	around: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	master: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** what an instance changes of each layer its component draws, by path; left out, nothing */
 	parts: Schema.optional(

@@ -11,6 +11,9 @@ import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import * as SchemaTransformation from "effect/SchemaTransformation"
 
+/** What a forget left behind on the machine, as the board names it: the connector says it with this. */
+export type { LeftBehind }
+
 /**
  * What passes between kira and a person's machine, and between kira and a
  * page showing a terminal.

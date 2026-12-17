@@ -53,6 +53,7 @@ const LayerRow = Schema.Struct({
 	locked: Flag,
 	component: Flag,
 	opening: Flag,
+	around: Flag,
 	master: Schema.NullOr(Schema.String),
 	parts: Schema.NullOr(Schema.String),
 	given: Schema.NullOr(Schema.String),
@@ -207,15 +208,16 @@ export const layersOf = (sql: Sql, file: string, after: number) =>
 	rows(
 		sql,
 		LayerRow,
-		`SELECT layer AS id, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, opening, master, parts, given, props, source, styles,
+		`SELECT layer AS id, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, opening, around, master, parts, given, props, source, styles,
 			text_style AS textStyle, link, guides, seq
 		FROM design_layers WHERE file = ? AND seq > ?`,
 		file,
 		after,
-	).map(({ runs, parts, given, opening, props, source, ...layer }) => ({
+	).map(({ runs, parts, given, opening, around, props, source, ...layer }) => ({
 		...layer,
 		...(runs !== null && { runs }),
 		opening: opening === 1,
+		around: around === 1,
 		props: propsOfText(props),
 		source: sourceOfText(source),
 		parts: partsOfText(parts),
@@ -374,12 +376,12 @@ const sameTextStyle = (one: TextStyle, other: TextStyle): boolean =>
 
 const writeLayer = (sql: Sql, file: string, layer: Layer, kind: LayerKind, seq: number) =>
 	sql.run(
-		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, opening, master, parts, given, props, source, styles, text_style, link, guides, seq)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, opening, around, master, parts, given, props, source, styles, text_style, link, guides, seq)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (file, layer) DO UPDATE SET page = excluded.page, parent = excluded.parent,
 			place = excluded.place, name = excluded.name, content = excluded.content, runs = excluded.runs,
 			deleted = excluded.deleted, hidden = excluded.hidden, locked = excluded.locked,
-			component = excluded.component, opening = excluded.opening, master = excluded.master,
+			component = excluded.component, opening = excluded.opening, around = excluded.around, master = excluded.master,
 			parts = excluded.parts, given = excluded.given, props = excluded.props, source = excluded.source,
 			styles = excluded.styles, text_style = excluded.text_style,
 			link = excluded.link, guides = excluded.guides, seq = excluded.seq`,
@@ -397,6 +399,7 @@ const writeLayer = (sql: Sql, file: string, layer: Layer, kind: LayerKind, seq: 
 		layer.locked ? 1 : 0,
 		layer.component ? 1 : 0,
 		layer.opening ? 1 : 0,
+		layer.around ? 1 : 0,
 		layer.master,
 		partsText(layer.parts),
 		givenText(layer.given),
@@ -457,6 +460,8 @@ const Version = Schema.fromJsonString(
 				component: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 				// nor slots
 				opening: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+				// nor a frame made of its own about what was added on empty canvas
+				around: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 				master: Schema.NullOr(Schema.String).pipe(
 					Schema.withDecodingDefaultKey(Effect.succeed(null)),
 				),
@@ -730,6 +735,7 @@ const sameLayer = (one: Layer, other: Layer): boolean =>
 	one.locked === other.locked &&
 	one.component === other.component &&
 	one.opening === other.opening &&
+	one.around === other.around &&
 	one.master === other.master &&
 	one.textStyle === other.textStyle &&
 	one.link === other.link &&
