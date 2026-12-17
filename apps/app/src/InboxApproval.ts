@@ -7,6 +7,8 @@ import { isGroup } from "@kira/board/ApprovalGroups"
 import { ApprovalGroup } from "./ApprovalGroup.ts"
 import { ApprovalCards } from "./ApprovalCards.ts"
 import { ApprovalsOf } from "./Kira.ts"
+import { saidWithPath } from "./SaidWithPath.ts"
+import type { SaidWithPath } from "./SaidWithPath.ts"
 import { inboxHref } from "./routes.ts"
 import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
@@ -20,7 +22,14 @@ import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 const styles = stylex.create({
 	column: { padding: 24 },
 	settled: { margin: 0, fontSize: font.base, color: color.muted },
+	link: { color: color.fg, textDecoration: "underline" },
 })
+
+/** What the page says once it is answered: the words, and the path of what came of it. */
+const settledSaid = (answer: typeof Answer.Type): SaidWithPath =>
+	answer._tag === "Here"
+		? saidWithPath(answer.said)
+		: { words: "This no longer waits for approval.", path: null }
 
 const InboxApprovalMessage = UiSchema.TaggedEnum({
 	PressedClose: {},
@@ -85,13 +94,17 @@ export const InboxApproval = Html.component({
 										}),
 									})
 								: approvals !== undefined &&
-									h.p
-										.attrs({ role: "status", ...sx(styles.settled) })
-										.children(
-											model.answer._tag === "Here"
-												? model.answer.said
-												: "This no longer waits for approval.",
-										),
+									h.p.attrs({ role: "status", ...sx(styles.settled) }).children(
+										settledSaid(model.answer).words,
+										// what it made is a page to open, not a path to read
+										settledSaid(model.answer).path !== null &&
+											h.a
+												.attrs({
+													href: settledSaid(model.answer).path ?? "",
+													...sx(styles.link),
+												})
+												.children(" Open it"),
+									),
 					),
 				),
 		})
