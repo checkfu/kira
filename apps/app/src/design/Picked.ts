@@ -14,7 +14,7 @@ export interface PickedPart {
 }
 
 /** A layer the file keeps, picked by its own id. */
-export interface PickedKept {
+interface PickedKept {
 	readonly _tag: "kept"
 	readonly id: string
 }
@@ -34,7 +34,7 @@ export const pickedOf = (selected: string | null | undefined): Picked | undefine
 }
 
 /** What restyled says: the edits to send, and whether one of them a part does not take. */
-export interface Restyled {
+interface Restyled {
 	readonly changes: ReadonlyArray<Change>
 	readonly refused: boolean
 }
