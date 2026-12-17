@@ -1,10 +1,31 @@
-import { an, NODES_MOST } from "@kira/board/Automations"
+import type { ApiOperation } from "@kira/board/ApiAutomation"
+import { an, NODES_MOST, NODES_MOST_NEAR } from "@kira/board/Automations"
+import { WebhookSample } from "@kira/board/WebhookSamples"
 import { EVENT_RECORDS } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
 import * as stylex from "@stylexjs/stylex"
 import type { RunsAsChoice } from "./RunsAs.ts"
-import { Command } from "effect/ui"
+import { Schema } from "effect"
+import {
+	actionOfText,
+	actionSchemaOf,
+	samplesOf,
+	toolFieldsOf,
+	toolInputText,
+	unfilledOf,
+} from "./AutomationToolForms.ts"
+import { secretRef, secretsIn } from "@kira/board/SecretRefs"
 import type { NewSecret } from "@kira/board/SecretRefs"
+import type { WebhookVerification } from "@kira/board/AutomationDefinition"
+import {
+	NO_SIGNATURE_CHECK,
+	VERIFY_TOLERANCE,
+	WEBHOOK_VERIFY_WORDS,
+} from "@kira/board/AutomationDefinition"
+import type { ToolAction, ToolField } from "./AutomationToolForms.ts"
+import { SigningSecretForm } from "./AutomationSigningSecret.ts"
+import type { SigningSecretNeeds } from "./AutomationSigningSecret.ts"
+import { Command } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import {
@@ -80,6 +101,7 @@ import { field as kit, Input, Select, Textarea } from "./ui/uicontext/components
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { AppRoute } from "./routes.ts"
 
 // An automation's draft as the path a run takes: what starts it at the top, a line down through each
 // step, a "+" on the line between two to add one there, and below it each run's bot and budget.
@@ -164,6 +186,8 @@ const styles = stylex.create({
 	},
 	/** a field in a grid's column: never wider than it */
 	cell: { minInlineSize: 0 },
+	/** what a try resolved, as JSON: as it is written, never a control over it */
+	said: { margin: 0, fontFamily: "ui-monospace, monospace", fontSize: font.xs },
 	/** the cron line, behind its own disclosure: the schedule is said in words above it */
 	advanced: { display: "flex", flexDirection: "column", gap: space.sm },
 	advancedSummary: {
@@ -183,6 +207,12 @@ const styles = stylex.create({
 		textAlign: "start",
 		cursor: "pointer",
 		textDecorationLine: { default: "none", ":hover": "underline" },
+		textUnderlineOffset: 3,
+	},
+	/** a link inside the settings: said in the line's words, underlined as a link reads */
+	link: {
+		color: "inherit",
+		textDecorationLine: { default: "underline", ":hover": "none" },
 		textUnderlineOffset: 3,
 	},
 	/** what a step does, in a line, under its head */
@@ -227,10 +257,38 @@ interface BuilderOptions<M> {
 	readonly readingBots?: boolean
 	/** the channels everyone reads, to tell how a run ends in */
 	readonly channels: ReadonlyArray<{ readonly id: string; readonly name: string }>
+	/** the person's automation secrets, by name: a webhook's check and a web step's headers sign with one */
+	readonly secrets: ReadonlyArray<NewSecret>
 	/** the workspace's automations but this one: a "Run another automation" step picks from the ones that are on */
 	readonly automations: ReadonlyArray<Pickable>
-	/** the person's secrets, for a web request's headers */
-	readonly secrets: ReadonlyArray<NewSecret>
+	/** the workspace's connections a tool step may call, each with the actions it was confirmed to have */
+	readonly connections: ReadonlyArray<{
+		readonly id: string
+		readonly server: string
+		/** an MCP server, or an API app made from a catalogue entry */
+		readonly kind: "mcp" | "api"
+		/** the catalogue entry an API app was made from; null for an MCP server */
+		readonly catalogId: string | null
+		/**
+		 * Whose the connection is and how it stands, as the page read them: only the working
+		 * workspace's are offered, since a bot's own or a broken one would fail the step's check.
+		 * Absent (an older page), every connection is offered as before.
+		 */
+		readonly owner?: string | undefined
+		readonly state?: string | undefined
+		readonly tools: ReadonlyArray<{
+			readonly name: string
+			/** the schema of what the tool takes, as its check listed it; empty where it said none */
+			readonly inputSchema?: Schema.Json | undefined
+		}>
+	}>
+	/**
+	 * The operations of the open tool step's API app, as kira read them: null when it read none or
+	 * couldn't read, left out while the read is on its way.
+	 */
+	readonly apiActions?: ReadonlyArray<ApiOperation> | null | undefined
+	/** the API app's name from the catalogue, for the link that connects it; null when it didn't say */
+	readonly appName?: string | null
 	/** the step a problem is at, to say it there */
 	readonly problem: { readonly step: string | null; readonly why: string } | null
 	/** the steps a version of this draft comes to on the host, with the ones kira adds; null while it can't be written */
@@ -242,10 +300,271 @@ interface BuilderOptions<M> {
 	readonly sampleFromRun?: M | undefined
 	/** takes the fields of what a test's steps gave back, where there is a run to take them from */
 	readonly fieldsFromRun?: M | undefined
+	/** the webhook's card, when what starts it is one: its address, and a test request listened for */
+	readonly webhook?: {
+		/** an automation exists: its address is made, and a test request can be listened for */
+		readonly saved: boolean
+		/** its address was made; the card says so where this session has none to show */
+		readonly made: boolean
+		/** the address as it was shown this once; null when this session has none */
+		readonly address: string | null
+		/** the test request, listened for; only a saved automation's draft can hear one */
+		readonly listen?: {
+			readonly state: Listen
+			readonly onListen: M
+			/** takes the heard request back out of the draft's sample */
+			readonly onRemove: M
+		}
+	}
+	/** the form that keeps the webhook's signing secret on this server, by this automation; there while the person may */
+	readonly signingSecret?: { readonly automation: string } | undefined
+	/** a tool step tried without a run: how its try stands, its samples, and the press that asks */
+	readonly tryStep?: {
+		readonly state: TryState
+		/** what is typed for the samples, by the field path each fills */
+		readonly samples: Readonly<Record<string, string>>
+		/** asks for the try: the samples go with it, as the fields and the step's own input hold them */
+		readonly ask: (step: string, samples: Record<string, Schema.Json>) => M
+		/** a sample field typed in */
+		readonly typed: (step: string, path: string, value: string) => M
+	}
 	/** the step whose settings are open beside the path, by its id; null when none is */
 	readonly open: string | null
 	/** a step's settings asked to open, or (null) to close */
 	readonly onOpen: (step: string | null) => M
+}
+
+/**
+ * One step of the draft tried without a run: nothing asked, the ask on its way, what the step
+ * would call, or why it came to nothing. The page keeps it; the builder only shows it.
+ */
+type TryState =
+	| { readonly _tag: "Idle" }
+	| { readonly _tag: "Asking"; readonly step: string }
+	| {
+			readonly _tag: "Tested"
+			readonly step: string
+			readonly verdict: string
+			readonly actionName: string | null
+			readonly arguments: Schema.Json | null
+	  }
+	| { readonly _tag: "Refused"; readonly step: string; readonly why: string }
+/** A test request a webhook's draft listens for: nothing yet, or listening since a moment. What
+ * it hears is the draft's sample, and there it is said. */
+export const Listen = Schema.Union([
+	Schema.TaggedStruct("Idle", {}),
+	Schema.TaggedStruct("Listening", { since: Schema.Finite }),
+	Schema.TaggedStruct("Heard", { sample: WebhookSample }),
+])
+export type Listen = typeof Listen.Type
+
+/** How long a listen waits for a test request: five minutes, then it stops. */
+/** The words an app's name is said in: the host of its address. */
+const appNameOf = (server: string): string =>
+	URL.canParse(server) ? new URL(server).hostname : server
+
+export const LISTEN_MOST = 5 * 60 * 1000
+
+/** What the card says of the address a draft with a webhook start is given at its save. */
+const ADDRESS_AT_SAVE =
+	"Save this draft and its address is made: what is sent to it is kept as a sample until it is turned on."
+
+/** What the card says when an address was made and this session has none to show. */
+const ADDRESS_MADE = "Its address is made: it is shown on its page, and it keeps working."
+
+/** The check a picked name names, with the secret that signs it still to be picked. */
+const checkPicked = (value: string): WebhookVerification | undefined => {
+	switch (value) {
+		case "None":
+			return NO_SIGNATURE_CHECK
+		case "Header":
+			// the field's own placeholder: a header must be named, and this one stands until it is typed over
+			return { _tag: "Header", secretRef: "", header: "X-Signature", algorithm: "sha256" }
+		case "StandardWebhooks":
+			return { _tag: "StandardWebhooks", secretRef: "" }
+		case "SharedToken":
+			return { _tag: "SharedToken", secretRef: "", header: "X-Webhook-Token" }
+		case "GitHub":
+			return { _tag: "GitHub", secretRef: "" }
+		case "Stripe":
+			return { _tag: "Stripe", secretRef: "" }
+		default:
+			return undefined
+	}
+}
+
+/** The check with one of the person's secrets put in as the one that signs it. */
+const withSecret = (check: WebhookVerification, name: string): WebhookVerification => {
+	const signs = secretRef(name)
+	switch (check._tag) {
+		case "None":
+			return check
+		case "Header":
+			return { ...check, secretRef: signs }
+		case "StandardWebhooks":
+			return { _tag: "StandardWebhooks", secretRef: signs }
+		case "SharedToken":
+			return { ...check, secretRef: signs }
+		case "GitHub":
+			return { _tag: "GitHub", secretRef: signs }
+		case "Stripe":
+			return { _tag: "Stripe", secretRef: signs }
+	}
+}
+
+/** A test request, as the card says it: the press, and the wait. */
+const ListenPart = <M>(h: Html.H<M>, state: Listen, onListen: M, onRemove: M): View.Content<M> => {
+	switch (state._tag) {
+		case "Idle":
+			return Button(h, { size: "sm", emphasis: "ghost" })
+				.on("click", onListen)
+				.children("Listen for a test request")
+		case "Listening":
+			return h.p
+				.attrs(sx(styles.note))
+				.children("Listening for a test request: send one to its address.")
+		case "Heard":
+			return h.div
+				.attrs(sx(styles.row))
+				.children(
+					h.p
+						.attrs(sx(styles.note))
+						.children(
+							`Heard a request at ${new Date(state.sample.at).toLocaleString()}: its fields are on the step's form now.`,
+						),
+					Button(h, { size: "sm", emphasis: "ghost" }).on("click", onRemove).children("Remove"),
+				)
+	}
+}
+
+/** The webhook's card: its address, a test request listened for, and how a delivery must be signed. */
+const WebhookCard = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+): View.Content<M, SigningSecretNeeds> => {
+	const card = options_.webhook
+	const check = options_.form.trigger.verification ?? NO_SIGNATURE_CHECK
+	const words = WEBHOOK_VERIFY_WORDS.find((each) => each._tag === check._tag)
+	const set = (verification: WebhookVerification) =>
+		options_.edit({ _tag: "SetVerification", verification })
+	return h.div.attrs(sx(kit.label)).children(
+		// its address: made when the draft with it is saved, shown once, and kept for the session here
+		card !== undefined &&
+			(!card.saved
+				? h.p.attrs(sx(styles.note)).children(ADDRESS_AT_SAVE)
+				: card.address !== null
+					? h.div.children(
+							Input(h)
+								.attrs({ "aria-label": "Its webhook address", readonly: "" })
+								.value(card.address),
+							h.p.attrs(sx(styles.note)).children("Anything sent to it starts a run."),
+						)
+					: h.p.attrs(sx(styles.note)).children(card.made ? ADDRESS_MADE : ADDRESS_AT_SAVE)),
+		// a test request, listened for while the draft is of an automation
+		card?.saved === true &&
+			card.listen !== undefined &&
+			ListenPart(h, card.listen.state, card.listen.onListen, card.listen.onRemove),
+		h.label.attrs({ for: "trigger-check" }).children("How a delivery must be signed"),
+		Select(h, { style: styles.fit })
+			.attrs({ id: "trigger-check", "aria-label": "How a delivery must be signed" })
+			.on("change", ({ value }) => {
+				const picked = checkPicked(value)
+				// the message the view dispatches: a change that names no scheme edits nothing
+				return picked === undefined ? undefined : set(picked)
+			})
+			.children(
+				options(
+					h,
+					WEBHOOK_VERIFY_WORDS.map(({ _tag, name }) => [_tag, name] as const),
+					check._tag,
+				),
+			),
+		check._tag !== "None" &&
+			words !== undefined &&
+			h.p.attrs(sx(styles.note)).children(words.setup),
+		check._tag !== "None" &&
+			h.div.attrs(sx(styles.row)).children(
+				options_.secrets.length > 0 &&
+					Menu(h, {
+						key: "check-secret",
+						props: {
+							label: "Which secret signs it",
+							title: "Which secret signs it",
+							entries: options_.secrets.map((each) => ({
+								_tag: "Item" as const,
+								value: each.name,
+								label: `Secret: ${each.name}`,
+							})),
+						},
+						onEmit: only({
+							RequestedPick: ({ value }) => set(withSecret(check, value)),
+						}),
+					}),
+				h.span
+					.attrs(sx(styles.note))
+					.children(
+						check.secretRef === ""
+							? options_.secrets.length > 0
+								? "Pick which of your secrets signs it."
+								: "Add one under Your secrets, then pick it here: its value is never shown again."
+							: `It signs with ${check.secretRef}.`,
+					),
+			),
+		// the value itself, kept at the press: the flow is to make the secret and then pick it, so a
+		// value only the holder has reaches the check on this server through this form alone
+		check._tag !== "None" &&
+			options_.signingSecret !== undefined &&
+			SigningSecretForm(h, {
+				key: "check-secret-value",
+				props: {
+					automation: options_.signingSecret.automation,
+					name: check.secretRef === "" ? "" : (secretsIn(check.secretRef)[0] ?? ""),
+				},
+			}),
+		// the header a scheme reads: the one a signature comes in, or the one a shared token is sent in
+		(check._tag === "Header" || check._tag === "SharedToken") &&
+			h.div.attrs(sx(styles.row)).children(
+				Input(h)
+					.attrs({
+						"aria-label":
+							check._tag === "Header"
+								? "The header it signs in"
+								: "The header the token is sent in",
+						placeholder: check._tag === "Header" ? "X-Signature" : "X-Webhook-Token",
+						spellcheck: "false",
+						autocapitalize: "off",
+					})
+					.value(check.header)
+					.on("input", ({ value }) => set({ ...check, header: value })),
+				check._tag === "Header" &&
+					h.div.attrs(sx(styles.row)).children(
+						Select(h, { style: styles.fit })
+							.attrs({ "aria-label": "How the signature is made" })
+							.on("change", ({ value }) =>
+								set({ ...check, algorithm: value === "sha1" ? "sha1" : "sha256" }),
+							)
+							.children(
+								options(
+									h,
+									[
+										["sha256", "SHA-256"],
+										["sha1", "SHA-1"],
+									],
+									check.algorithm,
+								),
+							),
+						Input(h)
+							.attrs({ "aria-label": "Minutes a delivery may be late", inputmode: "numeric" })
+							.value(String((check.tolerance ?? VERIFY_TOLERANCE) / 60))
+							.on("input", ({ value }) => {
+								const minutes = Number(value)
+								return Number.isInteger(minutes) && minutes >= 0 && minutes <= 1440
+									? set({ ...check, tolerance: minutes * 60 })
+									: undefined
+							}),
+					),
+			),
+	)
 }
 
 /** What the fields of each run take: the draft they edit, and where a person makes a bot. */
@@ -355,7 +674,10 @@ const tablePart = <M>(h: Html.H<M>, trigger: FormTrigger, options_: BuilderOptio
 		names: options_.names.table,
 	})
 
-const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M, QueueNeeds> => {
+const triggerPart = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+): View.Content<M, QueueNeeds | SigningSecretNeeds> => {
 	const { trigger } = options_.form
 	const set = (field: Extract<FormEdit, { _tag: "SetTrigger" }>["field"], value: string) =>
 		options_.edit({ _tag: "SetTrigger", field, value })
@@ -567,10 +889,7 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 					.on("click", options_.edit({ _tag: "AddCondition", group: "any" }))
 					.children(trigger.any.length === 0 ? "Any of these…" : "Or this…"),
 			),
-		trigger.kind === "webhook" &&
-			h.p
-				.attrs(sx(styles.note))
-				.children("Once it's turned on, make its address on its page: it is shown once."),
+		trigger.kind === "webhook" && WebhookCard(h, options_),
 		(trigger.kind === "webhook" || trigger.kind === "email") &&
 			h.div.attrs(sx(kit.label)).children(
 				h.label
@@ -1074,7 +1393,7 @@ const stepFields = <M>(
 								options(
 									h,
 									[
-										["", "The bot the automation runs as"] as const,
+										["", "Nobody yet — pick who it runs as"] as const,
 										...options_.bots
 											.filter(
 												(bot) => bot.runs && bot.kind === "bot" && bot.id !== options_.form.bot,
@@ -1085,6 +1404,48 @@ const stepFields = <M>(
 								),
 							),
 					),
+			]
+		case "chat":
+			return [
+				stepText(h, options_, step, at, "prompt", "What to say to the bot", "prose", within),
+				// the automation's own bot unless another of the person's is named here
+				options_.bots.filter((bot) => bot.runs && bot.kind === "bot").length > 1 &&
+					h.label.attrs(sx(kit.label, styles.cell)).children(
+						"Said to",
+						Select(h, { style: styles.fit })
+							.attrs({ "aria-label": `${nameWords(step.id)}'s chat` })
+							.on("change", ({ value }) => set("bot", value))
+							.children(
+								options(
+									h,
+									[
+										["", "Nobody yet — pick who it runs as"] as const,
+										...options_.bots
+											.filter(
+												(bot) => bot.runs && bot.kind === "bot" && bot.id !== options_.form.bot,
+											)
+											.map((bot) => [bot.id, bot.name] as const),
+									],
+									step.bot ?? "",
+								),
+							),
+					),
+				h.label.attrs(sx(kit.label, styles.cell)).children(
+					"Where",
+					Select(h, { style: styles.fit })
+						.attrs({ "aria-label": `${nameWords(step.id)}'s where` })
+						.on("change", ({ value }) => set("runsIn", value))
+						.children(
+							options(
+								h,
+								[
+									["chat", "The bot's chat with its person"] as const,
+									["local", "A chat of its own for this run"] as const,
+								],
+								step.runsIn ?? "chat",
+							),
+						),
+				),
 			]
 		case "web":
 			return [
@@ -1155,31 +1516,7 @@ const stepFields = <M>(
 						),
 			]
 		case "tool":
-			return [
-				h.div.attrs(sx(styles.row)).children(
-					h.label.attrs(sx(kit.label, styles.grow)).children(
-						"Connected app",
-						Input(h)
-							.attrs({ placeholder: "filled in at run time" })
-							.value(step.connection)
-							.on("input", ({ value }) => set("connection", value)),
-					),
-					h.label.attrs(sx(kit.label, styles.grow)).children(
-						"Tool",
-						Input(h)
-							.attrs({ placeholder: "filled in at run time" })
-							.value(step.tool)
-							.on("input", ({ value }) => set("tool", value)),
-					),
-				),
-				h.label.attrs(sx(kit.label)).children(
-					"Input, as JSON",
-					Textarea(h, { style: styles.code })
-						.attrs({ spellcheck: "false" })
-						.value(step.input)
-						.on("input", ({ value }) => set("input", value)),
-				),
-			]
+			return toolStepFields(h, options_, step, at, within)
 		case "wait":
 			return waitFields(h, options_, step, at, within)
 		case "end":
@@ -1289,10 +1626,11 @@ const link = <M>(
 					icon: "+",
 					size: "sm",
 					emphasis: "outline",
+					// at the most, the button says why it can't add: shown to a pointer at rest, read after its name
 					...(options_.nodes !== null && options_.nodes >= NODES_MOST
 						? {
 								disabled: true,
-								title: `It comes to ${options_.nodes} steps with the ones kira adds, and the agent service takes at most ${NODES_MOST}.`,
+								hint: `It comes to ${options_.nodes} steps with the ones kira adds, and the agent service takes at most ${NODES_MOST}.`,
 							}
 						: {}),
 					entries: stepEntries(last),
@@ -1320,6 +1658,337 @@ const link = <M>(
 			!last && h.span.attrs({ "aria-hidden": "true", ...sx(flow.line, flow.short) }),
 		)
 
+/** The open step's connection, when the open step is a tool step with one picked; null otherwise. */
+export const openToolConnectionOf = (form: Form | null, open: string | null): string | null => {
+	if (form === null || open === null) {
+		return null
+	}
+	const found = locate(form, open)
+	const step = found === undefined ? undefined : stepsIn(form, found.within)[found.index]
+	return step !== undefined && step.kind === "tool" && step.connection !== ""
+		? step.connection
+		: null
+}
+
+/** A tool step's picked action, as the step keeps it; none when it doesn't read as one. */
+const actionPicked = (step: FormStep): ToolAction | undefined =>
+	step.action === undefined || step.action === "" ? undefined : actionOfText(step.action)
+
+/** An API action's operation's name, as the select and the card say it; empty when it says none. */
+const operationName = (operation: Schema.Json): string =>
+	operation !== null &&
+	typeof operation === "object" &&
+	!Array.isArray(operation) &&
+	"name" in operation &&
+	typeof operation.name === "string"
+		? operation.name
+		: ""
+
+/** A tool step: the connection and the action picked as one, then the action's own fields. */
+const toolStepFields = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+	step: FormStep,
+	at: number,
+	within?: Within,
+): Array<View.Content<M>> => {
+	const pick = (connection: string, action: Schema.Json | null) =>
+		options_.edit({
+			_tag: "PickToolAction",
+			index: at,
+			...where(within),
+			connection,
+			action,
+		})
+	const fill = (path: string, value: string, caret?: number) =>
+		options_.edit({
+			_tag: "SetToolField",
+			index: at,
+			...where(within),
+			path,
+			value,
+			...(caret === undefined ? {} : { caret }),
+		})
+	const picked = actionPicked(step)
+	const connection = options_.connections.find((each) => each.id === step.connection)
+	const api = connection?.kind === "api"
+	const operations =
+		api && options_.apiActions !== undefined && options_.apiActions !== null
+			? options_.apiActions
+			: []
+	const fields = picked === undefined ? [] : toolFieldsOf(actionSchemaOf(picked))
+	const missing = unfilledOf(step.input, fields)
+	const picks = options(
+		h,
+		[
+			["", "None yet"] as const,
+			...options_.connections
+				// a step runs on the workspace's working connections: a bot's own or a broken one
+				// would fail the step's check before any run
+				.filter(
+					(each) =>
+						(each.owner === undefined || each.owner === "workspace") &&
+						(each.state === undefined || each.state === "working"),
+				)
+				.map((each) => [each.id, appNameOf(each.server)] as const),
+		],
+		step.connection,
+	)
+	const actions =
+		connection === undefined
+			? []
+			: api
+				? // an API app's operations, each with its effect: what a run would read, send or delete
+					options(
+						h,
+						[
+							["", "Pick one"] as const,
+							...operations.map((each) => [each.name, `${each.name} — ${each.effect}`] as const),
+						],
+						picked !== undefined && picked._tag === "Api" ? operationName(picked.operation) : "",
+					)
+				: options(
+						h,
+						[
+							["", "Pick one"] as const,
+							...connection.tools.map((tool) => [tool.name, tool.name] as const),
+						],
+						picked !== undefined && picked._tag === "Mcp" ? picked.tool : "",
+					)
+	const made: Array<View.Content<M>> = [
+		h.div.attrs(sx(styles.row)).children(
+			h.label.attrs(sx(kit.label, styles.grow)).children(
+				"Connected app",
+				Select(h, { style: styles.fit })
+					.attrs({ "aria-label": "Connected app" })
+					.on("change", ({ value }) => pick(value, null))
+					.children(picks),
+			),
+			...(connection === undefined
+				? []
+				: [
+						h.label.attrs(sx(kit.label, styles.grow)).children(
+							"Action",
+							Select(h, { style: styles.fit })
+								.attrs({ "aria-label": "Action" })
+								.on("change", ({ value }) => {
+									// the message the view dispatches: an empty pick clears the action
+									if (value === "") {
+										return pick(step.connection, null)
+									}
+									const operation = operations.find((each) => each.name === value)
+									// an MCP action keeps the schema the check listed for its tool, so its fields are
+									// the tool's own; none where the check said none
+									const tool = connection?.tools.find((each) => each.name === value)
+									return pick(
+										step.connection,
+										operation === undefined
+											? { _tag: "Mcp", tool: value, inputSchema: tool?.inputSchema ?? {} }
+											: { _tag: "Api", operation },
+									)
+								})
+								.children(actions),
+						),
+					]),
+		),
+		// its actions are read as the step opens; while they are not here yet, the select is empty
+		...(connection === undefined || !api || options_.apiActions !== undefined
+			? []
+			: [h.p.attrs(sx(styles.note)).children("Reading the app's actions…")]),
+		// nothing on either side to pick: the app has nothing to call, and is connected for it here
+		...(connection === undefined ||
+		!(connection.tools.length === 0 && operations.length === 0) ||
+		(api && options_.apiActions === undefined)
+			? []
+			: [
+					h.p
+						.attrs(sx(styles.note))
+						.children(
+							`${connection.server} has nothing to call yet. Connect it, and what it offers is listed here. `,
+							h.a
+								.attrs({ href: AppRoute.BotsConnectors.href(), ...sx(styles.link) })
+								.children(
+									options_.appName === undefined || options_.appName === null
+										? "Connect the app"
+										: `Connect ${options_.appName}`,
+								),
+						),
+				]),
+	]
+	// the action's fields, said by its schema; one kira doesn't hold a schema for keeps the
+	// input as it is written
+	if (fields.length > 0) {
+		for (const field of fields) {
+			const id = `${step.id}:${field.path}`
+			const held = toolInputText(step.input, field) ?? ""
+			const label = `${fieldWords(field.name)}${field.required ? " *" : ""}`
+			// what a step before gave can be put in any field a person types: the same pills the
+			// other text fields have, not a field that takes only what is typed
+			const typed = (value: string, caret?: number) => fill(field.path, value, caret)
+			const put = (text: string) => {
+				const made2 = inserted(held, caretIn(options_.form, caretKey(step.id, field.path)), text)
+				return typed(made2.value, made2.caret)
+			}
+			const control: View.Content<M> =
+				field.kind._tag === "Choice" || field.kind._tag === "Yes"
+					? Select(h)
+							.attrs({ id })
+							.on("change", ({ value }) => fill(field.path, value))
+							.children(
+								options(
+									h,
+									[
+										["", field.required ? "Pick one" : "Not set"] as const,
+										...(field.kind._tag === "Yes"
+											? ([
+													["yes", "Yes"],
+													["no", "No"],
+												] as const)
+											: field.kind.options.map((each) => [each, fieldWords(each)] as const)),
+									],
+									held,
+								),
+							)
+					: field.kind._tag === "Long" || field.kind._tag === "List" || field.kind._tag === "Text"
+						? pillText(h, options_, {
+								key: caretKey(step.id, field.path),
+								id,
+								label,
+								value: held,
+								long: field.kind._tag === "Long",
+								set: typed,
+							})
+						: field.kind._tag === "Json"
+							? Textarea(h, { style: styles.code })
+									.attrs({ id, spellcheck: "false" })
+									.value(held)
+									.on("input", ({ value }) => fill(field.path, value))
+							: Input(h)
+									.attrs({
+										id,
+										spellcheck: "false",
+										...(field.kind._tag === "Number" ? { inputmode: "numeric" } : {}),
+									})
+									.value(held)
+									.on("input", ({ value }) => fill(field.path, value))
+			const withFill =
+				field.kind._tag === "Long" || field.kind._tag === "List" || field.kind._tag === "Text"
+					? h.div.children(control, fillRow(h, options_, step, at, within, field.path, put))
+					: control
+			made.push(
+				h.div
+					.attrs(sx(styles.row))
+					.children(h.label.attrs(sx(kit.label)).children(label, withFill)),
+			)
+		}
+	} else {
+		made.push(
+			h.label.attrs(sx(kit.label)).children(
+				"Input, as JSON",
+				Textarea(h, { style: styles.code })
+					.attrs({ spellcheck: "false" })
+					.value(step.input)
+					.on("input", ({ value }) =>
+						options_.edit({
+							_tag: "SetStep",
+							index: at,
+							...where(within),
+							field: "input",
+							value,
+						}),
+					),
+			),
+		)
+	}
+	if (missing.length > 0) {
+		made.push(
+			h.p
+				.attrs(sx(styles.note))
+				.children(`Still to fill in: ${missing.map(fieldWords).join(", ")}.`),
+		)
+	}
+	const tryStep = options_.tryStep
+	if (tryStep !== undefined) {
+		made.push(stepTry(h, tryStep, step, picked, fields))
+	}
+	return made
+}
+
+/**
+ * A tool step's try: what to fill its texts from, typed over what the step itself holds, and
+ * what the try came to — what the step would call, or why not. Nothing is sent.
+ */
+const stepTry = <M>(
+	h: Html.H<M>,
+	trying: NonNullable<BuilderOptions<M>["tryStep"]>,
+	step: FormStep,
+	picked: ToolAction | undefined,
+	fields: ReadonlyArray<ToolField>,
+): View.Content<M> => {
+	const held = trying.state._tag === "Idle" || trying.state.step !== step.id ? null : trying.state
+	const asking = held !== null && held._tag === "Asking"
+	const samples = trying.samples
+	const sample = (field: ToolField) => {
+		const typed = samples[field.path]
+		return typeof typed === "string" ? typed : (toolInputText(step.input, field) ?? "")
+	}
+	const made: Array<View.Content<M>> = [
+		h.label.attrs(sx(kit.label)).children(
+			"Try this step",
+			...(fields.length > 0
+				? fields.map((field) =>
+						h.label
+							.key(field.path)
+							.attrs(sx(kit.label))
+							.children(
+								`Sample: ${fieldWords(field.name)}`,
+								Input(h)
+									.attrs({
+										id: `${step.id}:try:${field.path}`,
+										spellcheck: "false",
+										"aria-label": `Sample ${fieldWords(field.name)} of ${nameWords(step.id)}`,
+										placeholder: toolInputText(step.input, field) ?? "",
+									})
+									.value(sample(field))
+									.on("input", ({ value }) => trying.typed(step.id, field.path, value)),
+							),
+					)
+				: []),
+			Button(h, { size: "sm", emphasis: "outline" })
+				.attrs({
+					disabled: asking || picked === undefined ? "" : undefined,
+					"aria-busy": asking ? "true" : undefined,
+				})
+				.on(
+					"click",
+					trying.ask(
+						step.id,
+						samplesOf(
+							fields,
+							Object.fromEntries(fields.map((field) => [field.path, sample(field)])),
+						),
+					),
+				)
+				.children(asking ? "Trying…" : "Try this step"),
+		),
+	]
+	if (held?._tag === "Tested") {
+		const name = held.actionName ?? (picked?._tag === "Mcp" ? picked.tool : "its action")
+		made.push(
+			h.p.attrs(sx(styles.note)).children(`It would call ${name} with:`),
+			h.pre
+				.attrs({
+					"aria-label": `What ${nameWords(step.id)} would be called with`,
+					...sx(styles.said),
+				})
+				.children(JSON.stringify(held.arguments, null, 2)),
+		)
+	}
+	if (held?._tag === "Refused") {
+		made.push(InlineNotice(h, { tone: "danger", text: held.why }))
+	}
+	return h.div.attrs(sx(styles.cell)).children(made)
+}
 /** An action in kira, in a line of words: what it does and what it is about. */
 const actSummary = (step: FormStep): string => {
 	return actWords(step.command ?? "", inputOf(step.input))
@@ -1328,16 +1997,31 @@ const actSummary = (step: FormStep): string => {
 /** What a step does, in a line: the first of what it is set to. */
 const firstLine = (text: string) => text.trim().split("\n")[0] ?? ""
 
-const stepSummary = (step: FormStep, automations: ReadonlyArray<Pickable>): string => {
+const stepSummary = (
+	step: FormStep,
+	automations: ReadonlyArray<Pickable>,
+	connections: BuilderOptions<never>["connections"] = [],
+): string => {
 	switch (step.kind) {
 		case "agent":
+		case "chat":
 			return firstLine(step.prompt)
 		case "web":
 			return `${step.method} ${step.url}`.trim()
 		case "code":
 			return firstLine(step.script)
-		case "tool":
-			return [step.connection, step.tool].filter((part) => part !== "").join(" · ")
+		case "tool": {
+			const picked = actionPicked(step)
+			const connection = connections.find((each) => each.id === step.connection)
+			const atName = connection === undefined ? step.connection : connection.server
+			const action =
+				picked === undefined
+					? step.tool
+					: picked._tag === "Mcp"
+						? picked.tool
+						: operationName(picked.operation)
+			return [atName, action].filter((part) => part !== "").join(" · ")
+		}
 		case "wait":
 			return step.seconds === "" ? "" : waitWords(step.seconds, step.unit)
 		case "end":
@@ -1381,7 +2065,10 @@ const stepCard = <M>(
 	within?: Within,
 ) => {
 	const name = nameWords(step.id)
-	const said = spokenOf(stepSummary(step, options_.automations), saidBy(options_.form))
+	const said = spokenOf(
+		stepSummary(step, options_.automations, options_.connections),
+		saidBy(options_.form),
+	)
 	const number = numberOf(options_.form, step)
 	return h.li
 		.key(`step-${step.id}`)
@@ -1561,7 +2248,10 @@ const joinMark = <M>(h: Html.H<M>, step: FormStep, place: number, within?: Withi
 		)
 
 /** The path a run takes: what starts it, then each step on a line, a "+" between each two. */
-const pathPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M, QueueNeeds> => {
+const pathPart = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+): View.Content<M, QueueNeeds | SigningSecretNeeds> => {
 	const found = options_.open === null ? undefined : locate(options_.form, options_.open)
 	const open = found === undefined ? undefined : stepsIn(options_.form, found.within)[found.index]
 	const number = numberOf(options_.form, open)
@@ -1588,6 +2278,12 @@ const pathPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M,
 				})
 				.children(triggerPart(h, options_), listPart(h, options_)),
 		),
+		// the draft's live count of its nodes, said once it nears the most the agent service takes
+		options_.nodes !== null &&
+			options_.nodes >= NODES_MOST_NEAR &&
+			h.p
+				.attrs({ role: "status", ...sx(styles.note) })
+				.children(`${options_.nodes} of ${NODES_MOST}`),
 		// the open step's settings, over the page's end, the path still beside them
 		Sheet(h, {
 			key: "step-settings",
@@ -1650,4 +2346,4 @@ export const RunsPart = <M>(h: Html.H<M>, options_: RunsOptions<M>): View.Conten
 export const Builder = <M>(
 	h: Html.H<M>,
 	options_: BuilderOptions<M>,
-): View.Content<M, QueueNeeds> => pathPart(h, options_)
+): View.Content<M, QueueNeeds | SigningSecretNeeds> => pathPart(h, options_)

@@ -3,6 +3,7 @@ import { TEXT_STYLE_PARTS, TOKEN_NAME, checkFamily, checkTokenValue, pagesOf } f
 import { DEPTH_LIMIT } from "./CanvasHtml.ts"
 import { layerOutline } from "./CanvasOutline.ts"
 import { changeOps } from "./DesignWrites.ts"
+import { combined, detached, pushed, resetInstance, resetSlots } from "./InstanceEdits.ts"
 import { CANVAS_OPS, TextStyleValue, stemOf } from "./Designs.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
@@ -38,6 +39,11 @@ type CanvasesCommand = Extract<
 	| "DesignSetPageBackground"
 	| "DesignRenamePage"
 	| "DesignRemove"
+	| "DesignPushToComponent"
+	| "DesignDetach"
+	| "DesignResetSlots"
+	| "DesignResetInstance"
+	| "DesignCombineVariants"
 >
 
 /** The door's canvases commands. */
@@ -252,6 +258,37 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				const given = decode(Acts.DesignChange.input, input)
 				const { design: _, changes, ...one } = given
 				const design = findDesign(given.design)
+				// prop values are given by the prop's name; the ids are the engine's
+				const resolveGiven = (
+					layer: string,
+					values: Readonly<Record<string, string | null>> | undefined,
+				): Record<string, string | null> | undefined => {
+					if (values === undefined) {
+						return undefined
+					}
+					const held = board.designs.canvas(design.id).layers.get(layer)
+					const master = held === undefined ? undefined : (held.master ?? undefined)
+					const component =
+						master === undefined ? undefined : board.designs.canvas(design.id).layers.get(master)
+					const byName = new Map((component?.props ?? []).map((prop) => [prop.name, prop.id]))
+					const said: Record<string, string | null> = {}
+					for (const [name, value] of Object.entries(values)) {
+						const id = byName.get(name)
+						if (id !== undefined) {
+							said[id] = value
+						}
+					}
+					return said
+				}
+				const resolveOne = (
+					change: Omit<typeof one, "layer"> & {
+						layer: string
+						given?: Record<string, string | null> | undefined
+					},
+				): Omit<typeof one, "layer"> & { layer: string } =>
+					change.given === undefined
+						? change
+						: { ...change, given: resolveGiven(change.layer, change.given) }
 				if ((changes === undefined) === (one.layer === undefined)) {
 					throw refusal(
 						"BadInput",
@@ -264,12 +301,15 @@ export const makeCanvasesActs = (core: DoorCore) => {
 						"With changes, put what to change in each of them: nothing beside it is read.",
 					)
 				}
-				const each = changes ?? [{ ...one, layer: one.layer ?? "" }]
+				const each = (changes ?? [{ ...one, layer: one.layer ?? "" }]).map((change) =>
+					resolveOne({ ...change, layer: change.layer ?? "" }),
+				)
 				if (new Set(each.map(({ layer }) => layer)).size < each.length) {
 					throw refusal("BadInput", "A layer is named twice in changes: give it once.")
 				}
+				const held = board.designs.canvas(design.id)
 				const ops = each.flatMap((change, at) =>
-					changeOps(change, changes === undefined ? stemOf(key) : `${stemOf(key)}${at}:`),
+					changeOps(change, changes === undefined ? stemOf(key) : `${stemOf(key)}${at}:`, held),
 				)
 				if (ops.length > CANVAS_OPS) {
 					throw refusal(
@@ -609,6 +649,94 @@ export const makeCanvasesActs = (core: DoorCore) => {
 					key,
 				)
 				return { done: `Took the layer ${given.layer} off ${design.title}`, doc: design.id }
+			}
+			case "DesignDetach": {
+				const given = decode(Acts.DesignDetach.input, input)
+				const design = findDesign(given.design)
+				const ops = detached(board.designs.canvas(design.id), given.layer, stemOf(key))
+				if (ops.length === 0) {
+					throw refusal(
+						"BadInput",
+						`The layer ${given.layer} of ${design.title} is not an instance to detach.`,
+					)
+				}
+				board.designs.change(design.id, ops, call.actor, key)
+				return {
+					done: `Detached the instance ${given.layer} of ${design.title}: it is a plain frame now`,
+					doc: design.id,
+				}
+			}
+			case "DesignPushToComponent": {
+				const given = decode(Acts.DesignPushToComponent.input, input)
+				const design = findDesign(given.design)
+				const ops = pushed(board.designs.canvas(design.id), given.layer, stemOf(key))
+				if (ops.length === 0) {
+					throw refusal(
+						"BadInput",
+						`The layer ${given.layer} of ${design.title} is not an instance, or changes nothing of its component.`,
+					)
+				}
+				board.designs.change(design.id, ops, call.actor, key)
+				return {
+					done: `The component of ${given.layer} took what it changed: every instance follows it now`,
+					doc: design.id,
+				}
+			}
+			case "DesignResetSlots": {
+				const given = decode(Acts.DesignResetSlots.input, input)
+				const design = findDesign(given.design)
+				const ops = resetSlots(
+					board.designs.canvas(design.id),
+					given.layer,
+					given.slot,
+					stemOf(key),
+				)
+				if (ops.length === 0) {
+					throw refusal(
+						"BadInput",
+						given.slot === undefined
+							? `The instance ${given.layer} of ${design.title} holds nothing in its slots.`
+							: `The slot ${given.slot} of ${given.layer} holds nothing.`,
+					)
+				}
+				board.designs.change(design.id, ops, call.actor, key)
+				return {
+					done: `Emptied ${given.slot === undefined ? "the slots" : `the slot ${given.slot}`} of ${given.layer}`,
+					doc: design.id,
+				}
+			}
+			case "DesignResetInstance": {
+				const given = decode(Acts.DesignResetInstance.input, input)
+				const design = findDesign(given.design)
+				const ops = resetInstance(board.designs.canvas(design.id), given.layer, stemOf(key))
+				if (ops.length === 0) {
+					throw refusal(
+						"BadInput",
+						`The layer ${given.layer} of ${design.title} is not an instance, or holds nothing of its own.`,
+					)
+				}
+				board.designs.change(design.id, ops, call.actor, key)
+				return {
+					done: `Reset the instance ${given.layer} of ${design.title}`,
+					doc: design.id,
+				}
+			}
+			case "DesignCombineVariants": {
+				const given = decode(Acts.DesignCombineVariants.input, input)
+				const design = findDesign(given.design)
+				const name = given.prop ?? "Variant"
+				const ops = combined(board.designs.canvas(design.id), given.frames, name, stemOf(key))
+				if (ops.length === 0) {
+					throw refusal(
+						"BadInput",
+						`The frames of ${design.title} cannot be combined: they must be plain frames that draw the same layers in the same order.`,
+					)
+				}
+				board.designs.change(design.id, ops, call.actor, key)
+				return {
+					done: `Combined ${given.frames.length} frames of ${design.title} under one component, with the choice ${name}`,
+					doc: design.id,
+				}
 			}
 		}
 	}

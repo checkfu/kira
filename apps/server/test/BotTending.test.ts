@@ -1080,7 +1080,12 @@ describe("a bot's agent and its connections", () => {
 
 	describe("a server that needs no key", () => {
 		const named = (...names: ReadonlyArray<string>): ReadonlyArray<Listed> =>
-			names.map((name) => ({ name, description: `${name} words`, readOnly: name === "search" }))
+			names.map((name) => ({
+				name,
+				description: `${name} words`,
+				readOnly: name === "search",
+				inputSchema: {},
+			}))
 		const both = named("search", "send")
 
 		it.effect(

@@ -138,6 +138,7 @@ export const flow = stylex.create({
 /** What a kind of step is drawn as. */
 const STEP_ICONS = new Map<string, FrameIconName>([
 	["agent", "bot"],
+	["chat", "chat"],
 	["tool", "plug"],
 	["web", "globe"],
 	["code", "terminal"],

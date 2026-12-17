@@ -85,6 +85,8 @@ export const BLANK_TRIGGER: FormTrigger = {
 	table: "",
 	conditions: [],
 	any: [],
+	once: null,
+	catchUp: false,
 	date: BLANK_DATE,
 	queue: BLANK_QUEUE,
 }
@@ -99,13 +101,37 @@ const formStep = (id: string, payload: Payload): Option.Option<FormStep> => {
 				prompt: payload.prompt,
 				...(payload.bot === undefined ? {} : { bot: payload.bot }),
 			})
-		case "tool":
+		case "chat":
+			return Option.some({
+				...blank("chat"),
+				prompt: payload.prompt,
+				...(payload.bot === undefined ? {} : { bot: payload.bot }),
+				...(payload.runsIn === "local" ? { runsIn: payload.runsIn } : {}),
+			})
+		case "tool": {
+			const picked = typeof payload.action === "object" && payload.action !== null
+			const operation =
+				picked &&
+				"operation" in payload.action &&
+				typeof payload.action.operation === "object" &&
+				payload.action.operation !== null &&
+				"name" in payload.action.operation &&
+				typeof payload.action.operation.name === "string"
+					? payload.action.operation.name
+					: null
+			const toolName =
+				picked && "tool" in payload.action && typeof payload.action.tool === "string"
+					? payload.action.tool
+					: (operation ?? payload.tool ?? "")
 			return Option.some({
 				...blank("tool"),
 				connection: payload.connection ?? "",
-				tool: payload.tool ?? "",
+				tool: toolName,
+				// a new answer field: an older server says nothing of the action picked (rule 7)
+				...(picked ? { action: JSON.stringify(payload.action, null, 2) } : {}),
 				input: JSON.stringify(payload.input, null, 2),
 			})
+		}
 		case "web":
 			return Option.some({
 				...blank("web"),
@@ -207,10 +233,19 @@ const formTrigger = (trigger: Trigger): FormTrigger | null => {
 		case "manual":
 			return { ...BLANK_TRIGGER, kind: "manual", runOn: trigger.on ?? null }
 		case "webhook":
+			// a board from before sends none: the check is nothing, as it always was
+			return { ...BLANK_TRIGGER, kind: trigger.kind, verification: trigger.verification }
 		case "email":
 			return { ...BLANK_TRIGGER, kind: trigger.kind }
 		case "schedule":
-			return { ...BLANK_TRIGGER, kind: "schedule", cron: trigger.cron, timezone: trigger.timezone }
+			return {
+				...BLANK_TRIGGER,
+				kind: "schedule",
+				cron: trigger.cron,
+				timezone: trigger.timezone,
+				once: trigger.once ?? null,
+				catchUp: trigger.catchUp ?? false,
+			}
 		case "event": {
 			const conditions = formConditions(trigger)
 			return {

@@ -188,7 +188,7 @@ describe("an issue that repeats", () => {
 		assert.deepStrictEqual(made.repeats.of("i1"), {
 			automation: "again",
 			on: true,
-			trigger: { kind: "schedule", cron: "0 9 * * 1", timezone: "UTC" },
+			trigger: { catchUp: false, cron: "0 9 * * 1", kind: "schedule", once: null, timezone: "UTC" },
 			apart: null,
 		})
 		assert.match(

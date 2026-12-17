@@ -87,6 +87,7 @@ describe("a task a bot suggests", () => {
 			["open", TASK.what, { _tag: "Task", cron: TASK.cron, timezone: "UTC" }],
 		)
 		assert.deepStrictEqual(board.tasks.of(MAX, ADA), [])
+		assert.deepStrictEqual(board.automations.list(), [])
 		assert.deepStrictEqual(sql.all("SELECT id FROM notices"), [])
 		// nobody else sees or answers it
 		assert.strictEqual(
@@ -100,19 +101,44 @@ describe("a task a bot suggests", () => {
 
 		answer(card?.id, "add")
 		answer(card?.id, "add")
-		assert.deepStrictEqual(
-			board.tasks.of(MAX, ADA).map((task) => [task.prompt, task.cron]),
-			[[TASK.what, TASK.cron]],
-		)
+		// added, it is an automation, as the door's TaskAdd makes one: on at once, made by the bot,
+		// its chat step carrying the words, spending no run budget of its own
+		const [made] = board.automations.list()
+		const version = board.automations.version(made?.id ?? "", made?.live ?? 0)
+		assert.deepStrictEqual([made?.madeByBot, made?.on, made?.archived], [MAX, true, false])
+		assert.deepStrictEqual(version?.definition.trigger, {
+			kind: "schedule",
+			cron: TASK.cron,
+			timezone: "UTC",
+			once: null,
+			catchUp: false,
+		})
+		assert.deepStrictEqual(version?.definition.steps.chat, {
+			kind: "chat",
+			prompt: TASK.what,
+			bot: MAX,
+			runsIn: "chat",
+			next: null,
+		})
+		assert.strictEqual(version?.definition.budget, 0)
 		assert.strictEqual(cards()[0]?.state, "added")
-		answer(card?.id, "undo")
-		assert.deepStrictEqual(board.tasks.of(MAX, ADA), [])
+		// Undo puts the automation away, as the door's TaskRemove does
+		answer(card?.id, "undo", ADA, NOW + 2)
+		assert.deepStrictEqual(
+			board.automations.list(true).map((each) => [each.madeByBot, each.archived]),
+			[[MAX, true]],
+		)
 		assert.strictEqual(cards()[0]?.state, "open")
 		// and it can be added again
-		answer(card?.id, "add")
-		assert.strictEqual(board.tasks.of(MAX, ADA).length, 1)
+		answer(card?.id, "add", ADA, NOW + 3)
+		// the same automation, back on
+		assert.deepStrictEqual(
+			board.automations.list().map((each) => [each.madeByBot, each.archived, each.on]),
+			[[MAX, false, true]],
+		)
+		assert.deepStrictEqual(board.automations.list(true), [])
 		// answered a while ago, its card is gone
-		assert.deepStrictEqual(cards(NOW + 2 + ANSWERED_SHOWN), [])
+		assert.deepStrictEqual(cards(NOW + 3 + ANSWERED_SHOWN), [])
 	})
 
 	it("is not made again once dismissed, nor twice, and one that can't be kept is refused at once", () => {

@@ -119,7 +119,7 @@ const listOf = Schema.decodeUnknownSync(Schema.fromJsonString(Listed))
 describe("a group, over HTTP", () => {
 	it.effect("is made, listed and read by its person alone", () =>
 		Effect.gen(function* () {
-			const { call, make } = setUp()
+			const { board, call, make } = setUp()
 			assert.strictEqual((yield* call(null, "POST", "/api/bots/groups", {})).status, 401)
 			const made = yield* make()
 			assert.strictEqual(made.status, 201)
@@ -145,6 +145,19 @@ describe("a group, over HTTP", () => {
 				key: "g2",
 			})
 			assert.strictEqual(one.status, 400)
+			// the roster is no field a caller edits: it changes through a member's add and leave, each
+			// checked as its own; a direct write of it is not read
+			const roster = yield* call(ADA, "PUT", `/api/bots/groups/${GROUP}`, {
+				field: "members",
+				was: `${MAX},${SAM}`,
+				to: MAX,
+				key: "g3",
+			})
+			assert.strictEqual(roster.status, 400)
+			assert.deepStrictEqual(
+				board.botGroups.get(GROUP)?.members.map((member) => member.bot),
+				[MAX, SAM],
+			)
 		}),
 	)
 
@@ -299,6 +312,39 @@ describe("a group, over HTTP", () => {
 					(yield* call(BEN, "POST", `/api/bots/groups/${GROUP}/passes/${again}/take`)).status,
 					404,
 				)
+			}),
+	)
+
+	it.effect(
+		"tells a chat kept at the group's making of the group beside the first words sent to it here, and never after",
+		() =>
+			Effect.gen(function* () {
+				const { board, sent, beside, call } = setUp()
+				// the conversation Ada already had with Max, begun and at rest, comes with Max
+				const kept = `chat_${"1".repeat(32)}`
+				board.hosted.startChat({ id: kept, bot: MAX, text: "Hello" }, person(ADA, 4))
+				board.hosted.attach(kept, "run_kept", 20)
+				board.hosted.stood(kept, "idle", 21)
+				const made = yield* call(ADA, "POST", "/api/bots/groups", {
+					id: GROUP,
+					title: "Planning",
+					bots: [MAX, SAM],
+					key: "g1",
+					chats: [kept],
+				})
+				assert.strictEqual(made.status, 201)
+				const write = (text: string) =>
+					call(ADA, "POST", `/api/bots/groups/${GROUP}/messages`, { text, to: MAX })
+				assert.strictEqual((yield* write("Plan the week")).status, 202)
+				// the words go to that chat, and what kira tells it beside them says where it is
+				assert.deepStrictEqual(sent, [{ run: "run_kept", text: "Plan the week" }])
+				assert.include(beside[0] ?? "", 'you are Max in the group conversation "Planning"')
+				assert.include(beside[0] ?? "", "with Max, Sam")
+				// told once: the next words are beside nothing of the group
+				board.hosted.stood(kept, "idle", 30)
+				assert.strictEqual((yield* write("And the budget")).status, 202)
+				assert.deepStrictEqual(sent[1], { run: "run_kept", text: "And the budget" })
+				assert.notInclude(beside[1] ?? "", "in the group conversation")
 			}),
 	)
 })

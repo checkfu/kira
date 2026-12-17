@@ -1,5 +1,6 @@
 import { Run } from "@kira/board/Runs"
 import { TEXT_MARKS } from "./TextMarks.ts"
+import type { PropDef } from "@kira/board/Canvas"
 import type { CanvasEdited } from "@kira/board/Designs"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
@@ -12,7 +13,12 @@ import { pointMessages } from "./PathEdit.ts"
 // A layer is drawn as the element it is, with the styles it holds, and laid out by the
 // browser: what the canvas shows is the HTML and CSS itself, not a picture of it.
 
-export type Layer = CanvasEdited["layers"][number]
+export type Layer = Omit<CanvasEdited["layers"][number], "opening" | "props"> & {
+	// a page older than slots decodes it to none, so every layer read holds it
+	readonly opening: boolean
+	// what a component takes, as the door wrote it: a page older than props reads none
+	readonly props?: ReadonlyArray<PropDef> | undefined
+}
 
 export const Box = Schema.Struct({
 	x: Schema.Finite,
@@ -131,15 +137,16 @@ export const stageMessages = {
 	/** a layer is being dragged over this place: where it would go is marked; null when nowhere */
 	DraggedOver: { mark: Schema.NullOr(Box) },
 	/**
-	 * a layer placed by its offsets (position: absolute) was carried: how far, in the stage's pixels,
-	 * from where it was when pressed, in its frame's own pixels
+	 * a layer was carried: how far, in the stage's pixels. `from` is where it was pressed, for one
+	 * placed by its offsets; left out, one its frame lays out followed the pointer, and the end of
+	 * it is only the following coming home
 	 */
 	MovedLayer: {
 		layer: Schema.String,
 		phase: Schema.Literals(["start", "move", "end"]),
 		dx: Schema.Finite,
 		dy: Schema.Finite,
-		from: Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
+		from: Schema.optional(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
 		/** alt is held: it stays, and a copy of it is carried */
 		copy: Schema.optional(Schema.Boolean),
 		/** another frame is under the pointer: let go here, it goes into it */

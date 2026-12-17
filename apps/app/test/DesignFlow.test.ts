@@ -25,7 +25,9 @@ const layer = (id: string, place: string, styles: Layer["styles"] = {}): Layer =
 	hidden: false,
 	locked: false,
 	component: false,
+	opening: false,
 	master: null,
+	around: false,
 	textStyle: null,
 	link: null,
 	styles,
@@ -203,5 +205,18 @@ describe("a layer carried into another frame", () => {
 		assert.isFalse(canTake(all, "outer", "outer"))
 		assert.isFalse(canTake(all, "copy", "inner"))
 		assert.isFalse(canTake([{ ...outer, locked: true }], "outer", "inner"))
+	})
+
+	it("goes into a slot of an instance, named by the layer's id and not its name", () => {
+		const card = { ...layer("card", "a"), parent: null, component: true, name: "Card" }
+		const well = { ...layer("well", "a"), parent: "card", opening: true, name: "Body" }
+		const use = { ...layer("use", "b"), parent: null, master: "card", name: "Use" }
+		const other = { ...layer("other", "c"), parent: null }
+		const all = [card, well, use, other]
+		assert.isTrue(canTake(all, "use~well", "other"))
+		// a name is not a place, and an instance never goes into its own slot
+		assert.isFalse(canTake(all, "use~Body", "other"))
+		assert.isFalse(canTake(all, "use~well", "use"))
+		assert.isFalse(canTake([card, { ...well, opening: false }, use, other], "use~well", "other"))
 	})
 })

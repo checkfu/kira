@@ -288,7 +288,10 @@ export const pageMessages = {
 	/** a step in renaming the design where its name stands (FileTitle.ts) */
 	Naming: { step: NameStep },
 	/** a layer is shown or hidden, locked or unlocked: as it is now, turned over */
-	ToggledFlag: { layer: Schema.String, slot: Schema.Literals(["hidden", "locked"]) },
+	ToggledFlag: {
+		layer: Schema.String,
+		slot: Schema.Literals(["hidden", "locked", "opening"]),
+	},
 	/** an item of the zoom's menu: "in", "out", "fit", "selection", or a level such as "1" for 100% */
 	PickedZoom: { value: Schema.String },
 	Screened: { width: Schema.String, height: Schema.String },
@@ -314,6 +317,44 @@ export const pageMessages = {
 	InsertedInstance: { component: Schema.String },
 	WentToComponent: {},
 	Detached: {},
+	/** the component picked has instances: stopping is asked about, and confirmed here */
+	ClickedResetPart: { path: Schema.String },
+	ClickedResetSlots: { path: Schema.NullOr(Schema.String) },
+	ClickedResetInstance: {},
+	/** an instance's value for one of its component's props: "" or null gives the default back */
+	ChangedPropValue: { prop: Schema.String, value: Schema.NullOr(Schema.String) },
+	/** a layer of a component becomes one of its props, of a kind that fits the layer */
+	ClickedMakeProp: {
+		layer: Schema.String,
+		kind: Schema.Literals(["text", "toggle", "swap", "picture"]),
+	},
+	RenamedProp: { component: Schema.String, prop: Schema.String, name: Schema.String },
+	ClickedDeleteProp: { component: Schema.String, prop: Schema.String },
+	ClickedMakeDefault: { component: Schema.String, prop: Schema.String, option: Schema.String },
+	ClickedAddOption: { component: Schema.String, prop: Schema.String },
+	RenamedOption: {
+		component: Schema.String,
+		prop: Schema.String,
+		option: Schema.String,
+		name: Schema.String,
+	},
+	ClickedDeleteOption: { component: Schema.String, prop: Schema.String, option: Schema.String },
+	/** the words typed to find a component of the design by its name */
+	SearchedComponents: { text: Schema.String },
+	/** the prompt that updates the picked component in code, copied for the person's agent */
+	ClickedUpdateInCode: {},
+	/** every instance of the component on the shown page is picked */
+	PickedInstances: { component: Schema.String },
+	/** which variant of the picked component the next edits go into; null edits the base */
+	PickedVariant: {
+		component: Schema.String,
+		prop: Schema.String,
+		option: Schema.NullOr(Schema.String),
+	},
+	CombinedVariants: {},
+	PushedToComponent: {},
+	ConfirmedStopComponent: {},
+	CanceledStopComponent: {},
 	Worded: { text: Schema.String, words: Schema.String },
 	/** font files were picked, to be read, stored and carried */
 	PickedFonts: { files: Schema.Array(Schema.instanceOf(globalThis.File)) },

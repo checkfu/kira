@@ -14,6 +14,7 @@ import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
 import { VERSION_BYTES, versionBytes } from "../src/CanvasStore.ts"
 import { memory } from "./sqlite.ts"
+import { detached, resetInstance } from "../src/InstanceEdits.ts"
 
 // A design file on a real board: a row of docs with a canvas for a body.
 
@@ -38,13 +39,19 @@ const layer = (id: string, name: string, extra: Partial<Layer> = {}): Layer => (
 	place: "i",
 	deleted: false,
 	hidden: false,
+	opening: false,
+	props: [],
+	source: null,
 	locked: false,
 	component: false,
 	master: null,
+	around: false,
 	styles: new Map(),
 	textStyle: null,
 	link: null,
 	guides: null,
+	parts: new Map(),
+	given: new Map(),
 	...extra,
 })
 const canvas = (layers: ReadonlyArray<Layer>): Canvas => ({
@@ -1631,4 +1638,302 @@ describe("a design file", () => {
 		assert.strictEqual(versionBytes(wide), 800_000)
 		assert.isBelow(versionBytes(wide), VERSION_BYTES)
 	})
+})
+
+describe("an instance edited through the door twice", () => {
+	// a component with a red label, and an instance of it that made the label green
+	const made = board()
+	made.designs.edit(
+		"f",
+		0,
+		[
+			{
+				id: "o1",
+				_tag: "AddLayer",
+				layer: "card",
+				kind: "frame",
+				home: { page: FIRST_PAGE },
+				place: "i",
+				name: "Card",
+			},
+			{
+				id: "o2",
+				_tag: "AddLayer",
+				layer: "label",
+				kind: "text",
+				home: { parent: "card" },
+				place: "i",
+				content: "Send",
+			},
+			{
+				id: "o3",
+				_tag: "AddLayer",
+				layer: "use",
+				kind: "frame",
+				home: { page: FIRST_PAGE },
+				place: "u",
+				name: "Use",
+				styles: { "background-color": "white" },
+			},
+			{ id: "o4", _tag: "SetLayer", layer: "card", slot: "component", value: "1" },
+			{ id: "o5", _tag: "SetLayer", layer: "use", slot: "master", value: "card" },
+			{
+				id: "o6",
+				_tag: "SetPartStyle",
+				layer: "use",
+				part: "label",
+				prop: "color",
+				value: "green",
+			},
+		],
+		ada(20),
+	)
+
+	it("resets the same part twice: the second reset is not a nothing", () => {
+		const partHeld = () => made.designs.canvas("f").layers.get("use")?.parts.get("label")
+		const first = resetInstance(made.designs.canvas("f"), "use", "door1-")
+		made.designs.change("f", first, ada(30), "k-r1")
+		assert.strictEqual(partHeld()?.styles?.get("color"), undefined)
+		// the part is changed again, then reset again with a fresh stem
+		made.designs.change(
+			"f",
+			[
+				{
+					_tag: "SetPartStyle",
+					id: "door2-set",
+					layer: "use",
+					part: "label",
+					prop: "color",
+					value: "green",
+				},
+			],
+			ada(40),
+			"k-s1",
+		)
+		assert.strictEqual(partHeld()?.styles?.get("color"), "green")
+		// with a fresh stem the second reset applies whole, where a fixed one would be a nothing
+		const second = resetInstance(made.designs.canvas("f"), "use", "door2-")
+		assert.notStrictEqual(second.length, 0)
+		made.designs.change("f", second, ada(50), "k-r2")
+		assert.strictEqual(partHeld(), undefined)
+	})
+
+	it("detaches after an undo, and the second detach is whole", () => {
+		const before = made.designs.canvas("f")
+		made.designs.change(
+			"f",
+			[
+				{
+					_tag: "SetPartStyle",
+					id: "door3-set",
+					layer: "use",
+					part: "label",
+					prop: "color",
+					value: "green",
+				},
+			],
+			ada(60),
+			"k-s2",
+		)
+		const detach = detached(before, "use", "door3-")
+		const detachOut = made.designs.edit("f", 0, detach, ada(70), "k-d1")
+		const plain = made.designs.canvas("f").layers.get("use")
+		assert.strictEqual(plain?.master, null)
+		// undo puts the instance back; a second detach with a fresh stem detaches whole
+		const undone = made.undo(detachOut.seq, ada(80), "k-u1")
+		assert.notStrictEqual(undone, undefined)
+		const again = detached(made.designs.canvas("f"), "use", "door4-")
+		made.designs.change("f", again, ada(90), "k-d2")
+		const after = made.designs.canvas("f").layers.get("use")
+		assert.strictEqual(after?.master, null)
+		assert.strictEqual(made.designs.canvas("f").layers.get("door4-0")?.content ?? "", "Send")
+	})
+})
+
+it("pastes an instance whose HTML gives props and draws into a slot", () => {
+	const made = board()
+	made.docs.create({ id: "f", kind: "design", title: "Home" }, ada(11), "create")
+	made.designs.edit(
+		"f",
+		0,
+		[
+			{
+				id: "o1",
+				_tag: "AddLayer",
+				layer: "card",
+				kind: "frame",
+				home: { page: FIRST_PAGE },
+				place: "i",
+				name: "Card",
+			},
+			{
+				id: "o2",
+				_tag: "AddLayer",
+				layer: "well",
+				kind: "frame",
+				home: { parent: "card" },
+				place: "a",
+				name: "Body",
+			},
+			{
+				id: "o3",
+				_tag: "SetLayer",
+				layer: "card",
+				slot: "props",
+				value: JSON.stringify([
+					{ _tag: "Text", id: "prop-heading", name: "Heading", layer: "well" },
+				]),
+			},
+			{ id: "o4", _tag: "SetLayer", layer: "card", slot: "component", value: "1" },
+			{ id: "o5", _tag: "SetLayer", layer: "well", slot: "opening", value: "1" },
+		],
+		ada(20),
+	)
+	const html =
+		'<div data-component="" data-layer="card" data-name="Card">' +
+		'<div data-layer="well" data-kind="frame" data-name="Body"></div></div>'
+	made.designs.paste("f", { page: FIRST_PAGE }, html, ada(21), "k-defs")
+	const drawnProps = made.designs
+		.edit("f", 0, [], ada(22))
+		.layers.find((each) => each.id === "card")
+	assert.deepStrictEqual(
+		(drawnProps?.props ?? []).map((each) => each.id),
+		["prop-heading"],
+	)
+	const use =
+		`<div data-instance-of="card" data-layer="use" data-name="Use" data-props='{"Heading":"Hello"}'>` +
+		`<div data-slot="Body"><p data-kind="text" data-name="Words">In the slot</p></div></div>`
+	const pasted = made.designs.paste("f", { page: FIRST_PAGE }, use, ada(23), "k-use")
+	const useId = pasted.layers[0]
+	const after = made.designs.edit("f", 0, [], ada(24))
+	const instance = after.layers.find((each) => each.id === useId)
+	assert.strictEqual(instance?.master, "card")
+	const held = instance?.given?.["prop-heading"] ?? null
+	assert.strictEqual(held, "Hello")
+	// what was drawn into the slot is kept in the design at the drawn path
+	const slotted = after.layers.find((each) => each.parent === `${useId}~well`)
+	assert.isDefined(slotted)
+})
+
+it("refuses an edit that would draw more layers than any draw makes, and keeps none of it", () => {
+	const made = board()
+	// a chain of components, each holding two instances of the one before: what the last draws
+	// is still small, so the file takes it
+	const chain = (most: number): ReadonlyArray<Op> => {
+		const ops: Array<Op> = [
+			{ id: "p0", _tag: "AddPage", page: "page-1", name: "Page 1", place: "5" },
+		]
+		for (const n of [1, 2, 3, 4, 5, 6, 7]) {
+			const at = `c${n}`
+			ops.push(
+				{
+					id: `a${n}`,
+					_tag: "AddLayer",
+					layer: at,
+					kind: "frame",
+					home: { page: "page-1" },
+					place: String(n),
+				},
+				{
+					id: `t${n}`,
+					_tag: "AddLayer",
+					layer: `${at}-t`,
+					kind: "text",
+					home: { parent: at },
+					place: "5",
+					content: "X",
+				},
+				{ id: `k${n}`, _tag: "SetLayer", layer: at, slot: "component", value: "1" },
+			)
+			if (n > 1) {
+				for (const k of [1, 2]) {
+					ops.push(
+						{
+							id: `i${n}${k}`,
+							_tag: "AddLayer",
+							layer: `${at}-i${k}`,
+							kind: "frame",
+							home: { parent: at },
+							place: "5",
+						},
+						{
+							id: `m${n}${k}`,
+							_tag: "SetLayer",
+							layer: `${at}-i${k}`,
+							slot: "master",
+							value: `c${n - 1}`,
+						},
+					)
+				}
+			}
+		}
+		return ops.slice(0, most)
+	}
+	made.designs.edit("f", 0, chain(999), ada(20))
+	made.designs.edit(
+		"f",
+		0,
+		[
+			{
+				id: "a8",
+				_tag: "AddLayer",
+				layer: "c8",
+				kind: "frame",
+				home: { page: "page-1" },
+				place: "8",
+			},
+		],
+		ada(21),
+	)
+	// enough instances of the chain that drawing the last draws past the most
+	const brood: Array<Op> = []
+	for (const k of [1, 2, 3, 4, 5, 6, 7, 8]) {
+		for (const j of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+			brood.push(
+				{
+					id: `b${k}${j}`,
+					_tag: "AddLayer",
+					layer: `c8-i${k}-${j}`,
+					kind: "frame",
+					home: { parent: "c8" },
+					place: "5",
+				},
+				{
+					id: `n${k}${j}`,
+					_tag: "SetLayer",
+					layer: `c8-i${k}-${j}`,
+					slot: "master",
+					value: "c7",
+				},
+			)
+		}
+	}
+	// one instance of that on the page, in the same edit, and the drawing of it all goes past
+	// what any draw makes
+	brood.push(
+		{
+			id: "au",
+			_tag: "AddLayer",
+			layer: "use",
+			kind: "frame",
+			home: { page: "page-1" },
+			place: "9",
+		},
+		{ id: "mu", _tag: "SetLayer", layer: "use", slot: "master", value: "c8" },
+	)
+	assert.strictEqual(
+		refusedAs(() => made.designs.edit("f", 0, brood, ada(22))),
+		"BadInput",
+	)
+	// none of the refused edit was kept, and the file still takes an edit
+	assert.isFalse(made.designs.edit("f", 0, [], ada(24)).layers.some((each) => each.id === "use"))
+	assert.deepStrictEqual(
+		made.designs.edit(
+			"f",
+			0,
+			[{ id: "ok", _tag: "SetLayer", layer: "c8", slot: "name", value: "Big" }],
+			ada(25),
+		).outcomes,
+		["applied"],
+	)
 })

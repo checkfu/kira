@@ -1,5 +1,6 @@
 import { filteredAt } from "@kira/board/Automations"
 import type { Definition, Step } from "@kira/board/Automations"
+import { toolNameOf } from "@kira/board/AutomationTools"
 import { actWords } from "@kira/board/ActCatalog"
 import { STEP_WORDS, stepsInOrder } from "@kira/board/AutomationOrder"
 import type { Way } from "@kira/board/AutomationOrder"
@@ -50,6 +51,7 @@ const FILLED = /\{\{\s*([^}]+?)\s*\}\}/gu
 const textsOf = (step: Step): ReadonlyArray<string> => {
 	switch (step.kind) {
 		case "agent":
+		case "chat":
 			return [step.prompt]
 		case "tool":
 		case "act":
@@ -234,12 +236,16 @@ export const stepSentenceParts = (
 	step: Step,
 	/** another automation's title, by its id */
 	titled: (automation: string) => string | undefined = () => undefined,
+	/** a bot's name, by its id; none for one this page doesn't know */
+	named: (bot: string) => string | undefined = () => undefined,
+	/** the app a connection is, by its id; none for one this page doesn't know */
+	connected: (connection: string) => string | undefined = () => undefined,
 ): ReadonlyArray<{ readonly words: string; readonly filled: boolean }> =>
 	step.kind === "agent"
 		? filledParts(definition, step.prompt)
 		: step.kind === "decide"
 			? filledParts(definition, step.question)
-			: [{ words: stepSentence(definition, step, titled), filled: false }]
+			: [{ words: stepSentence(definition, step, titled, named, connected), filled: false }]
 
 /** ", using what step 1, Work, wrote": what a step fills in that its sentence doesn't show. */
 /** What is said of a step's retries: nothing without any. */
@@ -286,12 +292,26 @@ export const stepSentence = (
 	definition: Definition,
 	step: Step,
 	titled: (automation: string) => string | undefined = () => undefined,
+	/** a bot's name, by its id; none for one this page doesn't know */
+	named: (bot: string) => string | undefined = () => undefined,
+	/** the app a connection is, by its id; none for one this page doesn't know */
+	connected: (connection: string) => string | undefined = () => undefined,
 ): string => {
 	switch (step.kind) {
 		case "agent":
 			return inWords(definition, step.prompt)
-		case "tool":
-			return `Calls ${step.tool ?? "a tool picked when it runs"} in ${step.connection ?? "an app picked when it runs"}${using(definition, step)}`
+		case "chat": {
+			// a word to the bot whose chat it is; it waits for what the bot says back
+			const to = named(step.bot ?? definition.bot) ?? "its bot"
+			return `Says to ${to}: “${inWords(definition, step.prompt)}”`
+		}
+		case "tool": {
+			// the action by its name — an API action's is its operation's — and the app by the name
+			// this page knows it by, never its connection id where one is given
+			const action = toolNameOf(step)
+			const app = step.connection === null ? undefined : connected(step.connection)
+			return `Calls ${action ?? "a tool picked when it runs"} in ${app ?? step.connection ?? "an app picked when it runs"}${using(definition, step)}`
+		}
 		case "act":
 			return actSentence(definition, step)
 		case "web":

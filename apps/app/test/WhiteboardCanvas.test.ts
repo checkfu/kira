@@ -75,6 +75,7 @@ const board = (
 		drag: (from: readonly [number, number], to: readonly [number, number], held = keys) => [
 			...send({
 				_tag: "PressedPointer",
+				by: "mouse",
 				x: from[0],
 				y: from[1],
 				button: 0,
@@ -83,16 +84,16 @@ const board = (
 			}),
 			...send({
 				_tag: "MovedPointer",
+				by: "mouse",
 				x: (from[0] + to[0]) / 2,
 				y: (from[1] + to[1]) / 2,
-				pressed: true,
 				...held,
 			}),
 			...send({
 				_tag: "MovedPointer",
+				by: "mouse",
 				x: to[0],
 				y: to[1],
-				pressed: true,
 				...held,
 			}),
 			...send({ _tag: "ReleasedPointer", x: to[0], y: to[1], ...held }),
@@ -101,26 +102,28 @@ const board = (
 		pull: (from: readonly [number, number], to: readonly [number, number]) => [
 			...send({
 				_tag: "PressedPointer",
+				by: "mouse",
 				x: from[0],
 				y: from[1],
 				button: 0,
 				clicks: 1,
 				...keys,
 			}),
-			...send({ _tag: "MovedPointer", x: to[0], y: to[1], pressed: true, ...keys }),
+			...send({ _tag: "MovedPointer", by: "mouse", x: to[0], y: to[1], ...keys }),
 			...send({ _tag: "ReleasedPointer", x: to[0], y: to[1], ...keys }),
 		],
 		/** a handle pressed and dragged, not yet let go */
 		hold: (from: readonly [number, number], to: readonly [number, number]) => [
 			...send({
 				_tag: "PressedPointer",
+				by: "mouse",
 				x: from[0],
 				y: from[1],
 				button: 0,
 				clicks: 1,
 				...keys,
 			}),
-			...send({ _tag: "MovedPointer", x: to[0], y: to[1], pressed: true, ...keys }),
+			...send({ _tag: "MovedPointer", by: "mouse", x: to[0], y: to[1], ...keys }),
 		],
 		gesture: () => model.gesture._tag,
 		press: (key: string) => send({ _tag: "PressedKey", key, repeat: false, ...keys }),
@@ -211,10 +214,10 @@ describe("a whiteboard's canvas, drawn on", () => {
 		const made = board()
 		made.tool("rect")
 		const at = { button: 0, clicks: 1 }
-		made.send({ _tag: "PressedPointer", x: 200, y: 200, ...at, ...keys, alt: true })
-		const to = { x: 260, y: 240, pressed: true }
-		made.send({ _tag: "MovedPointer", ...to, ...keys, alt: true })
-		made.send({ _tag: "MovedPointer", ...to, ...keys })
+		made.send({ _tag: "PressedPointer", by: "mouse", x: 200, y: 200, ...at, ...keys, alt: true })
+		const to = { x: 260, y: 240 }
+		made.send({ _tag: "MovedPointer", by: "mouse", ...to, ...keys, alt: true })
+		made.send({ _tag: "MovedPointer", by: "mouse", ...to, ...keys })
 		made.send({ _tag: "ReleasedPointer", x: 260, y: 240, ...keys })
 		assert.deepStrictEqual(placed(made.shapes()[0]), ["rect", 200, 200, 60, 40])
 	})
@@ -535,19 +538,20 @@ describe("a whiteboard's canvas, changed", () => {
 		assert.deepStrictEqual(made.shapes(), [])
 	})
 
-	it("keeps nothing of a move the browser took the pointer from", () => {
+	it("keeps what a carried move moved when the browser takes the pointer back", () => {
 		const made = board([box])
 		made.send({
 			_tag: "PressedPointer",
+			by: "mouse",
 			x: 150,
 			y: 130,
 			button: 0,
 			clicks: 1,
 			...keys,
 		})
-		made.send({ _tag: "MovedPointer", x: 250, y: 230, pressed: true, ...keys })
+		made.send({ _tag: "MovedPointer", by: "mouse", x: 250, y: 230, ...keys })
 		made.send({ _tag: "CancelledPointer" })
-		assert.deepStrictEqual(placed(made.shapes()[0]), ["rect", 100, 100, 120, 80])
+		assert.deepStrictEqual(placed(made.shapes()[0]), ["rect", 200, 200, 120, 80])
 		assert.strictEqual(made.model().gesture._tag, "Idle")
 	})
 })
@@ -556,6 +560,7 @@ describe("a whiteboard's canvas, double-clicked where nothing is", () => {
 	const press = (clicks: number) =>
 		({
 			_tag: "PressedPointer",
+			by: "mouse",
 			x: 300,
 			y: 200,
 			button: 0,
@@ -599,15 +604,16 @@ describe("a whiteboard's canvas, while someone else changes the board", () => {
 		made.tool("rect")
 		made.send({
 			_tag: "PressedPointer",
+			by: "mouse",
 			x: 100,
 			y: 100,
 			button: 0,
 			clicks: 1,
 			...keys,
 		})
-		made.send({ _tag: "MovedPointer", x: 160, y: 140, pressed: true, ...keys })
+		made.send({ _tag: "MovedPointer", by: "mouse", x: 160, y: 140, ...keys })
 		made.told([theirs])
-		made.send({ _tag: "MovedPointer", x: 220, y: 180, pressed: true, ...keys })
+		made.send({ _tag: "MovedPointer", by: "mouse", x: 220, y: 180, ...keys })
 		made.send({ _tag: "ReleasedPointer", x: 220, y: 180, ...keys })
 		assert.deepStrictEqual(
 			made.shapes().map((each) => placed(each)),
@@ -637,15 +643,16 @@ describe("a whiteboard's canvas, while someone else changes the board", () => {
 		const made = board([box, theirs])
 		made.send({
 			_tag: "PressedPointer",
+			by: "mouse",
 			x: 150,
 			y: 130,
 			button: 0,
 			clicks: 1,
 			...keys,
 		})
-		made.send({ _tag: "MovedPointer", x: 200, y: 180, pressed: true, ...keys })
+		made.send({ _tag: "MovedPointer", by: "mouse", x: 200, y: 180, ...keys })
 		made.told([box, { ...theirs, x: 700 }])
-		made.send({ _tag: "MovedPointer", x: 250, y: 230, pressed: true, ...keys })
+		made.send({ _tag: "MovedPointer", by: "mouse", x: 250, y: 230, ...keys })
 		made.send({ _tag: "ReleasedPointer", x: 250, y: 230, ...keys })
 		assert.deepStrictEqual(
 			made.shapes().map((each) => [each.id, each.x, each.y]),
@@ -850,6 +857,17 @@ describe("a whiteboard's canvas, typed into at once", () => {
 		made.press("i")
 		assert.strictEqual(made.model().draft, "Hi")
 		assert.strictEqual(made.state().tool, "select")
+	})
+
+	it("lets go of the Space and Alt it was holding when the window loses the keyboard", () => {
+		const made = board([box])
+		made.send({ _tag: "PressedKey", key: " ", repeat: false, ...keys })
+		made.send({ _tag: "PressedKey", key: "Alt", repeat: false, ...keys, alt: true })
+		assert.isTrue(made.model().space)
+		assert.isTrue(made.model().alt)
+		made.send({ _tag: "BlurredWindow" })
+		assert.isFalse(made.model().space)
+		assert.isFalse(made.model().alt)
 	})
 
 	it("keeps a space, and ends the words at Escape, before the field has the caret", () => {

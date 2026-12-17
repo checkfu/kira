@@ -2,6 +2,7 @@ import type { Schema } from "effect"
 import { actorOf } from "@kira/board/Bots"
 import { makeDoor } from "@kira/board/Door"
 import type { Command } from "@kira/board/DoorSchemas"
+import { person } from "@kira/board/Values"
 import { bea, BEA } from "./scene.ts"
 import type { Scene } from "./scene.ts"
 
@@ -221,4 +222,235 @@ export const code: Scene = {
 export const models: Scene = {
 	path: "/settings/models",
 	seed: () => {},
+}
+
+/** A tool step on a workspace connection, its fields said by the action's schema. */
+export const automationTool: Scene = {
+	path: "/automation/look_tool",
+	seed: (board) => {
+		const server = "https://tools.example.com/mcp"
+		board.connections.start(
+			{ id: "look_connection", owner: "workspace", server, bringsOutside: true },
+			bea(0),
+			"look-connection",
+		)
+		board.automations.create({ id: "look_tool", title: "Triage the inbox" }, bea(1), "look-tool")
+		board.automations.saveDraft(
+			"look_tool",
+			0,
+			{
+				trigger: { kind: "manual" },
+				start: "call",
+				steps: {
+					call: {
+						kind: "tool",
+						connection: "look_connection",
+						tool: "search",
+						action: {
+							_tag: "Mcp",
+							tool: "search",
+							inputSchema: {
+								type: "object",
+								properties: {
+									query: { type: "string", description: "What to look for" },
+									limit: { type: "integer", description: "How many" },
+									urgent: { type: "boolean" },
+									label: { type: "string", enum: ["red", "green", "blue"] },
+									note: { type: "string", maxLength: 400 },
+									address: {
+										type: "object",
+										properties: { city: { type: "string" } },
+										required: ["city"],
+									},
+								},
+								required: ["query"],
+							},
+						},
+						input: { query: "invoices" },
+						next: null,
+					},
+				},
+				bot: "",
+				budget: 100,
+			},
+			bea(2),
+			"look-tool-draft",
+		)
+	},
+}
+
+/** A webhook trigger with its address, and a delivery kept as a sample. */
+export const automationListen: Scene = {
+	path: "/automation/look_listen",
+	seed: (board) => {
+		board.automations.create(
+			{ id: "look_listen", title: "File what the page sends" },
+			bea(1),
+			"look-listen",
+		)
+		board.automations.saveDraft(
+			"look_listen",
+			0,
+			{
+				trigger: { kind: "webhook" },
+				start: "file",
+				steps: {
+					file: {
+						kind: "act",
+						command: "IssueFile",
+						input: { title: "From the page", description: "{{trigger.body}}" },
+						next: null,
+					},
+				},
+				bot: "",
+				budget: 100,
+			},
+			bea(2),
+			"look-listen-draft",
+		)
+		board.webhookSamples.kept(
+			"look_listen",
+			Date.UTC(2026, 11, 1, 9, 7),
+			'{"content-type":"application/json"}',
+			'{"title":"The page was down"}',
+			null,
+		)
+	},
+}
+
+/** A chat step: the run asks the workspace's bot and waits for what it says. */
+export const automationChat: Scene = {
+	path: "/automation/look_chat",
+	seed: (board) => {
+		board.bots.connect(BOT, "Helper", bea(0))
+		board.automations.create({ id: "look_chat", title: "Ask about the week" }, bea(1), "look-chat")
+		board.automations.saveDraft(
+			"look_chat",
+			0,
+			{
+				trigger: { kind: "schedule", cron: "0 9 * * 1", timezone: "Europe/London" },
+				start: "ask",
+				steps: {
+					ask: {
+						kind: "chat",
+						prompt: "Look over the week's issues and say what is stuck.",
+						bot: BOT,
+						next: null,
+					},
+				},
+				bot: BOT,
+				budget: 100,
+			},
+			bea(2),
+			"look-chat-draft",
+		)
+	},
+}
+
+/** An automation a bot made from its chat, on the list that filters it. */
+export const automationMade: Scene = {
+	path: "/automations",
+	seed: (board) => {
+		board.bots.connect(BOT, "Helper", bea(0))
+		board.automations.create(
+			{
+				id: "look_made",
+				title: "every morning at 9, look over the inbox and file what needs filing",
+				madeByBot: BOT,
+			},
+			bea(3),
+			"look-made-create",
+		)
+		board.automations.saveDraft(
+			"look_made",
+			0,
+			{
+				trigger: { kind: "schedule", cron: "0 9 * * *", timezone: "Europe/London" },
+				start: "chat",
+				steps: {
+					chat: {
+						kind: "chat",
+						prompt: "Look over the inbox and file what needs filing",
+						bot: BOT,
+						next: null,
+					},
+				},
+				bot: "",
+				budget: 100,
+			},
+			bea(4),
+			"look-made-draft",
+		)
+		board.automations.turnOnMadeByBot("look_made", BEA, bea(5), "look-made-on")
+
+		board.automations.create(
+			{ id: "look_plain", title: "File the weekly review" },
+			bea(1),
+			"look-plain",
+		)
+	},
+}
+
+const PIP = `agent_${"c".repeat(32)}`
+const OWL = `agent_${"d".repeat(32)}`
+const REX = `agent_${"e".repeat(32)}`
+const SAM = `agent_${"f".repeat(32)}`
+const KEPT = `chat_${"4".repeat(32)}`
+const WITH_REX = `chat_${"5".repeat(32)}`
+const PLANNING = `group_${"2".repeat(24)}`
+const ADA = "ada@example.com"
+
+/**
+ * Bots as a messaging app: three of Bea's own bots and a teammate's shared one, two conversations
+ * each with a turn behind it, and a conversation of two bots whose lead's lane is the first of
+ * those chats. The landing opens the one Bea was last in, the list shows the rest, the picker
+ * offers Sam alone, and taking Owl out of Planning puts it away and sends Bea to Pip's chat.
+ */
+export const bots: Scene = {
+	path: "/bots",
+	seed: (board) => {
+		for (const [id, name, emoji] of [
+			[PIP, "Pip", "🦊"],
+			[OWL, "Owl", "🦉"],
+			[REX, "Rex", "🐕"],
+		] as const) {
+			board.hosted.make({ id, name, emoji, instructions: "" }, bea(1), null)
+			board.hosted.made(
+				id,
+				{
+					agent: `look-agent-${name.toLowerCase()}`,
+					vault: "look-vault",
+					keyDigest: `look-${name}`,
+				},
+				2,
+			)
+		}
+		// a teammate's bot, shared with everyone: theirs to talk to, not to put beside others
+		board.people.invite(ADA, bea(3))
+		board.people.join(ADA, "Ada", person(ADA, 3))
+		board.hosted.make({ id: SAM, name: "Sam", emoji: "🦉", instructions: "" }, person(ADA, 3), null)
+		board.hosted.made(
+			SAM,
+			{ agent: "look-agent-sam", vault: "look-vault", keyDigest: "look-sam" },
+			3,
+		)
+		board.hosted.edit(SAM, { shared: true }, person(ADA, 3))
+		// two conversations, each begun and answered once; the first becomes the group's lane
+		board.hosted.startChat({ id: KEPT, bot: PIP, text: "Morning, Pip.", main: true }, bea(4))
+		board.hosted.attach(KEPT, "look-run-kept", 4)
+		board.hosted.stood(KEPT, "idle", 5)
+		board.hosted.startChat(
+			{ id: WITH_REX, bot: REX, text: "What's on this week?", main: true },
+			bea(6),
+		)
+		board.hosted.attach(WITH_REX, "look-run-rex", 6)
+		board.hosted.stood(WITH_REX, "idle", 7)
+		board.botGroups.create(
+			{ id: PLANNING, title: "Planning", bots: [PIP, OWL], lead: PIP, chats: [KEPT] },
+			bea(8),
+			"look-planning",
+		)
+		// where Bea last was: with Rex, though the group is the newer by its clock
+		board.opened.mark(BEA, WITH_REX, bea(9).at)
+	},
 }

@@ -82,7 +82,7 @@ describe("narrow reads of a design", () => {
 				},
 				{ name: "Desk", frames: [{ id: "wide", name: "Wide" }] },
 			],
-			components: [{ id: "card", name: "Card" }],
+			components: [{ id: "card", name: "Card", props: [], slots: [], instances: 0 }],
 			tokens: [
 				{ name: "brand", value: "#3355ff" },
 				{ name: "brand-soft", value: "#ddeeff" },

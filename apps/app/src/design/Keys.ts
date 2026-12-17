@@ -30,6 +30,8 @@ export type DesignAction =
 	| "toggleAbsolute"
 	| "toggleClip"
 	| "toggleComponent"
+	| "detachInstance"
+	| "pushToComponent"
 	| "sizeToFit"
 	| "sizeToFill"
 	| "forward"
@@ -548,6 +550,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		label: "Make the selected frame a component, or a plain frame again",
 		action: "toggleComponent",
 		matches: (pressed) => held(true, false, true)(pressed) && pressed.code === "KeyK",
+	},
+	{
+		keys: "mod+alt+b",
+		label: "Detach the selected instance: a plain frame that looks as it did",
+		action: "detachInstance",
+		matches: (pressed) => held(true, false, true)(pressed) && pressed.code === "KeyB",
 	},
 	{
 		keys: "mod+shift+l",

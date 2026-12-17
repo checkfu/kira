@@ -41,11 +41,12 @@ const accountPeople = CloudflareEnvironment.current.pipe(
 	}),
 )
 
-// The stack's name, capital K, is the identity of every resource it holds: a deployment made under
-// it is updated only by a deploy under it, and any other spelling makes a second, empty deployment
-// beside the first (apps/server/test/StackName.test.ts). Do not respell it.
+// The stack's name is the identity of every resource it holds, and a deployment is updated only by a
+// deploy under the name it was made under: another spelling makes a second, empty deployment beside
+// the first (apps/server/test/StackName.test.ts). The production deployment was moved to this
+// spelling on 2026-12-17 by copying its state records.
 export default Alchemy.Stack(
-	"Kira",
+	"kira",
 	{
 		providers: Cloudflare.providers(),
 		state: Layer.unwrap(
@@ -113,7 +114,9 @@ export default Alchemy.Stack(
 		const app = yield* Cloudflare.Website.EffectUI("App", {
 			rootDir: "apps/app",
 			main: "worker.ts",
-			compatibility: { date: COMPATIBILITY_DATE },
+			// it fetches an app's logo for a member: only an address on the public web, whatever a
+			// name leads to (apps/app/LogoProxy.ts)
+			compatibility: { date: COMPATIBILITY_DATE, flags: ["global_fetch_strictly_public"] },
 			env: {
 				KIRA: server,
 				OAUTH_KV: oauth,

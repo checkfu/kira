@@ -8,7 +8,9 @@ import {
 	keptPart,
 	textsOf,
 	worded,
+	wordedAt,
 } from "../src/design/Components.ts"
+import { pickedOf, restyled } from "../src/design/Picked.ts"
 import type { Layer } from "../src/design/StageTypes.ts"
 
 // Components on the design page: what is drawn for an instance, and the edits made for one.
@@ -25,7 +27,9 @@ const layer = (id: string, parent: string | null, fields: Partial<Layer> = {}): 
 	hidden: false,
 	locked: false,
 	component: false,
+	opening: false,
 	master: null,
+	around: false,
 	textStyle: null,
 	link: null,
 	styles: {},
@@ -62,18 +66,57 @@ describe("components on the design page", () => {
 	it("gives an instance its own words, and gives the component's back for none or the same", () => {
 		const use = LAYERS[4]!
 		const label = LAYERS[1]!
+		// its own words are the instance's change to the part the component draws
 		assert.deepStrictEqual(worded(use, label, "Save"), [
-			{ _tag: "SetLayer", layer: "use", slot: "content", value: '{"label":"Save"}' },
+			{
+				_tag: "SetPartLayer",
+				layer: "use",
+				part: "label",
+				slot: "content",
+				value: "Save",
+			},
 		])
-		assert.deepStrictEqual(worded(use, label, "Send"), [])
+		// the component's own words again: the change is taken back
+		assert.deepStrictEqual(worded(use, label, "Send"), [
+			{
+				_tag: "SetPartLayer",
+				layer: "use",
+				part: "label",
+				slot: "content",
+				value: null,
+			},
+		])
+		// words the instance held the old way (in its content) leave in the same edit
 		assert.deepStrictEqual(worded({ ...use, content: '{"label":"Save"}' }, label, ""), [
+			{
+				_tag: "SetPartLayer",
+				layer: "use",
+				part: "label",
+				slot: "content",
+				value: null,
+			},
 			{ _tag: "SetLayer", layer: "use", slot: "content", value: "" },
 		])
 		// emptied where it is typed on the canvas, a field says it holds a lone line break: none
 		assert.deepStrictEqual(worded({ ...use, content: '{"label":"Save"}' }, label, "\n"), [
+			{
+				_tag: "SetPartLayer",
+				layer: "use",
+				part: "label",
+				slot: "content",
+				value: null,
+			},
 			{ _tag: "SetLayer", layer: "use", slot: "content", value: "" },
 		])
-		assert.deepStrictEqual(worded(use, label, " \n"), [])
+		assert.deepStrictEqual(worded(use, label, " \n"), [
+			{
+				_tag: "SetPartLayer",
+				layer: "use",
+				part: "label",
+				slot: "content",
+				value: null,
+			},
+		])
 	})
 
 	it("makes an instance beside a component, or a copy of an instance with its own look", () => {
@@ -178,5 +221,80 @@ describe("components on the design page", () => {
 				["d-2", { parent: "d-1" }, "→"],
 			],
 		)
+	})
+})
+
+describe("words at any depth of an instance", () => {
+	it("are a change at the drawn path, runs included", () => {
+		assert.deepStrictEqual(wordedAt(LAYERS, `use~icon${"~"}caption`, "Say", undefined), [
+			{
+				_tag: "SetPartLayer",
+				layer: "use",
+				part: `icon~caption`,
+				slot: "content",
+				value: "Say",
+			},
+		])
+	})
+	it("leaves words the instance held the old way in the same edit", () => {
+		const use = { ...LAYERS[4]!, content: '{"caption":"Old"}' }
+		const changes = wordedAt([...LAYERS.slice(0, 4), use], `use~icon~caption`, "Say")
+		assert.deepStrictEqual(changes, [
+			{
+				_tag: "SetPartLayer",
+				layer: "use",
+				part: "icon~caption",
+				slot: "content",
+				value: "Say",
+			},
+			{ _tag: "SetLayer", layer: "use", slot: "content", value: "" },
+		])
+	})
+	it("takes the change back for none, at any depth", () => {
+		const use = {
+			...LAYERS[4]!,
+			parts: { "icon~caption": { content: "Say" } },
+		}
+		assert.deepStrictEqual(wordedAt([use], "use~icon~caption", "  "), [
+			{
+				_tag: "SetPartLayer",
+				layer: "use",
+				part: "icon~caption",
+				slot: "content",
+				value: null,
+			},
+		])
+	})
+})
+
+describe("a part picked inside an instance", () => {
+	it("says what is picked, and takes a style as the instance's change", () => {
+		assert.deepStrictEqual(pickedOf("use"), { _tag: "kept", id: "use" })
+		const picked = pickedOf("use~icon~caption")
+		assert.deepStrictEqual(picked, {
+			_tag: "part",
+			id: "use~icon~caption",
+			instance: "use",
+			path: "icon~caption",
+		})
+		const { changes, refused } = restyled(picked!, [
+			{ _tag: "SetStyle", layer: "use~icon~caption", prop: "color", value: "red" },
+		])
+		assert.isFalse(refused)
+		assert.deepStrictEqual(changes, [
+			{
+				_tag: "SetPartStyle",
+				layer: "use",
+				part: "icon~caption",
+				prop: "color",
+				value: "red",
+			},
+		])
+		// its name is not its own to change: the words say why, and nothing is sent
+		const naming = restyled(picked!, [
+			{ _tag: "SetLayer", layer: "use~icon~caption", slot: "name", value: "Mine" },
+		])
+		assert.isTrue(naming.refused)
+		assert.deepStrictEqual(naming.changes, [])
 	})
 })

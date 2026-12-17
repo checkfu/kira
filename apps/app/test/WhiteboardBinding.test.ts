@@ -165,7 +165,7 @@ describe("an end on a shape that turns", () => {
 it("an arrow over a shape shows which one it would be on before it is pressed", () => {
 	const made = worked([box], "arrow", [])
 	const over = (x: number, mod: boolean) => {
-		made.send({ _tag: "MovedPointer", x, y: 160, pressed: false, ...keys, mod })
+		made.send({ _tag: "MovedPointer", by: "mouse", x, y: 160, ...keys, mod })
 		return made.hover()
 	}
 	assert.strictEqual(over(90, false), "b")

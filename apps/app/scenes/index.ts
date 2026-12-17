@@ -13,6 +13,7 @@ export const DESIGNS = {
 	"design-looks": designs.looks,
 	"design-grid": designs.grid,
 	"design-vector": designs.vector,
+	"design-components": designs.components,
 } as const
 
 export const SCENES: ReadonlyMap<string, Scene> = new Map<string, Scene>([
@@ -25,6 +26,11 @@ export const SCENES: ReadonlyMap<string, Scene> = new Map<string, Scene>([
 	["chat", pages.chat],
 	["models", pages.models],
 	["suggestions", pages.suggestions],
+	["bots", pages.bots],
+	["automation-tool", pages.automationTool],
+	["automation-listen", pages.automationListen],
+	["automation-chat", pages.automationChat],
+	["automation-made", pages.automationMade],
 ])
 
 /** Scenes on a board that holds nothing yet: each has ids of its own, so one board may hold many. */

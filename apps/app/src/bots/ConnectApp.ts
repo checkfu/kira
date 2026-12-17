@@ -39,11 +39,11 @@ import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // The agent service's own catalogue, read live through kira's server (never copied into kira), and
 // the form that connects one of its apps. Each entry says how the app signs in before anyone
-// chooses it: a key (which goes to the bot's own vault on the agent service, from the card the
+// chooses it: a key (which goes to the workspace's vault on the agent service, from the card the
 // connection gets), no sign-in, or an account sign-in, begun at the app's own page. An entry fills
 // its address from itself (and the few settings it asks for) and makes the connection the usual
 // way: checked first, its tools read before any is listed. An app's own words are data, shown as
-// text. The wall of apps these come from is the connectors page (Connections.ts).
+// text. Connecting asks no bot: what is connected here is the workspace's.
 
 /** A page of the list, for a search. */
 export class CatalogOf extends UiHttpApi.QueryService<CatalogOf>()("kira/CatalogOf", {
@@ -93,14 +93,16 @@ export const SIGN_IN_WORDS =
 
 /** What a key app asks of the person after it is connected. */
 export const keyWords = (header: string | null): string =>
-	`It signs in with a key. Once it is connected and its tools are checked, give its key on its card: it goes straight to the agent service's vault for this bot, for this app's address alone, and kira keeps none of it. The key goes in ${header === null ? "the Authorization header, as a bearer" : `the ${header} header`}.`
+	`It signs in with a key. Once it is connected and its tools are checked, give its key on its card: it goes straight to the agent service's vault for the workspace, for this app's address alone, and kira keeps none of it. The key goes in ${header === null ? "the Authorization header, as a bearer" : `the ${header} header`}.`
 
 const Message = UiSchema.TaggedEnum({
 	TypedSetting: { id: Schema.String, value: Schema.String },
 	ClickedConnect: {},
 	/** the connection is made: one that signs in with an account goes on to the app's own page */
-	Made: { id: Schema.String, signIn: Schema.Boolean },
-	Settled: { error: Schema.NullOr(Schema.String) },
+	SucceededStartConnection: { id: Schema.String, signIn: Schema.Boolean },
+	FailedStartConnection: { error: Schema.String },
+	SucceededBeginSignIn: {},
+	FailedBeginSignIn: { error: Schema.String },
 })
 
 /** Said to what shows the form, once a connection is made, so its sheet can close. */
@@ -108,7 +110,11 @@ const ConnectFormEvents = UiSchema.TaggedEnum({ Connected: {} })
 
 /** Goes on to the app's own page, for a connection that is made. */
 const beginSignIn = (id: string) =>
-	BeginSignIn.make({ id }).pipe(Command.map(({ error }) => Message.Settled({ error })))
+	BeginSignIn.make({ id }).pipe(
+		Command.map(({ error }) =>
+			error === null ? Message.SucceededBeginSignIn() : Message.FailedBeginSignIn({ error }),
+		),
+	)
 
 const styles = stylex.create({
 	body: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
@@ -189,23 +195,27 @@ export const ConnectForm = Html.component({
 						// what an app reads may carry words written by people outside kira
 						bringsOutside: true,
 						ownAccount: null,
+						// an app of the catalogue is an API app, known to the agent service by its entry
+						kind: "api",
+						catalogId: found.id,
 					}).pipe(
 						Command.match({
-							onSuccess: (id: string) => Message.Made({ id, signIn: found.how === "sign_in" }),
+							onSuccess: (id: string) =>
+								Message.SucceededStartConnection({ id, signIn: found.how === "sign_in" }),
 							onFailure: (failure: typeof Failure.Type) =>
-								Message.Settled({ error: failureText(failure) }),
+								Message.FailedStartConnection({ error: failureText(failure) }),
 						}),
 					),
 				)
 			},
-			Made: ({ id, signIn }) =>
+			SucceededStartConnection: ({ id, signIn }) =>
 				signIn
 					? $.evolve({ made: id, asked: BUSY }).run(beginSignIn(id))
 					: $.evolve({ asked: IDLE }).emit(ConnectFormEvents.Connected()),
-			Settled: ({ error }) =>
-				error === null
-					? $.evolve({ asked: IDLE }).emit(ConnectFormEvents.Connected())
-					: $.evolve({ asked: ended(error) }),
+			// the sign-in begun: off to the app's own page, and back connected
+			SucceededBeginSignIn: () => $.evolve({ asked: IDLE }).emit(ConnectFormEvents.Connected()),
+			FailedBeginSignIn: ({ error }) => $.evolve({ asked: ended(error) }),
+			FailedStartConnection: ({ error }) => $.evolve({ asked: ended(error) }),
 		}),
 	view: (h, model) => {
 		const busy = isBusy(model.asked)

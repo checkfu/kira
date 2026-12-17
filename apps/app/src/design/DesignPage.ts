@@ -114,6 +114,12 @@ import { SpacingHandles } from "./SpacingHandles.ts"
 import { PickScreenColor } from "./ScreenColor.ts"
 import { framed } from "./Turn.ts"
 import { arranged, loneFrame, FIRST_VIEW, Stage } from "./Stage.ts"
+import { pickedOf } from "./Picked.ts"
+import { ownerOf } from "@kira/board/Instances"
+import type { PropDef } from "@kira/board/Canvas"
+import { DRAWN_APART } from "@kira/board/Canvas"
+import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
+import { propsUpdates } from "./DesignPageProps.ts"
 import type { Layer } from "./StageTypes.ts"
 import {
 	byPlace,
@@ -168,6 +174,35 @@ import { cameraUpdates } from "./DesignPageCamera.ts"
 import { penUpdates } from "./DesignPagePen.ts"
 import { textUpdates } from "./DesignPageText.ts"
 import { presentUpdates } from "./DesignPagePresent.ts"
+
+/** One control of the instance's props, as the inspector draws it. */
+type PropRow =
+	| {
+			readonly kind: "text" | "picture"
+			readonly prop: string
+			readonly name: string
+			readonly said: string
+	  }
+	| {
+			readonly kind: "toggle"
+			readonly prop: string
+			readonly name: string
+			readonly said: boolean
+	  }
+	| {
+			readonly kind: "choice"
+			readonly prop: string
+			readonly name: string
+			readonly said: string
+			readonly options: ReadonlyArray<{ readonly id: string; readonly name: string }>
+	  }
+	| {
+			readonly kind: "swap"
+			readonly prop: string
+			readonly name: string
+			readonly said: string
+			readonly among: ReadonlyArray<{ readonly id: string; readonly name: string }>
+	  }
 
 const DesignPageMade = DesignPageSpec.make({
 	// this page is on the design for as long as it shows it, and hears who else is
@@ -409,6 +444,7 @@ const DesignPageMade = DesignPageSpec.make({
 		...guidesUpdates,
 		...layersUpdates,
 		...namingUpdates,
+		...propsUpdates,
 		...picturesUpdates,
 		...pagesUpdates,
 		...settingsUpdates,
@@ -485,10 +521,23 @@ const DesignPageMade = DesignPageSpec.make({
 						recoloring.has(layer.id) ? recoloredBy(recolor, tokensOf(canvas))(layer) : layer,
 					)
 		const page = pages.find((each) => each.id === model.page) ?? pages[0]
-		const { tops, inside } = arranged(layers, page?.id)
+		const { tops } = arranged(layers, page?.id)
 		// what the canvas draws: each instance filled with its component's layers
 		const drawnAll = drawn(layers)
 		const stage = arranged(drawnAll, page?.id)
+		// what the list shows dimmed: a part of an instance, where the frame it is drawn at is
+		// no slot of its component
+		const dimmed = new Set(
+			drawnAll
+				.filter((each) => {
+					if (each.id === ownerOf(each.id)) {
+						return false
+					}
+					const frame = each.id.includes(DRAWN_APART) ? each.id.split(DRAWN_APART).at(-1) : ""
+					return layers.find((kept) => kept.id === frame)?.opening !== true
+				})
+				.map((each) => each.id),
+		)
 		const showing = presentingOf(model.mode)
 		const pen = penOf(model.mode)
 		const typing = typingOf(model.mode)
@@ -502,7 +551,101 @@ const DesignPageMade = DesignPageSpec.make({
 		// SEEN on the live board: an archived design kept its layer picked, the inspector open and
 		// its fields looking as if they could be changed. An archived file is looked at: nothing
 		// in it is picked
-		const selected = locked ? undefined : layers.find((layer) => layer.id === model.selected)
+		const selected = locked
+			? undefined
+			: (layers.find((layer) => layer.id === model.selected) ??
+				drawnAll.find((layer) => layer.id === model.selected))
+		// a part picked: the instance that draws it, whose component offers its props and texts
+		const drawnOwner =
+			selected?.id !== undefined && ownerOf(selected.id) !== selected.id
+				? layers.find((each) => each.id === ownerOf(selected.id))
+				: undefined
+		const componentPicked = selected !== undefined && selected.component ? selected : undefined
+		const pickedComponent = componentPicked ?? { id: "" }
+		const variantChoices =
+			componentPicked === undefined
+				? []
+				: (componentPicked.props ?? []).flatMap((prop) =>
+						prop._tag === "Choice"
+							? [
+									{
+										prop: prop.id,
+										name: prop.name,
+										options: prop.options.map((option) => ({ id: option.id, name: option.name })),
+									},
+								]
+							: [],
+					)
+		const propsEditor = (
+			componentPicked === undefined
+				? []
+				: (componentPicked.props ?? []).map((prop) => {
+						const bound =
+							prop._tag === "Toggle" ? prop.layers : prop._tag === "Choice" ? [] : [prop.layer]
+						return {
+							prop,
+							drives: bound.map((id) => ({
+								id,
+								name: layers.find((each) => each.id === id)?.name || id,
+							})),
+						}
+					})
+		) satisfies ReadonlyArray<{
+			prop: PropDef
+			drives: ReadonlyArray<{ id: string; name: string }>
+		}>
+		const instanceProps: ReadonlyArray<PropRow> = (() => {
+			const instance = selected !== undefined && selected.master !== null ? selected : undefined
+			const component =
+				instance === undefined ? undefined : layers.find((each) => each.id === instance.master)
+			if (instance === undefined || component === undefined) {
+				return []
+			}
+			const said = (id: string): string | null => instance.given?.[id] ?? null
+			const named = (id: string) => layers.find((each) => each.id === id)?.name || id
+			const defs = component.props ?? []
+			const rows: Array<PropRow> = []
+			for (const prop of defs) {
+				const held = said(prop.id)
+				switch (prop._tag) {
+					case "Text":
+						rows.push({ kind: "text", prop: prop.id, name: prop.name, said: held ?? "" })
+						break
+					case "Picture":
+						rows.push({ kind: "picture", prop: prop.id, name: prop.name, said: held ?? "" })
+						break
+					case "Toggle":
+						rows.push({
+							kind: "toggle",
+							prop: prop.id,
+							name: prop.name,
+							said: (held ?? (prop.shown ? "1" : "")) === "1",
+						})
+						break
+					case "Choice": {
+						const heldId = held ?? prop.default
+						rows.push({
+							kind: "choice",
+							prop: prop.id,
+							name: prop.name,
+							said: heldId,
+							options: prop.options.map((option) => ({ id: option.id, name: option.name })),
+						})
+						break
+					}
+					case "Swap":
+						rows.push({
+							kind: "swap",
+							prop: prop.id,
+							name: prop.name,
+							said: held ?? "",
+							among: prop.among.map((one) => ({ id: one, name: named(one) })),
+						})
+						break
+				}
+			}
+			return rows
+		})()
 		// what the inspector shows: an instance with the styles it is drawn with, its component's under
 		// its own, and a text with how the words picked in it are drawn, or all of them
 		const onShow = drawnAll.find((each) => each.id === selected?.id) ?? selected
@@ -512,7 +655,7 @@ const DesignPageMade = DesignPageSpec.make({
 			onShow === undefined
 				? undefined
 				: mixedAcross(
-						shownAs(onShow, typedIn(model.mode, layers)),
+						shownAs(onShow, typedIn(model.mode, drawnAll)),
 						drawnAll.filter((each) => also.has(each.id) && each.id !== onShow.id),
 					)
 		const pickedId = locked ? null : model.selected
@@ -546,9 +689,16 @@ const DesignPageMade = DesignPageSpec.make({
 		const menuPage = pageOfMenu(model.choice?.menu.target ?? null)
 		const menuOn = {
 			selected,
+			layers,
 			count: 1 + also.size,
 			look: model.copiedStyles !== null,
 			drawn: model.box !== null,
+			// two plain frames picked or more can be combined as variants
+			combine:
+				also.size >= 1 &&
+				[selected, ...[...also].map((id) => layers.find((each) => each.id === id))].every(
+					(one) => one !== undefined && one.kind === "frame" && one.master === null,
+				),
 		}
 		// the others who have this design open, by name; this person's own tabs are not others
 		const mine = meOf(h.queries.me)?.email
@@ -951,6 +1101,17 @@ const DesignPageMade = DesignPageSpec.make({
 					set: (px) => DesignPageMessage.SetFarNudge({ px }),
 					closed: DesignPageMessage.ShownNudge({ open: false }),
 				}),
+			model.stopComponent !== undefined &&
+				ConfirmDialog(h, {
+					key: "stop-component",
+					open: true,
+					title: `Stop ${layers.find((each) => each.id === model.stopComponent)?.name || "this frame"} being a component?`,
+					description:
+						"Every instance of it becomes a plain frame that looks the same and no longer follows it.",
+					confirmLabel: "Detach them and stop",
+					onCancel: DesignPageMessage.CanceledStopComponent(),
+					onConfirm: DesignPageMessage.ConfirmedStopComponent(),
+				}),
 			presentingFrame !== undefined &&
 				Present(h, {
 					title: file?.title ?? "the design",
@@ -1040,12 +1201,24 @@ const DesignPageMade = DesignPageSpec.make({
 				menuArea: area,
 				components: ComponentList(h, {
 					locked,
-					components: componentsOf(layers).map((each) => ({
-						id: each.id,
-						name: each.name,
-					})),
+					components: componentsOf(layers)
+						.filter(
+							(each) =>
+								(model.componentFind ?? "") === "" ||
+								each.name.toLowerCase().includes((model.componentFind ?? "").toLowerCase()),
+						)
+						.map((each) => ({
+							id: each.id,
+							name: each.name,
+						})),
+					find: model.componentFind ?? "",
+					instances: layers.flatMap((each) =>
+						each.master === null || each.deleted ? [] : [{ master: each.master }],
+					),
 					to: {
 						inserted: (component) => DesignPageMessage.InsertedInstance({ component }),
+						find: (text) => DesignPageMessage.SearchedComponents({ text }),
+						instancesPicked: (component) => DesignPageMessage.PickedInstances({ component }),
 					},
 				}),
 				pages: PageList(h, {
@@ -1063,8 +1236,9 @@ const DesignPageMade = DesignPageSpec.make({
 						idle: () => DesignPageMessage.Pointed(),
 					},
 				}),
-				tops,
-				inside,
+				tops: stage.tops,
+				inside: stage.inside,
+				dimmed,
 				selected: pickedId,
 				also,
 				hovered: model.hovered ?? null,
@@ -1429,6 +1603,22 @@ const DesignPageMade = DesignPageSpec.make({
 				: panels !== "shown"
 					? false
 					: Inspector(h, {
+							part: partPicked(model, layers),
+							props: instanceProps,
+							propsEditor,
+							choices: variantChoices,
+							// the variant being edited counts only for the component it is of
+							editing:
+								model.editing !== undefined && model.editing.component === selected?.id
+									? model.editing
+									: null,
+							code:
+								drawnOwner === undefined && selected?.component === true
+									? {
+											path: selected.source?.path ?? "",
+											export: selected.source?.export ?? "default",
+										}
+									: null,
 							top: PanelTop(h, {
 								here: (others.length > 0 || working.length > 0) && faces(),
 								zoom: model.camera.zoom,
@@ -1506,8 +1696,10 @@ const DesignPageMade = DesignPageSpec.make({
 								selected?.parent === null || selected === undefined
 									? undefined
 									: layers.find((each) => each.id === selected.parent),
-							component: layers.find((each) => each.id === selected?.master && !each.deleted),
-							texts: textsOf(layers, selected?.master ?? ""),
+							component: layers.find(
+								(each) => each.id === (drawnOwner ?? selected)?.master && !each.deleted,
+							),
+							texts: textsOf(layers, drawnOwner?.master ?? selected?.master ?? ""),
 							saves:
 								selected === undefined
 									? false
@@ -1550,6 +1742,49 @@ const DesignPageMade = DesignPageSpec.make({
 										},
 							to: {
 								colorNamed: (color) => DesignPageMessage.NamedColor({ color }),
+								propSet: (prop, value) => DesignPageMessage.ChangedPropValue({ prop, value }),
+								propRenamed: (prop, name) =>
+									DesignPageMessage.RenamedProp({
+										component: pickedComponent.id,
+										prop,
+										name,
+									}),
+								propDeleted: (prop) =>
+									DesignPageMessage.ClickedDeleteProp({ component: pickedComponent.id, prop }),
+								propDefault: (prop, option) =>
+									DesignPageMessage.ClickedMakeDefault({
+										component: pickedComponent.id,
+										prop,
+										option,
+									}),
+								propOptionAdded: (prop) =>
+									DesignPageMessage.ClickedAddOption({ component: pickedComponent.id, prop }),
+								propOptionRenamed: (prop, option, name) =>
+									DesignPageMessage.RenamedOption({
+										component: pickedComponent.id,
+										prop,
+										option,
+										name,
+									}),
+								propOptionDeleted: (prop, option) =>
+									DesignPageMessage.ClickedDeleteOption({
+										component: pickedComponent.id,
+										prop,
+										option,
+									}),
+								propPicked: (layer) => DesignPageMessage.PressedLayer({ layer, shift: false }),
+								codeCopied: () => DesignPageMessage.ClickedUpdateInCode(),
+								editingOption: (prop, option) =>
+									DesignPageMessage.PickedVariant({
+										component: pickedComponent.id,
+										prop,
+										option,
+									}),
+								partInstance: () =>
+									DesignPageMessage.PressedLayer({
+										layer: ownerOf(selected?.id ?? ""),
+										shift: false,
+									}),
 								textStyleUsed: (style) => DesignPageMessage.UsedTextStyle({ style }),
 								textStyleMade: () => DesignPageMessage.MadeTextStyle(),
 								componentToggled: () => DesignPageMessage.ToggledComponent(),
@@ -1557,6 +1792,8 @@ const DesignPageMade = DesignPageSpec.make({
 								wentToComponent: () => DesignPageMessage.WentToComponent(),
 								detached: () => DesignPageMessage.Detached(),
 								worded: (text, words) => DesignPageMessage.Worded({ text, words }),
+								partReset: (path) => DesignPageMessage.ClickedResetPart({ path }),
+								instanceReset: () => DesignPageMessage.ClickedResetInstance(),
 								fontWanted: (from) =>
 									DesignPageMessage.WantedFont({
 										from,
@@ -1669,6 +1906,23 @@ const DesignPageMade = DesignPageSpec.make({
 		)
 	}),
 })
+
+/** The part of an instance that is picked, named for the header; none for a plain pick. */
+const partPicked = (
+	model: { readonly selected: string | null },
+	layers: ReadonlyArray<Layer>,
+): { readonly instance: string; readonly name: string; readonly label: string } | null => {
+	const picked = pickedOf(model.selected)
+	if (picked?._tag !== "part") {
+		return null
+	}
+	const instance = layers.find((each) => each.id === picked.instance)
+	return {
+		instance: picked.instance,
+		name: instance?.name === undefined || instance.name === "" ? "an instance" : instance.name,
+		label: layers.find((each) => each.id === picked.path)?.name || picked.path,
+	}
+}
 
 /** The design page, with the clipboard its copies go to. */
 export const DesignPage = DesignPageMade.pipe(

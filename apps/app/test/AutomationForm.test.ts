@@ -182,6 +182,30 @@ const HELD: ReadonlyArray<readonly [string, Definition]> = [
 			budget: 100,
 		},
 	],
+	[
+		"a bot's once, catching up: it chats in its person's conversation and runs as nobody",
+		{
+			trigger: {
+				kind: "schedule",
+				cron: "30 15 20 12 *",
+				timezone: "America/New_York",
+				once: 1_766_255_400_000,
+				catchUp: true,
+			},
+			start: "say",
+			steps: {
+				say: {
+					kind: "chat",
+					prompt: "It's 3:30 — head out.",
+					bot: BOT,
+					runsIn: "chat",
+					next: null,
+				},
+			},
+			bot: "",
+			budget: 0,
+		},
+	],
 ]
 
 /** One of HELD's definitions. */
@@ -715,5 +739,77 @@ describe("the issue's example condition", () => {
 			],
 		)
 		assert.deepStrictEqual(definitionFrom(form), example)
+	})
+})
+
+/** The snapshot of one operation, as the target's takes it: what an API action keeps. */
+const OPERATION = {
+	name: "search_messages",
+	description: "Search messages.",
+	method: "get",
+	path: "/messages",
+	parameters: [{ name: "query", in: "query", required: true, style: "form", explode: true }],
+	input_schema: {
+		type: "object",
+		properties: { query: { type: "string" }, limit: { type: "integer" } },
+		required: ["query"],
+	},
+	effect: "read",
+} as const
+
+describe("an app action step, from the picker to a saved draft and back", () => {
+	it("adds the step, picks the action, types a field, saves, and reads the saved draft back", () => {
+		// from the "+" picker, an app action joins as a step of its own
+		const picked = edited(formFrom(held(0)), { _tag: "AddStep", kind: "tool" })
+		const step = picked.steps.at(-1)
+		assert.isDefined(step)
+		// its action is picked from its app's list, and its fields are drawn from the snapshot
+		const withAction = edited(picked, {
+			_tag: "PickToolAction",
+			index: (picked.steps.length ?? 1) - 1,
+			connection: "c1",
+			action: { _tag: "Api", operation: OPERATION },
+		})
+		const at = withAction.steps.length - 1
+		const typed = edited(withAction, {
+			_tag: "SetToolField",
+			index: at,
+			path: "query",
+			value: "invoice",
+		})
+		assert.deepStrictEqual(JSON.parse(typed.steps[at]?.input ?? "{}"), { query: "invoice" })
+		// a second field of the same action, typed after the first, stays beside it
+		const both = edited(typed, {
+			_tag: "SetToolField",
+			index: at,
+			path: "limit",
+			value: "25",
+		})
+		assert.deepStrictEqual(JSON.parse(both.steps[at]?.input ?? "{}"), {
+			query: "invoice",
+			limit: 25,
+		})
+		// what is saved keeps the action and the input, and reads back as it was
+		const saved = savedOf(both)
+		assert.isTrue("definition" in saved, JSON.stringify(saved))
+		if (!("definition" in saved)) {
+			return
+		}
+		const stepSaved = Object.values(saved.definition.steps).find((each) => each.kind === "tool")
+		assert.deepStrictEqual(stepSaved?.kind === "tool" ? stepSaved.action : undefined, {
+			_tag: "Api",
+			operation: OPERATION,
+		})
+		const reopened = formOf(saved.definition)
+		assert.isTrue("form" in reopened, JSON.stringify(reopened))
+		if (!("form" in reopened)) {
+			return
+		}
+		const again = reopened.form.steps.find((each) => each.kind === "tool")
+		assert.strictEqual(again?.kind === "tool" ? again.tool : undefined, "search_messages")
+		assert.deepStrictEqual(JSON.parse(again?.kind === "tool" ? (again.input ?? "{}") : "{}"), {
+			query: "invoice",
+			limit: 25,
+		})
 	})
 })

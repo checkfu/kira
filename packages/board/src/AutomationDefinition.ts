@@ -1,7 +1,14 @@
 import type { CannotRun } from "./Bots.ts"
+import {
+	actionOfStep,
+	apiOperationOf,
+	methodEffectOf,
+	stricterEffectOf,
+	ToolAction,
+} from "./AutomationTools.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { emailOf } from "./People.ts"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { canHappen, EVENT_FACTS, EVENT_RECORDS, EventOn, Happening } from "./AutomationEvents.ts"
 import { DATE_TRIGGER, dateProblems } from "./AutomationDates.ts"
 import { RunOn } from "./AutomationHere.ts"
@@ -32,9 +39,9 @@ import { Waited } from "./ApprovalsWaiting.ts"
 import { isRefused } from "./Refused.ts"
 import { compileIds, Filter, RecordView } from "./Questions.ts"
 import { Id } from "./Values.ts"
-import { secretProblems } from "./SecretRefs.ts"
+import { secretProblems, secretsIn } from "./SecretRefs.ts"
 import type { SecretOf } from "./SecretRefs.ts"
-import { WebHeaders } from "./WebHeaders.ts"
+import { HeaderName, WebHeaders } from "./WebHeaders.ts"
 
 /** The most steps one automation holds. */
 export const STEPS_MOST = 100
@@ -87,7 +94,10 @@ export const Step = Schema.Union([
 	Schema.Struct({
 		kind: Schema.Literal("tool"),
 		connection: Schema.NullOr(Schema.String),
-		tool: Schema.NullOr(Schema.String),
+		/** the action picked: null until one is; a problem at the step until then */
+		action: Schema.optional(Schema.NullOr(ToolAction)),
+		/** kept for stored MCP steps: decode-default from the action */
+		tool: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		input: Schema.Json,
 		next: Next,
 		failed: Schema.optional(Next),
@@ -161,6 +171,23 @@ export const Step = Schema.Union([
 		seconds: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: WAIT_MOST })),
 		next: Next,
 	}),
+	/**
+	 * A word to the bot whose chat it is: the message is queued into that bot's conversation with
+	 * the person the run is for (runsIn "chat", the default) or started as a chat of its own for
+	 * this run ("local"). `bot` names the hosted bot whose chat it is; left out, the automation's
+	 * own. It waits for the bot's answer, as an approval waits: what it said is the step's output.
+	 */
+	Schema.Struct({
+		kind: Schema.Literal("chat"),
+		prompt: Text,
+		bot: Schema.optional(Schema.String),
+		runsIn: Schema.Literals(["chat", "local"]).pipe(
+			Schema.optional,
+			Schema.withDecodingDefaultType(Effect.succeed("chat" as const)),
+		),
+		queue: Schema.optional(Schema.Literal(true)),
+		next: Next,
+	}),
 	/** A yes or no from the person the run acts as. */
 	Schema.Struct({ kind: Schema.Literal("approve"), message: Text, yes: Next, no: Next }),
 	/** Another automation, run as a step. */
@@ -177,6 +204,7 @@ export type StepKind = Step["kind"]
 export const STEPS_RUN: ReadonlySet<StepKind> = new Set<StepKind>([
 	"agent",
 	"act",
+	"chat",
 	"tool",
 	"web",
 	"code",
@@ -323,6 +351,100 @@ export const startsOn = (when: EventWhen | undefined, field: string): boolean =>
 	}
 }
 
+/** How old a delivery a checked signature still takes, in seconds: senders retry, and clocks drift. */
+export const VERIFY_TOLERANCE = 5 * 60
+
+/** The check that asks nothing of a delivery: whatever is sent to the address starts a run. */
+export const NO_SIGNATURE_CHECK = { _tag: "None" } as const
+
+/**
+ * How a delivery to the address must be signed, as one of the schemes senders come with. `None`
+ * asks nothing. Each other case names the person's secret whose value does the signing, written
+ * the way a step writes one (`{{secrets.NAME}}`), and its scheme:
+ *
+ * - `Header`: the sender's own header, the secret's HMAC of the body in hex (SHA-256 or SHA-1).
+ *   Where the delivery says its time in a Date header, it must be no older than `tolerance`. That
+ *   header is the sender's own and is not signed, so a sender that leaves it out dates nothing:
+ *   this scheme alone stops no replay of a delivery taken once, and neither does the next.
+ * - `SharedToken`: a token the person shares with the sender, sent as it is in the header the
+ *   person names. It signs nothing and dates nothing: anyone who holds the token, or one delivery
+ *   sent with it, can send it again. The body digest tells the same words apart from new ones
+ *   for a while (Automations.ts), and that is all it gives; a sender that means to be safe from
+ *   replays signs with one of the schemes below.
+ * - `StandardWebhooks`: the reference webhook signing scheme — webhook-id, webhook-timestamp and
+ *   webhook-signature headers, the signature `v1,` then the base64 HMAC-SHA256 of
+ *   "id.timestamp.body", the time within `VERIFY_TOLERANCE`. Its id is signed, so a delivery is
+ *   known by it and sent again is the one it was.
+ * - `GitHub`: the reference code host's signature header, "sha256=" then the hex HMAC-SHA256 of
+ *   the body. Its id header is not signed, so a delivery is known by its body.
+ * - `Stripe`: the reference payments provider's signature header, "t=<time>,v1=<hex>" signing
+ *   "time.body", the time within `VERIFY_TOLERANCE`. Its event id is in the signed body, so a
+ *   delivery is known by it.
+ */
+export const WebhookVerification = Schema.Union([
+	Schema.TaggedStruct("None", {}),
+	Schema.TaggedStruct("Header", {
+		secretRef: Schema.String,
+		header: HeaderName,
+		algorithm: Schema.Literals(["sha256", "sha1"]),
+		tolerance: Schema.optional(
+			Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 86_400 })),
+		).pipe(Schema.withDecodingDefaultKey(Effect.succeed(VERIFY_TOLERANCE))),
+	}),
+	Schema.TaggedStruct("SharedToken", { secretRef: Schema.String, header: HeaderName }),
+	Schema.TaggedStruct("StandardWebhooks", { secretRef: Schema.String }),
+	Schema.TaggedStruct("GitHub", { secretRef: Schema.String }),
+	Schema.TaggedStruct("Stripe", { secretRef: Schema.String }),
+])
+export type WebhookVerification = typeof WebhookVerification.Type
+
+/**
+ * The schemes a delivery may be checked by, as a person picks one: `name` is said wherever one
+ * is picked, and `setup` says where its secret goes. One list — the schema's tags above, the
+ * builder's picker and its words read it — so a sender's name is written here and nowhere else.
+ */
+export const WEBHOOK_VERIFY_WORDS = [
+	{
+		_tag: "None",
+		name: "No check",
+		setup: "Whatever is sent to its address starts a run.",
+	},
+	{
+		_tag: "Header",
+		name: "A header it signs with",
+		setup:
+			"In the sender's settings for its webhook, set the header it signs in, and paste the value of the secret you picked as its signing secret. Set Content-Type to application/json.",
+	},
+	{
+		_tag: "SharedToken",
+		name: "A shared token",
+		setup:
+			"Make a secret of the token, and have the sender send its value as it is in the header you name here. It proves the sender holds the token and nothing more: a delivery sent once can be sent again by anyone who saw it. A sender that signs its deliveries is safer: pick the scheme it signs with.",
+	},
+	{
+		_tag: "StandardWebhooks",
+		name: "Standard Webhooks",
+		setup:
+			"In the sender: the endpoint's settings. Set Content-Type to application/json and paste the value of the secret you picked as the endpoint's secret.",
+	},
+	{
+		_tag: "GitHub",
+		name: "GitHub",
+		setup:
+			"In GitHub: the repository's Settings → Webhooks. Set Content-Type to application/json and paste the value of the secret you picked as the webhook's secret.",
+	},
+	{
+		_tag: "Stripe",
+		name: "Stripe",
+		setup:
+			"In Stripe: Developers → Webhooks. Set the endpoint's signing secret to the value of the secret you picked.",
+	},
+] as const satisfies ReadonlyArray<{
+	readonly _tag: WebhookVerification["_tag"]
+	readonly name: string
+	readonly setup: string
+}>
+
 /** What starts a run. */
 export const Trigger = Schema.Union([
 	/**
@@ -330,11 +452,25 @@ export const Trigger = Schema.Union([
 	 * record's own menu, and its run is given that record as `trigger.body`.
 	 */
 	Schema.Struct({ kind: Schema.Literal("manual"), on: Schema.optional(RunOn) }),
-	/** On a schedule: a cron line in a time zone. Missed slots are never caught up. */
+	/**
+	 * On a schedule: a cron line in a time zone. A missed slot is never caught up, unless
+	 * `catchUp`: then it is run once, late, while it is no more than MISSED_AFTER late. With
+	 * `once`, the moment itself: it runs then, once, and turns itself off.
+	 */
 	Schema.Struct({
 		kind: Schema.Literal("schedule"),
 		cron: Schema.String.check(Schema.isMaxLength(100)),
 		timezone: Schema.String.check(Schema.isMaxLength(64)),
+		/** the one moment it runs at, as ms from the epoch; left out for a schedule that repeats */
+		once: Schema.NullOr(Schema.Finite).pipe(
+			Schema.optional,
+			Schema.withDecodingDefaultType(Effect.succeed(null)),
+		),
+		/** a missed slot runs once late, while it is no more than MISSED_AFTER late */
+		catchUp: Schema.Boolean.pipe(
+			Schema.optional,
+			Schema.withDecodingDefaultType(Effect.succeed(false)),
+		),
 	}),
 	/**
 	 * Something happening in kira: a change of one kind to a type of record, maybe in a project,
@@ -380,8 +516,17 @@ export const Trigger = Schema.Union([
 		/** "Any of these": with it, one of these must hold besides every condition above. */
 		any: Schema.optional(Schema.Array(EventCondition).check(Schema.isMaxLength(CONDITIONS_MOST))),
 	}),
-	/** A webhook: an address holding a long random secret. */
-	Schema.Struct({ kind: Schema.Literal("webhook") }),
+	/**
+	 * A webhook: an address holding a long random secret. How a delivery must be signed is said
+	 * with it, and is nothing when it is not: an address from before checks nothing, as it always
+	 * was.
+	 */
+	Schema.Struct({
+		kind: Schema.Literal("webhook"),
+		verification: Schema.optional(WebhookVerification).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(NO_SIGNATURE_CHECK)),
+		),
+	}),
 	/** An email to an address made for it. */
 	Schema.Struct({ kind: Schema.Literal("email") }),
 ])
@@ -432,7 +577,7 @@ const NO_STEP_BOT = "Pick which bot it asks."
 
 /** Why a version's bot can't run it, said of that bot by name, with what its person can do. */
 const BOT_CANNOT: Readonly<Record<CannotRun, (name: string) => string>> = {
-	Unknown: () => "Its bot isn't one this workspace has. Pick one under Runs as.",
+	Unknown: () => "Its bot isn't one this workspace has.",
 	Disconnected: (name) =>
 		`${name}'s sign-in has ended, so it can't run this. Pick another under Runs as, or connect it again.`,
 	Paused: (name) =>
@@ -446,8 +591,6 @@ const BOT_CANNOT: Readonly<Record<CannotRun, (name: string) => string>> = {
  * name. It is a run that is done, not one that failed.
  */
 export const FILTERED = "filtered:"
-
-/** The filter that stopped a run, from the reason kept with it; none for any other. */
 export const filteredAt = (why: string | null): string | null =>
 	why !== null && why.startsWith(FILTERED) ? why.slice(FILTERED.length) : null
 
@@ -531,7 +674,6 @@ const publicHost = (host: string): boolean => {
 
 /** What the board knows that a definition is checked against. */
 export interface Checking {
-	/** Whether this bot is connected and may act. */
 	/** Why its bot can't run it now, and the bot's name; null when it can. */
 	readonly botCannot: (bot: string) => { readonly why: CannotRun; readonly name: string } | null
 	/** Whose a bot is, as an email; none for one this workspace doesn't have. Absent, not asked. */
@@ -567,7 +709,7 @@ export interface Checking {
 	readonly toolProblem?: (
 		bot: string,
 		connection: string | null,
-		tool: string | null,
+		action: ToolAction | null,
 		input: unknown,
 	) => string | null
 	/** Whether a channel of this id stands and is everyone's, to tell how runs end; absent, not asked. */
@@ -594,13 +736,6 @@ export const startsNothing = (trigger: Trigger): string | undefined => {
 export const NO_APPS =
 	"kira holds no connected apps yet, so it can't run. For something in kira, such as posting a message or changing an issue, have an agent step do it: its bot acts in kira."
 
-/**
- * Why a draft cannot be turned on: a step of a kind that doesn't run, a tool or host left to be
- * filled in at run time, a step that goes nowhere that is one, a sub step of itself, a bot that
- * cannot act. None is a draft that can. Connections and the tools each allows are checked here
- * once the board holds them.
- */
-/** The one table a row's trigger is about: its cells are that table's columns. */
 export const tableAsked = (trigger: Conditioned): string | undefined =>
 	conditionsOf(trigger).flatMap((condition) =>
 		condition.field === "table_id" && "is" in condition && typeof condition.is === "string"
@@ -714,6 +849,12 @@ const eventProblems = (
 
 /** The most a decision's question may be: the agent service's own. */
 const QUESTION_MOST = 4096
+/**
+ * Why a draft cannot be turned on: a step of a kind that doesn't run, a tool or host left to be
+ * filled in at run time, a step that goes nowhere that is one, a sub step of itself, a bot that
+ * cannot act. None is a draft that can. Connections and the tools each allows are checked here
+ * once the board holds them.
+ */
 
 export const problemsOf = (definition: Definition, checking: Checking): ReadonlyArray<Problem> => {
 	const problems: Array<Problem> = []
@@ -772,6 +913,19 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 	if (checking.secretOf !== undefined) {
 		problems.push(...secretProblems(definition.steps, checking.secretOf))
 	}
+	// the signature check names a secret of the person's: one that isn't theirs verifies nothing
+	const verification =
+		definition.trigger.kind === "webhook" ? definition.trigger.verification : undefined
+	const named =
+		verification === undefined || verification._tag === "None"
+			? undefined
+			: secretsIn(verification.secretRef)[0]
+	if (named !== undefined && checking.secretOf?.(named) === undefined) {
+		problems.push({
+			step: null,
+			why: "Its webhook's signing secret isn't one of your secrets: pick one you keep.",
+		})
+	}
 	if (definition.bot === "") {
 		// an agent step that names no bot of its own has nothing to ask: said at the step
 		for (const [name, step] of Object.entries(definition.steps)) {
@@ -823,9 +977,8 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 			const why =
 				checking.toolProblem === undefined
 					? `A tool step calls a connected app: ${NO_APPS}`
-					: definition.bot === ""
-						? "Connect this app for the workspace first."
-						: checking.toolProblem(definition.bot, step.connection, step.tool, step.input)
+					: // with no bot named only the workspace's connections are the step's to call
+						checking.toolProblem(definition.bot, step.connection, actionOfStep(step), step.input)
 			if (why !== null) {
 				problems.push({ step: name, why })
 			}
@@ -833,6 +986,35 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 		// a step left blank saves and turns on, and then fails every run, or is refused when it is sent
 		if (step.kind === "agent" && step.prompt.trim() === "") {
 			problems.push({ step: name, why: "It has no words for the bot: write what it is to do." })
+		}
+		if (step.kind === "chat") {
+			if (step.prompt.trim() === "") {
+				problems.push({ step: name, why: "It has no words for the bot: write what to say." })
+			}
+			// the bot whose chat it is: the step's own, else the automation's; neither, nothing to ask
+			const bots =
+				step.bot !== undefined && step.bot !== ""
+					? [step.bot]
+					: definition.bot === ""
+						? []
+						: [definition.bot]
+			if (bots.length === 0) {
+				problems.push({ step: name, why: NO_STEP_BOT })
+			}
+			for (const bot of bots) {
+				const cannot = checking.botCannot(bot)
+				if (cannot !== null) {
+					problems.push({ step: name, why: `Said to: ${BOT_CANNOT[cannot.why](cannot.name)}` })
+				} else if (checking.owner !== undefined) {
+					const owner = checking.botOwner?.(bot)
+					if (owner !== undefined && emailOf(owner) !== emailOf(checking.owner)) {
+						problems.push({
+							step: name,
+							why: "Said to: that bot is not the person whose this automation is. A run acts as one person.",
+						})
+					}
+				}
+			}
 		}
 		if (step.kind === "code" && step.script.trim() === "") {
 			problems.push({ step: name, why: "Its code is empty." })
@@ -945,17 +1127,48 @@ const unsendableOf = (
  */
 export const outwardOf = (
 	definition: Definition,
-): ReadonlyArray<{ readonly step: string; readonly kind: StepKind; readonly fixed: boolean }> =>
+): ReadonlyArray<{
+	readonly step: string
+	readonly kind: StepKind
+	readonly fixed: boolean
+	readonly effect?: "read" | "write" | "destructive"
+}> =>
 	Object.entries(definition.steps).flatMap(([step, value]) => {
 		if (!OUTWARD.has(value.kind)) {
 			return []
 		}
 		const text = JSON.stringify(value)
-		return [{ step, kind: value.kind, fixed: !text.includes("{{") }]
+		// an API action's snapshot says its effect, beside what its method says: a step starts at the
+		// stricter of the two, so a DELETE said to read still waits as the destructive one it is
+		const operation =
+			value.kind === "tool" && value.action !== null && value.action !== undefined
+				? apiOperationOf(value.action)
+				: null
+		const effect =
+			operation === null
+				? undefined
+				: stricterEffectOf(methodEffectOf(operation.method), operation.effect)
+		return [
+			{
+				step,
+				kind: value.kind,
+				fixed: !text.includes("{{"),
+				...(effect === undefined ? {} : { effect }),
+			},
+		]
 	})
 
 /** The policies a version starts with: always for a step with fixed inputs, ask unless marked for the rest. */
 export const startingPolicies = (definition: Definition): Policies =>
 	Object.fromEntries(
-		outwardOf(definition).map((each) => [each.step, startingPolicy("step", each)] as const),
+		outwardOf(definition).map(
+			(each) =>
+				[
+					each.step,
+					startingPolicy("step", {
+						fixed: each.fixed,
+						...(each.effect === undefined ? {} : { effect: each.effect }),
+					}),
+				] as const,
+		),
 	)

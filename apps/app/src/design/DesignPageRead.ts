@@ -25,7 +25,7 @@ export type Change = typeof CanvasChange.Type
 type StyleChange = Extract<Change, { readonly _tag: "SetStyle" }>
 
 /** What of a layer says whether it holds others. */
-type Held = Pick<Layer, "id" | "kind" | "parent" | "styles" | "deleted">
+type Held = Pick<Layer, "id" | "kind" | "parent" | "styles" | "deleted" | "master">
 
 /**
  * The frame a new layer goes in. A selected frame takes it when it is one that holds layers:
@@ -42,6 +42,7 @@ export const holderFor = (
 	}
 	const holds =
 		selected.kind === "frame" &&
+		selected.master === null &&
 		(selected.parent === null ||
 			(selected.styles["display"] ?? "") !== "" ||
 			layers.some((each) => each.parent === selected.id && !each.deleted))
@@ -51,6 +52,12 @@ export const holderFor = (
 /** What a person is told when what they paste is not a frame and no frame is there to take it. */
 /** What an empty page says of what comes from elsewhere: HTML and pictures paste, pictures drop. */
 export const EMPTY_PASTE = "Paste HTML or a picture, or drop a picture here."
+
+/** What is said when an edit is one a part of an instance does not take. */
+export const DETACH_TO_REARRANGE = "Detach to rearrange."
+
+/** What is said when an edit needs the component's base and a variant is being edited. */
+export const LEAVE_VARIANT_EDITING = "Leave variant editing to add or move layers."
 
 /** What a phone says over a design with something on it: it is for looking at there. */
 export const PHONE_LOOKS =
@@ -668,6 +675,16 @@ export const REFUSED: ReadonlyMap<string, string> = new Map([
 	["NotAColour", NOT_A_COLOUR],
 	["NotThere", "That layer is gone."],
 	["Changed", "Someone changed that first. Try again."],
+	["InsideItself", "A layer can't go inside itself, nor an instance draw itself."],
+	["NotAComponent", "An instance is of a component: a frame made one, still there."],
+	["InInstance", "An instance holds no layers of its own."],
+	["ComponentInInstance", "An instance can't be a component, nor a component an instance."],
+	["HasInstances", "Instances use this component: detach them first."],
+	["NotAnInstance", "Only an instance holds changes to what its component draws."],
+	["NotAPart", "That layer is not drawn in this instance any more."],
+	["NotAnOpening", "Layers go into an instance only in its slots."],
+	["NotAProp", "The component has no such prop, or it does not take that value."],
+	["BadProps", "Those prop definitions can't be used."],
 ])
 
 export const readFile = (queries: {

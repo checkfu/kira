@@ -4,7 +4,6 @@ import { HandoffCard } from "./BotHandoffs.ts"
 import { NoteProposal } from "./BotNoteProposals.ts"
 import { Note, NoteChange, NoteLine, NotePath } from "./BotNotes.ts"
 import { BotSuggestion, BotCheckIn as CheckIn, SuggestionAnswer } from "./BotSuggestions.ts"
-import { BotTask, BotTaskChanges, NewBotTask, TaskId, TaskRun } from "./BotTasks.ts"
 import { Timeline, TimelineAsked } from "./BotTimeline.ts"
 import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
 import { Bot, BotChoice, BotId, BotName } from "./Bots.ts"
@@ -365,6 +364,16 @@ export class ConversationsOpened extends Rpc.make("ConversationsOpened", {
 	error: Refused,
 }) {}
 
+/**
+ * The caller has a conversation open: a chat of theirs or a group. It is where they last were.
+ * Personal state: no history, and it only moves forward.
+ */
+export class ConversationOpen extends Rpc.make("ConversationOpen", {
+	payload: { id: Schema.String },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** The bots the caller muted, by id. */
 export class BotsMuted extends Rpc.make("BotsMuted", {
 	success: Schema.Array(BotId),
@@ -381,47 +390,6 @@ export class BotMute extends Rpc.make("BotMute", {
 /** Asks for a chat's run again, after the host wouldn't start it. */
 export class BotChatRetry extends Rpc.make("BotChatRetry", {
 	payload: { id: ChatId },
-	error: Refused,
-}) {}
-
-/** What one of the caller's bots does on its own, on a schedule, soonest first. */
-export class BotTasks extends Rpc.make("BotTasks", {
-	payload: { bot: BotId },
-	success: Schema.Array(BotTask),
-	error: Refused,
-}) {}
-
-/** Sets one of the caller's bots a task. */
-export class BotTaskAdd extends Rpc.make("BotTaskAdd", {
-	payload: { task: NewBotTask },
-	success: BotTask,
-	error: Refused,
-}) {}
-
-/** Changes a task's words or schedule, or pauses it. */
-export class BotTaskEdit extends Rpc.make("BotTaskEdit", {
-	payload: { id: TaskId, edit: BotTaskChanges },
-	success: BotTask,
-	error: Refused,
-}) {}
-
-/** Runs a task now: a chat starts with its words, and its person hears the answer in their inbox. */
-export class BotTaskRun extends Rpc.make("BotTaskRun", {
-	payload: { id: TaskId },
-	success: BotTask,
-	error: Refused,
-}) {}
-
-/** The latest times a task ran, newest first. */
-export class BotTaskRuns extends Rpc.make("BotTaskRuns", {
-	payload: { id: TaskId },
-	success: Schema.Array(TaskRun),
-	error: Refused,
-}) {}
-
-/** Takes a task away; the chats it started stay. */
-export class BotTaskRemove extends Rpc.make("BotTaskRemove", {
-	payload: { id: TaskId },
 	error: Refused,
 }) {}
 
@@ -750,9 +718,6 @@ export const PeopleCalls = RpcGroup.make(
 	HostedBots,
 	HostedBotsShared,
 	HostedBotMake,
-	HostedBots,
-	HostedBotsShared,
-	HostedBotMake,
 	HostedBotCopy,
 	HostedBotEdit,
 	HostedBotRemove,
@@ -771,14 +736,10 @@ export const PeopleCalls = RpcGroup.make(
 	BotChatEdit,
 	BotChatSeen,
 	ConversationsOpened,
+	ConversationOpen,
 	BotsMuted,
 	BotMute,
 	BotChatRetry,
-	BotTasks,
-	BotTaskAdd,
-	BotTaskEdit,
-	BotTaskRun,
-	BotTaskRuns,
 	BotNotes,
 	BotNoteGet,
 	BotNoteSave,
@@ -797,7 +758,6 @@ export const PeopleCalls = RpcGroup.make(
 	SkillEdit,
 	SkillArchive,
 	HostedBotSkills,
-	BotTaskRemove,
 	BotTemplates,
 	BotWatches,
 	BotWatchAdd,

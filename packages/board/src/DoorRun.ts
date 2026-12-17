@@ -117,6 +117,11 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 			case "DesignSetPageBackground":
 			case "DesignRenamePage":
 			case "DesignRemove":
+			case "DesignPushToComponent":
+			case "DesignDetach":
+			case "DesignResetSlots":
+			case "DesignResetInstance":
+			case "DesignCombineVariants":
 				return canvases(command, input, call, key)
 			case "Remember":
 			case "SkillSave":

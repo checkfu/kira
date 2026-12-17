@@ -1,7 +1,8 @@
+import type { Opened } from "./Opened.ts"
 import { WAITING_MOST } from "./CodeWaiting.ts"
 import { cantBeginWords } from "./BotBudgets.ts"
 import type { AtLimit } from "./BotBudgets.ts"
-import { Effect, Schema } from "effect"
+import { Effect, Schema, SchemaTransformation } from "effect"
 import { BotId } from "./Bots.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import { BOT_MESSAGE_MOST } from "./HostedBots.ts"
@@ -65,8 +66,28 @@ export const NewBotGroup = Schema.Struct({
 })
 export type NewBotGroup = typeof NewBotGroup.Type
 
-export const GroupField = Schema.Literals(["title", "lead", "archived", "members"])
+/** The fields of a group a caller edits one at a time; the roster changes through `addMember` and `removeMember`. */
+export const GroupField = Schema.Literals(["title", "lead", "archived"])
 export type GroupField = typeof GroupField.Type
+
+/**
+ * The roster as the group's row keeps it: the member rows are the record, and this is them, joined
+ * with a comma in the order shown. It is written whenever they change, so that the change has its
+ * line in history and an undo of it puts the rows back (`follow`, the one reader of the column).
+ * One codec reads and writes it: nothing else splits or joins it.
+ */
+const ROSTER = "members"
+const Roster = Schema.String.pipe(
+	Schema.decodeTo(
+		Schema.Array(Schema.String),
+		SchemaTransformation.transform({
+			decode: (text: string): ReadonlyArray<string> => (text === "" ? [] : text.split(",")),
+			encode: (bots: ReadonlyArray<string>): string => bots.join(","),
+		}),
+	),
+)
+const rosterOf = Schema.decodeSync(Roster)
+const rosterAs = Schema.encodeSync(Roster)
 
 /** A bot in a group, with the chat it talks in once it has been spoken to. */
 const GroupMember = Schema.Struct({
@@ -179,7 +200,9 @@ type GroupClaimed =
 
 /**
  * What the server is to do after a message was kept: start the bot's chat, send to the one it has,
- * or nothing yet, for one that waits its turn.
+ * or nothing yet, for one that waits its turn. A chat that began outside the group (kept at its
+ * making) is told of the group beside the first words sent to it here (`about`), as a lane the
+ * group made is told before its first words (SentWith.ts); never after.
  */
 export type GroupSend =
 	| { readonly _tag: "Waits" }
@@ -191,6 +214,8 @@ export type GroupSend =
 			readonly text: string
 			/** set when the words are kira's, for a suggestion its person took */
 			readonly note: KnownNote | null
+			/** what kira tells a chat never yet written to in this group of where it is; null for one told */
+			readonly about: string | null
 	  }
 
 /** What is needed to tell a bot of a group what was said there since it last spoke. */
@@ -303,7 +328,10 @@ export const botGroupType = (sql: Sql): RecordType => ({
 		title: GroupTitle,
 		lead: BotId,
 		archived: Schema.Boolean,
-		/** the roster, its bots joined with a comma, in the order shown: the member rows follow it */
+		/**
+		 * the roster, as `Roster` writes it: read by `follow` alone, when a change of it or its undo
+		 * puts the member rows in its order
+		 */
 		members: Schema.String,
 	},
 	// the lead is one of the group's bots
@@ -332,16 +360,13 @@ export const botGroupType = (sql: Sql): RecordType => ({
 			}
 		}
 	},
-	// the member rows are the roster's, so an undo of it undoes them too
+	// the member rows follow the roster's column: a change of it, or an undo of one, puts them as it says
 	follow: (group, field, to) => {
-		if (field !== "members") {
+		if (field !== ROSTER) {
 			return
 		}
 		const id = String(group["id"])
-		const kept = String(to)
-			.split(",")
-			.filter((each) => each !== "")
-			.slice(0, GROUP_MEMBERS_MOST)
+		const kept = rosterOf(String(to)).slice(0, GROUP_MEMBERS_MOST)
 		// a member that leaves takes its conversation with it: the words stay in the bot's chats
 		for (const left of rows(
 			sql,
@@ -350,18 +375,19 @@ export const botGroupType = (sql: Sql): RecordType => ({
 			id,
 			...kept,
 		)) {
-			if (left.chat !== null) {
-				sql.run("UPDATE code_sessions SET grp = NULL WHERE id = ?", left.chat)
-			}
+			// its row goes, and with it the chat's being a lane: it is an ordinary chat again
 			sql.run("DELETE FROM bot_group_members WHERE grp = ? AND bot = ?", id, left.bot)
 		}
 		kept.forEach((bot, position) => {
+			// a bot that comes back (an undo of its leaving) takes up the lane it made here, if it made one
 			sql.run(
-				`INSERT INTO bot_group_members (grp, bot, position, chat) VALUES (?, ?, ?, NULL)
+				`INSERT INTO bot_group_members (grp, bot, position, chat)
+				VALUES (?1, ?2, ?3, (SELECT id FROM code_sessions WHERE id = ?4 AND bot = ?2 AND archived = 0))
 				ON CONFLICT(grp, bot) DO UPDATE SET position = excluded.position`,
 				id,
 				bot,
 				position,
+				chatIdOf(id, bot),
 			)
 		})
 	},
@@ -385,9 +411,7 @@ export const makeBotGroups = (
 	hosted: HostedBots,
 	atLimit: (bot: string, reader: string, now: number) => AtLimit | null,
 	/** Where the person last was: a group read or written in marks it (Opened.ts). */
-	opened: { mark: (person: string, conversation: string, at: number) => void } = {
-		mark: () => undefined,
-	},
+	opened: Pick<Opened, "mark">,
 ) => {
 	const membersOf = (id: string) =>
 		rows(
@@ -441,9 +465,9 @@ export const makeBotGroups = (
 		records.edit(
 			"bot_group",
 			id,
-			"members",
-			group.members.map((member) => member.bot).join(","),
-			kept.join(","),
+			ROSTER,
+			rosterAs(group.members.map((member) => member.bot)),
+			rosterAs(kept),
 			actor,
 			key,
 		)
@@ -530,8 +554,23 @@ export const makeBotGroups = (
 			: undefined
 
 	/**
-	 * Writes to a bot's chat in the group: one it has is sent to, and one it has not is made, with
-	 * what kira tells it of the group in a message of its own before these words.
+	 * Whether a bot of the group was written to in it before the turn named: a turn of its own that
+	 * went to it. One that waits, or a suggestion offered to it and not taken, reached nobody.
+	 */
+	const writtenIn = (id: string, bot: string, turn: number): boolean =>
+		any(
+			sql,
+			"SELECT 1 FROM bot_group_turns WHERE grp = ? AND bot = ? AND seq != ? AND state IN ('sent', 'sending', 'taken')",
+			id,
+			bot,
+			turn,
+		)
+
+	/**
+	 * Writes to a bot's chat in the group, for the turn named: one it has is sent to, and one it has
+	 * not is made, with what kira tells it of the group in a message of its own before these words.
+	 * A chat the person already had with the bot, kept as its lane at the group's making, is told of
+	 * the group beside the first words sent to it here: what was said since goes beside them too.
 	 */
 	const toChat = (
 		group: BotGroup,
@@ -540,11 +579,25 @@ export const makeBotGroups = (
 		note: KnownNote | null,
 		actor: Actor,
 		told: string | null,
+		turn: number,
 	): Exclude<GroupSend, { readonly _tag: "Waits" }> => {
 		const { bot } = member
 		const existing = member.chat === null ? undefined : hosted.chat(member.chat)
 		if (existing !== undefined) {
-			return { _tag: "Send", chat: existing.id, bot, text, note }
+			return {
+				_tag: "Send",
+				chat: existing.id,
+				bot,
+				text,
+				note,
+				about: writtenIn(group.id, bot, turn)
+					? null
+					: framing(
+							group,
+							hostedName(bot),
+							group.members.map((each) => hostedName(each.bot)),
+						),
+			}
 		}
 		const chat = chatIdOf(group.id, member.bot)
 		hosted.startChat({ id: chat, bot, text }, actor)
@@ -557,7 +610,6 @@ export const makeBotGroups = (
 			),
 			...(note === null ? {} : { kira: note }),
 		})
-		sql.run("UPDATE code_sessions SET grp = ? WHERE id = ?", group.id, chat)
 		sql.run("UPDATE bot_group_members SET chat = ? WHERE grp = ? AND bot = ?", chat, group.id, bot)
 		return { _tag: "Start", chat, bot, text }
 	}
@@ -598,10 +650,11 @@ export const makeBotGroups = (
 		if (waits && ahead >= GROUP_WAITING_MOST) {
 			throw refusal("TooMany", `${GROUP_WAITING_MOST} messages are waiting already: they go first.`)
 		}
+		const seq = nextSeq(group.id)
 		sql.run(
 			"INSERT INTO bot_group_turns (grp, seq, kind, bot, from_bot, text, state, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 			group.id,
-			nextSeq(group.id),
+			seq,
 			turn.kind,
 			bot,
 			turn.fromBot,
@@ -625,6 +678,7 @@ export const makeBotGroups = (
 							),
 					actor,
 					told,
+					seq,
 				)
 	}
 
@@ -709,13 +763,15 @@ export const makeBotGroups = (
 		},
 		speaking,
 
+		/** The person has the group open (Opened.ts): where they last were. Personal state: no history. */
+		open: (id: string, actor: Actor): void => {
+			mine(id, actor)
+			opened.mark(actor.by, id, actor.at)
+		},
+
 		/** A group of this person's as its page shows it. */
 		view: (id: string, actor: Actor): GroupView => {
 			const group = mine(id, actor)
-			// the person was in this conversation: reading one is having it open (Opened.ts)
-			if (actor.kind === "person") {
-				opened.mark(actor.by, id, actor.at)
-			}
 			return {
 				...listed(group),
 				archived: group.archived,
@@ -786,7 +842,7 @@ export const makeBotGroups = (
 					emailOf(actor.by),
 					input.title,
 					lead,
-					input.bots.join(","),
+					rosterAs(input.bots),
 					actor.at,
 					actor.at,
 				)
@@ -823,6 +879,8 @@ export const makeBotGroups = (
 				records.created("bot_group", input.id, { title: input.title, lead }, actor, key)
 				return input.id
 			})
+			// a person who makes a group lands in it: it is where they last were (Opened.ts)
+			opened.mark(actor.by, made, actor.at)
 			const made_ = read(made)
 			if (made_ === undefined) {
 				throw refusal("NotFound")
@@ -856,16 +914,27 @@ export const makeBotGroups = (
 		 * could not be made answers nobody. Kept as the roster's change, so an undo undoes it.
 		 */
 		addMember: (id: string, bot: string, actor: Actor, key: string): BotGroup => {
-			const group = mine(id, actor)
-			hosted.own(bot, actor)
-			const was = group.members.map((member) => member.bot)
-			if (was.includes(bot)) {
-				throw refusal("BadInput", "That bot is in the group already.")
-			}
-			if (was.length >= GROUP_MEMBERS_MOST) {
-				throw refusal("TooMany", `A group is ${GROUP_MEMBERS_LEAST} to ${GROUP_MEMBERS_MOST} bots.`)
-			}
-			return roster(id, actor, key, group, [...was, bot])
+			// once for its key, and all of it or none: a retry of the same press changes nothing more
+			records.once(key, () => {
+				const group = mine(id, actor)
+				hosted.own(bot, actor)
+				const was = group.members.map((member) => member.bot)
+				if (was.includes(bot)) {
+					throw refusal("BadInput", "That bot is in the group already.")
+				}
+				if (group.archived) {
+					throw refusal("Archived")
+				}
+				if (was.length >= GROUP_MEMBERS_MOST) {
+					throw refusal(
+						"TooMany",
+						`A group is ${GROUP_MEMBERS_LEAST} to ${GROUP_MEMBERS_MOST} bots.`,
+					)
+				}
+				roster(id, actor, key, group, [...was, bot])
+				return id
+			})
+			return mine(id, actor)
 		},
 
 		/**
@@ -873,18 +942,22 @@ export const makeBotGroups = (
 		 * One bot left, the group goes away with it: put aside here, so the person's live ones stay.
 		 */
 		removeMember: (id: string, bot: string, actor: Actor, key: string): BotGroup => {
-			const group = mine(id, actor)
-			const was = group.members.map((member) => member.bot)
-			if (!was.includes(bot)) {
-				throw refusal("NotFound", "That bot is not in the group.")
-			}
-			const kept = was.filter((each) => each !== bot)
-			if (kept.length < GROUP_MEMBERS_LEAST) {
-				const next = roster(id, actor, key, group, kept)
-				records.edit("bot_group", id, "archived", false, true, actor, `${key}:away`)
-				return next
-			}
-			return roster(id, actor, key, group, kept)
+			// once for its key, and all of it or none: a retry of the same press changes nothing more
+			records.once(key, () => {
+				const group = mine(id, actor)
+				const was = group.members.map((member) => member.bot)
+				if (!was.includes(bot)) {
+					throw refusal("NotFound", "That bot is not in the group.")
+				}
+				const kept = was.filter((each) => each !== bot)
+				roster(id, actor, key, group, kept)
+				if (kept.length < GROUP_MEMBERS_LEAST) {
+					// one bot left: the group goes away, and the bot's lane is an ordinary chat again
+					records.edit("bot_group", id, "archived", false, true, actor, `${key}:away`)
+				}
+				return id
+			})
+			return mine(id, actor)
 		},
 
 		/**
@@ -902,9 +975,7 @@ export const makeBotGroups = (
 			sql.atomically(() => {
 				const { group, said, bot } = addressed(id, text, actor, to)
 				// written in: the person was in this conversation (Opened.ts)
-				if (actor.kind === "person") {
-					opened.mark(actor.by, id, actor.at)
-				}
+				opened.mark(actor.by, id, actor.at)
 				return keep(group, bot, said, actor, told, { kind: "said", fromBot: null, state: "sent" })
 			}),
 
@@ -934,7 +1005,15 @@ export const makeBotGroups = (
 					return undefined
 				}
 				const seq = next._tag === "Sending" ? next.seq : nextSeq(id)
-				const sent = toChat(group, member, next.text, null, person(group.person, at), told)
+				const sent = toChat(
+					group,
+					member,
+					next.text,
+					null,
+					person(group.person, at),
+					told,
+					next.seq,
+				)
 				if (next._tag === "Waiting") {
 					sql.run(
 						"UPDATE bot_group_turns SET seq = ?, at = ?, state = ? WHERE grp = ? AND seq = ?",

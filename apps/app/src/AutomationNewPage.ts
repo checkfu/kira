@@ -8,6 +8,7 @@ import {
 	HostedBots,
 	BotNames,
 	Bots,
+	ConnectionsOf,
 	Channels,
 	Docs,
 	CreateAutomation,
@@ -15,8 +16,14 @@ import {
 	People,
 	TablesOf,
 	SaveAutomationDraft,
+	AutomationActionsOf,
 } from "./Kira.ts"
-import { Definition, NODES_MOST_NEAR, nodeCountOf, Trigger } from "@kira/board/Automations"
+import {
+	automationNodeCountOf,
+	Definition,
+	startingPolicies,
+	Trigger,
+} from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
@@ -31,7 +38,14 @@ import {
 	isBusy,
 	withoutFailure,
 } from "./Asked.ts"
-import { Builder, focusAfter, StepCard, stepDrag } from "./AutomationBuilder.ts"
+import {
+	Builder,
+	focusAfter,
+	StepCard,
+	stepDrag,
+	openToolConnectionOf,
+} from "./AutomationBuilder.ts"
+import { CatalogEntryOf } from "./bots/ConnectApp.ts"
 import { onlyMovesCaret } from "./AutomationPillField.ts"
 import { VersionFlow } from "./AutomationVersionFlow.ts"
 import { queuePeople } from "./AutomationQueuePart.ts"
@@ -220,6 +234,8 @@ export const AutomationNewPage = Html.component({
 	message: NewAutomationMessage,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
+		// what a tool step may call, each with the actions confirmed on it
+		connections: { query: ConnectionsOf, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		hosted: { query: HostedBots, args: () => ({}) },
 		channels: { query: Channels, args: () => ({}) },
@@ -238,6 +254,35 @@ export const AutomationNewPage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		// a "Run another automation" step picks one by its name
 		automations: { query: AutomationsOf, args: () => ({}) },
+		// the open tool step's API app, read while that step is open: its operations, and its name
+		actions: {
+			query: AutomationActionsOf,
+			args: ({ model }) => {
+				const connection = openToolConnectionOf(
+					model.draft._tag === "Building" ? model.draft.form : null,
+					model.step,
+				)
+				return connection === null ? undefined : { connection }
+			},
+		},
+		app: {
+			query: CatalogEntryOf,
+			args: ({ model, queries }) => {
+				const connection = openToolConnectionOf(
+					model.draft._tag === "Building" ? model.draft.form : null,
+					model.step,
+				)
+				const found =
+					connection === null
+						? undefined
+						: AsyncResult.getOrElse(queries.connections, () => []).find(
+								(each) => each.id === connection,
+							)
+				return found !== undefined && found.kind === "api" && found.catalogId !== null
+					? { id: found.catalogId }
+					: undefined
+			},
+		},
 	},
 	reads: { locale: localeSource },
 }).make({
@@ -488,7 +533,7 @@ export const AutomationNewPage = Html.component({
 		const written = shown !== null ? definitionOf(shown) : null
 		const nodes =
 			written !== null && "definition" in written
-				? nodeCountOf(written.definition, () => true)
+				? automationNodeCountOf(written.definition, startingPolicies(written.definition))
 				: null
 		const busy = isBusy(model.asked)
 		const made = model.made._tag === "Made"
@@ -538,12 +583,30 @@ export const AutomationNewPage = Html.component({
 								),
 								botsHref: botsYoursHref(),
 								secrets: Option.getOrElse(AsyncResult.value(h.queries.secrets), () => []),
-								readingBots:
-									AsyncResult.isInitial(h.queries.bots) || AsyncResult.isInitial(h.queries.hosted),
+								connections: Option.getOrElse(AsyncResult.value(h.queries.connections), () => [])
+									.filter((each) => each.owner === "workspace" && each.state === "working")
+									.map((each) => ({
+										id: each.id,
+										server: each.server,
+										kind: each.kind,
+										catalogId: each.catalogId,
+										tools: each.tools.map((tool) => ({
+											name: tool.name,
+											inputSchema: tool.inputSchema ?? {},
+										})),
+									})),
+								apiActions: Option.match(AsyncResult.value(h.queries.actions), {
+									onSome: (said) => (said._tag === "Actions" ? said.actions : null),
+									// still on its way: the page says so where the step's settings are
+									onNone: () => (AsyncResult.isInitial(h.queries.actions) ? undefined : null),
+								}),
+								appName: Option.getOrUndefined(AsyncResult.value(h.queries.app))?.name ?? null,
 								problem: unwritten !== null && "why" in unwritten ? unwritten : null,
-								nodes: nodes !== null && nodes >= NODES_MOST_NEAR ? nodes : null,
+								nodes,
 								edit: (edit) => NewAutomationMessage.EditedForm({ edit }),
 								drag: StepDrag,
+								// no automation yet: the card says the address is made when the draft is saved
+								webhook: { saved: false, made: false, address: null },
 								open: model.step,
 								onOpen: (step) => NewAutomationMessage.OpenedStep({ step }),
 							}),
@@ -560,6 +623,10 @@ export const AutomationNewPage = Html.component({
 									AsyncResult.getOrElse(h.queries.automations, () => []).find(
 										(each) => each.id === id,
 									)?.title,
+								named: (id) =>
+									Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []).find(
+										(bot) => bot.id === id,
+									)?.name,
 								face: (id) =>
 									BotFace(h, {
 										bot: Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []).find(

@@ -559,7 +559,7 @@ export const Acts = {
 		}),
 	},
 	DesignChange: {
-		does: `Change layers of a design, each named by its data-layer id: styles (a property set to null is taken off; shorthands such as padding are fine), a text's words, a name, or whether a frame is a component or an instance of one. One layer: give layer and what to change beside it. Several, up to ${CHANGED_LAYERS}: give them in changes instead, each with its own. Everything given is changed together or nothing is.`,
+		does: `Change layers of a design, each named by its data-layer id: styles (a property set to null is taken off; shorthands such as padding are fine), a text's words, a name, or whether a frame is a component or an instance of one. One layer: give layer and what to change beside it. Several, up to ${CHANGED_LAYERS}: give them in changes instead, each with its own. Everything given is changed together or nothing is. A component is linked to where it lives in code with source ({path, export}, or null to unlink it), an instance sets its component's props with given (by the prop's name), and what the instance changes of its layers its component draws with parts.`,
 		input: Schema.Struct({
 			design: DocId,
 			...ONE_CHANGE,
@@ -584,6 +584,40 @@ export const Acts = {
 	DesignRemove: {
 		does: "Take a layer off a design, with the layers in it. Undone by Undo.",
 		input: Schema.Struct({ design: DocId, layer: Schema.String }),
+	},
+	DesignPushToComponent: {
+		does: "Make the component take what one instance changed: its changes are written on the component and taken off this instance, so every other instance follows, but for what they change themselves. Where the instance stands and its prop values stay. Name the instance by its data-layer id. Undone by Undo.",
+		input: Schema.Struct({ design: DocId, layer: Schema.String }),
+	},
+	DesignDetach: {
+		does: "Detach an instance of a component: it becomes a plain frame that looks exactly as it did, holding layers of its own, and no longer follows the component. An instance inside it stays an instance. Name it by its data-layer id. Undone by Undo.",
+		input: Schema.Struct({ design: DocId, layer: Schema.String }),
+	},
+	DesignResetSlots: {
+		does: "Take an instance's own layers out of one slot (or all of its slots), so the component's default content shows again there. Name the instance by its data-layer id, and the slot by the drawn path of its frame (frame~name) to empty one. Undone by Undo.",
+		input: Schema.Struct({
+			design: DocId,
+			layer: Schema.String,
+			slot: Schema.optional(
+				Schema.String.annotate({ description: "The drawn path of the slot's frame" }),
+			),
+		}),
+	},
+	DesignResetInstance: {
+		does: "Reset an instance of a component: every change it made to what its component draws is taken back, so it looks as its component does, where it stands. Its prop values and where it stands stay. Name it by its data-layer id. Undone by Undo.",
+		input: Schema.Struct({ design: DocId, layer: Schema.String }),
+	},
+	DesignCombineVariants: {
+		does: "Make the first of two or more frames the component, and each of the others an instance of it set to its own look, where it stands: one choice prop holds, per frame, what differs from the first, so choosing it on any instance shows that look. The frames must be plain frames that draw the same layers in the same order; their names become the choices. The others' own layers are taken away in the same step. Undone by Undo.",
+		input: Schema.Struct({
+			design: DocId,
+			frames: Schema.Array(Schema.String).check(Schema.isMinLength(2)).annotate({
+				description: "The frames' data-layer ids, the first one becomes the component",
+			}),
+			prop: Schema.optional(
+				Schema.String.annotate({ description: "The choice's name. Left out, Variant" }),
+			),
+		}),
 	},
 	DesignMove: {
 		does: "Move a layer of a design, with the layers in it: before another layer (`before`, its data-layer id: beside it, in what holds it), or at the end of a frame (`into`), or at the end of a page (`page`, by name: only a frame sits straight on a page). Name one. Undone by Undo.",
@@ -817,7 +851,7 @@ export const Acts = {
 		}),
 	},
 	AutomationTurnOff: {
-		does: "Turn an automation off: nothing new runs. Turning one on is a person's alone, on its page.",
+		does: "Turn an automation off: nothing new runs. Turning one on is a person's alone, on its page — one exception: the automation a bot set with TaskAdd is on as soon as the bot makes it, for its person.",
 		input: Schema.Struct({
 			automation: Schema.String.annotate({ description: "The automation's id" }),
 		}),
@@ -864,7 +898,7 @@ export const Acts = {
 		}),
 	},
 	TaskAdd: {
-		does: "Only for a bot that lives in kira: do something on your own for the person you act for, on a schedule. Each time it comes round the prompt reaches you in your conversation with them, as a card that says which task and when (their words are not in it), and they hear what you answered in their inbox; a task set before runs in chats of its own. Use it when they ask you to remind them, check something regularly or report on a schedule. At most every 5 minutes (*/5 * * * *); times are a cron line (minute hour day month weekday) in an IANA time zone: theirs, which whoami gives (timezone); ask them if it has none. For one time only, give `once`, a date and time as ISO 8601 with its offset: it runs then and is done. A time that came while kira was away is skipped, unless `catchUp` is true: then it runs once when kira is back. A task whose last three runs did not finish is paused, and your person is told. whoami lists your tasks.",
+		does: "Only for a bot that lives in kira: make an automation that does something on its own for the person you act for, on a schedule. It is made and turned on at once, as theirs, and each time it comes round the prompt reaches you in your conversation with them, as a card that names the automation, and they hear what you answered in their inbox. Use it when they ask you to remind them, check something regularly or report on a schedule. At most every 5 minutes (*/5 * * * *); times are a cron line (minute hour day month weekday) in an IANA time zone: theirs, which whoami gives (timezone); ask them if it has none. For one time only, give `once`, a date and time as ISO 8601 with its offset: it runs then, once, and turns itself off. A time that came while kira was away is skipped, unless `catchUp` is true: then it runs once when kira is back. An automation whose last three runs did not finish is paused, and your person is told. whoami lists the automations you made.",
 		input: Schema.Struct({
 			prompt: Schema.String.annotate({
 				description:
@@ -888,9 +922,9 @@ export const Acts = {
 		}),
 	},
 	TaskChange: {
-		does: "Change one of your tasks (from whoami): its prompt, its schedule, or pause and resume it.",
+		does: "Change one of the automations you made with TaskAdd (whoami lists them): its words, its schedule, or pause and resume it.",
 		input: Schema.Struct({
-			task: Schema.String.annotate({ description: "The task's id, from whoami" }),
+			task: Schema.String.annotate({ description: "The automation's id, from whoami" }),
 			prompt: Schema.optional(Schema.String),
 			cron: Schema.optional(Schema.String),
 			timezone: Schema.optional(Schema.String),
@@ -899,9 +933,9 @@ export const Acts = {
 		}),
 	},
 	TaskRemove: {
-		does: "Stop one of your tasks for good (from whoami). The chats it started stay.",
+		does: "Stop one of the automations you made with TaskAdd for good (whoami lists them). The runs it had stay on its page.",
 		input: Schema.Struct({
-			task: Schema.String.annotate({ description: "The task's id, from whoami" }),
+			task: Schema.String.annotate({ description: "The automation's id, from whoami" }),
 		}),
 	},
 	WatchAdd: {

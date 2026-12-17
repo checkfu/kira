@@ -1,3 +1,4 @@
+import type { Opened } from "./Opened.ts"
 import { Schema } from "effect"
 import { BotId } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
@@ -57,6 +58,14 @@ export * from "./HostedBotTypes.ts"
 export * from "./HostedBotRows.ts"
 
 /**
+ * That a chat is no lane of a live group: a group's own lanes are read in the group, and each is
+ * one only while its group is live. A group put away gives its conversations back to the list.
+ * The one place that says it is the member row's `chat` (BotGroups.ts).
+ */
+const notALane = (chat: string) =>
+	`${chat} NOT IN (SELECT m.chat FROM bot_group_members m JOIN bot_groups g ON g.id = m.grp WHERE m.chat IS NOT NULL AND g.archived = 0)`
+
+/**
  * Bots that live in kira. A member makes one with a name and instructions; its brain runs on the
  * agents' host, and it reaches the board through the door like any connected bot: as itself,
  * acting for the member who made it, with that member's choices about what it may do. Its row in
@@ -76,9 +85,7 @@ export const makeHostedBots = (
 	/** Changes a bot's instructions or limit with a line of history; the board gives it the records. */
 	changed: HostedBotChanged = () => undefined,
 	/** Where the person last was: a chat they wrote in marks it (Opened.ts). */
-	opened: { mark: (person: string, conversation: string, at: number) => void } = {
-		mark: () => undefined,
-	},
+	opened: Pick<Opened, "mark">,
 ) => {
 	const row = (id: string) => rows(sql, BotRow, `${BOT_SELECT} WHERE h.bot = ?`, id)[0]
 	const live = (id: string) => {
@@ -375,11 +382,11 @@ export const makeHostedBots = (
 				RetiredBot,
 				`SELECT h.bot AS id, h.name, h.emoji, b.owner, ${STAY} AS stay, b.disconnected_at AS endedAt,
 					(SELECT COUNT(*) FROM code_sessions c
-						WHERE c.bot = h.bot AND c.owner = ?1 AND c.archived = 0 AND c.grp IS NULL) AS chats
+						WHERE c.bot = h.bot AND c.owner = ?1 AND c.archived = 0 AND ${notALane("c.id")}) AS chats
 				FROM hosted_bots h JOIN bots b ON b.id = h.bot
 				WHERE b.connected = 0 AND ((b.owner = ?1 AND h.retired_at IS NOT NULL)
 					OR EXISTS (SELECT 1 FROM code_sessions c
-						WHERE c.bot = h.bot AND c.owner = ?1 AND c.archived = 0 AND c.grp IS NULL))
+						WHERE c.bot = h.bot AND c.owner = ?1 AND c.archived = 0 AND ${notALane("c.id")}))
 				ORDER BY b.disconnected_at DESC, h.bot LIMIT 200`,
 				emailOf(person),
 			),
@@ -775,6 +782,13 @@ export const makeHostedBots = (
 				)
 			}),
 
+		/** The person has the chat open (Opened.ts): where they last were. Personal state: no history. */
+		open: (id: string, actor: Actor): void => {
+			personOnly("ChatWithBot", actor)
+			chatWith(id, actor)
+			opened.mark(actor.by, id, actor.at)
+		},
+
 		startChat: (input: NewBotChat, actor: Actor): BotChat =>
 			sql.atomically(() => {
 				personOnly("ChatWithBot", actor)
@@ -782,7 +796,7 @@ export const makeHostedBots = (
 					throw refusal("BadInput")
 				}
 				// written in: the person was in this conversation (Opened.ts)
-				opened.mark(emailOf(actor.by), input.id, actor.at)
+				opened.mark(actor.by, input.id, actor.at)
 				const before = chat(input.id)
 				if (before !== undefined) {
 					if (before.person !== emailOf(actor.by)) {
@@ -867,7 +881,7 @@ export const makeHostedBots = (
 				sql,
 				ChatRow,
 				// a teammate's chats with a bot no longer shared are not listed, as `chatsOf` has it
-				`${CHAT_SELECT} WHERE bot = ?1 AND owner = ?2 AND archived = 0 AND grp IS NULL
+				`${CHAT_SELECT} WHERE bot = ?1 AND owner = ?2 AND archived = 0 AND ${notALane("id")}
 				-- and with one that is retired or gone, their own are still theirs to read
 				AND EXISTS (SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot
 					WHERE h.bot = ?1 AND (b.owner = ?2 OR h.shared = 1 OR b.connected = 0))
@@ -886,7 +900,7 @@ export const makeHostedBots = (
 				ChatRow,
 				`${CHAT_SELECT} WHERE bot IN (SELECT h.bot FROM hosted_bots h JOIN bots b ON b.id = h.bot
 					WHERE b.connected = 1 AND (b.owner = ?1 OR h.shared = 1))
-				AND owner = ?1 AND archived = 0 AND grp IS NULL ORDER BY updated_at DESC, id LIMIT ?2`,
+				AND owner = ?1 AND archived = 0 AND ${notALane("id")} ORDER BY updated_at DESC, id LIMIT ?2`,
 				emailOf(person),
 				CHATS_LISTED,
 			).map(shownChat),
@@ -1111,8 +1125,6 @@ export const makeHostedBots = (
 			if (chat(id)?.person !== emailOf(actor.by)) {
 				throw refusal("NotFound")
 			}
-			// had it open: where the person last was moves with it (Opened.ts)
-			opened.mark(emailOf(actor.by), id, at)
 			sql.run(
 				`UPDATE code_sessions SET read_at = MAX(COALESCE(read_at, 0), MIN(?, answered_at))
 				WHERE id = ? AND answered_at IS NOT NULL`,
