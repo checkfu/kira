@@ -8,7 +8,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it, vi } from "vitest"
 import { anchors, nudged } from "../src/design/DesignPage.ts"
 import { INSPECTOR_SAYS } from "../src/design/Inspector.ts"
-import { colourFault, NOT_COLOUR_DRAWN } from "../src/design/InspectorColor.ts"
+import { colourFault, NOT_COLOUR_DRAWN, typedColour } from "../src/design/InspectorColor.ts"
 import { SIZING_SAYS } from "../src/design/InspectorSizing.ts"
 import { LINE_UP_SAYS } from "../src/design/InspectorLayout.ts"
 import { computedOf } from "../src/design/Computed.ts"
@@ -1109,6 +1109,20 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text(NOT_A_COLOUR)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(background(), "#112233")
+	})
+
+	// SEEN on live: 6366f1 typed into a fill was refused, though the field shows #d4d4d8
+	it("reads a hex typed without its # as the color it is, and leaves every other text as typed", () => {
+		assert.strictEqual(typedColour("6366f1"), "#6366f1")
+		assert.strictEqual(typedColour("  FFF "), "#FFF")
+		assert.strictEqual(typedColour("12345678"), "#12345678")
+		assert.strictEqual(typedColour("#6366f1"), "#6366f1")
+		assert.strictEqual(typedColour("tomato"), "tomato")
+		assert.strictEqual(typedColour("var(--ink)"), "var(--ink)")
+		// five hex digits is no color, so it stays to be refused as typed
+		assert.strictEqual(typedColour("12345"), "12345")
+		assert.strictEqual(typedColour("banana"), "banana")
+		assert.strictEqual(typedColour(""), "")
 	})
 
 	it("says of a field that holds what is no color that it is drawn as nothing", () => {
