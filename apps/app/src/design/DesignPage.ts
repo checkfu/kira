@@ -575,46 +575,47 @@ const DesignPageMade = DesignPageSpec.make({
 			const said = (id: string): string | null => given?.get(id) ?? null
 			const named = (id: string) => layers.find((each) => each.id === id)?.name || id
 			const defs = (component.props ?? []) as ReadonlyArray<PropDef>
-			return defs.flatMap((prop): PropRow => {
+			const rows: PropRow[] = []
+			for (const prop of defs) {
 				const held = said(prop.id)
 				switch (prop._tag) {
 					case "Text":
-						return [{ kind: "text", prop: prop.id, name: prop.name, said: held ?? "" }]
+						rows.push({ kind: "text", prop: prop.id, name: prop.name, said: held ?? "" })
+						break
 					case "Picture":
-						return [{ kind: "picture", prop: prop.id, name: prop.name, said: held ?? "" }]
+						rows.push({ kind: "picture", prop: prop.id, name: prop.name, said: held ?? "" })
+						break
 					case "Toggle":
-						return [
-							{
-								kind: "toggle",
-								prop: prop.id,
-								name: prop.name,
-								said: (held ?? (prop.shown ? "1" : "")) === "1",
-							},
-						]
+						rows.push({
+							kind: "toggle",
+							prop: prop.id,
+							name: prop.name,
+							said: (held ?? (prop.shown ? "1" : "")) === "1",
+						})
+						break
 					case "Choice": {
 						const heldId = held ?? prop.default
-						return [
-							{
-								kind: "choice",
-								prop: prop.id,
-								name: prop.name,
-								said: heldId,
-								options: prop.options.map((option) => ({ id: option.id, name: option.name })),
-							},
-						]
+						rows.push({
+							kind: "choice",
+							prop: prop.id,
+							name: prop.name,
+							said: heldId,
+							options: prop.options.map((option) => ({ id: option.id, name: option.name })),
+						})
+						break
 					}
 					case "Swap":
-						return [
-							{
-								kind: "swap",
-								prop: prop.id,
-								name: prop.name,
-								said: held ?? "",
-								among: prop.among.map((one) => ({ id: one, name: named(one) })),
-							},
-						]
+						rows.push({
+							kind: "swap",
+							prop: prop.id,
+							name: prop.name,
+							said: held ?? "",
+							among: prop.among.map((one) => ({ id: one, name: named(one) })),
+						})
+						break
 				}
-			})
+			}
+			return rows
 		})()
 		const partPicked = (
 			model: { readonly selected: string | null },
