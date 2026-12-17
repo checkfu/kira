@@ -197,7 +197,7 @@ const WhereToggle = <M>(
 		h.button
 			.attrs({
 				type: "button",
-				"aria-pressed": cloud,
+				"aria-pressed": cloud ? "true" : "false",
 				...(options.cloudReady
 					? {}
 					: { disabled: "disabled", title: "Cloud isn't set up for this workspace yet." }),
@@ -207,7 +207,7 @@ const WhereToggle = <M>(
 		h.button
 			.attrs({
 				type: "button",
-				"aria-pressed": local,
+				"aria-pressed": local ? "true" : "false",
 				...(localHint === undefined ? {} : { disabled: "disabled", title: localHint }),
 			})
 			.on("click", () => {
@@ -568,6 +568,8 @@ export const StartSession = Html.component({
 					project: $.props.project,
 					model,
 					askedIn: $.props.from?.id ?? null,
+					// the start form no longer names an issue; the board keeps the field
+					issue: null,
 				})
 			}
 			// the session on a person's own machine, on the tool picked there
@@ -870,6 +872,7 @@ export const StartSession = Html.component({
 							harness: toolOf(model.harness, toolsOn(h.queries.setup)),
 							harnesses: toolsOn(h.queries.setup),
 							picked: (choice) => StartSessionMessage.PickedAgent(choice),
+							pickedProject: (project) => StartSessionMessage.PickedProject({ project }),
 							machines: mine,
 							machine,
 							models,
