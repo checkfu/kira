@@ -193,6 +193,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "the agent service's webhook and its signing secret: a secret is never in a backup, and a restored workspace registers its own",
 	},
 	{
+		table: "webhook_verify_secrets",
+		why: "the signing secrets webhook addresses check deliveries by: a secret is never in a backup, and the person gives each again where it is used",
+	},
+	{
 		table: "code_hook_events",
 		why: "what each repository's webhook was heard to send: a restored workspace has its own",
 	},

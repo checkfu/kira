@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto"
 import { makeBoard } from "@kira/board/Board"
 import type { Definition } from "@kira/board/Automations"
 import { HOOK_OVERLAP } from "@kira/board/Automations"
@@ -13,6 +14,7 @@ import {
 	AUTOMATION_HOOK_MOST,
 	AUTOMATION_HOOK_PATH,
 	makeAutomationHook,
+	WHY_SIGNATURE,
 } from "../src/AutomationHook.ts"
 
 // An automation's webhook: the address is the secret. Wrong, retired or off, it is not found,
@@ -120,20 +122,100 @@ describe("an automation's webhook", () => {
 			}),
 	)
 
-	it.effect("answers the same for a wrong secret, an unknown automation, and one turned off", () =>
+	it.effect("answers the same for a wrong secret, an unknown automation, and a malformed path", () =>
 		Effect.gen(function* () {
 			const { board, send } = yield* setUp()
 			const wrong = yield* send(`${AUTOMATION_HOOK_PATH}a1/${NEW}`, "{}")
 			const unknown = yield* send(`${AUTOMATION_HOOK_PATH}a9/${OLD}`, "{}")
 			const malformed = yield* send(`${AUTOMATION_HOOK_PATH}a1/not-a-secret`, "{}")
-			board.automations.turnOff("a1", person(ADA, 7), "off")
-			const off = yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, "{}")
-			assert.deepStrictEqual(
-				[wrong.status, unknown.status, malformed.status, off.status],
-				[404, 404, 404, 404],
-			)
+			assert.deepStrictEqual([wrong.status, unknown.status, malformed.status], [404, 404, 404])
 			// nothing was kept of any of them
 			assert.deepStrictEqual(board.automations.triggers("a1"), [])
+			assert.deepStrictEqual(board.webhookSamples.of("a1"), [])
+		}),
+	)
+
+	// the address works before the automation is turned on: the delivery is kept as a sample, and
+	// a sample alone starts nothing
+	it.effect("keeps a delivery to one that is off as a sample, and starts no run", () =>
+		Effect.gen(function* () {
+			const { board, send } = yield* setUp()
+			board.automations.turnOff("a1", person(ADA, 7), "off")
+			const body = JSON.stringify({ title: "Before it was on" })
+			assert.strictEqual((yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, body)).status, 202)
+			assert.deepStrictEqual(board.automations.runs("a1"), [])
+			const samples = board.webhookSamples.of("a1")
+			assert.strictEqual(samples.length, 1)
+			assert.strictEqual(samples[0]?.body, body)
+			assert.strictEqual(samples[0]?.note, null)
+			assert.deepStrictEqual(JSON.parse(samples[0]?.headers ?? "{}"), {
+				"content-type": "text/plain;charset=UTF-8",
+			})
+		}),
+	)
+
+	it.effect("keeps the last five deliveries only", () =>
+		Effect.gen(function* () {
+			const { board, send } = yield* setUp()
+			board.automations.turnOff("a1", person(ADA, 7), "off")
+			for (const n of [1, 2, 3, 4, 5, 6]) {
+				yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, JSON.stringify({ n }))
+			}
+			const samples = board.webhookSamples.of("a1")
+			assert.deepStrictEqual(
+				samples.map((sample) => JSON.parse(sample.body).n),
+				[6, 5, 4, 3, 2],
+			)
+		}),
+	)
+
+	// a trigger that asks for a signature: one that doesn't carry it is refused, and is kept as a
+	// sample that says why; one that carries it starts a run as it always did
+	it.effect("refuses an unsigned delivery as not signed, and takes a signed one", () =>
+		Effect.gen(function* () {
+			const { board, send } = yield* setUp()
+			const SECRET = "kira-signing-secret"
+			// the secret the trigger names is one of Ada's, so the draft has no problem at save
+			board.secrets.added(
+				{ name: "SIGNING", site: "https://sender.example", header: "authorization", before: "Bearer " },
+				{ vault: "vlt_signing", credential: "crd_signing" },
+				person(ADA, 6),
+			)
+			const saved = board.automations.saveDraft(
+				"a1",
+				1,
+				{
+					...hooked,
+					trigger: {
+						kind: "webhook",
+						verification: { _tag: "GitHub", secretRef: "{{secrets.SIGNING}}" },
+					},
+				},
+				person(ADA, 6),
+				"d2",
+			)
+			board.automations.turnOn("a1", 2, saved.digest, {}, person(ADA, 7), "on2")
+			board.webhookVerifySecrets.keptFor(ADA, "SIGNING", SECRET)
+			const body = JSON.stringify({ title: "Signed" })
+			const unsigned = yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, body)
+			assert.strictEqual(unsigned.status, 401)
+			// what it was refused for is kept with the sample of it
+			assert.strictEqual(board.automations.runs("a1").length, 0)
+			assert.strictEqual(board.webhookSamples.of("a1")[0]?.note, WHY_SIGNATURE)
+			const mac = createHmac("sha256", SECRET).update(body).digest("hex")
+			const signed = yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, body, {
+				"x-hub-signature-256": `sha256=${mac}`,
+			})
+			assert.strictEqual(signed.status, 202)
+			assert.strictEqual(board.automations.runs("a1").length, 1)
+			// the signed delivery is a sample too, with nothing to explain
+			assert.strictEqual(board.webhookSamples.of("a1")[0]?.note, null)
+			// no value kept for the secret: the check cannot pass, and says so
+			board.webhookVerifySecrets.dropped(ADA, "SIGNING")
+			const unkept = yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, body, {
+				"x-hub-signature-256": `sha256=${mac}`,
+			})
+			assert.strictEqual(unkept.status, 401)
 		}),
 	)
 

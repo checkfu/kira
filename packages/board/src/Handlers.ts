@@ -947,6 +947,7 @@ export const handlers = (
 					}
 				}),
 			),
+		AutomationSamples: ({ id }) => acting(() => ({ samples: board.webhookSamples.of(id) })),
 		AutomationSecretList: (_) => acting((actor) => board.secrets.list(actor)),
 		SecretAsks: ({ bot }) => acting((actor) => board.secretAsks.of(bot, actor)),
 		SecretAskDecline: ({ id }) => acting((actor) => board.secretAsks.declined(id, actor)),

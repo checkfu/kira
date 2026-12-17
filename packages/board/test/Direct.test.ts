@@ -418,6 +418,7 @@ const ROWS = {
 	AutomationTurnOn: { none: "automations" },
 	IssueRepeat: { none: "automations" },
 	AutomationHookMake: { none: "automations" },
+	AutomationSamples: { none: "what its webhook has delivered" },
 	AutomationsPause: { none: "automations" },
 	BuiltInRules: { none: "automations" },
 	BuiltInRuleSet: { none: "automations" },

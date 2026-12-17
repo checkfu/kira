@@ -32,6 +32,7 @@ import { StaleAfter, StaleDoes, StaleRule, StaleSet } from "./StaleRules.ts"
 import { RulePlace } from "./TriageOrder.ts"
 import { NewTriageRule, TriageRulesShown } from "./TriageRules.ts"
 import { Change, Email, Id } from "./Values.ts"
+import { WebhookSample } from "./WebhookSamples.ts"
 import { Effect, Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Gated, Key, Take, page } from "./ApiShared.ts"
@@ -263,6 +264,17 @@ export class AutomationHookMake extends Rpc.make("AutomationHookMake", {
 }) {}
 
 /**
+ * What its webhook has delivered, newest first: the last few, headers without their secrets, so a
+ * draft can take its fields from one, and a delivery its signature check turned away is read with
+ * why. A person's read; a run it would have started starts nothing.
+ */
+export class AutomationSamples extends Rpc.make("AutomationSamples", {
+	payload: { id: Id },
+	success: Schema.Struct({ samples: Schema.Array(WebhookSample) }),
+	error: Refused,
+}) {}
+
+/**
  * The caller's own automation secrets, by name: where each may be sent and what uses it, never a
  * value. One is added, and its value replaced, over POST /api/automations/secrets, so no value is
  * ever in a message of this contract.
@@ -460,6 +472,7 @@ export const AutomationCalls = RpcGroup.make(
 	AutomationsHere,
 	IssueRepeat,
 	AutomationHookMake,
+	AutomationSamples,
 	AutomationSecretList,
 	SecretAsks,
 	SecretAskDecline,

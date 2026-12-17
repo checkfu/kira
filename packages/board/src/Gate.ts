@@ -352,6 +352,7 @@ export const REACH = {
 	IssueRepeat: { person: "TurnOnAutomation" },
 	AutomationHookMake: { person: "MakeAutomationHook" },
 	AutomationSecretList: "read",
+	AutomationSamples: "read",
 	SecretAsks: "read",
 	SecretAskDecline: { person: "AutomationSecret" },
 	AutomationSecretRemove: { person: "AutomationSecret" },
