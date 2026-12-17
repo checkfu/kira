@@ -2282,9 +2282,10 @@ describe("a design file's page", () => {
 			// the changes are listed, and the cross takes the words back
 			yield* page.expect(Locator.text("words")).toExist()
 			const overrides = HtmlLocator.role("region", { name: "Overrides" })
-			yield* page.expect(Locator.inside(overrides, Locator.text("title"))).toExist()
+			// the part is named as the layers panel names it (a nameless text by its words), not by its id
+			yield* page.expect(Locator.inside(overrides, Locator.text("Hello there"))).toExist()
 			yield* page.click(
-				Locator.inside(overrides, HtmlLocator.role("button", { name: "Reset title" })),
+				Locator.inside(overrides, HtmlLocator.role("button", { name: "Reset Hello there" })),
 			)
 			yield* page.expect(canvasText("Hello there")).toExist()
 			yield* page.expect(overrides).toBeAbsent()
