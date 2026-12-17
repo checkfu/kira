@@ -13,6 +13,8 @@ export interface ChatMenuState {
 	readonly exportable: boolean
 	/** the words of the browser button, when the bot has used its browser or it is being watched */
 	readonly browser: string | null
+	/** a bot may be added to this conversation, and on a phone the header has no room for the button */
+	readonly addBot?: boolean
 }
 
 const item = (value: string, label: string): MenuEntry => ({ _tag: "Item", value, label })
@@ -28,6 +30,7 @@ export const chatMenu = (state: ChatMenuState): ReadonlyArray<MenuEntry> => {
 					...(state.browser === null ? [] : [item("browser", state.browser)]),
 					item("library", "Library"),
 					item("commands", "Commands"),
+					...(state.addBot === true ? [item("add-bot", "Add a bot")] : []),
 					...(state.main && !state.ended ? [item("settings", "Settings")] : []),
 				]
 			: [],

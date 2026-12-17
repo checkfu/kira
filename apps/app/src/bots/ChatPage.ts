@@ -780,6 +780,7 @@ export const BotChatPage = Html.component({
 			archived: chat.archived === true,
 			exportable,
 			browser: browserShown ? browserButton(model.watching) : null,
+			addBot: chat.main === true && ownConversation && ended === undefined && !chat.archived,
 		})
 		const picked = (value: string): typeof ChatMessage.Type => {
 			switch (value) {
@@ -788,6 +789,8 @@ export const BotChatPage = Html.component({
 				case "library":
 				case "commands":
 					return ChatMessage.ToggledBeside({ panel: value })
+				case "add-bot":
+					return ChatMessage.OpenedAddBot({ open: true })
 				case "export":
 					return ChatMessage.ClickedExport({
 						title: chat.main === true ? `Conversation with ${name}` : chat.title,
@@ -889,6 +892,12 @@ export const BotChatPage = Html.component({
 						}),
 				),
 			),
+			// on a phone the header has no room for it: the menu opens it, and it sits under the header
+			model.narrow &&
+				model.adding &&
+				chat.main === true &&
+				ownConversation &&
+				h.div.attrs(sx(styles.beside)).children(addBot),
 			// said once, before the first word: a conversation under way needs no paragraph
 			(turns.length === 0 || lacking !== null) &&
 				notes.length > 0 &&
