@@ -105,6 +105,19 @@ describe("Triage's rules", () => {
 		assert.strictEqual(board.triage.onTriage(Date.now()), BEA)
 	})
 
+	it("offer a week on triage to those who have signed in, not to one only invited", async () => {
+		const { layer } = world((made) => {
+			made.people.join(BEA, "Bea", person(BEA, 1))
+			made.people.invite("cy@example.com", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRules, {})
+			yield* page.click(button("Rules"))
+			yield* page.expect(HtmlLocator.role("checkbox", { name: "Bea" })).toExist()
+			yield* page.expect(HtmlLocator.role("checkbox", { name: "cy@example.com" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("need a bot to carry them out, and say so", async () => {
 		const { layer } = ready(false)
 		await Effect.gen(function* () {
