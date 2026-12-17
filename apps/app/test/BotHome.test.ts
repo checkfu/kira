@@ -245,6 +245,7 @@ it("shows no list of chats for a bot with none, only once its chats have been re
 					.loaded("models", ["anthropic/model-1"])
 					.loaded("watches", [])
 					.loaded("connections", [])
+					.loaded("automations", [])
 					.expectMount(DialogFrame({}))
 					.expect(Locator.text("Reading…"))
 					.toExist()
@@ -273,6 +274,7 @@ const home = () => {
 			.loaded("chats", [])
 			.loaded("watches", [])
 			.loaded("connections", [])
+			.loaded("automations", [])
 			.loaded("models", ["anthropic/model-1"])
 			.expectMount(DialogFrame({})),
 	)
@@ -322,6 +324,7 @@ describe("finding one of a bot's chats", () => {
 						.loaded("models", ["anthropic/model-1"])
 						.loaded("watches", [])
 						.loaded("connections", [])
+						.loaded("automations", [])
 						// as few as the sidebar lists: nothing to find them with
 						.loaded("chats", chats.slice(0, 2))
 						.expectMount(DialogFrame({}))
@@ -599,6 +602,7 @@ describe("a bot's model", () => {
 			s.loaded("models", ["anthropic/model-1"])
 				.loaded("watches", [])
 				.loaded("connections", [])
+				.loaded("automations", [])
 				.expect(HtmlLocator.role("region", { name: "Model" }))
 				.toBeAbsent()
 				.loaded("models", ["anthropic/model-1", "anthropic/model-2"])
@@ -652,6 +656,7 @@ describe("a bot shared with teammates", () => {
 						.loaded("models", ["anthropic/model-1"])
 						.loaded("watches", [])
 						.loaded("connections", [])
+						.loaded("automations", [])
 						.expectMount(DialogFrame({}))
 						.expect(
 							Locator.text(
@@ -706,6 +711,7 @@ describe("a shared bot that failed", () => {
 						.loaded("models", ["anthropic/model-1"])
 						.loaded("watches", [])
 						.loaded("connections", [])
+						.loaded("automations", [])
 						.expectMount(DialogFrame({}))
 						.expect(
 							Locator.text("Max isn't working right now. Ada, its person, needs to look at it."),
@@ -752,6 +758,7 @@ describe("a bot its host forgot", () => {
 							.loaded("models", ["anthropic/model-1"])
 							.loaded("watches", [])
 							.loaded("connections", [])
+							.loaded("automations", [])
 							.expectMount(DialogFrame({}))
 							.expect(said)
 						if (told) {

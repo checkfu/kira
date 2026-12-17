@@ -283,7 +283,7 @@ interface BuilderOptions<M> {
 		}>
 	}>
 	/**
-	 * The operations of the open tool step's API app, as Kira read them: null when it read none or
+	 * The operations of the open tool step's API app, as kira read them: null when it read none or
 	 * couldn't read, left out while the read is on its way.
 	 */
 	readonly apiActions?: ReadonlyArray<ApiOperation> | null | undefined
@@ -1615,10 +1615,11 @@ const link = <M>(
 					icon: "+",
 					size: "sm",
 					emphasis: "outline",
+					// at the most, the button says why it can't add: shown to a pointer at rest, read after its name
 					...(options_.nodes !== null && options_.nodes >= NODES_MOST
 						? {
 								disabled: true,
-								title: `It comes to ${options_.nodes} steps with the ones kira adds, and the agent service takes at most ${NODES_MOST}.`,
+								hint: `It comes to ${options_.nodes} steps with the ones kira adds, and the agent service takes at most ${NODES_MOST}.`,
 							}
 						: {}),
 					entries: stepEntries(last),
@@ -1803,7 +1804,7 @@ const toolStepFields = <M>(
 						),
 				]),
 	]
-	// the action's fields, said by its schema; one Kira doesn't hold a schema for keeps the
+	// the action's fields, said by its schema; one kira doesn't hold a schema for keeps the
 	// input as it is written
 	if (fields.length > 0) {
 		for (const field of fields) {

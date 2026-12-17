@@ -347,7 +347,7 @@ export const makeLocalRunner = (board: Board) => {
 						return finish({ said: convo.answer ?? "" })
 					case "stopped":
 						// the why the chat was told with: it stopped to ask for a yes nobody could give,
-						// or Kira stopped it at its limit — the real reason, not one guessed here
+						// or kira stopped it at its limit — the real reason, not one guessed here
 						return finish({ reason: convo.why ?? "it stopped short." }, true)
 					default:
 						return finish({ reason: convo.why ?? "it could not be delivered." }, true)

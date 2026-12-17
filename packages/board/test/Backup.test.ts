@@ -35,6 +35,8 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			description: "Finds things",
 			read_only: 1,
 			policy: "allow",
+			// what the tool takes, as the server listed it: no secret, and what a step's fields are drawn from
+			input_schema: '{"type":"object","properties":{"query":{"type":"string"}}}',
 			created_at: 1,
 			updated_at: 2,
 		},
@@ -315,7 +317,7 @@ describe("a backup", () => {
 			connections:
 				"id, owner, server, signed_in_by, brings_outside, own_account, tools_digest, attempt, checked, checking_since, state, why, archived, created_by, created_at, updated_at, kind, catalog_id, credential_id, attached",
 			connection_tools:
-				"id, connection, name, description, read_only, policy, archived, created_at, updated_at",
+				"id, connection, name, description, read_only, policy, archived, created_at, updated_at, input_schema",
 			standing_approvals:
 				"id, bot, connection, tool, fixed, uses, remaining, expires_at, state, granted_by, archived, created_at, updated_at",
 			standing_uses: "standing, at, digest, summary",

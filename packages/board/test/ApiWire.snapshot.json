@@ -42,7 +42,7 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"AutomationCreate": {
-		"payload": "337c88ed40762ed8",
+		"payload": "0314c9d7c7afdb8a",
 		"success": "b4a1722425e13617",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
@@ -55,7 +55,7 @@
 	},
 	"AutomationGet": {
 		"payload": "eeb724f98ae24fca",
-		"success": "c63600fc88917224",
+		"success": "d53ccbec24bb20ed",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -150,7 +150,7 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"AutomationSaveDraft": {
-		"payload": "de5bd0ec85eec432",
+		"payload": "4501328c1fb5ab44",
 		"success": "dc5f44a7abc2bfd5",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
@@ -168,7 +168,7 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"AutomationStepTest": {
-		"payload": "88306d9f9aee23e3",
+		"payload": "192803a17ab97486",
 		"success": "034a3e185b90c78c",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]

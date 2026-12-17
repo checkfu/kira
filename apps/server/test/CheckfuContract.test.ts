@@ -109,11 +109,12 @@ const capturing = (sent: Array<Sent>, lists: Lists, release: Release = newest) =
 			Effect.sync(() => {
 				const one = sentOf(request)
 				sent.push(one)
+				const whole: { readonly [key: string]: Schema.Json } = recordOf(lists[one.path])
 				return HttpClientResponse.fromWeb(
 					request,
 					Response.json(
 						WHOLE.has(one.path)
-							? { ...THING, ...release, ...recordOf(lists[one.path]) }
+							? { ...THING, ...release, ...whole }
 							: { ...THING, ...release, data: lists[one.path] ?? [] },
 					),
 				)

@@ -36,7 +36,7 @@ const TheNew = Html.component({
 
 const ADD = HtmlLocator.role("button", { name: /^Add a step at the end$/u })
 const REFUSED =
-	"It comes to 32 steps with the ones Kira adds, and the agent service takes at most 32."
+	"It comes to 32 steps with the ones kira adds, and the agent service takes at most 32."
 
 describe("the builder's node budget", () => {
 	it("says N of 32 once the draft nears it, and refuses the step past it with why", async () => {

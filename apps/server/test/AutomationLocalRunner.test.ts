@@ -564,7 +564,7 @@ describe("a chat step of a bot's automation", () => {
 				},
 			)
 			const id = "automation_01chatrun"
-			// the slot comes round: the schedule admits one run, and Kira's own pass queues the word
+			// the slot comes round: the schedule admits one run, and kira's own pass queues the word
 			yield* TestClock.setTime(SLOT)
 			const [admitted] = board.automations.tendSchedules(SLOT)
 			assert.strictEqual(admitted?.outcome, "admitted")

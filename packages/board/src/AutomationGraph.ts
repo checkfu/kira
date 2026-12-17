@@ -554,10 +554,10 @@ const nodeOf = (
 				},
 			}
 		case "chat":
-			// a chat step asks its bot in Kira's own conversations: the agent service holds no chat
+			// a chat step asks its bot in kira's own conversations: the agent service holds no chat
 			// of a person's, so a flow that asks one can't also hold steps that need the service
 			return {
-				why: "A chat step runs in Kira, so it can't share a flow with steps that need the agent service.",
+				why: "A chat step runs in kira, so it can't share a flow with steps that need the agent service.",
 			}
 		case "transform":
 			// the agent service's own transform node maps a list; a format step makes one text or JSON

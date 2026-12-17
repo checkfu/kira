@@ -716,7 +716,8 @@ describe("a bot setting its own tasks at the door", () => {
 					once: null,
 					catchUp: false,
 				},
-				next: new Date(MONDAY_8 + 25 * HOUR).toISOString(),
+				// the next weekday morning is an hour after it was made, a Monday at eight
+				next: new Date(MONDAY_8 + HOUR).toISOString(),
 			},
 		])
 		// pausing it turns the automation off; stopping it puts it away for good
@@ -727,14 +728,14 @@ describe("a bot setting its own tasks at the door", () => {
 		assert.deepStrictEqual(door.whoami(call).automations, [])
 	})
 
-	it("is a bot that lives in Kira's alone, and only for the person it acts for", () => {
+	it("is a bot that lives in kira's alone, and only for the person it acts for", () => {
 		const b = board()
 		const door = makeDoor(b)
 		const ask = {
 			command: "TaskAdd" as const,
 			input: { prompt: "Remind me.", cron: "0 9 * * *", timezone: "UTC" },
 		}
-		// a bot of the workspace that doesn't live in Kira, and any caller acting for nobody's own
+		// a bot of the workspace that doesn't live in kira, and any caller acting for nobody's own
 		refused("PeopleOnly", () =>
 			door.act(ask, {
 				actor: actorOf(ADA, OTHER, "mcp", MONDAY_8),
@@ -871,10 +872,12 @@ describe("a bot setting its own tasks at the door", () => {
 	it("turns on only a version it wrote itself: one a person wrote waits for them", () => {
 		const b = board()
 		const door = makeDoor(b)
+		let acts = 0
 		const call: DoorCall = {
 			actor: actorOf(ADA, MAX, "mcp", MONDAY_8),
 			link: (path) => path,
-			newId: (type) => `${type}_01doorresume`,
+			// each act under its own key, as a chat's tool calls are
+			newId: (type) => `${type}_01doorresume${(acts += 1)}`,
 		}
 		door.act(
 			{

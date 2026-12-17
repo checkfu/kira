@@ -357,7 +357,7 @@ const foundBy = (records: ReadonlyArray<Item>, words: string): ReadonlyArray<Ite
 
 /**
  * The automations, newest first; the address's `?state=` narrows it to the on ones, the ones a
- * bot made, or the archived ones. The rules Kira comes with are said after the ones people made,
+ * bot made, or the archived ones. The rules kira comes with are said after the ones people made,
  * on the lists of the workspace's own.
  */
 export const AutomationsPage = Html.component({

@@ -665,8 +665,8 @@ const RESTRICTED = {
 		why: "not a rule about members: a machine connecting before anyone has claimed the workspace is told to claim it first, and keeps its grant (#2790); there are no members yet",
 	},
 	"packages/board/src/AutomationsDefinitions.ts": {
-		count: 3,
-		why: "a person turns an automation on, hands it over, and asks the door for its runs; RunsAsOwner.test.ts",
+		count: 4,
+		why: "a person turns an automation on, hands it over, and asks the door for its webhook address (made new, or made where none was); RunsAsOwner.test.ts, AutomationHook.test.ts",
 	},
 	"packages/board/src/AutomationsRuns.ts": {
 		count: 5,

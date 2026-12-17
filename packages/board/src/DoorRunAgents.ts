@@ -88,14 +88,14 @@ export const makeAgentsActs = (core: DoorCore) => {
 			case "TaskAdd": {
 				const given = decode(Acts.TaskAdd.input, input)
 				const person = emailOf(personFor(call.actor))
-				// the checks its page keeps, at the door too: only a bot that lives in Kira sets one,
+				// the checks its page keeps, at the door too: only a bot that lives in kira sets one,
 				// and only for the person it acts for. A bot outside the workspace, or one acting for
 				// somebody else, is refused — not quietly made an automation that is turned on.
 				const itself = call.actor.kind === "agent" ? board.hosted.get(call.actor.by) : undefined
 				if (itself === undefined || itself.owner !== person) {
 					throw refusal(
 						itself === undefined ? "PeopleOnly" : "NotYours",
-						"Only a bot that lives in Kira sets one of these, for the person it acts for.",
+						"Only a bot that lives in kira sets one of these, for the person it acts for.",
 					)
 				}
 				const moment = given.once === undefined ? null : onceAt(given.once)

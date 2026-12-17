@@ -4,8 +4,8 @@ import {
 	apiOperationOf,
 	methodEffectOf,
 	stricterEffectOf,
+	ToolAction,
 } from "./AutomationTools.ts"
-import { ToolAction } from "./AutomationTools.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { emailOf } from "./People.ts"
 import { Effect, Schema } from "effect"

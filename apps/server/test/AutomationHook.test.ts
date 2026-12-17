@@ -4,7 +4,7 @@ import type { Definition } from "@kira/board/Automations"
 import { HOOK_OVERLAP } from "@kira/board/Automations"
 import { actorOf } from "@kira/board/Bots"
 import { digestOf } from "@kira/board/HookSecret"
-import { isRefused } from "@kira/board/Refused"
+import { asking } from "@kira/board/Refused"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
@@ -346,12 +346,9 @@ describe("an automation's webhook", () => {
 			const bot = actorOf(ADA, BOT, "mcp", 10)
 			// (flipped: an address made would be the failure of this effect)
 			const refusal = yield* Effect.flip(
-				Effect.try({
-					try: () => board.automations.makeHookIfNone("a3", digest, bot, "h-bot"),
-					catch: (error) => error,
-				}),
+				asking(() => board.automations.makeHookIfNone("a3", digest, bot, "h-bot")),
 			)
-			assert.ok(isRefused(refusal) && refusal.tag === "PeopleOnly")
+			assert.strictEqual(refusal.tag, "PeopleOnly")
 			// and where an address stands, a bot asking makes none and says none
 			assert.strictEqual(board.automations.makeHookIfNone("a1", digest, bot, "h-bot2"), false)
 		}),

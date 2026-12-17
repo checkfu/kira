@@ -229,7 +229,7 @@ const writeStep = (step: FormStep, next: string | null, asIs: boolean): Step | U
 			}
 			const action = pickedAction(picked.value)
 			if (action === undefined) {
-				return { step: step.id, why: "Its action isn't one Kira can run." }
+				return { step: step.id, why: "Its action isn't one kira can run." }
 			}
 			return {
 				kind: "tool",

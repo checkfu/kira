@@ -247,7 +247,7 @@ export const ActionsOf = Schema.Union([
 export type ActionsOf = typeof ActionsOf.Type
 
 /**
- * What one connection's app holds to call, read through Kira: an API app's operations, each with
+ * What one connection's app holds to call, read through kira: an API app's operations, each with
  * the input schema a step's fields are drawn from. A member's read alone.
  */
 export class AutomationActionsOf extends Rpc.make("AutomationActionsOf", {
