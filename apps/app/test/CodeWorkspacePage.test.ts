@@ -1,5 +1,6 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
+import { Router } from "effect/ui"
 import { ToastProvider } from "effect/ui/kit"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -7,6 +8,8 @@ import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CodeWorkspacePage } from "../src/CodeWorkspacePage.ts"
 import { NowProvider } from "../src/Now.ts"
+import { GetDoor } from "../src/settings/Door.ts"
+import { codeSessionHref } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -44,7 +47,7 @@ describe("a Code workspace's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.expect(Locator.text("No sessions yet")).toExist()
+			yield* page.expect(Locator.text("No sessions yet. Press New session to start one.")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "New session" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -93,6 +96,8 @@ describe("a Code workspace's page", () => {
 			yield* page.click(first)
 			// asked, not done: it is still there, with a way back
 			yield* page.expect(HtmlLocator.role("button", { name: /^Confirm delete Old/u })).toExist()
+			// the sentence is on the screen, not only in a label
+			yield* page.expect(Locator.text("Its chat and saved work are removed for good.")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Keep" }))
 			yield* page.expect(first).toExist()
 			yield* page.click(first)
@@ -100,5 +105,43 @@ describe("a Code workspace's page", () => {
 			yield* page.expect(Locator.text("Old")).toBeAbsent()
 			assert.isUndefined(board.code.get("s1"))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("restores an archived session of its own: it leaves the Archived list", async () => {
+		const { layer, board } = world((made) => {
+			made.people.join(BEA, "Bea", person(BEA, 1))
+			made.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "k1")
+			made.code.host({ id: "s1", title: "Old", prompt: "Go", project: "p1" }, person(BEA, 3), "k2")
+			made.code.edit("s1", "archived", false, true, person(BEA, 4), "k3")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Archived (1)" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Restore Old" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Archived (1)" })).toBeAbsent()
+			assert.isFalse(board.code.get("s1")?.archived)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("starting a session from the workspace page takes the person to it", async () => {
+		const door = GetDoor.toLayer(Effect.succeed(() => Effect.succeed({ url: null })))
+		const { board, layer } = world(
+			(made) => {
+				made.people.join(BEA, "Bea", person(BEA, 1))
+				made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
+			},
+			["sonnet"],
+		)
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("button", { name: "New session" }))
+			const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
+			yield* page.type(prompt, "Fix the login bug")
+			yield* page.keydown(prompt, "Enter")
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+		const [session] = board.code.list(BEA, {}, { take: 10 }).entries
+		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
 	})
 })

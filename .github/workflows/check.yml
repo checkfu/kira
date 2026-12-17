@@ -28,29 +28,27 @@ permissions:
   contents: read
 
 jobs:
-  # Each part on a machine of its own, so one run names every failure and is as long as its
-  # slowest part. The full run cuts the tests so that none is much over five minutes: the app's in
-  # four shares, the board's in two, the server's, and the door's with the connector's. A pull
-  # request also runs the tests its change reaches, so it cannot break a test it did not touch,
-  # cut the same way (tools/changed-tests.sh): the app's in three shares, the board's in two, the
-  # server's, and the door's with the connector's. A change in the board reaches most of the
-  # server's tests, so no one job is left holding every package's.
-  # Lint and the type check each take most of a machine's memory: lint on the
-  # machine of the others was shut down part way, and took the parts after it along. The full run's
-  # lint is cut into three machines of about a minute and a half each, as tools/parts.ts names its
-  # parts: the app's, the app's tests, and the rest. A part of one machine never shares it with
-  # another, so the memory each reports is its own.
+  # GitHub gives a repository 20 machines at once. A run that takes 15 of them makes the runs beside
+  # it wait, and that wait was more than the checks' own time, so a run takes few machines, each
+  # full: nine for the whole run, eight for a pull request. What each one does, and what runs
+  # beside what on it, is in tools/ci.sh; this list is only their names. The tests are cut so that
+  # no machine is much over three minutes: the app's in four shares, the board's in two, the
+  # server's with the door's and the connector's. A pull request runs the tests its change reaches
+  # (tools/changed-tests.sh), so it cannot break a test it did not touch, cut the same way.
+  # The type check and the lint use one core and up to 6 GB each, so each machine that holds them
+  # runs two at once; the lint on the machine of the tests was shut down part way, and took the
+  # parts after it along.
   check:
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         part: >-
           ${{ fromJSON(github.event_name == 'pull_request'
-          && '["lint", "typecheck", "typecheck app", "changed app 1/3", "changed app 2/3", "changed app 3/3", "changed board 1/2", "changed board 2/2", "changed server", "changed connector door"]'
-          || '["lint", "lint app", "lint tests", "typecheck", "typecheck app", "test app 1/4", "test app 2/4", "test app 3/4", "test app 4/4", "test board 1/2", "test board 2/2", "test server", "test connector door"]') }}
+          && '["changed app 1/4", "changed app 2/4", "changed app 3/4", "changed app 4/4", "changed board 1/2", "changed board 2/2", "changed server, door, connector", "types, lint, conformance"]'
+          || '["test app 1/4", "test app 2/4", "test app 3/4", "test app 4/4", "test board 1/2", "test board 2/2", "test server, door, connector", "types and app lint", "lint rest, specs, conformance"]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -63,147 +61,38 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - if: startsWith(matrix.part, 'changed app')
-        run: tools/changed-tests.sh apps/app "--shard=${MATRIX_PART#changed app }"
-        env:
-          MATRIX_PART: ${{ matrix.part }}
-      - if: startsWith(matrix.part, 'changed board ')
-        run: tools/changed-tests.sh packages/board "--shard=${MATRIX_PART#changed board }"
-        env:
-          MATRIX_PART: ${{ matrix.part }}
-      - if: matrix.part == 'changed server'
-        run: tools/changed-tests.sh apps/server
-      # herdr-core as in the full run: the connector's tests need it
-      - if: matrix.part == 'changed connector door'
-        run: |
-          curl -fsSL https://releases.herdr.dev/core/install.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-        env:
-          HC_VERSION: 0.1.23
-      - if: matrix.part == 'changed connector door'
-        run: |
-          failed=0
-          for part in apps/door apps/connector; do
-            tools/changed-tests.sh "$part" || failed=1
-          done
-          exit "$failed"
-      # about a second, so it shares the lint's machine, and runs first: an unformatted file
-      # is named even when the exports below fail
-      - if: matrix.part == 'lint'
-        run: bun run format:check
-      # an export no other file names: dropped, or the code with it (tools/exports.ts)
-      - if: matrix.part == 'lint'
-        run: bun tools/exports.ts
-      # a branch on its way to a merge: the files it changes, whose lines are its own to mend
-      - if: matrix.part == 'lint' && github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" \
-            --jq '.files[] | select(.status != "removed") | .filename' | grep -E '\.tsx?$' > changed || true
-          if [ -s changed ]; then
-            GOMEMLIMIT=6GiB GOGC=40 GOMAXPROCS=1 xargs bun x effect-tsgo oxlint --type-aware --deny-warnings --threads=1 < changed
-          fi
-      # A part at a time, each within 8 GB and three minutes (tools/parts.ts): the check that an
-      # agent's machine can still run it
-      - if: matrix.part == 'lint' && github.event_name != 'pull_request'
-        run: bun run lint packages server door connector kit rest --budget
-      - if: startsWith(matrix.part, 'lint ')
-        run: bun run lint "${MATRIX_PART#lint }" --budget
-        env:
-          MATRIX_PART: ${{ matrix.part }}
-      - if: matrix.part == 'typecheck'
-        run: |
-          set -o pipefail
-          bun run typecheck root board wire server door connector --budget | tee types
-      - if: matrix.part == 'typecheck app'
-        run: |
-          set -o pipefail
-          bun run typecheck app --budget | tee types
-      # GitHub shows a step's first ten errors, which may all be in files the branch never touched:
-      # one more note says which are in its own
-      - if: failure() && startsWith(matrix.part, 'typecheck') && github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" \
-            --jq '.files[] | select(.status != "removed") | .filename + "("' > changed
-          own=$(grep -F -f changed types | grep ': error' | cut -c1-400 | awk '{printf "%s%%0A", $0}' || true)
-          echo "::error title=In this branch's own files::${own:-none}"
-      - if: startsWith(matrix.part, 'test app ')
-        run: bun run --cwd apps/app test "--shard=${MATRIX_PART#test app }"
-        env:
-          MATRIX_PART: ${{ matrix.part }}
-      - if: startsWith(matrix.part, 'test board ')
-        run: bun run --cwd packages/board test "--shard=${MATRIX_PART#test board }"
-        env:
-          MATRIX_PART: ${{ matrix.part }}
-      - if: matrix.part == 'test server'
-        run: bun run --cwd apps/server test
       # The connector's tests run against herdr-core itself: without it they fail here. The version
       # is fixed, so a new release of it never turns main red by itself.
-      - if: matrix.part == 'test connector door'
+      - if: endsWith(matrix.part, 'server, door, connector')
         run: |
           curl -fsSL https://releases.herdr.dev/core/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
         env:
           HC_VERSION: 0.1.23
-      - if: matrix.part == 'test connector door'
-        run: |
-          failed=0
-          for part in apps/door apps/connector; do
-            bun run --cwd "$part" test || failed=1
-          done
-          exit "$failed"
-      # each life the board's tests check, drawn from its table, on the run's page: it reads the
-      # board's test sources and not their results, so one of the two board shares is enough
-      - if: ${{ !cancelled() && matrix.part == 'test board 1/2' }}
-        run: node tools/lives.ts >> "$GITHUB_STEP_SUMMARY"
-
-  # The official MCP conformance suite against the door on a local address (KIR-128): every
-  # server scenario passes but the reviewed list in apps/server/test/conformance/baseline.yml.
-  conformance:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version-file: .node-version
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: package.json
-      - run: bun install --frozen-lockfile
-      - run: bun run --cwd apps/server conformance
-
-  # How a message that waits reaches an agent on a machine, every order of events tried (specs/):
-  # the spec holds, and each variant with a part of it broken is caught.
-  specs:
-    if: ${{ github.event_name != 'pull_request' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The download is 50 to 75 seconds of the job. The cache is keyed by the release and the
       # checksum, so a new one is fetched when either changes; the checksum is checked after the
       # cache as well as after the download.
       - id: tla
+        if: contains(matrix.part, 'specs')
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/tla2tools.jar
           key: tla2tools-1.7.4-936a2620
-      - if: steps.tla.outputs.cache-hit != 'true'
+      - if: contains(matrix.part, 'specs') && steps.tla.outputs.cache-hit != 'true'
         run: curl -fsSL -o "$RUNNER_TEMP/tla2tools.jar" https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
-      - run: |
-          echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $RUNNER_TEMP/tla2tools.jar" | sha256sum -c
-          specs/check.sh "$RUNNER_TEMP/tla2tools.jar"
+      - if: contains(matrix.part, 'specs')
+        run: echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $RUNNER_TEMP/tla2tools.jar" | sha256sum -c
+      - run: tools/ci.sh "$MATRIX_PART"
+        env:
+          MATRIX_PART: ${{ matrix.part }}
+          GH_TOKEN: ${{ github.token }}
 
-  # The one status the merge queue requires: it fails unless every job above it succeeded, a
-  # skipped or a cancelled one among them.
+  # The one status the merge queue requires: it fails unless the job above succeeded, a skipped
+  # or a cancelled part of it among them.
   gate:
     if: ${{ always() && github.event_name == 'merge_group' }}
-    needs: [check, conformance, specs]
+    needs: [check]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - run: test "${{ needs.check.result }}" = success && test "${{ needs.conformance.result }}" = success && test "${{ needs.specs.result }}" = success
+      - run: test "${{ needs.check.result }}" = success

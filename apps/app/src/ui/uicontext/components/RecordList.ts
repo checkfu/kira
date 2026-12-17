@@ -1985,6 +1985,32 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			return commitMany(key, rows, () => next, true)
 		}
 
+		// the row under the mouse is what x, Enter and the field keys act on, until j or k moves focus; undefined
+		// when none is, or the key is one that moves
+		const onPointed = (key: string, inList = false) => {
+			// a key the list itself heard is one pressed with focus inside it, whatever the last focus event said
+			const free = inList ? model.pointed : pointedFree(model)
+			const pointed = free !== null && layout.byId.has(free) ? free : null
+			if (
+				pointed === null ||
+				key === "j" ||
+				key === "k" ||
+				key === "ArrowDown" ||
+				key === "ArrowUp"
+			) {
+				return undefined
+			}
+			if (key === "x") {
+				return props.selectable === false ? $.model : flipped(pointed)
+			}
+			if (key === "Enter") {
+				return opened(pointed)
+			}
+			const field = shortcuts.find((sc) => sc.key === key)?.field
+			return field === undefined
+				? $.model
+				: edit(pointed, field, shortcutTargets(pointed, visibleSelection(model, layout)), true)
+		}
 		return RecordListMessage.match(message, {
 			FocusedCell: ({ item, key }) => {
 				if (model.focus?.item === item && model.focus.key === key) {
@@ -2013,26 +2039,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					}
 					return model.selected.length > 0 ? changeSelection([], null) : $.model
 				}
-				// the row under the mouse is what x, Enter and the field keys act on, until j or k moves focus
-				const free = pointedFree(model)
-				const pointed = free !== null && layout.byId.has(free) ? free : null
-				if (
-					pointed !== null &&
-					key !== "j" &&
-					key !== "k" &&
-					key !== "ArrowDown" &&
-					key !== "ArrowUp"
-				) {
-					if (key === "x") {
-						return props.selectable === false ? $.model : flipped(pointed)
-					}
-					if (key === "Enter") {
-						return opened(pointed)
-					}
-					const field = shortcuts.find((sc) => sc.key === key)?.field
-					return field === undefined
-						? $.model
-						: edit(pointed, field, shortcutTargets(pointed, visibleSelection(model, layout)), true)
+				const fromPointed = onPointed(key)
+				if (fromPointed !== undefined) {
+					return fromPointed
 				}
 				// the reader comes into the list at its current row, or the first row after a heading
 				// (a heading alone when no group is open); x also selects it, as there
@@ -2052,6 +2061,14 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			},
 			PressedKey: ({ key, shift, alt, mod }) => {
 				const focus = effectiveFocus(layout, model.focus)
+				// focus left on a heading, or on none, by a menu that closed onto it: the keys still
+				// act on the row under the mouse, as they do before any focus
+				const onHeading =
+					focus === null || layout.entries[layout.at.get(focus.item) ?? -1]?._tag === "Group"
+				const fromPointed = onHeading ? onPointed(key, true) : undefined
+				if (fromPointed !== undefined) {
+					return fromPointed
+				}
 				if (focus === null) {
 					return $.model
 				}

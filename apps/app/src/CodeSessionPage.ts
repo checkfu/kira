@@ -7,7 +7,7 @@ import { CloseButton } from "./CloseButton.ts"
 import { keptAs } from "./Drafts.ts"
 import { enterWords, KeepEnter, ReadEnter, WhileRunning } from "./EnterKept.ts"
 import { Given, WaitingMessages } from "./WaitingMessages.ts"
-import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
+import { archivedWords } from "./ArchivedBanner.ts"
 import { SessionRestore } from "./SessionRestore.ts"
 import { costWhy, costWords } from "./CostWords.ts"
 import { SessionLimit } from "./SessionLimit.ts"
@@ -1732,8 +1732,8 @@ export const CodeSessionPage = Html.component({
 						},
 					),
 				h.div.attrs(sx(styles.viewport)).children(
-					onMachine &&
-						SessionRestore(h, { key: `restore:${h.props.id}`, props: { id: h.props.id } }),
+					// an archived session says so here, with Restore for its owner, on a machine or not
+					SessionRestore(h, { key: `restore:${h.props.id}`, props: { id: h.props.id } }),
 					// an agent's machine is away: said over its conversation, with what becomes of a message
 					onAgent &&
 						machineAway &&
@@ -1752,8 +1752,6 @@ export const CodeSessionPage = Html.component({
 								},
 								slots: {
 									content: h.div.attrs(sx(styles.transcript)).children(
-										// said as every archived record's page says it; a session is not restored
-										card?.archived === true && ArchivedBanner(h, { what: "session" }),
 										turns.length === 0 &&
 											prompt !== "" &&
 											h.article

@@ -3850,4 +3850,22 @@ describe("How a hosted session's work lands", () => {
 		)
 		assert.deepInclude(board.code.get("code_one"), { reviewed: true, archived: true })
 	})
+
+	it("an archived session on the agents' host says so, and its owner restores it", async () => {
+		const { board, layer } = hosted(BEA, false, "ended", (made) => {
+			opened("passed")(made)
+			made.code.edit("code_one", "archived", false, true, person(BEA, Date.now() + 1), "arch1")
+		})
+		const { client } = rested()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(press("Restore"))
+			yield* page.expect(press("Restore")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
+			Effect.runPromise,
+		)
+		assert.isFalse(board.code.get("code_one")?.archived)
+	})
 })
