@@ -583,10 +583,7 @@ export const AutomationNewPage = Html.component({
 								),
 								botsHref: botsYoursHref(),
 								secrets: Option.getOrElse(AsyncResult.value(h.queries.secrets), () => []),
-								connections: Option.getOrElse(
-									AsyncResult.value(h.queries.connections),
-									() => [],
-								)
+								connections: Option.getOrElse(AsyncResult.value(h.queries.connections), () => [])
 									.filter((each) => each.owner === "workspace" && each.state === "working")
 									.map((each) => ({
 										id: each.id,

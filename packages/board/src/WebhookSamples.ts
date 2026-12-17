@@ -40,7 +40,11 @@ export const makeWebhookSamples = (sql: Sql) => ({
 	): void =>
 		sql.atomically(() => {
 			if (delivery !== null) {
-				sql.run("DELETE FROM webhook_samples WHERE automation = ? AND delivery = ?", automation, delivery)
+				sql.run(
+					"DELETE FROM webhook_samples WHERE automation = ? AND delivery = ?",
+					automation,
+					delivery,
+				)
 			}
 			sql.run(
 				"INSERT INTO webhook_samples (automation, at, headers, body, note, delivery) VALUES (?, ?, ?, ?, ?, ?)",

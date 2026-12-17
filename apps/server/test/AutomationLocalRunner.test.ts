@@ -582,7 +582,10 @@ describe("a chat step of a bot's automation", () => {
 			yield* runner.pass
 			// the run is done, the answer is kept with the conversation run it ended, and what the
 			// bot said is the step's output
-			assert.strictEqual(board.conversationRuns.of("automation", id, 5)[0]?.answer, "Three cards are due.")
+			assert.strictEqual(
+				board.conversationRuns.of("automation", id, 5)[0]?.answer,
+				"Three cards are due.",
+			)
 			assert.deepStrictEqual(
 				[board.automations.run(run)?.endedHow, board.automations.run(run)?.why],
 				["done", null],

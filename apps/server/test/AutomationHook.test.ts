@@ -265,7 +265,9 @@ describe("an automation's webhook", () => {
 
 	// a bot's watch has an address of the same shape: only the digest of its secret is kept, and what is
 	// delivered is kept as words from outside, however often it is sent
-	it.effect("starts a bot's watch with a delivery, and answers a wrong address as it answers none", () =>
+	it.effect(
+		"starts a bot's watch with a delivery, and answers a wrong address as it answers none",
+		() =>
 			Effect.gen(function* () {
 				const { board, send, sql } = yield* setUp()
 				const WATCH = `watch_${"1".repeat(12)}`
@@ -316,29 +318,29 @@ describe("an automation's webhook", () => {
 	// page no longer makes one just by being opened, so two viewers cannot retire each other's.
 	it.effect("makes the address where none was, the once, and never where one stands", () =>
 		Effect.gen(function* () {
-				const { board } = yield* setUp()
-				// a1 was given an address when it was set up; a2 has none yet
-				board.automations.create({ id: "a2", title: "Second" }, person(ADA, 7), "a2")
-				const digest = yield* digestOf(OLD)
-				assert.strictEqual(
-					board.automations.makeHookIfNone("a2", digest, person(ADA, 8), "h-none"),
-					true,
-				)
-				assert.deepStrictEqual(board.automations.hookDigests("a2", 10), [digest])
-				assert.strictEqual(
-					board.automations.makeHookIfNone("a2", digest, person(ADA, 9), "h-none"),
-					false,
-				)
-				assert.strictEqual(
-					board.automations.makeHookIfNone("a2", yield* digestOf(NEW), person(ADA, 9), "h-none2"),
-					false,
-				)
-				assert.deepStrictEqual(board.automations.hookDigests("a2", 10), [digest])
-				// one that stands is left alone
-				assert.strictEqual(
-					board.automations.makeHookIfNone("a1", yield* digestOf(NEW), person(ADA, 9), "h-none3"),
-					false,
-				)
+			const { board } = yield* setUp()
+			// a1 was given an address when it was set up; a2 has none yet
+			board.automations.create({ id: "a2", title: "Second" }, person(ADA, 7), "a2")
+			const digest = yield* digestOf(OLD)
+			assert.strictEqual(
+				board.automations.makeHookIfNone("a2", digest, person(ADA, 8), "h-none"),
+				true,
+			)
+			assert.deepStrictEqual(board.automations.hookDigests("a2", 10), [digest])
+			assert.strictEqual(
+				board.automations.makeHookIfNone("a2", digest, person(ADA, 9), "h-none"),
+				false,
+			)
+			assert.strictEqual(
+				board.automations.makeHookIfNone("a2", yield* digestOf(NEW), person(ADA, 9), "h-none2"),
+				false,
+			)
+			assert.deepStrictEqual(board.automations.hookDigests("a2", 10), [digest])
+			// one that stands is left alone
+			assert.strictEqual(
+				board.automations.makeHookIfNone("a1", yield* digestOf(NEW), person(ADA, 9), "h-none3"),
+				false,
+			)
 			// a bot makes none, where none was: the person who turns it on makes one
 			board.automations.create({ id: "a3", title: "Third" }, person(ADA, 9), "a3")
 			const bot = actorOf(ADA, BOT, "mcp", 10)

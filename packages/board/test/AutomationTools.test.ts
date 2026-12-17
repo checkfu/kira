@@ -1,11 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { graphOf } from "../src/AutomationGraph.ts"
-import {
-	covers,
-	TOOL_CREDENTIAL_AT,
-	TOOL_VAULT_AT,
-	toolServerAt,
-} from "../src/AutomationTools.ts"
+import { covers, TOOL_CREDENTIAL_AT, TOOL_VAULT_AT, toolServerAt } from "../src/AutomationTools.ts"
 import { startingPolicies } from "../src/AutomationDefinition.ts"
 import type { Definition } from "../src/Automations.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -268,9 +263,15 @@ describe("an API action", () => {
 
 	it("is refused when its snapshot is not the operation the target takes one", () => {
 		const said = { ...SEARCH, method: "GET" }
-		assert.include(problemsOf(apiCalling("api1", said), apiSetUp).join("|"), "pick the action again")
+		assert.include(
+			problemsOf(apiCalling("api1", said), apiSetUp).join("|"),
+			"pick the action again",
+		)
 		const pathed = { ...SEARCH, path: "/messages?all=1" }
-		assert.include(problemsOf(apiCalling("api1", pathed), apiSetUp).join("|"), "pick the action again")
+		assert.include(
+			problemsOf(apiCalling("api1", pathed), apiSetUp).join("|"),
+			"pick the action again",
+		)
 	})
 
 	it("goes to the agent service as the operation itself, and says it may be repeated when it only reads", () => {

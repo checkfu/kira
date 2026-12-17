@@ -716,6 +716,7 @@ export const app = createApp({
 							},
 						}),
 					]
+				case "chat":
 					return [
 						ChatSidebar(h, {
 							key: "chat-sidebar",

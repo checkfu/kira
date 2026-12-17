@@ -138,7 +138,9 @@ export const makeAgentsActs = (core: DoorCore) => {
 								...(given.catchUp === undefined ? {} : { catchUp: given.catchUp }),
 							},
 							start: "chat",
-							steps: { chat: { kind: "chat", prompt: given.prompt, bot: call.actor.by, next: null } },
+							steps: {
+								chat: { kind: "chat", prompt: given.prompt, bot: call.actor.by, next: null },
+							},
 							bot: "",
 							// its chat runs spend from the bot's monthly budget, not a run budget of its own
 							budget: 0,

@@ -26,8 +26,8 @@ import {
 	HostedBots,
 	HostedBotsShared,
 	People,
-	readFailed,
 	RetryHostedBot,
+	StartBotChat,
 	settledAs,
 } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
@@ -706,19 +706,19 @@ const BotHomeShown = Html.component({
 			)
 		const onItsOwn =
 			!teammate &&
-			h.section
-				.attrs({ "aria-label": "On its own", ...sx(styles.section) })
-				.children(
-					h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
-					CheckIn(h, { key: `check-in:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
-					// the automations it made from its chat, each to its page, where its person turns it on
-					made !== undefined &&
-						made.length > 0 &&
-						h.ul
-							.attrs({ "aria-label": "Automations it made", ...sx(styles.list) })
-							.children(
-								made.map((one) =>
-									h.li.key(one.id).children(
+			h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(
+				h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
+				CheckIn(h, { key: `check-in:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
+				// the automations it made from its chat, each to its page, where its person turns it on
+				made !== undefined &&
+					made.length > 0 &&
+					h.ul
+						.attrs({ "aria-label": "Automations it made", ...sx(styles.list) })
+						.children(
+							made.map((one) =>
+								h.li
+									.key(one.id)
+									.children(
 										h.a
 											.attrs({ href: automationHref(one.id), ...sx(styles.madeLink) })
 											.children(
@@ -726,9 +726,9 @@ const BotHomeShown = Html.component({
 												h.span.attrs(sx(styles.madeState)).children(one.on ? "On" : "Off"),
 											),
 									),
-								),
 							),
-				)
+						),
+			)
 		const whenSays =
 			!teammate &&
 			h.section

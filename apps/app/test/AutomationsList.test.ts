@@ -41,10 +41,7 @@ describe("the Owner column", () => {
 		}
 		assert.strictEqual(ownerWords(own, bot), "Bea via Helper")
 		assert.strictEqual(ownerWords(undefined, bot), "")
-		assert.strictEqual(
-			ownerWords({ ...own, bot: "" }, bot),
-			"nobody yet",
-		)
+		assert.strictEqual(ownerWords({ ...own, bot: "" }, bot), "nobody yet")
 	})
 })
 

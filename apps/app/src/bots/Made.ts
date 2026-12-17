@@ -281,8 +281,8 @@ export const cardOf = (
 					? made.glance.trigger === "schedule"
 						? // nothing said where the time has not been read yet: "· next" alone is broken
 							made.glance.nextRunAt === null || known.now === null
-								? "On a schedule"
-								: `On a schedule · next ${ago(made.glance.nextRunAt, known.now)}`
+							? "On a schedule"
+							: `On a schedule · next ${ago(made.glance.nextRunAt, known.now)}`
 						: "On"
 					: "Paused",
 				href: automationHref(made.glance.id),

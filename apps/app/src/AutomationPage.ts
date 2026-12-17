@@ -1369,8 +1369,7 @@ export const AutomationPage = Html.component({
 							Command.match({
 								// a webhook draft's first save makes its address on the server, and the answer
 								// says it the once: shown till the page is left, never read back
-								onSuccess: ({ address }) =>
-									AutomationPageMessage.Saved({ error: null, address }),
+								onSuccess: ({ address }) => AutomationPageMessage.Saved({ error: null, address }),
 								onFailure: (failure: typeof Failure.Type) =>
 									AutomationPageMessage.Saved({ error: failureText(failure), address: null }),
 							}),
@@ -2098,8 +2097,7 @@ export const AutomationPage = Html.component({
 										},
 										// the card's signing-secret form, sent the once: the value is kept on the
 										// server, by the automation, and held by no state here
-										onSigningSecret: (value) =>
-											AutomationPageMessage.TypedSigningSecret({ value }),
+										onSigningSecret: (sent) => AutomationPageMessage.TypedSigningSecret(sent),
 										// a tool step tried without a run: its samples, and what the try came to
 										tryStep: {
 											state: model.trying,

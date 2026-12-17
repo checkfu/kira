@@ -72,7 +72,7 @@ const morning: Definition = {
 		summarize: { kind: "agent", prompt: "Summarize yesterday's issues.", next: "post" },
 		post: {
 			kind: "web",
-			method: "POST",
+			method: "post",
 			url: "https://hooks.example.com/{{trigger.day}}",
 			next: null,
 		},
@@ -94,7 +94,7 @@ const TheList = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => AutomationsPage(h, { key: "page", props: {} }),
+					view: () => AutomationsPage(h, { key: "page", props: { view: { _tag: "Every" } } }),
 				}),
 		}),
 })
@@ -113,7 +113,7 @@ const TheOnList = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => AutomationsPage(h, { key: "page", props: { on: true } }),
+					view: () => AutomationsPage(h, { key: "page", props: { view: { _tag: "On" } } }),
 				}),
 		}),
 })
@@ -132,7 +132,7 @@ const TheArchivedList = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => AutomationsPage(h, { key: "page", props: { archived: true } }),
+					view: () => AutomationsPage(h, { key: "page", props: { view: { _tag: "Archived" } } }),
 				}),
 		}),
 })
@@ -1768,7 +1768,7 @@ describe("an automation's page", () => {
 		{
 			name: "create_issue",
 			description: "Creates an issue",
-			method: "POST",
+			method: "post",
 			path: "/issues",
 			effect: "write",
 			input_schema: {
@@ -1780,7 +1780,7 @@ describe("an automation's page", () => {
 		{
 			name: "list_issues",
 			description: "Lists issues",
-			method: "GET",
+			method: "get",
 			path: "/issues",
 			effect: "read",
 			input_schema: null,
@@ -2268,7 +2268,7 @@ describe("an automation's page", () => {
 					ask_a_bot: { kind: "agent", prompt: "Say what this bug is about.", next: "web" },
 					web: {
 						kind: "web",
-						method: "POST",
+						method: "post",
 						url: "https://hooks.example.com/bugs",
 						body: "{{nodes.ask_a_bot.output.text}}",
 						next: null,
@@ -2294,7 +2294,7 @@ describe("an automation's page", () => {
 						summarize: { kind: "agent", prompt: "Summarize yesterday's issues.", next: "post" },
 						post: {
 							kind: "web",
-							method: "POST",
+							method: "post",
 							url: "https://hooks.example.com/kira",
 							body: "{{nodes.summarize.output.text}}",
 							next: null,
@@ -2328,7 +2328,7 @@ describe("an automation's page", () => {
 						summarize: { kind: "agent", prompt: "Summarize yesterday's issues.", next: "post" },
 						post: {
 							kind: "web",
-							method: "POST",
+							method: "post",
 							url: "https://hooks.example.com/kira",
 							body: "{{nodes.summarize.output.text}}",
 							next: null,
@@ -2378,7 +2378,7 @@ describe("an automation's page", () => {
 				wait: { kind: "wait", seconds: 60, next: "post" },
 				post: {
 					kind: "web",
-					method: "POST",
+					method: "post",
 					url: "https://hooks.example.com/kira",
 					body: "{{nodes.read_up.output.text}}",
 					next: null,
@@ -2792,7 +2792,7 @@ describe("an automation's page", () => {
 			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
 			made.automations.runNow("a1", person(BEA, 5), "k1", { dry: true, version: 1 })
 			made.automations.ended("a1.1", "done", 0, 6, undefined, [
-				{ step: "post", would: { method: "POST", url: "https://hooks.example.com/mon" } },
+				{ step: "post", would: { method: "post", url: "https://hooks.example.com/mon" } },
 			])
 		})
 		await Effect.gen(function* () {

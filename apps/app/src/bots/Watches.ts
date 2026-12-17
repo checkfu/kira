@@ -237,6 +237,7 @@ export const Watches = Html.component({
 		removing: null,
 		leaving: STAYING,
 		letGo: KEPT,
+		asked: IDLE,
 	}),
 	subscriptions: ($) =>
 		unsavedGuard(`watch:${$.props.bot}`, unsavedHere($.model), $.model.leaving, (attempt) =>
@@ -375,8 +376,8 @@ export const Watches = Html.component({
 			PageWatched: ({ reason }) =>
 				reason === null
 					? $.evolve({ asked: IDLE, page: "", pageAbout: "", adding: false })
-					// a failed draft save leaves nothing made: the link would point nowhere
-					: $.evolve({ asked: ended(reason), made: null }),
+					: // a failed draft save leaves nothing made: the link would point nowhere
+						$.evolve({ asked: ended(reason), made: null }),
 			ChangedRunsIn: ({ id, value }) =>
 				$.evolve({ asked: withoutFailure($.model.asked) }).run(
 					SetWatchRunsIn.make({ id, runsIn: value }).pipe(settled),

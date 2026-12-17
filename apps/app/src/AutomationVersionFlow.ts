@@ -109,11 +109,16 @@ export const VersionFlow = <M>(
 							h.p
 								.attrs(sx(flow.sentence))
 								.children(
-									stepSentenceParts(definition, step, options.titled, options.named, options.connected).map(
-										(part, index) =>
-											part.filled
-												? h.span.key(String(index)).attrs(sx(flow.filled)).children(part.words)
-												: h.span.key(String(index)).children(part.words),
+									stepSentenceParts(
+										definition,
+										step,
+										options.titled,
+										options.named,
+										options.connected,
+									).map((part, index) =>
+										part.filled
+											? h.span.key(String(index)).attrs(sx(flow.filled)).children(part.words)
+											: h.span.key(String(index)).children(part.words),
 									),
 								),
 							wrong.map((problem, index) =>

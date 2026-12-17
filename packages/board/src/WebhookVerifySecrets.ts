@@ -91,7 +91,11 @@ export const makeWebhookVerifySecrets = (sql: Sql) => ({
 
 	/** The value is given anew or the check is gone: the one of this name goes. */
 	dropped: (automation: string, name: string): void => {
-		sql.run("DELETE FROM webhook_verify_secrets WHERE automation = ? AND name = ?", automation, name)
+		sql.run(
+			"DELETE FROM webhook_verify_secrets WHERE automation = ? AND name = ?",
+			automation,
+			name,
+		)
 	},
 
 	/** The automation is put away: its address takes nothing more, and the values here go with it. */

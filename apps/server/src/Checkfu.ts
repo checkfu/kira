@@ -498,6 +498,7 @@ const CatalogToolset = Schema.Union([
 		type: Schema.Literal("openapi_toolset"),
 		name: Schema.String,
 		document: Schema.JsonObject,
+		include: Schema.optional(OpenApiSelection),
 	}),
 	Schema.Struct({
 		type: Schema.Literal("openapi_toolset"),
@@ -510,13 +511,24 @@ const CatalogToolset = Schema.Union([
 type CatalogToolset = typeof CatalogToolset.Type
 
 /** The methods an operation sits under in a document, each as the target takes it: lowercase. */
-const METHODS: ReadonlyArray<string> = ["get", "put", "post", "delete", "options", "head", "patch"]
+const METHODS: ReadonlyArray<ApiOperation["method"]> = [
+	"get",
+	"put",
+	"post",
+	"delete",
+	"options",
+	"head",
+	"patch",
+]
 /** How many operations one app's actions may hold, and how many parameters one operation takes. */
 const OPERATIONS_MOST = 256
 const PARAMETERS_MOST = 64
 
-/** The parameter style a document may say, as the target's takes one. */
-const STYLES: ReadonlyArray<string> = [
+/** A parameter's style, as the target's takes one. */
+type ApiStyle = ApiOperation["parameters"][number]["style"]
+
+/** The parameter styles a document may say. */
+const STYLES: ReadonlyArray<ApiStyle> = [
 	"simple",
 	"form",
 	"spaceDelimited",
@@ -526,7 +538,7 @@ const STYLES: ReadonlyArray<string> = [
 ]
 
 /** A parameter's style where it sits, when its document doesn't say: the document format's own. */
-const styleOf = (at: string): string => (at === "query" ? "form" : "simple")
+const styleOf = (at: string): ApiStyle => (at === "query" ? "form" : "simple")
 
 /**
  * The operations an OpenAPI document holds, each as the target's takes one: its name (the
@@ -569,7 +581,8 @@ export const operationsOfDocument = (
 				}
 			}
 			const named =
-				typeof said["operationId"] === "string" && /^[A-Za-z_][A-Za-z0-9_]{0,63}$/u.test(said["operationId"])
+				typeof said["operationId"] === "string" &&
+				/^[A-Za-z_][A-Za-z0-9_]{0,63}$/u.test(said["operationId"])
 					? said["operationId"]
 					: `${method}${path}`
 							.toLowerCase()
@@ -579,7 +592,12 @@ export const operationsOfDocument = (
 			for (let tries = 2; names.has(name); tries += 1) {
 				name = `${named.slice(0, 62)}_${tries}`
 			}
-			if (wanted !== null && !wanted.has(name) && !wanted.has(named) && !wanted.has(`${method}${path}`)) {
+			if (
+				wanted !== null &&
+				!wanted.has(name) &&
+				!wanted.has(named) &&
+				!wanted.has(`${method}${path}`)
+			) {
 				continue
 			}
 			names.add(name)
@@ -609,10 +627,11 @@ export const operationsOfDocument = (
 					continue
 				}
 				seen.add(`${at}:${parameter}`)
-				const style =
-					typeof one["style"] === "string" && STYLES.includes(one["style"])
-						? one["style"]
-						: styleOf(at)
+				const named =
+					typeof one["style"] === "string"
+						? STYLES.find((each) => each === one["style"])
+						: undefined
+				const style = named ?? styleOf(at)
 				parameters.push({
 					name: parameter,
 					in: at,
@@ -631,7 +650,9 @@ export const operationsOfDocument = (
 			const content = body !== undefined && isRecord(body["content"]) ? body["content"] : undefined
 			const withBody = content === undefined ? undefined : Object.keys(content)[0]
 			const given =
-				withBody !== undefined && isRecord(content?.[withBody]) ? content?.[withBody]?.["schema"] : undefined
+				withBody !== undefined && isRecord(content?.[withBody])
+					? content?.[withBody]?.["schema"]
+					: undefined
 			if (isRecord(given)) {
 				if (isRecord(given["properties"])) {
 					for (const [field, said2] of Object.entries(given["properties"])) {
@@ -650,15 +671,20 @@ export const operationsOfDocument = (
 			}
 			taken.push({
 				name,
-				description:
-					(typeof said["summary"] === "string" ? said["summary"] : typeof said["description"] === "string" ? said["description"] : "").slice(
-						0,
-						1024,
-					),
+				description: (typeof said["summary"] === "string"
+					? said["summary"]
+					: typeof said["description"] === "string"
+						? said["description"]
+						: ""
+				).slice(0, 1024),
 				method,
 				path,
 				parameters,
-				input_schema: { type: "object", properties, ...(needed.length === 0 ? {} : { required: needed }) },
+				input_schema: {
+					type: "object",
+					properties,
+					...(needed.length === 0 ? {} : { required: needed }),
+				},
 				effect: methodEffectOf(method),
 			})
 			if (taken.length >= OPERATIONS_MOST) {

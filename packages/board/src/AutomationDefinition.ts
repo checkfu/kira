@@ -1,5 +1,10 @@
 import type { CannotRun } from "./Bots.ts"
-import { actionOfStep, apiOperationOf, methodEffectOf, stricterEffectOf } from "./AutomationTools.ts"
+import {
+	actionOfStep,
+	apiOperationOf,
+	methodEffectOf,
+	stricterEffectOf,
+} from "./AutomationTools.ts"
 import type { ToolAction } from "./AutomationTools.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { emailOf } from "./People.ts"

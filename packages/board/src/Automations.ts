@@ -130,6 +130,14 @@ export const makeAutomations = (
 				/** whether the run was started by words from outside the team: they stay marked so */
 				readonly outside: boolean
 			},
+			/** the chat step as the run holds it: where it is in the flow, and what it asks */
+			step: {
+				readonly name: string
+				readonly visit: number
+				readonly prompt: string
+				readonly bot: string
+				readonly runsIn: "chat" | "local"
+			},
 			/** the time zone the message's moment is named in */
 			zone: string,
 			at: number,

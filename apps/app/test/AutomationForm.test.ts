@@ -777,7 +777,10 @@ describe("an app action step, from the picker to a saved draft and back", () => 
 			path: "limit",
 			value: "25",
 		})
-		assert.deepStrictEqual(JSON.parse(both.steps[at]?.input ?? "{}"), { query: "invoice", limit: 25 })
+		assert.deepStrictEqual(JSON.parse(both.steps[at]?.input ?? "{}"), {
+			query: "invoice",
+			limit: 25,
+		})
 		// what is saved keeps the action and the input, and reads back as it was
 		const saved = savedOf(both)
 		assert.isTrue("definition" in saved, JSON.stringify(saved))
@@ -796,9 +799,9 @@ describe("an app action step, from the picker to a saved draft and back", () => 
 		}
 		const again = reopened.form.steps.find((each) => each.kind === "tool")
 		assert.strictEqual(again?.kind === "tool" ? again.tool : undefined, "search_messages")
-		assert.deepStrictEqual(
-			JSON.parse(again?.kind === "tool" ? (again.input ?? "{}") : "{}"),
-			{ query: "invoice", limit: 25 },
-		)
+		assert.deepStrictEqual(JSON.parse(again?.kind === "tool" ? (again.input ?? "{}") : "{}"), {
+			query: "invoice",
+			limit: 25,
+		})
 	})
 })

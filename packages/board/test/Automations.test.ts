@@ -382,10 +382,7 @@ describe("automations", () => {
 			made.automations
 				.saveDraft("a1", 4, { ...morning, bot: `agent_${"9".repeat(32)}` }, ada(21), "d5")
 				.problems.map((problem) => problem.why),
-			[
-				"Its bot isn't one this workspace has.",
-				"Done by: Its bot isn't one this workspace has.",
-			],
+			["Its bot isn't one this workspace has.", "Done by: Its bot isn't one this workspace has."],
 		)
 	})
 
@@ -1288,7 +1285,12 @@ describe("automations", () => {
 				0,
 				{
 					...morning,
-					trigger: { kind: "schedule", cron: "0 9 14 12 *", timezone: "Europe/London", once: moment },
+					trigger: {
+						kind: "schedule",
+						cron: "0 9 14 12 *",
+						timezone: "Europe/London",
+						once: moment,
+					},
 				},
 				ada(11),
 				"d1",

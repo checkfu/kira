@@ -42,11 +42,17 @@ const toolset = {
 					summary: "Take a message back.",
 					parameters: [
 						{ name: "id", in: "path", required: true, schema: { type: "string" } },
-						{ name: "even", in: "query", schema: { type: "boolean" }, style: "form", explode: false },
+						{
+							name: "even",
+							in: "query",
+							schema: { type: "boolean" },
+							style: "form",
+							explode: false,
+						},
 					],
 				},
 			},
-			"messages": { get: { summary: "Not a path." } },
+			messages: { get: { summary: "Not a path." } },
 			"/search?fast=true": { get: { summary: "Not a path." } },
 		},
 	},
@@ -90,7 +96,10 @@ describe("the actions of an API app, read from its document", () => {
 				["even", "query", "form", false],
 			],
 		)
-		assert.deepStrictEqual(back?.parameters.find((parameter) => parameter.name === "id")?.required, true)
+		assert.deepStrictEqual(
+			back?.parameters.find((parameter) => parameter.name === "id")?.required,
+			true,
+		)
 		// what the path takes is what a step fills in, so the input schema holds it
 		assert.deepStrictEqual(back?.input_schema, {
 			type: "object",

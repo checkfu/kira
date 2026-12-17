@@ -156,28 +156,31 @@ export const makeAutomationHook = (board: Board) => (path: string) =>
 		const automation = board.automations.get(id)
 		const live = board.automations.triggerOf(id)
 		const draft = board.automations.latestTriggerOf(id)
-		const checkOf = (trigger: typeof live) =>
-			trigger?.kind === "webhook" && trigger.verification._tag !== "None"
-				? trigger.verification
-				: undefined
+		const checkOf = (trigger: typeof live) => {
+			const verification = trigger?.kind === "webhook" ? trigger.verification : undefined
+			return verification === undefined || verification._tag === "None" ? undefined : verification
+		}
 		const liveCheck = checkOf(live)
 		const draftCheck = checkOf(draft)
 		const headers = headersWithoutSecrets(read.request, [liveCheck, draftCheck])
 		const signedBy = (verification: WebhookVerification) =>
-			Effect.gen(function* () {
-				const name = secretsIn(verification.secretRef)[0]
-				const kept = name === undefined ? undefined : board.webhookVerifySecrets.valueOf(id, name)
-				return (
-					kept !== undefined &&
-					(yield* signedDelivery(
-						verification,
-						kept,
-						{ of: (called) => headerOf(read.request, called) },
-						read.body,
-						Math.floor(at / 1000),
-					))
-				)
-			})
+			verification._tag === "None"
+				? Effect.succeed(false)
+				: Effect.gen(function* () {
+						const name = secretsIn(verification.secretRef)[0]
+						const kept =
+							name === undefined ? undefined : board.webhookVerifySecrets.valueOf(id, name)
+						return (
+							kept !== undefined &&
+							(yield* signedDelivery(
+								verification,
+								kept,
+								{ of: (called) => headerOf(read.request, called) },
+								read.body,
+								Math.floor(at / 1000),
+							))
+						)
+					})
 		// how a delivery names itself, where the check in force reads one: a sender's retry carries
 		// the same id, so it is kept as the one sample and starts the one run
 		const on = automation?.on === true
@@ -188,12 +191,19 @@ export const makeAutomationHook = (board: Board) => (path: string) =>
 		const runGood =
 			!on ||
 			liveCheck === undefined ||
-			(governing === liveCheck ? governingGood : (yield* signedBy(liveCheck)))
+			(governing === liveCheck ? governingGood : yield* signedBy(liveCheck))
 		if (!runGood) {
 			board.webhookSamples.kept(id, at, headers, text, WHY_SIGNATURE, deliveryId ?? null)
 			return answer(401, "The signature didn't match")
 		}
-		board.webhookSamples.kept(id, at, headers, text, governingGood ? null : WHY_SIGNATURE, deliveryId ?? null)
+		board.webhookSamples.kept(
+			id,
+			at,
+			headers,
+			text,
+			governingGood ? null : WHY_SIGNATURE,
+			deliveryId ?? null,
+		)
 		// a sample alone starts nothing: a run only comes from one delivered to an automation on
 		if (on) {
 			const named = headerOf(read.request, "idempotency-key")?.trim()
@@ -228,7 +238,9 @@ const headersWithoutSecrets = (
 	request: HttpServerRequest,
 	checks: ReadonlyArray<WebhookVerification | undefined>,
 ): string => {
-	const signed = checks.flatMap((check) => (check?._tag === "Header" ? [check.header.toLowerCase()] : []))
+	const signed = checks.flatMap((check) =>
+		check?._tag === "Header" ? [check.header.toLowerCase()] : [],
+	)
 	const said: Record<string, string> = {}
 	for (const [name, value] of Object.entries(request.headers)) {
 		const lower = name.toLowerCase()

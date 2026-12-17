@@ -449,10 +449,8 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 			scheduled().reduce<number | null>((soonest, each) => {
 				const schedule = scheduleOf(each.id)
 				// a once automation's slots are its one moment's, whatever line was given beside it
-				const cron =
-					schedule === undefined || schedule.once === null
-						? each.cron
-						: parseCron(onceCronOf(schedule.once, each.timezone))
+				const moment = schedule?.once ?? null
+				const cron = moment === null ? each.cron : parseCron(onceCronOf(moment, each.timezone))
 				if (cron === undefined) {
 					return soonest
 				}
@@ -473,10 +471,8 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 				if (schedule === undefined) {
 					return []
 				}
-				const cron =
-					schedule.once === null
-						? each.cron
-						: parseCron(onceCronOf(schedule.once, schedule.timezone))
+				const moment = schedule.once ?? null
+				const cron = moment === null ? each.cron : parseCron(onceCronOf(moment, schedule.timezone))
 				if (cron === undefined) {
 					return []
 				}
@@ -490,10 +486,7 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 					return []
 				}
 				let slot = first
-				for (
-					let next = nextSlot(cron, each.timezone, slot);
-					next !== undefined && next <= now;
-				) {
+				for (let next = nextSlot(cron, each.timezone, slot); next !== undefined && next <= now;) {
 					slot = next
 					next = nextSlot(cron, each.timezone, slot)
 				}

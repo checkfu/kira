@@ -887,7 +887,7 @@ export const makeAutomationsCore = (
 			dropUnchecked(sql, id)
 		}
 		records.set("automation", id, "latest", number, actor, key)
-		return { from: automation.latest, to: number, digest, problems }
+		return { from: automation.latest, to: number, digest, problems, address: null }
 	}
 
 	const checkAgain = (words: string): void => {

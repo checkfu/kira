@@ -461,11 +461,11 @@ const tending = (
 						board.connections.listed(
 							connection.id,
 							answer.map(({ name, description, readOnly, inputSchema }) => ({
-							name,
-							description,
-							readOnly,
-							...(inputSchema === undefined ? {} : { inputSchema }),
-						})),
+								name,
+								description,
+								readOnly,
+								...(inputSchema === undefined ? {} : { inputSchema }),
+							})),
 							now,
 						)
 						heard = true

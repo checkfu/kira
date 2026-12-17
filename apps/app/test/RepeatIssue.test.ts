@@ -86,13 +86,13 @@ describe("an issue set to repeat", () => {
 			board.automations.version(made?.automation ?? "", 1)?.definition.steps ?? {},
 		)
 		// and opens in the builder as it is, each part of it kept by a save
-	const definition = board.automations.version(made?.automation ?? "", 1)?.definition
-	const shown = definition === undefined ? undefined : formOf(definition)
-	assert.deepStrictEqual(
-		shown !== undefined && "form" in shown ? definitionOf(shown.form) : shown,
-		// the board's read fills the schedule's decode defaults; the form writes what it means
-		definition === undefined ? undefined : { definition: withoutDecodeDefaults(definition) },
-	)
+		const definition = board.automations.version(made?.automation ?? "", 1)?.definition
+		const shown = definition === undefined ? undefined : formOf(definition)
+		assert.deepStrictEqual(
+			shown !== undefined && "form" in shown ? definitionOf(shown.form) : shown,
+			// the board's read fills the schedule's decode defaults; the form writes what it means
+			definition === undefined ? undefined : { definition: withoutDecodeDefaults(definition) },
+		)
 		assert.deepStrictEqual(step?.kind === "act" ? step.input : undefined, {
 			title: "Water the plants",
 			status: "todo",

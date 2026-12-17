@@ -183,6 +183,45 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 		/** The person it acts and spends as. */
 		runsAs: runsAsPerson,
 
+		/**
+		 * The policies the live version was turned on with: the ask-before-send choice of each
+		 * outward step. Never turned on, it answers the starting ones of the version a reader sees.
+		 */
+		policies: (id: string): Policies => {
+			const read = rows(
+				sql,
+				Schema.Struct({
+					policies: Schema.NullOr(Schema.String),
+					definition: Schema.NullOr(Schema.fromJsonString(Definition)),
+				}),
+				`SELECT automations.policies, automation_versions.definition
+				FROM automations
+				LEFT JOIN automation_versions ON automation_versions.automation = automations.id
+					AND automation_versions.number = COALESCE(automations.live, automations.latest)
+				WHERE automations.id = ?`,
+				id,
+			)[0]
+			if (read === undefined) {
+				return {}
+			}
+			const kept = read.policies === null ? null : (JSON.parse(read.policies) as unknown)
+			if (kept !== null && Schema.is(Policies)(kept)) {
+				return kept
+			}
+			return read.definition === null ? {} : startingPolicies(read.definition)
+		},
+
+		/** Cents its runs have spent since the first of this month, UTC. */
+		spentMonth: (id: string, at: number): number =>
+			rows(
+				sql,
+				Schema.Struct({ spent: Schema.Int }),
+				`SELECT COALESCE(SUM(spent), 0) AS spent FROM automation_runs
+				WHERE automation = ? AND created_at >= ?`,
+				id,
+				monthOf(at),
+			)[0]?.spent ?? 0,
+
 		/** Makes an automation with no draft yet, off. Sent again with the same key, it answers the one made. */
 		create: (given: NewAutomation, actor: Actor, key: string): Automation =>
 			existing(
@@ -275,6 +314,8 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 				to: automation.latest,
 				digest: kept?.digest ?? "",
 				problems: kept?.problems ?? [],
+				// sent again makes no version, so no address came of it either
+				address: null,
 			}
 		},
 
@@ -516,7 +557,10 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 		 * step, its schedule whole (TaskChange rewrites it), whether it is on, and when it is next
 		 * due. What whoami answers, instead of a page of glances and each one's versions.
 		 */
-		ofBot: (bot: string, at: number): ReadonlyArray<{
+		ofBot: (
+			bot: string,
+			at: number,
+		): ReadonlyArray<{
 			readonly id: string
 			readonly title: string
 			readonly prompt: string

@@ -5,9 +5,8 @@ import { EVENT_RECORDS } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
 import * as stylex from "@stylexjs/stylex"
 import type { RunsAsChoice } from "./RunsAs.ts"
-import { Option, Schema } from "effect"
+import { Option, Redacted, Schema } from "effect"
 import {
-	actionPickedOf,
 	actionSchemaOf,
 	samplesOf,
 	toolFieldsOf,
@@ -240,6 +239,17 @@ const styles = stylex.create({
 export const ONLY_GET_AGAIN =
 	"Only a GET is tried again if it fails: the agent service sends any other request once."
 
+/**
+ * What the webhook card's signing-secret form sends on: the value as typed, as the page's
+ * message carries it — Schema.Redacted, so no message log holds it. The card keeps no state of
+ * the form here, so history restore saves none of it either — what was typed comes back
+ * nowhere:
+ *
+ *	restore: false,
+ */
+const SigningSecretSent = Schema.Struct({ value: Schema.Redacted(Schema.String) })
+type SigningSecretSent = typeof SigningSecretSent.Type
+
 interface BuilderOptions<M> {
 	readonly form: Form
 	/** what a condition picks by name and keeps as its id */
@@ -317,7 +327,7 @@ interface BuilderOptions<M> {
 		readonly listen?: { readonly state: Listen; readonly onListen: M }
 	}
 	/** keeps the webhook's signing secret on this server, by the automation; there while the person may */
-	readonly onSigningSecret?: ((value: string) => M) | undefined
+	readonly onSigningSecret?: ((sent: SigningSecretSent) => M) | undefined
 	/** a tool step tried without a run: how its try stands, its samples, and the press that asks */
 	readonly tryStep?: {
 		readonly state: TryState
@@ -360,7 +370,8 @@ export type Listen = typeof Listen.Type
 
 /** How long a listen waits for a test request: five minutes, then it stops. */
 /** The words an app's name is said in: the host of its address. */
-const appNameOf = (server: string): string => (URL.canParse(server) ? new URL(server).hostname : server)
+const appNameOf = (server: string): string =>
+	URL.canParse(server) ? new URL(server).hostname : server
 
 export const LISTEN_MOST = 5 * 60 * 1000
 
@@ -500,32 +511,33 @@ const WebhookCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 		// the value itself, kept at the press: the flow is to make the secret and then pick it, so a
 		// value only the holder has reaches the check on this server through this form alone
 		check._tag !== "None" &&
-		options_.onSigningSecret !== undefined &&
-		h.form
-			.key("check-secret-value")
-			.attrs({ "aria-label": "Keep the signing secret", ...sx(styles.row) })
-			.on("submit", ({ fields }) => {
-				const value = (fields["check-secret-value"] ?? "").trim()
-				return value === "" || keepSecret === undefined ? undefined : keepSecret(value)
-			})
-			.children(
-				FormField(h, { id: "check-secret-value", label: "The secret's value" }, (attrs) =>
-					Input(h, { size: "sm" })
-						.attrs({
+			options_.onSigningSecret !== undefined &&
+			h.form
+				.key("check-secret-value")
+				.attrs({ "aria-label": "Keep the signing secret", ...sx(styles.row) })
+				.on("submit", ({ fields }) => {
+					const value = (fields["check-secret-value"] ?? "").trim()
+					return value === "" || keepSecret === undefined
+						? undefined
+						: keepSecret({ value: Redacted.make(value) })
+				})
+				.children(
+					FormField(h, { id: "check-secret-value", label: "The secret's value" }, (attrs) =>
+						Input(h, { size: "sm" }).attrs({
 							...attrs,
 							type: "password",
 							name: "check-secret-value",
 							autocomplete: "off",
 							spellcheck: "false",
 						}),
-				),
-				h.span
-					.attrs(sx(styles.note))
-					.children(
-						"Keep this, then save the draft: it goes to the address's check and is never shown again.",
 					),
-				Button(h, { size: "sm", tone: "primary", type: "submit" }).children("Keep it"),
-			),
+					h.span
+						.attrs(sx(styles.note))
+						.children(
+							"Keep this, then save the draft: it goes to the address's check and is never shown again.",
+						),
+					Button(h, { size: "sm", tone: "primary", type: "submit" }).children("Keep it"),
+				),
 		check._tag === "Header" &&
 			h.div.attrs(sx(styles.row)).children(
 				Input(h)
@@ -1845,45 +1857,45 @@ const toolStepFields = <M>(
 			const control: View.Content<M> =
 				field.kind._tag === "Choice" || field.kind._tag === "Yes"
 					? Select(h)
-						.attrs({ id })
-						.on("change", ({ value }) => fill(field.path, value))
-						.children(
-							options(
-								h,
-								[
-									["", field.required ? "Pick one" : "Not set"] as const,
-									...(field.kind._tag === "Yes"
-										? ([
-											["yes", "Yes"],
-											["no", "No"],
-										] as const)
-										: field.kind.options.map((each) => [each, fieldWords(each)] as const)),
-								],
-								held,
-							),
-						)
+							.attrs({ id })
+							.on("change", ({ value }) => fill(field.path, value))
+							.children(
+								options(
+									h,
+									[
+										["", field.required ? "Pick one" : "Not set"] as const,
+										...(field.kind._tag === "Yes"
+											? ([
+													["yes", "Yes"],
+													["no", "No"],
+												] as const)
+											: field.kind.options.map((each) => [each, fieldWords(each)] as const)),
+									],
+									held,
+								),
+							)
 					: field.kind._tag === "Long" || field.kind._tag === "List" || field.kind._tag === "Text"
 						? pillText(h, options_, {
-							key: caretKey(step.id, field.path),
-							id,
-							label,
-							value: held,
-							long: field.kind._tag === "Long",
-							set: typed,
+								key: caretKey(step.id, field.path),
+								id,
+								label,
+								value: held,
+								long: field.kind._tag === "Long",
+								set: typed,
 							})
 						: field.kind._tag === "Json"
 							? Textarea(h, { style: styles.code })
-								.attrs({ id, spellcheck: "false" })
-								.value(held)
-								.on("input", ({ value }) => fill(field.path, value))
+									.attrs({ id, spellcheck: "false" })
+									.value(held)
+									.on("input", ({ value }) => fill(field.path, value))
 							: Input(h)
-								.attrs({
-									id,
-									spellcheck: "false",
-									...(field.kind._tag === "Number" ? { inputmode: "numeric" } : {}),
-								})
-								.value(held)
-								.on("input", ({ value }) => fill(field.path, value))
+									.attrs({
+										id,
+										spellcheck: "false",
+										...(field.kind._tag === "Number" ? { inputmode: "numeric" } : {}),
+									})
+									.value(held)
+									.on("input", ({ value }) => fill(field.path, value))
 			const withFill =
 				field.kind._tag === "Long" || field.kind._tag === "List" || field.kind._tag === "Text"
 					? h.div.children(control, fillRow(h, options_, step, at, within, field.path, put))

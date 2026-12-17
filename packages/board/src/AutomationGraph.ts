@@ -682,7 +682,8 @@ const toolOf = (step: Extract<Step, { readonly kind: "tool" }>): Made => {
 	// still destructive
 	const operation = action._tag === "Api" ? apiOperationOf(action) : null
 	const read =
-		operation !== null && stricterEffectOf(methodEffectOf(operation.method), operation.effect) === "read"
+		operation !== null &&
+		stricterEffectOf(methodEffectOf(operation.method), operation.effect) === "read"
 	return {
 		node: {
 			type: "tool",

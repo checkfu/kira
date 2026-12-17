@@ -249,8 +249,14 @@ describe("migrations", () => {
 		// confirmed tools' schema column, the moved tasks and the samples' table — this
 		// branch's entries all last but for what lands after them, and nothing before moved
 		assert.strictEqual(moved, MIGRATIONS.length - 3)
-		assert.strictEqual(MIGRATIONS.length - 2, MIGRATIONS.findIndex((entry) => entry.includes("input_schema")))
-		assert.strictEqual(MIGRATIONS.length - 1, MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE workspace")))
+		assert.strictEqual(
+			MIGRATIONS.length - 2,
+			MIGRATIONS.findIndex((entry) => entry.includes("input_schema")),
+		)
+		assert.strictEqual(
+			MIGRATIONS.length - 1,
+			MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE workspace")),
+		)
 		const sql = memory()
 		migrate(sql, MIGRATIONS.slice(0, samples))
 		migrate(sql, MIGRATIONS)

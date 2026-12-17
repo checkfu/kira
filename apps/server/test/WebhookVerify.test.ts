@@ -164,11 +164,11 @@ describe("a delivery's signature", () => {
 			// the right letters at the wrong length, and letters that are not base64 at all
 			for (const said of ["Z", "abcde", "a!b+c=="]) {
 				assert.strictEqual(
-					yield* checks(
-						STANDARD,
-						"whsec_YS1zdGFuZGFyZC1zaWduaW5n",
-						{ "webhook-id": ID, "webhook-timestamp": String(AT), "webhook-signature": `v1,${said}` },
-					),
+					yield* checks(STANDARD, "whsec_YS1zdGFuZGFyZC1zaWduaW5n", {
+						"webhook-id": ID,
+						"webhook-timestamp": String(AT),
+						"webhook-signature": `v1,${said}`,
+					}),
 					false,
 				)
 			}

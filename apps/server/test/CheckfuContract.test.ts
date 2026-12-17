@@ -87,7 +87,6 @@ const sentOf = (request: HttpClientRequest.HttpClientRequest): Sent => ({
 			: null,
 })
 
-
 /**
  * The things a host's lists hold, by the list's path. A path in WHOLE is answered with one thing
  * of its own — the body is the thing itself, spread beside what every answer carries — never a
