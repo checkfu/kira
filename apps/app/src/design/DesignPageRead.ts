@@ -268,6 +268,52 @@ export const homeFor = (
 		layers.find((each) => each.id === over && !each.deleted),
 	)
 
+/** A length a style says in pixels; none for anything else. */
+const place = (value: string | undefined): number | undefined => {
+	const number = Number.parseFloat(value ?? "")
+	return value?.endsWith("px") === true && Number.isFinite(number) ? number : undefined
+}
+
+/**
+ * The frame on its way that a shape drawn at `at` (the stage's pixels) lands in: a top frame this
+ * page asked for that the read does not show yet, so nothing drawn says what is under the pointer.
+ * Its corner is said as a drawn frame's is, so a shape put in it is placed by it. SEEN (KIR-831): a
+ * shape drawn the instant after a frame was taken for one drawn on empty canvas.
+ */
+export const comingFrameAt = (
+	coming: ReadonlyArray<Layer>,
+	read: ReadonlyArray<{ readonly id: string }>,
+	at: { readonly x: number; readonly y: number },
+	camera: { readonly x: number; readonly y: number; readonly zoom: number },
+): { readonly layer: string; readonly x: number; readonly y: number } | undefined => {
+	for (const each of coming) {
+		if (each.kind !== "frame" || each.parent !== null || each.deleted) {
+			continue
+		}
+		if (read.some((known) => known.id === each.id)) {
+			continue
+		}
+		const left = place(each.styles["left"])
+		const top = place(each.styles["top"])
+		const width = place(each.styles["width"])
+		const height = place(each.styles["height"])
+		if (left === undefined || top === undefined || width === undefined || height === undefined) {
+			continue
+		}
+		const x = (left - camera.x) * camera.zoom
+		const y = (top - camera.y) * camera.zoom
+		if (
+			at.x >= x &&
+			at.x <= x + width * camera.zoom &&
+			at.y >= y &&
+			at.y <= y + height * camera.zoom
+		) {
+			return { layer: each.id, x, y }
+		}
+	}
+	return undefined
+}
+
 /** What a frame made around a layer added on empty canvas starts as: as wide as what it holds. */
 export const AROUND = {
 	display: "flex",

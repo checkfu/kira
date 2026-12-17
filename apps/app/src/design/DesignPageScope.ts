@@ -11,6 +11,7 @@ import {
 	REFUSED,
 	areAbout,
 	tokensOf,
+	comingFrameAt,
 	comingOf,
 	readFile,
 	alsoOf,
@@ -297,10 +298,15 @@ export const scopeOf = ($: PageUpdate) => {
 		const { tops, inside } = arranged(planned, page.id)
 		const picked = planned.find((layer) => layer.id === $.model.selected)
 		// into the frame picked, or the one under the pointer; on empty canvas, a frame of its own
+		// one still on its way is not under the pointer yet: it is found by where it is put
+		const onItsWay =
+			drawn === undefined || homeFor(planned, undefined, drawn.over) !== undefined
+				? undefined
+				: comingFrameAt($.model.coming ?? [], layers, drawn.box, $.model.camera)
 		const frame =
 			drawn === undefined
 				? homeFor(planned, picked, $.model.over ?? null)
-				: homeFor(planned, undefined, drawn.over)
+				: (homeFor(planned, undefined, drawn.over) ?? onItsWay?.layer)
 		// SEEN by a new person: a shape's tool made its shape at once, at a size and a place of
 		// its own. Dragged out, it is where and as large as it was dragged; clicked, it is its
 		// starting size around the click. `room` is what a frame made around it keeps about it
@@ -411,7 +417,9 @@ export const scopeOf = ($: PageUpdate) => {
 		// where it was dragged. The person said where: it is placed there by its offsets, from
 		// the frame's corner, and the frame is made the origin of them. A frame that lays its
 		// layers out takes it into its flow instead, at the place nearest to where it was drawn
-		const home = drawn?.homes?.find((each) => each.layer === frame)
+		const home =
+			drawn?.homes?.find((each) => each.layer === frame) ??
+			(onItsWay === undefined ? undefined : { ...onItsWay, slot: null })
 		const slot = home?.slot ?? null
 		const within =
 			drawn === undefined || home === undefined || slot !== null
