@@ -705,8 +705,8 @@ const RESTRICTED = {
 		why: "a coding session is its owner's: reading what is on their machine, pinning, reviewing, forking, spend and putting files back are theirs; CodeSessions.test.ts",
 	},
 	"packages/board/src/CodeSessions.ts": {
-		count: 21,
-		why: "a coding session is its owner's: reading what is on their machine, pinning, reviewing, forking, spend and putting files back are theirs; CodeSessions.test.ts",
+		count: 23,
+		why: "a coding session is its owner's: reading what is on their machine, pinning, reviewing, forking, spend, putting files back and erasing an archived one for good are theirs; CodeSessions.test.ts",
 	},
 	"packages/board/src/CodeSetup.ts": {
 		count: 2,

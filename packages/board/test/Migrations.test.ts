@@ -203,6 +203,9 @@ const MERGED: ReadonlyArray<string> = [
 	"8de3edd53fe36509",
 	"0770efda78d54cad",
 	"25311c2f0506a456",
+	"431cb8cfed78fcc3",
+	"056a8eb2025180d5",
+	"d94addd631a5dc68",
 ]
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)

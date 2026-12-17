@@ -47,6 +47,7 @@ export * from "@kira/board/StayWords"
 export * from "@kira/board/SessionTurns"
 export * from "@kira/board/RunWords"
 export * from "@kira/board/CarryWords"
+export { CHANGE_TEXT_MOST, CodeChange, CodeEvent, PLAN_TOOL } from "@kira/board/CodeFeed"
 
 /** The board's words, for whoever speaks to kira through this declaration. */
 export {
