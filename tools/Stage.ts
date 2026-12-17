@@ -147,6 +147,9 @@ const started = (stage: string, standin: boolean, startingBackup: string) =>
 						)
 					: Console.error(`The stage stopped after it came up:\n${all.slice(-4000)}`),
 			),
+			// beside the wait for its address: read inline, it would end only with the stage, and the
+			// look would wait for that for ever (the gesture job sat at its 30 minutes)
+			Effect.forkScoped,
 		)
 		return yield* Deferred.await(address).pipe(
 			Effect.timeoutOrElse({
