@@ -230,7 +230,8 @@ export class AutomationStepTest extends Rpc.make("AutomationStepTest", {
 	error: Refused,
 }) {}
 
-/** One operation of an API app: what a step names, and what its fields and policy start from (AutomationTools.ts). */
+/** One operation of an API app: what a step names, and what its fields and policy start from. */
+import { ApiOperation } from "./AutomationTools.ts"
 export { ApiOperation } from "./AutomationTools.ts"
 
 /** What one connection's app holds to call: none found, why not, or the operations it names. */

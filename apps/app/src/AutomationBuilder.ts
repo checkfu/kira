@@ -466,6 +466,34 @@ const WebhookCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 							: `It signs with ${check.secretRef}.`,
 					),
 			),
+		// the value itself, kept at the press: the flow is to make the secret and then pick it, so a
+		// value only the holder has reaches the check on this server through this form alone
+		check._tag !== "None" &&
+		options_.onSigningSecret !== undefined &&
+		h.form
+			.key("check-secret-value")
+			.attrs({ "aria-label": "Keep the signing secret", ...sx(styles.row) })
+			.on("submit", ({ fields }) =>
+				options_.onSigningSecret?.((fields["check-secret-value"] ?? "").trim()),
+			)
+			.children(
+				FormField(h, { id: "check-secret-value", label: "The secret's value" }, (attrs) =>
+					Input(h, { size: "sm" })
+						.attrs({
+							...attrs,
+							type: "password",
+							name: "check-secret-value",
+							autocomplete: "off",
+							spellcheck: "false",
+						}),
+				),
+				h.span
+					.attrs(sx(styles.note))
+					.children(
+						"Keep this, then save the draft: it goes to the address's check and is never shown again.",
+					),
+				Button(h, { size: "sm", tone: "primary", type: "submit" }).children("Keep it"),
+			),
 		check._tag === "Header" &&
 			h.div.attrs(sx(styles.row)).children(
 				Input(h)
