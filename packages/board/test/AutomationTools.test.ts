@@ -321,3 +321,30 @@ describe("an API action", () => {
 		assert.isUndefined(node?.["idempotent"])
 	})
 })
+
+describe("the apps one automation calls", () => {
+	it("are at most sixteen, and it says so when a draft calls more", () => {
+		const steps = Object.fromEntries(
+			Array.from({ length: 17 }, (_, at) => [
+				`call_${at}`,
+				{
+					kind: "tool" as const,
+					connection: `c${at}`,
+					tool: "search",
+					input: {},
+					next: at === 16 ? null : `call_${at + 1}`,
+				},
+			]),
+		)
+		const many: Definition = { ...calling("c1", "search"), start: "call_0", steps }
+		assert.include(
+			problemsOf(many).join("|"),
+			"It calls 17 connected apps, and one automation takes at most 16.",
+		)
+		const sixteen: Definition = {
+			...many,
+			steps: Object.fromEntries(Object.entries(steps).slice(0, 16)),
+		}
+		assert.notInclude(problemsOf(sixteen).join("|"), "connected apps, and one automation")
+	})
+})
