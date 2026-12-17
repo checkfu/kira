@@ -89,7 +89,7 @@ The first call opens your browser to sign in and choose permissions. kira logs e
 
 ### Agent service (hosted sessions and bots)
 
-Built-in bots and hosted coding sessions run on [Checkfu](https://github.com/checkfu/checkfu) `0.0.6+`. Everything else works without it.
+Built-in bots and hosted coding sessions run on [Checkfu](https://github.com/checkfu/checkfu) `0.0.7+`. Everything else works without it.
 
 1. `bun run deploy` sets it up (see [Deploy](#deploy)); to use one you already run, set `CHECKFU_URL` and `CHECKFU_API_KEY` and deploy.
 2. Add model keys in kira, under **Settings → AI models** — or set `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `OPENROUTER_API_KEY` when you run `checkfu deploy`. A key a workspace saves there wins over the deployment's own while it stands; where it says "a provider of your own", that is a provider the deployment can run with no built-in key for, described in the app (its turns count as unpriced under a spend limit, and it takes text only).
