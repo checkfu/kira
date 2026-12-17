@@ -604,7 +604,7 @@ const DesignPageMade = DesignPageSpec.make({
 			const said = (id: string): string | null => instance.given?.[id] ?? null
 			const named = (id: string) => layers.find((each) => each.id === id)?.name || id
 			const defs = component.props ?? []
-			const rows: PropRow[] = []
+			const rows: Array<PropRow> = []
 			for (const prop of defs) {
 				const held = said(prop.id)
 				switch (prop._tag) {
@@ -646,24 +646,6 @@ const DesignPageMade = DesignPageSpec.make({
 			}
 			return rows
 		})()
-		const partPicked = (
-			model: { readonly selected: string | null },
-			layers: ReadonlyArray<Layer>,
-		): { readonly instance: string; readonly name: string; readonly label: string } | null => {
-			const picked = pickedOf(model.selected)
-			if (picked?._tag !== "part") {
-				return null
-			}
-			const instance = layers.find((each) => each.id === picked.instance)
-			return {
-				instance: picked.instance,
-				name:
-					instance?.name === "" || instance === undefined
-						? "an instance"
-						: (instance?.name ?? "an instance"),
-				label: layers.find((each) => each.id === picked.path)?.name || picked.path,
-			}
-		}
 		// what the inspector shows: an instance with the styles it is drawn with, its component's under
 		// its own, and a text with how the words picked in it are drawn, or all of them
 		const onShow = drawnAll.find((each) => each.id === selected?.id) ?? selected
@@ -1920,6 +1902,23 @@ const DesignPageMade = DesignPageSpec.make({
 		)
 	}),
 })
+
+/** The part of an instance that is picked, named for the header; none for a plain pick. */
+const partPicked = (
+	model: { readonly selected: string | null },
+	layers: ReadonlyArray<Layer>,
+): { readonly instance: string; readonly name: string; readonly label: string } | null => {
+	const picked = pickedOf(model.selected)
+	if (picked?._tag !== "part") {
+		return null
+	}
+	const instance = layers.find((each) => each.id === picked.instance)
+	return {
+		instance: picked.instance,
+		name: instance?.name === undefined || instance.name === "" ? "an instance" : instance.name,
+		label: layers.find((each) => each.id === picked.path)?.name || picked.path,
+	}
+}
 
 /** The design page, with the clipboard its copies go to. */
 export const DesignPage = DesignPageMade.pipe(

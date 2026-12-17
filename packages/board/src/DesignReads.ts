@@ -175,7 +175,7 @@ export const DesignAnswer = Schema.Union([
 				slots: Schema.Array(Schema.String)
 					.annotate({ description: "The frames instances may draw their own layers into" })
 					.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
-				instances: Schema.Number.annotate({ description: "How many instances use it" }).pipe(
+				instances: Schema.Finite.annotate({ description: "How many instances use it" }).pipe(
 					Schema.withDecodingDefaultKey(Effect.succeed(0)),
 				),
 				source: Schema.optional(ComponentSource),
@@ -340,9 +340,9 @@ const overview = (canvas: Canvas): DesignAnswer => {
 									? { options: prop.options.map((one) => one.name), default: prop.default }
 									: {}),
 							})),
-							slots: live
-								.filter((each) => each.opening && each.parent === id)
-								.map((each) => each.name),
+							slots: live.flatMap((each) =>
+								each.opening && each.parent === id ? [each.name] : [],
+							),
 							instances: live.filter((each) => each.master === id).length,
 							...(layer.source === null ? {} : { source: layer.source }),
 						},

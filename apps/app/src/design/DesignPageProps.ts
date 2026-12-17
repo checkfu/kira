@@ -1,18 +1,15 @@
-import { DesignPageMessage } from "./DesignPageMessages.ts"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
 import { scopeOf } from "./DesignPageScope.ts"
 import type { PageUpdate } from "./DesignPageScope.ts"
 import type { PropDef } from "@kira/board/Canvas"
+import type { Layer } from "./StageTypes.ts"
 
 // A component's props, authored here: a layer of the component is made a prop (its menu offers
 // the kinds that fit it), and the component's own list renames, deletes, and sets defaults.
 // Every edit writes the whole definitions, so names stay unique and paths are checked whole.
 
 /** The component a layer belongs to: the nearest frame up that is one, or none. */
-const componentOf = (
-	layers: ReadonlyArray<import("./StageTypes.ts").Layer>,
-	layer: string | null,
-): string | null => {
+const componentOf = (layers: ReadonlyArray<Layer>, layer: string | null): string | null => {
 	let at = layer
 	while (at !== null) {
 		const held = layers.find((each) => each.id === at)
@@ -51,7 +48,7 @@ const withDefs = (
 	component: string,
 	next: (defs: ReadonlyArray<PropDef>) => ReadonlyArray<PropDef> | null,
 ) => {
-	const { made, minted, layers, edit } = scopeOf($)
+	const { made, layers, edit } = scopeOf($)
 	const held = layers.find((each) => each.id === component)
 	if (held === undefined || !held.component) {
 		return $.model
@@ -95,7 +92,7 @@ export const propsUpdates = {
 			$,
 			{ layer: bound, kind }: { layer: string; kind: "text" | "toggle" | "swap" | "picture" },
 		) => {
-			const { made, minted, layers } = scopeOf($)
+			const { minted, layers } = scopeOf($)
 			const component = componentOf(layers, bound)
 			const held = layers.find((each) => each.id === component)
 			if (component === null || held === undefined) {

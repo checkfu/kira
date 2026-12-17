@@ -105,7 +105,7 @@ const propItems = (layer: Layer): ReadonlyArray<Part> => {
 		label,
 		sends: DesignPageMessage.PropMade({ layer: layer.id, kind }),
 	})
-	const props: Item[] = [
+	const props: Array<Item> = [
 		...(layer.kind === "text" ? [one("text", "Make text prop")] : []),
 		one("toggle", "Make toggle prop"),
 		...(layer.master !== null ? [one("swap", "Make swap prop")] : []),

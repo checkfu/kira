@@ -3,6 +3,7 @@ import { assert, describe, it } from "vitest"
 import { applyAll, empty } from "../src/Canvas.ts"
 import type { Canvas, Layer, Op } from "../src/Canvas.ts"
 import { undoOps } from "../src/CanvasUndo.ts"
+import { layerReact } from "../src/CanvasReact.ts"
 import { copyOps } from "../src/DesignWrites.ts"
 import { DesignAnswer, readDesign } from "../src/DesignReads.ts"
 import { combined, detached, variantEdited } from "../src/InstanceEdits.ts"
@@ -346,7 +347,7 @@ describe("an instance inside a component", () => {
 })
 
 describe("a swap prop", () => {
-	const comp = (id: string, word: string, at: string) => [
+	const comp = (id: string, word: string, at: string): ReadonlyArray<Op> => [
 		{ id: `${id}1`, _tag: "AddLayer", layer: id, kind: "frame", home: { page: "p" }, place: at },
 		{
 			id: `${id}2`,
@@ -453,5 +454,75 @@ describe("editing one variant of a choice", () => {
 	it("is nothing for a choice or option that is not there", () => {
 		assert.isUndefined(variantEdited(props, "v", "nope", []))
 		assert.isUndefined(variantEdited(props, "w", "b", []))
+	})
+})
+
+describe("a component as React", () => {
+	const component = applyAll(empty, [
+		{ id: "1", _tag: "AddPage", page: "p", name: "Page 1", place: "5" },
+		{ id: "2", _tag: "AddLayer", layer: "card", kind: "frame", home: { page: "p" }, place: "1" },
+		{
+			id: "3",
+			_tag: "AddLayer",
+			layer: "body",
+			kind: "frame",
+			home: { parent: "card" },
+			place: "5",
+		},
+		{
+			id: "4",
+			_tag: "AddLayer",
+			layer: "label",
+			kind: "text",
+			home: { parent: "body" },
+			place: "5",
+			content: "Send",
+			styles: { color: "black" },
+		},
+		{
+			id: "5",
+			_tag: "AddLayer",
+			layer: "icon",
+			kind: "frame",
+			home: { parent: "card" },
+			place: "7",
+		},
+		{ id: "6", _tag: "SetLayer", layer: "card", slot: "component", value: "1" },
+		{
+			id: "7",
+			_tag: "SetLayer",
+			layer: "card",
+			slot: "props",
+			value: JSON.stringify([
+				{ _tag: "Text", id: "t", name: "Label", layer: "body~label" },
+				{ _tag: "Toggle", id: "s", name: "Show icon", layers: ["icon"], shown: true },
+				{
+					_tag: "Choice",
+					id: "v",
+					name: "Look",
+					default: "a",
+					options: [
+						{ id: "a", name: "A", parts: {} },
+						{ id: "b", name: "B", parts: { "body~label": { styles: { color: "red" } } } },
+					],
+				},
+			]),
+		},
+	]).canvas
+
+	const code = layerReact(component, layerOf(component, "card"))
+
+	it("binds a text prop of a nested layer, with its words as the default", () => {
+		assert.include(code, '{props.label ?? "Send"}')
+	})
+
+	it("hides a layer by a toggle the right way round: shown unless it says otherwise", () => {
+		assert.include(code, "hidden={!(props.showIcon ?? true)}")
+		assert.notInclude(code, "hidden={props.showIcon}")
+	})
+
+	it("draws a choice's option where it changes a layer, and reads it from the prop", () => {
+		assert.include(code, '(props.look ?? "a") === "b"')
+		assert.include(code, "red")
 	})
 })

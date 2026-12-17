@@ -1,9 +1,9 @@
 import { alone } from "./Alone.ts"
-import { layersIn, tokensOf } from "./Canvas.ts"
+import { DRAWN_APART, layersIn, tokensOf } from "./Canvas.ts"
 import { drawnCanvas } from "./Instances.ts"
 import { piecesOf } from "./Runs.ts"
 import { withStill } from "./Shader.ts"
-import type { Canvas, Layer, PropDef } from "./Canvas.ts"
+import type { Canvas, Layer, OptionChange, PropDef } from "./Canvas.ts"
 
 /**
  * A layer as a React component: the same layers the HTML writer writes, as JSX. Each layer is
@@ -70,6 +70,29 @@ const away = (styles: ReadonlyMap<string, string>, origin: string): ReadonlyMap<
 		]),
 	)
 
+/** What the props of a component reach, by the path of the layer in the component. */
+interface Bound {
+	/** a text or picture: the expression for the prop */
+	readonly words: ReadonlyMap<string, string>
+	readonly toggles: ReadonlyMap<string, { readonly prop: string; readonly shown: boolean }>
+	readonly choices: ReadonlyArray<{
+		/** the expression that says an option is the one drawn */
+		readonly is: (option: string) => string
+		readonly options: ReadonlyArray<{
+			readonly id: string
+			readonly change: ReadonlyMap<string, typeof OptionChange.Type>
+		}>
+	}>
+}
+
+const NOTHING_BOUND: Bound = { words: new Map(), toggles: new Map(), choices: [] }
+
+/** A style record as an object literal in the code. */
+const styleText = (styles: Readonly<Record<string, string>>): string =>
+	`{ ${Object.entries(styles)
+		.map(([prop, value]) => `${keyOf(prop)}: ${JSON.stringify(value)}`)
+		.join(", ")} }`
+
 const write = (
 	canvas: Canvas,
 	layer: Layer,
@@ -77,28 +100,44 @@ const write = (
 	lines: Array<string>,
 	origin: string,
 	look: Look,
-	props: {
-		readonly words: ReadonlyMap<string, string>
-		readonly toggles: ReadonlyArray<{
-			readonly id: string
-			readonly prop: string
-			readonly shown: boolean
-		}>
-	} = { words: new Map(), toggles: [] },
+	bound: Bound = NOTHING_BOUND,
+	/** where the layer is in the component: its id below the root, ids joined by the path mark */
+	at = layer.id,
 ): void => {
 	const indent = "  ".repeat(depth)
-	// a toggle prop shows or hides the layers bound to it: the attribute reads the prop, so the
-	// drawn code keeps working with and without a value
-	const toggle = props.toggles.find((one) => one.id === layer.id)
-	const toggled =
-		toggle === undefined ? "" : ` hidden={${toggle.shown ? "" : "!"}props.${toggle.prop}}`
+	// the props that reach this layer: a toggle shows or hides it, a choice's option changes it.
+	// The attributes read the props, so the code works with and without a value.
+	const toggle = bound.toggles.get(at)
+	const changes = bound.choices.flatMap((choice) =>
+		choice.options.flatMap((option) => {
+			const one = option.change.get(at)
+			return one === undefined ? [] : [{ is: choice.is(option.id), one }]
+		}),
+	)
+	const hiding = [
+		...(toggle === undefined ? [] : [`!(props.${toggle.prop} ?? ${toggle.shown})`]),
+		...changes.flatMap(({ is, one }) => (one.hidden === true ? [is] : [])),
+	]
+	const hiddenBy = hiding.length === 0 ? "" : ` hidden={${hiding.join(" || ")}}`
+	const variants = changes.flatMap(({ is, one }) =>
+		Object.keys(one.styles ?? {}).length === 0
+			? []
+			: [`...(${is} ? ${styleText(one.styles ?? {})} : {})`],
+	)
+	const looked = look(away(withStill(layer), origin), layer)
 	const attrs =
-		(layer.hidden ? " hidden" : "") + toggled + look(away(withStill(layer), origin), layer)
+		(layer.hidden ? " hidden" : "") +
+		hiddenBy +
+		(variants.length === 0
+			? looked
+			: looked.includes(" style={{ ")
+				? looked.replace(/ \}\}$/u, `, ${variants.join(", ")} }}`)
+				: `${looked} style={{ ${variants.join(", ")} }}`)
 	if (layer.kind === "image") {
-		const from = props.words.get(layer.id)
+		const from = bound.words.get(at)
 		const src =
 			from !== undefined
-				? ` src={${from}}`
+				? ` src={${layer.content === "" ? from : `${from} ?? ${JSON.stringify(`${origin}${layer.content}`)}`}}`
 				: layer.content === ""
 					? ""
 					: ` src=${JSON.stringify(`${origin}${layer.content}`)}`
@@ -116,9 +155,23 @@ const write = (
 		return
 	}
 	if (layer.kind === "text") {
-		const from = props.words.get(layer.id)
-		if (from !== undefined) {
-			lines.push(`${indent}<div${attrs}>{${from}}</div>`)
+		const from = bound.words.get(at)
+		const said = changes.flatMap(({ is, one }) =>
+			one.content === undefined ? [] : [{ is, content: one.content }],
+		)
+		if (from !== undefined || said.length > 0) {
+			// its words, or the option's, or the layer's own when nothing is said
+			const chosen = said.reduceRight(
+				(otherwise, { is, content }) => `${is} ? ${JSON.stringify(content)} : ${otherwise}`,
+				JSON.stringify(layer.content),
+			)
+			const words =
+				from === undefined
+					? chosen
+					: said.length === 0
+						? `${from} ?? ${chosen}`
+						: `${from} ?? (${chosen})`
+			lines.push(`${indent}<div${attrs}>{${words}}</div>`)
 			return
 		}
 		lines.push(
@@ -142,7 +195,16 @@ const write = (
 	}
 	lines.push(`${indent}<div${attrs}>`)
 	for (const each of inside) {
-		write(canvas, each, depth + 1, lines, origin, look, props)
+		write(
+			canvas,
+			each,
+			depth + 1,
+			lines,
+			origin,
+			look,
+			bound,
+			at === "" ? each.id : `${at}${DRAWN_APART}${each.id}`,
+		)
 	}
 	lines.push(`${indent}</div>`)
 }
@@ -158,22 +220,47 @@ export const layerJsx = (
 	defs: ReadonlyArray<PropDef> = [],
 ): string => {
 	const lines: Array<string> = []
-	const words = new Map<string, string>(
-		defs.flatMap((def) =>
-			def._tag === "Text" || def._tag === "Picture"
-				? [[def.layer, `props.${camelOf(def.name)}`] as const]
+	const bound: Bound = {
+		words: new Map(
+			defs.flatMap((def) =>
+				def._tag === "Text" || def._tag === "Picture"
+					? [[def.layer, `props.${camelOf(def.name)}`] as const]
+					: [],
+			),
+		),
+		toggles: new Map(
+			defs.flatMap((def) =>
+				def._tag === "Toggle"
+					? def.layers.map((id) => [id, { prop: camelOf(def.name), shown: def.shown }] as const)
+					: [],
+			),
+		),
+		choices: defs.flatMap((def) =>
+			def._tag === "Choice"
+				? [
+						{
+							is: (option: string) =>
+								`(props.${camelOf(def.name)} ?? ${JSON.stringify(def.default)}) === ${JSON.stringify(option)}`,
+							options: def.options.map((option) => ({
+								id: option.id,
+								change: new Map(Object.entries(option.parts)),
+							})),
+						},
+					]
 				: [],
 		),
-	)
-	const toggles = defs.flatMap((def) =>
-		def._tag === "Toggle"
-			? def.layers.map((id) => ({ id, prop: camelOf(def.name), shown: def.shown }))
-			: [],
-	)
+	}
 	const fields = defs
-		.map((def) => `${camelOf(def.name)}${def._tag === "Toggle" ? "?: boolean" : "?: string"}`)
+		.map((def) => {
+			const name = camelOf(def.name)
+			return def._tag === "Toggle"
+				? `${name}?: boolean`
+				: def._tag === "Choice"
+					? `${name}?: ${def.options.map((option) => JSON.stringify(option.id)).join(" | ") || "string"}`
+					: `${name}?: string`
+		})
 		.join("; ")
-	write(canvas, layer, 2, lines, origin, look, { words, toggles })
+	write(canvas, layer, 2, lines, origin, look, bound, "")
 	return [
 		`export function ${componentName(layer.name)}(${fields === "" ? "" : `props: { ${fields} }`}) {`,
 		"  return (",

@@ -2,7 +2,6 @@ import { foldToggled, openedTo } from "./Folds.ts"
 import { readFile, alsoOf, anchors, nudged, comingOf } from "./DesignPageRead.ts"
 import { ownerOf } from "@kira/board/Instances"
 import { copiedTo, copiesOf, heldIn, after } from "./Copies.ts"
-import { droppedTogether, stays, pageOf } from "./Layers.ts"
 import { contextMenuClosed } from "../ui/uicontext/components/ContextMenu.ts"
 import { layerOfMenuRow } from "./SidePanel.ts"
 import { pageOfMenu } from "./Pages.ts"
@@ -20,7 +19,7 @@ import { constraintOf, shifted } from "./Constraints.ts"
 import { canvasOfLayers, instanced, inserted, detached } from "./Components.ts"
 import { combined, givenSet, resetPart, resetSlots } from "@kira/board/InstanceEdits"
 import { codeOf } from "./CopyAs.ts"
-import { engineCanvas } from "./Layers.ts"
+import { droppedTogether, engineCanvas, pageOf, stays } from "./Layers.ts"
 import { siteOrigin } from "../SiteOrigin.ts"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
 import { scopeOf } from "./DesignPageScope.ts"
@@ -438,7 +437,7 @@ export const layersUpdates = {
 		return resetted()
 	}),
 	GivenSet: DesignPageSpec.update("GivenSet", ($, { prop, value }) => {
-		const { made, minted, layers, selected, edit } = scopeOf($)
+		const { made, minted, selected, edit } = scopeOf($)
 		if (selected === undefined || selected.master === null) {
 			return $.model
 		}
