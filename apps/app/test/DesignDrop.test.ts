@@ -24,6 +24,7 @@ const held = (id: string, parent: string | null, place: string): Layer => ({
 	hidden: false,
 	locked: false,
 	component: false,
+	opening: false,
 	master: null,
 	around: false,
 	styles: {},

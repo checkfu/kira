@@ -2885,114 +2885,23 @@ INSERT INTO workspace (id, prefix, created_at, updated_at)
 INSERT INTO prefixes (prefix) SELECT value FROM settings WHERE name = 'prefix';
 DELETE FROM settings WHERE name = 'prefix';
 `,
-	// what an automation's webhook has delivered: the last few, headers without their secrets, so
-	// a draft can take its fields from one, with why one was not taken (a signature that didn't
-	// match); they go with the automation. And the signing secret a checked address verifies
-	// deliveries with: the check is made at the door, on this server, so the value is kept here —
-	// the once a person gives it — never shown again, and never in a backup
+	// Components: what an instance changes of the layers its component draws, and
+	// its values for the component's props, each by the path or prop's id, as the JSON text
+	// CanvasStore writes and reads (Instances.ts, Canvas.ts)
 	`
-CREATE TABLE webhook_samples (
-	automation TEXT NOT NULL,
-	at INTEGER NOT NULL,
-	headers TEXT NOT NULL,
-	body TEXT NOT NULL,
-	note TEXT,
-	-- what the sender named the delivery, so one sent again arrives as the one it was
-	delivery TEXT
-) STRICT;
-CREATE INDEX webhook_samples_of ON webhook_samples (automation, at);
-CREATE TRIGGER webhook_samples_purged AFTER DELETE ON automations BEGIN
-	DELETE FROM webhook_samples WHERE automation = old.id;
-END;
--- the check is the automation's, not its maker's: it is taken over, and handed over, with the rest
-CREATE TABLE webhook_verify_secrets (
-	automation TEXT NOT NULL,
-	name TEXT NOT NULL,
-	value TEXT NOT NULL,
-	PRIMARY KEY (automation, name)
-) STRICT;
+ALTER TABLE design_layers ADD COLUMN parts TEXT;
+ALTER TABLE design_layers ADD COLUMN given TEXT;
 `,
-	// Bot tasks become automations: each task that is not a main bot's check-in moves over as an
-	// automation with a schedule and one chat step saying its words, where the words ran (its own
-	// chat, or the conversation with its person), made by its bot, on by its person unless it was
-	// paused. Its runs so far are the automation's, and a line of history says it moved: the slot
-	// it was due at stays its to run, the versions are named so turning it on works, and the
-	// person it was for made it, as TaskAdd writes them. The check-ins stay tasks, and the table
-	// keeps serving them.
+	// Components: a frame inside a component that instances may hold layers in; the JSON text
+	// CanvasStore writes and reads keeps the flag (Instances.ts, Canvas.ts)
 	`
-ALTER TABLE automations ADD COLUMN made_by_bot TEXT;
-ALTER TABLE bot_conversation_runs ADD COLUMN answer TEXT;
-INSERT INTO automations (id, title, description, latest, latest_digest, latest_problems, live,
-	live_digest, turned_on, turned_on_by, policies, error_limit, errors_in_row, runs, last_slot,
-	made_by_bot, created_by, created_at, updated_at)
-SELECT 'auto_' || t.id,
-	CASE WHEN length(trim(substr(replace(t.prompt, char(10), ' '), 1, 60))) = 0 THEN 'Moved'
-		ELSE trim(substr(replace(t.prompt, char(10), ' '), 1, 60)) END,
-	'', 1, 'moved:' || t.id, 0, 1, 'moved:' || t.id, 1 - t.paused, t.person, '{}', 3, 0, t.runs,
-	t.next_at - 1, t.bot, t.person, t.created_at, t.updated_at
-FROM bot_tasks AS t
-WHERE NOT EXISTS (SELECT 1 FROM main_bots WHERE task = t.id);
-INSERT INTO automation_versions (automation, number, digest, definition, problems, by, outside, at)
-SELECT 'auto_' || t.id, 1, 'moved:' || t.id, json_object(
-		'trigger', json_object('kind', 'schedule', 'cron', t.cron, 'timezone', t.timezone,
-			'once', CASE WHEN t.once = 1 THEN t.next_at ELSE json('null') END,
-			'catchUp', json(CASE WHEN t.catch_up = 1 THEN 'true' ELSE 'false' END)),
-		'start', 'chat',
-		'steps', json_object('chat', json_object('kind', 'chat', 'prompt', t.prompt,
-			'bot', t.bot,
-			'runsIn', CASE WHEN t.runs_in = 'chat' THEN 'local' ELSE 'chat' END,
-			'next', json('null'))),
-		'bot', '', 'budget', 0),
-	json('[]'), t.bot, 0, t.created_at
-FROM bot_tasks AS t
-WHERE NOT EXISTS (SELECT 1 FROM main_bots WHERE task = t.id);
-INSERT INTO changes (key, type, record, field, was, now, by, kind, on_behalf, door, at, undoes, outside)
-SELECT 'moved:' || t.id, 'automation', 'auto_' || t.id, 'created', NULL,
-	json_object('title', trim(substr(replace(t.prompt, char(10), ' '), 1, 60)),
-		'description', '', 'movedFrom', t.id),
-	t.bot, 'agent', t.person, 'system', t.created_at, NULL, 0
-FROM bot_tasks AS t
-WHERE NOT EXISTS (SELECT 1 FROM main_bots WHERE task = t.id);
-DELETE FROM bot_tasks
-WHERE NOT EXISTS (SELECT 1 FROM main_bots WHERE task = bot_tasks.id);
+ALTER TABLE design_layers ADD COLUMN opening INTEGER NOT NULL DEFAULT 0;
 `,
-	// a confirmed tool keeps the schema of what it takes, as the check listed it, so a step that
-	// picks it can offer its fields without asking the server again
-	`ALTER TABLE connection_tools ADD COLUMN input_schema TEXT;`,
-
-	// which of a person's bots take a workspace connection's tools, as rows beside the recorded
-	// field: the field is the history (an undo of it undoes the rows), the rows are what reads
-	// join (Connections.ts, Standing.ts)
+	// Components: the inputs its instances may set, each by id with its kind and bindings, and
+	// where the component lives in code, as the JSON text CanvasStore writes and reads
+	// (Canvas.ts, InstanceEdits.ts)
 	`
-CREATE TABLE connection_bots (
-	connection TEXT NOT NULL REFERENCES connections (id) ON DELETE CASCADE,
-	bot TEXT NOT NULL,
-	PRIMARY KEY (connection, bot)
-) WITHOUT ROWID;
-INSERT OR IGNORE INTO connection_bots (connection, bot)
-SELECT c.id, je.value FROM connections AS c, json_each(c.attached) AS je
-WHERE c.attached IS NOT NULL;
-`,
-	// what an agent not in a terminal said in a session, as feed events: the same words a hosted
-	// session's feed carries, kept so its page reads one like the other (Machines.ts)
-	`
-CREATE TABLE session_events (session TEXT NOT NULL, seq INTEGER NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (session, seq));
-`,
-	// what a machine said it can do at its last hello (Machines.ts): an agent session that is not
-	// a terminal starts only on a machine that has said it runs them
-	`ALTER TABLE machines ADD COLUMN can_acp INTEGER NOT NULL DEFAULT 0;`,
-	// which of the machine's agents runs a session that is not in a terminal (CodeSessions.ts)
-	`ALTER TABLE code_sessions ADD COLUMN agent TEXT;`,
-	// the name of the agent that runs a session that is not in a terminal, as its person knew it
-	// when it started (CodeSessions.ts): the name lives on its machine, so it is kept here too, said
-	// to everyone and while the machine is away. Null for a session that started before this
-	`ALTER TABLE code_sessions ADD COLUMN agent_name TEXT;`,
-
-	// a frame a design made of its own about what was added on empty canvas (DesignPage.ts): it is
-	// carried with what it holds, for as long as it holds just that. Every layer keeps it, and the
-	// frames made before it was kept are known by the name they were made with
-	`
-ALTER TABLE design_layers ADD COLUMN around INTEGER NOT NULL DEFAULT 0;
-UPDATE design_layers SET around = 1 WHERE kind = 'frame' AND layer LIKE 'around-%';
+ALTER TABLE design_layers ADD COLUMN props TEXT;
+ALTER TABLE design_layers ADD COLUMN source TEXT;
 `,
 ]

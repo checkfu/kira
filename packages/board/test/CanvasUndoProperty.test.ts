@@ -20,8 +20,11 @@ const Valued = Schema.Union([
 	Schema.TaggedStruct("Content", { layer: Which, value: Schema.Literals(["", "Hi", "Bye"]) }),
 	Schema.TaggedStruct("Shown", {
 		layer: Which,
-		slot: Schema.Literals(["hidden", "locked"]),
+		slot: Schema.Literals(["hidden", "locked", "opening"]),
 		value: On,
+	}),
+	Schema.TaggedStruct("Given", {
+		value: Schema.NullOr(Schema.Literals(["1", "words"])),
 	}),
 	Schema.TaggedStruct("Style", {
 		layer: Which,
@@ -44,6 +47,8 @@ const Change = Schema.Union([
 		slot: Schema.Literals(["deleted", "component"]),
 		value: On,
 	}),
+	Schema.TaggedStruct("Slot", { layer: Which, on: Schema.Boolean }),
+	Schema.TaggedStruct("Props", { layer: Which }),
 	Schema.TaggedStruct("Instance", { layer: Which, of: Schema.Union([Which, Schema.Null]) }),
 	Schema.TaggedStruct("Page", {
 		slot: Schema.Literals(["name", "background", "deleted"]),
@@ -52,6 +57,16 @@ const Change = Schema.Union([
 	Schema.TaggedStruct("Token", { value: Schema.NullOr(Schema.Literals(["red", "10px"])) }),
 	Schema.TaggedStruct("TextStyle", { size: Schema.NullOr(Schema.Literals(["10px", "20px"])) }),
 	Schema.TaggedStruct("UseTextStyle", { layer: Which, on: Schema.Boolean }),
+	Schema.TaggedStruct("PartStyle", {
+		layer: Which,
+		prop: Schema.Literals(["color", "width"]),
+		value: Schema.NullOr(Schema.Literals(["red", "10px", ""])),
+	}),
+	Schema.TaggedStruct("PartLayer", {
+		layer: Which,
+		slot: Schema.Literals(["content", "hidden", "master"]),
+		value: Schema.NullOr(Schema.Literals(["Send", "1", "", "a", "b"])),
+	}),
 ])
 type Change = typeof Change.Type
 const changes = (most: number) => Schema.Array(Change).check(Schema.isMaxLength(most))
@@ -123,6 +138,51 @@ const opOf = (part: Part, change: Change, id: string): Op => {
 			const value = change.on ? part.name : ""
 			return { id, _tag: "SetLayer", layer: part.layers[change.layer], slot: "textStyle", value }
 		}
+		case "Slot":
+			return {
+				id,
+				_tag: "SetLayer",
+				layer: part.layers[change.layer],
+				slot: "opening",
+				value: change.on ? "1" : "",
+			}
+		case "Props":
+			// the inputs a component takes: a text bound to its first drawn layer
+			return {
+				id,
+				_tag: "SetLayer",
+				layer: part.layers[change.layer],
+				slot: "props",
+				value: JSON.stringify([{ _tag: "Text", id: "tone", name: "Tone", layer: part.layers[0] }]),
+			}
+		case "Given":
+			// the instance's value for that prop: refused unless its component declares it
+			return {
+				id,
+				_tag: "SetGiven",
+				layer: part.layers[0],
+				part: "",
+				prop: "tone",
+				value: change.value,
+			}
+		case "PartStyle":
+			return {
+				id,
+				_tag: "SetPartStyle",
+				layer: part.layers[change.layer],
+				part: part.layers[0],
+				prop: change.prop,
+				value: change.value,
+			}
+		case "PartLayer":
+			return {
+				id,
+				_tag: "SetPartLayer",
+				layer: part.layers[change.layer],
+				part: part.layers[0],
+				slot: change.slot,
+				value: change.value,
+			}
 	}
 }
 

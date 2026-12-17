@@ -17,6 +17,7 @@ const layer = (id: string, styles: Record<string, string>): Layer => ({
 	hidden: false,
 	locked: false,
 	component: false,
+	opening: false,
 	master: null,
 	textStyle: null,
 	link: null,

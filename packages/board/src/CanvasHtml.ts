@@ -17,11 +17,11 @@ import {
 	TEXT_STYLE_PROPS,
 } from "./Canvas.ts"
 import { fontRule, fontSources } from "./FontFile.ts"
-import { drawnCanvas } from "./Instances.ts"
+import { drawnCanvas, drawnOf } from "./Instances.ts"
 import { collapsed, cutTo, piecesOf, richOf, RUN_PROPS } from "./Runs.ts"
 import { shaderIn, withStill } from "./Shader.ts"
 import type { Piece, Rich, Run } from "./Runs.ts"
-import type { Canvas, Kind, Layer, MayLoad } from "./Canvas.ts"
+import type { Canvas, Kind, Layer, MayLoad, PartOverride } from "./Canvas.ts"
 
 /**
  * A canvas as HTML, and HTML as layers.
@@ -49,6 +49,18 @@ const escapeText = (text: string): string =>
 	text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 
 const escapeAttr = (text: string): string => escapeText(text).replaceAll('"', "&quot;")
+
+/** An instance's changes by path, and a change's own styles, from a map or a record: both are held. */
+const entriesOf = (
+	parts: ReadonlyMap<string, PartOverride> | Readonly<Record<string, PartOverride>> | undefined,
+): ReadonlyArray<readonly [string, PartOverride]> =>
+	parts === undefined ? [] : Symbol.iterator in parts ? [...parts] : Object.entries(parts)
+const stylesOf = (change: PartOverride): ReadonlyArray<readonly [string, string]> =>
+	change.styles === undefined
+		? []
+		: Symbol.iterator in change.styles
+			? [...change.styles]
+			: Object.entries(change.styles)
 
 const styleText = (styles: ReadonlyMap<string, string>): string =>
 	[...styles]
@@ -128,8 +140,31 @@ const write = (
 		// a component, and an instance with the component it is drawn as
 		// (every attribute is given a value, so the HTML is XML too: a picture of it is an SVG)
 		(layer.component ? ' data-component=""' : "") +
+		(layer.opening === true && layer.master === null
+			? ` data-slot="${escapeAttr(layer.name)}"`
+			: "") +
 		(layer.master === null ? "" : ` data-instance-of="${escapeAttr(layer.master)}"`) +
-		// a text's style by name; its type is in its style too, so the HTML stands alone
+		// what the instance changes of what its component draws, so a paste is an instance again
+		(layer.master === null || entriesOf(layer.parts).length === 0
+			? ""
+			: ` data-overrides="${escapeAttr(
+					JSON.stringify(
+						Object.fromEntries(
+							entriesOf(layer.parts).map(([path, change]) => [
+								path,
+								{
+									...(stylesOf(change).length === 0
+										? {}
+										: { styles: Object.fromEntries(stylesOf(change)) }),
+									...(change.content === undefined ? {} : { content: change.content }),
+									...(change.runs === undefined ? {} : { runs: change.runs }),
+									...(change.hidden === undefined ? {} : { hidden: change.hidden }),
+									...(change.master === undefined ? {} : { master: change.master }),
+								},
+							]),
+						),
+					),
+				)}"` + "") +
 		(layer.textStyle === null ? "" : ` data-text-style="${escapeAttr(layer.textStyle)}"`) +
 		// where a click on it goes when presented, while that is a frame on a page
 		(linkedFrame(canvas, layer) === undefined
@@ -181,14 +216,14 @@ const definitions = (canvas: Canvas): ReadonlyMap<string, string> =>
  * file, a layer names them as it does on the canvas.
  */
 export const layerHtml = (canvas: Canvas, layer: Layer, options: Writing = {}): string =>
-	written(drawnCanvas(canvas), layer, options)
+	written(drawnOf(canvas, layer.id), layer, options)
 
 /**
  * One layer and what is in it, as HTML to open or paste anywhere: it looks as it does on the canvas
  * with nothing around it (Alone.ts), at `size` where that is given. As it is in the design, with its place there, is `layerHtml`.
  */
 export const aloneHtml = (canvas: Canvas, layer: Layer, size?: Size): string => {
-	const drawn = drawnCanvas(canvas)
+	const drawn = drawnOf(canvas, layer.id)
 	const out = alone(drawn, drawn.layers.get(layer.id) ?? layer, { boxes: true, size })
 	return written(out.canvas, out.layer, { tokens: true })
 }
@@ -731,6 +766,10 @@ export interface Drawn {
 	readonly instance?: {
 		readonly of: string
 		readonly words: ReadonlyMap<string, string>
+		/** what the HTML gave for the component's props, by the prop's name (data-props) */
+		readonly given?: Readonly<Record<string, string>>
+		/** content drawn into the component's slots, by the slot frame's name (data-slot) */
+		readonly slots?: ReadonlyArray<{ readonly slot: string; readonly inside: ReadonlyArray<Drawn> }>
 	}
 }
 
@@ -1033,6 +1072,39 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 		}
 		const of = element.attrs.get("data-instance-of") ?? ""
 		const id = element.attrs.get("data-layer") ?? ""
+		const slots: Array<{ slot: string; inside: Array<Drawn> }> = []
+		for (const child of element.children) {
+			if (child._tag !== "Element" || of === "") {
+				continue
+			}
+			const slot = child.attrs.get("data-slot") ?? ""
+			if (slot === "") {
+				continue
+			}
+			const held = slots.find((each) => each.slot === slot)
+			const drawnInto = child.children.flatMap(draw)
+			if (held === undefined) {
+				slots.push({ slot, inside: drawnInto })
+			} else {
+				held.inside = [...held.inside, ...drawnInto]
+			}
+		}
+		let given: Record<string, string> | undefined
+		const rawProps = element.attrs.get("data-props")
+		if (of !== "" && rawProps !== undefined) {
+			try {
+				const read: unknown = JSON.parse(rawProps)
+				if (typeof read === "object" && read !== null && !Array.isArray(read)) {
+					given = Object.fromEntries(
+						Object.entries(read).flatMap(([key, value]) =>
+							typeof value === "string" ? [[key, value] as const] : [],
+						),
+					)
+				}
+			} catch {
+				// words that are not JSON name nothing: the instance holds none of them
+			}
+		}
 		return [
 			{
 				kind: "frame",
@@ -1040,7 +1112,16 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 				content: "",
 				styles,
 				inside: element.children.flatMap(draw),
-				...(of === "" ? {} : { instance: { of, words: instanceWords(element, id) } }),
+				...(of === ""
+					? {}
+					: {
+							instance: {
+								of,
+								words: instanceWords(element, id),
+								...(given !== undefined && { given }),
+								...(slots.length > 0 && { slots }),
+							},
+						}),
 			},
 		]
 	}

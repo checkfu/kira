@@ -499,6 +499,29 @@ const ROWS = {
 		input: (made) => ({ design: made.design, layer: made.layers[1] }),
 		expect: "answered",
 	},
+	DesignPushToComponent: {
+		input: (made) => ({ design: made.design, layer: made.layers[0] }),
+		expect: "BadInput",
+	},
+	DesignDetach: {
+		input: (made) => ({ design: made.design, layer: made.layers[0] }),
+		expect: "BadInput",
+	},
+	DesignResetSlots: {
+		input: (made) => ({ design: made.design, layer: made.layers[0] }),
+		expect: "BadInput",
+	},
+	DesignResetInstance: {
+		input: (made) => ({ design: made.design, layer: made.layers[0] }),
+		expect: "BadInput",
+	},
+	DesignCombineVariants: {
+		input: (made) => ({
+			design: made.design,
+			frames: [made.layers[0], made.layers[1] ?? made.layers[0]],
+		}),
+		expect: "BadInput",
+	},
 	DesignDone: { input: (made) => ({ design: made.design }), expect: "answered" },
 	WhiteboardCreate: { input: () => ({ title: "Ben's board" }), expect: "answered" },
 	DesignCopyFile: { input: (made) => ({ design: made.design }), expect: "answered" },

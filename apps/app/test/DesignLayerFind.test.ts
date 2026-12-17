@@ -16,6 +16,7 @@ const layer = (id: string, kind: string, name: string, content = ""): Layer => (
 	hidden: false,
 	locked: false,
 	component: false,
+	opening: false,
 	master: null,
 	around: false,
 	textStyle: null,
