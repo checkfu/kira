@@ -30,7 +30,7 @@ Issues, docs, designs, whiteboards, chat, code, automations, and bots share one 
 
 ## Quick start
 
-Requires [Bun](https://bun.sh) 1.4+ and [Node](https://nodejs.org) 24 (`.node-version`). Local development needs no account or API key.
+Requires [Bun](https://bun.sh) 1.4+ and [Node](https://nodejs.org) 24 (`.node-version`). Local development needs no account or API key, and nothing is set up before either command.
 
 ```sh
 git clone https://github.com/checkfu/kira && cd kira
@@ -38,7 +38,7 @@ bun install
 bun run deploy                    # put it on Cloudflare
 ```
 
-It prints `{ app, door }`. Open `app` to claim your workspace or restore a backup. Save `door` (`<door URL>`) for AI apps, machines, and webhooks. To try it on your machine first, `bun run dev` prints the same (~1 min first start).
+It prints `{ app, door }`. Open `app`, sign in, and start your workspace or restore a backup: anyone on your Cloudflare account can. Save `door` (`<door URL>`) for AI apps, machines, and webhooks. To try it on your machine first, `bun run dev` prints the same (~1 min first start).
 
 Deploying needs a Cloudflare account with Workers Paid, R2, and Zero Trust (free plan). The first run opens a browser to sign in to it. Run it again to update.
 
@@ -55,21 +55,13 @@ gh workflow run deploy                # main
 gh workflow run deploy -f ref=<sha>   # specific commit
 ```
 
-For that, set these in GitHub Actions (see [`.env.example`](.env.example)):
-
-- **Required:** variable `KIRA_STAGE`; secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `KIRA_OWNER_EMAIL`
-- **Optional variables:** `KIRA_ALLOW`, `KIRA_ACCESS_TEAM`, `KIRA_EMAIL_ADDRESS`, `TRACKER_API_URL`
-- **Optional secrets:** `CHECKFU_URL`, `CHECKFU_API_KEY`, `GITHUB_WEBHOOK_SECRET`
-
-`CLOUDFLARE_API_TOKEN` needs Edit on Workers Scripts, Workers KV Storage, Workers R2 Storage, Secrets Store, and Access: Apps and Policies, plus Read on Access: Organizations.
+For that, set the variable `KIRA_STAGE` and the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token needs Edit on Workers Scripts, Workers KV Storage, Workers R2 Storage, Secrets Store, and Access: Apps and Policies, plus Read on Access: Organizations and Account Settings. The workflow passes the agents' service by `CHECKFU_URL` and `CHECKFU_API_KEY` (secrets) when it has them, and the optional settings below as variables.
 
 ## Team and privacy
 
-Add emails or `@domain`s to `KIRA_ALLOW` (comma-separated), redeploy, and invite people in **Settings → Members**. Invites last 7 days. All members share equal permissions.
+Sign-in in front of kira lets any address prove it is theirs; kira decides who is in. Everyone on the Cloudflare account it runs on can start the workspace and join it without an invitation, as they are when you deploy (someone added to the account later joins after the next `bun run deploy`, or by invitation). Anyone else is invited in **Settings → Members**; invites last 7 days. All members share equal permissions.
 
-Set `KIRA_ACCESS_TEAM` to your Cloudflare Access team address (`https://<team>.cloudflareaccess.com`, nothing after it) and sign-ins count only from that team; without it, a sign-in counts when it was made for this deployment's own application.
-
-Members and bots see everything except DMs and private channels, which stay private to participants and their connected apps. The Cloudflare account owner has full access.
+Members and bots see everything except direct messages, which stay private to their participants and their connected apps. The Cloudflare account owner has full access.
 
 ## Inbox
 
@@ -99,11 +91,10 @@ The first call opens your browser to sign in and choose permissions. kira logs e
 
 Built-in bots and hosted coding sessions run on [Checkfu](https://github.com/checkfu/checkfu) `0.0.6+`. Everything else works without it.
 
-1. Run `npx checkfu@latest deploy`.
-2. Copy `url` and `api_key` from `~/.config/checkfu/config.json` to `CHECKFU_URL` and `CHECKFU_API_KEY`, then redeploy.
-3. Add model keys in kira, under **Settings → AI models** — or set `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `OPENROUTER_API_KEY` when you run `checkfu deploy`. A key a workspace saves there wins over the deployment's own while it stands; where it says "a provider of your own", that is a provider the deployment can run with no built-in key for, described in the app (its turns count as unpriced under a spend limit, and it takes text only).
+1. `bun run deploy` sets it up (see [Deploy](#deploy)); to use one you already run, set `CHECKFU_URL` and `CHECKFU_API_KEY` and deploy.
+2. Add model keys in kira, under **Settings → AI models** — or set `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `OPENROUTER_API_KEY` when you run `checkfu deploy`. A key a workspace saves there wins over the deployment's own while it stands; where it says "a provider of your own", that is a provider the deployment can run with no built-in key for, described in the app (its turns count as unpriced under a spend limit, and it takes text only).
 
-For built-in bots in `bun run dev`, set `KIRA_DOOR_URL` to a tunnel pointing at your local door.
+For built-in bots in `bun run dev`, set `KIRA_DOOR_URL` to a tunnel pointing at your local door. `KIRA_OWNER_EMAIL` names who a local run is signed in as (default `you@example.com`).
 
 ### Local machines
 
