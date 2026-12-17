@@ -70,7 +70,15 @@ export const layersUpdates = {
 			),
 		)
 		const over = ownerOf(drop.over)
-		const moves = droppedTogether(layers, going, over, drop.where)
+		const moves = droppedTogether(layers, going, over, drop.where).filter((move) => {
+			// a landing where it already stands changes nothing, and keeps no line of history
+			const was = layers.find((each) => each.id === move.layer)
+			const parent = "parent" in move.home ? move.home.parent : null
+			const page = "page" in move.home ? move.home.page : null
+			return (
+				was === undefined || was.parent !== parent || was.page !== page || was.place !== move.place
+			)
+		})
 		return moves.length === 0 ||
 			over === layer ||
 			own?.locked !== false ||
@@ -232,6 +240,20 @@ export const layersUpdates = {
 		($, { layer, phase, dx, dy, from, copy, into: entered }) => {
 			const { minted, layers, parentOf, tell, untold, whole, edit, addCopies } = scopeOf($)
 			const zoom = $.model.camera.zoom
+			// A layer its frame lays out followed the pointer for now: it is drawn where it was
+			// taken, and comes back when the carry ends, since only the landing is kept.
+			if (from === undefined) {
+				if (phase === "end") {
+					return $.evolve({ drag: released }).run(...untold())
+				}
+				const following = {
+					layer,
+					styles: { transform: `translate(${dx / zoom}px, ${dy / zoom}px)` },
+				}
+				return $.evolve({
+					drag: dragging($.model.drag, Drag.Moving({ said: following, along: [] })),
+				}).run(tell(following, $.model.aim))
+			}
 			const crop = cropOf(layers, parentOf(layers.find((each) => each.id === layer)))
 			// a picture carried in its crop is put right under it: it stays in it, and covers it
 			const into = crop === undefined ? entered : null

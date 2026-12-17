@@ -1959,4 +1959,145 @@ describe("a design file's page", () => {
 			["Hello there", "Under it"],
 		)
 	})
+
+	it("carries a shape drawn on empty canvas with the frame made of its own", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
+			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
+			yield* page.mounted(Track, {
+				_tag: "Drew",
+				box: { x: 500, y: 300, width: 200, height: 150 },
+				over: null,
+			})
+			yield* TestHost.settle
+			const made = () => read(board).filter((each) => !each.deleted)
+			const shape = made().find((each) => each.name === "Rectangle" && each.parent !== null)
+			const frame = made().find((each) => each.id === shape?.parent)
+			assert.strictEqual(frame?.around, true)
+			const at = [frame?.styles["left"], frame?.styles["top"]]
+			// pressed and carried: the frame is what moves, and the shape rides in it
+			yield* page.mounted(Track, {
+				_tag: "PressedLayer",
+				layer: frame?.id ?? "",
+				shift: false,
+			})
+			for (const phase of ["start", "move", "end"] as const) {
+				yield* page.mounted(Track, {
+					_tag: "MovedLayer",
+					layer: frame?.id ?? "",
+					phase,
+					dx: 40,
+					dy: 20,
+					from: {
+						x: Number.parseInt(frame?.styles["left"] ?? "0", 10),
+						y: Number.parseInt(frame?.styles["top"] ?? "0", 10),
+					},
+				})
+			}
+			yield* TestHost.settle
+			const moved = made().find((each) => each.id === frame?.id)?.styles
+			assert.strictEqual(moved?.["left"], `${Number.parseInt(at[0] ?? "0", 10) + 40}px`)
+			assert.strictEqual(moved?.["top"], `${Number.parseInt(at[1] ?? "0", 10) + 20}px`)
+			// nothing is written on the shape: it sits where it was drawn, in the frame's flow
+			const ridden = made().find((each) => each.id === shape?.id)?.styles
+			assert.isUndefined(ridden?.["left"])
+			assert.isUndefined(ridden?.["top"])
+			assert.isUndefined(ridden?.["position"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("gives a thin side's resize bands away, and keeps the corners", async () => {
+		const { layer } = seeded()
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		const handle = (edge: string) => Locator.inside(canvas, Locator.attr("data-handle", edge))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Card"))
+			// a divider: two pixels across on screen
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 100, y: 100, width: 2, height: 200 },
+				lie: { width: 2, height: 200, turn: 0 },
+			})
+			yield* page.expect(handle("left")).toBeAbsent()
+			yield* page.expect(handle("right")).toBeAbsent()
+			yield* page.expect(handle("top")).toExist()
+			yield* page.expect(handle("bottom")).toExist()
+			yield* page.expect(handle("top-left")).toExist()
+			yield* page.expect(handle("bottom-right")).toExist()
+			// a rule: two pixels tall on screen
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 100, y: 100, width: 200, height: 2 },
+				lie: { width: 200, height: 2, turn: 0 },
+			})
+			yield* page.expect(handle("top")).toBeAbsent()
+			yield* page.expect(handle("bottom")).toBeAbsent()
+			yield* page.expect(handle("left")).toExist()
+			yield* page.expect(handle("right")).toExist()
+			// wide and tall enough, every side offers its band again
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 100, y: 100, width: 200, height: 100 },
+				lie: { width: 200, height: 100, turn: 0 },
+			})
+			for (const edge of ["left", "right", "top", "bottom", "top-left", "bottom-right"]) {
+				yield* page.expect(handle(edge)).toExist()
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says marquee over the empty part of a frame that is not picked", async () => {
+		const { layer } = seeded()
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			// over the card's words: a press picks them, not a box
+			yield* page.mounted(Track, { _tag: "Hovered", layer: "title" })
+			yield* page.expect(canvas).toHaveAttribute("data-sweep", false)
+			// over the card's empty part, the card unpicked: a drag there sweeps a box in it
+			yield* page.mounted(Track, { _tag: "Hovered", layer: "card" })
+			yield* page.expect(canvas).toHaveAttribute("data-sweep", "")
+			// the card picked, a drag of it carries it: the pointer says that instead
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "card", shift: false })
+			yield* page.mounted(Track, { _tag: "Hovered", layer: "card" })
+			yield* page.expect(canvas).toHaveAttribute("data-sweep", false)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("draws a layer in a frame's flow following the pointer while it is carried", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const drawn = drawnAs("title")
+			const style = () => String(page.root.get(drawn).attrs?.["style"] ?? "")
+			// carried: it is drawn where the pointer took it, and the others are told the same
+			yield* page.mounted(Track, {
+				_tag: "MovedLayer",
+				layer: "title",
+				phase: "start",
+				dx: 0,
+				dy: 0,
+			})
+			yield* page.mounted(Track, {
+				_tag: "MovedLayer",
+				layer: "title",
+				phase: "move",
+				dx: 16,
+				dy: 8,
+			})
+			assert.include(style(), "translate(16px, 8px)")
+			// let go in place: it comes back where it was, and nothing of the following is kept
+			yield* page.mounted(Track, {
+				_tag: "MovedLayer",
+				layer: "title",
+				phase: "end",
+				dx: 16,
+				dy: 8,
+			})
+			assert.notInclude(style(), "translate(16px")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })

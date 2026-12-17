@@ -2885,4 +2885,8 @@ INSERT INTO workspace (id, prefix, created_at, updated_at)
 INSERT INTO prefixes (prefix) SELECT value FROM settings WHERE name = 'prefix';
 DELETE FROM settings WHERE name = 'prefix';
 `,
+
+	// a frame a design made of its own about what was added on empty canvas (DesignPage.ts): it is
+	// carried with what it holds, for as long as it holds just that. Every layer keeps it
+	`ALTER TABLE design_layers ADD COLUMN around INTEGER NOT NULL DEFAULT 0;`,
 ]
