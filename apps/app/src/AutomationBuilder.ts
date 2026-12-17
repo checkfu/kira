@@ -352,7 +352,8 @@ const checkPicked = (value: string): WebhookVerification | undefined => {
 		case "None":
 			return NO_SIGNATURE_CHECK
 		case "Header":
-			return { _tag: "Header", secretRef: "", header: "", algorithm: "sha256" }
+			// the field's own placeholder: a header must be named, and this one stands until it is typed over
+			return { _tag: "Header", secretRef: "", header: "X-Signature", algorithm: "sha256" }
 		case "StandardWebhooks":
 			return { _tag: "StandardWebhooks", secretRef: "" }
 		case "GitHub":
@@ -437,9 +438,8 @@ const WebhookCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 			.attrs({ id: "trigger-check", "aria-label": "How a delivery must be signed" })
 			.on("change", ({ value }) => {
 				const picked = checkPicked(value)
-				if (picked !== undefined) {
-					set(picked)
-				}
+				// the message the view dispatches: a change that names no scheme edits nothing
+				return picked === undefined ? undefined : set(picked)
 			})
 			.children(
 				options(
@@ -1662,7 +1662,7 @@ const actionPicked = (step: FormStep): ToolAction | undefined => {
 		"name" in held.operation &&
 		typeof held.operation.name === "string"
 	) {
-		return { _tag: "Api", operation: held }
+		return { _tag: "Api", operation: held.operation }
 	}
 	return undefined
 }
@@ -1770,12 +1770,12 @@ const toolStepFields = <M>(
 							Select(h, { style: styles.fit })
 								.attrs({ "aria-label": "Action" })
 								.on("change", ({ value }) => {
+									// the message the view dispatches: an empty pick clears the action
 									if (value === "") {
-										pick(step.connection, null)
-										return
+										return pick(step.connection, null)
 									}
 									const operation = operations.find((each) => each.name === value)
-									pick(
+									return pick(
 										step.connection,
 										operation === undefined
 											? { _tag: "Mcp", tool: value, inputSchema: {} }

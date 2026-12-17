@@ -621,6 +621,9 @@ describe("a new automation", () => {
 			kind: "schedule",
 			cron: "0 9 * * 1",
 			timezone: readerTimeZone(),
+			// the app writes no once and no catchUp; the board's own decode of the write reads them in
+			once: null,
+			catchUp: false,
 		})
 		const digest = saved?.definition.steps["digest"]
 		assert.isTrue(digest?.kind === "agent" && digest.prompt === "Write this week's digest, short.")
@@ -641,7 +644,11 @@ describe("a new automation", () => {
 		const [made] = board.automations.list()
 		const saved = board.automations.version(made?.id ?? "", 1)
 		assert.strictEqual(made?.title, "Bug reports")
-		assert.deepStrictEqual(saved?.definition.trigger, { kind: "webhook" })
+		// no check is written none; the board's own decode of the write reads it back in
+		assert.deepStrictEqual(saved?.definition.trigger, {
+			kind: "webhook",
+			verification: { _tag: "None" },
+		})
 		const file = saved?.definition.steps["file_issue"]
 		assert.isTrue(file?.kind === "agent" && file.prompt.includes("{{trigger.body}}"))
 	})
@@ -1822,6 +1829,9 @@ describe("an automation's page", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
+			// the draft opens from the "…" menu: the newest version is shown until then
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
 			yield* inStep(
 				page,
 				"Call",
@@ -1870,6 +1880,9 @@ describe("an automation's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
+			// the draft opens from the "…" menu: the newest version is shown until then
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
 			yield* inStep(
 				page,
 				"Call",
@@ -3049,6 +3062,12 @@ const webhookWorld = () =>
 				"d1",
 			)
 			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			// the person's secret a signature check is picked to sign with
+			made.secrets.added(
+				{ name: "SIGN_KEY", site: "https://sender.example", header: "X-Signature", before: "" },
+				{ vault: "v1", credential: "c1" },
+				person(BEA, 6),
+			)
 		},
 		[],
 		undefined,
@@ -3100,9 +3119,14 @@ describe("a webhook's trigger card", () => {
 			// saved as it came: the trigger holds no check at all, for none is what it decodes to
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* TestHost.settle
+			// none is written none; the board's own decode of the write reads it back in
 			assert.deepStrictEqual(board.automations.version("a1", 2)?.definition.trigger, {
 				kind: "webhook",
+				verification: { _tag: "None" },
 			})
+			// a save closes the editor: the next write opens the draft again
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
 			// a preset picked: its words say where its secret goes
 			yield* page.change(check, "GitHub")
 			yield* page
@@ -3116,12 +3140,15 @@ describe("a webhook's trigger card", () => {
 				kind: "webhook",
 				verification: { _tag: "GitHub", secretRef: "{{secrets.SIGN_KEY}}" },
 			})
-			// none picked again, and the check is gone
+			// none picked again, and the check is gone: the draft is opened again for it
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
 			yield* page.change(check, "None")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* TestHost.settle
 			assert.deepStrictEqual(board.automations.version("a1", 4)?.definition.trigger, {
 				kind: "webhook",
+				verification: { _tag: "None" },
 			})
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
@@ -3339,7 +3366,13 @@ describe("a copy of an automation", () => {
 		const definition = board.automations.version(copy?.id ?? "", 1)?.definition
 		assert.deepStrictEqual(
 			[definition?.trigger, definition?.start, definition?.steps, definition?.bot],
-			[evening.trigger, evening.start, evening.steps, evening.bot],
+			[
+				// the schedule's once and catchUp are not written; the board's decode reads them in
+				{ ...evening.trigger, once: null, catchUp: false },
+				evening.start,
+				evening.steps,
+				evening.bot,
+			],
 		)
 		// the one copied is as it was
 		assert.deepStrictEqual(
