@@ -1792,7 +1792,7 @@ export const turnsOf = (
 		// A call that never answered stopped with its turn. One that still waits on a yes waits
 		// only while its turn rests on it: once the turn is over, it was asked about and never ran.
 		for (const [at, item] of turn.items.entries()) {
-			if (item._tag === "Approval" && item.standing === "Waiting") {
+			if (item._tag === "Approval" && item.standing === "Waiting" && turn.state !== "asked") {
 				turn.items[at] = { ...item, standing: "Unanswered" }
 			}
 			if (item._tag === "Tools") {
