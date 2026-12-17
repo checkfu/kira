@@ -58,9 +58,9 @@ export * from "./HostedBotTypes.ts"
 export * from "./HostedBotRows.ts"
 
 /** The name of the bot made for a person who has none, spelled as the product is. */
-export const DEFAULT_BOT_NAME = "kira"
+const DEFAULT_BOT_NAME = "kira"
 /** What that bot is told. The migration that renamed it from "Kira" holds the old text, frozen. */
-export const DEFAULT_BOT_INSTRUCTIONS =
+const DEFAULT_BOT_INSTRUCTIONS =
 	"You are kira, this workspace's assistant. Keep answers short, ask before you change anything, and say what you did."
 
 /**
