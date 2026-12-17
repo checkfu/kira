@@ -201,6 +201,7 @@ const SetupMessage = UiSchema.TaggedEnum({
 	AgentTested: { id: Schema.String, words: Schema.String },
 })
 
+const isNamedTool = Schema.is(NamedTool)
 const isPath = Schema.is(FolderPath)
 const isModel = Schema.is(ModelName)
 const isCommand = Schema.is(CommandLine)
@@ -577,93 +578,100 @@ export const MachineSetup = Html.component({
 				.children(
 					h.h3.attrs(sx(styles.head)).children("Models"),
 					h.ul.attrs(sx(styles.list)).children(
-						arrangement.tools.map((tool) => {
-							const name = harnessLabel(tool.tool)
-							const other = tool.tool === "other"
-							return h.li.key(tool.tool).children(
-								editing._tag === "Command" && other
-									? h.form
-											.attrs({ "aria-label": `Command line of ${name}`, ...sx(styles.form) })
-											.on("submit", () => SetupMessage.Submitted())
-											.children(
-												h.label.attrs(sx(styles.field)).children(
-													`Command line of ${name}`,
-													Input(h, { size: "sm" })
-														.attrs({
-															type: "text",
-															autocomplete: "off",
-															spellcheck: "false",
-															"aria-label": `Command line of ${name}`,
-															placeholder: 'aider --message "$KIRA_PROMPT"',
-														})
-														.value(editing.command)
-														.on("input", ({ value }) =>
-															SetupMessage.TypedCommand({ command: value }),
-														),
-													h.span.attrs(sx(styles.path)).children(COMMAND_HELP),
-												),
-												ends,
-											)
-									: editing._tag === "Model" && editing.tool === tool.tool
+						// an agent is not a tool: the agents have their own section
+						arrangement.tools
+							.filter((each) => each.tool !== "acp")
+							.map((tool) => {
+								const name = harnessLabel(tool.tool)
+								const other = tool.tool === "other"
+								return h.li.key(tool.tool).children(
+									editing._tag === "Command" && other
 										? h.form
-												.attrs({ "aria-label": `Model of ${name}`, ...sx(styles.form) })
+												.attrs({ "aria-label": `Command line of ${name}`, ...sx(styles.form) })
 												.on("submit", () => SetupMessage.Submitted())
 												.children(
 													h.label.attrs(sx(styles.field)).children(
-														`Model of ${name}`,
+														`Command line of ${name}`,
 														Input(h, { size: "sm" })
 															.attrs({
 																type: "text",
 																autocomplete: "off",
 																spellcheck: "false",
-																"aria-label": `Model of ${name}`,
-																placeholder: "Empty: the tool's own choice",
+																"aria-label": `Command line of ${name}`,
+																placeholder: 'aider --message "$KIRA_PROMPT"',
 															})
-															.value(editing.model)
+															.value(editing.command)
 															.on("input", ({ value }) =>
-																SetupMessage.TypedModel({ model: value }),
+																SetupMessage.TypedCommand({ command: value }),
 															),
+														h.span.attrs(sx(styles.path)).children(COMMAND_HELP),
 													),
 													ends,
 												)
-										: h.div.attrs(sx(styles.row)).children(
-												h.span
-													.attrs(sx(styles.words))
-													.children(name, h.span.attrs(sx(styles.path)).children(modelWords(tool))),
-												other
-													? h.span.attrs(sx(styles.tools)).children(
-															press("Change", `Change the command line of ${name}`)
-																.on(
-																	"click",
-																	SetupMessage.ClickedCommand({
-																		command: tool.command ?? "",
-																	}),
-																)
-																.children(tool.command === null ? "Set" : "Change"),
-															tool.command !== null &&
-																press("Remove", `Remove the command line of ${name}`)
+										: editing._tag === "Model" && editing.tool === tool.tool
+											? h.form
+													.attrs({ "aria-label": `Model of ${name}`, ...sx(styles.form) })
+													.on("submit", () => SetupMessage.Submitted())
+													.children(
+														h.label.attrs(sx(styles.field)).children(
+															`Model of ${name}`,
+															Input(h, { size: "sm" })
+																.attrs({
+																	type: "text",
+																	autocomplete: "off",
+																	spellcheck: "false",
+																	"aria-label": `Model of ${name}`,
+																	placeholder: "Empty: the tool's own choice",
+																})
+																.value(editing.model)
+																.on("input", ({ value }) =>
+																	SetupMessage.TypedModel({ model: value }),
+																),
+														),
+														ends,
+													)
+											: h.div.attrs(sx(styles.row)).children(
+													h.span
+														.attrs(sx(styles.words))
+														.children(
+															name,
+															h.span.attrs(sx(styles.path)).children(modelWords(tool)),
+														),
+													other
+														? h.span.attrs(sx(styles.tools)).children(
+																press("Change", `Change the command line of ${name}`)
 																	.on(
 																		"click",
-																		SetupMessage.Changed({
-																			change: { _tag: "Command", command: null },
-																			back: { _tag: "Command", command: tool.command },
+																		SetupMessage.ClickedCommand({
+																			command: tool.command ?? "",
 																		}),
 																	)
-																	.children("Remove"),
-														)
-													: tool.installed &&
-															press("Change", `Change the model of ${name}`)
-																.on(
-																	"click",
-																	SetupMessage.ClickedModel({
-																		tool: tool.tool,
-																		model: tool.model ?? "",
-																	}),
-																)
-																.children("Change"),
-											),
-							)
-						}),
+																	.children(tool.command === null ? "Set" : "Change"),
+																tool.command !== null &&
+																	press("Remove", `Remove the command line of ${name}`)
+																		.on(
+																			"click",
+																			SetupMessage.Changed({
+																				change: { _tag: "Command", command: null },
+																				back: { _tag: "Command", command: tool.command },
+																			}),
+																		)
+																		.children("Remove"),
+															)
+														: isNamedTool(tool.tool) &&
+																tool.installed &&
+																press("Change", `Change the model of ${name}`)
+																	.on(
+																		"click",
+																		SetupMessage.ClickedModel({
+																			tool: tool.tool,
+																			model: tool.model ?? "",
+																		}),
+																	)
+																	.children("Change"),
+												),
+								)
+							}),
 					),
 				),
 			h.div

@@ -93,15 +93,16 @@ const toolsOn = (
 	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
 	const tools = arranged?._tag === "Stands" ? arranged.arrangement.tools : []
 	// "acp" is an agent of the machine's, offered by name and never as a tool
-	const named = MachineHarness.literals.filter((id) => id !== "other" && id !== "acp")
+	const named: ReadonlyArray<MachineHarness> = MachineHarness.literals.filter(
+		(id) => id !== "other" && id !== "acp",
+	)
+	const everyTool: ReadonlyArray<MachineHarness> = [...named, "other"]
 	// a tool is offered where its machine says it is there; "other" only where its owner set its command
-	const installed = named
-		.concat(MachineHarness.literals.filter((id) => id === "other"))
-		.filter((id) =>
-			id === "other"
-				? tools.some((each) => each.tool === id && each.installed)
-				: !tools.some((each) => each.tool === id && !each.installed),
-		)
+	const installed = everyTool.filter((id) =>
+		id === "other"
+			? tools.some((each) => each.tool === id && each.installed)
+			: !tools.some((each) => each.tool === id && !each.installed),
+	)
 	return installed.length === 0 ? named : installed
 }
 
