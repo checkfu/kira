@@ -442,17 +442,6 @@ export const handlers = (
 				}
 				return board.hosted.startChat(chat, actor)
 			}),
-		BotTasks: ({ bot }) => acting((actor) => board.tasks.of(bot, personFor(actor))),
-		BotTaskAdd: ({ task }) => acting((actor) => board.tasks.add(task, actor)),
-		BotTaskEdit: ({ id, edit }) => acting((actor) => board.tasks.edit(id, edit, actor)),
-		BotTaskRun: ({ id }) =>
-			acting((actor) => {
-				if (!hosted) {
-					throw refusal("Unavailable", NO_HOST)
-				}
-				return board.tasks.runNow(id, actor)
-			}),
-		BotTaskRuns: ({ id }) => acting((actor) => board.tasks.history(id, actor)),
 		BotNotes: ({ bot }) =>
 			acting((actor) => {
 				const person = personFor(actor)
@@ -529,7 +518,6 @@ export const handlers = (
 		BotWatchRunsIn: ({ id, runsIn }) => acting((actor) => board.watches.runsIn(id, runsIn, actor)),
 		BotWatchPause: ({ id, paused }) => acting((actor) => board.watches.pause(id, paused, actor)),
 		BotWatchRemove: ({ id }) => acting((actor) => board.watches.remove(id, actor)),
-		BotTaskRemove: ({ id }) => acting((actor) => board.tasks.remove(id, actor)),
 		BotChatEdit: ({ id, field, was, to, key }) =>
 			acting((actor) => board.editChat(id, field, was, to, actor, key)),
 		BotChatSeen: ({ id, at }) => acting((actor) => board.hosted.seen(id, at, actor)),

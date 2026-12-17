@@ -34,6 +34,7 @@ import { makeChatMade } from "./ChatMade.ts"
 import { botGroupType, makeBotGroups } from "./BotGroups.ts"
 import { makeBotSuggestions } from "./BotSuggestions.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
+import { titleOf } from "./HostedBotTypes.ts"
 import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
@@ -774,6 +775,30 @@ export const makeBoard = (
 	const botSuggestions = makeBotSuggestions(sql, {
 		hosted,
 		tasks,
+		// what the door's TaskAdd makes: an automation on at once, the bot's chat step saying it
+		makeAutomation: ({ bot, person, words, cron, timezone }, actor) => {
+			const id = `auto_${shortOf(`${bot}:${words}:${actor.at}`)}a${actor.at % 97}`
+			automations.create(
+				{ id, title: titleOf(words), description: "", madeByBot: bot },
+				{ ...actor, by: emailOf(person) },
+				`auto:${id}:create`,
+			)
+			automations.saveDraft(
+				id,
+				0,
+				{
+					trigger: { kind: "schedule", cron, timezone },
+					start: "chat",
+					steps: { chat: { kind: "chat", prompt: words, bot, next: null } },
+					bot: "",
+					budget: 0,
+				},
+				actor,
+				`auto:${id}:draft`,
+			)
+			automations.turnOnMadeByBot(id, emailOf(person), actor, `auto:${id}:on`)
+			return id
+		},
 		// a person's go-ahead delegates as any person's delegation does: it starts the bot's session
 		issues: {
 			get: issues.get,

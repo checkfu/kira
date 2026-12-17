@@ -22,7 +22,6 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
-	AddBotTask,
 	AddBotWatch,
 	MakeWatchAddress,
 	BotWatches,
@@ -32,6 +31,7 @@ import {
 	SetWatchRunsIn,
 	settledAs,
 } from "../Kira.ts"
+import { MakeAutomation, SaveAutomationDraft } from "../kira/Automations.ts"
 import {
 	Kept,
 	KEPT,
@@ -325,12 +325,44 @@ export const Watches = Html.component({
 				isBusy($.model.asked) || $.model.page.trim() === "" || $.model.pageAbout.trim() === ""
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
-							AddBotTask.make({
-								bot: $.props.bot,
-								prompt: pagePrompt($.model.page.trim(), $.model.pageAbout.trim()),
-								cron: "0 9 * * *",
-								timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-							}).pipe(settledAs((reason) => WatchesMessage.PageWatched({ reason }))),
+							// a page is watched by an automation now: made with its words for the bot's
+							// chat, and its person turns it on from its page
+							MakeAutomation.make({
+								automation: {
+									title: `Watch ${$.model.page.trim()}`,
+									description: $.model.pageAbout.trim(),
+								},
+							})
+								.pipe(
+									Effect.flatMap((made) =>
+										SaveAutomationDraft.make({
+											id: made.id,
+											was: 0,
+											definition: {
+												trigger: {
+													kind: "schedule",
+													cron: "0 9 * * *",
+													timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+												},
+												start: "chat",
+												steps: {
+													chat: {
+														kind: "chat",
+														prompt: pagePrompt(
+															$.model.page.trim(),
+															$.model.pageAbout.trim(),
+														),
+													bot: $.props.bot,
+													next: null,
+													},
+												},
+												bot: "",
+												budget: 0,
+											},
+										}),
+									),
+								)
+								.pipe(settledAs((reason) => WatchesMessage.PageWatched({ reason }))),
 						),
 			PageWatched: ({ reason }) =>
 				reason === null

@@ -228,14 +228,6 @@ export const REACH = {
 	BotsMuted: "read",
 	BotMute: { person: "ChangeBot" },
 	BotChatRetry: { person: "ChatWithBot" },
-	// what a bot does on its own: its person sets it on a screen, the bot itself at the door
-	BotTasks: "read",
-	BotTaskAdd: { act: ["TaskAdd"] },
-	BotTaskEdit: { act: ["TaskChange"] },
-	BotTaskRemove: { act: ["TaskRemove"] },
-	// run now is its person's, on a screen: a bot that could run its own tasks at will has no schedule
-	BotTaskRun: { person: "ChatWithBot" },
-	BotTaskRuns: "read",
 	// a bot's notes: read and changed by its person on a screen (the board refuses anyone else); the bot
 	// itself keeps them at the door, with Remember and Forget
 	BotNotes: "read",

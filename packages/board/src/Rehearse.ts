@@ -275,11 +275,6 @@ const readsOf = (
 			(bot) => `bots ${bot.id}`,
 			(bot) => api.BotNoteHistory({ bot: bot.id, path: null }, who),
 		),
-		BotTaskRuns: each(
-			held.tasks.filter((task) => task.person === me),
-			(task) => `bot_tasks ${task.id}`,
-			(task) => api.BotTaskRuns({ id: task.id }, who),
-		),
 		Pulse: [one("", api.Pulse(undefined, who))],
 		IssueList: [
 			{

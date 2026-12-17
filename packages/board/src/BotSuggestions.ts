@@ -114,7 +114,12 @@ export const makeBotSuggestions = (
 	sql: Sql,
 	reads: {
 		readonly hosted: Pick<HostedBots, "get" | "zoneOf">
-		readonly tasks: Pick<BotTasks, "add" | "get" | "remove" | "of">
+		readonly tasks: Pick<BotTasks, "get" | "remove" | "of">
+		/** makes an automation the way the door's TaskAdd does, on at once */
+		readonly makeAutomation: (
+			asked: { readonly bot: string; readonly person: string; readonly words: string; readonly cron: string; readonly timezone: string },
+			actor: Actor,
+		) => string
 		readonly issues: {
 			readonly get: (id: string) => Issue | undefined
 			readonly edit: (
@@ -131,7 +136,7 @@ export const makeBotSuggestions = (
 		readonly beat: () => void
 	},
 ) => {
-	const { hosted, tasks, issues } = reads
+	const { hosted, tasks, issues, makeAutomation } = reads
 	const one = (id: string) => rows(sql, Row, `${SELECT} WHERE id = ?`, id)[0]
 
 	/** The bot's person, when the caller is the bot itself acting for them. */
@@ -235,16 +240,18 @@ export const makeBotSuggestions = (
 
 	const added = (row: Row, actor: Actor): string => {
 		if (row.kind === "task") {
-			return tasks.add(
+			// a suggested task, added, is an automation now, as TaskAdd makes one: the bot's chat
+			// step carries the words, and it is on at once for its person
+			return makeAutomation(
 				{
-					id: `task_${row.id}`,
 					bot: row.bot,
-					prompt: row.words,
+					person: hosted.get(row.bot)?.owner ?? row.person,
+					words: row.words,
 					cron: row.cron ?? "",
 					timezone: row.timezone ?? "UTC",
 				},
 				actor,
-			).id
+			)
 		}
 		const issue = row.issue === null ? undefined : issues.get(row.issue)
 		if (issue === undefined || !takes(issue, row.bot)) {

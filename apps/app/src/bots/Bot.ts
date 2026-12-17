@@ -18,7 +18,6 @@ import { AsyncResult } from "effect/reactivity"
 import {
 	BotChats,
 	BotSpend,
-	BotTasks,
 	BotWatches,
 	ConnectionsOf,
 	EditHostedBot,
@@ -68,7 +67,6 @@ import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { RETIRE_MEANS, RetireBot, RetiredHome } from "./Retired.ts"
 import { CheckIn } from "./Suggestions.ts"
 import { Spend } from "./Spend.ts"
-import { Tasks } from "./Tasks.ts"
 import { ChatApp } from "./ChatApp.ts"
 import { Memory } from "./Memory.ts"
 import { Publish } from "./Publish.ts"
@@ -353,7 +351,6 @@ const BotHomeShown = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		chats: { query: BotChats, args: ({ props }) => ({ bot: props.id }) },
 		// what is set on it, to know whether the page is a first one: these are read again by the sections below
-		tasks: { query: BotTasks, args: ({ props }) => ({ bot: props.id }) },
 		watches: { query: BotWatches, args: ({ props }) => ({ bot: props.id }) },
 		connections: { query: ConnectionsOf, args: () => ({}) },
 		// asked of a bot that is here, the reader's own or shared with them
@@ -687,15 +684,6 @@ const BotHomeShown = Html.component({
 			h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(
 				h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
 				CheckIn(h, { key: `check-in:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
-				Tasks(h, {
-					key: `tasks:${bot.id}`,
-					props: {
-						bot: bot.id,
-						name: bot.name,
-						botPaused: bot.paused,
-						spends: spend?.tasks ?? [],
-					},
-				}),
 			)
 		const whenSays =
 			!teammate &&
