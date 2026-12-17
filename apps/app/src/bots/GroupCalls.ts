@@ -3,8 +3,11 @@ import { Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import { UiHttpApi } from "effect/ui"
+import { UiHttpApi, UiRpc } from "effect/ui"
+import { Api } from "@kira/board/Api"
 import { AppCommand } from "../AppCommand.ts"
+import { KiraClient } from "../kira/Client.ts"
+import { BotChatsMine } from "../kira/HostedBots.ts"
 import { call } from "../CodeRun.ts"
 import { GroupClient } from "../GroupClient.ts"
 
@@ -18,6 +21,17 @@ export class GroupsOf extends UiHttpApi.QueryService<GroupsOf>()("kira/GroupsOf"
 	group: "groups",
 	endpoint: "list",
 	staleTime: "5 seconds",
+}) {}
+
+/**
+ * The caller has a member's chat of a group open, with the answer of `at` in it: the same
+ * call as a chat's own, that also has the group's row and page read again.
+ */
+export class SeeGroupChat extends UiRpc.CommandService<SeeGroupChat>()("kira/SeeGroupChat", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotChatSeen",
+	invalidates: () => [BotChatsMine, GroupsOf, GroupOf],
 }) {}
 
 /** One group, read again as its bots work: faster while one answers, or a message waits to go. */

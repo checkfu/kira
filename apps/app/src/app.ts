@@ -850,7 +850,10 @@ export const app = createApp({
 						to.id === "bots" &&
 							BotsNeedYou(h, {
 								key: "bots-need-you",
-								props: { open: route._tag === "BotChat" ? route.params.id : null },
+								props: {
+									open: route._tag === "BotChat" ? route.params.id : null,
+									group: route._tag === "BotGroup" ? route.params.id : null,
+								},
 							}),
 					),
 			),

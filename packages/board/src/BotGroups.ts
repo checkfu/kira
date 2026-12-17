@@ -155,6 +155,8 @@ export const GroupMemberView = Schema.Struct({
 	standing: Schema.NullOr(Schema.Literals(["working", "waiting", "idle"])),
 	/** why its conversation could not start, if it could not */
 	failure: Schema.NullOr(Schema.String),
+	/** when it last answered, if its person has not read that answer; an older server says none */
+	unreadAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type GroupMemberView = typeof GroupMemberView.Type
 
@@ -701,6 +703,7 @@ export const makeBotGroups = (
 				chat: member.chat,
 				standing: chat?.standing ?? null,
 				failure: chat?.failure ?? null,
+				unreadAt: chat?.unreadAt ?? null,
 			}
 		}),
 		speaking: speaking(group.id)?.bot ?? null,

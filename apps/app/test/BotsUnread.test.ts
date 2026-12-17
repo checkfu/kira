@@ -23,7 +23,7 @@ const TALK = `chat_${"1".repeat(32)}`
 const TASK = `chat_${"2".repeat(32)}`
 
 /** The sidebar, and the main navigation's count with a chat open or none. */
-const stage = (open: string | null) =>
+const stage = (open: string | null, group: string | null = null) =>
 	Html.component({
 		name: "TheBotsStage",
 		model: Schema.Struct({}),
@@ -41,9 +41,9 @@ const stage = (open: string | null) =>
 							h.div.children(
 								BotsSidebar(h, {
 									key: "sidebar",
-									props: { bot: null, chat: open, group: null, page: null },
+									props: { bot: null, chat: open, group, page: null },
 								}),
-								BotsNeedYou(h, { key: "count", props: { open } }),
+								BotsNeedYou(h, { key: "count", props: { open, group } }),
 							),
 					}),
 			}),
@@ -62,6 +62,28 @@ const max = () => {
 	return made
 }
 const dot = HtmlLocator.role("img", { name: "Unread" })
+
+const OWL = `agent_${"e".repeat(32)}`
+const PLAN = "group_planning1"
+
+/** Max and Owl in a conversation of their own, where Max has begun answering. */
+const planning = () => {
+	const made = world((board) => {
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
+		board.hosted.made(MAX, { agent: "host-agent", vault: "v", keyDigest: "d1" }, 4)
+		board.hosted.make({ id: OWL, name: "Owl", emoji: "🦉", instructions: "" }, person(BEA, 5), null)
+		board.hosted.made(OWL, { agent: "host-agent", vault: "v", keyDigest: "d2" }, 6)
+		board.botGroups.create(
+			{ id: PLAN, title: "Planning", bots: [MAX, OWL], lead: MAX },
+			person(BEA, 7),
+			"k-plan",
+		)
+	})
+	made.board.botGroups.say(PLAN, "Plan the week", person(BEA, 10))
+	const lane = made.board.botGroups.get(PLAN)?.members[0]?.chat ?? ""
+	made.board.hosted.attach(lane, "run_lane", 11)
+	return { ...made, lane }
+}
 
 describe("what a bot said that its person has not read", () => {
 	it("is a dot on its row, gone once its conversation is open", async () => {
@@ -93,6 +115,32 @@ describe("what a bot said that its person has not read", () => {
 				.expect(HtmlLocator.role("link", { name: "Morning check" }))
 				.toHaveAttribute("href", `/bots/chats/${TASK}`)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("what a conversation of several bots said that its person has not read", () => {
+	it("is a dot on its row once a member has answered, and not while it is at work", async () => {
+		const { board, layer, lane } = planning()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(null), {})
+			yield* page.expect(HtmlLocator.role("link", { name: /^Planning/u })).toExist()
+			yield* page.expect(dot).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		board.hosted.stood(lane, "idle", 20)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(null), {})
+			yield* page.expect(dot).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is read once the conversation is open and showing: the dot goes", async () => {
+		const { board, layer, lane } = planning()
+		board.hosted.stood(lane, "idle", 20)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(null, PLAN), {})
+			yield* page.expect(dot).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.isNull(board.hosted.chat(lane)?.unreadAt ?? null)
 	})
 })
 
@@ -141,7 +189,7 @@ describe("the browser notice when a bot waits", () => {
 		readonly visible: boolean
 		readonly browser: boolean
 	}) =>
-		Effect.map(HtmlScene.make(BotsNeedYou, { open: null }), (s) =>
+		Effect.map(HtmlScene.make(BotsNeedYou, { open: null, group: null }), (s) =>
 			s
 				.loaded("bots", bots)
 				.loaded("shared", [])

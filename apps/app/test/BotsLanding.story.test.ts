@@ -119,6 +119,7 @@ const WORLDS: ReadonlyArray<readonly [name: string, world: World]> = [
 									chat: C2,
 									standing: null,
 									failure: null,
+									unreadAt: null,
 								},
 								{
 									bot: SAM,
@@ -128,6 +129,7 @@ const WORLDS: ReadonlyArray<readonly [name: string, world: World]> = [
 									chat: null,
 									standing: null,
 									failure: null,
+									unreadAt: null,
 								},
 							],
 						},

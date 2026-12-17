@@ -14,6 +14,7 @@ import {
 	ShowBrowserNotice,
 } from "../Kira.ts"
 import { botChatHref } from "../routes.ts"
+import { GroupOf, SeeGroupChat } from "./GroupCalls.ts"
 import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -70,6 +71,8 @@ export const BotsNeedYouMessage = UiSchema.TaggedEnum({
 	PressedNotice: { chat: Schema.String },
 	/** the open chat has an answer its reader has not read, and it is showing */
 	Reading: { chat: Schema.String, at: Schema.Int },
+	/** a member of the open conversation of several bots has an answer its reader has not read, and it is showing */
+	ReadingLane: { chat: Schema.String, at: Schema.Int },
 })
 
 const botsOf = (queries: {
@@ -85,6 +88,8 @@ export const BotsNeedYou = Html.component({
 	props: Schema.Struct({
 		/** the chat with a bot that is open, if one is: what it says is read as it shows */
 		open: Schema.NullOr(Schema.String),
+		/** the conversation of several bots that is open, if one is: what its members say is read as it shows */
+		group: Schema.NullOr(Schema.String),
 	}),
 	model: Schema.Struct({
 		visible: Schema.Boolean,
@@ -106,6 +111,11 @@ export const BotsNeedYou = Html.component({
 					: undefined,
 		},
 		notify: { query: NotifySettingsOf, args: () => ({}) },
+		// the open conversation's members, only while one is open
+		group: {
+			query: GroupOf,
+			args: ({ props }) => (props.group === null ? undefined : { id: props.group }),
+		},
 	},
 }).make({
 	init: () => ({ visible: true, known: null }),
@@ -152,10 +162,27 @@ export const BotsNeedYou = Html.component({
 						}),
 					),
 				),
+			ReadingLane: ({ chat, at }) =>
+				$.set($.model).run(
+					SeeGroupChat.make({ id: chat, at }).pipe(
+						Command.match({
+							// one that could not be read stays unread: the sidebar still says it
+							onSuccess: () => Component.noop,
+							onFailure: () => Component.noop,
+						}),
+					),
+				),
 		}),
 	subscriptions: ($) => {
 		const chats = Option.getOrUndefined(AsyncResult.value($.queries.chats))
 		const open = chats?.find((chat) => chat.id === $.props.open)
+		// the members of the open conversation that said something, each with when
+		const lanes = Option.getOrUndefined(AsyncResult.value($.queries.group))?.members.flatMap(
+			(member) =>
+				member.chat !== null && member.unreadAt !== null
+					? [{ chat: member.chat, at: member.unreadAt }]
+					: [],
+		)
 		return [
 			HtmlSubscription.onVisibility((visible: boolean) => BotsNeedYouMessage.Shown({ visible })),
 			chats !== undefined &&
@@ -173,6 +200,22 @@ export const BotsNeedYou = Html.component({
 					[open.id, open.unreadAt],
 					(deps: ReadonlyArray<string | number>) =>
 						Stream.make(BotsNeedYouMessage.Reading({ chat: String(deps[0]), at: Number(deps[1]) })),
+				),
+			$.model.visible &&
+				lanes !== undefined &&
+				lanes.length > 0 &&
+				Subscription.make(
+					"group-lanes-open",
+					lanes.flatMap(({ chat, at }) => [chat, at]),
+					(deps: ReadonlyArray<string | number>) =>
+						Stream.fromIterable(
+							Array.from({ length: deps.length / 2 }, (_, index) =>
+								BotsNeedYouMessage.ReadingLane({
+									chat: String(deps[index * 2]),
+									at: Number(deps[index * 2 + 1]),
+								}),
+							),
+						),
 				),
 		]
 	},

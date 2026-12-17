@@ -226,6 +226,19 @@ describe("writing to a group", () => {
 	const waiting = (b: ReturnType<typeof board>) =>
 		b.botGroups.view(GROUP, person(ADA, 99)).waiting.map((each) => [each.bot, each.text])
 
+	it("lists what a member said that its person has not read, from the member's own chat", () => {
+		const { b, chat } = atWork()
+		const unread = () =>
+			b.botGroups.list(person(ADA, 99)).flatMap((each) => each.members.map((m) => m.unreadAt))
+		// at work and nothing answered yet: nothing to read
+		assert.deepStrictEqual(unread(), [null, null])
+		b.hosted.stood(chat, "idle", 30)
+		assert.deepStrictEqual(unread(), [30, null])
+		// opened: it is read
+		b.hosted.seen(chat, 30, person(ADA, 31))
+		assert.deepStrictEqual(unread(), [null, null])
+	})
+
 	it("waits its turn while a bot is starting, answering or resting on its person, and goes once all rest", () => {
 		const { b, chat } = atWork()
 		assert.strictEqual(b.botGroups.say(GROUP, `@${SAM} and you?`, person(ADA, 13))._tag, "Waits")
