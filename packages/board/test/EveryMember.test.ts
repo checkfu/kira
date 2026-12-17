@@ -774,8 +774,8 @@ const RESTRICTED = {
 		why: "a bot that lives here is its person's; sharing it lets teammates chat with it, never change it; HostedBots.test.ts, SharedBots.test.ts",
 	},
 	"packages/board/src/HostedBots.ts": {
-		count: 14,
-		why: "a bot that lives here is its person's; sharing it lets teammates chat with it, never change it; HostedBots.test.ts, SharedBots.test.ts",
+		count: 15,
+		why: "a bot that lives here is its person's; sharing it lets teammates chat with it, never change it; and where a person last was in a chat is theirs alone to mark (open, Opened.ts); HostedBots.test.ts, SharedBots.test.ts, Opened.test.ts",
 	},
 	"packages/board/src/Imports.ts": {
 		count: 3,

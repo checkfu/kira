@@ -99,8 +99,10 @@ const Message = UiSchema.TaggedEnum({
 	TypedSetting: { id: Schema.String, value: Schema.String },
 	ClickedConnect: {},
 	/** the connection is made: one that signs in with an account goes on to the app's own page */
-	Made: { id: Schema.String, signIn: Schema.Boolean },
-	Settled: { error: Schema.NullOr(Schema.String) },
+	SucceededStartConnection: { id: Schema.String, signIn: Schema.Boolean },
+	FailedStartConnection: { error: Schema.String },
+	SucceededBeginSignIn: {},
+	FailedBeginSignIn: { error: Schema.String },
 })
 
 /** Said to what shows the form, once a connection is made, so its sheet can close. */
@@ -108,7 +110,11 @@ const ConnectFormEvents = UiSchema.TaggedEnum({ Connected: {} })
 
 /** Goes on to the app's own page, for a connection that is made. */
 const beginSignIn = (id: string) =>
-	BeginSignIn.make({ id }).pipe(Command.map(({ error }) => Message.Settled({ error })))
+	BeginSignIn.make({ id }).pipe(
+		Command.map(({ error }) =>
+			error === null ? Message.SucceededBeginSignIn() : Message.FailedBeginSignIn({ error }),
+		),
+	)
 
 const styles = stylex.create({
 	body: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
@@ -194,21 +200,22 @@ export const ConnectForm = Html.component({
 						catalogId: found.id,
 					}).pipe(
 						Command.match({
-							onSuccess: (id: string) => Message.Made({ id, signIn: found.how === "sign_in" }),
+							onSuccess: (id: string) =>
+								Message.SucceededStartConnection({ id, signIn: found.how === "sign_in" }),
 							onFailure: (failure: typeof Failure.Type) =>
-								Message.Settled({ error: failureText(failure) }),
+								Message.FailedStartConnection({ error: failureText(failure) }),
 						}),
 					),
 				)
 			},
-			Made: ({ id, signIn }) =>
+			SucceededStartConnection: ({ id, signIn }) =>
 				signIn
 					? $.evolve({ made: id, asked: BUSY }).run(beginSignIn(id))
 					: $.evolve({ asked: IDLE }).emit(ConnectFormEvents.Connected()),
-			Settled: ({ error }) =>
-				error === null
-					? $.evolve({ asked: IDLE }).emit(ConnectFormEvents.Connected())
-					: $.evolve({ asked: ended(error) }),
+			// the sign-in begun: off to the app's own page, and back connected
+			SucceededBeginSignIn: () => $.evolve({ asked: IDLE }).emit(ConnectFormEvents.Connected()),
+			FailedBeginSignIn: ({ error }) => $.evolve({ asked: ended(error) }),
+			FailedStartConnection: ({ error }) => $.evolve({ asked: ended(error) }),
 		}),
 	view: (h, model) => {
 		const busy = isBusy(model.asked)

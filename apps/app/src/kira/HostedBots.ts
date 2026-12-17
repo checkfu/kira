@@ -80,6 +80,17 @@ export class ConversationsOpenedOf extends UiRpc.QueryService<ConversationsOpene
 	},
 ) {}
 
+/** The caller has a conversation open, a chat or a group: where they last were. */
+export class OpenConversation extends UiRpc.CommandService<OpenConversation>()(
+	"kira/OpenConversation",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "ConversationOpen",
+		invalidates: () => [ConversationsOpenedOf],
+	},
+) {}
+
 /** One chat, the caller's own. */
 export class BotChatGet extends UiRpc.QueryService<BotChatGet>()("kira/BotChatGet", {
 	group: Api,
@@ -581,4 +592,5 @@ export const HostedBotsData = together(
 	refreshed(BotsMuted),
 	held(MuteBot),
 	held(SeeBotChat),
+	held(OpenConversation),
 )

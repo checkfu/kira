@@ -210,6 +210,7 @@ const MERGED: ReadonlyArray<string> = [
 	"7c2f04935c2a5ec7",
 	"d3555491c4c58cde",
 	"784975aebd7e51e3",
+	"f66a118c087f762f",
 	"431cb8cfed78fcc3",
 	"056a8eb2025180d5",
 	"d94addd631a5dc68",
@@ -217,11 +218,13 @@ const MERGED: ReadonlyArray<string> = [
 ]
 
 /**
- * How many entries main's list has. What this branch adds comes after all of it, so a stage that
- * ran main's list as it was takes the new entries alone. Its last was the workspace's prefix entry
- * once; what was merged since stands after that, and this branch's after it again.
+ * How many entries main's list has. Its last is the workspace's prefix entry: what this branch
+ * adds comes after it, so a stage that ran main's list as it was takes the new entries alone.
  */
-const MAIN = 194
+const MAIN = 191
+/** Where the bots' connection rows stand (after the automations' three), and the agent sessions' four after them. */
+const BOTS = MAIN + 3
+const SESSIONS = BOTS + 1
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
 
@@ -253,22 +256,46 @@ describe("migrations", () => {
 	// SEEN: this branch's entries sat before main's last, the workspace's prefix entry. A stage that
 	// had run main's list then ran that entry again (its table already stood), made none of the
 	// new tables, and never started.
-	it("come after main's last entry, so a stage that ran main's list takes them and nothing else", () => {
-		const added = ["CREATE TABLE session_events", "can_acp", "ADD COLUMN agent ", "agent_name"]
-		// main's list: every entry but this branch's four, in its order; its last is what a confirmed
-		// tool takes, merged from the automations rework
-		const ofMain = MIGRATIONS.filter((entry) => !added.some((word) => entry.includes(word)))
-		assert.strictEqual(ofMain.length, MAIN)
-		assert.isTrue(ofMain[MAIN - 1]?.includes("input_schema"))
-		// the four stand after all of it, in this order
+	it("come after the list as it stood, so a stage that ran that list takes them and nothing else", () => {
+		const added = ["CREATE TABLE webhook_samples", "made_by_bot", "input_schema"]
+		// the list as it stood before these three: the first MAIN entries, in their order; its last
+		// is the workspace's prefix entry. Later entries may stand after the three.
+		const ofMain = MIGRATIONS.slice(0, MAIN)
+		assert.isTrue(ofMain.every((entry) => !added.some((word) => entry.includes(word))))
+		assert.isTrue(ofMain[MAIN - 1]?.includes("CREATE TABLE workspace"))
+		// the three stand right after all of it, in this order
 		assert.deepStrictEqual(
-			MIGRATIONS.slice(MAIN).map((entry) => added.filter((word) => entry.includes(word))),
-			[["CREATE TABLE session_events"], ["can_acp"], ["ADD COLUMN agent "], ["agent_name"]],
+			MIGRATIONS.slice(MAIN, MAIN + added.length).map((entry) =>
+				added.filter((word) => entry.includes(word)),
+			),
+			[["CREATE TABLE webhook_samples"], ["made_by_bot"], ["input_schema"]],
 		)
-		// a stage that ran main's list as it was, then this one: nothing of main's runs again
+		// a stage that ran that list as it stood, then this one: nothing of it runs again
 		const sql = memory()
 		migrate(sql, ofMain)
 		assert.strictEqual(stepsDone(sql), MAIN)
+		migrate(sql, MIGRATIONS)
+		assert.strictEqual(stepsDone(sql), MIGRATIONS.length)
+		const fresh = memory()
+		migrate(fresh, MIGRATIONS)
+		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
+	})
+
+	// the agent sessions' four stand after all of it, the bots' connection rows included, in this order
+	it("the agent sessions' entries come after the bots' rows, so a stage that ran that list takes them and nothing else", () => {
+		const added = ["CREATE TABLE session_events", "can_acp", "ADD COLUMN agent ", "agent_name"]
+		const ofMain = MIGRATIONS.slice(0, SESSIONS)
+		assert.isTrue(ofMain.every((entry) => !added.some((word) => entry.includes(word))))
+		assert.isTrue(ofMain[BOTS]?.includes("CREATE TABLE connection_bots"))
+		assert.deepStrictEqual(
+			MIGRATIONS.slice(SESSIONS, SESSIONS + added.length).map((entry) =>
+				added.filter((word) => entry.includes(word)),
+			),
+			[["CREATE TABLE session_events"], ["can_acp"], ["ADD COLUMN agent "], ["agent_name"]],
+		)
+		const sql = memory()
+		migrate(sql, ofMain)
+		assert.strictEqual(stepsDone(sql), SESSIONS)
 		migrate(sql, MIGRATIONS)
 		assert.strictEqual(stepsDone(sql), MIGRATIONS.length)
 		const fresh = memory()

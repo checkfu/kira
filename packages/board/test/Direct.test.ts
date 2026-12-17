@@ -477,6 +477,7 @@ const ROWS = {
 	WorkspacePrefixSet: { none: "the workspace's issue prefix: never a conversation's" },
 	Connections: { none: "connections" },
 	ConversationsOpened: { none: "where the caller last was" },
+	ConversationOpen: { none: "where the caller last was" },
 	ConnectionGet: { none: "connections" },
 	ConnectionStart: { none: "connections" },
 	ConnectionAttach: { none: "connections" },

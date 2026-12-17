@@ -118,6 +118,14 @@ export const NewConnection = Schema.Struct({
 })
 export type NewConnection = typeof NewConnection.Type
 
+/**
+ * The bots a connection's `attached` column names, as it is read back: a JSON list of bot ids.
+ * Null, or anything this code cannot read (a row from before, a hand's edit), names none.
+ */
+const Attached = Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))).pipe(
+	Schema.catchDecoding(() => Effect.succeedSome(null)),
+)
+
 const Row = Schema.Struct({
 	id: Schema.String,
 	owner: Schema.String,
@@ -138,7 +146,7 @@ const Row = Schema.Struct({
 	attempt: Schema.Int,
 	checked: Schema.NullOr(Schema.fromJsonString(Schema.Array(FoundTool))),
 	checkingSince: Schema.NullOr(Schema.Int),
-	attached: Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))),
+	attached: Attached,
 	createdBy: Schema.String,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -182,6 +190,9 @@ export const yoursAlone = (sql: Sql, ownAccount: unknown, actor: Actor) => {
 }
 
 /** Only a person changes a connection, and a disconnected one changes no more. */
+const attachedNames = (value: unknown): ReadonlyArray<string> =>
+	Schema.decodeUnknownSync(Attached)(value) ?? []
+
 export const connectionType = (sql: Sql): RecordType => ({
 	name: "connection",
 	table: "connections",
@@ -207,6 +218,26 @@ export const connectionType = (sql: Sql): RecordType => ({
 	mayChange: (record, actor) => {
 		personOnly("Connection", actor)
 		yoursAlone(sql, record["own_account"], actor)
+	},
+	// the bots that take it, as rows beside the recorded field, in the same write: the field is the
+	// line of history (a fact, which no undo puts back), and this is the one place the rows follow it
+	follow: (record, field, to) => {
+		if (field !== "attached") {
+			return
+		}
+		const id = String(record["id"])
+		const was = attachedNames(record["attached"])
+		const now = attachedNames(to)
+		for (const bot of was) {
+			if (!now.includes(bot)) {
+				sql.run("DELETE FROM connection_bots WHERE connection = ? AND bot = ?", id, bot)
+			}
+		}
+		for (const bot of now) {
+			if (!was.includes(bot)) {
+				sql.run("INSERT OR IGNORE INTO connection_bots (connection, bot) VALUES (?, ?)", id, bot)
+			}
+		}
 	},
 })
 
@@ -340,13 +371,14 @@ export const makeConnections = (sql: Sql, records: Records) => {
 			sql,
 			Row,
 			`SELECT ${COLUMNS} FROM connections
-			WHERE owner = ? OR (owner = ? AND attached IS NOT NULL)
+			WHERE owner = ? OR (owner = ? AND EXISTS (
+				SELECT 1 FROM connection_bots WHERE connection = connections.id AND bot = ?
+			))
 			ORDER BY state = 'disconnected', created_at DESC LIMIT 200`,
 			owner,
 			WORKSPACE,
-		)
-			.map(shaped)
-			.filter((each) => each.owner === owner || each.attached.includes(owner))
+			owner,
+		).map(shaped)
 
 	return {
 		get: (id: string): Connection | undefined => {

@@ -25,6 +25,7 @@ export const SCENES: ReadonlyMap<string, Scene> = new Map<string, Scene>([
 	["chat", pages.chat],
 	["models", pages.models],
 	["suggestions", pages.suggestions],
+	["bots", pages.bots],
 	["automation-tool", pages.automationTool],
 	["automation-listen", pages.automationListen],
 	["automation-chat", pages.automationChat],

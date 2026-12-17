@@ -108,12 +108,22 @@ export class AddGroupMember extends AppCommand.Service<AddGroupMember>()("kira/A
 	).pipe(Layer.provide(SecureRandom.layerWebCrypto))
 }
 
+/**
+ * How a group stands once a bot was taken out: put away when it was down to one bot, and who is in
+ * it, with the conversation each has. Where the person goes next is read from this, as the server
+ * answered it, and not from what the page read before.
+ */
+export const GroupAfterRemoval = Schema.Struct({
+	archived: Schema.Boolean,
+	members: Schema.Array(Schema.Struct({ bot: Schema.String, chat: Schema.NullOr(Schema.String) })),
+})
+
 /** Takes a bot out of the person's group. */
 export class RemoveGroupMember extends AppCommand.Service<RemoveGroupMember>()(
 	"kira/RemoveGroupMember",
 	{
 		args: { id: Schema.String, bot: Schema.String },
-		success: Schema.Void,
+		success: GroupAfterRemoval,
 		error: Schema.String,
 		invalidates: ({ id }) => [GroupOf.entry({ id }), GroupsOf],
 	},
@@ -130,7 +140,7 @@ export class RemoveGroupMember extends AppCommand.Service<RemoveGroupMember>()(
 						HttpClientRequest.delete(ONE(id) + `/members/${encodeURIComponent(bot)}`).pipe(
 							HttpClientRequest.bodyJsonUnsafe({ key }),
 						),
-						Schema.Unknown,
+						GroupAfterRemoval,
 					)
 				})
 		}),
