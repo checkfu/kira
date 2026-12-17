@@ -254,13 +254,13 @@ describe("a group's roster", () => {
 		const { board, kept, group } = withKept()
 		// the chat Ada already had with Max hears of the group beside the first words sent to it here
 		const first = board.botGroups.say(group.id, "Plan the week", ada(7), MAX)
-		assert.strictEqual(first._tag, "Send")
+		assert(first._tag === "Send")
 		assert.strictEqual(first.chat, kept)
 		assert.strictEqual(first.about, toldOf(group.id))
 		// told once: the next words go to it as to any lane
 		board.hosted.stood(kept, "idle", 8)
 		const second = board.botGroups.say(group.id, "And the budget?", ada(9), MAX)
-		assert.strictEqual(second._tag, "Send")
+		assert(second._tag === "Send")
 		assert.strictEqual(second.about, null)
 	})
 
@@ -279,7 +279,7 @@ describe("a group's roster", () => {
 			board.hosted.stood(lane, "idle", 11)
 		}
 		const claimed = board.botGroups.claim(group.id, 12)
-		assert.strictEqual(claimed?._tag, "Send")
+		assert(claimed?._tag === "Send")
 		assert.strictEqual(claimed?.text, "Plan the week")
 		assert.strictEqual(claimed?.about, toldOf(group.id))
 	})

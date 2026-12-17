@@ -168,7 +168,7 @@ describe("an app's logo, fetched by the worker", () => {
 	})
 
 	it("finds the icon a home page names behind its other links, in any case, and asks only its own host", async () => {
-		const { asked, get } = await setUp()
+		const { asked, get } = setUp()
 		assert.strictEqual((await get("cased.example")).type, "image/png")
 		assert.deepStrictEqual(asked, [
 			"https://cased.example/favicon.ico",
