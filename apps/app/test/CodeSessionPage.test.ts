@@ -1409,18 +1409,18 @@ describe("which turns a bot asked for", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			const files = HtmlLocator.role("button", { name: "Files" })
-			const shell = HtmlLocator.role("button", { name: "Shell" })
+			const shell = HtmlLocator.role("button", { name: "Commands" })
 			yield* page.click(files)
 			yield* page.expect(HtmlLocator.role("complementary", { name: "Files" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "a.txt, 3 B" })).toExist()
 			yield* page.expect(files).toHaveAttribute("aria-pressed", "true")
-			// the Shell takes its place, and says it is a record with no commands yet
+			// the commands take its place, and says it is a record with no commands yet
 			yield* page.click(shell)
 			yield* page.expect(HtmlLocator.role("complementary", { name: "Files" })).toBeAbsent()
-			yield* page.expect(HtmlLocator.role("complementary", { name: "Shell" })).toExist()
+			yield* page.expect(HtmlLocator.role("complementary", { name: "Commands" })).toExist()
 			yield* page.expect(Locator.text("No commands yet")).toExist()
 			yield* page.click(shell)
-			yield* page.expect(HtmlLocator.role("complementary", { name: "Shell" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("complementary", { name: "Commands" })).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, reads, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
