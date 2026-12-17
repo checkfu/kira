@@ -41,6 +41,7 @@ const press = (
 		alt: false,
 		ctrl: false,
 		meta: false,
+		mac: false,
 		ui: false,
 		minimap: null,
 		t,
@@ -80,13 +81,10 @@ describe("a press that lands while a hover move waits for its frame", () => {
 })
 
 describe("two fingers landing while the minimap is pressed", () => {
-	const el = {
-		getBoundingClientRect: () => ({ left: 0, top: 0, width: 40, height: 40 }),
-	}
 	const [minimapPress, minimapMessages] = step(
 		idle(),
 		press({ x: 0, y: 0 }, 0, {
-			minimap: { el, at: { x: 0.5, y: 0.5 } },
+			minimap: { x: 0.5, y: 0.5 },
 		}),
 	)
 	const finger = (id: number, x: number) =>
@@ -183,5 +181,40 @@ describe("a pinch that begins during a carry", () => {
 		assert.equal(one._tag, "Pinch")
 		assert.equal(bothUp._tag, "Idle")
 		assert.equal(bothUp.fingers.size, 0)
+	})
+})
+
+describe("a Control press", () => {
+	const control = (mac: boolean) =>
+		step(idle(), press({ x: 30, y: 30 }, 1000, { ctrl: true, mac })).map((each) =>
+			Array.isArray(each) ? each.map((message) => message._tag) : each._tag,
+		)
+
+	it("is a right click on a Mac, and opens the menu", () => {
+		assert.deepStrictEqual(control(true), ["Idle", ["OpenedMenu"]])
+	})
+
+	it("is a press with Mod elsewhere, as the platform says it", () => {
+		assert.deepStrictEqual(control(false), ["Canvas", ["PressedPointer"]])
+	})
+})
+
+describe("a modifier key pressed mid-drag", () => {
+	const shift = TrackEvent.Modify({ key: "Shift", shift: true, alt: false, mod: false })
+	const [pressing] = step(idle(), press({ x: 30, y: 30 }, 1000))
+	const [dragging] = step(pressing, TrackEvent.Move({ ...hover, at: { x: 60, y: 40 }, id: 1 }))
+
+	it("tells the drag where the pointer last was, with the key held", () => {
+		const [, told] = step(dragging, shift)
+		assert.deepStrictEqual(
+			told.map((message) => message._tag),
+			["MovedPointer"],
+		)
+	})
+
+	it("tells a press on the minimap nothing: it is no drag of the board", () => {
+		const [gliding] = step(idle(), press({ x: 0, y: 0 }, 0, { minimap: { x: 0.5, y: 0.5 } }))
+		assert.equal(gliding._tag, "Minimap")
+		assert.deepStrictEqual(step(gliding, shift)[1], [])
 	})
 })

@@ -93,7 +93,7 @@ import {
 	worksControl,
 } from "./Viewport.core.ts"
 import type { KeyFocus, CanvasViewportModel, CanvasViewportProps } from "./Viewport.core.ts"
-import type { Kind, MinimapEl } from "./Track.ts"
+import type { Kind } from "./Track.ts"
 import { pendingOf, Press, step, TrackEvent } from "./Track.ts"
 import { TextBar } from "./TextBar.ts"
 import { paintImage } from "./Paint.ts"
@@ -339,7 +339,17 @@ const keepOwnMenu = (e: Event) => {
  * folded into one message per animation frame, so the Model changes at most once a frame however
  * fast the input arrives. The pointer is captured on press, so a drag keeps tracking outside.
  */
-export /** Where on the minimap a pointer stands, from 0 to 1 across it. */
+/** The minimap's element, as far as a press reads it: only where it stands. */
+interface MinimapEl {
+	readonly getBoundingClientRect: () => {
+		readonly left: number
+		readonly top: number
+		readonly width: number
+		readonly height: number
+	}
+}
+
+/** Where on the minimap a pointer stands, from 0 to 1 across it. */
 const minimapAt = (el: MinimapEl, e: PointerEvent): Point => {
 	const rect = el.getBoundingClientRect()
 	return {
@@ -359,12 +369,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 		Stream.callback<TrackMessage>((queue) => {
 			const offer = (message: TrackMessage) => Queue.offerUnsafe(queue, message)
 
-			const blurField = () => {
-				offer(CanvasViewportMessage.ReleasedKey({ key: " " }))
-				offer(CanvasViewportMessage.ReleasedKey({ key: "Alt" }))
-				// let go over another window it is not heard here
-				offer(CanvasViewportMessage.ReleasedKey({ key: "Meta" }))
-			}
+			const blurField = () => offer(CanvasViewportMessage.BlurredWindow())
 
 			return Effect.acquireRelease(
 				Effect.sync(() => {
@@ -381,11 +386,20 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						clicks: { x: 0, y: 0, t: -Infinity, n: 0 },
 						fingers: new Map<number, Point>(),
 					})
+					// the minimap a press is on, held here for as long as the press holds: the press
+					// itself is data, and an element is not
+					let pressedMinimap: MinimapEl | null = null
+					const keep = (next: Press) => {
+						press = next
+						if (next._tag !== "Minimap") {
+							pressedMinimap = null
+						}
+					}
 					let frame = 0
 					const flush = () => {
 						frame = 0
 						const [next, messages] = step(press, TrackEvent.Frame())
-						press = next
+						keep(next)
 						for (const message of messages) {
 							offer(message)
 						}
@@ -434,6 +448,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 					}
 					const downOf = (e: PointerEvent): Extract<TrackEvent, { _tag: "Down" }> => {
 						const el = (e.target as Element | null)?.closest?.("[data-minimap]") ?? null
+						pressedMinimap = el
 						return TrackEvent.Down({
 							id: e.pointerId,
 							at: local(e),
@@ -445,7 +460,8 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							ctrl: e.ctrlKey,
 							meta: e.metaKey,
 							ui: onControls(e),
-							minimap: el === null ? null : { el, at: minimapAt(el, e) },
+							mac: isMac(),
+							minimap: el === null ? null : minimapAt(el, e),
 							t: e.timeStamp,
 						})
 					}
@@ -462,7 +478,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							return
 						}
 						// a Mac's Control click is its right click, and the browser opens the menu for it
-						const menu = event.button === 2 || (event.button === 0 && event.ctrl && isMac())
+						const menu = event.button === 2 || (event.button === 0 && event.ctrl && event.mac)
 						// two fingers take the board back, and the browser's own pinch is refused; so is its
 						// answer to any press the track takes, and its capture of the pointer with it
 						const second =
@@ -498,7 +514,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							e.preventDefault()
 						}
 						const [next, messages] = step(was, event)
-						press = next
+						keep(next)
 						for (const message of messages) {
 							offer(message)
 						}
@@ -519,7 +535,10 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						}
 						const was = press
 						// a press on the minimap glides it: the place on it is told at once, not queued for a frame
-						const on = was._tag === "Minimap" ? minimapAt(was.el, e) : null
+						const on =
+							was._tag === "Minimap" && pressedMinimap !== null
+								? minimapAt(pressedMinimap, e)
+								: null
 						const event = TrackEvent.Move({
 							id: e.pointerId,
 							at: local(e),
@@ -529,10 +548,10 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							alt: e.altKey,
 							mod: e.metaKey || e.ctrlKey,
 							ui: onControls(e),
-							minimap: was._tag === "Minimap" && on !== null ? { el: was.el, at: on } : null,
+							minimap: on,
 						})
 						const [next, messages] = step(was, event)
-						press = next
+						keep(next)
 						for (const message of messages) {
 							offer(message)
 						}
@@ -552,7 +571,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 								mod: e.metaKey || e.ctrlKey,
 							}),
 						)
-						press = next
+						keep(next)
 						for (const message of messages) {
 							offer(message)
 						}
@@ -560,14 +579,14 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 					const cancel = (e: PointerEvent) => {
 						letGo()
 						const [next, messages] = step(press, TrackEvent.Cancel({ id: e.pointerId }))
-						press = next
+						keep(next)
 						for (const message of messages) {
 							offer(message)
 						}
 					}
 					const leave = () => {
 						const [next, messages] = step(press, TrackEvent.Leave())
-						press = next
+						keep(next)
 						for (const message of messages) {
 							offer(message)
 						}

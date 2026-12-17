@@ -455,7 +455,7 @@ for (const [word, kind] of BARES) {
 }
 scenarios.push(
 	{
-		id: "W7",
+		id: "W10",
 		name: "a shape carried by a finger moves once when a second finger lands, and the next coarse drag marquees",
 		app: "board",
 		scene: "rect-200",
@@ -625,6 +625,61 @@ for (const each of KINDS) {
 	}
 }
 
+// W1, rule 4: an empty box drawn round other shapes holds them in reach. A press on one of them is
+// the one's, a click on the room between picks the box, and a drag from the room draws a selection
+// box that moves nothing.
+scenarios.push(
+	{
+		id: "W1",
+		name: "a box drawn round three boxes: a click on one of them picks that one",
+		app: "board",
+		scene: "round",
+		pointer: "mouse",
+		acts: [
+			{ act: "zoom", zoom: 1 },
+			{ act: "click", at: { shape: "b", part: "middle" } },
+		],
+		expect: { picked: ["b"] },
+	},
+	{
+		id: "W1",
+		name: "a box drawn round three boxes: a click on the room between picks the box",
+		app: "board",
+		scene: "round",
+		pointer: "mouse",
+		acts: [
+			{ act: "zoom", zoom: 1 },
+			{ act: "click", at: { shape: "round", part: "middle" } },
+		],
+		expect: { picked: ["round"] },
+	},
+	{
+		id: "W1",
+		name: "a box drawn round three boxes: a drag from the room draws a selection box, and moves nothing",
+		app: "board",
+		scene: "round",
+		pointer: "mouse",
+		acts: [
+			{ act: "zoom", zoom: 1 },
+			{ act: "drag", from: { shape: "round", part: "middle" }, by: [30, 20] },
+		],
+		// what a selection box takes is the board's marquee choice to say: only that nothing moves
+		expect: {},
+	},
+	{
+		id: "W1",
+		name: "a box drawn round three boxes: a drag from one of them carries that one",
+		app: "board",
+		scene: "round",
+		pointer: "mouse",
+		acts: [
+			{ act: "zoom", zoom: 1 },
+			{ act: "drag", from: { shape: "b", part: "middle" }, by: [30, 20] },
+		],
+		expect: { picked: ["b"], moved: [{ shape: "b", by: [30, 20] }] },
+	},
+)
+
 // I3: a click and then a press-drag from the same point ends as the press-drag alone: the same
 // shape the same distance. What a press means is said by where it lands, not by what came
 // before it. One kind of every rule-3 shape, at 100%; rule 4's containers and the handles keep
@@ -729,8 +784,20 @@ export interface Scenes {
 	readonly [name: string]: SceneSeed
 }
 
+/** A large empty box drawn round three filled ones, over them (rule 4's container). */
+const ROUND_SCENE: SceneSeed = {
+	app: "board",
+	shapes: [
+		...(["a", "b", "c"] as const).map((id, i) =>
+			shape(id, "rect", AT.x + 30 + i * 90, AT.y + 30, 60, 60, FILLED),
+		),
+		shape("round", "rect", AT.x, AT.y, 300, 300),
+	],
+}
+
 export const scenes: Scenes = {
 	...DESIGN_SCENES,
+	round: ROUND_SCENE,
 	frame: FRAME_SCENE,
 	group: GROUP_SCENE,
 	over: OVER_SCENE,

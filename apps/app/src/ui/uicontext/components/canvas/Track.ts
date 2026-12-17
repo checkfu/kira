@@ -1,5 +1,4 @@
 import { Data } from "effect"
-import { isMac } from "../Kbd.ts"
 import type { Point } from "./Geometry.ts"
 import { CanvasViewportMessage, pinchBetween } from "./Viewport.core.ts"
 
@@ -55,15 +54,6 @@ interface Memory {
  * The press. Nothing, the canvas, the minimap, or the fingers — one at a time, whoever holds it,
  * with the memory beside it.
  */
-/** The minimap's element, as far as the press carries it: only where it stands is ever read. */
-export interface MinimapEl {
-	readonly getBoundingClientRect: () => {
-		readonly left: number
-		readonly top: number
-		readonly width: number
-		readonly height: number
-	}
-}
 
 export type Press = Data.TaggedEnum<{
 	/** nothing is down */
@@ -71,7 +61,7 @@ export type Press = Data.TaggedEnum<{
 	/** a pointer is down on the canvas */
 	Canvas: Memory & { readonly id: number; readonly by: Kind }
 	/** a pointer is down on the minimap */
-	Minimap: Memory & { readonly id: number; readonly by: Kind; readonly el: MinimapEl }
+	Minimap: Memory & { readonly id: number; readonly by: Kind }
 	/** the fingers lead: two or more pinch and pan, one rests */
 	Pinch: Memory
 }>
@@ -90,10 +80,12 @@ export type TrackEvent = Data.TaggedEnum<{
 		readonly alt: boolean
 		readonly ctrl: boolean
 		readonly meta: boolean
+		/** whether this is a Mac, where Control with a press is a right click */
+		readonly mac: boolean
 		/** the target is the canvas's own UI, not the scene */
 		readonly ui: boolean
-		/** the minimap the target is on, and where on it, from 0 to 1 */
-		readonly minimap: { readonly el: MinimapEl; readonly at: Point } | null
+		/** where on the minimap the target is, from 0 to 1 across it; null off it */
+		readonly minimap: Point | null
 		/** when, in the event's own milliseconds: a press near the last one, soon after, counts up */
 		readonly t: number
 	}
@@ -108,7 +100,7 @@ export type TrackEvent = Data.TaggedEnum<{
 		readonly mod: boolean
 		readonly ui: boolean
 		/** where on the pressed minimap the pointer is, when the press is on one */
-		readonly minimap: { readonly el: MinimapEl; readonly at: Point } | null
+		readonly minimap: Point | null
 	}
 	/** a pointer was let go */
 	Up: {
@@ -240,13 +232,12 @@ export const step = (
 						...work,
 						id: event.id,
 						by: event.kind,
-						el: event.minimap.el,
 					}),
 					[
 						...told,
 						CanvasViewportMessage.PressedMinimap({
-							x: event.minimap.at.x,
-							y: event.minimap.at.y,
+							x: event.minimap.x,
+							y: event.minimap.y,
 						}),
 					],
 				]
@@ -256,7 +247,7 @@ export const step = (
 				return [work, told]
 			}
 			// a Mac's Control click is its right click, and the browser opens the menu for it
-			const control = event.button === 0 && event.ctrl && isMac()
+			const control = event.button === 0 && event.ctrl && event.mac
 			if (event.button === 2 || control) {
 				return [
 					work,
@@ -336,8 +327,8 @@ export const step = (
 						? []
 						: [
 								CanvasViewportMessage.PressedMinimap({
-									x: event.minimap.at.x,
-									y: event.minimap.at.y,
+									x: event.minimap.x,
+									y: event.minimap.y,
 								}),
 							]
 				return [keep(press, { last: hold }), told]
@@ -414,7 +405,7 @@ export const step = (
 					event.key === "Alt" ||
 					event.key === "Meta" ||
 					event.key === "Control") &&
-				(press._tag === "Canvas" || press._tag === "Minimap") &&
+				press._tag === "Canvas" &&
 				press.last !== null
 			) {
 				return [

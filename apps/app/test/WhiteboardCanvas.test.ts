@@ -852,6 +852,17 @@ describe("a whiteboard's canvas, typed into at once", () => {
 		assert.strictEqual(made.state().tool, "select")
 	})
 
+	it("lets go of the Space and Alt it was holding when the window loses the keyboard", () => {
+		const made = board([box])
+		made.send({ _tag: "PressedKey", key: " ", repeat: false, ...keys })
+		made.send({ _tag: "PressedKey", key: "Alt", repeat: false, ...keys, alt: true })
+		assert.isTrue(made.model().space)
+		assert.isTrue(made.model().alt)
+		made.send({ _tag: "BlurredWindow" })
+		assert.isFalse(made.model().space)
+		assert.isFalse(made.model().alt)
+	})
+
 	it("keeps a space, and ends the words at Escape, before the field has the caret", () => {
 		const made = board()
 		made.tool("text")

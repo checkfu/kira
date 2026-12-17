@@ -694,6 +694,8 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	MeasuredViewport: { w: Schema.Number, h: Schema.Number },
 	PressedKey: { key: Schema.String, repeat: Schema.Boolean, ...Modifiers },
 	ReleasedKey: { key: Schema.String },
+	/** the window lost the keyboard: the keys held down are let go, as a person would have let them go */
+	BlurredWindow: {},
 	ChangedReveal: { reveal: Schema.String },
 	ChangedShow: { show: Schema.String },
 	AskedLineEdit: { id: Schema.String },
@@ -4468,6 +4470,15 @@ const step = (
 				return finishGrowing(m.gesture)
 			}
 			return none
+		case "BlurredWindow": {
+			// let go over another window, a key is not heard here: Space, Alt and Meta are let go now
+			let result: Result = none
+			for (const key of [" ", "Alt", "Meta"]) {
+				const released = reduce(props, result.model, CanvasViewportMessage.ReleasedKey({ key }))
+				result = { ...released, events: [...result.events, ...released.events] }
+			}
+			return result
+		}
 		case "UpdatedDraft":
 			return { model: { ...m, draft: message.text }, events: [] }
 		case "FinishedDraft":
