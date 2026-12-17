@@ -31,6 +31,7 @@ import {
 } from "./Archiving.ts"
 import type { Stays } from "./Archiving.ts"
 import { filesOf, SAID_TOO_MUCH } from "./Differing.ts"
+import { makeCheckpoints } from "./Checkpoints.ts"
 import { copyIgnored } from "./Copying.ts"
 import { keptPath } from "./SignIn.ts"
 

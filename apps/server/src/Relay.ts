@@ -354,7 +354,7 @@ export const makeRelay = (lines: Lines, first: number) => {
 		askForget: (session: string, answer: (answer: StopAnswer) => void) => {
 			const machine = lines.machine()
 			if (machine === undefined || !machine.can.includes("acp_sessions")) {
-				answer({ _tag: machine === undefined ? "Offline" : "Outdated" })
+				answer({ _tag: "Offline" })
 				return () => {}
 			}
 			return put(

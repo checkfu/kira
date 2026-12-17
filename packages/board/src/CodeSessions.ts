@@ -1425,6 +1425,7 @@ export const makeCodeSessions = (
 				sql.run("DELETE FROM code_says WHERE session = ?", id)
 				sql.run("DELETE FROM code_sessions WHERE id = ?", id)
 				records.beat()
+				return id
 			})
 		},
 

@@ -152,6 +152,7 @@ export const handlers = (
 	{
 		importMoved = () => Effect.void,
 		linesUp = () => Effect.succeed(new Set()),
+		purged = () => Effect.void,
 		hosted = false,
 		stepsOf = () => Effect.fail(refusal("Unavailable", "Runs' steps can't be read here.")),
 		checkTool = () => Effect.succeed("Tools can't be checked here: there is no agent service."),

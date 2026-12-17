@@ -540,6 +540,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	hand: MachineHand = {
 		stop: () => Effect.succeed({ _tag: "Offline" }),
 		say: () => Effect.succeed({ _tag: "Offline" }),
+		forget: () => Effect.succeed(false),
 		online: () => Effect.succeed(false),
 		outdated: () => Effect.succeed(false),
 		runs: () => Effect.succeed(false),

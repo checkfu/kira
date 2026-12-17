@@ -4,7 +4,9 @@
 //
 //	 bun tools/connector-build.ts            # this platform, to dist/
 //
-import { $ } from "bun"
+import { spawnSync } from "node:child_process"
+import { mkdirSync } from "node:fs"
+import process from "node:process"
 
 const TARGETS: ReadonlyArray<readonly [string, string]> = [
 	["darwin-arm64", "kira-connector-darwin-arm64"],
@@ -23,21 +25,24 @@ if (chosen.length === 0) {
 	process.exit(1)
 }
 
-await $`mkdir -p dist`.quiet()
+mkdirSync("dist", { recursive: true })
 
 for (const [target, name] of chosen) {
 	console.log(`building ${name}`)
-	const out = Bun.spawnSync([
+	const out = spawnSync(
 		"bun",
-		"build",
-		"./apps/connector/src/main.ts",
-		"--compile",
-		`--target=bun-${target}`,
-		`--outfile=dist/${name}`,
-	])
-	if (out.exitCode !== 0) {
-		console.error(out.stderr.toString())
-		process.exit(out.exitCode)
+		[
+			"build",
+			"./apps/connector/src/main.ts",
+			"--compile",
+			`--target=bun-${target}`,
+			`--outfile=dist/${name}`,
+		],
+		{ encoding: "utf8" },
+	)
+	if (out.status !== 0) {
+		console.error(out.stderr)
+		process.exit(out.status ?? 1)
 	}
 }
 
