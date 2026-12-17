@@ -101,6 +101,7 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 					spentToday: Schema.Int,
 					spentMonth: Schema.Int,
 					lastTestAt: Schema.NullOr(Schema.Int),
+					madeByBot: Schema.NullOr(Schema.String),
 				}),
 				`SELECT a.id, v.definition, a.turned_on AS "on", a.last_slot AS lastSlot,
 					a.queue_due AS queueDue, a.queue_asked AS queueAsked,
@@ -108,9 +109,9 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 					(SELECT COALESCE(SUM(spent), 0) FROM automation_runs
 						WHERE automation = a.id AND created_at >= ?) AS spentToday,
 					(SELECT COALESCE(SUM(spent), 0) FROM automation_runs
-						WHERE automation = a.id AND created_at >= ?) AS spentMonth,
 					(SELECT MAX(ended_at) FROM automation_runs
-						WHERE automation = a.id AND state = 'ended' AND dry = 1) AS lastTestAt
+						WHERE automation = a.id AND state = 'ended' AND dry = 1) AS lastTestAt,
+					a.made_by_bot AS madeByBot
 				FROM automations AS a
 				LEFT JOIN automation_versions AS v ON v.automation = a.id AND v.number = COALESCE(a.live, a.latest)
 				LEFT JOIN automation_runs AS last ON last.id = (SELECT id FROM automation_runs
@@ -145,6 +146,7 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 					trigger: trigger?.kind ?? null,
 					lastTestAt: row.lastTestAt,
 					local: row.definition !== null && localSafe(row.definition),
+					madeByBot: row.madeByBot,
 				}
 			})
 		},

@@ -133,6 +133,10 @@ export const Automation = Schema.Struct({
 	runs: Schema.Int,
 	/** When its webhook address was last made; null before one was. */
 	hookMadeAt: Schema.NullOr(Schema.Int),
+	/** The bot that made it from its chat, when one did; null when a person made it. */
+	madeByBot: Schema.NullOr(Schema.String).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 	archived: Schema.Boolean,
 	/**
 	 * Where it stands. Null only in an answer from a board before this was sent: its reader works
@@ -245,6 +249,10 @@ export const AutomationGlance = Schema.Struct({
 	 * newer than its server says what it said before
 	 */
 	local: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** the bot that made it from its chat, when one did; null when a person made it */
+	madeByBot: Schema.NullOr(Schema.String).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 })
 export type AutomationGlance = typeof AutomationGlance.Type
 
@@ -275,8 +283,8 @@ export const automationOf = (
 export const SELECT = `SELECT id, title, description, project, latest, latest_digest AS latestDigest,
 	latest_problems AS latestProblems, live, live_digest AS liveDigest, turned_on AS "on",
 	turned_on_by AS turnedOnBy, error_limit AS errorLimit, errors_in_row AS errorsInRow, runs,
-	hook_made_at AS hookMadeAt, archived, created_by AS createdBy, created_at AS createdAt,
-	updated_at AS updatedAt
+	made_by_bot AS madeByBot, hook_made_at AS hookMadeAt, archived, created_by AS createdBy,
+	created_at AS createdAt, updated_at AS updatedAt
 	FROM automations`
 
 /** The record's read, with what the live version's event trigger is on: a trigger no product

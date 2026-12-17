@@ -272,6 +272,20 @@ export const lastWords = (glance: AutomationGlance | undefined, now: number | nu
 const spentWords = (cents: number | undefined): string =>
 	cents === undefined || cents === 0 ? "" : `$${(cents / 100).toFixed(2)}`
 
+/** Whose the list says an automation is: the person it runs as, or, when a bot made it from its
+ * chat, that person via the bot. */
+const ownerWords = (
+	glance: AutomationGlance | undefined,
+	bot: (id: string) => string,
+): string => {
+	const by = glance?.bot ?? null
+	const madeBy = glance?.madeByBot ?? null
+	if (by === null) {
+		return ""
+	}
+	return madeBy === null ? bot(by) : `${bot(by)} via ${bot(madeBy)}`
+}
+
 /** What the list's columns say of one automation beyond its own fields. */
 const glanceValues = (
 	glance: AutomationGlance | undefined,
@@ -279,10 +293,9 @@ const glanceValues = (
 	now: number | null,
 ) => {
 	const next = glance?.nextRunAt ?? null
-	const by = glance?.bot ?? null
 	return {
 		starts: glance?.trigger ?? null,
-		bot: by === null ? "" : bot(by),
+		bot: ownerWords(glance, bot),
 		last: lastWords(glance, now),
 		next: next === null ? "" : ahead(next, now),
 		spent: spentWords(glance?.spentToday),
@@ -335,10 +348,6 @@ const foundBy = (records: ReadonlyArray<Item>, words: string): ReadonlyArray<Ite
 			})
 }
 
-/**
- * The automations, newest first; with `on`, only the turned-on ones; with `archived`, only the
- * archived ones.
- */
 export const AutomationsPage = Html.component({
 	name: "AutomationsPage",
 	reads: { locale: localeSource, now: nowSource },
@@ -347,6 +356,8 @@ export const AutomationsPage = Html.component({
 		on: Schema.optional(Schema.Boolean),
 		/** from the address (`?state=archived`): the archived ones, which the others leave out */
 		archived: Schema.optional(Schema.Boolean),
+		/** from the address (`?state=bots`): only the ones a bot made from its chat */
+		bots: Schema.optional(Schema.Boolean),
 	}),
 	model: Schema.Struct({
 		error: Schema.NullOr(Schema.String),
@@ -396,20 +407,24 @@ export const AutomationsPage = Html.component({
 		const now = nowOf(h)
 		const botName = (id: string) => runsAsWords(actors, id)
 		const hosted = AsyncResult.getOrElse(h.queries.hosted, () => [])
-		// each bot shown, by the words its column says, with whose face it has
-		const shownBots = [...glances.values()].flatMap((glance) =>
-			glance.bot === null
-				? []
-				: [
-						[
-							botName(glance.bot),
-							{ id: glance.bot, emoji: hosted.find((bot) => bot.id === glance.bot)?.emoji ?? "" },
-						] as const,
-					],
-		)
+		// each owner cell shown, by the words its column says, with whose face it has: the face is
+		// the bot that made it, when one did, else the bot it runs as
+		const shownBots = [...glances.values()].flatMap((glance) => {
+			const words = ownerWords(glance, botName)
+			if (words === "") {
+				return []
+			}
+			const face = glance.madeByBot ?? glance.bot
+			if (face === null) {
+				return []
+			}
+			return [[words, { id: face, emoji: hosted.find((bot) => bot.id === face)?.emoji ?? "" }] as const]
+		})
 		const on = h.props.on === true
 		const archived = h.props.archived === true
 		const all = AsyncResult.getOrElse(h.queries.automations, () => [])
+		// the ones a bot made from its chat, when the address asks for those alone
+		const fromBots = h.props.bots === true ? all.filter((one) => glances.get(one.id)?.madeByBot != null) : all
 		// only what is on and needs the agent service would wait with no word: said on the list
 		const needing = all.filter((one) => one.on && glances.get(one.id)?.local === false).length
 		const away = archived ? 0 : AsyncResult.getOrElse(h.queries.archivedOnes, () => []).length
@@ -426,7 +441,7 @@ export const AutomationsPage = Html.component({
 		// SEEN: "No automations yet" while Archived held one
 		const onlyArchived = !failed && !on && all.length === 0 && away > 0
 		const everything = [
-			...failingFirst(on ? all.filter(isOn) : all).map((automation) =>
+			...failingFirst(on ? fromBots.filter(isOn) : fromBots).map((automation) =>
 				itemOf(automation, glanceValues(glances.get(automation.id), botName, now)),
 			),
 			...builtIn,
