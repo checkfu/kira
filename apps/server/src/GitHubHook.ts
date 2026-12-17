@@ -29,7 +29,7 @@ export { GITHUB_HOOK_PATH }
 export const HOOK_BODY_MOST = GITHUB_HOOK_MOST
 
 /** The least a webhook secret may hold: a shorter one falls to a guess of one delivery's words and signature. */
-export const HOOK_SECRET_LEAST = 24
+const HOOK_SECRET_LEAST = 24
 
 /** The workspace's webhook secret, when it was given one. A set but shorter one stops the
  * workspace: every delivery's words are checked against it, and one a guess can meet is worse

@@ -153,13 +153,6 @@ export const OPEN: Shelf = { _tag: "Open" }
 /** The shelf the other way: open once shut, shut once open. */
 export const toggledShelf = (shelf: Shelf): Shelf => (shelf._tag === "Shut" ? OPEN : SHUT)
 
-/**
- * A shelf as it shows: as its person last set it, or, until they do, open while one of its pages
- * is the one open and shut otherwise.
- */
-export const shelfShown = (set: Shelf | null, holdsCurrent: boolean): Shelf =>
-	set ?? (holdsCurrent ? OPEN : SHUT)
-
 /** A row of a shelf: a page, with what stands where a row has its icon. */
 interface ShelfRow<M, R = never> {
 	readonly id: string

@@ -15,7 +15,7 @@ const DAY = 86_400_000
 export const Day = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u))
 
 /** Whether words name a day: written as one, and in the calendar. */
-export const isDay = (day: string): boolean =>
+const isDay = (day: string): boolean =>
 	Schema.is(Day)(day) && !Number.isNaN(Date.parse(`${day}T00:00:00.000Z`))
 
 /** When a day starts, or nothing if it isn't a day. */

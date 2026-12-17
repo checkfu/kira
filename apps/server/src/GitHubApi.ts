@@ -60,7 +60,7 @@ const decodeUsers = Schema.decodeUnknownEffect(
 const time = (iso: string) => Date.parse(iso)
 
 /** An issue's id here: its repository and number (owner.name-12), the same on every import. */
-export const issueIdOf = (repo: string, number: number) => `${repo.replace("/", ".")}-${number}`
+const issueIdOf = (repo: string, number: number) => `${repo.replace("/", ".")}-${number}`
 
 /** The key an issue is still found by: the repository's name in letters, and its number. */
 export const keyOf = (repo: string, number: number) => {
