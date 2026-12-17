@@ -1,4 +1,4 @@
-import { CHANGE_TEXT_MOST, CodeChange, CodeEvent, PLAN_TOOL } from "@kira/board/CodeFeed"
+import { CHANGE_TEXT_MOST, CodeChange, CodeEvent, PLAN_TOOL } from "@kira/wire/MachineApi"
 import * as Schema from "effect/Schema"
 import { withoutSecrets } from "./Secrets.ts"
 import type { PermissionAsk, Update } from "./Acp.ts"

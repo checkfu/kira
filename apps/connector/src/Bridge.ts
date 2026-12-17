@@ -1,12 +1,15 @@
-import type { CodeEvent } from "@kira/board/CodeFeed"
 import type {
+	CodeEvent,
+	MachineArchiving,
+	MachineSession,
+	RunState,
+	RunWanted,
 	SessionState,
 	SessionPlace,
 	SessionWork,
 	StartFailed,
 	StandingDetail,
-} from "@kira/board/MachineWords"
-import type { MachineArchiving, MachineSession, RunState, RunWanted } from "@kira/wire/MachineApi"
+} from "@kira/wire/MachineApi"
 import { oneLine, scriptWords, stayWords } from "@kira/wire/MachineApi"
 import {
 	ACP_SESSIONS,

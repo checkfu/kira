@@ -1,5 +1,4 @@
-import type { CodeEvent } from "@kira/board/CodeFeed"
-import type { SessionState } from "@kira/board/MachineWords"
+import type { CodeEvent, SessionState } from "@kira/wire/MachineApi"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
