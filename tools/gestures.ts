@@ -264,8 +264,8 @@ const run = async (kits: {
 			break
 		} catch (error) {
 			if (tries % 10 === 0) {
-				console.log(
-					`        ${doc}: the page is not up yet after ${Math.round((Date.now() - waited) / 1000)}s (${String(error).slice(0, 90)})`,
+				process.stdout.write(
+					`        ${doc}: the page is not up yet after ${Math.round((Date.now() - waited) / 1000)}s (${String(error).slice(0, 90)})\n`,
 				)
 			}
 			if (tries >= 150 || !String(error).includes("ERR_CONNECTION_REFUSED")) {
