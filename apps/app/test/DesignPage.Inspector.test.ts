@@ -1436,8 +1436,10 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			const list = HtmlLocator.role("region", { name: "Components" })
-			// none yet: no list to look at
-			yield* page.expect(list).toBeAbsent()
+			// none yet: the panel says so, and asks for one
+			yield* page
+				.expect(Locator.text("No components yet. Make one from a frame (⌥⌘K), or ask your agent."))
+				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Make component" }))
 			yield* page.expect(list).toExist()
