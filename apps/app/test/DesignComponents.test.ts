@@ -25,6 +25,7 @@ const layer = (id: string, parent: string | null, fields: Partial<Layer> = {}): 
 	hidden: false,
 	locked: false,
 	component: false,
+	opening: false,
 	master: null,
 	textStyle: null,
 	link: null,

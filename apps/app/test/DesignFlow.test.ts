@@ -25,6 +25,7 @@ const layer = (id: string, place: string, styles: Layer["styles"] = {}): Layer =
 	hidden: false,
 	locked: false,
 	component: false,
+	opening: false,
 	master: null,
 	textStyle: null,
 	link: null,

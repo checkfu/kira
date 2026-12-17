@@ -177,6 +177,7 @@ export const plain = (
 	hidden: false,
 	locked: false,
 	component: false,
+	opening: false,
 	master: null,
 	textStyle: null,
 	link: null,

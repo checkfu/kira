@@ -17,6 +17,7 @@ const layer = (id: string, more: Partial<Layer> = {}): Layer => ({
 	hidden: false,
 	locked: false,
 	component: false,
+	opening: false,
 	master: null,
 	textStyle: null,
 	link: null,

@@ -1,6 +1,6 @@
 import { placeBetween } from "@kira/board/Body"
 import type { CanvasChange } from "@kira/board/Designs"
-import { DRAWN_APART } from "@kira/board/Canvas"
+import { DRAWN_APART, TAKEN } from "@kira/board/Canvas"
 import { drawnLayers, wordsOf, withWords } from "@kira/board/Instances"
 import { DUPLICATE_OFFSET } from "./Copies.ts"
 import { nudged } from "./DesignPageRead.ts"
@@ -13,7 +13,22 @@ type Change = typeof CanvasChange.Type
 
 /** The layers as the canvas draws them: each instance filled with its component's layers. */
 export const drawn = (layers: ReadonlyArray<Layer>): ReadonlyArray<Layer> =>
-	drawnLayers<Layer["styles"], Layer>(layers, (component, own) => ({ ...component, ...own }))
+	drawnLayers<Layer["styles"], Layer>(
+		layers,
+		(component, own) => ({ ...component, ...own }),
+		(under, change) => {
+			if (change === undefined) {
+				return under
+			}
+			const drawn = { ...under, ...change }
+			for (const prop of Object.keys(drawn)) {
+				if (drawn[prop] === TAKEN) {
+					delete drawn[prop]
+				}
+			}
+			return drawn
+		},
+	)
 
 /** The kept layer a part drawn in an instance is a copy of; a kept layer's id is its own. */
 export const keptPart = (id: string): string => id.split(DRAWN_APART).at(-1) ?? id

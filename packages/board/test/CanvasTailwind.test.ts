@@ -14,6 +14,9 @@ const layer = (id: string, name: string, extra: Partial<Layer> = {}): Layer => (
 	place: "i",
 	deleted: false,
 	hidden: false,
+	opening: false,
+	props: [],
+	source: null,
 	locked: false,
 	component: false,
 	master: null,
@@ -21,6 +24,8 @@ const layer = (id: string, name: string, extra: Partial<Layer> = {}): Layer => (
 	textStyle: null,
 	link: null,
 	guides: null,
+	parts: new Map(),
+	given: new Map(),
 	...extra,
 })
 

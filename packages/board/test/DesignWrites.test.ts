@@ -81,3 +81,98 @@ describe("an agent's writes to a design", () => {
 		assert.strictEqual(after.layers.get("title")?.textStyle, "heading")
 	})
 })
+
+describe("an agent's changes to what an instance draws", () => {
+	const instance = made(empty, [
+		{ id: "1", _tag: "AddPage", page: "one", name: "Page 1", place: "a" },
+		add("button", "frame", "one", "", true),
+		add("label", "text", "button", "Send"),
+		{ id: "3", _tag: "SetLayer", layer: "button", slot: "component", value: "1" },
+		add("use", "frame", "one", "", true),
+		set("use", "master", "button"),
+	])
+
+	it("a parts change writes the instance's overrides, each part and property its own", () => {
+		const after = made(
+			instance,
+			changeOps(
+				{
+					layer: "use",
+					parts: {
+						label: { styles: { color: "red", "font-size": null }, text: "<b>Say</b>" },
+					},
+				},
+				"s-",
+			),
+		)
+		const change = after.layers.get("use")?.parts.get("label")
+		assert.isDefined(change)
+		assert.strictEqual(change?.styles?.get("color"), "red")
+		// a null style takes that change off: the component's own draws again
+		assert.strictEqual(change?.styles?.has("font-size"), false)
+		assert.strictEqual(change?.content, "Say")
+	})
+
+	it("a drawn id names a part, and its styles become the instance's", () => {
+		const after = made(
+			instance,
+			changeOps({ layer: "use~label", styles: { color: "red" } }, "s-", instance),
+		)
+		const change = after.layers.get("use")?.parts.get("label")
+		assert.strictEqual(change?.styles?.get("color"), "red")
+		// with the canvas read, the words the instance held the old way leave too
+		assert.strictEqual(after.layers.get("use")?.parts.get("label")?.content, undefined)
+	})
+
+	it("a part's change at a path the component does not draw is refused", () => {
+		const [op] = changeOps({ layer: "use", parts: { nothere: { styles: { color: "red" } } } }, "s-")
+		assert.isDefined(op)
+		const { outcome } = op === undefined ? { outcome: "NotAPart" } : apply(instance, op)
+		assert.strictEqual(outcome, "NotAPart")
+	})
+})
+
+describe("an agent's changes to an instance's props and a component's code link", () => {
+	const withProps = made(empty, [
+		{ id: "pg", _tag: "AddPage", page: "p", name: "Page 1", place: "5" },
+		add("card", "frame", "p", "", true),
+		add("label", "text", "card", "Send"),
+		set("card", "component", "1"),
+		set(
+			"card",
+			"props",
+			JSON.stringify([{ _tag: "Text", id: "t1", name: "Title", layer: "label" }]),
+		),
+		add("use", "frame", "p", "", true),
+		set("use", "master", "card"),
+	])
+
+	it("writes a value for a prop named by its name, and refuses a name the component lacks", () => {
+		const after = made(
+			withProps,
+			changeOps({ layer: "use", given: { Title: "Hello" } }, "k:", withProps),
+		)
+		assert.strictEqual(after.layers.get("use")?.given.get("t1"), "Hello")
+		assert.throws(
+			() => changeOps({ layer: "use", given: { Nope: "x" } }, "k:", withProps),
+			/no instance of a component with a prop named Nope/,
+		)
+	})
+
+	it("links a component to its code, and unlinks it with null", () => {
+		const linked = made(
+			withProps,
+			changeOps(
+				{ layer: "card", source: { path: "src/Card.tsx", export: "Card" } },
+				"k:",
+				withProps,
+			),
+		)
+		assert.deepStrictEqual(linked.layers.get("card")?.source, {
+			path: "src/Card.tsx",
+			export: "Card",
+		})
+		const gone = made(linked, changeOps({ layer: "card", source: null }, "j:", linked))
+		assert.strictEqual(gone.layers.get("card")?.source, null)
+	})
+})

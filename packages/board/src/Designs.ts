@@ -2,12 +2,17 @@ import { Effect, Schema } from "effect"
 import { placeBetween } from "./Body.ts"
 import {
 	apply,
+	ComponentSource,
+	DRAWN_APART,
 	layersIn,
+	partAt,
 	pagesOf as pagesIn,
+	PropDefJson,
 	TEXT_STYLE_PARTS,
 	TEXT_STYLE_PROPS,
 } from "./Canvas.ts"
-import type { Canvas, Home, Layer, Op } from "./Canvas.ts"
+import type { Canvas, Home, Layer, Op, PartOverride, Writable } from "./Canvas.ts"
+import { DRAWN_MOST, drawnCount, withWords } from "./Instances.ts"
 import { DESCRIPTION_LIMIT } from "./ThemeCss.ts"
 import { fromHtml, pageHtml } from "./CanvasHtml.ts"
 import { outlineOf } from "./CanvasOutline.ts"
@@ -24,6 +29,8 @@ import {
 	versionText,
 	layersOf,
 	opened,
+	sameGiven,
+	sameParts,
 	textStylesOf,
 	pagesOf,
 	tokensOf,
@@ -36,7 +43,6 @@ import { docType, SITTING } from "./Docs.ts"
 import type { Docs } from "./Docs.ts"
 import { lookedAt } from "./Looks.ts"
 import type { Records } from "./Records.ts"
-import { withWords } from "./Instances.ts"
 import { refusal } from "./Refused.ts"
 import { Run, sameRuns } from "./Runs.ts"
 import { rows } from "./Sql.ts"
@@ -119,6 +125,9 @@ const CHANGES = {
 			"hidden",
 			"locked",
 			"component",
+			"opening",
+			"props",
+			"source",
 		]),
 		value: Schema.String,
 		runs: Schema.optional(Schema.Array(Run)),
@@ -129,6 +138,35 @@ const CHANGES = {
 	SetStyle: {
 		layer: Part,
 		prop: Schema.String.check(Schema.isMaxLength(64)),
+		value: Schema.NullOr(Schema.String),
+		before: Schema.optional(Schema.NullOr(Schema.String)),
+		...strict,
+	},
+	SetPartStyle: {
+		layer: Part,
+		/** the layer of the instance's component, as it is drawn: its path from the instance */
+		part: Schema.String.check(Schema.isMaxLength(200)),
+		prop: Schema.String.check(Schema.isMaxLength(64)),
+		value: Schema.NullOr(Schema.String),
+		before: Schema.optional(Schema.NullOr(Schema.String)),
+		...strict,
+	},
+	SetPartLayer: {
+		layer: Part,
+		part: Schema.String.check(Schema.isMaxLength(200)),
+		slot: Schema.Literals(["content", "hidden", "master"]),
+		value: Schema.NullOr(Schema.String),
+		runs: Schema.optional(Schema.Array(Run)),
+		before: Schema.optional(Schema.NullOr(Schema.String)),
+		beforeRuns: Schema.optional(Schema.Array(Run)),
+		...strict,
+	},
+	SetGiven: {
+		layer: Part,
+		/** the instance whose values are set: "" for the layer itself, else the path of the
+		 * nested instance inside its drawing */
+		part: Schema.String.check(Schema.isMaxLength(200)),
+		prop: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
 		value: Schema.NullOr(Schema.String),
 		before: Schema.optional(Schema.NullOr(Schema.String)),
 		...strict,
@@ -168,11 +206,13 @@ export const CanvasChange = Schema.Union([
 	Schema.TaggedStruct("MoveLayer", CHANGES.MoveLayer),
 	Schema.TaggedStruct("SetLayer", CHANGES.SetLayer),
 	Schema.TaggedStruct("SetStyle", CHANGES.SetStyle),
+	Schema.TaggedStruct("SetPartStyle", CHANGES.SetPartStyle),
+	Schema.TaggedStruct("SetPartLayer", CHANGES.SetPartLayer),
+	Schema.TaggedStruct("SetGiven", CHANGES.SetGiven),
 	Schema.TaggedStruct("SetToken", CHANGES.SetToken),
 	Schema.TaggedStruct("SetFont", CHANGES.SetFont),
 	Schema.TaggedStruct("SetTextStyle", CHANGES.SetTextStyle),
 ])
-
 /** A change as it is sent: under an id, so one sent again is applied once. */
 export const CanvasOp = Schema.Union([
 	Schema.TaggedStruct("AddPage", { id: Part, ...CHANGES.AddPage }),
@@ -181,6 +221,9 @@ export const CanvasOp = Schema.Union([
 	Schema.TaggedStruct("MoveLayer", { id: Part, ...CHANGES.MoveLayer }),
 	Schema.TaggedStruct("SetLayer", { id: Part, ...CHANGES.SetLayer }),
 	Schema.TaggedStruct("SetStyle", { id: Part, ...CHANGES.SetStyle }),
+	Schema.TaggedStruct("SetPartStyle", { id: Part, ...CHANGES.SetPartStyle }),
+	Schema.TaggedStruct("SetPartLayer", { id: Part, ...CHANGES.SetPartLayer }),
+	Schema.TaggedStruct("SetGiven", { id: Part, ...CHANGES.SetGiven }),
 	Schema.TaggedStruct("SetToken", { id: Part, ...CHANGES.SetToken }),
 	Schema.TaggedStruct("SetFont", { id: Part, ...CHANGES.SetFont }),
 	Schema.TaggedStruct("SetTextStyle", { id: Part, ...CHANGES.SetTextStyle }),
@@ -202,6 +245,13 @@ export const CanvasOutcome = Schema.Literals([
 	"BadImage",
 	"NotAComponent",
 	"InInstance",
+	"ComponentInInstance",
+	"HasInstances",
+	"NotAnInstance",
+	"NotAPart",
+	"NotAnOpening",
+	"NotAProp",
+	"BadProps",
 ])
 
 const PageTold = Schema.Struct({
@@ -214,6 +264,19 @@ const PageTold = Schema.Struct({
 	/** the page's ruler guides as text, left out when it has none */
 	guides: Schema.optional(Schema.String),
 })
+
+/** What one instance change of a drawn layer says, as it is told over the wire. */
+const PartChangesTold = Schema.Struct({
+	styles: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+	content: Schema.optional(Schema.String),
+	runs: Schema.optional(Schema.Array(Run)),
+	hidden: Schema.optional(Schema.Boolean),
+	master: Schema.optional(Schema.String),
+	given: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+})
+type PartChangesTold = typeof PartChangesTold.Type
+
+export type LayerTold = typeof LayerTold.Type
 
 export const LayerTold = Schema.Struct({
 	id: Schema.String,
@@ -231,7 +294,25 @@ export const LayerTold = Schema.Struct({
 	locked: Schema.Boolean,
 	// a page newer than the server meets answers from before components (Api.ts)
 	component: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	// and before slots
+	opening: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	master: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** what an instance changes of each layer its component draws, by path; left out, nothing */
+	parts: Schema.optional(
+		Schema.Record(Schema.String, PartChangesTold).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed({})),
+		),
+	),
+	/** an instance's values for its component's props, by prop id; left out, none */
+	given: Schema.optional(
+		Schema.Record(Schema.String, Schema.String).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed({})),
+		),
+	),
+	/** for a component, the inputs its instances may set, as the door wrote them; left out, none */
+	props: Schema.optional(Schema.Array(PropDefJson)),
+	/** for a component, where it lives in code; left out, none */
+	source: Schema.optional(Schema.NullOr(ComponentSource)),
 	styles: Schema.Record(Schema.String, Schema.String),
 	// and before text styles
 	textStyle: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
@@ -239,6 +320,75 @@ export const LayerTold = Schema.Struct({
 	link: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	// and before layout guides: left out, none
 	guides: Schema.optional(Schema.NullOr(Schema.String)),
+})
+
+/** One change of a drawn layer, as the engine holds it: its maps made. */
+const engineChange = (change: PartChangesTold): PartOverride => {
+	const made: Writable<PartOverride> = {}
+	if (change.styles !== undefined) {
+		made.styles = new Map(Object.entries(change.styles))
+	}
+	if (change.content !== undefined) {
+		made.content = change.content
+	}
+	if (change.runs !== undefined) {
+		made.runs = change.runs
+	}
+	if (change.hidden !== undefined) {
+		made.hidden = change.hidden
+	}
+	if (change.master !== undefined) {
+		made.master = change.master
+	}
+	if (change.given !== undefined) {
+		made.given = new Map(Object.entries(change.given))
+	}
+	return made
+}
+
+/** One change of a drawn layer, as it is told: its maps said as records. */
+const toldChange = (change: PartOverride): PartChangesTold => {
+	const said: Writable<PartChangesTold> = {}
+	if (change.styles !== undefined) {
+		said.styles = Object.fromEntries(change.styles)
+	}
+	if (change.content !== undefined) {
+		said.content = change.content
+	}
+	if (change.runs !== undefined) {
+		said.runs = [...change.runs]
+	}
+	if (change.hidden !== undefined) {
+		said.hidden = change.hidden
+	}
+	if (change.master !== undefined) {
+		said.master = change.master
+	}
+	if (change.given !== undefined) {
+		said.given = Object.fromEntries(change.given)
+	}
+	return said
+}
+
+/** A layer as it is told, as the engine holds it: its maps made, what is left out made none. */
+export const engineLayer = (layer: LayerTold): Layer => ({
+	...layer,
+	guides: layer.guides ?? null,
+	styles: new Map(Object.entries(layer.styles)),
+	given: new Map(Object.entries(layer.given ?? {})),
+	props: layer.props ?? [],
+	source: layer.source ?? null,
+	parts: new Map(
+		Object.entries(layer.parts ?? {}).map(([path, change]) => [path, engineChange(change)]),
+	),
+})
+
+/** A layer as the engine holds it, as it is told: its maps said as records, none left out. */
+export const toldLayer = (layer: Layer): LayerTold => ({
+	...layer,
+	styles: Object.fromEntries(layer.styles),
+	given: Object.fromEntries(layer.given),
+	parts: Object.fromEntries([...layer.parts].map(([path, change]) => [path, toldChange(change)])),
 })
 
 /** A token of the file: a value its layers share by name. */
@@ -316,6 +466,12 @@ export const mergeTold = (held: CanvasEdited, told: CanvasEdited): CanvasEdited 
 
 /** The most ops one call carries: a pasted screen of layers fits, a whole file does not. */
 export const CANVAS_OPS = 500
+
+/** The ops that can make the drawing grow by an instance of an instance. */
+const drawsMore = (op: Op): boolean =>
+	(op._tag === "SetLayer" && (op.slot === "master" || op.slot === "props")) ||
+	(op._tag === "SetGiven" && op.value !== null) ||
+	(op._tag === "SetPartLayer" && op.slot === "master")
 
 /** Why HTML could not be read, in words for whoever wrote it. */
 const UNREAD = {
@@ -421,6 +577,10 @@ const changesOf = (before: Layer, after: Layer): ReadonlyArray<EditWord> => {
 			)
 		}
 	}
+	// an instance's changes to what its component draws, or its prop values: it says changed
+	if (!sameGiven(before.given, after.given) || !sameParts(before.parts, after.parts)) {
+		words.add("changed")
+	}
 	// the same words with part of them drawn another way
 	if (before.content === after.content && !sameRuns(before.runs, after.runs)) {
 		words.add("changed")
@@ -513,11 +673,20 @@ const WHY: ReadonlyMap<string, string> = new Map([
 		"An image or a font shows a file attached to this design: /api/files/ and the file's id.",
 	],
 	["InsideItself", "A layer cannot go inside itself, nor an instance draw itself."],
-	["NotAComponent", "An instance is of a component: a frame made one, that is still there."],
 	[
 		"InInstance",
 		"An instance holds no layers of its own: change its component, or the instance's own styles and words.",
 	],
+	[
+		"NotAnInstance",
+		"Only an instance holds changes to the layers its component draws, or prop values.",
+	],
+	["NotAPart", "That layer is not drawn in this instance any more."],
+	["NotAnOpening", "Layers go into an instance only in its slots."],
+	["NotAProp", "The component has no such prop, or that value is not one it takes."],
+	["BadProps", "A prop definition is not one the engine takes."],
+	["ComponentInInstance", "An instance cannot be a component, nor a component an instance."],
+	["HasInstances", "Instances use this component: detach them first."],
 ])
 
 /** Why an edit was refused, in words for whoever made it. */
@@ -566,12 +735,47 @@ export const makeDesigns = (
 			})),
 		layers: layersOf(sql, file, since)
 			.filter((layer) => since > 0 || layer.deleted === 0)
-			.map(({ seq: _, deleted, hidden, locked, component, ...layer }) => ({
+			.map(({ seq: _, deleted, hidden, locked, component, parts, given, ...layer }) => ({
 				...layer,
 				deleted: deleted === 1,
 				hidden: hidden === 1,
 				locked: locked === 1,
 				component: component === 1,
+				// an instance's changes and prop values are said only when there are any, as a
+				// page from before there were any reads a layer without them the same
+				...(parts.size === 0
+					? {}
+					: {
+							parts: Object.fromEntries(
+								[...parts].map(([path, change]) => {
+									const said: Writable<PartChangesTold> = {}
+									if (change.styles !== undefined) {
+										said.styles = Object.fromEntries(change.styles)
+									}
+									if (change.content !== undefined) {
+										said.content = change.content
+									}
+									if (change.runs !== undefined) {
+										said.runs = [...change.runs]
+									}
+									if (change.hidden !== undefined) {
+										said.hidden = change.hidden
+									}
+									if (change.master !== undefined) {
+										said.master = change.master
+									}
+									if (change.given !== undefined) {
+										said.given = Object.fromEntries(change.given)
+									}
+									return [path, said]
+								}),
+							),
+						}),
+				...(given.size === 0 ? {} : { given: Object.fromEntries(given) }),
+				...(layer.props === undefined || layer.props.length === 0
+					? {}
+					: { props: [...layer.props] }),
+				...(layer.source === undefined || layer.source === null ? {} : { source: layer.source }),
 			})),
 		tokens: tokensOf(sql, file, since)
 			.filter((token) => since > 0 || token.deleted === 0)
@@ -651,8 +855,18 @@ export const makeDesigns = (
 								  op.slot === "content" &&
 								  canvas.layers.get(op.layer)?.kind === "image"
 								? op.value
-								: undefined
+								: op._tag === "SetPartLayer" &&
+									  op.slot === "content" &&
+									  (() => {
+											const held = canvas.layers.get(op.layer)
+											return held === undefined
+												? false
+												: (partAt(canvas, held, op.part)?.layer.kind ?? "") === "image"
+									  })()
+									? (op.value ?? undefined)
+									: undefined
 				const done: Array<string> = []
+				let structural = false
 				const outcomes = ops.map((op) => {
 					// its id would be known if it had been applied since: older than that, nobody can say
 					if (since < head.kept && !canvas.seen.has(op.id)) {
@@ -666,9 +880,17 @@ export const makeDesigns = (
 					canvas = result.canvas
 					if (result.outcome === "applied") {
 						done.push(op.id)
+						// only these can make the drawing grow by an instance of an instance
+						structural ||= drawsMore(op)
 					}
 					return result.outcome
 				})
+				if (structural && drawnCount(canvas) >= DRAWN_MOST) {
+					throw refusal(
+						"BadInput",
+						"That would draw too many layers to show: use fewer instances, or nest them less.",
+					)
+				}
 				const [first] = done
 				if (first === undefined) {
 					return { outcomes, ...told(id, since, head.seq) }
@@ -864,6 +1086,57 @@ export const makeDesigns = (
 								value: component.id,
 							},
 						)
+						// what the HTML gave the component's props, by name, and what it drew into the
+						// component's slots, at the drawn paths those frames have in the instance
+						const defs = component.props ?? []
+						for (const [named, value] of Object.entries(layer.instance.given ?? {})) {
+							const prop = defs.find((each) => each.name === named)
+							if (prop !== undefined) {
+								ops.push({
+									_tag: "SetGiven",
+									id: `given:${name}:${prop.id}`,
+									layer: name,
+									part: "",
+									prop: prop.id,
+									value,
+								})
+							}
+						}
+						const openings = layersIn(canvas, { parent: component.id }).filter(
+							(each) => each.opening && !each.deleted,
+						)
+						const addSlot = (kid: Drawn, drawnParent: string, place: string): void => {
+							made += 1
+							const kidName = `${stem}${made}`
+							ops.push({
+								_tag: "AddLayer",
+								id: `slot:${kidName}`,
+								layer: kidName,
+								kind: kid.kind,
+								home: { parent: drawnParent },
+								place,
+								name: kid.name,
+								content: kid.content,
+								...(kid.runs !== undefined && { runs: kid.runs }),
+								styles: Object.fromEntries(kid.styles),
+							})
+							let kidLast = ""
+							for (const each of kid.inside) {
+								kidLast = placeBetween(kidLast, null)
+								addSlot(each, `${drawnParent}${DRAWN_APART}${kidName}`, kidLast)
+							}
+						}
+						for (const group of layer.instance.slots ?? []) {
+							const frame = openings.find((each) => each.name === group.slot) ?? openings[0]
+							if (frame === undefined) {
+								continue
+							}
+							let slotLast = ""
+							for (const kid of group.inside) {
+								slotLast = placeBetween(slotLast, null)
+								addSlot(kid, `${name}~${frame.id}`, slotLast)
+							}
+						}
 						return name
 					}
 					ops.push({

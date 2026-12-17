@@ -18,6 +18,7 @@ const title: Layer = {
 	hidden: false,
 	locked: false,
 	component: false,
+	opening: false,
 	master: null,
 	styles: { color: "#000000", "font-size": "20px" },
 	textStyle: null,

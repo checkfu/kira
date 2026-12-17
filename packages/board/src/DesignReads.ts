@@ -1,11 +1,20 @@
-import { Schema } from "effect"
-import { fontsOf, layersIn, pageOf, pagesOf, textStylesOf, TOKEN_NAME, tokensOf } from "./Canvas.ts"
+import { Effect, Schema } from "effect"
+import {
+	ComponentSource,
+	fontsOf,
+	layersIn,
+	pageOf,
+	pagesOf,
+	textStylesOf,
+	TOKEN_NAME,
+	tokensOf,
+} from "./Canvas.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
 import { keeps, layerHtml } from "./CanvasHtml.ts"
 import { layerOutline } from "./CanvasOutline.ts"
 import { layerReact } from "./CanvasReact.ts"
 import { layerTailwind } from "./CanvasTailwind.ts"
-import { drawnCanvas } from "./Instances.ts"
+import { drawnOf } from "./Instances.ts"
 import { refusal } from "./Refused.ts"
 
 /**
@@ -145,7 +154,33 @@ export const DesignAnswer = Schema.Union([
 				),
 			}),
 		).annotate({ description: "width and height are the frame's styles: info reads them drawn" }),
-		components: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+		components: Schema.Array(
+			Schema.Struct({
+				id: Schema.String,
+				name: Schema.String,
+				props: Schema.Array(
+					Schema.Struct({
+						id: Schema.String,
+						name: Schema.String,
+						kind: Schema.Literals(["Text", "Toggle", "Choice", "Swap", "Picture"]),
+						options: Schema.optional(Schema.Array(Schema.String)),
+						default: Schema.optional(Schema.String),
+					}),
+				)
+					.annotate({
+						description:
+							"The inputs an instance may set (DesignChange's given, by name); a choice lists its options",
+					})
+					.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+				slots: Schema.Array(Schema.String)
+					.annotate({ description: "The frames instances may draw their own layers into" })
+					.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+				instances: Schema.Finite.annotate({ description: "How many instances use it" }).pipe(
+					Schema.withDecodingDefaultKey(Effect.succeed(0)),
+				),
+				source: Schema.optional(ComponentSource),
+			}),
+		),
 		tokens: Schema.Array(
 			Schema.Struct({
 				name: Schema.String,
@@ -241,7 +276,7 @@ interface LayersInfo {
 
 /** What these layers are, in the order asked, and the ids that are no layer's. */
 export const infoOf = (canvas: Canvas, ids: ReadonlyArray<string>): LayersInfo => {
-	const drawn = drawnCanvas(canvas)
+	const drawn = drawnOf(canvas, ids)
 	const found = [...new Set(ids)].map((id) => [id, liveIn(drawn, id)] as const)
 	return {
 		layers: found.flatMap(([, layer]) => {
@@ -290,7 +325,30 @@ const overview = (canvas: Canvas): DesignAnswer => {
 				}
 			}),
 		})),
-		components: live.flatMap(({ component, id, name }) => (component ? [{ id, name }] : [])),
+		components: live.flatMap((layer) => {
+			const { id, name } = layer
+			return layer.component
+				? [
+						{
+							id,
+							name,
+							props: layer.props.map((prop) => ({
+								id: prop.id,
+								name: prop.name,
+								kind: prop._tag,
+								...(prop._tag === "Choice"
+									? { options: prop.options.map((one) => one.name), default: prop.default }
+									: {}),
+							})),
+							slots: live.flatMap((each) =>
+								each.opening && each.parent === id ? [each.name] : [],
+							),
+							instances: live.filter((each) => each.master === id).length,
+							...(layer.source === null ? {} : { source: layer.source }),
+						},
+					]
+				: []
+		}),
 		tokens: tokensOf(canvas).map(({ name, value, description }) => ({
 			name,
 			value,
@@ -386,7 +444,7 @@ export const readDesign = (
 		case "find":
 			return find(canvas, asked)
 		case "layer": {
-			const layer = liveIn(drawnCanvas(canvas), asked.layer)
+			const layer = liveIn(drawnOf(canvas, asked.layer), asked.layer)
 			if (layer === undefined) {
 				throw refusal("NotFound", NO_LAYER)
 			}
@@ -402,10 +460,14 @@ export const readDesign = (
 							: as === "tailwind"
 								? layerTailwind(canvas, layer, origin)
 								: // a layer drawn inside an instance is its component's: the outline of it is too
-									layerOutline(canvas.layers.has(layer.id) ? canvas : drawnCanvas(canvas), layer, {
-										depth: asked.depth,
-										most: READ_LINES,
-									}),
+									layerOutline(
+										canvas.layers.has(layer.id) ? canvas : drawnOf(canvas, layer.id),
+										layer,
+										{
+											depth: asked.depth,
+											most: READ_LINES,
+										},
+									),
 			}
 		}
 	}

@@ -203,6 +203,9 @@ const MERGED: ReadonlyArray<string> = [
 	"8de3edd53fe36509",
 	"0770efda78d54cad",
 	"25311c2f0506a456",
+	"d3bbdeb95aa10dd9",
+	"023c11dda76efd28",
+	"995f2a723bf1ccfd",
 ]
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
@@ -580,5 +583,35 @@ describe("migrations", () => {
 			).map((row) => row.kind),
 			["due"],
 		)
+	})
+
+	// Components: their columns are entries after everything on main when they came, so a stage that
+	// ran main's last entry takes them in its turn. Inside main's list, that stage would run the
+	// entries after them a second time, and `CREATE TABLE conversation_opened` would fail.
+	it("give design layers the components' columns on a stage that ran main's last entry first", () => {
+		const mainEnd = MIGRATIONS.findIndex((entry) =>
+			entry.includes("CREATE TABLE conversation_opened"),
+		)
+		const first = MIGRATIONS.findIndex((entry) =>
+			entry.includes("ALTER TABLE design_layers ADD COLUMN parts"),
+		)
+		assert.isAbove(mainEnd, 0)
+		assert.isAbove(first, mainEnd)
+		const sql = memory()
+		migrate(sql, MIGRATIONS.slice(0, mainEnd + 1))
+		migrate(sql, MIGRATIONS)
+		const fresh = memory()
+		migrate(fresh, MIGRATIONS)
+		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
+		for (const column of ["parts", "given", "opening", "props", "source"]) {
+			assert.deepStrictEqual(
+				rows(
+					sql,
+					Schema.Struct({ name: Schema.String }),
+					`SELECT name FROM pragma_table_info('design_layers') WHERE name = '${column}'`,
+				),
+				[{ name: column }],
+			)
+		}
 	})
 })

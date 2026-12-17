@@ -3,7 +3,7 @@ import { layersIn, fontsOf } from "./Canvas.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
 import { layerHtml } from "./CanvasHtml.ts"
 import { FontSource, fontSources } from "./FontFile.ts"
-import { drawnCanvas } from "./Instances.ts"
+import { drawnOf } from "./Instances.ts"
 import { refusal } from "./Refused.ts"
 
 /**
@@ -98,7 +98,7 @@ export const framesOf = (
 	canvas: Canvas,
 	ids: ReadonlyArray<string>,
 ): Pick<LayoutLook, "html" | "fonts"> => {
-	const drawn = drawnCanvas(canvas)
+	const drawn = drawnOf(canvas, ids)
 	const tops = new Map<string, Layer>()
 	for (const id of ids) {
 		let at = drawn.layers.get(id)
@@ -126,7 +126,7 @@ export const lookedAt = (
 	canvas: Canvas,
 	id: string,
 ): Pick<PictureLook, "html" | "layer" | "fonts"> & { readonly name: string } => {
-	const drawn = drawnCanvas(canvas)
+	const drawn = drawnOf(canvas, id)
 	const layer = drawn.layers.get(id)
 	if (layer === undefined || layer.deleted) {
 		throw refusal("NotFound", "The design has no layer with that id: its outline lists them.")
