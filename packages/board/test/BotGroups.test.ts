@@ -94,6 +94,32 @@ describe("making a group", () => {
 		assert.strictEqual(chosen.lead, SAM)
 	})
 
+	it("says conversation, not group, in the words a person reads when it is refused", () => {
+		const b = board()
+		const said = (work: () => void): string => {
+			try {
+				work()
+			} catch (error) {
+				return isRefused(error) ? error.message : String(error)
+			}
+			return ""
+		}
+		const words = [
+			said(() => b.botGroups.create({ id: GROUP, title: "T", bots: [MAX] }, person(ADA, 4), "w1")),
+			said(() =>
+				b.botGroups.create(
+					{ id: GROUP, title: "T", bots: [MAX, SAM], lead: ZOE },
+					person(ADA, 4),
+					"w2",
+				),
+			),
+		]
+		for (const each of words) {
+			assert.notStrictEqual(each, "")
+			assert.notMatch(each, /\bgroups?\b/iu)
+		}
+	})
+
 	it("is refused for one bot, a bot that is not theirs, the same bot twice, a lead outside it, or a bot of its own", () => {
 		const b = board()
 		refused("BadInput", () =>
