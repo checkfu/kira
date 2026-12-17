@@ -1,7 +1,7 @@
 import { DesignPageMessage } from "./DesignPageMessages.ts"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
 import { scopeOf } from "./DesignPageScope.ts"
-import type { PageUpdate } from "./DesignPageSpec.ts"
+import type { PageUpdate } from "./DesignPageScope.ts"
 import type { PropDef } from "@kira/board/Canvas"
 
 // A component's props, authored here: a layer of the component is made a prop (its menu offers
@@ -56,7 +56,7 @@ const withDefs = (
 	if (held === undefined || !held.component) {
 		return $.model
 	}
-	const defs = next(held.props)
+	const defs = next(held.props ?? [])
 	return defs === null || defs === held.props
 		? $.model
 		: edit([
@@ -103,7 +103,7 @@ export const propsUpdates = {
 				return $.model
 			}
 			const id = `prop-${minted}`
-			const name = nameFor(held.props, layers.find((each) => each.id === bound)?.name ?? "")
+			const name = nameFor(held.props ?? [], layers.find((each) => each.id === bound)?.name ?? "")
 			const def = definitionFor(kind, id, name, bound)
 			return withDefs($, component, (defs) => [...defs, def]).evolve({ made })
 		},

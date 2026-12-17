@@ -23,6 +23,7 @@ import {
 	centredOn,
 	PNG_COPIED,
 	DETACH_TO_REARRANGE,
+	LEAVE_VARIANT_EDITING,
 } from "./DesignPageRead.ts"
 import type { Change } from "./DesignPageRead.ts"
 import type { Layer, Box } from "./StageTypes.ts"
@@ -134,7 +135,7 @@ import {
 
 /** The update context of the design page: what each message's handler is given. */
 type UpdateOption = Parameters<typeof DesignPageSpec.make>[0]["update"]
-type PageUpdate = Parameters<Extract<UpdateOption, (...args: Array<never>) => object>>[0]
+export type PageUpdate = Parameters<Extract<UpdateOption, (...args: Array<never>) => object>>[0]
 
 /**
  * What a message's handler works with, read from the update context: the canvas and the layers as
@@ -589,9 +590,9 @@ export const scopeOf = ($: PageUpdate) => {
 					styles[change.prop] = change.value
 				}
 				next.styles = styles
-			} else if (change.slot === "content") {
+			} else if (change._tag === "SetLayer" && change.slot === "content") {
 				next.content = change.value
-			} else if (change.slot === "hidden") {
+			} else if (change._tag === "SetLayer" && change.slot === "hidden") {
 				next.hidden = change.value === "1"
 			}
 			option.parts[at] = next
