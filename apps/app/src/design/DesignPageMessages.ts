@@ -331,6 +331,10 @@ export const pageMessages = {
 		name: Schema.String,
 	},
 	PropOptionDeleted: { component: Schema.String, prop: Schema.String, option: Schema.String },
+	/** the words typed to find a component of the design by its name */
+	SearchedComponents: { text: Schema.String },
+	/** every instance of the component on the shown page is picked */
+	PickedInstances: { component: Schema.String },
 	/** which variant of the picked component the next edits go into; null edits the base */
 	EditingOption: {
 		component: Schema.String,

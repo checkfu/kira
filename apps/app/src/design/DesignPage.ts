@@ -559,7 +559,12 @@ const DesignPageMade = DesignPageSpec.make({
 			if (instance === undefined || component === undefined) {
 				return []
 			}
-			const said = (id: string): string | null => instance.given?.get(id) ?? null
+			const said = (id: string): string | null =>
+				instance.given === undefined
+					? null
+					: Symbol.iterator in instance.given
+						? (instance.given.get(id) ?? null)
+						: (instance.given[id] ?? null)
 			const named = (id: string) => layers.find((each) => each.id === id)?.name || id
 			return (component.props ?? []).flatMap((prop): PropRow => {
 				const held = said(prop.id)
@@ -1156,13 +1161,28 @@ const DesignPageMade = DesignPageSpec.make({
 												menuArea: area,
 												components: ComponentList(h, {
 													locked,
-													components: componentsOf(layers).map((each) => ({
-														id: each.id,
-														name: each.name,
-													})),
+													components: componentsOf(layers)
+														.filter(
+															(each) =>
+																(model.componentFind ?? "") === "" ||
+																each.name
+																	.toLowerCase()
+																	.includes((model.componentFind ?? "").toLowerCase()),
+														)
+														.map((each) => ({
+															id: each.id,
+															name: each.name,
+														})),
+													find: model.componentFind ?? "",
+													instances: layers.flatMap((each) =>
+														each.master === null || each.deleted ? [] : [{ master: each.master }],
+													),
 													to: {
 														inserted: (component) =>
 															DesignPageMessage.InsertedInstance({ component }),
+														find: (text) => DesignPageMessage.SearchedComponents({ text }),
+														instancesPicked: (component) =>
+															DesignPageMessage.PickedInstances({ component }),
 													},
 												}),
 												pages: PageList(h, {
@@ -1693,6 +1713,8 @@ const DesignPageMade = DesignPageSpec.make({
 										part: partPicked(model, layers),
 										props: instanceProps,
 										propsEditor,
+										choices,
+										editing: model.editing ?? null,
 										connect: ConnectAgent(h, { key: "connect-agent", props: {} }),
 										computed: model.computed,
 										drawn:

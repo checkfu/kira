@@ -132,6 +132,9 @@ const VERSIONS_SAY =
 const NARROW = "@media (max-width: 639px)"
 
 export const panel = stylex.create({
+	/** the words under a side's heading: what is found, or what is asked for */
+	none: { padding: 8, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
+	find: { margin: 0, paddingInline: 8 },
 	// a phone has no room for it beside the canvas: the canvas is what is shown there
 	// as wide on every tab, as the inspector across from it: a token is a name and a value side by
 	// side, and the canvas does not move when the tab does

@@ -3,7 +3,7 @@ import { layersIn, tokensOf } from "./Canvas.ts"
 import { drawnCanvas } from "./Instances.ts"
 import { piecesOf } from "./Runs.ts"
 import { withStill } from "./Shader.ts"
-import type { Canvas, Layer } from "./Canvas.ts"
+import type { Canvas, Layer, PropDef } from "./Canvas.ts"
 
 /**
  * A layer as a React component: the same layers the HTML writer writes, as JSX. Each layer is
@@ -21,6 +21,19 @@ export const componentName = (name: string): string => {
 	const words = name.split(/[^A-Za-z0-9]+/u).filter((word) => word !== "")
 	const joined = words.map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`).join("")
 	return joined === "" ? "Layer" : /^[0-9]/u.test(joined) ? `Layer${joined}` : joined
+}
+
+/** A prop's name as an identifier: lower camel, or "prop" when nothing is left. */
+const camelOf = (name: string): string => {
+	const words = name.split(/[^A-Za-z0-9]+/u).filter((word) => word !== "")
+	const joined = words
+		.map((word, at) =>
+			at === 0
+				? word.toLowerCase()
+				: `${word.charAt(0).toUpperCase()}${word.slice(1).toLowerCase()}`,
+		)
+		.join("")
+	return joined === "" ? "prop" : /^[0-9]/u.test(joined) ? `prop${joined}` : joined
 }
 
 /** A CSS property as a style object's key: camel case, custom properties as they are. */
@@ -64,11 +77,22 @@ const write = (
 	lines: Array<string>,
 	origin: string,
 	look: Look,
+	props: {
+		readonly words: ReadonlyMap<string, string>
+		readonly toggles: ReadonlyArray<{ readonly id: string; readonly prop: string }>
+	} = { words: new Map(), toggles: [] },
 ): void => {
 	const indent = "  ".repeat(depth)
-	const attrs = (layer.hidden ? " hidden" : "") + look(away(withStill(layer), origin), layer)
+	const hidden = layer.hidden || props.toggles.some((one) => one.id === layer.id)
+	const attrs = (hidden ? " hidden" : "") + look(away(withStill(layer), origin), layer)
 	if (layer.kind === "image") {
-		const src = layer.content === "" ? "" : ` src=${JSON.stringify(`${origin}${layer.content}`)}`
+		const from = props.words.get(layer.id)
+		const src =
+			from !== undefined
+				? ` src={${from}}`
+				: layer.content === ""
+					? ""
+					: ` src=${JSON.stringify(`${origin}${layer.content}`)}`
 		lines.push(`${indent}<img alt=${JSON.stringify(layer.name)}${src}${attrs} />`)
 		return
 	}
@@ -83,6 +107,11 @@ const write = (
 		return
 	}
 	if (layer.kind === "text") {
+		const from = props.words.get(layer.id)
+		if (from !== undefined) {
+			lines.push(`${indent}<div${attrs}>{${from}}</div>`)
+			return
+		}
 		lines.push(
 			layer.content === ""
 				? `${indent}<div${attrs} />`
@@ -104,17 +133,40 @@ const write = (
 	}
 	lines.push(`${indent}<div${attrs}>`)
 	for (const each of inside) {
-		write(canvas, each, depth + 1, lines, origin, look)
+		write(canvas, each, depth + 1, lines, origin, look, props)
 	}
 	lines.push(`${indent}</div>`)
 }
 
-/** A layer of a canvas already drawn (its instances as their components), as a component. */
-export const layerJsx = (canvas: Canvas, layer: Layer, origin: string, look: Look): string => {
+/** A layer of a canvas already drawn (its instances as their components), as a component. With
+ * the component's prop definitions given, a text, a picture or a hiding is read from the props,
+ * and the function takes them. */
+export const layerJsx = (
+	canvas: Canvas,
+	layer: Layer,
+	origin: string,
+	look: Look,
+	defs: ReadonlyArray<PropDef> = [],
+): string => {
 	const lines: Array<string> = []
-	write(canvas, layer, 2, lines, origin, look)
+	const words = new Map<string, string>(
+		defs.flatMap((def) =>
+			def._tag === "Text" || def._tag === "Picture"
+				? [[def.layer, `props.${camelOf(def.name)}`] as const]
+				: [],
+		),
+	)
+	const toggles = defs.flatMap((def) =>
+		def._tag === "Toggle"
+			? def.layers.map((id) => ({ id, prop: `props.${camelOf(def.name)}` }))
+			: [],
+	)
+	const fields = defs
+		.map((def) => `${camelOf(def.name)}${def._tag === "Toggle" ? "?: boolean" : "?: string"}`)
+		.join("; ")
+	write(canvas, layer, 2, lines, origin, look, { words, toggles })
 	return [
-		`export function ${componentName(layer.name)}() {`,
+		`export function ${componentName(layer.name)}(${fields === "" ? "" : `props: { ${fields} }`}) {`,
 		"  return (",
 		...lines,
 		"  )",
@@ -136,7 +188,11 @@ export const layerReact = (canvas: Canvas, layer: Layer, origin = ""): string =>
 		boxes: true,
 	})
 	const defined = tokensOf(drawn).map((token) => [`--${token.name}`, token.value] as const)
-	return layerJsx(drawn, root, origin, (styles, each) =>
-		styleOf(each.id === root.id ? new Map([...defined, ...styles]) : styles),
+	return layerJsx(
+		drawn,
+		root,
+		origin,
+		(styles, each) => styleOf(each.id === root.id ? new Map([...defined, ...styles]) : styles),
+		root.props ?? [],
 	)
 }

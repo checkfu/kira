@@ -153,6 +153,22 @@ export const layersUpdates = {
 				})
 			: pick(layer, shift)
 	}),
+	SearchedComponents: DesignPageSpec.update("SearchedComponents", ($, { text }) => {
+		return $.evolve({ componentFind: text })
+	}),
+	PickedInstances: DesignPageSpec.update("PickedInstances", ($, { component }) => {
+		const { layers, shownPage } = scopeOf($)
+		const on = layers.filter(
+			(each) => !each.deleted && each.master === component && each.page === shownPage,
+		)
+		if (on.length === 0) {
+			return $.model
+		}
+		return $.evolve({
+			selected: component,
+			also: { with: component, layers: on.map((each) => each.id) },
+		})
+	}),
 	Hovered: DesignPageSpec.update("Hovered", ($, { layer }) => {
 		return $.evolve({ hovered: layer })
 	}),
