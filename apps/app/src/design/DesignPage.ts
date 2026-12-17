@@ -635,7 +635,6 @@ const DesignPageMade = DesignPageSpec.make({
 				label: layers.find((each) => each.id === picked.path)?.name || picked.path,
 			}
 		}
-		const onShow = drawnAll.find((each) => each.id === selected?.id) ?? selected
 		// what the inspector shows: an instance with the styles it is drawn with, its component's under
 		// its own, and a text with how the words picked in it are drawn, or all of them
 		const onShow = drawnAll.find((each) => each.id === selected?.id) ?? selected
