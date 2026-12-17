@@ -2756,10 +2756,19 @@ const step = (
 					}
 					// pressed twice it is the line that is meant: its points, or an arrow's words
 					if (line !== undefined && message.clicks >= 2) {
-						const opened = startLineEdit(line.id)
+						// as a double press anywhere on it: a line's points open, an arrow's with Mod, else its words
+						const opened =
+							openLine(line.id) !== undefined && (line.kind === "line" || message.mod)
+								? startLineEdit(line.id)
+								: startEditing(line.id)
 						return {
 							...opened,
-							model: { ...pre, gesture: opened.model.gesture },
+							model: {
+								...pre,
+								editing: opened.model.editing,
+								draft: opened.model.draft,
+								gesture: opened.model.gesture,
+							},
 							events: [...preEvents, ...opened.events],
 						}
 					}

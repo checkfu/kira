@@ -170,7 +170,8 @@ describe("a line's points", () => {
 		made.pull([300, 100], [320, 80])
 		const now = () => made.shapes().find((each) => each.id === "l")
 		assert.strictEqual(now()?.to?.shape, "b")
-		made.pull([394, 270], [350, 500])
+		// the end is drawn on the box's edge, where the line toward the box's middle meets it
+		made.pull([417, 244], [350, 500])
 		assert.deepStrictEqual(now()?.to, { x: 350, y: 500 })
 		made.pull([350, 500], [450, 300])
 		assert.strictEqual(now()?.to?.shape, "b")
