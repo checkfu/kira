@@ -93,7 +93,7 @@ import {
 	worksControl,
 } from "./Viewport.core.ts"
 import type { KeyFocus, CanvasViewportModel, CanvasViewportProps } from "./Viewport.core.ts"
-import { pendingOf, Press, step, TrackEvent } from "./Track.ts"
+import { type MinimapEl, pendingOf, Press, step, TrackEvent } from "./Track.ts"
 import type { Kind } from "./Track.ts"
 import { TextBar } from "./TextBar.ts"
 import { paintImage } from "./Paint.ts"
@@ -340,7 +340,7 @@ const keepOwnMenu = (e: Event) => {
  * fast the input arrives. The pointer is captured on press, so a drag keeps tracking outside.
  */
 export /** Where on the minimap a pointer stands, from 0 to 1 across it. */
-const minimapAt = (el: Element, e: PointerEvent): Point => {
+const minimapAt = (el: MinimapEl, e: PointerEvent): Point => {
 	const rect = el.getBoundingClientRect()
 	return {
 		x: (e.clientX - rect.left) / rect.width,
@@ -352,567 +352,575 @@ const minimapAt = (el: Element, e: PointerEvent): Point => {
 const kindOf = (e: PointerEvent): Kind =>
 	e.pointerType === "pen" ? "pen" : e.pointerType === "touch" ? "touch" : "mouse"
 
-const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}, (node: HTMLElement) =>
-	Stream.callback<TrackMessage>((queue) => {
-		const offer = (message: TrackMessage) => Queue.offerUnsafe(queue, message)
+export const Track = /* @__PURE__ */ Mount.makeStream(
+	"CanvasViewport.Track",
+	{},
+	(node: HTMLElement) =>
+		Stream.callback<TrackMessage>((queue) => {
+			const offer = (message: TrackMessage) => Queue.offerUnsafe(queue, message)
 
-		const blurField = () => {
-			offer(CanvasViewportMessage.ReleasedKey({ key: " " }))
-			offer(CanvasViewportMessage.ReleasedKey({ key: "Alt" }))
-			// let go over another window it is not heard here
-			offer(CanvasViewportMessage.ReleasedKey({ key: "Meta" }))
-		}
+			const blurField = () => {
+				offer(CanvasViewportMessage.ReleasedKey({ key: " " }))
+				offer(CanvasViewportMessage.ReleasedKey({ key: "Alt" }))
+				// let go over another window it is not heard here
+				offer(CanvasViewportMessage.ReleasedKey({ key: "Meta" }))
+			}
 
-		return Effect.acquireRelease(
-			Effect.sync(() => {
-				const local = (event: { clientX: number; clientY: number }) => {
-					const rect = node.getBoundingClientRect()
-					return { x: event.clientX - rect.left, y: event.clientY - rect.top }
-				}
-				// the press, as one state value: every event the DOM says is `step`'s to answer, and the
-				// press it returns is kept. What stays here is what a pure function cannot hold: the
-				// animation frame, the pointer capture, the focus, and the long-press timer.
-				let press: Press = Press.Idle({
-					pending: null,
-					last: null,
-					clicks: { x: 0, y: 0, t: -Infinity, n: 0 },
-					fingers: new Map<number, Point>(),
-				})
-				let frame = 0
-				const flush = () => {
-					frame = 0
-					const [next, messages] = step(press, TrackEvent.Frame())
-					press = next
-					for (const message of messages) {
-						offer(message)
+			return Effect.acquireRelease(
+				Effect.sync(() => {
+					const local = (event: { clientX: number; clientY: number }) => {
+						const rect = node.getBoundingClientRect()
+						return { x: event.clientX - rect.left, y: event.clientY - rect.top }
 					}
-					if (wheel.dx !== 0 || wheel.dy !== 0) {
-						offer(
-							CanvasViewportMessage.ScrolledWheel({
-								...wheel.at,
-								dx: wheel.dx,
-								dy: wheel.dy,
-								zoom: wheel.zoom,
-							}),
-						)
-						wheel.dx = 0
-						wheel.dy = 0
-					}
-				}
-				const schedule = () => {
-					if (frame === 0) {
-						frame = requestAnimationFrame(flush)
-					}
-				}
-				// A finger held still asks for the menu, as a right click does: `HOLD` and `HOLD_SLOP` are
-				// the menu's own, so what the press began stops as the menu opens. It runs alongside the
-				// press, so it stays here, outside the pure `step`.
-				let holding: { readonly timer: number; readonly x: number; readonly y: number } | null =
-					null
-				const letGo = () => {
-					if (holding !== null) {
-						clearTimeout(holding.timer)
-					}
-					holding = null
-				}
-				const hold = (e: PointerEvent) => {
-					const at = local(e)
-					letGo()
-					holding = {
-						x: e.clientX,
-						y: e.clientY,
-						timer: window.setTimeout(() => {
-							holding = null
-							offer(CanvasViewportMessage.OpenedMenu({ x: at.x, y: at.y, mod: false, held: true }))
-						}, HOLD),
-					}
-				}
-				const downOf = (e: PointerEvent): Extract<TrackEvent, { _tag: "Down" }> => {
-					const el = (e.target as Element | null)?.closest?.("[data-minimap]") ?? null
-					return TrackEvent.Down({
-						id: e.pointerId,
-						at: local(e),
-						kind: kindOf(e),
-						button: e.button,
-						pressure: e.pressure,
-						shift: e.shiftKey,
-						alt: e.altKey,
-						ctrl: e.ctrlKey,
-						meta: e.metaKey,
-						ui: onControls(e),
-						minimap: el === null ? null : { el, at: minimapAt(el, e) },
-						t: e.timeStamp,
+					// the press, as one state value: every event the DOM says is `step`'s to answer, and the
+					// press it returns is kept. What stays here is what a pure function cannot hold: the
+					// animation frame, the pointer capture, the focus, and the long-press timer.
+					let press: Press = Press.Idle({
+						pending: null,
+						last: null,
+						clicks: { x: 0, y: 0, t: -Infinity, n: 0 },
+						fingers: new Map<number, Point>(),
 					})
-				}
-				const down = (e: PointerEvent) => {
-					const was = press
-					const event = downOf(e)
-					if (
-						event.kind === "touch" &&
-						(was._tag === "Canvas" || was._tag === "Minimap") &&
-						was.by === "pen"
-					) {
-						// a palm resting while the pen draws is no finger of its own
-						e.preventDefault()
-						return
-					}
-					// a Mac's Control click is its right click, and the browser opens the menu for it
-					const menu = event.button === 2 || (event.button === 0 && event.ctrl && isMac())
-					// two fingers take the board back, and the browser's own pinch is refused; so is its
-					// answer to any press the track takes, and its capture of the pointer with it
-					const second =
-						event.kind === "touch" &&
-						!event.ui &&
-						was.fingers.size + (was.fingers.has(event.id) ? 0 : 1) === 2
-					const takes =
-						second ||
-						(event.minimap !== null && event.button === 0) ||
-						(!event.ui &&
-							event.minimap === null &&
-							!menu &&
-							(event.button === 0 || event.button === 1) &&
-							(was._tag === "Idle" ||
-								was._tag === "Pinch" ||
-								(was._tag === "Canvas" &&
-									was.by === "touch" &&
-									event.kind === "pen" &&
-									was.fingers.size > 0)))
-					if (event.kind === "touch" && !event.ui) {
-						// one finger held still asks for the menu; more than one lets the hold go
-						if (was.fingers.has(event.id) || was.fingers.size === 0) {
-							hold(e)
-						} else {
-							letGo()
+					let frame = 0
+					const flush = () => {
+						frame = 0
+						const [next, messages] = step(press, TrackEvent.Frame())
+						press = next
+						for (const message of messages) {
+							offer(message)
+						}
+						if (wheel.dx !== 0 || wheel.dy !== 0) {
+							offer(
+								CanvasViewportMessage.ScrolledWheel({
+									...wheel.at,
+									dx: wheel.dx,
+									dy: wheel.dy,
+									zoom: wheel.zoom,
+								}),
+							)
+							wheel.dx = 0
+							wheel.dy = 0
 						}
 					}
-					// the pen takes over from the hand that came down before it
-					if (event.kind === "pen" && was.fingers.size > 0 && !event.ui) {
-						letGo()
-					}
-					if (second || takes) {
-						e.preventDefault()
-					}
-					const [next, messages] = step(was, event)
-					press = next
-					for (const message of messages) {
-						offer(message)
-					}
-					if (next !== was && (next._tag === "Canvas" || next._tag === "Minimap")) {
-						node.setPointerCapture(event.id)
-						if (next._tag === "Canvas") {
-							// a press focuses the canvas for its keys without the keyboard's focus ring
-							node.focus({ preventScroll: true, focusVisible: false })
+					const schedule = () => {
+						if (frame === 0) {
+							frame = requestAnimationFrame(flush)
 						}
 					}
-				}
-				const move = (e: PointerEvent) => {
-					if (
-						holding !== null &&
-						Math.max(Math.abs(e.clientX - holding.x), Math.abs(e.clientY - holding.y)) > HOLD_SLOP
-					) {
+					// A finger held still asks for the menu, as a right click does: `HOLD` and `HOLD_SLOP` are
+					// the menu's own, so what the press began stops as the menu opens. It runs alongside the
+					// press, so it stays here, outside the pure `step`.
+					let holding: { readonly timer: number; readonly x: number; readonly y: number } | null =
+						null
+					const letGo = () => {
+						if (holding !== null) {
+							clearTimeout(holding.timer)
+						}
+						holding = null
+					}
+					const hold = (e: PointerEvent) => {
+						const at = local(e)
 						letGo()
+						holding = {
+							x: e.clientX,
+							y: e.clientY,
+							timer: window.setTimeout(() => {
+								holding = null
+								offer(
+									CanvasViewportMessage.OpenedMenu({ x: at.x, y: at.y, mod: false, held: true }),
+								)
+							}, HOLD),
+						}
 					}
-					const was = press
-					// a press on the minimap glides it: the place on it is told at once, not queued for a frame
-					const on = was._tag === "Minimap" ? minimapAt(was.el, e) : null
-					const event = TrackEvent.Move({
-						id: e.pointerId,
-						at: local(e),
-						kind: kindOf(e),
-						pressure: e.pressure,
-						shift: e.shiftKey,
-						alt: e.altKey,
-						mod: e.metaKey || e.ctrlKey,
-						ui: onControls(e),
-						minimap: was._tag === "Minimap" && on !== null ? { el: was.el, at: on } : null,
-					})
-					const [next, messages] = step(was, event)
-					press = next
-					for (const message of messages) {
-						offer(message)
-					}
-					if (pendingOf(next) !== null) {
-						schedule()
-					}
-				}
-				const up = (e: PointerEvent) => {
-					letGo()
-					const [next, messages] = step(
-						press,
-						TrackEvent.Up({
+					const downOf = (e: PointerEvent): Extract<TrackEvent, { _tag: "Down" }> => {
+						const el = (e.target as Element | null)?.closest?.("[data-minimap]") ?? null
+						return TrackEvent.Down({
 							id: e.pointerId,
 							at: local(e),
+							kind: kindOf(e),
+							button: e.button,
+							pressure: e.pressure,
+							shift: e.shiftKey,
+							alt: e.altKey,
+							ctrl: e.ctrlKey,
+							meta: e.metaKey,
+							ui: onControls(e),
+							minimap: el === null ? null : { el, at: minimapAt(el, e) },
+							t: e.timeStamp,
+						})
+					}
+					const down = (e: PointerEvent) => {
+						const was = press
+						const event = downOf(e)
+						if (
+							event.kind === "touch" &&
+							(was._tag === "Canvas" || was._tag === "Minimap") &&
+							was.by === "pen"
+						) {
+							// a palm resting while the pen draws is no finger of its own
+							e.preventDefault()
+							return
+						}
+						// a Mac's Control click is its right click, and the browser opens the menu for it
+						const menu = event.button === 2 || (event.button === 0 && event.ctrl && isMac())
+						// two fingers take the board back, and the browser's own pinch is refused; so is its
+						// answer to any press the track takes, and its capture of the pointer with it
+						const second =
+							event.kind === "touch" &&
+							!event.ui &&
+							was.fingers.size + (was.fingers.has(event.id) ? 0 : 1) === 2
+						const takes =
+							second ||
+							(event.minimap !== null && event.button === 0) ||
+							(!event.ui &&
+								event.minimap === null &&
+								!menu &&
+								(event.button === 0 || event.button === 1) &&
+								(was._tag === "Idle" ||
+									was._tag === "Pinch" ||
+									(was._tag === "Canvas" &&
+										was.by === "touch" &&
+										event.kind === "pen" &&
+										was.fingers.size > 0)))
+						if (event.kind === "touch" && !event.ui) {
+							// one finger held still asks for the menu; more than one lets the hold go
+							if (was.fingers.has(event.id) || was.fingers.size === 0) {
+								hold(e)
+							} else {
+								letGo()
+							}
+						}
+						// the pen takes over from the hand that came down before it
+						if (event.kind === "pen" && was.fingers.size > 0 && !event.ui) {
+							letGo()
+						}
+						if (second || takes) {
+							e.preventDefault()
+						}
+						const [next, messages] = step(was, event)
+						press = next
+						for (const message of messages) {
+							offer(message)
+						}
+						if (next !== was && (next._tag === "Canvas" || next._tag === "Minimap")) {
+							node.setPointerCapture(event.id)
+							if (next._tag === "Canvas") {
+								// a press focuses the canvas for its keys without the keyboard's focus ring
+								node.focus({ preventScroll: true, focusVisible: false })
+							}
+						}
+					}
+					const move = (e: PointerEvent) => {
+						if (
+							holding !== null &&
+							Math.max(Math.abs(e.clientX - holding.x), Math.abs(e.clientY - holding.y)) > HOLD_SLOP
+						) {
+							letGo()
+						}
+						const was = press
+						// a press on the minimap glides it: the place on it is told at once, not queued for a frame
+						const on = was._tag === "Minimap" ? minimapAt(was.el, e) : null
+						const event = TrackEvent.Move({
+							id: e.pointerId,
+							at: local(e),
+							kind: kindOf(e),
+							pressure: e.pressure,
 							shift: e.shiftKey,
 							alt: e.altKey,
 							mod: e.metaKey || e.ctrlKey,
-						}),
-					)
-					press = next
-					for (const message of messages) {
-						offer(message)
+							ui: onControls(e),
+							minimap: was._tag === "Minimap" && on !== null ? { el: was.el, at: on } : null,
+						})
+						const [next, messages] = step(was, event)
+						press = next
+						for (const message of messages) {
+							offer(message)
+						}
+						if (pendingOf(next) !== null) {
+							schedule()
+						}
 					}
-				}
-				const cancel = (e: PointerEvent) => {
-					letGo()
-					const [next, messages] = step(press, TrackEvent.Cancel({ id: e.pointerId }))
-					press = next
-					for (const message of messages) {
-						offer(message)
-					}
-				}
-				const leave = () => {
-					const [next, messages] = step(press, TrackEvent.Leave())
-					press = next
-					for (const message of messages) {
-						offer(message)
-					}
-				}
-				const wheel = { dx: 0, dy: 0, zoom: false, at: { x: 0, y: 0 } }
-				const onWheel = (e: WheelEvent) => {
-					if (
-						onControls(e) &&
-						((e.target as Element).closest("[data-canvas-scroll]") ?? null) !== null
-					) {
-						return
-					}
-					e.preventDefault()
-					const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? node.clientHeight : 1
-					const zoom = e.ctrlKey || e.metaKey
-					// a burst switching between zoom and pan starts a new message
-					if (zoom !== wheel.zoom && (wheel.dx !== 0 || wheel.dy !== 0)) {
-						flush()
-					}
-					wheel.zoom = zoom
-					wheel.at = local(e)
-					wheel.dx += (e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX) * scale
-					wheel.dy += (e.shiftKey && e.deltaX === 0 ? 0 : e.deltaY) * scale
-					schedule()
-				}
-				let hovered = false
-				// what takes the keys for itself while it is open
-				const OVERLAYS = "dialog[open], [role=dialog], [role=menu], [role=listbox]"
-				// one that is shown: a closed one stays in the page, hidden
-				const covered = () =>
-					[...document.querySelectorAll(OVERLAYS)].some((each) => each.checkVisibility())
-				const enter = () => {
-					hovered = true
-				}
-				const exit = () => {
-					hovered = false
-				}
-				// keys reach the canvas while it has focus, or while the pointer is over it and no field
-				// has the caret: shortcuts work with the inspector focused, as people expect. An app that
-				// marks the region around the canvas and its panels (`data-canvas-keys`) sends it the keys
-				// pressed on the panels too, all but those that work the focused control
-				const focus = (): KeyFocus => {
-					const focused = document.activeElement
-					if (focused === null || focused === document.body) {
-						return covered() ? "covered" : "nothing"
-					}
-					if (node.contains(focused)) {
-						return "canvas"
-					}
-					const region = node.closest("[data-canvas-keys]")
-					return region !== null && region.contains(focused) && focused.closest(OVERLAYS) === null
-						? "panel"
-						: "elsewhere"
-				}
-				const active = () =>
-					keysReach({
-						focus: focus(),
-						hovered,
-						marked: node.closest("[data-canvas-keys]") !== null,
-					})
-				const handled = (e: KeyboardEvent) => {
-					const mod = e.metaKey || e.ctrlKey
-					if (
-						e.key === " " ||
-						e.key === "Backspace" ||
-						e.key === "Delete" ||
-						e.key.startsWith("Arrow") ||
-						e.key === "Escape" ||
-						e.key === "Enter"
-					) {
-						return true
-					}
-					// Tab steps through layers while one is selected and the canvas has focus; otherwise it leaves
-					if (
-						e.key === "Tab" &&
-						!mod &&
-						!e.altKey &&
-						document.activeElement === node &&
-						node.getAttribute("data-selected") !== "0"
-					) {
-						return true
-					}
-					if (mod && /^[zydgacx=+\-0[\]]$/iu.test(e.key)) {
-						return true
-					}
-					// Mod+Shift+[ and ] arrive as { and }, and Mod+Shift+< and > size the words: not the browser's
-					if (
-						mod &&
-						(e.code === "BracketLeft" ||
-							e.code === "BracketRight" ||
-							(e.shiftKey && (e.key === "<" || e.key === ">")))
-					) {
-						return true
-					}
-					if (e.shiftKey && /^[0123]$/u.test(e.code.replace(/^Digit/u, ""))) {
-						return true
-					}
-					return false
-				}
-				// Mod+V waits a moment for the paste it starts: an image on the clipboard becomes a layer,
-				// copied layers paste back, other text becomes a text layer, and anything else pastes the
-				// canvas's own copy, also when no paste event comes
-				let pasting = 0
-				const control = controlFocus(document)
-				const keydown = (e: KeyboardEvent) => {
-					if (e.defaultPrevented || e.isComposing || isTypingTarget(e.target) || !active()) {
-						return
-					}
-					if (control.keeps(e.key)) {
-						return
-					}
-					// a menu open from a button closes at Escape, and the tool stays
-					if (e.key === "Escape" && document.activeElement !== node && covered()) {
-						return
-					}
-					if (
-						onControls(e) &&
-						controlKeeps(
-							e.key,
-							(e.target as Element).closest(OVERLAYS) === null ? "button" : "overlay",
+					const up = (e: PointerEvent) => {
+						letGo()
+						const [next, messages] = step(
+							press,
+							TrackEvent.Up({
+								id: e.pointerId,
+								at: local(e),
+								shift: e.shiftKey,
+								alt: e.altKey,
+								mod: e.metaKey || e.ctrlKey,
+							}),
 						)
-					) {
-						return
+						press = next
+						for (const message of messages) {
+							offer(message)
+						}
 					}
-					if (!node.contains(document.activeElement) && !hovered && worksControl(e.key)) {
-						return
+					const cancel = (e: PointerEvent) => {
+						letGo()
+						const [next, messages] = step(press, TrackEvent.Cancel({ id: e.pointerId }))
+						press = next
+						for (const message of messages) {
+							offer(message)
+						}
 					}
-					if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "v") {
-						clearTimeout(pasting)
-						const key = pasteKey(e)
-						pasting = window.setTimeout(() => {
-							pasting = 0
-							offer(key)
-						}, 150)
-						return
+					const leave = () => {
+						const [next, messages] = step(press, TrackEvent.Leave())
+						press = next
+						for (const message of messages) {
+							offer(message)
+						}
 					}
-					if (handled(e)) {
+					const wheel = { dx: 0, dy: 0, zoom: false, at: { x: 0, y: 0 } }
+					const onWheel = (e: WheelEvent) => {
+						if (
+							onControls(e) &&
+							((e.target as Element).closest("[data-canvas-scroll]") ?? null) !== null
+						) {
+							return
+						}
 						e.preventDefault()
+						const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? node.clientHeight : 1
+						const zoom = e.ctrlKey || e.metaKey
+						// a burst switching between zoom and pan starts a new message
+						if (zoom !== wheel.zoom && (wheel.dx !== 0 || wheel.dy !== 0)) {
+							flush()
+						}
+						wheel.zoom = zoom
+						wheel.at = local(e)
+						wheel.dx += (e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX) * scale
+						wheel.dy += (e.shiftKey && e.deltaX === 0 ? 0 : e.deltaY) * scale
+						schedule()
 					}
-					remake(e)
-					offer(
-						CanvasViewportMessage.PressedKey({
-							key: keyOf(e),
-							repeat: e.repeat,
-							...modifiersOf(e),
-						}),
-					)
-				}
-				const paste = (e: ClipboardEvent) => {
-					if (pasting === 0) {
-						return
+					let hovered = false
+					// what takes the keys for itself while it is open
+					const OVERLAYS = "dialog[open], [role=dialog], [role=menu], [role=listbox]"
+					// one that is shown: a closed one stays in the page, hidden
+					const covered = () =>
+						[...document.querySelectorAll(OVERLAYS)].some((each) => each.checkVisibility())
+					const enter = () => {
+						hovered = true
 					}
-					const images = imagesIn(e.clipboardData)
-					const svgs = svgsIn(e.clipboardData)
-					// text that holds layers or an SVG wins over a picture of them
-					const html = e.clipboardData?.getData("text/html") ?? ""
-					const read =
-						e.clipboardData === null
-							? null
-							: readPaste({
-									html,
-									text: e.clipboardData.getData("text/plain"),
-									svg: e.clipboardData.getData("image/svg+xml"),
-								})
-					const pasted =
-						read?._tag === "Layers" || (images.length === 0 && svgs.length === 0) ? read : null
-					// another design app's layers: read once the reader loads, or pasted as what else came with them
-					const archive = designArchive(html)
-					if (archive !== null) {
+					const exit = () => {
+						hovered = false
+					}
+					// keys reach the canvas while it has focus, or while the pointer is over it and no field
+					// has the caret: shortcuts work with the inspector focused, as people expect. An app that
+					// marks the region around the canvas and its panels (`data-canvas-keys`) sends it the keys
+					// pressed on the panels too, all but those that work the focused control
+					const focus = (): KeyFocus => {
+						const focused = document.activeElement
+						if (focused === null || focused === document.body) {
+							return covered() ? "covered" : "nothing"
+						}
+						if (node.contains(focused)) {
+							return "canvas"
+						}
+						const region = node.closest("[data-canvas-keys]")
+						return region !== null && region.contains(focused) && focused.closest(OVERLAYS) === null
+							? "panel"
+							: "elsewhere"
+					}
+					const active = () =>
+						keysReach({
+							focus: focus(),
+							hovered,
+							marked: node.closest("[data-canvas-keys]") !== null,
+						})
+					const handled = (e: KeyboardEvent) => {
+						const mod = e.metaKey || e.ctrlKey
+						if (
+							e.key === " " ||
+							e.key === "Backspace" ||
+							e.key === "Delete" ||
+							e.key.startsWith("Arrow") ||
+							e.key === "Escape" ||
+							e.key === "Enter"
+						) {
+							return true
+						}
+						// Tab steps through layers while one is selected and the canvas has focus; otherwise it leaves
+						if (
+							e.key === "Tab" &&
+							!mod &&
+							!e.altKey &&
+							document.activeElement === node &&
+							node.getAttribute("data-selected") !== "0"
+						) {
+							return true
+						}
+						if (mod && /^[zydgacx=+\-0[\]]$/iu.test(e.key)) {
+							return true
+						}
+						// Mod+Shift+[ and ] arrive as { and }, and Mod+Shift+< and > size the words: not the browser's
+						if (
+							mod &&
+							(e.code === "BracketLeft" ||
+								e.code === "BracketRight" ||
+								(e.shiftKey && (e.key === "<" || e.key === ">")))
+						) {
+							return true
+						}
+						if (e.shiftKey && /^[0123]$/u.test(e.code.replace(/^Digit/u, ""))) {
+							return true
+						}
+						return false
+					}
+					// Mod+V waits a moment for the paste it starts: an image on the clipboard becomes a layer,
+					// copied layers paste back, other text becomes a text layer, and anything else pastes the
+					// canvas's own copy, also when no paste event comes
+					let pasting = 0
+					const control = controlFocus(document)
+					const keydown = (e: KeyboardEvent) => {
+						if (e.defaultPrevented || e.isComposing || isTypingTarget(e.target) || !active()) {
+							return
+						}
+						if (control.keeps(e.key)) {
+							return
+						}
+						// a menu open from a button closes at Escape, and the tool stays
+						if (e.key === "Escape" && document.activeElement !== node && covered()) {
+							return
+						}
+						if (
+							onControls(e) &&
+							controlKeeps(
+								e.key,
+								(e.target as Element).closest(OVERLAYS) === null ? "button" : "overlay",
+							)
+						) {
+							return
+						}
+						if (!node.contains(document.activeElement) && !hovered && worksControl(e.key)) {
+							return
+						}
+						if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "v") {
+							clearTimeout(pasting)
+							const key = pasteKey(e)
+							pasting = window.setTimeout(() => {
+								pasting = 0
+								offer(key)
+							}, 150)
+							return
+						}
+						if (handled(e)) {
+							e.preventDefault()
+						}
+						remake(e)
+						offer(
+							CanvasViewportMessage.PressedKey({
+								key: keyOf(e),
+								repeat: e.repeat,
+								...modifiersOf(e),
+							}),
+						)
+					}
+					const paste = (e: ClipboardEvent) => {
+						if (pasting === 0) {
+							return
+						}
+						const images = imagesIn(e.clipboardData)
+						const svgs = svgsIn(e.clipboardData)
+						// text that holds layers or an SVG wins over a picture of them
+						const html = e.clipboardData?.getData("text/html") ?? ""
+						const read =
+							e.clipboardData === null
+								? null
+								: readPaste({
+										html,
+										text: e.clipboardData.getData("text/plain"),
+										svg: e.clipboardData.getData("image/svg+xml"),
+									})
+						const pasted =
+							read?._tag === "Layers" || (images.length === 0 && svgs.length === 0) ? read : null
+						// another design app's layers: read once the reader loads, or pasted as what else came with them
+						const archive = designArchive(html)
+						if (archive !== null) {
+							clearTimeout(pasting)
+							pasting = 0
+							e.preventDefault()
+							const fallback = () => {
+								if (pasted !== null) {
+									offer(
+										pasted._tag === "Layers"
+											? CanvasViewportMessage.PastedLayers({ shapes: pasted.shapes, outside: true })
+											: CanvasViewportMessage.PastedText({ text: pasted.text }),
+									)
+								}
+							}
+							void import("./DesignPaste.ts")
+								.then(({ designShapes }) =>
+									offer(
+										CanvasViewportMessage.PastedLayers({
+											shapes: designShapes(archive),
+											outside: true,
+											source: "a design app",
+										}),
+									),
+								)
+								.catch(fallback)
+							return
+						}
+						if (images.length === 0 && svgs.length === 0 && pasted === null) {
+							return
+						}
 						clearTimeout(pasting)
 						pasting = 0
 						e.preventDefault()
-						const fallback = () => {
-							if (pasted !== null) {
-								offer(
-									pasted._tag === "Layers"
-										? CanvasViewportMessage.PastedLayers({ shapes: pasted.shapes, outside: true })
-										: CanvasViewportMessage.PastedText({ text: pasted.text }),
-								)
-							}
+						if (pasted === null && svgs.length > 0) {
+							svgs.forEach((file) =>
+								readSvg(file, (shapes) =>
+									offer(CanvasViewportMessage.PastedLayers({ shapes, outside: true })),
+								),
+							)
 						}
-						void import("./DesignPaste.ts")
-							.then(({ designShapes }) =>
+						if (pasted !== null) {
+							offer(
+								pasted._tag === "Layers"
+									? CanvasViewportMessage.PastedLayers({
+											shapes: pasted.shapes,
+											...(pasted.outside === true && { outside: true }),
+											...(pasted.source !== undefined && { source: pasted.source }),
+										})
+									: CanvasViewportMessage.PastedText({ text: pasted.text }),
+							)
+						} else {
+							images.forEach((file, i) =>
+								readImage(file, node.dataset.uploads !== undefined, (image) =>
+									offer(
+										CanvasViewportMessage.DroppedImage({
+											...image,
+											x: 0,
+											y: 0,
+											at: false,
+											index: i,
+										}),
+									),
+								),
+							)
+						}
+					}
+					const drop = (e: DragEvent) => {
+						// layers dragged from beside the canvas, such as a library's: a copy goes where they are let go
+						const layers = e.dataTransfer?.getData(LAYERS_DRAG) ?? ""
+						if (layers !== "") {
+							e.preventDefault()
+							const read = readPaste({ html: "", text: layers })
+							if (read?._tag === "Layers") {
 								offer(
 									CanvasViewportMessage.PastedLayers({
-										shapes: designShapes(archive),
+										shapes: read.shapes,
 										outside: true,
-										source: "a design app",
+										...local(e),
 									}),
-								),
-							)
-							.catch(fallback)
-						return
-					}
-					if (images.length === 0 && svgs.length === 0 && pasted === null) {
-						return
-					}
-					clearTimeout(pasting)
-					pasting = 0
-					e.preventDefault()
-					if (pasted === null && svgs.length > 0) {
+								)
+							}
+							return
+						}
+						const images = imagesIn(e.dataTransfer)
+						const svgs = svgsIn(e.dataTransfer)
+						// a whiteboard reads other files too: a saved board
+						const others =
+							node.dataset.files === undefined
+								? []
+								: filesIn(e.dataTransfer).filter((f) => !images.includes(f) && !svgs.includes(f))
+						if (images.length === 0 && svgs.length === 0 && others.length === 0) {
+							return
+						}
+						e.preventDefault()
+						const at = local(e)
+						others.forEach((file) =>
+							offer(CanvasViewportMessage.DroppedFile({ uri: URL.createObjectURL(file), ...at })),
+						)
 						svgs.forEach((file) =>
 							readSvg(file, (shapes) =>
-								offer(CanvasViewportMessage.PastedLayers({ shapes, outside: true })),
+								offer(CanvasViewportMessage.PastedLayers({ shapes, outside: true, ...at })),
 							),
 						)
-					}
-					if (pasted !== null) {
-						offer(
-							pasted._tag === "Layers"
-								? CanvasViewportMessage.PastedLayers({
-										shapes: pasted.shapes,
-										...(pasted.outside === true && { outside: true }),
-										...(pasted.source !== undefined && { source: pasted.source }),
-									})
-								: CanvasViewportMessage.PastedText({ text: pasted.text }),
-						)
-					} else {
 						images.forEach((file, i) =>
 							readImage(file, node.dataset.uploads !== undefined, (image) =>
-								offer(
-									CanvasViewportMessage.DroppedImage({
-										...image,
-										x: 0,
-										y: 0,
-										at: false,
-										index: i,
-									}),
-								),
+								offer(CanvasViewportMessage.DroppedImage({ ...image, ...at, at: true, index: i })),
 							),
 						)
 					}
-				}
-				const drop = (e: DragEvent) => {
-					// layers dragged from beside the canvas, such as a library's: a copy goes where they are let go
-					const layers = e.dataTransfer?.getData(LAYERS_DRAG) ?? ""
-					if (layers !== "") {
-						e.preventDefault()
-						const read = readPaste({ html: "", text: layers })
-						if (read?._tag === "Layers") {
-							offer(
-								CanvasViewportMessage.PastedLayers({
-									shapes: read.shapes,
-									outside: true,
-									...local(e),
-								}),
-							)
+					// Shift, Alt or Mod pressed or let go mid-drag changes the gesture now, not at the next move
+					const remake = (e: KeyboardEvent) => {
+						const [next, messages] = step(
+							press,
+							TrackEvent.Modify({ key: e.key, ...modifiersOf(e) }),
+						)
+						press = next
+						for (const message of messages) {
+							offer(message)
 						}
-						return
 					}
-					const images = imagesIn(e.dataTransfer)
-					const svgs = svgsIn(e.dataTransfer)
-					// a whiteboard reads other files too: a saved board
-					const others =
-						node.dataset.files === undefined
-							? []
-							: filesIn(e.dataTransfer).filter((f) => !images.includes(f) && !svgs.includes(f))
-					if (images.length === 0 && svgs.length === 0 && others.length === 0) {
-						return
+					const keyup = (e: KeyboardEvent) => {
+						remake(e)
+						if (
+							e.key === " " ||
+							e.key === "Alt" ||
+							e.key === "Shift" ||
+							e.key === "Meta" ||
+							e.key === "Control"
+						) {
+							offer(CanvasViewportMessage.ReleasedKey({ key: e.key }))
+						}
 					}
-					e.preventDefault()
-					const at = local(e)
-					others.forEach((file) =>
-						offer(CanvasViewportMessage.DroppedFile({ uri: URL.createObjectURL(file), ...at })),
-					)
-					svgs.forEach((file) =>
-						readSvg(file, (shapes) =>
-							offer(CanvasViewportMessage.PastedLayers({ shapes, outside: true, ...at })),
+					const observer = new ResizeObserver(() =>
+						offer(
+							CanvasViewportMessage.MeasuredViewport({ w: node.clientWidth, h: node.clientHeight }),
 						),
 					)
-					images.forEach((file, i) =>
-						readImage(file, node.dataset.uploads !== undefined, (image) =>
-							offer(CanvasViewportMessage.DroppedImage({ ...image, ...at, at: true, index: i })),
-						),
-					)
-				}
-				// Shift, Alt or Mod pressed or let go mid-drag changes the gesture now, not at the next move
-				const remake = (e: KeyboardEvent) => {
-					const [next, messages] = step(press, TrackEvent.Modify({ key: e.key, ...modifiersOf(e) }))
-					press = next
-					for (const message of messages) {
-						offer(message)
+					observer.observe(node)
+					node.addEventListener("pointerdown", down)
+					node.addEventListener("pointermove", move)
+					node.addEventListener("pointerup", up)
+					node.addEventListener("pointercancel", cancel)
+					node.addEventListener("pointerleave", leave)
+					node.addEventListener("pointerenter", enter)
+					node.addEventListener("pointerleave", exit)
+					node.addEventListener("wheel", onWheel, { passive: false })
+					node.addEventListener("gesturestart", preventZoom)
+					node.addEventListener("contextmenu", keepOwnMenu)
+					node.addEventListener("touchstart", keepOwnMenu, { passive: true })
+					node.addEventListener("auxclick", preventZoom)
+					const unfocused = control.listen()
+					document.addEventListener("keydown", keydown)
+					document.addEventListener("keyup", keyup)
+					document.addEventListener("paste", paste)
+					node.addEventListener("dragover", allowDrop)
+					node.addEventListener("drop", drop)
+					window.addEventListener("blur", blurField)
+					return () => {
+						cancelAnimationFrame(frame)
+						observer.disconnect()
+						node.removeEventListener("pointerdown", down)
+						node.removeEventListener("pointermove", move)
+						node.removeEventListener("pointerup", up)
+						node.removeEventListener("pointercancel", cancel)
+						node.removeEventListener("pointerleave", leave)
+						node.removeEventListener("pointerenter", enter)
+						node.removeEventListener("pointerleave", exit)
+						node.removeEventListener("wheel", onWheel)
+						node.removeEventListener("gesturestart", preventZoom)
+						node.removeEventListener("contextmenu", keepOwnMenu)
+						node.removeEventListener("touchstart", keepOwnMenu)
+						letGo()
+						node.removeEventListener("auxclick", preventZoom)
+						clearTimeout(pasting)
+						unfocused()
+						document.removeEventListener("keydown", keydown)
+						document.removeEventListener("keyup", keyup)
+						document.removeEventListener("paste", paste)
+						node.removeEventListener("dragover", allowDrop)
+						node.removeEventListener("drop", drop)
+						window.removeEventListener("blur", blurField)
 					}
-				}
-				const keyup = (e: KeyboardEvent) => {
-					remake(e)
-					if (
-						e.key === " " ||
-						e.key === "Alt" ||
-						e.key === "Shift" ||
-						e.key === "Meta" ||
-						e.key === "Control"
-					) {
-						offer(CanvasViewportMessage.ReleasedKey({ key: e.key }))
-					}
-				}
-				const observer = new ResizeObserver(() =>
-					offer(
-						CanvasViewportMessage.MeasuredViewport({ w: node.clientWidth, h: node.clientHeight }),
-					),
-				)
-				observer.observe(node)
-				node.addEventListener("pointerdown", down)
-				node.addEventListener("pointermove", move)
-				node.addEventListener("pointerup", up)
-				node.addEventListener("pointercancel", cancel)
-				node.addEventListener("pointerleave", leave)
-				node.addEventListener("pointerenter", enter)
-				node.addEventListener("pointerleave", exit)
-				node.addEventListener("wheel", onWheel, { passive: false })
-				node.addEventListener("gesturestart", preventZoom)
-				node.addEventListener("contextmenu", keepOwnMenu)
-				node.addEventListener("touchstart", keepOwnMenu, { passive: true })
-				node.addEventListener("auxclick", preventZoom)
-				const unfocused = control.listen()
-				document.addEventListener("keydown", keydown)
-				document.addEventListener("keyup", keyup)
-				document.addEventListener("paste", paste)
-				node.addEventListener("dragover", allowDrop)
-				node.addEventListener("drop", drop)
-				window.addEventListener("blur", blurField)
-				return () => {
-					cancelAnimationFrame(frame)
-					observer.disconnect()
-					node.removeEventListener("pointerdown", down)
-					node.removeEventListener("pointermove", move)
-					node.removeEventListener("pointerup", up)
-					node.removeEventListener("pointercancel", cancel)
-					node.removeEventListener("pointerleave", leave)
-					node.removeEventListener("pointerenter", enter)
-					node.removeEventListener("pointerleave", exit)
-					node.removeEventListener("wheel", onWheel)
-					node.removeEventListener("gesturestart", preventZoom)
-					node.removeEventListener("contextmenu", keepOwnMenu)
-					node.removeEventListener("touchstart", keepOwnMenu)
-					letGo()
-					node.removeEventListener("auxclick", preventZoom)
-					clearTimeout(pasting)
-					unfocused()
-					document.removeEventListener("keydown", keydown)
-					document.removeEventListener("keyup", keyup)
-					document.removeEventListener("paste", paste)
-					node.removeEventListener("dragover", allowDrop)
-					node.removeEventListener("drop", drop)
-					window.removeEventListener("blur", blurField)
-				}
-			}),
-			(cleanup) => Effect.sync(cleanup),
-		)
-	}),
+				}),
+				(cleanup) => Effect.sync(cleanup),
+			)
+		}),
 )
 
 const DraftRef = /* @__PURE__ */ Html.ref("CanvasViewport.draft", "textarea")
