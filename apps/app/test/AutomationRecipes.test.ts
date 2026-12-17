@@ -3,6 +3,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { definitionOf, formOf } from "../src/AutomationForm.ts"
 import { AutomationsPage } from "../src/AutomationsPage.ts"
@@ -86,7 +87,45 @@ const TheLabelled = Html.component({
 		}),
 })
 
+/** The new page opened for the daily summary, which posts in a channel. */
+const TheDaily = Html.component({
+	name: "TheDaily",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () => AutomationNewPage(h, { key: "page", props: { from: "daily-summary" } }),
+				}),
+		}),
+})
+
 describe("the recipes a new automation can start from", () => {
+	// SEEN on a fresh stage: no channel to pick, Use this disabled, and nothing said why
+	it("says where to make a channel when the workspace has none, and not where it has one", async () => {
+		const bare = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDaily, {})
+			yield* page.expect(Locator.text("There are no channels yet.", { exact: false })).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: "Make one in Chat" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Use this" })).toBeDisabled()
+		}).pipe(Effect.scoped, Effect.provide(bare.layer), Effect.runPromise)
+		const { layer } = ready()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDaily, {})
+			yield* page.expect(HtmlLocator.label("Channel to post in")).toExist()
+			yield* page.expect(Locator.text("There are no channels yet.", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("each is shown in the builder and saves as it is, on the person's bot and clock", () => {
 		for (const recipe of RECIPES) {
 			const definition = recipeDefinition(recipe, BOT, "Europe/London", FILLED)
