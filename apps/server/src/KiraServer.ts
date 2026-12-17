@@ -114,7 +114,10 @@ export default KiraServer.make(
 		const host = Option.isSome(settings) ? yield* makeCheckfu(settings.value) : undefined
 		// an agent session that is not in a terminal says its own feed: the board keeps it, and
 		// this follows it from there, a look a second, whether or not there is a host at all
-		const follow: (run: string, after: number) => Stream.Stream<CodeFeedItem> = (run, after) => {
+		const follow: (run: string, after: number) => ReturnType<NonNullable<typeof host>["follow"]> = (
+			run,
+			after,
+		) => {
 			if (!run.startsWith("machine:")) {
 				if (host === undefined) {
 					return Stream.empty
