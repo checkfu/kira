@@ -77,6 +77,8 @@ export interface Layer {
 	readonly component: boolean
 	/** for an instance, the component it is drawn as; null for every other layer */
 	readonly master: string | null
+	/** a frame the page made of its own about what was added on empty canvas: carried with what it holds */
+	readonly around: boolean
 	/** one value per CSS property, longhand only */
 	readonly styles: ReadonlyMap<string, string>
 	/** a text's text style, by name: its five longhands are written through into `styles` */
@@ -211,6 +213,8 @@ export type Op =
 			readonly content?: string | undefined
 			readonly runs?: ReadonlyArray<Run> | undefined
 			readonly styles?: Readonly<Record<string, string>> | undefined
+			/** a frame of its own about what was added: carried with its only child, for as long as it holds just that */
+			readonly around?: boolean | undefined
 	  }
 	| ({
 			readonly id: string
@@ -918,6 +922,7 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					locked: false,
 					component: false,
 					master: null,
+					around: op.around === true,
 					styles: new Map(styles),
 				}),
 			)

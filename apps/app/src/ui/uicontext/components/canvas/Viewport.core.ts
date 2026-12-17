@@ -50,12 +50,10 @@ import {
 	marqueeCandidates,
 	MarqueeTakes,
 	pickTarget,
-	shapeAt,
 	shapesIn,
 } from "./Hit.ts"
 import type { Aim, SelectionHandles } from "./Hit.ts"
 import { isLoop, placeLine, steppedAngle } from "./Line.ts"
-import { dragPart, nodeAt, partAt, placePath, smoothNode, toggleSmooth } from "./Path.ts"
 import {
 	alignChanges,
 	ancestorsOf,
@@ -132,6 +130,7 @@ import {
 	spacingValue,
 	spacingZones,
 } from "./Spacing.ts"
+import { dragPart, nodeAt, partAt, placePath, smoothNode, toggleSmooth } from "./Path.ts"
 import { dropGuide, guideAt, overRuler, RULER, RulerGuide, rulerAt, worldAt } from "./Rulers.ts"
 import { FlowSlot, flowChanges, flowSlot, flowStep } from "./FlowDrop.ts"
 import { gridSnapLines } from "./LayoutGrid.ts"
@@ -445,6 +444,37 @@ const GapS = /* @__PURE__ */ Schema.Struct({
 })
 /** a distance from the dragged box to what's nearest it, measured while it moves */
 const HintS = GapS
+/** The hand a pointer presses with: the DOM says it, and how far the press reaches follows it. */
+export const PointerKind = /* @__PURE__ */ Schema.Literals(["mouse", "pen", "touch"])
+export type PointerKind = typeof PointerKind.Type
+
+/** The keys that change a drag as it goes. */
+const MODIFIER_KEYS: ReadonlySet<string> = new Set(["Shift", "Alt", "Meta", "Control"])
+/** The drags that read those keys on every move. */
+const KEYED_DRAGS: ReadonlySet<string> = new Set([
+	"Moving",
+	"Resizing",
+	"Rotating",
+	"Creating",
+	"Pointing",
+	"Ending",
+	"Spacing",
+])
+
+/**
+ * A modifier pressed or let go mid-drag changes the gesture now, not at the next move: the drag is
+ * told again where the pointer rests, with the keys as they are. The DOM says the keys; no pointer
+ * move is made up for them.
+ */
+function toldAgain(
+	props: CanvasViewportProps,
+	m: CanvasViewportModel,
+	keys: { readonly shift: boolean; readonly alt: boolean; readonly mod: boolean },
+): Result {
+	const { at, by } = m.pointer!
+	const on = toScreen(m.camera, at)
+	return reduce(props, m, CanvasViewportMessage.MovedPointer({ x: on.x, y: on.y, by, ...keys }))
+}
 
 export const Gesture = /* @__PURE__ */ Schema.Union([
 	Schema.TaggedStruct("Idle", {}),
@@ -463,6 +493,8 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 		hints: Schema.Array(HintS),
 		/** a click on a selected shape narrows a multi-selection to it on release */
 		pick: Schema.NullOr(Schema.String),
+		/** the second press of a double that began a carry: what it opens when it comes to rest */
+		twin: Schema.optional(Schema.String),
 		drop: Schema.NullOr(Schema.String),
 		/** where the layers go in their auto-layout frame, while the pointer is inside it */
 		slot: Schema.NullOr(FlowSlot),
@@ -494,8 +526,13 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 		current: P,
 		base: Schema.Array(Schema.String),
 		scope: Schema.NullOr(Schema.String),
-		/** the locked shape it was pressed on: let go there, it offers to unlock it */ locked:
-			Schema.optional(Schema.String),
+		/** let go in place: the container the press began on is picked, or the locked shape offers its unlock */
+		onRest: Schema.NullOr(
+			Schema.Union([
+				Schema.TaggedStruct("Pick", { id: Schema.String }),
+				Schema.TaggedStruct("Unlock", { id: Schema.String }),
+			]),
+		),
 	}),
 	/** a shape on the draw: `centred` while Alt makes the pressed point its middle, not its corner */
 	Schema.TaggedStruct("Creating", {
@@ -546,7 +583,7 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	Schema.TaggedStruct("Erasing", {
 		ids: Schema.Array(Schema.String),
 		/** by a finger, which reaches further than a mouse */
-		touch: Schema.optional(Schema.Boolean),
+		by: Schema.optional(PointerKind),
 	}),
 	Schema.TaggedStruct("Linking", {
 		from: Schema.String,
@@ -604,9 +641,10 @@ export const CanvasViewportModel = /* @__PURE__ */ Schema.Struct({
 	camera: Camera,
 	size: Schema.Struct({ w: Schema.Number, h: Schema.Number }),
 	gesture: Gesture,
+	/** where the pointer last was on the canvas, in the world, and the hand it presses with */
+	pointer: Schema.NullOr(Schema.Struct({ at: P, by: PointerKind })),
 	/** the shape the pointer is over, as a click would pick it */
 	hover: Schema.NullOr(Schema.String),
-	pointer: Schema.NullOr(P),
 	space: Schema.Boolean,
 	alt: Schema.Boolean,
 	/** the container entered with Enter or a double-click; clicks pick its children */
@@ -651,17 +689,16 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 		y: Schema.Number,
 		button: Schema.Number,
 		clicks: Schema.Number,
-		/** by a finger, which reaches further than a mouse */ touch: Schema.optional(Schema.Boolean),
-		/** by a stylus, and how hard, 0 to 1, where it says */ pen: Schema.optional(Schema.Boolean),
+		/** by a mouse or a stylus, or by a finger, which reaches further and hovers differently */
+		by: PointerKind,
+		/** by a stylus, and how hard, 0 to 1, where it says */
 		pressure: Schema.optional(Schema.Number),
 		...Modifiers,
 	},
 	MovedPointer: {
 		x: Schema.Number,
 		y: Schema.Number,
-		pressed: Schema.Boolean,
-		/** by a finger, which hovers differently from a mouse */
-		touch: Schema.optional(Schema.Boolean),
+		by: PointerKind,
 		pressure: Schema.optional(Schema.Number),
 		...Modifiers,
 	},
@@ -689,7 +726,9 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	},
 	MeasuredViewport: { w: Schema.Number, h: Schema.Number },
 	PressedKey: { key: Schema.String, repeat: Schema.Boolean, ...Modifiers },
-	ReleasedKey: { key: Schema.String },
+	ReleasedKey: { key: Schema.String, ...Modifiers },
+	/** the window lost the keyboard: the keys held down are let go, as a person would have let them go */
+	BlurredWindow: {},
 	ChangedReveal: { reveal: Schema.String },
 	ChangedShow: { show: Schema.String },
 	AskedLineEdit: { id: Schema.String },
@@ -1258,22 +1297,37 @@ const ERASED = 0.2
 
 /** How far apart a quick stroke is looked at, in screen pixels: no more than a line is found from. */
 const STROKE_STEP = 4
-/** What the pointer went over on its way from `a` to `b`, short of `b`: a quick one is seen at places far apart. */
+/** What the pointer went over on its way from `a` to `b`, short of `b`: a quick one is seen at places far apart, each as the eraser takes it there. */
 const crossed = (
 	index: SceneIndex,
 	a: Point,
 	b: Point,
 	zoom: number,
-	touch = false,
+	by: PointerKind = "mouse",
 ): ReadonlyArray<string | null> => {
 	const steps = Math.min(200, Math.ceil((Math.hypot(b.x - a.x, b.y - a.y) * zoom) / STROKE_STEP))
+	// the world of the stroke as a camera shows it: the points are the world's, and `aim` reads the screen
+	const camera: Camera = { x: 0, y: 0, zoom }
 	return Array.from({ length: Math.max(0, steps - 1) }, (_, i) => {
 		const t = (i + 1) / steps
-		return shapeAt(
+		const on = aim(
 			index,
-			{ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t },
-			{ zoom, outline: true, slop: (touch ? HIT_COARSE : HIT) / zoom },
+			camera,
+			toScreen(camera, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }),
+			{
+				tool: "eraser",
+				fine: by !== "touch",
+				selection: [],
+				scope: null,
+				deep: true,
+				sketch: true,
+				edit: true,
+				double: false,
+				shift: false,
+				handles: null,
+			},
 		)
+		return on._tag === "Shape" ? on.id : null
 	})
 }
 const erasable = (index: SceneIndex, s: Shape) =>
@@ -1533,7 +1587,7 @@ export const reduce = (
 			: stepped
 	if (
 		message._tag === "PressedPointer" &&
-		message.pen === true &&
+		message.by === "pen" &&
 		props.penMode === undefined &&
 		props.sketch !== undefined
 	) {
@@ -1549,8 +1603,8 @@ export const reduce = (
 const pointedAt = (props: CanvasViewportProps, m: CanvasViewportModel): Point | null =>
 	props.sketch !== undefined &&
 	m.pointer !== null &&
-	containsPoint(visibleBounds(m.camera, m.size), m.pointer)
-		? m.pointer
+	containsPoint(visibleBounds(m.camera, m.size), m.pointer.at)
+		? m.pointer.at
 		: null
 
 /** The same as a paste asks for it, with the frame there. */
@@ -1682,17 +1736,19 @@ export const handlesShown = (
 	const line: SelectionHandles["line"] = (() => {
 		const s = selectionShape
 		if (s === undefined || !singleConnector || !able) {
-			return { points: [], mids: [], ends: null }
+			return { points: [], mids: [], ends: null, span: 0 }
 		}
+		const span = selBox === null ? 0 : Math.max(selBox.w, selBox.h) * camera.zoom
 		if (open !== null) {
 			return {
 				points: pointsShown(index, s).map((p) => toScreen(camera, p)),
 				mids: bends,
 				ends: null,
+				span,
 			}
 		}
 		const [a, b] = connectorEnds(index, s)
-		return { points: [], mids: bends, ends: [toScreen(camera, a), toScreen(camera, b)] }
+		return { points: [], mids: bends, ends: [toScreen(camera, a), toScreen(camera, b)], span }
 	})()
 	const e = selBox === null ? null : handlePoints(camera, selBox, selRotation).e
 	return {
@@ -1734,7 +1790,7 @@ export const handlesShown = (
 	}
 }
 
-/** What an aim of a click or a hover picks: a shape, or nothing. */
+/** What a click there picks: a shape, or nothing. */
 const pickOf = (on: Aim): string | null =>
 	on._tag === "Shape" || on._tag === "Container" ? on.id : null
 
@@ -1941,8 +1997,9 @@ const step = (
 		}
 	}
 	/**
-	 * The hold an end of a line let go at `p` has: on the shape under it, or on one it stops just short
-	 * of; not on `other`, which its other end is on: an arrow from a shape to itself has no length. Mod
+	 * The hold an end of a line let go at `p` has: on the shape under it — the member itself, where
+	 * the shape is in a frame or a group, so the end follows it — or on one it stops just short of;
+	 * not on `other`, which its other end is on: an arrow from a shape to itself has no length. Mod
 	 * leaves the end its own, and Alt keeps it at its place inside.
 	 */
 	const landing = (
@@ -1955,17 +2012,19 @@ const step = (
 		if (mod) {
 			return null
 		}
-		const under = pickTarget(
-			index,
-			shapeAt(index, p, {
-				zoom: m.camera.zoom,
-				slop: (fine ? HIT : HIT_COARSE) / m.camera.zoom,
-				outline: props.sketch !== undefined,
-			}),
-			null,
-			false,
-		)
-		const shape = under === null ? undefined : index.byId.get(under)
+		const landed = aim(index, m.camera, toScreen(m.camera, p), {
+			tool: props.tool ?? "select",
+			fine,
+			selection: [],
+			scope: null,
+			deep: false,
+			sketch: props.sketch !== undefined,
+			edit,
+			double: false,
+			shift: false,
+			handles: null,
+		})
+		const shape = landed._tag === "Shape" ? index.byId.get(landed.leaf) : undefined
 		const found =
 			shape !== undefined && !isConnector(shape) && shape.kind !== "draw" && !isBoard(shape)
 				? shape.id
@@ -2082,7 +2141,7 @@ const step = (
 							message.mod,
 							message.alt,
 							line[end === "from" ? "to" : "from"]?.shape ?? null,
-							message.touch !== true,
+							message.by !== "touch",
 						),
 		}
 	}
@@ -2160,24 +2219,26 @@ const step = (
 	const aimAt = (
 		screen: Point,
 		how: {
-			readonly touch?: boolean | undefined
-			readonly mod?: boolean | undefined
-			readonly double?: boolean | undefined
-			readonly tool?: CanvasTool | undefined
-			readonly deep?: boolean | undefined
+			readonly by?: PointerKind
+			readonly mod?: boolean
+			readonly shift?: boolean
+			readonly double?: boolean
+			readonly tool?: CanvasTool
+			readonly deep?: boolean
 			/** a menu acts on what it is over, never on a handle */
-			readonly withoutHandles?: boolean | undefined
+			readonly withoutHandles?: boolean
 		} = {},
 	): Aim =>
 		aim(index, m.camera, screen, {
 			tool: how.tool ?? props.tool ?? "select",
-			fine: how.touch !== true,
+			fine: how.by !== "touch",
 			selection: props.selection,
 			scope: m.scope,
 			deep: how.deep ?? (how.mod === true || mode === "inspect"),
 			sketch: props.sketch !== undefined,
 			edit,
 			double: how.double === true,
+			shift: how.shift === true,
 			handles:
 				how.withoutHandles === true || (how.tool ?? props.tool ?? "select") !== "select" || !edit
 					? null
@@ -2253,6 +2314,81 @@ const step = (
 		events: [CanvasViewportEvents.RequestedMoveCamera({ camera })],
 	})
 
+	/**
+	 * What a double press opens, on the shape it landed on: a frame's name, a line's points, a
+	 * picture's crop, words, a path's nodes, a bare shape's label, or the inside of a container.
+	 * A double that can begin a carry waits for the release to call this; one that cannot, calls
+	 * it at the press.
+	 */
+	const openTwice = (
+		pick: string,
+		landed: Aim,
+		mod: boolean,
+		base: CanvasViewportModel,
+		events: ReadonlyArray<ViewportEvent>,
+	): Result | null => {
+		const shape = index.byId.get(pick)
+		if (shape === undefined) {
+			return null
+		}
+		const labels = (index.children.get(pick) ?? []).filter((c) => c.kind === "text")
+		// on a whiteboard, double-clicking a frame's title types its name there
+		if (
+			landed._tag === "Shape" &&
+			landed.title &&
+			shape.kind === "frame" &&
+			props.sketch !== undefined &&
+			edit &&
+			!isLocked(index, shape)
+		) {
+			return {
+				model: { ...base, editing: pick, draft: shape.name, gesture: idle },
+				events: [...events, requestSelect([pick])],
+				focusDraft: true,
+			}
+		}
+		// a line opens for its points to be changed, and an arrow does with Mod: alone, its words do
+		if (openLine(pick) !== undefined && (shape.kind === "line" || mod)) {
+			const opened = startLineEdit(pick)
+			return {
+				...opened,
+				model: { ...base, gesture: opened.model.gesture },
+				events: [...events, ...opened.events],
+			}
+		}
+		if (openPicture(pick) !== undefined) {
+			const opened = startCrop(pick)
+			return {
+				...opened,
+				model: { ...base, gesture: opened.model.gesture },
+				events: [...events, ...opened.events],
+			}
+		}
+		if (
+			shape.kind === "text" ||
+			shape.kind === "sticky" ||
+			(!isContainer(shape) && labels.length === 1) ||
+			(isConnector(shape) && props.sketch !== undefined)
+		) {
+			return startEditing(pick)
+		}
+		if (shape.kind === "path" && editablePath(pick) !== undefined) {
+			return startPathEdit(pick)
+		}
+		// on a whiteboard, double-clicking a bare shape starts its label
+		const labelled = startLabel(shape, labels.length, base)
+		if (labelled !== null) {
+			return { ...labelled, events: [...events, ...labelled.events] }
+		}
+		if (isContainer(shape) && props.selection.includes(pick)) {
+			const inner = pickTarget(index, landed._tag === "Shape" ? landed.leaf : null, pick, false)
+			return {
+				model: { ...base, scope: pick },
+				events: inner === null ? [] : [requestSelect([inner])],
+			}
+		}
+		return null
+	}
 	switch (message._tag) {
 		case "MeasuredViewport": {
 			const first = m.size.w === 0
@@ -2347,7 +2483,7 @@ const step = (
 				: panBy(m.camera, -message.dx, -message.dy)
 			// the pointer is still where it was on screen, over another part of the canvas
 			return settleCamera(
-				m.pointer === null ? m : { ...m, pointer: toWorld(camera, message) },
+				m.pointer === null ? m : { ...m, pointer: { at: toWorld(camera, message), by: "mouse" } },
 				camera,
 			)
 		}
@@ -2382,15 +2518,17 @@ const step = (
 			const landed = aimAt(
 				{ x: message.x, y: message.y },
 				{
-					touch: message.touch,
+					by: message.by,
 					mod: message.mod,
 					double: message.clicks >= 2,
+					shift: message.shift,
 				},
 			)
+
 			// a touch on the canvas ends fitting as it settles: a bar that appears for a selection must not move the page
 			const base: CanvasViewportModel = {
 				...m,
-				pointer: p,
+				pointer: { at: p, by: message.by },
 				holdDraft: false,
 				dropped: null,
 				pendingReveal: null,
@@ -2521,7 +2659,7 @@ const step = (
 				const run =
 					line === undefined
 						? null
-						: runAt(index, line, p, (message.touch === true ? HIT_COARSE : HIT) / m.camera.zoom)
+						: runAt(index, line, p, (message.by === "touch" ? HIT_COARSE : HIT) / m.camera.zoom)
 				// Alt on the line puts a point there
 				if (run !== null && message.alt) {
 					return out({
@@ -2547,7 +2685,7 @@ const step = (
 				return { ...ended, events: [...preEvents, ...ended.events] }
 			}
 			const byHand =
-				props.penMode === true && message.touch === true && editTools.has(props.tool ?? "select")
+				props.penMode === true && message.by === "touch" && editTools.has(props.tool ?? "select")
 			if (message.button === 1 || m.space || props.tool === "hand" || byHand) {
 				return out({ ...pre, gesture: { _tag: "Panning", last: { x: message.x, y: message.y } } })
 			}
@@ -2578,7 +2716,7 @@ const step = (
 					message.mod,
 					message.alt,
 					g.from?.shape ?? null,
-					message.touch !== true,
+					message.by !== "touch",
 				)
 				const next = { ...g, points: [...g.points, at], on, current: at, to: on }
 				// an arrow that reaches a shape is there, and an elbow has its two ends and nothing between
@@ -2680,7 +2818,7 @@ const step = (
 					{
 						tool: "eraser",
 						deep: true,
-						touch: message.touch,
+						by: message.by,
 					},
 				)
 				const hit = under._tag === "Shape" ? under.id : null
@@ -2695,7 +2833,7 @@ const step = (
 					gesture: {
 						_tag: "Erasing",
 						ids: top === undefined ? [] : [top.id],
-						...(message.touch === true && { touch: true }),
+						...(message.by !== "mouse" && { by: message.by }),
 					},
 				})
 			}
@@ -2710,13 +2848,68 @@ const step = (
 						centred: false,
 						from:
 							tool === "arrow" || tool === "line"
-								? landing(p, message.mod, message.alt, null, message.touch !== true)
+								? landing(p, message.mod, message.alt, null, message.by !== "touch")
 								: null,
 						to: null,
 					},
 				})
 			}
 			// the select tool
+			// a container drawn round things: its click picks it, its drag marquees in it
+			if (landed._tag === "Container" && edit && !isLocked(index, index.byId.get(landed.id)!)) {
+				if (message.clicks >= 2 && m.scope !== null) {
+					return out({ ...pre, scope: null })
+				}
+				const base = message.shift ? props.selection : []
+				return out(
+					{
+						...pre,
+						gesture: {
+							_tag: "Marquee",
+							start: p,
+							current: p,
+							base,
+							scope: landed.scope,
+							onRest: { _tag: "Pick", id: landed.id },
+						},
+					},
+					!message.shift && props.selection.length > 0 ? [requestSelect([])] : [],
+				)
+			}
+			if (landed._tag === "Selection" && edit && mode !== "inspect") {
+				// the press is inside what is picked: it moves, whatever lies under it
+				const ids = topmost(index, props.selection).filter(
+					(id) => !isLocked(index, index.byId.get(id)!),
+				)
+				if (ids.length === 0) {
+					return out(pre)
+				}
+				return out({
+					...pre,
+					gesture: {
+						_tag: "Moving",
+						ids,
+						start: p,
+						current: p,
+						started: false,
+						duplicate: message.alt,
+						dx: 0,
+						dy: 0,
+						guides: [],
+						gaps: [],
+						hints: [],
+						pick: null,
+						...(message.clicks >= 2 && {
+							twin:
+								(landed.leaf !== null
+									? pickTarget(index, landed.leaf, m.scope, false)
+									: undefined) ?? (ids.length === 1 ? ids[0] : undefined),
+						}),
+						drop: null,
+						slot: null,
+					},
+				})
+			}
 			if (landed._tag === "Handle") {
 				const handle = landed.handle
 				const frame = props.selection.length === 1 ? index.byId.get(props.selection[0]!) : undefined
@@ -2756,7 +2949,6 @@ const step = (
 					}
 					// pressed twice it is the line that is meant: its points, or an arrow's words
 					if (line !== undefined && message.clicks >= 2) {
-						// as a double press anywhere on it: a line's points open, an arrow's with Mod, else its words
 						const opened =
 							openLine(line.id) !== undefined && (line.kind === "line" || message.mod)
 								? startLineEdit(line.id)
@@ -2867,60 +3059,14 @@ const step = (
 				})
 			}
 			const pick = pickOf(landed)
-			if (message.clicks >= 2 && pick !== null) {
-				const shape = index.byId.get(pick)!
-				const labels = (index.children.get(pick) ?? []).filter((c) => c.kind === "text")
-				// on a whiteboard, double-clicking a frame's title types its name there
-				if (
-					landed._tag === "Shape" &&
-					landed.title &&
-					shape.kind === "frame" &&
-					props.sketch !== undefined &&
-					edit &&
-					!isLocked(index, shape)
-				) {
-					return {
-						model: { ...pre, editing: pick, draft: shape.name, gesture: idle },
-						events: [...preEvents, requestSelect([pick])],
-						focusDraft: true,
-					}
-				}
-				// a line opens for its points to be changed, and an arrow does with Mod: alone, its words do
-				if (openLine(pick) !== undefined && (shape.kind === "line" || message.mod)) {
-					const opened = startLineEdit(pick)
-					return {
-						...opened,
-						model: { ...pre, gesture: opened.model.gesture },
-						events: [...preEvents, ...opened.events],
-					}
-				}
-				if (openPicture(pick) !== undefined) {
-					const opened = startCrop(pick)
-					return {
-						...opened,
-						model: { ...pre, gesture: opened.model.gesture },
-						events: [...preEvents, ...opened.events],
-					}
-				}
-				if (
-					shape.kind === "text" ||
-					shape.kind === "sticky" ||
-					(!isContainer(shape) && labels.length === 1) ||
-					(isConnector(shape) && props.sketch !== undefined)
-				) {
-					return startEditing(pick)
-				}
-				if (shape.kind === "path" && editablePath(pick) !== undefined) {
-					return startPathEdit(pick)
-				}
-				// on a whiteboard, double-clicking a bare shape starts its label
-				const labelled = startLabel(shape, labels.length, pre)
-				if (labelled !== null) {
-					return { ...labelled, events: [...preEvents, ...labelled.events] }
-				}
-				if (isContainer(shape) && props.selection.includes(pick)) {
-					const inner = pickTarget(index, landed._tag === "Shape" ? landed.leaf : null, pick, false)
-					return out({ ...pre, scope: pick }, inner === null ? [] : [requestSelect([inner])])
+			// a double that cannot begin a carry opens at once; one that can, opens only if it
+			// comes to rest — a browser counts a click and the next press as two clicks, and what
+			// that press begins must still be a drag (I3)
+			const deferrable = edit && mode !== "inspect" && (tool === undefined || tool === "select")
+			if (message.clicks >= 2 && pick !== null && !deferrable) {
+				const opened = openTwice(pick, landed, message.mod, pre, preEvents)
+				if (opened !== null) {
+					return opened
 				}
 			}
 			if (pick === null) {
@@ -2969,7 +3115,7 @@ const step = (
 							current: p,
 							base,
 							scope,
-							...(locked !== undefined && { locked: locked.id }),
+							onRest: locked === undefined ? null : { _tag: "Unlock", id: locked.id },
 						},
 					},
 					!message.shift && props.selection.length > 0 ? [requestSelect([])] : [],
@@ -3004,6 +3150,7 @@ const step = (
 								gaps: [],
 								hints: [],
 								pick: already && props.selection.length > 1 ? pick : null,
+								...(message.clicks >= 2 && { twin: pick }),
 								drop: null,
 								slot: null,
 							}
@@ -3025,14 +3172,12 @@ const step = (
 						]
 					: []
 			const g = m.gesture
-			const base = { ...m, pointer: p, alt: message.alt }
+			const base = { ...m, pointer: { at: p, by: message.by }, alt: message.alt }
 			switch (g._tag) {
 				case "Idle": {
 					const hover =
 						props.tool === "select"
-							? pickOf(
-									aimAt({ x: message.x, y: message.y }, { touch: message.touch, mod: message.mod }),
-								)
+							? pickOf(aimAt({ x: message.x, y: message.y }, { by: message.by, mod: message.mod }))
 							: props.tool === "comment"
 								? pickOf(
 										aimAt({ x: message.x, y: message.y }, { tool: "comment", mod: message.mod }),
@@ -3041,7 +3186,7 @@ const step = (
 									edit &&
 									  props.sketch !== undefined &&
 									  (props.tool === "arrow" || props.tool === "line")
-									? (landing(p, message.mod, message.alt, null, message.touch !== true)?.shape ??
+									? (landing(p, message.mod, message.alt, null, message.by !== "touch")?.shape ??
 										null)
 									: null
 					return { model: { ...base, hover }, events: presence }
@@ -3315,7 +3460,7 @@ const step = (
 									message.mod,
 									message.alt,
 									g.from?.shape ?? null,
-									message.touch !== true,
+									message.by !== "touch",
 								)
 							: null
 					return {
@@ -3345,7 +3490,7 @@ const step = (
 												message.mod,
 												message.alt,
 												g.from?.shape ?? null,
-												message.touch !== true,
+												message.by !== "touch",
 											),
 							},
 						},
@@ -3409,10 +3554,10 @@ const step = (
 					// the eraser takes what's on a section, never the section itself; with Alt held it gives back what it took
 					const under = aimAt(
 						{ x: message.x, y: message.y },
-						{ tool: "eraser", deep: true, touch: message.touch },
+						{ tool: "eraser", deep: true, by: message.by },
 					)
 					const taken = [
-						...crossed(index, m.pointer ?? p, p, m.camera.zoom, g.touch === true),
+						...crossed(index, m.pointer?.at ?? p, p, m.camera.zoom, g.by ?? "mouse"),
 						under._tag === "Shape" ? under.id : null,
 					].flatMap((one) => {
 						const hit = one === null ? null : pickTarget(index, one, null, true)
@@ -3439,7 +3584,7 @@ const step = (
 						message.mod,
 						message.alt,
 						index.byId.get(g.id)?.[g.end === "from" ? "to" : "from"]?.shape ?? null,
-						message.touch !== true,
+						message.by !== "touch",
 					)
 					return {
 						model: { ...base, gesture: { ...g, current: put(p, message.mod), onto } },
@@ -3582,6 +3727,13 @@ const step = (
 				}
 				case "Moving": {
 					if (!g.started) {
+						if (g.twin !== undefined) {
+							const again = aimAt({ x: message.x, y: message.y }, { double: true })
+							const opened = openTwice(g.twin, again, message.mod, done, [])
+							if (opened !== null) {
+								return opened
+							}
+						}
 						return { model: done, events: g.pick !== null ? [requestSelect([g.pick])] : [] }
 					}
 					const ids = topmost(index, g.ids)
@@ -3650,8 +3802,13 @@ const step = (
 				case "Marquee": {
 					const area = boxFromPoints(g.start, g.current)
 					if (area.w * m.camera.zoom < DRAG_PX && area.h * m.camera.zoom < DRAG_PX) {
+						if (g.onRest?._tag === "Pick") {
+							// the container the press began on: a click picks it
+							const picked = message.shift ? [...props.selection, g.onRest.id] : [g.onRest.id]
+							return { model: done, events: [requestSelect(picked)] }
+						}
 						return {
-							model: g.locked === undefined ? done : { ...done, unlocking: g.locked },
+							model: g.onRest === null ? done : { ...done, unlocking: g.onRest.id },
 							events: [],
 						}
 					}
@@ -3940,8 +4097,18 @@ const step = (
 			}
 			return none
 		}
-		case "CancelledPointer":
-			return { model: { ...m, gesture: idle }, events: [] }
+		case "CancelledPointer": {
+			const g = m.gesture
+			// what a carried drag already moved stays moved, whatever took the pointer back — a pinch
+			// taking over, or the browser. A press that never left its place is given up.
+			if (g._tag !== "Moving" || !g.started) {
+				return { model: { ...m, gesture: idle }, events: [] }
+			}
+			return {
+				model: { ...m, gesture: idle },
+				events: [change([moveChanges(props.shapes, topmost(index, g.ids), g.dx, g.dy)])],
+			}
+		}
 		case "FadedTrail":
 			return { model: { ...m, trail: [] }, events: [] }
 		case "PressedKey": {
@@ -3976,6 +4143,10 @@ const step = (
 			}
 			if (k === " ") {
 				return m.space ? none : { model: { ...m, space: true }, events: [] }
+			}
+			// a modifier pressed mid-drag changes the gesture now, not at the next move
+			if (MODIFIER_KEYS.has(k) && m.pointer !== null && KEYED_DRAGS.has(g._tag)) {
+				return toldAgain(props, m, message)
 			}
 			if (k === "Alt") {
 				return { model: { ...m, alt: true }, events: [] }
@@ -4345,10 +4516,27 @@ const step = (
 			if (message.key === "Alt") {
 				return { model: { ...m, alt: false }, events: [] }
 			}
+			// let go mid-drag, a modifier changes the gesture the same way
+			if (MODIFIER_KEYS.has(message.key) && m.pointer !== null && KEYED_DRAGS.has(m.gesture._tag)) {
+				return toldAgain(props, m, message)
+			}
 			if ((message.key === "Meta" || message.key === "Control") && m.gesture._tag === "Growing") {
 				return finishGrowing(m.gesture)
 			}
 			return none
+		case "BlurredWindow": {
+			// let go over another window, a key is not heard here: Space, Alt and Meta are let go now
+			let result: Result = none
+			for (const key of [" ", "Alt", "Meta"]) {
+				const released = reduce(
+					props,
+					result.model,
+					CanvasViewportMessage.ReleasedKey({ key, shift: false, alt: false, mod: false }),
+				)
+				result = { ...released, events: [...result.events, ...released.events] }
+			}
+			return result
+		}
 		case "UpdatedDraft":
 			return { model: { ...m, draft: message.text }, events: [] }
 		case "FinishedDraft":
@@ -4583,10 +4771,17 @@ const step = (
 			if (!edit) {
 				return none
 			}
-			// the pointer is over a menu or a window by now: a paste from the canvas's menu goes where that was opened
 			const asked = pastedFrom(
 				props,
-				{ ...m, pointer: message.menu === true ? (m.menuAt ?? null) : null, menuAt: null },
+				{
+					...m,
+					// the pointer is over a menu or a window by now: a paste from the canvas's menu goes where that was opened
+					pointer:
+						message.menu === true && m.menuAt !== null && m.menuAt !== undefined
+							? { at: m.menuAt, by: m.pointer?.by ?? "mouse" }
+							: null,
+					menuAt: null,
+				},
 				message.what,
 			)
 			return { ...asked, model: { ...asked.model, pointer: m.pointer } }
@@ -4605,10 +4800,19 @@ const step = (
 			const opened = { ...m, menuAt: world(message.x, message.y) }
 			const landed = aimAt(
 				{ x: message.x, y: message.y },
-				{ mod: message.mod, touch: message.held === true, withoutHandles: true },
+				{ mod: message.mod, by: message.held === true ? "touch" : "mouse", withoutHandles: true },
 			)
 			// a layer outside the selection becomes it; one inside keeps the whole selection; the page clears it
 			// a press inside a selected layer, a board's empty area too, is for the selection
+			if (landed._tag === "Selection") {
+				const under = landed.leaf === null ? undefined : index.byId.get(landed.leaf)
+				const held =
+					under === undefined
+						? undefined
+						: [under, ...ancestorsOf(index, under.id)].find((s) => props.selection.includes(s.id))
+				const target = held?.id ?? props.selection[0] ?? null
+				return { model: opened, events: [CanvasViewportEvents.RequestedMenu({ target })] }
+			}
 			const leaf = landed._tag === "Shape" ? index.byId.get(landed.leaf) : undefined
 			const held =
 				leaf === undefined

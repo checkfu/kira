@@ -266,6 +266,7 @@ describe("a shape pulled shorter than its words", () => {
 			const bottom = 200
 			made.send({
 				_tag: "PressedPointer",
+				by: "mouse",
 				x: 180,
 				y: from,
 				button: 0,
@@ -273,7 +274,7 @@ describe("a shape pulled shorter than its words", () => {
 				...keys,
 			})
 			const to = { x: 180, y: from + by }
-			made.send({ _tag: "MovedPointer", ...to, pressed: true, ...keys })
+			made.send({ _tag: "MovedPointer", by: "mouse", ...to, ...keys })
 			const least = 3 * 26 + LABEL_PADDING * 2
 			const during = find(made.shown(), "a")
 			made.send({ _tag: "ReleasedPointer", ...to, ...keys })

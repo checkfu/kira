@@ -161,6 +161,8 @@ export const pictureLayers = (
 					home: { page: on.page },
 					place,
 					name,
+					// automatic: the picture in it is carried with it, for as long as it holds just that
+					around: true,
 					styles: {
 						...on.around,
 						...(spot.at === null

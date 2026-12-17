@@ -17,6 +17,7 @@ const layer = (id: string, name: string, extra: Partial<Layer> = {}): Layer => (
 	locked: false,
 	component: false,
 	master: null,
+	around: false,
 	styles: new Map(),
 	textStyle: null,
 	link: null,

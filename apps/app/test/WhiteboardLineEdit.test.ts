@@ -91,6 +91,14 @@ describe("a line's points", () => {
 		assert.strictEqual(twice(line({ kind: "arrow" })).editing(), "l")
 	})
 
+	it("leave an elbow arrow to its words when it is pressed twice on a run's handle with Mod", () => {
+		const { points: _, ...plain } = line({ kind: "arrow", route: "elbow" })
+		const made = worked([plain], "select", ["l"])
+		// the long run of this elbow stands at x 200 between y 100 and 300: its handle is its middle
+		made.doubled([200, 200], { ...keys, mod: true })
+		assert.strictEqual(made.editing(), "l")
+	})
+
 	it("move where they are dragged, shown on the way, as one step with the line still open", () => {
 		const made = opened()
 		const shown = made.pull([300, 100], [350, 60])

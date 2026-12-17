@@ -98,6 +98,8 @@ const CHANGES = {
 		content: Schema.optional(Schema.String),
 		runs: Schema.optional(Schema.Array(Run)),
 		styles: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+		/** a frame of its own about what is added: left out, none */
+		around: Schema.optional(Schema.Boolean),
 	},
 	MoveLayer: {
 		layer: Part,
@@ -232,6 +234,8 @@ export const LayerTold = Schema.Struct({
 	// a page newer than the server meets answers from before components (Api.ts)
 	component: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	master: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	// and before a frame could be made of its own about what was added on empty canvas
+	around: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	styles: Schema.Record(Schema.String, Schema.String),
 	// and before text styles
 	textStyle: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
@@ -566,12 +570,13 @@ export const makeDesigns = (
 			})),
 		layers: layersOf(sql, file, since)
 			.filter((layer) => since > 0 || layer.deleted === 0)
-			.map(({ seq: _, deleted, hidden, locked, component, ...layer }) => ({
+			.map(({ seq: _, deleted, hidden, locked, component, around, ...layer }) => ({
 				...layer,
 				deleted: deleted === 1,
 				hidden: hidden === 1,
 				locked: locked === 1,
 				component: component === 1,
+				around: around === 1,
 			})),
 		tokens: tokensOf(sql, file, since)
 			.filter((token) => since > 0 || token.deleted === 0)

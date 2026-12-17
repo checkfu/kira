@@ -215,6 +215,7 @@ const MERGED: ReadonlyArray<string> = [
 	"056a8eb2025180d5",
 	"d94addd631a5dc68",
 	"35d43f055d30d48d",
+	"dacbb8e3175d38bc",
 ]
 
 /**
@@ -225,6 +226,8 @@ const MAIN = 191
 /** Where the bots' connection rows stand (after the automations' three), and the agent sessions' four after them. */
 const BOTS = MAIN + 3
 const SESSIONS = BOTS + 1
+/** The around column stands after the agent sessions' four: the list's last entry. */
+const AROUND = SESSIONS + 4
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
 
@@ -301,6 +304,49 @@ describe("migrations", () => {
 		const fresh = memory()
 		migrate(fresh, MIGRATIONS)
 		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
+	})
+
+	// and the around column after them: the list's last entry, so every stage takes each in turn
+	it("the around column comes last, after the agent sessions' entries", () => {
+		assert.isTrue(MIGRATIONS[AROUND]?.includes("ADD COLUMN around"))
+		assert.strictEqual(MIGRATIONS.length, AROUND + 1)
+		const sql = memory()
+		migrate(sql, MIGRATIONS.slice(0, AROUND))
+		assert.strictEqual(stepsDone(sql), AROUND)
+		migrate(sql, MIGRATIONS)
+		assert.strictEqual(stepsDone(sql), MIGRATIONS.length)
+	})
+
+	// a frame a design made of its own about a layer put on empty canvas was named when it was made
+	it("mark the frames a design made about its layers before they were marked, by the name they were made with", () => {
+		const sql = memory()
+		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN around"))
+		assert.isAbove(step, 0)
+		migrate(sql, MIGRATIONS.slice(0, step))
+		for (const [layer, kind] of [
+			["around-k1", "frame"],
+			["card", "frame"],
+			["around-k1-box", "box"],
+		] as const) {
+			sql.run(
+				"INSERT INTO design_layers (file, layer, kind, place, seq) VALUES ('f', ?, ?, '{}', 1)",
+				layer,
+				kind,
+			)
+		}
+		migrate(sql, MIGRATIONS)
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({ layer: Schema.String, around: Schema.Int }),
+				"SELECT layer, around FROM design_layers ORDER BY layer",
+			),
+			[
+				{ layer: "around-k1", around: 1 },
+				{ layer: "around-k1-box", around: 0 },
+				{ layer: "card", around: 0 },
+			],
+		)
 	})
 
 	// #504 first put the hosted bots' tables inside the entry before the queue's, which stages

@@ -32,7 +32,7 @@ import { canvasColor } from "./canvas.stylex.ts"
 import { boardCss, defaultInk, defaultSticky, inkOn, toCss } from "./Color.ts"
 import { box, boxFromPoints, center, inkPath, intersects, round, union } from "./Geometry.ts"
 import type { Box, Point } from "./Geometry.ts"
-import { cornersOnScreen, handleAt, handlePoints, turnPoint, shapesIn } from "./Hit.ts"
+import { cornersOnScreen, handlePoints, handleUnder, HIT, turnPoint, shapesIn } from "./Hit.ts"
 import { spacingBar, spacingLabel, spacingTargets, spacingValue, spacingZones } from "./Spacing.ts"
 import { GRID_COLOR, GRID_FILL_OPACITY, GRID_LINE_OPACITY, gridPaths } from "./LayoutGrid.ts"
 import { dropGuide, guideOnScreen, markLabel, RULER, rulerMarks, rulerStep } from "./Rulers.ts"
@@ -84,7 +84,6 @@ import {
 	defaultFont,
 	minimapFrame,
 	namedFrames,
-	pinchBetween,
 	previewOf,
 	showsTextBar,
 	handlesShown,
@@ -94,6 +93,8 @@ import {
 	worksControl,
 } from "./Viewport.core.ts"
 import type { KeyFocus, CanvasViewportModel, CanvasViewportProps } from "./Viewport.core.ts"
+import type { Kind, TrackEffect } from "./Track.ts"
+import { pendingOf, Press, step, TrackEvent } from "./Track.ts"
 import { TextBar } from "./TextBar.ts"
 import { paintImage } from "./Paint.ts"
 import { outlinesData, outlinesOf, pathData } from "./Path.ts"
@@ -317,10 +318,6 @@ const allowDrop = (e: DragEvent) => {
 const onControls = (event: Event) =>
 	((event.target as Element | null)?.closest?.("[data-canvas-ui]") ?? null) !== null
 
-// how hard a stylus presses; a mouse's is made up, and a finger's means little
-const pressureOf = (event: PointerEvent) =>
-	event.pointerType === "pen" && event.pressure > 0 ? { pressure: event.pressure } : {}
-
 const modifiersOf = (event: MouseEvent | KeyboardEvent) => ({
 	shift: event.shiftKey,
 	alt: event.altKey,
@@ -342,6 +339,29 @@ const keepOwnMenu = (e: Event) => {
  * folded into one message per animation frame, so the Model changes at most once a frame however
  * fast the input arrives. The pointer is captured on press, so a drag keeps tracking outside.
  */
+/** The minimap's element, as far as a press reads it: only where it stands. */
+interface MinimapEl {
+	readonly getBoundingClientRect: () => {
+		readonly left: number
+		readonly top: number
+		readonly width: number
+		readonly height: number
+	}
+}
+
+/** Where on the minimap a pointer stands, from 0 to 1 across it. */
+const minimapAt = (el: MinimapEl, e: PointerEvent): Point => {
+	const rect = el.getBoundingClientRect()
+	return {
+		x: (e.clientX - rect.left) / rect.width,
+		y: (e.clientY - rect.top) / rect.height,
+	}
+}
+
+/** Which hand the pointer belongs to. */
+const kindOf = (e: PointerEvent): Kind =>
+	e.pointerType === "pen" ? "pen" : e.pointerType === "touch" ? "touch" : "mouse"
+
 export const Track = /* @__PURE__ */ Mount.makeStream(
 	"CanvasViewport.Track",
 	{},
@@ -349,11 +369,19 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 		Stream.callback<TrackMessage>((queue) => {
 			const offer = (message: TrackMessage) => Queue.offerUnsafe(queue, message)
 
-			const blurField = () => {
-				offer(CanvasViewportMessage.ReleasedKey({ key: " " }))
-				offer(CanvasViewportMessage.ReleasedKey({ key: "Alt" }))
-				// let go over another window it is not heard here
-				offer(CanvasViewportMessage.ReleasedKey({ key: "Meta" }))
+			const blurField = () => offer(CanvasViewportMessage.BlurredWindow())
+
+			// a modifier let go is told with the keys still held: a drag in hand is told again by the reducer
+			const keyup = (e: KeyboardEvent) => {
+				if (
+					e.key === " " ||
+					e.key === "Alt" ||
+					e.key === "Shift" ||
+					e.key === "Meta" ||
+					e.key === "Control"
+				) {
+					offer(CanvasViewportMessage.ReleasedKey({ key: e.key, ...modifiersOf(e) }))
+				}
 			}
 
 			return Effect.acquireRelease(
@@ -362,26 +390,31 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						const rect = node.getBoundingClientRect()
 						return { x: event.clientX - rect.left, y: event.clientY - rect.top }
 					}
-					let pressed: number | null = null
-					// what is pressing: a palm resting while the pen draws is no finger of its own
-					let pressedBy = ""
-					let lastMove: PointerEvent | null = null
-					let pendingMove: PointerEvent | null = null
+					// the press, as one state value: every event the DOM says is `step`'s to answer, and the
+					// press it returns is kept. What stays here is what a pure function cannot hold: the
+					// animation frame, and the long-press timer. What the browser must be told comes back
+					// from `step` as an effect, and is carried out here, where the DOM is.
+					let press: Press = Press.Idle({
+						pending: null,
+						clicks: { x: 0, y: 0, t: -Infinity, n: 0 },
+						fingers: new Map<number, Point>(),
+					})
+					// the minimap a press is on, held here for as long as the press holds: the press
+					// itself is data, and an element is not
+					let pressedMinimap: MinimapEl | null = null
+					const keep = (next: Press) => {
+						press = next
+						if (next._tag !== "Minimap") {
+							pressedMinimap = null
+						}
+					}
 					let frame = 0
 					const flush = () => {
 						frame = 0
-						if (pendingMove !== null) {
-							const e = pendingMove
-							pendingMove = null
-							offer(
-								CanvasViewportMessage.MovedPointer({
-									...local(e),
-									pressed: pressed !== null,
-									...(e.pointerType === "touch" && { touch: true }),
-									...pressureOf(e),
-									...modifiersOf(e),
-								}),
-							)
+						const [next, messages] = step(press, TrackEvent.Frame())
+						keep(next)
+						for (const message of messages) {
+							offer(message)
 						}
 						if (wheel.dx !== 0 || wheel.dy !== 0) {
 							offer(
@@ -401,26 +434,10 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							frame = requestAnimationFrame(flush)
 						}
 					}
-					let minimap: Element | null = null
-					let lastPress = { x: 0, y: 0, t: -Infinity, n: 0 }
-					const onMinimap = (e: PointerEvent) => {
-						const rect = minimap!.getBoundingClientRect()
-						offer(
-							CanvasViewportMessage.PressedMinimap({
-								x: (e.clientX - rect.left) / rect.width,
-								y: (e.clientY - rect.top) / rect.height,
-							}),
-						)
-					}
-					// Two fingers on a touch screen pinch and pan the canvas. Each finger's place is kept
-					// from its press; the second one down gives up whatever the first had started.
-					const fingers = new Map<number, { x: number; y: number }>()
-					const pair = (): readonly [{ x: number; y: number }, { x: number; y: number }] | null => {
-						const [a, b] = [...fingers.values()]
-						return a === undefined || b === undefined ? null : [a, b]
-					}
-					// A finger held still asks for the menu, as a right click does: `HOLD` and `HOLD_SLOP` are the
-					// menu's own, so what the press began stops as the menu opens
+					// A finger held still asks for the menu, as a right click does: `HOLD` and `HOLD_SLOP` are
+					// the menu's own, so what the press began stops as the menu opens. It runs alongside the
+					// press, so it stays here, outside the pure `step`: `step` says when it starts and when
+					// it is let go.
 					let holding: { readonly timer: number; readonly x: number; readonly y: number } | null =
 						null
 					const letGo = () => {
@@ -429,12 +446,11 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						}
 						holding = null
 					}
-					const hold = (e: PointerEvent) => {
-						const at = local(e)
+					const hold = (at: Point, client: Point) => {
 						letGo()
 						holding = {
-							x: e.clientX,
-							y: e.clientY,
+							x: client.x,
+							y: client.y,
 							timer: window.setTimeout(() => {
 								holding = null
 								offer(
@@ -443,101 +459,56 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							}, HOLD),
 						}
 					}
-					const lifted = (e: PointerEvent) => {
-						letGo()
-						fingers.delete(e.pointerId)
+					/** Carries out what `step` decided the browser must be told; decides nothing itself. */
+					const carry = (e: Event, effects: ReadonlyArray<TrackEffect>) => {
+						for (const each of effects) {
+							switch (each._tag) {
+								case "PreventDefault":
+									e.preventDefault()
+									break
+								case "Capture":
+									node.setPointerCapture(each.id)
+									break
+								case "Focus":
+									// a press focuses the canvas for its keys without the keyboard's focus ring
+									node.focus({ preventScroll: true, focusVisible: false })
+									break
+								case "StartHold":
+									hold(each.at, each.client)
+									break
+								case "CancelHold":
+									letGo()
+									break
+							}
+						}
+					}
+					const downOf = (e: PointerEvent): Extract<TrackEvent, { _tag: "Down" }> => {
+						const el = (e.target as Element | null)?.closest?.("[data-minimap]") ?? null
+						pressedMinimap = el
+						return TrackEvent.Down({
+							id: e.pointerId,
+							at: local(e),
+							client: { x: e.clientX, y: e.clientY },
+							kind: kindOf(e),
+							button: e.button,
+							pressure: e.pressure,
+							shift: e.shiftKey,
+							alt: e.altKey,
+							ctrl: e.ctrlKey,
+							meta: e.metaKey,
+							ui: onControls(e),
+							mac: isMac(),
+							minimap: el === null ? null : minimapAt(el, e),
+							t: e.timeStamp,
+						})
 					}
 					const down = (e: PointerEvent) => {
-						if (e.pointerType === "touch" && pressed !== null && pressedBy === "pen") {
-							e.preventDefault()
-							return
+						const [next, messages, effects] = step(press, downOf(e))
+						keep(next)
+						carry(e, effects)
+						for (const message of messages) {
+							offer(message)
 						}
-						// the pen takes over from the hand that came down before it
-						if (e.pointerType === "pen" && fingers.size > 0 && !onControls(e)) {
-							letGo()
-							fingers.clear()
-							if (pressed !== null && pressedBy === "touch" && minimap === null) {
-								pressed = null
-								pendingMove = null
-								offer(CanvasViewportMessage.CancelledPointer())
-							}
-						}
-						if (e.pointerType === "touch" && !onControls(e)) {
-							fingers.set(e.pointerId, local(e))
-							if (fingers.size === 1) {
-								hold(e)
-							} else {
-								letGo()
-							}
-							if (fingers.size === 2) {
-								e.preventDefault()
-								if (pressed !== null) {
-									pressed = null
-									pendingMove = null
-									offer(CanvasViewportMessage.CancelledPointer())
-								}
-								return
-							}
-							if (fingers.size > 2) {
-								return
-							}
-						}
-						const map = (e.target as Element | null)?.closest?.("[data-minimap]") ?? null
-						if (map !== null && e.button === 0) {
-							e.preventDefault()
-							minimap = map
-							pressed = e.pointerId
-							pressedBy = e.pointerType
-							node.setPointerCapture(e.pointerId)
-							onMinimap(e)
-							return
-						}
-						if (onControls(e) || pressed !== null) {
-							return
-						}
-						// a Mac's Control click is its right click, and the browser opens the menu for it
-						const control = e.button === 0 && e.ctrlKey && isMac()
-						if (e.button === 2 || control) {
-							const at = local(e)
-							offer(
-								CanvasViewportMessage.OpenedMenu({
-									x: at.x,
-									y: at.y,
-									mod: e.metaKey || (e.ctrlKey && !control),
-								}),
-							)
-							return
-						}
-						if (e.button !== 0 && e.button !== 1) {
-							return
-						}
-						e.preventDefault()
-						// a press focuses the canvas for its keys without the keyboard's focus ring
-						node.focus({ preventScroll: true, focusVisible: false })
-						pressed = e.pointerId
-						pressedBy = e.pointerType
-						node.setPointerCapture(e.pointerId)
-						// pointer events carry no click count: a press near the last one, soon after, counts up
-						const near =
-							Math.hypot(e.clientX - lastPress.x, e.clientY - lastPress.y) < 6 &&
-							e.timeStamp - lastPress.t < 450
-						lastPress = {
-							x: e.clientX,
-							y: e.clientY,
-							t: e.timeStamp,
-							n: near ? lastPress.n + 1 : 1,
-						}
-						offer(
-							CanvasViewportMessage.PressedPointer({
-								...local(e),
-								button: e.button,
-								clicks: lastPress.n,
-								...(e.pointerType === "touch" && { touch: true }),
-								...(e.pointerType === "pen" && { pen: true }),
-								...pressureOf(e),
-								...modifiersOf(e),
-							}),
-						)
 					}
 					const move = (e: PointerEvent) => {
 						if (
@@ -546,64 +517,62 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						) {
 							letGo()
 						}
-						if (fingers.size >= 2 && fingers.has(e.pointerId)) {
-							const was = pair()
-							fingers.set(e.pointerId, local(e))
-							const now = pair()
-							if (was !== null && now !== null) {
-								offer(CanvasViewportMessage.PinchedViewport(pinchBetween(was, now)))
-							}
-							return
+						const was = press
+						// a press on the minimap glides it: the place on it is told at once, not queued for a frame
+						const on =
+							was._tag === "Minimap" && pressedMinimap !== null
+								? minimapAt(pressedMinimap, e)
+								: null
+						const event = TrackEvent.Move({
+							id: e.pointerId,
+							at: local(e),
+							kind: kindOf(e),
+							pressure: e.pressure,
+							shift: e.shiftKey,
+							alt: e.altKey,
+							mod: e.metaKey || e.ctrlKey,
+							ui: onControls(e),
+							minimap: on,
+						})
+						const [next, messages] = step(was, event)
+						keep(next)
+						for (const message of messages) {
+							offer(message)
 						}
-						if (pressed !== null && e.pointerId !== pressed) {
-							return
+						if (pendingOf(next) !== null) {
+							schedule()
 						}
-						lastMove = e
-						if (minimap !== null) {
-							onMinimap(e)
-							return
-						}
-						if (pressed === null && onControls(e)) {
-							return
-						}
-						pendingMove = e
-						schedule()
 					}
 					const up = (e: PointerEvent) => {
-						lifted(e)
-						if (e.pointerId !== pressed) {
-							return
-						}
-						if (minimap !== null) {
-							minimap = null
-							pressed = null
-							return
-						}
-						if (pendingMove !== null) {
-							cancelAnimationFrame(frame)
-							flush()
-						}
-						pressed = null
-						offer(
-							CanvasViewportMessage.ReleasedPointer({
-								...local(e),
-								...modifiersOf(e),
+						letGo()
+						const [next, messages] = step(
+							press,
+							TrackEvent.Up({
+								id: e.pointerId,
+								at: local(e),
+								shift: e.shiftKey,
+								alt: e.altKey,
+								mod: e.metaKey || e.ctrlKey,
 							}),
 						)
+						keep(next)
+						for (const message of messages) {
+							offer(message)
+						}
 					}
 					const cancel = (e: PointerEvent) => {
-						lifted(e)
-						if (e.pointerId !== pressed) {
-							return
+						letGo()
+						const [next, messages] = step(press, TrackEvent.Cancel({ id: e.pointerId }))
+						keep(next)
+						for (const message of messages) {
+							offer(message)
 						}
-						pressed = null
-						minimap = null
-						pendingMove = null
-						offer(CanvasViewportMessage.CancelledPointer())
 					}
 					const leave = () => {
-						if (pressed === null) {
-							offer(CanvasViewportMessage.LeftViewport())
+						const [next, messages] = step(press, TrackEvent.Leave())
+						keep(next)
+						for (const message of messages) {
+							offer(message)
 						}
 					}
 					const wheel = { dx: 0, dy: 0, zoom: false, at: { x: 0, y: 0 } }
@@ -741,7 +710,6 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						if (handled(e)) {
 							e.preventDefault()
 						}
-						remodify(e)
 						offer(
 							CanvasViewportMessage.PressedKey({
 								key: keyOf(e),
@@ -878,35 +846,6 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							),
 						)
 					}
-					// Shift, Alt or Mod pressed or let go mid-drag changes the gesture now, not at the next move
-					const remodify = (e: KeyboardEvent) => {
-						if (
-							pressed === null ||
-							lastMove === null ||
-							(e.key !== "Shift" && e.key !== "Alt" && e.key !== "Meta" && e.key !== "Control")
-						) {
-							return
-						}
-						offer(
-							CanvasViewportMessage.MovedPointer({
-								...local(lastMove),
-								pressed: true,
-								...modifiersOf(e),
-							}),
-						)
-					}
-					const keyup = (e: KeyboardEvent) => {
-						remodify(e)
-						if (
-							e.key === " " ||
-							e.key === "Alt" ||
-							e.key === "Shift" ||
-							e.key === "Meta" ||
-							e.key === "Control"
-						) {
-							offer(CanvasViewportMessage.ReleasedKey({ key: e.key }))
-						}
-					}
 					const observer = new ResizeObserver(() =>
 						offer(
 							CanvasViewportMessage.MeasuredViewport({ w: node.clientWidth, h: node.clientHeight }),
@@ -974,7 +913,7 @@ const pulse = stylex.keyframes({
 	"100%": { opacity: 1 },
 })
 
-const styles = stylex.create({
+export const styles = stylex.create({
 	root: {
 		position: "relative",
 		overflow: "hidden",
@@ -1006,6 +945,9 @@ const styles = stylex.create({
 	shape: { position: "absolute", boxSizing: "border-box", transformOrigin: "center" },
 	clip: { overflow: "hidden" },
 	textBody: { whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: 0 },
+	// a text whose box is kept — it was kept before its words could be measured — draws its words
+	// inside the box it owns: what is drawn is what the hand can take (W4)
+	keptWords: { position: "absolute", inset: 0, overflow: "hidden" },
 	labelBody: { whiteSpace: "pre" },
 	// fixed shape: a sticky note is drawn on the canvas, the same paper in every theme
 	sticky: {
@@ -1018,8 +960,6 @@ const styles = stylex.create({
 		textAlign: "center",
 	},
 	svg: { position: "absolute", overflow: "visible", pointerEvents: "none" },
-	hit: { pointerEvents: "none" },
-	hitFill: { pointerEvents: "none" },
 	// canvas coordinates run left to right in every direction
 	shapeSvg: {
 		position: "absolute",
@@ -1030,7 +970,6 @@ const styles = stylex.create({
 		overflow: "visible",
 		pointerEvents: "none",
 	},
-	labelHit: { fill: "transparent", pointerEvents: "none" },
 	labelText: { pointerEvents: "all", userSelect: "none" },
 	// a followed view glides between the positions it's told, as the person's cursor does
 	// a steady glide timed to how often positions arrive, not a UI duration
@@ -1585,34 +1524,23 @@ const cursorFor = (props: CanvasViewportProps, model: CanvasViewportModel) => {
 		props.selection.length > 0
 	) {
 		const screen = {
-			x: (model.pointer.x - model.camera.x) * model.camera.zoom,
-			y: (model.pointer.y - model.camera.y) * model.camera.zoom,
+			x: (model.pointer.at.x - model.camera.x) * model.camera.zoom,
+			y: (model.pointer.at.y - model.camera.y) * model.camera.zoom,
 		}
 		const handles = handlesShown(indexScene(props.shapes), model.camera, props, model)
+		// the same handles a press would take, read by the same rule (`handleUnder`, as `aim` does)
 		const on =
 			handles === null
 				? null
-				: handles.line.ends !== null || handles.line.points.length > 0
-					? "move"
-					: handles.box === null
-						? null
-						: handleAt(model.camera, handles.box.b, handles.box.rotation, screen, {
-								resizable: handles.box.resizable,
-								rotatable: handles.box.rotatable,
-								reach: 6,
-							})
+				: handleUnder(handles, model.camera, screen, model.pointer.by !== "touch")
 		if (on === "rotate") {
 			return handleStyles.rotate
 		}
-		if (on === "link") {
-			return handleStyles.link
+		if (on !== null && on in handleStyles) {
+			return handleStyles[on as keyof typeof handleStyles]
 		}
-		if (on === "move") {
-			return styles.endHandle
-		}
-		if (on !== null) {
-			return handleStyles[on]
-		}
+		// a line's point, run or end, a link, a spacing bar: something to drag
+		return on === null ? styles.select : styles.endHandle
 	}
 	return styles.select
 }
@@ -1708,7 +1636,6 @@ const ShapeView = (
 						d: path.d,
 						fill: hatch === "" ? fillCss : "transparent",
 						stroke: "none",
-						...sx(styles.hitFill),
 					}),
 				hatch !== "" &&
 					h.g.attrs({ "clip-path": `url(#${clip})` }).children(
@@ -1721,18 +1648,6 @@ const ShapeView = (
 							"stroke-linecap": "round",
 						}),
 					),
-				label !== null &&
-					h.clipPath
-						.key("cut")
-						.attrs({ id: cut })
-						.children(h.path.attrs({ d: label.rest })),
-				h.path.attrs({
-					d: path.d,
-					fill: "none",
-					stroke: "transparent",
-					"stroke-width": String(Math.max(12, width + 10)),
-					...sx(styles.hit),
-				}),
 				h.path.attrs({
 					...(label !== null && { "clip-path": `url(#${cut})` }),
 					d:
@@ -1758,13 +1673,6 @@ const ShapeView = (
 				),
 				label !== null &&
 					h.g.key("label").children(
-						h.rect.attrs({
-							x: String(round(label.x)),
-							y: String(round(label.y)),
-							width: String(round(label.w)),
-							height: String(round(label.h)),
-							...sx(styles.labelHit),
-						}),
 						h.svgText
 							.attrs({
 								x: String(round(path.mid.x)),
@@ -1807,14 +1715,6 @@ const ShapeView = (
 				...(s.opacity !== undefined && s.opacity < 1 && { opacity: String(s.opacity) }),
 			})
 			.children(
-				h.path.attrs({
-					d,
-					fill: "none",
-					stroke: "transparent",
-					"stroke-width": String(Math.max(12, width + 8)),
-					"stroke-linecap": "round",
-					...sx(styles.hit),
-				}),
 				outline
 					? h.path.attrs({
 							d: inkOutline(s.points ?? [], inkSize(width), s.pressures),
@@ -1849,14 +1749,6 @@ const ShapeView = (
 			.children(
 				h.path.attrs({
 					d,
-					fill: "none",
-					stroke: "transparent",
-					"stroke-width": String(Math.max(12, width + 8)),
-					"vector-effect": "non-scaling-stroke",
-					...sx(styles.hit),
-				}),
-				h.path.attrs({
-					d,
 					fill: fill === undefined ? "none" : css(fill.color, fill.opacity ?? 1),
 					...(s.fillRule === "evenodd" && { "fill-rule": "evenodd" }),
 					stroke:
@@ -1865,7 +1757,6 @@ const ShapeView = (
 					"stroke-linecap": "round",
 					"stroke-linejoin": "round",
 					"vector-effect": "non-scaling-stroke",
-					...(fill !== undefined && sx(styles.hitFill)),
 				}),
 			)
 	}
@@ -1994,7 +1885,15 @@ const ShapeView = (
 			? editing === s.id
 				? null
 				: words === undefined
-					? h.p.attrs(sx(styles.textBody)).children(s.text ?? "")
+					? h.p
+							.attrs(
+								sx(
+									styles.textBody,
+									// a kept text's words draw inside the box it owns (W4)
+									s.kind === "text" && styles.keptWords,
+								),
+							)
+							.children(s.text ?? "")
 					: h.p.attrs(sx(styles.textBody, styles.labelBody)).children(words.join("\n"))
 			: null
 	// a cropped picture is drawn whole, and its box shows the part it was cropped to
@@ -2085,17 +1984,21 @@ const SelectionBox = (
 	const corners = cornersOnScreen(camera, b, rotation)
 	const c = toScreen(camera, center(b))
 	const at = handlePoints(camera, b, rotation)
-	const edgeLine = (name: HandleName, a: Point, z: Point) =>
-		h.line.key(`edge-${name}`).attrs({
-			x1: String(a.x),
-			y1: String(a.y),
-			x2: String(z.x),
-			y2: String(z.y),
-			stroke: "transparent",
-			"stroke-width": "8",
+	const edgeBand = (name: HandleName, a: Point, z: Point) => {
+		// what is drawn is what a press takes: the outside half of the edge, from a HIT outside it
+		// to a pixel inside, as `handleAt` reads it
+		const len = Math.hypot(z.x - a.x, z.y - a.y) || 1
+		const nx = (z.y - a.y) / len
+		const ny = -(z.x - a.x) / len
+		const out = (p: Point, d: number): Point => ({ x: p.x + nx * d, y: p.y + ny * d })
+		return h.polygon.key(`edge-${name}`).attrs({
+			points: polygon([out(a, HIT), out(z, HIT), out(z, -1), out(a, -1)]),
+			fill: "transparent",
+			stroke: "none",
 			"data-handle": name,
 			...sx(styles.handle, handleStyles[name]),
 		})
+	}
 	return h.g.key("selection").children(
 		h.polygon.attrs({
 			points: polygon(corners),
@@ -2104,10 +2007,10 @@ const SelectionBox = (
 			"stroke-width": "1.5",
 		}),
 		options.resizable && [
-			edgeLine("n", corners[0], corners[1]),
-			edgeLine("e", corners[1], corners[2]),
-			edgeLine("s", corners[2], corners[3]),
-			edgeLine("w", corners[3], corners[0]),
+			edgeBand("n", corners[0], corners[1]),
+			edgeBand("e", corners[1], corners[2]),
+			edgeBand("s", corners[2], corners[3]),
+			edgeBand("w", corners[3], corners[0]),
 		],
 		options.rotatable &&
 			(["nw", "ne", "se", "sw"] as const).map((name) => {
@@ -3574,7 +3477,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 								.attrs(sx(overlayTone.measure))
 								.children(MeasureLines(h, camera, allMeasures)),
 							gesture._tag === "Penning" &&
-								PenPreview(h, camera, gesture.nodes, model.pointer, gesture.dragging),
+								PenPreview(h, camera, gesture.nodes, model.pointer?.at ?? null, gesture.dragging),
 							gesture._tag === "PathEditing" &&
 								(() => {
 									const s = live.byId.get(gesture.id)

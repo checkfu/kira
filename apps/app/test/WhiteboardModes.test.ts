@@ -21,7 +21,7 @@ const shape: Shape = {
 	fills: [{ id: "f", color: "#FFC9C9" }],
 }
 const held = { shift: false, alt: false, mod: false }
-const at = { x: 10, y: 10, target: "a", ...held }
+const at = { x: 10, y: 10, ...held }
 const button = (name: string | RegExp) => HtmlLocator.role("button", { name })
 const tools = HtmlLocator.role("toolbar", { name: "Tools" })
 const steps = Locator.attr("aria-label", "Steps")
@@ -72,6 +72,7 @@ describe("a board's modes", () => {
 			yield* page.expect(alone).toBeAbsent()
 			yield* page.mounted(Track, {
 				_tag: "PressedPointer",
+				by: "mouse",
 				...at,
 				button: 0,
 				clicks: 1,
@@ -98,11 +99,12 @@ describe("a board's modes", () => {
 			yield* page.expect(tools).toBeAbsent()
 			yield* page.mounted(Track, {
 				_tag: "PressedPointer",
+				by: "mouse",
 				...at,
 				button: 0,
 				clicks: 1,
 			})
-			yield* page.mounted(Track, { _tag: "MovedPointer", ...at, x: 60, pressed: true })
+			yield* page.mounted(Track, { _tag: "MovedPointer", by: "mouse", ...at, x: 60 })
 			yield* page.mounted(Track, { _tag: "ReleasedPointer", ...at, x: 60 })
 			yield* page.mounted(Track, { _tag: "PressedKey", key: "Delete", repeat: false, ...held })
 			const canvas = page.root.model()?.canvas

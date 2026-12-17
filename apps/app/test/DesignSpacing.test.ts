@@ -19,6 +19,7 @@ const layer = (id: string, styles: Layer["styles"], parent: string | null): Laye
 	locked: false,
 	component: false,
 	master: null,
+	around: false,
 	textStyle: null,
 	link: null,
 })

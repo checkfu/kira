@@ -61,6 +61,7 @@ const board = (shapes: ReadonlyArray<Shape> = []) => {
 	const drag = (from: readonly [number, number], to: readonly [number, number]) => {
 		send({
 			_tag: "PressedPointer",
+			by: "mouse",
 			x: from[0],
 			y: from[1],
 			button: 0,
@@ -69,12 +70,12 @@ const board = (shapes: ReadonlyArray<Shape> = []) => {
 		})
 		send({
 			_tag: "MovedPointer",
+			by: "mouse",
 			x: (from[0] + to[0]) / 2,
 			y: (from[1] + to[1]) / 2,
-			pressed: true,
 			...keys,
 		})
-		send({ _tag: "MovedPointer", x: to[0], y: to[1], pressed: true, ...keys })
+		send({ _tag: "MovedPointer", by: "mouse", x: to[0], y: to[1], ...keys })
 		send({ _tag: "ReleasedPointer", x: to[0], y: to[1], ...keys })
 	}
 	return {
@@ -83,16 +84,15 @@ const board = (shapes: ReadonlyArray<Shape> = []) => {
 		},
 		draw: (from: readonly [number, number], to: readonly [number, number]) => drag(from, to),
 		/** a drag over a shape, as the eraser is dragged */
-		over: (id: string | null, from: readonly [number, number], to: readonly [number, number]) =>
-			drag(from, to),
-		byTitle: (id: string, from: readonly [number, number], to: readonly [number, number]) =>
-			drag(from, to),
+		over: (from: readonly [number, number], to: readonly [number, number]) => drag(from, to),
+		byTitle: (from: readonly [number, number], to: readonly [number, number]) => drag(from, to),
 		pull: (from: readonly [number, number], to: readonly [number, number]) => drag(from, to),
 		/** a double-click on a frame's title */
 		titleTwice: (id: string, at: readonly [number, number]) => {
 			for (const clicks of [1, 2]) {
 				send({
 					_tag: "PressedPointer",
+					by: "mouse",
 					x: at[0],
 					y: at[1],
 					button: 0,
@@ -181,7 +181,7 @@ describe("a frame on a whiteboard", () => {
 	it("moved by its title, moves what is inside it and not what is outside", () => {
 		const { it, frame } = framed()
 		it.tool("select")
-		it.byTitle(frame, [110, 90], [160, 120])
+		it.byTitle([110, 90], [160, 120])
 		assert.deepStrictEqual(placed(it.shapes(), frame), [150, 130, null])
 		assert.deepStrictEqual(placed(it.shapes(), "in"), [200, 180, frame])
 		assert.deepStrictEqual(placed(it.shapes(), "out"), [600, 100, null])
@@ -233,7 +233,7 @@ describe("a frame on a whiteboard", () => {
 	it("undoes a rename and a move, each as its own step", () => {
 		const { it, frame } = framed()
 		it.tool("select")
-		it.byTitle(frame, [110, 90], [160, 120])
+		it.byTitle([110, 90], [160, 120])
 		it.titleTwice(frame, [160, 120])
 		it.send({ _tag: "UpdatedDraft", text: "Later" })
 		it.send({ _tag: "PressedDraftKey", key: "Enter", mod: false })
@@ -248,14 +248,14 @@ describe("a frame on a whiteboard", () => {
 	})
 
 	it("is erased by the eraser once it is empty; with something on it, that goes first", () => {
-		const { it, frame } = framed()
+		const { it } = framed()
 		it.tool("eraser")
 		// over the box inside it: the box goes, the frame stays
-		it.over("in", [160, 160], [200, 180])
+		it.over([160, 160], [200, 180])
 		assert.isUndefined(named(it.shapes(), "in"))
 		assert.strictEqual(frames(it.shapes()).length, 1)
 		// over the frame, now empty: it goes
-		it.over(frame, [300, 250], [340, 270])
+		it.over([300, 250], [340, 270])
 		assert.deepStrictEqual(frames(it.shapes()), [])
 		assert.deepStrictEqual(placed(it.shapes(), "out"), [600, 100, null])
 		it.undo()
@@ -265,7 +265,7 @@ describe("a frame on a whiteboard", () => {
 	it("with something on it is not taken by the eraser dragged over its bare part", () => {
 		const { it } = framed()
 		it.tool("eraser")
-		it.over(frames(it.shapes())[0]?.id ?? "", [300, 250], [340, 270])
+		it.over([300, 250], [340, 270])
 		assert.strictEqual(frames(it.shapes()).length, 1)
 		assert.isDefined(named(it.shapes(), "in"))
 	})
@@ -279,18 +279,19 @@ describe("a design file's frame", () => {
 		for (const message of [
 			{
 				_tag: "PressedPointer",
+				by: "mouse",
 				x: 100,
 				y: 100,
 				button: 0,
 				clicks: 1,
 				...keys,
 			},
-			{ _tag: "MovedPointer", x: 400, y: 300, pressed: true, ...keys },
+			{ _tag: "MovedPointer", by: "mouse", x: 400, y: 300, ...keys },
 			{ _tag: "ReleasedPointer", x: 400, y: 300, ...keys },
 		] satisfies ReadonlyArray<CanvasViewportMessage>) {
 			const result = reduce(
 				{
-					label: "",
+					label: "Board",
 					shapes: state.shapes,
 					selection: state.selection,
 					tool: "frame",
@@ -400,16 +401,16 @@ describe("a frame's look on a whiteboard", () => {
 
 	it("is picked by its line, and not by the room inside it", () => {
 		const it = board([sheet, inside])
-		const at = (x: number, y: number, target: string | null) => {
-			it.over(target, [x, y], [x, y])
+		const at = (x: number, y: number) => {
+			it.over([x, y], [x, y])
 			return it.selection()
 		}
 		it.tool("select")
-		assert.deepStrictEqual(at(101, 250, "f"), ["f"])
-		assert.deepStrictEqual(at(300, 250, "f"), [])
+		assert.deepStrictEqual(at(101, 250), ["f"])
+		assert.deepStrictEqual(at(300, 250), [])
 		// and from just outside it
-		assert.deepStrictEqual(at(97, 250, null), ["f"])
-		assert.deepStrictEqual(at(170, 170, "in"), ["in"])
+		assert.deepStrictEqual(at(97, 250), ["f"])
+		assert.deepStrictEqual(at(170, 170), ["in"])
 	})
 
 	it("is a grey line and its name in a picture of the board, clipping what it holds", () => {

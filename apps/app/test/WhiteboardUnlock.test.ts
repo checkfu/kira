@@ -46,7 +46,7 @@ const opened = (shapes: ReadonlyArray<Shape>, locked = false) =>
 
 const held = { shift: false, alt: false, mod: false }
 const press = (x: number, y: number) =>
-	({ _tag: "PressedPointer", x, y, button: 0, clicks: 1, ...held }) as const
+	({ _tag: "PressedPointer", by: "mouse", x, y, button: 0, clicks: 1, ...held }) as const
 const letGo = (x: number, y: number) => ({ _tag: "ReleasedPointer", x, y, ...held }) as const
 // on a, on b (in the locked group g), and on nothing
 const onA = [50, 150] as const
@@ -80,6 +80,8 @@ describe("a locked shape", () => {
 			yield* page.mounted(Track, letGo(...onA))
 			yield* page.click(button("Unlock a"))
 			yield* page.expect(button("Unlock a")).toBeAbsent()
+			// the saved board came back from the write: keep the camera at the view's middle again
+			yield* page.mounted(Track, { _tag: "ChangedFollow", x: 450, y: 300 })
 			const canvas = page.root.model()?.canvas
 			assert.deepStrictEqual(
 				canvas?.shapes.map((each) => each.locked ?? false),
