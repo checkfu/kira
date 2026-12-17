@@ -308,6 +308,7 @@ export const handlers = (
 						prefix: board.settings.prefix(),
 						mayJoin: mayCome(email) && board.people.mayJoin(email, at, vouched(email)),
 						claiming: board.people.claiming(),
+						agentService: hosted,
 					})),
 				)
 			}),
