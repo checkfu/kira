@@ -8,7 +8,7 @@ import { COMPATIBILITY_DATE } from "@kira/server/CompatibilityDate"
 import KiraMail from "@kira/server/KiraMail"
 import KiraServerLive from "@kira/server/KiraServer"
 import { KiraServer, StartingBackupText, VouchingText } from "@kira/server/Server"
-import { STARTING_BACKUP_KEY } from "@kira/server/StartingBackup"
+import { startingBackupText } from "@kira/server/StartingBackup"
 import * as Alchemy from "alchemy"
 import * as accounts from "@distilled.cloud/cloudflare/accounts"
 import * as Output from "alchemy/Output"
@@ -65,10 +65,8 @@ export default Alchemy.Stack(
 		// is deployed to, as they are now. A local run has no account and is its owner's alone.
 		const vouching = dev ? ANYONE : yield* accountPeople
 		// The backup a local run's workspace starts from (the look and goldens stages hold their scenes
-		// so); a deployment is never given one.
-		const starting = dev
-			? yield* Config.String(STARTING_BACKUP_KEY).pipe(Config.withDefault(""))
-			: ""
+		// so): said as a setting, or read from the file one names; a deployment is never given one.
+		const starting = dev ? yield* startingBackupText : ""
 		const server = yield* KiraServer.pipe(
 			Effect.provide(
 				KiraServerLive.pipe(
