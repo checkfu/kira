@@ -152,8 +152,8 @@ const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapsho
 							x: Number(at[3]) / Number(at[1]),
 							y: Number(at[4]) / Number(at[1]),
 							s: Number(at[1]),
-							left: rect.left - Number(at[3]),
-							top: rect.top - Number(at[4]),
+							left: (rect?.left ?? 0) - Number(at[3]),
+							top: (rect?.top ?? 0) - Number(at[4]),
 						}
 			if (debug === true) {
 				console.log(
@@ -490,7 +490,9 @@ const run = async (kits: {
 			ok: false,
 			why:
 				String(error).slice(0, 300) +
-				(error instanceof Error ? " :: " + error.stack.split("\n").slice(1, 3).join(" | ") : ""),
+				(error instanceof Error
+					? " :: " + (error.stack ?? "").split("\n").slice(1, 3).join(" | ")
+					: ""),
 			mark,
 		}
 	}

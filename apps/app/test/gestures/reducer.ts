@@ -99,6 +99,10 @@ export const board = (shapes: ReadonlyArray<Shape>, zoom = 1) => {
 					return
 				case "draw":
 					throw new Error("a draw is not replayed here yet")
+				case "second":
+					// the two fingers are the browser's to say; here the release they end is what is
+					// replayed, and the carry it gives up is the gesture's own to have moved
+					break
 				case "press": {
 					pointer = at(act.at)
 					send({ _tag: "PressedPointer", ...pointer, button: 0, clicks: clicks(pointer), ...keys })

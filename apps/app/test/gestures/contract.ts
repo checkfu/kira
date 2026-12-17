@@ -366,24 +366,24 @@ for (const [word, kind] of BARES) {
 		},
 	)
 }
-scenarios.push({
-	id: "W7",
-	name: "a shape carried by a finger moves once when a second finger lands, and the next coarse drag marquees",
-	app: "board",
-	scene: "rect-200",
-	pointer: "touch",
-	acts: [
-		{ act: "press", at: { shape: "rect", part: "middle" } },
-		{ act: "moveBy", by: [40, 20] },
-		{ act: "second", by: [30, 0] },
-		{ act: "release" },
-		{ act: "drag", from: { x: 900, y: 650 }, by: [40, 30] },
-	],
-	expect: { picked: [], moved: [{ shape: "rect", by: [40, 20] }] },
-})
-
-// W2: what is picked moves from its middle, in a frame and over another shape.
 scenarios.push(
+	{
+		id: "W7",
+		name: "a shape carried by a finger moves once when a second finger lands, and the next coarse drag marquees",
+		app: "board",
+		scene: "rect-200",
+		pointer: "touch",
+		acts: [
+			{ act: "press", at: { shape: "rect", part: "middle" } },
+			{ act: "moveBy", by: [40, 20] },
+			{ act: "second", by: [30, 0] },
+			{ act: "release" },
+			{ act: "drag", from: { x: 900, y: 650 }, by: [40, 30] },
+		],
+		expect: { picked: [], moved: [{ shape: "rect", by: [40, 20] }] },
+	},
+
+	// W2: what is picked moves from its middle, in a frame and over another shape.
 	{
 		id: "W2",
 		name: "an empty box picked inside a frame is dragged by its middle",

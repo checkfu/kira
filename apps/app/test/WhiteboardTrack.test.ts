@@ -49,7 +49,7 @@ const press = (
 
 describe("a press that lands while a hover move waits for its frame", () => {
 	const [hovering, hoverMessages] = step(idle(), hover)
-	const [, messages] = step(hovering, press({ x: 30, y: 30 }, 1_000))
+	const [, messages] = step(hovering, press({ x: 30, y: 30 }, 1000))
 
 	it("queues the hover move, telling nothing yet", () => {
 		assert.deepStrictEqual(hoverMessages, [])
@@ -80,7 +80,7 @@ describe("a press that lands while a hover move waits for its frame", () => {
 })
 
 describe("two fingers landing while the minimap is pressed", () => {
-	const el = {} as Element
+	const el = { node: "the minimap's element, as the press carries it and never reads" }
 	const [minimapPress, minimapMessages] = step(
 		idle(),
 		press({ x: 0, y: 0 }, 0, {
@@ -91,8 +91,8 @@ describe("two fingers landing while the minimap is pressed", () => {
 		press({ x, y: 100 }, 500, { id, kind: "touch" as const })
 	const [oneFinger] = step(minimapPress, finger(1, 100))
 	const [pinched, pinchMessages] = step(oneFinger, finger(2, 140))
-	const [again, pressedMessages] = step(pinched, press({ x: 200, y: 200 }, 2_000, { id: 3 }))
-	const [letGo, releasedMessages] = step(
+	const [again, pressedMessages] = step(pinched, press({ x: 200, y: 200 }, 2000, { id: 3 }))
+	const [_letGo, releasedMessages] = step(
 		again,
 		TrackEvent.Up({ id: 3, at: { x: 200, y: 200 }, shift: false, alt: false, mod: false }),
 	)

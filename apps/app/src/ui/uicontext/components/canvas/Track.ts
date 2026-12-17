@@ -61,7 +61,7 @@ export type Press = Data.TaggedEnum<{
 	/** a pointer is down on the canvas */
 	Canvas: Memory & { readonly id: number; readonly by: Kind }
 	/** a pointer is down on the minimap */
-	Minimap: Memory & { readonly id: number; readonly by: Kind; readonly el: Element }
+	Minimap: Memory & { readonly id: number; readonly by: Kind; readonly el: unknown }
 	/** the fingers lead: two or more pinch and pan, one rests */
 	Pinch: Memory
 }>
@@ -83,7 +83,7 @@ export type TrackEvent = Data.TaggedEnum<{
 		/** the target is the canvas's own UI, not the scene */
 		readonly ui: boolean
 		/** the minimap the target is on, and where on it, from 0 to 1 */
-		readonly minimap: { readonly el: Element; readonly at: Point } | null
+		readonly minimap: { readonly el: unknown; readonly at: Point } | null
 		/** when, in the event's own milliseconds: a press near the last one, soon after, counts up */
 		readonly t: number
 	}
@@ -98,7 +98,7 @@ export type TrackEvent = Data.TaggedEnum<{
 		readonly mod: boolean
 		readonly ui: boolean
 		/** where on the pressed minimap the pointer is, when the press is on one */
-		readonly minimap: { readonly el: Element; readonly at: Point } | null
+		readonly minimap: { readonly el: unknown; readonly at: Point } | null
 	}
 	/** a pointer was let go */
 	Up: {
@@ -111,9 +111,9 @@ export type TrackEvent = Data.TaggedEnum<{
 	/** the browser took the pointer back */
 	Cancel: { readonly id: number }
 	/** the pointer left the viewport */
-	Leave: {}
+	Leave: Record<never, never>
 	/** the animation frame the track owed came due */
-	Frame: {}
+	Frame: Record<never, never>
 	/** a modifier key was pressed or let go while a press is held */
 	Modify: {
 		readonly key: string
@@ -181,7 +181,7 @@ export const step = (
 				return [press, []]
 			}
 			let work = press
-			let told: Array<CanvasViewportMessage> = []
+			const told: Array<CanvasViewportMessage> = []
 			// the pen takes over from the hand that came down before it
 			if (event.kind === "pen" && work.fingers.size > 0 && !event.ui) {
 				const fingers = new Map<number, Point>()
