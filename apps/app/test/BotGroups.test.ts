@@ -420,7 +420,7 @@ describe("a group's page", () => {
 		}, done)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(PageStage, {})
-			const list = HtmlLocator.role("region", { name: "Waiting for the group" })
+			const list = HtmlLocator.role("region", { name: "Waiting for the bots" })
 			yield* page.expect(Locator.inside(list, Locator.text("And the budget?"))).toExist()
 			yield* page.expect(Locator.inside(list, Locator.text("To Sam"))).toExist()
 			// it is not yet part of the conversation
