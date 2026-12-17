@@ -155,19 +155,25 @@ export const makePeople = (sql: Sql) => {
 
 		claiming: (): boolean => !any(sql, "SELECT 1 FROM people WHERE state = 'active'"),
 
-		mayJoin: (email: string, at: number): boolean => {
+		/**
+		 * Whether this address may join: someone invited, or not yet known and either the workspace
+		 * is unclaimed or the deployment vouches for them (`vouched`); never someone removed.
+		 */
+		mayJoin: (email: string, at: number, vouched = false): boolean => {
 			const before = get(emailOf(email))
 			if (before === undefined) {
-				return !any(sql, "SELECT 1 FROM people WHERE state = 'active'")
+				return vouched || !any(sql, "SELECT 1 FROM people WHERE state = 'active'")
 			}
 			return personLifeOf(before, at)._tag !== "Removed"
 		},
 
 		/**
 		 * Joins the workspace. A person joins only as themselves, on a screen;
-		 * joining again changes nothing and answers with who they already are.
+		 * joining again changes nothing and answers with who they already are. Someone nobody
+		 * invited joins only to start an unclaimed workspace, or when the deployment vouches for
+		 * them (`vouched`: the screen's caller found it so before asking).
 		 */
-		join: (email: string, name: string, actor: Actor): Person => {
+		join: (email: string, name: string, actor: Actor, vouched = false): Person => {
 			personOnly("Join", actor)
 			const address = emailOf(email)
 			if (emailOf(actor.by) !== address) {
@@ -190,8 +196,12 @@ export const makePeople = (sql: Sql) => {
 					actor.at,
 					address,
 				)
-			} else if (before === undefined && !any(sql, "SELECT 1 FROM people WHERE state = 'active'")) {
-				// nobody is here yet: the first to sign in starts the workspace
+			} else if (
+				before === undefined &&
+				(vouched || !any(sql, "SELECT 1 FROM people WHERE state = 'active'"))
+			) {
+				// nobody is here yet, so the first to sign in starts the workspace; or the deployment
+				// vouches for them, which is how the people of its account join without an invitation
 				sql.run(
 					"INSERT INTO people (email, name, joined_at) VALUES (?, ?, ?)",
 					address,

@@ -61,6 +61,7 @@ import { AUTOMATION_HOOK_PATH, makeAutomationHook } from "./AutomationHook.ts"
 import { makeAutomationKnows, makeAutomationMail } from "./AutomationMail.ts"
 import type { Mail } from "./AutomationMail.ts"
 import { refusal } from "@kira/board/Refused"
+import { VOUCH_KEY, vouchingOf } from "@kira/board/Vouching"
 import { askTools, listTools } from "./McpTools.ts"
 import { checkTool } from "./ToolCredentials.ts"
 import { wholeRun } from "./AutomationBranches.ts"
@@ -135,8 +136,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 			Effect.orDie(hostSettings),
 			// the code host's webhook secret; unset, nothing listens for pull requests
 			Effect.orDie(hookSecret),
+			// whom the deployment vouches for; unset or unreadable, no one new is let in
+			Effect.orDie(Config.option(Config.String(VOUCH_KEY))),
 		]),
-		([state, bucket, trackerUrl, machines, host, secret]) =>
+		([state, bucket, trackerUrl, machines, host, secret, vouch]) =>
 			Effect.gen(function* () {
 				const hostChecked = Option.isSome(host) ? yield* makeCheckfu(host.value) : undefined
 				// a row the board had to leave out of an answer goes to the log, said by its id
@@ -538,6 +541,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						served(
 							Effect.sync(() =>
 								handlers(board, names, {
+									vouching: vouchingOf(Option.getOrUndefined(vouch)),
 									importMoved: nudge,
 									linesUp: (ids) =>
 										// asked of each machine's own object, which alone knows; one that cannot answer is not up

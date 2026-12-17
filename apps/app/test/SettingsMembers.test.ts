@@ -13,7 +13,7 @@ import {
 	JOINED_CAN,
 	Members,
 	MEMBERS_LEDE,
-	SIGN_IN_REFUSED,
+	JOIN_WITHOUT_INVITE,
 } from "../src/settings/Members.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
@@ -101,13 +101,13 @@ describe("settings: members", () => {
 		})
 	})
 
-	it("says who to ask when sign-in refuses an invited person", () => {
+	it("says who joins without an invitation and who needs one", () => {
 		scene((s) => {
 			loaded(s)
-				.expect(Locator.text(SIGN_IN_REFUSED))
+				.expect(Locator.text(JOIN_WITHOUT_INVITE))
 				.toExist()
 				// said once, by the field: not in the paragraph every member reads too
-				.expect(Locator.text("whoever set up this kira", { exact: false }))
+				.expect(Locator.text("Cloudflare account", { exact: false }))
 				.toHaveCount(1)
 		})
 	})

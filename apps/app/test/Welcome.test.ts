@@ -3,7 +3,7 @@ import { Locator } from "effect/ui/testing"
 import { Effect } from "effect"
 import { describe, it } from "vitest"
 import { JoinWorkspace, RefreshAll } from "../src/Kira.ts"
-import { Welcome } from "../src/Welcome.ts"
+import { NOT_STARTED, Welcome } from "../src/Welcome.ts"
 
 // The welcome screen, driven as a person drives it: what it shows for each
 // kind of person the board can answer with, and what it asks the board to do.
@@ -150,6 +150,20 @@ describe("the welcome screen", () => {
 				// joined: what the screens hold is read again for a member
 				.expectExact(RefreshAll.make({}))
 				.resolve(RefreshAll, undefined)
+		})
+	})
+
+	it("tells someone not of the account that the workspace is not started, and offers nothing", () => {
+		scene((s) => {
+			s.loaded("whoami", { ...person, mayJoin: false, claiming: true })
+				.expect(Locator.text(NOT_STARTED, { exact: false }))
+				.toExist()
+				.expect(Locator.text("haven't been invited"))
+				.toBeAbsent()
+				.expect(join)
+				.toBeAbsent()
+				.expect(HtmlLocator.role("button", { name: "Start workspace" }))
+				.toBeAbsent()
 		})
 	})
 

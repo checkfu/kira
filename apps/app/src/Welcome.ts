@@ -113,6 +113,10 @@ export const standingOf = (me: {
 				? { _tag: "Claiming" }
 				: { _tag: "Joining" }
 
+/** Said to someone signed in where nobody has started the workspace yet, and who may not. */
+export const NOT_STARTED =
+	"This workspace has not been started. Only someone on the Cloudflare account it runs on can start it."
+
 /** Why Join did not go on: a field it needs was left empty. */
 const NAME_NEEDED = "Type the name others will see."
 const PREFIX_NEEDED = "Type one to five capitals for the issue prefix."
@@ -197,7 +201,8 @@ export const Welcome = Html.component({
 			return h.span.attrs({ hidden: "" })
 		}
 		if (standing._tag === "Outside") {
-			// signed in, but not invited: say so, and offer nothing to fill in
+			// signed in, but not invited (or, in a workspace not yet started, not of the account that
+			// may start it): say so, and offer nothing to fill in
 			return h.div
 				.attrs(sx(styles.cover))
 				.children(
@@ -207,7 +212,9 @@ export const Welcome = Html.component({
 							h.h1.attrs(sx(styles.heading)).children("Welcome to kira"),
 							h.p
 								.attrs(sx(styles.hint))
-								.children(`You're signed in as ${me.email}. ${REFUSALS.NotInvited}`),
+								.children(
+									`You're signed in as ${me.email}. ${me.claiming ? NOT_STARTED : REFUSALS.NotInvited}`,
+								),
 						),
 				)
 		}

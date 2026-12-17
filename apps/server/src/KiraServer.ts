@@ -1,5 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { ACTOR_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
+import { VOUCH_KEY } from "@kira/board/Vouching"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
 import * as Telemetry from "alchemy/Telemetry"
 import * as Effect from "effect/Effect"
@@ -23,7 +24,7 @@ import { GateUnanswered } from "./FileGate.ts"
 import { feedKinds, makeFeedRoutes } from "./FeedRoutes.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import { nameIn, UNCLAIMED } from "./MachineRoutes.ts"
-import { KiraServer } from "./Server.ts"
+import { KiraServer, VouchingText } from "./Server.ts"
 import { CONNECT_PATH, Files, MCP_PATH, pathOf, workspace } from "./Workspace.ts"
 
 /**
@@ -52,11 +53,17 @@ const refused = (status: number, error: string) =>
  * keeps none.
  */
 export default KiraServer.make(
-	{
-		main: import.meta.url,
-		workersDev: false,
-		compatibility: { date: COMPATIBILITY_DATE, flags: ["global_fetch_strictly_public"] },
-	},
+	Effect.gen(function* () {
+		const vouching = yield* VouchingText
+		return {
+			main: import.meta.url,
+			workersDev: false,
+			compatibility: { date: COMPATIBILITY_DATE, flags: ["global_fetch_strictly_public"] },
+			// whom the deployment lets into the workspace without an invitation; the workspace reads it
+			// as a setting (see Workspace.ts)
+			env: { [VOUCH_KEY]: vouching },
+		}
+	}),
 	Effect.gen(function* () {
 		const board = yield* workspace
 		const machines = yield* Machine
