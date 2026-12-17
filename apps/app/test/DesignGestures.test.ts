@@ -33,10 +33,11 @@ describe("a layer someone else is dragging", () => {
 		assert.deepStrictEqual(card.styles, { width: "100px", color: "red" })
 	})
 
-	it("is drawn as it is when nobody drags it", () => {
-		assert.strictEqual(gesturedBy([{ layer: "other", styles: { width: "1px" } }])(card), card)
-		assert.strictEqual(gesturedBy([])(card), card)
-	})
+	around: (false,
+		it("is drawn as it is when nobody drags it", () => {
+			assert.strictEqual(gesturedBy([{ layer: "other", styles: { width: "1px" } }])(card), card)
+			assert.strictEqual(gesturedBy([])(card), card)
+		}))
 })
 
 const at = (styles: Readonly<Record<string, string>>, id = "card"): Layer => ({

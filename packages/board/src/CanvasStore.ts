@@ -41,6 +41,7 @@ const LayerRow = Schema.Struct({
 	locked: Flag,
 	component: Flag,
 	master: Schema.NullOr(Schema.String),
+	around: Flag,
 	styles: Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
 	textStyle: Schema.NullOr(Schema.String),
 	link: Schema.NullOr(Schema.String),
@@ -86,7 +87,7 @@ export const layersOf = (sql: Sql, file: string, after: number) =>
 	rows(
 		sql,
 		LayerRow,
-		`SELECT layer AS id, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, master, styles,
+		`SELECT layer AS id, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, around, master, styles,
 			text_style AS textStyle, link, guides, seq
 		FROM design_layers WHERE file = ? AND seq > ?`,
 		file,
@@ -138,7 +139,16 @@ export const canvasOf = (sql: Sql, file: string): Canvas => ({
 	),
 	layers: new Map(
 		layersOf(sql, file, 0).map(
-			({ seq: _, deleted, hidden, locked, component, styles, ...layer }): [string, Layer] => [
+			({
+				seq: _,
+				deleted,
+				hidden,
+				locked,
+				component,
+				around,
+				styles,
+				...layer
+			}): [string, Layer] => [
 				layer.id,
 				{
 					...layer,
@@ -146,6 +156,7 @@ export const canvasOf = (sql: Sql, file: string): Canvas => ({
 					hidden: hidden === 1,
 					locked: locked === 1,
 					component: component === 1,
+					around: around === 1,
 					styles: new Map(Object.entries(styles)),
 				},
 			],
@@ -245,12 +256,12 @@ const sameTextStyle = (one: TextStyle, other: TextStyle): boolean =>
 
 const writeLayer = (sql: Sql, file: string, layer: Layer, kind: LayerKind, seq: number) =>
 	sql.run(
-		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, master, styles, text_style, link, guides, seq)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, around, master, styles, text_style, link, guides, seq)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (file, layer) DO UPDATE SET page = excluded.page, parent = excluded.parent,
 			place = excluded.place, name = excluded.name, content = excluded.content, runs = excluded.runs,
 			deleted = excluded.deleted, hidden = excluded.hidden, locked = excluded.locked,
-			component = excluded.component, master = excluded.master,
+			component = excluded.component, around = excluded.around, master = excluded.master,
 			styles = excluded.styles, text_style = excluded.text_style,
 			link = excluded.link, guides = excluded.guides, seq = excluded.seq`,
 		file,
@@ -266,6 +277,7 @@ const writeLayer = (sql: Sql, file: string, layer: Layer, kind: LayerKind, seq: 
 		layer.hidden ? 1 : 0,
 		layer.locked ? 1 : 0,
 		layer.component ? 1 : 0,
+		layer.around ? 1 : 0,
 		layer.master,
 		JSON.stringify(Object.fromEntries(layer.styles)),
 		layer.textStyle,
@@ -323,6 +335,8 @@ const Version = Schema.fromJsonString(
 				master: Schema.NullOr(Schema.String).pipe(
 					Schema.withDecodingDefaultKey(Effect.succeed(null)),
 				),
+				// nor a frame made of its own about what was added on empty canvas
+				around: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 				styles: Schema.Record(Schema.String, Schema.String),
 				// nor text styles, before a file had any
 				textStyle: Schema.NullOr(Schema.String).pipe(
@@ -469,6 +483,7 @@ const sameLayer = (one: Layer, other: Layer): boolean =>
 	one.hidden === other.hidden &&
 	one.locked === other.locked &&
 	one.component === other.component &&
+	one.around === other.around &&
 	one.master === other.master &&
 	one.textStyle === other.textStyle &&
 	one.link === other.link &&
