@@ -105,7 +105,7 @@ export const propsUpdates = {
 			const id = `prop-${minted}`
 			const name = nameFor(held.props ?? [], layers.find((each) => each.id === bound)?.name ?? "")
 			const def = definitionFor(kind, id, name, bound)
-			return withDefs($, component, (defs) => [...defs, def]).evolve({ made })
+			return withDefs($, component, (defs) => [...defs, def])
 		},
 	),
 	PropRenamed: DesignPageSpec.update(
