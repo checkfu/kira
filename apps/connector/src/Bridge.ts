@@ -1,4 +1,4 @@
-import type { LeftBehind } from "@kira/board/CodeSessions"
+import type { LeftBehind } from "@kira/wire/Machine"
 import type {
 	CodeEvent,
 	MachineArchiving,
