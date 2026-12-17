@@ -1,3 +1,4 @@
+import { Option, Schema } from "effect"
 import { alone } from "./Alone.ts"
 import type { Size } from "./Alone.ts"
 import { notAColour } from "./ColourText.ts"
@@ -9,6 +10,7 @@ import {
 	linkedFrame,
 	loadsNothing,
 	NAME_LIMIT,
+	OptionChange,
 	PROPERTIES,
 	fontsOf,
 	tokensOf,
@@ -160,11 +162,18 @@ const write = (
 									...(change.runs === undefined ? {} : { runs: change.runs }),
 									...(change.hidden === undefined ? {} : { hidden: change.hidden }),
 									...(change.master === undefined ? {} : { master: change.master }),
+									...(change.given === undefined
+										? {}
+										: { given: Object.fromEntries(change.given) }),
 								},
 							]),
 						),
 					),
 				)}"` + "") +
+		// its values for the component's props, by the prop's id, so a paste sets them again
+		(layer.master === null || layer.given.size === 0
+			? ""
+			: ` data-props="${escapeAttr(JSON.stringify(Object.fromEntries(layer.given)))}"`) +
 		(layer.textStyle === null ? "" : ` data-text-style="${escapeAttr(layer.textStyle)}"`) +
 		// where a click on it goes when presented, while that is a frame on a page
 		(linkedFrame(canvas, layer) === undefined
@@ -766,12 +775,25 @@ export interface Drawn {
 	readonly instance?: {
 		readonly of: string
 		readonly words: ReadonlyMap<string, string>
-		/** what the HTML gave for the component's props, by the prop's name (data-props) */
+		/** what the HTML gave for the component's props, by the prop's id or its name (data-props) */
 		readonly given?: Readonly<Record<string, string>>
+		/** what the HTML says the instance changes of what its component draws, by the part's
+		 * path (data-overrides); read with `OptionChange`, so a paste makes the changes again */
+		readonly overrides?: Readonly<Record<string, typeof OptionChange.Type>>
 		/** content drawn into the component's slots, by the slot frame's name (data-slot) */
 		readonly slots?: ReadonlyArray<{ readonly slot: string; readonly inside: ReadonlyArray<Drawn> }>
 	}
 }
+
+/** What an instance's HTML says it changes of what its component draws (data-overrides). */
+const Overrides = Schema.fromJsonString(Schema.Record(Schema.String, OptionChange))
+
+/** What an instance's HTML says it was given for its component's props (data-props). */
+const Given = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String))
+
+/** What one of those attributes holds, read with its schema; absent or of another shape, none. */
+const attribute = <A>(schema: Schema.Codec<A, string>, text: string | undefined): A | undefined =>
+	Option.getOrUndefined(Schema.decodeOption(schema)(text))
 
 /**
  * The words an instance was drawn with, from the texts written inside it: each under the
@@ -1089,22 +1111,11 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 				held.inside = [...held.inside, ...drawnInto]
 			}
 		}
-		let given: Record<string, string> | undefined
-		const rawProps = element.attrs.get("data-props")
-		if (of !== "" && rawProps !== undefined) {
-			try {
-				const read: unknown = JSON.parse(rawProps)
-				if (typeof read === "object" && read !== null && !Array.isArray(read)) {
-					given = Object.fromEntries(
-						Object.entries(read).flatMap(([key, value]) =>
-							typeof value === "string" ? [[key, value] as const] : [],
-						),
-					)
-				}
-			} catch {
-				// words that are not JSON name nothing: the instance holds none of them
-			}
-		}
+		// what the instance was given and what it changed is read with their schemas: an
+		// attribute that is not that (foreign HTML, words in its place) names nothing
+		const given = of === "" ? undefined : attribute(Given, element.attrs.get("data-props"))
+		const overrides =
+			of === "" ? undefined : attribute(Overrides, element.attrs.get("data-overrides"))
 		return [
 			{
 				kind: "frame",
@@ -1119,6 +1130,7 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 								of,
 								words: instanceWords(element, id),
 								...(given !== undefined && { given }),
+								...(overrides !== undefined && { overrides }),
 								...(slots.length > 0 && { slots }),
 							},
 						}),

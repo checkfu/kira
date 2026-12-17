@@ -308,4 +308,75 @@ describe("combining frames as variants", () => {
 		assert.strictEqual(after.layers.get("two")?.master, "one")
 		assert.deepStrictEqual(combined(after, ["two", "one"], "Variant", "w"), [])
 	})
+
+	it("refuses what no option could carry of an instance inside the frames, and carries what it could", () => {
+		const base = applyAll(empty, [
+			{ id: "b1", _tag: "AddPage", page: "p", name: "Page 1", place: "9" },
+			{ id: "b2", _tag: "AddLayer", layer: "btn", kind: "frame", home: { page: "p" }, place: "9" },
+			{
+				id: "b3",
+				_tag: "AddLayer",
+				layer: "btn-label",
+				kind: "text",
+				home: { parent: "btn" },
+				place: "1",
+				content: "Send",
+			},
+			{ id: "b4", _tag: "SetLayer", layer: "btn", slot: "component", value: "1" },
+			{
+				id: "b5",
+				_tag: "SetLayer",
+				layer: "btn",
+				slot: "props",
+				value: JSON.stringify([{ _tag: "Text", id: "words", name: "Words", layer: "btn-label" }]),
+			},
+			{ id: "c1", _tag: "AddLayer", layer: "card", kind: "frame", home: { page: "p" }, place: "3" },
+			{
+				id: "c2",
+				_tag: "AddLayer",
+				layer: "card-inner",
+				kind: "frame",
+				home: { parent: "card" },
+				place: "1",
+			},
+			{ id: "c3", _tag: "SetLayer", layer: "card-inner", slot: "master", value: "btn" },
+			{
+				id: "d1",
+				_tag: "AddLayer",
+				layer: "card2",
+				kind: "frame",
+				home: { page: "p" },
+				place: "4",
+			},
+			{
+				id: "d2",
+				_tag: "AddLayer",
+				layer: "card2-inner",
+				kind: "frame",
+				home: { parent: "card2" },
+				place: "1",
+			},
+			{ id: "d3", _tag: "SetLayer", layer: "card2-inner", slot: "master", value: "btn" },
+		]).canvas
+		// an instance inside a frame changing its component's text: no option takes that back
+		const coloured = applyAll(base, [
+			{
+				id: "e1",
+				_tag: "SetPartStyle",
+				layer: "card-inner",
+				part: "btn-label",
+				prop: "color",
+				value: "red",
+			},
+		]).canvas
+		assert.deepStrictEqual(combined(coloured, ["card", "card2"], "Variant", "v"), [])
+		assert.deepStrictEqual(combined(coloured, ["card2", "card"], "Variant", "w"), [])
+		// a value the first frame's instance sets that the other's lacks: the same
+		const bought = applyAll(base, [
+			{ id: "e2", _tag: "SetGiven", layer: "card-inner", part: "", prop: "words", value: "Buy" },
+		]).canvas
+		assert.deepStrictEqual(combined(bought, ["card", "card2"], "Variant", "x"), [])
+		// a value only the other's sets is carried by its option
+		assert.isAbove(combined(bought, ["card2", "card"], "Variant", "y").length, 0)
+	})
 })

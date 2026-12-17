@@ -105,6 +105,107 @@ describe("combining frames as variants", () => {
 	})
 })
 
+describe("combining frames that hold an instance of their own, and rich text", () => {
+	const held = applyAll(empty, [
+		{ id: "1", _tag: "AddPage", page: "p", name: "Page 1", place: "5" },
+		// a button with a text of its own, bound to a prop
+		{ id: "2", _tag: "AddLayer", layer: "btn", kind: "frame", home: { page: "p" }, place: "1" },
+		{
+			id: "3",
+			_tag: "AddLayer",
+			layer: "btn-label",
+			kind: "text",
+			home: { parent: "btn" },
+			place: "1",
+			content: "Send",
+		},
+		{ id: "4", _tag: "SetLayer", layer: "btn", slot: "component", value: "1" },
+		{
+			id: "5",
+			_tag: "SetLayer",
+			layer: "btn",
+			slot: "props",
+			value: JSON.stringify([{ _tag: "Text", id: "words", name: "Words", layer: "btn-label" }]),
+		},
+		// two frames alike in structure, each holding an instance of it with its own words, and
+		// a text whose bold part is a different word
+		{
+			id: "6",
+			_tag: "AddLayer",
+			layer: "one",
+			kind: "frame",
+			home: { page: "p" },
+			place: "6",
+			styles: { left: "0px", top: "0px" },
+		},
+		{
+			id: "7",
+			_tag: "AddLayer",
+			layer: "one-inner",
+			kind: "frame",
+			home: { parent: "one" },
+			place: "1",
+		},
+		{ id: "8", _tag: "SetLayer", layer: "one-inner", slot: "master", value: "btn" },
+		{ id: "9", _tag: "SetGiven", layer: "one-inner", part: "", prop: "words", value: "Buy" },
+		{
+			id: "10",
+			_tag: "AddLayer",
+			layer: "one-text",
+			kind: "text",
+			home: { parent: "one" },
+			place: "2",
+			content: "Hello there",
+			runs: [{ from: 0, to: 5, styles: { "font-weight": "700" } }],
+		},
+		{
+			id: "11",
+			_tag: "AddLayer",
+			layer: "two",
+			kind: "frame",
+			home: { page: "p" },
+			place: "7",
+			styles: { left: "200px", top: "40px" },
+		},
+		{
+			id: "12",
+			_tag: "AddLayer",
+			layer: "two-inner",
+			kind: "frame",
+			home: { parent: "two" },
+			place: "1",
+		},
+		{ id: "13", _tag: "SetLayer", layer: "two-inner", slot: "master", value: "btn" },
+		{ id: "14", _tag: "SetGiven", layer: "two-inner", part: "", prop: "words", value: "Try" },
+		{
+			id: "15",
+			_tag: "AddLayer",
+			layer: "two-text",
+			kind: "text",
+			home: { parent: "two" },
+			place: "2",
+			content: "Hello there",
+			runs: [{ from: 6, to: 11, styles: { "font-weight": "700" } }],
+		},
+	]).canvas
+	/** What a frame draws: its instance's button's words, and where its own text's bold run starts. */
+	const lookOf = (canvas: Canvas, frame: string) => {
+		const drawn = [...drawnCanvas(canvas).layers.values()]
+		const inside = drawn.filter((each) => each.parent === frame)
+		const inner = inside.find((each) => each.kind === "frame")
+		const words = drawn.find(
+			(each) => each.id.startsWith(`${inner?.id ?? "~"}~`) && each.kind === "text",
+		)
+		return [words?.content, inside.find((each) => each.kind === "text")?.runs?.[0]?.from]
+	}
+
+	it("draws each variant with its own instance's words and its own bold run", () => {
+		const was = [lookOf(held, "one"), lookOf(held, "two")]
+		const after = edit(held, combined(held, ["one", "two"], "Variant", "v"))
+		assert.deepStrictEqual([lookOf(after, "one"), lookOf(after, "two")], was)
+	})
+})
+
 const card = applyAll(empty, [
 	{ id: "1", _tag: "AddPage", page: "p", name: "Page 1", place: "5" },
 	{ id: "2", _tag: "AddLayer", layer: "card", kind: "frame", home: { page: "p" }, place: "1" },

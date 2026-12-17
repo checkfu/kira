@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { apply, empty } from "../src/Canvas.ts"
 import type { Canvas, Op } from "../src/Canvas.ts"
-import { changeOps, copyOps } from "../src/DesignWrites.ts"
+import { changeOps, copyOps, wholeCanvasOps } from "../src/DesignWrites.ts"
 
 const made = (canvas: Canvas, ops: ReadonlyArray<Op>): Canvas =>
 	ops.reduce((before, op) => {
@@ -174,5 +174,40 @@ describe("an agent's changes to an instance's props and a component's code link"
 		})
 		const gone = made(linked, changeOps({ layer: "card", source: null }, "j:", linked))
 		assert.strictEqual(gone.layers.get("card")?.source, null)
+	})
+})
+
+describe("a copy of a design file", () => {
+	it("keeps an instance's values, a part's values, a component's props and its code link", () => {
+		const canvas = made(empty, [
+			{ id: "1", _tag: "AddPage", page: "one", name: "Page 1", place: "a" },
+			add("btn", "frame", "one", "", true),
+			add("label", "text", "btn", "Buy"),
+			set("btn", "component", "1"),
+			set(
+				"btn",
+				"props",
+				JSON.stringify([{ _tag: "Text", id: "words", name: "Words", layer: "label" }]),
+			),
+			set("btn", "source", JSON.stringify({ path: "src/Btn.tsx", export: "Btn" })),
+			add("card", "frame", "one", "", true),
+			add("inner", "frame", "card"),
+			set("inner", "master", "btn"),
+			set("card", "component", "1"),
+			add("use", "frame", "one", "", true),
+			set("use", "master", "card"),
+			add("plain", "frame", "one", "", true),
+			set("plain", "master", "btn"),
+			{ id: "g1", _tag: "SetGiven", layer: "use", part: "inner", prop: "words", value: "Hey" },
+			{ id: "g2", _tag: "SetGiven", layer: "plain", part: "", prop: "words", value: "Hi" },
+		])
+		const after = made(empty, wholeCanvasOps(canvas, empty, "copy:"))
+		const copy = (id: string) => after.layers.get(id)
+		assert.deepStrictEqual(copy("btn")?.props, canvas.layers.get("btn")?.props)
+		assert.deepStrictEqual(copy("btn")?.source, { path: "src/Btn.tsx", export: "Btn" })
+		assert.deepStrictEqual(Object.fromEntries(copy("use")?.parts.get("inner")?.given ?? []), {
+			words: "Hey",
+		})
+		assert.deepStrictEqual(Object.fromEntries(copy("plain")?.given ?? []), { words: "Hi" })
 	})
 })

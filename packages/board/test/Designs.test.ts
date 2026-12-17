@@ -1815,6 +1815,85 @@ it("pastes an instance whose HTML gives props and draws into a slot", () => {
 	assert.isDefined(slotted)
 })
 
+it("pastes a copied instance with what it changed and was given, and its words in one place", () => {
+	const made = board()
+	made.docs.create({ id: "f", kind: "design", title: "Home" }, ada(11), "create")
+	made.designs.edit(
+		"f",
+		0,
+		[
+			{
+				id: "o1",
+				_tag: "AddLayer",
+				layer: "card",
+				kind: "frame",
+				home: { page: FIRST_PAGE },
+				place: "i",
+				name: "Card",
+			},
+			{
+				id: "o2",
+				_tag: "AddLayer",
+				layer: "title",
+				kind: "text",
+				home: { parent: "card" },
+				place: "a",
+				name: "Title",
+				content: "Hello",
+			},
+			{
+				id: "o3",
+				_tag: "AddLayer",
+				layer: "sub",
+				kind: "text",
+				home: { parent: "card" },
+				place: "b",
+				name: "Sub",
+				content: "There",
+			},
+			{
+				id: "o4",
+				_tag: "SetLayer",
+				layer: "card",
+				slot: "props",
+				value: JSON.stringify([{ _tag: "Text", id: "heading", name: "Heading", layer: "title" }]),
+			},
+			{ id: "o5", _tag: "SetLayer", layer: "card", slot: "component", value: "1" },
+			{
+				id: "o6",
+				_tag: "AddLayer",
+				layer: "use",
+				kind: "frame",
+				home: { page: FIRST_PAGE },
+				place: "j",
+				name: "Use",
+			},
+			{ id: "o7", _tag: "SetLayer", layer: "use", slot: "master", value: "card" },
+			{ id: "o8", _tag: "SetPartStyle", layer: "use", part: "title", prop: "color", value: "red" },
+			{ id: "o9", _tag: "SetPartLayer", layer: "use", part: "title", slot: "content", value: "Hi" },
+			{ id: "o10", _tag: "SetPartLayer", layer: "use", part: "sub", slot: "hidden", value: "1" },
+			{ id: "o11", _tag: "SetGiven", layer: "use", part: "", prop: "heading", value: "Mine" },
+		],
+		ada(20),
+	)
+	const html = made.designs.html("f")[0]?.html ?? ""
+	const copied = /<div data-layer="use"[^>]*>[\s\S]*?<\/div>\s*<\/div>/u.exec(html)?.[0] ?? ""
+	// what it changed and what it was given are written on the instance itself
+	assert.match(copied, / data-overrides="[^"]*title/u)
+	assert.match(copied, / data-props="[^"]*heading[^"]*Mine/u)
+	const pasted = made.designs.paste("f", { page: FIRST_PAGE }, copied, ada(21), "k-once")
+	const again = made.designs
+		.edit("f", 0, [], ada(22))
+		.layers.find((each) => each.id === pasted.layers[0])
+	assert.strictEqual(again?.master, "card")
+	assert.strictEqual(again?.given?.["heading"] ?? null, "Mine")
+	assert.strictEqual(again?.parts?.["title"]?.styles?.["color"] ?? null, "red")
+	assert.strictEqual(again?.parts?.["title"]?.content ?? null, "Hi")
+	assert.strictEqual(again?.parts?.["sub"]?.hidden, true)
+	// its words are held for the text in one place: the part, not the old content
+	assert.strictEqual(again?.content, "")
+})
+
 it("refuses an edit that would draw more layers than any draw makes, and keeps none of it", () => {
 	const made = board()
 	// a chain of components, each holding two instances of the one before: what the last draws
