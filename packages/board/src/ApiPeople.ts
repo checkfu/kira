@@ -244,15 +244,6 @@ export class HostedBotMake extends Rpc.make("HostedBotMake", {
 	error: Refused,
 }) {}
 
-/**
- * The bot of the caller's own to open when they have none: the first they have, else kira, made
- * for them the first time only. Only a member, on a screen, where this workspace has a host.
- */
-export class HostedBotEnsureDefault extends Rpc.make("HostedBotEnsureDefault", {
-	success: HostedBot,
-	error: Refused,
-}) {}
-
 /** Changes a bot's name, look, instructions or model. Only its person. */
 export class HostedBotEdit extends Rpc.make("HostedBotEdit", {
 	payload: { id: BotId, edit: HostedBotChanges },
@@ -759,7 +750,6 @@ export const PeopleCalls = RpcGroup.make(
 	HostedBots,
 	HostedBotsShared,
 	HostedBotMake,
-	HostedBotEnsureDefault,
 	HostedBots,
 	HostedBotsShared,
 	HostedBotMake,

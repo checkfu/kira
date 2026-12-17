@@ -149,25 +149,6 @@ export class MakeHostedBot extends AppCommand.Service<MakeHostedBot>()("kira/Mak
 	)
 }
 
-/**
- * The bot of the caller's own to open when they have none: the first they have, else kira, made
- * for them the first time only. The server refuses it where there is no host, as it refuses a bot
- * made there.
- */
-export class EnsureDefaultHostedBot extends AppCommand.Service<EnsureDefaultHostedBot>()(
-	"kira/EnsureDefaultHostedBot",
-	{
-		args: {},
-		success: HostedBot,
-		error: Failure,
-		invalidates: () => [...MADE_BOTS, Bots, BotNames],
-	},
-) {
-	static readonly layer = this.toLayer(
-		withClient((client) => () => UiRpc.wrap(client.HostedBotEnsureDefault())),
-	)
-}
-
 /** The bots teammates offer as templates, each with what a copy starts with. */
 export class BotTemplates extends UiRpc.QueryService<BotTemplates>()("kira/BotTemplates", {
 	group: Api,
@@ -653,7 +634,6 @@ export const HostedBotsData = together(
 	refreshed(BotChats),
 	refreshed(BotChatGet),
 	held(MakeHostedBot),
-	held(EnsureDefaultHostedBot),
 	refreshed(BotChatCosts),
 	refreshed(BotSpend),
 	refreshed(BotChatsMine),

@@ -1,5 +1,4 @@
 import { Schema } from "effect"
-import { SecureRandom } from "effect/crypto"
 import { BotId } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
@@ -56,12 +55,6 @@ import type { BotLife, HostedBotChanged } from "./HostedBotRows.ts"
 
 export * from "./HostedBotTypes.ts"
 export * from "./HostedBotRows.ts"
-
-/** The name of the bot made for a person who has none, spelled as the product is. */
-const DEFAULT_BOT_NAME = "kira"
-/** What that bot is told. The migration that renamed it from its capital-letter spelling holds the old text, frozen. */
-const DEFAULT_BOT_INSTRUCTIONS =
-	"You are kira, this workspace's assistant. Keep answers short, ask before you change anything, and say what you did."
 
 /**
  * Bots that live in kira. A member makes one with a name and instructions; its brain runs on the
@@ -237,58 +230,6 @@ export const makeHostedBots = (
 		 * its person wrote the instructions for: its person can change either, like any bot's.
 		 */
 		make: makeBot,
-
-		/**
-		 * The bot of their own to open when a person lands in Bots with none: the first they have,
-		 * else kira — one made for them, once, so retiring it keeps it retired. Where there is no
-		 * host to make it on, refused as the server refuses a bot made there.
-		 */
-		ensureDefault: (actor: Actor, door: string | null): HostedBot =>
-			sql.atomically(() => {
-				personOnly("MakeBot", actor)
-				const person = emailOf(actor.by)
-				const own = rows(
-					sql,
-					BotRow,
-					`${BOT_SELECT} WHERE b.owner = ? AND b.connected = 1 ORDER BY h.created_at DESC, h.bot`,
-					person,
-				)
-				const first = own[0]
-				if (first !== undefined) {
-					return shownBot(first)
-				}
-				const known = rows(
-					sql,
-					Schema.Struct({ bot: Schema.String }),
-					"SELECT bot FROM hosted_bot_defaults WHERE person = ?",
-					person,
-				)[0]?.bot
-				if (known !== undefined) {
-					// their kira, living or retired: never a second one
-					const found = get(known)
-					if (found !== undefined) {
-						return found
-					}
-					throw refusal("DefaultRetired")
-				}
-				const id = BotId.make(`agent_${SecureRandom.uuidV4Unsafe().replaceAll("-", "")}`)
-				makeBot(
-					{
-						id,
-						name: DEFAULT_BOT_NAME,
-						emoji: "drop-blue",
-						instructions: DEFAULT_BOT_INSTRUCTIONS,
-					},
-					actor,
-					door,
-				)
-				sql.run("INSERT INTO hosted_bot_defaults (person, bot) VALUES (?, ?)", person, id)
-				const made = get(id)
-				if (made === undefined) {
-					throw refusal("NotFound")
-				}
-				return made
-			}),
 
 		/**
 		 * Changes what a bot is: its name, look, instructions or model. Its person, or any member where

@@ -75,7 +75,6 @@ const NOT_MOVES = {
 	agentArchived: "a chore done on the host",
 	readChat: "a read of the caller's chat, whatever became of its bot",
 	make: "makes a bot, not a chat",
-	ensureDefault: "makes a bot, not a chat",
 	edit: "changes a bot",
 	own: "a check that a bot is the caller's",
 	of: "a read: a person's bots",

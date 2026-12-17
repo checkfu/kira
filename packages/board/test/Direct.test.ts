@@ -236,7 +236,6 @@ const ROWS = {
 	HostedBots: { none: "bots" },
 	HostedBotsShared: { none: "bots" },
 	HostedBotMake: { none: "bots" },
-	HostedBotEnsureDefault: { none: "bots" },
 	HostedBotEdit: { none: "bots" },
 	HostedBotCopy: { none: "bots" },
 	BotNoteProposals: {

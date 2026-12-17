@@ -86,7 +86,6 @@ type Move = keyof typeof MOVES
  */
 const MOVED_BY = [
 	"make",
-	"ensureDefault",
 	"edit",
 	"made",
 	"heard",

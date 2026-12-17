@@ -74,17 +74,19 @@ describe("the channel Chat opens", () => {
 		{ id: "a", title: "design", direct: false },
 		{ id: "g", title: "General", direct: false },
 	]
-	it("is the last one, else #general, else the first, and none when there is none", () => {
+	it("is the last one, else the first, and none when there is none: no channel is favoured by its name", () => {
 		assert.strictEqual(opening(all, "a"), "a")
 		assert.strictEqual(opening(all, "d"), "d")
-		assert.strictEqual(opening(all, "archived since"), "g")
+		assert.strictEqual(opening(all, "archived since"), "a")
+		// a channel someone called general is no better than another
+		assert.strictEqual(opening([all[0]!, all[2]!, all[1]!], null), "g")
 		assert.strictEqual(opening(all.slice(0, 2), null), "a")
 		assert.strictEqual(opening(all.slice(0, 1), null), null)
 	})
 
-	it("opens #general in a browser that was in no channel yet", async () => {
+	it("opens the first channel in a browser that was in no channel yet", async () => {
 		browser(false)
-		assert.strictEqual(await landed(null), "c2")
+		assert.strictEqual(await landed(null), "c1")
 	})
 
 	it("opens the channel this browser was last in", async () => {

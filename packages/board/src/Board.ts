@@ -553,8 +553,6 @@ export const makeBoard = (
 	const spendLimits = makeSpendLimits(sql, () => records.beat())
 	const messages = makeMessages(sql, records)
 	const channels = makeChannels(sql, records)
-	/** The first channel of a workspace, made as it is claimed. */
-	const GENERAL = "channel_general"
 	const labels = makeLabels(sql, records)
 	const milestones = makeMilestones(sql, records)
 	/** The limit a bot is stopped at, as this reader is told of it; null when it is not. */
@@ -1529,11 +1527,8 @@ export const makeBoard = (
 					throw refusal("BadInput", "Only the person claiming the workspace picks its prefix.")
 				}
 				prefixes.start(prefix, actor.at)
-				const first = people.join(email, name, actor)
-				// a new workspace starts with #general, made in the first person's name, once, in this
-				// same change; workspaces that already exist are not touched
-				channels.create({ id: GENERAL, title: "general" }, actor, `claim${postedWith}general`)
-				return first
+				// only that: chat starts empty, and a person makes the first channel
+				return people.join(email, name, actor)
 			}),
 
 		settings: {
