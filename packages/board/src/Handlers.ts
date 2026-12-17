@@ -1125,6 +1125,12 @@ export const handlers = (
 			acting((actor) => board.contacts.mirror(contact, actor, key)),
 		ContactEdit: ({ id, was, to, key }) =>
 			acting((actor) => board.contacts.edit(id, was, to, actor, key)),
+		WorkspacePrefix: () => acting(() => board.prefixes.shown()),
+		WorkspacePrefixSet: ({ to, was, key }) =>
+			acting((actor) => {
+				board.prefixes.set(to, was, actor, key)
+				return board.prefixes.shown()
+			}),
 		ContactPurge: ({ id, key }) => acting((actor) => board.contacts.purge(id, actor, key)),
 		Files: ({ homeType, home }) =>
 			acting((actor) => {

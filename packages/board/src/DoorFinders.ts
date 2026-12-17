@@ -26,12 +26,13 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 
 	/**
 	 * The issue a key names, by its number alone: never by a search of the words, which also
-	 * finds every issue whose title or description holds that number.
+	 * finds every issue whose title or description holds that number. A key's letters are a
+	 * prefix the workspace has or had; any other is no issue here.
 	 */
 	const findIssue = (key: string): IssueListed => {
-		const digits = /^(?:[A-Za-z]+-)?(\d{1,9})$/u.exec(key.trim())?.[1]
+		const [, letters, digits] = /^(?:([A-Za-z]+)-)?(\d{1,9})$/u.exec(key.trim()) ?? []
 		const [issue] =
-			digits === undefined
+			digits === undefined || (letters !== undefined && !board.prefixes.has(letters))
 				? []
 				: board.issues.list({ numbers: [Number(digits)], archived: true }, { take: 1 }).entries
 		if (issue === undefined) {

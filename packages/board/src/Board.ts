@@ -85,6 +85,7 @@ import { makeStars } from "./Stars.ts"
 import { makeWhiteboardItems } from "./WhiteboardItems.ts"
 import { makeDataTables, rowType, tableType } from "./DataTables.ts"
 import { makeModelKeys, modelKeyType } from "./ModelKeys.ts"
+import { makePrefixes, workspaceType } from "./Prefixes.ts"
 import {
 	automationRunType,
 	automationType,
@@ -136,12 +137,12 @@ import { makeRepeats } from "./Repeats.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
 import type { Actor, Change } from "./Values.ts"
-import { issueType, makeIssues, namedIssue } from "./Issues.ts"
+import { ISSUE_COUNTER, issueType, makeIssues, namedIssue } from "./Issues.ts"
 import type { Issue, IssueToFile } from "./Issues.ts"
 import { holdsEachWord, inSearchOrder, SEARCH_READS } from "./SearchOrder.ts"
 
 export { FIRST_PREFIX } from "./Values.ts"
-import { FIRST_PREFIX, person, personFor } from "./Values.ts"
+import { person, personFor } from "./Values.ts"
 
 /**
  * A workspace: everything it holds, in one SQLite database.
@@ -454,6 +455,7 @@ export const makeBoard = (
 			automationType(sql),
 			automationRunType(),
 			modelKeyType(),
+			workspaceType(sql),
 		],
 		// whoever a line concerns hears of it in the same transaction: people, then bots it names
 		(line) => {
@@ -1044,7 +1046,7 @@ export const makeBoard = (
 			rows(sql, IdRepoRow, "SELECT id, repo FROM projects WHERE archived = 0 AND repo IS NOT NULL")
 				.filter((project) => repoName(project.repo).toLowerCase() === repo)
 				.map((project) => project.id),
-		prefix: () => prefix(),
+		hasPrefix: (letters) => prefixes.has(letters),
 		issueByNumber: (number) => issues.byNumber(number),
 		issueHistory: (id) => records.history("issue", id),
 		moveIssue: (id, was, to, actor, key) => {
@@ -1057,16 +1059,9 @@ export const makeBoard = (
 	})
 	const hookEvents = makeHookEvents(sql)
 	const imports = makeImports(sql)
-	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
-	const setPrefix = (to: string) => {
-		if (!/^[A-Z]{1,5}$/u.test(to)) {
-			throw refusal("BadInput", "A prefix is one to five capital letters, like KIR.")
-		}
-		sql.run(
-			"INSERT INTO settings (name, value) VALUES ('prefix', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value",
-			to,
-		)
-	}
+	const prefixes = makePrefixes(sql, records, ISSUE_COUNTER)
+	const prefix = (): string => prefixes.current()
+	const setPrefix = (to: string) => prefixes.start(to, 0)
 
 	/** A change in words, to name it in a refusal: "your status change on KIR-12". */
 	const yourChange = (line: Change) => {
@@ -1471,6 +1466,7 @@ export const makeBoard = (
 		automations,
 		secrets,
 		modelKeys,
+		prefixes,
 		secretAsks,
 		deliveries,
 		/** The agent service's webhook, when a person has registered it: see HostHook.ts. */
@@ -1523,15 +1519,16 @@ export const makeBoard = (
 
 		/**
 		 * Joins as the workspace's first person and picks its issue prefix, as one
-		 * change: a refused join leaves the prefix as it was. The prefix is chosen
-		 * once; from anyone but the claimer it is refused, so a screen bug shows.
+		 * change: a refused join leaves the prefix as it was. Only the claimer picks it here;
+		 * from anyone else it is refused, so a screen bug shows. Later it is changed with
+		 * `prefixes.set`, by any member.
 		 */
 		claim: (prefix: string, email: string, name: string, actor: Actor) =>
 			sql.atomically(() => {
 				if (!people.claiming()) {
 					throw refusal("BadInput", "Only the person claiming the workspace picks its prefix.")
 				}
-				setPrefix(prefix)
+				prefixes.start(prefix, actor.at)
 				const first = people.join(email, name, actor)
 				// a new workspace starts with #general, made in the first person's name, once, in this
 				// same change; workspaces that already exist are not touched
@@ -1580,7 +1577,7 @@ export const makeBoard = (
 			}
 			// a number or this workspace's key puts the issue it names first; everything that holds
 			// the words follows, so a year, a status code or a build number is found where it is said
-			const named = namedIssue(issues, words, {}, prefix())
+			const named = namedIssue(issues, words, {}, (letters) => prefixes.has(letters))
 			// archived ones too, after the rest: a search that leaves them out says nothing of them
 			const listed = issues.list({ text: words, archived: true }, { take: SEARCH_READS }).entries
 			return {

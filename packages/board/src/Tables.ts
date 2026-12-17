@@ -2868,4 +2868,21 @@ UPDATE hosted_bots SET
 	behind = CASE WHEN agent IS NOT NULL THEN 1 ELSE behind END
 WHERE name = 'Kira' AND bot IN (SELECT bot FROM hosted_bot_defaults);
 `,
+	// the issue prefix is a field of the workspace's one row, so changing it is a line of history,
+	// and every prefix the workspace has had is kept, each naming the same issues (Prefixes.ts);
+	// the row of a workspace that picked its prefix moves here from its settings
+	`
+CREATE TABLE workspace (
+	id TEXT PRIMARY KEY,
+	prefix TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE prefixes (prefix TEXT PRIMARY KEY) STRICT;
+INSERT INTO workspace (id, prefix, created_at, updated_at)
+	SELECT 'workspace', value, 0, 0 FROM settings WHERE name = 'prefix';
+INSERT INTO prefixes (prefix) SELECT value FROM settings WHERE name = 'prefix';
+DELETE FROM settings WHERE name = 'prefix';
+`,
 ]

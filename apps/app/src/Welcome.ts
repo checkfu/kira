@@ -268,7 +268,7 @@ export const Welcome = Html.component({
 							h.span
 								.attrs({ id: "welcome-prefix-hint", ...sx(styles.hint) })
 								.children(
-									`One to five capitals, as in ${model.prefix === null || model.prefix === "" ? me.prefix : model.prefix}-12. It can't change later.`,
+									`One to five capitals, as in ${model.prefix === null || model.prefix === "" ? me.prefix : model.prefix}-12. You can change it later, in Settings.`,
 								),
 						),
 					h.div.attrs(sx(styles.row)).children(
