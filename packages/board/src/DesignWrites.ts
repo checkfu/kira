@@ -353,6 +353,17 @@ export const copyOps = (
 ): Copied => {
 	const copies = new Map<string, string>()
 	const ops: Array<Op> = []
+	/** Whether the copy is put inside a component: only there may a layer be a slot. */
+	const inComponent = (() => {
+		let at = "parent" in home ? canvas.layers.get(home.parent) : undefined
+		for (let steps = 0; at !== undefined && steps <= canvas.layers.size; steps += 1) {
+			if (at.component) {
+				return true
+			}
+			at = at.parent === null ? undefined : canvas.layers.get(at.parent)
+		}
+		return false
+	})()
 	/** The layers an instance holds in its slots: kept under its drawn ids. */
 	const slotContent = (instance: Layer): ReadonlyArray<Layer & { parent: string }> =>
 		[...canvas.layers.values()].filter(
@@ -390,7 +401,9 @@ export const copyOps = (
 		if (layer.master !== null && canvas.layers.get(layer.master)?.component === true) {
 			set("master", layer.master)
 		}
-		if (layer.opening) {
+		// a slot is a frame of a component: a copy is a plain frame, so its slots are too, unless
+		// it is put inside a component
+		if (layer.opening && inComponent) {
 			set("opening", "1")
 		}
 		for (const slot of ["hidden", "locked"] as const) {
@@ -420,8 +433,29 @@ export const copyOps = (
 				})
 			}
 		}
+		// its values for its component's props, and each part's
+		for (const [prop, value] of layer.given) {
+			ops.push({
+				_tag: "SetGiven",
+				id: `given:${id}:${prop}`,
+				layer: id,
+				part: "",
+				prop,
+				value,
+			})
+		}
 		// an instance's changes to what its component draws go with it, each its own op
 		for (const [path, change] of layer.parts) {
+			for (const [prop, value] of change.given ?? []) {
+				ops.push({
+					_tag: "SetGiven",
+					id: `part:${id}:${path}:given:${prop}`,
+					layer: id,
+					part: path,
+					prop,
+					value,
+				})
+			}
 			for (const [prop, value] of change.styles ?? []) {
 				ops.push({
 					_tag: "SetPartStyle",

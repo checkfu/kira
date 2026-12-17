@@ -562,7 +562,7 @@ const DesignPageMade = DesignPageSpec.make({
 				: undefined
 		const componentPicked = selected !== undefined && selected.component ? selected : undefined
 		const pickedComponent = componentPicked ?? { id: "" }
-		const variantChoices = (
+		const variantChoices =
 			componentPicked === undefined
 				? []
 				: (componentPicked.props ?? []).flatMap((prop) =>
@@ -576,11 +576,6 @@ const DesignPageMade = DesignPageSpec.make({
 								]
 							: [],
 					)
-		) as ReadonlyArray<{
-			prop: string
-			name: string
-			options: ReadonlyArray<{ id: string; name: string }>
-		}>
 		const propsEditor = (
 			componentPicked === undefined
 				? []
@@ -606,10 +601,9 @@ const DesignPageMade = DesignPageSpec.make({
 			if (instance === undefined || component === undefined) {
 				return []
 			}
-			const given = instance.given as ReadonlyMap<string, string> | undefined
-			const said = (id: string): string | null => given?.get(id) ?? null
+			const said = (id: string): string | null => instance.given?.[id] ?? null
 			const named = (id: string) => layers.find((each) => each.id === id)?.name || id
-			const defs = (component.props ?? []) as ReadonlyArray<PropDef>
+			const defs = component.props ?? []
 			const rows: PropRow[] = []
 			for (const prop of defs) {
 				const held = said(prop.id)

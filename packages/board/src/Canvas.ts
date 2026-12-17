@@ -22,8 +22,7 @@
 
 import { Option, Schema } from "effect"
 import { isRulerGuides } from "./RulerGuides.ts"
-import { inOrder, RUN_PROPS, RUNS_MOST, sameRuns } from "./Runs.ts"
-import type { Run } from "./Runs.ts"
+import { inOrder, Run, RUN_PROPS, RUNS_MOST, sameRuns } from "./Runs.ts"
 import { shaderIn } from "./Shader.ts"
 import { FONT_FAMILY, sameFaces } from "./FontFile.ts"
 import { notAColour } from "./ColourText.ts"
@@ -88,6 +87,16 @@ export type Writable<Value> = { -readonly [K in keyof Value]: Value[K] }
 /** Where a component lives in code, as the JSON the door and the wire carry it. */
 export const ComponentSource = Schema.Struct({ path: Schema.String, export: Schema.String })
 
+/** What a choice's option changes of one part, as the JSON holds it: records, not maps. */
+export const OptionChange = Schema.Struct({
+	styles: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+	content: Schema.optional(Schema.String),
+	runs: Schema.optional(Schema.Array(Run)),
+	hidden: Schema.optional(Schema.Boolean),
+	master: Schema.optional(Schema.String),
+	given: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+})
+
 /** One prop input, as the JSON the door and the wire carry it. */
 export const PropDefJson = Schema.Union([
 	Schema.TaggedStruct("Text", { id: Schema.String, name: Schema.String, layer: Schema.String }),
@@ -104,7 +113,7 @@ export const PropDefJson = Schema.Union([
 			Schema.Struct({
 				id: Schema.String,
 				name: Schema.String,
-				parts: Schema.Record(Schema.String, Schema.Struct({})),
+				parts: Schema.Record(Schema.String, OptionChange),
 			}),
 		),
 		default: Schema.String,
@@ -118,34 +127,7 @@ export const PropDefJson = Schema.Union([
 	Schema.TaggedStruct("Picture", { id: Schema.String, name: Schema.String, layer: Schema.String }),
 ])
 
-export type PropDef =
-	| { readonly _tag: "Text"; readonly id: string; readonly name: string; readonly layer: string }
-	| {
-			readonly _tag: "Toggle"
-			readonly id: string
-			readonly name: string
-			readonly layers: ReadonlyArray<string>
-			readonly shown: boolean
-	  }
-	| {
-			readonly _tag: "Choice"
-			readonly id: string
-			readonly name: string
-			readonly options: ReadonlyArray<{
-				readonly id: string
-				readonly name: string
-				readonly parts: Readonly<Record<string, PartOverride>>
-			}>
-			readonly default: string
-	  }
-	| {
-			readonly _tag: "Swap"
-			readonly id: string
-			readonly name: string
-			readonly layer: string
-			readonly among: ReadonlyArray<string>
-	  }
-	| { readonly _tag: "Picture"; readonly id: string; readonly name: string; readonly layer: string }
+export type PropDef = typeof PropDefJson.Type
 
 /** An empty set of part changes: a layer holds one only while an instance changes something. */
 export const noParts: ReadonlyMap<string, PartOverride> = new Map()
@@ -1020,6 +1002,40 @@ export const partAt = (
 }
 
 /** Whether drawing an instance would come back to it or to what holds it: drawing it would never end. */
+/**
+ * Every component a layer may draw: the one it is an instance of, the ones its parts are swapped
+ * to, and the ones its component's props may put in (a swap among them, a choice's options that
+ * swap a part). A drawing that reaches itself by any of them never ends.
+ */
+const swappedIn = (canvas: Canvas, layer: Layer): ReadonlyArray<string> => {
+	const found: Array<string> = layer.master === null ? [] : [layer.master]
+	for (const part of layer.parts.values()) {
+		if (part.master !== undefined) {
+			found.push(part.master)
+		}
+	}
+	const component = layer.master === null ? undefined : canvas.layers.get(layer.master)
+	for (const prop of component?.props ?? []) {
+		if (prop._tag === "Swap") {
+			found.push(...prop.among)
+			const given = layer.given.get(prop.id)
+			if (given !== undefined) {
+				found.push(given)
+			}
+		}
+		if (prop._tag === "Choice") {
+			for (const option of prop.options) {
+				for (const change of Object.values(option.parts)) {
+					if (change.master !== undefined) {
+						found.push(change.master)
+					}
+				}
+			}
+		}
+	}
+	return found
+}
+
 const drawsItself = (
 	canvas: Canvas,
 	inside: ReadonlyMap<string, ReadonlyArray<Layer>>,
@@ -1034,7 +1050,7 @@ const drawsItself = (
 		at = upOf(canvas, at)
 	}
 	const seen = new Set<string>()
-	const next = [instance.master]
+	const next = [...swappedIn(canvas, instance)]
 	while (next.length > 0) {
 		const at = next.pop() ?? ""
 		const each = canvas.layers.get(at)
@@ -1045,15 +1061,7 @@ const drawsItself = (
 			return true
 		}
 		seen.add(at)
-		if (each.master !== null) {
-			next.push(each.master)
-		}
-		// an instance's swaps are drawing too: a swap back to what holds it never ends either
-		for (const part of each.parts.values()) {
-			if (part.master !== undefined) {
-				next.push(part.master)
-			}
-		}
+		next.push(...swappedIn(canvas, each))
 		next.push(...(inside.get(at) ?? []).map((child) => child.id))
 		// the slot content of every instance that draws this layer is drawn with it
 		for (const [drawn, children] of inside) {

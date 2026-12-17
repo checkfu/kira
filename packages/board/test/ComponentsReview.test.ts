@@ -3,14 +3,32 @@ import { assert, describe, it } from "vitest"
 import { applyAll, empty } from "../src/Canvas.ts"
 import type { Canvas, Layer, Op } from "../src/Canvas.ts"
 import { undoOps } from "../src/CanvasUndo.ts"
+import { copyOps } from "../src/DesignWrites.ts"
 import { DesignAnswer, readDesign } from "../src/DesignReads.ts"
-import { combined } from "../src/InstanceEdits.ts"
+import { combined, detached, variantEdited } from "../src/InstanceEdits.ts"
 import { drawnCanvas, drawnLayers } from "../src/Instances.ts"
 
 // What a review of the components found, each as the result that is right: a combine keeps each
 // frame's look, a source is kept and undone, props that cannot be read are refused.
 
+const layerOf = (canvas: Canvas, id: string): Layer => {
+	const layer = canvas.layers.get(id)
+	if (layer === undefined) {
+		throw new Error(`no layer ${id}`)
+	}
+	return layer
+}
+
 const edit = (canvas: Canvas, ops: ReadonlyArray<Op>): Canvas => applyAll(canvas, ops).canvas
+
+/** An edit a helper made: each of its ops is taken, since a refused one would leave a half. */
+const wholly = (canvas: Canvas, ops: ReadonlyArray<Op>): Canvas => {
+	const done = applyAll(canvas, ops)
+	ops.forEach((op, at) =>
+		assert.include(["applied", "nothing"], done.outcomes[at], `${op._tag} ${op.id}`),
+	)
+	return done.canvas
+}
 
 describe("combining frames as variants", () => {
 	const two = applyAll(empty, [
@@ -193,6 +211,40 @@ describe("what an instance draws", () => {
 		},
 	]).canvas
 
+	it("detached, keeps a slot's content once, in the frame that was the slot", () => {
+		const after = wholly(withSlot, detached(withSlot, "use", "d"))
+		const live = [...after.layers.values()].filter((layer) => !layer.deleted)
+		assert.strictEqual(live.filter((layer) => layer.content === "Held").length, 1)
+		const held = after.layers.get("extra")
+		assert.strictEqual(held?.deleted, false)
+		// its parent is a frame of the plain copy, not a drawn id
+		assert.isFalse(held?.parent?.includes("~") ?? true)
+		assert.strictEqual(after.layers.get(held?.parent ?? "")?.parent, "use")
+		assert.strictEqual(after.layers.get("use")?.master, null)
+	})
+
+	it("a copy of the component with the slot is made whole, the slot a plain frame", () => {
+		const copied = copyOps(withSlot, layerOf(withSlot, "card"), { page: "p" }, "9", "c")
+		const after = wholly(withSlot, copied.ops)
+		assert.strictEqual(after.layers.get(copied.copies.get("body") ?? "")?.opening, false)
+	})
+
+	it("a copy of an instance keeps its values for the component's props", () => {
+		const valued = edit(withSlot, [
+			{
+				id: "30",
+				_tag: "SetLayer",
+				layer: "card",
+				slot: "props",
+				value: JSON.stringify([{ _tag: "Text", id: "t", name: "T", layer: "body" }]),
+			},
+			{ id: "31", _tag: "SetGiven", layer: "use", part: "", prop: "t", value: "Hi" },
+		])
+		const copied = copyOps(valued, layerOf(valued, "use"), { page: "p" }, "9", "c")
+		const after = wholly(valued, copied.ops)
+		assert.strictEqual(after.layers.get(copied.copies.get("use") ?? "")?.given.get("t"), "Hi")
+	})
+
 	it("holds every layer once, a slot's content included", () => {
 		// the array the exports read, not the map the screen makes of it, which would hide a repeat
 		const ids = drawnLayers<ReadonlyMap<string, string>, Layer>(
@@ -264,6 +316,25 @@ describe("an instance inside a component", () => {
 		const drawn = drawnCanvas(given.canvas).layers.get("use~inner~t")
 		assert.strictEqual(drawn?.styles.get("color"), "red")
 		assert.strictEqual(drawn?.content, "Hello")
+	})
+
+	it("stays an instance, drawn once and as it was, when the instance holding it is detached", () => {
+		const given = applyAll(nested, [
+			{ id: "12", _tag: "SetGiven", layer: "use", part: "inner", prop: "v", value: "b" },
+			{ id: "13", _tag: "SetGiven", layer: "use", part: "inner", prop: "words", value: "Hello" },
+		]).canvas
+		const before = drawnCanvas(given)
+		const after = wholly(given, detached(given, "use", "d"))
+		const live = [...after.layers.values()].filter((layer) => !layer.deleted)
+		const inner = live.find((layer) => layer.parent === "use" && layer.master === "btn")
+		assert.isDefined(inner)
+		// nothing of what it draws was copied into it as layers of its own
+		assert.isFalse(live.some((layer) => layer.parent === inner?.id))
+		const drawnAfter = drawnCanvas(after)
+		const text = [...drawnAfter.layers.values()].find((layer) => layer.id === `${inner?.id}~t`)
+		assert.strictEqual(text?.content, "Hello")
+		assert.strictEqual(text?.styles.get("color"), "red")
+		assert.strictEqual(before.layers.get("use~inner~t")?.content, "Hello")
 	})
 
 	it("draws with the values the component's own instance holds", () => {
@@ -343,5 +414,44 @@ describe("the overview of a design", () => {
 				source: { path: "src/Card.tsx", export: "Card" },
 			},
 		])
+	})
+})
+
+describe("editing one variant of a choice", () => {
+	const props = [
+		{
+			_tag: "Choice" as const,
+			id: "v",
+			name: "Look",
+			default: "a",
+			options: [
+				{ id: "a", name: "A", parts: {} },
+				{ id: "b", name: "B", parts: { t: { styles: { color: "red", margin: "1px" } } } },
+			],
+		},
+		{ _tag: "Text" as const, id: "w", name: "Words", layer: "t" },
+	]
+
+	it("puts the edits into that option only, each at its path, and leaves the rest as it was", () => {
+		const edited = variantEdited(props, "v", "b", [
+			{ at: "t", edit: { _tag: "Style", prop: "color", value: "blue" } },
+			{ at: "t", edit: { _tag: "Style", prop: "margin", value: null } },
+			{ at: "u~t", edit: { _tag: "Hidden", hidden: true } },
+		])
+		const choice = edited?.find((each) => each._tag === "Choice")
+		assert.deepStrictEqual(
+			choice?._tag === "Choice" ? choice.options[0] : null,
+			props[0]?.options[0],
+		)
+		assert.deepStrictEqual(choice?._tag === "Choice" ? choice.options[1]?.parts : null, {
+			t: { styles: { color: "blue" } },
+			"u~t": { hidden: true },
+		})
+		assert.strictEqual(edited?.[1], props[1])
+	})
+
+	it("is nothing for a choice or option that is not there", () => {
+		assert.isUndefined(variantEdited(props, "v", "nope", []))
+		assert.isUndefined(variantEdited(props, "w", "b", []))
 	})
 })

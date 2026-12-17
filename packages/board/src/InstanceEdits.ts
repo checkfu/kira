@@ -1,5 +1,5 @@
 import { DRAWN_APART, TAKEN } from "./Canvas.ts"
-import type { Canvas, Layer, Op, PartOverride } from "./Canvas.ts"
+import type { Canvas, Layer, Op, PartOverride, PropDef } from "./Canvas.ts"
 import type { Run } from "./Runs.ts"
 import { drawnLayers, ownerOf, pathOf, withWords, wordsOf } from "./Instances.ts"
 
@@ -325,6 +325,16 @@ const changeOps = (
 			value: change.master,
 		})
 	}
+	for (const [prop, value] of change.given ?? []) {
+		ops.push({
+			_tag: "SetGiven",
+			id: `${stem}part:${instance}:${part}:given:${prop}`,
+			layer: instance,
+			part,
+			prop,
+			value,
+		})
+	}
 	return ops
 }
 
@@ -364,6 +374,18 @@ export const detached = (canvas: Canvas, instance: string, stem: string): Readon
 	let count = 0
 	const copy = (at: string): void => {
 		for (const layer of insideOf.get(at) ?? []) {
+			if (!layer.id.includes(DRAWN_APART) && layer.parent?.includes(DRAWN_APART) === true) {
+				// layers the instance held in a slot are in the file already: they move into the
+				// frame that was the slot, whole, and are not copied
+				ops.push({
+					_tag: "MoveLayer",
+					id: `${stem}move:${layer.id}`,
+					layer: layer.id,
+					home: { parent: made.get(layer.parent ?? "") ?? instance },
+					place: layer.place,
+				})
+				continue
+			}
 			const id = `${stem}${count}`
 			count += 1
 			made.set(layer.id, id)
@@ -379,23 +401,60 @@ export const detached = (canvas: Canvas, instance: string, stem: string): Readon
 				...(layer.runs !== undefined && { runs: layer.runs }),
 				styles: Object.fromEntries(layer.styles),
 			})
-			if (layer.master !== null) {
-				// an instance inside stays one, drawn as it is drawn; what the outer changed of it is its own
+			if (layer.hidden) {
 				ops.push({
 					_tag: "SetLayer",
-					id: `${stem}master:${id}`,
+					id: `${stem}hidden:${id}`,
 					layer: id,
-					slot: "master",
-					value: layer.master,
+					slot: "hidden",
+					value: "1",
 				})
-				const prefix = `${layer.id}${DRAWN_APART}`
-				for (const [path, change] of held.parts) {
-					if (path.startsWith(prefix)) {
-						ops.push(...changeOps(id, path.slice(prefix.length), change, stem))
-					}
+			}
+			if (layer.master === null) {
+				copy(layer.id)
+				continue
+			}
+			// an instance inside stays one, and is not copied into: it draws its component by
+			// itself. What the outer instance changed of it is its own now, by the path under it
+			// (the drawn id without the instance), and its values for its props came drawn.
+			ops.push({
+				_tag: "SetLayer",
+				id: `${stem}master:${id}`,
+				layer: id,
+				slot: "master",
+				value: layer.master,
+			})
+			for (const [prop, value] of layer.given ?? []) {
+				ops.push({
+					_tag: "SetGiven",
+					id: `${stem}given:${id}:${prop}`,
+					layer: id,
+					part: "",
+					prop,
+					value,
+				})
+			}
+			const under = pathOf(layer.id, instance)
+			for (const [path, change] of held.parts) {
+				if (path.startsWith(`${under}${DRAWN_APART}`)) {
+					ops.push(...changeOps(id, path.slice(under.length + DRAWN_APART.length), change, stem))
 				}
 			}
-			copy(layer.id)
+			// layers the instance held in this instance's slots follow it to its new id
+			for (const slotted of all) {
+				if (
+					!slotted.id.includes(DRAWN_APART) &&
+					slotted.parent?.startsWith(`${layer.id}${DRAWN_APART}`) === true
+				) {
+					ops.push({
+						_tag: "MoveLayer",
+						id: `${stem}move:${slotted.id}`,
+						layer: slotted.id,
+						home: { parent: `${id}${slotted.parent.slice(layer.id.length)}` },
+						place: slotted.place,
+					})
+				}
+			}
 		}
 	}
 	copy(instance)
@@ -820,4 +879,60 @@ export const combined = (
 		)
 	})
 	return ops
+}
+
+/** One edit of a layer of a component, made while a choice's option is being edited. */
+export type VariantEdit =
+	| { readonly _tag: "Style"; readonly prop: string; readonly value: string | null }
+	| { readonly _tag: "Content"; readonly content: string }
+	| { readonly _tag: "Hidden"; readonly hidden: boolean }
+
+/**
+ * The props of a component with the edits put into one option of one choice, each at the path
+ * of its layer inside the component. Every other option, prop and part is left as it was; none
+ * when the choice or its option is not there.
+ */
+export const variantEdited = (
+	props: ReadonlyArray<PropDef>,
+	choice: string,
+	option: string,
+	edits: ReadonlyArray<{ readonly at: string; readonly edit: VariantEdit }>,
+): ReadonlyArray<PropDef> | undefined => {
+	const found = props.find((each) => each._tag === "Choice" && each.id === choice)
+	if (found?._tag !== "Choice" || !found.options.some((each) => each.id === option)) {
+		return undefined
+	}
+	return props.map((prop) =>
+		prop !== found
+			? prop
+			: {
+					...found,
+					options: found.options.map((each) => {
+						if (each.id !== option) {
+							return each
+						}
+						const parts = { ...each.parts }
+						for (const { at, edit } of edits) {
+							const was = parts[at] ?? {}
+							switch (edit._tag) {
+								case "Style": {
+									const { [edit.prop]: _taken, ...rest } = was.styles ?? {}
+									parts[at] = {
+										...was,
+										styles: edit.value === null ? rest : { ...rest, [edit.prop]: edit.value },
+									}
+									break
+								}
+								case "Content":
+									parts[at] = { ...was, content: edit.content }
+									break
+								case "Hidden":
+									parts[at] = { ...was, hidden: edit.hidden }
+									break
+							}
+						}
+						return { ...each, parts }
+					}),
+				},
+	)
 }

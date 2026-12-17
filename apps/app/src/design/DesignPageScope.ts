@@ -76,7 +76,8 @@ import { pathIn, reshaped } from "./PathEdit.ts"
 import { closed, openComment, opening } from "./Side.ts"
 import type { Points } from "./Mode.ts"
 import { duplicatesOf } from "./Copies.ts"
-import { detached, pushed, resetInstance } from "@kira/board/InstanceEdits"
+import { detached, pushed, resetInstance, variantEdited } from "@kira/board/InstanceEdits"
+import type { VariantEdit } from "@kira/board/InstanceEdits"
 import { refitted, standing } from "./Drawing.ts"
 import type { Found, Began } from "./Resize.ts"
 import { KeepFolds } from "./Folds.ts"
@@ -568,45 +569,26 @@ export const scopeOf = ($: PageUpdate) => {
 		if (touched.length === 0) {
 			return { changes: [], refused: false }
 		}
-		const defs = JSON.parse(JSON.stringify(component.props ?? [])) as Array<{
-			_tag: "Choice"
-			id: string
-			name: string
-			options: Array<{
-				id: string
-				name: string
-				parts: Record<
-					string,
-					{ styles?: Record<string, string>; content?: string; hidden?: boolean }
-				>
-			}>
-			default: string
-		}>
-		const choice = defs.find((each) => each.id === editing.prop)
-		if (choice === undefined) {
-			return { changes: [], refused: true }
-		}
-		const option = choice.options.find((each) => each.id === editing.option)
-		if (option === undefined) {
-			return { changes: [], refused: true }
-		}
-		for (const { at, change } of touched) {
-			const was = option.parts[at] ?? {}
-			const next: Record<string, unknown> = { ...was }
-			if (change._tag === "SetStyle") {
-				const styles = { ...(was.styles ?? {}) }
-				if (change.value === null) {
-					delete styles[change.prop]
-				} else {
-					styles[change.prop] = change.value
+		const props = component.props ?? []
+		const edited = variantEdited(
+			props,
+			editing.prop,
+			editing.option,
+			touched.flatMap(({ at, change }): ReadonlyArray<{ at: string; edit: VariantEdit }> => {
+				if (change._tag === "SetStyle") {
+					return [{ at, edit: { _tag: "Style", prop: change.prop, value: change.value } }]
 				}
-				next.styles = styles
-			} else if (change._tag === "SetLayer" && change.slot === "content") {
-				next.content = change.value
-			} else if (change._tag === "SetLayer" && change.slot === "hidden") {
-				next.hidden = change.value === "1"
-			}
-			option.parts[at] = next
+				if (change._tag === "SetLayer" && change.slot === "content") {
+					return [{ at, edit: { _tag: "Content", content: change.value } }]
+				}
+				if (change._tag === "SetLayer" && change.slot === "hidden") {
+					return [{ at, edit: { _tag: "Hidden", hidden: change.value === "1" } }]
+				}
+				return []
+			}),
+		)
+		if (edited === undefined) {
+			return { changes: [], refused: true }
 		}
 		return {
 			changes: [
@@ -614,7 +596,10 @@ export const scopeOf = ($: PageUpdate) => {
 					_tag: "SetLayer",
 					layer: component.id,
 					slot: "props",
-					value: JSON.stringify(defs),
+					value: JSON.stringify(edited),
+					// written only over the props these edits were made on
+					strict: true,
+					before: JSON.stringify(props),
 				},
 			],
 			refused: false,
