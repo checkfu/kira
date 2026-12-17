@@ -3868,4 +3868,19 @@ describe("How a hosted session's work lands", () => {
 		)
 		assert.isFalse(board.code.get("code_one")?.archived)
 	})
+
+	it("an ended session of its owner can be archived from its page at once, without a review first", async () => {
+		const { board, layer } = hosted(BEA, false, "ended")
+		const { client } = rested()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(press("Archive session"))
+			yield* page.expect(press("Archive session")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
+			Effect.runPromise,
+		)
+		assert.isTrue(board.code.get("code_one")?.archived)
+	})
 })
