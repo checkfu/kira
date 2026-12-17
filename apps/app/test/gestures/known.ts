@@ -11,7 +11,7 @@ export interface Open {
 	readonly where: Where
 }
 
-export const known: Readonly<Record<string, Open>> = {
+export const known = {
 	"a 2px divider is moved, not resized": {
 		reason:
 			"KIR-819: pressed in the middle, the browser picks another layer and the divider does not move by the drag",
@@ -31,10 +31,10 @@ export const known: Readonly<Record<string, Open>> = {
 			"KIR-821: the pen adds a point by click and keeps the path on Enter; the scenario drags",
 		where: "browser",
 	},
-}
+} satisfies Record<string, Open>
 
 /** Whether a scenario is listed as failing in this runner. */
 export const listed = (name: string, runner: "browser" | "reducer"): boolean => {
-	const open = known[name]
+	const open = new Map<string, Open>(Object.entries(known)).get(name)
 	return open !== undefined && (open.where === "both" || open.where === runner)
 }
