@@ -430,7 +430,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 					}
 					const kindOf = (e: PointerEvent): Kind =>
 						e.pointerType === "pen" ? "pen" : e.pointerType === "touch" ? "touch" : "mouse"
-					const downOf = (e: PointerEvent): TrackEvent => {
+					const downOf = (e: PointerEvent): Extract<TrackEvent, { _tag: "Down" }> => {
 						const el = (e.target as Element | null)?.closest?.("[data-minimap]") ?? null
 						return TrackEvent.Down({
 							id: e.pointerId,

@@ -514,7 +514,12 @@ export interface SelectionHandles {
 /** What a press at a screen point lands on. One decider for every path that asks: a press, a hover, a menu, an eraser, an arrow's end (I6). */
 export type Aim =
 	| { readonly _tag: "Handle"; readonly handle: PressedHandle }
-	| { readonly _tag: "Selection"; readonly ids: ReadonlyArray<string> }
+	| {
+			readonly _tag: "Selection"
+			readonly ids: ReadonlyArray<string>
+			/** the shape the press was found on, whose root the press would carry */
+			readonly leaf: string | null
+	  }
 	| {
 			readonly _tag: "Shape"
 			readonly id: string
@@ -641,13 +646,9 @@ export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: Aim
 	// frame keeps its room for the marquee (what is in it stays in reach), and a press on one of
 	// its own reaches into it; anything else a selected shape's box covers — an empty middle, a
 	// member of a picked group, a shape drawn under — moves the selection
-	if (
-		input.tool === "select" &&
-		!input.deep &&
-		!input.shift &&
-		!input.double &&
-		input.selection.length > 0
-	) {
+	// a second press of a double is no different at its first move: what was picked moves, and
+	// what a double opens opens only when the press comes to rest
+	if (input.tool === "select" && !input.deep && !input.shift && input.selection.length > 0) {
 		const root = found !== null ? pickTarget(index, found, input.scope, false) : null
 		if (root !== null) {
 			const held = [root, ...ancestorsOf(index, root).map((a) => a.id)].find((id) =>
@@ -655,7 +656,7 @@ export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: Aim
 			)
 			const shape = held === undefined ? undefined : index.byId.get(held)
 			if (held !== undefined && shape !== undefined && !isBoard(shape)) {
-				return { _tag: "Selection", ids: input.selection }
+				return { _tag: "Selection", ids: input.selection, leaf: found }
 			}
 		}
 		const covered = input.selection.some((id) => {
@@ -663,12 +664,12 @@ export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: Aim
 			return s !== undefined && !isBoard(s) && containsPoint(boundsOf(index, s), world)
 		})
 		if (covered) {
-			return { _tag: "Selection", ids: input.selection }
+			return { _tag: "Selection", ids: input.selection, leaf: found }
 		}
 		if (input.selection.length > 1) {
 			const bounds = selectionBounds(index, input.selection)
 			if (bounds !== null && containsPoint(bounds, world)) {
-				return { _tag: "Selection", ids: input.selection }
+				return { _tag: "Selection", ids: input.selection, leaf: found }
 			}
 		}
 	}

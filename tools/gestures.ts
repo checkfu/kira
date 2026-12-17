@@ -184,19 +184,29 @@ const run = async (kits: {
 		waitUntil: "domcontentloaded",
 	})
 	try {
+		// attached, not visible: a design with nothing drawn yet has a plane no bigger than a point
 		await page.waitForSelector(scenario.app === "board" ? "[data-shape]" : "[data-plane]", {
 			timeout: 20_000,
+			state: "attached",
 		})
 	} catch {
 		const said = await page
-			.evaluate(() => document.body.innerText.replaceAll("\n", " ⏎ ").slice(0, 300))
+			.evaluate(() =>
+				JSON.stringify({
+					plane: document.querySelectorAll("[data-plane]").length,
+					application: document.querySelectorAll('[role="application"]').length,
+					layer: document.querySelectorAll("[data-layer]").length,
+					tool: document.querySelectorAll("[data-tool]").length,
+				}),
+			)
 			.catch(() => "the page said nothing")
-		throw new Error(`${doc} never showed its ${scenario.app}: the page says “${said}”`)
+		throw new Error(`${doc} never showed its ${scenario.app}: the page says ${said}`)
 	}
 	await page.waitForTimeout(600)
 	const before = await readSnapshot(page, attribute)
 	// what a draw made, by the name the scenario gives it; the pointer's place, kept for moveBy
 	const named: Record<string, string> = {}
+	const drawnBox: Record<string, Box> = {}
 	let pointer = { x: 0, y: 0 }
 	let mark = false
 
@@ -342,9 +352,20 @@ const run = async (kits: {
 					const made = (await readSnapshot(page, attribute)).picked
 					const last = made.at(-1)
 					if (last === undefined) {
-						throw new Error(`The draw of ${act.name} picked nothing`)
+						const why = await page.evaluate(() =>
+							JSON.stringify({
+								selected: document
+									.querySelector('[role="application"]')
+									?.getAttribute("data-selected"),
+								layers: document.querySelectorAll("[data-layer]").length,
+							}),
+						)
+						throw new Error(`The draw of ${act.name} picked nothing: ${why}`)
 					}
 					named[act.name] = last
+					// where what the draw made stands, for a move said of it: it had no box before
+					// the scenario began, so its own first place is the one the drag is measured from
+					drawnBox[act.name] = (await readSnapshot(page, attribute)).boxes[last]
 					break
 				}
 			}
@@ -373,7 +394,7 @@ const run = async (kits: {
 		}
 	}
 	for (const move of scenario.expect.moved ?? []) {
-		const was = before.boxes[byId(move.shape)]
+		const was = before.boxes[byId(move.shape)] ?? drawnBox[move.shape]
 		const now = after.boxes[byId(move.shape)]
 		if (was === undefined || now === undefined) {
 			wrong.push(`${move.shape} has no box ${was === undefined ? "before" : "after"}`)

@@ -574,12 +574,13 @@ for (const [id, part, by, scene] of [
 	)
 }
 
-// D1: a layer drawn on empty canvas moves at once, by a drag of itself.
+// D1: a layer drawn on empty canvas moves at once, by a drag of itself. The text leaves its
+// caret first (a press on words being typed is typing's, not a drag), and the design holds no
+// ink of its own: the stroke is the whiteboard's to sweep.
 for (const [tool, word] of [
 	["box", "rectangle"],
 	["ellipse", "ellipse"],
 	["text", "text"],
-	["pen", "stroke"],
 ] as const) {
 	scenarios.push({
 		id: "D1",
@@ -590,6 +591,7 @@ for (const [tool, word] of [
 		acts: [
 			{ act: "tool", tool },
 			{ act: "draw", from: { x: 420, y: 300 }, to: { x: 560, y: 380 }, name: "drawn" },
+			...(tool === "text" ? [{ act: "click", at: { x: 760, y: 640 } } satisfies Act] : []),
 			{ act: "drag", from: { shape: "drawn", part: "middle" }, by: [40, 20] },
 		],
 		expect: { moved: [{ shape: "drawn", by: [40, 20] }] },

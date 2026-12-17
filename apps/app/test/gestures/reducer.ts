@@ -81,6 +81,14 @@ export const board = (shapes: ReadonlyArray<Shape>, zoom = 1) => {
 		return atPart(onScreen(byId(place.shape), camera), place.part)
 	}
 	let pointer = { x: 0, y: 0 }
+	// what the browser counts: a press soon after a release where the last one landed is the next
+	// click of a double. A move or another press breaks the count, as the near-and-soon window does
+	let lastRelease: { readonly x: number; readonly y: number } | null = null
+	const clicks = (at: { readonly x: number; readonly y: number }) => {
+		const soon = lastRelease !== null && lastRelease.x === at.x && lastRelease.y === at.y
+		lastRelease = null
+		return soon ? 2 : 1
+	}
 	return {
 		at,
 		act: (act: Act) => {
@@ -93,7 +101,7 @@ export const board = (shapes: ReadonlyArray<Shape>, zoom = 1) => {
 					throw new Error("a draw is not replayed here yet")
 				case "press": {
 					pointer = at(act.at)
-					send({ _tag: "PressedPointer", ...pointer, button: 0, clicks: 1, ...keys })
+					send({ _tag: "PressedPointer", ...pointer, button: 0, clicks: clicks(pointer), ...keys })
 					return
 				}
 				case "moveBy": {
@@ -103,17 +111,19 @@ export const board = (shapes: ReadonlyArray<Shape>, zoom = 1) => {
 				}
 				case "release":
 					send({ _tag: "ReleasedPointer", ...pointer, ...keys })
+					lastRelease = pointer
 					return
 				case "click": {
 					const p = at(act.at)
-					send({ _tag: "PressedPointer", ...p, button: 0, clicks: 1, ...keys })
+					send({ _tag: "PressedPointer", ...p, button: 0, clicks: clicks(p), ...keys })
 					send({ _tag: "ReleasedPointer", ...p, ...keys })
+					lastRelease = p
 					return
 				}
 				case "drag": {
 					pointer = at(act.from)
 					const to = { x: pointer.x + act.by[0], y: pointer.y + act.by[1] }
-					send({ _tag: "PressedPointer", ...pointer, button: 0, clicks: 1, ...keys })
+					send({ _tag: "PressedPointer", ...pointer, button: 0, clicks: clicks(pointer), ...keys })
 					send({
 						_tag: "MovedPointer",
 						x: pointer.x + act.by[0] / 2,

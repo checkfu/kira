@@ -463,6 +463,8 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 		hints: Schema.Array(HintS),
 		/** a click on a selected shape narrows a multi-selection to it on release */
 		pick: Schema.NullOr(Schema.String),
+		/** the second press of a double that began a carry: what it opens when it comes to rest */
+		twin: Schema.optional(Schema.String),
 		drop: Schema.NullOr(Schema.String),
 		/** where the layers go in their auto-layout frame, while the pointer is inside it */
 		slot: Schema.NullOr(FlowSlot),
@@ -2257,6 +2259,81 @@ const step = (
 		events: [CanvasViewportEvents.RequestedMoveCamera({ camera })],
 	})
 
+	/**
+	 * What a double press opens, on the shape it landed on: a frame's name, a line's points, a
+	 * picture's crop, words, a path's nodes, a bare shape's label, or the inside of a container.
+	 * A double that can begin a carry waits for the release to call this; one that cannot, calls
+	 * it at the press.
+	 */
+	const openTwice = (
+		pick: string,
+		landed: Aim,
+		mod: boolean,
+		base: CanvasViewportModel,
+		events: ReadonlyArray<ViewportEvent>,
+	): Result | null => {
+		const shape = index.byId.get(pick)
+		if (shape === undefined) {
+			return null
+		}
+		const labels = (index.children.get(pick) ?? []).filter((c) => c.kind === "text")
+		// on a whiteboard, double-clicking a frame's title types its name there
+		if (
+			landed._tag === "Shape" &&
+			landed.title &&
+			shape.kind === "frame" &&
+			props.sketch !== undefined &&
+			edit &&
+			!isLocked(index, shape)
+		) {
+			return {
+				model: { ...base, editing: pick, draft: shape.name, gesture: idle },
+				events: [...events, requestSelect([pick])],
+				focusDraft: true,
+			}
+		}
+		// a line opens for its points to be changed, and an arrow does with Mod: alone, its words do
+		if (openLine(pick) !== undefined && (shape.kind === "line" || mod)) {
+			const opened = startLineEdit(pick)
+			return {
+				...opened,
+				model: { ...base, gesture: opened.model.gesture },
+				events: [...events, ...opened.events],
+			}
+		}
+		if (openPicture(pick) !== undefined) {
+			const opened = startCrop(pick)
+			return {
+				...opened,
+				model: { ...base, gesture: opened.model.gesture },
+				events: [...events, ...opened.events],
+			}
+		}
+		if (
+			shape.kind === "text" ||
+			shape.kind === "sticky" ||
+			(!isContainer(shape) && labels.length === 1) ||
+			(isConnector(shape) && props.sketch !== undefined)
+		) {
+			return startEditing(pick)
+		}
+		if (shape.kind === "path" && editablePath(pick) !== undefined) {
+			return startPathEdit(pick)
+		}
+		// on a whiteboard, double-clicking a bare shape starts its label
+		const labelled = startLabel(shape, labels.length, base)
+		if (labelled !== null) {
+			return { ...labelled, events: [...events, ...labelled.events] }
+		}
+		if (isContainer(shape) && props.selection.includes(pick)) {
+			const inner = pickTarget(index, landed._tag === "Shape" ? landed.leaf : null, pick, false)
+			return {
+				model: { ...base, scope: pick },
+				events: inner === null ? [] : [requestSelect([inner])],
+			}
+		}
+		return null
+	}
 	switch (message._tag) {
 		case "MeasuredViewport": {
 			const first = m.size.w === 0
@@ -2767,6 +2844,12 @@ const step = (
 						gaps: [],
 						hints: [],
 						pick: null,
+						...(message.clicks >= 2 && {
+							twin:
+								(landed.leaf !== null
+									? pickTarget(index, landed.leaf, m.scope, false)
+									: undefined) ?? (ids.length === 1 ? ids[0] : undefined),
+						}),
 						drop: null,
 						slot: null,
 					},
@@ -2919,60 +3002,14 @@ const step = (
 				})
 			}
 			const pick = pickOf(landed)
-			if (message.clicks >= 2 && pick !== null) {
-				const shape = index.byId.get(pick)!
-				const labels = (index.children.get(pick) ?? []).filter((c) => c.kind === "text")
-				// on a whiteboard, double-clicking a frame's title types its name there
-				if (
-					landed._tag === "Shape" &&
-					landed.title &&
-					shape.kind === "frame" &&
-					props.sketch !== undefined &&
-					edit &&
-					!isLocked(index, shape)
-				) {
-					return {
-						model: { ...pre, editing: pick, draft: shape.name, gesture: idle },
-						events: [...preEvents, requestSelect([pick])],
-						focusDraft: true,
-					}
-				}
-				// a line opens for its points to be changed, and an arrow does with Mod: alone, its words do
-				if (openLine(pick) !== undefined && (shape.kind === "line" || message.mod)) {
-					const opened = startLineEdit(pick)
-					return {
-						...opened,
-						model: { ...pre, gesture: opened.model.gesture },
-						events: [...preEvents, ...opened.events],
-					}
-				}
-				if (openPicture(pick) !== undefined) {
-					const opened = startCrop(pick)
-					return {
-						...opened,
-						model: { ...pre, gesture: opened.model.gesture },
-						events: [...preEvents, ...opened.events],
-					}
-				}
-				if (
-					shape.kind === "text" ||
-					shape.kind === "sticky" ||
-					(!isContainer(shape) && labels.length === 1) ||
-					(isConnector(shape) && props.sketch !== undefined)
-				) {
-					return startEditing(pick)
-				}
-				if (shape.kind === "path" && editablePath(pick) !== undefined) {
-					return startPathEdit(pick)
-				}
-				// on a whiteboard, double-clicking a bare shape starts its label
-				const labelled = startLabel(shape, labels.length, pre)
-				if (labelled !== null) {
-					return { ...labelled, events: [...preEvents, ...labelled.events] }
-				}
-				if (isContainer(shape) && props.selection.includes(pick)) {
-					const inner = pickTarget(index, landed._tag === "Shape" ? landed.leaf : null, pick, false)
-					return out({ ...pre, scope: pick }, inner === null ? [] : [requestSelect([inner])])
+			// a double that cannot begin a carry opens at once; one that can, opens only if it
+			// comes to rest — a browser counts a click and the next press as two clicks, and what
+			// that press begins must still be a drag (I3)
+			const deferrable = edit && mode !== "inspect" && (tool === undefined || tool === "select")
+			if (message.clicks >= 2 && pick !== null && !deferrable) {
+				const opened = openTwice(pick, landed, message.mod, pre, preEvents)
+				if (opened !== null) {
+					return opened
 				}
 			}
 			if (pick === null) {
@@ -3056,6 +3093,7 @@ const step = (
 								gaps: [],
 								hints: [],
 								pick: already && props.selection.length > 1 ? pick : null,
+								...(message.clicks >= 2 && { twin: pick }),
 								drop: null,
 								slot: null,
 							}
@@ -3637,6 +3675,13 @@ const step = (
 				}
 				case "Moving": {
 					if (!g.started) {
+						if (g.twin !== undefined) {
+							const again = aimAt({ x: message.x, y: message.y }, { double: true })
+							const opened = openTwice(g.twin, again, message.mod, done, [])
+							if (opened !== null) {
+								return opened
+							}
+						}
 						return { model: done, events: g.pick !== null ? [requestSelect([g.pick])] : [] }
 					}
 					const ids = topmost(index, g.ids)

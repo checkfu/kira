@@ -15,8 +15,6 @@ export const known: Known = {
 	// every kind must move from its middle once picked: the sweep shares the findings above
 	I5: "a picked shape must move from its middle: the sweep shares W1 and W4",
 	// a layer drawn on empty canvas is wrapped in a stacking frame only it fills (#850), so a drag
-	// of it reorders instead of carrying
-	D1: "a layer drawn on empty canvas is wrapped in a frame a drag cannot carry",
 	// a drag among a frame's flow says where it will drop only when it is let go
 	D3: "a drag in a frame says where it will drop only when it is let go",
 	// a layer under its own handles is resized by a press that means to carry it

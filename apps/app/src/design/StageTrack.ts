@@ -459,6 +459,9 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					sweep = id === null ? { ...start, home: { frame: null } } : null
 					// a press on a layer may become a drag of it; words being typed are not dragged
 					if (id !== null && !event.shiftKey && !typed) {
+						// what the press carries is what its place and its snaps are read from: the frame
+						// made of its own is carried by the child, and the child's own place is none
+						const carried = frame ?? layer
 						press = {
 							layer: id,
 							x: event.clientX,
@@ -466,13 +469,13 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 							far: false,
 							// a frame on the canvas itself is carried too: the canvas stacks nothing
 							// (asked first: a frame's label is itself placed by offsets, over its frame)
-							from: onCanvasAt(layer) ?? placedAt(layer),
+							from: carried === null ? null : (onCanvasAt(carried) ?? placedAt(carried)),
 							// (a frame on the canvas meets only the guides dragged out of the rulers)
 							snap:
-								layer === null || (onCanvasAt(layer) === null && placedAt(layer) === null)
+								carried === null || (onCanvasAt(carried) === null && placedAt(carried) === null)
 									? null
-									: snapsOf(layer),
-							over: frameUnder(event, layer),
+									: snapsOf(carried),
+							over: frameUnder(event, carried),
 						}
 					}
 				}
