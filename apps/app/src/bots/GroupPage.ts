@@ -2,13 +2,13 @@ import type { GroupTurn, GroupView } from "@kira/board/BotGroups"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Head, UiSchema } from "effect/ui"
+import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { keptDrawn } from "../Drawn.ts"
 import { keptAs } from "../Drafts.ts"
-import { GetMe } from "../Kira.ts"
-import { botChatHref, botsGroupsHref, hostedBotHref } from "../routes.ts"
+import { GetMe, HostedBots } from "../Kira.ts"
+import { AppRoute, botChatHref, hostedBotHref } from "../routes.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { Composer } from "../ui/uicontext/components/Composer.ts"
@@ -16,12 +16,21 @@ import { ConversationViewport } from "../ui/uicontext/components/ConversationVie
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
+import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
+import { Checkbox } from "../ui/uicontext/components/Checkbox.ts"
 import { Given } from "../WaitingMessages.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { SendToBot } from "./Chat.ts"
 import { BotFace } from "./Face.ts"
-import { AnswerPass, GroupOf, PutAwayGroup, SayToGroup } from "./GroupCalls.ts"
+import {
+	AddGroupMember,
+	AnswerPass,
+	GroupOf,
+	PutAwayGroup,
+	RemoveGroupMember,
+	SayToGroup,
+} from "./GroupCalls.ts"
 import { GroupCards } from "./GroupCards.ts"
 import { GroupWaiting } from "./GroupWaiting.ts"
 import { GroupRound } from "./GroupRound.ts"
@@ -120,6 +129,14 @@ const PageMessage = UiSchema.TaggedEnum({
 	RequestedStop: { chat: Schema.String },
 	ClickedPass: { seq: Schema.Int, yes: Schema.Boolean },
 	ClickedPutAway: {},
+	/** a bot is asked to join, or is taken out: kept as the roster's change */
+	OpenedAddBot: { open: Schema.Boolean },
+	ClickedAddBot: { bot: Schema.String, key: Schema.String },
+	/** the bot asked for joined: the picker closes */
+	Joined: {},
+	ClickedRemoveBot: { bot: Schema.String, key: Schema.String },
+	/** one bot was left: the person is taken to its conversation, the group put away */
+	LeftAlone: { chat: Schema.NullOr(Schema.String), bot: Schema.String },
 	Settled: { error: Schema.NullOr(Schema.String) },
 })
 
@@ -143,23 +160,25 @@ export const BotGroupPage = Html.component({
 		sends: Schema.Int,
 		/** a suggestion answered, the group put away, or a bot stopped: on its way, or why not */
 		asked: Asked,
+		/** the dialog that asks a bot to join, with what is typed there */
+		adding: Schema.Boolean,
 	}),
 	message: PageMessage,
 	queries: {
 		group: { query: GroupOf, args: ({ props }) => ({ id: props.id }) },
+		bots: { query: HostedBots, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 	},
 	restore: (model) => ({ ...model, send: NOT_SENT, asked: askedAtRest(model.asked) }),
 }).make({
-	init: () => ({ send: NOT_SENT, to: null, given: null, sends: 0, asked: IDLE }),
+	init: () => ({ send: NOT_SENT, to: null, given: null, sends: 0, asked: IDLE, adding: false }),
 	head: ($) => [
-		Head.title(Option.getOrUndefined(AsyncResult.value($.queries.group))?.title ?? "Group"),
+		Head.title(Option.getOrUndefined(AsyncResult.value($.queries.group))?.title ?? "Conversation"),
 	],
 	update: ($, message) =>
 		PageMessage.match(message, {
 			SentMessage: ({ text, to, request }) =>
 				$.evolve({
-					asked: IDLE,
 					to,
 					send: { _tag: "Pending", request },
 					sends: (sends) => sends + 1,
@@ -186,6 +205,43 @@ export const BotGroupPage = Html.component({
 				isBusy($.model.asked)
 					? $.model
 					: $.evolve({ asked: BUSY }).run(PutAwayGroup.make({ id: $.props.id }).pipe(settled)),
+			OpenedAddBot: ({ open }) => $.evolve({ adding: open }),
+			ClickedAddBot: ({ bot, key }) =>
+				$.evolve({ asked: BUSY }).run(
+					AddGroupMember.make({ id: $.props.id, bot }).pipe(
+						Command.match({
+							onSuccess: () => PageMessage.Joined(),
+							onFailure: (error: string) => PageMessage.Settled({ error }),
+						}),
+					),
+				),
+			Joined: () => $.evolve({ adding: false, asked: ended(null) }),
+			ClickedRemoveBot: ({ bot, key }) =>
+				$.evolve({ asked: BUSY }).run(
+					RemoveGroupMember.make({ id: $.props.id, bot }).pipe(
+						Command.match({
+							onSuccess: () => {
+								// read before the change: the roster it had. One bot left, the group is put
+								// away, and the person goes to that bot's conversation; more stay here.
+								const group = Option.getOrUndefined(AsyncResult.value($.queries.group))
+								const left = group?.members.find((member) => member.bot !== bot)
+								return (group?.members.length ?? 0) - 1 <= 1 && left !== undefined
+									? PageMessage.LeftAlone({ chat: left.chat, bot: left.bot })
+									: PageMessage.Settled({ error: null })
+							},
+							onFailure: (error: string) => PageMessage.Settled({ error }),
+						}),
+					),
+				),
+			LeftAlone: ({ chat, bot }) =>
+				$.run(
+					Router.replace(
+						AppRoute,
+						chat === null
+							? AppRoute.HostedBot({ params: { id: bot } })
+							: AppRoute.BotChat({ params: { id: chat } }),
+					).pipe(Command.asNoop),
+				),
 			Settled: ({ error }) => $.evolve({ asked: error === null ? IDLE : ended(error) }),
 		}),
 	view: keptDrawn((h, model) => {
@@ -193,23 +249,59 @@ export const BotGroupPage = Html.component({
 		if (group === undefined) {
 			return Page(
 				h,
-				{ trail: [{ label: "Groups", href: botsGroupsHref() }, { label: "Group" }] },
+				{ trail: [{ label: "Bots", href: AppRoute.Bots.href() }, { label: "Conversation" }] },
 				PageColumn(
 					h,
 					{ style: styles.unread },
 					AsyncResult.isFailure(h.queries.group)
 						? EmptyState(h, {
-								title: "There's no such group",
+								title: "There's no such conversation",
 								hint: "Its address may be wrong, or it's someone else's.",
 								placement: "page",
-								actions: ButtonLink(h, botsGroupsHref(), { size: "sm" }).children("Your groups"),
+								actions: ButtonLink(h, AppRoute.Bots.href(), { size: "sm" }).children("Bots"),
 							})
-						: SkeletonList(h, { label: "Reading the group", shape: "rows" }),
+						: SkeletonList(h, { label: "Reading the conversation", shape: "rows" }),
 				),
 			)
 		}
 		const failed = failureOf(model.asked)
 		const speaking = speakerOf(group)
+
+		// the bots that may join: the caller's own, not here, not one that could not be made
+		const joiners = Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).filter(
+			(bot) => bot.state !== "failed" && !group.members.some((member) => member.bot === bot.id),
+		)
+		const addBotDialog = Dialog(h, {
+			key: "add-bot",
+			open: model.adding,
+			onOpenChange: (open) => PageMessage.OpenedAddBot({ open }),
+			title: "Add a bot",
+			children: DialogBody(
+				h,
+				h.div.attrs({ role: "group", "aria-label": "Bots that may join" }).children(
+					joiners.map((bot) =>
+						h.div.key(bot.id).children(
+							Checkbox(h, {
+								key: `join:${bot.id}`,
+								checked: false,
+								label: bot.name,
+								mark: BotFace(h, { bot, size: "sm" }),
+								onToggle: () =>
+									PageMessage.ClickedAddBot({
+										bot: bot.id,
+										key: `group-member:${group.id}:${Date.now()}`,
+									}),
+							}),
+						),
+					),
+				),
+			),
+			footer: [
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.on("click", PageMessage.OpenedAddBot({ open: false }))
+					.children("Cancel"),
+			],
+		})
 		const busy = busyWords(group)
 		const lead = group.members.find((member) => member.bot === group.lead)
 		// the next words go to the bot the last ones went to; the lead, before any
@@ -226,7 +318,7 @@ export const BotGroupPage = Html.component({
 			h,
 			{
 				contained: true,
-				trail: [{ label: "Groups", href: botsGroupsHref() }, { label: group.title }],
+				trail: [{ label: "Bots", href: AppRoute.Bots.href() }, { label: group.title }],
 				beside: h.ul.attrs({ "aria-label": "Its bots", ...sx(styles.members) }).children(
 					group.members.map((member) =>
 						h.li
@@ -257,14 +349,35 @@ export const BotGroupPage = Html.component({
 												.attrs(sx(styles.memberName, styles.memberState))
 												.children(`· ${standingWords(member)}`),
 									),
+								// taking one out is theirs to undo like any change here: a button beside the
+								// link, never inside it
+								group.members.length > 1 &&
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({
+											"aria-label": `Take ${member.name} out`,
+											disabled: isBusy(model.asked) ? "" : undefined,
+										})
+										.on(
+											"click",
+											PageMessage.ClickedRemoveBot({
+												bot: member.bot,
+												key: `group-member:${group.id}:${Date.now()}`,
+											}),
+										)
+										.children("Take out"),
 							),
 					),
 				),
 				actions: group.archived
 					? h.span.attrs(sx(styles.note)).children("Put away")
-					: Button(h, { size: "sm", emphasis: "ghost" })
-							.on("click", PageMessage.ClickedPutAway())
-							.children("Put away"),
+					: h.div
+							.attrs(sx(styles.actions))
+							.children(
+								group.members.length < 6 && addBotDialog,
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.on("click", PageMessage.ClickedPutAway())
+									.children("Put away"),
+							),
 			},
 			h.div.attrs(sx(styles.viewport)).children(
 				ConversationViewport(h, {
@@ -323,12 +436,14 @@ export const BotGroupPage = Html.component({
 					Composer(h, {
 						key: group.id,
 						props: {
-							label: "Write to the group",
+							label: "Write to the conversation",
 							agentId: `bot-group-composer:${group.id}`,
 							...keptAs(h.queries.me, `bot-group:${group.id}`),
 							placeholder:
 								busy ??
-								(to === undefined ? "Write to the group…" : `Write to ${to.name}, or @ another…`),
+								(to === undefined
+									? "Write to the conversation…"
+									: `Write to ${to.name}, or @ another…`),
 							mentionables: group.members.map((member) => ({
 								id: member.bot,
 								name: member.name,

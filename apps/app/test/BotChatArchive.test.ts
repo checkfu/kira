@@ -48,7 +48,6 @@ const pick = (value: string) => ({ _tag: "RequestedPick", value }) as const
 const page = (archived: boolean, main = false) => {
 	const { chat, bots } = made(archived, main)
 	return Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
-		// with no run yet there are no files to read
 		s
 			.loaded("chat", chat)
 			.loaded("costs", [])

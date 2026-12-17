@@ -76,6 +76,10 @@ export const makeHostedBots = (
 	happened: TaskHappened = () => undefined,
 	/** Changes a bot's instructions or limit with a line of history; the board gives it the records. */
 	changed: HostedBotChanged = () => undefined,
+	/** Where the person last was: a chat they wrote in marks it (Opened.ts). */
+	opened: { mark: (person: string, conversation: string, at: number) => void } = {
+		mark: () => undefined,
+	},
 ) => {
 	const row = (id: string) => rows(sql, BotRow, `${BOT_SELECT} WHERE h.bot = ?`, id)[0]
 	const live = (id: string) => {
@@ -831,6 +835,8 @@ export const makeHostedBots = (
 				if (!Schema.is(NewBotChat)(input)) {
 					throw refusal("BadInput")
 				}
+				// written in: the person was in this conversation (Opened.ts)
+				opened.mark(emailOf(actor.by), input.id, actor.at)
 				const before = chat(input.id)
 				if (before !== undefined) {
 					if (before.person !== emailOf(actor.by)) {
@@ -1159,6 +1165,8 @@ export const makeHostedBots = (
 			if (chat(id)?.person !== emailOf(actor.by)) {
 				throw refusal("NotFound")
 			}
+			// had it open: where the person last was moves with it (Opened.ts)
+			opened.mark(emailOf(actor.by), id, at)
 			sql.run(
 				`UPDATE code_sessions SET read_at = MAX(COALESCE(read_at, 0), MIN(?, answered_at))
 				WHERE id = ? AND answered_at IS NOT NULL`,

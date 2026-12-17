@@ -642,7 +642,7 @@ describe("what the inbox holds", () => {
 		made.notices.mark(readMention?.id ?? 0, "read", ben(3000))
 		made.notices.mark(session?.id ?? 0, "read", ada(4000))
 		// the migration the deployed way: this data could have existed before it ran
-		sql.run(MIGRATIONS.at(-1) ?? "")
+		sql.run(MIGRATIONS.find((each) => each.includes("UPDATE notices SET state")) ?? "")
 		const after = made.notices.inbox(BEN)
 		assert.deepStrictEqual(
 			after.entries.map((entry) => [entry.subject, entry.state]),

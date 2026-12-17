@@ -70,6 +70,17 @@ export class BotChatsMine extends UiRpc.QueryService<BotChatsMine>()("kira/BotCh
 	staleTime: "10 seconds",
 }) {}
 
+/** Where the caller last was, conversation by conversation: a chat or a group they opened or wrote in. */
+export class ConversationsOpenedOf extends UiRpc.QueryService<ConversationsOpenedOf>()(
+	"kira/ConversationsOpened",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "ConversationsOpened",
+		staleTime: "10 seconds",
+	},
+) {}
+
 /** One chat, the caller's own. */
 export class BotChatGet extends UiRpc.QueryService<BotChatGet>()("kira/BotChatGet", {
 	group: Api,
@@ -646,6 +657,7 @@ export const HostedBotsData = together(
 	refreshed(BotChatCosts),
 	refreshed(BotSpend),
 	refreshed(BotChatsMine),
+	refreshed(ConversationsOpenedOf),
 	refreshed(BotChatHandoffs),
 	held(MakeHostedBot),
 	held(EditHostedBot),

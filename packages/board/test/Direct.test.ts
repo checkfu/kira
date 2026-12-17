@@ -236,6 +236,7 @@ const ROWS = {
 	HostedBots: { none: "bots" },
 	HostedBotsShared: { none: "bots" },
 	HostedBotMake: { none: "bots" },
+	HostedBotEnsureDefault: { none: "bots" },
 	HostedBotEdit: { none: "bots" },
 	HostedBotCopy: { none: "bots" },
 	BotNoteProposals: {
@@ -477,8 +478,10 @@ const ROWS = {
 	},
 	ContactEdit: { none: "contacts" },
 	Connections: { none: "connections" },
+	ConversationsOpened: { none: "where the caller last was" },
 	ConnectionGet: { none: "connections" },
 	ConnectionStart: { none: "connections" },
+	ConnectionAttach: { none: "connections" },
 	ConnectionConfirm: { none: "connections" },
 	ConnectionToolName: { none: "connections" },
 	ConnectionBringsOutside: { none: "connections" },
@@ -488,7 +491,6 @@ const ROWS = {
 	StandingList: { none: "standing approvals" },
 	StandingGrant: { none: "standing approvals" },
 	StandingRevoke: { none: "standing approvals" },
-	HostedBotEnsureDefault: { none: "makes the caller's own default bot" },
 } satisfies { readonly [Rpc in keyof typeof REACH]: Row }
 
 /** Whether anything the conversation is known by is in what came back. */

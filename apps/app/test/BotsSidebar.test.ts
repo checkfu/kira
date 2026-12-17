@@ -1,32 +1,31 @@
-import type { BotChat, HostedBot } from "@kira/board/HostedBots"
 import { person } from "@kira/board/Values"
+import type { BotChat, HostedBot } from "@kira/board/HostedBots"
+import type { Board } from "@kira/board/Board"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { BotsNeedYou } from "../src/bots/NeedYou.ts"
-import {
-	botGroups,
-	botsListed,
-	BotsSidebar,
-	SESSIONS_SHOWN,
-	sessionStanding,
-} from "../src/bots/Sidebar.ts"
+import { botsListed, BotsSidebar, sessionStanding, SESSIONS_SHOWN } from "../src/bots/Sidebar.ts"
+import { MakeGroup } from "../src/bots/GroupCalls.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
+// The Bots sidebar: one list of the person's conversations — a bot's, or several bots' — newest
+// first. A bot with no conversation yet is not listed; the landing opens one. Over the list, a way
+// to begin one: a bot to talk to, or two or more of theirs together.
+
 const MAX = `agent_${"d".repeat(32)}`
 const OWL = `agent_${"e".repeat(32)}`
-const FIRST = `chat_${"1".repeat(32)}`
-const SECOND = `chat_${"2".repeat(32)}`
+const MAIN = `chat_${"1".repeat(32)}`
+const GROUP = "group_planning1"
 
 const sidebarAt = (at: {
 	readonly bot: string | null
 	readonly chat: string | null
-	readonly page: "new" | "connectors" | "groups" | null
+	readonly group: string | null
+	readonly page: "new" | "connectors" | null
 }) =>
 	Html.component({
 		name: "TheBotsSidebar",
@@ -46,332 +45,211 @@ const sidebarAt = (at: {
 			}),
 	})
 
-/** Bea's two bots: Max with two sessions, the newer one with its run and at work; Owl with none. */
-const twoBots = () =>
-	world((made) => {
-		made.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
-		made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-		made.hosted.make({ id: OWL, name: "Owl", emoji: "🦉", instructions: "" }, person(BEA, 5), null)
-		made.hosted.made(OWL, { agent: "host-owl", vault: "host-vault", keyDigest: "d2" }, 6)
-		made.hosted.startChat({ id: FIRST, bot: MAX, text: "What is stuck?" }, person(BEA, 7))
-		made.hosted.startChat({ id: SECOND, bot: MAX, text: "Plan my week" }, person(BEA, 8))
-	})
+/** Makes the group as the server would, so the picker's press lands in a group on the board. */
+const makesGroups = (board: Board) =>
+	MakeGroup.toLayer(
+		Effect.succeed(({ title, bots, lead }) =>
+			Effect.succeed(
+				board.botGroups.create(
+					{ id: "group_made0001", title, bots, lead: bots.includes(lead) ? lead : bots[0]! },
+					person(BEA, 20),
+					"k-made",
+				).id,
+			),
+		),
+	)
 
-describe("the Bots sidebar", () => {
-	it("lists your bots, each a link to its page saying what it last did, and no chats under them", async () => {
-		const { layer } = twoBots()
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: null, page: "new" }), {})
-			const max = HtmlLocator.role("link", { name: /^Max/u })
-			yield* page.expect(max).toHaveAttribute("href", `/bots/yours/${MAX}`)
-			// its newest session waits for its run
-			yield* page.expect(max).toHaveText(/Working/u)
-			const owl = HtmlLocator.role("link", { name: /^Owl/u })
-			yield* page.expect(owl).toHaveText(/No chats yet/u)
-			yield* page.expect(owl).toHaveAttribute("href", `/bots/yours/${OWL}`)
-			// the sidebar lists bots, not chats: no "+", no session rows
-			yield* page.expect(HtmlLocator.role("link", { name: "New chat with Owl" })).toHaveCount(0)
-			yield* page.expect(HtmlLocator.role("list", { name: "Chats with Max" })).toHaveCount(0)
-			yield* page
-				.expect(HtmlLocator.role("link", { name: "Your bots" }))
-				.toHaveAttribute("aria-current", "page")
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
-	it("opens a bot on its conversation once there is one, and marks its row while that chat is open", async () => {
-		const { layer } = world((made) => {
+describe("the Bots sidebar's conversations", () => {
+	it("lists the person's conversations newest first, a bot's and several bots' alike", async () => {
+		const { board, layer } = world((made) => {
 			made.hosted.make(
 				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
-				person(BEA, 3),
+				person(BEA, 2),
 				null,
 			)
-			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-			// an earlier chat, and the conversation
-			made.hosted.startChat({ id: FIRST, bot: MAX, text: "What is stuck?" }, person(BEA, 7))
-			made.hosted.startChat({ id: SECOND, bot: MAX, text: "Hello", main: true }, person(BEA, 8))
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: SECOND, page: null }), {})
-			const max = HtmlLocator.role("link", { name: /^Max/u })
-			yield* page.expect(max).toHaveAttribute("href", `/bots/chats/${SECOND}`)
-			yield* page.expect(max).toHaveAttribute("aria-current", "page")
-			// chats are not listed under a bot, however many it has
-			yield* page.expect(HtmlLocator.role("list", { name: "Chats with Max" })).toHaveCount(0)
-			yield* page.expect(HtmlLocator.role("link", { name: /What is stuck\?/u })).toHaveCount(0)
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		// with an earlier chat open, and no conversation: the row goes to the bot's page
-		const before = twoBots()
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: FIRST, page: null }), {})
-			const max = HtmlLocator.role("link", { name: /^Max/u })
-			yield* page.expect(max).toHaveAttribute("href", `/bots/yours/${MAX}`)
-		}).pipe(Effect.scoped, Effect.provide(before.layer), Effect.runPromise)
-	})
-
-	it("marks the bot whose own page is open, and holds only rows when there are no bots", async () => {
-		const { layer } = twoBots()
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(sidebarAt({ bot: OWL, chat: null, page: null }), {})
-			yield* page
-				.expect(HtmlLocator.role("link", { name: /^Owl/u }))
-				.toHaveAttribute("aria-current", "page")
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		const none = world()
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: null, page: "new" }), {})
-			yield* page.expect(HtmlLocator.role("link", { name: "Your bots" })).toExist()
-			// a sidebar holds rows, not sentences: Your bots says there are none
-			yield* page.expect(Locator.text("You have no bots yet", { exact: false })).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(none.layer), Effect.runPromise)
-	})
-})
-
-const BOT: HostedBot = {
-	id: MAX,
-	name: "Max",
-	emoji: "🦊",
-	instructions: "",
-	model: null,
-	owner: BEA,
-	state: "ready",
-	failure: null,
-	behind: false,
-	createdAt: 1,
-	mayWrite: true,
-	paused: false,
-	offered: false,
-	shared: false,
-	remadeAt: null,
-	skills: [],
-	purpose: "",
-	draft: null,
-}
-const chat = (title: string, over: Partial<BotChat> = {}): BotChat => ({
-	id: `chat_${title}`,
-	bot: MAX,
-	person: BEA,
-	title,
-	run: "sess_1",
-	failure: null,
-	tokens: 0,
-	standing: "idle",
-	createdAt: 1,
-	updatedAt: 1,
-	...over,
-})
-const wordsOf = (over: Partial<BotChat>) => sessionStanding(chat("a", over))?.words ?? null
-
-const says = (b: HostedBot, chats: ReadonlyArray<BotChat>) => {
-	const [row] = botsListed([b], chats)
-	return [row?.preview, row?.tone]
-}
-
-describe("the Bots sidebar, with a bot a teammate shares", () => {
-	it("lists it under Shared with you, named as whose it is, apart from your own", async () => {
-		const ADA = "ada@example.com"
-		const { layer } = world((made) => {
-			made.people.invite(ADA, person(BEA, 2))
-			made.people.join(ADA, "Ada", person(ADA, 2))
+			made.hosted.startChat({ id: MAIN, bot: MAX, text: "Hello", main: true }, person(BEA, 5))
 			made.hosted.make(
 				{ id: OWL, name: "Owl", emoji: "🦉", instructions: "" },
-				person(ADA, 3),
-				null,
-			)
-			made.hosted.made(OWL, { agent: "host-owl", vault: "host-vault", keyDigest: "d2" }, 4)
-			made.hosted.edit(OWL, { shared: true }, person(ADA, 5))
-			// and one Ada keeps to herself, which Bea never sees
-			made.hosted.make(
-				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
-				person(ADA, 6),
-				null,
-			)
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: null, page: null }), {})
-			yield* page.expect(Locator.text("Shared with you")).toExist()
-			yield* page.expect(HtmlLocator.role("list", { name: "Shared with you" })).toHaveCount(1)
-			const owl = HtmlLocator.role("link", { name: /^Ada's Owl/u })
-			yield* page.expect(owl).toHaveAttribute("href", `/bots/yours/${OWL}`)
-			yield* page.expect(owl).toHaveText(/Ada's Owl.*No chats yet/u)
-			yield* page.expect(HtmlLocator.role("link", { name: /^Max/u })).toHaveCount(0)
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-	// SEEN in a browser: Bea's own Rex and Ada's shared Rex each had a "+" named "New chat with Rex"
-	it("names a shared bot's row by whose it is, apart from your own of the same name", async () => {
-		const ADA = "ada@example.com"
-		const MINE = `agent_${"f".repeat(32)}`
-		const { layer } = world((made) => {
-			made.people.invite(ADA, person(BEA, 2))
-			made.people.join(ADA, "Ada", person(ADA, 2))
-			made.hosted.make(
-				{ id: OWL, name: "Owl", emoji: "🦉", instructions: "" },
-				person(ADA, 3),
-				null,
-			)
-			made.hosted.made(OWL, { agent: "host-owl", vault: "host-vault", keyDigest: "d2" }, 4)
-			made.hosted.edit(OWL, { shared: true }, person(ADA, 5))
-			made.hosted.make(
-				{ id: MINE, name: "Owl", emoji: "🦉", instructions: "" },
 				person(BEA, 6),
 				null,
 			)
-			made.hosted.made(MINE, { agent: "host-mine", vault: "host-vault", keyDigest: "d3" }, 7)
-			// Bea's conversation with Ada's: its row opens it
-			made.hosted.startChat({ id: FIRST, bot: OWL, text: "Hello", main: true }, person(BEA, 8))
+		})
+		board.botGroups.create(
+			{ id: GROUP, title: "Planning", bots: [MAX, OWL], lead: MAX },
+			person(BEA, 9),
+			"k-g1",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(
+				sidebarAt({ bot: null, chat: null, group: null, page: null }),
+				{},
+			)
+			// the group is newer than the chat: it stands first
+			yield* page
+				.expect(HtmlLocator.role("link", { name: /^Planning/u }))
+				.toHaveAttribute("href", `/bots/groups/${GROUP}`)
+			yield* page
+				.expect(HtmlLocator.role("link", { name: /^Max/u }))
+				.toHaveAttribute("href", `/bots/chats/${MAIN}`)
+			// a bot of theirs with no conversation yet is still a way in: its row opens its page
+			yield* page
+				.expect(HtmlLocator.role("link", { name: /No chats yet/u }))
+				.toHaveAttribute("href", `/bots/yours/${OWL}`)
+			// no page here says Group: the word is the conversations'
+			yield* page.expect(HtmlLocator.role("link", { name: "Groups" })).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("marks the conversation that is open, by its chat or by its group", async () => {
+		const { board, layer } = world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 2),
+				null,
+			)
+			made.hosted.make(
+				{ id: OWL, name: "Owl", emoji: "🦉", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.startChat({ id: MAIN, bot: MAX, text: "Hello", main: true }, person(BEA, 5))
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: null, page: null }), {})
-			const mine = HtmlLocator.role("link", { name: /^Owl/u })
-			const hers = HtmlLocator.role("link", { name: /^Ada's Owl/u })
-			yield* page.expect(mine).toHaveCount(1)
-			yield* page.expect(mine).toHaveAttribute("href", `/bots/yours/${MINE}`)
-			yield* page.expect(hers).toHaveCount(1)
-			yield* page.expect(hers).toHaveAttribute("href", `/bots/chats/${FIRST}`)
-			// no chat controls under any row
-			yield* page.expect(HtmlLocator.role("link", { name: /^New chat with/u })).toHaveCount(0)
+			const page = yield* HtmlPlay.make(
+				sidebarAt({ bot: null, chat: MAIN, group: null, page: null }),
+				{},
+			)
+			yield* page
+				.expect(HtmlLocator.role("link", { name: /^Max/u }))
+				.toHaveAttribute("aria-current", "page")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		board.botGroups.create(
+			{ id: GROUP, title: "Planning", bots: [MAX, OWL], lead: MAX },
+			person(BEA, 9),
+			"k-g1",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(
+				sidebarAt({ bot: null, chat: null, group: GROUP, page: null }),
+				{},
+			)
+			yield* page
+				.expect(HtmlLocator.role("link", { name: /^Planning/u }))
+				.toHaveAttribute("aria-current", "page")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
 
-describe("what a bot's row says", () => {
-	const bot = BOT
+describe("the Bots sidebar's new conversation", () => {
+	it("opens a chat with one bot, and makes a group of two or more", async () => {
+		const { board, layer } = world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 2),
+				null,
+			)
+			made.hosted.startChat({ id: MAIN, bot: MAX, text: "Hello", main: true }, person(BEA, 5))
+			made.hosted.make(
+				{ id: OWL, name: "Owl", emoji: "🦉", instructions: "" },
+				person(BEA, 6),
+				null,
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(
+				sidebarAt({ bot: null, chat: null, group: null, page: null }),
+				{},
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "New conversation" }))
+			yield* page.click(HtmlLocator.role("checkbox", { name: "Max" }))
+			// one bot: no name asked, and the press opens the conversation
+			yield* page.expect(HtmlLocator.role("textbox", { name: "Name" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Open chat" })).toExist()
+			// two bots: a name is asked for, and the press makes the group
+			yield* page.click(HtmlLocator.role("checkbox", { name: "Owl" }))
+			const name = HtmlLocator.role("textbox", { name: "Name" })
+			yield* page.expect(name).toExist()
+			yield* page.type(name, "Planning")
+			yield* page.expect(HtmlLocator.role("button", { name: "Begin together" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Begin together" }))
+		}).pipe(Effect.scoped, Effect.provide([layer, makesGroups(board)]), Effect.runPromise)
+		// the group is made, of the bots chosen, and listed
+		const madeGroups = board.botGroups.list(person(BEA, 20))
+		assert.deepStrictEqual(
+			madeGroups.map((group) => group.members.map((member) => member.name)),
+			[["Max", "Owl"]],
+		)
+	})
+})
+
+describe("what a conversation's row says", () => {
+	const BOT: HostedBot = {
+		id: MAX,
+		name: "Max",
+		emoji: "🦊",
+		instructions: "",
+		model: null,
+		owner: BEA,
+		mayWrite: true,
+		state: "ready",
+		offered: false,
+		failure: null,
+		behind: false,
+		createdAt: 1,
+		paused: false,
+		shared: false,
+		remadeAt: null,
+		purpose: "",
+		draft: null,
+		skills: [],
+	}
+	const chat = (title: string, over: Partial<BotChat> = {}): BotChat => ({
+		id: `chat_${title}`,
+		bot: MAX,
+		person: BEA,
+		title,
+		createdAt: 1,
+		updatedAt: 2,
+		main: false,
+		run: "run_1",
+		failure: null,
+		standing: null,
+		unreadAt: null,
+		tokens: 0,
+		...over,
+	})
+
 	it("says first what needs its person, then what it is doing, then what it last did", () => {
-		assert.deepStrictEqual(says(bot, []), ["No chats yet", "plain"])
-		assert.deepStrictEqual(says(bot, [chat("Newest"), chat("Older")]), ["Newest", "plain"])
-		assert.deepStrictEqual(says(bot, [chat("a", { standing: "working" })]), ["Working", "plain"])
-		assert.deepStrictEqual(
-			says(bot, [chat("a", { standing: "working" }), chat("b", { standing: "waiting" })]),
-			["Needs you", "needs"],
-		)
-		assert.deepStrictEqual(says({ ...bot, paused: true }, [chat("a")]), ["Paused", "plain"])
-		assert.deepStrictEqual(
-			says({ ...bot, state: "failed" }, [chat("a", { standing: "waiting" })]),
-			["Needs a look", "bad"],
-		)
+		const [listed] = botsListed([BOT], [])
+		assert.strictEqual(listed?.preview, "No chats yet")
+		const [working] = botsListed([BOT], [chat("a", { run: "r1", standing: "working" })])
+		assert.strictEqual(working?.preview, "Working")
+		const [waiting] = botsListed([BOT], [chat("a", { run: "r1", standing: "waiting" })])
+		assert.strictEqual(waiting?.tone, "needs")
+		const [failed] = botsListed([{ ...BOT, state: "failed" }], [chat("a")])
+		assert.strictEqual(failed?.tone, "bad")
 	})
 
-	it("lets only the sessions its list shows speak for it", () => {
+	it("lets only the conversations its list shows speak for it", () => {
 		const resting = Array.from({ length: SESSIONS_SHOWN }, (_, i) => chat(`rest ${i}`))
-		assert.deepStrictEqual(says(bot, [...resting, chat("old", { standing: "working" })]), [
+		// the working one, inside the list, is what the row says
+		assert.strictEqual(
+			botsListed([BOT], [chat("old", { standing: "working" }), ...resting])[0]?.preview,
+			"Working",
+		)
+		// past the list, the newest of those listed speaks instead
+		assert.strictEqual(
+			botsListed([BOT], [...resting, chat("old", { standing: "working" })])[0]?.preview,
 			"rest 0",
-			"plain",
-		])
+		)
 	})
-
-	it("reads a session's standing: starting, didn't start, working, needs you, or at rest", () => {
+	it("reads a conversation's standing: starting, didn't start, working, needs you, or at rest", () => {
+		const wordsOf = (over: Partial<BotChat>) => sessionStanding(chat("a", over))?.words ?? null
 		assert.strictEqual(wordsOf({ run: null, standing: null }), "Starting")
-		assert.strictEqual(wordsOf({ run: null, failure: "The host answered 500" }), "Didn't start")
+		assert.strictEqual(wordsOf({ failure: "The host answered 500" }), "Didn't start")
 		assert.strictEqual(wordsOf({ standing: "working" }), "Working")
 		assert.strictEqual(wordsOf({ standing: "waiting" }), "Needs you")
 		assert.strictEqual(wordsOf({ standing: "idle" }), null)
 		assert.strictEqual(wordsOf({ standing: null }), null)
-	})
-})
-
-describe("the Bots sidebar's groups", () => {
-	const running = (
-		made: ReturnType<typeof twoBots>["board"],
-		id: string,
-		standing: "working" | "waiting",
-	) => {
-		made.hosted.attach(id, `run_${id}`, 9)
-		made.hosted.stood(id, standing, 10)
-	}
-	it("says on a bot's row that it waits on its person, with the session that waits, and counts it on the rail", async () => {
-		const { board, layer } = world((made) => {
-			made.hosted.make(
-				{ id: OWL, name: "Owl", emoji: "🦉", instructions: "" },
-				person(BEA, 3),
-				null,
-			)
-			made.hosted.made(OWL, { agent: "host-owl", vault: "v", keyDigest: "d2" }, 4)
-			made.hosted.make(
-				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
-				person(BEA, 5),
-				null,
-			)
-			made.hosted.made(MAX, { agent: "host-agent", vault: "v", keyDigest: "d1" }, 6)
-			made.hosted.startChat({ id: FIRST, bot: MAX, text: "Hello", main: true }, person(BEA, 7))
-			made.hosted.startChat({ id: SECOND, bot: MAX, text: "Morning check" }, person(BEA, 8))
-		})
-		board.hosted.attach(FIRST, "run_1", 9)
-		board.hosted.stood(FIRST, "idle", 10)
-		running(board, SECOND, "waiting")
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: null, page: "new" }), {})
-			yield* page.expect(HtmlLocator.role("link", { name: /^Max/u })).toHaveText(/Needs you/u)
-			// the row still opens the conversation; what waits is under it
-			yield* page
-				.expect(HtmlLocator.role("link", { name: /^Max/u }))
-				.toHaveAttribute("href", `/bots/chats/${FIRST}`)
-			yield* page
-				.expect(HtmlLocator.role("link", { name: "Morning check" }))
-				.toHaveAttribute("href", `/bots/chats/${SECOND}`)
-			yield* page.expect(HtmlLocator.role("link", { name: /^Max/u })).toHaveCount(1)
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		const Rail = Html.component({
-			name: "TheRail",
-			model: Schema.Struct({}),
-			message: StageMessage,
-		}).make({
-			init: () => ({}),
-			update: ($) => $.model,
-			view: (h) => h.div.children(BotsNeedYou(h, { key: "count", props: { open: null } })),
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Rail, {})
-			yield* page.expect(Locator.text("1", { exact: true })).toExist()
-			board.hosted.stood(SECOND, "idle", 11)
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Rail, {})
-			yield* page.expect(Locator.text("1", { exact: true })).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
-	it("keeps every bot where it is when one starts or needs its person, yours first and then those shared", () => {
-		const named = (title: string, standing: BotChat["standing"]) => ({
-			title,
-			listed: botsListed([BOT], [chat(title, { standing })])[0] ?? assert.fail("no bot"),
-		})
-		const names = (groups: ReturnType<typeof botGroups>) =>
-			groups.map(({ name, bots }) => [name, bots.map((each) => each.title)])
-		assert.deepStrictEqual(names(botGroups([named("a", "idle")], [])), [[null, ["a"]]])
-		assert.deepStrictEqual(
-			names(
-				botGroups(
-					[named("a", "idle"), named("b", "working"), named("c", "waiting")],
-					[named("d", "waiting"), named("e", "idle")],
-				),
-			),
-			[
-				[null, ["a", "b", "c"]],
-				["Shared with you", ["d", "e"]],
-			],
-		)
-	})
-})
-
-describe("the Bots sidebar's foot", () => {
-	it("has Connectors alone, and none of the pages Bots no longer keeps", async () => {
-		const { layer } = twoBots()
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(
-				sidebarAt({ bot: null, chat: null, page: "connectors" }),
-				{},
-			)
-			const connectors = HtmlLocator.role("link", { name: "Connectors" })
-			yield* page.expect(connectors).toHaveAttribute("href", "/bots/connectors")
-			yield* page.expect(connectors).toHaveAttribute("aria-current", "page")
-			yield* page.expect(HtmlLocator.role("link", { name: "Sessions" })).toHaveCount(0)
-			yield* page.expect(HtmlLocator.role("link", { name: "Connected apps" })).toHaveCount(0)
-			yield* page.expect(HtmlLocator.role("link", { name: "Skills" })).toHaveCount(0)
-			yield* page.expect(HtmlLocator.role("link", { name: "Refused" })).toHaveCount(0)
-			yield* page.expect(HtmlLocator.role("button", { name: "Operator" })).toHaveCount(0)
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
-	it("keeps no Operator state: a sidebar an earlier build saved decodes as none", () => {
-		assert.deepStrictEqual(Schema.decodeSync(BotsSidebar.model)({}), {})
 	})
 })

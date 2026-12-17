@@ -23,7 +23,6 @@ import {
 } from "../src/bots/GroupCalls.ts"
 import { BotGroupPage } from "../src/bots/GroupPage.ts"
 import { roundsOf } from "../src/bots/GroupRounds.ts"
-import { BotGroups } from "../src/bots/Groups.ts"
 import { AnswerBotAsk, BrowserLink } from "../src/BrowserPane.ts"
 import { turnsOf } from "../src/CodeRun.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -60,7 +59,6 @@ const staged = <R>(
 const PageStage = staged("GroupPageStage", (h) =>
 	BotGroupPage(h, { key: "group", props: { id: GROUP } }),
 )
-const ListStage = staged("GroupListStage", (h) => BotGroups(h, { key: "groups" }))
 
 /** Bea's two bots that live in Kira, ready to answer. */
 const twoBots = (board: Board, names: readonly [string, string] = ["Max", "Sam"]) => {
@@ -202,7 +200,7 @@ const serving = (
 	)
 }
 
-const box = HtmlLocator.role("combobox", { name: "Write to the group" })
+const box = HtmlLocator.role("combobox", { name: "Write to the conversation" })
 const bubble = (name: RegExp) => HtmlLocator.role("article", { name })
 
 describe("a group's page", () => {
@@ -514,72 +512,5 @@ describe("which answers belong to which message", () => {
 				[3, [iso(300_100)]],
 			],
 		)
-	})
-})
-
-describe("the list of groups", () => {
-	const dialog = HtmlLocator.role("dialog", { name: "Make a group" })
-	const pick = (name: string) => Locator.inside(dialog, HtmlLocator.role("checkbox", { name }))
-	const open = Locator.inside(
-		Locator.tag("header"),
-		HtmlLocator.role("button", { name: "New group" }),
-	)
-
-	it("offers the bots that live in Kira alone, not the connected agents nobody can chat with", async () => {
-		const layer = serving((board) => {
-			for (const each of ["c", "d", "e"]) {
-				board.bots.connect(`agent_${each.repeat(32)}`, "Claude Code", person(BEA, 2))
-			}
-			twoBots(board)
-		}, none())
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ListStage, {})
-			yield* page.click(open)
-			yield* page.expect(pick("Max")).toExist()
-			yield* page.expect(pick("Sam")).toExist()
-			yield* page.expect(Locator.inside(dialog, HtmlLocator.role("checkbox"))).toHaveCount(2)
-			yield* page.expect(Locator.text("Claude Code", { exact: false })).toBeAbsent()
-			assert.strictEqual(page.root.head().title, "Groups")
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
-	it("offers no New group to a person with one bot, and says what is missing", async () => {
-		const layer = serving((board) => {
-			board.bots.connect(SAM, "Claude Code", person(BEA, 2))
-			board.hosted.make(
-				{ id: MAX, name: "Max", emoji: "drop-blue", instructions: "" },
-				person(BEA, 3),
-				null,
-			)
-		}, none())
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ListStage, {})
-			yield* page.expect(Locator.text("Make another bot first.", { exact: false })).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: "New group" })).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
-	it("lists them, and makes one of two of the person's own bots", async () => {
-		const done = none()
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ListStage, {})
-			yield* page
-				.expect(HtmlLocator.role("link", { name: /Planning/u }))
-				.toHaveAttribute("href", `/bots/groups/${GROUP}`)
-			yield* page.click(open)
-			yield* page.type(HtmlLocator.role("textbox", { name: /Name/u }), "Weekly")
-			// one bot is not a group
-			yield* page.click(pick("Max"))
-			const make = HtmlLocator.role("button", { name: "Make group" })
-			yield* page.click(make)
-			yield* page.expect(Locator.text("A group is 2 to 6 of your bots.")).toExist()
-			yield* page.click(pick("Sam"))
-			yield* page.click(make)
-		}).pipe(
-			Effect.scoped,
-			Effect.provide(serving((board) => planning(board), done)),
-			Effect.runPromise,
-		)
-		assert.deepStrictEqual(done.made, [{ title: "Weekly", bots: [MAX, SAM], lead: MAX }])
 	})
 })

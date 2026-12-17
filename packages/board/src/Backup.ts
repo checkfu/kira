@@ -145,6 +145,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "a search index: the database rebuilds it as the rows it reads go in",
 	})),
 	{ table: "migrations", why: "which changes to the tables have run: the database's own count" },
+	{
+		table: "conversation_opened",
+		why: "where each person last was: it starts again, and no history is kept of it",
+	},
 	...RETIRED_TABLES.map((table) => ({
 		table,
 		why: "what the tables of before held: nothing writes here any more, and the tables stay for the rows they hold",
