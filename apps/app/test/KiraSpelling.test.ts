@@ -79,7 +79,7 @@ describe("the name", () => {
 			'"Outside Kira"',
 			"// kira runs it; Kira's own",
 			"/in Kira/u",
-			"a\\nKira here",
+			String.raw`a\nKira here`,
 		]) {
 			assert.isTrue(WORD.test(line), line)
 		}
