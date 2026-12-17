@@ -7,6 +7,7 @@ import { RUNS_VIEWS, RunsView } from "./RunFilterBar.ts"
 import {
 	automationRunsHref,
 	automationsArchivedHref,
+	automationsFromBotsHref,
 	automationsHref,
 	automationsOnHref,
 	builtInRulesHref,
@@ -36,9 +37,8 @@ export const AutomationsSidebar = Html.component({
 		list: Schema.Boolean,
 		/** the list of the turned-on ones is open */
 		on: Schema.Boolean,
-		/** the list of the archived ones is open */
-		archived: Schema.Boolean,
-		/** the rules Kira comes with are open */
+		/** the list of the ones bots made is open */
+		bots: Schema.Boolean,
 		builtIn: Schema.Boolean,
 		/** the runs list is open, and as which of its views */
 		runs: Schema.NullOr(RunsView),
@@ -64,6 +64,12 @@ export const AutomationsSidebar = Html.component({
 				current: h.props.on,
 				icon: "check",
 				label: "On",
+			}),
+			sidebarLink(h, {
+				href: automationsFromBotsHref(),
+				current: h.props.bots,
+				icon: "bot",
+				label: "From bots",
 			}),
 			sidebarLink(h, {
 				href: builtInRulesHref(),
