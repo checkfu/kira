@@ -80,7 +80,9 @@ describe("a press that lands while a hover move waits for its frame", () => {
 })
 
 describe("two fingers landing while the minimap is pressed", () => {
-	const el = { node: "the minimap's element, as the press carries it and never reads" }
+	const el = {
+		getBoundingClientRect: () => ({ left: 0, top: 0, width: 40, height: 40 }),
+	}
 	const [minimapPress, minimapMessages] = step(
 		idle(),
 		press({ x: 0, y: 0 }, 0, {

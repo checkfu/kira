@@ -55,13 +55,23 @@ interface Memory {
  * The press. Nothing, the canvas, the minimap, or the fingers — one at a time, whoever holds it,
  * with the memory beside it.
  */
+/** The minimap's element, as far as the press carries it: only where it stands is ever read. */
+export interface MinimapEl {
+	readonly getBoundingClientRect: () => {
+		readonly left: number
+		readonly top: number
+		readonly width: number
+		readonly height: number
+	}
+}
+
 export type Press = Data.TaggedEnum<{
 	/** nothing is down */
 	Idle: Memory
 	/** a pointer is down on the canvas */
 	Canvas: Memory & { readonly id: number; readonly by: Kind }
 	/** a pointer is down on the minimap */
-	Minimap: Memory & { readonly id: number; readonly by: Kind; readonly el: unknown }
+	Minimap: Memory & { readonly id: number; readonly by: Kind; readonly el: MinimapEl }
 	/** the fingers lead: two or more pinch and pan, one rests */
 	Pinch: Memory
 }>
@@ -83,7 +93,7 @@ export type TrackEvent = Data.TaggedEnum<{
 		/** the target is the canvas's own UI, not the scene */
 		readonly ui: boolean
 		/** the minimap the target is on, and where on it, from 0 to 1 */
-		readonly minimap: { readonly el: unknown; readonly at: Point } | null
+		readonly minimap: { readonly el: MinimapEl; readonly at: Point } | null
 		/** when, in the event's own milliseconds: a press near the last one, soon after, counts up */
 		readonly t: number
 	}
@@ -98,7 +108,7 @@ export type TrackEvent = Data.TaggedEnum<{
 		readonly mod: boolean
 		readonly ui: boolean
 		/** where on the pressed minimap the pointer is, when the press is on one */
-		readonly minimap: { readonly el: unknown; readonly at: Point } | null
+		readonly minimap: { readonly el: MinimapEl; readonly at: Point } | null
 	}
 	/** a pointer was let go */
 	Up: {
