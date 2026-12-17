@@ -1654,6 +1654,11 @@ export const makeBoard = (
 		/** What a bot made or changed from one of the caller's chats, by its acts' receipts (ChatMade.ts). */
 		chatMade: makeChatMade(sql, {
 			hosted,
+			automations: (ids) =>
+				// the list's own read, now: the card shows what the list would
+				automations
+					.glances(Date.now())
+					.filter((glance) => ids.includes(glance.id)),
 			tasks,
 			watches,
 			issue: issues.get,
