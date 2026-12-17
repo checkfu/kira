@@ -4,6 +4,7 @@
 //   bun tools/parts.ts types app server      these alone
 //   bun tools/parts.ts lint                  the same for the lint
 //   bun tools/parts.ts types --budget        and fails when a part takes more than it may
+//   bun tools/parts.ts lint --except app     every part but these, so a part added later is still run
 //
 // A machine an agent works on has 4 cores and 15 GB. A check that doesn't fit there is killed
 // before it answers, and work is pushed unread. CI passes --budget, so a part that outgrows such a
@@ -102,13 +103,16 @@ const PARTS = new Map<string, ReadonlyMap<string, ReadonlyArray<string>>>([
 
 const [kind = "", ...asked] = process.argv.slice(2)
 const budgeted = asked.includes("--budget")
-const names = asked.filter((word) => word !== "--budget")
+const words = asked.filter((word) => word !== "--budget")
+const split = words.indexOf("--except")
+const names = split < 0 ? words : words.slice(0, split)
+const except = split < 0 ? [] : words.slice(split + 1)
 const parts = PARTS.get(kind)
 if (parts === undefined) {
 	process.stderr.write(`Say which check: ${[...PARTS.keys()].join(" or ")}.\n`)
 	process.exit(2)
 }
-const unknown = names.filter((name) => !parts.has(name))
+const unknown = [...names, ...except].filter((name) => !parts.has(name))
 if (unknown.length > 0) {
 	process.stderr.write(
 		`No part of ${kind} is called ${unknown.join(" or ")}: there are ${[...parts.keys()].join(", ")}.\n`,
@@ -119,7 +123,7 @@ if (unknown.length > 0) {
 const took: Array<string> = []
 let failed = false
 for (const [name, command] of parts) {
-	if (names.length > 0 && !names.includes(name)) {
+	if ((names.length > 0 && !names.includes(name)) || except.includes(name)) {
 		continue
 	}
 	const began = performance.now()
