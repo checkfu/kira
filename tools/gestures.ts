@@ -206,7 +206,7 @@ const run = async (kits: {
 	const before = await readSnapshot(page, attribute)
 	// what a draw made, by the name the scenario gives it; the pointer's place, kept for moveBy
 	const named: Record<string, string> = {}
-	const drawnBox: Record<string, Box> = {}
+	const drawnBox: Record<string, Box | undefined> = {}
 	let pointer = { x: 0, y: 0 }
 	let mark = false
 
@@ -219,6 +219,18 @@ const run = async (kits: {
 		const b = snapshot.boxes[byId(place.shape)]
 		if (b === undefined) {
 			throw new Error(`No box for ${place.shape} (as ${byId(place.shape)}) on the page`)
+		}
+		// a shape the zoom has pushed out of the view, or one bigger than the view, is brought
+		// back to the middle: the browser would scroll the canvas to reach the pointer where the
+		// drag is aimed, and the scroll pans the board, so the carry would read as a pan
+		const el = await page.$(`[${attribute}="${byId(place.shape)}"]`)
+		if (el !== null && (b.x < 0 || b.y < 0 || b.x + b.w > 1280 || b.y + b.h > 800)) {
+			await el.evaluate((node) => node.scrollIntoView({ block: "center", inline: "center" }))
+			await page.waitForTimeout(150)
+			const fresh = (await readSnapshot(page, attribute)).boxes[byId(place.shape)]
+			if (fresh !== undefined) {
+				return atPart(fresh, place.part)
+			}
 		}
 		return atPart(b, place.part)
 	}
@@ -513,6 +525,8 @@ const main = Effect.gen(function* () {
 		})
 		const broken: Array<string> = []
 		page.on("pageerror", (error) => broken.push(`the page threw: ${error.message}`))
+		// TEMPORARY PROBE — remove
+		page.on("console", (message) => console.log("[page]", message.text()))
 		const touch = yield* Effect.tryPromise({
 			try: () => context.newCDPSession(page),
 			catch: (error) =>

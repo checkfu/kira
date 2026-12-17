@@ -166,7 +166,23 @@ const movedPointer = (hold: Held, pressed: boolean): CanvasViewportMessage =>
  * What an event makes of the press: the press that follows, and the messages to offer, in the
  * order the DOM said them. Pure, so the tests run it without a page.
  */
-export const step = (
+// TEMPORARY PROBE — remove
+const said = (told: ReadonlyArray<CanvasViewportMessage>) =>
+	told.map((message) => message._tag).join(",")
+const probe = (
+	press: Press,
+	event: TrackEvent,
+	next: Press,
+	told: ReadonlyArray<CanvasViewportMessage>,
+) =>
+	console.log(
+		`[step] ${event._tag} ${press._tag}->${next._tag} [${said(told)}]` +
+			(event._tag === "Move" || event._tag === "Down"
+				? ` kind=${event.kind} id=${event.id} ui=${event.ui}`
+				: ""),
+	)
+
+const stepBare = (
 	press: Press,
 	event: TrackEvent,
 ): readonly [Press, ReadonlyArray<CanvasViewportMessage>] => {
@@ -417,4 +433,12 @@ export const step = (
 			return [press, []]
 		}
 	}
+}
+export const step = (
+	press: Press,
+	event: TrackEvent,
+): readonly [Press, ReadonlyArray<CanvasViewportMessage>] => {
+	const [next, told] = stepBare(press, event)
+	probe(press, event, next, told)
+	return [next, told]
 }

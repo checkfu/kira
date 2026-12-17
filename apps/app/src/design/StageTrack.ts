@@ -53,9 +53,10 @@ import {
 import type { Pulled } from "./StageReads.ts"
 
 /** As much of an element as reading what a press on it carries needs. */
-interface Carried {
-	readonly parentElement: { closest(selector: string): Carried | null } | null
-	querySelectorAll(selector: string): ArrayLike<Carried>
+/** What a layer's element is, at the least: enough to find the frame made of its own about it. */
+interface Carrying<E> {
+	readonly parentElement: { closest(selector: string): E | null } | null
+	querySelectorAll(selector: string): ArrayLike<E>
 	getAttribute(name: string): string | null
 }
 
@@ -64,7 +65,7 @@ interface Carried {
  * what was added on empty canvas carries its only child's drag, for as long as it holds just
  * that child. Null for a layer that carries itself.
  */
-export const carriedWithFrame = (layer: Carried | null | undefined): Carried | null => {
+export const carriedWithFrame = <E extends Carrying<E>>(layer: E | null | undefined): E | null => {
 	const frame = layer?.parentElement?.closest("[data-kind='frame'][data-around]") ?? null
 	if (frame === null) {
 		return null
