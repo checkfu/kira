@@ -377,6 +377,8 @@ export const botGroupType = (sql: Sql): RecordType => ({
 			sql.run("DELETE FROM bot_group_members WHERE grp = ? AND bot = ?", id, left.bot)
 		}
 		kept.forEach((bot, position) => {
+			// a member an undo brings back starts a fresh lane: its own chat stayed its main chat,
+			// and the group's words live in the group's turns, so nothing is stranded
 			sql.run(
 				`INSERT INTO bot_group_members (grp, bot, position, chat) VALUES (?, ?, ?, NULL)
 				ON CONFLICT(grp, bot) DO UPDATE SET position = excluded.position`,
@@ -892,38 +894,47 @@ export const makeBotGroups = (
 		 * Adds a bot of the caller's own to the group, at the end: two to six, each theirs, one that
 		 * could not be made answers nobody. Kept as the roster's change, so an undo undoes it.
 		 */
-		addMember: (id: string, bot: string, actor: Actor, key: string): BotGroup => {
-			const group = mine(id, actor)
-			hosted.own(bot, actor)
-			const was = group.members.map((member) => member.bot)
-			if (was.includes(bot)) {
-				throw refusal("BadInput", "That bot is in the group already.")
-			}
-			if (was.length >= GROUP_MEMBERS_MOST) {
-				throw refusal("TooMany", `A group is ${GROUP_MEMBERS_LEAST} to ${GROUP_MEMBERS_MOST} bots.`)
-			}
-			return roster(id, actor, key, group, [...was, bot])
-		},
+		addMember: (id: string, bot: string, actor: Actor, key: string): BotGroup =>
+			sql.atomically(() =>
+				records.once(key, () => {
+					const group = mine(id, actor)
+					hosted.own(bot, actor)
+					const was = group.members.map((member) => member.bot)
+					if (was.includes(bot)) {
+						throw refusal("BadInput", "That bot is in the group already.")
+					}
+					if (was.length >= GROUP_MEMBERS_MOST) {
+						throw refusal(
+							"TooMany",
+							`A group is ${GROUP_MEMBERS_LEAST} to ${GROUP_MEMBERS_MOST} bots.`,
+						)
+					}
+					return roster(id, actor, key, group, [...was, bot])
+				}),
+			),
 
 		/**
 		 * Takes a bot out of the group, its conversation with it: the words stay in the bot's chats.
 		 * One bot left, the group goes away with it: put aside here, so the person's live ones stay.
 		 */
-		removeMember: (id: string, bot: string, actor: Actor, key: string): BotGroup => {
-			const group = mine(id, actor)
-			const was = group.members.map((member) => member.bot)
-			if (!was.includes(bot)) {
-				throw refusal("NotFound", "That bot is not in the group.")
-			}
-			const kept = was.filter((each) => each !== bot)
-			if (kept.length < GROUP_MEMBERS_LEAST) {
-				roster(id, actor, key, group, kept)
-				records.edit("bot_group", id, "archived", false, true, actor, `${key}:away`)
-				// read again: the group is put away, and the view says where its person lands
-				return viewOf(id, actor)
-			}
-			return roster(id, actor, key, group, kept)
-		},
+		removeMember: (id: string, bot: string, actor: Actor, key: string): BotGroup =>
+			sql.atomically(() =>
+				records.once(key, () => {
+					const group = mine(id, actor)
+					const was = group.members.map((member) => member.bot)
+					if (!was.includes(bot)) {
+						throw refusal("NotFound", "That bot is not in the group.")
+					}
+					const kept = was.filter((each) => each !== bot)
+					if (kept.length < GROUP_MEMBERS_LEAST) {
+						roster(id, actor, key, group, kept)
+						records.edit("bot_group", id, "archived", false, true, actor, `${key}:away`)
+						// read again: the group is put away, and the view says where its person lands
+						return viewOf(id, actor)
+					}
+					return roster(id, actor, key, group, kept)
+				}),
+			),
 
 		/**
 		 * The person writes to the group: to the bot the words name with @, or to the lead. Kept as a

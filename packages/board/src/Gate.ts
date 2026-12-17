@@ -414,7 +414,7 @@ export const REACH = {
 	ContactEdit: { notYet: "contacts come from imports, which are people's; no bot use yet" },
 	Connections: "read",
 	ConversationsOpened: "read",
-	ConversationOpened: { person: "Conversation" },
+	ConversationOpened: { person: "ChatWithBot" },
 	ConnectionGet: "read",
 	ConnectionStart: { person: "Connection" },
 	ConnectionConfirm: { person: "Connection" },

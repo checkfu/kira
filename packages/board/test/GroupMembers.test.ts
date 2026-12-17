@@ -116,4 +116,62 @@ describe("a group's roster", () => {
 		)[0]?.grp
 		assert.strictEqual(laneGrpAfter, null)
 	})
+
+	it("a roster's undo puts the member back, and leaves its own chat free", () => {
+		const { board, sql } = withBots()
+		const KEPT = `chat_${"1".repeat(32)}`
+		board.hosted.startChat({ id: KEPT, bot: MAX, text: "Hello" }, ada(3))
+		board.botGroups.create(
+			{
+				id: "group_abcdefgh",
+				title: "Planning",
+				bots: [MAX, SAM, REX],
+				lead: MAX,
+				chats: [KEPT],
+			},
+			ada(4),
+			"k-g1",
+		)
+		// MAX leaves with his chat; the undo goes back to before the members change
+		board.botGroups.removeMember("group_abcdefgh", MAX, ada(5), "k-rem")
+		const lines = board.history("bot_group", "group_abcdefgh")
+		const members = lines.filter((line) => line.field === "members")
+		const seq = (members.at(-1)?.seq ?? 1) - 1
+		// the removal freed the lane for its bot
+		const laneGrp = rows(
+			sql,
+			Schema.Struct({ grp: Schema.NullOr(Schema.String) }),
+			"SELECT grp FROM code_sessions WHERE id = ?",
+			KEPT,
+		)[0]?.grp
+		assert.strictEqual(laneGrp, null)
+		board.goBack.run("bot_group", "group_abcdefgh", seq, ada(6), "k-undo")
+		const view = board.botGroups.view("group_abcdefgh", ada(7))
+		assert.deepStrictEqual(
+			view.members.map((member) => member.bot),
+			[MAX, SAM, REX],
+		)
+		// MAX's own chat is still his own: free of the group, nothing stranded in it
+		const grp = rows(
+			sql,
+			Schema.Struct({ grp: Schema.NullOr(Schema.String) }),
+			"SELECT grp FROM code_sessions WHERE id = ?",
+			KEPT,
+		)[0]?.grp
+		assert.strictEqual(grp, null)
+	})
+
+	it("a member asked in twice with one key is added once", () => {
+		const { board } = withBots()
+		const group = made(board, "group_abcdefgh")
+		board.botGroups.addMember(group.id, REX, ada(4), "k-same")
+		const afterOne = board.history("bot_group", "group_abcdefgh").length
+		board.botGroups.addMember(group.id, REX, ada(5), "k-same")
+		assert.strictEqual(board.history("bot_group", "group_abcdefgh").length, afterOne)
+		// and removeMember with one key runs once too
+		board.botGroups.removeMember(group.id, REX, ada(6), "k-rm")
+		const afterRemove = board.history("bot_group", "group_abcdefgh").length
+		board.botGroups.removeMember(group.id, REX, ada(7), "k-rm")
+		assert.strictEqual(board.history("bot_group", "group_abcdefgh").length, afterRemove)
+	})
 })
