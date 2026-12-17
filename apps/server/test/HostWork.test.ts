@@ -87,6 +87,25 @@ describe("what a session on the host changed", () => {
 		assert.deepStrictEqual(workOf([]), { files: [], more: 0 })
 	})
 
+	// SEEN on a fresh stage: a session that changed nothing showed '28 files +819', the clone's .git
+	it("never lists git's own files: they are nobody's change", () => {
+		const cloned: HostRunDiff = {
+			files: [
+				{ path: "/workspace/Hello-World/.git/HEAD", status: "added" },
+				{ path: "/workspace/Hello-World/.git/hooks/pre-commit.sample", status: "added" },
+				{ path: "/workspace/Hello-World/.gitignore", status: "added" },
+				{ path: "/workspace/Hello-World/README", status: "added" },
+			],
+			file_count: 4,
+			patch: "",
+			patch_truncated: false,
+		}
+		assert.deepStrictEqual(
+			workOf([cloned]).files.map((file) => file.path),
+			["/workspace/Hello-World/.gitignore", "/workspace/Hello-World/README"],
+		)
+	})
+
 	it("counts no lines where a run left a file's text out, nor for a secret's name", () => {
 		const binary: HostRunDiff = {
 			files: [
