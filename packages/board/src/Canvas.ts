@@ -901,11 +901,28 @@ const upOf = (canvas: Canvas, id: string): string | null => {
 }
 
 /** The layers that are not deleted, by the frame they are in. */
-const insideOf = (canvas: Canvas): ReadonlyMap<string, ReadonlyArray<Layer>> => {
-	const inside = new Map<string, Array<Layer>>()
-	for (const each of canvas.layers.values()) {
-		if (each.parent !== null && !each.deleted) {
-			inside.set(each.parent, [...(inside.get(each.parent) ?? []), each])
+const insideOf = (canvas: Canvas): ReadonlyMap<string, ReadonlyArray<Layer>> =>
+	childrenIndex(canvas.layers.values())
+
+/**
+ * The live layers in each frame, by the frame's id, in the order given: one pass, so a design
+ * of many layers is indexed in time that grows with them and no faster.
+ */
+export const childrenIndex = <
+	L extends { readonly parent: string | null; readonly deleted: boolean },
+>(
+	layers: Iterable<L>,
+): Map<string, Array<L>> => {
+	const inside = new Map<string, Array<L>>()
+	for (const each of layers) {
+		if (each.parent === null || each.deleted) {
+			continue
+		}
+		const held = inside.get(each.parent)
+		if (held === undefined) {
+			inside.set(each.parent, [each])
+		} else {
+			held.push(each)
 		}
 	}
 	return inside
@@ -1007,8 +1024,14 @@ export const partAt = (
  * to, and the ones its component's props may put in (a swap among them, a choice's options that
  * swap a part). A drawing that reaches itself by any of them never ends.
  */
-const swappedIn = (canvas: Canvas, layer: Layer): ReadonlyArray<string> => {
-	const found: Array<string> = layer.master === null ? [] : [layer.master]
+const swappedIn = (canvas: Canvas, layer: Layer): ReadonlyArray<string> => [
+	...(layer.master === null ? [] : [layer.master]),
+	...swapsOf(canvas, layer),
+]
+
+/** What a layer may swap in, apart from the component it is an instance of. */
+const swapsOf = (canvas: Canvas, layer: Layer): ReadonlyArray<string> => {
+	const found: Array<string> = []
 	for (const part of layer.parts.values()) {
 		if (part.master !== undefined) {
 			found.push(part.master)
@@ -1049,28 +1072,36 @@ const drawsItself = (
 		held.add(at)
 		at = upOf(canvas, at)
 	}
-	const seen = new Set<string>()
-	const next = [...swappedIn(canvas, instance)]
-	while (next.length > 0) {
-		const at = next.pop() ?? ""
-		const each = canvas.layers.get(at)
-		if (each === undefined || each.deleted || seen.has(at)) {
-			continue
-		}
-		if (held.has(at)) {
-			return true
-		}
-		seen.add(at)
-		next.push(...swappedIn(canvas, each))
-		next.push(...(inside.get(at) ?? []).map((child) => child.id))
-		// the slot content of every instance that draws this layer is drawn with it
-		for (const [drawn, children] of inside) {
-			if (drawn.includes(DRAWN_APART) && drawn.endsWith(`${DRAWN_APART}${at}`)) {
-				next.push(...children.map((child) => child.id))
+	/** Whether drawing any of `starts` comes back to a layer of `held`. */
+	const reaches = (starts: ReadonlyArray<string>, held: ReadonlySet<string>): boolean => {
+		const seen = new Set<string>()
+		const next = [...starts]
+		while (next.length > 0) {
+			const at = next.pop() ?? ""
+			const each = canvas.layers.get(at)
+			if (each === undefined || each.deleted || seen.has(at)) {
+				continue
+			}
+			if (held.has(at)) {
+				return true
+			}
+			seen.add(at)
+			next.push(...swappedIn(canvas, each), ...(inside.get(at) ?? []).map((child) => child.id))
+			// the slot content of every instance that draws this layer is drawn with it
+			for (const [drawn, children] of inside) {
+				if (drawn.includes(DRAWN_APART) && drawn.endsWith(`${DRAWN_APART}${at}`)) {
+					next.push(...children.map((child) => child.id))
+				}
 			}
 		}
+		return false
 	}
-	return false
+	if (reaches(swappedIn(canvas, instance), held)) {
+		return true
+	}
+	// what the instance swaps in is drawn inside its own component, so it may not draw that
+	// component either
+	return reaches(swapsOf(canvas, instance), new Set([...held, instance.master]))
 }
 
 /** Whether, on this canvas, an instance in `layer` or `layer` itself would draw itself. */

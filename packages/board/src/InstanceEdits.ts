@@ -1,4 +1,4 @@
-import { DRAWN_APART, TAKEN } from "./Canvas.ts"
+import { childrenIndex, DRAWN_APART, TAKEN } from "./Canvas.ts"
 import type { Canvas, Layer, Op, PartOverride, PropDef } from "./Canvas.ts"
 import type { Run } from "./Runs.ts"
 import { drawnLayers, ownerOf, pathOf, withWords, wordsOf } from "./Instances.ts"
@@ -363,12 +363,7 @@ export const detached = (canvas: Canvas, instance: string, stem: string): Readon
 			return drawn
 		},
 	)
-	const insideOf = new Map<string, Array<Layer>>()
-	for (const layer of all) {
-		if (layer.parent !== null) {
-			insideOf.set(layer.parent, [...(insideOf.get(layer.parent) ?? []), layer])
-		}
-	}
+	const insideOf = childrenIndex(all)
 	const ops: Array<Change> = []
 	const made = new Map<string, string>([[instance, instance]])
 	let count = 0
@@ -514,12 +509,7 @@ export const pushed = (canvas: Canvas, instance: string, stem: string): Readonly
 	if (component === undefined || component.deleted || !component.component) {
 		return []
 	}
-	const inside = new Map<string, Array<Layer>>()
-	for (const layer of canvas.layers.values()) {
-		if (layer.parent !== null && !layer.deleted) {
-			inside.set(layer.parent, [...(inside.get(layer.parent) ?? []), layer])
-		}
-	}
+	const inside = childrenIndex(canvas.layers.values())
 	const ops: Array<Change> = []
 	const changeOf = (path: string, change: PartOverride): void => {
 		const steps = path.split(DRAWN_APART)

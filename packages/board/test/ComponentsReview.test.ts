@@ -419,19 +419,17 @@ describe("the overview of a design", () => {
 })
 
 describe("editing one variant of a choice", () => {
-	const props = [
-		{
-			_tag: "Choice" as const,
-			id: "v",
-			name: "Look",
-			default: "a",
-			options: [
-				{ id: "a", name: "A", parts: {} },
-				{ id: "b", name: "B", parts: { t: { styles: { color: "red", margin: "1px" } } } },
-			],
-		},
-		{ _tag: "Text" as const, id: "w", name: "Words", layer: "t" },
-	]
+	const look = {
+		_tag: "Choice" as const,
+		id: "v",
+		name: "Look",
+		default: "a",
+		options: [
+			{ id: "a", name: "A", parts: {} },
+			{ id: "b", name: "B", parts: { t: { styles: { color: "red", margin: "1px" } } } },
+		],
+	}
+	const props = [look, { _tag: "Text" as const, id: "w", name: "Words", layer: "t" }]
 
 	it("puts the edits into that option only, each at its path, and leaves the rest as it was", () => {
 		const edited = variantEdited(props, "v", "b", [
@@ -440,10 +438,7 @@ describe("editing one variant of a choice", () => {
 			{ at: "u~t", edit: { _tag: "Hidden", hidden: true } },
 		])
 		const choice = edited?.find((each) => each._tag === "Choice")
-		assert.deepStrictEqual(
-			choice?._tag === "Choice" ? choice.options[0] : null,
-			props[0]?.options[0],
-		)
+		assert.deepStrictEqual(choice?._tag === "Choice" ? choice.options[0] : null, look.options[0])
 		assert.deepStrictEqual(choice?._tag === "Choice" ? choice.options[1]?.parts : null, {
 			t: { styles: { color: "blue" } },
 			"u~t": { hidden: true },
@@ -524,5 +519,30 @@ describe("a component as React", () => {
 	it("draws a choice's option where it changes a layer, and reads it from the prop", () => {
 		assert.include(code, '(props.look ?? "a") === "b"')
 		assert.include(code, "red")
+	})
+})
+
+describe("an instance that would draw itself", () => {
+	const holder = applyAll(empty, [
+		{ id: "1", _tag: "AddPage", page: "p", name: "Page 1", place: "5" },
+		{ id: "2", _tag: "AddLayer", layer: "card", kind: "frame", home: { page: "p" }, place: "1" },
+		{
+			id: "3",
+			_tag: "AddLayer",
+			layer: "body",
+			kind: "frame",
+			home: { parent: "card" },
+			place: "5",
+		},
+		{ id: "4", _tag: "SetLayer", layer: "card", slot: "component", value: "1" },
+		{ id: "5", _tag: "AddLayer", layer: "use", kind: "frame", home: { page: "p" }, place: "7" },
+		{ id: "6", _tag: "SetLayer", layer: "use", slot: "master", value: "card" },
+	]).canvas
+
+	it("is refused when a part of it is swapped to its own component", () => {
+		const swapped = applyAll(holder, [
+			{ id: "41", _tag: "SetPartLayer", layer: "use", part: "body", slot: "master", value: "card" },
+		])
+		assert.deepStrictEqual(swapped.outcomes, ["InsideItself"])
 	})
 })

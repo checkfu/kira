@@ -355,7 +355,7 @@ export const copyOps = (
 	const ops: Array<Op> = []
 	/** Whether the copy is put inside a component: only there may a layer be a slot. */
 	const inComponent = (() => {
-		let at = "parent" in home ? canvas.layers.get(home.parent) : undefined
+		let at = home.parent === undefined ? undefined : canvas.layers.get(home.parent)
 		for (let steps = 0; at !== undefined && steps <= canvas.layers.size; steps += 1) {
 			if (at.component) {
 				return true

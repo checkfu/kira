@@ -1,5 +1,5 @@
 import { Option, Schema } from "effect"
-import { DRAWN_APART, TAKEN } from "./Canvas.ts"
+import { childrenIndex, DRAWN_APART, TAKEN } from "./Canvas.ts"
 import type { Canvas, Layer, PartOverride, Writable } from "./Canvas.ts"
 import type { Run } from "./Runs.ts"
 
@@ -242,12 +242,7 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 	withPart: (under: S, change: Readonly<Record<string, string>> | undefined) => S,
 ): ReadonlyArray<L> => {
 	const byId = new Map(layers.map((layer) => [layer.id, layer]))
-	const inside = new Map<string, Array<L>>()
-	for (const layer of layers) {
-		if (layer.parent !== null && !layer.deleted) {
-			inside.set(layer.parent, [...(inside.get(layer.parent) ?? []), layer])
-		}
-	}
+	const inside = childrenIndex(layers)
 	const live = (id: string | null) => {
 		const layer = id === null ? undefined : byId.get(id)
 		// a component taken off is no master: what drew as it draws plain (Canvas.ts refuses a
