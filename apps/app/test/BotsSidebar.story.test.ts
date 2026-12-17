@@ -149,13 +149,19 @@ describe("the New conversation picker", () => {
 		}),
 	)
 
-	story("asks for a name, and runs nothing, for two bots chosen and none given", () =>
+	story("names the conversation after its bots when none is typed", () =>
 		Effect.gen(function* () {
 			const s = yield* Story.make(BotsSidebar, PROPS)
 			s.given(opened([MAX, OWL]), READS)
 				.send(SidebarMessage.ClickedBegin())
-				.expectNone()
-			assert.strictEqual(failureOf(s.model.asked), "Give the conversation a name.")
+				.expectExact(MakeGroup)
+			assert.deepStrictEqual(s.pending[0]?.command.args, {
+				title: "Max, Owl",
+				bots: [MAX, OWL],
+				lead: MAX,
+			})
+			s.resolve(MakeGroup, "group_made0001")
+			s.resolve(Router.Push, "navigated").expectNone()
 		}),
 	)
 

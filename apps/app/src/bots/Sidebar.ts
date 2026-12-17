@@ -386,7 +386,17 @@ export const BotsSidebar = Html.component({
 				if (chosen.some((bot) => sharedIds.has(bot))) {
 					return $.evolve({ asked: ended(SHARED_ALONE) })
 				}
-				const title = $.model.title.trim()
+				// no name typed: the bots' own, as a conversation is named in any messaging app
+				const typed = $.model.title.trim()
+				const mine = Option.getOrUndefined(AsyncResult.value($.queries.bots)) ?? []
+				const title =
+					typed !== ""
+						? typed
+						: chosen
+								.map((id) => mine.find((bot) => bot.id === id)?.name ?? "")
+								.filter((name) => name !== "")
+								.join(", ")
+								.slice(0, GROUP_TITLE_MOST)
 				if (title === "") {
 					return $.evolve({ asked: ended("Give the conversation a name.") })
 				}
@@ -631,12 +641,12 @@ export const BotsSidebar = Html.component({
 						.attrs(sx(styles.preview))
 						.children("One bot to talk to, or two or more of yours together."),
 					model.chosen.length >= 2 &&
-						FormField(h, { id: "begin-title", label: "Name", required: true }, (attrs) =>
+						FormField(h, { id: "begin-title", label: "Name" }, (attrs) =>
 							Input(h, { size: "sm" })
 								.attrs({
 									...attrs,
 									maxLength: String(GROUP_TITLE_MOST),
-									placeholder: "Weekly planning",
+									placeholder: "The bots' names, or a name of your own",
 									autofocus: "",
 								})
 								.value(model.title)
