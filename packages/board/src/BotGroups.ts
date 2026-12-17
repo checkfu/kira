@@ -7,15 +7,13 @@ import type { HostedBots } from "./HostedBots.ts"
 import { BOT_MESSAGE_MOST } from "./HostedBots.ts"
 import { botsIn } from "./BotMentions.ts"
 import { emailOf, personOnly } from "./People.ts"
-import { personFor } from "./Values.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { keepWith, noteOf } from "./SentWith.ts"
 import type { KnownNote } from "./SentWith.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
-import { person } from "./Values.ts"
-import type { Actor } from "./Values.ts"
+import { personFor, person, type Actor } from "./Values.ts"
 
 // A group conversation: two to six of a person's own bots, talked to from one page. Each bot talks
 // in a chat of its own (one conversation of the person's with that bot, made on its first turn), so
@@ -497,12 +495,10 @@ export const makeBotGroups = (
 		const group = mine(id, actor)
 		const listedGroup = listed(group)
 		// put away with one bot left: the person lands in that bot's conversation (Landing.ts)
+		const alone = listedGroup.members[0]
 		const landedAt =
-			group.archived && listedGroup.members.length === 1
-				? {
-						bot: listedGroup.members[0]!.bot,
-						chat: listedGroup.members[0]!.chat,
-					}
+			group.archived && listedGroup.members.length === 1 && alone !== undefined
+				? { bot: alone.bot, chat: alone.chat }
 				: undefined
 		return {
 			...listedGroup,

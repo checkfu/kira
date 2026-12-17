@@ -162,6 +162,15 @@ export const yoursAlone = (sql: Sql, ownAccount: unknown, actor: Actor) => {
 }
 
 /** Only a person changes a connection, and a disconnected one changes no more. */
+/** The bot ids a recorded `attached` field names: only strings are kept, anything else is none. */
+const attachedNames = (value: unknown): ReadonlyArray<string> => {
+	if (typeof value !== "string" || value === "") {
+		return []
+	}
+	const read: unknown = JSON.parse(value)
+	return Array.isArray(read) ? read.filter((one) => typeof one === "string") : []
+}
+
 export const connectionType = (sql: Sql): RecordType => ({
 	name: "connection",
 	table: "connections",
@@ -195,14 +204,8 @@ export const connectionType = (sql: Sql): RecordType => ({
 			return
 		}
 		const id = String(record["id"])
-		const was =
-			typeof record["attached"] === "string" && record["attached"] !== ""
-				? (JSON.parse(record["attached"]) as ReadonlyArray<unknown>).map(String)
-				: []
-		const now =
-			typeof to === "string" && to !== ""
-				? (JSON.parse(to) as ReadonlyArray<unknown>).map(String)
-				: []
+		const was = attachedNames(record["attached"])
+		const now = attachedNames(to)
 		for (const bot of was) {
 			if (!now.includes(bot)) {
 				sql.run("DELETE FROM connection_bots WHERE connection = ? AND bot = ?", id, bot)

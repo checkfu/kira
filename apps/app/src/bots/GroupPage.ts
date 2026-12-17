@@ -2,7 +2,7 @@ import type { GroupTurn, GroupView } from "@kira/board/BotGroups"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { keptDrawn } from "../Drawn.ts"
@@ -179,21 +179,27 @@ export const BotGroupPage = Html.component({
 	],
 	subscriptions: ($) => {
 		const groupIn = AsyncResult.isSuccess($.queries.group) || AsyncResult.isFailure($.queries.group)
+		// put away with one bot left goes from the removing itself: the answer names where the
+		// person lands, and the page replaces itself with that conversation then
 		const group = Option.getOrUndefined(AsyncResult.value($.queries.group))
-		// put away with one bot left: the server answers where the person lands
-		const landed =
-			group !== undefined && group.archived && group.landedAt !== undefined
-				? [PageMessage.LeftAlone({ chat: group.landedAt.chat, bot: group.landedAt.bot })]
-				: []
 		const announce =
 			groupIn && group === undefined
 				? [Subscription.make("opened", Stream.make(PageMessage.AnnouncedOpen()))]
 				: []
-		return [...announce, ...landed]
+		return announce
 	},
 	update: ($, message) =>
 		PageMessage.match(message, {
-			AnnouncedOpen: () => $.run(ConversationOpened.make({ id: $.props.id }).pipe(Command.asNoop)),
+			// the opening is marked, and nothing comes back for the page to show
+			AnnouncedOpen: () =>
+				$.run(
+					ConversationOpened.make({ id: $.props.id }).pipe(
+						Command.match({
+							onSuccess: () => Component.noop,
+							onFailure: () => Component.noop,
+						}),
+					),
+				),
 			SentMessage: ({ text, to, request }) =>
 				$.evolve({
 					to,

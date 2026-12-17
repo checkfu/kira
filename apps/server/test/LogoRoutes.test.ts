@@ -41,11 +41,11 @@ const setUp = () => {
 		Effect.sync(() => {
 			try {
 				return { ok: true as const, actor: board.bots.admit(email, null, "screen", at) }
-			} catch (cause) {
-				if (isRefused(cause)) {
-					return { ok: false as const, tag: cause.tag, why: cause.message }
+			} catch (error) {
+				if (isRefused(error)) {
+					return { ok: false as const, tag: error.tag, why: error.message }
 				}
-				throw cause
+				throw error
 			}
 		})
 	const routes = builtOf(makeLogoRoutes(member))

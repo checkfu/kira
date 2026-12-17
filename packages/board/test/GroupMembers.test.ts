@@ -1,7 +1,6 @@
 import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
 import { person } from "../src/Values.ts"
-import { isRefused } from "../src/Refused.ts"
 import { memory } from "./sqlite.ts"
 import { rows } from "../src/Sql.ts"
 import { Schema } from "effect"
@@ -16,7 +15,7 @@ const MAX = `agent_${"a".repeat(32)}`
 const SAM = `agent_${"b".repeat(32)}`
 const REX = `agent_${"c".repeat(32)}`
 
-const withBots = (): { board: Board; sql: ReturnType<typeof memory> } => {
+const withBots = () => {
 	const sql = memory()
 	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", ada(1))
@@ -32,19 +31,6 @@ const withBots = (): { board: Board; sql: ReturnType<typeof memory> } => {
 
 const made = (board: Board, id: string) =>
 	board.botGroups.create({ id, title: "Planning", bots: [MAX, SAM], lead: MAX }, ada(3), `k-${id}`)
-
-/** What a board call refused, when it refused it. */
-const refusedOf = (ask: () => void): string | undefined => {
-	try {
-		ask()
-		return "ran"
-	} catch (error) {
-		if (isRefused(error)) {
-			return error.tag
-		}
-		throw error
-	}
-}
 
 describe("a group's roster", () => {
 	it("keeps a conversation of the caller's own as a member's, and refuses another's", () => {
@@ -79,14 +65,14 @@ describe("a group's roster", () => {
 				"SELECT sent_with FROM code_sessions WHERE id = ?",
 				`chat_${"1".repeat(32)}`,
 			)[0]?.sent_with ?? "{}",
-		) as { about?: string }
+		) satisfies { about?: string }
 
 		assert.match(keptNote.about ?? "", /you are Max in the group conversation "Planning"/u)
 	})
 
 	it("put away with one left frees its lane, and answers where to land", () => {
 		const { board, sql } = withBots()
-		const group = made(board, "group_abcdefgh")
+		made(board, "group_abcdefgh")
 		for (const [id, name] of [
 			[MAX, "Max"],
 			[SAM, "Sam"],

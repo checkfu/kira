@@ -13,10 +13,14 @@ describe("the Bots screens' names", () => {
 		for (const file of FILES) {
 			const source = readFileSync(new URL(file, import.meta.url), "utf8")
 			for (const each of source.matchAll(/name: "(\w+)",/g)) {
-				if (named[each[1]] !== undefined && named[each[1]] !== file) {
-					shared.push(each[1])
+				const name = each[1]
+				if (name === undefined) {
+					continue
 				}
-				named[each[1]] = file
+				if (named[name] !== undefined && named[name] !== file) {
+					shared.push(name)
+				}
+				named[name] = file
 			}
 		}
 		assert.deepStrictEqual(shared, [])

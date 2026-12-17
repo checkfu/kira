@@ -900,11 +900,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						Effect.sync(() => {
 							try {
 								return { ok: true as const, actor: onScreen(board, email, at) }
-							} catch (cause) {
-								if (isRefused(cause)) {
-									return { ok: false as const, tag: cause.tag, why: cause.message }
+							} catch (error) {
+								if (isRefused(error)) {
+									return { ok: false as const, tag: error.tag, why: error.message }
 								}
-								throw cause
+								throw error
 							}
 						}),
 					/** A machine's line came up: a reading, so a beat, and open pages are told. */

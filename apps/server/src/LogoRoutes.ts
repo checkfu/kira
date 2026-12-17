@@ -1,4 +1,5 @@
-import { REFUSAL_STATUS, type RefusalTag } from "@kira/board/Refused"
+import { REFUSAL_STATUS } from "@kira/board/Refused"
+import type { RefusalTag } from "@kira/board/Refused"
 import type { Actor } from "@kira/board/Values"
 import { kindOfBytes } from "@kira/board/FromWeb"
 import * as Clock from "effect/Clock"

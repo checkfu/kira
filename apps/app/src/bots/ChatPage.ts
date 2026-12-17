@@ -504,7 +504,16 @@ export const BotChatPage = Html.component({
 	update: ($, message) => {
 		const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
 		return ChatMessage.match(message, {
-			AnnouncedOpen: () => $.run(ConversationOpened.make({ id: $.props.id }).pipe(Command.asNoop)),
+			// the opening is marked, and nothing comes back for the page to show
+			AnnouncedOpen: () =>
+				$.run(
+					ConversationOpened.make({ id: $.props.id }).pipe(
+						Command.match({
+							onSuccess: () => Component.noop,
+							onFailure: () => Component.noop,
+						}),
+					),
+				),
 			SentMessage: ({ text, files, request, interrupts, how }) => {
 				const pictures = files.flatMap(
 					(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
