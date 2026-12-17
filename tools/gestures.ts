@@ -115,6 +115,15 @@ const wanted = (each: Scenario): boolean =>
  * selection draws. A shape's box is the union of its own and its children's: an svg of a line is a
  * one-pixel thing with its line drawn outside it, so the too-small boxes are left out.
  */
+/** The camera's own matrix, as the plane's style carries it. */
+const matrixOf = (style: string): RegExpExecArray | null =>
+	/matrix\(([-0-9.]+),\s*([-0-9.]+),\s*[-0-9.]+,\s*[-0-9.]+,\s*([-0-9.]+),\s*([-0-9.]+)\)/u.exec(
+		style,
+	)
+
+/** Hundredths of a page pixel, so a read at one zoom and a read at another differ by real things. */
+const round2 = (v: number) => Math.round(v * 100) / 100
+
 const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapshot> =>
 	page.evaluate(
 		(args): Snapshot => {
@@ -138,10 +147,6 @@ const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapsho
 			// own corner on the page — where its layout puts it, before the camera moves it — is
 			// what the world's read is taken from: a page place is the corner, then the world
 			// carried by the zoom, then the camera's translate
-			const matrixOf = (style: string): RegExpExecArray | null =>
-				/matrix\(([-0-9.]+),\s*([-0-9.]+),\s*[-0-9.]+,\s*[-0-9.]+,\s*([-0-9.]+),\s*([-0-9.]+)\)/u.exec(
-					style,
-				)
 			const style = plane === null || plane === undefined ? "" : getComputedStyle(plane).transform
 			const at = matrixOf(style)
 			const rect = plane === null || plane === undefined ? null : plane.getBoundingClientRect()
@@ -155,17 +160,6 @@ const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapsho
 							left: (rect?.left ?? 0) - Number(at[3]),
 							top: (rect?.top ?? 0) - Number(at[4]),
 						}
-			if (debug === true) {
-				console.log(
-					"DEBUG camera",
-					JSON.stringify({
-						planeFound: plane !== null && plane !== undefined,
-						plane: style,
-						camera,
-					}),
-				)
-			}
-			const round2 = (v: number) => Math.round(v * 100) / 100
 			const boxes: Record<string, { x: number; y: number; w: number; h: number }> = {}
 			for (const el of document.querySelectorAll(`[data-${attribute}]`)) {
 				const id = el.getAttribute(`data-${attribute}`)
@@ -505,7 +499,7 @@ const run = async (kits: {
 			document.querySelector("[data-canvas] > div > [data-shape]")?.parentElement ??
 			(document.querySelector("[data-shape]") as HTMLElement | null)?.offsetParent ??
 			document.querySelector("[data-plane]")
-		if (el == null) {
+		if (el === null || el === undefined) {
 			return
 		}
 		let last = ""
@@ -515,7 +509,9 @@ const run = async (kits: {
 				return
 			}
 			last = now
-			await new Promise((resolve) => setTimeout(resolve, 100))
+			await new Promise((resolve) => {
+				setTimeout(resolve, 100)
+			})
 		}
 	})
 	const after = await readSnapshot(page, attribute)
@@ -555,21 +551,6 @@ const run = async (kits: {
 		// the drag carried so many page pixels at the zoom the press began at
 		const want = { x: move.by[0] / pressedAt, y: move.by[1] / pressedAt }
 		if (Math.abs(wx - want.x) > TOLERANCE || Math.abs(wy - want.y) > TOLERANCE) {
-			if (process.env["GESTURE_DEBUG"] === "1") {
-				console.log(
-					"DEBUG moved",
-					JSON.stringify({
-						from,
-						to,
-						wx,
-						wy,
-						want,
-						pressedAt,
-						plane: after.plane,
-						planeBefore: before.plane,
-					}),
-				)
-			}
 			wrong.push(
 				`${move.shape} went ${wx.toFixed(1)},${wy.toFixed(1)} in the world, wanted ${want.x.toFixed(1)},${want.y.toFixed(1)}`,
 			)
