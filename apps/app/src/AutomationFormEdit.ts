@@ -247,6 +247,8 @@ export const FormEdit = Schema.Union([
 		/** the path the field sits at ("address.city" for a nested one) */
 		path: Schema.String,
 		value: Schema.String,
+		/** where the caret goes in the whole text, when a key or a chip moved it */
+		caret: Schema.optional(Schema.Int),
 	}),
 	/** a step's name, as a person writes it; what later steps take from it follows */
 	Schema.TaggedStruct("RenameStep", {

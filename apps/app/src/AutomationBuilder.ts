@@ -274,7 +274,11 @@ interface BuilderOptions<M> {
 		 */
 		readonly owner?: string | undefined
 		readonly state?: string | undefined
-		readonly tools: ReadonlyArray<{ readonly name: string }>
+		readonly tools: ReadonlyArray<{
+			readonly name: string
+			/** the schema of what the tool takes, as its check listed it; empty where it said none */
+			readonly inputSchema?: Schema.Json | undefined
+		}>
 	}>
 	/**
 	 * The operations of the open tool step's API app, as Kira read them: null when it read none or
@@ -1688,8 +1692,15 @@ const toolStepFields = <M>(
 			connection,
 			action,
 		})
-	const fill = (path: string, value: string) =>
-		options_.edit({ _tag: "SetToolField", index: at, ...where(within), path, value })
+	const fill = (path: string, value: string, caret?: number) =>
+		options_.edit({
+			_tag: "SetToolField",
+			index: at,
+			...where(within),
+			path,
+			value,
+			...(caret === undefined ? {} : { caret }),
+		})
 	const picked = actionPicked(step)
 	const connection = options_.connections.find((each) => each.id === step.connection)
 	const api = connection?.kind === "api"
@@ -1758,10 +1769,13 @@ const toolStepFields = <M>(
 										return pick(step.connection, null)
 									}
 									const operation = operations.find((each) => each.name === value)
+									// an MCP action keeps the schema the check listed for its tool, so its fields are
+									// the tool's own; none where the check said none
+									const tool = connection?.tools.find((each) => each.name === value)
 									return pick(
 										step.connection,
 										operation === undefined
-											? { _tag: "Mcp", tool: value, inputSchema: {} }
+											? { _tag: "Mcp", tool: value, inputSchema: tool?.inputSchema ?? {} }
 											: { _tag: "Api", operation },
 									)
 								})
@@ -1799,32 +1813,49 @@ const toolStepFields = <M>(
 		for (const field of fields) {
 			const id = `${step.id}:${field.path}`
 			const held = toolInputText(step.input, field) ?? ""
+			const label = `${fieldWords(field.name)}${field.required ? " *" : ""}`
+			// what a step before gave can be put in any field a person types: the same pills the
+			// other text fields have, not a field that takes only what is typed
+			const typed = (value: string, caret?: number) => fill(field.path, value, caret)
+			const put = (text: string) => {
+				const made2 = inserted(held, caretIn(options_.form, caretKey(step.id, field.path)), text)
+				return typed(made2.value, made2.caret)
+			}
 			const control: View.Content<M> =
 				field.kind._tag === "Choice" || field.kind._tag === "Yes"
 					? Select(h)
-							.attrs({ id })
-							.on("change", ({ value }) => fill(field.path, value))
-							.children(
-								options(
-									h,
-									[
-										["", field.required ? "Pick one" : "Not set"] as const,
-										...(field.kind._tag === "Yes"
-											? ([
-													["yes", "Yes"],
-													["no", "No"],
-												] as const)
-											: field.kind.options.map((each) => [each, fieldWords(each)] as const)),
-									],
-									held,
-								),
-							)
-					: field.kind._tag === "Long" || field.kind._tag === "Json"
-						? Textarea(h, field.kind._tag === "Json" ? { style: styles.code } : {})
+						.attrs({ id })
+						.on("change", ({ value }) => fill(field.path, value))
+						.children(
+							options(
+								h,
+								[
+									["", field.required ? "Pick one" : "Not set"] as const,
+									...(field.kind._tag === "Yes"
+										? ([
+											["yes", "Yes"],
+											["no", "No"],
+										] as const)
+										: field.kind.options.map((each) => [each, fieldWords(each)] as const)),
+								],
+								held,
+							),
+						)
+					: field.kind._tag === "Long" || field.kind._tag === "List" || field.kind._tag === "Text"
+						? pillText(h, options_, {
+							key: caretKey(step.id, field.path),
+							id,
+							label,
+							value: held,
+							long: field.kind._tag === "Long",
+							set: typed,
+							})
+						: field.kind._tag === "Json"
+							? Textarea(h, { style: styles.code })
 								.attrs({ id, spellcheck: "false" })
 								.value(held)
 								.on("input", ({ value }) => fill(field.path, value))
-						: Input(h)
+							: Input(h)
 								.attrs({
 									id,
 									spellcheck: "false",
@@ -1832,14 +1863,14 @@ const toolStepFields = <M>(
 								})
 								.value(held)
 								.on("input", ({ value }) => fill(field.path, value))
+			const withFill =
+				field.kind._tag === "Long" || field.kind._tag === "List" || field.kind._tag === "Text"
+					? h.div.children(control, fillRow(h, options_, step, at, within, field.path, put))
+					: control
 			made.push(
 				h.div
 					.attrs(sx(styles.row))
-					.children(
-						h.label
-							.attrs(sx(kit.label))
-							.children(`${fieldWords(field.name)}${field.required ? " *" : ""}`, control),
-					),
+					.children(h.label.attrs(sx(kit.label)).children(label, withFill)),
 			)
 		}
 	} else {
