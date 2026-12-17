@@ -110,6 +110,10 @@ export const logo = <M>(
 
 export const AppWall = Html.component({
 	name: "AppWall",
+	props: Schema.Struct({
+		/** a server by its address is connected from the Connectors page: hide the tile elsewhere */
+		hideCustom: Schema.optional(Schema.Boolean),
+	}),
 	model: Schema.Struct({
 		typed: Schema.String,
 		query: Schema.String,
@@ -175,20 +179,23 @@ export const AppWall = Html.component({
 			)
 		}
 
-		const customTile = h.li.key(":custom").children(
-			h.button
-				.attrs({
-					type: "button",
-					"aria-label": "Add a server by its address",
-					"aria-haspopup": "dialog",
-					...sx(styles.tile),
-				})
-				.on("click", WallMessage.Picked({ id: "custom" }))
-				.children(
-					h.span.attrs(sx(styles.tileName)).children("+ Add custom MCP"),
-					h.span.attrs(sx(styles.tileKind)).children("any server"),
-				),
-		)
+		const customTile =
+			h.props.hideCustom === true
+				? null
+				: h.li.key(":custom").children(
+						h.button
+							.attrs({
+								type: "button",
+								"aria-label": "Add a server by its address",
+								"aria-haspopup": "dialog",
+								...sx(styles.tile),
+							})
+							.on("click", WallMessage.Picked({ id: "custom" }))
+							.children(
+								h.span.attrs(sx(styles.tileName)).children("+ Add custom MCP"),
+								h.span.attrs(sx(styles.tileKind)).children("any server"),
+							),
+					)
 
 		/** A kind's chip, lit while it is the one the wall is narrowed to. */
 		const chip = (on: boolean) => sx(styles.chip, on && styles.chipOn)
@@ -221,7 +228,7 @@ export const AppWall = Html.component({
 			h.ul
 				.attrs({ "aria-label": "Apps", ...sx(styles.wall) })
 				.children([
-					customTile,
+					...(customTile === null ? [] : [customTile]),
 					...(wall === undefined ? [] : wall._tag === "Listed" ? rows.map(tileOf) : []),
 				]),
 			wall === undefined

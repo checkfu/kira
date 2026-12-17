@@ -109,10 +109,14 @@ describe("what a bot may use", () => {
 			// its own one reads with nothing to take: the switch is on the workspace's alone
 			yield* page.expect(Locator.text("this bot's own")).toExist()
 			assert.strictEqual(board.connections.get("c-own")?.attached.length, 0)
-			// the wall opens in the sheet: the picker the Connectors page has
+			// the wall opens in the sheet: the picker the Connectors page has, without the
+			// custom-server tile — a server by its address is connected on the Connectors page
 			yield* page.click(HtmlLocator.role("button", { name: "Connect an app" }))
 			yield* page.expect(Locator.text("Connect an app for Max")).toExist()
 			yield* page.type(HtmlLocator.label("Search apps"), "keyed")
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Add a server by its address" }))
+				.toHaveCount(0)
 			assert.deepStrictEqual(board.connections.list().length, 1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
