@@ -148,7 +148,11 @@ const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapsho
 			// what the world's read is taken from: a page place is the corner, then the world
 			// carried by the zoom, then the camera's translate
 			const style = plane === null || plane === undefined ? "" : getComputedStyle(plane).transform
-			const at = matrixOf(style)
+			const parse = (raw: string): RegExpExecArray | null =>
+				/matrix\(([-0-9.]+),\s*([-0-9.]+),\s*[-0-9.]+,\s*[-0-9.]+,\s*([-0-9.]+),\s*([-0-9.]+)\)/u.exec(
+					raw,
+				)
+			const at = parse(style)
 			const rect = plane === null || plane === undefined ? null : plane.getBoundingClientRect()
 			const camera =
 				at === null
@@ -160,6 +164,7 @@ const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapsho
 							left: (rect?.left ?? 0) - Number(at[3]),
 							top: (rect?.top ?? 0) - Number(at[4]),
 						}
+			const round = (v: number) => Math.round(v * 100) / 100
 			const boxes: Record<string, { x: number; y: number; w: number; h: number }> = {}
 			for (const el of document.querySelectorAll(`[data-${attribute}]`)) {
 				const id = el.getAttribute(`data-${attribute}`)
@@ -180,10 +185,10 @@ const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapsho
 				boxes[id] = {
 					// the hundredth stays: a world place read off a far-off zoom carries the page's own
 					// fractions, and a whole page pixel of one is several of the world's
-					x: round2(left),
-					y: round2(top),
-					w: round2(Math.max(...rects.map((r) => r.right)) - left),
-					h: round2(Math.max(...rects.map((r) => r.bottom)) - top),
+					x: round(left),
+					y: round(top),
+					w: round(Math.max(...rects.map((r) => r.right)) - left),
+					h: round(Math.max(...rects.map((r) => r.bottom)) - top),
 				}
 			}
 			// what the picked selection draws for the hand to take: each handle's own piece of the page
