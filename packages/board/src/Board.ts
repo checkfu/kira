@@ -1655,10 +1655,16 @@ export const makeBoard = (
 		chatMade: makeChatMade(sql, {
 			hosted,
 			automations: (ids) =>
-				// the list's own read, now: the card shows what the list would
+				// the list's own read, now: the card shows the name and whether it stands on beside the glance
 				automations
 					.glances(Date.now())
-					.filter((glance) => ids.includes(glance.id)),
+					.filter((glance) => ids.includes(glance.id))
+					.flatMap((glance) => {
+						const record = automations.get(glance.id)
+						return record === undefined
+							? []
+							: [{ ...glance, title: record.title, on: record.on }]
+					}),
 			tasks,
 			watches,
 			issue: issues.get,

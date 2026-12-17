@@ -108,7 +108,12 @@ export const Made = Schema.Union([
 		lines: Schema.Array(MadeLine),
 	}),
 	// an automation a TaskAdd made: its glance, as the list shows it. It keeps no history to put back
-	Schema.TaggedStruct("Automation", { glance: AutomationGlance }),
+	Schema.TaggedStruct("Automation", {
+		glance: AutomationGlance,
+		/** its name, and whether it stands on */
+		title: Schema.String,
+		on: Schema.Boolean,
+	}),
 	// these two keep no history: they are stopped on the bot's page, not put back
 	Schema.TaggedStruct("Task", { task: BotTask }),
 	Schema.TaggedStruct("Watch", { watch: BotWatch }),

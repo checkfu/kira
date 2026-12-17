@@ -279,6 +279,14 @@ const DIFFERENCES = {
 		answers: "ok / NotYours",
 		why: "A message's words are its writer's: only they change them (Messages.ts writtenBy). Nothing the owner said puts this under every member: a decision.",
 	},
+	"door:TaskChange": {
+		answers: "ok / NotYours",
+		why: "An automation a bot made from its chat is its to change: only the bot that made it pauses, resumes or re-drafts it (DoorRunAgents.ts TaskChange). A decision.",
+	},
+	"door:TaskRemove": {
+		answers: "ok / NotYours",
+		why: "Only the bot that made it stops one of these automations (DoorRunAgents.ts TaskRemove). A decision.",
+	},
 	"door:Undo": {
 		answers: "ok / NotYours",
 		why: "An agent undoes only what it changed itself, today (DoorRun.ts Undo); the screens' Undo lets any member. Nothing the owner said puts the door under that: a decision.",
