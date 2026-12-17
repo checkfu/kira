@@ -817,7 +817,7 @@ export const Acts = {
 		}),
 	},
 	AutomationTurnOff: {
-		does: "Turn an automation off: nothing new runs. Turning one on is a person's alone, on its page.",
+		does: "Turn an automation off: nothing new runs. Turning one on is a person's alone, on its page — one exception: the automation a bot set with TaskAdd is on as soon as the bot makes it, for its person.",
 		input: Schema.Struct({
 			automation: Schema.String.annotate({ description: "The automation's id" }),
 		}),
@@ -864,7 +864,7 @@ export const Acts = {
 		}),
 	},
 	TaskAdd: {
-		does: "Only for a bot that lives in Kira: do something on your own for the person you act for, on a schedule. Each time it comes round the prompt reaches you in your conversation with them, as a card that says which task and when (their words are not in it), and they hear what you answered in their inbox; a task set before runs in chats of its own. Use it when they ask you to remind them, check something regularly or report on a schedule. At most every 5 minutes (*/5 * * * *); times are a cron line (minute hour day month weekday) in an IANA time zone: theirs, which whoami gives (timezone); ask them if it has none. For one time only, give `once`, a date and time as ISO 8601 with its offset: it runs then and is done. A time that came while Kira was away is skipped, unless `catchUp` is true: then it runs once when Kira is back. A task whose last three runs did not finish is paused, and your person is told. whoami lists your tasks.",
+		does: "Only for a bot that lives in Kira: make an automation that does something on its own for the person you act for, on a schedule. It is made and turned on at once, as theirs, and each time it comes round the prompt reaches you in your conversation with them, as a card that names the automation, and they hear what you answered in their inbox. Use it when they ask you to remind them, check something regularly or report on a schedule. At most every 5 minutes (*/5 * * * *); times are a cron line (minute hour day month weekday) in an IANA time zone: theirs, which whoami gives (timezone); ask them if it has none. For one time only, give `once`, a date and time as ISO 8601 with its offset: it runs then, once, and turns itself off. Answers with the automation's id, its next time, and the words it will ask you with.",
 		input: Schema.Struct({
 			prompt: Schema.String.annotate({
 				description:
@@ -888,9 +888,9 @@ export const Acts = {
 		}),
 	},
 	TaskChange: {
-		does: "Change one of your tasks (from whoami): its prompt, its schedule, or pause and resume it.",
+		does: "Change one of the automations you made with TaskAdd (whoami lists them): its words, its schedule, or pause and resume it.",
 		input: Schema.Struct({
-			task: Schema.String.annotate({ description: "The task's id, from whoami" }),
+			task: Schema.String.annotate({ description: "The automation's id, from whoami" }),
 			prompt: Schema.optional(Schema.String),
 			cron: Schema.optional(Schema.String),
 			timezone: Schema.optional(Schema.String),
@@ -899,9 +899,9 @@ export const Acts = {
 		}),
 	},
 	TaskRemove: {
-		does: "Stop one of your tasks for good (from whoami). The chats it started stay.",
+		does: "Stop one of the automations you made with TaskAdd for good (whoami lists them). The runs it had stay on its page.",
 		input: Schema.Struct({
-			task: Schema.String.annotate({ description: "The task's id, from whoami" }),
+			task: Schema.String.annotate({ description: "The automation's id, from whoami" }),
 		}),
 	},
 	WatchAdd: {

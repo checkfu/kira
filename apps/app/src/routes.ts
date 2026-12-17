@@ -110,9 +110,11 @@ export const AppRoute = Route.union(
 			},
 		}),
 		// `?state=on` is the turned-on ones: the sidebar's On; `?state=archived`, the archived ones;
-		// `?state=built_in`, the rules Kira comes with
+		// `?state=built_in`, the rules Kira comes with; `?state=bots`, the ones bots made
 		Automations: Route.make("/automations", {
-			search: { state: Schema.optional(Schema.Literals(["on", "archived", "built_in"])) },
+			search: {
+				state: Schema.optional(Schema.Literals(["on", "archived", "built_in", "bots"])),
+			},
 		}),
 		AutomationRuns: Route.make("/automations/runs", { search: RunSearch }),
 		// `?from=<recipe>`: a recipe picked before the page opened, ready to fill in; `?trigger=<json>`:
@@ -389,6 +391,9 @@ export const dashboardsHref = () => AppRoute.Dashboards.href()
 export const automationsHref = () => AppRoute.Automations.href()
 /** The automations that are turned on, failing or not. */
 export const automationsOnHref = () => AppRoute.Automations.href({ search: { state: "on" } })
+/** The ones a bot made from its chat. */
+export const automationsFromBotsHref = () =>
+	AppRoute.Automations.href({ search: { state: "bots" } })
 /** The rules Kira comes with, each with its switch. */
 export const builtInRulesHref = () => AppRoute.Automations.href({ search: { state: "built_in" } })
 /** The archived automations: off, and kept with their versions and runs. */
