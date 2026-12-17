@@ -5,11 +5,11 @@ import type { CDPSession, Page } from "playwright-core"
 import { atPart, contract, scenes } from "../apps/app/test/gestures/contract.ts"
 import type { Place, Scenario, SceneSeed } from "../apps/app/test/gestures/contract.ts"
 import { known } from "../apps/app/test/gestures/known.ts"
+import { Shape as BoardShape } from "@kira/board/Whiteboards"
 import { LookFailed, staged } from "./Stage.ts"
 import { ZOOM_STEPS } from "../apps/app/src/ui/uicontext/components/canvas/Camera.ts"
 import { fromHtml } from "@kira/board/CanvasHtml"
 import { FIRST_PAGE } from "@kira/board/CanvasStore"
-import { Shape as BoardShape } from "@kira/board/Whiteboards"
 import { bea } from "../apps/app/scenes/scene.ts"
 import type { Scene } from "../apps/app/scenes/scene.ts"
 import { mkdirSync } from "node:fs"
@@ -36,6 +36,7 @@ const TOLERANCE = 2
 /** How long a gesture's changes have to settle before they are read. */
 const SETTLE = 400
 
+/** A box on the page, in the page's own pixels. */
 interface Box {
 	readonly x: number
 	readonly y: number
@@ -44,19 +45,20 @@ interface Box {
 }
 
 interface Snapshot {
-	/** what is picked, by the scene's own ids */
 	readonly picked: ReadonlyArray<string>
-	/** each shape's box on the page, in page pixels */
-	readonly boxes: Readonly<Record<string, Box>>
+	readonly boxes: Record<string, Box>
+	/** what the picked selection draws, by its handle's name: where each of its elements stands */
+	readonly handles: Record<string, ReadonlyArray<Box>>
 }
-
-/** A scene's shapes as the board takes them: each a plain record of JSON. */
-const toBoardShapes = Schema.decodeUnknownSync(Schema.Array(BoardShape))
 
 /** A scenario's own file on the board, seeded with its scene and nothing else. */
 const asScene = (id: string, seed: SceneSeed, title: string): Scene => {
 	// the board takes shapes by name: only what is there counts, and nothing left undefined
-	const shapes = seed.app === "board" ? toBoardShapes(structuredClone(seed.shapes)) : []
+	// the board takes shapes by name: only what is there counts, and nothing left undefined
+	const shapes =
+		seed.app === "board"
+			? Schema.decodeUnknownSync(Schema.Array(BoardShape))([...structuredClone(seed.shapes)])
+			: []
 	return {
 		path: seed.app === "board" ? `/whiteboard/${id}` : `/design/${id}`,
 		seed: (board) => {
@@ -91,9 +93,9 @@ const wanted = (each: Scenario): boolean =>
 	each.id.toLowerCase() === values.grep.toLowerCase()
 
 /**
- * The page read in one go: what is picked, where each shape stands. A shape's box is the union of
- * its own and its children's: an svg of a line is a one-pixel thing with its line drawn outside it,
- * so the too-small boxes are left out.
+ * The page read in one go: what is picked, where each shape stands, and what handles the picked
+ * selection draws. A shape's box is the union of its own and its children's: an svg of a line is a
+ * one-pixel thing with its line drawn outside it, so the too-small boxes are left out.
  */
 const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapshot> =>
 	page.evaluate((attribute): Snapshot => {
@@ -120,9 +122,27 @@ const readSnapshot = (page: Page, attribute: "shape" | "layer"): Promise<Snapsho
 				h: Math.round(Math.max(...rects.map((r) => r.bottom)) - top),
 			}
 		}
+		// what the picked selection draws for the hand to take: each handle's own piece of the page
+		const handles: Record<string, Array<{ x: number; y: number; w: number; h: number }>> = {}
+		for (const el of document.querySelectorAll("[data-handle]")) {
+			const name = el.getAttribute("data-handle")
+			if (name === null) {
+				continue
+			}
+			const r = el.getBoundingClientRect()
+			const piece = {
+				x: Math.round(r.left),
+				y: Math.round(r.top),
+				w: Math.round(r.width),
+				h: Math.round(r.height),
+			}
+			const same = handles[name] ?? []
+			handles[name] = [...same, piece]
+		}
 		return {
 			picked: [...new Set(said.split(" ").filter((each) => each !== ""))],
 			boxes,
+			handles,
 		}
 	}, attribute)
 
@@ -158,7 +178,7 @@ const run = async (kits: {
 }): Promise<Run> => {
 	const { page, touch, address, doc, scenario } = kits
 	const attribute = scenario.app === "board" ? "shape" : "layer"
-	const seed = scenes[scenario.scene]
+	const seed = scenario.app === "board" ? scenes[scenario.scene] : undefined
 	const seedIds = seed?.app === "board" ? seed.shapes.map((s) => s.id) : []
 	await page.goto(`${address}/${scenario.app === "board" ? "whiteboard" : "design"}/${doc}`, {
 		waitUntil: "domcontentloaded",
@@ -269,6 +289,23 @@ const run = async (kits: {
 					await page.waitForTimeout(SETTLE)
 					break
 				}
+				case "second": {
+					if (scenario.pointer !== "touch") {
+						throw new Error("A second finger lands only on a coarse pointer")
+					}
+					const at = { x: pointer.x + act.by[0], y: pointer.y + act.by[1] }
+					// both fingers are said together, the carried one at its place, so the page keeps it
+					// and the new one lands beside it; `release` lifts them both
+					await touch.send("Input.dispatchTouchEvent", {
+						type: "touchStart",
+						touchPoints: [
+							{ x: pointer.x, y: pointer.y },
+							{ x: at.x, y: at.y },
+						],
+					})
+					pointer = at
+					break
+				}
 				case "click": {
 					await tap(await placeNow(act.at))
 					await page.waitForTimeout(SETTLE)
@@ -303,11 +340,11 @@ const run = async (kits: {
 					await page.waitForTimeout(SETTLE)
 					// what the draw made is what the board picked with it
 					const made = (await readSnapshot(page, attribute)).picked
-					const namedIt = made.at(-1)
-					if (namedIt === undefined) {
+					const last = made.at(-1)
+					if (last === undefined) {
 						throw new Error(`The draw of ${act.name} picked nothing`)
 					}
-					named[act.name] = namedIt
+					named[act.name] = last
 					break
 				}
 			}
@@ -368,6 +405,30 @@ const run = async (kits: {
 			wrong.push(`${id} went from ${was.x},${was.y} to ${now.x},${now.y} unasked`)
 		}
 	}
+	for (const each of scenario.expect.handles ?? []) {
+		const b = after.boxes[byId(each.at.shape)]
+		if (b === undefined) {
+			wrong.push(`${each.at.shape} has no box for a handle`)
+			continue
+		}
+		const spot = atPart(b, each.at.part)
+		// the handle whose drawn piece the place falls in, with a point on a piece's edge left out
+		const taken = Object.entries(after.handles).find(([, pieces]) =>
+			pieces.some(
+				(piece) =>
+					spot.x > piece.x &&
+					spot.x < piece.x + piece.w &&
+					spot.y > piece.y &&
+					spot.y < piece.y + piece.h,
+			),
+		)
+		const got = taken?.[0] ?? null
+		if (got !== each.name) {
+			wrong.push(
+				`the drawn handles offer ${got ?? "nothing"} at the ${each.at.part}, wanted ${each.name ?? "nothing"}`,
+			)
+		}
+	}
 	if (scenario.expect.mark === true && !mark) {
 		wrong.push("no drop mark showed on the way")
 	}
@@ -380,7 +441,7 @@ const main = Effect.gen(function* () {
 		yield* Console.log(
 			contract
 				.filter(wanted)
-				.map((each) => `[${each.id}] ${each.name}`)
+				.map((each) => `${each.id} ${each.name}`)
 				.join("\n"),
 		)
 		return
@@ -396,7 +457,6 @@ const main = Effect.gen(function* () {
 	}
 	const boardSeeds = plan.flatMap((each, i) => {
 		const seed = scenes[each.scene]
-		// the check above refused the run if any scene a scenario names was missing
 		return seed === undefined
 			? []
 			: [{ scenario: each, doc: `look_g_${String(i).padStart(3, "0")}`, seed }]
@@ -418,8 +478,7 @@ const main = Effect.gen(function* () {
 				Effect.ignore(
 					Effect.tryPromise({
 						try: () => opened.close(),
-						catch: (error) =>
-							new LookFailed({ message: `The browser did not close: ${String(error)}` }),
+						catch: () => new LookFailed({ message: "The browser did not close" }),
 					}),
 				),
 		)
