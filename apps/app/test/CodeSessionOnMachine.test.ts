@@ -327,7 +327,7 @@ describe("A session on a machine, on the session page", () => {
 		const { layer } = world(
 			(board) => {
 				const who = person(BEA, 2)
-				board.projects.create({ id: "p1", title: "Launch" }, who, "pr1")
+				board.projects.create({ id: "p1", title: "Launch", code: true }, who, "pr1")
 				const prompts = promptsText([{ name: "Tidy up", text: "Remove what is unused." }])
 				board.projects.edit("p1", "prompts", null, prompts, who, "pr2")
 				board.machines.connect({ id: STUDIO, name: "Studio" }, who)
@@ -1272,7 +1272,7 @@ describe("A session on a machine, on the session page", () => {
 				(board) => {
 					const who = person(BEA, 2)
 					board.machines.connect({ id: STUDIO, name: "Studio" }, who)
-					board.projects.create({ id: "p1", title: "Shop" }, who, "p1")
+					board.projects.create({ id: "p1", title: "Shop", code: true }, who, "p1")
 					board.projects.edit("p1", "repo", null, "https://github.com/acme/shop", who, "p1r")
 					board.pullRequests.seen(
 						{

@@ -329,7 +329,7 @@ describe("A hosted session's page", () => {
 	it("names what it runs on in its header: its project, the repository and its own branch, and its model", async () => {
 		const { layer } = hosted(BEA, false, "running", (board) => {
 			const bea = person(BEA, Date.now())
-			board.projects.create({ id: "p1", title: "Web" }, bea, "p1")
+			board.projects.create({ id: "p1", title: "Web", code: true }, bea, "p1")
 			board.projects.edit("p1", "repo", null, "https://github.com/acme/web", bea, "p1r")
 			board.code.edit("code_one", "project", null, "p1", bea, "e1")
 		})
@@ -565,7 +565,7 @@ describe("A hosted session's page", () => {
 		) =>
 			world(
 				(board) => {
-					board.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "k1")
+					board.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
 					board.projects.edit(
 						"p1",
 						"repo",
@@ -1280,7 +1280,7 @@ describe("which turns a bot asked for", () => {
 		const { layer } = world(
 			(board) => {
 				const who = person(BEA, Date.now())
-				board.projects.create({ id: "p1", title: "Launch" }, who, "p1")
+				board.projects.create({ id: "p1", title: "Launch", code: true }, who, "p1")
 				const prompts = promptsText([
 					{ name: "Tidy up", text: "Remove what is unused.\nThen run the tests." },
 					{ name: "Review", text: "Read it again." },
@@ -1547,7 +1547,7 @@ describe("which turns a bot asked for", () => {
 	it("lists its pull request's checks above its changes, each by GitHub's name for it", async () => {
 		const head = "d".repeat(40)
 		const { layer } = hosted(BEA, false, "running", (board) => {
-			board.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "p1")
+			board.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "p1")
 			board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(BEA, 2), "p1r")
 			board.pullRequests.seen(
 				{
@@ -1685,7 +1685,7 @@ describe("A hosted session with no branch for its work", () => {
 	it("says once that its project has no repository, under the turn that first changed a file, not under each answer after", async () => {
 		const { layer } = hosted(BEA, false, "running", (board) => {
 			const bea = person(BEA, Date.now())
-			board.projects.create({ id: "p1", title: "Web" }, bea, "p1")
+			board.projects.create({ id: "p1", title: "Web", code: true }, bea, "p1")
 			board.code.edit("code_one", "project", null, "p1", bea, "e1")
 		})
 		await Effect.gen(function* () {
@@ -1696,6 +1696,34 @@ describe("A hosted session with no branch for its work", () => {
 			yield* page
 				.expect(HtmlLocator.role("region", { name: "Conversation with the agent" }))
 				.toHaveText(/Fixed it\..*no branch for this work to land on.*And the logout one/su)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, serving(TWO_TURNS)))]),
+			Effect.runPromise,
+		)
+	})
+
+	// SEEN on a fresh stage: a workspace made from a repository's address is a project the Issues list
+	// leaves out, so the page did not find it and said it had no repository, and said so again on a reload
+	it("says nothing of a missing repository for a session on a workspace that has one", async () => {
+		const { layer } = hosted(BEA, false, "running", (board) => {
+			const bea = person(BEA, Date.now())
+			board.projects.create(
+				{
+					id: "p1",
+					title: "octocat/Hello-World",
+					repo: "https://github.com/octocat/Hello-World",
+					code: true,
+				},
+				bea,
+				"p1",
+			)
+			board.code.edit("code_one", "project", null, "p1", bea, "e1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Nothing to change there.")).toExist()
+			yield* page.expect(Locator.text("has no repository")).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, serving(TWO_TURNS)))]),
@@ -2984,7 +3012,7 @@ const inProject =
 	(vaults: string | null, owner: string = BEA) =>
 	(board: Board) => {
 		const bea = person(BEA, 2)
-		board.projects.create({ id: "p1", title: "Web" }, bea, "p1")
+		board.projects.create({ id: "p1", title: "Web", code: true }, bea, "p1")
 		board.projects.edit("p1", "repo", null, "https://github.com/acme/web", bea, "p1r")
 		if (vaults !== null) {
 			board.projects.edit("p1", "vaults", null, vaults, bea, "p1v")
