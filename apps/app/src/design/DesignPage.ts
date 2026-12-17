@@ -1710,23 +1710,31 @@ const DesignPageMade = DesignPageSpec.make({
 											wentToComponent: () => DesignPageMessage.WentToComponent(),
 											propSet: (prop, value) => DesignPageMessage.GivenSet({ prop, value }),
 											propRenamed: (prop, name) =>
-												DesignPageMessage.PropRenamed({ component: selected.id, prop, name }),
+												DesignPageMessage.PropRenamed({
+													component: pickedComponent.id,
+													prop,
+													name,
+												}),
 											propDeleted: (prop) =>
-												DesignPageMessage.PropDeleted({ component: selected.id, prop }),
+												DesignPageMessage.PropDeleted({ component: pickedComponent.id, prop }),
 											propDefault: (prop, option) =>
-												DesignPageMessage.PropDefault({ component: selected.id, prop, option }),
+												DesignPageMessage.PropDefault({
+													component: pickedComponent.id,
+													prop,
+													option,
+												}),
 											propOptionAdded: (prop) =>
-												DesignPageMessage.PropOptionAdded({ component: selected.id, prop }),
+												DesignPageMessage.PropOptionAdded({ component: pickedComponent.id, prop }),
 											propOptionRenamed: (prop, option, name) =>
 												DesignPageMessage.PropOptionRenamed({
-													component: selected.id,
+													component: pickedComponent.id,
 													prop,
 													option,
 													name,
 												}),
 											propOptionDeleted: (prop, option) =>
 												DesignPageMessage.PropOptionDeleted({
-													component: selected.id,
+													component: pickedComponent.id,
 													prop,
 													option,
 												}),
@@ -1734,7 +1742,7 @@ const DesignPageMade = DesignPageSpec.make({
 												DesignPageMessage.PressedLayer({ layer, shift: false }),
 											editingOption: (prop, option) =>
 												DesignPageMessage.EditingOption({
-													component: selected.id,
+													component: pickedComponent.id,
 													prop,
 													option,
 												}),
