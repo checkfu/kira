@@ -1,3 +1,4 @@
+import { momentOf } from "../src/OnceMoment.ts"
 import { AutomationGlance } from "@kira/board/Automations"
 import type { Definition } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
@@ -922,12 +923,18 @@ describe("a new automation", () => {
 			yield* page.click(
 				HtmlLocator.role("checkbox", { name: "If a run is missed, run it once when kira is back" }),
 			)
+			// or one moment, typed as the schedule's own clock
+			yield* page.change(HtmlLocator.label("Run once at"), "2027-01-15T09:00")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const [made] = board.automations.list()
 		const trigger = board.automations.version(made?.id ?? "", 1)?.definition.trigger
 		assert.deepStrictEqual(trigger?.kind === "schedule" ? trigger.cron : trigger?.kind, "0 9 * * 1")
 		assert.isTrue(trigger?.kind === "schedule" && trigger.catchUp === true)
+		assert.strictEqual(
+			trigger?.kind === "schedule" ? trigger.once : null,
+			trigger?.kind === "schedule" ? momentOf("2027-01-15T09:00", trigger.timezone) : null,
+		)
 	})
 
 	// under deploy skew a board from before takes the automation and drops its draft

@@ -93,6 +93,7 @@ import type { QueueNeeds } from "./AutomationQueuePart.ts"
 import { cronWords, listed } from "./ScheduleWords.ts"
 import { flow, FlowHead, stepIcon, stepTint, triggerIcon } from "./AutomationFlow.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { localOf } from "./OnceMoment.ts"
 import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -838,6 +839,20 @@ const triggerPart = <M>(
 			h.p
 				.attrs(sx(styles.note))
 				.children(`Runs ${cronWords(trigger.cron)}, by the clock in ${trigger.timezone}.`),
+		// or one moment: it runs then, once, and turns itself off
+		trigger.kind === "schedule" &&
+			h.label.attrs(sx(kit.label)).children(
+				"Or once, at",
+				Input(h)
+					.attrs({ type: "datetime-local", "aria-label": "Run once at" })
+					.value(trigger.once === null ? "" : localOf(trigger.once, trigger.timezone))
+					.on("change", ({ value }) => set("once", value)),
+			),
+		trigger.kind === "schedule" &&
+			trigger.once !== null &&
+			h.p
+				.attrs(sx(styles.note))
+				.children(`It runs once, then, by the clock in ${trigger.timezone}, and turns itself off.`),
 		// a run missed while kira was down: dropped, or run once late
 		trigger.kind === "schedule" &&
 			Checkbox(h, {
