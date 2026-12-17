@@ -1,3 +1,4 @@
+import { blockedBy, noBotsHint } from "./NoBotsYet.ts"
 import { NO_HOST } from "@kira/board/CodeSessions"
 import type { HostedBot } from "@kira/board/HostedBots"
 import { keptDrawn } from "../Drawn.ts"
@@ -427,9 +428,7 @@ const YoursShown = Html.component({
 						!AsyncResult.isInitial(h.queries.bots) &&
 						EmptyState(h, {
 							title: "You have no bots yet",
-							hint: canMake
-								? "Make one, then say something to it."
-								: "Bots need the agent service, which this workspace has not set up.",
+							hint: noBotsHint(blockedBy({ canMake, unreachable, keysConnected })),
 							art: "statuses",
 							density: "comfortable",
 							// a whole page's empty sits where every page's does
