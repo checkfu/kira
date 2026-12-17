@@ -108,6 +108,7 @@ import { PickScreenColor } from "./ScreenColor.ts"
 import { framed } from "./Turn.ts"
 import { arranged, loneFrame, FIRST_VIEW, Stage } from "./Stage.ts"
 import { pickedOf } from "./Picked.ts"
+import type { PropDef } from "@kira/board/Canvas"
 import { ownerOf } from "@kira/board/Instances"
 import { DRAWN_APART } from "@kira/board/Canvas"
 import type { Layer } from "./StageTypes.ts"
@@ -537,7 +538,7 @@ const DesignPageMade = DesignPageSpec.make({
 		const variantChoices = (
 			componentPicked === undefined
 				? []
-				: componentPicked.props.flatMap((prop) =>
+				: (componentPicked.props ?? []).flatMap((prop) =>
 						prop._tag === "Choice"
 							? [
 									{
@@ -578,14 +579,16 @@ const DesignPageMade = DesignPageSpec.make({
 			if (instance === undefined || component === undefined) {
 				return []
 			}
-			const said = (id: string): string | null =>
-				instance.given === undefined
-					? null
-					: Symbol.iterator in instance.given
-						? (instance.given.get(id) ?? null)
-						: (instance.given[id] ?? null)
+			const given = instance.given
+			const said = (id: string): string | null => {
+				if (given === undefined) {
+					return null
+				}
+				return Symbol.iterator in given ? (given.get(id) ?? null) : (given[id] ?? null)
+			}
 			const named = (id: string) => layers.find((each) => each.id === id)?.name || id
-			return (component.props ?? []).flatMap((prop): PropRow => {
+			const defs = (component.props ?? []) as ReadonlyArray<PropDef>
+			return defs.flatMap((prop): PropRow => {
 				const held = said(prop.id)
 				switch (prop._tag) {
 					case "Text":
@@ -1791,7 +1794,7 @@ const DesignPageMade = DesignPageSpec.make({
 												}),
 											propPicked: (layer) =>
 												DesignPageMessage.PressedLayer({ layer, shift: false }),
-											codeCopied: () => DesignPageMessage.CopySourcePrompt({}),
+											codeCopied: () => DesignPageMessage.CopySourcePrompt(),
 											editingOption: (prop, option) =>
 												DesignPageMessage.EditingOption({
 													component: pickedComponent.id,

@@ -43,7 +43,7 @@ export const ComponentList = <M>(
 		),
 		options.components.length === 0
 			? h.div
-					.attrs(sx(panel.none))
+					.attrs(sx(panel.says))
 					.children(
 						options.find === ""
 							? "No components yet. Make one from a frame (⌥⌘K), or ask your agent."

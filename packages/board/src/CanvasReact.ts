@@ -79,12 +79,21 @@ const write = (
 	look: Look,
 	props: {
 		readonly words: ReadonlyMap<string, string>
-		readonly toggles: ReadonlyArray<{ readonly id: string; readonly prop: string }>
+		readonly toggles: ReadonlyArray<{
+			readonly id: string
+			readonly prop: string
+			readonly shown: boolean
+		}>
 	} = { words: new Map(), toggles: [] },
 ): void => {
 	const indent = "  ".repeat(depth)
-	const hidden = layer.hidden || props.toggles.some((one) => one.id === layer.id)
-	const attrs = (hidden ? " hidden" : "") + look(away(withStill(layer), origin), layer)
+	// a toggle prop shows or hides the layers bound to it: the attribute reads the prop, so the
+	// drawn code keeps working with and without a value
+	const toggle = props.toggles.find((one) => one.id === layer.id)
+	const toggled =
+		toggle === undefined ? "" : ` hidden={${toggle.shown ? "" : "!"}props.${toggle.prop}}`
+	const attrs =
+		(layer.hidden ? " hidden" : "") + toggled + look(away(withStill(layer), origin), layer)
 	if (layer.kind === "image") {
 		const from = props.words.get(layer.id)
 		const src =
@@ -158,7 +167,7 @@ export const layerJsx = (
 	)
 	const toggles = defs.flatMap((def) =>
 		def._tag === "Toggle"
-			? def.layers.map((id) => ({ id, prop: `props.${camelOf(def.name)}` }))
+			? def.layers.map((id) => ({ id, prop: camelOf(def.name), shown: def.shown }))
 			: [],
 	)
 	const fields = defs

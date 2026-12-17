@@ -160,7 +160,7 @@ export const layersUpdates = {
 		return $.evolve({ componentFind: text })
 	}),
 	CopySourcePrompt: DesignPageSpec.update("CopySourcePrompt", ($) => {
-		const { copyPrompt, selected, canvas } = scopeOf($)
+		const { copyPrompt, selected, layers } = scopeOf($)
 		const component = selected !== undefined && selected.component ? selected : undefined
 		const source = component?.source
 		if (component === undefined || source === undefined || source === null) {
@@ -168,13 +168,13 @@ export const layersUpdates = {
 		}
 		const text =
 			`Update the design component ${component.name} in ${source.path} (export ${source.export}): ` +
-			`keep it in step with this drawing.\n\n${codeOf(engineCanvas(canvas), canvas.layers.get(component.id) ?? component, "react", siteOrigin())}`
+			`keep it in step with this drawing.\n\n${codeOf(engineCanvas(readFile($.queries)?.canvas), layers.find((each) => each.id === component.id) ?? component, "react", siteOrigin())}`
 		return copyPrompt(text)
 	}),
 	PickedInstances: DesignPageSpec.update("PickedInstances", ($, { component }) => {
 		const { layers, shownPage } = scopeOf($)
 		const on = layers.filter(
-			(each) => !each.deleted && each.master === component && each.page === shownPage,
+			(each) => !each.deleted && each.master === component && each.page === shownPage(),
 		)
 		if (on.length === 0) {
 			return $.model

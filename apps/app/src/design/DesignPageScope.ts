@@ -575,7 +575,10 @@ export const scopeOf = ($: PageUpdate) => {
 			options: Array<{
 				id: string
 				name: string
-				parts: Record<string, Record<string, unknown>>
+				parts: Record<
+					string,
+					{ styles?: Record<string, string>; content?: string; hidden?: boolean }
+				>
 			}>
 			default: string
 		}>

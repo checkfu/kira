@@ -62,7 +62,6 @@ const withDefs = (
 		: edit([
 				{
 					_tag: "SetLayer",
-					id: `p${minted}-props`,
 					layer: component,
 					slot: "props",
 					value: JSON.stringify(defs),
