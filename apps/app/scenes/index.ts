@@ -13,6 +13,7 @@ export const DESIGNS = {
 	"design-looks": designs.looks,
 	"design-grid": designs.grid,
 	"design-vector": designs.vector,
+	"design-components": designs.components,
 } as const
 
 export const SCENES: ReadonlyMap<string, Scene> = new Map<string, Scene>([
