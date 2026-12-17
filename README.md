@@ -35,18 +35,18 @@ Requires [Bun](https://bun.sh) 1.4+ and [Node](https://nodejs.org) 24 (`.node-ve
 ```sh
 git clone https://github.com/checkfu/kira && cd kira
 bun install
-cp .env.example .env              # set KIRA_OWNER_EMAIL (any address works locally)
-bun run dev                       # try it on your machine (~1 min first start)
-bun run deploy                    # put it on Cloudflare, behind Access
+bun run deploy                    # put it on Cloudflare
 ```
 
-Both commands print `{ app, door }`. Open `app` to claim your workspace or restore a backup. Save `door` (`<door URL>`) for AI apps, machines, and webhooks.
+It prints `{ app, door }`. Open `app` to claim your workspace or restore a backup. Save `door` (`<door URL>`) for AI apps, machines, and webhooks. To try it on your machine first, `bun run dev` prints the same (~1 min first start).
 
-Deploying needs a Cloudflare account with Workers Paid, R2, and Zero Trust (free plan), and `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in `.env`. Run it again to update.
+Deploying needs a Cloudflare account with Workers Paid, R2, and Zero Trust (free plan). The first run opens a browser to sign in to it. Run it again to update.
 
 ## Deploy
 
-`bun run deploy` from your machine is the whole story. Your workspace is named for your username (`live_<you>`); the name only matters if you want a second, separate workspace, with `bun run deploy --stage <name>`.
+`bun run deploy` from your machine is the whole story. Your workspace is named for your username (`live_<you>`); the name only matters if you want a second, separate workspace, with `bun run deploy --stage <name>`. Every other argument goes to `alchemy deploy` as given.
+
+On the first run it signs you in to Cloudflare (Alchemy's own browser sign-in, saved in your Alchemy profile) when this machine is not. Then it deploys the agents' service Kira is tested against, [Checkfu](https://github.com/checkfu/checkfu), onto a stage of its own (`agents_<your stage>`), about two minutes, and gives its address and key to the deploy. Its connection is kept in `~/.config/kira/agents/<stage>`, apart from any Checkfu login of yours. Running `bun run deploy` again updates both. To use an agents' service you already run, set `CHECKFU_URL` and `CHECKFU_API_KEY` yourself and it is left alone. `bun run destroy` removes the workspace and not the agents' service.
 
 To deploy from GitHub Actions instead, use the `deploy` workflow. It runs `bun run check` first:
 
