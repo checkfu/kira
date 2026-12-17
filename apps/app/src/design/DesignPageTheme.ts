@@ -17,7 +17,7 @@ import { HtmlCommand } from "effect/ui/html"
 import { ThemeSearchRef } from "./Theme.ts"
 import { nextToken } from "./Layers.ts"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
-import { INSIDE, LISTED } from "./SideLevel.ts"
+import { INSIDE, up } from "./SideLevel.ts"
 import { scopeOf } from "./DesignPageScope.ts"
 
 /** What the design page does on each message of the theme group: one handler for each. */
@@ -97,10 +97,10 @@ export const themeUpdates = {
 	PickedSideTab: DesignPageSpec.update("PickedSideTab", ($, { tab }) => {
 		return $.evolve({ sideTab: tab, level: INSIDE })
 	}),
-	ClickedBackToList: DesignPageSpec.update("ClickedBackToList", ($) => {
-		return $.evolve({ level: LISTED })
+	ClickedUp: DesignPageSpec.update("ClickedUp", ($) => {
+		return $.evolve({ level: up($.model.level ?? INSIDE) })
 	}),
-	ClickedBackInside: DesignPageSpec.update("ClickedBackInside", ($) => {
+	OpenedDesign: DesignPageSpec.update("OpenedDesign", ($) => {
 		return $.evolve({ level: INSIDE })
 	}),
 	SearchedTheme: DesignPageSpec.update("SearchedTheme", ($, { query }) => {

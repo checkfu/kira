@@ -59,8 +59,7 @@ export const CodeSidebar = Html.component({
 	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({
 		current: Schema.NullOr(Schema.String),
-		/** on the new-workspace page, whose link this lights */
-		new: Schema.Boolean,
+		home: Schema.Boolean,
 		machines: Schema.Boolean,
 	}),
 	model: Schema.Struct({
@@ -172,7 +171,7 @@ export const CodeSidebar = Html.component({
 			sidebarHeading(h, "Code"),
 			sidebarLink(h, {
 				href: codeNewHref(),
-				current: h.props.new,
+				current: false,
 				icon: "plus",
 				label: "New workspace",
 			}),

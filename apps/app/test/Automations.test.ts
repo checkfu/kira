@@ -716,10 +716,13 @@ describe("a new automation", () => {
 	it("says a schedule in words, its cron line behind a disclosure opened for one it can't name", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.channels.create({ id: "launch", title: "launch" }, person(BEA, 3), "c-launch")
 		})
 		const opened = Locator.and(Locator.tag("details"), Locator.attr("open"))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDaily, {})
+			yield* page.change(HtmlLocator.label("Channel to post in"), "launch")
+			yield* page.click(HtmlLocator.role("button", { name: "Use this" }))
 			// the plain schedule first, as its page says it
 			yield* page
 				.expect(

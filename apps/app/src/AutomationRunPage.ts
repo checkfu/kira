@@ -1,7 +1,7 @@
 import { needsHostAt } from "@kira/board/AutomationLocal"
 import type { AutomationRun, Definition } from "@kira/board/Automations"
 import { keptDrawn } from "./Drawn.ts"
-import { PageLoading } from "./PageLoading.ts"
+import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { stepAskPrefix } from "@kira/board/Approvals"
 import { SECRET_SHOWN } from "@kira/board/WebHeaders"
 import * as stylex from "@stylexjs/stylex"
@@ -266,7 +266,7 @@ export const AutomationRunPage = Html.component({
 					h,
 					{ width: "reading", style: styles.section },
 					unread === undefined
-						? PageLoading(h, "this run")
+						? PageLoading(h, "this run", LoadingShape.Issue())
 						: refusedAs(unread, "NotFound")
 							? EmptyState(h, {
 									title: "No run like that",

@@ -59,7 +59,7 @@ import {
 	TeamCodeSessions,
 } from "./Kira.ts"
 import { failedRead } from "./NotLoaded.ts"
-import { PageLoading } from "./PageLoading.ts"
+import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { SendCode } from "./CodeRun.ts"
 import { Presence } from "./PulseLine.ts"
 import { STEER, STEER_MODES, steerableOf } from "./thread/Steer.ts"
@@ -1684,7 +1684,7 @@ const ThreadPanelShown = Html.component({
 													// a read that failed says so, in the messages' own place
 													notRead,
 													// SEEN: an empty box with only "Jump to latest" in it while they were on their way
-													loading && PageLoading(h, "the messages"),
+													loading && PageLoading(h, "the messages", LoadingShape.List()),
 													read.settled && leftToRead("older"),
 													// a channel nobody has written in says so, not nothing
 													empty &&

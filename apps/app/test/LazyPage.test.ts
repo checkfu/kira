@@ -6,6 +6,7 @@ import { HtmlLocator, HtmlPlay, TestHtmlHost } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { arriving, lazyPage, LoadAfresh } from "../src/LazyPage.ts"
+import { LoadingShape } from "../src/PageLoading.ts"
 
 // A deploy takes the files of the version before away. A page open since then that goes to a screen
 // it has not shown yet asks for a file that is gone, and loads the app again by itself.
@@ -29,7 +30,7 @@ const framing = (load: () => Promise<typeof Plain>) => {
 		view: (h) =>
 			h.div.children(
 				h.nav.children("Sidebar"),
-				Page(h, { key: "page", props: {}, fallback: arriving(h) }),
+				Page(h, { key: "page", props: {}, fallback: arriving(h, LoadingShape.Generic()) }),
 			),
 	})
 }
@@ -42,7 +43,7 @@ const Waiting = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	view: (h) => h.div.children(arriving(h)(AsyncResult.initial())),
+	view: (h) => h.div.children(arriving(h, LoadingShape.Generic())(AsyncResult.initial())),
 })
 
 const gone = () => Promise.reject<typeof Plain>(new TypeError("Failed to fetch"))

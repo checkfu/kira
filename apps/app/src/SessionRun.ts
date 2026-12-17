@@ -177,7 +177,7 @@ const overWords = (
 }
 
 /** How a run stands, in words. */
-const runWords = (
+export const runWords = (
 	run: NonNullable<RunShown["run"]>,
 	{
 		machine,

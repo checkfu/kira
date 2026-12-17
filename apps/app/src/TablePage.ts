@@ -1,6 +1,6 @@
 import { keptDrawn } from "./Drawn.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
-import { PageLoading } from "./PageLoading.ts"
+import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { leavePrompt, saveAfterPause } from "./SaveAfterPause.ts"
@@ -1529,7 +1529,7 @@ export const TablePage = Html.component({
 					.children(
 						readFailed(h.queries.table)
 							? NotLoaded(h, { key: "not-loaded", props: { what: "this table", page: true } })
-							: PageLoading(h, "this table"),
+							: PageLoading(h, "this table", LoadingShape.List()),
 					),
 			)
 		}
