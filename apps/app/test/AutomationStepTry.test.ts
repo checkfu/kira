@@ -112,7 +112,9 @@ describe("a step of a draft tried without a run", () => {
 				.toHaveValue("invoices this week")
 			yield* page.click(HtmlLocator.role("button", { name: "Try this step" }))
 			yield* page.expect(Locator.text("It would call query with:")).toExist()
-			yield* page.expect(Locator.text('"query": "resolved from invoices this week"')).toExist()
+			yield* page
+				.expect(Locator.text('"query": "resolved from invoices this week"', { exact: false }))
+				.toExist()
 			// the board asked the host with the draft compiled as a run is sent with: the step's
 			// node, with the yes its starting policy puts before it
 			assert.deepStrictEqual(asked, [

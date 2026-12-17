@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { definitionOf, formOf } from "../src/AutomationForm.ts"
+import { definitionOf, formOf, withoutDecodeDefaults } from "../src/AutomationForm.ts"
 import { IssuePage } from "../src/IssuePage.ts"
 import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -86,12 +86,13 @@ describe("an issue set to repeat", () => {
 			board.automations.version(made?.automation ?? "", 1)?.definition.steps ?? {},
 		)
 		// and opens in the builder as it is, each part of it kept by a save
-		const definition = board.automations.version(made?.automation ?? "", 1)?.definition
-		const shown = definition === undefined ? undefined : formOf(definition)
-		assert.deepStrictEqual(
-			shown !== undefined && "form" in shown ? definitionOf(shown.form) : shown,
-			definition === undefined ? undefined : { definition },
-		)
+	const definition = board.automations.version(made?.automation ?? "", 1)?.definition
+	const shown = definition === undefined ? undefined : formOf(definition)
+	assert.deepStrictEqual(
+		shown !== undefined && "form" in shown ? definitionOf(shown.form) : shown,
+		// the board's read fills the schedule's decode defaults; the form writes what it means
+		definition === undefined ? undefined : { definition: withoutDecodeDefaults(definition) },
+	)
 		assert.deepStrictEqual(step?.kind === "act" ? step.input : undefined, {
 			title: "Water the plants",
 			status: "todo",

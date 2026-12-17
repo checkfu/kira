@@ -427,7 +427,7 @@ const decodeDefinition = Schema.decodeUnknownOption(DefinitionSchema)
 /** The definition with what decodes by default taken back out, when it holds only the default: a
  * schedule's once and catchUp, and a webhook's signature check of none. A definition says no more
  * than it means, and an older reader that has never heard of the field still meets one. */
-const withoutDecodeDefaults = (definition: Definition): Definition => {
+export const withoutDecodeDefaults = (definition: Definition): Definition => {
 	const { trigger } = definition
 	if (trigger.kind === "schedule" && trigger.once === null && trigger.catchUp === false) {
 		const { once: _once, catchUp: _catchUp, ...rest } = trigger

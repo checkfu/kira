@@ -109,7 +109,7 @@ const found = <A>(record: A | undefined): A => {
 	return record
 }
 /** What a step's try said, as the host answers it: the verdict, and the tool call it would make. */
-export interface StepSaid {
+interface StepSaid {
 	readonly verdict: string
 	readonly action?:
 		| {

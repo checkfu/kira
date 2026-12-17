@@ -81,7 +81,7 @@ const Prompt = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(BOT
 const CronLine = Schema.String.check(Schema.isMinLength(9), Schema.isMaxLength(100))
 const Zone = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64))
 
-export const NewBotTask = Schema.Struct({
+const NewBotTask = Schema.Struct({
 	id: TaskId,
 	bot: BotId,
 	/** What the bot is asked each time. */
@@ -96,9 +96,9 @@ export const NewBotTask = Schema.Struct({
 	/** When a run was missed (Kira was away), run it once when back: off if left out. */
 	catchUp: Schema.optional(Schema.Boolean),
 })
-export type NewBotTask = typeof NewBotTask.Type
+type NewBotTask = typeof NewBotTask.Type
 
-export const BotTaskChanges = Schema.Struct({
+const BotTaskChanges = Schema.Struct({
 	prompt: Schema.optional(Prompt),
 	cron: Schema.optional(CronLine),
 	timezone: Schema.optional(Zone),
@@ -106,7 +106,7 @@ export const BotTaskChanges = Schema.Struct({
 	runsIn: Schema.optional(RunsIn),
 	catchUp: Schema.optional(Schema.Boolean),
 })
-export type BotTaskChanges = typeof BotTaskChanges.Type
+type BotTaskChanges = typeof BotTaskChanges.Type
 
 export const BotTask = Schema.Struct({
 	id: TaskId,
@@ -204,7 +204,7 @@ export const wokenState = (chat: {
 				: "answered"
 
 /** One time a task ran: the chat it started, and how that went. */
-export const TaskRun = Schema.Struct({
+const TaskRun = Schema.Struct({
 	/** the chat to read it in: its own, or the conversation it ran in; empty when there is none */
 	chat: Schema.String,
 	at: Schema.Int,
@@ -216,7 +216,7 @@ export const TaskRun = Schema.Struct({
 	/** it was tried by hand, and is no scheduled run */
 	tried: Schema.optional(Schema.Boolean),
 })
-export type TaskRun = typeof TaskRun.Type
+type TaskRun = typeof TaskRun.Type
 
 /** Told of how a time a task ran went: which bot's, for whom, and the chat it was. */
 export type TaskHappened = (

@@ -10,7 +10,7 @@ import type { Sql } from "./Sql.ts"
  */
 
 /** The deliveries kept for one automation: the newest five. */
-export const SAMPLES_KEPT = 5
+const SAMPLES_KEPT = 5
 
 /** One delivery, as it came: when, its headers as JSON, its body, and why it was not taken. */
 export const WebhookSample = Schema.Struct({

@@ -478,7 +478,7 @@ export type CatalogSummary = typeof CatalogSummary.Type
 export type CatalogEntryRead = typeof CatalogEntryRead.Type
 
 /** One operation of an API app: what a step names, and what its fields and policy start from. */
-export const OpenApiOperation = Schema.Struct({
+const OpenApiOperation = Schema.Struct({
 	name: Schema.String,
 	description: Schema.String,
 	method: Schema.String,
@@ -486,7 +486,7 @@ export const OpenApiOperation = Schema.Struct({
 	effect: Schema.Literals(["read", "write", "destructive"]),
 	input_schema: Schema.Json,
 })
-export type OpenApiOperation = typeof OpenApiOperation.Type
+type OpenApiOperation = typeof OpenApiOperation.Type
 
 const OpenApiOperationList = Schema.Struct({
 	operations: Schema.Array(OpenApiOperation),

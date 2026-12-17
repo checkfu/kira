@@ -1,6 +1,7 @@
 import { CODE_STARTS } from "./CodeStarts.ts"
 import { admitCommand } from "./Gate.ts"
 import { batchRan } from "./ApprovalGroups.ts"
+import { Trigger } from "./AutomationDefinition.ts"
 import { STEP_HELD } from "./Automations.ts"
 import { Result, Schema } from "effect"
 import { botsIn } from "./BotMentions.ts"
@@ -109,6 +110,12 @@ const memoryLine = (doc: string, memory: Note | null) => ({
 	base: memory?.base ?? digestOf(""),
 	text: memory?.text ?? "",
 })
+
+/**
+ * A trigger as JSON: its schema's words, with the fields it leaves unset taken out, read as JSON
+ * again so a Tool that answers it as JSON is given no key that holds nothing.
+ */
+const triggerAsJson = Schema.encodeUnknownSync(Schema.Json)
 
 /** Why someone else is refused answering a question only its person may answer, by its command. */
 const notYoursWords = (command: string, whose: string): string =>
@@ -680,7 +687,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 									return {
 										id: glance.id,
 										runsAs: glance.bot ?? "",
-										trigger: newest?.definition.trigger ?? null,
+										trigger:
+											newest === undefined
+												? null
+												: triggerAsJson(Schema.encodeSync(Trigger)(newest.definition.trigger)),
 										next:
 											glance.nextRunAt === null ? null : new Date(glance.nextRunAt).toISOString(),
 									}

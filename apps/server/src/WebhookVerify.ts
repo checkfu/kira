@@ -11,7 +11,7 @@ import { Effect } from "effect"
  */
 
 /** The headers a delivery carries, by the name each is sent under. */
-export interface SignedHeaders {
+interface SignedHeaders {
 	readonly of: (name: string) => string | undefined
 }
 

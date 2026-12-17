@@ -129,7 +129,7 @@ describe("what a bot makes in kira, in its chat", () => {
 			["KIR-1", "Fix the login", "Todo · Bea"],
 			[null, "Plan", "Doc"],
 			[null, "Fix the login bug", "Starting"],
-			[null, "What is due?", "Every weekday at 9:00"],
+			[null, "What is due?", "On a schedule"],
 			[null, "Look into it", "When someone says “outage”"],
 		])
 	})

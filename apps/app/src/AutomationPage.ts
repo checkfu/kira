@@ -58,6 +58,7 @@ import { Clock, Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
+import { AppCommand } from "./AppCommand.ts"
 import { hostMissing, hostNotice } from "./AutomationsPage.ts"
 import { leavePrompt, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
@@ -526,7 +527,7 @@ const NO_HOST_TO_TRY = "There is no agent service in this workspace, so a step c
  * Reads the clock, so a listen on the webhook's card starts at the moment it began, and the
  * five minutes it may wait are said from there.
  */
-const ListenAt = Command.make("ListenAt", {}, () =>
+const ListenAt = AppCommand.make("ListenAt", {}, () =>
 	Effect.map(Clock.currentTimeMillis, (at) =>
 		AutomationPageMessage.StartedListening({ since: Math.floor(at) }),
 	),

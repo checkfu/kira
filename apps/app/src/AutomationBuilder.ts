@@ -318,7 +318,7 @@ interface BuilderOptions<M> {
  * One step of the draft tried without a run: nothing asked, the ask on its way, what the step
  * would call, or why it came to nothing. The page keeps it; the builder only shows it.
  */
-export type TryState =
+type TryState =
 	| { readonly _tag: "Idle" }
 	| { readonly _tag: "Asking"; readonly step: string }
 	| {

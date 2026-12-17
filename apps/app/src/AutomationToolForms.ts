@@ -6,7 +6,7 @@ import { Option, Schema } from "effect"
 // trigger and earlier steps can be written into any of them as {{...}}.
 
 /** What a field is, so a person fills it in with the right control. */
-export type ToolFieldKind =
+type ToolFieldKind =
 	| { readonly _tag: "Text" }
 	| { readonly _tag: "Long" }
 	| { readonly _tag: "Number" }
