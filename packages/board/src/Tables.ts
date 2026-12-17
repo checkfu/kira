@@ -2845,4 +2845,45 @@ CREATE TABLE webhook_verify_secrets (
 	PRIMARY KEY (owner, name)
 ) STRICT;
 `,
+	// Bot tasks become automations: each task that is not a main bot's check-in moves over as an
+	// automation with a schedule and one chat step saying its words, where the words ran (its own
+	// chat, or the conversation with its person), made by its bot, on by its person unless it was
+	// paused. Its runs so far are the automation's, its next slot its last one taken, and a line
+	// of history says it moved. The check-ins stay tasks, and the table keeps serving them.
+	`
+ALTER TABLE automations ADD COLUMN made_by_bot TEXT;
+ALTER TABLE bot_conversation_runs ADD COLUMN answer TEXT;
+INSERT INTO automations (id, title, description, latest, latest_problems, live, turned_on,
+	turned_on_by, policies, error_limit, errors_in_row, runs, last_slot, made_by_bot, created_by,
+	created_at, updated_at)
+SELECT 'auto_' || t.id,
+	CASE WHEN length(trim(substr(replace(t.prompt, char(10), ' '), 1, 60))) = 0 THEN 'Moved'
+		ELSE trim(substr(replace(t.prompt, char(10), ' '), 1, 60)) END,
+	'', 1, 0, 1, 1 - t.paused, t.person, '{}', 3, 0, t.runs,
+	COALESCE(t.next_at, t.updated_at), t.bot, t.bot, t.created_at, t.updated_at
+FROM bot_tasks AS t
+WHERE NOT EXISTS (SELECT 1 FROM main_bots WHERE task = t.id);
+INSERT INTO automation_versions (automation, number, digest, definition, problems, by, outside, at)
+SELECT 'auto_' || t.id, 1, 'moved:' || t.id, json_object(
+		'trigger', json_object('kind', 'schedule', 'cron', t.cron, 'timezone', t.timezone,
+			'once', CASE WHEN t.once = 1 THEN t.next_at ELSE json('null') END,
+			'catchUp', json(CASE WHEN t.catch_up = 1 THEN 'true' ELSE 'false' END)),
+		'start', 'chat',
+		'steps', json_object('chat', json_object('kind', 'chat', 'prompt', t.prompt,
+			'runsIn', CASE WHEN t.runs_in = 'chat' THEN 'local' ELSE 'chat' END,
+			'next', json('null'))),
+		'bot', '', 'budget', 0),
+	json('[]'), t.bot, 0, t.created_at
+FROM bot_tasks AS t
+WHERE NOT EXISTS (SELECT 1 FROM main_bots WHERE task = t.id);
+INSERT INTO changes (key, type, record, field, was, now, by, kind, on_behalf, door, at, undoes, outside)
+SELECT 'moved:' || t.id, 'automation', 'auto_' || t.id, 'created', NULL,
+	json_object('title', trim(substr(replace(t.prompt, char(10), ' '), 1, 60)),
+		'description', '', 'movedFrom', t.id),
+	t.bot, 'agent', t.person, 'system', t.created_at, NULL, 0
+FROM bot_tasks AS t
+WHERE NOT EXISTS (SELECT 1 FROM main_bots WHERE task = t.id);
+DELETE FROM bot_tasks
+WHERE NOT EXISTS (SELECT 1 FROM main_bots WHERE task = bot_tasks.id);
+`,
 ]
