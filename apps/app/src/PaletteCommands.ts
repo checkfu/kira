@@ -41,6 +41,8 @@ export interface ShellCommand {
 const GO_TO: ReadonlyArray<{ readonly section: Section; readonly label: string }> = [
 	{ section: "inbox", label: "Inbox" },
 	{ section: "docs", label: "Docs" },
+	{ section: "designs", label: "Designs" },
+	{ section: "whiteboards", label: "Whiteboards" },
 	{ section: "chat", label: "Chat" },
 	{ section: "code", label: "Code" },
 	{ section: "automations", label: "Automations" },
