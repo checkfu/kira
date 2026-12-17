@@ -12,8 +12,8 @@ import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// A project's overview says its status, priority, lead and dates as pills right under its name, and
-// each opens the menu its row in the side column does: there, and not in both places at once.
+// A project's overview says its status, priority, lead and dates once, in its side column (chips
+// under its name on a narrow page), and each opens its menu there.
 
 const TheProject = Html.component({
 	name: "TheProject",
@@ -34,8 +34,6 @@ const TheProject = Html.component({
 		}),
 })
 
-const pills = HtmlLocator.role("group", { name: "At a glance" })
-const pill = (name: string) => Locator.inside(pills, HtmlLocator.role("button", { name }))
 const side = HtmlLocator.role("complementary", { name: "Properties" })
 const row = (name: string) => Locator.inside(side, HtmlLocator.role("button", { name }))
 const choice = (name: string) => HtmlLocator.role("menuitem", { name })
@@ -49,28 +47,25 @@ const project = (archived = false) =>
 		}
 	})
 
-describe("a project's properties under its name", () => {
-	it("are pills that change them, with the side column in step", async () => {
+describe("a project's properties", () => {
+	it("are in the side column once, and change from there", async () => {
 		const { board, layer } = project()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
 			for (const name of ["Status: Backlog", "Priority: No priority", "Lead: Bea"]) {
-				yield* page.expect(pill(name)).toExist()
 				yield* page.expect(row(name)).toExist()
 			}
-			yield* page.expect(pill("Start date: No start date")).toExist()
-			yield* page.expect(pill("Target date: No target date")).toExist()
+			yield* page.expect(row("Start date: No start date")).toExist()
+			yield* page.expect(row("Target date: No target date")).toExist()
 			yield* page.expect(Locator.text("Led by", { exact: false })).toBeAbsent()
-			yield* page.click(pill("Priority: No priority"))
+			yield* page.click(row("Priority: No priority"))
 			yield* page.expect(choice("High")).toHaveCount(1)
 			yield* page.click(choice("High"))
-			yield* page.expect(pill("Priority: High")).toExist()
 			yield* page.expect(row("Priority: High")).toExist()
-			// and from its row, the one menu again
 			yield* page.click(row("Status: Backlog"))
 			yield* page.expect(choice("Planned")).toHaveCount(1)
 			yield* page.click(choice("Planned"))
-			yield* page.expect(pill("Status: Planned")).toExist()
+			yield* page.expect(row("Status: Planned")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		assert.strictEqual(board.projects.get("p1")?.priority, "high")
 		assert.strictEqual(board.projects.get("p1")?.status, "planned")
@@ -80,8 +75,7 @@ describe("a project's properties under its name", () => {
 		const { layer } = project(true)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
-			yield* page.expect(Locator.inside(pills, Locator.text("Bea"))).toExist()
-			yield* page.expect(Locator.inside(pills, HtmlLocator.role("button"))).toBeAbsent()
+			yield* page.expect(Locator.inside(side, Locator.text("Bea"))).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })

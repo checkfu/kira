@@ -240,8 +240,6 @@ const styles = stylex.create({
 		backgroundColor: color.hover,
 		color: color.muted,
 	},
-	// a narrow page has its side column right under the name, as the same pills
-	pills: { display: { default: "block", "@container page (max-width: 759px)": "none" } },
 	progress: {
 		display: "flex",
 		flexDirection: "column",
@@ -908,8 +906,11 @@ const projectView = (
 	automations: ReadonlyArray<Automation>,
 	/** whether the open issues are still on their way: their empty words wait for the answer */
 	loadingOpen: boolean,
-) =>
-	RecordLayout(h, {
+) => {
+	// what coding sessions need (their repository, base branch, setup, spend, saved prompts) is for
+	// a Code workspace, or a project that already has a repository: no other project shows it
+	const coding = project.code || project.repo !== null
+	return RecordLayout(h, {
 		id: project.id,
 		kind: "project",
 		readOnly: project.archived,
@@ -944,13 +945,6 @@ const projectView = (
 								: undefined,
 						{ preventDefault: true },
 					),
-			),
-			h.div.attrs({ role: "group", "aria-label": "At a glance", ...sx(styles.pills) }).children(
-				ProjectPickers(h, {
-					...pickersOf(project, people, model.picker, "pills"),
-					look: "chips",
-					access: project.archived ? "reads" : "changes",
-				}),
 			),
 		],
 		main: [
@@ -990,22 +984,26 @@ const projectView = (
 			progressView(h, project, byStatus),
 			openView(h, project.id, open, prefix, loadingOpen),
 			ProjectMilestones(h, { key: `milestones:${project.id}`, props: { project: project.id } }),
-			ProjectPrompts(h, {
-				key: `prompts:${project.id}`,
-				props: { project: project.id, archived: project.archived },
-			}),
-			ProjectBase(h, {
-				key: `base:${project.id}`,
-				props: { project: project.id, archived: project.archived },
-			}),
-			ProjectSetup(h, {
-				key: `setup:${project.id}`,
-				props: { project: project.id, archived: project.archived },
-			}),
-			ProjectSpend(h, {
-				key: `spend:${project.id}`,
-				props: { project: project.id, archived: project.archived },
-			}),
+			coding &&
+				ProjectPrompts(h, {
+					key: `prompts:${project.id}`,
+					props: { project: project.id, archived: project.archived },
+				}),
+			coding &&
+				ProjectBase(h, {
+					key: `base:${project.id}`,
+					props: { project: project.id, archived: project.archived },
+				}),
+			coding &&
+				ProjectSetup(h, {
+					key: `setup:${project.id}`,
+					props: { project: project.id, archived: project.archived },
+				}),
+			coding &&
+				ProjectSpend(h, {
+					key: `spend:${project.id}`,
+					props: { project: project.id, archived: project.archived },
+				}),
 			channelsView(h, channels),
 			automationsView(h, project, automations),
 			// one stream: what changed and what was said, in the order it happened, then the composer
@@ -1036,119 +1034,124 @@ const projectView = (
 		],
 		// where its coding sessions run and the keys they get: there only with a host to pick from and
 		// a repository for those sessions to work on. A narrow page keeps them under everything else
-		setup: [
-			host !== undefined &&
-				project.repo !== null &&
-				ProjectPickers(h, {
-					...pickersOf(project, people, model.picker, "side"),
-					look: "rows",
-					parts: "host",
-					// its menus are its own: the properties above have theirs under "side"
-					place: "setup",
-					host: {
-						environment: project.environment,
-						vaults: project.vaults,
-						sessionHours: project.session_hours ?? null,
-						mergeMethod: project.merge_method ?? null,
-						environments: host.environments,
-						vaultsToPick: host.vaults,
-					},
-				}),
-			// what the time limit means, under it: it is read when a session is looked at
-			host !== undefined &&
-				project.repo !== null &&
-				h.p.attrs(sx(styles.limitNote)).children(TIME_LIMIT_NOTE),
-			// said whichever it does: what never comes is neither sent nor shown
-			host !== undefined &&
-				project.repo !== null &&
-				hook !== null &&
-				h.p.attrs(sx(styles.limitNote)).children(
-					hook,
-					" ",
-					h.a
-						.attrs({
-							href: `${project.repo}/settings/hooks`,
-							target: "_blank",
-							rel: "noopener noreferrer",
-							"data-outside": "",
-							...sx(touch.target),
-						})
-						.children("Open its webhooks"),
-				),
-			// where its code is kept: coding sessions of the project work on it. A row like the
-			// others; pressed, its address is edited in its place
-			h.div.attrs(sx(styles.repo)).children(
-				model.repoRow === "editing" || model.typing.repo !== undefined
-					? Input(h, { size: "sm" })
-							.ref(RepoField)
-							.attrs({
-								type: "url",
-								inputmode: "url",
-								autocomplete: "off",
-								spellcheck: "false",
-								"aria-label": "Repository",
-								placeholder: "https://github.com/owner/name",
-								...(project.archived ? { disabled: "" } : {}),
-							})
-							.value(model.typing.repo?.words ?? project.repo ?? "")
-							.on("input", ({ value }) => ProjectPageMessage.TypedRepo({ repo: value }))
-							.on("change", ({ value }) => ProjectPageMessage.ChangedRepo({ repo: value }))
-							.on("blur", ProjectPageMessage.LeftRepo())
-							.on("keydown", ({ key }) =>
-								key === "Escape" ? ProjectPageMessage.CanceledRepo() : undefined,
-							)
-					: h.button
-							.attrs({
-								type: "button",
-								// the words shown say an empty one already: "Repository", not "Repository: Repository"
-								"aria-label":
-									project.repo === null ? "Repository" : `Repository: ${repoWords(project.repo)}`,
-								title: project.repo ?? "Where this project's code is kept",
-								...(project.archived ? { disabled: "" } : {}),
-								...pickerTrigger("rows"),
-							})
-							.on("click", ProjectPageMessage.ClickedRepo())
-							.children(
-								h.span
-									.attrs(pickerIcon(project.repo === null))
-									.children(FrameIcon(h, "branch", 14)),
-								h.span
-									.attrs(sx(styles.repoWords))
+		setup: coding
+			? [
+					host !== undefined &&
+						project.repo !== null &&
+						ProjectPickers(h, {
+							...pickersOf(project, people, model.picker, "side"),
+							look: "rows",
+							parts: "host",
+							// its menus are its own: the properties above have theirs under "side"
+							place: "setup",
+							host: {
+								environment: project.environment,
+								vaults: project.vaults,
+								sessionHours: project.session_hours ?? null,
+								mergeMethod: project.merge_method ?? null,
+								environments: host.environments,
+								vaultsToPick: host.vaults,
+							},
+						}),
+					// what the time limit means, under it: it is read when a session is looked at
+					host !== undefined &&
+						project.repo !== null &&
+						h.p.attrs(sx(styles.limitNote)).children(TIME_LIMIT_NOTE),
+					// said whichever it does: what never comes is neither sent nor shown
+					host !== undefined &&
+						project.repo !== null &&
+						hook !== null &&
+						h.p.attrs(sx(styles.limitNote)).children(
+							hook,
+							" ",
+							h.a
+								.attrs({
+									href: `${project.repo}/settings/hooks`,
+									target: "_blank",
+									rel: "noopener noreferrer",
+									"data-outside": "",
+									...sx(touch.target),
+								})
+								.children("Open its webhooks"),
+						),
+					// where its code is kept: coding sessions of the project work on it. A row like the
+					// others; pressed, its address is edited in its place
+					h.div.attrs(sx(styles.repo)).children(
+						model.repoRow === "editing" || model.typing.repo !== undefined
+							? Input(h, { size: "sm" })
+									.ref(RepoField)
+									.attrs({
+										type: "url",
+										inputmode: "url",
+										autocomplete: "off",
+										spellcheck: "false",
+										"aria-label": "Repository",
+										placeholder: "https://github.com/owner/name",
+										...(project.archived ? { disabled: "" } : {}),
+									})
+									.value(model.typing.repo?.words ?? project.repo ?? "")
+									.on("input", ({ value }) => ProjectPageMessage.TypedRepo({ repo: value }))
+									.on("change", ({ value }) => ProjectPageMessage.ChangedRepo({ repo: value }))
+									.on("blur", ProjectPageMessage.LeftRepo())
+									.on("keydown", ({ key }) =>
+										key === "Escape" ? ProjectPageMessage.CanceledRepo() : undefined,
+									)
+							: h.button
+									.attrs({
+										type: "button",
+										// the words shown say an empty one already: "Repository", not "Repository: Repository"
+										"aria-label":
+											project.repo === null
+												? "Repository"
+												: `Repository: ${repoWords(project.repo)}`,
+										title: project.repo ?? "Where this project's code is kept",
+										...(project.archived ? { disabled: "" } : {}),
+										...pickerTrigger("rows"),
+									})
+									.on("click", ProjectPageMessage.ClickedRepo())
 									.children(
-										project.repo === null
-											? h.span.attrs(pickerEmpty(true)).children("Repository")
-											: repoWords(project.repo),
+										h.span
+											.attrs(pickerIcon(project.repo === null))
+											.children(FrameIcon(h, "branch", 14)),
+										h.span
+											.attrs(sx(styles.repoWords))
+											.children(
+												project.repo === null
+													? h.span.attrs(pickerEmpty(true)).children("Repository")
+													: repoWords(project.repo),
+											),
 									),
-							),
-			),
-			// what each of its sessions' machines has, and how it reaches out: its lead's to set
-			ProjectCloud(h, {
-				key: `cloud:${project.id}`,
-				props: {
-					id: project.id,
-					archived: project.archived,
-					stored: project.cloud ?? null,
-					picked: (project.environment ?? null) !== null,
-				},
-			}),
-			// the token its sessions use for the repository, and the secrets they may use: the lead's to set
-			host !== undefined &&
-				project.repo !== null &&
-				ProjectRepoAccess(h, {
-					key: `repo-access:${project.id}`,
-					props: { id: project.id, archived: project.archived, repo: project.repo },
-				}),
-			host !== undefined &&
-				project.repo !== null &&
-				ProjectSecrets(h, {
-					key: `secrets:${project.id}`,
-					props: { id: project.id, archived: project.archived },
-				}),
-			// each member's own private conversation in the team's chat app, which starts a session of the project
-			host !== undefined &&
-				ProjectChatApp(h, {
-					key: `chat-app:${project.id}`,
-					props: { id: project.id, title: project.title, archived: project.archived },
-				}),
-		],
+					),
+					// what each of its sessions' machines has, and how it reaches out: its lead's to set
+					ProjectCloud(h, {
+						key: `cloud:${project.id}`,
+						props: {
+							id: project.id,
+							archived: project.archived,
+							stored: project.cloud ?? null,
+							picked: (project.environment ?? null) !== null,
+						},
+					}),
+					// the token its sessions use for the repository, and the secrets they may use: the lead's to set
+					host !== undefined &&
+						project.repo !== null &&
+						ProjectRepoAccess(h, {
+							key: `repo-access:${project.id}`,
+							props: { id: project.id, archived: project.archived, repo: project.repo },
+						}),
+					host !== undefined &&
+						project.repo !== null &&
+						ProjectSecrets(h, {
+							key: `secrets:${project.id}`,
+							props: { id: project.id, archived: project.archived },
+						}),
+					// each member's own private conversation in the team's chat app, which starts a session of the project
+					host !== undefined &&
+						ProjectChatApp(h, {
+							key: `chat-app:${project.id}`,
+							props: { id: project.id, title: project.title, archived: project.archived },
+						}),
+				]
+			: [],
 	})
+}
