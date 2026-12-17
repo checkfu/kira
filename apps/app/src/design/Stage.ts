@@ -205,6 +205,10 @@ const styles = stylex.create({
 		borderWidth: 1,
 		borderStyle: "solid",
 		borderColor: color.accent,
+		// a finger's width around it reaches up, not down: its area ends where the handle does, so
+		// it never lies over the layer it turns. SEEN: pressed in the middle of a 2px line, the
+		// area under the handle caught the press, and a drag turned the line
+		"::after": { insetBlockEnd: 0 },
 	},
 	corner: {
 		width: 8,
