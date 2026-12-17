@@ -515,7 +515,7 @@ describe("A session on a machine, on the session page", () => {
 	})
 
 	it("says what it waits for while it is ending, and when its machine has not heard", () => {
-		const on = { machine: "Studio", askedAt: 1000 }
+		const on = { machine: "Studio", askedAt: 1000, inTerminal: true }
 		assert.strictEqual(endingWords({ ...on, up: true, now: 2000 }), "Ending on Studio…")
 		assert.include(endingWords({ ...on, up: true, now: 99_000 }), "Update the kira connector")
 		assert.strictEqual(endingWords({ ...on, up: false, now: 99_000 }), "Ends when Studio is back.")

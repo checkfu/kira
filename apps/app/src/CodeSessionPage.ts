@@ -1294,7 +1294,7 @@ export const CodeSessionPage = Html.component({
 			? undefined
 			: Option.getOrUndefined(AsyncResult.value(h.queries.work))
 		const work: WorkShown = onMachine
-			? workShown(card.place, detail?.work ?? null)
+			? workShown(card?.place ?? null, detail?.work ?? null)
 			: hostWork !== undefined && workCount(hostWork) > 0
 				? { _tag: "files", work: hostWork }
 				: { _tag: "none" }

@@ -116,9 +116,9 @@ const harnessOf = (runs: Runs, offered: Offered) =>
 				harness: "acp",
 				agent: runs.id,
 				agentName:
-					(offered._tag === "Agents"
-						? (offered.agents.find((each) => each.id === runs.id)?.name ?? null)
-						: null) ?? runs.id,
+					offered._tag === "Agents"
+						? (offered.agents.find((each) => each.id === runs.id)?.name ?? runs.id)
+						: runs.id,
 			} as const)
 		: ({ harness: runs.harness } as const)
 
