@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { Command } from "effect/ui"
+import { Command, Component } from "effect/ui"
 import { HtmlScene } from "effect/ui/html/testing"
 import { Locator, Scene } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -84,7 +84,7 @@ describe("who is shown the setup", () => {
 				.loaded("whoami", { ...member, name: null, claiming: true })
 				.childEmit(Welcome, "welcome", WelcomeEvents.Started())
 				.expectExact(KeepOnboarding.make({ stage: STARTED }).pipe(Command.asNoop))
-				.resolve(KeepOnboarding, undefined)
+				.resolve(KeepOnboarding, Component.noop)
 				// the board has taken the join: they are a member, and what is asked is the key
 				.loaded("whoami", member)
 			assert.deepStrictEqual(shows(s), { key: 1, connect: 0 })
@@ -94,13 +94,13 @@ describe("who is shown the setup", () => {
 						Command.asNoop,
 					),
 				)
-				.resolve(KeepOnboarding, undefined)
+				.resolve(KeepOnboarding, Component.noop)
 			assert.deepStrictEqual(shows(s), { key: 0, connect: 1 })
 			s.childEmit(SetupConnect, "setup-connect", SetupEvents.Answered({ answer: "Done" }))
 				.expectExact(
 					KeepOnboarding.make({ stage: { _tag: "Done", key: "Skipped", connect: "Done" } }),
 				)
-				.resolve(KeepOnboarding, undefined)
+				.resolve(KeepOnboarding, Component.noop)
 				.expect(Locator.text(APP))
 				.toExist()
 			assert.deepStrictEqual(shows(s), { key: 0, connect: 0 })
