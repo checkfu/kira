@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs"
+import { runInNewContext } from "node:vm"
 import { assert, describe, it } from "vitest"
 
 // index.html paints the app's background and its name before the bundle has loaded, so a cold
@@ -57,5 +58,72 @@ describe("what a cold load shows before the app", () => {
 		assert.match(page, /<div aria-hidden="true">kira<\/div>/u)
 		assert.match(page, /class="boot-line" aria-hidden="true"/u)
 		assert.match(page, /class="boot-stopped" role="alert"/u)
+	})
+})
+
+// SEEN on a fresh stage and live right after a deploy: the app's files not yet served everywhere,
+// and a person who opened the link the moment it was printed was told kira could not be loaded.
+describe("when the app's files do not come at once", () => {
+	const script = /<script>([\s\S]*?)<\/script>/u.exec(page)?.[1] ?? ""
+
+	/** The page's own inline script, run against a stand-in window: what it does as errors come. */
+	const boot = (placeholder: boolean, tried = 0) => {
+		const dataset: Record<string, string> = {}
+		const kept = new Map<string, string>(tried === 0 ? [] : [["kira-boot-tries", String(tried)]])
+		const listeners: Array<() => void> = []
+		const later: Array<() => void> = []
+		let reloads = 0
+		runInNewContext(script, {
+			document: {
+				documentElement: { dataset },
+				querySelector: () => (placeholder ? {} : null),
+			},
+			localStorage: { getItem: () => null },
+			sessionStorage: {
+				getItem: (key: string) => kept.get(key) ?? null,
+				setItem: (key: string, value: string) => void kept.set(key, value),
+			},
+			addEventListener: (_type: string, listener: () => void) => void listeners.push(listener),
+			setTimeout: (run: () => void) => void later.push(run),
+			location: { reload: () => void (reloads += 1) },
+		})
+		return {
+			dataset,
+			fail: () => listeners.forEach((each) => each()),
+			passTime: () => later.splice(0).forEach((run) => run()),
+			reloads: () => reloads,
+		}
+	}
+
+	it("says it is starting and tries again by itself, before it says it could not load", () => {
+		const first = boot(true)
+		first.fail()
+		first.fail()
+		assert.strictEqual(first.dataset["boot"], "retrying")
+		first.passTime()
+		// one failure after another in one load is one try, not two
+		assert.strictEqual(first.reloads(), 1)
+		assert.include(page, "kira is starting")
+		assert.match(page, /:root\[data-boot="retrying"\] \.boot-retrying \{\s*display: block;/u)
+	})
+
+	it("stops and offers Reload once it has tried three times", () => {
+		const last = boot(true, 3)
+		last.fail()
+		assert.strictEqual(last.dataset["boot"], "stopped")
+		last.passTime()
+		assert.strictEqual(last.reloads(), 0)
+	})
+
+	it("leaves a running app alone: an error after it started is no reason to reload the page", () => {
+		const running = boot(false)
+		running.fail()
+		running.passTime()
+		assert.isUndefined(running.dataset["boot"])
+		assert.strictEqual(running.reloads(), 0)
+	})
+
+	it("forgets its tries once the app has started", () => {
+		assert.include(entry, 'sessionStorage.removeItem("kira-boot-tries")')
 	})
 })

@@ -12,6 +12,12 @@ import { Services } from "./services.ts"
 // index.html's placeholder (the background and the name, shown while this file loads) goes as
 // the app starts: mounting adds to #app, it does not empty it
 document.querySelector("#app > .boot")?.remove()
+// it started: the tries index.html made to load it again are done with
+try {
+	sessionStorage.removeItem("kira-boot-tries")
+} catch {
+	// a browser that keeps no storage has kept no tries
+}
 
 // `run` takes exactly what the pages and the shell ask for: a screen that needs a service
 // `Services` lacks does not compile here.
