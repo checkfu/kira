@@ -5,10 +5,13 @@ import { Effect, Schema } from "effect"
 export const Email = Schema.String.check(Schema.isPattern(/^[^\s@]+@[^\s@]+$/u))
 export type Email = typeof Email.Type
 
+/** The most characters a title holds: the fields that take one stop there, as the schema does. */
+export const TITLE_MOST = 256
+
 export const Title = Schema.String.check(
 	Schema.isTrimmed(),
 	Schema.isMinLength(1),
-	Schema.isMaxLength(256),
+	Schema.isMaxLength(TITLE_MOST),
 )
 export const Description = Schema.String.check(Schema.isMaxLength(100_000))
 

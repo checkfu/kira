@@ -281,7 +281,7 @@ export const Welcome = Html.component({
 									label: "Backup file",
 									accept: { types: [".json", "application/json"], typeLabel: "JSON" },
 									value: [],
-									placeholder: busy ? "Restoring…" : "Drop a Kira backup, or pick one",
+									placeholder: busy ? "Restoring…" : "Drop a kira backup, or pick one",
 									disabled: busy,
 								},
 								onEmit: only({

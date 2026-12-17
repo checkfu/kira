@@ -167,7 +167,7 @@ describe("a layer as a page of HTML and CSS", () => {
 		assert.notInclude(page, "too large")
 	})
 
-	it("reads a picture past the cap from Kira, and says so", () => {
+	it("reads a picture past the cap from kira, and says so", () => {
 		const held = heldWithin(
 			[
 				["/api/files/file_a1", "x".repeat(6)],

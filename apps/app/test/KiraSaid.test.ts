@@ -30,14 +30,14 @@ const event = (
 	...more,
 })
 
-describe("a message Kira wrote by itself", () => {
+describe("a message kira wrote by itself", () => {
 	for (const kind of KIRA_NOTES.filter((each) => each !== "about")) {
-		it(`opens its turn as Kira's, with its words to open: ${kind}`, () => {
+		it(`opens its turn as kira's, with its words to open: ${kind}`, () => {
 			const turns = turnsOf(
 				[
 					event(1, "user.message", "Hand it on"),
 					event(2, "session.status_idle", "end_turn"),
-					event(3, "user.message", "Kira's own words", { kira: noteOf(kind, "The line") }),
+					event(3, "user.message", "kira's own words", { kira: noteOf(kind, "The line") }),
 					event(4, "agent.message", "Done."),
 				],
 				null,
@@ -46,31 +46,31 @@ describe("a message Kira wrote by itself", () => {
 				turns.map((turn) => openedBy(turn)),
 				[
 					{ _tag: "Person", words: "Hand it on" },
-					{ _tag: "Kira", line: "The line", words: "Kira's own words" },
+					{ _tag: "Kira", line: "The line", words: "kira's own words" },
 				],
 			)
 		})
 	}
 
 	it("is told by its note and never by its words", () => {
-		const words = "Kira here, not Bea: Owl has stopped."
+		const words = "kira here, not Bea: Owl has stopped."
 		assert.deepStrictEqual(openedBy({ prompt: words }), { _tag: "Person", words })
 	})
 
 	it("is kept with the first turn when it began the session", () => {
 		const [turn] = turnsOf(
 			[
-				event(1, "user.message", "The project is Kira.", { kira: noteOf("about", "About it") }),
+				event(1, "user.message", "The project is kira.", { kira: noteOf("about", "About it") }),
 				event(2, "user.message", "Fix the login page"),
 				event(3, "agent.message", "On it."),
 			],
 			null,
 		)
 		assert.strictEqual(turn?.prompt, "Fix the login page")
-		assert.strictEqual(turn?.about, "The project is Kira.")
+		assert.strictEqual(turn?.about, "The project is kira.")
 	})
 
-	it("opens a conversation Kira began, with what it told the agent first", () => {
+	it("opens a conversation kira began, with what it told the agent first", () => {
 		const [turn] = turnsOf(
 			[
 				event(1, "user.message", "You are in a group.", { kira: noteOf("about", "About it") }),
@@ -109,7 +109,7 @@ describe("a message Kira wrote by itself", () => {
 		assert.deepStrictEqual([...said], [["e3", "agent_1"]])
 	})
 
-	it("is Kira's in the file made of the conversation", () => {
+	it("is kira's in the file made of the conversation", () => {
 		const turns = turnsOf(
 			[
 				event(1, "user.message", "Owl has stopped.", {
@@ -119,7 +119,7 @@ describe("a message Kira wrote by itself", () => {
 			null,
 		)
 		const file = conversationText("Max", "Max", turns)
-		assert.include(file, "## Kira (2026-01-01 09:31 UTC)\n\nOwl finished\n\nOwl has stopped.")
+		assert.include(file, "## kira (2026-01-01 09:31 UTC)\n\nOwl finished\n\nOwl has stopped.")
 		assert.notInclude(file, "## You")
 	})
 })

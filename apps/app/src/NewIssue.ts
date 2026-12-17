@@ -5,7 +5,7 @@ import { Effect, Schema } from "effect"
 import { BotId } from "@kira/board/Bots"
 import { Estimate } from "@kira/board/Issues"
 import type { IssueTemplate } from "@kira/board/IssueTemplates"
-import { Day } from "@kira/board/Values"
+import { Day, TITLE_MOST } from "@kira/board/Values"
 import { Command, Component, Router } from "effect/ui"
 import {
 	notSent,
@@ -817,6 +817,7 @@ export const NewIssueDialog = <M>(
 					name: "title",
 					placeholder: "Issue title",
 					"aria-label": "Issue title",
+					maxlength: String(TITLE_MOST),
 					autofocus: "",
 					...sx(styles.title),
 				})

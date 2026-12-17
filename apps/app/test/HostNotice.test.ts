@@ -27,7 +27,7 @@ describe("the notice about the agent service", () => {
 		assert.isNull(hostNotice(up, third))
 	})
 
-	it("says nothing for what runs in Kira itself", () => {
+	it("says nothing for what runs in kira itself", () => {
 		assert.isNull(hostNotice(none, null))
 		assert.isNull(hostNotice(down, null))
 	})
@@ -56,7 +56,7 @@ const flow = (steps: Definition["steps"]): Definition => ({
 })
 
 describe("which step needs the agent service", () => {
-	it("is the first one Kira's own runner can't run, by its place", () => {
+	it("is the first one kira's own runner can't run, by its place", () => {
 		assert.isUndefined(
 			needsHostAt(
 				flow({

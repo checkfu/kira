@@ -49,6 +49,25 @@ export class StartConnection extends AppCommand.Service<StartConnection>()("kira
 	)
 }
 
+/** Whether one of the person's bots takes a workspace connection's tools. */
+export class ConnectionAttach extends AppCommand.Service<ConnectionAttach>()(
+	"kira/ConnectionAttach",
+	{
+		args: { id: Id, bot: Id, on: Schema.Boolean },
+		success: Schema.Void,
+		error: Failure,
+		invalidates: () => [ConnectionsOf],
+	},
+) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, bot, on }) =>
+					Effect.asVoid(UiRpc.wrap(keyed((key) => client.ConnectionAttach({ id, bot, on, key })))),
+		),
+	)
+}
+
 /** Confirms the tools a check found, by the list the person saw. */
 export class ConfirmTools extends AppCommand.Service<ConfirmTools>()("kira/ConfirmTools", {
 	args: { id: Id, was: Schema.String, tools: Schema.Array(Schema.String) },
@@ -206,6 +225,7 @@ export class RevokeStanding extends AppCommand.Service<RevokeStanding>()("kira/R
 export const ConnectionsData = together(
 	refreshed(ConnectionsOf),
 	held(StartConnection),
+	held(ConnectionAttach),
 	held(ConfirmTools),
 	held(NameTool),
 	held(SetToolPolicy),

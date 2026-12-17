@@ -363,6 +363,12 @@ export class BotChatSeen extends Rpc.make("BotChatSeen", {
 	error: Refused,
 }) {}
 
+/** Where the caller last was, conversation by conversation: a chat or a group they opened or wrote in. */
+export class ConversationsOpened extends Rpc.make("ConversationsOpened", {
+	success: Schema.Array(Schema.Struct({ conversation: Schema.String, at: Schema.Int })),
+	error: Refused,
+}) {}
+
 /** The bots the caller muted, by id. */
 export class BotsMuted extends Rpc.make("BotsMuted", {
 	success: Schema.Array(BotId),
@@ -668,6 +674,13 @@ export class ConnectionStart extends Rpc.make("ConnectionStart", {
 	error: Refused,
 }) {}
 
+/** Whether one of the person's bots takes a workspace connection's tools. People only. */
+export class ConnectionAttach extends Rpc.make("ConnectionAttach", {
+	payload: { id: Id, bot: Id, on: Schema.Boolean, key: Key },
+	success: Connection,
+	error: Refused,
+}) {}
+
 /** Confirms the tools a check found, by the found list's digest: those named are listed. People only. */
 export class ConnectionConfirm extends Rpc.make("ConnectionConfirm", {
 	payload: { id: Id, was: Schema.String, tools: Schema.Array(Schema.String), key: Key },
@@ -762,6 +775,7 @@ export const PeopleCalls = RpcGroup.make(
 	BotChatStart,
 	BotChatEdit,
 	BotChatSeen,
+	ConversationsOpened,
 	BotsMuted,
 	BotMute,
 	BotChatRetry,
@@ -797,6 +811,7 @@ export const PeopleCalls = RpcGroup.make(
 	BotWatchAddress,
 	BotWatchRemove,
 	Pulse,
+	ConnectionAttach,
 	Connections,
 	ConnectionGet,
 	ConnectionStart,

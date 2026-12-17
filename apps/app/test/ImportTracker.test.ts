@@ -123,7 +123,7 @@ describe("starting an import from GitHub", () => {
 
 describe("an import whose source is not answering", () => {
 	it("says so while the job waits to try again, and not once the source answers", async () => {
-		const WHY = "GitHub couldn't be read. Kira will try again shortly."
+		const WHY = "GitHub couldn't be read. kira will try again shortly."
 		const { board, layer } = world((board) => {
 			board.imports.start("import1", "github", person(BEA, 5))
 			board.imports.waiting("import1", WHY)

@@ -184,7 +184,7 @@ export const LiveFrame = Html.component({
 				: !isFramable(link.url)
 					? InlineNotice(h, {
 							tone: "danger",
-							text: "The browser's address is not one Kira opens in a frame, so it is not shown.",
+							text: "The browser's address is not one kira opens in a frame, so it is not shown.",
 						})
 					: h.iframe.attrs({
 							src: link.url,

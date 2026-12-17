@@ -134,7 +134,7 @@ export const fileWords = (read: Exclude<FileRead, { readonly _tag: "Text" }>): s
 			return `It is larger than ${bytesWords(FILE_READ_MOST)}, so it is not shown here. Ask its agent for the part you need.`
 		}
 		case "Hidden": {
-			return "Its name says it holds a secret, so Kira never reads it."
+			return "Its name says it holds a secret, so kira never reads it."
 		}
 		case "Gone": {
 			return "It is not in the last save: it was removed, or never saved."

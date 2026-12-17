@@ -8,7 +8,7 @@ import worker from "../worker.ts"
 // page (so a deep link opens the app), and that page must never be kept in a script's place.
 
 const APP = "https://kira-app-test-abc.example.workers.dev"
-const INDEX = "<!doctype html><title>Kira</title>"
+const INDEX = "<!doctype html><title>kira</title>"
 const STALE = "public, max-age=0, must-revalidate"
 
 /** The asset layer as Cloudflare makes it: the files that are there, and the index page for the rest. */

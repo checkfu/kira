@@ -2851,5 +2851,22 @@ ALTER TABLE design_layers ADD COLUMN opening INTEGER NOT NULL DEFAULT 0;
 	`
 ALTER TABLE design_layers ADD COLUMN props TEXT;
 ALTER TABLE design_layers ADD COLUMN source TEXT;
+	// a group's roster, its bots joined with a comma, in the order shown: the member rows follow
+	// it, so an undo of it undoes them (BotGroups.ts)
+	`
+ALTER TABLE bot_groups ADD COLUMN members TEXT;
+`,
+	// which of a person's bots take a workspace connection's tools: their ids in the order taken,
+	// so a bot's agent holds the ones it takes beside the ones given to it alone (BotTending.ts)
+	`ALTER TABLE connections ADD COLUMN attached TEXT;`,
+	// where a person last was, chat or group, so Bots opens on the conversation they last had
+	// open or wrote in, not the one a bot's background answer moved (Opened.ts)
+	`
+CREATE TABLE conversation_opened (
+	person TEXT NOT NULL,
+	conversation TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (person, conversation)
+) WITHOUT ROWID;
 `,
 ]

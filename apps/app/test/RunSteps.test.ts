@@ -153,7 +153,7 @@ describe("a run's steps on its page", () => {
 			yield* page.expect(Locator.inside(steps, Locator.text("Bot session · 320 tokens"))).toExist()
 			yield* page.expect(Locator.inside(steps, Locator.text("Web request"))).toExist()
 			// what each was given, filled in and said to be; with nothing to fill, its words as written
-			yield* page.expect(Locator.inside(steps, Locator.text("As Kira reads it"))).toHaveCount(2)
+			yield* page.expect(Locator.inside(steps, Locator.text("As kira reads it"))).toHaveCount(2)
 			yield* page.expect(Locator.inside(steps, Locator.text("As written"))).toHaveCount(1)
 			yield* page
 				.expect(
@@ -253,7 +253,7 @@ describe("a run's steps as rows", () => {
 		assert.deepStrictEqual(depthsOf(steps), [0, 1, 2, 2, 0])
 		assert.deepStrictEqual(
 			stepRows(steps, false).map((row) => row.summary),
-			["Branches at once", "For each", "Kira action · 1 of 2", "Kira action · 2 of 2", "End"],
+			["Branches at once", "For each", "kira action · 1 of 2", "kira action · 2 of 2", "End"],
 		)
 	})
 
@@ -393,7 +393,7 @@ describe("a run's steps as rows", () => {
 		assert.strictEqual(stepRows([web], false)[0]?.summary, "Web request · 0.1s")
 	})
 
-	it("says in full why a step Kira ran itself failed, and the agent service's line under Details", () => {
+	it("says in full why a step kira ran itself failed, and the agent service's line under Details", () => {
 		const failed = ranStep({ step: "set_it", kind: "act", failed: "No such issue." })
 		const [ours] = stepRows([failed], false, true)
 		assert.deepStrictEqual([ours?.error, ours?.result], ["No such issue.", undefined])

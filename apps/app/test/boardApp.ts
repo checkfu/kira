@@ -1,4 +1,5 @@
 import { Api } from "@kira/board/Api"
+import { NewBotGroup } from "@kira/board/BotGroups"
 import { makeBoard } from "@kira/board/Board"
 import { MachineHarness } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
@@ -172,6 +173,13 @@ const ImportAsked = Schema.Struct({
 const WordsAsked = Schema.Struct({ text: Schema.String })
 
 /** A request's JSON body, as the schema reads it. */
+/** What a page sends to make a group, and to add a member: the board's schemas, as the door's are. */
+const GroupAsked = Schema.Struct({
+	...NewBotGroup.fields,
+	key: Schema.String,
+})
+const MemberAsked = Schema.Struct({ bot: Schema.String, key: Schema.String })
+
 const bodyOf = async <S extends Schema.Top & { readonly DecodingServices: never }>(
 	schema: S,
 	body: BodyInit | null | undefined,
@@ -226,6 +234,21 @@ export const serverOver =
 				throw new TypeError("Failed to fetch")
 			}
 			return Response.json(board.imports.get(id))
+		}
+		// a group made from a page: the board takes it, and its view is answered as the server does
+		if (url.pathname === "/api/bots/groups" && init?.method === "POST") {
+			const asked = await bodyOf(GroupAsked, init.body)
+			const actor = bea(1)
+			board.botGroups.create(asked, actor, asked.key)
+			return Response.json({ id: asked.id }, { status: 201 })
+		}
+		// a bot asked to join a group
+		const joined = /^\/api\/bots\/groups\/([0-9a-z_]+)\/members$/.exec(url.pathname)
+		if (joined !== null && init?.method === "POST") {
+			const given = await bodyOf(MemberAsked, init.body)
+			const actor = bea(1)
+			board.botGroups.addMember(joined[1] ?? "", given.bot, actor, given.key)
+			return Response.json({}, { status: 202 })
 		}
 		if (TO_THE_HOST.test(url.pathname) && init?.method === "POST") {
 			const { text } = await bodyOf(WordsAsked, init.body)

@@ -11,7 +11,7 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 // and the file made of a conversation all read it here.
 
 /** The line for what Kira told an agent as its session began, under what it was asked. */
-export const ABOUT_LINE = "What Kira told it first"
+export const ABOUT_LINE = "What kira told it first"
 
 /** Who a turn's message is from. */
 type TurnOpening =

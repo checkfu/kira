@@ -25,7 +25,7 @@ const listed: ModelKeysListed = {
 			label: "OpenAI",
 			state: "key",
 			models: 182,
-			key: { id: "pcrd_1", label: "Kira · OpenAI", by: "Vivian", at: "2026-12-16T09:00:00.000Z" },
+			key: { id: "pcrd_1", label: "kira · OpenAI", by: "Vivian", at: "2026-12-16T09:00:00.000Z" },
 			others: [],
 		},
 		{ id: "anthropic", label: "Anthropic", state: "none", models: 0, others: [] },

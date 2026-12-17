@@ -269,8 +269,8 @@ export const feedPlan = (
 
 /** What the page says, once, while its session's feed is broken and asked for less often. */
 export const FEED_BROKEN =
-	"Can't hear this session right now. Kira keeps trying, less often the longer it takes."
+	"Can't hear this session right now. kira keeps trying, less often the longer it takes."
 
 /** What stands where a session's turns would, when its run went away on the host. */
 export const FEED_GONE =
-	"The agent service no longer has the rest of this session. What Kira kept of it is here."
+	"The agent service no longer has the rest of this session. What kira kept of it is here."

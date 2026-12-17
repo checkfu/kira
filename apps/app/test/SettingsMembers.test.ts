@@ -107,7 +107,7 @@ describe("settings: members", () => {
 				.expect(Locator.text(SIGN_IN_REFUSED))
 				.toExist()
 				// said once, by the field: not in the paragraph every member reads too
-				.expect(Locator.text("whoever set up this Kira", { exact: false }))
+				.expect(Locator.text("whoever set up this kira", { exact: false }))
 				.toHaveCount(1)
 		})
 	})
@@ -139,7 +139,7 @@ describe("settings: members", () => {
 	})
 
 	// SEEN: after Invite the page listed the address and nothing said what happens next
-	it("says under the invited that Kira sends no email, and copies the workspace's address", () => {
+	it("says under the invited that kira sends no email, and copies the workspace's address", () => {
 		scene((s) => {
 			s.loaded("me", { email: ADA, name: "Ada", prefix: "KIR" })
 				.loaded("directory", [

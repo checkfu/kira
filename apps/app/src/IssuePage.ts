@@ -14,6 +14,7 @@ import type { PullRequest } from "@kira/board/PullRequests"
 import type { Repeating } from "@kira/board/Repeats"
 import { MentionedIn } from "./MentionedIn.ts"
 import { REFUSALS } from "@kira/board/Refused"
+import { TITLE_MOST } from "@kira/board/Values"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -1032,6 +1033,7 @@ const issueView = (
 			h.textarea
 				.attrs({
 					"aria-label": "Title",
+					maxlength: String(TITLE_MOST),
 					rows: "1",
 					// an archived issue is read, not written: Restore first
 					readonly: issue.archived ? "" : undefined,

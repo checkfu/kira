@@ -430,7 +430,7 @@ export const RECIPES: ReadonlyArray<Recipe> = [
 			start: "write_summary",
 			steps: {
 				write_summary: ask(
-					"Read the issues made or changed in Kira in the last day, and write a short summary: what was filed, what was finished, and what is stuck.",
+					"Read the issues made or changed in kira in the last day, and write a short summary: what was filed, what was finished, and what is stuck.",
 					"post_summary",
 				),
 				post_summary: ask(
@@ -451,7 +451,7 @@ export const RECIPES: ReadonlyArray<Recipe> = [
 			start: "digest",
 			steps: {
 				digest: ask(
-					"Write a digest of the past week in Kira: the issues finished, the ones filed, and any that were stuck all week. Post it as a message in #general.",
+					"Write a digest of the past week in kira: the issues finished, the ones filed, and any that were stuck all week. Post it as a message in #general.",
 				),
 			},
 			budget: 100,
@@ -468,7 +468,7 @@ export const RECIPES: ReadonlyArray<Recipe> = [
 			start: "file_issue",
 			steps: {
 				file_issue: ask(
-					"File an issue in Kira from what this webhook was sent: a short title, and the rest as its description. {{trigger.body}}",
+					"File an issue in kira from what this webhook was sent: a short title, and the rest as its description. {{trigger.body}}",
 				),
 			},
 			budget: 50,

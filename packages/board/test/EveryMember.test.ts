@@ -721,8 +721,8 @@ const RESTRICTED = {
 		why: "what waits to be sent to a session is its owner's to read, send and take back",
 	},
 	"packages/board/src/Connections.ts": {
-		count: 11,
-		why: "a connection is a person's keys and sign-ins; one on an account of their own is theirs alone (yoursAlone); Connections.test.ts",
+		count: 12,
+		why: "a connection is a person's keys and sign-ins; one on an account of their own is theirs alone (yoursAlone); taking a workspace connection for a bot is the person's too (attach); Connections.test.ts",
 	},
 	"packages/board/src/Contacts.ts": {
 		count: 2,

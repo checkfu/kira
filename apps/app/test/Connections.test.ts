@@ -57,7 +57,7 @@ describe("the connections screen", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.click(
-				HtmlLocator.role("button", { name: "https://tools.example.com/mcp, Checking" }),
+				HtmlLocator.role("button", { name: /https:\/\/tools\.example\.com\/mcp, Checking/u }),
 			)
 			// the hidden character is written out, so the person reads exactly what the server says
 			yield* page
@@ -81,7 +81,7 @@ describe("the connections screen", () => {
 			assert.strictEqual(board.connections.get("c1")?.tools[0]?.policy, "always")
 			yield* page.click(HtmlLocator.role("button", { name: "Disconnect" }))
 			// it leaves the cards, and the drawer with it: a disconnected one has no key and nothing to do
-			yield* page.expect(Locator.text("Nothing is connected to this bot yet.")).toExist()
+			yield* page.expect(Locator.text("Nothing is connected yet.")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: /Disconnect/u })).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -104,7 +104,7 @@ describe("the connections screen", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.click(
-				HtmlLocator.role("button", { name: "https://tools.example.com/mcp, Checking" }),
+				HtmlLocator.role("button", { name: /https:\/\/tools\.example\.com\/mcp, Checking/u }),
 			)
 			const filter = HtmlLocator.role("textbox", { name: "Filter tools" })
 			yield* page.expect(filter).toExist()
@@ -137,31 +137,65 @@ describe("the connections screen", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("names the bots it connects a server to as the automation builder does: its own, then apps by their day", async () => {
-		const MADE = `agent_${"e".repeat(32)}`
-		const { layer } = world((made) => {
-			made.bots.connect(BOT, "Check agent", person(BEA, 2))
-			made.hosted.make(
-				{ id: MADE, name: "Rex", emoji: "🦊", instructions: "" },
+	it("marks a bot's own connection as its own, and connects the same server for the workspace", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.connections.start(
+				{ id: "c1", owner: BOT, server: "https://tools.example.com/mcp" },
 				person(BEA, 3),
-				null,
+				"k-c1",
 			)
-			made.hosted.made(MADE, { agent: "host", vault: "vlt", keyDigest: "d" }, 4)
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.expect(Locator.text("Check agent · connected", { exact: false })).toExist()
-			yield* page.expect(Locator.text("Rex")).toExist()
+			// the card says whose it is
+			yield* page.expect(HtmlLocator.role("button", { name: /this bot's own/u })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: /tools\.example\.com\/mcp, Checking/u }))
+			// the drawer offers the same server for the workspace, and takes it
+			yield* page.click(HtmlLocator.role("button", { name: "Connect for the workspace" }))
+			yield* page.expect(Locator.text("Checking")).toExist()
+			assert.deepStrictEqual(
+				board.connections.list().map((each) => [each.owner, each.server]),
+				[
+					["workspace", "https://tools.example.com/mcp"],
+					[BOT, "https://tools.example.com/mcp"],
+				],
+			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("connects a server to one of the person's bots, to be checked", async () => {
+	it("names the account a card runs under, and the bots that use a workspace connection", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.connections.start(
+				{ id: "c-team", owner: "workspace", server: "https://team.example.com/mcp" },
+				person(BEA, 3),
+				"k-team",
+			)
+			made.connections.attach("c-team", BOT, true, person(BEA, 4), "k-a1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			// the card says whose it runs under, and how many bots take it
+			yield* page.expect(Locator.text("Team account")).toExist()
+			yield* page.expect(Locator.text("Used by 1 bot")).toExist()
+			// the drawer says it in full: connected as, and the bot by name
+			yield* page.click(HtmlLocator.role("button", { name: /team\.example\.com\/mcp/u }))
+			yield* page
+				.expect(Locator.text("Team account · every bot in the workspace can use this."))
+				.toExist()
+			yield* page.expect(Locator.text("Used by Claude.")).toExist()
+			assert.deepStrictEqual(board.connections.get("c-team")?.attached, [BOT])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("connects a server for the workspace, asking no bot, to be checked", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.expect(Locator.text("Nothing is connected to this bot yet.")).toExist()
+			yield* page.expect(Locator.text("Nothing is connected yet.")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Add a server by its address" }))
 			yield* page.type(HtmlLocator.label("Server address"), "https://tools.example.com/mcp")
 			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
@@ -169,7 +203,7 @@ describe("the connections screen", () => {
 			yield* page.expect(Locator.text("Checking")).toExist()
 			assert.deepStrictEqual(
 				board.connections.list().map((each) => [each.owner, each.state]),
-				[[BOT, "checking"]],
+				[["workspace", "checking"]],
 			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -186,7 +220,7 @@ describe("the connections screen", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.click(
-				HtmlLocator.role("button", { name: "https://tools.example.com/mcp, Checking" }),
+				HtmlLocator.role("button", { name: /https:\/\/tools\.example\.com\/mcp, Checking/u }),
 			)
 			yield* page
 				.expect(Locator.text("it is used only once it is found", { exact: false }))
@@ -230,7 +264,7 @@ describe("the connections screen", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.click(
-				HtmlLocator.role("button", { name: "https://chat.example.com/mcp, Working" }),
+				HtmlLocator.role("button", { name: /https:\/\/chat\.example\.com\/mcp, Working/u }),
 			)
 			yield* page.type(HtmlLocator.label("Only when"), "channel = #ops")
 			yield* page.click(HtmlLocator.role("button", { name: "Always allow this" }))
@@ -297,7 +331,7 @@ describe("the connections screen", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.click(
-				HtmlLocator.role("button", { name: "https://mail.example.com/mcp, Working" }),
+				HtmlLocator.role("button", { name: /https:\/\/mail\.example\.com\/mcp, Working/u }),
 			)
 			yield* page.expect(Locator.text("Ada's own account", { exact: false })).toExist()
 			const policy = board.connections.get("c1")?.tools[0]?.policy ?? "off"

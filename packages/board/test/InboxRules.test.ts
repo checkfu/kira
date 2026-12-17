@@ -641,9 +641,8 @@ describe("what the inbox holds", () => {
 		const session = made.notices.inbox(ADA).entries[0]
 		made.notices.mark(readMention?.id ?? 0, "read", ben(3000))
 		made.notices.mark(session?.id ?? 0, "read", ada(4000))
-		// the old lists' migration, run the deployed way: this data could have existed
-		// before it ran, so it is run again over what the board holds now
-		sql.run(MIGRATIONS.find((entry) => entry.includes("UPDATE notices SET state")) ?? "")
+		// the migration the deployed way: this data could have existed before it ran
+		sql.run(MIGRATIONS.find((each) => each.includes("UPDATE notices SET state")) ?? "")
 		const after = made.notices.inbox(BEN)
 		assert.deepStrictEqual(
 			after.entries.map((entry) => [entry.subject, entry.state]),

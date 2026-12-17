@@ -28,7 +28,7 @@ export const keptPlace = (id: string) => `automation-draft:${id}`
 
 /** What a definition the builder can't hold says of itself, where it was written. */
 export const UNBUILDABLE_SAYS =
-	"This automation was written outside the builder, so it can only be changed through the Kira MCP."
+	"This automation was written outside the builder, so it can only be changed through the kira MCP."
 
 /** How long the address before keeps working once a new one is made, as the board keeps it. */
 const OVERLAP_MINUTES = HOOK_OVERLAP / 60_000
@@ -57,17 +57,17 @@ export const ARCHIVED_SAYS = archivedWords("automation")
 
 /** What a test of a draft up to one step is, on the button that starts one. */
 export const TEST_TO_HERE =
-	"Runs this version from its start and stops after this step. It sends nothing outside Kira."
+	"Runs this version from its start and stops after this step. It sends nothing outside kira."
 
 /** What a test that reaches a bot step costs, said before it runs. */
 export const testSpends = (step: string, budget: number) =>
-	`This runs the version from its start and stops after ${step}. Its bot steps act in Kira as its bot and spend model time on this workspace's key, up to this automation's ${money(budget)} a run. It sends nothing outside Kira.`
+	`This runs the version from its start and stops after ${step}. Its bot steps act in kira as its bot and spend model time on this workspace's key, up to this automation's ${money(budget)} a run. It sends nothing outside kira.`
 
 /** What a try is, beside the button that starts one. */
-export const TRY_SENDS = "A try sends nothing outside Kira."
+export const TRY_SENDS = "A try sends nothing outside kira."
 
 export const TRY_THINKS =
-	"A try sends nothing outside Kira. Its bot steps still act in Kira as its bot, and spend model time."
+	"A try sends nothing outside kira. Its bot steps still act in kira as its bot, and spend model time."
 
 /** Where an automation stands, as the mark before its state. */
 export const standingRing = (automation: Automation): Glyph =>

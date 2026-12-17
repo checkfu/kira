@@ -714,7 +714,7 @@ export const endingWords = (on: {
 }): string =>
 	on.up
 		? on.now !== null && on.now - on.askedAt > ENDS_WITHIN
-			? `${on.machine} hasn't ended it yet. Update the Kira connector there, or end it in its terminal.`
+			? `${on.machine} hasn't ended it yet. Update the kira connector there, or end it in its terminal.`
 			: `Ending on ${on.machine}…`
 		: `Ends when ${on.machine} is back.`
 

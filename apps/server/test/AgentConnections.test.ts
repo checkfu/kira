@@ -49,6 +49,7 @@ const connection = (over: Partial<Connection> = {}): Connection => ({
 	why: null,
 	found: [],
 	foundDigest: null,
+	attached: [],
 	tools: [
 		{ name: "search", description: "Looks things up", readOnly: true, policy: "ask" },
 		{ name: "send", description: "Sends a message", readOnly: false, policy: "each" },

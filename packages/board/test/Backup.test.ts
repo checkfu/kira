@@ -313,7 +313,7 @@ describe("a backup", () => {
 		// A column added to one of these tables fails here until it is read and listed.
 		const LOOKED_AT = {
 			connections:
-				"id, owner, server, signed_in_by, brings_outside, own_account, tools_digest, attempt, checked, checking_since, state, why, archived, created_by, created_at, updated_at, kind, catalog_id, credential_id",
+				"id, owner, server, signed_in_by, brings_outside, own_account, tools_digest, attempt, checked, checking_since, state, why, archived, created_by, created_at, updated_at, kind, catalog_id, credential_id, attached",
 			connection_tools:
 				"id, connection, name, description, read_only, policy, archived, created_at, updated_at",
 			standing_approvals:

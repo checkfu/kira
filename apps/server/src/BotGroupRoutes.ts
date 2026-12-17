@@ -54,7 +54,6 @@ const TurnNumber = Schema.NumberFromString.check(
 )
 const OfGroup = Schema.Struct({ id: GroupName })
 const OfTurn = Schema.Struct({ id: GroupName, seq: TurnNumber })
-
 const Said = Schema.Struct({
 	text: Schema.String.check(Schema.isMaxLength(BOT_MESSAGE_MOST)),
 	/** the bot chosen on the page; none: the one the words name with @, else the lead */
@@ -67,6 +66,9 @@ const Edited = Schema.Struct({
 	key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
 })
 const Made = Schema.Struct({ ...NewBotGroup.fields, key: Edited.fields.key })
+const OfLeave = Schema.Struct({ id: GroupName, bot: BotId })
+/** A member's add: the bot, and the key the change is kept under. */
+const MemberAsked = Schema.Struct({ bot: BotId, key: Edited.fields.key })
 
 const UNREAD = "That can't be read as what a group needs."
 
@@ -160,6 +162,20 @@ export const makeBotGroupRoutes = (
 			const actor = yield* actorOf
 			return yield* askBoard(() => board.botGroups.view(id, actor))
 		})
+	const add = (id: string): Answer =>
+		Effect.gen(function* () {
+			const actor = yield* actorOf
+			const given = yield* body(MemberAsked)
+			yield* askBoard(() => board.botGroups.addMember(id, given.bot, actor, given.key))
+			return shown(yield* askBoard(() => board.botGroups.view(id, actor)))
+		})
+	const leave = (id: string, bot: string): Answer =>
+		Effect.gen(function* () {
+			const actor = yield* actorOf
+			const given = yield* body(Schema.Struct({ key: Edited.fields.key }))
+			yield* askBoard(() => board.botGroups.removeMember(id, bot, actor, given.key))
+			return shown(yield* askBoard(() => board.botGroups.view(id, actor)))
+		})
 	const edit = (id: string): Answer =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
@@ -250,6 +266,8 @@ export const makeBotGroupRoutes = (
 		partsOf(OfGroup).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
 	const ofTurn = (answer: (id: string, seq: number) => Answer) =>
 		partsOf(OfTurn).pipe(Effect.flatMap(({ id, seq }) => answering(answer(id, seq))))
+	const ofLeave = (answer: (id: string, bot: string) => Answer) =>
+		partsOf(OfLeave).pipe(Effect.flatMap(({ id, bot }) => answering(answer(id, bot))))
 
 	const groupsGroup = HttpApiBuilder.group(GroupApi, "groups", (handlers) =>
 		handlers
@@ -274,6 +292,8 @@ export const makeBotGroupRoutes = (
 		HttpRouter.add("POST", `${GROUPS}/:id/passes/:seq/decline`, ofTurn(decline)),
 		HttpRouter.add("DELETE", `${GROUPS}/:id/waiting/:seq`, ofTurn(takeBack)),
 		HttpRouter.add("POST", `${GROUPS}/:id/messages`, ofGroup(say)),
+		HttpRouter.add("POST", `${GROUPS}/:id/members`, ofGroup(add)),
+		HttpRouter.add("DELETE", `${GROUPS}/:id/members/:bot`, ofLeave(leave)),
 		HttpRouter.add("PUT", `${GROUPS}/:id`, ofGroup(edit)),
 	)
 

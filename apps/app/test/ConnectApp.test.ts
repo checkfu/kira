@@ -181,7 +181,7 @@ describe("the wall of apps on the connectors page", () => {
 		}).pipe(Effect.scoped, Effect.provide(serving(layer, LIST)), Effect.runPromise)
 	})
 
-	it("makes the connection for a key app from its address and settings, for the bot the wall is about", async () => {
+	it("makes the connection for a key app from its address and settings, for the workspace", async () => {
 		const { board, layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
@@ -202,7 +202,7 @@ describe("the wall of apps on the connectors page", () => {
 		}).pipe(Effect.scoped, Effect.provide(serving(layer, LIST)), Effect.runPromise)
 		assert.deepStrictEqual(
 			board.connections.list().map((each) => [each.owner, each.server, each.state]),
-			[[BOT, "https://eu-west.keyed.example/mcp", "checking"]],
+			[["workspace", "https://eu-west.keyed.example/mcp", "checking"]],
 		)
 	})
 

@@ -248,7 +248,7 @@ export const SessionCarry = Html.component({
 				words(
 					up
 						? offerWords(offered, { tool, machine })
-						: `${offerWords(offered, { tool, machine })} ${machine} is offline: run the Kira connector there first.`,
+						: `${offerWords(offered, { tool, machine })} ${machine} is offline: run the kira connector there first.`,
 				),
 			failed !== "worktree_missing" &&
 				h.div.attrs(sx(styles.ends)).children(

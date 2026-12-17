@@ -1,3 +1,4 @@
+import { WORKSPACE } from "@kira/board/Connections"
 import {
 	addressOf,
 	canConnect,
@@ -25,7 +26,7 @@ import {
 } from "../Asked.ts"
 import { CatalogClient } from "../CatalogClient.ts"
 import { call } from "../CodeRun.ts"
-import { Bots, failureText, GetMe, StartConnection } from "../Kira.ts"
+import { failureText, StartConnection } from "../Kira.ts"
 import { BeginSignIn } from "./ConnectionSignIn.ts"
 import type { Failure } from "../kira/Client.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -95,9 +96,8 @@ export const keyWords = (header: string | null): string =>
 	`It signs in with a key. Once it is connected and its tools are checked, give its key on its card: it goes straight to the agent service's vault for this bot, for this app's address alone, and Kira keeps none of it. The key goes in ${header === null ? "the Authorization header, as a bearer" : `the ${header} header`}.`
 
 const Message = UiSchema.TaggedEnum({
-	PickedOwner: { value: Schema.String },
 	TypedSetting: { id: Schema.String, value: Schema.String },
-	ClickedConnect: { owner: Schema.String },
+	ClickedConnect: {},
 	/** the connection is made: one that signs in with an account goes on to the app's own page */
 	Made: { id: Schema.String, signIn: Schema.Boolean },
 	Settled: { error: Schema.NullOr(Schema.String) },
@@ -126,7 +126,6 @@ export const ConnectForm = Html.component({
 		open: Schema.Boolean,
 	}),
 	model: Schema.Struct({
-		owner: Schema.String,
 		settings: Schema.Record(Schema.String, Schema.String),
 		/** the connection made for an account's sign-in that did not begin: pressed again, it is begun for this one */
 		made: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
@@ -137,32 +136,24 @@ export const ConnectForm = Html.component({
 	events: ConnectFormEvents,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
-		me: { query: GetMe, args: ({ props }) => (props.open ? {} : undefined) },
-		bots: { query: Bots, args: ({ props }) => (props.open ? {} : undefined) },
 		entry: {
 			query: CatalogEntryOf,
 			args: ({ props }) => (props.open ? { id: props.id } : undefined),
 		},
 	},
 }).make({
-	init: () => ({ owner: "", settings: {}, made: null, asked: IDLE }),
+	init: () => ({ settings: {}, made: null, asked: IDLE }),
 	update: ($, message) =>
 		Message.match(message, {
-			PickedOwner: ({ value }) => $.evolve({ owner: value, made: null }),
 			TypedSetting: ({ id, value }) =>
 				$.evolve({
 					settings: { ...$.model.settings, [id]: value },
 					made: null,
 					asked: withoutFailure($.model.asked),
 				}),
-			ClickedConnect: ({ owner }) => {
+			ClickedConnect: () => {
 				const found = Option.getOrUndefined(AsyncResult.value($.queries.entry))
-				if (
-					found === undefined ||
-					isBusy($.model.asked) ||
-					owner === "" ||
-					!canConnect(found.how)
-				) {
+				if (found === undefined || isBusy($.model.asked) || !canConnect(found.how)) {
 					return $.model
 				}
 				if ($.model.made !== null) {
@@ -192,7 +183,8 @@ export const ConnectForm = Html.component({
 				}
 				return $.evolve({ asked: BUSY }).run(
 					StartConnection.make({
-						owner,
+						// the workspace's connection: a bot takes the ones it uses on its page
+						owner: WORKSPACE,
 						server: made.url,
 						// what an app reads may carry words written by people outside Kira
 						bringsOutside: true,
@@ -216,10 +208,6 @@ export const ConnectForm = Html.component({
 					: $.evolve({ asked: ended(error) }),
 		}),
 	view: (h, model) => {
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
-		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
-		const mine = bots.filter((bot) => bot.owner === me?.email && bot.connected)
-		const owner = model.owner === "" ? (mine[0]?.id ?? "") : model.owner
 		const busy = isBusy(model.asked)
 		const failed = failureOf(model.asked)
 		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.entry))
@@ -239,21 +227,6 @@ export const ConnectForm = Html.component({
 				),
 			canConnect(detail.how)
 				? h.div.attrs(sx(styles.body)).children(
-						mine.length === 0
-							? h.p
-									.attrs(sx(styles.note))
-									.children("Connect or make a bot first: an app is given to a bot.")
-							: FormField(h, { id: "app-owner", label: "Bot" }, (attrs) =>
-									Select(h, { size: "sm" })
-										.attrs(attrs)
-										.value(owner)
-										.on("change", ({ value }) => Message.PickedOwner({ value }))
-										.children(
-											mine.map((bot) =>
-												h.option.key(bot.id).attrs({ value: bot.id }).children(bot.client),
-											),
-										),
-								),
 						detail.settings.map((setting) =>
 							FormField(h, { id: `app-setting-${setting.id}`, label: setting.label }, (attrs) =>
 								setting.choices.length > 0
@@ -294,10 +267,8 @@ export const ConnectForm = Html.component({
 							: InlineNotice(h, { tone: "danger", text: failed }),
 						h.div.attrs(sx(styles.actions)).children(
 							Button(h, { size: "sm" })
-								.attrs({
-									"aria-disabled": busy || mine.length === 0 ? "true" : "false",
-								})
-								.on("click", Message.ClickedConnect({ owner }))
+								.attrs({ "aria-disabled": busy ? "true" : "false" })
+								.on("click", Message.ClickedConnect())
 								.children(busy ? "Connecting…" : "Connect"),
 						),
 					)

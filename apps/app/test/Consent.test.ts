@@ -45,7 +45,7 @@ const setUp = async () => {
 	return { ticked, allow }
 }
 
-describe("the page that lets an app use Kira as a person", () => {
+describe("the page that lets an app use kira as a person", () => {
 	it("waits a moment for a sign-in the store doesn't show here yet", async () => {
 		const kept = new Map<string, string>()
 		let looks = 0

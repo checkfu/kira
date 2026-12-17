@@ -196,7 +196,7 @@ describe("Stop and send", () => {
 	})
 })
 
-describe("a turn Kira carried on at the service's cap", () => {
+describe("a turn kira carried on at the service's cap", () => {
 	it("is a quiet line, not a person's bubble", () => {
 		const board = chatOf()
 		board.hosted.stood(CHAT, "working", 8)
@@ -250,7 +250,7 @@ describe("a turn Kira carried on at the service's cap", () => {
 	})
 })
 
-describe("what Kira tells a bot by itself", () => {
+describe("what kira tells a bot by itself", () => {
 	it("is a line that opens to the words it sent, and is no bubble of the person's", () => {
 		const board = chatOf()
 		board.hosted.stood(CHAT, "working", 8)
@@ -270,7 +270,7 @@ describe("what Kira tells a bot by itself", () => {
 							hears(
 								got(
 									event(1, "user.message", 1, {
-										text: "Kira here, not Bea: Check bot has stopped.",
+										text: "kira here, not Bea: Check bot has stopped.",
 										kira: { kind: "handed-back", line: "Check bot finished: seven" },
 									}),
 								),
@@ -282,7 +282,7 @@ describe("what Kira tells a bot by itself", () => {
 						.expect(Locator.tag("summary"))
 						.toHaveText("Check bot finished: seven")
 						.expect(Locator.inside(Locator.tag("details"), Locator.tag("p")))
-						.toHaveText("Kira here, not Bea: Check bot has stopped.")
+						.toHaveText("kira here, not Bea: Check bot has stopped.")
 				}),
 			),
 		)
