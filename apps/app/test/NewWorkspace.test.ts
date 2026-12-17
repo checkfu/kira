@@ -55,6 +55,28 @@ describe("a new workspace from a repository address", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("Enter on an empty field says what to paste, not nothing", async () => {
+		const { layer } = world()
+		const Stage = Html.component({
+			name: "Stage",
+			model: Schema.Struct({}),
+			message: StageMessage,
+		}).make({
+			init: () => ({}),
+			update: ($) => $.model,
+			view: (h) =>
+				LocaleProvider(h, {
+					props: { locale: "en", labels: KIRA_WORDS },
+					view: () => NewWorkspace(h, { key: "page", props: {} }),
+				}),
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.submit(HtmlLocator.role("form", { name: "New workspace" }))
+			yield* page.expect(Locator.text("Paste the repository's address first.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("a project that has the address is opened, not made twice", async () => {
 		const { layer, board } = world((made) => {
 			made.people.join(BEA, "Bea", person(BEA, 1))
