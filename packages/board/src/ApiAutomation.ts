@@ -199,6 +199,36 @@ export class AutomationRunTrace extends Rpc.make("AutomationRunTrace", {
 	error: Refused,
 }) {}
 
+/** One step of a draft, tried without a run: what the host resolved of it, or why not. */
+export const StepTested = Schema.Union([
+	Schema.TaggedStruct("NoHost", {}),
+	Schema.TaggedStruct("Refused", { why: Schema.String }),
+	Schema.TaggedStruct("Tested", {
+		verdict: Schema.String,
+		/** the arguments the step's action would be called with; null when the host gave none */
+		arguments: Schema.NullOr(Schema.Json),
+		/** the action it would call, as the host names it; null when the host named none */
+		actionName: Schema.NullOr(Schema.String),
+	}),
+])
+
+/**
+ * A draft step tried without a run, by a person: the draft is compiled as it stands and the host
+ * fills the step's texts from the samples, saying what the step would call. Nothing is sent, and
+ * nothing is kept.
+ */
+export class AutomationStepTest extends Rpc.make("AutomationStepTest", {
+	payload: {
+		/** the draft as the writer sees it, saved or not */
+		definition: Definition,
+		step: Schema.String,
+		/** what to fill the step's texts from, by the field path each names */
+		samples: Schema.Record(Schema.String, Schema.Json),
+	},
+	success: StepTested,
+	error: Refused,
+}) {}
+
 /** A person stops a run: queued, it ends now; going, it is cancelled and ends stopped. */
 export class AutomationRunStop extends Rpc.make("AutomationRunStop", {
 	payload: { run: Schema.String, key: Key },
@@ -497,6 +527,7 @@ export const AutomationCalls = RpcGroup.make(
 	AutomationRunAgain,
 	AutomationRunStop,
 	AutomationRunTrace,
+	AutomationStepTest,
 	AutomationRunList,
 	AutomationRunsWaiting,
 	AutomationRunsListed,

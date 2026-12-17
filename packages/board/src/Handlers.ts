@@ -4,11 +4,13 @@ import type { Connection } from "./Connections.ts"
 import { cellsOf } from "./DataTables.ts"
 import { admitRpc, REACH } from "./Gate.ts"
 import type { Rpc } from "./Gate.ts"
-import { outwardOf } from "./Automations.ts"
+import { startingPolicies } from "./AutomationDefinition.ts"
+import { graphOf } from "./AutomationGraph.ts"
+import type { Graph } from "./AutomationGraph.ts"
 import type { TraceStep } from "./Automations.ts"
 import { runInput } from "./AutomationFill.ts"
 import { startedWith, withWritten } from "./AutomationTrace.ts"
-import { Clock, Effect, Layer, Option } from "effect"
+import { Clock, Effect, Layer, Option, Schema } from "effect"
 import { Headers } from "effect/http"
 import type { RpcMiddleware } from "effect/rpc"
 import { actorOf } from "./Bots.ts"
@@ -22,6 +24,7 @@ import {
 	TalkCalls,
 	WorkCalls,
 } from "./Api.ts"
+import { StepTested } from "./ApiAutomation.ts"
 import type { Board } from "./Board.ts"
 import { personsOwn } from "./Approvals.ts"
 import { makeDoor } from "./Door.ts"
@@ -102,9 +105,23 @@ const found = <A>(record: A | undefined): A => {
 	}
 	return record
 }
+/** What a step's try said, as the host answers it: the verdict, and the tool call it would make. */
+export interface StepSaid {
+	readonly verdict: string
+	readonly action?:
+		| {
+				readonly type: "tool"
+				readonly node: string
+				readonly name: string
+				readonly arguments: Schema.Json | null
+		  }
+		| undefined
+}
 
-/** What whoever holds the board gives its answers, each left out where there is nothing to give. */
-interface HandlerOptions {
+/**
+ * What whoever holds the board gives its answers, each left out where there is nothing to give.
+ */
+export interface HandlerOptions {
 	/** An import was confirmed or stopped: its job may have work, or a key to erase. */
 	readonly importMoved?: (id: string) => Effect.Effect<void>
 	/**
@@ -125,6 +142,15 @@ interface HandlerOptions {
 	 */
 	readonly stepsOf?: (checkfuRun: string) => Effect.Effect<ReadonlyArray<TraceStep>, Refused>
 	/**
+	 * A step of a graph tried without a run: what the host resolved of it and would call, as its
+	 * test answers. Whoever holds the board reads the agents' host; unsaid, there is none to ask.
+	 */
+	readonly testStep?: (
+		graph: Graph,
+		step: string,
+		samples: Record<string, unknown>,
+	) => Effect.Effect<StepSaid, Refused>
+	/**
 	 * Whether the agent service can call a tool of a connection by its name, with the credential it
 	 * holds for the server: null when it can, else why not, in words. Unsaid, nothing can be checked.
 	 */
@@ -143,6 +169,7 @@ export const handlers = (
 		linesUp = () => Effect.succeed(new Set()),
 		hosted = false,
 		stepsOf = () => Effect.fail(refusal("Unavailable", "Runs' steps can't be read here.")),
+		testStep,
 		checkTool = () => Effect.succeed("Tools can't be checked here: there is no agent service."),
 	}: HandlerOptions = {},
 ) => {
@@ -984,6 +1011,40 @@ export const handlers = (
 							started: startedWith(traced.input),
 						}),
 					),
+			),
+		AutomationStepTest: ({ definition, step, samples }) =>
+			Effect.flatMap(
+				acting(() => {
+					// the same compile a run is sent with: count keeps every node as it would go, with
+					// secrets left where they are, since a try sends nothing and reads no secret
+					const made = graphOf(definition, () => true, startingPolicies(definition), {
+						count: true,
+					})
+					if ("problems" in made) {
+						throw refusal(
+							"NotAllowedHere",
+							made.problems
+								.map(({ step, why }) => (step === null ? why : `${step}: ${why}`))
+								.join(" "),
+						)
+					}
+					if (!(step in definition.steps)) {
+						throw refusal("NotFound")
+					}
+					return made.graph
+				}),
+				(graph) =>
+					!hosted || testStep === undefined
+						? Effect.succeed<StepTested.Type>({ _tag: "NoHost" })
+						: Effect.match(testStep(graph, step, samples), {
+								onSuccess: (said) => ({
+									_tag: "Tested" as const,
+									verdict: said.verdict,
+									arguments: said.action?.arguments ?? null,
+									actionName: said.action?.name ?? null,
+								}),
+								onFailure: (refused) => ({ _tag: "Refused" as const, why: refused.message }),
+							}),
 			),
 		AutomationRunStop: ({ run, key }) =>
 			acting((actor) => {

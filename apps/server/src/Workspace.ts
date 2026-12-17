@@ -66,7 +66,7 @@ import { checkTool } from "./ToolCredentials.ts"
 import { wholeRun } from "./AutomationBranches.ts"
 import { makeAutomationRunner, traceOf } from "./AutomationRunner.ts"
 import { spendsOf } from "./AutomationSpend.ts"
-import { hostSettings, makeCheckfu } from "./Checkfu.ts"
+import { hostSettings, hostWords, makeCheckfu } from "./Checkfu.ts"
 import { makeAutomationSecretRoutes } from "./AutomationSecretRoutes.ts"
 import { makeChatAppRoutes } from "./ChatAppRoutes.ts"
 import { makeProjectChatAppRoutes } from "./ProjectChatAppRoutes.ts"
@@ -576,6 +576,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 											? Effect.succeed("Tools can't be checked here: there is no agent service.")
 											: checkTool(board, checkfu, connection, tool, (server) =>
 													askTools(web, server),
+												),
+									testStep: (graph, step, samples) =>
+										checkfu === undefined
+											? Effect.fail(refusal("Unavailable", "This workspace has no agent service."))
+											: Effect.mapError(checkfu.testStep(graph, step, samples), (error) =>
+													refusal("Unavailable", hostWords(error)),
 												),
 								}),
 							),
