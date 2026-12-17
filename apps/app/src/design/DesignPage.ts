@@ -559,7 +559,7 @@ const DesignPageMade = DesignPageSpec.make({
 			if (instance === undefined || component === undefined) {
 				return []
 			}
-			const said = (id: string) => instance.given?.get(id) ?? null
+			const said = (id: string): string | null => instance.given?.get(id) ?? null
 			const named = (id: string) => layers.find((each) => each.id === id)?.name || id
 			return (component.props ?? []).flatMap((prop): PropRow => {
 				const held = said(prop.id)
