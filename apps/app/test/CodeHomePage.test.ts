@@ -11,7 +11,13 @@ import { LiveIssues } from "../src/LiveIssues.ts"
 import { CodeAfter, CodeFromMessage, CodeHome } from "../src/CodeHomePage.ts"
 import { READ_BY_ALL } from "../src/CodeStart.ts"
 import { carriedFrom } from "../src/CodeCarryOn.ts"
-import { AppRoute, codeMachinesHref, codeSessionHref, codeWorkspaceHref } from "../src/routes.ts"
+import {
+	AppRoute,
+	codeMachinesHref,
+	codeNewHref,
+	codeSessionHref,
+	codeWorkspaceHref,
+} from "../src/routes.ts"
 import { CodeModels } from "../src/CodeRun.ts"
 import { ModelKeysOf } from "../src/ModelKeys.ts"
 import { GetDoor } from "../src/settings/Door.ts"
@@ -178,6 +184,59 @@ describe("Code's home", () => {
 		)
 		assert.strictEqual(board.code.get(session?.id ?? "")?.prompt, "Fix the login bug")
 		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
+	})
+
+	// KIR-842
+	it("with no active workspace, says so in one line and offers to make one: there is no picker to choose from", async () => {
+		const { layer } = world((board) => {
+			board.people.join(BEA, "Bea", person(BEA, 1))
+			board.projects.create({ id: "p1", title: "Old site", code: true }, person(BEA, 2), "k1")
+			board.projects.edit("p1", "archived", false, true, person(BEA, 3), "k2")
+			// they have started sessions before, so this is not the first run, which has its own list
+			board.code.host({ id: "s1", title: "Old", prompt: "Go" }, person(BEA, 4), "ka")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page
+				.expect(
+					Locator.text("No workspace is active, so a session starts with no repository.", {
+						exact: false,
+					}),
+				)
+				.toExist()
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "New workspace" }))
+				.toHaveAttribute("href", codeNewHref())
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Workspace" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+	})
+
+	it("with some, picks the workspace the person last started a session in", async () => {
+		const { layer } = world((board) => {
+			board.people.join(BEA, "Bea", person(BEA, 1))
+			board.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
+			board.projects.create({ id: "p2", title: "Api", code: true }, person(BEA, 2), "k2")
+			board.code.host({ id: "s1", title: "Old", prompt: "Go", project: "p1" }, person(BEA, 3), "ka")
+			board.code.host({ id: "s2", title: "New", prompt: "Go", project: "p2" }, person(BEA, 5), "kb")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Workspace" })).toHaveValue("p2")
+			// and it is theirs to change, back to none
+			yield* page.change(HtmlLocator.role("combobox", { name: "Workspace" }), "")
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Workspace" })).toHaveValue("")
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+	})
+
+	it("with some and no session yet, starts on no workspace", async () => {
+		const { layer } = world((board) => {
+			board.people.join(BEA, "Bea", person(BEA, 1))
+			board.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Workspace" })).toHaveValue("")
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
 
 	it("lists archived workspaces folded, each leading to its page where Restore is", async () => {

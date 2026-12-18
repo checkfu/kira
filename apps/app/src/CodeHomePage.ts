@@ -24,7 +24,7 @@ import {
 	projectsOf,
 } from "./Kira.ts"
 import { nowOf, nowSource } from "./Now.ts"
-import { AppRoute, codeSessionHref } from "./routes.ts"
+import { AppRoute, codeNewHref, codeSessionHref } from "./routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Select } from "./ui/uicontext/components/FormControls.ts"
@@ -41,6 +41,7 @@ const NARROW_SHELL = "@container shell (max-width: 639px)"
 
 const styles = stylex.create({
 	gone: { margin: 0, marginBlockEnd: space.sm, fontSize: font.sm, color: color.muted },
+	link: { color: color.fg, textUnderlineOffset: "2px" },
 	home: {
 		display: "flex",
 		flexDirection: "column",
@@ -110,7 +111,12 @@ export const CodeHome = Html.component({
 		after: Schema.optional(Schema.NullOr(StartAfter)),
 	}),
 	reads: { now: nowSource },
-	model: Schema.Struct({ project: Schema.NullOr(Schema.String), archivedOpen: Schema.Boolean }),
+	model: Schema.Struct({
+		project: Schema.NullOr(Schema.String),
+		/** the person picked one (or none): until they do, the workspace last used is the one */
+		chosen: Schema.Boolean,
+		archivedOpen: Schema.Boolean,
+	}),
 	message: CodeHomeMessage,
 	queries: {
 		projects: { query: CodeProjects, args: () => ({}) },
@@ -124,10 +130,10 @@ export const CodeHome = Html.component({
 		machines: { query: Machines, args: () => ({}) },
 	},
 }).make({
-	init: ($) => ({ project: $.props.project, archivedOpen: false }),
+	init: ($) => ({ project: $.props.project, chosen: false, archivedOpen: false }),
 	update: ($, message) =>
 		CodeHomeMessage.match(message, {
-			PickedProject: ({ project }) => $.evolve({ project }),
+			PickedProject: ({ project }) => $.evolve({ project, chosen: true }),
 			ToggledArchived: ({ open }) => $.evolve({ archivedOpen: open }),
 			RequestedWorkspace: ({ id }) =>
 				$.run(
@@ -139,12 +145,23 @@ export const CodeHome = Html.component({
 				$.run(Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop)),
 		}),
 	head: () => [Head.title("Code")],
-	view: keptDrawn((h, model) => {
-		const project = liveProjectsOf(h.queries.projects).find((p) => p.id === model.project)
+	view: keptDrawn((h, rendered) => {
+		const live = liveProjectsOf(h.queries.projects)
 		const archivedWorkspaces = projectsOf(h.queries.projects).filter((p) => p.archived)
 		const now = nowOf(h)
 		// your latest sessions, in this project when one is picked
 		const mine = codeSessionsOf(h.queries.sessions)
+		// the workspace a session starts in: the one picked here or by the page; until one is, the
+		// one their latest session was in, if it is still there; else none
+		const lastUsed =
+			mine
+				.filter((s) => s.project !== null && live.some((each) => each.id === s.project))
+				.toSorted((one, other) => other.updatedAt - one.updatedAt)[0]?.project ?? null
+		const model = {
+			...rendered,
+			project: rendered.chosen || h.props.project !== null ? rendered.project : lastUsed,
+		}
+		const project = live.find((p) => p.id === model.project)
 		// before any session was started: what it takes, ticking itself
 		const firstRun =
 			AsyncResult.isSuccess(h.queries.sessions) &&
@@ -222,10 +239,23 @@ export const CodeHome = Html.component({
 								picked: model.project,
 							}),
 						),
+				// with no workspace to start in, said once: a session would have no repository and no branch
+				h.props.project === null &&
+					live.length === 0 &&
+					!firstRun &&
+					AsyncResult.isSuccess(h.queries.projects) &&
+					h.p
+						.key("no-workspace")
+						.attrs({ role: "status", ...sx(styles.gone) })
+						.children(
+							"No workspace is active, so a session starts with no repository. ",
+							h.a.attrs({ href: codeNewHref(), ...sx(styles.link) }).children("New workspace"),
+							".",
+						),
 				// Code's own page names no workspace: a session started here with none has no repository
 				// and no branch, so the person says which one it is for
 				h.props.project === null &&
-					liveProjectsOf(h.queries.projects).length > 0 &&
+					live.length > 0 &&
 					h.div
 						.key("workspace")
 						.attrs(sx(styles.column))
