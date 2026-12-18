@@ -183,7 +183,9 @@ export const retryOf = (
  */
 export const stateWord = (
 	session: Pick<SessionRecord, "life" | "endedWhy"> &
-		Partial<Pick<SessionRecord, "doing">> & { readonly waitsForSlot: boolean },
+		Partial<Pick<SessionRecord, "doing" | "harness" | "machine">> & {
+			readonly waitsForSlot: boolean
+		},
 	theirs: boolean,
 	busy: boolean,
 	unread: boolean,

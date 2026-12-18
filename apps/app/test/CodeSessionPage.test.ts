@@ -364,6 +364,29 @@ describe("A hosted session's page", () => {
 		)
 	})
 
+	it("says in the header that a session that ran in a terminal on a machine is over, not ready for its person", () => {
+		const machine = `machine_${"a".repeat(32)}`
+		const terminal = {
+			life: { _tag: "Terminal", terminal: "t7", standing: "idle" } as const,
+			endedWhy: null,
+			waitsForSlot: false,
+		}
+		// an agent on a machine still says how its machine last said it stood
+		assert.notStrictEqual(
+			stateWord({ ...terminal, harness: "acp", machine }, false, false, false),
+			"ended",
+		)
+		// one that ran in a terminal is over, whatever its machine last said, to its person and to others
+		assert.strictEqual(
+			stateWord({ ...terminal, harness: "codex", machine }, false, false, false),
+			"ended",
+		)
+		assert.strictEqual(
+			stateWord({ ...terminal, harness: "codex", machine }, true, false, false),
+			"ended",
+		)
+	})
+
 	it("says in the header that a session at rest for an hour is asleep, and working once its feed says so", () => {
 		const idle = of({ _tag: "Idle", run: "r1" })
 		assert.deepStrictEqual(
