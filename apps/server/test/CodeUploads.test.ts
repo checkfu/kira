@@ -158,7 +158,7 @@ describe("files given to a session before it begins", () => {
 	)
 
 	it.effect(
-		"are not taken for a session that has begun, and are a person's, held for them alone",
+		"are given to a session that has begun, on its run, by its owner alone; and are a person's, held for them alone",
 		() =>
 			Effect.gen(function* () {
 				const { board, attached, dropped, send } = setUp()
@@ -167,9 +167,23 @@ describe("files given to a session before it begins", () => {
 					person(ADA, 2),
 					"k1",
 				)
-				assert.strictEqual((yield* send(ADA, "late.txt", PNG)).status, 400)
-				// refused before anything reached the host
+				// begun but with no run yet: said so, and nothing reached the host
+				assert.strictEqual((yield* send(ADA, "late.txt", PNG)).status, 409)
 				assert.strictEqual(attached.length, 0)
+				// with its run, a file is given to it now, where its agent finds it: its owner's alone
+				board.code.attach(NEW, "cf_1", person(ADA, 3), "k2")
+				assert.strictEqual((yield* send(BEN, "ben.txt", PNG)).status, 404)
+				assert.strictEqual(attached.length, 0)
+				const given = yield* send(ADA, "late.png", PNG, "image/png")
+				assert.strictEqual(given.status, 200)
+				assert.match(given.body, /"path":"\/mnt\/session\/uploads\/[0-9a-z]+\/late\.png"/u)
+				assert.deepStrictEqual(
+					attached.map((each) => [each.name, each.run]),
+					[["late.png", "cf_1"]],
+				)
+				// nothing is held for a start that has happened
+				assert.deepStrictEqual(board.code.heldFiles(NEW, ADA, "host"), [])
+				attached.length = 0
 				// another id: Ben's files are Ben's, and Ada's start of an id Ben chose uses none of them
 				const OTHER = `code_${"c".repeat(32)}`
 				assert.strictEqual((yield* send(BEN, "ben.txt", PNG, "text/plain", OTHER)).status, 200)

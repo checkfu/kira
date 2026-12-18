@@ -60,7 +60,7 @@ import {
 } from "./Kira.ts"
 import { failedRead } from "./NotLoaded.ts"
 import { LoadingShape, PageLoading } from "./PageLoading.ts"
-import { SendCode } from "./CodeRun.ts"
+import { SendCode } from "./CodeSend.ts"
 import { Presence } from "./PulseLine.ts"
 import { STEER, STEER_MODES, steerableOf } from "./thread/Steer.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"

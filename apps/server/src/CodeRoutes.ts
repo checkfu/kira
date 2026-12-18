@@ -21,7 +21,7 @@ import { isGone } from "./CodeFeedKeeping.ts"
 import { stand } from "./CodeRuns.ts"
 import { sendOne } from "./CodeWaitingSend.ts"
 import { askToMerge } from "@kira/board/PullMerge"
-import { noteOf, withAttached } from "@kira/board/SentWith"
+import { noteOf, SentFiles, withAttached } from "@kira/board/SentWith"
 import type { SentWith } from "@kira/board/SentWith"
 import { attachedAsk } from "./AttachedAsk.ts"
 import { CodeApi } from "@kira/wire/CodeApi"
@@ -127,6 +127,8 @@ const SAVED_FILES = "/v1/sessions/{session_id}/workspace/files"
 const MessageRequest = Schema.Struct({
 	text: Schema.String.check(Schema.isMaxLength(16_000)),
 	pictures: Schema.optional(MessagePictures),
+	/** files given to the session first (a picture sent is kept as one too), named beside the words */
+	attached: Schema.optional(SentFiles),
 	/** what the host does with it while the agent works; none, from a page that cannot say: as before */
 	mode: Schema.optional(Schema.Literals(["steer", "queue"])),
 })
@@ -444,6 +446,7 @@ export const makeCodeRoutes = (
 				() => new Answered({ status: 400, message: UNREAD_MESSAGE }),
 			)
 			const pictures = body.pictures ?? []
+			const files = body.attached ?? []
 			const refused = refusedMessage(body.text.trim(), pictures)
 			if (refused !== undefined) {
 				return yield* refused
@@ -469,7 +472,16 @@ export const makeCodeRoutes = (
 					).pipe(Effect.flatMap((random) => random.ulid))).toLowerCase()
 					const waitingId = `wait_${key}`
 					yield* askBoard(() =>
-						board.codeWaiting.add({ id: waitingId, session: id, text: body.text, read }, actor),
+						board.codeWaiting.add(
+							{
+								id: waitingId,
+								session: id,
+								text: body.text,
+								read,
+								...(files.length === 0 ? {} : { attached: files }),
+							},
+							actor,
+						),
 					)
 					return HttpServerResponse.jsonUnsafe({ queued: waitingId }, { status: 202 })
 				}
@@ -497,7 +509,9 @@ export const makeCodeRoutes = (
 				pictures,
 				undefined,
 				body.mode,
-				read.length === 0 ? undefined : withAttached({}, read),
+				read.length === 0 && files.length === 0
+					? undefined
+					: { ...(files.length === 0 ? {} : { files }), ...withAttached({}, read) },
 			)
 			// a host that could not steer queued it: the page says so
 			return taken === "without"
@@ -894,7 +908,8 @@ export const makeCodeRoutes = (
 		})
 
 	/**
-	 * A file for a session that has not begun: its person's, for the id the page chose. The size and the
+	 * A file for a session: for one that has begun, given to its run now; for one that has not, its
+	 * person's, for the id the page chose. The size and the
 	 * type are the server's own reading of the bytes, never the browser's word; the name is cleaned
 	 * before it becomes a path. Kept on the host, and held here for the session's start.
 	 */
@@ -902,14 +917,14 @@ export const makeCodeRoutes = (
 		Effect.gen(function* () {
 			const request = yield* HttpServerRequest
 			const actor = yield* caller
-			if (board.code.get(id) !== undefined) {
-				return yield* new Answered({
-					status: 400,
-					message: "That session has begun: send the file in it.",
-				})
-			}
 			const { name, bytes } = yield* givenFile(request)
 			const folder = (yield* Clock.currentTimeMillis).toString(36)
+			// a session that has begun takes it now, on its run, where its agent finds it: its owner's alone
+			if (board.code.get(id) !== undefined) {
+				const run = yield* Effect.flatMap(sessionOf(id), runOf)
+				const given = yield* checkfu.attach(run, { name, type: typeOfBytes(bytes), bytes }, folder)
+				return HttpServerResponse.jsonUnsafe({ name, path: given.path, size: bytes.length })
+			}
 			const placed = yield* checkfu.attach(null, { name, type: typeOfBytes(bytes), bytes }, folder)
 			// held for its start; one that cannot be held (too many, a person's alone) is not left on the host
 			yield* askBoard(() =>

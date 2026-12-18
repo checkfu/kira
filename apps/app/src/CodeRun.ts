@@ -37,7 +37,6 @@ import { SecureRandom } from "effect/crypto"
 import { AppCommand } from "./AppCommand.ts"
 import { CodeClient, refusalWords } from "./CodeClient.ts"
 import { HttpApiClientError } from "effect/http-api"
-import { WhileRunning } from "./EnterKept.ts"
 import { CodeStarted, titleOf } from "./Code.ts"
 import {
 	CodeListed,
@@ -53,7 +52,6 @@ import { Failure, problemOf } from "./kira/Client.ts"
 import { CodeGet } from "./kira/Code.ts"
 import { Commit, Doubt, PullNow } from "@kira/board/PullMerge"
 import { CodeNotesOf } from "./kira/CodeNotes.ts"
-import { picturesOf } from "./bots/Pictures.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
 
 // A session that runs on the agents' host: start it, talk to it, and follow what its agent does.
@@ -196,55 +194,6 @@ export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 					return { id }
 				}).pipe(UiRpc.wrap)
 		}),
-	)
-}
-
-/**
- * Send a message to a session, with pictures when some were picked, or (with no text) stop its
- * turn. A message with none goes as words alone, as it always has.
- */
-export class SendCode extends AppCommand.Service<SendCode>()("kira/SendCode", {
-	args: {
-		id: Schema.String,
-		text: Schema.NullOr(Schema.String),
-		files: Schema.optional(Schema.Array(Schema.instanceOf(globalThis.File))),
-		/** while its agent works: steer the turn it is in, or wait for it to end; none: as the server has it */
-		how: Schema.optional(WhileRunning),
-	},
-	/** what the server says of it besides taking it ("it could only wait its turn"), or null */
-	success: Schema.NullOr(Schema.String),
-	/** the server's words for why not, or why the pictures can't go */
-	error: Schema.String,
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id, text, files = [], how }) =>
-					text === null
-						? call(
-								http,
-								HttpClientRequest.post(`/api/code/sessions/${id}/interrupt`),
-								Schema.Unknown,
-							).pipe(Effect.as(null))
-						: Effect.gen(function* () {
-								const pictures = files.length === 0 ? [] : yield* picturesOf(files)
-								const answered = yield* call(
-									http,
-									HttpClientRequest.post(`/api/code/sessions/${id}/messages`).pipe(
-										HttpClientRequest.bodyJsonUnsafe({
-											text,
-											...(pictures.length === 0 ? {} : { pictures }),
-											...(how === undefined ? {} : { mode: how }),
-										}),
-									),
-									Schema.Unknown,
-								)
-								return Schema.is(Schema.Struct({ note: Schema.String }))(answered)
-									? answered.note
-									: null
-							}),
-		),
 	)
 }
 
@@ -816,7 +765,6 @@ export class SessionPatch extends Query.Service<SessionPatch>()("kira/SessionPat
  * once with the app's other services, so any screen (a session's page, a thread) just uses them.
  */
 export const CodeCommands = Layer.mergeAll(
-	SendCode.layer,
 	SendComments.layer,
 	LookAtPull.layer,
 	MergePull.layer,

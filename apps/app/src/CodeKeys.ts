@@ -7,7 +7,7 @@ import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { codeSessionsOf } from "./Code.ts"
 import { SHOWN, standingOf } from "./CodeRows.ts"
-import { SendCode } from "./CodeRun.ts"
+import { SendCode } from "./CodeSend.ts"
 import {
 	CodeGet,
 	EditCode,

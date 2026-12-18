@@ -45,6 +45,7 @@ import { ProjectClient } from "./ProjectClient.ts"
 import { ModelKeysClient } from "./ModelKeysClient.ts"
 import { ModelKeysOf, RemoveModelKey, SetModelKey } from "./ModelKeys.ts"
 import { CodeClient } from "./CodeClient.ts"
+import { SendCode } from "./CodeSend.ts"
 import { CodeAsks, CodeCommands, CodeFeedOf, CodeHostSettings, CodeModels } from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
 import { MachineSetupLayers } from "./MachineSetup.ts"
@@ -118,6 +119,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		CheckRepo.layer,
 		// sending to a session, ending it, starting it again: from its page or a thread
 		CodeCommands.pipe(Layer.provide(kira)),
+		SendCode.layer.pipe(Layer.provide(kira)),
 		FilesBackLive.pipe(Layer.provide(kira)),
 		// reading the files the agents' host saved of a session: a folder, a file, a search
 		CodeFilesReads,

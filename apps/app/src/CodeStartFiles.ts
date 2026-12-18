@@ -23,7 +23,7 @@ export type NotGiven = typeof NotGiven.Type
  * Gives one file to a session that has not begun, on the agent service or on a machine: where its
  * agent finds it. Null on a machine, which puts it in place itself and tells its agent where.
  */
-const give = (
+export const give = (
 	http: HttpClient.HttpClient,
 	session: string,
 	machine: string | null,

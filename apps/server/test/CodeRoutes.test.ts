@@ -123,6 +123,8 @@ const setUp = (
 	const notes: Array<SentWith["kira"] | null> = []
 	/** what kira read of what each message names, to go with it: the names, in the order sent */
 	const attachedNames: Array<ReadonlyArray<string>> = []
+	/** the files named beside each message's words, in the order sent */
+	const filesNamed: Array<ReadonlyArray<string>> = []
 	/** how the next messages fail, and whether the host took them all the same, as a test sets it */
 	const messageFails: Array<{ readonly landed: boolean; readonly status: number }> = []
 	const names = new Set<string>()
@@ -246,6 +248,7 @@ const setUp = (
 								modes.push(whileRunning ?? null)
 								notes.push(sentWith?.kira ?? null)
 								attachedNames.push((sentWith?.attached ?? []).map((item) => item.name))
+								filesNamed.push((sentWith?.files ?? []).map((file) => file.name))
 								// a host of an older release, which does not know the field
 								return text === "old release" ? ("without" as const) : ("asked" as const)
 							}),
@@ -405,6 +408,7 @@ const setUp = (
 		modes,
 		notes,
 		attachedNames,
+		filesNamed,
 		ask,
 		read,
 		call,
@@ -877,6 +881,21 @@ describe("Code's routes", () => {
 				assert.include(JSON.stringify(answer.body), "KIR-77 isn't here")
 				assert.deepStrictEqual(sent, [])
 				assert.deepStrictEqual(attachedNames, [])
+			}),
+		)
+
+		// KIR-835: a picture sent to a session is kept as a file, named beside the words
+		it.effect("goes with the files its person gave the session, named beside its words", () =>
+			Effect.gen(function* () {
+				const { ask, filesNamed } = named()
+				assert.strictEqual(
+					yield* ask(ADA, "POST", `/api/code/sessions/${SESSION}/messages`, {
+						text: "What is wrong here?",
+						attached: [{ name: "shot.png", size: 9, path: "/mnt/session/uploads/a/shot.png" }],
+					}),
+					204,
+				)
+				assert.deepStrictEqual(filesNamed, [["shot.png"]])
 			}),
 		)
 

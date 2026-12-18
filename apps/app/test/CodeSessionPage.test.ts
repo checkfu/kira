@@ -23,9 +23,9 @@ import {
 	LookAtPull,
 	MergePull,
 	PickCodeAsk,
-	SendCode,
 	turnsOf,
 } from "../src/CodeRun.ts"
+import { SendCode } from "../src/CodeSend.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { toldTo } from "../../../packages/board/test/Told.ts"
@@ -2907,6 +2907,42 @@ describe("a session the host cannot say more of", () => {
 		})
 	})
 
+	// KIR-835: a picture sent to a session shows itself, small, and opens whole
+	it("shows a picture its person sent as the picture, with no placeholder", () => {
+		driven(running, (s) => {
+			const hears = hearing()
+			const path = "/mnt/session/uploads/a/shot.png"
+			s.loaded(
+				"feed",
+				hears(line(1, "user.message", "Fix the login bug"), {
+					_tag: "Event" as const,
+					event: {
+						seq: 2,
+						id: "e2",
+						type: "user.message",
+						at: "2026-01-01T00:00:02Z",
+						text: "What is wrong here?",
+						tool: null,
+						toolId: null,
+						kind: null,
+						isError: false,
+						tokens: 0,
+						files: [{ name: "shot.png", size: 9, path }],
+					},
+				}),
+			)
+				.expect(Locator.text("What is wrong here?"))
+				.toExist()
+				.expect(HtmlLocator.role("img", { name: "shot.png" }))
+				.toHaveAttribute(
+					"src",
+					`/api/code/sessions/code_one/attached?path=${encodeURIComponent(path)}`,
+				)
+				.expect(Locator.text("(a picture)", { exact: false }))
+				.toBeAbsent()
+		})
+	})
+
 	it("says in plain words that the model did not answer, the service's own words behind a line", () => {
 		driven(running, (s) => {
 			const hears = hearing()
@@ -3624,6 +3660,13 @@ describe("pictures with a message to its running agent", () => {
 		// the server as the page's sends meet it: each message's body kept, each taken
 		const server = HttpClient.make((request) =>
 			Effect.sync(() => {
+				// a picture is given to the session as a file first, and then named in the message
+				if (request.url.endsWith("/uploads")) {
+					return HttpClientResponse.fromWeb(
+						request,
+						Response.json({ path: "/mnt/session/uploads/a/shot.png", size: 4 }),
+					)
+				}
 				if (request.body._tag === "Uint8Array") {
 					bodies.push(JSON.parse(new TextDecoder().decode(request.body.body)))
 				}
@@ -3648,7 +3691,11 @@ describe("pictures with a message to its running agent", () => {
 			Effect.runPromise,
 		)
 		assert.deepStrictEqual(bodies, [
-			{ text: "Look", pictures: [{ mediaType: "image/png", data: DOT }] },
+			{
+				text: "Look",
+				pictures: [{ mediaType: "image/png", data: DOT }],
+				attached: [{ name: "shot.png", size: 4, path: "/mnt/session/uploads/a/shot.png" }],
+			},
 			{ text: "and this" },
 		])
 	})
