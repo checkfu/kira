@@ -305,6 +305,44 @@ describe("a description's saves in its activity", () => {
 		)
 	})
 
+	// the mark says an agent that reads outside content wrote the words: only a line that brought
+	// words in may wear it, never one that picked a status, a person, a project, a link, a parent
+	it("is drawn on the lines that carry words and on no line that only picks", () => {
+		const outside = { outside: true }
+		const keys = [
+			"status",
+			"priority",
+			"project",
+			"assignee",
+			"labels",
+			"parent",
+			"duplicate_of",
+			"milestone",
+			"estimate",
+			"due",
+			"archived",
+		]
+		const lines = activityLines({
+			activity: [
+				lineOf(1, 0, { ...outside, field: "created" }),
+				lineOf(2, 1000, { ...outside, field: "title", was: "One", now: "Two" }),
+				lineOf(3, 2000, { ...outside, field: "description", was: "A", now: "B" }),
+				...keys.map((field, index) =>
+					lineOf(10 + index, 10_000 + index * 1000, { ...outside, field, was: "x", now: "y" }),
+				),
+				lineOf(40, 60_000, { ...outside, type: "link", record: "link_a", field: "created" }),
+			],
+			actors: [],
+			record: { what: "issue", fields: [] },
+			undo: false,
+			goBack: false,
+		})
+		assert.deepStrictEqual(
+			lines.map((line) => line.outside),
+			[true, true, true, ...keys.map(() => undefined), undefined],
+		)
+	})
+
 	// SEEN 2026-12-18: "linked: relates to KIR-834" wore the mark too, a line of four marks in a row
 	it("marks no link: a relation is no one's words", () => {
 		const marked = activityLines({
