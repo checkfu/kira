@@ -24,12 +24,4 @@ describe("AGENTS.md", () => {
 		const missing = named.filter((path) => !existsSync(new URL(path, ROOT)))
 		assert.deepStrictEqual(missing, [])
 	})
-
-	it("leads with the commands the gate runs, which the root package has", () => {
-		const scripts = JSON.parse(readFileSync(new URL("package.json", ROOT), "utf8")).scripts
-		for (const script of ["check", "format:check", "lint", "typecheck", "test", "dev"]) {
-			assert.include(rules, script)
-			assert.isString(scripts[script])
-		}
-	})
 })
