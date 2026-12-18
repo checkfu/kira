@@ -94,7 +94,8 @@ export const looked = (
 					viewport: SIZES[size],
 					hasTouch: size === "phone",
 					isMobile: size === "phone",
-					colorScheme: "light",
+					// LOOK_SCHEME=dark looks at the dark theme; the pictures kept as goldens are light
+					colorScheme: process.env["LOOK_SCHEME"] === "dark" ? "dark" : "light",
 					reducedMotion: "reduce",
 					locale: "en-US",
 					timezoneId: "UTC",

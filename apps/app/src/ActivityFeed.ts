@@ -382,22 +382,32 @@ export const foldedDescriptions = (
 	return lines
 }
 
+/** The fields whose values are words someone wrote, as the host keeps them: a script, a prompt. */
+const WORDS_OF_THE_HOST = new Set([
+	"prompts",
+	"setup_script",
+	"run_script",
+	"copy_files",
+	"base_branch",
+	"archive_script",
+	"review_looks",
+])
+
 /**
- * Whether a change only picked among what the board offers (a status, a person, labels, a day),
- * joined or unjoined a link, or archived the record: nobody's words came in with it, so the mark that says whose words these are
- * has nothing to say. The board keeps who made it, outside or not.
+ * Whether a change brought words in: the title and description a record is made with or given
+ * later, a text field, a script or prompt of the host. Only such a line can carry what an agent
+ * that reads outside content wrote, so only it may wear the mark that says so. A status, a
+ * priority, a project, a person, a label, a day, a link, a parent, a duplicate or an archive
+ * only picks among what the board offers: nobody's words came in with it. The board keeps who
+ * made each, outside or not.
  */
-const pickedOnly = (line: ActivityLine, record: Described): boolean => {
-	const field = record.fields.find((each) => each.key === line.field)
-	return (
-		// a relation is no one's words: what it joins carries its own
-		line.type === "link" ||
-		line.field === "archived" ||
-		field?.options !== undefined ||
-		field?.kind === "person" ||
-		field?.kind === "date"
-	)
-}
+const carriesWords = (line: ActivityLine, record: Described): boolean =>
+	line.type !== "link" &&
+	(line.field === "created" ||
+		line.field === "title" ||
+		line.field === "description" ||
+		WORDS_OF_THE_HOST.has(line.field) ||
+		record.fields.find((each) => each.key === line.field)?.kind === "text")
 
 /**
  * A record's history as lines, oldest first, for any record: its own changes
@@ -430,7 +440,7 @@ export const activityLines = (options: Told): ReadonlyArray<StreamLine> => {
 					}),
 			said: shown,
 			...(glyph === undefined ? {} : { glyph }),
-			...(line.outside === undefined || pickedOnly(line, options.record)
+			...(line.outside === undefined || !carriesWords(line, options.record)
 				? {}
 				: { outside: line.outside }),
 			actions: [

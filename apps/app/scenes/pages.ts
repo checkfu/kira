@@ -36,7 +36,7 @@ const BOT = `agent_${"a".repeat(32)}`
 
 const ISSUE_BOT = `agent_${"c".repeat(32)}`
 
-/** An issue a bot of Bea's filed and linked and moved, and a comment: its activity as a person reads it. */
+/** An issue a bot of Bea's (one that read outside words) filed, linked, moved and commented on: its activity as a person reads it. */
 export const issueActivity: Scene = {
 	path: "/issue/KIR-1",
 	seed: (board) => {
@@ -70,10 +70,10 @@ export const issueActivity: Scene = {
 				home: "look_a",
 				body: "On it: the save drops the last edit.",
 			},
-			bea(6),
+			bot(6),
 			"look-comment",
 		)
-		board.issues.edit("look_a", "status", "backlog", "in_progress", bea(7), "look-status")
+		board.issues.edit("look_a", "status", "backlog", "in_progress", bot(7), "look-status")
 	},
 }
 
