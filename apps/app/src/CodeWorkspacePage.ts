@@ -17,6 +17,7 @@ import {
 import { ProjectBase } from "./ProjectBase.ts"
 import { ProjectSetup } from "./ProjectSetup.ts"
 import { ProjectSpend } from "./ProjectSpend.ts"
+import { WorkspaceFolders } from "./WorkspaceFolders.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { StartSession } from "./CodeStart.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -227,6 +228,11 @@ const settings = (
 		ProjectSetup(h, {
 			key: `setup:${project.id}`,
 			props: { project: project.id, archived: project.archived },
+		}),
+		// where a Local session of it runs, on each of their machines
+		WorkspaceFolders(h, {
+			key: `folders:${project.id}`,
+			props: { project: project.id, repo: project.repo },
 		}),
 		h.div
 			.attrs(sx(styles.note))
