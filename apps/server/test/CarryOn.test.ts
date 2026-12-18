@@ -184,6 +184,40 @@ describe("a turn that ended at the service's cap", () => {
 			}),
 	)
 
+	// KIR-834, seen 2026-12-18: a reply the model did not give was told to the bot's next turn as "stopped or reached a limit"
+	it.effect("tells the next turn that a reply failed, and why, when the model did not answer", () =>
+		Effect.gen(function* () {
+			const FAILED = {
+				...LIMIT,
+				error: {
+					type: "model_request_failed_error",
+					message:
+						"Anthropic returned 404: Connection error.: The model request has already been sent.",
+					retry_status: { type: "exhausted" },
+				},
+			}
+			const { layer, posts } = host([IDLE, FAILED], [said(10, "Hello Bingo")])
+			yield* (yield* client(layer)).carryOn("sesn_1", 134)
+			const [{ content: blocks }] = readPost(posts[0]?.body ?? "").events
+			const account = blocks[1]?.text ?? ""
+			assert.isTrue(
+				account.startsWith("[From Kira: your last reply failed (Anthropic returned 404"),
+			)
+			assert.notInclude(account, "stopped or reached a limit")
+			assert.include(account, "Hello Bingo")
+			// no feed shows it, as with the other account
+			assert.strictEqual(
+				codeEventOf({ id: "m", seq: 135, type: "user.message", content: blocks }).text,
+				CARRY_ON,
+			)
+			// a turn at the service's own limit is told as it was
+			const capped = host([IDLE, LIMIT], [said(10, "Hello Bingo")])
+			yield* (yield* client(capped.layer)).carryOn("sesn_1", 134)
+			const [{ content: cappedBlocks }] = readPost(capped.posts[0]?.body ?? "").events
+			assert.isTrue((cappedBlocks[1]?.text ?? "").startsWith(LOST))
+		}),
+	)
+
 	// SEEN live on 2026-12-15: the service keeps nothing of a capped turn, so "carry on" alone was
 	// answered "The workspace is empty and I can't see what the last task was."
 	it.effect(
@@ -241,7 +275,7 @@ describe("the turns a session lost", () => {
 	const at = (
 		seq: number,
 		type: string,
-		more: Partial<Pick<LostEvent, "text" | "stopped" | "tool" | "failed">> = {},
+		more: Partial<Pick<LostEvent, "text" | "stopped" | "tool" | "failed" | "kind">> = {},
 	): LostEvent => ({ seq, type, text: "", tool: null, stopped: null, ...more })
 	const ask = (seq: number, text: string) => at(seq, "user.message", { text })
 	const idle = (seq: number, stopped: string) => at(seq, "session.status_idle", { stopped })
@@ -262,6 +296,48 @@ describe("the turns a session lost", () => {
 			),
 			[2, 6, "Build it", CARRY_ON],
 		)
+	})
+
+	it("say why the last reply failed only when the model did not answer in the last turn", () => {
+		const error = (seq: number, kind: string, text: string) =>
+			at(seq, "session.error", { text, kind })
+		const failedOf = (...events: ReadonlyArray<LostEvent>) =>
+			lostSpan(events.toReversed())?.failed ?? null
+		assert.strictEqual(
+			failedOf(
+				ask(1, "Hi"),
+				error(2, "model_request_failed_error", "It said 404"),
+				idle(3, "retries_exhausted"),
+			),
+			"It said 404",
+		)
+		// the service's own limits are not the model's
+		assert.isNull(
+			failedOf(ask(1, "Hi"), error(2, "tool_limit", "Too many"), idle(3, "retries_exhausted")),
+		)
+		assert.isNull(failedOf(ask(1, "Hi"), idle(2, "retries_exhausted")))
+		// an earlier turn's failure is not this one's
+		assert.isNull(
+			failedOf(
+				ask(1, "Hi"),
+				error(2, "model_request_failed_error", "It said 404"),
+				idle(3, "retries_exhausted"),
+				ask(4, "Again"),
+				idle(5, "retries_exhausted"),
+			),
+		)
+	})
+
+	it("are told with the reason cut short and on one line", () => {
+		const account =
+			accountOf(
+				{ after: 0, until: 9, asked: [ask(1, "Hi")], failed: `Down.\n${"x".repeat(500)}` },
+				[],
+				16_384,
+			) ?? ""
+		const [first = ""] = account.split("\n")
+		assert.isTrue(first.startsWith("[From Kira: your last reply failed (Down. xxx"))
+		assert.isBelow(first.length, 260)
 	})
 
 	it("are one its person stopped too, which ends as if by itself", () => {

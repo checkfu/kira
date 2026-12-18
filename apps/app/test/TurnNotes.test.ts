@@ -69,9 +69,18 @@ describe("a turn that ended at the service's limit", () => {
 	})
 
 	it("failed, where what went wrong was something else", () => {
-		assert.deepStrictEqual(shown(capped(1, "Check them all", "model_error")), [
+		assert.deepStrictEqual(shown(capped(1, "Check them all", "internal_error")), [
 			["failed", undefined, 1],
 		])
+	})
+
+	// KIR-834: the model not answering is said in plain words, the service's own kept behind them
+	it("failed, where the model did not answer: its words are the turn's failure, not a line of its answer", () => {
+		const turns = turnsOf(capped(1, "Check them all", "model_request_failed_error"), null)
+		assert.deepStrictEqual(
+			turns.map((turn) => [turn.state, turn.items.length, turn.failure]),
+			[["failed", 0, { said: "The model service didn't answer. Try again.", raw: LIMIT }]],
+		)
 	})
 })
 

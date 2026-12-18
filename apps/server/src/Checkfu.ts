@@ -2294,7 +2294,12 @@ export const makeCheckfu = (
 		const lostIn = (session: string, length: number): Effect.Effect<string | null> =>
 			Effect.gen(function* () {
 				const span = lostSpan(
-					yield* newest(session, ["user.message", "user.interrupt", "session.status_idle"]),
+					yield* newest(session, [
+						"user.message",
+						"user.interrupt",
+						"session.status_idle",
+						"session.error",
+					]),
 				)
 				if (span === null) {
 					return null

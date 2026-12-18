@@ -6,6 +6,7 @@ import { Html } from "effect/ui/html"
 import { footerState, turnKeeper } from "../CodeRun.ts"
 import type { Turn } from "../CodeRun.ts"
 import { costOfTurn, costWords } from "../CostWords.ts"
+import { FailedReply } from "../FailedReply.ts"
 import { withLinks } from "../KeyLinks.ts"
 import { ABOUT_LINE, KiraLine, openedBy, openedLabel } from "../KiraSaid.ts"
 import { SentFilesView, sentFileHref } from "../SentFiles.ts"
@@ -221,10 +222,23 @@ export const turnView = <M>(
 	last: boolean,
 	prefix: string,
 	moves?: TurnMoves<M>,
+	/** the words of the last turn are on their way again: no second press until they are heard */
+	sending = false,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
 	const opened = openedBy(turn)
+	// the last turn, begun by a person: its words go again as they were
+	const again =
+		moves !== undefined &&
+		last &&
+		opening === undefined &&
+		opened._tag === "Person" &&
+		opened.words.trim() !== ""
+			? moves.again(opened.words)
+			: undefined
+	// a failed reply has its own button for it, once; the footer's is for an answer that was given
+	const retry = turn.failure !== undefined && !sending ? again : undefined
 	return h.article
 		.key(turn.id)
 		.ref(TurnAt.at(turn.id))
@@ -273,6 +287,7 @@ export const turnView = <M>(
 								madeCards(h, `made:${turn.id}:${part.item.id}`, part.made),
 							),
 			),
+			turn.failure !== undefined && FailedReply(h, turn.failure, retry),
 			turnNote(h, turn, last),
 			(turn.state !== "running" || last) &&
 				TurnFooter(h, {
@@ -291,12 +306,11 @@ export const turnView = <M>(
 						? { quoted: moves.quote(answer.body) }
 						: {}),
 					// the last turn, begun by a person: its words go again as they were, or are changed first
-					...(moves !== undefined &&
-					last &&
-					opening === undefined &&
-					opened._tag === "Person" &&
-					opened.words.trim() !== ""
-						? { asked: moves.again(opened.words), edited: moves.edit(opened.words) }
+					...(moves !== undefined && again !== undefined
+						? {
+								...(turn.failure === undefined ? { asked: again } : {}),
+								edited: moves.edit(opened.words),
+							}
 						: {}),
 				}),
 		)

@@ -1,6 +1,13 @@
 import { failureSaid } from "./CloneFailure.ts"
 import { Query, UiHttpApi, UiRpc } from "effect/ui"
-import { BOT_CARRY_ON_MOST, CAP_ERRORS, CODE_CARRY_ON_MOST, isCarryOn } from "@kira/board/CarryOn"
+import {
+	BOT_CARRY_ON_MOST,
+	CAP_ERRORS,
+	CODE_CARRY_ON_MOST,
+	isCarryOn,
+	isModelError,
+	MODEL_DID_NOT_ANSWER,
+} from "@kira/board/CarryOn"
 import { Data, Effect, Equal, Layer, Option, Ref, Schema, Stream } from "effect"
 import * as Sse from "effect/encoding/Sse"
 import { AsyncResult } from "effect/reactivity"
@@ -1262,6 +1269,8 @@ export interface Turn {
 	readonly waited: number
 	/** it ended at the service's limit, which is no failure while kira carries it on: what is said of it */
 	readonly capped?: string
+	/** the model did not answer: what a person is told of it, and the service's own words behind that */
+	readonly failure?: { readonly said: string; readonly raw: string }
 	/** what it last rested on a yes for, by the tool it stopped to ask about, when the host named one */
 	readonly restsOn?: string
 }
@@ -1604,6 +1613,7 @@ export const turnsOf = (
 		tokens: number
 		waited: number
 		capped?: string
+		failure?: { readonly said: string; readonly raw: string }
 		restsOn?: string
 	}> = []
 	/** the error that ended each turn at the service's limit, by the turn's id */
@@ -1723,6 +1733,11 @@ export const turnsOf = (
 					caps.set(turn.id, event)
 				} else {
 					caps.delete(turn.id)
+				}
+				if (isModelError(event.kind)) {
+					// the model did not answer: said in plain words, the service's own behind them
+					turn.failure = { said: MODEL_DID_NOT_ANSWER, raw: failureSaid(event.text) }
+					break
 				}
 				turn.items.push({
 					_tag: "Text",

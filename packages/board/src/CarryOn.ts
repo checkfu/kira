@@ -39,3 +39,13 @@ export const isCarryOn = (message: {
  * error before it, and is not carried on: that one a person must look at.
  */
 export const CAP_ERRORS: ReadonlySet<string> = new Set(["tool_limit", "model_request_timeout"])
+
+/**
+ * Whether an error of the service is its model not answering (a refused or failed request, an
+ * unavailable model), as against its own limits (CAP_ERRORS) and what the agent did wrong.
+ */
+export const isModelError = (kind: string | null | undefined): boolean =>
+	kind !== null && kind !== undefined && kind.startsWith("model_") && !CAP_ERRORS.has(kind)
+
+/** What a person is told of a reply the model did not give. */
+export const MODEL_DID_NOT_ANSWER = "The model service didn't answer. Try again."

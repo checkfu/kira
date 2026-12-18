@@ -2873,6 +2873,36 @@ describe("a session the host cannot say more of", () => {
 		})
 	})
 
+	it("says in plain words that the model did not answer, the service's own words behind a line", () => {
+		driven(running, (s) => {
+			const hears = hearing()
+			s.loaded(
+				"feed",
+				hears(line(1, "user.message", "Fix the login bug"), {
+					_tag: "Event" as const,
+					event: {
+						seq: 2,
+						id: "e2",
+						type: "session.error",
+						at: "2026-01-01T00:00:02Z",
+						text: "Anthropic returned 404: Connection error.",
+						tool: null,
+						toolId: null,
+						kind: "model_request_failed_error",
+						isError: false,
+						tokens: 0,
+					},
+				}),
+			)
+				.expect(Locator.text("The model service didn't answer. Try again."))
+				.toExist()
+				.expect(Locator.text("Anthropic returned 404: Connection error."))
+				.toExist()
+				.expect(HtmlLocator.role("button", { name: "Try again" }))
+				.toBeAbsent()
+		})
+	})
+
 	it("keeps the conversation on the page when its run goes away while it is open", () => {
 		driven(running, (s) => {
 			const hears = hearing()
