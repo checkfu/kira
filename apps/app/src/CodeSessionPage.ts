@@ -1320,7 +1320,14 @@ export const CodeSessionPage = Html.component({
 					: card.limitStop !== null && !working
 						? wordsOf(standingOf(card, card.owner !== me?.email))
 						: stateWord(
-								{ life: card.life, endedWhy, waitsForSlot: queued },
+								{
+									life: card.life,
+									endedWhy,
+									waitsForSlot: queued,
+									// a session that ran in a terminal is over, whatever its machine last said
+									harness: card.harness,
+									machine: card.machine,
+								},
 								card.owner !== me?.email,
 								working,
 								turns.length === 0,
