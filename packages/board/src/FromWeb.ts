@@ -87,7 +87,7 @@ export const kindOfAttached = (bytes: Uint8Array): string | undefined => {
 		return undefined
 	}
 	try {
-		new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+		new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes)
 		return "text/plain"
 	} catch {
 		return undefined
