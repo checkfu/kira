@@ -235,7 +235,11 @@ describe("the gates in front of a machine", () => {
 			Effect.gen(function* () {
 				const { board, gate } = setUp()
 				board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
-				board.projects.create({ id: "p1", title: "Billing" }, person(ADA, 3), "p1")
+				board.projects.create(
+					{ id: "p1", title: "Billing", repo: "https://github.com/acme/billing" },
+					person(ADA, 3),
+					"p1",
+				)
 				board.projects.create({ id: "p2", title: "Billing v2" }, person(ADA, 3), "p2")
 				board.code.start(
 					{ id: "m1", title: "Fix login", machine: MINI, harness: "claude-code", project: "p1" },
@@ -252,7 +256,12 @@ describe("the gates in front of a machine", () => {
 					Effect.map(send("GET", path, undefined, as), ({ text }) => text)
 				const sessions = yield* asked("/machine/sessions")
 				assert.include(sessions, '"id":"m1"')
-				assert.include(sessions, '"project":{"id":"p1","title":"Billing"}')
+				// its repository too: the machine keeps a folder for it, and a workspace with a repo never
+				// starts in the folder the connector was launched from
+				assert.include(
+					sessions,
+					'"project":{"id":"p1","title":"Billing","repo":"https://github.com/acme/billing"}',
+				)
 				assert.include(sessions, '"project":null')
 				// a name, any case, answers the id of the one live project that has it: not one that only starts so
 				assert.strictEqual(

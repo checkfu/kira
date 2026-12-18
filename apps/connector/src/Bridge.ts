@@ -162,6 +162,15 @@ const toldRun = (kira: Kira, session: string, id: string, state: RunState): Effe
 	kira.ran(session, id, state).pipe(Effect.ignore({ log: true }))
 
 /** Whether kira may be asked again: it could not be reached or could not answer, not refused in words. */
+/**
+ * What a person is told when a workspace made from a repository has no folder on this machine: the
+ * folder is theirs to give (`bun connector folder`), and the session is started again after.
+ */
+const noFolderWords = (title: string, repo: string): string => {
+	const name = repo.replace(/^https:\/\/github\.com\//u, "")
+	return `No folder for ${name} on this machine yet. Keep one for it here with: bun connector folder "${title}" <its folder>. Then start a new session.`
+}
+
 const unanswered = (error: KiraError): boolean => error.status === undefined || error.status >= 500
 
 /**
@@ -385,6 +394,8 @@ export const makeBridge = (
 				session: MachineSession,
 				cwd: string,
 				agents: ReadonlyArray<{ readonly id: string; readonly command: string }>,
+				/** why it may not start here: said in its chat, and it ends */
+				refusal: string | null = null,
 			) =>
 				Effect.gen(function* () {
 					if (yield* FiberMap.has(running, session.id)) {
@@ -406,6 +417,7 @@ export const makeBridge = (
 									command:
 										agents.find((each) => each.id === (session.agent ?? ""))?.command ?? null,
 									agentName: session.agent ?? null,
+									refusal,
 									cwd,
 									prompt: session.prompt ?? null,
 									kept: yield* readKept(session.id).pipe(
@@ -687,6 +699,23 @@ export const makeBridge = (
 						options.arranging === undefined
 							? undefined
 							: yield* options.arranging.folderOf(session.project.id)
+					// a workspace made from a repository never starts in the folder this program was
+					// launched from: that is a folder of someone's, and not its code. SEEN (KIR-836):
+					// the agent had an empty repository and asked what to do. With no folder kept for
+					// it here, the session says so and does not start; only a session of no workspace,
+					// or of one with no repository, starts in the launch folder
+					if (
+						kept === undefined &&
+						session.project !== null &&
+						session.project !== undefined &&
+						session.project.repo !== null &&
+						session.project.repo !== undefined
+					) {
+						const words = noFolderWords(session.project.title, session.project.repo)
+						yield* log(`"${session.title}": ${words}`)
+						yield* acpSessions.start(session, options.cwd, agents, words)
+						continue
+					}
 					const folder = kept ?? options.cwd
 					// in a worktree and on a branch of its own, where the folder is a repository
 					const housed =
