@@ -597,17 +597,58 @@ describe("a bot's model", () => {
 	})
 
 	// SEEN: with one model listed, the page drew a picker with one choice and nothing to pick
-	it("offers no picker while the host lists one model only", () => {
+	it("offers no picker while the host lists one model only, and says which it runs on", () => {
 		scene((s) => {
 			s.loaded("models", ["anthropic/model-1"])
 				.loaded("watches", [])
 				.loaded("connections", [])
 				.loaded("automations", [])
-				.expect(HtmlLocator.role("region", { name: "Model" }))
+				.expect(picker)
 				.toBeAbsent()
+				.expect(HtmlLocator.role("region", { name: "Model" }))
+				.toExist()
+				.expect(Locator.text("Model 1", { exact: false }))
+				.toExist()
 				.loaded("models", ["anthropic/model-1", "anthropic/model-2"])
 				.expect(picker)
 				.toExist()
+		})
+	})
+
+	// KIR-832: the model it runs on is said at the top of its page, in words, with whose it is
+	it("says the model it runs on and whose it is, though the host lists it twice by two routes", () => {
+		scene((s) => {
+			s.loaded("models", ["claude-sonnet-5-5", "cloudflare-ai-gateway/claude-sonnet-5-5"])
+				.loaded("watches", [])
+				.loaded("connections", [])
+				.loaded("automations", [])
+				// one model, offered by two routes: nothing to pick, and it is said instead
+				.expect(picker)
+				.toBeAbsent()
+				.expect(Locator.text("Claude Sonnet 5.5"))
+				.toExist()
+				.expect(Locator.text("Anthropic. The usual one."))
+				.toExist()
+		})
+	})
+
+	it("says a model picked for the bot, and the route it is reached by", () => {
+		scene((s) => {
+			s.loaded("models", ["anthropic/model-1", "cloudflare-ai-gateway/claude-sonnet-5-5"])
+				.expect(picker)
+				.toHaveValue("")
+				.expect(Locator.text("Anthropic. The usual one."))
+				.toExist()
+				.change(picker, "cloudflare-ai-gateway/claude-sonnet-5-5")
+				.expectExact(
+					EditHostedBot.make({
+						id: MAX,
+						edit: { model: "cloudflare-ai-gateway/claude-sonnet-5-5" },
+					}).pipe(asked),
+				)
+				.expect(Locator.text("Anthropic via AI Gateway. Changing its model…"))
+				.toExist()
+				.fail(EditHostedBot, new Refused({ tag: "Unavailable", message: "Not now." }))
 		})
 	})
 })

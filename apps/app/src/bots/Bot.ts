@@ -3,6 +3,7 @@ import { keptDrawn } from "../Drawn.ts"
 import { formatTokenCount } from "../ui/uicontext/components/domain/Format.ts"
 import { NOT_SENT, notSentWords, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { BotChoices } from "./Choices.ts"
+import { modelChoices, modelLabel, modelProvider } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
 import { BOT_INSTRUCTIONS_MOST, chatLifeOf, chatWord } from "@kira/board/HostedBots"
 import { REMADE_SAID_FOR, remadeWords } from "../CodeStart.ts"
@@ -168,6 +169,9 @@ const styles = stylex.create({
 	words: { display: "flex", flexDirection: "column", gap: 2, flexGrow: 1, minWidth: 0 },
 	grow: { flexGrow: 1 },
 	section: { marginBlockStart: 24 },
+	// the model it runs on, under its name: the pick, then in words whose it is
+	modelRow: { marginBlockEnd: 16, display: "flex", flexDirection: "column", gap: 4 },
+	modelIs: { margin: 0, display: "flex", gap: 8, alignItems: "baseline" },
 	sectionTitle: { margin: 0, marginBlockEnd: 8, fontSize: font.base, fontWeight: 600 },
 	// the list of automations it made, each a row that goes to its page
 	list: { margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 4 },
@@ -644,6 +648,52 @@ const BotHomeShown = Html.component({
 			disabled: model.picking !== null,
 			onPick: (value) => BotMessage.PickedModel({ value }),
 		})
+		// the model it runs on, said in words at the top of its page, and changed from there: the picked
+		// one while a change is under way, else the one set, else the host's first (the usual)
+		const choices = modelChoices(models)
+		const settled = model.picking ?? bot.model ?? ""
+		const running = settled === "" ? choices[0]?.id : settled
+		const provider = running === undefined ? null : modelProvider(running)
+		const modelRow =
+			!teammate &&
+			AsyncResult.isSuccess(h.queries.models) &&
+			(running === undefined
+				? models.length === 0 &&
+					h.section.attrs({ "aria-label": "Model", ...sx(styles.section) }).children(
+						h.h2.attrs(sx(styles.sectionTitle)).children("Model"),
+						h.p.attrs(sx(part.hint)).children(
+							"No models yet. Add a key in ",
+							h.a
+								.attrs({
+									href: AppRoute.SettingsSection.href({ params: { section: "models" } }),
+									...sx(settings.inlineLink),
+								})
+								.children("Settings → AI models"),
+							".",
+						),
+					)
+				: h.section.attrs({ "aria-label": "Model", ...sx(styles.modelRow) }).children(
+						// a choice to make: the picker, which names the model it shows; else the model, said
+						picker ??
+							h.p
+								.attrs(sx(styles.modelIs))
+								.children(
+									h.span.attrs(sx(part.hint)).children("Model"),
+									h.span.children(modelLabel(running)),
+								),
+						h.p
+							.attrs(sx(part.hint))
+							.children(
+								[
+									provider === null ? "" : `${provider}. `,
+									model.picking !== null
+										? "Changing its model…"
+										: settled === ""
+											? "The usual one."
+											: "Picked for this bot.",
+								].join(""),
+							),
+					))
 		const spend = Option.getOrUndefined(AsyncResult.value(h.queries.spend))
 		const stopped = spend?.standing._tag === "Reached"
 		const spending =
@@ -800,6 +850,8 @@ const BotHomeShown = Html.component({
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				AsyncResult.isFailure(h.queries.models) &&
 					InlineNotice(h, { tone: "warning", text: HOST_UNREACHABLE_BOTS }),
+				// the model it runs on, where its person can see it and change it
+				modelRow,
 				// stopped at its monthly limit, that is first: nothing else here goes until it is raised
 				stopped && spending,
 				// the person's conversation with this bot goes on where it is; a first message makes it
@@ -957,32 +1009,6 @@ const BotHomeShown = Html.component({
 						key: `publish:${bot.id}`,
 						props: { bot: bot.id, name: bot.name, purpose: bot.purpose, draft: bot.draft },
 					}),
-				// the host's models, once it has listed more than one: a change is heard by the host as
-				// instructions are
-				picker !== null &&
-					h.section
-						.attrs({ "aria-label": "Model", ...sx(styles.section) })
-						.children(
-							picker,
-							model.picking !== null && h.p.attrs(sx(part.hint)).children("Changing its model…"),
-						),
-				// with no model to run on, said where the picker would have been: a key is what is missing
-				picker === null &&
-					AsyncResult.isSuccess(h.queries.models) &&
-					models.length === 0 &&
-					h.section.attrs({ "aria-label": "Model", ...sx(styles.section) }).children(
-						h.h2.attrs(sx(styles.sectionTitle)).children("Model"),
-						h.p.attrs(sx(part.hint)).children(
-							"No models yet. Add a key in ",
-							h.a
-								.attrs({
-									href: AppRoute.SettingsSection.href({ params: { section: "models" } }),
-									...sx(settings.inlineLink),
-								})
-								.children("Settings → AI models"),
-							".",
-						),
-					),
 				!stopped && !beginning && spending,
 				!beginning && mayDo,
 				!beginning && mayUse,
