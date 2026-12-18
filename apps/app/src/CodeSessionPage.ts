@@ -68,13 +68,13 @@ import {
 	MergePull,
 	PushToPull,
 	PushWork,
-	SendCode,
 	saidBy,
 	turnKeeper,
 	turnsOf,
 } from "./CodeRun.ts"
 import { refusalWords } from "./CodeClient.ts"
 import type { Turn } from "./CodeRun.ts"
+import { SendCode } from "./CodeSend.ts"
 import {
 	BotNames,
 	Bots,
