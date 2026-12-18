@@ -32,6 +32,7 @@ import { keptAs } from "./Drafts.ts"
 import { AgentPicker } from "./ui/uicontext/components/AgentPicker.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -293,29 +294,33 @@ const WhereToggle = <M>(
 	const localNote =
 		options.machines.length > 0 && online.length === 0 ? "Machine offline" : undefined
 	return h.span.attrs(sx(styles.where)).children(
-		h.button
-			.attrs({
-				type: "button",
-				"aria-pressed": cloud ? "true" : "false",
-				...(options.cloudReady
-					? {}
-					: { disabled: "disabled", title: "Cloud isn't set up for this workspace yet." }),
-			})
-			.on("click", () => options.picked(HOST))
-			.children("Cloud"),
-		h.button
-			.attrs({
-				type: "button",
-				"aria-pressed": local ? "true" : "false",
-				...(localHint === undefined ? {} : { disabled: "disabled", title: localHint }),
-			})
-			// the message is returned: called and dropped, the press changed nothing. Pressed again on
-			// a machine already picked, it leaves that one.
-			.on("click", () => {
-				const first = online[0]
-				return first === undefined || local ? undefined : options.picked(first.id)
-			})
-			.children("Local"),
+		// one control with one picked: which of the two it runs on is read from its fill, not guessed
+		SegmentedControl(h, {
+			key: "where",
+			label: "Where it runs",
+			size: "sm",
+			value: cloud ? "cloud" : local ? "local" : null,
+			options: [
+				{
+					value: "cloud",
+					label: "Cloud",
+					disabled: !options.cloudReady,
+					...(options.cloudReady ? {} : { title: "Cloud isn't set up for this workspace yet." }),
+				},
+				{
+					value: "local",
+					label: "Local",
+					disabled: localHint !== undefined,
+					...(localHint === undefined ? {} : { title: localHint }),
+				},
+			],
+			// Cloud is the host; Local is the first of the person's machines that is online. A pick
+			// arrives only when it changes, and Local is off while none is online.
+			onChange: (value) =>
+				value === "local" && online[0] !== undefined
+					? options.picked(online[0].id)
+					: options.picked(HOST),
+		}),
 		// the reasons Cloud and Local are off, in view and not only on hover
 		!options.cloudReady && h.span.attrs(sx(styles.whyNot)).children("Cloud isn't set up"),
 		localNote !== undefined && h.span.attrs(sx(styles.whyNot)).children(localNote),
@@ -950,7 +955,7 @@ export const StartSession = Html.component({
 						placeholder:
 							after !== null && after.asked === ""
 								? "What should it do next?"
-								: "Describe an issue, a bug, or a question about the code…",
+								: "Ask a question or describe a change…",
 						outcome: model.outcome,
 						hints: false,
 						attachments: true,

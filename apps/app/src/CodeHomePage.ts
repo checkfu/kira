@@ -252,25 +252,6 @@ export const CodeHome = Html.component({
 									),
 								),
 						),
-				// the archived workspaces, folded: where one is found to be restored
-				h.props.project === null &&
-					archivedWorkspaces.length > 0 &&
-					h.div
-						.key("archived-workspaces")
-						.attrs(sx(styles.column))
-						.children(
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ "aria-expanded": model.archivedOpen ? "true" : "false" })
-								.on("click", CodeHomeMessage.ToggledArchived({ open: !model.archivedOpen }))
-								.children(`Archived workspaces (${archivedWorkspaces.length})`),
-							model.archivedOpen &&
-								archivedWorkspaces.map((each) =>
-									Button(h, { size: "sm", emphasis: "ghost" })
-										.key(each.id)
-										.on("click", CodeHomeMessage.RequestedWorkspace({ id: each.id }))
-										.children(each.title),
-								),
-						),
 				// keyed, so the field keeps what is in it as the checklist above it comes and goes
 				h.div
 					.key("start")
@@ -347,6 +328,26 @@ export const CodeHome = Html.component({
 								},
 								onEmit: only({ RequestedOpen: ({ href }) => opened(href) }),
 							}),
+						),
+				// the archived workspaces, folded and last: where one is found to be restored, never between the
+				// question and the field it is asked in
+				h.props.project === null &&
+					archivedWorkspaces.length > 0 &&
+					h.div
+						.key("archived-workspaces")
+						.attrs(sx(styles.column))
+						.children(
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ "aria-expanded": model.archivedOpen ? "true" : "false" })
+								.on("click", CodeHomeMessage.ToggledArchived({ open: !model.archivedOpen }))
+								.children(`Archived workspaces (${archivedWorkspaces.length})`),
+							model.archivedOpen &&
+								archivedWorkspaces.map((each) =>
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.key(each.id)
+										.on("click", CodeHomeMessage.RequestedWorkspace({ id: each.id }))
+										.children(each.title),
+								),
 						),
 			),
 		)

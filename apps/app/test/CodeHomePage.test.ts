@@ -756,10 +756,10 @@ describe("Carrying a session on from Code's home", () => {
 			yield* page.expect(steps("Run sessions on your computer (optional): done")).toExist()
 			// Local, which was off, now takes the press
 			yield* TestHost.settle
-			yield* page.click(HtmlLocator.role("button", { name: "Local" }))
+			yield* page.click(HtmlLocator.role("radio", { name: "Local" }))
 			yield* page
-				.expect(HtmlLocator.role("button", { name: "Local" }))
-				.toHaveAttribute("aria-pressed", "true")
+				.expect(HtmlLocator.role("radio", { name: "Local" }))
+				.toHaveAttribute("aria-checked", "true")
 			yield* page
 				.expect(HtmlLocator.role("textbox", { name: "Start a session" }))
 				.toHaveValue("Tidy up")
