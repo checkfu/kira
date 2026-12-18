@@ -68,7 +68,7 @@ describe("an issue's letter keys and its description", () => {
 		const { layer } = described()
 		return Effect.gen(function* () {
 			const page = yield* opened(layer)
-			yield* page.click(Locator.attr("title", "Edit description"))
+			yield* page.click(Locator.attr("aria-description", "Edit description"))
 			yield* page.expect(description).toBeFocused()
 			// "a" in the field is a letter, not the assignee key; nor "s" the status key
 			yield* page.press("a")

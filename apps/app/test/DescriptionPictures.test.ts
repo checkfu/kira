@@ -56,7 +56,7 @@ describe("a picture added to an issue's description", () => {
 		const { board, layer } = issue()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheIssue, {})
-			yield* page.click(Locator.attr("title", "Edit description"))
+			yield* page.click(Locator.attr("aria-description", "Edit description"))
 			yield* page.change(addFiles, { files: [shot()] })
 			yield* page.expect(field).toHaveValue("The words as they were")
 		}).pipe(

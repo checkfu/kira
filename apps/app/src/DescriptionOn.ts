@@ -855,7 +855,9 @@ const DescriptionShown = Html.component({
 									.key("read")
 									.attrs({
 										tabindex: "0",
-										title: "Edit description",
+										// no native title: its tooltip is the browser's and stays up after the pointer has gone on (seen
+										// over the activity below); the hint is read aloud and the field opens on a press or focus
+										"aria-description": "Edit description",
 										...sx(
 											readType,
 											styles.read,

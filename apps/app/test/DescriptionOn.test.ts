@@ -98,7 +98,7 @@ const writesOf = (board: Board) =>
 		.map((line) => line.now)
 
 const field = Locator.tag("textarea").pipe(Locator.and(Locator.attr("aria-label", "Description")))
-const read = Locator.attr("title", "Edit description")
+const read = Locator.attr("aria-description", "Edit description")
 const kept = HtmlLocator.label("Kept")
 
 /** A world's services, a file picker with nothing to pick from as a browser has, and a test clock. */
@@ -128,6 +128,18 @@ describe("a description", () => {
 			yield* page.expect(read).toExist()
 			yield* page.expect(field).toBeAbsent()
 			assert.deepStrictEqual(writesOf(board), [])
+		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
+	})
+
+	// SEEN 2026-12-18: a native tooltip, "Edit description", stayed up over the activity below the
+	// description after the pointer had gone on: the browser's tooltip is not ours to close. The
+	// read words carry their hint to a screen reader instead, and no title.
+	it("draws no native tooltip over its words, and says what a press does to a screen reader", async () => {
+		const { layer } = made("Old words")
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.expect(read).toExist()
+			yield* page.expect(Locator.attr("title", "Edit description")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
 	})
 
