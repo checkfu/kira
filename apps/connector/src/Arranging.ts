@@ -1,4 +1,4 @@
-import { OFFERED_MOST } from "@kira/wire/MachineApi"
+import { OFFERED_MOST, Repo } from "@kira/wire/MachineApi"
 import type {
 	ArrangeChange,
 	Arranged,
@@ -22,7 +22,6 @@ import { keepCommand, keptCommand, readCommand } from "./Command.ts"
 import { keepModel, keptModels, readModels } from "./Models.ts"
 import { makeGit } from "./Machine.ts"
 import { repoOfAddress } from "./Origin.ts"
-import { Repo } from "@kira/board/RepoAddress"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import type { Git } from "./Places.ts"
 
