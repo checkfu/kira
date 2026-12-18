@@ -92,7 +92,7 @@ const lineOf = (seq: number, at: number, change: Partial<ActivityLine> = {}): Ac
 })
 
 const field = Locator.tag("textarea").pipe(Locator.and(Locator.attr("aria-label", "Description")))
-const read = Locator.attr("title", "Edit description")
+const read = Locator.attr("aria-description", "Edit description")
 
 describe("a description whose save failed", () => {
 	it("on an issue: the words typed are still in the field, with why, and nothing was kept", async () => {

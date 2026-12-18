@@ -68,7 +68,7 @@ describe("an archived issue's description", () => {
 		const { board, layer } = issueWith(true)
 		await Effect.gen(function* () {
 			const page = yield* opened
-			yield* page.expect(Locator.attr("title", "Edit description")).toBeAbsent()
+			yield* page.expect(Locator.attr("aria-description", "Edit description")).toBeAbsent()
 			// a click on its words: nothing answers it (the step says nothing handles it), and no field opens
 			const clicked = yield* Effect.exit(page.click(words))
 			assert.isTrue(Exit.isFailure(clicked), "a click on an archived description is answered")
@@ -88,7 +88,7 @@ describe("an archived issue's description", () => {
 		const { layer } = issueWith(false)
 		await Effect.gen(function* () {
 			const page = yield* opened
-			yield* page.click(Locator.attr("title", "Edit description"))
+			yield* page.click(Locator.attr("aria-description", "Edit description"))
 			yield* page.expect(field).toBeFocused()
 		}).pipe(
 			Effect.scoped,
