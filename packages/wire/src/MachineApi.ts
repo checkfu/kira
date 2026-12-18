@@ -70,7 +70,7 @@ export {
 	WORK_FILES_MOST,
 }
 
-/** A project as a machine is told of it: its id and its name, nothing else. */
+/** A project as a machine is told of it: its id, its name and its repository. */
 export { isRefName } from "@kira/board/SessionBase"
 
 /** What a project says is done as the worktrees of its archived sessions are put away. */
@@ -85,7 +85,12 @@ export const MachineArchiving = Schema.Struct({
 })
 export type MachineArchiving = typeof MachineArchiving.Type
 
-const MachineProject = Schema.Struct({ id: Schema.String, title: Schema.String })
+const MachineProject = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	/** the repository the project is made from: a machine keeps a folder for it. A kira built before this says nothing. */
+	repo: Schema.optionalKey(Schema.NullOr(Schema.String)),
+})
 type MachineProject = typeof MachineProject.Type
 
 /**

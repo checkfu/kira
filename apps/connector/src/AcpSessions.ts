@@ -105,6 +105,8 @@ interface AcpRunnerOptions {
 	readonly command: string | null
 	/** the agent's own id, for the words when it is missing */
 	readonly agentName: string | null
+	/** why the session may not start here at all: said in its chat, and it ends; null when it may */
+	readonly refusal?: string | null
 	readonly cwd: string
 	/** the words the session was started with: the first turn of a new session */
 	readonly prompt: string | null
@@ -177,9 +179,11 @@ export const runAcpSession = (
 			from._tag === "Ended" ? [false, from] : [true, { _tag: "Ended" }],
 		)
 
-		// no command for the agent the session names: the session ends with why
-		if (options.command === null || options.command === "") {
-			const words = `The agent '${options.agentName ?? "chosen"}' isn't set up on this machine. Add it on the machine's page, then start a new session.`
+		// a session that may not start, or no command for the agent it names: it ends with why
+		if ((options.refusal ?? null) !== null || options.command === null || options.command === "") {
+			const words =
+				options.refusal ??
+				`The agent '${options.agentName ?? "chosen"}' isn't set up on this machine. Add it on the machine's page, then start a new session.`
 			yield* options.said(feed.died(words))
 			yield* options.told("ended")
 			yield* log(words)

@@ -83,6 +83,8 @@ interface Heard {
 	readonly said: Array<CodeEvent>
 	readonly told: Array<readonly [string, SessionState]>
 	readonly placed: Array<readonly [string, string]>
+	/** the places the machine said its sessions work in */
+	readonly housed: Array<string>
 	readonly logged: Array<string>
 	readonly root: string
 	/** changes a session as kira would, by what its machine said */
@@ -116,6 +118,7 @@ const setUpWith = (
 		const said: Array<CodeEvent> = []
 		const told: Array<readonly [string, SessionState]> = []
 		const placed: Array<readonly [string, string]> = []
+		const housed: Array<string> = []
 		const logged: Array<string> = []
 		const change = (id: string, to: Partial<MachineSession>) => {
 			const at = sessions.findIndex((each) => each.id === id)
@@ -124,7 +127,7 @@ const setUpWith = (
 				sessions[at] = { ...session, ...to }
 			}
 		}
-		const heard: Heard = { sessions, said, told, placed, logged, root, change }
+		const heard: Heard = { sessions, said, told, placed, housed, logged, root, change }
 		const bridge = yield* makeBridge(
 			{
 				sessions: Effect.sync(() => [...sessions]),
@@ -140,7 +143,10 @@ const setUpWith = (
 						told.push([id, state])
 						change(id, { state })
 					}),
-				housed: () => Effect.void,
+				housed: (id) =>
+					Effect.sync(() => {
+						housed.push(id)
+					}),
 				worked: () => Effect.void,
 				said: (id, events) =>
 					Effect.sync(() => {
@@ -480,4 +486,79 @@ describe("the bridge over agent sessions", () => {
 			}),
 		)
 	}, 60_000)
+})
+
+/** The machine's agents, and the folders it keeps for projects, by the project's id. */
+const keepingFolders = (folders: Readonly<Record<string, string>>): Arranging => ({
+	...agentsOf(() => [FAKE_AGENT]),
+	folderOf: (project) => Effect.succeed(folders[project]),
+})
+
+/** A session filed under a project, with or without a repository. */
+const inProject = (repo: string | null) => ({
+	id: "p1",
+	title: repo === null ? "Notes" : "acme/web",
+	repo,
+})
+
+describe("where a session of a workspace starts", () => {
+	// SEEN (KIR-836): a workspace made from a repository address ran its Local session in the
+	// folder the connector was launched from, an empty repository, and the agent had no code
+	it("never in the connector's launch folder for a workspace with a repository: it says there is no folder for it and does not start", async () => {
+		await run(
+			Effect.gen(function* () {
+				const seen = yield* setUpWith({ arranging: keepingFolders({}) })
+				seen.change("s1", { project: inProject("https://github.com/acme/web") })
+				yield* seen.bridge.reconcile
+				yield* until(
+					() => seen.told.some(([id, state]) => id === "s1" && state === "ended"),
+					"the session ended",
+				)
+				// no worktree or folder was made for it: nothing says it runs in the launch folder
+				assert.deepStrictEqual(seen.housed, [])
+				// said in the session's own chat, in plain words, with the one thing to do
+				const said = words(seen.said).join("\n")
+				assert.include(said, "No folder for acme/web on this machine yet.")
+				assert.include(said, "bun connector folder")
+				assert.include(seen.logged.join("\n"), "No folder for acme/web")
+			}),
+		)
+	})
+
+	it("starts in the folder kept for the workspace on this machine", async () => {
+		await run(
+			Effect.gen(function* () {
+				const root = scratch()
+				const kept = join(root, "kept")
+				mkdirSync(kept)
+				const seen = yield* setUpWith({ cwd: root, arranging: keepingFolders({ p1: kept }) })
+				seen.change("s1", { project: inProject("https://github.com/acme/web") })
+				yield* seen.bridge.reconcile
+				yield* until(() => seen.placed.length === 1, "the session was placed")
+				assert.isFalse(seen.told.some(([, state]) => state === "ended"))
+			}),
+		)
+	}, 30_000)
+
+	it("starts in the launch folder with no workspace", async () => {
+		await run(
+			Effect.gen(function* () {
+				const seen = yield* setUpWith({ arranging: keepingFolders({}) })
+				yield* seen.bridge.reconcile
+				yield* until(() => seen.placed.length === 1, "the session was placed")
+				assert.isFalse(seen.told.some(([, state]) => state === "ended"))
+			}),
+		)
+	}, 30_000)
+
+	it("starts in the launch folder for a workspace that has no repository: nothing could be cloned for it", async () => {
+		await run(
+			Effect.gen(function* () {
+				const seen = yield* setUpWith({ arranging: keepingFolders({}) })
+				seen.change("s1", { project: inProject(null) })
+				yield* seen.bridge.reconcile
+				yield* until(() => seen.placed.length === 1, "the session was placed")
+			}),
+		)
+	}, 30_000)
 })

@@ -666,10 +666,12 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		}),
 	)
 
-	/** A project as a machine is told of it: its id and its name, nothing else. */
+	/** A project as a machine is told of it: its id, its name and its repository. */
 	const projectOf = (id: string | null) => {
 		const project = id === null ? undefined : board.projects.get(id)
-		return project === undefined ? null : { id: project.id, title: project.title }
+		return project === undefined
+			? null
+			: { id: project.id, title: project.title, repo: project.repo }
 	}
 	/** What these sessions' projects say is done as a worktree is put away: the ones that say anything. */
 	const archivingOf = (sessions: ReadonlyArray<string>): ReadonlyArray<MachineArchiving> => {
