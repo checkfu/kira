@@ -3,6 +3,7 @@ import { linksOwn, wasOwn } from "./DocLinks.ts"
 import { digestOf, marked } from "./Docs.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
+import { quoted } from "./FromWeb.ts"
 import { refusal } from "./Refused.ts"
 import type { Proposed } from "./Suggestions.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
@@ -30,6 +31,7 @@ type DocsCommand = Extract<
 	| "DocRestore"
 	| "LinkAttach"
 	| "LinkDetach"
+	| "AttachFile"
 >
 
 /** The door's docs commands. */
@@ -255,6 +257,67 @@ export const makeDocsActs = (core: DoorCore) => {
 				const archive = command === "DocArchive"
 				board.docs.edit(doc.id, "archived", !archive, archive, call.actor, key)
 				return { done: `${archive ? "Archived" : "Restored"} ${doc.title}`, doc: doc.id }
+			}
+			case "AttachFile": {
+				const given = decode(Acts.AttachFile.input, input)
+				const places = [given.issue, given.project, given.doc, given.message].filter(
+					(place) => place !== undefined,
+				)
+				if (places.length !== 1) {
+					throw refusal(
+						"BadInput",
+						"Name one place for the file: the issue's key, the project's name, the doc's id or the message's id.",
+					)
+				}
+				const sources = [given.address, given.data].filter((source) => source !== undefined)
+				if (given.file === undefined && sources.length !== 1) {
+					throw refusal(
+						"BadInput",
+						"Say where the file's bytes are: an https address, or the bytes in base64 as data, not both.",
+					)
+				}
+				// the server read what was named and kept it as a file of this caller's; it answers why when it could not
+				if (given.file === undefined) {
+					const named = given.address ?? "data"
+					throw refusal(
+						"BadInput",
+						`The file wasn't brought in: ${call.unread?.get(named) ?? "its bytes were not read"}${given.address === undefined ? "" : ` (${quoted(given.address)})`}.`,
+					)
+				}
+				const message = given.message === undefined ? undefined : board.messages.get(given.message)
+				// a message in a conversation its caller is not in is not there to them
+				if (
+					given.message !== undefined &&
+					(message === undefined ||
+						message.archived ||
+						!board.mayReadHome("message", given.message, board.readerOf(call.actor)))
+				) {
+					throw refusal("NotFound", "There is no message like that. get shows a thread's messages.")
+				}
+				const home =
+					given.issue !== undefined
+						? { homeType: "issue" as const, id: findIssue(given.issue).id }
+						: given.project !== undefined
+							? { homeType: "project" as const, id: findProject(given.project).id }
+							: given.doc !== undefined
+								? { homeType: "doc" as const, id: findDoc(given.doc).id }
+								: { homeType: "message" as const, id: given.message ?? "" }
+				const file = board.files.attach(given.file, home.homeType, home.id, call.actor, key)
+				const did = `Attached ${file.name} (${file.kind}, ${file.size} bytes) to`
+				const at = message === undefined ? home : { homeType: message.homeType, id: message.home }
+				if (at.homeType === "issue") {
+					const found = board.issues.get(at.id)
+					return found === undefined ? { done: `${did} a message` } : issue(found.number, did)
+				}
+				if (at.homeType === "project") {
+					return {
+						done: `${did} ${board.projects.get(at.id)?.title ?? "a project"}`,
+						project: at.id,
+					}
+				}
+				return at.homeType === "doc"
+					? { done: `${did} ${findDoc(at.id).title}`, doc: at.id }
+					: { done: `${did} a message` }
 			}
 			case "LinkAttach":
 			case "LinkDetach": {

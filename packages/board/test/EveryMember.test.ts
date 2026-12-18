@@ -201,6 +201,8 @@ const NEEDS_A_HOST =
 	"Needs a bot that lives in kira, on an agents' host: its rules are in HostedBots.test.ts and SharedBots.test.ts"
 const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	IssueDelegate: NEEDS_A_HOST,
+	AttachFile:
+		"Attaches an upload of the caller's own, which the server makes from the bytes the agent named before the board runs it: its rules are in Files.test.ts and apps/server/test/AttachFile.test.ts",
 	DocWrite:
 		"Writes a doc's text where the agent may write directly (Docs.writesDirectly), and suggests elsewhere: Docs.test.ts",
 	DocEditBlocks: "Same rule as DocWrite: Docs.test.ts",

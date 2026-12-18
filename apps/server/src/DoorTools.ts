@@ -760,7 +760,7 @@ export const doorHandlers = (
 		})
 
 	type OneAct = Parameters<typeof door.act>[0]
-	const web = keep === undefined ? undefined : makeFromWeb(board, keep, door.brings)
+	const web = keep === undefined ? undefined : makeFromWeb(board, keep, door.brings, door.attaches)
 	/**
 	 * Runs commands once the pictures and fonts they name by web address are files of the design's.
 	 * What was brought in and then not used is put away; a command held for a person's yes keeps

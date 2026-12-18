@@ -93,6 +93,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 			case "DocRestore":
 			case "LinkAttach":
 			case "LinkDetach":
+			case "AttachFile":
 				return docs(command, input, call, key)
 			case "DesignCreate":
 			case "WhiteboardCreate":
