@@ -76,7 +76,7 @@ import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { StreamLine, streamLine } from "./StreamLines.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, font, space, typography } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, corner, font, space, typography } from "./ui/uicontext/components/tokens.stylex.ts"
 import { markedName } from "./ChannelMark.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { isElement } from "./ui/uicontext/components/Nodes.ts"
@@ -230,6 +230,40 @@ const styles = stylex.create({
 		borderBlockStartColor: color.line,
 	},
 	streamHead: { marginBlockEnd: 4, fontSize: font.prose, fontWeight: 600 },
+	/** under a record, a comment and its replies are one card, with a row to reply inside it */
+	card: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 12,
+		paddingBlockStart: 12,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: corner.card,
+		backgroundColor: color.panel,
+		overflow: "hidden",
+	},
+	cardBody: { display: "flex", flexDirection: "column", gap: 12, paddingInline: 12 },
+	replyRow: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		inlineSize: "100%",
+		boxSizing: "border-box",
+		minBlockSize: 44,
+		paddingBlock: 0,
+		paddingInline: 12,
+		borderWidth: 0,
+		borderBlockStartWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		color: color.muted,
+		font: "inherit",
+		textAlign: "start",
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
 	count: { color: color.muted, fontWeight: 400, marginInlineStart: 8 },
 	nobody: { margin: 0, color: color.muted, textAlign: "center" },
 	// a channel's first page while nobody has written: the kit's compact empty state, drawn here
@@ -1135,6 +1169,8 @@ const ThreadPanelShown = Html.component({
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
 		const inDoc = h.props.homeType === "doc"
+		// under a record's activity a comment is a card
+		const carded = !chat && !inDoc && h.props.lines !== undefined
 		const settles = SETTLED_IN.includes(h.props.homeType)
 		const firsts = messages.filter((m) => m.parent === null)
 		const settled = firsts.filter((m) => m.resolved && !m.archived).length
@@ -1195,14 +1231,15 @@ const ThreadPanelShown = Html.component({
 			// a channel's page names it already: the heading is for a thread under a record
 			!chat &&
 			// the heading names the part alone: the count sits beside it
-			h.div
-				.attrs(sx(styles.headRow))
-				.children(
-					h.h2
-						.attrs(sx(styles.head, h.props.lines !== undefined && styles.streamHead))
-						.children(h.props.heading ?? (inDoc ? "Comments" : "Thread")),
-					live > 0 && h.span.attrs(sx(styles.count)).children(plural(live, "message")),
-				)
+			h.div.attrs(sx(styles.headRow)).children(
+				h.h2
+					.attrs(sx(styles.head, h.props.lines !== undefined && styles.streamHead))
+					.children(h.props.heading ?? (inDoc ? "Comments" : "Thread")),
+				// under a record the comments are cards among the lines: counting them is noise
+				live > 0 &&
+					h.props.lines === undefined &&
+					h.span.attrs(sx(styles.count)).children(plural(live, "message")),
+			)
 		/**
 		 * A composer: the thread's own under a record ("thread", a reply once Reply is pressed), a
 		 * channel's own ("top", always a new message), or the open thread's beside it ("reply").
@@ -1259,6 +1296,8 @@ const ThreadPanelShown = Html.component({
 					// an archived record's thread is read, and its composer says why it takes nothing
 					...(h.props.archived ? { disabledReason: archivedWords(archivedWhat(h.props)) } : {}),
 					hints: false,
+					// under a record, one line that grows as it is written, led by the writer's face
+					...(carded ? { compact: true } : {}),
 					mentionables: mentionablesOf(namedIn(h.queries), chat),
 					// and the issues, docs and projects "@" and "#" name
 					names: {
@@ -1295,6 +1334,14 @@ const ThreadPanelShown = Html.component({
 								: event._tag === "Named"
 									? ThreadMessage.Named({ box, query: event.query })
 									: undefined,
+				// the writer's face starts the one line
+				...(carded && me !== undefined
+					? {
+							slots: {
+								leading: Avatar(h, { id: me.email, name: nameOf(actors, me.email) }, 20),
+							},
+						}
+					: {}),
 			})
 		}
 		// in a design, whose comments are many and all over it: those that say something, open or settled
@@ -1350,17 +1397,50 @@ const ThreadPanelShown = Html.component({
 										h.span.attrs(sx(styles.goneMark)).children("The words changed · "),
 									first.spot.quote,
 								),
-						messageView(
-							h,
-							first,
-							shown,
-							false,
-							!h.props.archived,
-							settles && !h.props.archived && !first.archived ? first.resolved : undefined,
-						),
-						...messages
-							.filter((m) => m.parent === first.id)
-							.map((reply) => messageView(h, reply, shown, true, false)),
+						...(carded
+							? [
+									h.div
+										.key(`card:${first.id}`)
+										.attrs({ "data-card": "comment", ...sx(styles.card) })
+										.children(
+											h.div
+												.attrs(sx(styles.cardBody))
+												.children(
+													messageView(h, first, shown, false, !h.props.archived),
+													...messages
+														.filter((m) => m.parent === first.id)
+														.map((reply) => messageView(h, reply, shown, true, false)),
+												),
+											// the reply goes to the box under the stream, as the message's Reply does
+											!h.props.archived &&
+												h.button
+													.key(`reply-row:${first.id}`)
+													.attrs({
+														type: "button",
+														"aria-label": `Reply to ${nameOf(actors, first.author)}'s comment`,
+														...sx(styles.replyRow),
+													})
+													.on("click", ThreadMessage.ClickedReply({ id: first.id }))
+													.children(
+														me !== undefined &&
+															Avatar(h, { id: me.email, name: nameOf(actors, me.email) }, 20),
+														"Leave a reply…",
+													),
+										),
+								]
+							: [
+									messageView(
+										h,
+										first,
+										shown,
+										false,
+										!h.props.archived,
+										settles && !h.props.archived && !first.archived ? first.resolved : undefined,
+									),
+									...messages
+										.filter((m) => m.parent === first.id)
+										.map((reply) => messageView(h, reply, shown, true, false)),
+								]),
 					],
 				})),
 				lines.map((line, index) => ({

@@ -258,6 +258,12 @@ const styles = stylex.create({
 		transitionProperty: "border-color, box-shadow",
 		transitionDuration: motion.base,
 	},
+	// one line: what leads, the field and the buttons side by side, the buttons at the field's last line
+	oneLine: { display: "flex", alignItems: "flex-end", gap: space.sm, minWidth: 0 },
+	// what leads is as tall as the buttons are, so its face sits at their middle
+	leading: { display: "flex", alignItems: "center", minHeight: 32, flexShrink: 0 },
+	// a compact composer's box is as tall as its line
+	compact: { padding: space.xs, paddingInlineStart: space.sm },
 	// files dragged over the composer: the surface says it will take them
 	dropping: {
 		borderColor: { default: color.accent, ":focus-within": color.accent },
@@ -292,6 +298,7 @@ const styles = stylex.create({
 		whiteSpace: "nowrap",
 	},
 	field: { position: "relative", display: "grid", minWidth: 0 },
+	fieldGrows: { flexGrow: 1 },
 	textarea: {
 		...mirrorText,
 		gridRow: "1",
@@ -1435,6 +1442,11 @@ const ComposerShown = Html.component({
 		/** show the keyboard hints beside the send button (on by default where there's room) */
 		hints: Schema.optional(Schema.Boolean),
 		/**
+		 * one line at rest: the face, the field, the buttons side by side, growing only as words are
+		 * written. The box's outline is the same as any composer's.
+		 */
+		compact: Schema.optional(Schema.Boolean),
+		/**
 		 * the key that sends: Enter (a chat), or Mod+Enter where messages run to paragraphs (an email, a
 		 * support reply), so Enter starts a new line; Enter by default
 		 */
@@ -1453,8 +1465,11 @@ const ComposerShown = Html.component({
 	model: ComposerModel,
 	message: ComposerMessage,
 	events: ComposerEvents,
-	/** `tools`: controls beside the attach button, such as a model picker, a mic or a context meter */
-	slots: ["tools"],
+	/**
+	 * `tools`: controls beside the attach button, such as a model picker, a mic or a context meter.
+	 * `leading`: what starts the line of a `compact` composer, such as the writer's face.
+	 */
+	slots: ["tools", "leading"],
 	restore: (model, props) => {
 		// messages still waiting behind one on its way were never sent: back in the box, before
 		// what was written since
@@ -1952,7 +1967,11 @@ const ComposerShown = Html.component({
 		const form = h.form
 			.attrs({
 				"aria-label": h.props.label,
-				...sx(styles.composer, model.dropping === true && styles.dropping),
+				...sx(
+					styles.composer,
+					h.props.compact === true && styles.compact,
+					model.dropping === true && styles.dropping,
+				),
 			})
 			.on("submit", ComposerMessage.SubmittedDraft({}))
 		// files come in three ways: the picker, a paste, and a drop on the composer
@@ -1963,6 +1982,374 @@ const ComposerShown = Html.component({
 					),
 				)
 			: form
+		const fieldView = h.div
+			.key("field")
+			.attrs({ id: fieldId, ...sx(styles.field, h.props.compact === true && styles.fieldGrows) })
+			.children(
+				// over the field while words in it are selected
+				model.caret !== null &&
+					model.caret !== undefined &&
+					model.selectedTo !== null &&
+					model.selectedTo !== undefined &&
+					!blocked &&
+					h.div
+						.key("format")
+						.attrs(sx(styles.overlay))
+						.children(
+							h.span
+								.key("before")
+								.attrs({ "aria-hidden": "true", "data-format-before": "" })
+								.children(model.draft.slice(0, model.caret)),
+							// the bar is over the words it is for, where they are set in the text
+							h.span
+								.key("anchor")
+								.attrs({ "data-format-anchor": "", ...sx(styles.selectionAnchor) })
+								.children(
+									FormatBar(h, {
+										label: "Format",
+										onPress: (kind) =>
+											ComposerMessage.Formatted({
+												kind,
+												from: model.caret ?? 0,
+												to: model.selectedTo ?? 0,
+											}),
+									}),
+									h.span
+										.key("selected")
+										.attrs({ "aria-hidden": "true", "data-format-selected": "" })
+										.children(model.draft.slice(model.caret, model.selectedTo)),
+								),
+							h.span
+								.key("after")
+								.attrs({ "aria-hidden": "true" })
+								.children(model.draft.slice(model.selectedTo), "​"),
+						),
+				hasChips &&
+					h.div
+						.key("mirror")
+						.attrs({ "aria-hidden": "true", ...sx(styles.mirror) })
+						.children(
+							...segments.map((s, i) =>
+								s._tag === "Text"
+									? s.text
+									: h.span
+											.key(`m${i}`)
+											.attrs(sx(styles.chip, s.actor.kind !== "person" && styles.agentChip))
+											.children(s.text),
+							),
+							// a trailing line break needs something after it to take up its line
+							"​",
+						),
+				h.textarea
+					.key("draft")
+					.ref(Draft)
+					.onMount(
+						FocusDraft({
+							focus: h.props.autoFocus === true || h.props.autoFocus === "fine",
+							...(h.props.autoFocus === "fine" ? { fine: true } : {}),
+							...(h.props.reveal === undefined ? {} : { reveal: h.props.reveal }),
+						}),
+					)
+					.attrs({
+						// typed text runs the way its language does, whatever the page's direction
+						dir: "auto",
+						"aria-label": h.props.label,
+						placeholder:
+							h.props.placeholder ??
+							(mentionables.length > 0 ? "Write a message… @ to mention" : "Write a message…"),
+						rows: "1",
+						// a phone keyboard labels its Enter key Send when Enter sends
+						enterkeyhint: modSend ? "enter" : "send",
+						"aria-keyshortcuts": modSend ? "Meta+Enter Control+Enter" : undefined,
+						"aria-controls": choices.length > 0 ? listId : undefined,
+						role: suggests ? "combobox" : undefined,
+						"aria-expanded": suggests ? `${choices.length > 0}` : undefined,
+						"aria-autocomplete": suggests ? "list" : undefined,
+						"aria-activedescendant": choices.length > 0 ? `${listId}-${active}` : undefined,
+						...sx(styles.textarea),
+					})
+					.disabled(blocked)
+					.value(model.draft)
+					.on("input", ({ value, selectionStart, selectionEnd }) =>
+						ComposerMessage.ChangedDraft({
+							text: value,
+							caret: selectionStart,
+							end: selectionEnd,
+						}),
+					)
+					.on("selectionchange", ({ selectionStart, selectionEnd }) =>
+						ComposerMessage.MovedCaret({ caret: selectionStart, end: selectionEnd }),
+					)
+					.on(
+						"keydown",
+						({ key, shift, meta, ctrl, composing, selectionStart, selectionEnd }) =>
+							composing
+								? undefined
+								: (meta || ctrl) && formatOfKey(key, shift) !== undefined
+									? ComposerMessage.Formatted({
+											kind: formatOfKey(key, shift) ?? "bold",
+											from: selectionStart ?? model.draft.length,
+											to: selectionEnd ?? selectionStart ?? model.draft.length,
+										})
+									: choices.length > 0 &&
+										  ["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(key)
+										? ComposerMessage.PressedMentionKey({ key })
+										: key === "ArrowUp" && model.draft === "" && h.props.editLast === true
+											? ComposerMessage.PressedEditLastKey()
+											: key === "Enter" && whenRunning !== undefined && (meta || ctrl)
+												? // the other of the two, which Enter does not
+													ComposerMessage.SubmittedDraft({ how: otherOf(whenRunning) })
+												: key === "Enter" && (modSend ? meta || ctrl : !shift)
+													? ComposerMessage.SubmittedDraft({})
+													: key === "Escape" && stop
+														? ComposerMessage.PressedStopKey()
+														: undefined,
+						{ preventDefault: true },
+					),
+			)
+		const refusalView =
+			refusal !== undefined &&
+			refusal !== null &&
+			h.div.key("refusal").children(InlineNotice(h, { tone: "danger", text: refusal }))
+		const actionsView = h.div
+			.key("actions")
+			.attrs(sx(styles.row))
+			.children(
+				(h.props.modes?.length ?? 0) > 1 &&
+					h.select
+						.attrs({ "aria-label": h.props.modesLabel ?? "Mode", ...sx(styles.select) })
+						.value(modeOf(model, h.props) ?? "")
+						.on("change", ({ value }) => ComposerMessage.ChangedMode({ mode: value }))
+						.children(
+							...(h.props.modes ?? []).map((m) =>
+								h.option.attrs({ value: m.id }).children(m.label),
+							),
+						),
+				h.props.attachments === true &&
+					h.label
+						.key("attach")
+						.attrs({ title: "Attach files", ...sx(styles.attach) })
+						.children(
+							h.svg
+								.attrs({
+									viewBox: "0 0 16 16",
+									fill: "none",
+									"aria-hidden": "true",
+									...sx(styles.icon16),
+								})
+								.children(
+									h.path.attrs({
+										d: "m13.5 7.5-5.3 5.3a3.2 3.2 0 0 1-4.5-4.5l5.6-5.6a2.1 2.1 0 0 1 3 3L6.7 11.3a1 1 0 0 1-1.5-1.5l5-5",
+										stroke: "currentColor",
+										"stroke-width": "1.5",
+										"stroke-linecap": "round",
+										"stroke-linejoin": "round",
+									}),
+								),
+							// a new picker for each send: the files sent are not still picked in it
+							h.input
+								.key(`attachments-${model.submission?.sequence ?? 0}`)
+								.attrs({
+									type: "file",
+									multiple: "",
+									"aria-label": "Attach files",
+									...sx(styles.file),
+								})
+								.on("change", ({ files }) =>
+									ComposerMessage.PickedFiles({
+										files: incoming(files),
+									}),
+								),
+						),
+				h.props.dictation === true &&
+					!blocked &&
+					canDictate() &&
+					h.button
+						.key("dictate")
+						.attrs({
+							type: "button",
+							"aria-pressed": hearing ? "true" : "false",
+							"aria-label": hearing ? "Stop dictating" : "Dictate",
+							title: hearing
+								? "Stop dictating"
+								: "Dictate: your browser turns what you say into words here",
+							...sx(styles.attach, styles.dictate, hearing && styles.hearing),
+						})
+						.on("click", ComposerMessage.ClickedDictate())
+						.children(
+							h.svg
+								.attrs({
+									viewBox: "0 0 16 16",
+									fill: "none",
+									"aria-hidden": "true",
+									...sx(styles.icon16),
+								})
+								.children(
+									h.path.attrs({
+										d: "M8 1.75a2 2 0 0 0-2 2v4a2 2 0 0 0 4 0v-4a2 2 0 0 0-2-2ZM3.75 7.5a4.25 4.25 0 0 0 8.5 0M8 11.75v2.5",
+										stroke: "currentColor",
+										"stroke-width": "1.5",
+										"stroke-linecap": "round",
+										"stroke-linejoin": "round",
+									}),
+								),
+						),
+				h.slots.tools,
+				hearing &&
+					h.span
+						.key("hearing")
+						.attrs({ role: "status", ...sx(styles.progress) })
+						.children("Listening…"),
+				model.hearing?._tag === "Failed" &&
+					h.span
+						.key("unheard")
+						.attrs({ role: "alert", ...sx(styles.reason) })
+						.children(model.hearing.why),
+				h.props.broadcast !== undefined &&
+					!blocked &&
+					h.label
+						.key("broadcast")
+						.attrs(sx(styles.broadcast))
+						.children(
+							h.input
+								.attrs({ type: "checkbox", ...sx(styles.broadcastBox) })
+								.checked(model.broadcast === true)
+								.on("change", ({ checked }) => ComposerMessage.ToggledBroadcast({ checked })),
+							h.span.attrs(sx(styles.broadcastLabel)).children(h.props.broadcast),
+						),
+				blocked &&
+					h.span
+						.attrs({ role: "status", ...sx(styles.reason) })
+						.children(h.props.disabledReason ?? ""),
+				h.span.attrs(sx(styles.spacer)),
+				// in the row that is always there, so the box keeps its size while a message goes.
+				// SEEN: a row of its own came and went with each send, and the box jumped (KIR-530)
+				sending &&
+					h.span
+						.key("on-its-way")
+						.attrs({ role: "status", ...sx(styles.progress, styles.late) })
+						.children(
+							send?.waiting === true
+								? "Waiting to send…"
+								: h.props.busy === true
+									? "Queuing…"
+									: "Sending…",
+						),
+				h.props.hints !== false &&
+					!blocked &&
+					h.span
+						.key("hints")
+						.attrs({ "aria-hidden": "true", ...sx(styles.hints) })
+						.children(
+							stop
+								? h.span.attrs(sx(styles.hint)).children(Kbd(h, "esc", { size: "sm" }), "to stop")
+								: h.span
+										.attrs(sx(styles.hint))
+										.children(
+											Kbd(h, modSend ? "mod+enter" : "enter", { size: "sm" }),
+											h.props.busy === true ? "to queue" : "to send",
+										),
+							!modSend &&
+								h.span
+									.attrs(sx(styles.hint))
+									.children(Kbd(h, "shift+enter", { size: "sm" }), "new line"),
+						),
+				// while it runs and words are written: Stop and send, beside Queue
+				!stop &&
+					h.props.stopAndSend === true &&
+					h.props.running === true &&
+					hasContent(model) &&
+					h.button
+						.key("stop-and-send")
+						.attrs({
+							type: "button",
+							title: "Stop what it is doing, then send this",
+							...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })),
+						})
+						.disabled(blocked)
+						.on("click", ComposerMessage.SubmittedDraft({ interrupts: true }))
+						.children("Stop and send"),
+				// while it works and words are written: the one Enter does not, for a screen with no such keys
+				!stop &&
+					whenRunning !== undefined &&
+					hasContent(model) &&
+					h.button
+						.key("other-way")
+						.attrs({
+							type: "button",
+							title:
+								otherOf(whenRunning) === "steer"
+									? "Tell it now, in the turn it is in"
+									: "Send once its turn is over",
+							...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })),
+						})
+						.disabled(blocked)
+						.on("click", ComposerMessage.SubmittedDraft({ how: otherOf(whenRunning) }))
+						.children(otherOf(whenRunning) === "steer" ? "Steer" : "Queue"),
+				// one slot: Send, or Stop while the agent runs and nothing is written
+				stop
+					? h.button
+							.key("send")
+							.attrs({
+								type: "button",
+								"aria-label": h.props.stopLabel ?? "Stop",
+								title: h.props.stopLabel ?? "Stop",
+								...sx(...buttonStyle({ tone: "primary", style: styles.send })),
+							})
+							.on("click", ComposerMessage.ClickedStop())
+							.children(h.span.attrs({ "aria-hidden": "true", ...sx(styles.stopIcon) }))
+					: h.button
+							.key("send")
+							.attrs({
+								type: "submit",
+								"aria-label":
+									whenRunning === undefined
+										? h.props.busy === true
+											? "Queue"
+											: "Send"
+										: whenRunning === "steer"
+											? "Steer"
+											: "Queue",
+								// while one is on its way, Enter and Send put the next behind it, and the button says so
+								title: sending
+									? "Send after the one on its way"
+									: whenRunning === undefined
+										? h.props.busy === true
+											? "Queue"
+											: "Send"
+										: whenRunning === "steer"
+											? "Steer"
+											: "Queue",
+								// the one filled thing in the composer only once there is something to send
+								"data-look": hasContent(model) ? "filled" : "quiet",
+								...sx(
+									...buttonStyle(
+										hasContent(model)
+											? { tone: "primary", style: styles.send }
+											: { emphasis: "ghost", style: styles.send },
+									),
+								),
+							})
+							.disabled(blocked || !hasContent(model))
+							.children(
+								h.svg
+									.attrs({
+										viewBox: "0 0 16 16",
+										fill: "none",
+										"aria-hidden": "true",
+										...sx(styles.icon16),
+									})
+									.children(
+										h.path.attrs({
+											d: "M8 13V3M3.5 7.5 8 3l4.5 4.5",
+											stroke: "currentColor",
+											"stroke-width": "1.75",
+											"stroke-linecap": "round",
+											"stroke-linejoin": "round",
+										}),
+									),
+							),
+			)
 		return receiving.children(
 			// a message on its way is not echoed here, so its words show once, where the thread puts
 			// them when it lands; that it is on its way is said beside Send. Those sent after it wait
@@ -2123,373 +2510,20 @@ const ComposerShown = Html.component({
 								),
 						),
 					),
-			h.div
-				.key("field")
-				.attrs({ id: fieldId, ...sx(styles.field) })
-				.children(
-					// over the field while words in it are selected
-					model.caret !== null &&
-						model.caret !== undefined &&
-						model.selectedTo !== null &&
-						model.selectedTo !== undefined &&
-						!blocked &&
+			// one line: what leads, the field and the buttons side by side; a refusal under them
+			...(h.props.compact === true
+				? [
 						h.div
-							.key("format")
-							.attrs(sx(styles.overlay))
+							.key("one-line")
+							.attrs({ "data-row": "one-line", ...sx(styles.oneLine) })
 							.children(
-								h.span
-									.key("before")
-									.attrs({ "aria-hidden": "true", "data-format-before": "" })
-									.children(model.draft.slice(0, model.caret)),
-								// the bar is over the words it is for, where they are set in the text
-								h.span
-									.key("anchor")
-									.attrs({ "data-format-anchor": "", ...sx(styles.selectionAnchor) })
-									.children(
-										FormatBar(h, {
-											label: "Format",
-											onPress: (kind) =>
-												ComposerMessage.Formatted({
-													kind,
-													from: model.caret ?? 0,
-													to: model.selectedTo ?? 0,
-												}),
-										}),
-										h.span
-											.key("selected")
-											.attrs({ "aria-hidden": "true", "data-format-selected": "" })
-											.children(model.draft.slice(model.caret, model.selectedTo)),
-									),
-								h.span
-									.key("after")
-									.attrs({ "aria-hidden": "true" })
-									.children(model.draft.slice(model.selectedTo), "​"),
+								h.span.attrs(sx(styles.leading)).children(h.slots.leading),
+								fieldView,
+								actionsView,
 							),
-					hasChips &&
-						h.div
-							.key("mirror")
-							.attrs({ "aria-hidden": "true", ...sx(styles.mirror) })
-							.children(
-								...segments.map((s, i) =>
-									s._tag === "Text"
-										? s.text
-										: h.span
-												.key(`m${i}`)
-												.attrs(sx(styles.chip, s.actor.kind !== "person" && styles.agentChip))
-												.children(s.text),
-								),
-								// a trailing line break needs something after it to take up its line
-								"​",
-							),
-					h.textarea
-						.key("draft")
-						.ref(Draft)
-						.onMount(
-							FocusDraft({
-								focus: h.props.autoFocus === true || h.props.autoFocus === "fine",
-								...(h.props.autoFocus === "fine" ? { fine: true } : {}),
-								...(h.props.reveal === undefined ? {} : { reveal: h.props.reveal }),
-							}),
-						)
-						.attrs({
-							// typed text runs the way its language does, whatever the page's direction
-							dir: "auto",
-							"aria-label": h.props.label,
-							placeholder:
-								h.props.placeholder ??
-								(mentionables.length > 0 ? "Write a message… @ to mention" : "Write a message…"),
-							rows: "1",
-							// a phone keyboard labels its Enter key Send when Enter sends
-							enterkeyhint: modSend ? "enter" : "send",
-							"aria-keyshortcuts": modSend ? "Meta+Enter Control+Enter" : undefined,
-							"aria-controls": choices.length > 0 ? listId : undefined,
-							role: suggests ? "combobox" : undefined,
-							"aria-expanded": suggests ? `${choices.length > 0}` : undefined,
-							"aria-autocomplete": suggests ? "list" : undefined,
-							"aria-activedescendant": choices.length > 0 ? `${listId}-${active}` : undefined,
-							...sx(styles.textarea),
-						})
-						.disabled(blocked)
-						.value(model.draft)
-						.on("input", ({ value, selectionStart, selectionEnd }) =>
-							ComposerMessage.ChangedDraft({
-								text: value,
-								caret: selectionStart,
-								end: selectionEnd,
-							}),
-						)
-						.on("selectionchange", ({ selectionStart, selectionEnd }) =>
-							ComposerMessage.MovedCaret({ caret: selectionStart, end: selectionEnd }),
-						)
-						.on(
-							"keydown",
-							({ key, shift, meta, ctrl, composing, selectionStart, selectionEnd }) =>
-								composing
-									? undefined
-									: (meta || ctrl) && formatOfKey(key, shift) !== undefined
-										? ComposerMessage.Formatted({
-												kind: formatOfKey(key, shift) ?? "bold",
-												from: selectionStart ?? model.draft.length,
-												to: selectionEnd ?? selectionStart ?? model.draft.length,
-											})
-										: choices.length > 0 &&
-											  ["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(key)
-											? ComposerMessage.PressedMentionKey({ key })
-											: key === "ArrowUp" && model.draft === "" && h.props.editLast === true
-												? ComposerMessage.PressedEditLastKey()
-												: key === "Enter" && whenRunning !== undefined && (meta || ctrl)
-													? // the other of the two, which Enter does not
-														ComposerMessage.SubmittedDraft({ how: otherOf(whenRunning) })
-													: key === "Enter" && (modSend ? meta || ctrl : !shift)
-														? ComposerMessage.SubmittedDraft({})
-														: key === "Escape" && stop
-															? ComposerMessage.PressedStopKey()
-															: undefined,
-							{ preventDefault: true },
-						),
-				),
-			refusal !== undefined &&
-				refusal !== null &&
-				h.div.key("refusal").children(InlineNotice(h, { tone: "danger", text: refusal })),
-			h.div
-				.key("actions")
-				.attrs(sx(styles.row))
-				.children(
-					(h.props.modes?.length ?? 0) > 1 &&
-						h.select
-							.attrs({ "aria-label": h.props.modesLabel ?? "Mode", ...sx(styles.select) })
-							.value(modeOf(model, h.props) ?? "")
-							.on("change", ({ value }) => ComposerMessage.ChangedMode({ mode: value }))
-							.children(
-								...(h.props.modes ?? []).map((m) =>
-									h.option.attrs({ value: m.id }).children(m.label),
-								),
-							),
-					h.props.attachments === true &&
-						h.label
-							.key("attach")
-							.attrs({ title: "Attach files", ...sx(styles.attach) })
-							.children(
-								h.svg
-									.attrs({
-										viewBox: "0 0 16 16",
-										fill: "none",
-										"aria-hidden": "true",
-										...sx(styles.icon16),
-									})
-									.children(
-										h.path.attrs({
-											d: "m13.5 7.5-5.3 5.3a3.2 3.2 0 0 1-4.5-4.5l5.6-5.6a2.1 2.1 0 0 1 3 3L6.7 11.3a1 1 0 0 1-1.5-1.5l5-5",
-											stroke: "currentColor",
-											"stroke-width": "1.5",
-											"stroke-linecap": "round",
-											"stroke-linejoin": "round",
-										}),
-									),
-								// a new picker for each send: the files sent are not still picked in it
-								h.input
-									.key(`attachments-${model.submission?.sequence ?? 0}`)
-									.attrs({
-										type: "file",
-										multiple: "",
-										"aria-label": "Attach files",
-										...sx(styles.file),
-									})
-									.on("change", ({ files }) =>
-										ComposerMessage.PickedFiles({
-											files: incoming(files),
-										}),
-									),
-							),
-					h.props.dictation === true &&
-						!blocked &&
-						canDictate() &&
-						h.button
-							.key("dictate")
-							.attrs({
-								type: "button",
-								"aria-pressed": hearing ? "true" : "false",
-								"aria-label": hearing ? "Stop dictating" : "Dictate",
-								title: hearing
-									? "Stop dictating"
-									: "Dictate: your browser turns what you say into words here",
-								...sx(styles.attach, styles.dictate, hearing && styles.hearing),
-							})
-							.on("click", ComposerMessage.ClickedDictate())
-							.children(
-								h.svg
-									.attrs({
-										viewBox: "0 0 16 16",
-										fill: "none",
-										"aria-hidden": "true",
-										...sx(styles.icon16),
-									})
-									.children(
-										h.path.attrs({
-											d: "M8 1.75a2 2 0 0 0-2 2v4a2 2 0 0 0 4 0v-4a2 2 0 0 0-2-2ZM3.75 7.5a4.25 4.25 0 0 0 8.5 0M8 11.75v2.5",
-											stroke: "currentColor",
-											"stroke-width": "1.5",
-											"stroke-linecap": "round",
-											"stroke-linejoin": "round",
-										}),
-									),
-							),
-					h.slots.tools,
-					hearing &&
-						h.span
-							.key("hearing")
-							.attrs({ role: "status", ...sx(styles.progress) })
-							.children("Listening…"),
-					model.hearing?._tag === "Failed" &&
-						h.span
-							.key("unheard")
-							.attrs({ role: "alert", ...sx(styles.reason) })
-							.children(model.hearing.why),
-					h.props.broadcast !== undefined &&
-						!blocked &&
-						h.label
-							.key("broadcast")
-							.attrs(sx(styles.broadcast))
-							.children(
-								h.input
-									.attrs({ type: "checkbox", ...sx(styles.broadcastBox) })
-									.checked(model.broadcast === true)
-									.on("change", ({ checked }) => ComposerMessage.ToggledBroadcast({ checked })),
-								h.span.attrs(sx(styles.broadcastLabel)).children(h.props.broadcast),
-							),
-					blocked &&
-						h.span
-							.attrs({ role: "status", ...sx(styles.reason) })
-							.children(h.props.disabledReason ?? ""),
-					h.span.attrs(sx(styles.spacer)),
-					// in the row that is always there, so the box keeps its size while a message goes.
-					// SEEN: a row of its own came and went with each send, and the box jumped (KIR-530)
-					sending &&
-						h.span
-							.key("on-its-way")
-							.attrs({ role: "status", ...sx(styles.progress, styles.late) })
-							.children(
-								send?.waiting === true
-									? "Waiting to send…"
-									: h.props.busy === true
-										? "Queuing…"
-										: "Sending…",
-							),
-					h.props.hints !== false &&
-						!blocked &&
-						h.span
-							.key("hints")
-							.attrs({ "aria-hidden": "true", ...sx(styles.hints) })
-							.children(
-								stop
-									? h.span.attrs(sx(styles.hint)).children(Kbd(h, "esc", { size: "sm" }), "to stop")
-									: h.span
-											.attrs(sx(styles.hint))
-											.children(
-												Kbd(h, modSend ? "mod+enter" : "enter", { size: "sm" }),
-												h.props.busy === true ? "to queue" : "to send",
-											),
-								!modSend &&
-									h.span
-										.attrs(sx(styles.hint))
-										.children(Kbd(h, "shift+enter", { size: "sm" }), "new line"),
-							),
-					// while it runs and words are written: Stop and send, beside Queue
-					!stop &&
-						h.props.stopAndSend === true &&
-						h.props.running === true &&
-						hasContent(model) &&
-						h.button
-							.key("stop-and-send")
-							.attrs({
-								type: "button",
-								title: "Stop what it is doing, then send this",
-								...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })),
-							})
-							.disabled(blocked)
-							.on("click", ComposerMessage.SubmittedDraft({ interrupts: true }))
-							.children("Stop and send"),
-					// while it works and words are written: the one Enter does not, for a screen with no such keys
-					!stop &&
-						whenRunning !== undefined &&
-						hasContent(model) &&
-						h.button
-							.key("other-way")
-							.attrs({
-								type: "button",
-								title:
-									otherOf(whenRunning) === "steer"
-										? "Tell it now, in the turn it is in"
-										: "Send once its turn is over",
-								...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })),
-							})
-							.disabled(blocked)
-							.on("click", ComposerMessage.SubmittedDraft({ how: otherOf(whenRunning) }))
-							.children(otherOf(whenRunning) === "steer" ? "Steer" : "Queue"),
-					// one slot: Send, or Stop while the agent runs and nothing is written
-					stop
-						? h.button
-								.key("send")
-								.attrs({
-									type: "button",
-									"aria-label": h.props.stopLabel ?? "Stop",
-									title: h.props.stopLabel ?? "Stop",
-									...sx(...buttonStyle({ tone: "primary", style: styles.send })),
-								})
-								.on("click", ComposerMessage.ClickedStop())
-								.children(h.span.attrs({ "aria-hidden": "true", ...sx(styles.stopIcon) }))
-						: h.button
-								.key("send")
-								.attrs({
-									type: "submit",
-									"aria-label":
-										whenRunning === undefined
-											? h.props.busy === true
-												? "Queue"
-												: "Send"
-											: whenRunning === "steer"
-												? "Steer"
-												: "Queue",
-									// while one is on its way, Enter and Send put the next behind it, and the button says so
-									title: sending
-										? "Send after the one on its way"
-										: whenRunning === undefined
-											? h.props.busy === true
-												? "Queue"
-												: "Send"
-											: whenRunning === "steer"
-												? "Steer"
-												: "Queue",
-									// the one filled thing in the composer only once there is something to send
-									"data-look": hasContent(model) ? "filled" : "quiet",
-									...sx(
-										...buttonStyle(
-											hasContent(model)
-												? { tone: "primary", style: styles.send }
-												: { emphasis: "ghost", style: styles.send },
-										),
-									),
-								})
-								.disabled(blocked || !hasContent(model))
-								.children(
-									h.svg
-										.attrs({
-											viewBox: "0 0 16 16",
-											fill: "none",
-											"aria-hidden": "true",
-											...sx(styles.icon16),
-										})
-										.children(
-											h.path.attrs({
-												d: "M8 13V3M3.5 7.5 8 3l4.5 4.5",
-												stroke: "currentColor",
-												"stroke-width": "1.75",
-												"stroke-linecap": "round",
-												"stroke-linejoin": "round",
-											}),
-										),
-								),
-				),
+						refusalView,
+					]
+				: [fieldView, refusalView, actionsView]),
 		)
 	},
 })

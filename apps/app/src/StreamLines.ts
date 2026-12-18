@@ -64,7 +64,8 @@ const styles = stylex.create({
 		alignItems: "flex-start",
 		gap: 12,
 		minHeight: density.field,
-		paddingInlineStart: 8,
+		// the face of a comment card below sits at the same inset: one column of faces
+		paddingInlineStart: 12,
 		// a mark drawn in the current color stays as dim as the words
 		color: color.muted,
 	},
@@ -73,19 +74,21 @@ const styles = stylex.create({
 	/** the rule that joins a line to the next */
 	joined: {
 		position: "absolute",
-		insetInlineStart: 15,
-		insetBlockStart: 24,
+		// the middle of the mark, which is 20px wide after the line's own 12px inset
+		insetInlineStart: 21,
+		insetBlockStart: 26,
 		// to the next line's mark, however many lines this one's words take
-		insetBlockEnd: -8,
+		insetBlockEnd: -6,
 		width: 1,
 		backgroundColor: color.line,
 	},
 	mark: {
 		display: "grid",
 		placeItems: "center",
-		width: 16,
-		height: 16,
-		marginBlockStart: 8,
+		// the size of a face in a comment: every face in the activity is one size
+		width: 20,
+		height: 20,
+		marginBlockStart: 6,
 		flexShrink: 0,
 	},
 	// the time stays with the last words
@@ -194,8 +197,8 @@ export const streamLine = <M>(
 				.attrs(sx(styles.mark))
 				.children(
 					line.glyph === undefined
-						? Avatar(h, { id: line.by, name: nameOf(actors, line.by) }, 16)
-						: GlyphView(h, line.glyph, 14),
+						? Avatar(h, { id: line.by, name: nameOf(actors, line.by) }, 20)
+						: GlyphView(h, line.glyph, 16),
 				),
 			h.span.attrs(sx(styles.words)).children(
 				h.span.attrs(sx(styles.actor)).children(who),
