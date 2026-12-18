@@ -401,6 +401,11 @@ const ROWS = {
 		input: () => ({ issue: "KIR-1", address: "https://example.com/spec" }),
 		expect: "answered",
 	},
+	// the server reads the bytes before the board runs it: with none read it is refused, as it is here
+	AttachFile: {
+		input: () => ({ issue: "KIR-1", address: "https://example.com/a.png" }),
+		expect: "BadInput",
+	},
 	DocCreate: { input: () => ({ title: "Ben's notes", markdown: "Hi" }), expect: "answered" },
 	// a doc it made for its person today: for a teammate it only suggests there
 	DocWrite: {

@@ -558,6 +558,35 @@ export const makeDoor = (board: Board, hosted = false) => {
 			return Result.isSuccess(allowed) ? allowed.success : undefined
 		},
 		/**
+		 * Whether this command is an AttachFile the server should read the bytes of: it would not be
+		 * refused at the gate, and has not run before under this key. Asked before anything is read.
+		 */
+		attaches: (
+			asked: {
+				readonly command: string
+				readonly input: unknown
+				readonly key?: string | undefined
+			},
+			call: DoorCall,
+		): boolean => {
+			if (asked.command !== "AttachFile") {
+				return false
+			}
+			if (asked.key !== undefined && board.ran(`${call.actor.by}:${asked.key}`) !== undefined) {
+				return false
+			}
+			return Result.isSuccess(
+				answering(() =>
+					admitCommand(
+						"AttachFile",
+						call.actor,
+						asked.input,
+						(bot) => board.bots.get(bot)?.mayWrite,
+					),
+				),
+			)
+		},
+		/**
 		 * Approvals as a person's cards: one an agent asked for because a
 		 * message named it says who asked and where, as that message stands
 		 * now, so a yes is given knowing if it was since retracted.

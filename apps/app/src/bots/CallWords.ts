@@ -53,6 +53,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	ProjectRestore: ["Restoring a project", "Restored a project"],
 	LinkAttach: ["Attaching a link", "Attached a link"],
 	LinkDetach: ["Removing a link", "Removed a link"],
+	AttachFile: ["Attaching a file", "Attached a file"],
 	DocCreate: ["Making a doc", "Made a doc"],
 	DesignCopyFile: ["Copying a design", "Copied a design"],
 	WhiteboardCopyFile: ["Copying a whiteboard", "Copied a whiteboard"],

@@ -382,6 +382,35 @@ export const Acts = {
 			address: Schema.String,
 		}),
 	},
+	AttachFile: {
+		does: "Attach a picture or a text file to an issue (by key), a project (by name), a doc (by id) or a message (by id; get shows the ids). Say where its bytes are: an https address on the public web, which kira reads once (best for a picture over about 1 MB), or `data`, the bytes in base64 (a small file). One file a call, at most 5 MB: a PNG, JPEG, GIF or WebP picture, or plain text. What it is comes from its bytes, not its name. It shows where one uploaded in the app does, and get lists it among the record's files. Leave `file` out: kira fills it in.",
+		input: Schema.Struct({
+			issue: Schema.optional(Key),
+			project: Schema.optional(ProjectName),
+			doc: Schema.optional(DocId),
+			message: Schema.optional(
+				Schema.String.annotate({ description: "A message's id, as get shows it" }),
+			),
+			address: Schema.optional(
+				Schema.String.annotate({
+					description: "An https address on the public web, named host, no sign-in in it",
+				}),
+			),
+			data: Schema.optional(
+				Schema.String.annotate({ description: "The file's bytes in base64: a small file" }),
+			),
+			name: Schema.optional(
+				Schema.String.annotate({
+					description: "What to call it; left out, the last part of the address or the kind's name",
+				}),
+			),
+			file: Schema.optional(
+				Schema.String.annotate({
+					description: "Set by kira from the bytes it read: leave it out",
+				}),
+			),
+		}),
+	},
 	DocCreate: {
 		does: "Start a doc: a page of markdown. Put it in a project (by name), on an issue (by key) or under another doc (by id): one of the three at most; with none it sits at the top. Answers with the doc and its id. A marked session starts it empty, and its markdown becomes a suggestion for a person to take or leave.",
 		input: Schema.Struct({

@@ -1,8 +1,11 @@
 import type { Board } from "@kira/board/Board"
 import type { DoorCall } from "@kira/board/Door"
 import {
+	ATTACHED_BYTES,
+	attachedName,
 	BROUGHT,
 	BROUGHT_BYTES,
+	kindOfAttached,
 	kindOfBytes,
 	nameOf,
 	picturesIn,
@@ -12,9 +15,11 @@ import {
 import type { Unread, Wanted } from "@kira/board/FromWeb"
 import { asking } from "@kira/board/Refused"
 import { SecureRandom } from "effect/crypto"
+import { Base64 } from "effect/encoding"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import * as Option from "effect/Option"
+import * as Result from "effect/Result"
 import * as Stream from "effect/Stream"
 import * as Schema from "effect/Schema"
 import { outside } from "./Outside.ts"
@@ -40,7 +45,7 @@ class NotBrought extends Schema.TaggedError<NotBrought, { readonly brand: unique
 ) {}
 
 const MB = 1024 * 1024
-const TOO_BIG = new NotBrought({ why: `it is more than ${BROUGHT_BYTES / MB} MB` })
+const tooBig = (most: number) => new NotBrought({ why: `it is more than ${most / MB} MB` })
 const NOT_PUBLIC = new NotBrought({ why: "only an https address on the public web is read" })
 const UNREAD = new NotBrought({ why: "the site couldn't be read" })
 const WRONG_KIND: Readonly<Record<Wanted, NotBrought>> = {
@@ -50,7 +55,7 @@ const WRONG_KIND: Readonly<Record<Wanted, NotBrought>> = {
 
 /** A file's bytes and headers from its address, redirects followed here so each is checked. */
 export const bytesAt = Effect.fn("FromWeb.bytesAt")(
-	function* (address: string) {
+	function* (address: string, most: number = BROUGHT_BYTES) {
 		const http = yield* outside
 		let url = webAddress(address)
 		for (let sent = 0; sent <= REDIRECTS; sent += 1) {
@@ -74,7 +79,7 @@ export const bytesAt = Effect.fn("FromWeb.bytesAt")(
 			yield* Stream.runForEach(response.stream, (part) => {
 				size += part.length
 				parts.push(part)
-				return size > BROUGHT_BYTES ? Effect.fail(TOO_BIG) : Effect.void
+				return size > most ? Effect.fail(tooBig(most)) : Effect.void
 			})
 			const bytes = new Uint8Array(size)
 			let at = 0
@@ -93,6 +98,41 @@ export const bytesAt = Effect.fn("FromWeb.bytesAt")(
 	// an error's own text is the site's: what is said of it is fixed words
 	Effect.mapError((error) => (error._tag === "NotBrought" ? error : UNREAD)),
 )
+
+const readAttached = Schema.decodeUnknownOption(
+	Schema.Struct({
+		issue: Schema.optional(Schema.String),
+		project: Schema.optional(Schema.String),
+		doc: Schema.optional(Schema.String),
+		message: Schema.optional(Schema.String),
+		address: Schema.optional(Schema.String),
+		data: Schema.optional(Schema.String),
+		name: Schema.optional(Schema.String),
+		file: Schema.optional(Schema.String),
+	}),
+)
+
+const NOT_ATTACHED_KIND = new NotBrought({
+	why: "it isn't a PNG, JPEG, GIF or WebP picture, or plain text",
+})
+
+/** The bytes of base64 data an agent sent, which may carry a data address's start. */
+const decoded = (data: string) =>
+	Effect.gen(function* () {
+		// the text is a third longer than its bytes: refused before anything is decoded
+		if (data.length > Math.ceil((ATTACHED_BYTES * 4) / 3) + 4) {
+			return yield* tooBig(ATTACHED_BYTES)
+		}
+		const text = data.replace(/^data:[^,]*;base64,/u, "")
+		const bytes = Base64.decode(text.trim())
+		if (Result.isFailure(bytes)) {
+			return yield* new NotBrought({ why: "data isn't valid base64" })
+		}
+		if (bytes.success.length > ATTACHED_BYTES) {
+			return yield* tooBig(ATTACHED_BYTES)
+		}
+		return { bytes: bytes.success, fallback: "" }
+	})
 
 const hexOf = (bytes: ArrayBuffer): string =>
 	[...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("")
@@ -142,6 +182,8 @@ export const makeFromWeb = (
 	keep: Keep,
 	/** the design a command may bring files into: none when the board would refuse it, or ran it */
 	into: (asked: Asked, call: DoorCall) => string | undefined,
+	/** whether the command is an AttachFile to read the bytes of: not refused at the gate, not run before */
+	attaches: (asked: Asked, call: DoorCall) => boolean,
 ) => {
 	/** An address read and kept as a file attached to the design: the file's id. */
 	const bring = (address: string, wanted: Wanted, design: string, id: string, call: DoorCall) =>
@@ -170,6 +212,62 @@ export const makeFromWeb = (
 			return id
 		}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
 
+	/**
+	 * The bytes of an AttachFile, read from its address or decoded from its data, kept as an upload
+	 * of the caller's own (the board attaches it, as the same caller, within the hour): the input with
+	 * the file's id in place of the bytes. What was not brought in says why, and keeps the input.
+	 */
+	const attachment = (input: unknown, call: DoorCall) =>
+		Effect.gen(function* () {
+			const given = Option.getOrUndefined(readAttached(input))
+			// the board says what is wrong with an input that names no bytes, both, or a file already
+			if (
+				given === undefined ||
+				given.file !== undefined ||
+				(given.address === undefined) === (given.data === undefined)
+			) {
+				return { input, source: undefined }
+			}
+			const source = given.address ?? "data"
+			const read: { readonly bytes: Uint8Array; readonly fallback: string } =
+				given.address === undefined
+					? yield* decoded(given.data ?? "")
+					: yield* bytesAt(given.address, ATTACHED_BYTES).pipe(
+							Effect.map(({ bytes, url }) => ({ bytes, fallback: nameOf(url, "") })),
+						)
+			const kind = kindOfAttached(read.bytes)
+			if (kind === undefined) {
+				return yield* NOT_ATTACHED_KIND
+			}
+			const digest = hexOf(
+				yield* Effect.promise(() => crypto.subtle.digest("SHA-256", new Uint8Array(read.bytes))),
+			)
+			const blob = (yield* (yield* SecureRandom.SecureRandom).ulid).toLowerCase()
+			const id = call.newId("attachment")
+			const key = yield* refused(() =>
+				board.files.begin(
+					{
+						id,
+						name: attachedName(
+							given.name,
+							read.fallback === "" ? kind.replace("/", ".") : read.fallback,
+						),
+						kind,
+						size: read.bytes.length,
+						digest,
+					},
+					`files/${blob}`,
+					call.actor,
+				),
+			)
+			if (!(yield* keep(key, read.bytes, kind))) {
+				board.files.abandon(id)
+				return yield* new NotBrought({ why: "its bytes couldn't be kept just now" })
+			}
+			const { address: _address, data: _data, ...rest } = given
+			return { input: { ...rest, file: id }, source }
+		}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
+
 	return {
 		/** Reads every address these commands name, one after another, and puts the files in their place. */
 		bringIn: (commands: ReadonlyArray<Asked>, call: DoorCall): Effect.Effect<BroughtIn> =>
@@ -179,6 +277,24 @@ export const makeFromWeb = (
 				let asked = 0
 				const inputs: Array<unknown> = []
 				for (const one of commands) {
+					if (attaches(one, call)) {
+						asked += 1
+						const brought =
+							asked > BROUGHT
+								? Effect.fail(new NotBrought({ why: `one call brings in ${BROUGHT} at most` }))
+								: attachment(one.input, call)
+						const given = Option.getOrUndefined(readAttached(one.input))
+						inputs.push(
+							yield* Effect.match(brought, {
+								onSuccess: (done) => done.input,
+								onFailure: ({ why }) => {
+									unread.set(given?.address ?? "data", why)
+									return one.input
+								},
+							}),
+						)
+						continue
+					}
 					const design = into(one, call)
 					const html = one.command === "DesignDraw" ? drawnIn(one.input) : undefined
 					const from = one.command === "DesignSetFont" ? fontIn(one.input) : undefined

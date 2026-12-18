@@ -4,10 +4,13 @@
  * given names that file. Pure: which addresses a command names, which of them may be read, what
  * the bytes are, and the same command with the files in their place.
  */
+import { beginsAsPdf } from "./Files.ts"
 
 /** The most of them one call brings in, and the most bytes of one. */
 export const BROUGHT = 20
 export const BROUGHT_BYTES = 10 * 1024 * 1024
+/** The most bytes of the one file an agent attaches to an issue, a project, a doc or a message. */
+export const ATTACHED_BYTES = 5 * 1024 * 1024
 /** How long an address is when an answer quotes it. */
 const QUOTED = 120
 
@@ -69,6 +72,33 @@ export const kindOfBytes = (bytes: Uint8Array, wanted: Wanted): string | undefin
 					: starts(bytes, 0, "true") || starts(bytes, 0, "\u0000\u0001\u0000\u0000")
 						? "font/ttf"
 						: undefined
+
+/**
+ * The kind an attached file's own first bytes say it is: a PNG, JPEG, GIF or WebP picture, or
+ * text (valid UTF-8 with no NUL, as a log or a note is). Nothing else: not a PDF, an SVG or a page,
+ * which can hold script. Never what the file was called or sent as.
+ */
+export const kindOfAttached = (bytes: Uint8Array): string | undefined => {
+	const picture = kindOfBytes(bytes, "picture")
+	if (picture !== undefined) {
+		return picture === "image/avif" ? undefined : picture
+	}
+	if (bytes.length === 0 || bytes.includes(0) || beginsAsPdf(bytes)) {
+		return undefined
+	}
+	try {
+		new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes)
+		return "text/plain"
+	} catch {
+		return undefined
+	}
+}
+
+/** What an attached file is called when the agent names none: its address's last part, or its kind's. */
+export const attachedName = (name: string | undefined, fallback: string): string => {
+	const given = name?.trim() ?? ""
+	return given === "" ? fallback : given.slice(0, 200)
+}
 
 /** A file's name from its address: the last part of its path, or its kind's when that says nothing. */
 export const nameOf = (url: URL, kind: string): string => {
