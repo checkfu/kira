@@ -42,6 +42,10 @@ export const CATALOG_KEPT_FOR = 60 * 60 * 1000
 const READ_AT_ONCE = 8
 
 const QUERY = Schema.String.check(Schema.isMaxLength(100))
+/** A kind of app, as the service names it: "payments", "project-management". */
+const KIND = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,39}$/u))
+/** The most pages read to list the whole catalogue: a service with more is listed only so far. */
+const PAGES_MOST = 40
 const PAGE = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,512}$/u))
 const ENTRY = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_.:/-]{1,256}$/u))
 
@@ -117,6 +121,37 @@ export const makeCatalogRoutes = (
 	const pages = new Map<string, { readonly at: number; readonly list: CatalogList }>()
 	const entries = new Map<string, { readonly at: number; readonly detail: CatalogDetail | null }>()
 
+	/** What the service lists of servers, every page of it read once, and kept an hour; none where it has no list. */
+	let whole: { readonly at: number; readonly apps: ReadonlyArray<CatalogSummary> } | undefined
+	const everyApp = (service: Checkfu) =>
+		Effect.gen(function* () {
+			const now = yield* Clock.currentTimeMillis
+			if (whole !== undefined && now - whole.at < CATALOG_KEPT_FOR) {
+				return whole.apps
+			}
+			const apps: Array<CatalogSummary> = []
+			let page: string | undefined
+			for (let read = 0; read < PAGES_MOST; read += 1) {
+				const got = yield* service
+					.catalogEntries(page === undefined ? {} : { page })
+					.pipe(
+						Effect.catch((error) =>
+							noCatalogue(error.status) ? Effect.undefined : Effect.fail(unread),
+						),
+					)
+				if (got === undefined) {
+					return undefined
+				}
+				apps.push(...got.data.filter((each) => each.kinds.includes("mcp")))
+				if (got.next_page === null) {
+					break
+				}
+				page = got.next_page
+			}
+			whole = { at: now, apps }
+			return apps
+		})
+
 	const unread = new Answered({
 		status: 502,
 		message: "The agent service couldn't be read just now: try again.",
@@ -152,6 +187,7 @@ export const makeCatalogRoutes = (
 	const listRead = (asked: {
 		readonly query?: string | undefined
 		readonly page?: string | undefined
+		readonly kind?: string | undefined
 	}) =>
 		Effect.gen(function* () {
 			const service = checkfu
@@ -160,8 +196,37 @@ export const makeCatalogRoutes = (
 			}
 			const query = asked.query ?? ""
 			const page = asked.page ?? null
-			if (!Schema.is(QUERY)(query) || (page !== null && !Schema.is(PAGE)(page))) {
+			const kind = asked.kind ?? null
+			if (
+				!Schema.is(QUERY)(query) ||
+				(page !== null && !Schema.is(PAGE)(page)) ||
+				(kind !== null && !Schema.is(KIND)(kind))
+			) {
 				return yield* new Answered({ status: 400, message: "That search can't be read." })
+			}
+			// a kind lists every app of it, which the service's list does not take: the whole list is
+			// read once, and the apps most teams use lead
+			if (kind !== null) {
+				const everything = yield* everyApp(service)
+				if (everything === undefined) {
+					return { _tag: "Unavailable" } satisfies CatalogList
+				}
+				const text = query.toLowerCase()
+				const order = (id: string) => {
+					const at = leading.indexOf(id)
+					return at === -1 ? leading.length : at
+				}
+				const ofKind = everything
+					.filter(
+						(each) => each.categories.includes(kind) && each.name.toLowerCase().includes(text),
+					)
+					.toSorted((one, other) => order(one.id) - order(other.id))
+				const rows = yield* Effect.forEach(
+					ofKind,
+					(summary) => Effect.map(detail(service, summary.id), (one) => rowOf(summary, one)),
+					{ concurrency: READ_AT_ONCE },
+				)
+				return { _tag: "Listed", rows, next: null, popular: [] } satisfies CatalogList
 			}
 			const now = yield* Clock.currentTimeMillis
 			const key = `${query}\u0000${page ?? ""}`

@@ -12,7 +12,12 @@ import { CodeRefused } from "./CodeApi.ts"
 const CatalogGroup = HttpApiGroup.make("catalog").add(
 	/** A page of the list, or that the service has no catalogue. */
 	HttpApiEndpoint.get("list", "/api/catalog", {
-		query: { query: Schema.optional(Schema.String), page: Schema.optional(Schema.String) },
+		query: {
+			query: Schema.optional(Schema.String),
+			page: Schema.optional(Schema.String),
+			/** only the apps of this kind, every one of them; a server from before it lists a page */
+			kind: Schema.optional(Schema.String),
+		},
 		success: CatalogList,
 		error: CodeRefused,
 	}),

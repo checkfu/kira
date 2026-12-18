@@ -51,11 +51,17 @@ export class CatalogOf extends UiHttpApi.QueryService<CatalogOf>()("kira/Catalog
 	client: CatalogClient,
 	group: "catalog",
 	endpoint: "list",
-	args: { query: Schema.String, page: Schema.NullOr(Schema.String) },
-	request: ({ query, page }) => ({
+	args: {
+		query: Schema.String,
+		page: Schema.NullOr(Schema.String),
+		/** only the apps of this kind, all of them; "" for the list as it comes */
+		kind: Schema.optional(Schema.String),
+	},
+	request: ({ query, page, kind }) => ({
 		query: {
 			...(query === "" ? {} : { query }),
 			...(page === null ? {} : { page }),
+			...(kind === undefined || kind === "" ? {} : { kind }),
 		},
 	}),
 	// the server keeps it an hour; a page looked at again a minute later is not asked for again
