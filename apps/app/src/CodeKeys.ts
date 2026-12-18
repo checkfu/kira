@@ -18,7 +18,7 @@ import {
 	Projects,
 	TeamCodeSessions,
 } from "./Kira.ts"
-import { ArchiveConfirm, closesWhenArchived } from "./MachineTerminals.ts"
+import { ArchiveConfirm, closesWhenArchived } from "./ArchiveConfirm.ts"
 import { OpenTab } from "./OpenTab.ts"
 import { CODE_ACTS, CodeAct, onPageActAsked } from "./PageActs.ts"
 import { AppRoute } from "./routes.ts"

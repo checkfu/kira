@@ -11,9 +11,6 @@ import { OUTPUT_MOST } from "./SetupWords.ts"
  * Schemas only, like MachineWords.ts.
  */
 
-/** How many ports in a row a session is given, the first of them as KIRA_PORT. */
-export const PORTS_EACH = 10
-
 /**
  * Where the app says it answers: this computer and a port, and nothing after them. The rest of such an
  * address may hold a way in, so it stays on the machine.

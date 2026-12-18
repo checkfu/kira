@@ -49,10 +49,7 @@ import { CodeAsks, CodeCommands, CodeFeedOf, CodeHostSettings, CodeModels } from
 import { TurnLayers } from "./CodeTurns.ts"
 import { MachineSetupLayers } from "./MachineSetup.ts"
 import { OpenInEditor, ReadEditor } from "./OpenIn.ts"
-import { CarryLayers } from "./SessionCarry.ts"
-import { RunLayers } from "./SessionRun.ts"
 import { CheckRepo } from "./RepoCheck.ts"
-import { SetupLayers } from "./SessionSetup.ts"
 import { WaitingLayers } from "./WaitingMessages.ts"
 import { KiraClient } from "./kira/Client.ts"
 import { kiraOver } from "./Kira.ts"
@@ -112,16 +109,13 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		// what was written while an agent worked, kept until it is read: listed, taken back, sent again
 		WaitingLayers,
 		// making a new worktree ready on a person's machine, and its owner's yes to it
-		SetupLayers,
 		// how a person's own machine is set up: read from it and changed there
 		MachineSetupLayers,
 		// the turns of a session on a person's machine, and putting its files back to before one
 		TurnLayers,
 		// running a project's run script in a session on a person's machine
-		RunLayers,
 		// whether a repository can be seen, asked as a workspace is made
 		CheckRepo.layer,
-		CarryLayers,
 		// sending to a session, ending it, starting it again: from its page or a thread
 		CodeCommands.pipe(Layer.provide(kira)),
 		FilesBackLive.pipe(Layer.provide(kira)),

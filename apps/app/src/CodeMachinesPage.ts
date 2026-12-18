@@ -6,7 +6,7 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import { keptDrawn } from "./Drawn.ts"
 import { ageOf, harnessLabel, RenameMachine, RevokeMachine } from "./Code.ts"
 import { bytesWords } from "./CodeFiles.ts"
-import { ArchiveConfirm, closesWhenArchived } from "./MachineTerminals.ts"
+import { ArchiveConfirm, closesWhenArchived } from "./ArchiveConfirm.ts"
 import {
 	EditCode,
 	failureText,

@@ -10,10 +10,10 @@ import { TerminalAddress } from "./MachineWords.ts"
  */
 
 /** The most its owner writes to an agent that starts fresh, in characters. */
-export const FRESH_MOST = 20_000
+const FRESH_MOST = 20_000
 
 /** Which way: the tool takes up its last conversation there, or begins a new one, told this or nothing. */
-export const CarryHow = Schema.Union([
+const CarryHow = Schema.Union([
 	Schema.TaggedStruct("Continue", {}),
 	Schema.TaggedStruct("Fresh", {
 		prompt: Schema.NullOr(
@@ -24,7 +24,7 @@ export const CarryHow = Schema.Union([
 		),
 	}),
 ])
-export type CarryHow = typeof CarryHow.Type
+type CarryHow = typeof CarryHow.Type
 
 /** What its owner asks for, under an id of its own, so a press sent twice is one. */
 export const CarryWanted = Schema.Struct({ id: Schema.String, how: CarryHow })

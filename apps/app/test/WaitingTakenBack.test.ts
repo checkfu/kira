@@ -99,12 +99,20 @@ const hosted = (board: Board) => {
 }
 const onMachine = (board: Board) => {
 	board.machines.connect({ id: STUDIO, name: "Studio" }, who)
+	board.machines.saidAcp(STUDIO, true)
 	board.code.start(
-		{ id: SESSION, title: "Fix the login bug", machine: STUDIO, harness: "codex" },
+		{
+			id: SESSION,
+			title: "Fix the login bug",
+			machine: STUDIO,
+			harness: "acp",
+			agent: "codex",
+			agentName: "Codex",
+		},
 		who,
 		"s1",
 	)
-	board.code.placed(SESSION, "t1", who, "p1")
+	board.code.placed(SESSION, "acp", who, "p1")
 }
 const withBot = (board: Board) => {
 	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, who, null)
