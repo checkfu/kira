@@ -149,6 +149,25 @@ describe("A session on a machine, on the session page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// KIR-744: kira draws no terminal; one that ran in a terminal is read only, with the one plain line
+	it("that ran in a terminal says so, and offers nothing to write in or to end: its work is in Changes", async () => {
+		const { layer } = onStudio(BEA, standing("working"), true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(
+					Locator.text(
+						"This session ran in a terminal, which kira no longer shows. What it changed is in its folder on Studio, and in Changes.",
+					),
+				)
+				.toExist()
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Message the agent" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("textbox")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "End session" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Stop" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("asked to end, says it ends when its machine is back, and is not asked twice", async () => {
 		const asked = (board: Board) => {
 			standing("working")(board)
