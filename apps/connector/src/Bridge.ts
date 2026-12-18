@@ -13,13 +13,14 @@ import type {
 import { oneLine, scriptWords, stayWords } from "@kira/wire/MachineApi"
 import {
 	ACP_SESSIONS,
+	ATTACHES,
 	ARRANGES,
 	LANDS,
 	LANDS_PULL,
 	TAKES_FILES,
 	readToMachine,
 } from "@kira/wire/Machine"
-import type { FromMachine, LeftBehind } from "@kira/wire/Machine"
+import type { AttachedItem, FromMachine, LeftBehind } from "@kira/wire/Machine"
 import * as Clock from "effect/Clock"
 import * as Console from "effect/Console"
 import * as Deferred from "effect/Deferred"
@@ -420,6 +421,7 @@ export const makeBridge = (
 									refusal,
 									cwd,
 									prompt: session.prompt ?? null,
+									attached: session.attached,
 									kept: yield* readKept(session.id).pipe(
 										Effect.provideService(FileSystem.FileSystem, files),
 									),
@@ -467,7 +469,8 @@ export const makeBridge = (
 						),
 					)
 				}).pipe(Effect.asVoid),
-			say: (session: string, text: string) => toRunner(session, (runner) => runner.say(text)),
+			say: (session: string, text: string, attached?: ReadonlyArray<AttachedItem>) =>
+				toRunner(session, (runner) => runner.say(text, attached)),
 			pick: (session: string, ask: string, option: string | null) =>
 				toRunner(session, (runner) => runner.pick(ask, option)),
 			stop: (session: string) => toRunner(session, (runner) => runner.stop),
@@ -790,6 +793,7 @@ export const makeBridge = (
 					_tag: "hello",
 					can: [
 						ACP_SESSIONS,
+						ATTACHES,
 						...(options.arranging === undefined ? [] : [ARRANGES]),
 						...(options.landing === undefined ? [] : [LANDS, LANDS_PULL]),
 						...(options.pictures === undefined || kira.file === undefined ? [] : [TAKES_FILES]),
@@ -864,7 +868,7 @@ export const makeBridge = (
 								return yield* Effect.forkScoped(
 									(words.pick !== undefined
 										? acpSessions.pick(words.session, words.pick.ask, words.pick.option)
-										: acpSessions.say(words.session, words.text)
+										: acpSessions.say(words.session, words.text, words.attached)
 									).pipe(
 										Effect.matchEffect({
 											// the agent never started: the words did not reach it

@@ -2873,6 +2873,40 @@ describe("a session the host cannot say more of", () => {
 		})
 	})
 
+	it("says under a message what kira attached for it, and names each", () => {
+		driven(running, (s) => {
+			const hears = hearing()
+			s.loaded(
+				"feed",
+				hears(line(1, "user.message", "Fix the login bug"), {
+					_tag: "Event" as const,
+					event: {
+						seq: 2,
+						id: "e2",
+						type: "user.message",
+						at: "2026-01-01T00:00:02Z",
+						text: "Fix KIR-834 and read the plan",
+						tool: null,
+						toolId: null,
+						kind: null,
+						isError: false,
+						tokens: 0,
+						attached: [
+							{ name: "KIR-834", title: "Bots paste" },
+							{ name: "doc_plan", title: "The plan" },
+						],
+					},
+				}),
+			)
+				.expect(Locator.text("Fix KIR-834 and read the plan"))
+				.toExist()
+				.expect(Locator.tag("summary"))
+				.toHaveText("Attached KIR-834, doc_plan from kira")
+				.expect(Locator.inside(Locator.tag("details"), Locator.tag("p")))
+				.toHaveText(/KIR-834: Bots paste/u)
+		})
+	})
+
 	it("says in plain words that the model did not answer, the service's own words behind a line", () => {
 		driven(running, (s) => {
 			const hears = hearing()

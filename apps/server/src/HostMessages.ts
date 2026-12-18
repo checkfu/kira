@@ -92,5 +92,7 @@ export const openingOf = (opening: Opening): ReadonlyArray<HostMessage> => {
 export const keptOpening = ({ about, ...sent }: KeptWith): Pick<Opening, "about" | "sent"> => ({
 	...(about === undefined ? {} : { about }),
 	// a person's own first words with no files go with nothing
-	...(sent.kira === undefined && sent.files === undefined ? {} : { sent }),
+	...(sent.kira === undefined && sent.files === undefined && sent.attached === undefined
+		? {}
+		: { sent }),
 })

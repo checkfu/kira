@@ -17,6 +17,16 @@ describe("the ACP feed mapping", () => {
 		expect(event.text).toBe("fix the login bug")
 	})
 
+	it("the person's words name what kira read for them, never its text", () => {
+		const feed = make(at)
+		const event = feed.userSaid("fix KIR-1", [
+			{ name: "KIR-1", title: "Login breaks", text: "It fails." },
+		])
+		expect(event.text).toBe("fix KIR-1")
+		expect(event.attached).toEqual([{ name: "KIR-1", title: "Login breaks" }])
+		expect(feed.userSaid("go").attached).toBeUndefined()
+	})
+
 	it("the turn under way and its end, as the status events", () => {
 		const feed = make(at)
 		expect(feed.running().type).toBe("session.status_running")

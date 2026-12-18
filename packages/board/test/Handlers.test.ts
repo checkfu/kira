@@ -552,6 +552,43 @@ describe("the server's answers", () => {
 		}),
 	)
 
+	it.effect("a session starts with what its first words name of kira, read for its person", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* hostedClientOf(board)
+			const machine = `machine_${"a".repeat(32)}`
+			board.machines.connect({ id: machine, name: "Studio" }, person("ada@example.com", 4))
+			yield* api.IssueFile({ issue: { id: "i1", title: "Login breaks" }, key: "i1" }, ADA)
+			const on = { title: "Fix", machine, harness: "claude-code" } as const
+			yield* api.CodeStart(
+				{ session: { ...on, id: "s1", prompt: "Fix KIR-1 first" }, key: "k1" },
+				ADA,
+			)
+			assert.deepStrictEqual(
+				board.code.get("s1")?.sentWith?.attached?.map((item) => [item.name, item.title]),
+				[["KIR-1", "Login breaks"]],
+			)
+			// on the agents' host too, beside what is kept for its files
+			yield* api.CodeHost(
+				{ session: { id: "s2", title: "Fix", prompt: "Look at KIR-1" }, key: "k2" },
+				ADA,
+			)
+			assert.deepStrictEqual(
+				board.code.get("s2")?.sentWith?.attached?.map((item) => item.name),
+				["KIR-1"],
+			)
+			// one that names what is not there is not started, and says which
+			const refused = yield* Effect.flip(
+				api.CodeStart({ session: { ...on, id: "s3", prompt: "Fix KIR-77" }, key: "k3" }, ADA),
+			)
+			assert.include(refused.message, "KIR-77 isn't here")
+			assert.isUndefined(board.code.get("s3"))
+			// words that name nothing start as they always did, with nothing kept
+			yield* api.CodeStart({ session: { ...on, id: "s4", prompt: "Use UTF-8" }, key: "k4" }, ADA)
+			assert.isUndefined(board.code.get("s4")?.sentWith?.attached)
+		}),
+	)
+
 	it.effect("a workspace's page reads what machines said stayed of its deleted sessions", () =>
 		Effect.gen(function* () {
 			const board = joined()

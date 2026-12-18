@@ -56,6 +56,7 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { Answered, answerFor, askBoard } from "./Answered.ts"
+import { attachedAsk } from "./AttachedAsk.ts"
 import { sendComments } from "./CommentSending.ts"
 import type { PatchAsked, SayAsked, StopAsked } from "./Machine.ts"
 import { makeMachineWaiting } from "./MachineWaiting.ts"
@@ -333,6 +334,10 @@ const FILE_KINDS = {
 
 /** What is said when a machine's connector doesn't check which program it types to. */
 const UPDATE_TO_SEND = "Update the connector on this machine to send messages from here."
+
+/** What is said when a message names things of kira's and its machine's connector would not tell its agent them. */
+const UPDATE_TO_ATTACH =
+	"Update the connector on this machine to send what this names from kira, or leave it out. Nothing was sent."
 
 /** Why a message did not reach an agent, in words; null when it did, or is held for it. */
 const sayRefused = (asked: SayAsked): string | null => {
@@ -753,6 +758,10 @@ export const makeMachineRoutes = <E, R, BodyE>(
 											: {}),
 										...(terminalIn(session.life) === null ? startOf(session) : {}),
 										...(terminalIn(session.life) === null ? filesOf(session) : {}),
+										...(terminalIn(session.life) === null &&
+										session.sentWith?.attached !== undefined
+											? { attached: session.sentWith.attached }
+											: {}),
 									},
 								],
 					),
@@ -1277,6 +1286,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			if (refused !== undefined) {
 				return yield* refused
 			}
+			// what its words name of kira, read for its person now, before anything is done for it
+			const read = yield* attachedAsk(board, email, words)
 			/** Keeps it: to go as its agent rests, or for its owner to send when its machine is away. */
 			const wait = Effect.gen(function* () {
 				const up = yield* hand.online(machine)
@@ -1289,6 +1300,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 							session: id,
 							text: words,
 							held: up ? undefined : "offline",
+							read,
 						},
 						onScreen(board, email, at),
 					),
@@ -1315,6 +1327,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			const asked = yield* hand.say(machine, id, {
 				text: words,
 				mode: mode ?? "rest",
+				...(read.length === 0 ? {} : { attached: read }),
 				...(pick === undefined ? {} : { pick }),
 				...(pictures.length === 0
 					? {}
@@ -1332,7 +1345,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			) {
 				return yield* wait
 			}
-			const why = sayRefused(asked)
+			const why =
+				asked._tag === "Outdated" && read.length > 0 ? UPDATE_TO_ATTACH : sayRefused(asked)
 			return why === null
 				? HttpServerResponse.jsonUnsafe({
 						outcome: asked._tag === "Answered" ? asked.outcome : "sent",

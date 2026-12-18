@@ -1129,12 +1129,15 @@ describe("a session on a machine, stopped and ended from kira", () => {
 						heard.push(`stop ${machine} ${session}`)
 						return answer
 					}),
-				say: (machine, session, { text, pictures, mode, id, byItself }) =>
+				say: (machine, session, { text, pictures, mode, id, byItself, attached }) =>
 					Effect.sync(() => {
 						names.push(id)
 						heard.push(
 							[
 								`say ${machine} ${session} ${text}`,
+								...(attached === undefined
+									? []
+									: [`with ${attached.map((item) => item.name).join(",")}`]),
 								...(pictures ?? []).map((each) => each.kind),
 								...(mode === undefined ? [] : [mode]),
 								...(byItself === undefined ? [] : ["by itself"]),
@@ -1311,6 +1314,27 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			board.code.told("s1", "ended", person(ADA, 9), 9)
 			assert.strictEqual((yield* say(ADA, { text: "more" })).status, 409)
 		}),
+	)
+
+	it.effect(
+		"brings what its words name of kira, read for its owner, and stops at what is not there",
+		() =>
+			Effect.gen(function* () {
+				const { board, heard, placed, route } = working()
+				board.issues.file({ id: "i1", title: "Login breaks" }, person(ADA, 2), "i1")
+				placed()
+				const say = (text: string) => route("messages", ADA, "s1", { text })
+				assert.strictEqual((yield* say("Fix KIR-1 first")).status, 200)
+				assert.deepStrictEqual(heard, [`say ${MINI} s1 Fix KIR-1 first with KIR-1 rest`])
+				// what is not there is said before anything is sent
+				const missing = yield* say("Fix KIR-1 and KIR-42")
+				assert.strictEqual(missing.status, 409)
+				assert.include(missing.said, "KIR-42 isn't here")
+				assert.strictEqual(heard.length, 1)
+				// words that name nothing go as they always did
+				assert.strictEqual((yield* say("Use UTF-8")).status, 200)
+				assert.strictEqual(heard.at(-1), `say ${MINI} s1 Use UTF-8 rest`)
+			}),
 	)
 
 	it.effect(

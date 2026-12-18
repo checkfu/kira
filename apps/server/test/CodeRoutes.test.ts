@@ -121,6 +121,8 @@ const setUp = (
 	const modes: Array<"steer" | "queue" | null> = []
 	/** what went with each message: who wrote it, when kira did */
 	const notes: Array<SentWith["kira"] | null> = []
+	/** what kira read of what each message names, to go with it: the names, in the order sent */
+	const attachedNames: Array<ReadonlyArray<string>> = []
 	/** how the next messages fail, and whether the host took them all the same, as a test sets it */
 	const messageFails: Array<{ readonly landed: boolean; readonly status: number }> = []
 	const names = new Set<string>()
@@ -243,6 +245,7 @@ const setUp = (
 								pictured.push(pictures)
 								modes.push(whileRunning ?? null)
 								notes.push(sentWith?.kira ?? null)
+								attachedNames.push((sentWith?.attached ?? []).map((item) => item.name))
 								// a host of an older release, which does not know the field
 								return text === "old release" ? ("without" as const) : ("asked" as const)
 							}),
@@ -401,6 +404,7 @@ const setUp = (
 		pictured,
 		modes,
 		notes,
+		attachedNames,
 		ask,
 		read,
 		call,
@@ -840,6 +844,56 @@ describe("Code's routes", () => {
 			assert.notInclude(sent.join("|"), "Skipped")
 		}),
 	)
+
+	// KIR-840: what a message names of kira goes with it, read for its sender
+	describe("a message that names an issue or a doc of kira", () => {
+		const named = () => {
+			const made = setUp()
+			made.board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			made.board.issues.file({ id: "i1", title: "Login breaks" }, person(ADA, 4), "i1")
+			return made
+		}
+		it.effect("brings what it names with it, and says so in the feed", () =>
+			Effect.gen(function* () {
+				const { ask, attachedNames, sent } = named()
+				assert.strictEqual(
+					yield* ask(ADA, "POST", `/api/code/sessions/${SESSION}/messages`, {
+						text: "Fix KIR-1 first",
+					}),
+					204,
+				)
+				assert.deepStrictEqual(sent, ["cf_1: Fix KIR-1 first"])
+				assert.deepStrictEqual(attachedNames, [["KIR-1"]])
+			}),
+		)
+
+		it.effect("is turned away in words, and nothing is sent, when it names what is not there", () =>
+			Effect.gen(function* () {
+				const { call, attachedNames, sent } = named()
+				const answer = yield* call(ADA, "POST", `/api/code/sessions/${SESSION}/messages`, {
+					text: "Fix KIR-1 and KIR-77",
+				})
+				assert.strictEqual(answer.status, 409)
+				assert.include(JSON.stringify(answer.body), "KIR-77 isn't here")
+				assert.deepStrictEqual(sent, [])
+				assert.deepStrictEqual(attachedNames, [])
+			}),
+		)
+
+		it.effect("names nothing of what only looks like a key, and goes as it always did", () =>
+			Effect.gen(function* () {
+				const { ask, attachedNames, sent } = named()
+				assert.strictEqual(
+					yield* ask(ADA, "POST", `/api/code/sessions/${SESSION}/messages`, {
+						text: "Use UTF-8",
+					}),
+					204,
+				)
+				assert.deepStrictEqual(sent, ["cf_1: Use UTF-8"])
+				assert.deepStrictEqual(attachedNames, [[]])
+			}),
+		)
+	})
 
 	// CODE-24: planning ends only when its person approves, and the tools go back before the answer
 	describe("a session started to plan first", () => {

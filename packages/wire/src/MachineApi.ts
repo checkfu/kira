@@ -26,6 +26,7 @@ import {
 	TerminalAddress,
 	WORK_FILES_MOST,
 } from "@kira/board/MachineWords"
+import { AttachedItems } from "@kira/board/Attached"
 import { CodeEvent } from "@kira/board/CodeFeed"
 import { SessionBase } from "@kira/board/SessionBase"
 import { CarryOutcome, CarryWanted } from "@kira/board/CarryWords"
@@ -140,6 +141,11 @@ export const MachineSession = Schema.Struct({
 	 * fetches each (`file`). Left out when there are none, and by a kira built before them.
 	 */
 	files: Schema.optionalKey(Schema.Array(MachineFile)),
+	/**
+	 * What kira read of what its first words name (Attached.ts), only until its terminal has started:
+	 * the agent is told it with them. Left out when they name nothing, and by a kira built before it.
+	 */
+	attached: Schema.optionalKey(AttachedItems),
 })
 export type MachineSession = typeof MachineSession.Type
 

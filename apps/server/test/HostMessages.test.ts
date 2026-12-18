@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { ABOUT_SESSION, aboutSession, withOneOpening } from "@kira/board/CodeFeed"
 import type { CodeEvent } from "@kira/board/CodeFeed"
-import { noteOf, sentWithBlock } from "@kira/board/SentWith"
-import { keptOpening, MESSAGE_MOST, openingOf, piecesOf } from "../src/HostMessages.ts"
+import { noteOf, sentWithBlock, withAttached } from "@kira/board/SentWith"
+import { keptOpening, messagesOf, MESSAGE_MOST, openingOf, piecesOf } from "../src/HostMessages.ts"
 import type { HostMessage } from "../src/HostMessages.ts"
 
 // The host refuses a message over its length, the same each time: nothing longer is ever sent.
@@ -74,6 +74,25 @@ describe("a message too long for the host", () => {
 		assert.deepStrictEqual(asked(openingOf({ text: prompt })), [prompt])
 		// a short one alone is sent as it is
 		assert.deepStrictEqual(openingOf({ text: "Build it" }), plain("Build it"))
+	})
+
+	it("sends what kira read of what a first message names, and keeps it within what the host takes", () => {
+		const items = [{ name: "KIR-1", title: "A", text: "t".repeat(6000) }]
+		const sent = withAttached({}, items)
+		const pieces = messagesOf(paragraph.repeat(160), sent)
+		assert.isTrue(
+			pieces.every(
+				({ text, sent: carried }) =>
+					text.length + (carried === null ? 0 : sentWithBlock(carried).length) <= MESSAGE_MOST,
+			),
+		)
+		// it goes once, with the first
+		assert.deepStrictEqual(
+			pieces.map((piece) => piece.sent?.attached?.length ?? 0).filter((count) => count > 0),
+			[1],
+		)
+		// kept, it is sent with a person's own first words: it is not nothing
+		assert.deepStrictEqual(keptOpening(sent).sent, sent)
 	})
 
 	it("sends what was kept for a first message: what comes before it, and whose words it is", () => {

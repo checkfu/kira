@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema"
+import { AttachedName } from "./Attached.ts"
 import { KiraNote, SentFile } from "./SentWith.ts"
 
 /**
@@ -84,6 +85,8 @@ export const CodeEvent = Schema.Struct({
 	pictures: Schema.optional(Schema.Int),
 	/** the files a person sent with a message: they are no part of its words */
 	files: Schema.optional(Schema.Array(SentFile)),
+	/** what kira read for a message that named it (Attached.ts): by what named it and its title, never its words */
+	attached: Schema.optional(Schema.Array(AttachedName)),
 })
 export type CodeEvent = typeof CodeEvent.Type
 

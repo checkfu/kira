@@ -10,6 +10,8 @@ import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import type { Scope } from "effect/Scope"
 import * as Stream from "effect/Stream"
+import type { AttachedItem } from "@kira/wire/Machine"
+import { attachedBlock } from "@kira/wire/Machine"
 import type { ProbeResult } from "@kira/wire/MachineApi"
 import { ChildProcess } from "effect/process"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
@@ -334,7 +336,11 @@ interface AcpConnection {
 	 * False where the agent refused to; any other failure is the agent's own. */
 	readonly loadSession: (sessionId: string, cwd: string) => Effect.Effect<boolean, AcpError>
 	/** One turn: what is asked, as text. Answers how the turn ended. */
-	readonly prompt: (sessionId: string, text: string) => Effect.Effect<string, AcpError>
+	readonly prompt: (
+		sessionId: string,
+		text: string,
+		attached?: ReadonlyArray<AttachedItem>,
+	) => Effect.Effect<string, AcpError>
 	/** Stops the turn under way; every ask it left open is answered as taken back. */
 	readonly cancel: (sessionId: string) => Effect.Effect<void>
 	/** What it says while it works, in order; it ends when the agent is gone. */
@@ -720,10 +726,17 @@ export const makeAcp = Effect.gen(function* () {
 						),
 						Effect.ensuring(Ref.update(conn, (state) => ({ ...state, replaying: false }))),
 					),
-				prompt: (sessionId: string, text: string) =>
+				prompt: (sessionId: string, text: string, attached: ReadonlyArray<AttachedItem> = []) =>
 					call(
 						"session/prompt",
-						{ sessionId, prompt: [{ type: "text", text }] },
+						{
+							sessionId,
+							// what kira read for the words comes first, a block of its own, as data
+							prompt: [
+								...(attached.length === 0 ? [] : [{ type: "text", text: attachedBlock(attached) }]),
+								{ type: "text", text },
+							],
+						},
 						PromptAnswer,
 						// a turn takes as long as it takes
 						null,

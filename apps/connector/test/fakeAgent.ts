@@ -132,7 +132,8 @@ const onMessage = (message: Wire) => {
 			}
 			if (mode === "slow") {
 				// hears the words, says them back, and takes its time over the turn
-				const heard = message.params?.prompt?.[0]?.text ?? ""
+				// every block of the prompt, in order
+				const heard = (message.params?.prompt ?? []).map((block) => block.text ?? "").join(" | ")
 				say(sessionId, {
 					sessionUpdate: "agent_message_chunk",
 					content: { type: "text", text: `heard ${heard}` },

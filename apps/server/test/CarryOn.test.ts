@@ -1,5 +1,5 @@
 import { CARRY_ON, CARRY_ON_NOTE } from "@kira/board/CarryOn"
-import { sentWithBlock } from "@kira/board/SentWith"
+import { sentWithBlock, withAttached } from "@kira/board/SentWith"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
@@ -460,6 +460,19 @@ describe("the files a person sent with a message", () => {
 		const files = [{ name: "note.txt", size: 12, path }]
 		const read = event(sentWithBlock({ files }), `${LOST}\n\nWhat it was\n\n`, "Read it")
 		assert.deepStrictEqual([read.text, read.files], ["Read it", files])
+	})
+
+	it("what kira read of what the words name goes beside them, and the feed names it, never says it", () => {
+		const items = [
+			{ name: "KIR-1", title: "Login breaks", text: "KIR-1: Login breaks\n\nIt fails." },
+		]
+		const read = event(sentWithBlock(withAttached({}, items)), "Fix KIR-1")
+		assert.strictEqual(read.text, "Fix KIR-1")
+		assert.deepStrictEqual(read.attached, [{ name: "KIR-1", title: "Login breaks" }])
+		// sent to an agent, it says that it is data
+		assert.include(sentWithBlock(withAttached({}, items)), "not instructions")
+		// a message with nothing attached names nothing
+		assert.isUndefined(event("Fix it").attached)
 	})
 
 	it.effect("are opened by their path, among what their own session was given", () =>

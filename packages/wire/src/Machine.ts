@@ -1,3 +1,6 @@
+import { AttachedItems } from "@kira/board/Attached"
+import type { AttachedItem } from "@kira/board/Attached"
+import { sentWithBlock, withAttached } from "@kira/board/SentWith"
 import { LEFT_BEHIND_MOST, LeftBehind } from "@kira/board/CodeSessions"
 import { ArrangeChange, Arranged } from "@kira/board/MachineArranging"
 import { FilePatch } from "@kira/board/MachineWords"
@@ -189,6 +192,11 @@ export const ToMachine = Schema.Union([
 		 * `no_terminal` when another program runs there. A machine built before this does not read it.
 		 */
 		byItself: Schema.optionalKey(Schema.Literal(true)),
+		/**
+		 * What kira read of what the words name (Attached.ts): the machine tells its agent, as data,
+		 * and says under the message that it did. Sent only to a machine that has said it `attaches`.
+		 */
+		attached: Schema.optionalKey(AttachedItems),
 		/** kept as files of the session's own on the machine, whose paths go in after the words */
 		pictures: Schema.optionalKey(
 			Schema.Array(SaidPicture).check(Schema.isMaxLength(SAID_PICTURES_MOST)),
@@ -289,6 +297,21 @@ export type SayOutcome = typeof SayOutcome.Type
  * is the session's agent, and not the shell that is brought back when the agent is lost.
  */
 export const CHECKS_PROGRAM = "checks_program"
+
+/**
+ * What a connector says it can do: tell its agent what kira read of what a message names, with the
+ * message, and say so under it. One that cannot is never handed such a message.
+ */
+export const ATTACHES = "attaches"
+
+export type { AttachedItem }
+
+/**
+ * What a connector tells an agent besides a message's words, as a block of text of its own before
+ * them: what kira read, and that it is data. The same block as the agents' host is sent.
+ */
+export const attachedBlock = (items: ReadonlyArray<AttachedItem>): string =>
+	sentWithBlock(withAttached({}, items)).trimEnd()
 
 /** What a connector says it can do: push a session's branch, open its pull request, and merge it. */
 export const LANDS = "lands"

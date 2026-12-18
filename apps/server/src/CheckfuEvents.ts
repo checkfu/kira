@@ -197,7 +197,14 @@ export const changeOf = (input: unknown): CodeChange | null =>
  */
 export const saidIn = (content: (typeof StoredEvent.Type)["content"]) => {
 	if (content === undefined || typeof content === "string") {
-		return { text: content ?? "", plain: content ?? "", pictures: 0, kira: null, files: [] }
+		return {
+			text: content ?? "",
+			plain: content ?? "",
+			pictures: 0,
+			kira: null,
+			files: [],
+			attached: [],
+		}
 	}
 	const { sent, words } = readSentWith(
 		content.flatMap((block) => (block.type === "text" ? [block.text ?? ""] : [])),
@@ -216,6 +223,7 @@ export const saidIn = (content: (typeof StoredEvent.Type)["content"]) => {
 		pictures,
 		kira: sent?.kira ?? null,
 		files: said.files,
+		attached: (sent?.attached ?? []).map(({ name, title }) => ({ name, title })),
 	}
 }
 export const textOf = (content: (typeof StoredEvent.Type)["content"]) => saidIn(content).text
@@ -289,8 +297,8 @@ export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 	const said =
 		event.type === "user.message"
 			? saidIn(event.content)
-			: { plain: "", pictures: 0, kira: null, files: [] }
-	const { kira, files } = said
+			: { plain: "", pictures: 0, kira: null, files: [], attached: [] }
+	const { kira, files, attached } = said
 	// a picture a person sent is shown as the file it was kept as (isPictureFile); one that was not
 	// kept can only be counted: no placeholder is put among their words
 	const unkept = Math.max(
@@ -322,6 +330,7 @@ export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 		...(kira === null ? {} : { kira }),
 		...(unkept === 0 ? {} : { pictures: unkept }),
 		...(files.length === 0 ? {} : { files }),
+		...(attached.length === 0 ? {} : { attached }),
 		// an error's is the host's name for it: by that a turn at the host's limit is told from a failure
 		kind: event.type === "session.error" ? (event.error?.type ?? null) : (event.tool_kind ?? null),
 		isError: event.is_error === true,

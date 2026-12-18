@@ -1,5 +1,7 @@
 import { CARRIED_ON_WORDS, isCarryOn } from "@kira/board/CarryOn"
 import { runCardOf } from "@kira/board/ConversationRuns"
+import { attachedLine } from "@kira/board/Attached"
+import type { AttachedName } from "@kira/board/Attached"
 import type { KiraNote } from "@kira/board/SentWith"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -77,3 +79,10 @@ export const KiraLine = <M>(h: Html.H<M>, { line, words }: { line: string; words
 					h.summary.attrs(sx(styles.summary)).children(line),
 					h.p.attrs(sx(styles.words)).children(words),
 				)
+
+/** What kira read for a message that named it, under the message: "Attached KIR-834 from kira", the titles under it. */
+export const AttachedLine = <M>(h: Html.H<M>, attached: ReadonlyArray<AttachedName>) =>
+	KiraLine(h, {
+		line: attachedLine(attached.map(({ name }) => name)),
+		words: attached.map(({ name, title }) => `${name}: ${title}`).join("\n"),
+	})

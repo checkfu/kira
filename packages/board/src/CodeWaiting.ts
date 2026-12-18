@@ -1,7 +1,8 @@
 import { Schema } from "effect"
+import { AttachedItems } from "./Attached.ts"
 import type { CodeSession } from "./CodeSessions.ts"
 import { refusal } from "./Refused.ts"
-import { keptJson, KeptWith, KeptWithColumn, SentFiles } from "./SentWith.ts"
+import { keptJson, KeptWith, KeptWithColumn, SentFiles, withAttached } from "./SentWith.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Id, personFor } from "./Values.ts"
@@ -62,6 +63,8 @@ const NewWaiting = Schema.Struct({
 	text: Schema.String,
 	held: Schema.optional(WaitingHeld),
 	attached: Schema.optional(SentFiles),
+	/** what kira read of what its words name, to go with it (Attached.ts) */
+	read: Schema.optional(AttachedItems),
 })
 type NewWaiting = typeof NewWaiting.Type
 
@@ -160,9 +163,14 @@ export const makeCodeWaiting = (
 					personFor(actor),
 					actor.at,
 					message.held ?? null,
-					message.attached === undefined || message.attached.length === 0
+					(message.attached ?? []).length === 0 && (message.read ?? []).length === 0
 						? null
-						: keptJson({ files: message.attached }),
+						: keptJson({
+								...(message.attached === undefined || message.attached.length === 0
+									? {}
+									: { files: message.attached }),
+								...withAttached({}, message.read ?? []),
+							}),
 				)
 				const kept = one(message.id)
 				if (kept === undefined) {

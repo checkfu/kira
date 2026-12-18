@@ -1,6 +1,7 @@
 import {
 	ARRANGES,
 	ACP_SESSIONS,
+	ATTACHES,
 	CHECKS_PROGRAM,
 	CARRIES,
 	TAKES_FILES,
@@ -69,6 +70,7 @@ export interface MachineLine {
 /** A machine is handed words when it checks what it types to, or runs agents that are not in a terminal. */
 const checksProgram = ({ can }: MachineLine) =>
 	can.includes(CHECKS_PROGRAM) || can.includes(ACP_SESSIONS)
+const attaches = ({ can }: MachineLine) => can.includes(ATTACHES)
 const lands = ({ can }: MachineLine) => can.includes(LANDS)
 const arranges = ({ can }: MachineLine) => can.includes(ARRANGES)
 const keepsTurns = ({ can }: MachineLine) => can.includes(KEEPS_TURNS)
@@ -410,7 +412,12 @@ export const makeRelay = (lines: Lines, first: number) => {
 		/** Has the machine say something to a session's agent (see `put`). Nothing of it is kept. */
 		askSay: (session: string, said: Said, answer: (answer: SayAnswer) => void) => {
 			const machine = lines.machine()
-			if (machine === undefined || !checksProgram(machine)) {
+			// words with what kira read for them go only where the connector says it tells its agent
+			if (
+				machine === undefined ||
+				!checksProgram(machine) ||
+				((said.attached?.length ?? 0) > 0 && !attaches(machine))
+			) {
 				answer({ _tag: machine === undefined ? "Offline" : "Outdated" })
 				return () => {}
 			}
