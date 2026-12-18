@@ -44,7 +44,7 @@ const LIST: CatalogList = {
 			id: "keyed",
 			name: "Keyed App",
 			domain: "keyed.example",
-			categories: ["made-up"],
+			categories: ["crm"],
 			how: "key",
 		},
 		{ id: "open", name: "Open App", domain: null, categories: [], how: "open" },
@@ -52,6 +52,7 @@ const LIST: CatalogList = {
 		{ id: "odd", name: "Odd App", domain: null, categories: [], how: "other" },
 	],
 	next: null,
+	popular: [],
 }
 
 const DETAILS: ReadonlyArray<CatalogDetail> = [
@@ -131,7 +132,7 @@ describe("the wall of apps on the connectors page", () => {
 				.expect(HtmlLocator.role("button", { name: "Add a server by its address" }))
 				.toExist()
 			// its kinds are chips over the wall
-			yield* page.expect(HtmlLocator.role("button", { name: "made-up" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "CRM" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(serving(layer, LIST)), Effect.runPromise)
 	})
 
@@ -144,9 +145,9 @@ describe("the wall of apps on the connectors page", () => {
 			yield* page
 				.expect(HtmlLocator.role("button", { name: "All" }))
 				.toHaveAttribute("aria-pressed", "true")
-			yield* page.click(HtmlLocator.role("button", { name: "made-up" }))
+			yield* page.click(HtmlLocator.role("button", { name: "CRM" }))
 			yield* page
-				.expect(HtmlLocator.role("button", { name: "made-up" }))
+				.expect(HtmlLocator.role("button", { name: "CRM" }))
 				.toHaveAttribute("aria-pressed", "true")
 			yield* page.expect(HtmlLocator.role("button", { name: "Open App, No sign-in" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Keyed App, Key" })).toExist()
@@ -160,14 +161,38 @@ describe("the wall of apps on the connectors page", () => {
 		])
 	})
 
-	it("says so when the agent service has no list of apps, and the wall holds the custom tile alone", async () => {
+	it("leads the plain list with the popular apps, then the rest, each tile one line with the same size", async () => {
+		const { layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
+		const first = LIST._tag === "Listed" ? LIST.rows[2] : undefined
+		assert.isDefined(first)
+		const led: CatalogList =
+			LIST._tag === "Listed" && first !== undefined
+				? { ...LIST, rows: LIST.rows.filter((row) => row.id !== first.id), popular: [first] }
+				: LIST
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(Locator.text("Popular", { exact: true })).toExist()
+			yield* page.expect(Locator.text("All apps", { exact: true })).toExist()
+			yield* page.expect(HtmlLocator.role("list", { name: "Popular apps" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Signing App, Sign-in" })).toExist()
+			// a search lists what it finds, with no heading ahead of it
+			yield* page.type(HtmlLocator.label("Search apps"), "keyed")
+			yield* page.submit(HtmlLocator.role("search", { name: "Find an app" }))
+			yield* page.expect(Locator.text("Popular", { exact: true })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(serving(layer, led)), Effect.runPromise)
+	})
+
+	it("says so when the agent service has no list of apps, and the wall holds no tile but the link to a server by its address", async () => {
 		const { layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page
 				.expect(Locator.text("The agent service has no list of apps", { exact: false }))
 				.toExist()
-			yield* page.expect(Locator.inside(wallStage, HtmlLocator.role("listitem"))).toHaveCount(1)
+			yield* page.expect(Locator.inside(wallStage, HtmlLocator.role("listitem"))).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Add a server by its address" }))
+				.toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Keyed App, Key" })).toBeAbsent()
 		}).pipe(
 			Effect.scoped,

@@ -12,8 +12,9 @@ import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 
-// The wall of apps the agent service knows: a search box, a chip a kind, and square tiles that
-// wrap, the first of them a tile for a server by its address. Whoever shows it says what a
+// The wall of apps the agent service knows: a search box with a link for a server by its address, a
+// few chips for the common kinds, the apps most teams use first, then the rest, each a tile of one
+// size with its logo and name. Whoever shows it says what a
 // chosen tile opens: an app's form, or the form for a server by its address.
 
 const WallMessage = UiSchema.TaggedEnum({
@@ -33,47 +34,70 @@ const WallEvents = UiSchema.TaggedEnum({
 })
 
 const styles = stylex.create({
+	top: { display: "flex", alignItems: "center", gap: space.sm },
+	search: { flexGrow: 1 },
+	custom: {
+		flexShrink: 0,
+		fontSize: font.sm,
+		color: color.muted,
+		cursor: "pointer",
+		backgroundColor: { default: "transparent", ":hover": color.raised },
+		borderWidth: 0,
+		borderRadius: 6,
+		paddingBlock: 4,
+		paddingInline: 8,
+	},
+	section: {
+		margin: 0,
+		marginBlockStart: space.xl,
+		marginBlockEnd: space.md,
+		fontSize: font.sm,
+		fontWeight: 500,
+		color: color.muted,
+	},
 	wall: {
 		display: "grid",
-		gridTemplateColumns: "repeat(auto-fill, minmax(112px, 1fr))",
-		gap: space.sm,
+		gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))",
+		gap: space.md,
 		margin: 0,
 		padding: 0,
 		listStyle: "none",
 	},
 	tile: {
 		display: "flex",
-		flexDirection: "column",
 		alignItems: "center",
-		gap: 6,
-		padding: space.sm,
-		textAlign: "center",
+		gap: space.lg,
+		boxSizing: "border-box",
+		width: "100%",
+		height: 52,
+		paddingInline: space.lg,
+		textAlign: "start",
 		borderWidth: 1,
 		borderStyle: "solid",
-		borderColor: color.line,
+		borderColor: { default: color.line, ":hover": color.muted },
 		borderRadius: 8,
-		backgroundColor: { default: "transparent", ":hover": color.raised },
+		backgroundColor: "transparent",
 		color: color.fg,
 		cursor: "pointer",
 	},
 	tileOff: { cursor: "default", color: color.muted, opacity: 0.55 },
-	tileName: {
-		fontSize: font.sm,
-		fontWeight: 500,
-		overflow: "hidden",
-		textOverflow: "ellipsis",
-		whiteSpace: "nowrap",
-		maxWidth: "100%",
-	},
-	tileKind: {
-		fontSize: font.sm,
+	tileWords: { display: "flex", flexDirection: "column", minWidth: 0 },
+	tileWhy: {
+		fontSize: font.xs,
 		color: color.muted,
 		overflow: "hidden",
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
-		maxWidth: "100%",
 	},
-	chips: { display: "flex", flexWrap: "wrap", gap: 6 },
+	tileName: {
+		fontSize: font.base,
+		fontWeight: 500,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		minWidth: 0,
+	},
+	chips: { display: "flex", flexWrap: "wrap", gap: 6, marginBlockStart: space.lg },
 	chip: {
 		fontSize: font.sm,
 		paddingBlock: 2,
@@ -82,12 +106,34 @@ const styles = stylex.create({
 		borderWidth: 1,
 		borderStyle: "solid",
 		borderColor: color.line,
+		backgroundColor: "transparent",
 		color: color.muted,
 		cursor: "pointer",
 	},
 	chipOn: { borderColor: color.accent, color: color.fg },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 })
+
+/** The kinds worth a chip, in the order shown; the wall offers those its apps have. */
+const KINDS: ReadonlyArray<string> = [
+	"communications",
+	"project-management",
+	"code-hosting",
+	"files",
+	"crm",
+	"payments",
+	"analytics",
+	"design",
+]
+
+/** A kind in a person's words: "project-management" is "Project management". */
+export const kindWords = (kind: string): string => {
+	if (kind === "crm") {
+		return "CRM"
+	}
+	const spaced = kind.replaceAll("-", " ")
+	return `${spaced.slice(0, 1).toUpperCase()}${spaced.slice(1)}`
+}
 
 export const hostOf = (server: string): string | undefined => {
 	try {
@@ -143,24 +189,30 @@ export const AppWall = Html.component({
 		}),
 	view: (h, model) => {
 		const wall = Option.getOrUndefined(AsyncResult.value(h.queries.wall))
-		const rows =
-			wall === undefined || wall._tag !== "Listed"
+		const listed = wall !== undefined && wall._tag === "Listed" ? wall : undefined
+		const kept = (rows: ReadonlyArray<CatalogRow>) =>
+			model.category === "" ? rows : rows.filter((row) => row.categories.includes(model.category))
+		// the apps most teams use lead the first page of the plain list; a search or a kind shows what it finds
+		const leads = model.query === "" && model.category === "" && model.pages.length === 1
+		const popular = listed === undefined || !leads ? [] : listed.popular
+		const rows = listed === undefined ? [] : kept(listed.rows)
+		const kinds =
+			listed === undefined
 				? []
-				: model.category === ""
-					? wall.rows
-					: wall.rows.filter((row) => row.categories.includes(model.category))
-		const categories =
-			wall === undefined || wall._tag !== "Listed"
-				? []
-				: [...new Set(wall.rows.flatMap((row) => row.categories))].sort()
-		/** One app's tile of the wall. */
+				: KINDS.filter((kind) =>
+						[...listed.rows, ...listed.popular].some((row) => row.categories.includes(kind)),
+					)
+		/** One app's tile of the wall: its logo and its name, all on one line. */
 		const tileOf = (app: CatalogRow) => {
 			const off = app.how !== null && !canConnect(app.how)
-			const kind = [app.domain, ...app.categories].find((one) => one !== null && one !== "")
 			const inside = [
-				logo(h, app.id, app.name, app.domain ?? undefined, 40),
-				h.span.attrs(sx(styles.tileName)).children(app.name),
-				h.span.attrs(sx(styles.tileKind)).children(off ? (whyNot(app.how) ?? "") : (kind ?? "")),
+				logo(h, app.id, app.name, app.domain ?? undefined, 28),
+				h.span
+					.attrs(sx(styles.tileWords))
+					.children(
+						h.span.attrs(sx(styles.tileName)).children(app.name),
+						off && h.span.attrs(sx(styles.tileWhy)).children(whyNot(app.how) ?? ""),
+					),
 			]
 			return h.li.key(app.id).children(
 				off
@@ -178,40 +230,38 @@ export const AppWall = Html.component({
 							.children(inside),
 			)
 		}
-
-		const customTile = h.li.key(":custom").children(
-			h.button
-				.attrs({
-					type: "button",
-					"aria-label": "Add a server by its address",
-					"aria-haspopup": "dialog",
-					...sx(styles.tile),
-				})
-				.on("click", WallMessage.ClickedCustom())
-				.children(
-					h.span.attrs(sx(styles.tileName)).children("+ Add custom MCP"),
-					h.span.attrs(sx(styles.tileKind)).children("any server"),
-				),
-		)
+		const gridOf = (label: string, apps: ReadonlyArray<CatalogRow>) =>
+			h.ul.attrs({ "aria-label": label, ...sx(styles.wall) }).children(apps.map(tileOf))
 
 		/** A kind's chip, lit while it is the one the wall is narrowed to. */
 		const chip = (on: boolean) => sx(styles.chip, on && styles.chipOn)
 
 		return h.div.attrs({}).children(
-			h.form
-				.attrs({ "aria-label": "Find an app", role: "search" })
-				.on("submit", WallMessage.SubmittedSearch())
-				.children(
-					Input(h, { size: "sm" })
-						.attrs({
-							"aria-label": "Search apps",
-							type: "search",
-							placeholder: "Search by name, then press Enter",
-						})
-						.value(model.typed)
-						.on("input", ({ value }) => WallMessage.TypedSearch({ value })),
-				),
-			categories.length > 0 &&
+			h.div.attrs(sx(styles.top)).children(
+				h.form
+					.attrs({ "aria-label": "Find an app", role: "search", ...sx(styles.search) })
+					.on("submit", WallMessage.SubmittedSearch())
+					.children(
+						Input(h, { size: "sm" })
+							.attrs({
+								"aria-label": "Search apps",
+								type: "search",
+								placeholder: "Search apps and press Enter",
+							})
+							.value(model.typed)
+							.on("input", ({ value }) => WallMessage.TypedSearch({ value })),
+					),
+				h.button
+					.attrs({
+						type: "button",
+						"aria-label": "Add a server by its address",
+						"aria-haspopup": "dialog",
+						...sx(styles.custom),
+					})
+					.on("click", WallMessage.ClickedCustom())
+					.children("Add a server by address"),
+			),
+			kinds.length > 0 &&
 				h.div.attrs({ role: "group", "aria-label": "Kinds", ...sx(styles.chips) }).children(
 					h.button
 						.key(":all")
@@ -222,7 +272,7 @@ export const AppWall = Html.component({
 						})
 						.on("click", WallMessage.PickedCategory({ value: "" }))
 						.children("All"),
-					categories.map((one) =>
+					kinds.map((one) =>
 						h.button
 							.key(one)
 							.attrs({
@@ -231,15 +281,13 @@ export const AppWall = Html.component({
 								...chip(model.category === one),
 							})
 							.on("click", WallMessage.PickedCategory({ value: one }))
-							.children(one),
+							.children(kindWords(one)),
 					),
 				),
-			h.ul
-				.attrs({ "aria-label": "Apps", ...sx(styles.wall) })
-				.children([
-					customTile,
-					...(wall === undefined ? [] : wall._tag === "Listed" ? rows.map(tileOf) : []),
-				]),
+			popular.length > 0 && h.p.attrs(sx(styles.section)).children("Popular"),
+			popular.length > 0 && gridOf("Popular apps", popular),
+			popular.length > 0 && rows.length > 0 && h.p.attrs(sx(styles.section)).children("All apps"),
+			rows.length > 0 && gridOf("Apps", rows),
 			wall === undefined
 				? AsyncResult.isFailure(h.queries.wall)
 					? h.p.attrs(sx(styles.note)).children("The list couldn't be read just now; try again.")
@@ -250,26 +298,23 @@ export const AppWall = Html.component({
 							.children(
 								"The agent service has no list of apps, so connect a server by its address.",
 							)
-					: rows.length === 0
+					: rows.length === 0 && popular.length === 0
 						? h.p.attrs(sx(styles.note)).children("No app matches that.")
 						: h.div.attrs({ hidden: "" }),
-			wall !== undefined &&
-				wall._tag === "Listed" &&
+			listed !== undefined &&
+				(model.pages.length > 1 || listed.next !== null) &&
 				h.div.attrs(sx(styles.chips)).children(
-					h.button
-						.key(":prev")
-						.attrs({
-							type: "button",
-							"aria-disabled": model.pages.length > 1 ? "false" : "true",
-							...sx(styles.chip),
-						})
-						.on("click", WallMessage.ClickedPrevious())
-						.children("Previous"),
-					wall.next !== null &&
+					model.pages.length > 1 &&
+						h.button
+							.key(":prev")
+							.attrs({ type: "button", ...sx(styles.chip) })
+							.on("click", WallMessage.ClickedPrevious())
+							.children("Previous"),
+					listed.next !== null &&
 						h.button
 							.key(":next")
 							.attrs({ type: "button", ...sx(styles.chip) })
-							.on("click", WallMessage.ClickedNext({ page: wall.next }))
+							.on("click", WallMessage.ClickedNext({ page: listed.next }))
 							.children("Next"),
 				),
 		)
