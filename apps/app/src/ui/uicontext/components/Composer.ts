@@ -230,10 +230,12 @@ const mirrorText = {
 
 /** A field's resting line, as every field has it (FormControls' fieldLine): quiet until hovered. */
 const restingLine = `color-mix(in srgb, ${color.controlLine} 35%, ${color.line})`
+/** The same line while the composer is written in: brighter than hover's, and the only mark of focus. */
+const focusLine = `color-mix(in srgb, ${color.fg} 70%, ${color.line})`
 
 const styles = stylex.create({
-	// one surface with a field's resting line; hover brings the control line, focus darkens it and
-	// adds a halo
+	// one surface with a field's resting line; hover brings the control line, focus brightens it: one
+	// thin border, with no halo and no ring beside it
 	composer: {
 		position: "relative",
 		containerName: "composer",
@@ -248,14 +250,10 @@ const styles = stylex.create({
 		borderColor: {
 			default: restingLine,
 			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.controlLine },
-			":focus-within": color.controlLine,
+			":focus-within": focusLine,
 		},
 		backgroundColor: color.panel,
-		boxShadow: {
-			default: "none",
-			":focus-within": `0 0 0 3px color-mix(in srgb, ${color.fg} 6%, transparent)`,
-		},
-		transitionProperty: "border-color, box-shadow",
+		transitionProperty: "border-color",
 		transitionDuration: motion.base,
 	},
 	// one line: what leads, the field and the buttons side by side, the buttons at the field's last line
