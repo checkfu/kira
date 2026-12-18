@@ -34,13 +34,22 @@ export const issues: Scene = {
 
 const BOT = `agent_${"a".repeat(32)}`
 
+const ISSUE_BOT = `agent_${"c".repeat(32)}`
+
 /** An issue a bot of Bea's filed and linked and moved, and a comment: its activity as a person reads it. */
 export const issueActivity: Scene = {
 	path: "/issue/KIR-1",
 	seed: (board) => {
-		board.hosted.make({ id: BOT, name: "Max", emoji: "🦊", instructions: "" }, bea(1), null)
-		board.hosted.made(BOT, { agent: "look-agent", vault: "look-vault", keyDigest: "look" }, 2)
-		const bot = (minute: number) => ({ ...actorOf(BEA, BOT, "mcp", bea(minute).at), outside: true })
+		board.hosted.make({ id: ISSUE_BOT, name: "Max", emoji: "🦊", instructions: "" }, bea(1), null)
+		board.hosted.made(
+			ISSUE_BOT,
+			{ agent: "look-agent-issues", vault: "look-vault-issues", keyDigest: "look-issues" },
+			2,
+		)
+		const bot = (minute: number) => ({
+			...actorOf(BEA, ISSUE_BOT, "mcp", bea(minute).at),
+			outside: true,
+		})
 		board.issues.file({ id: "look_a", title: "Fix the crash on save" }, bot(3), "look-a")
 		board.issues.file({ id: "look_b", title: "Check the page on a phone" }, bea(4), "look-b")
 		board.links.link(
