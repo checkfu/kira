@@ -1,3 +1,4 @@
+import { rowOf } from "@kira/board/ModelProviders"
 import { UiRpc } from "effect/ui"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -202,6 +203,31 @@ const PROVIDER_NAMES = new Map([
 	["cloudflare-workers-ai", "Workers AI"],
 	["vercel", "Vercel"],
 ])
+
+/** The providers a model's family says it is of, by what its name begins with. */
+const FAMILIES: ReadonlyArray<readonly [RegExp, string]> = [
+	[/^claude/u, "Anthropic"],
+	[/^(?:gpt|chatgpt|o\d)/u, "OpenAI"],
+	[/^gemini/u, "Google Gemini"],
+	[/^glm/u, "Z.ai"],
+]
+
+/**
+ * Whose model it is, in words, and by which route it is reached when the host names one:
+ * "Anthropic", or "Anthropic via AI Gateway". A route that is itself a provider names that
+ * provider ("anthropic/…"). Null where nothing says: no provider is guessed.
+ */
+export const modelProvider = (id: string): string | null => {
+	const parts = id.split("/")
+	const name = parts.at(-1) ?? id
+	const route = parts.length > 1 ? parts[0] : undefined
+	const via = route === undefined ? undefined : PROVIDER_NAMES.get(route)
+	// a route that is only a way to reach models says nothing of whose it is: the family does
+	const owner =
+		(via !== undefined || route === undefined ? undefined : rowOf(route)?.label) ??
+		FAMILIES.find(([family]) => family.test(name))?.[1]
+	return owner === undefined ? (via ?? null) : via === undefined ? owner : `${owner} via ${via}`
+}
 
 /**
  * A model's name to show: "claude-sonnet-5-5" reads "Claude Sonnet 5.5", "gpt-6.2-sol" reads
