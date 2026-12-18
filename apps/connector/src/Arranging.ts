@@ -10,6 +10,7 @@ import type {
 } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
+import * as Schema from "effect/Schema"
 import * as Semaphore from "effect/Semaphore"
 import { homedir } from "node:os"
 import { PATH_DELIMITER, paths } from "./Paths.ts"
@@ -21,10 +22,13 @@ import { keepCommand, keptCommand, readCommand } from "./Command.ts"
 import { keepModel, keptModels, readModels } from "./Models.ts"
 import { makeGit } from "./Machine.ts"
 import { repoOfAddress } from "./Origin.ts"
+import { Repo } from "@kira/board/RepoAddress"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import type { Git } from "./Places.ts"
 
 const { join, resolve } = paths
+
+const isRepo = Schema.is(Repo)
 
 /** What git says of a clone that could not read the repository: it is private, or there is no such address. */
 const CLONE_NO_ACCESS =
@@ -185,15 +189,21 @@ export const makeArranging = (options: ArrangingOptions) =>
 				if (wanted._tag === "Clone") {
 					// cloned where this machine keeps what it clones, ~/kira-code/<owner>/<repo>, with the
 					// machine's own git: it is the person's machine, so their credentials are theirs to use
-					const name = wanted.repo.slice("https://github.com/".length).replace(/\.git$/u, "")
-					const path = join(homedir(), "kira-code", ...name.split("/"))
+					// what git is run on is an address the server sent: only a workspace's own kind of address,
+					// and a place that stays inside the folder clones go in, are ever given to it
+					const root = join(homedir(), "kira-code")
+					const name = wanted.repo.slice("https://github.com/".length)
+					const path = join(root, ...name.split("/"))
+					if (!isRepo(wanted.repo) || !path.startsWith(`${root}/`)) {
+						return "clone_failed" as const
+					}
 					// a folder already there is theirs: it is kept if it is that repository, never cloned over
 					if (yield* isFolder(path)) {
 						if ((yield* faultOf(path)) !== null || !(yield* isCloneOf(path, wanted.repo))) {
 							return "other_repo" as const
 						}
 					} else {
-						const cloned = yield* run(homedir(), ["clone", wanted.repo, path])
+						const cloned = yield* run(homedir(), ["clone", "--", wanted.repo, path])
 						if (cloned.code !== 0) {
 							return CLONE_NO_ACCESS.test(cloned.err ?? "")
 								? ("no_access" as const)

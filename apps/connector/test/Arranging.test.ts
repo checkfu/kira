@@ -1,7 +1,10 @@
 import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
+import { ArrangeChange } from "@kira/wire/MachineApi"
 import type { Arranged, Arrangement } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -252,7 +255,7 @@ describe("a workspace's folder on this machine", () => {
 				{ project: { id: "p1", title: "acme/web" }, path, fault: null },
 			])
 			assert.strictEqual(yield* arranging.folderOf("p1"), path)
-			assert.deepStrictEqual(asked, [["clone", WEB, path]])
+			assert.deepStrictEqual(asked, [["clone", "--", WEB, path]])
 		}).pipe(Effect.provide(NodeServices.layer)),
 	)
 
@@ -328,6 +331,61 @@ describe("a workspace's folder on this machine", () => {
 				] as const) {
 					assert.deepStrictEqual(yield* have(name, origin), { _tag: "Refused", why: "other_repo" })
 				}
+			}).pipe(Effect.provide(NodeServices.layer)),
+	)
+
+	// what a connector runs git on is a string the server sends: only a workspace's repository address
+	it("takes no repository that is not a GitHub address: an option for git, or a name that leaves the clone folder", () => {
+		const decoded = Schema.decodeUnknownOption(ArrangeChange)
+		for (const repo of [
+			"--upload-pack=touch /tmp/x",
+			"https://github.com/acme/web.git",
+			"https://github.com/acme/../x",
+			"https://github.com/acme/web/..",
+			"xxxxxxxxxxxxxxxxxxx../../x",
+			"-c core.sshCommand=touch",
+		]) {
+			assert.isTrue(Option.isNone(decoded({ _tag: "Clone", project: "p1", repo })), repo)
+			assert.isTrue(
+				Option.isNone(decoded({ _tag: "Folder", project: "p1", path: "/x", repo })),
+				repo,
+			)
+		}
+		assert.isTrue(Option.isSome(decoded({ _tag: "Clone", project: "p1", repo: WEB })))
+	})
+
+	it.effect("never runs git for one that got past the wire: it is refused first", () =>
+		Effect.gen(function* () {
+			const { work } = yield* setUp()
+			const { run, asked } = yield* cloning("ok")
+			const arranging = yield* makeArranging({ start: work, usual: {}, run })
+			for (const repo of [
+				"--upload-pack=touch /tmp/x",
+				"https://github.com/acme/../../x",
+				"https://github.com/..",
+			]) {
+				assert.deepStrictEqual(
+					yield* arranging.arrange({ _tag: "Clone", project: "p1", repo }, "x"),
+					{ _tag: "Refused", why: "clone_failed" },
+					repo,
+				)
+			}
+			assert.deepStrictEqual(asked, [])
+			assert.isUndefined(yield* arranging.folderOf("p1"))
+		}).pipe(Effect.provide(NodeServices.layer)),
+	)
+
+	it.effect(
+		"asks git to clone with -- before the address, so no address is read as an option",
+		() =>
+			Effect.gen(function* () {
+				const { root, work } = yield* setUp()
+				const { run, asked } = yield* cloning("ok")
+				const arranging = yield* makeArranging({ start: work, usual: {}, run })
+				yield* arranging.arrange({ _tag: "Clone", project: "p1", repo: WEB }, "acme/web")
+				assert.deepStrictEqual(asked, [
+					["clone", "--", WEB, join(root, "kira-code", "acme", "web")],
+				])
 			}).pipe(Effect.provide(NodeServices.layer)),
 	)
 })

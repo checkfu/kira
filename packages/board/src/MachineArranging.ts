@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
 import { MachineTool, NamedTool } from "./MachineWords.ts"
+import { Repo } from "./RepoAddress.ts"
 
 /**
  * How a machine is set up: the folder each project's sessions start in, and the model each coding
@@ -119,12 +120,12 @@ export const ArrangeChange = Schema.Union([
 		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
 		path: Schema.NullOr(FolderPath),
 		/** the project's repository: the folder must be a clone of it. Left out, any repository will do */
-		repo: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(400))),
+		repo: Schema.optionalKey(Repo),
 	}),
 	/** clone it where the machine keeps its folders, then it is the project's folder here */
 	Schema.TaggedStruct("Clone", {
 		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
-		repo: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(400)),
+		repo: Repo,
 	}),
 	Schema.TaggedStruct("Model", { tool: NamedTool, model: Schema.NullOr(ModelName) }),
 	Schema.TaggedStruct("Command", { command: Schema.NullOr(CommandLine) }),
