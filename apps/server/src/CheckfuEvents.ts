@@ -1,4 +1,4 @@
-import { readPaths, readSentWith, withPaths } from "@kira/board/SentWith"
+import { isPictureFile, readPaths, readSentWith, withPaths } from "@kira/board/SentWith"
 import { CHANGE_TEXT_MOST, CodeEvent } from "@kira/board/CodeFeed"
 import type { CodeChange, CodeGate } from "@kira/board/CodeFeed"
 import * as Option from "effect/Option"
@@ -197,7 +197,7 @@ export const changeOf = (input: unknown): CodeChange | null =>
  */
 export const saidIn = (content: (typeof StoredEvent.Type)["content"]) => {
 	if (content === undefined || typeof content === "string") {
-		return { text: content ?? "", kira: null, files: [] }
+		return { text: content ?? "", plain: content ?? "", pictures: 0, kira: null, files: [] }
 	}
 	const { sent, words } = readSentWith(
 		content.flatMap((block) => (block.type === "text" ? [block.text ?? ""] : [])),
@@ -208,8 +208,12 @@ export const saidIn = (content: (typeof StoredEvent.Type)["content"]) => {
 		.join("")
 	// files sent before a message carried them are named under its words
 	const said = sent === null ? readPaths(own) : { text: own, files: sent.files ?? [] }
+	const pictures = content.filter((block) => block.type === "image").length
 	return {
-		text: withPictures(said.text, content.filter((block) => block.type === "image").length),
+		// with the picture count written into it, for what is told to an agent; `plain` is the person's words
+		text: withPictures(said.text, pictures),
+		plain: said.text,
+		pictures,
 		kira: sent?.kira ?? null,
 		files: said.files,
 	}
@@ -282,8 +286,17 @@ export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 		event.type === "agent.mcp_tool_use" ||
 		event.type === "agent.custom_tool_use"
 	const gate = gateOf(event, isCall)
-	const { kira, files } =
-		event.type === "user.message" ? saidIn(event.content) : { kira: null, files: [] }
+	const said =
+		event.type === "user.message"
+			? saidIn(event.content)
+			: { plain: "", pictures: 0, kira: null, files: [] }
+	const { kira, files } = said
+	// a picture a person sent is shown as the file it was kept as (isPictureFile); one that was not
+	// kept can only be counted: no placeholder is put among their words
+	const unkept = Math.max(
+		0,
+		said.pictures - files.filter((file) => isPictureFile(file.name)).length,
+	)
 	return CodeEvent.make({
 		seq: event.seq,
 		id: event.id,
@@ -298,13 +311,16 @@ export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 					: event.type === "user.tool_confirmation"
 						? // a no's reason, as its person wrote it; a yes says nothing
 							(event.deny_message ?? "").slice(0, DENY_REASON_SHOWN)
-						: textOf(event.content),
+						: event.type === "user.message"
+							? said.plain
+							: textOf(event.content),
 		tool: event.name ?? null,
 		toolId: event.tool_use_id ?? event.mcp_tool_use_id ?? event.custom_tool_use_id ?? null,
 		// an edit or a write: what it did, for the session's changes
 		...(isCall ? { change: changeOf(event.input) } : {}),
 		...(gate === null ? {} : { gate }),
 		...(kira === null ? {} : { kira }),
+		...(unkept === 0 ? {} : { pictures: unkept }),
 		...(files.length === 0 ? {} : { files }),
 		// an error's is the host's name for it: by that a turn at the host's limit is told from a failure
 		kind: event.type === "session.error" ? (event.error?.type ?? null) : (event.tool_kind ?? null),

@@ -80,6 +80,8 @@ export const CodeEvent = Schema.Struct({
 	ask: Schema.optional(Schema.NullOr(AgentAsk)),
 	/** for a message kira wrote by itself: what it is, read from what was sent with it and never from its words */
 	kira: Schema.optional(Schema.NullOr(KiraNote)),
+	/** the pictures a person sent that were not kept as files, so none can be shown: how many */
+	pictures: Schema.optional(Schema.Int),
 	/** the files a person sent with a message: they are no part of its words */
 	files: Schema.optional(Schema.Array(SentFile)),
 })

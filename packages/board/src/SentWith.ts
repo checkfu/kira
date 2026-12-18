@@ -73,6 +73,10 @@ export const SentFile = Schema.Struct({
 export type SentFile = typeof SentFile.Type
 export const SentFiles = Schema.Array(SentFile).check(Schema.isMaxLength(FILES_SENT_MOST))
 
+/** Whether a sent file is a picture a person can be shown, by its name's ending. */
+export const isPictureFile = (name: string): boolean =>
+	/\.(?:png|jpe?g|gif|webp|avif)$/iu.test(name)
+
 /** What is sent with a message's words. */
 export const SentWith = Schema.Struct({
 	/** set when kira wrote them */

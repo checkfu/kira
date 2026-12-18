@@ -1,10 +1,10 @@
-import { withPaths } from "@kira/board/SentWith"
+import { isPictureFile, withPaths } from "@kira/board/SentWith"
 import type { SentFile } from "@kira/board/SentWith"
 import * as stylex from "@stylexjs/stylex"
 import type { Html } from "effect/ui/html"
 import { FileCard } from "./ui/uicontext/components/FileList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, corner, space, stroke } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, corner, font, space, stroke } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // The files a person sent with a message. They go beside its words, never in them: the agent is told
 // where each is, and the person sees the file.
@@ -69,6 +69,21 @@ const styles = stylex.create({
 		outlineOffset: 2,
 	},
 	card: { width: "18rem", maxWidth: "100%" },
+	notKept: { alignSelf: "flex-end", margin: 0, fontSize: font.sm, color: color.muted },
+	// a picture shows itself, small; pressed, it opens whole in its own tab
+	picture: {
+		display: "block",
+		maxInlineSize: "min(100%, 18rem)",
+		maxBlockSize: "14rem",
+		inlineSize: "auto",
+		blockSize: "auto",
+		objectFit: "contain",
+		borderRadius: corner.card,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: color.raised,
+	},
 })
 
 /** The files of one message, on its person's side under its words; each opens on a press once `hrefOf` has where. */
@@ -79,14 +94,22 @@ export const SentFilesView = <M>(
 ) =>
 	h.ul.attrs({ "aria-label": "Files sent", ...sx(styles.files) }).children(
 		files.map((file) => {
-			const card = FileCard(h, {
-				file: {
-					id: file.path,
-					name: file.name,
-					...(file.size === undefined ? {} : { size: file.size }),
-				},
-				style: styles.card,
-			})
+			const card =
+				hrefOf !== null && isPictureFile(file.name)
+					? h.img.attrs({
+							src: hrefOf(file.path),
+							alt: file.name,
+							loading: "lazy",
+							...sx(styles.picture),
+						})
+					: FileCard(h, {
+							file: {
+								id: file.path,
+								name: file.name,
+								...(file.size === undefined ? {} : { size: file.size }),
+							},
+							style: styles.card,
+						})
 			return h.li.key(file.path).children(
 				hrefOf === null
 					? card
@@ -102,3 +125,16 @@ export const SentFilesView = <M>(
 			)
 		}),
 	)
+
+/**
+ * What is said of pictures a message was sent with that were not kept, as every one sent before
+ * pictures were kept was not: there is none to show, and nothing is made up in its place.
+ */
+export const PicturesNotKept = <M>(h: Html.H<M>, count: number) =>
+	h.p
+		.attrs(sx(styles.notKept))
+		.children(
+			count === 1
+				? "A picture was sent with this message. It was not kept, so it can't be shown."
+				: `${count} pictures were sent with this message. They were not kept, so they can't be shown.`,
+		)

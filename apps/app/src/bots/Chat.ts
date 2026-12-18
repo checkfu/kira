@@ -2,16 +2,14 @@ import { SentFiles } from "@kira/board/SentWith"
 import { SecureRandom } from "effect/crypto"
 import { Query, UiHttpApi } from "effect/ui"
 import { Effect, Schema } from "effect"
-import { HttpClient, HttpClientRequest } from "effect/http"
-import { HtmlFiles } from "effect/ui/html"
+import { HttpClient } from "effect/http"
 import { BotApi } from "@kira/wire/BotApi"
 import { AppCommand } from "../AppCommand.ts"
 import { BotClient } from "../BotClient.ts"
-import { call, FeedHeard, feedHeard } from "../CodeRun.ts"
+import { FeedHeard, feedHeard } from "../CodeRun.ts"
 import { BotChatGet, BotChats, BotChatsMine } from "../Kira.ts"
 import { sentAs, wordsFor } from "../SentFiles.ts"
-import type { GivenFile } from "../SentFiles.ts"
-import { picturesOf } from "./Pictures.ts"
+import { give, sendToBot, tooBig } from "./ChatSend.ts"
 
 // A chat with a bot that lives in kira, as its page follows it: what the bot says and does,
 // streamed from the server, and what its person sends it. The same shape as a coding session's.
@@ -66,35 +64,6 @@ export const sizeWord = (bytes: number) =>
 			? `${Math.round(bytes / 1024)} KB`
 			: `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 
-/** The biggest file a chat takes: the server checks it again. */
-const FILE_BYTES_MOST = 20 * 1024 * 1024
-
-/** Gives one file to a chat, begun or not: where its bot finds it. */
-const give = (http: HttpClient.HttpClient, chat: string, file: globalThis.File) =>
-	Effect.flatMap(
-		HtmlFiles.readAsBytes(file).pipe(
-			Effect.mapError(() => `${file.name} couldn't be read. Pick it again.`),
-		),
-		(bytes) =>
-			call(
-				http,
-				HttpClientRequest.post(`/api/bots/chats/${chat}/files`).pipe(
-					HttpClientRequest.setHeader("x-file-name", encodeURIComponent(file.name)),
-					HttpClientRequest.bodyUint8Array(
-						bytes,
-						file.type === "" ? "application/octet-stream" : file.type,
-					),
-				),
-				Schema.Struct({ path: Schema.String, size: Schema.optional(Schema.Int) }),
-			).pipe(Effect.map(({ path, size }): GivenFile => ({ name: file.name, path, size }))),
-	)
-
-/** The first of these too big for a chat, said as the server would. */
-const tooBig = (files: ReadonlyArray<globalThis.File>) => {
-	const big = files.find((file) => file.size > FILE_BYTES_MOST)
-	return big === undefined ? undefined : `${big.name} is too big: a chat takes files up to 20 MB.`
-}
-
 /**
  * Gives files to a chat that is about to begin: its id made here, each file sent ahead of it, so
  * the chat's first message can go with them. Answers with the id to start the chat with
@@ -130,8 +99,8 @@ export class HoldForNewChat extends AppCommand.Service<HoldForNewChat>()("kira/H
 
 /**
  * Sends a message to a chat's bot, or (with no text) stops its turn. Pictures picked go in the
- * message, for the bot to see; any other file is given to the bot to read first, and goes beside
- * the message's words.
+ * message, for the bot to see; every file, pictures too, is given to the bot to read and kept, and
+ * goes beside the message's words, where its person sees it again.
  */
 export class SendToBot extends AppCommand.Service<SendToBot>()("kira/SendToBot", {
 	args: {
@@ -148,48 +117,5 @@ export class SendToBot extends AppCommand.Service<SendToBot>()("kira/SendToBot",
 	error: Schema.String,
 	invalidates: ({ id }) => [BotChats, BotChatsMine, BotChatGet.entry({ id })],
 }) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id, text, files = [], interrupt = false, how }) =>
-					text === null
-						? call(
-								http,
-								HttpClientRequest.post(`/api/bots/chats/${id}/interrupt`),
-								Schema.Unknown,
-							).pipe(Effect.asVoid)
-						: Effect.gen(function* () {
-								if (interrupt) {
-									yield* call(
-										http,
-										HttpClientRequest.post(`/api/bots/chats/${id}/interrupt`),
-										Schema.Unknown,
-									)
-								}
-								const others = files.filter((file) => !file.type.startsWith("image/"))
-								const big = tooBig(others)
-								if (big !== undefined) {
-									return yield* Effect.fail(big)
-								}
-								const pictures = yield* picturesOf(
-									files.filter((file) => file.type.startsWith("image/")),
-								)
-								const given = yield* Effect.forEach(others, (file) => give(http, id, file))
-								const { text: words, attached } = sentAs(wordsFor(text, others.length), given)
-								yield* call(
-									http,
-									HttpClientRequest.post(`/api/bots/chats/${id}/messages`).pipe(
-										HttpClientRequest.bodyJsonUnsafe({
-											text: words,
-											pictures,
-											...(attached.length === 0 ? {} : { attached }),
-											...(how === undefined ? {} : { mode: how }),
-										}),
-									),
-									Schema.Unknown,
-								)
-							}),
-		),
-	)
+	static readonly layer = this.toLayer(Effect.map(Effect.service(HttpClient.HttpClient), sendToBot))
 }

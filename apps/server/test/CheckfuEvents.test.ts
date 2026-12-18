@@ -1,3 +1,4 @@
+import { sentWithBlock } from "@kira/board/SentWith"
 import { CHANGE_TEXT_MOST } from "@kira/board/CodeFeed"
 import { assert, describe, it } from "@effect/vitest"
 import * as Option from "effect/Option"
@@ -93,6 +94,53 @@ describe("words said in a session", () => {
 		assert.strictEqual(withPictures("hi", 0), "hi")
 		assert.strictEqual(withPictures("", 1), "(a picture)")
 		assert.strictEqual(withPictures("hi", 1), "hi\n\n(a picture)")
+	})
+})
+
+// KIR-835: the feed carries a person's words as they wrote them; a picture is the file it was kept
+// as, or, where none was kept, a count, and never a line in their words
+describe("a message sent with pictures", () => {
+	const PATH = "/mnt/session/uploads/a/shot.png"
+	const made = (blocks: ReadonlyArray<{ type: string; text?: string }>) =>
+		codeEventOf(stored({ type: "user.message", content: blocks }))
+
+	it("shows a picture it kept as a file, and puts nothing among the words", () => {
+		const event = made([
+			{ type: "text", text: sentWithBlock({ files: [{ name: "shot.png", size: 9, path: PATH }] }) },
+			{ type: "text", text: "What is wrong here?" },
+			{ type: "image" },
+		])
+		assert.strictEqual(event.text, "What is wrong here?")
+		assert.deepStrictEqual(event.files, [{ name: "shot.png", size: 9, path: PATH }])
+		assert.isUndefined(event.pictures)
+	})
+
+	it("counts a picture it did not keep, with no placeholder among the words", () => {
+		const event = made([{ type: "text", text: "Look" }, { type: "image" }, { type: "image" }])
+		assert.strictEqual(event.text, "Look")
+		assert.strictEqual(event.pictures, 2)
+		// alone, it has no words at all
+		assert.deepStrictEqual(
+			[made([{ type: "image" }]).text, made([{ type: "image" }]).pictures],
+			["", 1],
+		)
+	})
+
+	it("counts only the pictures that no file shows", () => {
+		const event = made([
+			{ type: "text", text: sentWithBlock({ files: [{ name: "shot.png", size: 9, path: PATH }] }) },
+			{ type: "text", text: "Two" },
+			{ type: "image" },
+			{ type: "image" },
+		])
+		assert.strictEqual(event.pictures, 1)
+	})
+
+	it("is still told to an agent with the count in its words, as it always was", () => {
+		assert.strictEqual(
+			textOf(stored({ type: "user.message", content: [{ type: "image" }] }).content),
+			"(a picture)",
+		)
 	})
 })
 

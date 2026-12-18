@@ -373,3 +373,83 @@ describe("a file its person sent in a chat", () => {
 		)
 	})
 })
+
+// KIR-835: a picture sent with a message shows itself, small, and opens whole; the placeholder
+// text is never shown to a person.
+describe("a picture its person sent in a chat", () => {
+	const shown = (more: Partial<CodeEvent>) => {
+		const board = chatOf()
+		return Effect.scoped(
+			Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+				const hears = hearing()
+				return s
+					.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
+					.loaded("costs", [])
+					.loaded("bots", board.hosted.of(BEA))
+					.loaded("shared", [])
+					.loaded("approvals", [])
+					.loaded("files", [])
+					.loaded("me", ME)
+					.loaded("feed", hears(got(event(1, "user.message", 1, more))))
+			}),
+		)
+	}
+	const path = "/mnt/session/uploads/a/shot.png"
+	const href = `/api/bots/chats/${CHAT}/attached?path=${encodeURIComponent(path)}`
+
+	it("is drawn as the picture, which opens whole, with no placeholder in its place", () => {
+		Effect.runSync(
+			Effect.map(
+				shown({ text: "What is wrong here?", files: [{ name: "shot.png", size: 9000, path }] }),
+				(s) =>
+					s
+						.expect(Locator.text("What is wrong here?"))
+						.toExist()
+						.expect(HtmlLocator.role("img", { name: "shot.png" }))
+						.toHaveAttribute("src", href)
+						.expect(HtmlLocator.role("link", { name: "Open shot.png" }))
+						.toHaveAttribute("href", href)
+						.expect(Locator.text("(a picture)", { exact: false }))
+						.toBeAbsent(),
+			),
+		)
+	})
+
+	it("alone, with no words, has no empty bubble over it", () => {
+		Effect.runSync(
+			Effect.map(shown({ text: "", files: [{ name: "shot.png", size: 9000, path }] }), (s) =>
+				s
+					.expect(HtmlLocator.role("img", { name: "shot.png" }))
+					.toExist()
+					.expect(Locator.text("(a picture)", { exact: false }))
+					.toBeAbsent(),
+			),
+		)
+	})
+
+	it("sent before pictures were kept, says it was not kept, and never shows the placeholder", () => {
+		Effect.runSync(
+			Effect.map(shown({ text: "Look", pictures: 1 }), (s) =>
+				s
+					.expect(
+						Locator.text(
+							"A picture was sent with this message. It was not kept, so it can't be shown.",
+						),
+					)
+					.toExist()
+					.expect(Locator.text("(a picture)", { exact: false }))
+					.toBeAbsent(),
+			),
+		)
+	})
+
+	it("is shown after a reload as before: the feed brings it again as the same file", () => {
+		for (const _ of [1, 2]) {
+			Effect.runSync(
+				Effect.map(shown({ text: "Again", files: [{ name: "shot.png", size: 9000, path }] }), (s) =>
+					s.expect(HtmlLocator.role("img", { name: "shot.png" })).toExist(),
+				),
+			)
+		}
+	})
+})
