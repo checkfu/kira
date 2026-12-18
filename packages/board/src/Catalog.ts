@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 
 // The apps a bot can be connected to, as the agent service lists them: its own catalogue, read live
 // and never copied into kira, so no app is named here. A row says how the app signs in before
@@ -78,6 +78,8 @@ export const CatalogList = Schema.Union([
 	Schema.TaggedStruct("Listed", {
 		rows: Schema.Array(CatalogRow),
 		next: Schema.NullOr(Schema.String),
+		/** the apps most teams reach for, on the first page of the unsearched list only */
+		popular: Schema.Array(CatalogRow).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 	Schema.TaggedStruct("Unavailable", {}),
 ])
@@ -140,3 +142,29 @@ export const isHttpsAddress = (url: string): boolean => {
 		return false
 	}
 }
+
+/**
+ * The apps most teams connect first, by the ids the agent service gives them, in the order they are
+ * shown. An id the service does not have is left out; the rest of the list follows alphabetically.
+ */
+export const POPULAR_APPS: ReadonlyArray<string> = [
+	"slack",
+	"github",
+	"google-drive",
+	"gmail",
+	"google-calendar",
+	"notion",
+	"jira",
+	"asana",
+	"hubspot",
+	"salesforce",
+	"stripe",
+	"sentry",
+	"vercel",
+	"cloudflare",
+	"airtable",
+	"canva",
+	"calendly",
+	"intercom",
+	"supabase",
+]

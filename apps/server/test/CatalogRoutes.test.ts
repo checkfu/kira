@@ -28,6 +28,7 @@ const ADA = "ada@example.com"
 const ListedRows = Schema.Struct({
 	_tag: Schema.String,
 	rows: Schema.Array(Schema.Struct({ id: Schema.String, how: Schema.NullOr(Schema.String) })),
+	popular: Schema.Array(Schema.Struct({ id: Schema.String, how: Schema.NullOr(Schema.String) })),
 })
 const listOf = Schema.decodeUnknownSync(Schema.fromJsonString(ListedRows))
 const detailRead = Schema.decodeUnknownSync(Schema.fromJsonString(CatalogDetail))
@@ -66,7 +67,11 @@ const ENTRIES: ReadonlyArray<Entry> = [
 ]
 
 const setUp = (
-	options: { readonly catalogue?: boolean; readonly broken?: ReadonlyArray<string> } = {},
+	options: {
+		readonly catalogue?: boolean
+		readonly broken?: ReadonlyArray<string>
+		readonly leading?: ReadonlyArray<string>
+	} = {},
 ) =>
 	Effect.gen(function* () {
 		const sql = memory()
@@ -118,7 +123,7 @@ const setUp = (
 			),
 		)
 		const checkfu = yield* makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, client)
-		const routes = builtOf(makeCatalogRoutes(board, checkfu))
+		const routes = builtOf(makeCatalogRoutes(board, checkfu, options.leading))
 		const call = (who: string | null, target: string) => {
 			return Effect.flatMap(
 				answeredBy(
@@ -159,6 +164,27 @@ describe("the list of apps", () => {
 			)
 			assert.include(sent[0] ?? "", "kind=mcp")
 		}),
+	)
+
+	it.effect(
+		"leads the first page of the plain list with the apps most teams use, and only that page",
+		() =>
+			Effect.gen(function* () {
+				const { call } = yield* setUp({ leading: ["signs", "gone"] })
+				const first = listOf((yield* call(ADA, "/api/catalog")).said)
+				// the one the service has leads, once; one it does not have is left out
+				assert.deepStrictEqual(
+					first.popular.map((row) => row.id),
+					["signs"],
+				)
+				assert.deepStrictEqual(
+					first.rows.map((row) => row.id),
+					["keyed", "open"],
+				)
+				// a search lists what it finds, with nothing ahead of it
+				const searched = listOf((yield* call(ADA, "/api/catalog?query=keyed")).said)
+				assert.deepStrictEqual(searched.popular, [])
+			}),
 	)
 
 	it.effect("passes the search on, and is kept an hour: asked once, again after it", () =>

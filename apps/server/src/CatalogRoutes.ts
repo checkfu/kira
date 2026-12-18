@@ -1,5 +1,5 @@
 import type { Board } from "@kira/board/Board"
-import { howOf } from "@kira/board/Catalog"
+import { howOf, POPULAR_APPS } from "@kira/board/Catalog"
 import type { CatalogDetail, CatalogList, CatalogRow } from "@kira/board/Catalog"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -83,6 +83,14 @@ const rowOf = (summary: CatalogSummary, found: CatalogDetail | null): CatalogRow
 	how: found === null ? null : found.how,
 })
 
+const rowOfDetail = (found: CatalogDetail): CatalogRow => ({
+	id: found.id,
+	name: found.name,
+	domain: found.domain,
+	categories: found.categories,
+	how: found.how,
+})
+
 const noCatalogue = (status: number) => status === 404 || status === 405 || status === 501
 
 type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, HttpServerRequest>
@@ -101,7 +109,11 @@ const answering = (answer: Answer) =>
 		answeringFault("catalog: reading the catalogue failed", "kira couldn't read the catalogue."),
 	)
 
-export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) => {
+export const makeCatalogRoutes = (
+	board: Board,
+	checkfu: Checkfu | undefined,
+	leading: ReadonlyArray<string> = POPULAR_APPS,
+) => {
 	const pages = new Map<string, { readonly at: number; readonly list: CatalogList }>()
 	const entries = new Map<string, { readonly at: number; readonly detail: CatalogDetail | null }>()
 
@@ -175,7 +187,19 @@ export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 				(summary) => Effect.map(detail(service, summary.id), (one) => rowOf(summary, one)),
 				{ concurrency: READ_AT_ONCE },
 			)
-			const listed: CatalogList = { _tag: "Listed", rows: found, next: read.next_page }
+			// the first page of the unsearched list leads with the apps most teams reach for
+			const popular =
+				query === "" && page === null
+					? (yield* Effect.forEach(leading, (id) => detail(service, id), {
+							concurrency: READ_AT_ONCE,
+						})).flatMap((one) => (one === null ? [] : [rowOfDetail(one)]))
+					: []
+			const listed: CatalogList = {
+				_tag: "Listed",
+				rows: found.filter((row) => !popular.some((one) => one.id === row.id)),
+				next: read.next_page,
+				popular,
+			}
 			// a page with an app whose entry could not be read is not kept, so it is read again
 			if (found.every((row) => row.how !== null)) {
 				pages.set(key, { at: now, list: listed })
