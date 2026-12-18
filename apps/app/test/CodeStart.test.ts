@@ -1,6 +1,7 @@
 import { CodeHostFailed } from "@kira/wire/CodeApi"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
+import { RadioGroup as KitRadioGroup } from "effect/ui/kit"
 import { Command, Component } from "effect/ui"
 import { Effect } from "effect"
 import { makeBoard } from "@kira/board/Board"
@@ -19,6 +20,7 @@ import {
 	StartSession,
 	StartSessionEvents,
 } from "../src/CodeStart.ts"
+import { ArrangeMachine } from "../src/MachineSetup.ts"
 import { codeMachinesHref } from "../src/routes.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
@@ -719,6 +721,152 @@ describe("starting a session from a branch or a pull request", () => {
 				.resolve(HostCode, { id: "code_1" })
 				.emitted(StartSessionEvents.Started({ id: "code_1" }))
 		})
+	})
+})
+
+// KIR-749: a Local session of a workspace made from a repository asks, the first time on a machine,
+// where that repository is on it: cloned for the person, or one they already have
+describe("a Local session of a workspace asks where its repository is on that machine", () => {
+	const REPO = "https://github.com/acme/web"
+	const web = (repo: string | null = REPO) => {
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.projects.create({ id: "p1", title: "acme/web" }, person(BEA, 2), "k1")
+		if (repo !== null) {
+			board.projects.edit("p1", "repo", null, repo, person(BEA, 3), "k2")
+		}
+		return board.projects.list({}, { take: 1 }).entries
+	}
+	const begun = () => HtmlScene.make(StartSession, { project: "p1", from: null })
+	type Scene = Effect.Success<ReturnType<typeof begun>>
+	const on = (
+		work: (s: Scene) => void,
+		kept: ReadonlyArray<{ id: string; path: string; fault: "missing" | null }> = [],
+		repo: string | null = REPO,
+	) =>
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(begun(), (s) => {
+					s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+						.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+						.loaded("projects", web(repo))
+						// no host: it runs on the machine
+						.loaded("models", [])
+						.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+						.loaded("setup", {
+							...SET_UP,
+							arrangement: {
+								...SET_UP.arrangement,
+								folders: kept.map(({ id, path, fault }) => ({
+									project: { id, title: id },
+									path,
+									fault,
+								})),
+							},
+						})
+					work(s)
+				}),
+			),
+		)
+	const sent = { _tag: "Sent", text: "Fix the login bug", mode: null, queued: false } as const
+	const arranging = (change: Parameters<typeof ArrangeMachine.make>[0]["change"]) =>
+		ArrangeMachine.make({ id: STUDIO, change }).pipe(answered)
+	const startsHere = StartCode.make({
+		prompt: "Fix the login bug",
+		project: "p1",
+		machine: STUDIO,
+		harness: "claude-code",
+		askedIn: null,
+	}).pipe(answered)
+
+	it("asks where it is, with Clone it for me picked and where that puts it", () => {
+		on((s) => {
+			s.expect(Locator.text("Where is acme/web on Studio?"))
+				.toExist()
+				.expect(HtmlLocator.role("radio", { name: "Clone it for me" }))
+				.toExist()
+				.expect(HtmlLocator.role("radio", { name: "I already have it" }))
+				.toExist()
+				.expect(Locator.text("~/kira-code/acme/web", { exact: false }))
+				.toExist()
+		})
+	})
+
+	it("clones it for the person first, and starts the session once the machine has", () => {
+		on((s) => {
+			s.childEmit(Composer, "start", sent)
+				.expectExact(arranging({ _tag: "Clone", project: "p1", repo: REPO }))
+				.resolve(ArrangeMachine, { _tag: "Stands", arrangement: SET_UP.arrangement })
+				.expectExact(startsHere)
+				.resolve(StartCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+		})
+	})
+
+	it("keeps the folder of one they already have, with the repository it must be, then starts", () => {
+		on((s) => {
+			s.childEmit(KitRadioGroup, "folder-how", { _tag: "Picked", value: "have" })
+				.type(HtmlLocator.label("Where it is on Studio"), "~/code/web")
+				.childEmit(Composer, "start", sent)
+				.expectExact(arranging({ _tag: "Folder", project: "p1", path: "~/code/web", repo: REPO }))
+				.resolve(ArrangeMachine, { _tag: "Stands", arrangement: SET_UP.arrangement })
+				.expectExact(startsHere)
+				.resolve(StartCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+		})
+	})
+
+	it("a folder that is no path is said, and nothing is sent", () => {
+		on((s) => {
+			s.childEmit(KitRadioGroup, "folder-how", { _tag: "Picked", value: "have" })
+				.type(HtmlLocator.label("Where it is on Studio"), "web")
+				// the Composer says why, from the start's outcome: nothing is sent to the machine
+				.childEmit(Composer, "start", sent)
+				.expectNone()
+		})
+	})
+
+	it("says why the machine could not keep it, and starts nothing", () => {
+		on((s) => {
+			s.childEmit(Composer, "start", sent)
+				.expectExact(arranging({ _tag: "Clone", project: "p1", repo: REPO }))
+				.resolve(ArrangeMachine, { _tag: "Refused", why: "no_access" })
+				// no session is started: the Composer says why, from the start's outcome
+				.expectNone()
+		})
+	})
+
+	it("does not ask where a folder is kept for it already, and starts at once", () => {
+		on(
+			(s) => {
+				s.expect(Locator.text("Where is acme/web on Studio?"))
+					.toBeAbsent()
+					.childEmit(Composer, "start", sent)
+					.expectExact(startsHere)
+					.resolve(StartCode, { id: "code_1" })
+					.emitted(StartSessionEvents.Started({ id: "code_1" }))
+			},
+			[{ id: "p1", path: "/Users/bea/web", fault: null }],
+		)
+	})
+
+	it("asks again where the folder kept for it is gone", () => {
+		on(
+			(s) => {
+				s.expect(Locator.text("Where is acme/web on Studio?")).toExist()
+			},
+			[{ id: "p1", path: "/Users/bea/web", fault: "missing" }],
+		)
+	})
+
+	it("does not ask for a workspace with no repository", () => {
+		on(
+			(s) => {
+				s.expect(Locator.text("Where is", { exact: false })).toBeAbsent()
+			},
+			[],
+			null,
+		)
 	})
 })
 
