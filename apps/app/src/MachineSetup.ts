@@ -2,7 +2,6 @@ import {
 	ArrangeChange,
 	Arranged,
 	CommandLine,
-	FolderPath,
 	ModelName,
 	ProbeResult,
 } from "@kira/board/MachineArranging"
@@ -18,6 +17,7 @@ import { AppCommand } from "./AppCommand.ts"
 import { harnessLabel } from "./Code.ts"
 import { call } from "./CodeRun.ts"
 import { CodeProjects, liveProjectsOf, Projects } from "./Kira.ts"
+import { FAULTS, isPath, PATH_WORDS } from "./MachineFolder.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -123,19 +123,6 @@ const withWorkspaces = <P extends { readonly id: string }>(
 	...workspaces.filter((each) => !projects.some((known) => known.id === each.id)),
 ]
 
-/** Why a folder can't be used, in words. */
-const FAULTS = {
-	missing: "There is no such folder on this machine.",
-	no_repository: "That folder is not in a git repository.",
-	clone_failed: "This machine could not clone that repository.",
-	no_access:
-		"This machine could not open that repository. The address may be wrong, or the repository is private and git here has no sign-in for it.",
-	other_repo: "That folder is for another repo.",
-	not_kept:
-		"This machine could not read or write the file it keeps this in (folders.json or models.json, beside its sign-in). Nothing was changed.",
-} as const
-
-const PATH_WORDS = "A folder starts with / or ~/."
 const COMMAND_WORDS =
 	"A command line is one line, with no control characters, up to 500 characters."
 const COMMAND_HELP = "Run by sh in the session's folder. The first words are in $KIRA_PROMPT."
@@ -239,7 +226,6 @@ const probeWords = (result: ProbeResult): string => {
 }
 
 const isNamedTool = Schema.is(NamedTool)
-const isPath = Schema.is(FolderPath)
 const isModel = Schema.is(ModelName)
 const isCommand = Schema.is(CommandLine)
 

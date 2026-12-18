@@ -7,9 +7,9 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
-import type { Arranged } from "@kira/board/MachineArranging"
+import { Arranged } from "@kira/board/MachineArranging"
 import { MachineHarness, pushesTo, secretsFrom, SENT_TO_HOST } from "@kira/board/CodeSessions"
-import { vaultsOf } from "@kira/board/Projects"
+import { repoName, vaultsOf } from "@kira/board/Projects"
 import { CodeEffort } from "@kira/board/SpendLimits"
 import { harnessLabel, modelLabel, StartCode } from "./Code.ts"
 import { startFromOf } from "./StartFromText.ts"
@@ -22,7 +22,9 @@ import { HoldForNewSession, NotGiven } from "./CodeStartFiles.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { CodeProjects, failureText, GetMe, liveProjectsOf, Machines } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
-import { MachineSetupOf } from "./MachineSetup.ts"
+import { FAULTS, isPath, PATH_WORDS, cloneFolder } from "./MachineFolder.ts"
+import { ArrangeMachine, MachineSetupOf } from "./MachineSetup.ts"
+import type { ArrangeChange } from "@kira/board/MachineArranging"
 
 import { ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -30,6 +32,7 @@ import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { KeepDraft, keptDraftLayer } from "./ui/uicontext/components/KeptDraft.ts"
 import { keptAs } from "./Drafts.ts"
 import { AgentPicker } from "./ui/uicontext/components/AgentPicker.ts"
+import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
@@ -224,6 +227,9 @@ const styles = stylex.create({
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	whyNot: { fontSize: font.sm, color: color.muted, marginInlineStart: space.sm },
 	nowhere: { display: "flex", flexDirection: "column", gap: space.md, alignItems: "flex-start" },
+	// asked of a workspace's repository on a machine: one question, its two ways, and where
+	folderAsk: { display: "flex", flexDirection: "column", gap: space.xs, alignItems: "flex-start" },
+	folderPath: { width: "100%", maxInlineSize: 420 },
 	shared: { marginBlockStart: space.sm, paddingInline: space.sm, fontSize: font.meta },
 	// the line to know is the handle of the rest, so nothing moves from under the pointer as it opens
 	sentSummary: {
@@ -267,6 +273,38 @@ const styles = stylex.create({
 })
 
 /** Where a session starts and what runs it, in a composer's tools: the machine, the project, the tool. */
+/**
+ * How a workspace's repository is had on a machine that keeps no folder for it: cloned for the
+ * person where the machine puts clones, or the folder of one they already have there.
+ */
+const FolderPick = Schema.Union([
+	Schema.TaggedStruct("Clone", {}),
+	Schema.TaggedStruct("Have", { path: Schema.String }),
+])
+type FolderPick = typeof FolderPick.Type
+const CLONED: FolderPick = { _tag: "Clone" }
+
+/**
+ * The workspace a session on a machine asks about: one with a repository, on a machine that says how
+ * it is set up and keeps no folder for it that will do. Nothing before the machine has answered.
+ */
+const askedFolder = (
+	project: string | null,
+	projects: Parameters<typeof liveProjectsOf>[0],
+	setup: AsyncResult.AsyncResult<Arranged, unknown>,
+): { readonly id: string; readonly title: string; readonly repo: string } | undefined => {
+	const workspace = liveProjectsOf(projects).find((each) => each.id === project)
+	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
+	return workspace === undefined ||
+		workspace.repo === null ||
+		arranged?._tag !== "Stands" ||
+		arranged.arrangement.folders.some(
+			(each) => each.project.id === workspace.id && each.fault === null,
+		)
+		? undefined
+		: { id: workspace.id, title: workspace.title, repo: workspace.repo }
+}
+
 /** The Where choice a start makes: the agents' host in the cloud, or one of the person's machines. */
 const WhereToggle = <M>(
 	h: Html.H<M>,
@@ -533,6 +571,17 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	/** the files could not be sent at all: why */
 	NotHeld: { error: Schema.String },
 	Answered: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
+	/** how the repository is to be had on the machine: cloned for them, or one they have there */
+	PickedFolder: { have: Schema.Boolean },
+	/** where the one they have is, as typed */
+	TypedFolder: { text: Schema.String },
+	/** the machine's answer to where the repository is kept: the session starts once it is */
+	Arranged: {
+		arranged: Arranged,
+		id: Schema.NullOr(Schema.String),
+		text: Schema.String,
+		machine: Schema.String,
+	},
 	/** what is in the box, as it changes */
 	Typed: { text: Schema.String },
 	/** where it starts from, as typed */
@@ -629,6 +678,8 @@ export const StartSession = Html.component({
 		startFrom: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 		/** the files that did not go with its first words, said once it starts */
 		notGiven: Schema.Array(NotGiven).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		/** where the workspace's repository is on the machine, when it is asked: cloned for them, or theirs */
+		folder: FolderPick.pipe(Schema.withDecodingDefaultKey(Effect.succeed(CLONED))),
 	}),
 	message: StartSessionMessage,
 	events: StartSessionEvents,
@@ -665,6 +716,7 @@ export const StartSession = Html.component({
 			held: [],
 			startFrom: "",
 			notGiven: [],
+			folder: CLONED,
 		}),
 		update: ($, message) => {
 			// the session on the host: its model, what it is asked, and (when files went ahead) its id
@@ -698,6 +750,30 @@ export const StartSession = Html.component({
 					askedIn: $.props.from?.id ?? null,
 					...startOf($.props.project, $.queries.projects, $.model.startFrom),
 				})
+			}
+			// the session on a machine that keeps no folder for the workspace's repository: the machine is
+			// asked first to clone it or keep the folder given, and the session starts once it has
+			const startOnMachine = (id: string | undefined, text: string, machine: string) => {
+				const asked = askedFolder($.props.project, $.queries.projects, $.queries.setup)
+				if (asked === undefined) {
+					return machineStart(id, text, machine).pipe(answered)
+				}
+				const change: ArrangeChange =
+					$.model.folder._tag === "Clone"
+						? { _tag: "Clone", project: asked.id, repo: asked.repo }
+						: {
+								_tag: "Folder",
+								project: asked.id,
+								path: $.model.folder.path.trim(),
+								repo: asked.repo,
+							}
+				return ArrangeMachine.make({ id: machine, change }).pipe(
+					Command.match({
+						onSuccess: (arranged) =>
+							StartSessionMessage.Arranged({ arranged, id: id ?? null, text, machine }),
+						onFailure: (error: string) => StartSessionMessage.NotHeld({ error }),
+					}),
+				)
 			}
 			// files go ahead of the session, for the id made there
 			const giveFiles = (
@@ -771,12 +847,20 @@ export const StartSession = Html.component({
 							outcome: refused(request, "None of your machines is online to run this."),
 						})
 					}
+					// a folder they say they have is a path, said before anything is sent
+					if (
+						askedFolder($.props.project, $.queries.projects, $.queries.setup) !== undefined &&
+						$.model.folder._tag === "Have" &&
+						!isPath($.model.folder.path.trim())
+					) {
+						return $.evolve({ outcome: refused(request, PATH_WORDS) })
+					}
 					return picked.length > 0
 						? $.evolve({ outcome: pending(request), notGiven: [] }).run(
 								giveFiles(text, picked, machine.id),
 							)
 						: $.evolve({ outcome: pending(request) }).run(
-								machineStart(undefined, text, machine.id).pipe(answered),
+								startOnMachine(undefined, text, machine.id),
 							)
 				},
 				Attached: ({ ids, added }) =>
@@ -784,7 +868,7 @@ export const StartSession = Html.component({
 				Held: ({ id, machine, text, attached, failed }) => {
 					const request = $.model.outcome?.request ?? ""
 					if (machine !== null) {
-						return $.set($.model).run(machineStart(id, text, machine).pipe(answered))
+						return $.set($.model).run(startOnMachine(id, text, machine))
 					}
 					const model = modelOf($.model.model, modelsOf($.queries.models))
 					return model === undefined
@@ -827,6 +911,25 @@ export const StartSession = Html.component({
 									Command.as(StartSessionMessage.Carried({ id })),
 								),
 							)
+				},
+				PickedFolder: ({ have }) =>
+					$.evolve({ folder: have ? ({ _tag: "Have", path: "" } as const) : CLONED }),
+				TypedFolder: ({ text }) =>
+					$.model.folder._tag === "Have"
+						? $.evolve({ folder: { _tag: "Have", path: text } as const })
+						: $.model,
+				Arranged: ({ arranged, id, text, machine }) => {
+					const request = $.model.outcome?.request ?? ""
+					return arranged._tag === "Stands"
+						? $.set($.model).run(machineStart(id ?? undefined, text, machine).pipe(answered))
+						: $.evolve({
+								outcome: refused(
+									request,
+									arranged._tag === "Refused"
+										? FAULTS[arranged.why]
+										: "The machine could not say where the repository is.",
+								),
+							})
 				},
 				Typed: ({ text }) => $.evolve({ typed: text }),
 				TypedStartFrom: ({ text }) => $.evolve({ startFrom: text }),
@@ -1012,6 +1115,58 @@ export const StartSession = Html.component({
 						}),
 					},
 				}),
+				// the workspace's repository on this machine: asked the first time, kept after
+				...(() => {
+					const asked =
+						machine === null || machine === undefined || after !== null
+							? undefined
+							: askedFolder(h.props.project, h.queries.projects, h.queries.setup)
+					return asked === undefined || machine === null || machine === undefined
+						? []
+						: [
+								h.div
+									.key("folder-ask")
+									.attrs({
+										role: "group",
+										"aria-label": `Where ${repoName(asked.repo)} is on ${machine.name}`,
+										...sx(styles.folderAsk),
+									})
+									.children(
+										h.p
+											.attrs(sx(styles.note))
+											.children(`Where is ${repoName(asked.repo)} on ${machine.name}?`),
+										SegmentedControl(h, {
+											key: "folder-how",
+											label: "How to get it",
+											size: "sm",
+											value: model.folder._tag === "Clone" ? "clone" : "have",
+											options: [
+												{ value: "clone", label: "Clone it for me" },
+												{ value: "have", label: "I already have it" },
+											],
+											onChange: (value) =>
+												StartSessionMessage.PickedFolder({ have: value === "have" }),
+										}),
+										model.folder._tag === "Clone"
+											? h.p
+													.attrs(sx(styles.note))
+													.children(
+														`It is cloned into ${cloneFolder(asked.repo)} on ${machine.name}, with the git there.`,
+													)
+											: Input(h, { size: "sm", style: styles.folderPath })
+													.attrs({
+														"aria-label": `Where it is on ${machine.name}`,
+														placeholder: "~/code/web",
+														autocomplete: "off",
+														spellcheck: "false",
+													})
+													.value(model.folder.path)
+													.on("input", ({ value }) =>
+														StartSessionMessage.TypedFolder({ text: value }),
+													),
+									),
+							]
+				})(),
 				// a pull request from a fork is someone else's code: said before the session starts
 				pullTyped(model.startFrom) &&
 					h.p
