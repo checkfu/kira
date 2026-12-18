@@ -267,6 +267,15 @@ const made = (board: Board, definition: Definition, on: boolean) => {
 
 const NEEDS = "needs the agent service"
 
+/**
+ * A test that mounts the automation's page and clicks through a save or two: about half a second
+ * alone, but past vitest's five on a loaded CI runner (two of them timed out there and passed on
+ * rerun; run twelve at once with forty busy processes beside them, three of the twelve runs failed on
+ * it, and with this limit none did). Given room, not
+ * made quicker: the time is the page's mount and its clicks.
+ */
+const MOUNT_AND_CLICK = 30_000
+
 describe("automations on a workspace with no agents' host", () => {
 	it("says nothing on the list while none that is on needs the agent service", async () => {
 		const { layer } = world(() => {}, [])
@@ -2968,45 +2977,51 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("makes the webhook address at the draft's first save, and the button makes a new one", async () => {
-		const { board, layer } = world(
-			(made) => {
-				made.bots.connect(BOT, "Claude", person(BEA, 2))
-				made.automations.create({ id: "a1", title: "Triage" }, person(BEA, 3), "a1")
-				made.automations.saveDraft(
-					"a1",
-					0,
-					{ ...morning, trigger: { kind: "webhook" } },
-					person(BEA, 4),
-					"d1",
-				)
-			},
-			[],
-			undefined,
-			"https://kira-door-test.example.workers.dev",
-		)
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
-			// opening the page makes nothing: the address is the first save's to make
-			yield* TestHost.settle
-			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 0)
-			yield* page.click(HtmlLocator.role("button", { name: "More" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
-			yield* TestHost.settle
-			// the first save made the address, and the save answer said it, the once
-			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
-			// the button makes another, asked first, saying what happens to the one before
-			yield* page.click(HtmlLocator.role("button", { name: "Make a new address" }))
-			yield* page.expect(ask).toHaveText(/keeps working for 10 minutes after the new one is made/u)
-			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
-			yield* page.click(
-				Locator.inside(ask, HtmlLocator.role("button", { name: "Make a new address" })),
+	it(
+		"makes the webhook address at the draft's first save, and the button makes a new one",
+		async () => {
+			const { board, layer } = world(
+				(made) => {
+					made.bots.connect(BOT, "Claude", person(BEA, 2))
+					made.automations.create({ id: "a1", title: "Triage" }, person(BEA, 3), "a1")
+					made.automations.saveDraft(
+						"a1",
+						0,
+						{ ...morning, trigger: { kind: "webhook" } },
+						person(BEA, 4),
+						"d1",
+					)
+				},
+				[],
+				undefined,
+				"https://kira-door-test.example.workers.dev",
 			)
-			yield* page.expect(Locator.text("won't show it again")).toExist()
-			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 2)
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheAutomation, {})
+				// opening the page makes nothing: the address is the first save's to make
+				yield* TestHost.settle
+				assert.strictEqual(board.automations.hookDigests("a1", 10).length, 0)
+				yield* page.click(HtmlLocator.role("button", { name: "More" }))
+				yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
+				yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+				yield* TestHost.settle
+				// the first save made the address, and the save answer said it, the once
+				assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
+				// the button makes another, asked first, saying what happens to the one before
+				yield* page.click(HtmlLocator.role("button", { name: "Make a new address" }))
+				yield* page
+					.expect(ask)
+					.toHaveText(/keeps working for 10 minutes after the new one is made/u)
+				assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
+				yield* page.click(
+					Locator.inside(ask, HtmlLocator.role("button", { name: "Make a new address" })),
+				)
+				yield* page.expect(Locator.text("won't show it again")).toExist()
+				assert.strictEqual(board.automations.hookDigests("a1", 10).length, 2)
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		},
+		MOUNT_AND_CLICK,
+	)
 
 	it("makes an email address at the workspace's own", async () => {
 		const { layer } = world((made) => {
@@ -3343,47 +3358,55 @@ describe("a webhook's trigger card", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, keeps)), Effect.runPromise)
 	})
 
-	it("writes a signature check said by a preset, and none where none is picked", async () => {
-		const { board, layer } = webhookWorld()
-		await Effect.gen(function* () {
-			const page = yield* opens
-			const check = HtmlLocator.label("How a delivery must be signed")
-			// saved as it came: the trigger holds no check at all, for none is what it decodes to
-			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
-			yield* TestHost.settle
-			// none is written none; the board's own decode of the write reads it back in
-			assert.deepStrictEqual(board.automations.version("a1", 2)?.definition.trigger, {
-				kind: "webhook",
-				verification: { _tag: "None" },
-			})
-			// a save closes the editor: the next write opens the draft again
-			yield* page.click(HtmlLocator.role("button", { name: "More" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
-			// a preset picked: its words say where its secret goes
-			yield* page.change(check, "GitHub")
-			yield* page
-				.expect(Locator.text("the repository's Settings → Webhooks", { exact: false }))
-				.toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Which secret signs it" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Secret: SIGN_KEY" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
-			yield* TestHost.settle
-			assert.deepStrictEqual(board.automations.version("a1", 3)?.definition.trigger, {
-				kind: "webhook",
-				verification: { _tag: "GitHub", secretRef: "{{secrets.SIGN_KEY}}" },
-			})
-			// none picked again, and the check is gone: the draft is opened again for it
-			yield* page.click(HtmlLocator.role("button", { name: "More" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
-			yield* page.change(check, "None")
-			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
-			yield* TestHost.settle
-			assert.deepStrictEqual(board.automations.version("a1", 4)?.definition.trigger, {
-				kind: "webhook",
-				verification: { _tag: "None" },
-			})
-		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
-	})
+	it(
+		"writes a signature check said by a preset, and none where none is picked",
+		async () => {
+			const { board, layer } = webhookWorld()
+			await Effect.gen(function* () {
+				const page = yield* opens
+				const check = HtmlLocator.label("How a delivery must be signed")
+				// saved as it came: the trigger holds no check at all, for none is what it decodes to
+				yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+				yield* TestHost.settle
+				// none is written none; the board's own decode of the write reads it back in
+				assert.deepStrictEqual(board.automations.version("a1", 2)?.definition.trigger, {
+					kind: "webhook",
+					verification: { _tag: "None" },
+				})
+				// a save closes the editor: the next write opens the draft again
+				yield* page.click(HtmlLocator.role("button", { name: "More" }))
+				yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
+				// a preset picked: its words say where its secret goes
+				yield* page.change(check, "GitHub")
+				yield* page
+					.expect(Locator.text("the repository's Settings → Webhooks", { exact: false }))
+					.toExist()
+				yield* page.click(HtmlLocator.role("button", { name: "Which secret signs it" }))
+				yield* page.click(HtmlLocator.role("menuitem", { name: "Secret: SIGN_KEY" }))
+				yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+				yield* TestHost.settle
+				assert.deepStrictEqual(board.automations.version("a1", 3)?.definition.trigger, {
+					kind: "webhook",
+					verification: { _tag: "GitHub", secretRef: "{{secrets.SIGN_KEY}}" },
+				})
+				// none picked again, and the check is gone: the draft is opened again for it
+				yield* page.click(HtmlLocator.role("button", { name: "More" }))
+				yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
+				yield* page.change(check, "None")
+				yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+				yield* TestHost.settle
+				assert.deepStrictEqual(board.automations.version("a1", 4)?.definition.trigger, {
+					kind: "webhook",
+					verification: { _tag: "None" },
+				})
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(layer, TestClock.layer())),
+				Effect.runPromise,
+			)
+		},
+		MOUNT_AND_CLICK,
+	)
 
 	it("keeps a secret of the person's for the check to sign with", async () => {
 		const { board, layer } = world(
