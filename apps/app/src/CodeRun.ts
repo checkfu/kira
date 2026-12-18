@@ -1143,6 +1143,8 @@ export interface Turn {
 	readonly pictures?: number
 	/** what kira read for the message and sent with it: what named each, and its title */
 	readonly attached?: ReadonlyArray<AttachedName>
+	/** what kira read for the first message that the agent was not sent: its connector is from before it could */
+	readonly notAttached?: ReadonlyArray<AttachedName>
 	/** on the first turn: what kira told the agent of its session as it began */
 	readonly about?: string
 	readonly startedAt: string
