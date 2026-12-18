@@ -102,7 +102,8 @@ const styles = stylex.create({
 	actor: { color: color.fg, fontWeight: 500 },
 	// a value the line names: a status, a person, a label
 	fact: { color: color.fg },
-	via: { color: color.muted },
+	// who it went through is a footnote to the line, a size below it
+	via: { color: color.muted, fontSize: font.xs },
 	run: {
 		color: "inherit",
 		textDecoration: { default: "none", ":hover": "underline", ":focus-visible": "underline" },

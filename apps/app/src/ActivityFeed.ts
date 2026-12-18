@@ -383,13 +383,15 @@ export const foldedDescriptions = (
 }
 
 /**
- * Whether a change only picked among what the board offers (a status, a person, labels, a day) or
- * archived the record: nobody's words came in with it, so the mark that says whose words these are
+ * Whether a change only picked among what the board offers (a status, a person, labels, a day),
+ * joined or unjoined a link, or archived the record: nobody's words came in with it, so the mark that says whose words these are
  * has nothing to say. The board keeps who made it, outside or not.
  */
 const pickedOnly = (line: ActivityLine, record: Described): boolean => {
 	const field = record.fields.find((each) => each.key === line.field)
 	return (
+		// a relation is no one's words: what it joins carries its own
+		line.type === "link" ||
 		line.field === "archived" ||
 		field?.options !== undefined ||
 		field?.kind === "person" ||
