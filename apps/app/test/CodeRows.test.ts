@@ -286,6 +286,34 @@ describe("how a session reads", () => {
 		)
 	})
 
+	it("a session that ran in a terminal on a machine is over, whatever its machine last said", () => {
+		const machine = `machine_${"a".repeat(32)}`
+		for (const standing of ["working", "waiting", "idle", null] as const) {
+			const legacy = {
+				...endedRow,
+				harness: "codex",
+				machine,
+				life: { _tag: "Terminal", terminal: "t7", standing },
+				endedWhy: null,
+			} as const
+			assert.strictEqual(standingOf(legacy), "ended", `${standing}`)
+			// its row says so and does not ask its person for anything
+			const { status } = rowOf(legacy, 0)
+			assert.strictEqual(status, SHOWN.ended.status, `${standing} row`)
+		}
+		// an agent on a machine still stands by what its machine said
+		assert.strictEqual(
+			standingOf({
+				...endedRow,
+				harness: "acp",
+				machine,
+				life: { _tag: "Terminal", terminal: "t7", standing: "idle" },
+				endedWhy: null,
+			}),
+			terminal("idle"),
+		)
+	})
+
 	it("says what an agent on a machine waits for or how it came to rest, to its person and to others", () => {
 		const row = (
 			standing: "waiting" | "idle",
@@ -296,6 +324,8 @@ describe("how a session reads", () => {
 			const { status, activity } = rowOf(
 				{
 					...endedRow,
+					// an agent on a machine: one that ran in a terminal is over, see below
+					harness: "acp",
 					machine: `machine_${"a".repeat(32)}`,
 					life: { _tag: "Terminal", terminal: "t7", standing },
 					endedWhy: null,
