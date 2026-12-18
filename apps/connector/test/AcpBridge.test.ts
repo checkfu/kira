@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url"
 import { assert, describe, it, vi } from "vitest"
 import type { Arranging } from "../src/Arranging.ts"
 import { makeBridge } from "../src/Bridge.ts"
+import { repoOfAddress } from "../src/Origin.ts"
 import type { Bridge, BridgeOptions, Kira, KiraError, MachineSession } from "../src/Bridge.ts"
 import { fakePictures } from "./fakeBridge.ts"
 import { SessionKept, writeKept } from "../src/AcpSessions.ts"
@@ -72,6 +73,7 @@ const scratch = () => {
 const agentsOf = (agents: () => ReadonlyArray<Agent>): Arranging => ({
 	arrange: () => Effect.die("not asked of a bridge"),
 	folderOf: () => Effect.die("not asked of a bridge"),
+	checkFolder: () => Effect.die("not asked of a bridge"),
 	modelOf: () => Effect.undefined,
 	commandOf: Effect.succeed(null),
 	agentsOf: Effect.sync(agents),
@@ -492,6 +494,21 @@ describe("the bridge over agent sessions", () => {
 const keepingFolders = (folders: Readonly<Record<string, string>>): Arranging => ({
 	...agentsOf(() => [FAKE_AGENT]),
 	folderOf: (project) => Effect.succeed(folders[project]),
+	// as the machine's own arranging looks at a folder
+	checkFolder: (path, repo) =>
+		Effect.sync(() => {
+			if (!existsSync(path)) {
+				return "missing" as const
+			}
+			try {
+				const origin = execFileSync("git", ["-C", path, "remote", "get-url", "origin"], {
+					encoding: "utf8",
+				}).trim()
+				return repoOfAddress(origin) === repoOfAddress(repo) ? null : ("other_repo" as const)
+			} catch {
+				return "no_repository" as const
+			}
+		}),
 })
 
 /** A session filed under a project, with or without a repository. */
@@ -525,12 +542,13 @@ describe("where a session of a workspace starts", () => {
 		)
 	})
 
-	it("starts in the folder kept for the workspace on this machine", async () => {
+	it("starts in the folder kept for the workspace on this machine, when it is a clone of the workspace's repository", async () => {
 		await run(
 			Effect.gen(function* () {
 				const root = scratch()
 				const kept = join(root, "kept")
-				mkdirSync(kept)
+				execFileSync("git", ["init", "-q", "-b", "main", kept])
+				execFileSync("git", ["-C", kept, "remote", "add", "origin", "git@github.com:acme/web.git"])
 				const seen = yield* setUpWith({ cwd: root, arranging: keepingFolders({ p1: kept }) })
 				seen.change("s1", { project: inProject("https://github.com/acme/web") })
 				yield* seen.bridge.reconcile
@@ -539,6 +557,54 @@ describe("where a session of a workspace starts", () => {
 			}),
 		)
 	}, 30_000)
+
+	// KIR-749: a folder kept for a workspace is looked at before a session runs in it
+	for (const [what, make, said] of [
+		[
+			"is gone",
+			(root: string) => join(root, "gone"),
+			"The folder kept for acme/web on this machine is not there any more.",
+		],
+		[
+			"is in no repository",
+			(root: string) => {
+				const path = join(root, "plain")
+				mkdirSync(path)
+				return path
+			},
+			"The folder kept for acme/web on this machine is not a git repository.",
+		],
+		[
+			"is a clone of another repository",
+			(root: string) => {
+				const path = join(root, "other")
+				execFileSync("git", ["init", "-q", "-b", "main", path])
+				execFileSync("git", ["-C", path, "remote", "add", "origin", "https://github.com/acme/api"])
+				return path
+			},
+			"The folder kept for acme/web on this machine is for another repo.",
+		],
+	] as const) {
+		it(`does not start a session in a kept folder that ${what}: it says so`, async () => {
+			await run(
+				Effect.gen(function* () {
+					const root = scratch()
+					const seen = yield* setUpWith({
+						cwd: root,
+						arranging: keepingFolders({ p1: make(root) }),
+					})
+					seen.change("s1", { project: inProject("https://github.com/acme/web") })
+					yield* seen.bridge.reconcile
+					yield* until(
+						() => seen.told.some(([id, state]) => id === "s1" && state === "ended"),
+						"the session ended",
+					)
+					assert.deepStrictEqual(seen.housed, [])
+					assert.include(words(seen.said).join("\n"), said)
+				}),
+			)
+		}, 30_000)
+	}
 
 	it("starts in the launch folder with no workspace", async () => {
 		await run(

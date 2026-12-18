@@ -26,17 +26,8 @@ export const ProjectStatus = Schema.Literals([
 ])
 export type ProjectStatus = typeof ProjectStatus.Type
 
-/**
- * Where a project's code is kept: a repository's address, whole, and nothing
- * else. Coding sessions of the project work on it.
- */
-export const Repo = Schema.String.check(
-	Schema.isPattern(
-		/^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/u,
-	),
-	Schema.makeFilter((repo: string) => !repo.endsWith(".git") && !/\/\.{1,2}$/u.test(repo)),
-)
-export type Repo = typeof Repo.Type
+import { Repo } from "./RepoAddress.ts"
+export { Repo }
 
 /** A repository as people say it: its owner and its name. */
 export const repoName = (repo: string): string => repo.slice("https://github.com/".length)

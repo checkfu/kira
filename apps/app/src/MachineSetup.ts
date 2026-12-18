@@ -17,7 +17,7 @@ import { Html } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
 import { harnessLabel } from "./Code.ts"
 import { call } from "./CodeRun.ts"
-import { liveProjectsOf, Projects } from "./Kira.ts"
+import { CodeProjects, liveProjectsOf, Projects } from "./Kira.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -114,11 +114,23 @@ const styles = stylex.create({
 	form: { display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: space.sm, minWidth: 0 },
 })
 
+/** The projects a folder may be kept for: those of Issues, and the workspaces of Code, each once. */
+const withWorkspaces = <P extends { readonly id: string }>(
+	projects: ReadonlyArray<P>,
+	workspaces: ReadonlyArray<P>,
+): ReadonlyArray<P> => [
+	...projects,
+	...workspaces.filter((each) => !projects.some((known) => known.id === each.id)),
+]
+
 /** Why a folder can't be used, in words. */
 const FAULTS = {
 	missing: "There is no such folder on this machine.",
 	no_repository: "That folder is not in a git repository.",
 	clone_failed: "This machine could not clone that repository.",
+	no_access:
+		"This machine could not open that repository. The address may be wrong, or the repository is private and git here has no sign-in for it.",
+	other_repo: "That folder is for another repo.",
 	not_kept:
 		"This machine could not read or write the file it keeps this in (folders.json or models.json, beside its sign-in). Nothing was changed.",
 } as const
@@ -257,13 +269,18 @@ export const MachineSetup = Html.component({
 	queries: {
 		setup: { query: MachineSetupOf, args: ({ props }) => ({ id: props.id }) },
 		projects: { query: Projects, args: () => ({}) },
+		// a workspace is a project the list above leaves out, and the one a folder is most kept for
+		workspaces: { query: CodeProjects, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ editing: NOTHING, came: NOTHING }),
 	update: ($, message) => {
 		const { editing, came } = $.model
 		const refused = (why: string) => $.evolve({ came: { _tag: "Refused", why } as const })
-		const projects = liveProjectsOf($.queries.projects)
+		const projects = withWorkspaces(
+			liveProjectsOf($.queries.projects),
+			liveProjectsOf($.queries.workspaces),
+		)
 		const arrangement = Option.getOrUndefined(
 			Option.flatMap(AsyncResult.value($.queries.setup), (read) =>
 				read._tag === "Stands" ? Option.some(read.arrangement) : Option.none(),
@@ -396,8 +413,12 @@ export const MachineSetup = Html.component({
 				if (repo !== null) {
 					return send({ _tag: "Clone", project, repo }, { _tag: "Folder", project, path: was })
 				}
+				const workspace = projects.find(({ id }) => id === project)?.repo ?? null
 				return isPath(path)
-					? send({ _tag: "Folder", project, path }, { _tag: "Folder", project, path: was })
+					? send(
+							{ _tag: "Folder", project, path, ...(workspace === null ? {} : { repo: workspace }) },
+							{ _tag: "Folder", project, path: was },
+						)
 					: refused(PATH_WORDS)
 			},
 			Changed: ({ change, back }) => send(change, back),
@@ -446,7 +467,10 @@ export const MachineSetup = Html.component({
 		}
 		const { arrangement } = read
 		const { editing, came } = model
-		const projects = liveProjectsOf(h.queries.projects)
+		const projects = withWorkspaces(
+			liveProjectsOf(h.queries.projects),
+			liveProjectsOf(h.queries.workspaces),
+		)
 		const busy = came._tag === "Sending"
 		const press = (label: string, named: string) =>
 			Button(h, { size: "sm", emphasis: "ghost" })

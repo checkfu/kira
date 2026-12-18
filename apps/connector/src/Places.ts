@@ -66,6 +66,8 @@ const { basename, dirname, isAbsolute, join, resolve } = paths
 export interface GitAnswer {
 	readonly code: number
 	readonly out: string
+	/** what it printed on its error output, when the caller read it (a clone's failure says why there) */
+	readonly err?: string
 }
 export { filesOf, SAID_TOO_MUCH }
 export type Git = (

@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
 import { MachineTool, NamedTool } from "./MachineWords.ts"
+import { Repo } from "./RepoAddress.ts"
 
 /**
  * How a machine is set up: the folder each project's sessions start in, and the model each coding
@@ -36,8 +37,18 @@ export const CommandLine = Schema.String.check(
 )
 export type CommandLine = typeof CommandLine.Type
 
-/** Why a folder can't be used: it is not there (or is no folder), or it is in no git repository. */
-export const FolderFault = Schema.Literals(["missing", "no_repository", "clone_failed"])
+/**
+ * Why a folder can't be used: it is not there (or is no folder), it is in no git repository, it is
+ * a repository of another project (`other_repo`), a clone could not read the repository
+ * (`no_access`: private, or no such address), or a clone failed another way.
+ */
+export const FolderFault = Schema.Literals([
+	"missing",
+	"no_repository",
+	"clone_failed",
+	"no_access",
+	"other_repo",
+])
 export type FolderFault = typeof FolderFault.Type
 
 /** The folder kept for one project, and what is wrong with it now, if anything is. */
@@ -108,11 +119,13 @@ export const ArrangeChange = Schema.Union([
 	Schema.TaggedStruct("Folder", {
 		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
 		path: Schema.NullOr(FolderPath),
+		/** the project's repository: the folder must be a clone of it. Left out, any repository will do */
+		repo: Schema.optionalKey(Repo),
 	}),
 	/** clone it where the machine keeps its folders, then it is the project's folder here */
 	Schema.TaggedStruct("Clone", {
 		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
-		repo: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(400)),
+		repo: Repo,
 	}),
 	Schema.TaggedStruct("Model", { tool: NamedTool, model: Schema.NullOr(ModelName) }),
 	Schema.TaggedStruct("Command", { command: Schema.NullOr(CommandLine) }),

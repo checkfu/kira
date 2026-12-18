@@ -334,9 +334,14 @@ describe("The Machines screen", () => {
 			],
 			agents: agents.kept,
 		})
+		const asks: Array<ArrangeChange> = []
 		const keep = (kept: Map<string, string>, key: string, value: string | null) =>
 			value === null ? kept.delete(key) : kept.set(key, value)
 		const change = (asked: ArrangeChange): Arranged => {
+			asks.push(asked)
+			if (asked._tag === "Folder" && asked.path === "/other") {
+				return { _tag: "Refused", why: "other_repo" } as const
+			}
 			if (asked._tag === "Folder" && asked.path === "/gone") {
 				return { _tag: "Refused", why: "missing" } as const
 			}
@@ -368,6 +373,7 @@ describe("The Machines screen", () => {
 			return { _tag: "Stands", arrangement: read() } as const
 		}
 		return {
+			asks,
 			folders,
 			models,
 			command,
@@ -441,6 +447,39 @@ describe("The Machines screen", () => {
 			yield* page
 				.expect(HtmlLocator.role("button", { name: "Change the folder of Launch" }))
 				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, door, ...machine.layers]), Effect.runPromise)
+	})
+
+	it("gives the workspace's repository with a folder, so the machine checks it is a clone of it, and says when it is another", async () => {
+		const machine = arranged()
+		const { layer } = world(
+			(board) => {
+				board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+				board.projects.create(
+					{ id: "p2", title: "acme/web", repo: "https://github.com/acme/web", code: true },
+					person(BEA, 3),
+					"k2",
+				)
+			},
+			[],
+			undefined,
+			undefined,
+			[STUDIO],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Add a folder" }))
+			yield* page.fire(HtmlLocator.role("combobox", { name: "Project" }), "change", { value: "p2" })
+			yield* page.type(HtmlLocator.role("textbox", { name: "Folder" }), "/other")
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* page.expect(Locator.text("That folder is for another repo.")).toExist()
+			assert.deepStrictEqual(machine.asks.at(-1), {
+				_tag: "Folder",
+				project: "p2",
+				path: "/other",
+				repo: "https://github.com/acme/web",
+			})
+			assert.strictEqual(machine.folders.size, 0)
 		}).pipe(Effect.scoped, Effect.provide([layer, door, ...machine.layers]), Effect.runPromise)
 	})
 
