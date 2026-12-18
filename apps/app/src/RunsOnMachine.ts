@@ -24,10 +24,13 @@ const styles = stylex.create({
 	up: { backgroundColor: color.success },
 })
 
-/** Where a session on a machine runs, in its header: the machine's name, and whether it is up. */
+/**
+ * Where a session on a machine runs, in its header, in one chip: that it is Local, what runs it (an
+ * agent's name), and the machine's name, with whether the machine is up.
+ */
 export const RunsOnMachine = Html.component({
 	name: "RunsOnMachine",
-	props: Schema.Struct({ machine: Schema.String }),
+	props: Schema.Struct({ machine: Schema.String, what: Schema.String }),
 	model: Schema.Struct({}),
 	message: Schema.Never,
 	queries: { machines: { query: Machines, args: () => ({}) } },
@@ -52,7 +55,7 @@ export const RunsOnMachine = Html.component({
 			})
 			.children(
 				h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot, online && styles.up) }),
-				h.span.attrs(sx(factWords)).children(name),
+				h.span.attrs(sx(factWords)).children(`Local · ${h.props.what} · ${name}`),
 			)
 	},
 })
