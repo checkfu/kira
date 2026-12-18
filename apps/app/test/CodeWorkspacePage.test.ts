@@ -178,6 +178,46 @@ describe("a Code workspace's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("its Settings show where it is on each of their machines, when it has a repository", async () => {
+		const STUDIO = `machine_${"a".repeat(32)}`
+		const { layer } = world(
+			(made) => {
+				made.people.join(BEA, "Bea", person(BEA, 1))
+				made.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+				made.projects.create(
+					{ id: "p1", title: "Web", repo: "https://github.com/acme/web", code: true },
+					person(BEA, 3),
+					"k1",
+				)
+			},
+			[],
+			undefined,
+			undefined,
+			[STUDIO],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Settings" }))
+			yield* page.expect(HtmlLocator.role("group", { name: "Folders on your machines" })).toExist()
+			yield* page.expect(HtmlLocator.role("group", { name: "Folder on Studio" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("its Settings keep no folder for a workspace with no repository", async () => {
+		const { layer } = world((made) => {
+			made.people.join(BEA, "Bea", person(BEA, 1))
+			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Settings" }))
+			yield* page.expect(Locator.text("On your machines:", { exact: false })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("group", { name: "Folders on your machines" }))
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("starting a session from the workspace page takes the person to it", async () => {
 		const door = GetDoor.toLayer(Effect.succeed(() => Effect.succeed({ url: null })))
 		const { board, layer } = world(
