@@ -1,6 +1,6 @@
 import { baseWords, trustOf } from "@kira/board/SessionBase"
 import { PicturesNotKept, SentFilesView, sentFileHref } from "./SentFiles.ts"
-import { ABOUT_LINE, KiraLine, openedLabel, openedBy } from "./KiraSaid.ts"
+import { ABOUT_LINE, AttachedLine, KiraLine, openedLabel, openedBy } from "./KiraSaid.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { CloseButton } from "./CloseButton.ts"
@@ -2506,6 +2506,7 @@ const turnView = <M, R = never>(
 			turn.files !== undefined &&
 				SentFilesView(h, turn.files, (path) => sentFileHref("code", session, path)),
 			turn.pictures !== undefined && PicturesNotKept(h, turn.pictures),
+			turn.attached !== undefined && AttachedLine(h, turn.attached),
 			turn.about !== undefined && KiraLine(h, { line: ABOUT_LINE, words: turn.about }),
 			items.map((item) => {
 				switch (item._tag) {

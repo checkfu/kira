@@ -19,7 +19,8 @@ import { refusal } from "./Refused.ts"
 import type { LimitStop } from "./SpendLimits.ts"
 import { CodeEffort, limitStopAfter, LIMIT_STOPPED, SpendLimit } from "./SpendLimits.ts"
 import { startFrom } from "./StartFrom.ts"
-import { keepWith } from "./SentWith.ts"
+import { keepWith, withAttached } from "./SentWith.ts"
+import type { AttachedItem } from "./Attached.ts"
 import { any, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { personFor } from "./Values.ts"
@@ -655,6 +656,20 @@ export const makeCodeSessions = (
 					return session.id
 				}),
 			),
+
+		/**
+		 * Keeps what kira read of what a session's first words name beside what is kept for them (the
+		 * files), to go with them when it starts. Asked only for the session its owner has just started;
+		 * none read keeps nothing.
+		 */
+		keepAttached: (id: string, items: ReadonlyArray<AttachedItem>): void =>
+			sql.atomically(() => {
+				const session = read(id)
+				if (items.length === 0 || session === undefined) {
+					return
+				}
+				keepWith(sql, id, { ...session.sentWith, ...withAttached({}, items) })
+			}),
 
 		/**
 		 * Keeps a file a person gave a session that has not begun: already where it waits, to be placed

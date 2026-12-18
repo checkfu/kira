@@ -50,6 +50,9 @@ export const makeMachineWaiting = (
 				text: claimed.text,
 				mode: "rest",
 				id: waitingName(claimed.id),
+				...(claimed.sentWith?.attached === undefined
+					? {}
+					: { attached: claimed.sentWith.attached }),
 				...(how === "byItself" ? { byItself: true } : {}),
 			})
 			if (asked._tag === "Offline" || asked._tag === "Outdated") {

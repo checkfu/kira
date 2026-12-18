@@ -24,6 +24,7 @@ import {
 	aboutSession,
 	withOneOpening,
 } from "@kira/board/CodeFeed"
+import type { AttachedName } from "@kira/board/Attached"
 import { SentFiles } from "@kira/board/SentWith"
 import type { KiraNote, SentFile } from "@kira/board/SentWith"
 import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
@@ -1251,6 +1252,8 @@ export interface Turn {
 	readonly files?: ReadonlyArray<SentFile>
 	/** how many pictures it was sent that were not kept, so none can be shown */
 	readonly pictures?: number
+	/** what kira read for the message and sent with it: what named each, and its title */
+	readonly attached?: ReadonlyArray<AttachedName>
 	/** on the first turn: what kira told the agent of its session as it began */
 	readonly about?: string
 	readonly startedAt: string
@@ -1594,6 +1597,7 @@ export const turnsOf = (
 		kira?: KiraNote
 		files?: ReadonlyArray<SentFile>
 		pictures?: number
+		attached?: ReadonlyArray<AttachedName>
 		about?: string
 		startedAt: string
 		endedAt: string | null
@@ -1643,6 +1647,7 @@ export const turnsOf = (
 				...(kira === null ? {} : { kira }),
 				...(event.files === undefined ? {} : { files: event.files }),
 				...(event.pictures === undefined ? {} : { pictures: event.pictures }),
+				...(event.attached === undefined ? {} : { attached: event.attached }),
 				...(turns.length === 0 && about !== null ? { about } : {}),
 				startedAt: event.at,
 				endedAt: null,

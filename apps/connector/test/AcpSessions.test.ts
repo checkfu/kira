@@ -146,6 +146,46 @@ describe("a session's runner", () => {
 		assert.strictEqual(new Set(seqs).size, seqs.length)
 	}, 60_000)
 
+	it("tells the agent what kira read for the first words and for later ones, and says it under each", async () => {
+		const seen = world("slow", null, 100)
+		const options = await run(seen.make)
+		const first = { name: "KIR-1", title: "Login breaks", text: "It fails." }
+		const later = { name: "doc_a", title: "Plan", text: "Friday." }
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession({
+					...options,
+					prompt: "start KIR-1",
+					attached: [first],
+				})
+				yield* runner.say("then doc_a", [later])
+				yield* runner.say("and nothing")
+				yield* until(
+					() => seen.events.filter((each) => each.type === "session.status_idle").length === 3,
+					"every turn ended",
+				)
+				yield* runner.end
+			}),
+		)
+		const opening = seen.events.filter((each) => each.type === "user.message")
+		assert.deepStrictEqual(
+			opening.map((each) => [each.text, (each.attached ?? []).map((item) => item.name)]),
+			[
+				["start KIR-1", ["KIR-1"]],
+				["then doc_a", ["doc_a"]],
+				["and nothing", []],
+			],
+		)
+		// the agent was sent each block ahead of the words, and the text of it is not in the feed
+		const heard = seen.events
+			.filter((each) => each.type === "agent.message")
+			.map((each) => each.text)
+		assert.include(heard[0], "It fails.")
+		assert.include(heard[1], "Friday.")
+		assert.notInclude(heard[2] ?? "", "[From Kira")
+		assert.notInclude(JSON.stringify(opening), "It fails.")
+	}, 60_000)
+
 	it("an agent that wants its person signed in says so, and the runner fails with it", async () => {
 		const seen = world("auth")
 		const error = await run(seen.make.pipe(Effect.flatMap(runAcpSession), Effect.flip))

@@ -1,3 +1,4 @@
+import type { AttachedItem } from "@kira/wire/Machine"
 import { CHANGE_TEXT_MOST, CodeChange, CodeEvent, PLAN_TOOL } from "@kira/wire/MachineApi"
 import * as Schema from "effect/Schema"
 import { withoutSecrets } from "./Secrets.ts"
@@ -58,7 +59,7 @@ export interface AcpFeed {
 	/** the mode it is working in, as last said */
 	readonly mode: () => string | null
 	/** the person's words: where every turn opens */
-	readonly userSaid: (text: string) => FeedEvent
+	readonly userSaid: (text: string, attached?: ReadonlyArray<AttachedItem>) => FeedEvent
 	/** the turn under way */
 	readonly running: () => FeedEvent
 	/** one saying or change of the agent, as feed events (none where there is nothing to say) */
@@ -195,10 +196,13 @@ export const make = (
 		nextSeq: () => seq,
 		commands: () => commands,
 		mode: () => mode,
-		userSaid: (text) =>
+		userSaid: (text, attached = []) =>
 			event({
 				type: FEED_TYPES.userMessage,
 				text: said(text),
+				...(attached.length === 0
+					? {}
+					: { attached: attached.map(({ name, title }) => ({ name, title })) }),
 				tool: null,
 				toolId: null,
 				kind: null,

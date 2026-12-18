@@ -1,3 +1,5 @@
+import { hostsFrom } from "./Attached.ts"
+import { attachedOrRefuse } from "./AttachedRead.ts"
 import { cantBeginWords, monthOf } from "./BotBudgets.ts"
 import { MEMORY_NOTE } from "./BotNotes.ts"
 import type { Connection } from "./Connections.ts"
@@ -327,6 +329,15 @@ export const handlers = (
 		}
 	}
 
+	/** What a start's words name of kira, read for the one who starts it, on the host they came to. */
+	const namedBy = (actor: Actor, prompt: string, headers: Headers.Headers) =>
+		attachedOrRefuse(
+			board,
+			personFor(actor),
+			actor.at,
+			prompt,
+			hostsFrom((name) => Option.getOrUndefined(Headers.get(headers, name))),
+		)
 	const acting = <A>(work: (actor: Actor) => A) =>
 		Effect.flatMap(caller, (actor) => asking(() => work(actor)))
 	const answers = Api.of({
@@ -773,22 +784,29 @@ export const handlers = (
 				pulls: board.pullRequests.sessionPulls(),
 				seen: board.pullRequests.told(),
 			})),
-		CodeStart: ({ session, key, askedIn }) =>
+		CodeStart: ({ session, key, askedIn }, { headers }) =>
 			acting((actor) => {
 				// started from a message: one that still stands, as the board has it, not as the caller says
 				if (askedIn !== undefined) {
 					startable(askedIn, actor)
 				}
-				return board.code.start(session, actor, key, askedIn ?? null)
+				// what its words name of kira is read for its person first: one that can't be read stops it
+				const read = namedBy(actor, session.prompt ?? "", headers)
+				const started = board.code.start(session, actor, key, askedIn ?? null)
+				board.code.keepAttached(started.id, read)
+				return started
 			}),
-		CodeHost: ({ session, key, askedIn }) =>
+		CodeHost: ({ session, key, askedIn }, { headers }) =>
 			Effect.andThen(
 				hosting,
 				acting((actor) => {
 					if (askedIn !== undefined) {
 						startable(askedIn, actor)
 					}
-					return board.code.host(session, actor, key, askedIn ?? null)
+					const read = namedBy(actor, session.prompt, headers)
+					const started = board.code.host(session, actor, key, askedIn ?? null)
+					board.code.keepAttached(started.id, read)
+					return started
 				}),
 			),
 		CodeRetry: ({ id, key }) =>

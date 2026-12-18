@@ -119,6 +119,7 @@ const NOT_MOVES = {
 	nextHeldDue: "a read: when files of sessions that never began are next to go",
 	staleHeldFiles: "a read: the files of sessions that never began, old enough to go",
 	forgetHeld: "a kept file is gone from the host: no session is touched",
+	keepAttached: "what kira read of what its first words name, kept beside them: never its life",
 	planned: "how far its agent's plan is: never its life",
 	approvePlan: "planApproved, with the go-ahead kept to send: never its life",
 	turnDownPlan: "planTurnedDown, with the go-ahead taken back: never its life",

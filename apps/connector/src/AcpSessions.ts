@@ -1,3 +1,4 @@
+import type { AttachedItem } from "@kira/wire/Machine"
 import type { CodeEvent, SessionState } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
@@ -84,7 +85,7 @@ type Phase =
 export interface AcpRunner {
 	readonly session: string
 	/** The person said something: it waits its turn, or answers an ask by its name. Returns at once. */
-	readonly say: (text: string) => Effect.Effect<void>
+	readonly say: (text: string, attached?: ReadonlyArray<AttachedItem>) => Effect.Effect<void>
 	/** The person answered an ask of the agent: the gate goes on the call it belongs to. */
 	readonly pick: (askId: string, option: string | null) => Effect.Effect<void>
 	/** Stop the turn under way: the agent stays for the next words. */
@@ -110,6 +111,8 @@ interface AcpRunnerOptions {
 	readonly cwd: string
 	/** the words the session was started with: the first turn of a new session */
 	readonly prompt: string | null
+	/** what kira read of what the first words name, for the agent (Attached.ts) */
+	readonly attached?: ReadonlyArray<AttachedItem> | undefined
 	/** what a previous run kept: the agent's session, its resume word, and the feed's last place */
 	readonly kept: SessionKept | null
 	/** says feed events to kira, in batches */
@@ -128,6 +131,12 @@ interface AcpRunnerOptions {
 
 /** How often what the agent said is gathered into kira's feed. */
 const BEAT = "150 millis"
+
+/** The person's words that wait, and what kira read of what they name. */
+interface Said {
+	readonly text: string
+	readonly attached: ReadonlyArray<AttachedItem>
+}
 
 /** The most of the person's words that wait for the turn under way. */
 const WAITING_MOST = 64
@@ -277,7 +286,7 @@ export const runAcpSession = (
 		})
 
 		/** the person's words that wait, and the one consumer that turns them into prompts */
-		const waiting = yield* Queue.bounded<string, Cause.Done>(WAITING_MOST)
+		const waiting = yield* Queue.bounded<Said, Cause.Done>(WAITING_MOST)
 
 		/** the agent is gone or failed in a turn: said once, by whoever ended it first */
 		const died = (words: string) =>
@@ -290,15 +299,15 @@ export const runAcpSession = (
 			})
 
 		/** the turn: asked for, read while it goes, said when it ends */
-		const turn = (text: string) =>
+		const turn = ({ text, attached }: Said) =>
 			Effect.gen(function* () {
 				if ((yield* Ref.get(phase))._tag === "Ended") {
 					return
 				}
-				yield* said(() => [feed.userSaid(text), feed.running()])
+				yield* said(() => [feed.userSaid(text, attached), feed.running()])
 				yield* move(() => ({ _tag: "Turning" }))
 				yield* options.told("working")
-				const how = yield* connection.prompt(sessionId, text).pipe(Effect.result)
+				const how = yield* connection.prompt(sessionId, text, attached).pipe(Effect.result)
 				if (how._tag === "Failure") {
 					// what the agent says it could not do is the person's to read, not a hidden state
 					yield* died(wordsOf(how.failure, agent))
@@ -393,12 +402,12 @@ export const runAcpSession = (
 
 		// the words the session was started with are its first turn
 		if (options.prompt !== null && options.prompt.trim() !== "" && kept === null) {
-			yield* Queue.offer(waiting, options.prompt)
+			yield* Queue.offer(waiting, { text: options.prompt, attached: options.attached ?? [] })
 		}
 
 		const runner: AcpRunner = {
 			session: options.session,
-			say: (text) =>
+			say: (text, attached = []) =>
 				Effect.gen(function* () {
 					// a yes said while it waits on one: matched by the ask's own ways, answered on
 					// the call it belongs to
@@ -416,7 +425,7 @@ export const runAcpSession = (
 						return
 					}
 					// queued in order: one consumer sends them as each turn ends
-					yield* Queue.offer(waiting, text)
+					yield* Queue.offer(waiting, { text, attached })
 				}),
 			pick: (askId, option) =>
 				Effect.gen(function* () {

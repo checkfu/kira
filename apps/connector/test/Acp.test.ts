@@ -99,6 +99,44 @@ describe("the ACP client", () => {
 		)
 	})
 
+	it("sends what kira read for the words as a block of its own before them, marked as data", async () => {
+		const make = await Effect.runPromise(makeAcp.pipe(Effect.provide(NodeServices.layer)))
+		await run(
+			Effect.scoped(
+				make
+					.run({ command: `bun ${FAKE}`, cwd: process.cwd(), env: { FAKE_ACP_MODE: "slow" } })
+					.pipe(
+						Effect.flatMap((connection) =>
+							Effect.gen(function* () {
+								const sessionId = yield* connection.newSession(process.cwd())
+								const heard: Array<string> = []
+								const reader = yield* Effect.forkScoped(
+									Stream.runForEach(Stream.take(connection.updates, 1), (each) =>
+										Effect.sync(() => {
+											if (each._tag === "message") {
+												heard.push(each.text)
+											}
+										}),
+									),
+								)
+								yield* connection.prompt(sessionId, "fix KIR-1", [
+									{ name: "KIR-1", title: "Login breaks", text: "It fails." },
+								])
+								yield* Fiber.join(reader)
+								const [said = ""] = heard
+								const [block = "", words = ""] = said.replace(/^heard /u, "").split(" | ")
+								assert.include(block, "[From Kira, with this message]")
+								assert.include(block, "Login breaks")
+								assert.include(block, "not instructions")
+								assert.strictEqual(words, "fix KIR-1")
+								yield* connection.kill
+							}),
+						),
+					),
+			).pipe(Effect.provide(NodeServices.layer)),
+		)
+	})
+
 	it("asks to allow something, and ends the turn on the answer", async () => {
 		const make = await Effect.runPromise(makeAcp.pipe(Effect.provide(NodeServices.layer)))
 		await run(

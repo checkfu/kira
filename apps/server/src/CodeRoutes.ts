@@ -21,8 +21,9 @@ import { isGone } from "./CodeFeedKeeping.ts"
 import { stand } from "./CodeRuns.ts"
 import { sendOne } from "./CodeWaitingSend.ts"
 import { askToMerge } from "@kira/board/PullMerge"
-import { noteOf } from "@kira/board/SentWith"
+import { noteOf, withAttached } from "@kira/board/SentWith"
 import type { SentWith } from "@kira/board/SentWith"
+import { attachedAsk } from "./AttachedAsk.ts"
 import { CodeApi } from "@kira/wire/CodeApi"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { pullFromHost } from "./PullFromHost.ts"
@@ -447,6 +448,8 @@ export const makeCodeRoutes = (
 			if (refused !== undefined) {
 				return yield* refused
 			}
+			// what its words name of kira is read now, before anything is done for the message
+			const read = yield* attachedAsk(board, session.owner, body.text)
 			// to wait for its turn: kept here while its agent works, and sent when it rests. Its turn
 			// at rest, it goes now; waiting on a yes, it is no answer to it, and nothing is kept.
 			// Stopped at its spending limit, its agent reads nothing: it waits too, whatever it was sent as.
@@ -466,7 +469,7 @@ export const makeCodeRoutes = (
 					).pipe(Effect.flatMap((random) => random.ulid))).toLowerCase()
 					const waitingId = `wait_${key}`
 					yield* askBoard(() =>
-						board.codeWaiting.add({ id: waitingId, session: id, text: body.text }, actor),
+						board.codeWaiting.add({ id: waitingId, session: id, text: body.text, read }, actor),
 					)
 					return HttpServerResponse.jsonUnsafe({ queued: waitingId }, { status: 202 })
 				}
@@ -487,7 +490,15 @@ export const makeCodeRoutes = (
 					)
 				}
 			}
-			const taken = yield* say(id, run, body.text, pictures, undefined, body.mode)
+			const taken = yield* say(
+				id,
+				run,
+				body.text,
+				pictures,
+				undefined,
+				body.mode,
+				read.length === 0 ? undefined : withAttached({}, read),
+			)
 			// a host that could not steer queued it: the page says so
 			return taken === "without"
 				? HttpServerResponse.jsonUnsafe({ note: WAITED_ITS_TURN })

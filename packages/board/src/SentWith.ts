@@ -1,4 +1,6 @@
 import { Effect, Option, Schema } from "effect"
+import { ATTACHED_NOTICE, AttachedItems } from "./Attached.ts"
+import type { AttachedItem } from "./Attached.ts"
 import type { Sql } from "./Sql.ts"
 
 // What goes to an agent with a message's words and is not among them: that kira wrote it, not the
@@ -82,8 +84,16 @@ export const SentWith = Schema.Struct({
 	/** set when kira wrote them */
 	kira: Schema.optionalKey(KnownNote),
 	files: Schema.optionalKey(SentFiles),
+	/** what kira read of the issues, docs and designs the message names, for the agent (Attached.ts) */
+	attached: Schema.optionalKey(AttachedItems),
+	/** says to the agent that `attached` is data: written whenever it is */
+	notice: Schema.optionalKey(Schema.String),
 })
 export type SentWith = typeof SentWith.Type
+
+/** What is sent with a message, with what kira read of what it names: none leaves it as it was. */
+export const withAttached = (sent: SentWith, items: ReadonlyArray<AttachedItem>): SentWith =>
+	items.length === 0 ? sent : { ...sent, attached: items, notice: ATTACHED_NOTICE }
 
 /** What is kept for a message that is yet to be sent: the first of a chat or a session. */
 export const KeptWith = Schema.Struct({
