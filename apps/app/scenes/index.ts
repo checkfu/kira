@@ -19,6 +19,7 @@ export const DESIGNS = {
 export const SCENES: ReadonlyMap<string, Scene> = new Map<string, Scene>([
 	...Object.entries(DESIGNS),
 	["issues", pages.issues],
+	["issue-activity", pages.issueActivity],
 	["workspace", pages.workspace],
 	["code", pages.code],
 	["automation", pages.automation],

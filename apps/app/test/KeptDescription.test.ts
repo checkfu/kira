@@ -304,4 +304,28 @@ describe("a description's saves in its activity", () => {
 			[true, true, undefined, undefined, undefined],
 		)
 	})
+
+	// SEEN 2026-12-18: "linked: relates to KIR-834" wore the mark too, a line of four marks in a row
+	it("marks no link: a relation is no one's words", () => {
+		const marked = activityLines({
+			activity: [
+				lineOf(1, 0, { type: "link", record: "link_a", field: "created", outside: true }),
+				lineOf(2, 1000, {
+					type: "link",
+					record: "link_a",
+					field: "archived",
+					now: true,
+					outside: true,
+				}),
+			],
+			actors: [],
+			record: { what: "issue", fields: [] },
+			undo: false,
+			goBack: false,
+		})
+		assert.deepStrictEqual(
+			marked.map((line) => line.outside),
+			[undefined, undefined],
+		)
+	})
 })
